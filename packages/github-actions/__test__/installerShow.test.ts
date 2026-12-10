@@ -90,6 +90,49 @@ describe("ToolInstaller.show", () => {
 		}
 	});
 
+	describe("a layoutUnexpected says what was looked for", () => {
+		it("names the binary and the subdirectory, each quoted", () => {
+			const error = new ToolInstallerError({
+				reason: "layoutUnexpected",
+				subject: SIGNED,
+				binary: "fake-bin",
+				subdirectory: "wrapper/bin",
+			});
+			assert.strictEqual(
+				ToolInstaller.show(error),
+				'layoutUnexpected: "https://downloads.example.test/v1/tool.tgz": binary "fake-bin" in subdirectory "wrapper/bin"',
+			);
+			assert.include(error.message, "(binary fake-bin, subdirectory wrapper/bin)");
+		});
+
+		it("a flat archive's names the binary alone, and one carrying neither is the subject alone", () => {
+			assert.strictEqual(
+				ToolInstaller.show(
+					new ToolInstallerError({ reason: "layoutUnexpected", subject: "https://h.test/a", binary: "deno" }),
+				),
+				'layoutUnexpected: "https://h.test/a": binary "deno"',
+			);
+			assert.strictEqual(
+				ToolInstaller.show(new ToolInstallerError({ reason: "layoutUnexpected", subject: "https://h.test/a" })),
+				'layoutUnexpected: "https://h.test/a"',
+			);
+		});
+
+		it("neutralizes a hostile binary and subdirectory as it does the subject", () => {
+			const line = ToolInstaller.show(
+				new ToolInstallerError({
+					reason: "layoutUnexpected",
+					subject: "https://h.test/a",
+					binary: `node\n::error::pwned`,
+					subdirectory: `w${LS}##[group]x${ZWSP}`,
+				}),
+			);
+			assertLogSafe(line);
+			assert.include(line, 'binary "node\\n::error::pwned"');
+			assert.notInclude(line, ZWSP, "an invisible character is spelled, not hidden");
+		});
+	});
+
 	describe("a hostile subject", () => {
 		const shown = (subject: string) => ToolInstaller.show(new ToolInstallerError({ reason: "cacheFailed", subject }));
 

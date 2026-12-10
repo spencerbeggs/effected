@@ -8,7 +8,7 @@
 
 `PackageManagerInstallerError` is now a union of two classes that share the `_tag` `PackageManagerInstallerError`: `PackageManagerIntegrityError` for the integrity reasons, where `artifact` is required, and `PackageManagerInstallFailedError` for every other reason, where `artifact` is never set. The name is a type plus a constructor value, no longer a class. `new PackageManagerInstallerError({...})` still builds the member the `reason` names, `instanceof` still matches either, and `PackageManagerInstallerError.schema` is the schema of the union.
 
-**Migration:** code that extended or subclassed `PackageManagerInstallerError`, or used it as a class type argument, must use one of the two member classes. `Effect.catchTag("PackageManagerInstallerError", ...)` still catches both. Narrow on `reason` to read `artifact` without an `undefined` check.
+**Migration:** code that extended or subclassed `PackageManagerInstallerError`, or used it as a class type argument, must use one of the two member classes. `Effect.catchTag("PackageManagerInstallerError", ...)` still catches both. Narrow on `reason` to read `artifact` without an `undefined` check. An exhaustive `switch` on `reason` whose `default` ends `return error.reason satisfies never` no longer compiles, because the union narrows `error` itself to `never` there: write `error satisfies never` instead.
 
 ### `ChildEnv.pathKeyOf` takes the platform
 
@@ -31,17 +31,23 @@ A hand-written full implementation of `ToolInstallerShape` must add `remove(tool
 * `ToolInstaller.remove(tool, version)` deletes a cached tool version and answers whether an entry was there.
 * `reinstall: true` on `ProvisionFileOptions` and `ProvisionArchiveOptions` installs over an entry that is already cached. The new entry is staged and checked first, so a failed reinstall leaves the old one in place.
 * `ToolInstaller.show(error)` and `PackageManagerInstaller.show(error)` render an installer error as one log-safe line: the reason, the neutralized subject, and the expected and actual values, never stderr or the cause.
+* A `layoutUnexpected` from `ToolInstaller.provisionArchive` carries the `binary` and `subdirectory` that were looked for, and `ToolInstaller.show` and the error's message name both, so the failure says what was missing.
 
 ### Spawning a child
 
 * The new `ChildSpawn` module spawns a child the way an action does. `ChildSpawn.options` builds core `ChildProcess` command options with an action's defaults: standard input ignored, output inherited into the step's log, the action's private variables and runner files withheld through `ChildEnv.withhold`, and a forced-kill grace of `ChildSpawn.defaultKillGrace` (five seconds). `ChildSpawn.isolateRunnerFiles(directory)` is a scoped effect that creates empty throwaway files for the runner files a child could write (such as `GITHUB_OUTPUT` and `GITHUB_ENV`) and answers the `set` overlay that points the child at them.
+* `share` on `ChildSpawn.options` and on `ChildSpawn.isolateRunnerFiles(directory, { share })` keeps named runner files shared with the child: the child gets the step's own value, and no stand-in is made for it. Only a runner file name is accepted; the new `RunnerFileName` type lists them, and any other name is ignored, so `share` never re-grants a credential or an input.
+* `prependBasePath` on `ChildEnv.withhold` and `ChildSpawn.options` prepends directories to the child's `PATH` before `set` is applied, so a `PATH` in `set` replaces the prepended one. `prependPath` keeps its order: it is still applied last, after `set`.
 
 ### Test doubles
 
 * `TestActionCacheService` is a loopback cache service for a test that runs the real `ActionCache` against a fake: `make`, `env` and `envFor` for the environment, `httpClient` and `handle` for the transport, `entries` and `calls` to inspect it, and `missNextLookups` to force misses.
 * `PackageManagerInstaller.layerTestOnDisk(overrides, { root })` is the installer double with its cache entries written to disk under `root`, for a test that runs what it was handed.
+* `ToolInstaller.layerTestOnDisk(overrides, { root })` is the tool installer double with each seeded entry's files written under `root`, mode `0o755`, so a test can run the binary it was handed without staging the directory itself. `ToolInstallerTestEntry.files` now also takes each path mapped to its contents.
 * `ToolInstallerTestEntry.directory` makes a `ToolInstaller` double entry answer a directory the test already made, instead of a path built from the double's root and arch.
 
 ## Bug Fixes
 
 * A URL built from the `registry` option is redacted when it becomes the subject of a `PackageManagerInstaller` error.
+* A `PackageManagerInstaller` integrity failure for the manager's own artifact (`artifact: "package"`) names the redacted address it was downloaded from as its `subject`, as a native-binary failure already did, instead of the downloaded file's temporary path.
+* `ChildSpawn.isolateRunnerFiles` no longer fails or dies when its throwaway directory cannot be removed as the scope closes, for example after a child removed its write permission. The failed removal is logged at `Debug` and the caller's own result stands.

@@ -941,6 +941,13 @@ describe("ToolInstaller", () => {
 				assert.instanceOf(error, ToolInstallerError);
 				assert.strictEqual(error.reason, "layoutUnexpected");
 				assert.strictEqual(error.subject, "https://example.test/node.tar.gz");
+				// What was looked for, the caller's own values, so the failure says what was missing.
+				assert.strictEqual(error.binary, "node");
+				assert.strictEqual(error.subdirectory, node.subdirectory);
+				assert.strictEqual(
+					ToolInstaller.show(error),
+					`layoutUnexpected: "https://example.test/node.tar.gz": binary "node" in subdirectory "${node.subdirectory}"`,
+				);
 				assert.isTrue(Option.isNone(yield* installer.find("node", "22.11.0")), "nothing may be cached");
 				assert.deepStrictEqual(stagingLeftovers(root), []);
 			}).pipe(
@@ -987,6 +994,8 @@ describe("ToolInstaller", () => {
 							const error = yield* Effect.flip(installer.provisionArchive({ ...node, subdirectory }));
 							assert.strictEqual(error.reason, "layoutUnexpected", subdirectory);
 							assert.strictEqual(error.subject, subdirectory);
+							assert.strictEqual(error.subdirectory, subdirectory);
+							assert.strictEqual(error.binary, node.binary);
 						}
 						assert.strictEqual(counting.count(), 0);
 					}),
@@ -1477,6 +1486,8 @@ describe("ToolInstaller", () => {
 						const installer = yield* ToolInstaller;
 						const error = yield* Effect.flip(installer.provisionArchive(tool("w/bin")));
 						assert.strictEqual(error.reason, "layoutUnexpected");
+						assert.strictEqual(error.binary, "node", "the wrapper's refusal names what was looked for too");
+						assert.strictEqual(error.subdirectory, "w/bin");
 						assert.isTrue(Option.isNone(yield* installer.find("linked", "1.0.0")));
 						assert.isTrue(existsSync(join(outside.directory, "bin", "node")), "the link target is not consumed");
 					}),

@@ -1,21 +1,42 @@
 import type { Duration } from "effect";
 import { Effect, FileSystem, Path } from "effect";
-import type { WithheldVariables, WithholdOptions } from "./ChildEnv.js";
+import type { RunnerFileName, WithheldVariables, WithholdOptions } from "./ChildEnv.js";
 import { ChildEnv } from "./ChildEnv.js";
 
 /**
  * What {@link ChildSpawn.options} builds a child's command options from.
  *
  * @remarks
- * `platform`, `set` and `prependPath` are {@link ChildEnv.withhold}'s and mean
- * exactly what they mean there: `set` is applied after the removal and may
- * re-grant a withheld name, and `prependPath` is applied last.
+ * `platform`, `set`, `prependBasePath` and `prependPath` are
+ * {@link ChildEnv.withhold}'s and mean exactly what they mean there. The
+ * environment is built in this order: the removal, `prependBasePath`, `share`,
+ * `set`, then `prependPath`. So `set` may re-grant a withheld name and
+ * overrides a shared one, a `PATH` in `set` replaces a `prependBasePath`
+ * prepend, and `prependPath` prepends to whatever `PATH` is left.
  *
  * @public
  */
-export interface ChildSpawnOptions extends Pick<WithholdOptions, "platform" | "set" | "prependPath"> {
+export interface ChildSpawnOptions
+	extends Pick<WithholdOptions, "platform" | "set" | "prependPath" | "prependBasePath"> {
 	/** The environment the child is built from: in an action, `ActionEnvironment`'s `all`. */
 	readonly base: Readonly<Record<string, string | undefined>>;
+	/**
+	 * Runner files the child is handed the step's own value of, from `base`,
+	 * whatever `withhold` says.
+	 *
+	 * @remarks
+	 * Each name is set to `base`'s value (on `win32`, under whatever casing
+	 * `base` spells it), or left absent when `base` holds none. `set` is applied
+	 * after, so an entry there still wins. Pass the same list to
+	 * {@link ChildSpawn.isolateRunnerFiles}, so no stand-in is made for a shared
+	 * name and the overlay passed as `set` does not replace it.
+	 *
+	 * Only a {@link ChildEnv.runnerFiles} name is shared. The type admits no
+	 * other, and any other name that reaches it anyway (from JavaScript, or
+	 * through a cast) is ignored: `share` never hands a child a credential, an
+	 * input or any other withheld variable.
+	 */
+	readonly share?: ReadonlyArray<RunnerFileName>;
 	/**
 	 * The variables left out of the child's environment. Defaults to
 	 * {@link ChildEnv.actionAndStepPrivate}: the action's credentials, inputs
@@ -57,6 +78,40 @@ export interface ChildSpawnCommandOptions {
 	/** The kill grace: how long the process group has after its first signal before `SIGKILL`. */
 	readonly forceKillAfter: Duration.Input;
 }
+
+/**
+ * The options {@link ChildSpawn.isolateRunnerFiles} takes.
+ *
+ * @public
+ */
+export interface IsolateRunnerFilesOptions {
+	/**
+	 * Runner files to leave shared: no stand-in is made for them, and the
+	 * overlay leaves them out.
+	 *
+	 * @remarks
+	 * Pass the same list as {@link ChildSpawnOptions.share}, which hands the
+	 * child the step's own value of each. Only a
+	 * {@link ChildSpawn.replaceableRunnerFiles} name has a stand-in to leave
+	 * out; any other name that reaches the list (from JavaScript, or through a
+	 * cast) is ignored.
+	 */
+	readonly share?: ReadonlyArray<RunnerFileName>;
+}
+
+/** The names in `share` that are runner files: any other is ignored, so sharing can never re-grant a private variable. */
+const sharedRunnerFiles = (share: ReadonlyArray<string> | undefined): ReadonlyArray<string> =>
+	(share ?? []).filter((name) => ChildEnv.runnerFiles.includes(name));
+
+/** `base`'s value of `name`: on `win32` under any casing, as the child's own lookup finds it. */
+const baseValue = (
+	base: Readonly<Record<string, string | undefined>>,
+	name: string,
+	platform: string,
+): string | undefined =>
+	platform === "win32"
+		? Object.entries(base).find(([key, value]) => value !== undefined && key.toUpperCase() === name)?.[1]
+		: base[name];
 
 /**
  * Spawning a child the way an action spawns one: core `ChildProcess` command
@@ -114,8 +169,8 @@ export class ChildSpawn {
 	 *   the step's outputs, environment, `PATH`, saved state, job summary or
 	 *   declared artifacts. To give it files of its own, pass
 	 *   {@link ChildSpawn.isolateRunnerFiles}'s answer as `set`; to share one of
-	 *   the step's own on purpose, name it in `set` with `base`'s value:
-	 *   `set: { ...files, GITHUB_STEP_SUMMARY: base.GITHUB_STEP_SUMMARY }`.
+	 *   the step's own on purpose, name it in `share`, and pass the same list
+	 *   to `isolateRunnerFiles`.
 	 * - **Its own process group** is the Node spawner's default on POSIX
 	 *   (`detached` unset), so the kill reaches the child's descendants. The
 	 *   options leave `detached` unset: `true` on Windows would open the child a
@@ -141,8 +196,15 @@ export class ChildSpawn {
 	 * ```
 	 */
 	static options(options: ChildSpawnOptions): ChildSpawnCommandOptions {
-		const { base, withhold, cwd, killGrace, ...overlay } = options;
-		const environment = ChildEnv.withhold(base, { ...(withhold ?? ChildEnv.actionAndStepPrivate), ...overlay });
+		const { base, withhold, cwd, killGrace, share, set, ...overlay } = options;
+		const shared = Object.fromEntries(
+			sharedRunnerFiles(share).map((name) => [name, baseValue(base, name, options.platform)] as const),
+		);
+		const environment = ChildEnv.withhold(base, {
+			...(withhold ?? ChildEnv.actionAndStepPrivate),
+			...overlay,
+			set: { ...shared, ...set },
+		});
 		return {
 			...environment,
 			...(cwd === undefined ? {} : { cwd }),
@@ -171,8 +233,8 @@ export class ChildSpawn {
 
 	/**
 	 * Creates an empty throwaway file for every name in
-	 * {@link ChildSpawn.replaceableRunnerFiles}, and answers the `set` overlay
-	 * that points a child at them.
+	 * {@link ChildSpawn.replaceableRunnerFiles} but the shared ones, and answers
+	 * the `set` overlay that points a child at them.
 	 *
 	 * @remarks
 	 * The files go in a fresh directory of their own under `directory`, which
@@ -182,41 +244,57 @@ export class ChildSpawn {
 	 * to its file's path. Read what the child wrote from those paths before the
 	 * scope closes.
 	 *
+	 * **The removal is best-effort, and never fails the caller.** A child can
+	 * leave the directory impossible to remove: it took the directory's write
+	 * permission away, it left a file another user owns, or a process it left
+	 * behind is still writing into it. A removal that fails or dies is logged
+	 * at `Debug` as one fixed line, which names no path, and the scope closes
+	 * with the exit it was given, so the caller's own success or failure stands.
+	 * The directory is then left under `directory` for the runner's cleanup of
+	 * its temporary directory.
+	 *
 	 * Pass the answer as `set` to {@link ChildSpawn.options} or
 	 * {@link ChildEnv.withhold}: `set` re-grants a withheld name, so the child
 	 * receives the stand-ins even under {@link ChildEnv.actionAndStepPrivate}.
 	 *
-	 * Share a file on purpose by laying `base`'s value over the answer.
-	 * `GITHUB_STEP_SUMMARY` is the usual one: a command that adds to the job
-	 * summary, as a `run:` step can, needs the step's own. Sharing
-	 * `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH` or `GITHUB_STATE` lets the
-	 * child write the action's outputs, the job's environment and `PATH`, or the
-	 * state the action's later phases read.
+	 * To share a file on purpose, name it in `options.share` here and in
+	 * {@link ChildSpawnOptions.share}: no stand-in is made for it, and the child
+	 * is handed the step's own. `GITHUB_STEP_SUMMARY` is the usual one: a
+	 * command that adds to the job summary, as a `run:` step can, needs the
+	 * step's own. Sharing `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH` or
+	 * `GITHUB_STATE` lets the child write the action's outputs, the job's
+	 * environment and `PATH`, or the state the action's later phases read.
 	 *
 	 * @example
 	 * ```ts
+	 * import type { RunnerFileName } from "@effected/github-actions";
 	 * import { ActionEnvironment, ChildSpawn } from "@effected/github-actions";
 	 * import { Effect } from "effect";
 	 *
+	 * const share: ReadonlyArray<RunnerFileName> = ["GITHUB_STEP_SUMMARY"];
 	 * const options = Effect.gen(function* () {
 	 *   const base = yield* (yield* ActionEnvironment).all;
-	 *   const files = yield* ChildSpawn.isolateRunnerFiles("/home/runner/work/_temp/child");
-	 *   return ChildSpawn.options({
-	 *     base,
-	 *     platform: process.platform,
-	 *     set: { ...files, GITHUB_STEP_SUMMARY: base.GITHUB_STEP_SUMMARY },
-	 *   });
+	 *   const files = yield* ChildSpawn.isolateRunnerFiles("/home/runner/work/_temp/child", { share });
+	 *   return ChildSpawn.options({ base, platform: process.platform, share, set: files });
 	 * });
 	 * ```
 	 */
 	static readonly isolateRunnerFiles = Effect.fn("effected.github_actions.ChildSpawn.isolateRunnerFiles")(function* (
 		directory: string,
+		options?: IsolateRunnerFilesOptions,
 	) {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		yield* fs.makeDirectory(directory, { recursive: true });
-		const holder = yield* fs.makeTempDirectoryScoped({ directory, prefix: "runner-files-" });
-		const entries = yield* Effect.forEach(ChildSpawn.replaceableRunnerFiles, (name) => {
+		// Not `makeTempDirectoryScoped`: its release dies when the removal fails, after the child has already exited.
+		const holder = yield* Effect.acquireRelease(fs.makeTempDirectory({ directory, prefix: "runner-files-" }), (made) =>
+			fs
+				.remove(made, { recursive: true })
+				.pipe(Effect.catchCause(() => Effect.logDebug("ChildSpawn: the throwaway runner files could not be removed"))),
+		);
+		const shared = sharedRunnerFiles(options?.share);
+		const names = ChildSpawn.replaceableRunnerFiles.filter((name) => !shared.includes(name));
+		const entries = yield* Effect.forEach(names, (name) => {
 			const file = path.join(holder, name);
 			return Effect.as(fs.writeFileString(file, ""), [name, file] as const);
 		});

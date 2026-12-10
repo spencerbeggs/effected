@@ -114,6 +114,12 @@ export class PackageManagerIntegrityError extends Schema.TaggedError<PackageMana
 	 * `requireIntegrity`, or — with `subject` naming the package — the caller
 	 * supplied `nativeIntegrity` without an entry for the host's
 	 * `@pnpm/exe.*` package.
+	 *
+	 * A failure about a downloaded artifact's bytes (a measured mismatch, or a
+	 * download that could not be read back) names the address the artifact was
+	 * fetched from in `subject`, with its userinfo and credential query values
+	 * redacted, for both artifacts alike; never the temporary file it was
+	 * saved to.
 	 */
 	reason: Schema.Literals(["integrityMismatch", "integrityUnverifiable", "integrityMissing"]),
 	/**
@@ -1121,7 +1127,10 @@ const make = Effect.gen(function* () {
 	 * spelling (ToolInstaller's digest is always SHA-256, in bare hex), so the
 	 * message names the mismatch. An `integrityUnverifiable` carries neither,
 	 * as this surface's never does: ToolInstaller's `expected` there may be a
-	 * value that is not a digest at all, and it stays on `cause`.
+	 * value that is not a digest at all, and it stays on `cause`. A
+	 * `layoutUnexpected`'s `binary` and `subdirectory` stay on `cause` too:
+	 * they are `provisionArchive`'s, which this installer never calls, and this
+	 * surface's own `layoutUnexpected` says what is missing in `subject`.
 	 */
 	const fromInstaller =
 		(pin: PackageManagerPin, artifact: "package" | "native") =>
@@ -1145,17 +1154,22 @@ const make = Effect.gen(function* () {
 			}
 		};
 
-	/** The hex digest of a file's bytes, streamed rather than buffered. */
+	/**
+	 * The hex digest of a downloaded file's bytes, streamed rather than
+	 * buffered. `subject` is the redacted address the file was fetched from,
+	 * which a failure names in place of the file's temporary path.
+	 */
 	const hashFile = (
 		pin: PackageManagerPin,
 		file: string,
 		algorithm: string,
 		artifact: "package" | "native",
+		subject: string,
 	): Effect.Effect<string, PackageManagerInstallerError> =>
 		// The pin grammar admits sha1/sha256/sha384/sha512 only, all of which
 		// `node:crypto` supports.
 		digestFileHex(fs, file, algorithm).pipe(
-			Effect.mapError((cause) => errorFor(pin)({ reason: "integrityUnverifiable", artifact, subject: file, cause })),
+			Effect.mapError((cause) => errorFor(pin)({ reason: "integrityUnverifiable", artifact, subject, cause })),
 		);
 
 	/**
@@ -1168,10 +1182,14 @@ const make = Effect.gen(function* () {
 	 * `devEngines` pins routinely carry none), the answer's `verified: false`
 	 * tells the caller, and the opt-in strictness lives in `requireIntegrity`,
 	 * checked before anything is downloaded.
+	 *
+	 * A failure names `url`, redacted, as a native-binary failure does: the
+	 * address is what a reader can act on, and `file` is a temporary path.
 	 */
 	const verifyIntegrity = (
 		pin: PackageManagerPin,
 		file: string,
+		url: string,
 	): Effect.Effect<string | undefined, PackageManagerInstallerError> =>
 		Effect.gen(function* () {
 			const integrity = pin.integrity;
@@ -1184,13 +1202,15 @@ const make = Effect.gen(function* () {
 			const dot = integrity.indexOf(".");
 			const algorithm = integrity.slice(0, dot);
 			const expectedHex = integrity.slice(dot + 1);
-			const actualHex = yield* hashFile(pin, file, algorithm, "package");
+			// The url may carry a credential in its userinfo or query (a mirror's registry option).
+			const subject = HttpRedaction.url(url);
+			const actualHex = yield* hashFile(pin, file, algorithm, "package", subject);
 			if (actualHex !== expectedHex) {
 				return yield* Effect.fail(
 					errorFor(pin)({
 						reason: "integrityMismatch",
 						artifact: "package",
-						subject: file,
+						subject,
 						expected: integrity,
 						actual: `${algorithm}.${actualHex}`,
 					}),
@@ -1399,14 +1419,15 @@ const make = Effect.gen(function* () {
 
 			const tarballUrl = `${registry}/${packageName}/-/exe.${target}-${nativeVersion}.tgz`;
 			const archive = yield* installer.download(tarballUrl).pipe(Effect.mapError(fromInstaller(pin, "native")));
-			const actualHex = yield* hashFile(pin, archive, expected.algorithm, "native");
+			const tarballSubject = HttpRedaction.url(tarballUrl);
+			const actualHex = yield* hashFile(pin, archive, expected.algorithm, "native", tarballSubject);
 			const native = `${expected.algorithm}.${expected.hex}`;
 			if (actualHex !== expected.hex) {
 				return yield* Effect.fail(
 					errorFor(pin)({
 						reason: "integrityMismatch",
 						artifact: "native",
-						subject: HttpRedaction.url(tarballUrl),
+						subject: tarballSubject,
 						expected: native,
 						actual: `${expected.algorithm}.${actualHex}`,
 					}),
@@ -1467,7 +1488,7 @@ const make = Effect.gen(function* () {
 			// No corepack authority exists for bun (corepack does not manage it), so
 			// an integrity-carrying bun pin verifies against the downloaded zip —
 			// which makes such a pin inherently platform-specific.
-			const verified = yield* verifyIntegrity(pin, archive);
+			const verified = yield* verifyIntegrity(pin, archive, url);
 			const extracted = yield* installer.extractZip(archive).pipe(Effect.mapError(fromInstaller(pin, "package")));
 			const entry = path.join(extracted, target);
 			const binaryName = bunBinaryName(host);
@@ -1501,7 +1522,7 @@ const make = Effect.gen(function* () {
 			const url = registryTarballUrl(name, version, source.registry);
 			const archive = yield* installer.download(url).pipe(Effect.mapError(fromInstaller(pin, "package")));
 			// npm and pnpm pins hash the registry tarball's bytes.
-			const verified = yield* verifyIntegrity(pin, archive);
+			const verified = yield* verifyIntegrity(pin, archive, url);
 			const extracted = yield* installer.extractTar(archive).pipe(Effect.mapError(fromInstaller(pin, "package")));
 			const packageDir = path.join(extracted, "package");
 			if ((yield* typeAt(fs, packageDir)) !== "Directory") {

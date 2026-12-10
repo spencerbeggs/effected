@@ -886,6 +886,8 @@ describe("PackageManagerInstaller", () => {
 				assert.strictEqual(error.artifact, "package");
 				assert.strictEqual(error.expected, `sha512.${wrong}`);
 				assert.strictEqual(error.actual, `sha512.${sha512Hex(archive)}`);
+				// The subject is the address the artifact came from, as a native mismatch's is, never the temp file.
+				assert.strictEqual(error.subject, "https://registry.npmjs.org/npm/-/npm-1.0.1.tgz");
 				// A measured mismatch names both hashes...
 				assert.include(error.message, "Integrity mismatch");
 				assert.include(error.message, `sha512.${wrong}`);
@@ -1006,6 +1008,7 @@ describe("PackageManagerInstaller", () => {
 				assert.strictEqual(error.reason, "integrityMismatch");
 				assert.strictEqual(error.expected, wrong);
 				assert.strictEqual(error.actual, `sha512.${sha512Hex(archive)}`);
+				assert.strictEqual(error.subject, "https://registry.npmjs.org/npm/-/npm-1.1.1.tgz");
 				const destination = ToolInstaller.cachePath({ root, tool: "npm", version: "1.1.1", arch: SEEDED_ARCH });
 				assert.isFalse(existsSync(destination), "a failed verification must not leave anything in the cache");
 				rmSync(root, { recursive: true, force: true });

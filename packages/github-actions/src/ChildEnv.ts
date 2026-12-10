@@ -73,7 +73,8 @@ export interface WithholdOptions extends WithheldVariables {
 	 * Variables to set over what is left once the withheld ones are removed.
 	 *
 	 * @remarks
-	 * Applied in order, after the removal:
+	 * Applied in order, after the removal and after
+	 * {@link WithholdOptions.prependBasePath}:
 	 *
 	 * - **A string value sets the variable**, replacing any kept value. It may
 	 *   name a withheld variable: an entry here is the caller's explicit grant,
@@ -112,9 +113,48 @@ export interface WithholdOptions extends WithheldVariables {
 	 *   none, a `PATH` withheld through `names` or `prefixes`, or one removed
 	 *   by an `undefined` entry in `set`.
 	 * - **An empty list changes nothing.**
+	 *
+	 * For a `PATH` in `set` that replaces the prepended one instead, pass the
+	 * directories as {@link WithholdOptions.prependBasePath}.
 	 */
 	readonly prependPath?: ReadonlyArray<string>;
+	/**
+	 * Directories to prepend to the `PATH` left once the withheld variables are
+	 * removed, in the order given, before `set` is applied.
+	 *
+	 * @remarks
+	 * The same rules as {@link WithholdOptions.prependPath} (the delimiter, the
+	 * spelling of the key, no empty trailing entry, an absent `PATH` giving the
+	 * directories alone, an empty list changing nothing), applied at the other
+	 * end of the order:
+	 *
+	 * 1. The removal.
+	 * 2. `prependBasePath`, to the `PATH` that is left.
+	 * 3. `set`, so a `PATH` in it replaces the prepended `PATH` whole, and an
+	 *    `undefined` `PATH` in it removes it.
+	 * 4. `prependPath`, to whatever `PATH` the first three left.
+	 *
+	 * For a default `PATH` that a caller's own `PATH` overrides outright:
+	 * `prependBasePath: dirs` with `set: { PATH: own }` gives `own`, where
+	 * `prependPath: dirs` would give `dirs` in front of `own`.
+	 */
+	readonly prependBasePath?: ReadonlyArray<string>;
 }
+
+/**
+ * The name of one of the runner's per-step command files, as
+ * {@link ChildEnv.runnerFiles} lists them.
+ *
+ * @public
+ */
+export type RunnerFileName =
+	| "GITHUB_OUTPUT"
+	| "GITHUB_ENV"
+	| "GITHUB_PATH"
+	| "GITHUB_STATE"
+	| "GITHUB_STEP_SUMMARY"
+	| "GITHUB_ARTIFACTS"
+	| "GITHUB_ARTIFACTS_LIST";
 
 /**
  * The environment {@link ChildEnv.withhold} builds: the whole block a child
@@ -359,7 +399,7 @@ export class ChildEnv {
 		"GITHUB_STEP_SUMMARY",
 		"GITHUB_ARTIFACTS",
 		"GITHUB_ARTIFACTS_LIST",
-	];
+	] satisfies ReadonlyArray<RunnerFileName>;
 
 	/**
 	 * {@link ChildEnv.actionPrivate} and {@link ChildEnv.runnerFiles} as one
@@ -415,6 +455,9 @@ export class ChildEnv {
 	 * prepend to the child's `PATH` as well, pass the directories as
 	 * {@link WithholdOptions.prependPath}:
 	 * `ChildEnv.withhold(base, { ...ChildEnv.actionPrivate, platform, prependPath: dirs })`.
+	 * The order is the removal, {@link WithholdOptions.prependBasePath}, `set`,
+	 * then `prependPath`: a `PATH` in `set` replaces a `prependBasePath` prepend
+	 * and is prepended to by `prependPath`.
 	 *
 	 * The answer is complete, so spread the whole pair into the command
 	 * options.
@@ -456,15 +499,18 @@ export class ChildEnv {
 			kept = kept.filter(([held]) => fold(held) !== name);
 			if (value !== undefined) kept.splice(first === -1 ? kept.length : first, 0, [spelling, value]);
 		};
-		for (const [key, value] of Object.entries(options.set ?? {})) put(key, value);
-		const [dir, ...dirs] = options.prependPath ?? [];
-		if (dir !== undefined) {
+		const prepend = (directories: ReadonlyArray<string> | undefined): void => {
+			const [dir, ...dirs] = directories ?? [];
+			if (dir === undefined) return;
 			const prepended = ChildEnv.prependPath([dir, ...dirs], {
 				base: Object.fromEntries(kept),
 				platform: options.platform,
 			});
 			for (const [key, value] of Object.entries(prepended.env)) put(key, value);
-		}
+		};
+		prepend(options.prependBasePath);
+		for (const [key, value] of Object.entries(options.set ?? {})) put(key, value);
+		prepend(options.prependPath);
 		// `Object.fromEntries` defines each entry as an own property, so a
 		// variable named `__proto__` is carried rather than assigned to the
 		// prototype and lost.
