@@ -140,7 +140,9 @@ const program = Effect.gen(function* () {
   outgrows what a string can hold. A non-zero exit is never an error. To bound
   the run, wrap it in `Effect.timeout`: the interruption closes its scope,
   which stops the child's process group with the command's own `killSignal`
-  and `forceKillAfter`.
+  and `forceKillAfter`. A command with no `forceKillAfter` waits on a child
+  that ignores `SIGTERM` with no limit: build its options with
+  `ChildSpawn.options`, which sets a five-second grace.
 - **`group(name, effect)`** — a raw collapsible for dumping a block of text:
   opens `::group::name`, runs `effect`, always closes with `::endgroup::` via a
   bracket. **The runner cannot nest groups** — a second `::group::`

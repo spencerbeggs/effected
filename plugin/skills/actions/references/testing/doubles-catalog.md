@@ -105,6 +105,7 @@ reason:
 | `ActionEnvironment.layerTest` | seeds the runner's `GITHUB_*`/`RUNNER_*` variables; fail a read by overriding its variable with `""` (missing) or an undecodable value (malformed), never by stubbing a member | one obviously-correct shape, otherwise duplicated across every consumer |
 | `ActionLogger.layerTest` | defaults to silent | so a suite doesn't have to stub every log call to avoid a death |
 | `DryRun.makeTest` | defaults to rehearsing (`true`) | the safe direction; the members are the real `make(true)`, so the double cannot drift from production logic |
+| `ActionCache.makeTest` | `restore` answers a miss (`Option.none()`); `save` still dies | a cold cache is what the live service answers for any key it never saved, and a caller must already handle it; an unstubbed write would report a save that did not happen |
 | `LocalExec.makeTest` (`@effected/commands`) | answers `Option.none()` | *is* the honest global-only wiring, not a fabrication |
 | `IdentityToken.makeTest` (`@effected/oidc`) | answers a real token | a fabricated OIDC token is a real answer to "give me a token" |
 | `SigstoreSigner.makeTest().sign` (`@effected/sbom`) | **dies** | the opposite judgement on the same test: a fabricated bundle is a signature-shaped lie |
@@ -157,6 +158,29 @@ default is a real answer or a fabrication wearing a real answer's shape.
   rejects. See the `effect-testing` skill's
   [TestClock page](../../../effect-testing/references/testclock.md) for the
   general rule.
+- **`TestActionCacheService.make()`** is the runner's cache service in memory,
+  for the **live** `ActionCache.layer`: the real RPC sequence, signed blob
+  urls, archive upload and `tar` run against it. Merge `service.env`
+  (`ACTIONS_RESULTS_URL`, `ACTIONS_RUNTIME_TOKEN`) into
+  `ActionEnvironment.layerTest` and provide `service.httpClient`. A lookup
+  finds only a finalized entry, and the primary key counts as a prefix as on
+  the real service. `entries()` and `calls()` snapshot what the double holds
+  and was asked; `missNextLookups(count)` answers the next lookups as a miss
+  whatever it holds, the shape of another job saving the key between this job's
+  restore and its save, which then answers `"exists"`. For an action running as
+  a separate process, mount `service.handle` on a server of your own and point
+  the variables at it with `service.envFor(origin)`.
+- **`PackageManagerInstaller.layerTestOnDisk(overrides, { root, cached })`**
+  is `layerTest`'s cache model with the seeded entries written to disk under a
+  required scratch `root` (mode `0o755`) and the `.bin` shims an accepted hit
+  answers, for a test that runs what it was handed. It needs `FileSystem` and
+  `Path`; give it a scratch directory, or `@effected/memfs` for a test that only
+  reads the files back.
+- **`ToolInstaller.makeTest(overrides, { cached })`** models the tool cache
+  under the live hit rule. An entry's `directory` moves it for `cachePath`,
+  `find` and the `provision*` answers at once, `reinstall: true` takes the
+  install path whatever the entry holds, and `remove` evicts a seeded entry from
+  the model.
 - **`@effected/github`'s fixture double shares the live pagination
   engine** — a narrow, recorded exception to "never reimplement a double":
   the live client, the fixture double, and the one custom page source in

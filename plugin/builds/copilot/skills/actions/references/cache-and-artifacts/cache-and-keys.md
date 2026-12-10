@@ -140,7 +140,10 @@ be a silent cache-key difference from every sibling action, the worst
 failure mode a cache key can have.
 
 Candidates are matched by their path **relative to the workspace**, making
-"never hash a file outside the workspace" structural; directories are
+"never hash a file outside the workspace" structural. **A pattern without a
+slash matches at the workspace root only**: `pnpm-lock.yaml` and `*.yaml`
+never reach a nested file, so write `**/pnpm-lock.yaml` to match one at any
+depth; directories are
 excluded by an explicit file-type check, because a directory named
 `notes.txt` matches a `**/*.txt` pattern and is not a file.
 `CacheKey.hashMatching` is `matchingFiles` fed straight into `hashFiles` —

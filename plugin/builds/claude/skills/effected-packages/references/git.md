@@ -243,7 +243,10 @@ These members are in the counts above. Read tier unless marked.
   `GIT_CONFIG_COUNT`/`KEY_n`/`VALUE_n`, appended after any inherited
   `GIT_CONFIG_COUNT` entries, which survive) and `timeout` (replaces the 30 s
   per-run ceiling for the scope; a fetch, LFS download or submodule update of a
-  real repository needs it), `unset` (variables removed from each spawn's
+  real repository needs it), `forceKillAfter` (the grace between the first
+  signal and `SIGKILL` for a run stopped by its timeout or an interrupt: every
+  spawn carries five seconds, so a git that ignores `SIGTERM` cannot hold the
+  call open; the inner scope wins), `unset` (variables removed from each spawn's
   inherited environment, such as a hook's `GIT_DIR` or `GIT_INDEX_FILE`; a key
   the spawn sets itself — a pin, a run option's own `env` entry, a `config`
   entry — is never removed) and `untrusted` (below). Nested calls merge, the
@@ -953,6 +956,26 @@ real `git` (2.32 or later) on a POSIX host.
   `Layer.mergeAll(Git.layer, GitFixture.layerIsolated).pipe(Layer.provideMerge(NodeServices.layer))`.
   It carries the whole fixture environment: the fixed identity and date, and
   the `file` transport alone, so code that clones over `https` is refused.
+  **Never `Layer.mergeAll(GitFixture.layerIsolated, Git.layerRunOptions({ env }))`
+  to add run options of your own**: both are built from the same ambient run
+  options and provide one value for one key, so one silently replaces the other
+  (the extra `env` is lost, or the isolation is) and nothing fails.
+  `GitFixture.layerIsolatedWith({ env, config, timeout, forceKillAfter, untrusted, allowProtocol, globalConfig, unset })`
+  installs both in one layer and keeps the isolation: a key `GitFixture.env`
+  sets keeps the fixture's value over an `env` entry of the same name, `unset`
+  joins the fixture's, `config` is appended after the fixture's own, and
+  `untrusted` takes no `reuse`. Each call builds a layer with its own scratch
+  home, so bind it to a `const` once per suite. The other composition is
+  `Git.layerRunOptions({ env }).pipe(Layer.provide(GitFixture.layerIsolated))`,
+  which merges.
+- `GitFixture.outsideRepository` is a scoped directory outside any repository,
+  for a test of what code does where git finds none (needs `FileSystem` and
+  `Path`): `{ root, cwd, runOptions }`, an empty `cwd` inside a temporary `root`
+  and `runOptions` with `GIT_CEILING_DIRECTORIES` set to `root` (and `HOME` and
+  `XDG_CONFIG_HOME` there too), so git started in `cwd` never walks up into a
+  repository holding the temporary directory. `root` is a physical path. Hand
+  `runOptions` to `Git.withRunOptions`; it is a value, not a layer, because the
+  directory exists only inside the scope that made it.
 - **Strict untrusted mode refuses every fixture remote.** Under
   `untrusted: true` (`repositoryConfig: "refuse"`, the default) a
   repository's own `remote.<name>.url` must be a network address (`https`,

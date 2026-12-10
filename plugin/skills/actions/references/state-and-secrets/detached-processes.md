@@ -103,9 +103,10 @@ directory to `PATH`) hits three ways at once:
 - **Windows spells it `Path`, and casing decides who wins** — the
   environment block is case-insensitive on `win32`, and Node's merge keeps
   the lexicographically first spelling, an undocumented internal detail
-  nothing obliges it to keep. `ChildEnv.pathKeyOf(base)` finds the base's
-  own casing (`Path`, `PATH`, or `PATH` when absent) and writes through it,
-  rather than gambling on the dedupe.
+  nothing obliges it to keep. `ChildEnv.pathKeyOf(base, platform)` finds the base's
+  own casing on `win32` (`Path`, `PATH`, or `PATH` when absent) and writes
+  through it, rather than gambling on the dedupe. Off `win32` it answers the
+  exact `PATH`, because a POSIX child reads no other spelling.
 - **`.cmd` shims need a shell** — the Node/Windows spawn hazard tracked as
   CVE-2024-27980: spawning a `.cmd`/`.bat` shim without a shell lets
   argument content reach `cmd.exe`'s own parsing rules, an injection risk
@@ -187,3 +188,24 @@ const command = ChildProcess.make("npm", ["test"], child);
   write the job summary needs them. Withhold them from a child that has no
   business in the step's outputs:
   `names: [...ChildEnv.actionPrivate.names, ...ChildEnv.runnerFiles]`.
+
+## `ChildSpawn`: the same defaults as one command-options value
+
+`ChildSpawn.options({ base, platform, cwd?, withhold?, set?, prependPath?, killGrace? })`
+builds a child's whole `ChildProcess` command options from `ChildEnv.withhold`
+over `base`, withholding `ChildEnv.actionAndStepPrivate` unless `withhold`
+replaces it whole (start from the preset to add a name). The answer also
+fixes `extendEnv: false`, `stdin: "ignore"`, `stdout` and `stderr`
+`"inherit"`, and a `forceKillAfter` of `killGrace` (five seconds by default). It
+sets no `shell`: add `shell: true` where `ChildEnv.needsShell` says so.
+
+`ChildSpawn.isolateRunnerFiles(directory)` is scoped. It writes an empty file
+for each of `ChildSpawn.replaceableRunnerFiles` (the runner files but
+`GITHUB_ARTIFACTS_LIST`) under a fresh directory inside `directory`, removes
+them when the scope closes, and answers a `set` overlay that points the child
+at them, so its writes never reach the step. Read what it wrote from those
+paths before the scope closes. Share one of the step's own files on purpose by
+laying `base`'s value over the overlay, as `GITHUB_STEP_SUMMARY` usually is;
+sharing `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH` or `GITHUB_STATE` lets the
+child write the action's outputs, the job's environment and `PATH`, or the
+state its later phases read.

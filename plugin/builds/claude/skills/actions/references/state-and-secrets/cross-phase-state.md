@@ -81,6 +81,17 @@ example: it calls `ActionState.saveSecret` so `main` can rebuild the
 client, never an output, because a provisioned installation token has no
 business appearing in a workflow's YAML.
 
+**Saved state is not a trusted channel once the step has run a child that
+shares its output.** A child spawned with inherited stdout can print a
+`save-state` command, and one that holds `GITHUB_STATE` can append to the
+file, so a later phase's `get` or `getOptional` reads the child's value as the
+action's own, or finds one where the action saved none. Decoding through
+`schema` proves only the value's shape. A `post` that spends credentials or
+deletes something on what it reads checks the value against what the action
+expects, and a child with no business in the step is spawned with
+`ChildEnv.actionAndStepPrivate` withheld and without inherited stdout
+([detached-processes.md](detached-processes.md)).
+
 ## `DryRun`: the safe default
 
 `DryRun.guard(label, effect, fallback)` runs `effect` for real, or logs

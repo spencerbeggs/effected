@@ -82,7 +82,7 @@ const errorFields = {
 };
 
 /**
- * A {@link (PackageManagerInstallerError:type)} about an integrity: `reason` is
+ * A package manager install error about an integrity: `reason` is
  * `integrityMismatch`, `integrityUnverifiable` or `integrityMissing`, and
  * `artifact` is always set.
  *
@@ -144,7 +144,7 @@ export class PackageManagerIntegrityError extends Schema.TaggedError<PackageMana
 }
 
 /**
- * A {@link (PackageManagerInstallerError:type)} for every reason that is not
+ * A package manager install error for every reason that is not
  * about an integrity: the install failed, and no `artifact` is named.
  *
  * @remarks
@@ -216,7 +216,7 @@ export class PackageManagerInstallFailedError extends Schema.TaggedError<Package
 export type PackageManagerInstallerError = PackageManagerIntegrityError | PackageManagerInstallFailedError;
 
 /**
- * The value side of {@link (PackageManagerInstallerError:type)}: a constructor
+ * The value side of the `PackageManagerInstallerError` union: a constructor
  * that builds the member its `reason` names, and an `instanceof` test for
  * either member.
  *

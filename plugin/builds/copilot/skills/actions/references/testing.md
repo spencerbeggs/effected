@@ -12,7 +12,7 @@ only the instance specific to `@effected/github-actions`, `@effected/github`,
 
 | Construct | Where | Reach for it when |
 | --- | --- | --- |
-| `makeTest(overrides?)` / `layerTest(overrides?)` | every service in the four packages | Building a partial double where every unstubbed member dies when run, naming itself |
+| `makeTest(overrides?)` / `layerTest(overrides?)` | every service in the four packages | Building a partial double where every unstubbed member dies when run, naming itself; `ActionCache.makeTest`'s `restore` is the exception and answers a miss |
 | `GitHubClient.layerFixture(fixtures)` | `@effected/github` | Recording canned responses — paginated ones through the same engine the live client uses — and **asserting the params a method sent**, not only the route it hit |
 | The scripted-`fetch` harness | `@effected/github`'s test suite | Driving the *real* client end to end against canned HTTP |
 | `BlobStore.layerMemory` | `@effected/github-actions` | A real-framing in-memory blob store, not a stub |
@@ -22,7 +22,9 @@ only the instance specific to `@effected/github-actions`, `@effected/github`,
 | `ActionManifest.runnerInputsStrict(manifest, supplied)` | `@effected/github-actions` | The same baseline for a test, as a `Result` failing `ActionManifestUndeclaredInputsError` (`names`) when a supplied name is not declared, so a typo fails instead of leaving the input on its default; `Result.getOrThrow(...)` where a helper wants a throw |
 | `Action.layerStepDebug` | `@effected/github-actions` | Running a program directly, not through `Action.run`, as under step debugging: the layer `Action.run` provides under `RUNNER_DEBUG=1` |
 | `TestOidcRunner.make({ claims?, presign? })` | `@effected/github-actions` | The runner's OIDC token route in memory under the live issuer: `env`, `envFor(origin)` for a server of your own, `audiences()`, `tokens()`; recipe in [the doubles catalog](testing/doubles-catalog.md) |
-| `ToolInstaller.makeTest(overrides?, { cached })` | `@effected/github-actions` | A tool cache under the live hit rule: `{ tool, version, files: [] }` is a tool cached without its binary, which a `provision*` call reinstalls over |
+| `ToolInstaller.makeTest(overrides?, { cached })` | `@effected/github-actions` | A tool cache under the live hit rule: `{ tool, version, files: [] }` is a tool cached without its binary, which a `provision*` call reinstalls over; `directory` points an entry at a directory the test made, and `remove` evicts a seeded entry |
+| `PackageManagerInstaller.layerTestOnDisk(overrides, { root, cached })` | `@effected/github-actions` | The cache model of `layerTest` with each seeded entry's `files` written under a scratch `root` and its `.bin` shims, so a seeded bin runs; `root` is required and the runner's tool cache is never touched |
+| `TestActionCacheService.make()` | `@effected/github-actions` | The runner's cache service in memory under the **live** `ActionCache.layer`: `env`, `envFor(origin)`, `httpClient`, `handle(request)`, `entries()`, `calls()`, `missNextLookups(count)`; recipe in [the doubles catalog](testing/doubles-catalog.md) |
 | `ActionManifest.diff(manifest, { inputs, outputs })` | `@effected/github-actions` | Asserting the code and `action.yml` agree on input and output names, both directions |
 | `ActionInput.recording(env?)` | `@effected/github-actions` | Journaling the inputs a program actually reads, to feed `ActionManifest.diff`: run under `recording.layer`, then `ActionManifest.diff(manifest, { inputs: yield* recording.names })` |
 | `Checkout.recording(answer?)` | `@effected/github-actions` | Standing in for a checkout: journals each call's `CheckoutOptions` and answers a supplied `CheckoutResult` or error, so a program's test never drives real `git`; recipe in [checkout.md](runtime/checkout.md). A test of the real checkout against a failing remote passes `retry: Schedule.recurs(0)` |

@@ -14,7 +14,7 @@
 | `BoundedSpawnFailed` | Interface | The child never ran: the executable is missing or not executable, an argument was refused, or an option is out of range. | from `@effected/commands/node-bounded` |
 | `BoundedStopped` | Interface | The child was terminated before the deadline: the caller's `AbortSignal` aborted, the parent received one of `parentSignals`, or a stream passed the cap under `onOverflow: "terminate"`. | from `@effected/commands/node-bounded` |
 | `BoundedTimedOut` | Interface | The deadline passed and the child was terminated. | from `@effected/commands/node-bounded` |
-| `CommandFailedError` | Class | A command that could not be run, or that ran and failed. | handle a command that failed to spawn, exited non-zero, or timed out |
+| `CommandFailedError` | Class | A command that could not be run, or that ran and failed. | handle a command that failed to spawn, exited non-zero, or timed out, timeout error with the signal that ended the child and whether it was escalated to SIGKILL |
 | `CommandOutput` | Class | What one completed run produced. | captured stdout, stderr and exit code from a finished command run |
 | `CommandOutputError` | Class | A command ran, but its output could not be used. | handle a command whose output was not usable json, exceeded byte cap |
 | `DEFAULT_MAX_OUTPUT_BYTES` | Variable | Default ceiling on captured bytes per stream (16 MiB). | the default 16 MiB per-stream captured output ceiling |
@@ -44,7 +44,7 @@
 | `ResolvedSource` | Variable + TypeAlias | Where a tool was resolved from. | which copy of a tool was resolved from: global or local |
 | `ResolvedTool` | Class | A tool that was found, with everything discovery learned about it. | a tool discovery found, with its resolved source, version and a runnable command builder |
 | `Retry` | Class | Transience classification for command failures, and the retry policy built on it. | classify a command failure as a transient transport hiccup, ready-made retry policy with backoff |
-| `Run` | Class | Structured running of core `ChildProcess.Command` values. | run a subprocess and collect output, text, lines, json, or a streaming line-by-line result |
+| `Run` | Class | Structured running of core `ChildProcess.Command` values. | run a subprocess and collect output, text, lines, json, or a streaming line-by-line result, kill a child that ignores SIGTERM after a grace (`killGrace`, SIGKILL), timeout deadline driven by the Effect Clock and TestClock, escalated flag on a timeout error, grace on an output overflow |
 | `RunOnce` | Class | Run a piece of work once across concurrent processes. | run work once across concurrent processes with a lock file and done marker, stale lock takeover |
 | `RunOnceCommand` | Interface | The command `RunOnce.commandSync` runs. | |
 | `RunOnceCommandHost` | Interface | `RunOnceSyncHost` plus the synchronous runner `RunOnce.commandSync` spawns through. | |
@@ -55,7 +55,7 @@
 | `RunOptions` | Interface | Policy for one run. | |
 | `SECRET_FLAGS` | Variable | Argument tokens whose *following* positional (or `=`-joined value) is a secret. Lowercase; matching is case-insensitive. | argv flag names whose following value is treated as a secret to redact |
 | `ScriptResult` | TypeAlias | One scripted outcome for a spawned command. | |
-| `ScriptedSpawner` | Class | A scripted `ChildProcessSpawner` test double: script each spawn's outcome, read back what was spawned. | test double for ChildProcessSpawner: script each spawn's outcome, inspect recorded spawns |
+| `ScriptedSpawner` | Class | A scripted `ChildProcessSpawner` test double: script each spawn's outcome, read back what was spawned. | test double for ChildProcessSpawner: script each spawn's outcome, inspect recorded spawns, script a child that traps SIGTERM (`trap`), record the signals a run killed it with (`kills`), hang until killed |
 | `SpawnRecord` | Interface | What the scripted spawner observed for one spawn, in call order. | |
 | `SpawnScript` | TypeAlias | The script a `ScriptedSpawner` answers spawns from: the executable and argv in, a `ScriptResult` out. A `Redacted` argument reaches the script as its placeholder (`"<redacted>"`), never its value; the `SpawnRecord` keeps the `Redacted` itself. | |
 | `SyncRun` | TypeAlias | Runs `command` with `args` synchronously, with no shell, to completion. | |

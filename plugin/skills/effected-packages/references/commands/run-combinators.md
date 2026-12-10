@@ -111,6 +111,7 @@ backend in this package.
 ```ts
 export interface RunOptions {
   readonly timeout?: Duration.Input | undefined;   // no default
+  readonly killGrace?: Duration.Input | undefined; // no default
   readonly redact?: ReadonlyArray<Redacted.Redacted<string>> | undefined;
   readonly maxOutputBytes?: number | undefined;    // default Run.DEFAULT_MAX_OUTPUT_BYTES (16 MiB)
 }
@@ -132,7 +133,20 @@ construction options for a deliberately hermetic environment.
 `timeout` has **no default** — an install and a quick status probe cannot
 share a ceiling — and expiry folds into `CommandFailedError { kind:
 "timeout" }` rather than widening every caller's error channel with a
-platform timeout type.
+platform timeout type. The ceiling runs from the spawn on the Effect `Clock`
+(a `TestClock` drives it): at expiry the run sends the command's kill signal,
+keeps draining, waits for the exit, then fails.
+
+`killGrace` is how long a child has after that first signal before its process
+group is sent `SIGKILL`; it also applies when captured output passes
+`maxOutputBytes`. It has no default either. Without it a child that ignores
+`SIGTERM` holds the run past `timeout` for as long as it lives, unless the
+command sets its own `forceKillAfter`. The run holds the grace on the `Clock`
+and the error says in `escalated` whether `SIGKILL` was needed. Native time
+stays in three places: core's one-second wait on the process group after
+each signal, a command's own `forceKillAfter`, and the scope release when an
+interruption from outside closes the run. `killGrace` is copied onto a command
+that sets no `forceKillAfter`, so that release is bounded too.
 
 ## Trap 6 — `Run.text` trims; that silently corrupts column-oriented output
 

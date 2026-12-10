@@ -13,13 +13,13 @@
 | `McpGuardPolicy` | Interface | When a stray exception or rejection ends the process. | from `@effected/mcp-kit/guard` |
 | `McpGuardRunOptions` | Interface | Options for `McpGuard.run`. | from `@effected/mcp-kit/guard` |
 | `McpGuardedServer` | Interface | What `McpGuardRunOptions.load` resolves to: the server and the platform runner to launch it with. | from `@effected/mcp-kit/guard` |
-| `McpHarness` | Class | An in-process MCP client for a real server layer, over queue-backed stdio. | from `@effected/mcp-kit/testing` — test mcp server in-process, call tools over queue-backed stdio |
+| `McpHarness` | Class | An in-process MCP client for a real server layer, over queue-backed stdio. | from `@effected/mcp-kit/testing` — test mcp server in-process, call tools over queue-backed stdio, an over-long stdout line is a strict-stdout defect, never held whole |
 | `McpHarnessOptions` | Interface | Options for `McpHarness.make`. | from `@effected/mcp-kit/testing` |
 | `McpLaunchOptions` | Interface | Options for `McpStdio.launch`. | |
 | `McpProbe` | Class | The smallest proof that an installed MCP bin boots: one initialize, a clean close, and exit 0. | from `@effected/mcp-kit/testing` — smoke-test a built mcp bin, initialize then clean exit |
 | `McpProbeOptions` | Interface | Options for `McpProbe.initialize`. | from `@effected/mcp-kit/testing` |
 | `McpProbeResult` | Interface | What `McpProbe.initialize` observed. | from `@effected/mcp-kit/testing` |
-| `McpProcess` | Class | A spawned MCP server bin a test writes to while it runs. | from `@effected/mcp-kit/testing` — drive a spawned mcp bin, read json-rpc lines, wait for a stderr report with a timeout, never hang on exit |
+| `McpProcess` | Class | A spawned MCP server bin a test writes to while it runs. | from `@effected/mcp-kit/testing` — drive a spawned mcp bin, read json-rpc lines, wait for a stderr report with a timeout, never hang on exit, an over-long stdout line fails as not JSON-RPC and reading resumes at the next line |
 | `McpProcessStderrUntilOptions` | Interface | Options for `McpProcess.stderrUntil`. | from `@effected/mcp-kit/testing` |
 | `McpResourceEntry` | Interface | One resource of a `McpResourceSet`: what `resources/list` shows for it, and how a read gets its content. | |
 | `McpResourceSet` | Class | A set of MCP resources that changes while the server runs: hand it the resources that should exist now, and it brings the server in line with them. | reconcile mcp resources that change at runtime, add retitle remove a resource, hide a deleted resource, send list changed once |

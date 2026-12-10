@@ -53,7 +53,7 @@ its own `find` → `download` → extract → `cacheDir` chain:
 
 - **`provisionFile({ tool, version, url, binary, sha256? })`** for a tool
   that ships as one bare binary (Biome).
-- **`provisionArchive({ tool, version, url, format, binary, subdirectory?, sha256? })`**
+- **`provisionArchive({ tool, version, url, format, binary, subdirectory?, sha256?, reinstall? })`**
   for a tool that ships as an archive (Node, Bun, Deno). `format: "tar"`
   is a gzipped tarball; `"zip"` a zip.
 
@@ -130,6 +130,28 @@ it.
 Compose the primitives yourself only for an install that needs more than
 stripping one wrapper: shims, an overlay, a layout fixup.
 
+**A hit your own check rejects is replaced, not worked around.** When a
+cached binary's `--version` names another version, call the same `provision*`
+with `reinstall: true`: the hit check is skipped and the install runs as for
+a miss, through the same stage-and-swap, and the old entry stays where it is
+until the new one is staged and checked, so a failed reinstall leaves it in
+place. To evict without installing, `remove(tool, version)` answers
+`Effect<boolean, ToolInstallerError>`: `true` when there was an entry. It
+renames the entry out to a `.staging-*` directory before deleting it, so a
+removal that fails part-way never leaves a partial entry for `find` to answer,
+and an entry that is a symbolic link is removed as a link. The tool cache is
+shared: a removal reaches every later step on the runner, an entry the runner
+image or another `setup-*` action wrote included.
+
+**Log an installer failure with `ToolInstaller.show(error)`** (and
+`PackageManagerInstaller.show(error)` for the package-manager one), never
+`error.stderr` or `error.cause`. The line is the `reason`, the `subject`
+quoted so a line break, a `::` or a `##[` in it is spelled as an escape, a
+url subject with its userinfo, query and fragment removed, the HTTP status and
+the expected and measured digests where there are any. An extraction tool's
+`stderr` and the `cause` are never in it. The subjects the package-manager
+installer builds from a `registry` option pass through url redaction too.
+
 ## `PackageManagerInstaller`: exact-version npm/pnpm/bun over `ToolInstaller`
 
 `PackageManagerInstaller.install(pin, options?)` answers an
@@ -180,6 +202,15 @@ answer, whose npm is never hashed and which an integrity-carrying pin never
 gets. pnpm's native binary checked against the
 registry alone does not make it `true`.
 
+**`PackageManagerInstallerError` is a union of two classes with one `_tag`.**
+`PackageManagerIntegrityError` carries the three integrity reasons and
+always an `artifact`; `PackageManagerInstallFailedError` carries
+`downloadFailed`, `extractFailed`, `unsupportedPlatform`, `layoutUnexpected`
+and `cacheFailed` and no `artifact`. The name is a type plus a constructor
+value, not a class: `Effect.catchTag("PackageManagerInstallerError", …)`
+catches both, and a `switch` on `reason` with no `default` is exhaustive and
+narrows `artifact`.
+
 **Match an integrity failure on `reason`, then `artifact`.**
 `integrityMismatch` is a digest that disagreed, `integrityUnverifiable` is one
 that could not be settled or computed (a malformed option, a packument or
@@ -221,6 +252,11 @@ pnpm's placeholder, bun's binary) and the `verified` record. An entry the live
 layer would reinstall over, or no entry, takes the `install` override, and
 dies naming it when there is none. A layout the live layer refuses fails
 typed. `runnerOs`, `arch` and `root` set the double's host and cache path.
+For a test that runs what it was handed, `PackageManagerInstaller.layerTestOnDisk(overrides, { root, cached })`
+writes each seeded entry's `files` under a required scratch `root` (mode
+`0o755`) and the `.bin` shims an accepted hit answers, so the answer's
+`binDir` and `bins` exist; it needs `FileSystem` and `Path`, and never writes
+the runner's own tool cache.
 
 `install`'s `pin` argument is `@effected/npm`'s package-manager-pin type —
 a plain `Schema.Class`, not a service, so it costs nothing in `R`. The
