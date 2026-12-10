@@ -28,6 +28,8 @@ import { Context } from "effect";
  *   `config` (`{ "protocol.ext.allow": "always" }`): a later entry wins.
  *   Untrusted mode's own `-c` pins win over that opt-in.
  * - `timeout` replaces the default per-run ceiling.
+ * - `forceKillAfter` replaces the default grace (five seconds) between the
+ *   `SIGTERM` a stopped spawn is sent and the `SIGKILL` that follows it.
  * - `unset` removes variables from the environment each spawn inherits (a
  *   hook's `GIT_DIR` or `GIT_INDEX_FILE`, say). A key the spawn sets itself
  *   (a pin, a run option's own `env` entry, a `config` entry) is never
@@ -55,6 +57,16 @@ export interface GitRunOptions {
 	readonly config?: Readonly<Record<string, string>>;
 	/** Replaces the per-run timeout. */
 	readonly timeout?: Duration.Input;
+	/**
+	 * How long a stopped `git` gets to exit after `SIGTERM` before it is sent `SIGKILL`. Default five seconds.
+	 *
+	 * @remarks
+	 * A spawn is stopped when its run times out or the calling fiber is interrupted: the spawner sends `SIGTERM`, then
+	 * waits for the process to exit. Without a grace that wait has no limit, so a `git` (or a credential helper or
+	 * hook it started) that ignores `SIGTERM` would hold the call open past its timeout. Cleanup can take this grace
+	 * plus the platform spawner's own short wait after `SIGKILL`. The inner scope's value wins.
+	 */
+	readonly forceKillAfter?: Duration.Input;
 	/** Variables removed from the inherited environment of each spawn; a pinned key is never removed. */
 	readonly unset?: ReadonlyArray<string>;
 	/**
@@ -595,15 +607,16 @@ export const CurrentRunOptions = Context.Reference<GitRunOptions>("@effected/git
 export const isUntrusted = (value: GitRunOptions["untrusted"]): boolean => untrustedMode(value) !== "off";
 
 /**
- * Merges `inner` over `outer`: `env` and `config` key by key, `timeout` inner wins, `unset` the union, `untrusted`
- * sticky and normalised to `true`, or to `{ repositoryConfig: "pin" }` when every scope that turns it on asks for pins
- * alone (the reuse object's cache lives beside the run options, not in them).
+ * Merges `inner` over `outer`: `env` and `config` key by key, the inner `timeout` and `forceKillAfter` winning, `unset`
+ * the union, `untrusted` sticky and normalised to `true`, or to `{ repositoryConfig: "pin" }` when every scope that
+ * turns it on asks for pins alone (the reuse object's cache lives beside the run options, not in them).
  */
 export const mergeRunOptions = (outer: GitRunOptions, inner: GitRunOptions): GitRunOptions => {
 	const env = outer.env === undefined && inner.env === undefined ? undefined : { ...outer.env, ...inner.env };
 	const config =
 		outer.config === undefined && inner.config === undefined ? undefined : { ...outer.config, ...inner.config };
 	const timeout = inner.timeout ?? outer.timeout;
+	const forceKillAfter = inner.forceKillAfter ?? outer.forceKillAfter;
 	const unset =
 		outer.unset === undefined && inner.unset === undefined
 			? undefined
@@ -621,6 +634,7 @@ export const mergeRunOptions = (outer: GitRunOptions, inner: GitRunOptions): Git
 		...(env === undefined ? {} : { env }),
 		...(config === undefined ? {} : { config }),
 		...(timeout === undefined ? {} : { timeout }),
+		...(forceKillAfter === undefined ? {} : { forceKillAfter }),
 		...(unset === undefined ? {} : { unset }),
 		...(untrusted === undefined ? {} : { untrusted }),
 	};
