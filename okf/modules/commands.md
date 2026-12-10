@@ -35,10 +35,10 @@ sources:
     resource: ../../packages/commands/src/internal/veil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T16:05:42Z
+  at: 2026-12-10T16:48:46Z
 x-okfit-integrity:
   generated:
-    body: 8d2e197a2bcec4f7
+    body: 0686459c76cbceea
 ---
 
 # @effected/commands
@@ -472,9 +472,39 @@ carrier through every draining member, plus `ToolDiscovery.resolve` and
 | dying finalizer, interruption pending | `Die(stand-in), Die(finalizer defect), Interrupt` | the same stand-ins: no output |
 | no finalizer defect, interruption pending | `Fail(stand-in), Interrupt` | `Interrupt` alone |
 
-A caller's own `catchCause` around the call is skipped the same way, so a
-mapping that must run belongs in `Effect.onExit` or the uninterruptible half
-of `uninterruptibleMask`. `OutputVeil.commandStandInCause` is the public
+The table's last row is an interruption pending when the run fails. An
+interruption that ends a running child is a different scenario: the run never
+fails, and the span and the caller both end `Interrupt` alone. Neither holds
+output (`Run.finalizer.test.ts` pins both).
+
+`OutputVeil.catchCauseAlways` is `catchCauseAlways` made public, in dual form
+and with a handler that may also succeed, for a caller whose own mapping of a
+cause must run. It is the only form that replaces the cause. `Effect.onExit`
+and `Effect.onError` always run, but they observe: the effect keeps its own
+cause and the finalizer's is added beside it (probed:
+`Die(real), Interrupt, Die(stand-in)` under a pending interruption,
+`Die(real), Die(stand-in)` without one), so they suit a log line given the
+cause through `commandStandInCause`, never a mapping.
+
+When a caller's plain `catchCause` after the un-veiling can be skipped depends
+on what sits between the two. Applied directly to the un-veiled effect, no
+interruption is known to skip it while the cause holds the real error: one
+already pending when the run fails skips the unveil too, so the cause holds
+stand-ins, and one that arrives while the fiber is interruptible replaces the
+failure in flight with the interruption alone (`interruptUnsafe`, the deferred
+interrupt in `runLoop` and `getCont`, `effect/src/internal/effect.ts`). That
+is a reading of core plus a sweep of 180 interruption points in
+`__test__/OutputVeil.test.ts`, not a proof. With an uninterruptible region
+between the two (an `ensuring` or `onExit` finalizer, a scope closing), an
+interruption that arrives there is pending when the failure leaves it: the
+plain handler is skipped with the real error, streams included, still in the
+cause, and `catchCauseAlways` maps it. The same test file pins both.
+
+So an `Interrupt` reason in a caller's cause does not mean the errors beside
+it are stand-ins: an interruption after the un-veiling leaves a command error
+that arrived as a defect in place beside it (a typed failure is dropped only
+when the interruption skips a recovery handler). A caller that records causes
+maps them regardless. `OutputVeil.commandStandInCause` is the public
 cause-level mapping (every `Fail` and `Die` through `commandStandIn`, kinds
 and annotations kept, interrupts passed), built on the private
 `mapCauseValues`, for a caller that logs or records defects.

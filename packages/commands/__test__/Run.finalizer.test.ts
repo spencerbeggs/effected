@@ -466,6 +466,52 @@ describe("Run when a finalizer dies while an interruption of the caller is pendi
 		}),
 	);
 
+	it.effect("an interruption that ends a running child: the run never fails, span and caller end interrupted", () =>
+		Effect.gen(function* () {
+			const { started, tracer } = recorder();
+			const scripted = ScriptedSpawner.make(() => ({ stdout: MARK, stderr: MARK, hang: true }));
+			const fiber = yield* Effect.forkChild(
+				Run.collect(command).pipe(Effect.provide(scripted.layer), Effect.withTracer(tracer)),
+			);
+			while (scripted.spawns.length === 0) yield* Effect.yieldNow;
+			const exit = yield* Fiber.interrupt(fiber).pipe(Effect.andThen(Fiber.await(fiber)));
+			const span = started.find((candidate) => candidate.name === "effected.commands.Run.collect");
+			if (span?.status._tag !== "Ended") return assert.fail("the span did not end");
+			assert.deepStrictEqual(kinds(span.status.exit), ["Interrupt"]);
+			assert.deepStrictEqual(kinds(exit), ["Interrupt"]);
+			assert.notInclude(rendered(span.status.exit), MARK);
+			assert.notInclude(rendered(exit), MARK);
+		}),
+	);
+
+	it.effect("an interruption after the run returned its defect leaves the real error beside the Interrupt", () =>
+		Effect.gen(function* () {
+			const run = (map: boolean) =>
+				Effect.gen(function* () {
+					const reached = yield* Deferred.make<void>();
+					const release = yield* Deferred.make<void>();
+					const gate = Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(release));
+					const failing = Run.collect(command).pipe(Effect.provide(dyingFinalizer(signaled)), Effect.ensuring(gate));
+					const fiber = yield* Effect.forkChild(
+						map
+							? OutputVeil.catchCauseAlways(failing, (cause) => Effect.failCause(OutputVeil.commandStandInCause(cause)))
+							: failing,
+					);
+					yield* Deferred.await(reached);
+					fiber.interruptUnsafe();
+					yield* Deferred.succeed(release, undefined);
+					return yield* Fiber.await(fiber);
+				});
+			// The caller's own finalizer was running when the interruption arrived: the un-veiling was already done.
+			const unmapped = yield* run(false);
+			assert.deepStrictEqual(kinds(unmapped), ["Die", "Die", "Interrupt"]);
+			assert.include(rendered(unmapped), MARK);
+			const mapped = yield* run(true);
+			assert.deepStrictEqual(kinds(mapped), ["Die", "Die", "Interrupt"]);
+			assert.notInclude(rendered(mapped), MARK);
+		}),
+	);
+
 	it.effect("ToolDiscovery.resolve and RunOnce.run keep the output out of every span and the caller", () =>
 		Effect.gen(function* () {
 			const pnpmLocal = LocalExec.layerContext(

@@ -65,18 +65,19 @@ export const mapCauseValues = <E, E2 = E>(
 };
 
 /**
- * `Effect.catchCause` whose handler runs even when an interruption of the fiber is pending.
+ * `Effect.catchCause` whose handler runs even when an interruption of the fiber is pending. The public form is
+ * `OutputVeil.catchCauseAlways`.
  *
  * @remarks
  * `self` runs interruptible, as it would unwrapped; only `f` runs in the uninterruptible region. Core pops the failure
  * continuations of an interruptible region once an interruption is pending, and stops at the edge of an
- * uninterruptible one, so the handler here is always reached: it sees the cause with the interruption added, and what
- * it fails with keeps that interruption. `f` must be a quick, pure mapping, as nothing can interrupt it.
+ * uninterruptible one, so the handler here is always reached: it sees the cause with the interruption added, and the
+ * fiber still ends interrupted whatever it returns. Nothing can interrupt `f`, so it must be quick.
  */
-export const catchCauseAlways = <A, E, R, E2>(
+export const catchCauseAlways = <A, E, R, B, E2, R2>(
 	self: Effect.Effect<A, E, R>,
-	f: (cause: Cause.Cause<E>) => Effect.Effect<never, E2>,
-): Effect.Effect<A, E2, R> => Effect.uninterruptibleMask((restore) => Effect.catchCause(restore(self), f));
+	f: (cause: Cause.Cause<E>) => Effect.Effect<B, E2, R2>,
+): Effect.Effect<A | B, E2, R | R2> => Effect.uninterruptibleMask((restore) => Effect.catchCause(restore(self), f));
 
 /**
  * Inside a span: the success value becomes a {@link Withheld} token, and each failure and defect `standIn` returns a

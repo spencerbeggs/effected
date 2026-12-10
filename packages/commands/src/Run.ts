@@ -805,8 +805,21 @@ const annotate = (command: ChildProcess.Command): Effect.Effect<void> =>
  * region, so the span still ends with
  * `Die(stand-in), Die(finalizer defect), Interrupt`; the unveil outside the
  * span is skipped, so the caller receives the same stand-ins, without the
- * output. With an interruption pending and no dying finalizer, the span ends
- * with `Fail(stand-in), Interrupt` and the caller with the interruption alone.
+ * output.
+ *
+ * **Two interruptions that read differently.** An interruption pending when
+ * the run fails (the child already ended, its scope still closing, no dying
+ * finalizer) ends the span with `Fail(stand-in), Interrupt` and gives the
+ * caller the interruption alone. An interruption that ends a running child
+ * means the run never fails: the span ends with the interruption alone, and so
+ * does the caller. Neither holds output. An interruption that arrives after
+ * the run returned its failure is different again. The un-veiling is done by
+ * then, so a command error that arrived as a defect stays in the caller's
+ * cause, captured streams included, beside the `Interrupt`; a typed failure
+ * stays too unless the interruption skips a recovery handler, which drops it.
+ * So an interruption in a cause does not mean the errors beside it are
+ * stand-ins. `OutputVeil.catchCauseAlways` maps a cause where no interruption
+ * can skip the mapping.
  *
  * @example
  * ```ts
@@ -867,8 +880,9 @@ export class Run {
 	 * its captured `stdout` and `stderr` included, as a `Die` beside the
 	 * finalizer's. A caller that logs or records defects should pass the cause
 	 * through `OutputVeil.commandStandInCause` before it does, so the record
-	 * holds the stand-in. Under a pending interruption the caller receives the
-	 * stand-ins already (see {@link Run}).
+	 * holds the stand-in. Under an interruption pending as that finalizer dies
+	 * the caller receives the stand-ins already, but an interruption in the
+	 * cause is no proof of that, so map it regardless (see {@link Run}).
 	 *
 	 * @example A child whose stdout is read and bounded, stdin and stderr ignored
 	 * ```ts

@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { assertNotSame, assertSame } from "@effected/testing";
-import type { Effect, Stream } from "effect";
-import { Schema } from "effect";
+import type { Stream } from "effect";
+import { Effect, Schema } from "effect";
 import { ChildProcess } from "effect/process";
 import type {
 	CommandFailedErrorOf,
@@ -12,7 +12,7 @@ import type {
 	RunSpawnError,
 	RunTextError,
 } from "../src/index.js";
-import { CommandFailedError, CommandOutputError, Run, ScriptedSpawner } from "../src/index.js";
+import { CommandFailedError, CommandOutputError, OutputVeil, Run, ScriptedSpawner } from "../src/index.js";
 
 /**
  * Each `Run` member declares exactly the failure kinds it can raise. The assertions are COMPILE-TIME: `types:check`
@@ -135,6 +135,17 @@ const jsonLineArm = (error: RunJsonLineError): string =>
 		: error.kind === "spawn" || error.kind === "signaled" || error.kind === "timeout"
 			? error.kind
 			: (error satisfies never);
+
+// `OutputVeil.catchCauseAlways` keeps the member's failure through a cause mapping, in both call forms, and the
+// handler's cause is typed from the effect it is piped onto.
+const mappedPiped = Run.text(command).pipe(
+	OutputVeil.catchCauseAlways((cause) => Effect.failCause(OutputVeil.commandStandInCause(cause))),
+);
+const mappedDirect = OutputVeil.catchCauseAlways(Run.text(command), (cause) =>
+	Effect.failCause(OutputVeil.commandStandInCause(cause)),
+);
+assertSame<typeof mappedPiped, ReturnType<typeof Run.text>>();
+assertSame<typeof mappedDirect, ReturnType<typeof Run.text>>();
 
 describe("Run's declared failures", () => {
 	it("are pinned by the typecheck", () => {

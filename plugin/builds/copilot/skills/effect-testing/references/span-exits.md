@@ -54,7 +54,7 @@ it.effect("the span's exit holds none of the output", () =>
 
   The caller's own cause then holds the defect: read it from `exit.cause.reasons`, not with `Effect.flip`, which a defect escapes.
 
-- **Then add an interruption pending at that moment.** Core runs no recovery handler of an interruptible region once an interruption is pending, so a stand-in applied by a plain `catchCause` is skipped and the span gets the raw value. Hold the finalizer at a `Deferred` gate, interrupt the program there, then release it, so the interruption is pending when the finalizer dies, and no clock is read. In the kit, `SpawnFaults.dyingFinalizer(spawner, { before })` from the private `@effected/testing` runs `before` in that finalizer:
+- **Then add an interruption pending at that moment.** Core runs no recovery handler of an interruptible region once an interruption is pending, so a stand-in applied by a plain `catchCause` is skipped and the span gets the raw value. `OutputVeil.catchCauseAlways` from `@effected/commands` is the `catchCause` an interruption cannot skip. Hold the finalizer at a `Deferred` gate, interrupt the program there, then release it, so the interruption is pending when the finalizer dies, and no clock is read. In the kit, `SpawnFaults.dyingFinalizer(spawner, { before })` from the private `@effected/testing` runs `before` in that finalizer:
 
   ```ts
   const closing = yield* Deferred.make<void>();

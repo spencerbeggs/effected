@@ -1,6 +1,6 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import { Cause, Data, Effect, Exit, Option, Tracer } from "effect";
+import { Cause, Data, Deferred, Effect, Exit, Fiber, Option, References, Tracer } from "effect";
 import { ChildProcess } from "effect/process";
 import { OutputVeil } from "../src/OutputVeil.js";
 import { CommandFailedError, CommandOutputError, Run } from "../src/Run.js";
@@ -166,4 +166,195 @@ describe("OutputVeil", () => {
 		const other = new Error(MARK);
 		assert.strictEqual(OutputVeil.commandStandIn(other), other);
 	});
+});
+
+/*
+ * `OutputVeil.catchCauseAlways` against the forms it is not: a plain `Effect.catchCause`, which core skips once an
+ * interruption of the fiber is pending, and `Effect.onExit` / `Effect.onError`, which run but cannot replace the cause.
+ * No clock is read: the interruption is staged at a `Deferred` gate.
+ */
+
+const real = CommandFailedError.signaled(command, { signal: "SIGKILL", stdout: MARK, stderr: MARK });
+
+/** The reasons of `exit` in order, each defect named `real`, `stand-in` or `other`. */
+const reasons = (exit: Exit.Exit<unknown, unknown>): ReadonlyArray<string> =>
+	Exit.isFailure(exit)
+		? exit.cause.reasons.map((reason) => {
+				if (Cause.isInterruptReason(reason)) return "Interrupt";
+				const value = Cause.isDieReason(reason) ? reason.defect : reason.error;
+				const name = value === real ? "real" : value instanceof CommandFailedError ? "stand-in" : "other";
+				return `${reason._tag}(${name})`;
+			})
+		: ["Success"];
+
+/**
+ * Forks `build(gate)`, interrupts the fiber while it waits at the gate, then opens the gate. With the gate inside an
+ * uninterruptible region, the interruption is pending when the work goes on.
+ */
+const interruptedAtGate = <A, E>(build: (gate: Effect.Effect<void>) => Effect.Effect<A, E>) =>
+	Effect.gen(function* () {
+		const reached = yield* Deferred.make<void>();
+		const release = yield* Deferred.make<void>();
+		const gate = Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(release));
+		const fiber = yield* Effect.forkChild(build(gate));
+		yield* Deferred.await(reached);
+		fiber.interruptUnsafe();
+		yield* Deferred.succeed(release, undefined);
+		return yield* Fiber.await(fiber);
+	});
+
+/** Dies with the real command error once the gate opens, uninterruptibly: the shape of a failure as a scope closes. */
+const diesAfter = (gate: Effect.Effect<void>) => Effect.uninterruptible(Effect.andThen(gate, Effect.die(real)));
+
+/** A handler that maps the cause to its stand-ins and records each cause it was given. */
+const mapping = () => {
+	const seen: Array<ReadonlyArray<string>> = [];
+	const handler = <E>(cause: Cause.Cause<E>) => {
+		seen.push(reasons(Exit.failCause(cause)));
+		return Effect.failCause(OutputVeil.commandStandInCause(cause));
+	};
+	return { seen, handler };
+};
+
+describe("OutputVeil.catchCauseAlways", () => {
+	it.effect("runs under a pending interruption, where a plain catchCause is skipped", () =>
+		Effect.gen(function* () {
+			const plain = mapping();
+			const skipped = yield* interruptedAtGate((gate) => Effect.catchCause(diesAfter(gate), plain.handler));
+			assert.deepStrictEqual(plain.seen, []);
+			assert.deepStrictEqual(reasons(skipped), ["Die(real)", "Interrupt"]);
+			assert.include(rendered(skipped), MARK);
+
+			const always = mapping();
+			const mapped = yield* interruptedAtGate((gate) =>
+				diesAfter(gate).pipe(OutputVeil.catchCauseAlways(always.handler)),
+			);
+			assert.deepStrictEqual(always.seen, [["Die(real)", "Interrupt"]]);
+			assert.deepStrictEqual(reasons(mapped), ["Die(stand-in)", "Interrupt"]);
+			assert.notInclude(rendered(mapped), MARK);
+		}),
+	);
+
+	it.effect("Effect.onExit and Effect.onError run but leave the real defect in the cause", () =>
+		Effect.gen(function* () {
+			const observer = mapping();
+			const pending = yield* interruptedAtGate((gate) =>
+				Effect.onExit(diesAfter(gate), (exit) => (Exit.isFailure(exit) ? observer.handler(exit.cause) : Effect.void)),
+			);
+			assert.deepStrictEqual(reasons(pending), ["Die(real)", "Interrupt", "Die(stand-in)"]);
+			assert.include(rendered(pending), MARK);
+
+			const onExit = yield* Effect.exit(
+				Effect.onExit(Effect.die(real), (exit) => (Exit.isFailure(exit) ? observer.handler(exit.cause) : Effect.void)),
+			);
+			assert.deepStrictEqual(reasons(onExit), ["Die(real)", "Die(stand-in)"]);
+			const onError = yield* Effect.exit(Effect.onError(Effect.die(real), observer.handler));
+			assert.deepStrictEqual(reasons(onError), ["Die(real)", "Die(stand-in)"]);
+			// Each finalizer did run; it could not take the real defect out.
+			assert.deepStrictEqual(observer.seen, [["Die(real)", "Interrupt"], ["Die(real)"], ["Die(real)"]]);
+		}),
+	);
+
+	it.effect("recovers as catchCause does with no interruption, in both call forms", () =>
+		Effect.gen(function* () {
+			const piped = yield* Effect.die(real).pipe(OutputVeil.catchCauseAlways(() => Effect.succeed("recovered")));
+			assert.strictEqual(piped, "recovered");
+			const direct = yield* Effect.exit(OutputVeil.catchCauseAlways(Effect.fail(real), mapping().handler));
+			assert.deepStrictEqual(reasons(direct), ["Fail(stand-in)"]);
+			assert.strictEqual(yield* OutputVeil.catchCauseAlways(Effect.succeed(1), () => Effect.succeed(2)), 1);
+		}),
+	);
+
+	it.effect("leaves the work interruptible, and the fiber ends interrupted whatever the handler returns", () =>
+		Effect.gen(function* () {
+			const always = mapping();
+			const started = yield* Deferred.make<void>();
+			const fiber = yield* Effect.forkChild(
+				Effect.andThen(Deferred.succeed(started, undefined), Effect.never).pipe(
+					OutputVeil.catchCauseAlways(always.handler),
+				),
+			);
+			yield* Deferred.await(started);
+			fiber.interruptUnsafe();
+			assert.deepStrictEqual(reasons(yield* Fiber.await(fiber)), ["Interrupt"]);
+			assert.deepStrictEqual(always.seen, [["Interrupt"]]);
+
+			const recovered = yield* interruptedAtGate((gate) =>
+				diesAfter(gate).pipe(OutputVeil.catchCauseAlways(() => Effect.succeed("recovered"))),
+			);
+			assert.deepStrictEqual(reasons(recovered), ["Interrupt"]);
+		}),
+	);
+});
+
+/*
+ * When a caller's own plain `catchCause`, outside the un-veiling, can be skipped while the cause holds the real error.
+ */
+describe("a caller's catchCause after OutputVeil.unveil", () => {
+	const unveiledDie = (work: Effect.Effect<never>) =>
+		work.pipe(OutputVeil.veil(), Effect.withSpan("Own.die"), OutputVeil.unveil);
+
+	it.effect("an interruption pending at the un-veiling skips both, and the cause holds stand-ins", () =>
+		Effect.gen(function* () {
+			const caller = mapping();
+			const exit = yield* interruptedAtGate((gate) =>
+				unveiledDie(diesAfter(gate)).pipe(Effect.catchCause(caller.handler)),
+			);
+			assert.deepStrictEqual(caller.seen, []);
+			assert.deepStrictEqual(reasons(exit), ["Die(stand-in)", "Interrupt"]);
+			assert.notInclude(rendered(exit), MARK);
+		}),
+	);
+
+	it.effect("an interruption in a finalizer between the two skips the plain handler with the real error held", () =>
+		Effect.gen(function* () {
+			const between = (gate: Effect.Effect<void>) => unveiledDie(Effect.die(real)).pipe(Effect.ensuring(gate));
+
+			// No mapping at all: an Interrupt beside the real error, so an interruption does not mean stand-ins.
+			const unmapped = yield* interruptedAtGate(between);
+			assert.deepStrictEqual(reasons(unmapped), ["Die(real)", "Interrupt"]);
+
+			const plain = mapping();
+			const skipped = yield* interruptedAtGate((gate) => between(gate).pipe(Effect.catchCause(plain.handler)));
+			assert.deepStrictEqual(plain.seen, []);
+			assert.deepStrictEqual(reasons(skipped), ["Die(real)", "Interrupt"]);
+			assert.include(rendered(skipped), MARK);
+
+			const always = mapping();
+			const mapped = yield* interruptedAtGate((gate) =>
+				between(gate).pipe(OutputVeil.catchCauseAlways(always.handler)),
+			);
+			assert.deepStrictEqual(always.seen, [["Die(real)", "Interrupt"]]);
+			assert.deepStrictEqual(reasons(mapped), ["Die(stand-in)", "Interrupt"]);
+			assert.notInclude(rendered(mapped), MARK);
+		}),
+	);
+
+	it.effect("with nothing between the two, no interruption point leaves the real error unmapped", () =>
+		Effect.gen(function* () {
+			// The fiber yields after every `budget` operations, and the interruption lands at the `offset`th turn.
+			let handled = 0;
+			let unhandled = 0;
+			for (const budget of [1, 2, 3]) {
+				for (let offset = 0; offset < 60; offset++) {
+					const caller = mapping();
+					const fiber = yield* Effect.forkChild(
+						unveiledDie(Effect.andThen(Effect.yieldNow, Effect.die(real))).pipe(
+							Effect.catchCause(caller.handler),
+							Effect.provideService(References.MaxOpsBeforeYield, budget),
+						),
+					);
+					for (let turn = 0; turn < offset; turn++) yield* Effect.yieldNow;
+					fiber.interruptUnsafe();
+					const exit = yield* Fiber.await(fiber);
+					assert.notInclude(rendered(exit), MARK, `budget ${budget}, offset ${offset}: ${reasons(exit).join(", ")}`);
+					if (caller.seen.length === 0) unhandled++;
+					else handled++;
+				}
+			}
+			// Controls: the sweep reached interruptions that skipped the handler and ones that came after it.
+			assert.isAbove(unhandled, 0);
+			assert.isAbove(handled, 0);
+		}),
+	);
 });

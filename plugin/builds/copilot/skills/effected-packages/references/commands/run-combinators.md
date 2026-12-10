@@ -291,9 +291,46 @@ skipped. So under all three (a dying finalizer, a child a foreign signal ended, 
 interruption pending) the span ends with `Die(stand-in), Die(finalizer defect),
 Interrupt`, and the caller receives the same stand-ins, without the output. With
 the interruption and no dying finalizer, the span ends with `Fail(stand-in),
-Interrupt` and the caller with the interruption alone. A `catchCause` of your own
-around the call is skipped the same way: a mapping that must run belongs in
-`Effect.onExit`.
+Interrupt` and the caller with the interruption alone.
+
+**Two interruptions read differently.** One pending when the run fails is the case
+above. One that ends a running child means the run never fails: the span and the
+caller both end with the interruption alone. Neither holds output.
+
+**A mapping of the cause that must run is `OutputVeil.catchCauseAlways`.** It is
+`Effect.catchCause` with the handler in an uninterruptible region, so a pending
+interruption cannot skip it, and it is the only form that replaces the cause. The
+work stays interruptible; only the handler does not, so keep it to a quick mapping.
+
+```ts
+const version = Run.text(ChildProcess.make("tool", ["--version"])).pipe(
+  OutputVeil.catchCauseAlways((cause) => Effect.failCause(OutputVeil.commandStandInCause(cause))),
+);
+```
+
+`Effect.onExit` and `Effect.onError` always run too, but they observe a cause and
+cannot replace it: the effect keeps its own cause, and one the finalizer fails with
+is added beside it. Use them for a log line or a record, with the cause passed
+through `OutputVeil.commandStandInCause` first.
+
+**When a plain `catchCause` of your own can be skipped** depends on what sits
+between it and the call:
+
+- **Applied directly to the call, with nothing between them,** no interruption is
+  known to skip it while the cause holds the real error. One already pending when
+  the run fails skips the swap back too, so the cause holds stand-ins. One that
+  arrives while the fiber is interruptible replaces the failure in flight with the
+  interruption alone. That is a reading of core and a sweep of interruption points,
+  not a guarantee: check it against the `effect` you install.
+- **With an uninterruptible region between them** (an `Effect.ensuring` or
+  `Effect.onExit` finalizer, a scope closing, a release), an interruption that
+  arrives in that region is pending when the failure leaves it. The handler is
+  skipped and the cause holds the real error, captured streams included.
+
+**An `Interrupt` in your cause does not mean the errors beside it are stand-ins.**
+An interruption that arrives after the swap back leaves a command error that
+arrived as a defect in place, with its streams, beside the interruption. Map every
+cause you record, whether or not it holds an interruption.
 
 ### What each member fails with
 
