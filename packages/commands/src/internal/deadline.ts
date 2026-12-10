@@ -18,8 +18,19 @@ export interface Stopped {
 	readonly status: ChildProcessSpawner.ExitStatus | undefined;
 }
 
-/** The run's deadline passed and its child was stopped. Internal: `Run` maps it to `CommandFailedError`. */
-export class DeadlineExceeded extends Data.TaggedError("DeadlineExceeded")<{ readonly stopped: Stopped }> {}
+/**
+ * The run's deadline passed and its child was stopped. Internal: `Run` maps it to `CommandFailedError` of kind
+ * `"timeout"`.
+ *
+ * @remarks
+ * It holds how the child ended and nothing the child wrote, so one that leaves `Run` unclassified is inert, and its
+ * message says what it is.
+ */
+export class DeadlineExceeded extends Data.TaggedError("DeadlineExceeded")<{ readonly stopped: Stopped }> {
+	override get message(): string {
+		return "@effected/commands: a run's timeout elapsed and its child was stopped, and the run's failure left it unclassified";
+	}
+}
 
 /** How to stop one child: its first signal, the command's own `forceKillAfter`, and the run's grace. */
 export interface StopPolicy {

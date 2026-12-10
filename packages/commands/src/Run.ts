@@ -6,7 +6,7 @@ import type { Stopped } from "./internal/deadline.js";
 import { DeadlineExceeded, superviseChild } from "./internal/deadline.js";
 import { observeExit, observeSpawn, spawnStart } from "./internal/metrics.js";
 import { Attr } from "./internal/telemetry.js";
-import { mapCauseValues, unveiled, veil } from "./internal/veil.js";
+import { catchCauseAlways, mapCauseValues, unveiled, veil } from "./internal/veil.js";
 import { REDACTED, Redaction } from "./Redaction.js";
 
 /**
@@ -559,12 +559,30 @@ interface Drained<Out> {
 	readonly exitCode: number;
 }
 
-/** The child ran and a signal the run did not send ended it. Internal: `classify` maps it to `CommandFailedError`. */
-class ChildSignaled extends Data.TaggedError("ChildSignaled")<{
-	readonly signal: string;
-	readonly stdout: string;
-	readonly stderr: string;
-}> {}
+/**
+ * The child ran and a signal the run did not send ended it. Internal: `classify` maps it to `CommandFailedError` of
+ * kind `"signaled"`.
+ *
+ * @remarks
+ * It holds the signal and nothing the child wrote. The captured streams wait in `signaledOutput`, keyed by the
+ * carrier, where only `classify` reads them. So a carrier that leaves `Run` unclassified, by a path nobody has thought
+ * of, is inert: no inspection, serialization or walk of it reaches the output, and its message says what it is.
+ */
+class ChildSignaled extends Data.TaggedError("ChildSignaled")<{ readonly signal: string }> {
+	override get message(): string {
+		return `@effected/commands: a child was ended by ${this.signal}, a signal the run did not send, and the run's failure left it unclassified; the child's output is withheld`;
+	}
+}
+
+/** The captured streams of each `ChildSignaled`, by the carrier: nothing reachable from a carrier points here. */
+const signaledOutput = new WeakMap<ChildSignaled, { readonly stdout: string; readonly stderr: string }>();
+
+/** A `ChildSignaled` carrier for `signal`, with the streams kept aside for `classify`. */
+const childSignaled = (signal: string, stdout: string, stderr: string): ChildSignaled => {
+	const carrier = new ChildSignaled({ signal });
+	signaledOutput.set(carrier, { stdout, stderr });
+	return carrier;
+};
 
 /** The raw failure modes of one drained run, before `classify` maps them. */
 type RawFailure = PlatformError.PlatformError | OutputTooLarge | DeadlineExceeded | ChildSignaled;
@@ -613,7 +631,7 @@ const drain = <Out extends string | Uint8Array>(
 			});
 			if (status._tag === "Signaled") {
 				const text = typeof stdout === "string" ? stdout : lossy.decode(stdout);
-				return yield* new ChildSignaled({ signal: status.signal, stdout: text, stderr });
+				return yield* childSignaled(status.signal, text, stderr);
 			}
 			return { stdout, stderr, exitCode: Number(status.code) };
 		}),
@@ -663,6 +681,10 @@ const collectRaw = (
  * error, beside the finalizer's own defect. Un-electing it would buy nothing (core elects again at every recovery, so
  * no `catch` absorbs the finalizer's defect either way) and would make the exit report a typed failure no `catch` can
  * reach. Any other typed failure is the spawner's and becomes kind `"spawn"`; any other defect is not ours and passes.
+ *
+ * It maps in an uninterruptible region (`catchCauseAlways`): with an interruption of the caller pending as that
+ * finalizer dies, core skips every recovery handler of an interruptible region, and a plain `catchCause` here would let
+ * the carrier out. The veil inside the span maps the same way, so the span ends with the classified error's stand-in.
  */
 const classify = <A>(
 	command: ChildProcess.Command,
@@ -676,11 +698,15 @@ const classify = <A>(
 			: value instanceof DeadlineExceeded
 				? CommandFailedError.timedOut(command, options?.redact, endedBy(value.stopped))
 				: value instanceof ChildSignaled
-					? CommandFailedError.signaled(command, value, options?.redact)
+					? CommandFailedError.signaled(
+							command,
+							{ signal: value.signal, ...(signaledOutput.get(value) ?? { stdout: "", stderr: "" }) },
+							options?.redact,
+						)
 					: defect
 						? value
 						: CommandFailedError.spawn(command, value as PlatformError.PlatformError, options?.redact);
-	return Effect.catchCause(raw, (cause) =>
+	return catchCauseAlways(raw, (cause) =>
 		Effect.failCause(mapCauseValues<RawFailure, RunCollectError>(cause, classified)),
 	);
 };
@@ -766,6 +792,22 @@ const annotate = (command: ChildProcess.Command): Effect.Effect<void> =>
  * them, the caller's own spans, logs and messages are its responsibility: an
  * `Effect.fn` of its own that returns the output hands that output to its span.
  *
+ * **A failure can arrive as a defect.** When a finalizer of the run's scope
+ * dies while it closes, core puts its `Die` beside the run's failure and
+ * elects that failure to a defect too, so the caller's cause is
+ * `Die(CommandFailedError), Die(finalizer defect)`: the real error, captured
+ * streams included, in the defect channel, where no `Effect.catch` reaches.
+ * A caller that logs, records or reports defects hands that output on with
+ * them; map the cause through `OutputVeil.commandStandInCause` first, or
+ * wrap its own span with `OutputVeil`. If an interruption of the caller is
+ * pending at that moment, core skips every recovery handler of an
+ * interruptible region. `Run` classifies and veils in an uninterruptible
+ * region, so the span still ends with
+ * `Die(stand-in), Die(finalizer defect), Interrupt`; the unveil outside the
+ * span is skipped, so the caller receives the same stand-ins, without the
+ * output. With an interruption pending and no dying finalizer, the span ends
+ * with `Fail(stand-in), Interrupt` and the caller with the interruption alone.
+ *
  * @example
  * ```ts
  * import { Run } from "@effected/commands";
@@ -819,6 +861,14 @@ export class Run {
 	 * `"notJson"` or `"schema"`, which belong to {@link Run.json} and
 	 * {@link Run.jsonLine}. An exhaustive `switch` on `kind` therefore has no
 	 * arm for them.
+	 *
+	 * Any of these can arrive as a defect instead: when a finalizer of the
+	 * run's scope dies as it closes, the caller's cause holds the real error,
+	 * its captured `stdout` and `stderr` included, as a `Die` beside the
+	 * finalizer's. A caller that logs or records defects should pass the cause
+	 * through `OutputVeil.commandStandInCause` before it does, so the record
+	 * holds the stand-in. Under a pending interruption the caller receives the
+	 * stand-ins already (see {@link Run}).
 	 *
 	 * @example A child whose stdout is read and bounded, stdin and stderr ignored
 	 * ```ts
@@ -896,7 +946,9 @@ export class Run {
 	 * `"signaled"`, more than {@link RunOptions.maxOutputBytes} on either stream fails
 	 * {@link CommandOutputError} of kind `"tooLarge"`, and an opted-in
 	 * {@link RunOptions.timeout} fails kind `"timeout"`. stdout and stderr are
-	 * drained concurrently, as every helper here drains them.
+	 * drained concurrently, as every helper here drains them. Any of these
+	 * failures can arrive as a defect carrying the whole error, as
+	 * {@link Run.collect} describes.
 	 *
 	 * {@link RunOptions.redact} scrubs stderr and every error — a failure's
 	 * `stdout` is the bytes decoded as text, then redacted — but **never the

@@ -263,9 +263,10 @@ so your wrapper error is never built and the command error reaches the span on i
 own, output and all. The veil applies `standIn` to every failure and every defect,
 so make `standIn` fall back to `OutputVeil.commandStandIn` for any value it does not
 own, never return the value. A defect `standIn` does not recognise passes as it is:
-the veil cannot know what an arbitrary defect holds. To transform the failure itself
-rather than its stand-in, map the whole cause with `Effect.catchCause` and
-`Cause.fromReasons`, as `Run` does for its own internal failures.
+the veil cannot know what an arbitrary defect holds. To hand a whole cause on
+without the output (a log line, a record of defects), pass it through
+`OutputVeil.commandStandInCause`: every command error in it, failure or defect,
+becomes its stand-in, and each reason keeps its kind and annotations.
 
 ```ts
 const withoutOutput = (error: unknown): unknown =>
@@ -278,7 +279,21 @@ const withoutOutput = (error: unknown): unknown =>
 also holds a dying finalizer still fails with the `CommandFailedError` or
 `CommandOutputError` it would have failed with, as a defect beside the finalizer's
 own. A `catchTag` cannot recover it, because core never recovers a failure beside a
-defect, and no span receives its output.
+defect, and no span receives its output. A caller that logs or records defects
+receives the real error there, `stdout` and `stderr` included: map the cause
+through `OutputVeil.commandStandInCause` before it goes anywhere.
+
+**An interruption pending as that finalizer dies skips every recovery handler of
+an interruptible region**: core drops the `Fail` reasons, keeps the `Die` reasons
+and adds the interruption. `Run` classifies and veils where an interruption cannot
+skip them, and so does `OutputVeil.veil`, but the swap back outside the span is
+skipped. So under all three (a dying finalizer, a child a foreign signal ended, an
+interruption pending) the span ends with `Die(stand-in), Die(finalizer defect),
+Interrupt`, and the caller receives the same stand-ins, without the output. With
+the interruption and no dying finalizer, the span ends with `Fail(stand-in),
+Interrupt` and the caller with the interruption alone. A `catchCause` of your own
+around the call is skipped the same way: a mapping that must run belongs in
+`Effect.onExit`.
 
 ### What each member fails with
 

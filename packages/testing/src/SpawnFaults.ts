@@ -21,14 +21,19 @@ export class SpawnFaults {
 	 * out of a span, wherever it sits in the cause and not only as a typed failure. `when` picks the spawns that get the
 	 * finalizer (every spawn when omitted), for a program whose earlier spawns, a version probe say, must succeed.
 	 *
+	 * `before` runs in the finalizer before it dies, while the scope closes and nothing can interrupt it. A test gates it
+	 * on a `Deferred` pair to interrupt the program at that moment, so the interruption is pending when the finalizer
+	 * dies: the third condition under which core runs no recovery handler of an interruptible region.
+	 *
 	 * @param spawner - The spawner layer to wrap, such as a `ScriptedSpawner`'s `layer` or a platform layer.
-	 * @param options - `defect`, what the finalizer dies with (default `"finalizer defect"`), and `when`.
+	 * @param options - `defect`, what the finalizer dies with (default `"finalizer defect"`), `when`, and `before`.
 	 */
 	static readonly dyingFinalizer = <E, R>(
 		spawner: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner, E, R>,
 		options: {
 			readonly defect?: unknown;
 			readonly when?: (command: ChildProcess.Command) => boolean;
+			readonly before?: Effect.Effect<void>;
 		} = {},
 	): Layer.Layer<ChildProcessSpawner.ChildProcessSpawner, E, R> =>
 		Layer.effect(
@@ -37,7 +42,9 @@ export class SpawnFaults {
 				ChildProcessSpawner.make((command) =>
 					options.when === undefined || options.when(command)
 						? Effect.andThen(
-								Effect.addFinalizer(() => Effect.die(options.defect ?? "finalizer defect")),
+								Effect.addFinalizer(() =>
+									Effect.andThen(options.before ?? Effect.void, Effect.die(options.defect ?? "finalizer defect")),
+								),
 								inner.spawn(command),
 							)
 						: inner.spawn(command),

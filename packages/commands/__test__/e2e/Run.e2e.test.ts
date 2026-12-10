@@ -199,6 +199,60 @@ describe("Run against real processes", () => {
 			}),
 	);
 
+	it.effect(
+		"the same child with the caller interrupted while the scope closes: the stand-in in the span and the caller",
+		() =>
+			Effect.gen(function* () {
+				const marker = "MARKER-FROM-THE-CHILD";
+				// The dying finalizer holds at a gate while the scope closes, so the interruption is pending when it dies.
+				const closing = yield* Deferred.make<void>();
+				const release = yield* Deferred.make<void>();
+				const dying = SpawnFaults.dyingFinalizer(Platform, {
+					before: Effect.andThen(Deferred.succeed(closing, undefined), Deferred.await(release)),
+				});
+				const ended: Array<Tracer.NativeSpan> = [];
+				const tracer = Tracer.make({
+					span: (options) => {
+						const span = new Tracer.NativeSpan(options);
+						ended.push(span);
+						return span;
+					},
+				});
+				const fiber = yield* Effect.forkChild(
+					Run.collect(ChildProcess.make("sh", ["-c", "printf %s%s MARKER- FROM-THE-CHILD; kill -KILL $$"])).pipe(
+						Effect.provide(dying),
+						Effect.withTracer(tracer),
+					),
+				);
+				yield* Deferred.await(closing);
+				fiber.interruptUnsafe();
+				yield* Deferred.succeed(release, undefined);
+				const exit = yield* Fiber.await(fiber);
+				const span = ended.find((candidate) => candidate.name === "effected.commands.Run.collect");
+				if (span?.status._tag !== "Ended") return assert.fail("no ended Run.collect span");
+				for (const [label, ending] of [
+					["caller", exit],
+					["span", span.status.exit],
+				] as const) {
+					if (!Exit.isFailure(ending)) return assert.fail(`${label}: expected a failure`);
+					assert.deepStrictEqual(
+						ending.cause.reasons.map((reason) => reason._tag),
+						["Die", "Die", "Interrupt"],
+						label,
+					);
+					const standIn = ending.cause.reasons.flatMap((reason) =>
+						Cause.isDieReason(reason) ? [reason.defect] : [],
+					)[0];
+					if (!(standIn instanceof CommandFailedError)) return assert.fail(`${label}: expected the stand-in`);
+					assert.strictEqual(standIn.kind, "signaled", label);
+					assert.isUndefined(standIn.stdout, label);
+					assert.notInclude(inspect(ending, { depth: null, showHidden: true }), marker, label);
+					assert.notInclude(JSON.stringify(ending) ?? "", marker, label);
+					assert.notInclude(Cause.pretty(ending.cause), marker, label);
+				}
+			}),
+	);
+
 	it.effect('a missing binary and a bad cwd are "spawn", never "signaled"', () =>
 		Effect.gen(function* () {
 			const missing = yield* Effect.flip(live(Run.collect(ChildProcess.make("effected-no-such-binary-xyz", []))));

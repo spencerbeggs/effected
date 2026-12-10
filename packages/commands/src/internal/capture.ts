@@ -7,11 +7,16 @@ import { Data, Effect, Ref, Stream } from "effect";
  * @remarks
  * Internal and never exported from the package: `Run` maps it to the public
  * `CommandOutputError`. `Data.TaggedError` is appropriate precisely because it
- * never escapes — it is an in-process signal, not a contract.
+ * is an in-process signal, not a contract. It holds the limit and none of the
+ * captured bytes, so one that leaves `Run` unclassified is inert.
  */
 export class OutputTooLarge extends Data.TaggedError("OutputTooLarge")<{
 	readonly limit: number;
-}> {}
+}> {
+	override get message(): string {
+		return `@effected/commands: a child's captured output passed its ${this.limit}-byte limit, and the run's failure left it unclassified; nothing captured is kept here`;
+	}
+}
 
 /**
  * Collects a byte stream into a string, failing once more than `limit` bytes

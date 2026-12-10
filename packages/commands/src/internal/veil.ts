@@ -16,6 +16,13 @@ import { Cause, Effect } from "effect";
  * whole. So every `Fail`'s error and every `Die`'s defect goes through the stand-in, and each reason keeps its kind
  * and its annotations (stack frames and span, which the runtime writes and the run never does), so the caller's cause
  * reads as it did. A defect the stand-in does not recognise passes as it is, and an interruption carries no value.
+ *
+ * The veil maps in an uninterruptible region ({@link catchCauseAlways}), and the unveil does not. Core runs no recovery
+ * handler of an interruptible region once an interruption is pending: it pops every failure continuation, drops the
+ * `Fail` reasons, keeps the `Die` reasons and adds the interruption. So with a finalizer dying while the run's scope
+ * closes and an interruption pending, a plain `catchCause` veil would be skipped and the span would end with the real
+ * defect. The veil always runs; the unveil is skipped under that coincidence, and then the caller receives the
+ * stand-in, never the output. That is the safe direction: a skipped unveil withholds, a skipped veil would leak.
  */
 
 /** Real values by the token or stand-in that took their place in a span's exit. */
@@ -30,14 +37,6 @@ const isObject = (value: unknown): value is object =>
 /** The real value `value` stands in for, or `value` itself. */
 const reveal = (value: unknown): unknown => (isObject(value) && held.has(value) ? held.get(value) : value);
 
-/**
- * Inside a span: the success value becomes a {@link Withheld} token, and each failure `standIn` returns a different
- * object for becomes that object.
- *
- * @remarks
- * `standIn` returns its argument unchanged for a failure that holds no output. The types are kept: the values are
- * swapped back by {@link unveil} before anything outside the span sees them.
- */
 /**
  * `cause` with `f` applied to every `Fail`'s error and every `Die`'s defect (`defect` says which), each reason keeping
  * its kind and its annotations; the same cause when `f` changed nothing. Interruptions pass as they are.
@@ -65,11 +64,19 @@ export const mapCauseValues = <E, E2 = E>(
 	return (changed ? Cause.fromReasons(reasons) : cause) as Cause.Cause<E2>;
 };
 
-/** `self` with every failure and defect of its cause passed through `f`, the types kept. */
-const mapValues =
-	(f: (value: unknown) => unknown) =>
-	<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-		Effect.catchCause(self, (cause) => Effect.failCause(mapCauseValues<E>(cause, f)));
+/**
+ * `Effect.catchCause` whose handler runs even when an interruption of the fiber is pending.
+ *
+ * @remarks
+ * `self` runs interruptible, as it would unwrapped; only `f` runs in the uninterruptible region. Core pops the failure
+ * continuations of an interruptible region once an interruption is pending, and stops at the edge of an
+ * uninterruptible one, so the handler here is always reached: it sees the cause with the interruption added, and what
+ * it fails with keeps that interruption. `f` must be a quick, pure mapping, as nothing can interrupt it.
+ */
+export const catchCauseAlways = <A, E, R, E2>(
+	self: Effect.Effect<A, E, R>,
+	f: (cause: Cause.Cause<E>) => Effect.Effect<never, E2>,
+): Effect.Effect<A, E2, R> => Effect.uninterruptibleMask((restore) => Effect.catchCause(restore(self), f));
 
 /**
  * Inside a span: the success value becomes a {@link Withheld} token, and each failure and defect `standIn` returns a
@@ -87,21 +94,26 @@ export const veil = (standIn: (error: unknown) => unknown) => {
 		return replacement;
 	};
 	return <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-		self.pipe(
-			Effect.map((value) => {
+		catchCauseAlways(
+			Effect.map(self, (value) => {
 				const token = new Withheld();
 				held.set(token, value);
 				return token as A;
 			}),
-			mapValues(hide),
+			(cause) => Effect.failCause(mapCauseValues<E>(cause, hide)),
 		);
 };
 
-/** Outside the span: the real success value, failures and defects back in place of the {@link veil}ed ones. */
+/**
+ * Outside the span: the real success value, failures and defects back in place of the {@link veil}ed ones.
+ *
+ * @remarks
+ * An ordinary `catchCause` on purpose: under a pending interruption it is skipped and the caller keeps the stand-ins.
+ */
 export const unveil = <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-	self.pipe(
-		Effect.map((value) => reveal(value) as A),
-		mapValues(reveal),
+	Effect.catchCause(
+		Effect.map(self, (value) => reveal(value) as A),
+		(cause) => Effect.failCause(mapCauseValues<E>(cause, reveal)),
 	);
 
 /** `f` with {@link unveil} applied to every effect it returns: the outside of a span whose inside {@link veil}s. */

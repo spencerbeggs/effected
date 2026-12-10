@@ -55,3 +55,20 @@ describe("SpawnFaults.dyingFinalizer", () => {
 		}),
 	);
 });
+
+describe("SpawnFaults.dyingFinalizer's before", () => {
+	it.effect("runs in the finalizer before it dies", () =>
+		Effect.gen(function* () {
+			const order: Array<string> = [];
+			const inner = failing("spawn refused");
+			const layer = SpawnFaults.dyingFinalizer(inner.layer, {
+				before: Effect.sync(() => {
+					order.push("before");
+				}),
+			});
+			const exit = yield* Effect.exit(spawn("tool").pipe(Effect.provide(layer)));
+			assert.deepStrictEqual(order, ["before"]);
+			assert.deepStrictEqual(defectsOf(exit), ["spawn refused", "finalizer defect"]);
+		}),
+	);
+});

@@ -35,10 +35,10 @@ sources:
     resource: ../../packages/commands/src/internal/veil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T12:39:17Z
+  at: 2026-12-10T16:05:42Z
 x-okfit-integrity:
   generated:
-    body: 50806dba2a4cf793
+    body: 8d2e197a2bcec4f7
 ---
 
 # @effected/commands
@@ -425,10 +425,18 @@ caller's: an `Effect.catch`, `catchTag` or `mapError` between a failure and
 its veil never sees an elected defect, which `OutputVeil`'s TSDoc spells out
 with the cause-based alternative.
 
-**The internal carriers are classified on the cause.** A drained run fails
-with module-private carriers (`ChildSignaled`, holding the signalled child's
-streams; `DeadlineExceeded`; `OutputTooLarge`) that `classify` maps to
-`CommandFailedError` or `CommandOutputError`. It maps the whole cause with
+**The internal carriers are classified on the cause, and hold no output.** A
+drained run fails with module-private carriers (`ChildSignaled`, holding the
+signal; `DeadlineExceeded`, holding how the stopped child ended;
+`OutputTooLarge`, holding the byte limit) that `classify` maps to
+`CommandFailedError` or `CommandOutputError`. None holds anything the child
+wrote: a signalled child's streams wait in a module-private `WeakMap` keyed by
+its carrier, and only `classify` reads them. So a carrier that leaves `Run`
+unclassified, by a path nobody has thought of, is inert to inspection,
+serialization and an own-property walk, and its message names the package
+and says what it is. That is the root fix; the ordering of recovery handlers
+then decides only how much a span and a caller learn, never whether output
+leaks. It maps the whole cause with
 `Effect.catchCause`, not the typed failure with `Effect.catch`, so a carrier
 core elected to a defect beside a dying finalizer is classified too and never
 leaves `Run` as itself. It keeps the reason's kind: an elected carrier stays a
@@ -440,13 +448,47 @@ any other defect is not the run's and passes. `__test__/Run.finalizer.test.ts`
 pins it over a scripted spawner whose spawn scope holds a dying finalizer, and
 one e2e case does over the real spawner.
 
+**Classification and the veil run where an interruption cannot skip them.**
+Core runs no recovery handler of an interruptible region once an interruption
+of the fiber is pending: `exitFailCause` (`effect/src/internal/core.ts`) pops
+every failure continuation, drops the `Fail` reasons, keeps the `Die` reasons
+and adds the interruption, and stops at the edge of an uninterruptible region.
+So a dying finalizer, a child a foreign signal ended and a pending
+interruption together used to skip both `catchCause`s and hand the carrier,
+with the child's stdout on it, to the span and the caller (found by
+`@savvy-web/silk-action`). `classify` and the veil now map in
+`catchCauseAlways` (`internal/veil.ts`): `uninterruptibleMask` with the work
+restored and only the pure mapping uninterruptible. The two must move
+together: a guarded `classify` under an unguarded veil hands the span the
+classified error, output and all. The unveil stays an ordinary `catchCause`,
+deliberately: a skipped unveil withholds, a skipped veil would leak. What
+results, pinned by the interruption variant in `Run.finalizer.test.ts` (each
+carrier through every draining member, plus `ToolDiscovery.resolve` and
+`RunOnce.run`) and one e2e case over the real spawner:
+
+| Condition | Span ends with | Caller receives |
+| --- | --- | --- |
+| dying finalizer, no interruption | `Die(stand-in), Die(finalizer defect)` | `Die(real error, output included), Die(finalizer defect)` |
+| dying finalizer, interruption pending | `Die(stand-in), Die(finalizer defect), Interrupt` | the same stand-ins: no output |
+| no finalizer defect, interruption pending | `Fail(stand-in), Interrupt` | `Interrupt` alone |
+
+A caller's own `catchCause` around the call is skipped the same way, so a
+mapping that must run belongs in `Effect.onExit` or the uninterruptible half
+of `uninterruptibleMask`. `OutputVeil.commandStandInCause` is the public
+cause-level mapping (every `Fail` and `Die` through `commandStandIn`, kinds
+and annotations kept, interrupts passed), built on the private
+`mapCauseValues`, for a caller that logs or records defects.
+
 `OutputVeil` is the public form of the same mechanism, for a span outside this
 package that encloses a command call: `veil(standIn)` inside the span,
 `unveil` or `unveiled` outside it, and `commandStandIn` for a wrapper error
 that carries a command error as its cause. `@effected/npm`'s `PackagePublish`
 spans and `@effected/workspaces`' catalog, snapshot and `PackedInstall.run`
-spans use it. A veil covers only the span it is applied to: an error that
-carries output by design still reaches every span above one that veils it,
+spans use it, and inherit the guard: under a pending interruption their own
+`mapError` that wraps a command error is skipped, so their span and caller get
+`Run`'s stand-in rather than their wrapper error, and a wrapper error that
+already exists still meets their guarded veil. A veil covers only the span it
+is applied to: an error that carries output by design still reaches every span above one that veils it,
 and `effected.npm.Manifest.resolve` is one such span, left because
 `Manifest.ts` may not import `@effected/commands`.
 
