@@ -172,7 +172,7 @@ describe("Run.text", () => {
 		}),
 	);
 
-	it.effect("the message surfaces stderr, falling back to stdout when stderr is empty", () =>
+	it.effect("the message leaves the output out; messageWithOutput falls back to stdout when stderr is empty", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
 				withScript(
@@ -180,7 +180,10 @@ describe("Run.text", () => {
 					() => ({ stdout: "npm error here", exit: 1 }),
 				),
 			);
-			assert.include(error.message, "npm error here");
+			assert.include(error.message, "(exit 1)");
+			assert.notInclude(error.message, "npm error here");
+			assert.strictEqual(error.stdout, "npm error here");
+			assert.include(error.messageWithOutput(), "npm error here");
 		}),
 	);
 });
@@ -424,7 +427,8 @@ describe("Run.jsonLine", () => {
 				assert.strictEqual(error.exitCode, 7);
 				assert.strictEqual(error.stderr, "boom from node");
 				assert.include(error.message, "exit 7");
-				assert.include(error.message, "boom from node");
+				assert.notInclude(error.message, "boom from node");
+				assert.include(error.messageWithOutput(), "boom from node");
 			}
 		}),
 	);

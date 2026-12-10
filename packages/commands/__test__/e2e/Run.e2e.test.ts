@@ -8,9 +8,9 @@
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Schema } from "effect";
+import { Deferred, Effect, Fiber, Schema, Sink, Stdio } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { CommandFailedError, Run } from "../../src/Run.js";
+import { CommandFailedError, CommandOutputError, Run } from "../../src/Run.js";
 
 /** The real platform services, built once for the file. */
 const Platform = NodeServices.layer;
@@ -273,6 +273,41 @@ describe("RunOptions.killGrace against a real spawn", () => {
 		10_000,
 	);
 
+	it.live.skipIf(process.platform === "win32")(
+		"an explicit killGrace bounds an interruption from outside the run, with no timeout set",
+		() =>
+			Effect.gen(function* () {
+				// The child traps SIGTERM, then prints its pid: the pid arriving through the tee is the sign the trap is set.
+				const pid = yield* Deferred.make<number>();
+				const tee = Stdio.layerTest({
+					stdout: () =>
+						Sink.forEachArray((chunks) =>
+							Deferred.succeed(
+								pid,
+								Number(
+									chunks.map((chunk) => (typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk))).join(""),
+								),
+							),
+						),
+				});
+				const stubborn = node(
+					`process.on('SIGTERM', () => {}); process.stdout.write(String(process.pid)); ${selfEnding}`,
+				);
+				const run = yield* Effect.forkChild(
+					live(Run.collectTee(stubborn, { killGrace: "300 millis" }).pipe(Effect.provide(tee))),
+				);
+				const child = yield* Deferred.await(pid);
+				assert.isTrue(isAlive(child));
+				// The interrupt closes the run's scope; it returns once the spawner's release has ended the child, which
+				// SIGTERM alone never does here. `Run` copied the grace onto the command as its `forceKillAfter`.
+				yield* Fiber.interrupt(run);
+				assert.isFalse(isAlive(child));
+			}),
+		// The deadline is the assertion. The control is the same run without killGrace: the release waits on the trapped
+		// SIGTERM until the child ends itself, long after this timeout.
+		10_000,
+	);
+
 	it.effect("a stream the command does not pipe is not captured, so it never counts toward the cap", () =>
 		Effect.gen(function* () {
 			// "ignore" and "inherit" both leave the handle's stream empty in the spawner.
@@ -328,5 +363,48 @@ describe("Run.detach lifecycle", () => {
 				assert.isFalse(isAlive(Number(pid)), "a referenced child must not survive its scope");
 			}),
 		15_000,
+	);
+});
+
+describe("the bounded-stdout recipe on Run.collect", () => {
+	// The shape of `Run.collect`'s `@example`: stdout read and bounded, stdin and stderr ignored.
+	const limits = { maxOutputBytes: 1024, timeout: "30 seconds", killGrace: "2 seconds" } as const;
+	const version = (file: string) =>
+		Run.collect(ChildProcess.make(file, ["--version"], { stdin: "ignore", stderr: "ignore" }), limits).pipe(
+			Effect.map((output) => (output.exitCode === 0 ? output.stdout.trim() : undefined)),
+			Effect.catchTag("CommandFailedError", (error) => {
+				switch (error.kind) {
+					case "spawn":
+					case "signaled":
+					case "timeout":
+						return Effect.succeed(undefined);
+				}
+			}),
+		);
+
+	it.effect("reads a real binary's version", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(yield* live(version(process.execPath)), process.version);
+			assert.isUndefined(yield* live(version("effected-no-such-binary-xyz")));
+		}),
+	);
+
+	const bounded = (script: string) =>
+		Run.collect(ChildProcess.make(process.execPath, ["-e", script], { stdin: "ignore", stderr: "ignore" }), limits);
+
+	it.effect("an ignored stderr far past the cap is never counted", () =>
+		Effect.gen(function* () {
+			const output = yield* live(bounded("process.stderr.write('e'.repeat(65536)); process.stdout.write('v1.2.3')"));
+			assert.strictEqual(output.stdout, "v1.2.3");
+			assert.strictEqual(output.stderr, "");
+		}),
+	);
+
+	it.effect("stdout past the cap fails tooLarge", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(live(bounded("process.stdout.write('x'.repeat(4096))")));
+			assert.instanceOf(error, CommandOutputError);
+			assert.strictEqual(error.kind, "tooLarge");
+		}),
 	);
 });

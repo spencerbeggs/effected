@@ -95,12 +95,14 @@ describe("a child a signal ended", () => {
 		}),
 	);
 
-	it.effect("the message names the signal and the tail of what the child wrote", () =>
+	it.effect("the message names the signal and leaves what the child wrote on the fields", () =>
 		Effect.gen(function* () {
 			const error = yield* failed(Run.text(command));
 			assert.include(error.message, "(ended by a signal)");
 			assert.include(error.message, "(SIGKILL)");
-			assert.include(error.message, "partial err");
+			assert.notInclude(error.message, "partial err");
+			assert.strictEqual(error.stderr, "partial err");
+			assert.include(error.messageWithOutput(), "partial err");
 			assert.notInclude(error.message, "timed out");
 		}),
 	);

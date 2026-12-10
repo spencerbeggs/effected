@@ -354,9 +354,11 @@ export const makeFetchConfigDependency =
 				});
 				yield* Run.text(command, { timeout: FETCH_TIMEOUT }).pipe(
 					Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+					// pnpm says why a fetch failed (a 404, an auth refusal) on stderr, and `Run` keeps a child's output out
+					// of its error's message, so this message asks for the tail itself.
 					Effect.mapError((cause) =>
 						failed(
-							`fetching ${key} with \`${executable} ${fetchArgs("<scratch>", request.stores).join(" ")}\` failed: ${messageOf(cause)}`,
+							`fetching ${key} with \`${executable} ${fetchArgs("<scratch>", request.stores).join(" ")}\` failed: ${cause.messageWithOutput()}`,
 							cause,
 						),
 					),

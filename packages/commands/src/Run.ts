@@ -32,8 +32,8 @@ export const DEFAULT_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
  */
 export const DEFAULT_KILL_GRACE: Duration.Input = "5 seconds";
 
-/** Characters shown from the tail of captured output in an error message. */
-const MAX_MESSAGE_CHARS = 2000;
+/** Characters of captured output `messageWithOutput` renders, from the tail. */
+const MAX_OUTPUT_TAIL_CHARS = 2000;
 
 /**
  * Policy for one run.
@@ -91,13 +91,21 @@ export interface RunOptions {
 	 * {@link RunOptions.maxOutputBytes}, so neither leaves a child that ignores
 	 * `SIGTERM` running.
 	 *
-	 * What still runs on native time, outside the `Clock`: after each signal
-	 * the Node spawner gives the rest of the child's process group up to one
-	 * second to exit, and an interruption from outside the run (a caller's own
-	 * `Effect.timeout`, a fiber interrupt) closes the run's scope, whose release
-	 * is the spawner's. For that path the grace is copied onto the command as
-	 * its `forceKillAfter` when the command sets none, so the release is
-	 * bounded too.
+	 * It also bounds an interruption from outside the run: a caller's own
+	 * `Effect.timeout`, a fiber interrupt, a parent scope closing. That path
+	 * does not go through the run's stop; it closes the run's scope, whose
+	 * release is the spawner's, which sends the command's `killSignal` and
+	 * escalates only on the command's `forceKillAfter`. So the run copies the
+	 * grace onto the command as its `forceKillAfter` whenever the command sets
+	 * none: an explicit `killGrace` with or without a timeout, and the default
+	 * under one. A child that ignores `SIGTERM` is then sent `SIGKILL` after
+	 * the grace however the run ends. With no `killGrace`, no timeout and no
+	 * `forceKillAfter` of the command's own, an interrupted run waits for such a
+	 * child without limit.
+	 *
+	 * What runs on native time, outside the `Clock`: that release's
+	 * `forceKillAfter`, and, after each signal, the Node spawner's wait of up to
+	 * one second for the rest of the child's process group.
 	 */
 	readonly killGrace?: Duration.Input | undefined;
 	/**
@@ -171,8 +179,8 @@ const safeText = (text: string, secrets: ReadonlyArray<Redacted.Redacted<string>
 /** Tail-bounded rendering: tools write warnings first and the real error last. */
 const tail = (text: string): string => {
 	const trimmed = text.trim();
-	if (trimmed.length <= MAX_MESSAGE_CHARS) return trimmed;
-	return `...[${trimmed.length - MAX_MESSAGE_CHARS} chars truncated from head]...\n${trimmed.slice(-MAX_MESSAGE_CHARS)}`;
+	if (trimmed.length <= MAX_OUTPUT_TAIL_CHARS) return trimmed;
+	return `...[${trimmed.length - MAX_OUTPUT_TAIL_CHARS} chars truncated from head]...\n${trimmed.slice(-MAX_OUTPUT_TAIL_CHARS)}`;
 };
 
 /**
@@ -223,9 +231,9 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 		command: ChildProcess.Command,
 		output: CommandOutput,
 		secrets?: ReadonlyArray<Redacted.Redacted<string>> | undefined,
-	): CommandFailedError => {
+	): CommandFailedErrorOf<"nonZero"> => {
 		const described = describeCommand(command);
-		return new CommandFailedError({
+		return failedOf({
 			kind: "nonZero",
 			command: described.command,
 			args: safeArgs(described.args, secrets),
@@ -240,9 +248,9 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 		command: ChildProcess.Command,
 		cause: PlatformError.PlatformError,
 		secrets?: ReadonlyArray<Redacted.Redacted<string>> | undefined,
-	): CommandFailedError => {
+	): CommandFailedErrorOf<"spawn"> => {
 		const described = describeCommand(command);
-		return new CommandFailedError({
+		return failedOf({
 			kind: "spawn",
 			command: described.command,
 			args: safeArgs(described.args, secrets),
@@ -260,9 +268,9 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 		command: ChildProcess.Command,
 		ended: { readonly signal: string; readonly stdout: string; readonly stderr: string },
 		secrets?: ReadonlyArray<Redacted.Redacted<string>> | undefined,
-	): CommandFailedError => {
+	): CommandFailedErrorOf<"signaled"> => {
 		const described = describeCommand(command);
-		return new CommandFailedError({
+		return failedOf({
 			kind: "signaled",
 			command: described.command,
 			args: safeArgs(described.args, secrets),
@@ -288,9 +296,9 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 			readonly signal?: string | undefined;
 			readonly escalated?: boolean | undefined;
 		},
-	): CommandFailedError => {
+	): CommandFailedErrorOf<"timeout"> => {
 		const described = describeCommand(command);
-		return new CommandFailedError({
+		return failedOf({
 			kind: "timeout",
 			command: described.command,
 			args: safeArgs(described.args, secrets),
@@ -312,7 +320,14 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 		);
 	}
 
-	/** Names the command and surfaces the tail of whichever stream carries the cause. */
+	/**
+	 * Names the command (its arguments redacted), the kind, and the exit code or signal. Never what the child wrote.
+	 *
+	 * @remarks
+	 * Every `Run` member is a span, and a span ends with the run's exit, so the message is what an exporter records
+	 * for a failed run before any caller can catch it. The captured streams stay on `stdout` and `stderr`; a caller
+	 * that wants them in its own log line asks for {@link CommandFailedError.messageWithOutput}.
+	 */
 	override get message(): string {
 		const rendered = this.args.length > 0 ? `${this.command} ${this.args.join(" ")}` : this.command;
 		const parts = [`Command "${rendered}" failed`];
@@ -321,11 +336,21 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 		if (this.kind === "signaled") parts.push("(ended by a signal)");
 		if (this.exitCode !== undefined) parts.push(`(exit ${this.exitCode})`);
 		if (this.signal !== undefined) parts.push(`(${this.signal})`);
-		// Prefer stderr; fall back to stdout, because npm and friends route real
-		// errors there often enough that dropping it hides causes.
-		const stream = this.stderr?.trim() ? this.stderr : this.stdout?.trim() ? this.stdout : undefined;
-		if (stream !== undefined) parts.push(`:\n${tail(stream)}`);
 		return parts.join(" ");
+	}
+
+	/**
+	 * The `message` followed by the last 2000 characters of captured stderr, or of stdout when stderr holds no text,
+	 * for a caller that writes the failure to its own log.
+	 *
+	 * @remarks
+	 * stdout is the fallback because npm and friends route real errors there often enough that dropping it hides
+	 * causes. The text is the captured stream as stored, so already redacted. It is whatever the child wrote, so it
+	 * belongs only where the caller chose to put it, never in a span or an error message a span records.
+	 */
+	messageWithOutput(): string {
+		const stream = this.stderr?.trim() ? this.stderr : this.stdout?.trim() ? this.stdout : undefined;
+		return stream === undefined ? this.message : `${this.message}:\n${tail(stream)}`;
 	}
 }
 
@@ -361,6 +386,13 @@ export class CommandOutputError extends Schema.TaggedError<CommandOutputError>()
 	/** Captured standard output, redacted, when the process ran. */
 	stdout: Schema.optionalKey(Schema.String),
 }) {
+	/**
+	 * Names the command, the kind, and the exit code when one is carried. Never what the child wrote.
+	 *
+	 * @remarks
+	 * The captured streams stay on `stdout` and `stderr`, for the reason {@link CommandFailedError}'s `message` gives;
+	 * {@link CommandOutputError.messageWithOutput} adds the stderr tail on request.
+	 */
 	override get message(): string {
 		const parts: Array<string> = [];
 		if (this.kind === "notJson") {
@@ -371,10 +403,106 @@ export class CommandOutputError extends Schema.TaggedError<CommandOutputError>()
 			parts.push(`Command "${this.command}" produced more output than the configured limit`);
 		}
 		if (this.exitCode !== undefined) parts.push(`(exit ${this.exitCode})`);
-		if (this.stderr !== undefined && this.stderr.trim().length > 0) parts.push(`:\n${tail(this.stderr)}`);
 		return parts.join(" ");
 	}
+
+	/**
+	 * The `message` followed by the last 2000 characters of captured stderr, when it holds text, for a caller that
+	 * writes the failure to its own log.
+	 *
+	 * @remarks
+	 * Only stderr: stdout is the output that could not be used, not an account of why. The text is redacted, as
+	 * stored, and belongs only where the caller chose to put it.
+	 */
+	messageWithOutput(): string {
+		return this.stderr?.trim() ? `${this.message}:\n${tail(this.stderr)}` : this.message;
+	}
 }
+
+/**
+ * A {@link CommandFailedError} whose `kind` is one of `K`: the failure a `Run` member declares when it can raise only
+ * those kinds.
+ *
+ * @remarks
+ * A type, not a class: the value is an ordinary {@link CommandFailedError}, so `catchTag("CommandFailedError")`,
+ * `instanceof` and every field work unchanged. It distributes over `K`, one member per kind, so a `switch` on `kind`
+ * narrows the error in each arm, needs an arm for each kind in `K` alone, and leaves the error itself `never` in its
+ * `default` (write `error satisfies never` there).
+ *
+ * @public
+ */
+export type CommandFailedErrorOf<K extends CommandFailedError["kind"]> = K extends CommandFailedError["kind"]
+	? CommandFailedError & { readonly kind: K }
+	: never;
+
+/**
+ * A {@link CommandOutputError} whose `kind` is one of `K`, as {@link CommandFailedErrorOf} is for
+ * {@link CommandFailedError}.
+ *
+ * @public
+ */
+export type CommandOutputErrorOf<K extends CommandOutputError["kind"]> = K extends CommandOutputError["kind"]
+	? CommandOutputError & { readonly kind: K }
+	: never;
+
+/**
+ * How {@link Run.collect}, {@link Run.collectTee} and {@link Run.exitCode} can fail: the process never started or a
+ * stream could not be read (`"spawn"`), a signal the run did not send ended it (`"signaled"`), the run's
+ * `RunOptions.timeout` stopped it (`"timeout"`, only when one is set), or its output passed
+ * `RunOptions.maxOutputBytes` (`"tooLarge"`). A non-zero exit is a result, never one of these.
+ *
+ * @public
+ */
+export type RunCollectError = CommandFailedErrorOf<"spawn" | "signaled" | "timeout"> | CommandOutputErrorOf<"tooLarge">;
+
+/**
+ * How {@link Run.text}, {@link Run.lines} and {@link Run.bytes} can fail: {@link RunCollectError}, and a non-zero
+ * exit as kind `"nonZero"`.
+ *
+ * @public
+ */
+export type RunTextError =
+	| CommandFailedErrorOf<"nonZero" | "spawn" | "signaled" | "timeout">
+	| CommandOutputErrorOf<"tooLarge">;
+
+/**
+ * How {@link Run.json} can fail: {@link RunTextError}, and stdout that is not JSON (`"notJson"`) or does not decode
+ * (`"schema"`). Every kind of both errors, one union member per kind, so a `switch` on `kind` narrows it as it does
+ * the other aliases.
+ *
+ * @public
+ */
+export type RunJsonError =
+	| CommandFailedErrorOf<CommandFailedError["kind"]>
+	| CommandOutputErrorOf<CommandOutputError["kind"]>;
+
+/**
+ * How {@link Run.jsonLine} can fail: {@link RunCollectError}, and no stdout line that is JSON (`"notJson"`) or
+ * decodes (`"schema"`). It parses whatever the exit code, so never kind `"nonZero"`.
+ *
+ * @public
+ */
+export type RunJsonLineError =
+	| CommandFailedErrorOf<"spawn" | "signaled" | "timeout">
+	| CommandOutputErrorOf<CommandOutputError["kind"]>;
+
+/**
+ * How {@link Run.stream} and {@link Run.detach} can fail: the process could not be started, or for
+ * {@link Run.stream} a stream could not be read (`"spawn"`).
+ *
+ * @public
+ */
+export type RunSpawnError = CommandFailedErrorOf<"spawn">;
+
+/** A {@link CommandFailedError} typed by the literal `kind` it was built with. */
+const failedOf = <K extends CommandFailedError["kind"]>(
+	fields: ConstructorParameters<typeof CommandFailedError>[0] & { readonly kind: K },
+): CommandFailedErrorOf<K> => new CommandFailedError(fields) as CommandFailedErrorOf<K>;
+
+/** A {@link CommandOutputError} typed by the literal `kind` it was built with. */
+const outputOf = <K extends CommandOutputError["kind"]>(
+	fields: ConstructorParameters<typeof CommandOutputError>[0] & { readonly kind: K },
+): CommandOutputErrorOf<K> => new CommandOutputError(fields) as CommandOutputErrorOf<K>;
 
 /** What one drained run produced, stdout in whatever form its collector made. */
 interface Drained<Out> {
@@ -481,13 +609,13 @@ const classify = <A>(
 	command: ChildProcess.Command,
 	options: RunOptions | undefined,
 	raw: Effect.Effect<A, RawFailure, ChildProcessSpawner.ChildProcessSpawner>,
-): Effect.Effect<A, CommandFailedError | CommandOutputError, ChildProcessSpawner.ChildProcessSpawner> => {
+): Effect.Effect<A, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> => {
 	const described = describeCommand(command);
 	return raw.pipe(
 		Effect.catch((error) =>
 			Effect.fail(
 				error instanceof OutputTooLarge
-					? new CommandOutputError({ kind: "tooLarge", command: described.command, cause: error })
+					? outputOf({ kind: "tooLarge", command: described.command, cause: error })
 					: error instanceof DeadlineExceeded
 						? CommandFailedError.timedOut(command, options?.redact, endedBy(error.stopped))
 						: error instanceof ChildSignaled
@@ -510,7 +638,7 @@ const collectClassified = (
 	command: ChildProcess.Command,
 	options: RunOptions | undefined,
 	tee: Stdio.Stdio | undefined,
-): Effect.Effect<CommandOutput, CommandFailedError | CommandOutputError, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<CommandOutput, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> =>
 	classify(command, options, collectRaw(command, options, tee));
 
 /** Fails a run whose process exited non-zero. */
@@ -518,7 +646,7 @@ const requireZero = (
 	command: ChildProcess.Command,
 	output: CommandOutput,
 	options: RunOptions | undefined,
-): Effect.Effect<CommandOutput, CommandFailedError> =>
+): Effect.Effect<CommandOutput, CommandFailedErrorOf<"nonZero">> =>
 	output.succeeded ? Effect.succeed(output) : Effect.fail(CommandFailedError.nonZero(command, output, options?.redact));
 
 /**
@@ -595,9 +723,8 @@ export class Run {
 	 * remarks for the split against {@link Run.text}, {@link Run.lines} and
 	 * {@link Run.json}.
 	 *
-	 * The error union is honest but wider than any one configuration can fire:
-	 * which arms are reachable depends on the options passed. For a call with
-	 * no options, exactly three failure modes exist —
+	 * The declared failure is {@link RunCollectError}, exactly the kinds this
+	 * combinator can raise:
 	 *
 	 * - {@link CommandFailedError} of kind `"spawn"`: the process never started
 	 *   (executable missing, platform refused), **or** the platform failed while
@@ -607,23 +734,54 @@ export class Run {
 	 *   signal the run did not send ended it (its own `kill -KILL $$`, the
 	 *   kernel's OOM killer, another process). The signal is in `signal`, read
 	 *   from the spawner's exit status, and both captured streams are carried.
+	 * - {@link CommandFailedError} of kind `"timeout"`, only when
+	 *   {@link RunOptions.timeout} is set: the run stopped the child. It carries
+	 *   the stopped child's exit code or signal and, when the run held the
+	 *   {@link RunOptions.killGrace}, whether it needed `SIGKILL`.
 	 * - {@link CommandOutputError} of kind `"tooLarge"`: captured output
 	 *   exceeded {@link RunOptions.maxOutputBytes} (default
 	 *   {@link DEFAULT_MAX_OUTPUT_BYTES}).
 	 *
-	 * Setting {@link RunOptions.timeout} adds a fourth arm: kind `"timeout"`,
-	 * carrying the stopped child's exit code or signal and, when the run held
-	 * the {@link RunOptions.killGrace}, whether it needed `SIGKILL`.
-	 * No configuration makes this combinator fail with kind `"nonZero"` — a
-	 * non-zero exit is a result — and kinds `"notJson"` / `"schema"` are
-	 * exclusive to {@link Run.json} and {@link Run.jsonLine}. A catch written
-	 * against an unconfigured call therefore needs only the three arms above;
-	 * handling the full union there is defensive, not required.
+	 * Never kind `"nonZero"` — a non-zero exit is a result — and never
+	 * `"notJson"` or `"schema"`, which belong to {@link Run.json} and
+	 * {@link Run.jsonLine}. An exhaustive `switch` on `kind` therefore has no
+	 * arm for them.
+	 *
+	 * @example A child whose stdout is read and bounded, stdin and stderr ignored
+	 * ```ts
+	 * import { Run } from "@effected/commands";
+	 * import { Effect } from "effect";
+	 * import { ChildProcess } from "effect/process";
+	 *
+	 * // stderr is "ignore", so it is never captured and never counted against
+	 * // maxOutputBytes: only stdout is read, and the run fails "tooLarge" the
+	 * // moment its 1025th byte arrives. The timeout stops a child that never
+	 * // answers, and killGrace sends SIGKILL to one that ignores SIGTERM; given
+	 * // explicitly, it bounds an interruption from outside the run too.
+	 * const version = (file: string) =>
+	 *   Run.collect(ChildProcess.make(file, ["--version"], { stdin: "ignore", stderr: "ignore" }), {
+	 *     maxOutputBytes: 1024,
+	 *     timeout: "30 seconds",
+	 *     killGrace: "2 seconds",
+	 *   }).pipe(
+	 *     Effect.map((output) => (output.exitCode === 0 ? output.stdout.trim() : undefined)),
+	 *     Effect.catchTag("CommandFailedError", (error) => {
+	 *       switch (error.kind) {
+	 *         case "spawn":
+	 *         case "signaled":
+	 *         case "timeout":
+	 *           return Effect.succeed(undefined);
+	 *       }
+	 *     }),
+	 *   );
+	 * ```
 	 */
-	static readonly collect = Effect.fn("effected.commands.Run.collect")(function* (
+	static readonly collect: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) {
+	) => Effect.Effect<CommandOutput, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
+		"effected.commands.Run.collect",
+	)(function* (command: ChildProcess.Command, options?: RunOptions) {
 		yield* annotate(command);
 		return yield* collectClassified(command, options, undefined);
 	});
@@ -639,10 +797,12 @@ export class Run {
 	 * (EPIPE when the host's own stdout is a closed pipe) is classified there
 	 * too, even though the child started and ran.
 	 */
-	static readonly collectTee = Effect.fn("effected.commands.Run.collectTee")(function* (
+	static readonly collectTee: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) {
+	) => Effect.Effect<CommandOutput, RunCollectError, ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio> = Effect.fn(
+		"effected.commands.Run.collectTee",
+	)(function* (command: ChildProcess.Command, options?: RunOptions) {
 		yield* annotate(command);
 		const stdio = yield* Stdio.Stdio;
 		return yield* collectClassified(command, options, stdio);
@@ -671,10 +831,12 @@ export class Run {
 	 * it. A command whose stdout can carry a secret should not be read this
 	 * way.
 	 */
-	static readonly bytes = Effect.fn("effected.commands.Run.bytes")(function* (
+	static readonly bytes: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) {
+	) => Effect.Effect<Uint8Array, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
+		"effected.commands.Run.bytes",
+	)(function* (command: ChildProcess.Command, options?: RunOptions) {
 		yield* annotate(command);
 		const drained = yield* classify(command, options, drain(command, options, undefined, collectBoundedBytes));
 		if (drained.exitCode !== 0) {
@@ -703,10 +865,12 @@ export class Run {
 	 * silently eat), use {@link Run.collect} and read its {@link CommandOutput}'s
 	 * untrimmed `stdout` instead.
 	 */
-	static readonly text = Effect.fn("effected.commands.Run.text")(function* (
+	static readonly text: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) {
+	) => Effect.Effect<string, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
+		"effected.commands.Run.text",
+	)(function* (command: ChildProcess.Command, options?: RunOptions) {
 		yield* annotate(command);
 		const output = yield* collectClassified(command, options, undefined);
 		const checked = yield* requireZero(command, output, options);
@@ -721,10 +885,12 @@ export class Run {
 	 * A non-zero exit is a typed failure here — {@link CommandFailedError} —
 	 * matching {@link Run.text} and {@link Run.json}.
 	 */
-	static readonly lines = Effect.fn("effected.commands.Run.lines")(function* (
+	static readonly lines: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) {
+	) => Effect.Effect<Array<string>, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
+		"effected.commands.Run.lines",
+	)(function* (command: ChildProcess.Command, options?: RunOptions) {
 		yield* annotate(command);
 		const output = yield* collectClassified(command, options, undefined);
 		const checked = yield* requireZero(command, output, options);
@@ -748,23 +914,23 @@ export class Run {
 	 * of noise around it and of a non-zero exit — use {@link Run.jsonLine}
 	 * instead.
 	 */
-	static readonly json = Effect.fn("effected.commands.Run.json")(function* <A, I>(
+	static readonly json: <A, I>(
 		command: ChildProcess.Command,
 		schema: Schema.Codec<A, I>,
 		options?: RunOptions,
-	) {
+	) => Effect.Effect<A, RunJsonError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
+		"effected.commands.Run.json",
+	)(function* <A, I>(command: ChildProcess.Command, schema: Schema.Codec<A, I>, options?: RunOptions) {
 		yield* annotate(command);
 		const described = describeCommand(command);
 		const output = yield* collectClassified(command, options, undefined);
 		const checked = yield* requireZero(command, output, options);
 		const parsed = yield* Effect.try({
 			try: () => JSON.parse(checked.stdout) as unknown,
-			catch: (cause) => new CommandOutputError({ kind: "notJson", command: described.command, cause }),
+			catch: (cause) => outputOf({ kind: "notJson", command: described.command, cause }),
 		});
 		return yield* Schema.decodeUnknownEffect(schema)(parsed).pipe(
-			Effect.catch((cause) =>
-				Effect.fail(new CommandOutputError({ kind: "schema", command: described.command, cause })),
-			),
+			Effect.catch((cause) => Effect.fail(outputOf({ kind: "schema", command: described.command, cause }))),
 		);
 	});
 
@@ -810,11 +976,13 @@ export class Run {
 	 * all (carrying the last non-empty line's parse error). A spawn failure or
 	 * an opted-in timeout still fails with {@link CommandFailedError}.
 	 */
-	static readonly jsonLine = Effect.fn("effected.commands.Run.jsonLine")(function* <A, I>(
+	static readonly jsonLine: <A, I>(
 		command: ChildProcess.Command,
 		schema: Schema.Codec<A, I>,
 		options?: RunOptions,
-	) {
+	) => Effect.Effect<A, RunJsonLineError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
+		"effected.commands.Run.jsonLine",
+	)(function* <A, I>(command: ChildProcess.Command, schema: Schema.Codec<A, I>, options?: RunOptions) {
 		yield* annotate(command);
 		const described = describeCommand(command);
 		const output = yield* collectClassified(command, options, undefined);
@@ -825,7 +993,7 @@ export class Run {
 		const candidates = output.stdout.split(/\r?\n/).filter((candidate) => candidate.trim().length > 0);
 		if (candidates.length === 0) {
 			return yield* Effect.fail(
-				new CommandOutputError({
+				outputOf({
 					kind: "notJson",
 					command: described.command,
 					cause: new Error("stdout carried no non-empty line"),
@@ -861,8 +1029,8 @@ export class Run {
 		// parseable line's decode failure; otherwise nothing was JSON at all.
 		return yield* Effect.fail(
 			schemaCause !== undefined
-				? new CommandOutputError({ kind: "schema", command: described.command, cause: schemaCause, ...context })
-				: new CommandOutputError({ kind: "notJson", command: described.command, cause: notJsonCause, ...context }),
+				? outputOf({ kind: "schema", command: described.command, cause: schemaCause, ...context })
+				: outputOf({ kind: "notJson", command: described.command, cause: notJsonCause, ...context }),
 		);
 	});
 
@@ -874,10 +1042,12 @@ export class Run {
 	 * remarks for the split against {@link Run.text}, {@link Run.lines} and
 	 * {@link Run.json}.
 	 */
-	static readonly exitCode = Effect.fn("effected.commands.Run.exitCode")(function* (
+	static readonly exitCode: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) {
+	) => Effect.Effect<number, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
+		"effected.commands.Run.exitCode",
+	)(function* (command: ChildProcess.Command, options?: RunOptions) {
 		yield* annotate(command);
 		const output = yield* collectClassified(command, options, undefined);
 		return output.exitCode;
@@ -888,10 +1058,12 @@ export class Run {
 	 * spawn, a signal exit or other classified failure to `false` rather than
 	 * propagating it.
 	 */
-	static readonly succeeds = Effect.fn("effected.commands.Run.succeeds")(function* (
+	static readonly succeeds: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) {
+	) => Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
+		"effected.commands.Run.succeeds",
+	)(function* (command: ChildProcess.Command, options?: RunOptions) {
 		yield* annotate(command);
 		return yield* collectClassified(command, options, undefined).pipe(
 			Effect.map((output) => output.succeeded),
@@ -909,7 +1081,7 @@ export class Run {
 	static stream(
 		command: ChildProcess.Command,
 		options?: { readonly includeStderr?: boolean | undefined },
-	): Stream.Stream<string, CommandFailedError, ChildProcessSpawner.ChildProcessSpawner> {
+	): Stream.Stream<string, RunSpawnError, ChildProcessSpawner.ChildProcessSpawner> {
 		return Stream.unwrap(
 			Effect.map(ChildProcessSpawner.ChildProcessSpawner, (spawner) =>
 				spawner.streamLines(command, { includeStderr: options?.includeStderr ?? false }),
@@ -926,7 +1098,11 @@ export class Run {
 	 * unref'd child, and reversing that order kills it with the scope instead.
 	 * Fails with {@link CommandFailedError} if the process never starts.
 	 */
-	static readonly detach = Effect.fn("effected.commands.Run.detach")(function* (command: ChildProcess.Command) {
+	static readonly detach: (
+		command: ChildProcess.Command,
+	) => Effect.Effect<ChildProcessSpawner.ProcessId, RunSpawnError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
+		"effected.commands.Run.detach",
+	)(function* (command: ChildProcess.Command) {
 		yield* annotate(command);
 		return yield* Effect.scoped(
 			Effect.gen(function* () {

@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
-import { ScriptedSpawner } from "@effected/commands";
+import { CommandOutputError, ScriptedSpawner } from "@effected/commands";
 import { CatalogAssemblyError } from "@effected/npm";
 import { PeerDependencyRules } from "@effected/pnpm";
 import { Effect, Fiber, Layer } from "effect";
@@ -197,10 +197,14 @@ describe("ConfigDependencyHooks.layerSubprocess — transport failures are typed
 			assert.instanceOf(error, CatalogAssemblyError);
 			assert.strictEqual(error.source, "hooks");
 			assert.strictEqual(error.path, ROOT);
-			// The cause is Run.jsonLine's CommandOutputError, whose message carries
-			// the exit code and the stderr tail as context.
-			assert.include(String((error.cause as Error).message), "exit 7");
-			assert.include(String((error.cause as Error).message), "boom from node");
+			// The cause is Run.jsonLine's CommandOutputError: its message carries the
+			// exit code, and the captured stderr stays on its `stderr` field.
+			const cause = error.cause;
+			assert.instanceOf(cause, CommandOutputError);
+			if (cause instanceof CommandOutputError) {
+				assert.include(cause.message, "exit 7");
+				assert.strictEqual(cause.stderr, "boom from node");
+			}
 		}).pipe(Effect.provide(layer));
 	});
 

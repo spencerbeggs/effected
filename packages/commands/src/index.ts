@@ -39,7 +39,16 @@ export type { PrebuiltBinarySpec, PrebuiltHost, PrebuiltTarget } from "./Prebuil
 export { PrebuiltBinary, PrebuiltBinaryError, PrebuiltBinaryReason, ResolvedPrebuilt } from "./PrebuiltBinary.js";
 export { REDACTED, Redaction, SECRET_FLAGS } from "./Redaction.js";
 export { Retry, TRANSIENT_PATTERNS } from "./Retry.js";
-export type { RunOptions } from "./Run.js";
+export type {
+	CommandFailedErrorOf,
+	CommandOutputErrorOf,
+	RunCollectError,
+	RunJsonError,
+	RunJsonLineError,
+	RunOptions,
+	RunSpawnError,
+	RunTextError,
+} from "./Run.js";
 export {
 	CommandFailedError,
 	CommandOutput,
