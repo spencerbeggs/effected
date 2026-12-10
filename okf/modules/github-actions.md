@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T06:41:09Z
+  at: 2026-12-10T07:51:25Z
 x-okfit-integrity:
   generated:
-    body: 52214f4e93c93d2c
+    body: 6d1e29ef809f70f7
 ---
 
 # github-actions
@@ -306,7 +306,8 @@ permanent one; `isTransientStatus(status)` is that status rule on its own
 `ToolInstallerError`'s `reason` includes `integrityMismatch` (a download
 that hashed to something else, with `expected` and `actual`),
 `integrityUnverifiable` (a `sha256` that is not 64 hex digits, or a download
-that cannot be read back to hash) and `layoutUnexpected`, and its reasons
+that cannot be read back to hash) and `layoutUnexpected` (which carries the
+`binary` and `subdirectory` that were looked for), and its reasons
 stay a subset of `PackageManagerInstallerError`'s, which maps them reason
 for reason
 ([storage](../interfaces/actions-storage.md#tool-and-package-manager-installation)).
@@ -441,7 +442,9 @@ filesystem (`ToolInstaller` runs under `NodeServices.layer` against real
 `tar`), HTTP is tested through `FetchHttpClient.Fetch` so request
 construction, status mapping and body decoding all execute, and the two
 network protocols get opt-in integration tests, skipped rather than green
-without credentials.
+without credentials. A test of a failed scoped cleanup under `memfs` faults
+`makeTempDirectoryScoped` itself, because a `remove` fault never reaches its
+release ([the gotcha](../gotchas/memfs-scoped-temp-release.md)).
 
 The doubles worth knowing before writing a test:
 
@@ -534,7 +537,10 @@ The doubles worth knowing before writing a test:
   itself, and `cachePath`, `find` and the `provision*` answers all name it for
   that tool and version, so no call points at the made directory and another
   elsewhere. `remove(tool, version)` evicts an entry the caller's own check
-  found wrong.
+  found wrong. `ToolInstaller.layerTestOnDisk(overrides, { root })` writes the
+  seeded entries' `files` (a list of paths, or each path mapped to its
+  contents) under a required `root`, for a test that runs the binary it was
+  handed.
 - `PackageManagerInstaller.makeTest(overrides?, options?)` / `layerTest`
   take `{ cached?, runnerOs?, arch?, root? }`; a `cached` entry is
   `{ name, version, files?, verified?: { package?, native? } }`, `verified`

@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T06:41:09Z
+  at: 2026-12-10T07:51:25Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:31.377Z
@@ -28,7 +28,7 @@ verified:
     at: 2026-12-10T07:17:29Z
 x-okfit-integrity:
   generated:
-    body: 229cfd09ee25bbe2
+    body: bce077a8cabd79b9
   verified:
     by: human:spencer
     at: 2026-12-10T07:17:29Z
@@ -359,7 +359,7 @@ absent inherited value. `needsShell(platform)` is the win32 rule for
 spreads the whole pair; `DetachedProcess.spawn` merges over the parent
 itself and takes `.env` alone.
 
-`withhold(base, { names?, prefixes?, platform, set?, prependPath? })` builds a child's environment
+`withhold(base, { names?, prefixes?, platform, set?, prependBasePath?, prependPath? })` builds a child's environment
 by removal and answers `{ env, extendEnv: false }` as one value: `env` is the
 child's whole environment, with the withheld variables absent rather than
 blanked. Overriding one to `""` under `extendEnv: true` leaves the name set
@@ -404,6 +404,11 @@ holds). A `PATH` in `set` is the value prepended to; no `PATH` (absent,
 withheld, or removed by `set: { PATH: undefined }`) gives the directories
 alone; an empty list changes nothing. It is what
 `set: ChildEnv.prependPath(dirs, { base, platform }).env` would give.
+`prependBasePath` follows the same rules at the other end of the order: it
+prepends to the `PATH` the removal left, before `set`, so a `PATH` in `set`
+replaces it whole. It is for a default `PATH` that a caller's own `PATH`
+overrides outright. The order is the removal, `prependBasePath`, `set`, then
+`prependPath`.
 `ChildEnv.prependPath(...).env` is the `PATH` entry alone, so passed to
 `withhold` as `base` it gives a one-variable child.
 
@@ -426,7 +431,7 @@ child that should reach none of it: `PackageManagerInstaller`'s ambient
 command options with an action's defaults, and throwaway runner files. It
 reaches `effect` alone (and `ChildEnv` inside the package), while `ChildEnv.ts`
 itself still imports nothing. `ChildSpawn.options({ base, platform, withhold?,
-set?, prependPath?, cwd?, killGrace? })` answers a whole options value for
+set?, share?, prependBasePath?, prependPath?, cwd?, killGrace? })` answers a whole options value for
 `ChildProcess.make`: the environment is `ChildEnv.withhold` over `base`
 (withholding `actionAndStepPrivate` unless `withhold` says otherwise, which
 replaces the default whole), `extendEnv: false`, `stdin: "ignore"` (an action
@@ -441,19 +446,36 @@ Effect `Clock`, while the command's `forceKillAfter` bounds only the spawner's
 release on an interruption from outside the run. A child given the default
 holds no path to the step's outputs, environment, `PATH`, saved state, job
 summary or declared artifacts.
-`ChildSpawn.isolateRunnerFiles(directory)` is a scoped effect, with `FileSystem`
+`ChildSpawn.isolateRunnerFiles(directory, { share? })` is a scoped effect, with `FileSystem`
 and `Path` in `R`, that creates an empty file for every name in
 `ChildSpawn.replaceableRunnerFiles` (every runner file but
 `GITHUB_ARTIFACTS_LIST`, the runner's read-only view of the declared
 attestation subjects, which an empty stand-in would misreport as none) in a
 fresh directory of its own under `directory`, and answers the `set` overlay
 that points a child at them. `set` re-grants a withheld name, so the child
-receives the stand-ins even under `actionAndStepPrivate`; closing the scope
-removes the directory. Sharing one of the step's own files is a deliberate act
-(`set: { ...files, GITHUB_STEP_SUMMARY: base.GITHUB_STEP_SUMMARY }`), and
-sharing `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH` or `GITHUB_STATE` lets the
-child write the action's outputs, the job's environment and `PATH`, or the
-state its later phases read.
+receives the stand-ins even under `actionAndStepPrivate`. **Closing the scope
+removes the directory best-effort, and the removal never fails the caller.** A
+child can leave the directory impossible to remove (it took away its write
+permission, left a file another user owns, or left a process still writing into
+it), and core's `makeTempDirectoryScoped` would die on that failed removal
+after the child had already exited. So the directory is made with
+`makeTempDirectory` under an `acquireRelease` whose release catches every
+cause of the removal and logs one fixed `Debug` line that names no path: the
+caller's own success or failure stands, and the directory is left for the
+runner's cleanup of its temp directory.
+
+Sharing one of the step's own files is a deliberate act: name it in `share`, on
+`isolateRunnerFiles` (no stand-in is made, and the overlay leaves it out) and
+on `ChildSpawn.options` (the child is handed `base`'s value, or none when `base`
+holds none; on `win32` under whatever casing `base` spells it), the same list
+to both. `share` is typed as `RunnerFileName`, the union of the seven
+`ChildEnv.runnerFiles` names, and a name that is not one (from JavaScript or a
+cast) is ignored at runtime, so `share` can never re-grant an input or a
+credential. The environment is built in the order removal, `prependBasePath`,
+`share`, `set`, `prependPath`, so an entry in `set` still wins over a shared
+name. Sharing `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH` or `GITHUB_STATE`
+lets the child write the action's outputs, the job's environment and `PATH`, or
+the state its later phases read.
 
 `ActionState.get` and `getOptional` are not a trusted channel once the step
 has run a child that shares its output: a child with inherited stdout can

@@ -33,6 +33,7 @@
 * Updated lockfiles
 * Updated npm
 * Updated Package-manager support window
+* Added A remove fault never reaches memfs's scoped temp directory release
 
 ## 2026-12-09
 

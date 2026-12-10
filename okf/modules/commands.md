@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/commands/src/LocalExec.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T07:25:13Z
+  at: 2026-12-10T07:51:25Z
 x-okfit-integrity:
   generated:
-    body: 9516e126a23b4947
+    body: baaad5eb62f1b270
 ---
 
 # @effected/commands
@@ -357,7 +357,7 @@ defeating detachment — a recorded upstream gap). Both belong to
 ## Errors
 
 Two, both structurally routable — see `packages/commands/src/Run.ts`.
-`CommandFailedError` carries `kind: "nonZero" | "spawn" | "timeout"` plus
+`CommandFailedError` carries `kind: "nonZero" | "signaled" | "spawn" | "timeout"` plus
 the command and its redacted argv, with ergonomic statics filling the rest
 from the `Command` value the caller already has. `CommandOutputError`
 carries `kind: "notJson" | "schema" | "tooLarge"`, and the combinators that
@@ -371,6 +371,21 @@ substrings on it, so `kind` plus structured fields carry the routing and
 tail-truncated, because npm writes warnings first and the real error last.
 `stdout` is carried alongside `stderr`, for the same reason: npm routes
 real errors to stdout often enough that dropping it hid causes.
+
+`"signaled"` is a child that ran and that a signal the run did not send ended
+(its own `kill -KILL $$`, the OOM killer, another process): `signal` is set,
+both captured streams are carried redacted, and `CommandFailedError.signaled`
+builds it. The run reads the exit from the spawner's exit status, so a
+signal exit is never mistaken for `"spawn"`, which stays a missing binary, a
+bad `cwd` or a platform refusal. A child the run's own `timeout` stops stays
+`"timeout"`, and an output overflow stays `CommandOutputError { kind:
+"tooLarge" }`. `Run.succeeds` answers `false` for it, and `Retry.isTransient`
+judges it by the transient patterns over what the process wrote, as it does a
+`"nonZero"` exit, since a signal alone does not say another attempt would fare
+better. `Run.stream` and `Run.detach` read no exit, so neither reports one.
+`RunOnce.commandSync` is the one path that still folds a signal exit into
+`"nonZero"` without an `exitCode`: the synchronous runner answers a `null`
+status and no signal name, so it has nothing to name.
 
 An opted-in timeout is absorbed into `CommandFailedError { kind: "timeout"
 }` rather than surfacing core's `Cause.TimeoutError`, the same absorption
@@ -797,7 +812,8 @@ exit code, the tool name and resolved source — and never argv values and
 never captured output, since argv is where secrets appear. Keys are
 `effected.commands.*` from the `Attr` registry. Two metrics from
 `src/internal/metrics.ts`, `effected.commands.spawn.count` (tagged
-`exit_class`: `zero`, `nonzero`, `signal`, `cancelled`, `spawn_failed`) and
+`exit_class`: `zero`, `nonzero`, `signal`, `cancelled`, `spawn_failed`; a
+child a signal ended counts `signal`, read from its exit status) and
 `effected.commands.spawn.duration`, record each process the collecting
 `Run` members wait on. A spawn that produces no process (a missing
 executable, a permission refusal) counts as `spawn_failed` and records no

@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T06:41:09Z
+  at: 2026-12-10T07:51:25Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -32,7 +32,7 @@ verified:
     at: 2026-12-10T07:17:32Z
 x-okfit-integrity:
   generated:
-    body: 4868de009940e0c4
+    body: 5d5f826cde4d7901
   verified:
     by: human:spencer
     at: 2026-12-10T07:17:32Z
@@ -350,7 +350,18 @@ later step on the runner.
 `ToolInstaller.show(error)` and `PackageManagerInstaller.show(error)` print an
 installer error as one log-safe line and never the extraction tool's `stderr`
 or the `cause`; a url subject, a `registry` option's included, loses its
-userinfo, query and fragment first.
+userinfo, query and fragment first. A `layoutUnexpected` from
+`provisionArchive` carries the caller's `binary` and, when given, its
+`subdirectory`, both optional on `ToolInstallerError`; its message and
+`ToolInstaller.show` name them (`layoutUnexpected: "<url>": binary "node" in
+subdirectory "node-v22/bin"`), so the failure says what was looked for.
+`PackageManagerInstaller`'s mapping leaves them on the `cause`, since that
+installer never calls `provisionArchive`.
+An integrity failure's `subject` is the redacted address the artifact was
+fetched from, for both of `PackageManagerInstaller`'s artifacts alike, never
+the temporary file it was saved to. One inconsistency stays: an
+`extractFailed` from the archive helpers (`extractTar`, `extractZip`) names the
+archive's temporary path.
 A tool whose install needs more than either workflow (shims, an overlay, a
 layout fixup beyond stripping one wrapper) still composes `find` →
 `download` → `extractTar` → `cacheDir` itself.
@@ -363,7 +374,16 @@ says "cached but without its binary" with `files: []` and pins the
 reinstall by stubbing `download`. An explicit override still wins over the
 model, and an entry's `directory` names where that entry is when a test made
 the directory itself: `cachePath`, `find` and the `provision*` answers then all
-name it, never one path for one call and another for the next.
+name it, never one path for one call and another for the next. An entry's
+`files` is a list of `/`-separated paths or a record mapping each path to its
+contents; `makeTest` reads only the paths. `ToolInstaller.layerTestOnDisk(overrides,
+{ root })` is the same model with the files on disk, for a test that runs the
+binary it was handed: it writes each seeded entry's files (mode `0o755`, the
+listed contents, or empty for a listed path) at the entry's `cachePath` under
+the **required** `root`, so the double never writes into the runner's own tool
+cache, and needs `FileSystem` and `Path`. A `provision*` call that takes the
+install path still writes nothing, and `remove` also deletes the entry's
+directory, as the live layer does.
 `ToolInstaller.cachePath(tool, version)` is the location
 contract — the same closure `cacheDir` lands at — so a caller that must
 write the final path *into* a staged tree before the swap (a shim naming
