@@ -111,7 +111,7 @@ backend in this package.
 ```ts
 export interface RunOptions {
   readonly timeout?: Duration.Input | undefined;   // no default
-  readonly killGrace?: Duration.Input | undefined; // no default
+  readonly killGrace?: Duration.Input | undefined; // default Run.DEFAULT_KILL_GRACE (5 s) under a timeout
   readonly redact?: ReadonlyArray<Redacted.Redacted<string>> | undefined;
   readonly maxOutputBytes?: number | undefined;    // default Run.DEFAULT_MAX_OUTPUT_BYTES (16 MiB)
 }
@@ -139,9 +139,10 @@ keeps draining, waits for the exit, then fails.
 
 `killGrace` is how long a child has after that first signal before its process
 group is sent `SIGKILL`; it also applies when captured output passes
-`maxOutputBytes`. It has no default either. Without it a child that ignores
-`SIGTERM` holds the run past `timeout` for as long as it lives, unless the
-command sets its own `forceKillAfter`. The run holds the grace on the `Clock`
+`maxOutputBytes`. Under a `timeout` it defaults to `DEFAULT_KILL_GRACE`, five
+seconds, unless the command sets its own `forceKillAfter`, which then bounds
+the stop alone. An explicit value wins; `Duration.infinity` waits without
+limit. The run holds the grace on the `Clock`
 and the error says in `escalated` whether `SIGKILL` was needed. Native time
 stays in three places: core's one-second wait on the process group after
 each signal, a command's own `forceKillAfter`, and the scope release when an

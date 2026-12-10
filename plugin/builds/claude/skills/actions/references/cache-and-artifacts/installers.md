@@ -239,6 +239,11 @@ verified against the pin's `integrity` or the `integrity` option, never
 against `nativeIntegrity`; convert a lockfile SRI with
 `CorepackIntegrityHash.fromSri`.
 
+A prerelease of a supported major (`pnpm@12.1.0-rc.2`, `npm@12.1.0-pre.0`)
+installs exactly like a release when its artifact has the required layout:
+the installer picks a path by what the artifact declares, never by major or
+prerelease, so pin one and verify it as you would a release.
+
 The layer reads `RUNNER_OS`, `RUNNER_ARCH` and the host libc on the first
 `install`, never when it is built, so a program that composes it and installs
 nothing reads none of them. The ambient `npm --version` probe runs with

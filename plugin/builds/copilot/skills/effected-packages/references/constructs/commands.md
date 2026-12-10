@@ -17,6 +17,7 @@
 | `CommandFailedError` | Class | A command that could not be run, or that ran and failed. | handle a command that failed to spawn, exited non-zero, or timed out, timeout error with the signal that ended the child and whether it was escalated to SIGKILL |
 | `CommandOutput` | Class | What one completed run produced. | captured stdout, stderr and exit code from a finished command run |
 | `CommandOutputError` | Class | A command ran, but its output could not be used. | handle a command whose output was not usable json, exceeded byte cap |
+| `DEFAULT_KILL_GRACE` | Variable | Default kill grace (five seconds) of a run with a `RunOptions.timeout`. | the default five-second kill grace before SIGKILL for a run with a timeout |
 | `DEFAULT_MAX_OUTPUT_BYTES` | Variable | Default ceiling on captured bytes per stream (16 MiB). | the default 16 MiB per-stream captured output ceiling |
 | `ExecContext` | Class | How to run a project-local binary here. | how to run a project-local binary: launcher argv prefix, dlx prefix, script prefix, directory |
 | `ExecKind` | Variable + TypeAlias | Which of a launcher's three prefixes an invocation used: `prefix` (`"exec"`), `dlxPrefix` (`"dlx"`) or `scriptPrefix` (`"script"`). | classify a launcher argv as npx, pnpm dlx, bunx or a local exec |
