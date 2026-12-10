@@ -27,6 +27,7 @@ const VOCABULARY = [
 	"DependencySpecifier.ts",
 	"PackageManagerPin.ts",
 	"PackageManagerCache.ts",
+	"PackageManagerLockfile.ts",
 	"DependencySection.ts",
 	"CatalogResolver.ts",
 	"WorkspaceResolver.ts",

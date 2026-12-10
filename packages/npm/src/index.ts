@@ -94,8 +94,10 @@ export {
 	type DefaultCacheDirectoryOptions,
 	PackageManagerCache,
 } from "./PackageManagerCache.js";
+export { PackageManagerLockfile } from "./PackageManagerLockfile.js";
 export {
 	InvalidPackageManagerPinError,
+	type PackageManagerInstallArgumentsOptions,
 	PackageManagerPin,
 	PackageManagerPinName,
 } from "./PackageManagerPin.js";

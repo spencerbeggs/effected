@@ -49,4 +49,31 @@ describe("PackageManagerCache", () => {
 		assert.strictEqual(Schema.decodeUnknownSync(CachingPackageManager)("bun"), "bun");
 		assert.throws(() => Schema.decodeUnknownSync(CachingPackageManager)("yarn"));
 	});
+
+	describe("environment", () => {
+		const DIR = "/home/ci/store";
+
+		it("pins npm: both spellings of the cache variable", () => {
+			assert.deepStrictEqual(PackageManagerCache.environment("npm", DIR), {
+				npm_config_cache: DIR,
+				NPM_CONFIG_CACHE: DIR,
+			});
+		});
+
+		it("pins pnpm: both spellings of the store-dir variable", () => {
+			assert.deepStrictEqual(PackageManagerCache.environment("pnpm", DIR), {
+				pnpm_config_store_dir: DIR,
+				PNPM_CONFIG_STORE_DIR: DIR,
+			});
+		});
+
+		it("pins bun: the one install-cache variable it reads", () => {
+			assert.deepStrictEqual(PackageManagerCache.environment("bun", DIR), { BUN_INSTALL_CACHE_DIR: DIR });
+		});
+
+		it("passes the directory through as given", () => {
+			const windows = "C:\\Users\\ci\\store";
+			assert.deepStrictEqual(Object.values(PackageManagerCache.environment("npm", windows)), [windows, windows]);
+		});
+	});
 });

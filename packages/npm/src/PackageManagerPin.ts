@@ -106,6 +106,26 @@ const pinVersion = SemVer.pipe(
 	),
 );
 
+// The version-position grammar, one object: `PackageManagerPin.VersionString`
+// exports it and `parseResult` rules with this guard over it, built once.
+const versionString: Schema.String = SemVer.PinnableVersionString;
+const isPinVersion = Schema.is(versionString);
+
+/**
+ * How {@link PackageManagerPin.installArguments} should install.
+ *
+ * @public
+ */
+export interface PackageManagerInstallArgumentsOptions {
+	/**
+	 * `frozen` installs exactly what the lockfile records and fails when it is
+	 * out of date; `update` may write the lockfile.
+	 */
+	readonly mode: "frozen" | "update";
+	/** Skip every lifecycle script, the project's own included. Absent or `false` leaves the project's setting alone. */
+	readonly ignoreScripts?: boolean | undefined;
+}
+
 /**
  * A corepack package-manager pin: the `<name>@<version>[+<integrity>]` triple
  * (e.g. `pnpm@11.17.0+sha512.abc…`), independent of any `package.json` field.
@@ -180,6 +200,35 @@ export class PackageManagerPin extends Schema.Class<PackageManagerPin>("PackageM
 	);
 
 	/**
+	 * The exact-version grammar of a pin's version position, as a plain-string
+	 * schema: an exact SemVer 2.0.0 version with no build metadata and no
+	 * surrounding whitespace. Leading zeros (`012.0.0`, `12.0.0-rc.01`),
+	 * ranges, partial versions, dist-tags and build metadata are refused.
+	 *
+	 * @remarks
+	 * This is the schema {@link PackageManagerPin.parseResult} rules the version
+	 * substring with, and it is `@effected/semver`'s
+	 * `SemVer.PinnableVersionString` by identity, not a copy. A consumer that
+	 * decodes a version before building a pin from it (an action input, a
+	 * config field) decodes with this schema, so what it accepts is exactly what
+	 * the pin parser accepts. The decoded type stays `string`; decode a
+	 * {@link PackageManagerPin} with {@link PackageManagerPin.FromString} when
+	 * the parsed components are wanted. The grammar is a parser, not a regular
+	 * expression, so no pattern is exported.
+	 *
+	 * @example
+	 * ```ts
+	 * import { PackageManagerPin } from "@effected/npm";
+	 * import { Schema } from "effect";
+	 *
+	 * const isPinVersion = Schema.is(PackageManagerPin.VersionString);
+	 * isPinVersion("12.0.0"); // => true
+	 * isPinVersion("012.0.0"); // => false
+	 * ```
+	 */
+	static readonly VersionString: Schema.String = versionString;
+
+	/**
 	 * Parse a corepack pin string, synchronously, returning a `Result` instead
 	 * of an `Effect`.
 	 *
@@ -190,9 +239,9 @@ export class PackageManagerPin extends Schema.Class<PackageManagerPin>("PackageM
 	 * semver build metadata but not a corepack `<algo>.<hex>` hash, is
 	 * intentionally not pinnable. Prerelease versions are accepted; ranges
 	 * (`^9.0.0`), partial versions (`9`, `9.1`), dist-tags (`latest`,
-	 * `berry`) and padded versions (`pnpm@ 11.17.0` — the version substring is
-	 * ruled on by `@effected/semver`'s `SemVer.isPinnable`, which rejects
-	 * surrounding whitespace) fail with `reason: "version"`.
+	 * `berry`), leading zeros (`pnpm@012.0.0`) and padded versions
+	 * (`pnpm@ 11.17.0`) fail with `reason: "version"`: the version substring is
+	 * ruled on by {@link PackageManagerPin.VersionString}.
 	 *
 	 * @remarks
 	 * {@link PackageManagerPin.parse} is defined in terms of this function; the
@@ -219,12 +268,16 @@ export class PackageManagerPin extends Schema.Class<PackageManagerPin>("PackageM
 		// version part of a pin never carries build metadata.
 		const plus = rest.indexOf("+");
 		const candidate = plus === -1 ? rest : rest.slice(0, plus);
-		// The string-level ruling is `SemVer.isPinnable` — the same export
-		// `@effected/package-json`'s field model consumes — and it is stricter
-		// than the trimming parse: a padded version substring (`pnpm@ 11.17.0`)
-		// fails typed here rather than being silently canonicalized.
+		// The string-level ruling is the exported `VersionString` schema — the
+		// same schema `@effected/package-json`'s field model consumes — and it is
+		// stricter than the trimming parse: a padded version substring
+		// (`pnpm@ 11.17.0`) fails typed here rather than being silently
+		// canonicalized.
+		if (!isPinVersion(candidate)) {
+			return Result.fail(new InvalidPackageManagerPinError({ input, reason: "version" }));
+		}
 		const version = SemVer.parseResult(candidate);
-		if (Result.isFailure(version) || !SemVer.isPinnable(candidate)) {
+		if (Result.isFailure(version)) {
 			return Result.fail(new InvalidPackageManagerPinError({ input, reason: "version" }));
 		}
 		if (plus === -1) {
@@ -249,6 +302,105 @@ export class PackageManagerPin extends Schema.Class<PackageManagerPin>("PackageM
 	static readonly parse = Effect.fn("effected.npm.PackageManagerPin.parse")((input: string) =>
 		Effect.fromResult(PackageManagerPin.parseResult(input)),
 	);
+
+	/**
+	 * The environment that keeps an installed package manager in charge of a
+	 * project that pins another version: set on the manager's process, the
+	 * manager either runs itself or refuses, and never switches to the pinned
+	 * version.
+	 *
+	 * @remarks
+	 * Per manager:
+	 *
+	 * - **pnpm** — `pnpm_config_pm_on_fail=error` and
+	 *   `PNPM_CONFIG_PM_ON_FAIL=error`. pnpm reads a project's
+	 *   `packageManager` or `devEngines.packageManager` pin and, under
+	 *   `pmOnFail: download`, downloads and runs the pinned version. With these
+	 *   set, a project pinning another version fails with
+	 *   `ERR_PNPM_BAD_PM_VERSION` instead. pnpm reads both spellings, the
+	 *   uppercase one first, and an environment variable is applied after
+	 *   `pnpm-workspace.yaml`, so a project's own configuration does not
+	 *   override it. Both are set so a lowercase value elsewhere in the
+	 *   environment cannot win either way.
+	 * - **npm** — empty. npm checks `devEngines.packageManager` and, on a
+	 *   mismatch, warns or fails with `EBADDEVENGINES` (`onFail: "download"`
+	 *   fails too), and it ignores the `packageManager` field: it never runs
+	 *   another npm.
+	 * - **bun** — empty. bun neither switches to nor checks a version pinned in
+	 *   `packageManager` or `devEngines.packageManager`.
+	 *
+	 * Pure: the answer is a fresh record the caller merges into the
+	 * environment of the process it spawns.
+	 *
+	 * @example
+	 * ```ts
+	 * import { PackageManagerPin } from "@effected/npm";
+	 *
+	 * PackageManagerPin.keepInstalledEnvironment("pnpm");
+	 * // => { pnpm_config_pm_on_fail: "error", PNPM_CONFIG_PM_ON_FAIL: "error" }
+	 * ```
+	 *
+	 * @param name - the package manager that will run
+	 * @returns the variables to set, empty for a manager that never switches
+	 */
+	static keepInstalledEnvironment(name: PackageManagerPinName): Readonly<Record<string, string>> {
+		return name === "pnpm" ? { pnpm_config_pm_on_fail: "error", PNPM_CONFIG_PM_ON_FAIL: "error" } : {};
+	}
+
+	/**
+	 * The arguments that install a project's dependencies with a package
+	 * manager, frozen to its lockfile or free to update it, with or without
+	 * lifecycle scripts. The manager's own executable is not among them: put
+	 * the binary you mean to run in front.
+	 *
+	 * @remarks
+	 * | Manager | `frozen` | `update` |
+	 * | --- | --- | --- |
+	 * | npm | `ci` | `install` |
+	 * | pnpm | `install --frozen-lockfile` | `install --no-frozen-lockfile` |
+	 * | bun | `install --frozen-lockfile` | `install` |
+	 *
+	 * `ignoreScripts: true` appends `--ignore-scripts`, which all three
+	 * accept on these commands and which skips the project's own lifecycle
+	 * scripts and its dependencies'. Without it nothing about scripts is
+	 * passed, so the project's own setting stands (pnpm's `ignoreScripts`, an
+	 * `.npmrc`'s `ignore-scripts`, bun's trusted dependencies).
+	 *
+	 * `frozen` fails rather than write the lockfile when it is out of date
+	 * with the manifests. npm's `ci` also removes `node_modules` first and
+	 * needs a lockfile to exist. pnpm's `update` row spells
+	 * `--no-frozen-lockfile` because pnpm turns frozen mode on by itself when
+	 * it detects CI; npm and bun do not, so a bare `install` updates.
+	 *
+	 * Pure: a fresh array each call.
+	 *
+	 * @example
+	 * ```ts
+	 * import { PackageManagerPin } from "@effected/npm";
+	 *
+	 * PackageManagerPin.installArguments("pnpm", { mode: "frozen", ignoreScripts: true });
+	 * // => ["install", "--frozen-lockfile", "--ignore-scripts"]
+	 * ```
+	 *
+	 * @param name - the package manager that will run
+	 * @param options - frozen or update, and whether to skip lifecycle scripts
+	 * @returns the arguments, the subcommand first
+	 */
+	static installArguments(
+		name: PackageManagerPinName,
+		options: PackageManagerInstallArgumentsOptions,
+	): readonly [string, ...Array<string>] {
+		const frozen = options.mode === "frozen";
+		const base: [string, ...Array<string>] =
+			name === "npm"
+				? [frozen ? "ci" : "install"]
+				: name === "pnpm"
+					? ["install", frozen ? "--frozen-lockfile" : "--no-frozen-lockfile"]
+					: frozen
+						? ["install", "--frozen-lockfile"]
+						: ["install"];
+		return options.ignoreScripts === true ? [...base, "--ignore-scripts"] : base;
+	}
 
 	/**
 	 * The pin without its integrity: `<name>@<version>`
