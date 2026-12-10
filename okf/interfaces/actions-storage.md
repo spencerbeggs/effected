@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T23:25:18Z
+  at: 2026-12-10T06:41:09Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -30,7 +30,7 @@ verified:
     at: 2026-12-10T01:35:52Z
 x-okfit-integrity:
   generated:
-    body: 4e6930ad7b9e69d1
+    body: 4868de009940e0c4
   verified:
     by: human:spencer
     at: 2026-12-10T01:35:52Z
@@ -222,13 +222,19 @@ open. The archiver commands `Artifact` and `ToolInstaller` share, the
 ambient `npm --version` probe and the checkout's `icacls` carry the same
 grace.
 
+The doubles are `ActionCache.makeTest` / `layerTest`, whose unstubbed
+`restore` answers a miss and whose unstubbed `save` dies, and
+`TestActionCacheService.make`, an in-memory cache service (the Twirp RPCs and
+signed blob urls, with `env`, `httpClient`, `handle`, `entries`, `calls` and
+`missNextLookups`) for a test of the live `ActionCache.layer` end to end.
+
 File hashing is byte-compatible with the official glob action: sorted,
 de-duplicated, each file's digest fed into the accumulator as binary, not
 hex. Discovery and matching are two deliberate halves — `glob` is a
 matcher, not a walker — and `CacheKey.matchingFiles` walks through
 [`walker`](../modules/walker.md)'s `descend` (files only, one root per
 include, `prune: []` so nothing is skipped implicitly, because the
-runner's own `hashFiles()` prunes nothing either). Symlinked directories
+runner's own `hashFiles()` prunes nothing either). An include pattern with no slash matches at the workspace root only, so `pnpm-lock.yaml` and `*.yaml` never reach a nested file and `**/pnpm-lock.yaml` is the spelling for any depth. Symlinked directories
 are followed (`followSymlinks: true`) for parity with `@actions/glob`'s
 default, `descend`'s real-path cycle guard keeping link loops finite;
 note the walk is therefore **not** workspace-bounded under links — a
@@ -325,17 +331,38 @@ here and missing there stops that mapping compiling. The mapping keeps a
 mismatch's digests, respelled `sha256.<hex>` in that surface's
 `<algo>.<hex>` form, and carries no digest on an `integrityUnverifiable`,
 as that surface's never does.
+Both take `reinstall: true` to skip the hit check and install over the entry,
+for a caller whose own check of a hit failed (a binary whose `--version`
+names another version). The entry stays until the new one is staged and
+checked, through the same stage-then-swap, so a failed reinstall leaves the
+old entry in place. `ToolInstaller.remove(tool, version)` evicts an entry
+without installing and answers whether there was one: the entry is renamed to
+a `.staging-*` directory (which `find` never reads as a hit) and then deleted
+best-effort, so a removal that fails or is interrupted part-way never leaves a
+partial entry; a link at the entry's path is removed as a link, its target
+left alone; the `<arch>.complete` marker beside it goes too; an absent entry is
+`false`, not an error, and a rename the filesystem refuses fails `cacheFailed`
+naming the entry. The tool cache is shared: the entry may have been written by
+the runner image or another `setup-*` action, and its removal reaches every
+later step on the runner.
+`ToolInstaller.show(error)` and `PackageManagerInstaller.show(error)` print an
+installer error as one log-safe line and never the extraction tool's `stderr`
+or the `cause`; a url subject, a `registry` option's included, loses its
+userinfo, query and fragment first.
 A tool whose install needs more than either workflow (shims, an overlay, a
 layout fixup beyond stripping one wrapper) still composes `find` →
 `download` → `extractTar` → `cacheDir` itself.
 
 `ToolInstaller.makeTest(overrides?, options?)` and `layerTest` take a
-second argument, `{ cached: [{ tool, version, files? }] }`, that seeds a
+second argument, `{ cached: [{ tool, version, files?, directory? }] }`, that seeds a
 tool cache: the double's `find`, `provisionFile` and `provisionArchive`
 then answer from it under the live hit rule instead of dying, so a test
 says "cached but without its binary" with `files: []` and pins the
 reinstall by stubbing `download`. An explicit override still wins over the
-model. `ToolInstaller.cachePath(tool, version)` is the location
+model, and an entry's `directory` names where that entry is when a test made
+the directory itself: `cachePath`, `find` and the `provision*` answers then all
+name it, never one path for one call and another for the next.
+`ToolInstaller.cachePath(tool, version)` is the location
 contract — the same closure `cacheDir` lands at — so a caller that must
 write the final path *into* a staged tree before the swap (a shim naming
 its target) asks the installer rather than re-deriving root and arch.
@@ -407,9 +434,11 @@ carrying `expected` alone. A digest the install needed but could not check
 — a malformed option, an entry or packument with no usable SRI, an
 unreadable packument, a download that cannot be hashed — is
 `integrityUnverifiable`. All three integrity reasons (`integrityMismatch`,
-`integrityUnverifiable`, `integrityMissing`) carry an optional `artifact`,
+`integrityUnverifiable`, `integrityMissing`) carry a **required** `artifact`,
 `"package"` for the manager's own artifact or `"native"` for pnpm's native
-binary.
+binary, and no other reason carries one: the error is a same-tag union of
+`PackageManagerIntegrityError` and `PackageManagerInstallFailedError`
+([the decision](../decisions/github-actions-per-reason-tagged-errors.md#the-same-tag-union-variant)).
 
 What a tool-cache install checked is recorded in the entry:
 `.effected-integrity.json` at its root, beside `.bin`, holding
@@ -463,8 +492,16 @@ take `{ cached?, runnerOs?, arch?, root? }`; a `cached` entry is
 hit check (record, bun binary, manifest and bins, placeholder) at the
 locations `ToolInstaller.makeTest`'s model gives: a hit answers a
 `CachedPackageManager`, and anything the live layer would reinstall goes to
-the `install` override, dying with its name when there is none. The double
-writes no shims; without `cached` it answers from the overrides alone.
+the `install` override, dying with its name when there is none. `makeTest` writes
+nothing, so the `directory` and `binDir` it answers name paths that do not
+exist; without `cached` it answers from the overrides alone.
+`PackageManagerInstaller.layerTestOnDisk(overrides, { root, … })` is the
+same model with its entries on disk, for a test that runs what it was
+handed: it writes each seeded entry's `files` (mode `0o755`) under `root`,
+which is required so the double never writes into the runner's own tool cache,
+and writes the `.bin` shims the live cache-hit path writes. It needs
+`FileSystem` and `Path`, and does not write the integrity record (`verified` is
+judged from the seed).
 
 Shims follow their target, not their manager: a `.js`/`.mjs`/`.cjs` target
 runs under `node`, anything else is exec'd directly. For pnpm 12 that

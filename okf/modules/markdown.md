@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T01:09:21Z
+  at: 2026-12-10T06:41:09Z
 x-okfit-integrity:
   generated:
-    body: b15e0fd77606d85a
+    body: 901841eeca5f913f
 ---
 
 # `@effected/markdown`
@@ -244,7 +244,8 @@ characters — `_`, `&`, `>` and `#` — escape only where CommonMark could
 actually bind them, so `parse ∘ stringify` is the identity on ordinary prose
 such as `snake_case`, `R&D` and `a > b`, which a downstream page emitter
 would otherwise unescape by hand. `*` stays in the always-escape set on
-purpose, because an intraword `*` can open emphasis. The MDX presence-keyed
+purpose, because an intraword `*` can open emphasis.
+Text survives a round trip at its edges and line ends because the escaper is told what a run meets there (`internal/stringify.ts`, `TextEdges`). A carriage return is always `&#13;`, in every container: the parser ends a line at a bare `\r` and normalizes every line ending to `\n`, so no raw spelling keeps the value. A newline after a space, or one that ends a run at a block's end or before a spaces hard break, is `&#10;`. The space or tab the parser strips at a block's end, at the start of an ATX heading's content and of a table cell is a numeric reference at that one edge character. The newline takes the reference rather than the space taking `&#x20;`, the form mdast-util-to-markdown uses, because a soft break strips the spaces before it and, in a commonmark.js-faithful parser, a decoded reference is stripped with them (`parseNewline`). Only trees that did not round-trip before change bytes. The edge whitespace the parser trims that is not a space or tab is [the remaining gap](../limitations/markdown-edge-whitespace-roundtrip.md). The MDX presence-keyed
 `{` escape is documented separately in the [MDX
 interface](../interfaces/markdown-mdx.md).
 

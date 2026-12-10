@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/commands/src/LocalExec.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-10T06:41:09Z
 x-okfit-integrity:
   generated:
-    body: 632ebb045a094d94
+    body: 957c3e8599835a5a
 ---
 
 # @effected/commands
@@ -215,19 +215,48 @@ while a class's `static readonly` declarations keep it.
   `ChildProcess.CommandOptions` fields with core combinators; duplicating
   them here is exactly the re-declaration the one rule forbids. What is
   left is genuinely ours: a deadline (no default — an install and a
-  `rev-parse` cannot share one), a redaction set, and a capture bound.
+  `rev-parse` cannot share one) and the `killGrace` that bounds stopping the
+  child at it, a redaction set, and a capture bound.
+- **The deadline is the run's own, on the Effect `Clock`.** `timeout` runs
+  from the spawn (`internal/deadline.ts`), so a `TestClock` drives it. At
+  expiry the run sends the child the command's `killSignal` (`SIGTERM` by
+  default), keeps draining both pipes while it waits for the exit, and only
+  then fails, so a child that writes as it exits never blocks on a full pipe.
+  Once the stop has finished the drain is interrupted, so a grandchild holding
+  a pipe open cannot hold the run. The failure is `CommandFailedError { kind:
+  "timeout" }` carrying the child's `exitCode` or `signal` as far as either
+  could be read, and no child output. `killGrace` (no default, like `timeout`)
+  adds the forced kill: the child that outlives the grace after its first
+  signal is sent `SIGKILL`, and the run waits at most one more grace for its
+  exit status. `escalated` on the error says whether `SIGKILL` was needed. The
+  same stop, with the same grace, runs when captured output passes
+  `maxOutputBytes`, so an overflow does not leave a child that ignores
+  `SIGTERM` running. That cap fails rather than truncates:
+  `CommandOutputError { kind: "tooLarge" }` the moment the extra bytes arrive,
+  and a stream the command sends elsewhere (`inherit`, `ignore`) is never
+  captured or counted. The stop is one Debug span,
+  `effected.commands.deadline.stopChild`, attributed with `stop_reason`
+  (`deadline` or `output_limit`) and `escalated`. Two things stay on native
+  time, outside the `Clock`: core's Node spawner gives the rest of the child's
+  process group up to one second to exit after each signal, and an
+  interruption from outside the run (a caller's own `Effect.timeout`, a fiber
+  interrupt) closes the run's scope, whose release is the spawner's. For that
+  path the grace is copied onto the command as its `forceKillAfter` when the
+  command sets none, so the release is bounded too. With no `killGrace` the
+  first signal carries the command's own `forceKillAfter` and the wait is as
+  long as the spawner makes it.
 - **`Run.setKillOptions` sets the kill fields core has no combinator for.**
-  A timeout kills the child by closing its scope, and core's default kill
-  is `SIGTERM` with no `SIGKILL` follow-up: the Node spawner then waits on
-  the child with no time limit, so a tool that ignores `SIGTERM` holds the
-  run past its timeout. `forceKillAfter` bounds that wait. The combinator
-  is dual, merges over the command's own fields (an unset field keeps the
-  command's value), applies through a pipeline like `extendEnv`, and works
-  on `ResolvedTool.command`'s output, so no caller rebuilds a
+  Core's default kill is `SIGTERM` with no `SIGKILL` follow-up: the Node
+  spawner then waits on the child with no time limit, so a tool that ignores
+  `SIGTERM` holds the run. `forceKillAfter` bounds that wait, on native time.
+  The combinator is dual, merges over the command's own fields (an unset field
+  keeps the command's value), applies through a pipeline like `extendEnv`, and
+  works on `ResolvedTool.command`'s output, so no caller rebuilds a
   `StandardCommand` from its fields. It stays a command combinator rather
   than a `RunOptions` field because the kill is the command's, not the
-  run's: `Run.stream` and `Run.detach` take no options. An e2e test pins it
-  against a child that ignores `SIGTERM`.
+  run's: `Run.stream` and `Run.detach` take no options, and it remains the
+  bound for a child spawned any other way. An e2e test pins it against a
+  child that ignores `SIGTERM`.
 - **`Run.extendEnv` exists because core's `setEnv` is a trap.** `setEnv`
   merges into `options.env` but never sets `extendEnv`, and the Node
   spawner resolves the child environment as `extendEnv ? { ...process.env,
@@ -341,7 +370,10 @@ real errors to stdout often enough that dropping it hid causes.
 
 An opted-in timeout is absorbed into `CommandFailedError { kind: "timeout"
 }` rather than surfacing core's `Cause.TimeoutError`, the same absorption
-`@effected/git` performs so consumers only ever see one taxonomy.
+`@effected/git` performs so consumers only ever see one taxonomy. A timeout error carries optional `signal` (the signal that ended the
+child) and `escalated` (set only under `killGrace`) beside the usual
+`exitCode`, and none of the child's output, so neither the error nor its
+message repeats what the child wrote.
 
 ## Redaction and retry
 
@@ -689,7 +721,14 @@ convenient".
 `ChildProcessSpawner` — `make(script)` returns a layer plus the spawn log,
 with statics building the two common spawn-failure `PlatformError`s, and a
 `signal` field on a scripted result for a process a signal ended (`Signaled`
-from `exitStatus`, a failed `exitCode`, as a platform backend reports one). It is
+from `exitStatus`, a failed `exitCode`, as a platform backend reports one). A `hang: true` process stays running (`isRunning` true, `exitCode` never
+resolving) until a kill ends it: a kill with a signal the result's `trap` does
+not list settles it as `Signaled` with that signal, a trapped signal is
+recorded and the process runs on (the shape of a child that ignores
+`SIGTERM`), and `SIGKILL` cannot be trapped. Each `SpawnRecord` lists the
+signals its handle's `kill` received in `kills`. The scripted `kill` returns at
+once and ignores `forceKillAfter`, so a test of an escalation drives the grace
+from the run's side with a `TestClock`. It is
 not an exception to the one rule: it implements nothing for production, it
 *provides* core's own contract from a caller's script, the test-side
 analogue of `makeTest` on a service. The spawn log records whether `unref`
@@ -760,7 +799,9 @@ never captured output, since argv is where secrets appear. Keys are
 executable, a permission refusal) counts as `spawn_failed` and records no
 duration; `Run.stream` and `Run.detach` record nothing (see
 [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md)).
-No logging inside the combinators.
+The stop of a timed-out or over-limit child is one more span at Debug,
+`effected.commands.deadline.stopChild`, annotated with `stop_reason` and
+`escalated`. No logging inside the combinators.
 
 ## Testing
 

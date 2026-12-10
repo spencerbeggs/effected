@@ -1,19 +1,21 @@
 ---
 type: Decision
 title: github-actions errors are per-reason tagged unions, not one class with a reason field
-description: ActionOutputError, BlobEnvelopeError, CacheKeyError and DetachedProcessError split into a union of classes rather than carrying a shared reason literal, and OidcTokenError is the sanctioned same-tag variant, two classes sharing one _tag so a reason's own field is required while callers keep catching one tag.
+description: ActionOutputError, BlobEnvelopeError, CacheKeyError and DetachedProcessError split into a union of classes rather than carrying a shared reason literal, and OidcTokenError and PackageManagerInstallerError are the same-tag variant, two classes sharing one _tag so a reason's own field is required while callers keep catching one tag.
 status: stable
 tags:
   - architecture
 sources:
   - id: oidc-source
     resource: ../../packages/github-actions/src/OidcTokenIssuer.ts
+  - id: installer-source
+    resource: ../../packages/github-actions/src/PackageManagerInstaller.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T19:44:24Z
+  at: 2026-12-10T06:41:09Z
 x-okfit-integrity:
   generated:
-    body: 8e82f22baf65170c
+    body: 1db10a7906952297
   verified:
     by: human:spencer
     at: 2026-12-10T01:35:52Z
@@ -71,10 +73,15 @@ splitting buys nothing but names.
 A collapsed error whose callers already match its one `_tag`, but where
 one reason carries a field the others lack, may split into classes that
 **share** that `_tag` instead of taking one each. `OidcTokenError` is the
-sanctioned case: it is the union of `OidcTokenRefusedError` (`reason`
+first case: it is the union of `OidcTokenRefusedError` (`reason`
 `refused`, with a required `status`) and `OidcTokenFailedError` (the
 other five reasons, no status), both tagged
-`"OidcTokenError"`.[^oidc-source] What it keeps from the collapsed shape is
+`"OidcTokenError"`.[^oidc-source] `PackageManagerInstallerError` is the
+second: `PackageManagerIntegrityError` (the three integrity reasons, with a
+required `artifact` of `"package"` or `"native"`) and
+`PackageManagerInstallFailedError` (every other reason, `artifact` always
+absent), both tagged `"PackageManagerInstallerError"`, with the same
+dispatching constructor value and `schema`.[^installer-source] What it keeps from the collapsed shape is
 the routing: `Effect.catchTag("OidcTokenError", …)` still catches every
 token failure, and a `switch` on `reason` with no `default` is exhaustive
 and reads `status` as a `number` in its `refused` arm. What it takes from
@@ -97,7 +104,7 @@ Use it only where both hold: callers recover from the whole family as one
 tag, and the field difference is between reasons, not a reason a caller
 recovers from alone. A caller that wants one reason alone, as a tag of its
 own, is the plain per-reason split. The variant costs what the plain split
-does not: the value is a function, not a class, so it cannot be extended
+does not (the same two costs for either name): the value is a function, not a class, so it cannot be extended
 and is not itself a schema (its `schema` member stands in where a class
 would have been passed);
 the members' `name` is their own class name, not `OidcTokenError`; and
@@ -135,3 +142,6 @@ compiling.
 [^oidc-source]: `packages/github-actions/src/OidcTokenIssuer.ts` — the two
     member classes, the `OidcTokenError` union type and its
     `OidcTokenErrorConstructor` value.
+[^installer-source]: `packages/github-actions/src/PackageManagerInstaller.ts` — the
+    two member classes, the `PackageManagerInstallerError` union type and its
+    `PackageManagerInstallerErrorConstructor` value.

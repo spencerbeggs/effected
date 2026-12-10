@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-25T13:41:08Z
+  at: 2026-12-10T06:41:09Z
 x-okfit-integrity:
   generated:
-    body: 66913fe7a547dd90
+    body: bee81eccf95950ce
 ---
 
 # lockfiles
@@ -46,7 +46,7 @@ Per-format identity and resolution:
 
 Every format records peer declarations, held as `peerDependencies` (name→range) and `peerDependenciesMeta` (name→`{ optional: boolean }`), both defaulting to `{}` at construction and on decode — an absent section is an empty record, never `undefined`. These fields hold declarations only, distinct from `resolved`'s per-instance verified answer. bun's `optionalPeers` *array* of names is normalized into the meta shape. pnpm records no peer declarations for workspace projects at all (probed against pnpm 11.22.0, with and without `autoInstallPeers`).
 
-Three surface shapes are deliberate rather than incidental. `LockfileParseError.cause` stays `Schema.Defect`: it carries whatever the delegated engines throw, so widening it to a union would misrepresent an open channel as an exhaustive one; the version-gate failure is instead exposed as the `UnsupportedLockfileVersion` type plus the `isUnsupportedLockfileVersion` predicate, which reads `_tag` as an **own** property so a foreign throwable inheriting one is never reported as "your lockfile is too old". The integrity check is `LockfileIntegrity.compare`, not `.check`, because every v4 `Schema.Class` already carries a `static check(...checks)`. `filenamesFor(format)` lists every filename a format is genuinely written under, primary first (npm adds `npm-shrinkwrap.json`, bun the binary `bun.lockb`) — detection vocabulary, not parse routing: `bun.lockb` is not a parse target, `fromFilename` answers for the primary names only, and workspace-config extras (`pnpm-workspace.yaml`, `.pnpmfile.cjs`) are a consumer's cache policy and stay out.
+Three surface shapes are deliberate rather than incidental. `LockfileParseError.cause` stays `Schema.Defect`: it carries whatever the delegated engines throw, so widening it to a union would misrepresent an open channel as an exhaustive one; the version-gate failure is instead exposed as the `UnsupportedLockfileVersion` type plus the `isUnsupportedLockfileVersion` predicate, which reads `_tag` as an **own** property so a foreign throwable inheriting one is never reported as "your lockfile is too old". The integrity check is `LockfileIntegrity.compare`, not `.check`, because every v4 `Schema.Class` already carries a `static check(...checks)`. `filenamesFor(format)` lists every filename a format is genuinely written under, primary first (npm adds `npm-shrinkwrap.json`, bun the binary `bun.lockb`) — the table itself is `@effected/npm`'s `PackageManagerLockfile.filenames`, read rather than copied; detection vocabulary, not parse routing: `bun.lockb` is not a parse target, `fromFilename` answers for the primary names only, and workspace-config extras (`pnpm-workspace.yaml`, `.pnpmfile.cjs`) are a consumer's cache policy and stay out.
 
 ## Native documents and normalisation
 

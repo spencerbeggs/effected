@@ -17,10 +17,10 @@ sources:
     resource: ../../packages/github-actions/src/PackageManagerInstaller.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-10T06:41:09Z
 x-okfit-integrity:
   generated:
-    body: 8ee3832d5bbc9386
+    body: 3f3faeb110e74ddb
 ---
 
 # Some subprocess paths record no spawn metric
@@ -58,7 +58,10 @@ Three things about the counted paths are narrower than the names suggest:
   (in `commands`, an output-size failure from `maxOutputBytes`; `git` sets
   no size limit, so only a failed stream read) interrupts a wait already
   under way and is counted `cancelled`, the bucket a caller's timeout or
-  interrupt lands in. `github-actions`' `spawnOnce` drains the output before
+  interrupt lands in. (A run that times out keeps waiting while it stops the
+  child, so a child that exits during the stop is counted by how it ended,
+  `signal` or `nonzero`, and `cancelled` only when the wait is cut off first.)
+  `github-actions`' `spawnOnce` drains the output before
   it waits, so a failed read there counts nothing.
 - `observeExit` assumes a handle's `exitStatus` settles with its
   `exitCode`, so reading the status after a failed exit code never waits.
