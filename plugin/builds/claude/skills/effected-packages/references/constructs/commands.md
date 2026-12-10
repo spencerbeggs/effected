@@ -14,7 +14,7 @@
 | `BoundedSpawnFailed` | Interface | The child never ran: the executable is missing or not executable, an argument was refused, or an option is out of range. | from `@effected/commands/node-bounded` |
 | `BoundedStopped` | Interface | The child was terminated before the deadline: the caller's `AbortSignal` aborted, the parent received one of `parentSignals`, or a stream passed the cap under `onOverflow: "terminate"`. | from `@effected/commands/node-bounded` |
 | `BoundedTimedOut` | Interface | The deadline passed and the child was terminated. | from `@effected/commands/node-bounded` |
-| `CommandFailedError` | Class | A command that could not be run, or that ran and failed. | handle a command that failed to spawn, exited non-zero, or timed out, timeout error with the signal that ended the child and whether it was escalated to SIGKILL |
+| `CommandFailedError` | Class | A command that could not be run, or that ran and failed. | handle a command that failed to spawn, exited non-zero, or timed out, timeout error with the signal that ended the child and whether it was escalated to SIGKILL, a child ended by a signal (`signaled`, killed, OOM, `SIGKILL`) apart from a spawn failure, build a signaled failure from the signal and captured output |
 | `CommandOutput` | Class | What one completed run produced. | captured stdout, stderr and exit code from a finished command run |
 | `CommandOutputError` | Class | A command ran, but its output could not be used. | handle a command whose output was not usable json, exceeded byte cap |
 | `DEFAULT_KILL_GRACE` | Variable | Default kill grace (five seconds) of a run with a `RunOptions.timeout`. | the default five-second kill grace before SIGKILL for a run with a timeout |

@@ -165,7 +165,7 @@ const command = ChildProcess.make("npm", ["test"], child);
 - Add variables through the `set` option, never by spreading over `env`
   afterwards: the answer stays one pair, so no hand-built
   `{ env, extendEnv }` can drop the flag. `set` is applied after the
-  removal, so it can re-grant a withheld name (the caller's explicit
+  removal and after `prependBasePath`, so it can re-grant a withheld name (the caller's explicit
   grant), and an `undefined` value in it removes the variable. On `win32`
   an addition replaces every spelling of its name and is written under
   the spelling the environment already holds, so the child never gets two
@@ -178,6 +178,13 @@ const command = ChildProcess.make("npm", ["test"], child);
   to, and an absent one (none in the base, withheld, or removed by `set`)
   gives the directories alone. `Secret.forChildEnv(...)`'s answer slots
   into `set`.
+- **`prependBasePath` is the same prepend at the other end of the order.**
+  The order is the removal, `prependBasePath`, `set`, then `prependPath`. A
+  `PATH` in `set` replaces a `prependBasePath` prepend whole and is prepended
+  to by `prependPath`. Pass the directories as `prependBasePath` for a default
+  `PATH` that the caller's own `PATH` overrides outright:
+  `prependBasePath: dirs` with `set: { PATH: own }` gives `own`, where
+  `prependPath: dirs` would give `dirs` in front of `own`.
 - **Never pass `ChildEnv.prependPath(...).env` to `withhold` as the base.**
   It is the `PATH` entry alone, so the child receives an environment of
   one variable.
@@ -191,7 +198,7 @@ const command = ChildProcess.make("npm", ["test"], child);
 
 ## `ChildSpawn`: the same defaults as one command-options value
 
-`ChildSpawn.options({ base, platform, cwd?, withhold?, set?, prependPath?, killGrace? })`
+`ChildSpawn.options({ base, platform, cwd?, withhold?, set?, share?, prependBasePath?, prependPath?, killGrace? })`
 builds a child's whole `ChildProcess` command options from `ChildEnv.withhold`
 over `base`, withholding `ChildEnv.actionAndStepPrivate` unless `withhold`
 replaces it whole (start from the preset to add a name). The answer also
@@ -199,13 +206,24 @@ fixes `extendEnv: false`, `stdin: "ignore"`, `stdout` and `stderr`
 `"inherit"`, and a `forceKillAfter` of `killGrace` (five seconds by default). It
 sets no `shell`: add `shell: true` where `ChildEnv.needsShell` says so.
 
-`ChildSpawn.isolateRunnerFiles(directory)` is scoped. It writes an empty file
-for each of `ChildSpawn.replaceableRunnerFiles` (the runner files but
-`GITHUB_ARTIFACTS_LIST`) under a fresh directory inside `directory`, removes
-them when the scope closes, and answers a `set` overlay that points the child
-at them, so its writes never reach the step. Read what it wrote from those
-paths before the scope closes. Share one of the step's own files on purpose by
-laying `base`'s value over the overlay, as `GITHUB_STEP_SUMMARY` usually is;
+`ChildSpawn.isolateRunnerFiles(directory, { share? })` is scoped. It writes an
+empty file for each of `ChildSpawn.replaceableRunnerFiles` (the runner files
+but `GITHUB_ARTIFACTS_LIST`) that is not in `share`, under a fresh directory
+inside `directory`, removes them when the scope closes, and answers a `set`
+overlay that points the child at them, so its writes never reach the step.
+Read what it wrote from those paths before the scope closes. **The removal is
+best-effort and never fails the caller**: a child can leave the directory
+impossible to remove (it took the write permission away, or a process it left
+behind still writes there), and a removal that fails is one `Debug` log line
+that names no path, with the caller's own result standing. The directory is
+then left for the runner's cleanup of its temporary directory.
+
+Share one of the step's own files on purpose by naming it in `share`, a
+`RunnerFileName` list, here and in `ChildSpawn.options`, the same list in
+both: no stand-in is made for it and the child is handed `base`'s value, or
+none when `base` holds none. `set` is applied after, so an entry there still
+wins. A name that is not a runner file is ignored, so `share` never hands a
+child a credential or an input. `GITHUB_STEP_SUMMARY` is the usual one;
 sharing `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH` or `GITHUB_STATE` lets the
 child write the action's outputs, the job's environment and `PATH`, or the
 state its later phases read.

@@ -180,7 +180,15 @@ default is a real answer or a fabrication wearing a real answer's shape.
   under the live hit rule. An entry's `directory` moves it for `cachePath`,
   `find` and the `provision*` answers at once, `reinstall: true` takes the
   install path whatever the entry holds, and `remove` evicts a seeded entry from
-  the model.
+  the model. An entry's `files` is a list of paths or a record of path to
+  contents; `makeTest` reads only the paths.
+- **`ToolInstaller.layerTestOnDisk(overrides, { root, cached })`** is that cache
+  model with each seeded entry's files written to disk under a required
+  scratch `root` (mode `0o755`, a record's contents as written, empty for a
+  listed path), so a test can run the binary it was handed. `find` and a
+  `provision*` hit answer as in `makeTest`; `remove` also deletes the entry's
+  directory; a `provision*` call that takes the install path writes nothing. It
+  needs `FileSystem` and `Path`, and an explicit `remove` override still wins.
 - **`@effected/github`'s fixture double shares the live pagination
   engine** — a narrow, recorded exception to "never reimplement a double":
   the live client, the fixture double, and the one custom page source in

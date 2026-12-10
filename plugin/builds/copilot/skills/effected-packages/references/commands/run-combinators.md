@@ -20,8 +20,8 @@ additionally requires `Stdio`):
 | `Run.jsonLine` | the LAST stdout line that both JSON-parses and schema-decodes | a **result** — it decodes regardless of the exit code |
 | `Run.exitCode` | just the exit code | a **result** |
 | `Run.succeeds` | did it run and exit zero? | never fails — answers `false` |
-| `Run.stream` | decoded stdout lines as they arrive | typed failure on the stream |
-| `Run.detach` | spawn, unref, return the pid | typed failure only if it never started |
+| `Run.stream` | decoded stdout lines as they arrive | never reported: the stream ends |
+| `Run.detach` | spawn, unref, return the pid | never reported: it fails only if it never started |
 
 If a consumer still writes `JSON.parse(output.stdout) as X`, reach for
 `Run.json` instead — it decodes through a `Schema.Codec` and distinguishes
@@ -175,8 +175,11 @@ both from the **same** handle.
 
 ## Errors
 
-`CommandFailedError` (`kind: "nonZero" | "spawn" | "timeout"`) is "the
-command could not be run, or ran and failed"; its `.notFound` getter is the
+`CommandFailedError` (`kind: "nonZero" | "signaled" | "spawn" | "timeout"`) is "the
+command could not be run, or ran and failed": `"signaled"` is a child a signal the
+run did not send ended, with `signal` set and the captured streams carried, and
+`"spawn"` stays the missing binary, the bad `cwd` and a platform failure. Its
+`.notFound` getter is the
 structural "tool is not installed" signal, read by both `ToolDiscovery` and
 `Retry`. `CommandOutputError` (`kind: "notJson" | "schema" | "tooLarge"`) is
 "the command ran, but its output is unusable" — a genuinely separate

@@ -147,8 +147,10 @@ image or another `setup-*` action wrote included.
 `PackageManagerInstaller.show(error)` for the package-manager one), never
 `error.stderr` or `error.cause`. The line is the `reason`, the `subject`
 quoted so a line break, a `::` or a `##[` in it is spelled as an escape, a
-url subject with its userinfo, query and fragment removed, the HTTP status and
-the expected and measured digests where there are any. An extraction tool's
+url subject with its userinfo, query and fragment removed, the HTTP status,
+the expected and measured digests where there are any, and, for a
+`layoutUnexpected` from `provisionArchive`, the `binary` and `subdirectory`
+that were looked for (the error carries both, and its message names them). An extraction tool's
 `stderr` and the `cause` are never in it. The subjects the package-manager
 installer builds from a `registry` option pass through url redaction too.
 
@@ -209,7 +211,9 @@ always an `artifact`; `PackageManagerInstallFailedError` carries
 and `cacheFailed` and no `artifact`. The name is a type plus a constructor
 value, not a class: `Effect.catchTag("PackageManagerInstallerError", …)`
 catches both, and a `switch` on `reason` with no `default` is exhaustive and
-narrows `artifact`.
+narrows `artifact`. A `default` that ends `error.reason satisfies never` does
+not compile, because the union narrows `error` itself to `never` there: write
+`error satisfies never`.
 
 **Match an integrity failure on `reason`, then `artifact`.**
 `integrityMismatch` is a digest that disagreed, `integrityUnverifiable` is one
@@ -217,7 +221,9 @@ that could not be settled or computed (a malformed option, a packument or
 `nativeIntegrity` entry with no usable SRI), and `integrityMissing` is one that
 was required and absent. `artifact` says which: `"package"` for the manager's
 own artifact, `"native"` for pnpm's native binary. Do not infer it by comparing
-`expected` with the pin.
+`expected` with the pin. A failure about a downloaded artifact's bytes names
+the address it was fetched from as its `subject`, redacted, for both artifacts
+alike, never the temporary file it was saved to.
 
 pnpm provisioning supports pnpm 12 only: the real `pnpm` ships as a second artifact — the host's
 `@pnpm/exe.<target>` native-binary package — which the installer overlays

@@ -209,6 +209,8 @@ handler can rewrite arguments and delegate without re-entering its own fault.
 `MemoryFileSystem.layerFaulty(faults)` / `makeFaulty(base, faults)` apply the
 same injection to ANY `FileSystem` (the node adapter, a hand-built double).
 
+**A fault on `remove` does not reach `makeTempDirectoryScoped`'s release**: memfs's release removes through the volume directly. To test a failed scoped cleanup, fault `makeTempDirectoryScoped` itself in the factory form, returning an `Effect.acquireRelease` over `base.makeTempDirectory(options)` whose release fails.
+
 **A fault key that names no member throws `RangeError` at construction** (a
 layer build dies), naming the key — so a typo like `readFileSting` fails the
 test instead of leaving the fault silently unarmed.

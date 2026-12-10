@@ -40,7 +40,9 @@ and an absorbed platform error's message. Two classifications are structural, no
 and matter more than the pattern list: a missing executable (`kind:
 "spawn"` with `.notFound`) is **never** transient — retrying cannot install
 a tool — and a timeout is **not** transient by default, or a command that
-hangs deterministically burns its whole ceiling on every attempt.
+hangs deterministically burns its whole ceiling on every attempt. A signal exit
+(`kind: "signaled"`) is judged like a non-zero one, by the pattern list over
+what the process wrote.
 
 `Retry.transient(options?)` returns ready-made `{ while, schedule, times }`
 for core's `Effect.retry` — jittered exponential backoff, three attempts by
