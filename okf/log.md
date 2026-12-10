@@ -37,6 +37,8 @@
 * Updated @effected/workspaces catalogs and the config-dependency seam
 * Updated Observability standards
 * Updated @effected/testing
+* Updated @effected/github-commands
+* Updated @effected/kit
 
 ## 2026-12-09
 

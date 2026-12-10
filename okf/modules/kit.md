@@ -9,10 +9,10 @@ x-okfit-layer: pure
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-08T18:23:12Z
+  at: 2026-12-10T17:13:18Z
 x-okfit-integrity:
   generated:
-    body: e5b7d3740ee69395
+    body: f02245c989cb929c
 ---
 
 # @effected/kit
@@ -359,6 +359,12 @@ target directly.
   selectors, white space, invisible characters, combining marks and lone
   surrogates; its white-space check was watched failing at 16x against a
   trim anchored at the end.
+- `UntrustedText`'s classes against the two tables of
+  `@effected/github-commands`' `CommandNeutralizer` (what the runner ignores,
+  what `quote` escapes): the root `__test__/invisible-character-tables.test.ts`
+  scans every code point through both packages' public functions and pins each
+  difference as a named class, so a character added to one table alone fails
+  with its number and the table it is missing from (#1658).
 
 ## See also
 
