@@ -427,6 +427,39 @@ describe("McpHarness", () => {
 		}),
 	);
 
+	describe("a stdout line past the 16 Mi frame cap", () => {
+		const MIB = "x".repeat(1 << 20);
+		/** The fixture server, plus seventeen MiB written to its stdout as it starts, then a break. */
+		const flooding = Layer.mergeAll(
+			fixtureServer(),
+			Layer.effectDiscard(
+				Effect.flatMap(Stdio.Stdio, (stdio) =>
+					Stream.run(Stream.make(...Array.from({ length: 17 }, () => MIB), "\n"), stdio.stdout()),
+				).pipe(Effect.orDie),
+			),
+		);
+
+		it.effect("strictStdout: dies the waits, naming the cap", () =>
+			Effect.gen(function* () {
+				const harness = yield* McpHarness.make(flooding);
+				const exit = yield* Effect.exit(harness.initialize);
+				assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause));
+				const defect = Exit.isFailure(exit) ? Result.getOrUndefined(Cause.findDefect(exit.cause)) : undefined;
+				assert.include(String(defect), "longer than 16777216 UTF-16 code units");
+			}),
+		);
+
+		it.effect("strictStdout false: the line is dropped and the frames after it still route (positive control)", () =>
+			Effect.gen(function* () {
+				const harness = yield* McpHarness.make(flooding, { strictStdout: false });
+				yield* harness.initialize;
+				assert.deepStrictEqual(resultOf(yield* harness.callTool("echo", { text: "after" })).structuredContent, {
+					text: "after",
+				});
+			}),
+		);
+	});
+
 	it.effect("a server layer that fails to build fails make with that error instead of hanging", () =>
 		Effect.gen(function* () {
 			const broken = Layer.mergeAll(

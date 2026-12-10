@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, PlatformError, Schedule, Sink, Stream } from "effect";
+import { Effect, Layer, PlatformError, Schedule, Sink, Stream } from "effect";
 import { McpProtocol } from "effect/ai";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { McpProcess } from "../src/testing.js";
@@ -218,4 +218,66 @@ describe("McpProcess", () => {
 			}).pipe(Effect.timeout("3 seconds"), Effect.provide(NodeServices.layer)),
 		);
 	});
+});
+
+describe("McpProcess over-long stdout lines", () => {
+	const MIB = "x".repeat(1 << 20);
+
+	/** A scripted child whose stdout is `chunks` and then never ends, so nothing can wait for its end. */
+	const childWriting = (chunks: ReadonlyArray<string>) => {
+		const encoder = new TextEncoder();
+		return Layer.succeed(
+			ChildProcessSpawner.ChildProcessSpawner,
+			ChildProcessSpawner.make(() =>
+				Effect.succeed(
+					ChildProcessSpawner.makeHandle({
+						pid: ChildProcessSpawner.ProcessId(1),
+						exitCode: Effect.never,
+						exitStatus: Effect.never,
+						isRunning: Effect.succeed(true),
+						kill: () => Effect.void,
+						stdin: Sink.drain,
+						stdout: Stream.concat(Stream.fromIterable(chunks.map((chunk) => encoder.encode(chunk))), Stream.never),
+						stderr: Stream.never,
+						all: Stream.never,
+						getInputFd: () => Sink.drain,
+						getOutputFd: () => Stream.never,
+						unref: Effect.succeed(Effect.void),
+					}),
+				),
+			),
+		);
+	};
+
+	it.effect(
+		"a line past the 16 Mi frame cap fails nextLine NotJsonRpc before the line ends, and the next line reads",
+		() =>
+			Effect.gen(function* () {
+				// Seventeen MiB with no break yet, then a break and a frame.
+				const chunks = [...Array.from({ length: 17 }, () => MIB), '\n{"jsonrpc":"2.0","method":"after"}\n'];
+				const server = yield* McpProcess.spawn(command()).pipe(Effect.provide(childWriting(chunks)));
+				const failure = yield* Effect.flip(server.nextLine);
+				assert.strictEqual(failure.reason, "NotJsonRpc");
+				assert.include(failure.message, "longer than 16777216 UTF-16 code units");
+				assert.strictEqual(yield* server.nextLine, '{"jsonrpc":"2.0","method":"after"}');
+			}),
+	);
+
+	it.effect("the overflow is reported while the child is still writing the line", () =>
+		Effect.gen(function* () {
+			const server = yield* McpProcess.spawn(command()).pipe(
+				Effect.provide(childWriting(Array.from({ length: 17 }, () => MIB))),
+			);
+			assert.strictEqual((yield* Effect.flip(server.nextLine)).reason, "NotJsonRpc");
+		}),
+	);
+
+	it.effect("readUntilResponse fails on it the same way", () =>
+		Effect.gen(function* () {
+			const server = yield* McpProcess.spawn(command()).pipe(
+				Effect.provide(childWriting([...Array.from({ length: 17 }, () => MIB), "\n"])),
+			);
+			assert.strictEqual((yield* Effect.flip(server.readUntilResponse(1))).reason, "NotJsonRpc");
+		}),
+	);
 });
