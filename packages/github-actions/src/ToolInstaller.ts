@@ -8,11 +8,13 @@ import { ActionEnvironment } from "./ActionEnvironment.js";
 import { tarExtractCommand, unzipCommand } from "./internal/archiveCommands.js";
 import { digestFileHex } from "./internal/digest.js";
 import { isErrno, typeAt } from "./internal/fsProbe.js";
+import { withOutputTail } from "./internal/outputTail.js";
 import { isWindowsRunner, runnerArch, toolCacheRoot } from "./internal/runner.js";
 import { quotedSubject, safeLine, token } from "./internal/showLine.js";
 import { spawnOnce } from "./internal/spawn.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import { unveiled, veil } from "./internal/veil.js";
 import { verified } from "./internal/verified.js";
 
 /**
@@ -95,17 +97,30 @@ export class ToolInstallerError extends Schema.TaggedError<ToolInstallerError>()
 	 * for. Absent for a flat archive, whose binary is looked for at the top.
 	 */
 	subdirectory: Schema.optionalKey(Schema.String),
-	/** The extraction tool's own complaint, which is the only useful part of a tar failure. */
+	/**
+	 * What the extraction tool printed when it failed, stdout and stderr interleaved: the only useful part of a tar
+	 * failure.
+	 *
+	 * @remarks
+	 * Never in `message`, and never in a span: a `ToolInstaller` or `PackageManagerInstaller` span ends with a stand-in
+	 * of this error that has no `stderr`. Read it here, or render it with
+	 * {@link ToolInstallerError.messageWithOutput}, where you choose to.
+	 */
 	stderr: Schema.optionalKey(Schema.String),
 	/** The underlying failure, preserved structurally. */
 	cause: Schema.optionalKey(Schema.Defect()),
 }) {
+	/**
+	 * Names the reason and the subject, and the status or digests where the reason carries them. Never what an
+	 * extraction tool printed: that stays on `stderr`, which {@link ToolInstallerError.messageWithOutput} adds on
+	 * request.
+	 */
 	override get message(): string {
 		switch (this.reason) {
 			case "downloadFailed":
 				return `Could not download ${this.subject}${this.status === undefined ? "" : ` (HTTP ${this.status})`}`;
 			case "extractFailed":
-				return `Could not extract ${this.subject}${this.stderr === undefined ? "" : `: ${this.stderr}`}`;
+				return `Could not extract ${this.subject}`;
 			case "integrityMismatch":
 				return `SHA-256 mismatch for ${this.subject}: expected ${this.expected}, got ${this.actual}`;
 			case "integrityUnverifiable":
@@ -119,6 +134,18 @@ export class ToolInstallerError extends Schema.TaggedError<ToolInstallerError>()
 			default:
 				return `Could not update the tool cache for ${this.subject}`;
 		}
+	}
+
+	/**
+	 * The `message` followed by the last 2000 characters of `stderr`, when it holds text, for a caller that writes the
+	 * failure to its own log.
+	 *
+	 * @remarks
+	 * `stderr` is whatever the extraction tool printed, which can name the archive's members, so it belongs only where
+	 * the caller chose to put it. A span or log line the caller writes it to is the caller's own.
+	 */
+	messageWithOutput(): string {
+		return withOutputTail(this.message, this.stderr);
 	}
 
 	/**
@@ -142,6 +169,33 @@ export class ToolInstallerError extends Schema.TaggedError<ToolInstallerError>()
 		return this.status >= 500 || this.status === 408 || this.status === 429;
 	}
 }
+
+/**
+ * The failure a span ends with in place of `error`: a {@link ToolInstallerError} with every field but `stderr`, for
+ * one that carries what an extraction tool printed; any other value as it is.
+ *
+ * @remarks
+ * Internal (the package index does not re-export it): `PackageManagerInstaller` applies it to the `cause` of its own
+ * error. The `cause` stays: on an `extractFailed` it is the platform's spawn failure, which holds nothing the tool
+ * wrote, and no other reason carries `stderr`. Its `message` reads as the original's, which never held the output.
+ */
+export const toolInstallerStandIn = (error: unknown): unknown =>
+	error instanceof ToolInstallerError && error.stderr !== undefined
+		? new ToolInstallerError({
+				reason: error.reason,
+				subject: error.subject,
+				...(error.status === undefined ? {} : { status: error.status }),
+				...(error.expected === undefined ? {} : { expected: error.expected }),
+				...(error.actual === undefined ? {} : { actual: error.actual }),
+				...(error.binary === undefined ? {} : { binary: error.binary }),
+				...(error.required === undefined ? {} : { required: error.required }),
+				...(error.subdirectory === undefined ? {} : { subdirectory: error.subdirectory }),
+				...(error.cause === undefined ? {} : { cause: error.cause }),
+			})
+		: error;
+
+/** Applied inside every span over an extraction: see `internal/veil.ts`. */
+const veiled = veil(toolInstallerStandIn);
 
 /** A `layoutUnexpected`'s `binary` and `subdirectory`, as its message names them: empty when it carries neither. */
 const lookedFor = (error: { readonly binary?: string; readonly subdirectory?: string }): string =>
@@ -1415,27 +1469,33 @@ const make = Effect.gen(function* () {
 		);
 	});
 
-	const extractTar = Effect.fn("effected.github_actions.ToolInstaller.extractTar")(function* (
-		archive: string,
-		options?: ExtractOptions,
-	) {
-		const destination = yield* destinationFor(options);
-		yield* extractWith(tarExtractCommand({ archive, destination, flags: options?.flags }), archive);
-		return destination;
-	});
+	// The extraction spans, and `provisionArchive`'s and `PackageManagerInstaller.install`'s above them, end with a
+	// stand-in: the real error carries what the tool printed on `stderr`, and a span hands its exit to the tracer.
+	const extractTar = unveiled(
+		Effect.fn("effected.github_actions.ToolInstaller.extractTar")(function* (
+			archive: string,
+			options?: ExtractOptions,
+		) {
+			const destination = yield* destinationFor(options);
+			yield* extractWith(tarExtractCommand({ archive, destination, flags: options?.flags }), archive);
+			return destination;
+		}, veiled),
+	);
 
-	const extractZip = Effect.fn("effected.github_actions.ToolInstaller.extractZip")(function* (
-		archive: string,
-		options?: ExtractOptions,
-	) {
-		const destination = yield* destinationFor(options);
-		// The platform comes from `RUNNER_OS` rather than `process.platform`,
-		// which is both the runner's own answer and the only version of this
-		// branch that a test on any host can reach. The command text — and why
-		// the Windows half is belt-and-braces — lives in `internal/archiveCommands.ts`.
-		yield* extractWith(unzipCommand({ windows, source: archive, destination }), archive);
-		return destination;
-	});
+	const extractZip = unveiled(
+		Effect.fn("effected.github_actions.ToolInstaller.extractZip")(function* (
+			archive: string,
+			options?: ExtractOptions,
+		) {
+			const destination = yield* destinationFor(options);
+			// The platform comes from `RUNNER_OS` rather than `process.platform`,
+			// which is both the runner's own answer and the only version of this
+			// branch that a test on any host can reach. The command text — and why
+			// the Windows half is belt-and-braces — lives in `internal/archiveCommands.ts`.
+			yield* extractWith(unzipCommand({ windows, source: archive, destination }), archive);
+			return destination;
+		}, veiled),
+	);
 
 	/** The cached entry, when one is there and holds `binDir/binary`: the shared hit rule of both `provision*` calls. */
 	/**
@@ -1547,85 +1607,92 @@ const make = Effect.gen(function* () {
 	});
 
 	/** `provisionArchive` without its `verify`: the spanned part, which fails with `ToolInstallerError` alone. */
-	const provisionArchiveOnce = Effect.fn("effected.github_actions.ToolInstaller.provisionArchive")(function* (
-		options: ProvisionArchiveOptions<unknown, unknown>,
-		reinstall: boolean,
-	) {
-		yield* Effect.annotateCurrentSpan({ [Attr.toolName]: options.tool, [Attr.toolVersion]: options.version });
-		// Refused before the download when it names a path outside the archive:
-		// the hit check and the install would both have to look outside the entry.
-		const layout = yield* archiveLayout(options);
-		const named = options.binary;
-		const hit = reinstall ? Option.none() : yield* findHolding(options.tool, options.version, layout, named);
-		if (Option.isSome(hit)) {
-			const binary = named === undefined ? undefined : path.join(hit.value.binDir, named);
-			return { ...hit.value, binary, hit: true };
-		}
-		// The url redacted: every failure below names it rather than the temporary archive or staging directory.
-		const source = HttpRedaction.url(options.url);
-		// With what was looked for: the caller's own values, which `show` prints.
-		const unexpected = new ToolInstallerError({
-			reason: "layoutUnexpected",
-			subject: source,
-			...(named === undefined ? {} : { binary: named }),
-			...(options.subdirectory === undefined ? {} : { subdirectory: options.subdirectory }),
-		});
-		return yield* withDownload(options.url, options.sha256, (archive) =>
-			staged(options.tool, (staging) =>
-				Effect.gen(function* () {
-					// Extracted straight into the staging directory, which lives under
-					// the cache root: the swap below is then a rename on one
-					// filesystem, never a copy of the toolchain.
-					yield* (
-						options.format === "zip"
-							? extractZip(archive, { destination: staging })
-							: extractTar(archive, { destination: staging })
-					).pipe(Effect.mapError(extractFailedAt(source)));
-					const entry = layout.wrapper === undefined ? staging : path.join(staging, layout.wrapper);
-					// The wrapper must be a real directory: renamed into the cache, a
-					// symlinked one would make the entry a link to wherever it points.
-					if (layout.wrapper !== undefined) {
-						const wrapper = yield* Effect.option(fs.lstat(entry));
-						if (Option.isNone(wrapper) || wrapper.value.type !== "Directory") {
+	const provisionArchiveOnce = unveiled(
+		Effect.fn("effected.github_actions.ToolInstaller.provisionArchive")(function* (
+			options: ProvisionArchiveOptions<unknown, unknown>,
+			reinstall: boolean,
+		) {
+			yield* Effect.annotateCurrentSpan({ [Attr.toolName]: options.tool, [Attr.toolVersion]: options.version });
+			// Refused before the download when it names a path outside the archive:
+			// the hit check and the install would both have to look outside the entry.
+			const layout = yield* archiveLayout(options);
+			const named = options.binary;
+			const hit = reinstall ? Option.none() : yield* findHolding(options.tool, options.version, layout, named);
+			if (Option.isSome(hit)) {
+				const binary = named === undefined ? undefined : path.join(hit.value.binDir, named);
+				return { ...hit.value, binary, hit: true };
+			}
+			// The url redacted: every failure below names it rather than the temporary archive or staging directory.
+			const source = HttpRedaction.url(options.url);
+			// With what was looked for: the caller's own values, which `show` prints.
+			const unexpected = new ToolInstallerError({
+				reason: "layoutUnexpected",
+				subject: source,
+				...(named === undefined ? {} : { binary: named }),
+				...(options.subdirectory === undefined ? {} : { subdirectory: options.subdirectory }),
+			});
+			return yield* withDownload(options.url, options.sha256, (archive) =>
+				staged(options.tool, (staging) =>
+					Effect.gen(function* () {
+						// Extracted straight into the staging directory, which lives under
+						// the cache root: the swap below is then a rename on one
+						// filesystem, never a copy of the toolchain.
+						yield* (
+							options.format === "zip"
+								? extractZip(archive, { destination: staging })
+								: extractTar(archive, { destination: staging })
+						).pipe(Effect.mapError(extractFailedAt(source)));
+						const entry = layout.wrapper === undefined ? staging : path.join(staging, layout.wrapper);
+						// The wrapper must be a real directory: renamed into the cache, a
+						// symlinked one would make the entry a link to wherever it points.
+						if (layout.wrapper !== undefined) {
+							const wrapper = yield* Effect.option(fs.lstat(entry));
+							if (Option.isNone(wrapper) || wrapper.value.type !== "Directory") {
+								return yield* Effect.fail(unexpected);
+							}
+						}
+						const binary = named === undefined ? undefined : path.join(entry, ...layout.bin, named);
+						// Checked BEFORE the swap: an entry without its binary would be a
+						// foreign-looking hit that every later run reinstalls over, and a
+						// binary that links out of the entry would have its target chmodded
+						// below and be published as this tool.
+						if (binary !== undefined && !(yield* resolvesInside(entry, binary))) {
 							return yield* Effect.fail(unexpected);
 						}
-					}
-					const binary = named === undefined ? undefined : path.join(entry, ...layout.bin, named);
-					// Checked BEFORE the swap: an entry without its binary would be a
-					// foreign-looking hit that every later run reinstalls over, and a
-					// binary that links out of the entry would have its target chmodded
-					// below and be published as this tool.
-					if (binary !== undefined && !(yield* resolvesInside(entry, binary))) {
-						return yield* Effect.fail(unexpected);
-					}
-					// Each required file the same way, and never chmodded: it keeps the archive's mode.
-					for (const { given, segments } of layout.required) {
-						if (!(yield* resolvesInside(entry, path.join(entry, ...segments)))) {
-							return yield* Effect.fail(
-								new ToolInstallerError({ reason: "layoutUnexpected", subject: source, required: given }),
-							);
+						// Each required file the same way, and never chmodded: it keeps the archive's mode.
+						for (const { given, segments } of layout.required) {
+							if (!(yield* resolvesInside(entry, path.join(entry, ...segments)))) {
+								return yield* Effect.fail(
+									new ToolInstallerError({ reason: "layoutUnexpected", subject: source, required: given }),
+								);
+							}
 						}
-					}
-					if (binary !== undefined) {
-						yield* makeExecutable(binary, options.tool);
-					}
-					// The wrapper's own mode is whatever the archive recorded; the entry
-					// is 0755 regardless (a flat entry already is: it is the staging directory).
-					if (layout.wrapper !== undefined) {
-						yield* makeExecutable(entry, options.tool);
-					}
-					const directory = yield* swapIntoCache(entry, options.tool, options.version);
-					const binDir = path.join(directory, ...layout.bin);
-					return { directory, binDir, binary: named === undefined ? undefined : path.join(binDir, named), hit: false };
-				}).pipe(
-					// With a wrapper, only the wrapper is renamed away: whatever else the
-					// archive held at its top level is still in the staging directory.
-					// `staged` removes it on failure; this is the success path's half.
-					Effect.ensuring(Effect.ignore(fs.remove(staging, { recursive: true, force: true }))),
+						if (binary !== undefined) {
+							yield* makeExecutable(binary, options.tool);
+						}
+						// The wrapper's own mode is whatever the archive recorded; the entry
+						// is 0755 regardless (a flat entry already is: it is the staging directory).
+						if (layout.wrapper !== undefined) {
+							yield* makeExecutable(entry, options.tool);
+						}
+						const directory = yield* swapIntoCache(entry, options.tool, options.version);
+						const binDir = path.join(directory, ...layout.bin);
+						return {
+							directory,
+							binDir,
+							binary: named === undefined ? undefined : path.join(binDir, named),
+							hit: false,
+						};
+					}).pipe(
+						// With a wrapper, only the wrapper is renamed away: whatever else the
+						// archive held at its top level is still in the staging directory.
+						// `staged` removes it on failure; this is the success path's half.
+						Effect.ensuring(Effect.ignore(fs.remove(staging, { recursive: true, force: true }))),
+					),
 				),
-			),
-		);
-	});
+			);
+		}, veiled),
+	);
 
 	const provisionFile = <E = never, R = never>(
 		options: ProvisionFileOptions<E, R>,

@@ -16,6 +16,7 @@ import type { CatalogAssemblyError } from "./CatalogAssemblyError.js";
 import { CatalogResolver } from "./CatalogResolver.js";
 import { DependencyField } from "./DependencySection.js";
 import { DependencySpecifier } from "./DependencySpecifier.js";
+import { unveiled, veil } from "./internal/veil.js";
 import type { DependencyResolutionError } from "./WorkspaceResolver.js";
 import { WorkspaceResolver } from "./WorkspaceResolver.js";
 
@@ -219,6 +220,14 @@ export class Manifest extends Schema.Class<Manifest>("Manifest")({
 	 * the strict package.json model, see `@effected/package-json`'s
 	 * `Package#resolve`.
 	 *
+	 * The `effected.npm.Manifest.resolve` span ends with stand-ins: an empty
+	 * token for the resolved manifest, and {@link CatalogResolver.standIn} for
+	 * each failure and defect, so a resolver over a subprocess (a config
+	 * dependency's hook replay) cannot put what a child printed in the trace,
+	 * whether it fails with an assembly or resolution error or a command error
+	 * reaches the span elected to a defect. The caller still receives the real
+	 * manifest and the real error.
+	 *
 	 * @returns an Effect resolving to a new `Manifest` with concrete ranges
 	 */
 	resolve(): Effect.Effect<
@@ -242,54 +251,59 @@ export class Manifest extends Schema.Class<Manifest>("Manifest")({
 
 // The resolution walk behind `Manifest.resolve`, module-private so the
 // instance method carries a named span (`Effect.fn` wraps functions; the
-// method delegates — the Package.ts house pattern).
-const resolveManifest = Effect.fn("effected.npm.Manifest.resolve")(function* (manifest: Manifest) {
-	const catalogs = yield* CatalogResolver;
-	const workspaces = yield* WorkspaceResolver;
-	// Only the fields present on the input land on the output — an optionalKey
-	// field must never be spread in as an explicit `undefined`.
-	const output: { [K in DependencyField]?: Record<string, string> } = {};
-	for (const field of DependencyField.literals) {
-		const section = manifest[field];
-		if (section === undefined) continue;
-		const resolved: Record<string, string> = {};
-		for (const [dependency, specifier] of Object.entries(section)) {
-			if (DependencySpecifier.isCatalog(specifier)) {
-				const range = yield* catalogs.rangeOf(dependency, DependencySpecifier.catalogNameOf(specifier));
-				if (Option.isNone(range)) {
-					return yield* Effect.fail(
-						new UnresolvedDependencyError({ field, dependency, specifier, reason: "catalog-entry-missing" }),
-					);
+// method delegates — the Package.ts house pattern). The span is veiled (see
+// `internal/veil.ts`): a catalog resolver may run a subprocess, and its
+// assembly failure carries what the child printed on its `cause`, which every
+// span the error crosses would otherwise end holding.
+const resolveManifest = unveiled(
+	Effect.fn("effected.npm.Manifest.resolve")(function* (manifest: Manifest) {
+		const catalogs = yield* CatalogResolver;
+		const workspaces = yield* WorkspaceResolver;
+		// Only the fields present on the input land on the output — an optionalKey
+		// field must never be spread in as an explicit `undefined`.
+		const output: { [K in DependencyField]?: Record<string, string> } = {};
+		for (const field of DependencyField.literals) {
+			const section = manifest[field];
+			if (section === undefined) continue;
+			const resolved: Record<string, string> = {};
+			for (const [dependency, specifier] of Object.entries(section)) {
+				if (DependencySpecifier.isCatalog(specifier)) {
+					const range = yield* catalogs.rangeOf(dependency, DependencySpecifier.catalogNameOf(specifier));
+					if (Option.isNone(range)) {
+						return yield* Effect.fail(
+							new UnresolvedDependencyError({ field, dependency, specifier, reason: "catalog-entry-missing" }),
+						);
+					}
+					resolved[dependency] = range.value;
+					continue;
 				}
-				resolved[dependency] = range.value;
-				continue;
-			}
-			if (DependencySpecifier.isWorkspace(specifier)) {
-				// pnpm's alias form (`workspace:<name>@<range>`) resolves the TARGET
-				// package's version; the plain form resolves the map key's. The error
-				// names whichever package the lookup actually missed, with the
-				// original specifier preserved.
-				const target = Option.getOrElse(DependencySpecifier.workspaceTargetOf(specifier), () => dependency);
-				const version = yield* workspaces.versionOf(target);
-				if (Option.isNone(version)) {
-					return yield* Effect.fail(
-						new UnresolvedDependencyError({
-							field,
-							dependency: target,
-							specifier,
-							reason: "workspace-package-missing",
-						}),
-					);
+				if (DependencySpecifier.isWorkspace(specifier)) {
+					// pnpm's alias form (`workspace:<name>@<range>`) resolves the TARGET
+					// package's version; the plain form resolves the map key's. The error
+					// names whichever package the lookup actually missed, with the
+					// original specifier preserved.
+					const target = Option.getOrElse(DependencySpecifier.workspaceTargetOf(specifier), () => dependency);
+					const version = yield* workspaces.versionOf(target);
+					if (Option.isNone(version)) {
+						return yield* Effect.fail(
+							new UnresolvedDependencyError({
+								field,
+								dependency: target,
+								specifier,
+								reason: "workspace-package-missing",
+							}),
+						);
+					}
+					resolved[dependency] = DependencySpecifier.resolveWorkspace(specifier, version.value);
+					continue;
 				}
-				resolved[dependency] = DependencySpecifier.resolveWorkspace(specifier, version.value);
-				continue;
+				resolved[dependency] = specifier;
 			}
-			resolved[dependency] = specifier;
+			output[field] = resolved;
 		}
-		output[field] = resolved;
-	}
-	return Manifest.make({
-		...output,
-		...(manifest.rest !== undefined ? { rest: manifest.rest } : {}),
-	});
-});
+		return Manifest.make({
+			...output,
+			...(manifest.rest !== undefined ? { rest: manifest.rest } : {}),
+		});
+	}, veil(CatalogResolver.standIn)),
+);

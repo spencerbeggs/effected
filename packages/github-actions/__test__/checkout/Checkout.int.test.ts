@@ -822,8 +822,11 @@ describe("the remote listing", () => {
 		)) as CheckoutDefaultBranchError;
 		assert.strictEqual(error._tag, "CheckoutDefaultBranchError");
 		assert.include(error.detail, "does not appear to be a git repository");
-		assert.include(error.message, error.detail);
-		assert.notInclude(error.message, TOKEN);
+		// The message is the kit's words; git's text is rendered on request.
+		assert.notInclude(error.message, error.detail);
+		assert.include(error.message, "the remote repository was not found");
+		assert.include(error.messageWithOutput(), error.detail);
+		assert.notInclude(error.messageWithOutput(), TOKEN);
 		assert.strictEqual(error.reason, "listingFailed");
 		assert.strictEqual(error.access, "not-found");
 		assert.strictEqual(Checkout.classify(error), "notFound");

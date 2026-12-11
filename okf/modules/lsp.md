@@ -9,10 +9,10 @@ x-okfit-layer: boundary
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T06:56:46Z
+  at: 2026-12-11T20:11:29Z
 x-okfit-integrity:
   generated:
-    body: 3c098b77021832f1
+    body: 9759050285618a24
 ---
 
 # @effected/lsp
@@ -100,12 +100,13 @@ buffering without bound. The body must be valid UTF-8 and valid JSON.
 | Export | Contract |
 | --- | --- |
 | `LspProbe.initialize` | `(command: ChildProcess.Command, options?: LspProbeOptions) => Effect<LspProbeResult, LspTestFailure \| PlatformError, ChildProcessSpawner>`. Spawns the bin and runs the whole lifecycle: `initialize` (id 1) → its response → `initialized` → `shutdown` (id 2) → its response → `exit`, then waits for the exit code with stdin still open. |
-| `LspProbeOptions` | `rootUri` and `processId` (default `null`), `capabilities` (default `{}`), `initializationOptions` (omitted unless given), `timeout` (default 30 seconds, over the whole exchange). |
+| `LspHandshakeOptions` | `initialize`'s parameters: `rootUri` and `processId` (default `null`), `capabilities` (default `{}`), `initializationOptions` (omitted unless given). |
+| `LspProbeOptions` | `LspHandshakeOptions` plus `timeout` (default 30 seconds, over the whole exchange). |
 | `LspProbeResult` | `response` (id 1, an error response included), `shutdown` (id 2), `messages` (every frame the server sent, in order), `stderr`, `exitCode`. |
-| `LspProcess.spawn` | `(command: ChildProcess.Command) => Effect<LspProcess, PlatformError, ChildProcessSpawner \| Scope>`. A child for the life of the scope. Instances: `send` (one `LspFrame.encode` frame), `sendRaw` (bytes as given), `nextMessage` and `readUntilResponse(id)` (`{ response, seen }`), `closeStdin` (`Queue.end`), `exitCode`, `stderrSoFar`, `stderrUntil(predicate, { timeout })`, `stderrFinal`, `stdoutSoFar` and `stdoutFinal` (raw bytes), `assertOnlyFrames`. |
+| `LspProcess.spawn` | `(command: ChildProcess.Command) => Effect<LspProcess, PlatformError, ChildProcessSpawner \| Scope>`. A child for the life of the scope. Instances: `send` (one `LspFrame.encode` frame), `sendRaw` (bytes as given), `nextMessage` and `readUntilResponse(id)` (`{ response, seen }`), `closeStdin` (`Queue.end`), `exitCode`, `stderrSoFar`, `stderrUntil(predicate, { timeout })`, `stderrFinal`, `stdoutSoFar` and `stdoutFinal` (raw bytes), `assertOnlyFrames`, `handshake(options?)` (sends `initialize` as id 1, reads its response, sends `initialized` when it succeeded, and answers the response), `connected` (`true` once a reader has read an error-free answer to an `initialize` request, sent by `handshake` or by `send`), `pid`, and `kill(signal?)` (`SIGTERM` by default, then waits for the exit with no time limit; a signal that does not end the server goes through `process.kill(server.pid, signal)` instead). |
 | `LspProcess.assertOnlyFrames` | Waits for stdout to end, then `LspFrame.decodeAllResult` over the raw capture: a stray byte before, between or after the frames, or a stream ending inside one, fails `InvalidFrame` with the offset and an excerpt; a body that is no JSON-RPC message fails `NotJsonRpc`. Returns every message. |
 | `LspProcessStderrUntilOptions` | `timeout`, real time. |
-| `LspTestFailure` | `Schema.TaggedError` with `reason` (`StreamEnded`, `InvalidFrame`, `NotJsonRpc`, `TimedOut`) and `message`, mirroring `McpTestFailure`. |
+| `LspTestFailure` | `Schema.TaggedError` with `reason` (`StreamEnded`, `InvalidFrame`, `NotJsonRpc`, `TimedOut`), `message`, and the optional `stderr` (the server's stderr for `StreamEnded` and `TimedOut`, whole when the probe waited for the exit, so far otherwise) and `stdout` (the offending frame's start, JSON-quoted, for `InvalidFrame` or a stream ending inside a frame; the body for `NotJsonRpc`), mirroring `McpTestFailure`. `message` never carries what the server wrote; `messageWithOutput()` is the message, then `:\n` and the last 2000 characters of `stderr`, or of `stdout` when stderr is blank. |
 
 ## Load-bearing decisions
 
@@ -139,8 +140,10 @@ buffering without bound. The body must be valid UTF-8 and valid JSON.
   interval as the control. The process arrives as a structural
   parameter, so `src/` still never reads it.
 - **One stdout reader.** `LspProbe` runs on the same internal machinery as
-  `LspProcess`, with an option that folds the exit code and the whole
-  stderr into `StreamEnded` (safe only under the probe's own timeout). The
+  `LspProcess`, with an option that folds the exit code into
+  `StreamEnded`'s message and the whole stderr onto its `stderr` field
+  (safe only under the probe's own timeout). `LspProbe` and
+  `LspProcess.handshake` build the same `initialize` request. The
   raw capture sits ahead of the decoder, so `assertOnlyFrames` checks
   every byte even after a frame error stopped decoding.
 
@@ -165,8 +168,18 @@ buffering without bound. The body must be valid UTF-8 and valid JSON.
   need one.
 - **Never hangs.** Every wait reads a queue the stdout reader ends or
   fails, and the whole exchange sits under one timeout whose failure names
-  the step it was waiting on and the stderr so far. Closing the probe's
-  scope kills the child.
+  the step it was waiting on and carries the stderr so far on `stderr`.
+  Closing the probe's scope kills the child.
+- **No span exit or message holds what the server wrote.** An
+  `LspTestFailure`'s `message` names the step, the exit code or the frame
+  rule and byte offset, never the server's output, which stays on `stderr`
+  and `stdout`. The `effected.lsp.LspProbe.initialize` span is veiled with
+  the package's byte-identical copy of `commands`' `internal/veil.ts`: it
+  ends with an empty stand-in for the result (which holds the server's
+  messages and stderr) and with the failure stripped of `stderr` and
+  `stdout`, and the caller receives both whole. The kit rule is in
+  [observability standards](../conventions/observability-standards.md#data-safety);
+  `__test__/LspProbe.leak.test.ts` pins it.
 - **The `./testing` split mirrors `@effected/mcp-kit`.** Test tooling never
   enters a runtime graph; `entrypoints.test.ts` pins that nothing
   reachable from `.` imports the probe, with a positive control.

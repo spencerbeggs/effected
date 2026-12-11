@@ -38,6 +38,22 @@ interface ProcessParts {
 		options: McpProcessStderrUntilOptions,
 	) => Effect.Effect<string, McpTestFailure>;
 	readonly stderrFinal: Effect.Effect<string>;
+	readonly stdoutSoFar: Effect.Effect<string>;
+	readonly transcript: Effect.Effect<McpProcessTranscript>;
+	readonly pid: number;
+	readonly kill: (signal?: ChildProcess.Signal) => Effect.Effect<void, PlatformError.PlatformError>;
+}
+
+/**
+ * Everything an {@link McpProcess} child wrote, as {@link McpProcess.transcript} answers it.
+ *
+ * @public
+ */
+export interface McpProcessTranscript {
+	/** Every byte written to stdout, decoded as UTF-8: each line the readers took and each one still unread. */
+	readonly stdout: string;
+	/** Every byte written to stderr, decoded as UTF-8. */
+	readonly stderr: string;
 }
 
 /**
@@ -71,8 +87,9 @@ interface StderrState {
  * - `nextLine` fails with `StreamEnded` when stdout ends, so a child that
  *   exits early fails the test instead of hanging it.
  * - A stdout line longer than core's stdio frame cap (16 Mi UTF-16 code
- *   units) is never held whole: as soon as it passes the cap, the read that
- *   reaches it fails with `NotJsonRpc`, and the rest of that line is dropped.
+ *   units) is never held whole by the readers: as soon as it passes the cap,
+ *   the read that reaches it fails with `NotJsonRpc`, and the rest of that
+ *   line is dropped. `stdoutSoFar` and `transcript` still record it whole.
  *   No MCP peer reads such a line as a frame, so it is a broken wire, not
  *   text to cut.
  * - `send` writes one JSON-encoded line; `sendRaw` writes a string or bytes
@@ -167,6 +184,36 @@ export class McpProcess {
 	) => Effect.Effect<string, McpTestFailure>;
 	/** Everything written to stderr, once stderr has ended. Waits for the child to exit. */
 	readonly stderrFinal: Effect.Effect<string>;
+	/**
+	 * Everything written to stdout so far, decoded as UTF-8: every line {@link McpProcess.nextLine} and the other
+	 * readers took, and every one not read yet, newlines and blank lines included.
+	 *
+	 * @remarks
+	 * The record is kept beside the line reader, so it holds a line past core's stdio frame cap whole even though the
+	 * readers drop it.
+	 */
+	readonly stdoutSoFar: Effect.Effect<string>;
+	/**
+	 * Everything the child wrote to stdout and to stderr, once both have ended. Waits for the child to exit.
+	 *
+	 * @remarks
+	 * For a "stdout stays JSON-RPC" test: split `stdout` on newlines and check every non-empty line, the ones a
+	 * reader already took included, while `stderr` shows where the logs went.
+	 */
+	readonly transcript: Effect.Effect<McpProcessTranscript>;
+	/** The child's process id, for a signal {@link McpProcess.kill} does not send, such as one that does not end it. */
+	readonly pid: number;
+	/**
+	 * Send `signal` (`SIGTERM` by default) to the child and wait for it to exit.
+	 *
+	 * @remarks
+	 * For a test of what a server does on a signal, such as flushing its telemetry on `SIGTERM`. It waits with no time
+	 * limit, so send only a signal the server ends on; a server that ignores it holds the test to the runner's
+	 * timeout. Read the exit afterwards with {@link McpProcess.exitCode}, which fails for a process the signal itself
+	 * ended rather than one that exited on it. To send a signal that does not end the process, use
+	 * `process.kill(server.pid, signal)` in the test.
+	 */
+	readonly kill: (signal?: ChildProcess.Signal) => Effect.Effect<void, PlatformError.PlatformError>;
 
 	private constructor(parts: ProcessParts) {
 		this.send = parts.send;
@@ -179,6 +226,10 @@ export class McpProcess {
 		this.stderrSoFar = parts.stderrSoFar;
 		this.stderrUntil = parts.stderrUntil;
 		this.stderrFinal = parts.stderrFinal;
+		this.stdoutSoFar = parts.stdoutSoFar;
+		this.transcript = parts.transcript;
+		this.pid = parts.pid;
+		this.kill = parts.kill;
 	}
 
 	/** Spawn `command` for the life of the current scope. */
@@ -201,10 +252,14 @@ export class McpProcess {
 
 			// Bounded: a line past core's stdio frame cap is queued as an overflow, never held whole.
 			const lines = yield* Queue.unbounded<string | LineOverflow, Cause.Done>();
+			// The transcript is kept before the line splitter, so it holds every byte, a line the readers drop included.
+			const stdoutText = yield* Ref.make("");
+			const stdoutDone = yield* Deferred.make<void>();
 			yield* Stream.decodeText(handle.stdout).pipe(
+				Stream.tap((text) => Ref.update(stdoutText, (sofar) => sofar + text)),
 				splitLines(),
 				Stream.runForEach((line) => (line === "" ? Effect.void : Effect.asVoid(Queue.offer(lines, line)))),
-				Effect.ensuring(Queue.end(lines)),
+				Effect.ensuring(Effect.andThen(Queue.end(lines), Deferred.succeed(stdoutDone, undefined))),
 				Effect.forkScoped,
 			);
 
@@ -316,6 +371,13 @@ export class McpProcess {
 				stderrSoFar: stderrText,
 				stderrUntil,
 				stderrFinal: Effect.andThen(Deferred.await(stderrDone), stderrText),
+				stdoutSoFar: Ref.get(stdoutText),
+				transcript: Effect.andThen(
+					Effect.all([Deferred.await(stdoutDone), Deferred.await(stderrDone)]),
+					Effect.all({ stdout: Ref.get(stdoutText), stderr: stderrText }),
+				),
+				pid: Number(handle.pid),
+				kill: (signal) => handle.kill(signal === undefined ? undefined : { killSignal: signal }),
 			});
 		});
 }

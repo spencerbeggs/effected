@@ -53,7 +53,9 @@ import { REPOSITORY_ENV_VARS } from "./internal/repositoryEnv.js";
 import type { Collected } from "./internal/run.js";
 import { runCollected } from "./internal/run.js";
 import { CurrentBeforeSpawn, CurrentSpawnTrace, SPAWN_CWD_VAR } from "./internal/spawnTrace.js";
+import { tail } from "./internal/tail.js";
 import { Attr, isRelativePath } from "./internal/telemetry.js";
+import { unveiled, veil } from "./internal/veil.js";
 
 /** git's own ceiling: a run that has not answered in 30s is not going to. */
 const GIT_TIMEOUT = Duration.seconds(30);
@@ -268,14 +270,15 @@ const isTrailer = (line: string): boolean =>
  * genuine git failure (`"failed"`) structurally, so composed retry/fallback
  * logic never has to parse the prose in `message` or `detail`.
  *
- * **`message` is the rendering; `detail` is the datum.** `message` composes a
- * one-line prose from the redacted argv, the cwd, and — whenever `detail` is
- * set — `detail` itself. A consumer forwarding the underlying reason should map
- * `detail` through only when it is set: falling back to `message` nests one
- * rendered message inside another
- * (`git … in cwd: git … in cwd failed (exit N): …`). When `detail` is absent,
- * git ran and failed — `exitCode` and `stderr` are the data to forward. Note
- * that `detail` may be set after git ran
+ * **`message` never carries what git printed.** It names the redacted argv,
+ * the cwd and the exit code (or the output-free `display` sentence when git did
+ * not run or its answer could not be used), and never `stderr` or `detail`:
+ * `detail` can quote git's own answer, and a message is what every log line and
+ * span exporter renders. Read `stderr` and `detail` on purpose, or call
+ * {@link GitCommandError.messageWithOutput} for the message with their tail. A
+ * consumer forwarding the underlying reason maps `detail` through when it is
+ * set; when it is absent, git ran and failed, and `exitCode` and `stderr` are
+ * the data to forward. Note that `detail` may be set after git ran
  * and exited successfully (e.g. `Git.log` sets `detail: "unparseable log output: …"`
  * with `kind: "failed"`), so routing on `detail !== undefined` rather than
  * assuming git never started is the correct consumer boundary.
@@ -316,8 +319,9 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 	/**
 	 * A human-readable reason, set whenever an exit code does not sum up the
 	 * failure: an absorbed spawn failure, a timeout, a pre-spawn guard refusal,
-	 * or output git produced that the member could not parse. `message` renders
-	 * it verbatim when present.
+	 * or output git produced that the member could not parse. It can quote
+	 * that output, so `message` never renders it;
+	 * {@link GitCommandError.messageWithOutput} does, when stderr is empty.
 	 */
 	detail: Schema.optionalKey(Schema.String),
 	/**
@@ -388,17 +392,39 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 	displayDetail: Schema.optionalKey(Schema.String),
 }) {
 	/**
-	 * Renders the invocation and its failure into a one-line message. It names the working directory and, when git
-	 * ran, carries git's stderr; an untrusted-mode refusal (`reason` set) is its `detail` alone, with no directory.
-	 * Show `display` instead where the text reaches a model, a log or another user.
+	 * Renders the invocation and its failure into a one-line message: the redacted argv, the working directory, and
+	 * the exit code (with the access reading when `access` is set) when git ran and failed, or the `display` sentence
+	 * otherwise. Never git's `stderr` or the `detail`, which can quote what git printed; an untrusted-mode refusal
+	 * (`reason` set) is its `display` sentence alone, with no directory.
+	 *
+	 * @remarks
+	 * The message is also what a span's stand-in error renders (see {@link Git.standIn}), so it reads only fields the
+	 * stand-in keeps. A caller that wants git's text in its own log line asks for
+	 * {@link GitCommandError.messageWithOutput}. Show `display` instead where the text reaches a model or another user:
+	 * the message still names the working directory and the arguments.
 	 */
 	override get message(): string {
 		// An untrusted-mode refusal comes from a discovery read the caller never ran, in a repository whose path is the
 		// caller's to keep: neither the read nor the directory is named.
-		if (this.reason !== undefined && this.detail !== undefined) return this.detail;
-		return this.detail !== undefined
-			? `git ${this.args.join(" ")} in ${this.cwd}: ${this.detail}`
-			: `git ${this.args.join(" ")} in ${this.cwd} failed (exit ${this.exitCode ?? "?"}): ${this.stderr}`;
+		if (this.reason !== undefined) return this.display;
+		const invocation = `git ${this.args.join(" ")} in ${this.cwd}`;
+		if (this.exitCode === undefined || this.exitCode === 0) return `${invocation}: ${this.display}`;
+		const failed = `${invocation} failed (exit ${this.exitCode})`;
+		return this.access === undefined ? failed : `${failed}: ${ACCESS_DISPLAY[this.access]}`;
+	}
+
+	/**
+	 * The `message` followed by the last 2000 characters of git's `stderr`, or of `detail` when stderr holds no text,
+	 * for a caller that writes the failure to its own log.
+	 *
+	 * @remarks
+	 * The same shape as `@effected/commands`' `CommandFailedError.messageWithOutput`. The stderr is the stored copy,
+	 * so credential-shaped tokens are already masked; it is still whatever git, ssh or the server wrote, so it belongs
+	 * only where the caller chose to put it.
+	 */
+	messageWithOutput(): string {
+		const output = this.stderr.trim() ? this.stderr : this.detail?.trim() ? this.detail : undefined;
+		return output === undefined ? this.message : `${this.message}:\n${tail(output)}`;
 	}
 
 	/**
@@ -1136,9 +1162,24 @@ export class SigningFailedError extends Schema.TaggedError<SigningFailedError>()
 	 */
 	stderr: Schema.String,
 }) {
-	/** Renders the failed signature into a one-line message. */
+	/**
+	 * Renders the failed signature into a one-line message naming the working directory. Never git's `stderr`: a
+	 * caller that wants it in its own log line asks for {@link SigningFailedError.messageWithOutput}.
+	 */
 	override get message(): string {
-		return `could not sign the commit in ${this.cwd}: ${this.stderr.trim()}`;
+		return `could not sign the commit in ${this.cwd}`;
+	}
+
+	/**
+	 * The `message` followed by the last 2000 characters of git's `stderr`, when it holds text, for a caller that
+	 * writes the failure to its own log.
+	 *
+	 * @remarks
+	 * The stderr is the stored copy, credentials masked; it is still what git and the signing program wrote, so it
+	 * belongs only where the caller chose to put it.
+	 */
+	messageWithOutput(): string {
+		return this.stderr.trim() ? `${this.message}:\n${tail(this.stderr)}` : this.message;
 	}
 
 	/**
@@ -1914,7 +1955,7 @@ const classify = (
 	}
 	// Classified on the raw stderr above; stored masked, because git echoes a
 	// remote it could not parse — token included — and the stored stderr
-	// reaches `GitCommandError.message`, logs and spans.
+	// reaches `GitCommandError.messageWithOutput` and whatever a caller logs.
 	const refusal = access ? accessRefusal(stderr) : undefined;
 	return {
 		_tag: "failure",
@@ -2180,9 +2221,8 @@ const spawnClassified = (
 		removals.length === 0
 			? ChildProcess.setEnv(ChildProcess.setCwd(killable, cwd), spawnEnv)
 			: withoutVars(killable, cwd, spawnEnv, removals);
-	const configRead = isConfigRead(args);
 	const entry = (started: number, outcome: Collected | PlatformError.PlatformError | "timeout") =>
-		transcript(invocation, configRead, started, outcome);
+		transcript(invocation, started, outcome);
 	const spawned = Effect.flatMap(Clock.currentTimeMillis, (started) =>
 		runCollected(command, context.bytes === true).pipe(
 			Effect.tap((collected) => entry(started, collected)),
@@ -3537,55 +3577,46 @@ const wrapMutating = (shape: GitShape): GitShape => {
 	return wrapped as unknown as GitShape;
 };
 
-/** The text a transcript section keeps before truncating. */
-const TRANSCRIPT_LIMIT = 4000;
+const encoder = new TextEncoder();
 
 /**
- * Whether the redacted argv is a `git config` invocation. Fails closed: every
- * `config` invocation, whatever its flag, may print a credential header, so
- * none logs its stdout.
+ * The size of one stream as a transcript states it: `<n bytes, m lines>`, never the text. A last line with no
+ * trailing newline counts as a line.
  */
-const isConfigRead = (args: ReadonlyArray<string>): boolean => args[0] === "config";
-
-const truncate = (text: string): string =>
-	text.length <= TRANSCRIPT_LIMIT
-		? text
-		: `${text.slice(0, TRANSCRIPT_LIMIT)}\u2026 (${text.length - TRANSCRIPT_LIMIT} more characters)`;
+const sizeOf = (text: string): string => {
+	let lines = 0;
+	for (let index = text.indexOf("\n"); index !== -1; index = text.indexOf("\n", index + 1)) lines++;
+	if (!text.endsWith("\n")) lines++;
+	return `<${encoder.encode(text).length} bytes, ${lines} ${lines === 1 ? "line" : "lines"}>`;
+};
 
 /**
- * Logs one invocation at Debug: the redacted argv as the message, then the
- * scrubbed `stdout:` and `stderr:` sections (empty ones omitted). A `git config`
- * invocation logs its stdout as a byte count only. Never fails.
+ * Logs one invocation at Debug: the redacted argv as the message, then a `stdout:` and a `stderr:` line stating each
+ * non-empty stream's size (`<n bytes, m lines>`; a bytes run's stdout as `<n bytes>`), never its text. Core's
+ * `tracerLogger` writes a log line emitted inside a span to that span as an event, so a line here that held git's
+ * output would put it in the trace that the span's veiled exit keeps it out of. Never fails.
  */
 const transcript = (
 	invocation: GitInvocation,
-	configRead: boolean,
 	started: number,
 	outcome: Collected | PlatformError.PlatformError | "timeout",
 ): Effect.Effect<void> =>
 	Effect.gen(function* () {
-		const scrubText = (text: string): string => truncate(maskCredentialsInText(invocation.scrub(text)));
 		const lines = [`git ${invocation.redactedArgs.join(" ")}`];
 		let exitCode: number | string;
 		if (outcome === "timeout") {
 			exitCode = "timeout";
 		} else if (outcome instanceof PlatformError.PlatformError) {
+			// No process ran, so this is the platform's account of the spawn, not git's output.
 			exitCode = "spawn-failed";
-			lines.push(`stderr:\n${scrubText(`spawn failed: ${outcome.reason._tag}: ${outcome.message}`)}`);
+			lines.push(`spawn failed: ${outcome.reason._tag}: ${maskCredentialsInText(invocation.scrub(outcome.message))}`);
 		} else {
 			exitCode = outcome.exitCode;
-			// A bytes run (a patch) logs its size only: its text may not decode, and it carries the work tree's content.
 			if (outcome.bytes !== undefined && outcome.bytes.length > 0) {
 				lines.push(`stdout: <${outcome.bytes.length} bytes>`);
 			}
-			if (outcome.stdout !== "") {
-				lines.push(
-					configRead
-						? `stdout: <${new TextEncoder().encode(outcome.stdout).length} bytes>`
-						: `stdout:\n${scrubText(outcome.stdout)}`,
-				);
-			}
-			if (outcome.stderr !== "") lines.push(`stderr:\n${scrubText(outcome.stderr)}`);
+			if (outcome.stdout !== "") lines.push(`stdout: ${sizeOf(outcome.stdout)}`);
+			if (outcome.stderr !== "") lines.push(`stderr: ${sizeOf(outcome.stderr)}`);
 		}
 		const finished = yield* Clock.currentTimeMillis;
 		yield* Effect.logDebug(lines.join("\n")).pipe(
@@ -5297,6 +5328,36 @@ interface AmbientRepository {
 }
 
 /**
+ * The failure a span may see in place of `error`: a {@link GitCommandError} of the same `kind`, argv, working
+ * directory, exit code, `access`, `reason` and `displayDetail`, with `stderr` emptied and no `detail`, `keys` or
+ * `workTree` (each holds text git printed); a {@link SigningFailedError} with `stderr` emptied; any other value as it is. The public form is
+ * `Git.standIn`.
+ *
+ * @remarks
+ * The stand-in's `message` reads as the original's, which never held output. Every other `Git` error carries
+ * structured fields only (a path, a ref, an operation), so it passes as it is.
+ */
+const gitStandIn = (error: unknown): unknown => {
+	if (error instanceof GitCommandError) {
+		return GitCommandError.make({
+			kind: error.kind,
+			args: error.args,
+			cwd: error.cwd,
+			stderr: "",
+			...(error.exitCode === undefined ? {} : { exitCode: error.exitCode }),
+			...(error.access === undefined ? {} : { access: error.access }),
+			...(error.reason === undefined ? {} : { reason: error.reason }),
+			...(error.displayDetail === undefined ? {} : { displayDetail: error.displayDetail }),
+		});
+	}
+	if (error instanceof SigningFailedError) return SigningFailedError.make({ cwd: error.cwd, stderr: "" });
+	return error;
+};
+
+/** Applied inside every `Git` member's span, as the last `Effect.fn` argument: see `internal/veil.ts`. */
+const veiled = veil(gitStandIn);
+
+/**
  * Builds the `Git.Service` shape over an already-resolved `ChildProcessSpawner`, `FileSystem` and `Path`, so every
  * member's `R` is `never`: a caller never provides a platform service per call, which would also replace the run
  * options of the scope it is provided in when the context it provides carries them.
@@ -5457,185 +5518,204 @@ const make = (
 			);
 		});
 
-	const show = Effect.fn("effected.git.Git.show")(function* (cwd: string, ref: string, path: string) {
-		yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref, [Attr.path]: path });
-		yield* rejectOptionLikeRefs(cwd, [ref]);
-		const classified = yield* runFor(GitCommand.show(ref, path), cwd, "show");
-		switch (classified._tag) {
-			case "success":
-				return Option.some(classified.output);
-			case "absent":
-				return Option.none();
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.show: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const diffFile = Effect.fn("effected.git.Git.diffFile")(function* (
-		cwd: string,
-		ref: string,
-		path: string,
-		options?: GitDiffFileOptions,
-	) {
-		yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref, [Attr.path]: path });
-		yield* rejectOptionLikeRefs(cwd, [ref]);
-		const classified = yield* runFor(GitCommand.diffFile(ref, path), cwd, "generic", locateUnset(options));
-		switch (classified._tag) {
-			case "success": {
-				if (classified.output !== "" || options?.allowMissing === true) return classified.output;
-				// An empty diff is the same for an unchanged file and a missing one: probe to tell them apart.
-				for (const invocation of [GitCommand.lsTree(ref, [path]), GitCommand.lsFiles([path])]) {
-					const probe = yield* runFor(invocation, cwd, "generic", locateUnset(options));
-					switch (probe._tag) {
-						case "success":
-							if (probe.output !== "") return "";
-							break;
-						case "notARepository":
-							return yield* Effect.fail(new NotARepositoryError({ cwd }));
-						case "unknownRef":
-							return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
-						case "failure":
-							return yield* Effect.fail(probe.error);
-						default:
-							return yield* Effect.die(`Git.diffFile: unexpected classification "${probe._tag}"`);
-					}
-				}
-				return yield* Effect.fail(new FileNotFoundError({ path, ref, cwd }));
+	const show = unveiled(
+		Effect.fn("effected.git.Git.show")(function* (cwd: string, ref: string, path: string) {
+			yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref, [Attr.path]: path });
+			yield* rejectOptionLikeRefs(cwd, [ref]);
+			const classified = yield* runFor(GitCommand.show(ref, path), cwd, "show");
+			switch (classified._tag) {
+				case "success":
+					return Option.some(classified.output);
+				case "absent":
+					return Option.none();
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.show: unexpected classification "${classified._tag}"`);
 			}
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.diffFile: unexpected classification "${classified._tag}"`);
-		}
-	});
+		}, veiled),
+	);
 
-	const lsTree = Effect.fn("effected.git.Git.lsTree")(function* (
-		cwd: string,
-		ref: string,
-		options?: { readonly pathspec?: ReadonlyArray<string> },
-	) {
-		yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref });
-		yield* rejectOptionLikeRefs(cwd, [ref]);
-		const classified = yield* runFor(GitCommand.lsTree(ref, options?.pathspec ?? []), cwd, "generic");
-		switch (classified._tag) {
-			case "success":
-				return parseLsTree(classified.output);
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.lsTree: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const diffFile = unveiled(
+		Effect.fn("effected.git.Git.diffFile")(function* (
+			cwd: string,
+			ref: string,
+			path: string,
+			options?: GitDiffFileOptions,
+		) {
+			yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref, [Attr.path]: path });
+			yield* rejectOptionLikeRefs(cwd, [ref]);
+			const classified = yield* runFor(GitCommand.diffFile(ref, path), cwd, "generic", locateUnset(options));
+			switch (classified._tag) {
+				case "success": {
+					if (classified.output !== "" || options?.allowMissing === true) return classified.output;
+					// An empty diff is the same for an unchanged file and a missing one: probe to tell them apart.
+					for (const invocation of [GitCommand.lsTree(ref, [path]), GitCommand.lsFiles([path])]) {
+						const probe = yield* runFor(invocation, cwd, "generic", locateUnset(options));
+						switch (probe._tag) {
+							case "success":
+								if (probe.output !== "") return "";
+								break;
+							case "notARepository":
+								return yield* Effect.fail(new NotARepositoryError({ cwd }));
+							case "unknownRef":
+								return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
+							case "failure":
+								return yield* Effect.fail(probe.error);
+							default:
+								return yield* Effect.die(`Git.diffFile: unexpected classification "${probe._tag}"`);
+						}
+					}
+					return yield* Effect.fail(new FileNotFoundError({ path, ref, cwd }));
+				}
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.diffFile: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const refExists = Effect.fn("effected.git.Git.refExists")(function* (cwd: string, ref: string) {
-		yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref });
-		yield* rejectOptionLikeRefs(cwd, [ref]);
-		const classified = yield* runFor(GitCommand.refExists(ref), cwd, "refExists");
-		switch (classified._tag) {
-			case "success":
-				return true;
-			case "refMissing":
-				return false;
-			case "unknownRef":
-				// A ref that doesn't resolve IS the negative answer this method
-				// promises — never an error, and never a defect.
-				return false;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.refExists: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const lsTree = unveiled(
+		Effect.fn("effected.git.Git.lsTree")(function* (
+			cwd: string,
+			ref: string,
+			options?: { readonly pathspec?: ReadonlyArray<string> },
+		) {
+			yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref });
+			yield* rejectOptionLikeRefs(cwd, [ref]);
+			const classified = yield* runFor(GitCommand.lsTree(ref, options?.pathspec ?? []), cwd, "generic");
+			switch (classified._tag) {
+				case "success":
+					return parseLsTree(classified.output);
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.lsTree: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const mergeBase = Effect.fn("effected.git.Git.mergeBase")(function* (cwd: string, a: string, b: string) {
-		yield* Effect.annotateCurrentSpan({ [Attr.leftRef]: a, [Attr.rightRef]: b });
-		yield* rejectOptionLikeRefs(cwd, [a, b]);
-		const classified = yield* runFor(GitCommand.mergeBase(a, b), cwd, "generic");
-		switch (classified._tag) {
-			case "success":
-				return classified.output.trim();
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: `${a}...${b}`, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.mergeBase: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const refExists = unveiled(
+		Effect.fn("effected.git.Git.refExists")(function* (cwd: string, ref: string) {
+			yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref });
+			yield* rejectOptionLikeRefs(cwd, [ref]);
+			const classified = yield* runFor(GitCommand.refExists(ref), cwd, "refExists");
+			switch (classified._tag) {
+				case "success":
+					return true;
+				case "refMissing":
+					return false;
+				case "unknownRef":
+					// A ref that doesn't resolve IS the negative answer this method
+					// promises — never an error, and never a defect.
+					return false;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.refExists: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const mergeBaseOption = Effect.fn("effected.git.Git.mergeBaseOption")(function* (cwd: string, a: string, b: string) {
-		yield* Effect.annotateCurrentSpan({ [Attr.leftRef]: a, [Attr.rightRef]: b });
-		yield* rejectOptionLikeRefs(cwd, [a, b]);
-		// "quiet" kind: no common ancestor is a SILENT exit 1 (probed against
-		// git 2.54) — the legitimate "these histories are disjoint" answer,
-		// degraded to Option.none. An unknown ref still exits 128 with a
-		// `Not a valid object name` stderr and stays UnknownRefError; a NOISY
-		// exit 1 stays a loud GitCommandError.
-		const classified = yield* runFor(GitCommand.mergeBase(a, b), cwd, "quiet");
-		switch (classified._tag) {
-			case "success":
-				return Option.some(classified.output.trim());
-			case "absent":
-				return Option.none();
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: `${a}...${b}`, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.mergeBaseOption: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const mergeBase = unveiled(
+		Effect.fn("effected.git.Git.mergeBase")(function* (cwd: string, a: string, b: string) {
+			yield* Effect.annotateCurrentSpan({ [Attr.leftRef]: a, [Attr.rightRef]: b });
+			yield* rejectOptionLikeRefs(cwd, [a, b]);
+			const classified = yield* runFor(GitCommand.mergeBase(a, b), cwd, "generic");
+			switch (classified._tag) {
+				case "success":
+					return classified.output.trim();
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: `${a}...${b}`, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.mergeBase: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const changedFiles = Effect.fn("effected.git.Git.changedFiles")(function* (
-		cwd: string,
-		options: { readonly base: string; readonly head: string; readonly relative?: boolean; readonly renames?: boolean },
-	) {
-		const relative = options.relative ?? false;
-		yield* Effect.annotateCurrentSpan({
-			[Attr.base]: options.base,
-			[Attr.head]: options.head,
-			[Attr.relative]: relative,
-			[Attr.renames]: options.renames ?? "(config)",
-		});
-		yield* rejectOptionLikeRefs(cwd, [options.base, options.head]);
-		const classified = yield* runFor(
-			GitCommand.changedFiles(options.base, options.head, relative, options.renames),
-			cwd,
-			"generic",
-		);
-		switch (classified._tag) {
-			case "success":
-				return parseNulSeparated(classified.output);
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: `${options.base}...${options.head}`, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.changedFiles: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const mergeBaseOption = unveiled(
+		Effect.fn("effected.git.Git.mergeBaseOption")(function* (cwd: string, a: string, b: string) {
+			yield* Effect.annotateCurrentSpan({ [Attr.leftRef]: a, [Attr.rightRef]: b });
+			yield* rejectOptionLikeRefs(cwd, [a, b]);
+			// "quiet" kind: no common ancestor is a SILENT exit 1 (probed against
+			// git 2.54) — the legitimate "these histories are disjoint" answer,
+			// degraded to Option.none. An unknown ref still exits 128 with a
+			// `Not a valid object name` stderr and stays UnknownRefError; a NOISY
+			// exit 1 stays a loud GitCommandError.
+			const classified = yield* runFor(GitCommand.mergeBase(a, b), cwd, "quiet");
+			switch (classified._tag) {
+				case "success":
+					return Option.some(classified.output.trim());
+				case "absent":
+					return Option.none();
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: `${a}...${b}`, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.mergeBaseOption: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const changedFiles = unveiled(
+		Effect.fn("effected.git.Git.changedFiles")(function* (
+			cwd: string,
+			options: {
+				readonly base: string;
+				readonly head: string;
+				readonly relative?: boolean;
+				readonly renames?: boolean;
+			},
+		) {
+			const relative = options.relative ?? false;
+			yield* Effect.annotateCurrentSpan({
+				[Attr.base]: options.base,
+				[Attr.head]: options.head,
+				[Attr.relative]: relative,
+				[Attr.renames]: options.renames ?? "(config)",
+			});
+			yield* rejectOptionLikeRefs(cwd, [options.base, options.head]);
+			const classified = yield* runFor(
+				GitCommand.changedFiles(options.base, options.head, relative, options.renames),
+				cwd,
+				"generic",
+			);
+			switch (classified._tag) {
+				case "success":
+					return parseNulSeparated(classified.output);
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: `${options.base}...${options.head}`, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.changedFiles: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
 	// Runs a NUL-separated `git diff` path listing (the unstaged and staged
 	// queries) and classifies through the shared path. No ref is named, so
@@ -5677,431 +5757,457 @@ const make = (
 			}
 		});
 
-	const unstagedChanges = Effect.fn("effected.git.Git.unstagedChanges")(function* (
-		cwd: string,
-		options?: {
-			readonly relative?: boolean;
-			readonly ignoreSubmodules?: GitIgnoreSubmodules;
-			readonly renames?: boolean;
-		},
-	) {
-		const relative = options?.relative ?? false;
-		const ignoreSubmodules = yield* ignoreSubmodulesFor(options?.ignoreSubmodules);
-		yield* Effect.annotateCurrentSpan({
-			[Attr.relative]: relative,
-			[Attr.ignoreSubmodules]: ignoreSubmodules ?? "(config)",
-			[Attr.renames]: options?.renames ?? "(config)",
-		});
-		return yield* collectPaths(
-			"Git.unstagedChanges",
-			GitCommand.unstagedChanges(relative, ignoreSubmodules, options?.renames),
-			cwd,
-		);
-	});
+	const unstagedChanges = unveiled(
+		Effect.fn("effected.git.Git.unstagedChanges")(function* (
+			cwd: string,
+			options?: {
+				readonly relative?: boolean;
+				readonly ignoreSubmodules?: GitIgnoreSubmodules;
+				readonly renames?: boolean;
+			},
+		) {
+			const relative = options?.relative ?? false;
+			const ignoreSubmodules = yield* ignoreSubmodulesFor(options?.ignoreSubmodules);
+			yield* Effect.annotateCurrentSpan({
+				[Attr.relative]: relative,
+				[Attr.ignoreSubmodules]: ignoreSubmodules ?? "(config)",
+				[Attr.renames]: options?.renames ?? "(config)",
+			});
+			return yield* collectPaths(
+				"Git.unstagedChanges",
+				GitCommand.unstagedChanges(relative, ignoreSubmodules, options?.renames),
+				cwd,
+			);
+		}, veiled),
+	);
 
-	const stagedChanges = Effect.fn("effected.git.Git.stagedChanges")(function* (
-		cwd: string,
-		options?: { readonly relative?: boolean; readonly renames?: boolean },
-	) {
-		const relative = options?.relative ?? false;
-		yield* Effect.annotateCurrentSpan({
-			[Attr.relative]: relative,
-			[Attr.renames]: options?.renames ?? "(config)",
-		});
-		return yield* collectPaths("Git.stagedChanges", GitCommand.stagedChanges(relative, options?.renames), cwd).pipe(
-			// Outside a repository git refuses `--cached` as an unknown option (exit 129) and names no repository, so
-			// a usage failure asks git once where the repository is, through the same run options, and fails
-			// NotARepositoryError only when git answers that there is none. A success never spawns the second read.
-			Effect.catchTag("GitCommandError", (error) =>
-				error.exitCode === 129
-					? Effect.flatMap(runFor(GitCommand.gitDir(), cwd, "generic"), (located) =>
-							Effect.fail(located._tag === "notARepository" ? NotARepositoryError.make({ cwd }) : error),
-						)
-					: Effect.fail(error),
-			),
-		);
-	});
+	const stagedChanges = unveiled(
+		Effect.fn("effected.git.Git.stagedChanges")(function* (
+			cwd: string,
+			options?: { readonly relative?: boolean; readonly renames?: boolean },
+		) {
+			const relative = options?.relative ?? false;
+			yield* Effect.annotateCurrentSpan({
+				[Attr.relative]: relative,
+				[Attr.renames]: options?.renames ?? "(config)",
+			});
+			return yield* collectPaths("Git.stagedChanges", GitCommand.stagedChanges(relative, options?.renames), cwd).pipe(
+				// Outside a repository git refuses `--cached` as an unknown option (exit 129) and names no repository, so
+				// a usage failure asks git once where the repository is, through the same run options, and fails
+				// NotARepositoryError only when git answers that there is none. A success never spawns the second read.
+				Effect.catchTag("GitCommandError", (error) =>
+					error.exitCode === 129
+						? Effect.flatMap(runFor(GitCommand.gitDir(), cwd, "generic"), (located) =>
+								Effect.fail(located._tag === "notARepository" ? NotARepositoryError.make({ cwd }) : error),
+							)
+						: Effect.fail(error),
+				),
+			);
+		}, veiled),
+	);
 
-	const untrackedFiles = Effect.fn("effected.git.Git.untrackedFiles")(function* (
-		cwd: string,
-		options?: { readonly relative?: boolean },
-	) {
-		const relative = options?.relative ?? false;
-		yield* Effect.annotateCurrentSpan({ [Attr.relative]: relative });
-		return yield* collectRefFreePaths("Git.untrackedFiles", GitCommand.untrackedFiles(relative), cwd);
-	});
+	const untrackedFiles = unveiled(
+		Effect.fn("effected.git.Git.untrackedFiles")(function* (cwd: string, options?: { readonly relative?: boolean }) {
+			const relative = options?.relative ?? false;
+			yield* Effect.annotateCurrentSpan({ [Attr.relative]: relative });
+			return yield* collectRefFreePaths("Git.untrackedFiles", GitCommand.untrackedFiles(relative), cwd);
+		}, veiled),
+	);
 
-	const ignoredFiles = Effect.fn("effected.git.Git.ignoredFiles")(function* (
-		cwd: string,
-		options?: { readonly relative?: boolean; readonly directory?: boolean },
-	) {
-		const relative = options?.relative ?? false;
-		const directory = options?.directory ?? false;
-		yield* Effect.annotateCurrentSpan({ [Attr.relative]: relative, [Attr.directories]: directory });
-		return yield* collectRefFreePaths("Git.ignoredFiles", GitCommand.ignoredFiles(relative, directory), cwd);
-	});
+	const ignoredFiles = unveiled(
+		Effect.fn("effected.git.Git.ignoredFiles")(function* (
+			cwd: string,
+			options?: { readonly relative?: boolean; readonly directory?: boolean },
+		) {
+			const relative = options?.relative ?? false;
+			const directory = options?.directory ?? false;
+			yield* Effect.annotateCurrentSpan({ [Attr.relative]: relative, [Attr.directories]: directory });
+			return yield* collectRefFreePaths("Git.ignoredFiles", GitCommand.ignoredFiles(relative, directory), cwd);
+		}, veiled),
+	);
 
-	const workingChanges = Effect.fn("effected.git.Git.workingChanges")(function* (
-		cwd: string,
-		options?: { readonly relative?: boolean; readonly renames?: boolean },
-	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.relative]: options?.relative ?? false,
-			[Attr.renames]: options?.renames ?? "(config)",
-		});
-		const unstaged = yield* unstagedChanges(cwd, options);
-		const staged = yield* stagedChanges(cwd, options);
-		const untracked = yield* untrackedFiles(cwd, options);
-		return [...new Set([...unstaged, ...staged, ...untracked])];
-	});
+	const workingChanges = unveiled(
+		Effect.fn("effected.git.Git.workingChanges")(function* (
+			cwd: string,
+			options?: { readonly relative?: boolean; readonly renames?: boolean },
+		) {
+			yield* Effect.annotateCurrentSpan({
+				[Attr.relative]: options?.relative ?? false,
+				[Attr.renames]: options?.renames ?? "(config)",
+			});
+			const unstaged = yield* unstagedChanges(cwd, options);
+			const staged = yield* stagedChanges(cwd, options);
+			const untracked = yield* untrackedFiles(cwd, options);
+			return [...new Set([...unstaged, ...staged, ...untracked])];
+		}, veiled),
+	);
 
-	const nameStatus = Effect.fn("effected.git.Git.nameStatus")(function* (
-		cwd: string,
-		options: {
-			readonly base: string;
-			readonly head?: string;
-			readonly relative?: boolean;
-			readonly renames?: boolean;
-		},
-	) {
-		const relative = options.relative ?? false;
-		yield* Effect.annotateCurrentSpan({
-			[Attr.base]: options.base,
-			[Attr.head]: options.head ?? "(working tree)",
-			[Attr.relative]: relative,
-			[Attr.renames]: options.renames ?? "(config)",
-		});
-		yield* rejectOptionLikeRefs(cwd, options.head === undefined ? [options.base] : [options.base, options.head]);
-		const classified = yield* runFor(
-			GitCommand.nameStatus(options.base, options.head, relative, options.renames),
-			cwd,
-			"generic",
-		);
-		switch (classified._tag) {
-			case "success":
-				return parseNameStatus(classified.output);
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
+	const nameStatus = unveiled(
+		Effect.fn("effected.git.Git.nameStatus")(function* (
+			cwd: string,
+			options: {
+				readonly base: string;
+				readonly head?: string;
+				readonly relative?: boolean;
+				readonly renames?: boolean;
+			},
+		) {
+			const relative = options.relative ?? false;
+			yield* Effect.annotateCurrentSpan({
+				[Attr.base]: options.base,
+				[Attr.head]: options.head ?? "(working tree)",
+				[Attr.relative]: relative,
+				[Attr.renames]: options.renames ?? "(config)",
+			});
+			yield* rejectOptionLikeRefs(cwd, options.head === undefined ? [options.base] : [options.base, options.head]);
+			const classified = yield* runFor(
+				GitCommand.nameStatus(options.base, options.head, relative, options.renames),
+				cwd,
+				"generic",
+			);
+			switch (classified._tag) {
+				case "success":
+					return parseNameStatus(classified.output);
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(
+						new UnknownRefError({
+							ref: options.head === undefined ? options.base : `${options.base}...${options.head}`,
+							cwd,
+						}),
+					);
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.nameStatus: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const revParse = unveiled(
+		Effect.fn("effected.git.Git.revParse")(function* (cwd: string, ref: string) {
+			yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref });
+			yield* rejectOptionLikeRefs(cwd, [ref]);
+			const classified = yield* runFor(GitCommand.revParse(ref), cwd, "verify");
+			switch (classified._tag) {
+				case "success":
+					return classified.output.trim();
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.revParse: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const checkout = unveiled(
+		Effect.fn("effected.git.Git.checkout")(function* (
+			cwd: string,
+			ref: string,
+			options?: { readonly detach?: boolean; readonly force?: boolean; readonly branch?: string },
+		) {
+			const detach = options?.detach ?? false;
+			yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref, [Attr.detach]: detach });
+			yield* rejectOptionLikeRefs(cwd, options?.branch !== undefined ? [ref, options.branch] : [ref]);
+			if (detach && options?.branch !== undefined) {
 				return yield* Effect.fail(
-					new UnknownRefError({
-						ref: options.head === undefined ? options.base : `${options.base}...${options.head}`,
+					new GitCommandError({
+						kind: "refused",
+						args: ["checkout", "-B", options.branch, "--detach"],
 						cwd,
+						stderr: "",
+						detail: "refused checkout with both branch and detach: git cannot create a branch and detach HEAD at once",
+						displayDetail:
+							"refused checkout with both branch and detach: git cannot create a branch and detach HEAD at once",
 					}),
 				);
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.nameStatus: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const revParse = Effect.fn("effected.git.Git.revParse")(function* (cwd: string, ref: string) {
-		yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref });
-		yield* rejectOptionLikeRefs(cwd, [ref]);
-		const classified = yield* runFor(GitCommand.revParse(ref), cwd, "verify");
-		switch (classified._tag) {
-			case "success":
-				return classified.output.trim();
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.revParse: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const checkout = Effect.fn("effected.git.Git.checkout")(function* (
-		cwd: string,
-		ref: string,
-		options?: { readonly detach?: boolean; readonly force?: boolean; readonly branch?: string },
-	) {
-		const detach = options?.detach ?? false;
-		yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref, [Attr.detach]: detach });
-		yield* rejectOptionLikeRefs(cwd, options?.branch !== undefined ? [ref, options.branch] : [ref]);
-		if (detach && options?.branch !== undefined) {
-			return yield* Effect.fail(
-				new GitCommandError({
-					kind: "refused",
-					args: ["checkout", "-B", options.branch, "--detach"],
-					cwd,
-					stderr: "",
-					detail: "refused checkout with both branch and detach: git cannot create a branch and detach HEAD at once",
-					displayDetail:
-						"refused checkout with both branch and detach: git cannot create a branch and detach HEAD at once",
+			}
+			const classified = yield* runFor(
+				GitCommand.checkout(ref, detach, {
+					force: options?.force ?? false,
+					...(options?.branch !== undefined ? { branch: options.branch } : {}),
 				}),
+				cwd,
+				"generic",
 			);
-		}
-		const classified = yield* runFor(
-			GitCommand.checkout(ref, detach, {
-				force: options?.force ?? false,
-				...(options?.branch !== undefined ? { branch: options.branch } : {}),
-			}),
-			cwd,
-			"generic",
-		);
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.checkout: unexpected classification "${classified._tag}"`);
-		}
-	});
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.checkout: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const reset = Effect.fn("effected.git.Git.reset")(function* (
-		cwd: string,
-		options?: { readonly mode?: "soft" | "mixed" | "hard"; readonly ref?: string },
-	) {
-		const mode = options?.mode ?? "mixed";
-		yield* Effect.annotateCurrentSpan({ [Attr.resetMode]: mode, [Attr.ref]: options?.ref ?? "HEAD" });
-		if (options?.ref !== undefined) {
-			yield* rejectOptionLikeRefs(cwd, [options.ref]);
-		}
-		const classified = yield* runFor(GitCommand.reset(mode, options?.ref), cwd, "generic");
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: options?.ref ?? "HEAD", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.reset: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const reset = unveiled(
+		Effect.fn("effected.git.Git.reset")(function* (
+			cwd: string,
+			options?: { readonly mode?: "soft" | "mixed" | "hard"; readonly ref?: string },
+		) {
+			const mode = options?.mode ?? "mixed";
+			yield* Effect.annotateCurrentSpan({ [Attr.resetMode]: mode, [Attr.ref]: options?.ref ?? "HEAD" });
+			if (options?.ref !== undefined) {
+				yield* rejectOptionLikeRefs(cwd, [options.ref]);
+			}
+			const classified = yield* runFor(GitCommand.reset(mode, options?.ref), cwd, "generic");
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: options?.ref ?? "HEAD", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.reset: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const clean = Effect.fn("effected.git.Git.clean")(function* (
-		cwd: string,
-		options?: {
-			readonly directories?: boolean;
-			readonly ignored?: boolean;
-			readonly paths?: ReadonlyArray<string>;
-			readonly nested?: boolean;
-		},
-	) {
-		const directories = options?.directories ?? false;
-		const ignored = options?.ignored ?? false;
-		yield* Effect.annotateCurrentSpan({ [Attr.directories]: directories, [Attr.ignored]: ignored });
-		const classified = yield* runFor(
-			GitCommand.clean(directories, ignored, options?.paths ?? [], options?.nested ?? false),
-			cwd,
-			"generic",
-		);
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: "working tree", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.clean: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const clean = unveiled(
+		Effect.fn("effected.git.Git.clean")(function* (
+			cwd: string,
+			options?: {
+				readonly directories?: boolean;
+				readonly ignored?: boolean;
+				readonly paths?: ReadonlyArray<string>;
+				readonly nested?: boolean;
+			},
+		) {
+			const directories = options?.directories ?? false;
+			const ignored = options?.ignored ?? false;
+			yield* Effect.annotateCurrentSpan({ [Attr.directories]: directories, [Attr.ignored]: ignored });
+			const classified = yield* runFor(
+				GitCommand.clean(directories, ignored, options?.paths ?? [], options?.nested ?? false),
+				cwd,
+				"generic",
+			);
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: "working tree", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.clean: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const restore = Effect.fn("effected.git.Git.restore")(function* (
-		cwd: string,
-		paths: ReadonlyArray<string>,
-		options?: { readonly source?: string; readonly staged?: boolean; readonly worktree?: boolean },
-	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.pathCount]: paths.length,
-			[Attr.sourceRef]: options?.source ?? "(index)",
-		});
-		if (options?.source !== undefined) {
-			yield* rejectOptionLikeRefs(cwd, [options.source]);
-		}
-		const classified = yield* runFor(
-			GitCommand.restore(paths, options?.source, options?.staged ?? false, options?.worktree ?? false),
-			cwd,
-			"generic",
-		);
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: options?.source ?? "working tree", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.restore: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const restore = unveiled(
+		Effect.fn("effected.git.Git.restore")(function* (
+			cwd: string,
+			paths: ReadonlyArray<string>,
+			options?: { readonly source?: string; readonly staged?: boolean; readonly worktree?: boolean },
+		) {
+			yield* Effect.annotateCurrentSpan({
+				[Attr.pathCount]: paths.length,
+				[Attr.sourceRef]: options?.source ?? "(index)",
+			});
+			if (options?.source !== undefined) {
+				yield* rejectOptionLikeRefs(cwd, [options.source]);
+			}
+			const classified = yield* runFor(
+				GitCommand.restore(paths, options?.source, options?.staged ?? false, options?.worktree ?? false),
+				cwd,
+				"generic",
+			);
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: options?.source ?? "working tree", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.restore: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const branchCreate = Effect.fn("effected.git.Git.branchCreate")(function* (
-		cwd: string,
-		name: string,
-		options?: { readonly startPoint?: string; readonly checkout?: boolean; readonly force?: boolean },
-	) {
-		const checkoutBranch = options?.checkout ?? false;
-		const force = options?.force ?? false;
-		yield* Effect.annotateCurrentSpan({
-			[Attr.branchName]: name,
-			[Attr.startPoint]: options?.startPoint ?? "HEAD",
-			[Attr.checkout]: checkoutBranch,
-			[Attr.force]: force,
-		});
-		yield* rejectOptionLikeRefs(cwd, [name, ...(options?.startPoint !== undefined ? [options.startPoint] : [])]);
-		const classified = yield* runFor(
-			GitCommand.branchCreate(name, options?.startPoint, checkoutBranch, force),
-			cwd,
-			"generic",
-		);
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: options?.startPoint ?? name, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.branchCreate: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const branchCreate = unveiled(
+		Effect.fn("effected.git.Git.branchCreate")(function* (
+			cwd: string,
+			name: string,
+			options?: { readonly startPoint?: string; readonly checkout?: boolean; readonly force?: boolean },
+		) {
+			const checkoutBranch = options?.checkout ?? false;
+			const force = options?.force ?? false;
+			yield* Effect.annotateCurrentSpan({
+				[Attr.branchName]: name,
+				[Attr.startPoint]: options?.startPoint ?? "HEAD",
+				[Attr.checkout]: checkoutBranch,
+				[Attr.force]: force,
+			});
+			yield* rejectOptionLikeRefs(cwd, [name, ...(options?.startPoint !== undefined ? [options.startPoint] : [])]);
+			const classified = yield* runFor(
+				GitCommand.branchCreate(name, options?.startPoint, checkoutBranch, force),
+				cwd,
+				"generic",
+			);
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: options?.startPoint ?? name, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.branchCreate: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const branchDelete = Effect.fn("effected.git.Git.branchDelete")(function* (
-		cwd: string,
-		name: string,
-		options?: { readonly force?: boolean; readonly remote?: boolean },
-	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.branchName]: name,
-			[Attr.force]: options?.force ?? false,
-		});
-		yield* rejectOptionLikeRefs(cwd, [name]);
-		const classified = yield* runFor(
-			GitCommand.branchDelete(name, options?.force ?? false, options?.remote ?? false),
-			cwd,
-			"generic",
-		);
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: name, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.branchDelete: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const branchDelete = unveiled(
+		Effect.fn("effected.git.Git.branchDelete")(function* (
+			cwd: string,
+			name: string,
+			options?: { readonly force?: boolean; readonly remote?: boolean },
+		) {
+			yield* Effect.annotateCurrentSpan({
+				[Attr.branchName]: name,
+				[Attr.force]: options?.force ?? false,
+			});
+			yield* rejectOptionLikeRefs(cwd, [name]);
+			const classified = yield* runFor(
+				GitCommand.branchDelete(name, options?.force ?? false, options?.remote ?? false),
+				cwd,
+				"generic",
+			);
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: name, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.branchDelete: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const isShallow = Effect.fn("effected.git.Git.isShallow")(function* (cwd: string) {
-		const classified = yield* runFor(GitCommand.isShallow(), cwd, "generic");
-		switch (classified._tag) {
-			case "success":
-				// rev-parse --is-shallow-repository prints exactly "true" or "false".
-				return classified.output.trim() === "true";
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: "HEAD", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.isShallow: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const isShallow = unveiled(
+		Effect.fn("effected.git.Git.isShallow")(function* (cwd: string) {
+			const classified = yield* runFor(GitCommand.isShallow(), cwd, "generic");
+			switch (classified._tag) {
+				case "success":
+					// rev-parse --is-shallow-repository prints exactly "true" or "false".
+					return classified.output.trim() === "true";
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: "HEAD", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.isShallow: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const fetchRefspecs = Effect.fn("effected.git.Git.fetchRefspecs")(function* (
-		cwd: string,
-		options: {
-			readonly remote?: string;
-			readonly refspecs: ReadonlyArray<string>;
-			readonly depth?: number;
-			readonly unshallow?: boolean;
-			readonly filter?: string;
-			readonly noTags?: boolean;
-			readonly prune?: boolean;
-			readonly noRecurseSubmodules?: boolean;
-			readonly protocolVersion?: 2;
-		},
-	) {
-		const remote = options.remote ?? "origin";
-		yield* Effect.annotateCurrentSpan({ [Attr.refspecCount]: options.refspecs.length });
-		if (options.refspecs.length === 0) {
-			return yield* Effect.fail(
-				new GitCommandError({
-					kind: "refused",
-					// Redacted: the remote may be a credentialed URL.
-					args: GitCommand.fetchRefspecs(remote, []).redactedArgs,
-					cwd,
-					stderr: "",
-					detail: "refused a fetch with no refspecs",
-					displayDetail: "refused a fetch with no refspecs",
+	const fetchRefspecs = unveiled(
+		Effect.fn("effected.git.Git.fetchRefspecs")(function* (
+			cwd: string,
+			options: {
+				readonly remote?: string;
+				readonly refspecs: ReadonlyArray<string>;
+				readonly depth?: number;
+				readonly unshallow?: boolean;
+				readonly filter?: string;
+				readonly noTags?: boolean;
+				readonly prune?: boolean;
+				readonly noRecurseSubmodules?: boolean;
+				readonly protocolVersion?: 2;
+			},
+		) {
+			const remote = options.remote ?? "origin";
+			yield* Effect.annotateCurrentSpan({ [Attr.refspecCount]: options.refspecs.length });
+			if (options.refspecs.length === 0) {
+				return yield* Effect.fail(
+					new GitCommandError({
+						kind: "refused",
+						// Redacted: the remote may be a credentialed URL.
+						args: GitCommand.fetchRefspecs(remote, []).redactedArgs,
+						cwd,
+						stderr: "",
+						detail: "refused a fetch with no refspecs",
+						displayDetail: "refused a fetch with no refspecs",
+					}),
+				);
+			}
+			yield* rejectOptionLikeRefs(cwd, [remote, ...options.refspecs]);
+			yield* rejectNonNaturalNumber(cwd, "a fetch depth", options.depth);
+			const classified = yield* runForNetwork(
+				GitCommand.fetchRefspecs(remote, options.refspecs, {
+					...(options.depth !== undefined ? { depth: options.depth } : {}),
+					...(options.unshallow ? { unshallow: true } : {}),
+					...(options.filter !== undefined ? { filter: options.filter } : {}),
+					...(options.noTags ? { noTags: true } : {}),
+					...(options.prune ? { prune: true } : {}),
+					...(options.noRecurseSubmodules ? { noRecurseSubmodules: true } : {}),
+					...(options.protocolVersion === 2 ? { protocolVersion: 2 as const } : {}),
 				}),
+				cwd,
+				"generic",
+				true,
+				true,
 			);
-		}
-		yield* rejectOptionLikeRefs(cwd, [remote, ...options.refspecs]);
-		yield* rejectNonNaturalNumber(cwd, "a fetch depth", options.depth);
-		const classified = yield* runForNetwork(
-			GitCommand.fetchRefspecs(remote, options.refspecs, {
-				...(options.depth !== undefined ? { depth: options.depth } : {}),
-				...(options.unshallow ? { unshallow: true } : {}),
-				...(options.filter !== undefined ? { filter: options.filter } : {}),
-				...(options.noTags ? { noTags: true } : {}),
-				...(options.prune ? { prune: true } : {}),
-				...(options.noRecurseSubmodules ? { noRecurseSubmodules: true } : {}),
-				...(options.protocolVersion === 2 ? { protocolVersion: 2 as const } : {}),
-			}),
-			cwd,
-			"generic",
-			true,
-			true,
-		);
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: options.refspecs.join(" "), cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.fetchRefspecs: unexpected classification "${classified._tag}"`);
-		}
-	});
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: options.refspecs.join(" "), cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.fetchRefspecs: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const fetchUnshallow = Effect.fn("effected.git.Git.fetchUnshallow")(function* (
-		cwd: string,
-		options?: { readonly remote?: string },
-	) {
-		const remote = options?.remote ?? "origin";
-		yield* rejectOptionLikeRefs(cwd, [remote]);
-		const classified = yield* runForNetwork(GitCommand.fetchUnshallow(remote), cwd, "generic", true, true);
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: "--unshallow", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.fetchUnshallow: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const fetchUnshallow = unveiled(
+		Effect.fn("effected.git.Git.fetchUnshallow")(function* (cwd: string, options?: { readonly remote?: string }) {
+			const remote = options?.remote ?? "origin";
+			yield* rejectOptionLikeRefs(cwd, [remote]);
+			const classified = yield* runForNetwork(GitCommand.fetchUnshallow(remote), cwd, "generic", true, true);
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: "--unshallow", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.fetchUnshallow: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
 	/** One path's newest adding commit: `none` when git found none, else its sha and whether it has parents. */
 	const addingCommit = (cwd: string, path: string) =>
@@ -6160,414 +6266,436 @@ const make = (
 			}
 		});
 
-	const commitsThatAdd = Effect.fn("effected.git.Git.commitsThatAdd")(function* (
-		cwd: string,
-		paths: ReadonlyArray<string>,
-		options?: { readonly deepen?: GitDeepenPolicy },
-	) {
-		const deepen = options?.deepen;
-		const by = deepen?.by ?? 50;
-		const maxRounds = deepen?.maxRounds ?? 20;
-		const remote = deepen?.remote ?? "origin";
-		yield* Effect.annotateCurrentSpan({
-			[Attr.pathCount]: paths.length,
-			[Attr.deepen]: deepen !== undefined,
-		});
-		if (deepen !== undefined) {
-			yield* rejectNonPositiveInteger(cwd, "a deepen step", by);
-			yield* rejectNonPositiveInteger(cwd, "a deepen round limit", maxRounds);
-			yield* rejectOptionLikeRefs(cwd, [remote]);
-		}
-
-		const resolved = new Map<string, Option.Option<string>>();
-		let pending: ReadonlyArray<string> = Array.from(new Set(paths));
-		let rounds = 0;
-		while (pending.length > 0) {
-			const found = yield* Effect.forEach(pending, (path) => addingCommit(cwd, path), {
-				concurrency: ADDING_COMMIT_CONCURRENCY,
+	const commitsThatAdd = unveiled(
+		Effect.fn("effected.git.Git.commitsThatAdd")(function* (
+			cwd: string,
+			paths: ReadonlyArray<string>,
+			options?: { readonly deepen?: GitDeepenPolicy },
+		) {
+			const deepen = options?.deepen;
+			const by = deepen?.by ?? 50;
+			const maxRounds = deepen?.maxRounds ?? 20;
+			const remote = deepen?.remote ?? "origin";
+			yield* Effect.annotateCurrentSpan({
+				[Attr.pathCount]: paths.length,
+				[Attr.deepen]: deepen !== undefined,
 			});
-			const boundary: Array<{ readonly path: string; readonly sha: string }> = [];
-			pending.forEach((path, index) => {
-				const hit = found[index] as (typeof found)[number];
-				if (Option.isNone(hit)) {
-					resolved.set(path, Option.none());
-				} else if (hit.value.rooted) {
-					resolved.set(path, Option.some(hit.value.sha));
-				} else {
-					boundary.push({ path, sha: hit.value.sha });
-				}
-			});
-			if (boundary.length === 0) {
-				break;
+			if (deepen !== undefined) {
+				yield* rejectNonPositiveInteger(cwd, "a deepen step", by);
+				yield* rejectNonPositiveInteger(cwd, "a deepen round limit", maxRounds);
+				yield* rejectOptionLikeRefs(cwd, [remote]);
 			}
-			// A commit with no parents is a real root commit in a complete
-			// repository, and a shallow clone's boundary commit otherwise.
-			if (!(yield* isShallow(cwd))) {
-				for (const { path, sha } of boundary) {
-					resolved.set(path, Option.some(sha));
-				}
-				break;
-			}
-			if (deepen === undefined || rounds >= maxRounds) {
-				return yield* Effect.fail(new ShallowHistoryError({ cwd, paths: boundary.map(({ path }) => path), rounds }));
-			}
-			yield* fetchDeepen(cwd, by, remote);
-			rounds += 1;
-			pending = boundary.map(({ path }) => path);
-		}
-		yield* Effect.annotateCurrentSpan({ [Attr.deepenRounds]: rounds });
-		return paths.map((path) => resolved.get(path) ?? Option.none<string>());
-	});
 
-	const fetch = Effect.fn("effected.git.Git.fetch")(function* (
-		cwd: string,
-		options: {
-			readonly ref: string;
-			readonly remote?: string;
-			readonly depth?: number;
-			readonly tag?: boolean;
-			readonly unshallow?: boolean;
-			readonly recurseSubmodules?: GitRecurseSubmodules;
-		},
-	) {
-		const remote = options.remote ?? "origin";
-		const tag = options.tag ?? false;
-		const unshallow = options.unshallow ?? false;
-		yield* Effect.annotateCurrentSpan({
-			[Attr.ref]: options.ref,
-			[Attr.fetchAsTag]: tag,
-			[Attr.unshallow]: unshallow,
-		});
-		yield* rejectOptionLikeRefs(cwd, [remote, options.ref]);
-		yield* rejectNonNaturalNumber(cwd, "a fetch depth", options.depth);
-		if (unshallow && options.depth !== undefined) {
-			// git itself rejects the pair (`--depth and --unshallow cannot be used
-			// together`, exit 128) — refused typed pre-spawn, the submoduleDeinit
-			// constraint-refusal precedent.
-			return yield* Effect.fail(
-				new GitCommandError({
-					kind: "refused",
-					args: ["--unshallow", "--depth", String(options.depth)],
-					cwd,
-					stderr: "",
-					detail: "refused: fetch cannot combine unshallow with depth (git rejects the pair)",
-					displayDetail: "refused: fetch cannot combine unshallow with depth (git rejects the pair)",
-				}),
-			);
-		}
-		const classified = yield* runForNetwork(
-			GitCommand.fetch(remote, options.ref, options.depth, tag, unshallow, options.recurseSubmodules),
-			cwd,
-			"generic",
-			true,
-			true,
-		);
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: options.ref, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.fetch: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const fetchAny = Effect.fn("effected.git.Git.fetchAny")(function* (
-		cwd: string,
-		options: {
-			readonly ref: string;
-			readonly remote?: string;
-			readonly depth?: number;
-			readonly recurseSubmodules?: GitRecurseSubmodules;
-		},
-	) {
-		yield* Effect.annotateCurrentSpan({ [Attr.ref]: options.ref });
-		return yield* fetch(cwd, { ...options, tag: true }).pipe(
-			// UnknownRefError is the typed "not a tag on the remote" signal; a
-			// GitCommandError keeps unclassified tag-form stderr shapes on the
-			// fallback path too. NotARepositoryError deliberately propagates —
-			// the plain form would fail identically, so the retry is pure waste.
-			// A refused GitCommandError (kind "refused") is a pre-spawn guard
-			// rejection — an option-like remote or ref — that the plain form's own
-			// guard would reproduce identically: it short-circuits here rather than
-			// routing through a phantom fallback and re-rejecting. Routing on `kind`
-			// is why fetchAny no longer duplicates the guard up front.
-			Effect.catchTag(["UnknownRefError", "GitCommandError"], (error) =>
-				error._tag === "GitCommandError" && error.kind === "refused" ? Effect.fail(error) : fetch(cwd, options),
-			),
-		);
-	});
-
-	const submoduleUpdate = Effect.fn("effected.git.Git.submoduleUpdate")(function* (
-		cwd: string,
-		options?: {
-			readonly init?: boolean;
-			readonly depth?: number;
-			readonly paths?: ReadonlyArray<string>;
-			readonly checkout?: boolean;
-			readonly remote?: boolean;
-			readonly fetch?: false;
-			readonly recursive?: boolean;
-			readonly force?: boolean;
-			readonly protocolVersion?: 2;
-		},
-	) {
-		const init = options?.init ?? false;
-		const checkout = options?.checkout ?? false;
-		yield* Effect.annotateCurrentSpan({ [Attr.init]: init, [Attr.checkout]: checkout });
-		yield* rejectNonNaturalNumber(cwd, "a submodule update depth", options?.depth);
-		const classified = yield* runForNetwork(
-			GitCommand.submoduleUpdate(init, options?.depth, options?.paths ?? [], {
-				checkout,
-				remote: options?.remote ?? false,
-				recursive: options?.recursive ?? false,
-				force: options?.force ?? false,
-				...(options?.protocolVersion === 2 ? { protocolVersion: 2 as const } : {}),
-				// exactOptionalPropertyTypes: `fetch` only exists when the caller
-				// asked for --no-fetch; an explicit undefined is not assignable.
-				...(options?.fetch === false ? { fetch: false as const } : {}),
-			}),
-			cwd,
-			"generic",
-			true,
-			true,
-		);
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: "submodule update", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.submoduleUpdate: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const submoduleAdd = Effect.fn("effected.git.Git.submoduleAdd")(function* (
-		cwd: string,
-		options: {
-			readonly url: string;
-			readonly path: string;
-			readonly depth?: number;
-			readonly branch?: string;
-			readonly name?: string;
-		},
-	) {
-		// The url is deliberately NOT annotated: a URL can embed userinfo, and
-		// span annotations carry stable identifiers only (the redaction policy).
-		yield* Effect.annotateCurrentSpan({ [Attr.submodulePath]: options.path });
-		yield* rejectNonNaturalNumber(cwd, "a submodule add depth", options.depth);
-		yield* rejectOptionLikeRefs(cwd, [
-			...(options.branch !== undefined ? [options.branch] : []),
-			...(options.name !== undefined ? [options.name] : []),
-		]);
-		const classified = yield* runForNetwork(
-			GitCommand.submoduleAdd(options.url, options.path, options.depth, {
-				...(options.branch !== undefined ? { branch: options.branch } : {}),
-				...(options.name !== undefined ? { name: options.name } : {}),
-			}),
-			cwd,
-			"generic",
-			true,
-			true,
-		);
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: options.path, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.submoduleAdd: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const sparseCheckoutSet = Effect.fn("effected.git.Git.sparseCheckoutSet")(function* (
-		cwd: string,
-		patterns: ReadonlyArray<string>,
-		options: { readonly cone: boolean },
-	) {
-		yield* Effect.annotateCurrentSpan({ [Attr.cone]: options.cone });
-		yield* rejectOptionLikeRefs(cwd, patterns);
-		const classified = yield* runFor(GitCommand.sparseCheckoutSet(patterns, options.cone), cwd, "sparseSet");
-		switch (classified._tag) {
-			case "sparseSet":
-				return SparseCheckoutSetResult.make({
-					leftBehind: classified.leftBehind,
-					untrackedDirectories: classified.untrackedDirectories,
+			const resolved = new Map<string, Option.Option<string>>();
+			let pending: ReadonlyArray<string> = Array.from(new Set(paths));
+			let rounds = 0;
+			while (pending.length > 0) {
+				const found = yield* Effect.forEach(pending, (path) => addingCommit(cwd, path), {
+					concurrency: ADDING_COMMIT_CONCURRENCY,
 				});
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: "sparse-checkout", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.sparseCheckoutSet: unexpected classification "${classified._tag}"`);
-		}
-	});
+				const boundary: Array<{ readonly path: string; readonly sha: string }> = [];
+				pending.forEach((path, index) => {
+					const hit = found[index] as (typeof found)[number];
+					if (Option.isNone(hit)) {
+						resolved.set(path, Option.none());
+					} else if (hit.value.rooted) {
+						resolved.set(path, Option.some(hit.value.sha));
+					} else {
+						boundary.push({ path, sha: hit.value.sha });
+					}
+				});
+				if (boundary.length === 0) {
+					break;
+				}
+				// A commit with no parents is a real root commit in a complete
+				// repository, and a shallow clone's boundary commit otherwise.
+				if (!(yield* isShallow(cwd))) {
+					for (const { path, sha } of boundary) {
+						resolved.set(path, Option.some(sha));
+					}
+					break;
+				}
+				if (deepen === undefined || rounds >= maxRounds) {
+					return yield* Effect.fail(new ShallowHistoryError({ cwd, paths: boundary.map(({ path }) => path), rounds }));
+				}
+				yield* fetchDeepen(cwd, by, remote);
+				rounds += 1;
+				pending = boundary.map(({ path }) => path);
+			}
+			yield* Effect.annotateCurrentSpan({ [Attr.deepenRounds]: rounds });
+			return paths.map((path) => resolved.get(path) ?? Option.none<string>());
+		}, veiled),
+	);
 
-	const sparseCheckoutDisable = Effect.fn("effected.git.Git.sparseCheckoutDisable")(function* (cwd: string) {
-		yield* runVoid("Git.sparseCheckoutDisable", GitCommand.sparseCheckoutDisable(), cwd, "sparse-checkout");
-		// Mirrors actions/checkout: also clear the worktree-config extension that
-		// sparse checkout may have set; git exits 5 when the key was never set,
-		// which is the expected case here and is ignored. Any other failure surfaces.
-		yield* runParsed(
-			"Git.sparseCheckoutDisable",
-			GitCommand.configUnset("extensions.worktreeConfig"),
-			cwd,
-			"extensions.worktreeConfig",
-			"unsetAbsent",
-			() => undefined,
-			() => undefined,
-		);
-	});
-
-	const sparseCheckoutList = Effect.fn("effected.git.Git.sparseCheckoutList")(function* (cwd: string) {
-		const listed = yield* runParsed(
-			"Git.sparseCheckoutList",
-			GitCommand.sparseCheckoutList(),
-			cwd,
-			"sparse-checkout",
-			"sparseList",
-			(output): ReadonlyArray<string> => output.split("\n").filter((line) => line !== ""),
-			() => undefined,
-		);
-		if (listed === undefined) {
-			return SparseCheckoutState.make({ enabled: false, cone: false, patterns: [] });
-		}
-		// Unset is cone mode: git's default since cone mode became the default. Read as git reads a boolean, so a bare
-		// key is cone mode too, which a plain `--get` prints as an empty line.
-		const cone = yield* runParsed(
-			"Git.sparseCheckoutList",
-			GitCommand.configGetBool("core.sparseCheckoutCone"),
-			cwd,
-			"core.sparseCheckoutCone",
-			"quiet",
-			gitBoolean,
-			() => true,
-		);
-		return SparseCheckoutState.make({
-			enabled: true,
-			cone,
-			patterns: cone ? SparseCheckoutState.canonicalCone(listed) : listed,
-		});
-	});
-
-	const clone = Effect.fn("effected.git.Git.clone")(function* (
-		cwd: string,
-		options: {
-			readonly url: string;
-			readonly directory: string;
-			readonly depth?: number;
-			readonly branch?: string;
-			readonly noCheckout?: boolean;
-			readonly sparse?: boolean;
-			readonly filter?: string;
-		},
-	) {
-		// The url is deliberately NOT annotated: a URL can embed userinfo.
-		if (options.depth !== undefined) yield* rejectNonPositiveInteger(cwd, "a clone depth", options.depth);
-		yield* rejectOptionLikeRefs(cwd, options.branch !== undefined ? [options.branch] : []);
-		const classified = yield* runForNetwork(
-			GitCommand.clone(options.url, options.directory, {
-				...(options.depth !== undefined ? { depth: options.depth } : {}),
-				...(options.branch !== undefined ? { branch: options.branch } : {}),
-				...(options.noCheckout ? { noCheckout: true } : {}),
-				...(options.sparse ? { sparse: true } : {}),
-				...(options.filter !== undefined ? { filter: options.filter } : {}),
-			}),
-			cwd,
-			"clone",
-			true,
-			true,
-		);
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: options.branch ?? "HEAD", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.clone: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const aheadBehind = Effect.fn("effected.git.Git.aheadBehind")(function* (cwd: string, left: string, right: string) {
-		yield* Effect.annotateCurrentSpan({ [Attr.leftRef]: left, [Attr.rightRef]: right });
-		yield* rejectOptionLikeRefs(cwd, [left, right]);
-		const invocation = GitCommand.aheadBehind(left, right);
-		const classified = yield* runFor(invocation, cwd, "generic");
-		switch (classified._tag) {
-			case "success": {
-				const counts = parseAheadBehind(classified.output);
-				return (
-					counts ??
-					(yield* Effect.fail(
-						unparseableOutput(invocation, cwd, "unparseable rev-list counts", "unparseable rev-list counts"),
-					))
+	const fetch = unveiled(
+		Effect.fn("effected.git.Git.fetch")(function* (
+			cwd: string,
+			options: {
+				readonly ref: string;
+				readonly remote?: string;
+				readonly depth?: number;
+				readonly tag?: boolean;
+				readonly unshallow?: boolean;
+				readonly recurseSubmodules?: GitRecurseSubmodules;
+			},
+		) {
+			const remote = options.remote ?? "origin";
+			const tag = options.tag ?? false;
+			const unshallow = options.unshallow ?? false;
+			yield* Effect.annotateCurrentSpan({
+				[Attr.ref]: options.ref,
+				[Attr.fetchAsTag]: tag,
+				[Attr.unshallow]: unshallow,
+			});
+			yield* rejectOptionLikeRefs(cwd, [remote, options.ref]);
+			yield* rejectNonNaturalNumber(cwd, "a fetch depth", options.depth);
+			if (unshallow && options.depth !== undefined) {
+				// git itself rejects the pair (`--depth and --unshallow cannot be used
+				// together`, exit 128) — refused typed pre-spawn, the submoduleDeinit
+				// constraint-refusal precedent.
+				return yield* Effect.fail(
+					new GitCommandError({
+						kind: "refused",
+						args: ["--unshallow", "--depth", String(options.depth)],
+						cwd,
+						stderr: "",
+						detail: "refused: fetch cannot combine unshallow with depth (git rejects the pair)",
+						displayDetail: "refused: fetch cannot combine unshallow with depth (git rejects the pair)",
+					}),
 				);
 			}
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: `${left}...${right}`, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.aheadBehind: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const followState = Effect.fn("effected.git.Git.followState")(function* (
-		cwd: string,
-		options?: { readonly branch?: string; readonly offline?: boolean },
-	) {
-		yield* Effect.annotateCurrentSpan({ [Attr.offline]: options?.offline ?? false });
-		const given = options?.branch;
-		if (given !== undefined) yield* rejectOptionLikeRefs(cwd, [given]);
-		// okfit's ladder: the caller's branch, then origin/HEAD, then the checked-out branch, then (online) the
-		// remote's own HEAD, which is the only rung a detached checkout with no origin/HEAD can reach.
-		let following: Option.Option<string> = given === undefined ? Option.none() : Option.some(given);
-		if (Option.isNone(following)) following = yield* defaultBranch(cwd);
-		if (Option.isNone(following)) following = yield* currentBranch(cwd);
-		if (Option.isNone(following) && options?.offline !== true) {
-			const head = yield* remoteHead(cwd, "origin");
-			following = Option.flatMap(head, (ref) =>
-				ref.startsWith("refs/heads/") ? Option.some(ref.slice("refs/heads/".length)) : Option.none(),
+			const classified = yield* runForNetwork(
+				GitCommand.fetch(remote, options.ref, options.depth, tag, unshallow, options.recurseSubmodules),
+				cwd,
+				"generic",
+				true,
+				true,
 			);
-		}
-		if (Option.isNone(following)) return Option.none<FollowState>();
-		const branch = following.value;
-		const tracking = `refs/remotes/origin/${branch}`;
-		// The UnknownRefError path only: a missing tracking ref is a state, not a failure. A tracking ref that exists
-		// means `HEAD` did not resolve (an unborn branch), which stays the error.
-		const counts = yield* aheadBehind(cwd, "HEAD", tracking).pipe(
-			Effect.map(Option.some),
-			Effect.catchTag("UnknownRefError", (error) =>
-				Effect.flatMap(refExists(cwd, tracking), (exists) =>
-					exists ? Effect.fail(error) : Effect.succeed(Option.none<AheadBehind>()),
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: options.ref, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.fetch: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const fetchAny = unveiled(
+		Effect.fn("effected.git.Git.fetchAny")(function* (
+			cwd: string,
+			options: {
+				readonly ref: string;
+				readonly remote?: string;
+				readonly depth?: number;
+				readonly recurseSubmodules?: GitRecurseSubmodules;
+			},
+		) {
+			yield* Effect.annotateCurrentSpan({ [Attr.ref]: options.ref });
+			return yield* fetch(cwd, { ...options, tag: true }).pipe(
+				// UnknownRefError is the typed "not a tag on the remote" signal; a
+				// GitCommandError keeps unclassified tag-form stderr shapes on the
+				// fallback path too. NotARepositoryError deliberately propagates —
+				// the plain form would fail identically, so the retry is pure waste.
+				// A refused GitCommandError (kind "refused") is a pre-spawn guard
+				// rejection — an option-like remote or ref — that the plain form's own
+				// guard would reproduce identically: it short-circuits here rather than
+				// routing through a phantom fallback and re-rejecting. Routing on `kind`
+				// is why fetchAny no longer duplicates the guard up front.
+				Effect.catchTag(["UnknownRefError", "GitCommandError"], (error) =>
+					error._tag === "GitCommandError" && error.kind === "refused" ? Effect.fail(error) : fetch(cwd, options),
 				),
-			),
-		);
-		return Option.some<FollowState>(
-			Option.match(counts, {
-				onNone: () => FollowStateUnfetched.make({ following: branch }),
-				onSome: ({ ahead, behind }) => FollowStateFetched.make({ following: branch, ahead, behind }),
-			}),
-		);
-	});
+			);
+		}, veiled),
+	);
+
+	const submoduleUpdate = unveiled(
+		Effect.fn("effected.git.Git.submoduleUpdate")(function* (
+			cwd: string,
+			options?: {
+				readonly init?: boolean;
+				readonly depth?: number;
+				readonly paths?: ReadonlyArray<string>;
+				readonly checkout?: boolean;
+				readonly remote?: boolean;
+				readonly fetch?: false;
+				readonly recursive?: boolean;
+				readonly force?: boolean;
+				readonly protocolVersion?: 2;
+			},
+		) {
+			const init = options?.init ?? false;
+			const checkout = options?.checkout ?? false;
+			yield* Effect.annotateCurrentSpan({ [Attr.init]: init, [Attr.checkout]: checkout });
+			yield* rejectNonNaturalNumber(cwd, "a submodule update depth", options?.depth);
+			const classified = yield* runForNetwork(
+				GitCommand.submoduleUpdate(init, options?.depth, options?.paths ?? [], {
+					checkout,
+					remote: options?.remote ?? false,
+					recursive: options?.recursive ?? false,
+					force: options?.force ?? false,
+					...(options?.protocolVersion === 2 ? { protocolVersion: 2 as const } : {}),
+					// exactOptionalPropertyTypes: `fetch` only exists when the caller
+					// asked for --no-fetch; an explicit undefined is not assignable.
+					...(options?.fetch === false ? { fetch: false as const } : {}),
+				}),
+				cwd,
+				"generic",
+				true,
+				true,
+			);
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: "submodule update", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.submoduleUpdate: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const submoduleAdd = unveiled(
+		Effect.fn("effected.git.Git.submoduleAdd")(function* (
+			cwd: string,
+			options: {
+				readonly url: string;
+				readonly path: string;
+				readonly depth?: number;
+				readonly branch?: string;
+				readonly name?: string;
+			},
+		) {
+			// The url is deliberately NOT annotated: a URL can embed userinfo, and
+			// span annotations carry stable identifiers only (the redaction policy).
+			yield* Effect.annotateCurrentSpan({ [Attr.submodulePath]: options.path });
+			yield* rejectNonNaturalNumber(cwd, "a submodule add depth", options.depth);
+			yield* rejectOptionLikeRefs(cwd, [
+				...(options.branch !== undefined ? [options.branch] : []),
+				...(options.name !== undefined ? [options.name] : []),
+			]);
+			const classified = yield* runForNetwork(
+				GitCommand.submoduleAdd(options.url, options.path, options.depth, {
+					...(options.branch !== undefined ? { branch: options.branch } : {}),
+					...(options.name !== undefined ? { name: options.name } : {}),
+				}),
+				cwd,
+				"generic",
+				true,
+				true,
+			);
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: options.path, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.submoduleAdd: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const sparseCheckoutSet = unveiled(
+		Effect.fn("effected.git.Git.sparseCheckoutSet")(function* (
+			cwd: string,
+			patterns: ReadonlyArray<string>,
+			options: { readonly cone: boolean },
+		) {
+			yield* Effect.annotateCurrentSpan({ [Attr.cone]: options.cone });
+			yield* rejectOptionLikeRefs(cwd, patterns);
+			const classified = yield* runFor(GitCommand.sparseCheckoutSet(patterns, options.cone), cwd, "sparseSet");
+			switch (classified._tag) {
+				case "sparseSet":
+					return SparseCheckoutSetResult.make({
+						leftBehind: classified.leftBehind,
+						untrackedDirectories: classified.untrackedDirectories,
+					});
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: "sparse-checkout", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.sparseCheckoutSet: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const sparseCheckoutDisable = unveiled(
+		Effect.fn("effected.git.Git.sparseCheckoutDisable")(function* (cwd: string) {
+			yield* runVoid("Git.sparseCheckoutDisable", GitCommand.sparseCheckoutDisable(), cwd, "sparse-checkout");
+			// Mirrors actions/checkout: also clear the worktree-config extension that
+			// sparse checkout may have set; git exits 5 when the key was never set,
+			// which is the expected case here and is ignored. Any other failure surfaces.
+			yield* runParsed(
+				"Git.sparseCheckoutDisable",
+				GitCommand.configUnset("extensions.worktreeConfig"),
+				cwd,
+				"extensions.worktreeConfig",
+				"unsetAbsent",
+				() => undefined,
+				() => undefined,
+			);
+		}, veiled),
+	);
+
+	const sparseCheckoutList = unveiled(
+		Effect.fn("effected.git.Git.sparseCheckoutList")(function* (cwd: string) {
+			const listed = yield* runParsed(
+				"Git.sparseCheckoutList",
+				GitCommand.sparseCheckoutList(),
+				cwd,
+				"sparse-checkout",
+				"sparseList",
+				(output): ReadonlyArray<string> => output.split("\n").filter((line) => line !== ""),
+				() => undefined,
+			);
+			if (listed === undefined) {
+				return SparseCheckoutState.make({ enabled: false, cone: false, patterns: [] });
+			}
+			// Unset is cone mode: git's default since cone mode became the default. Read as git reads a boolean, so a bare
+			// key is cone mode too, which a plain `--get` prints as an empty line.
+			const cone = yield* runParsed(
+				"Git.sparseCheckoutList",
+				GitCommand.configGetBool("core.sparseCheckoutCone"),
+				cwd,
+				"core.sparseCheckoutCone",
+				"quiet",
+				gitBoolean,
+				() => true,
+			);
+			return SparseCheckoutState.make({
+				enabled: true,
+				cone,
+				patterns: cone ? SparseCheckoutState.canonicalCone(listed) : listed,
+			});
+		}, veiled),
+	);
+
+	const clone = unveiled(
+		Effect.fn("effected.git.Git.clone")(function* (
+			cwd: string,
+			options: {
+				readonly url: string;
+				readonly directory: string;
+				readonly depth?: number;
+				readonly branch?: string;
+				readonly noCheckout?: boolean;
+				readonly sparse?: boolean;
+				readonly filter?: string;
+			},
+		) {
+			// The url is deliberately NOT annotated: a URL can embed userinfo.
+			if (options.depth !== undefined) yield* rejectNonPositiveInteger(cwd, "a clone depth", options.depth);
+			yield* rejectOptionLikeRefs(cwd, options.branch !== undefined ? [options.branch] : []);
+			const classified = yield* runForNetwork(
+				GitCommand.clone(options.url, options.directory, {
+					...(options.depth !== undefined ? { depth: options.depth } : {}),
+					...(options.branch !== undefined ? { branch: options.branch } : {}),
+					...(options.noCheckout ? { noCheckout: true } : {}),
+					...(options.sparse ? { sparse: true } : {}),
+					...(options.filter !== undefined ? { filter: options.filter } : {}),
+				}),
+				cwd,
+				"clone",
+				true,
+				true,
+			);
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: options.branch ?? "HEAD", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.clone: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const aheadBehind = unveiled(
+		Effect.fn("effected.git.Git.aheadBehind")(function* (cwd: string, left: string, right: string) {
+			yield* Effect.annotateCurrentSpan({ [Attr.leftRef]: left, [Attr.rightRef]: right });
+			yield* rejectOptionLikeRefs(cwd, [left, right]);
+			const invocation = GitCommand.aheadBehind(left, right);
+			const classified = yield* runFor(invocation, cwd, "generic");
+			switch (classified._tag) {
+				case "success": {
+					const counts = parseAheadBehind(classified.output);
+					return (
+						counts ??
+						(yield* Effect.fail(
+							unparseableOutput(invocation, cwd, "unparseable rev-list counts", "unparseable rev-list counts"),
+						))
+					);
+				}
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: `${left}...${right}`, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.aheadBehind: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const followState = unveiled(
+		Effect.fn("effected.git.Git.followState")(function* (
+			cwd: string,
+			options?: { readonly branch?: string; readonly offline?: boolean },
+		) {
+			yield* Effect.annotateCurrentSpan({ [Attr.offline]: options?.offline ?? false });
+			const given = options?.branch;
+			if (given !== undefined) yield* rejectOptionLikeRefs(cwd, [given]);
+			// okfit's ladder: the caller's branch, then origin/HEAD, then the checked-out branch, then (online) the
+			// remote's own HEAD, which is the only rung a detached checkout with no origin/HEAD can reach.
+			let following: Option.Option<string> = given === undefined ? Option.none() : Option.some(given);
+			if (Option.isNone(following)) following = yield* defaultBranch(cwd);
+			if (Option.isNone(following)) following = yield* currentBranch(cwd);
+			if (Option.isNone(following) && options?.offline !== true) {
+				const head = yield* remoteHead(cwd, "origin");
+				following = Option.flatMap(head, (ref) =>
+					ref.startsWith("refs/heads/") ? Option.some(ref.slice("refs/heads/".length)) : Option.none(),
+				);
+			}
+			if (Option.isNone(following)) return Option.none<FollowState>();
+			const branch = following.value;
+			const tracking = `refs/remotes/origin/${branch}`;
+			// The UnknownRefError path only: a missing tracking ref is a state, not a failure. A tracking ref that exists
+			// means `HEAD` did not resolve (an unborn branch), which stays the error.
+			const counts = yield* aheadBehind(cwd, "HEAD", tracking).pipe(
+				Effect.map(Option.some),
+				Effect.catchTag("UnknownRefError", (error) =>
+					Effect.flatMap(refExists(cwd, tracking), (exists) =>
+						exists ? Effect.fail(error) : Effect.succeed(Option.none<AheadBehind>()),
+					),
+				),
+			);
+			return Option.some<FollowState>(
+				Option.match(counts, {
+					onNone: () => FollowStateUnfetched.make({ following: branch }),
+					onSome: ({ ahead, behind }) => FollowStateFetched.make({ following: branch, ahead, behind }),
+				}),
+			);
+		}, veiled),
+	);
 
 	/**
 	 * The operation `cwd`'s checkout is stopped in, if any: one
@@ -6670,181 +6798,191 @@ const make = (
 			return undefined;
 		});
 
-	const operationInProgress = Effect.fn("effected.git.Git.operationInProgress")(function* (cwd: string) {
-		return Option.fromUndefinedOr(yield* operationOf(cwd));
-	});
+	const operationInProgress = unveiled(
+		Effect.fn("effected.git.Git.operationInProgress")(function* (cwd: string) {
+			return Option.fromUndefinedOr(yield* operationOf(cwd));
+		}, veiled),
+	);
 
-	const workTreeState = Effect.fn("effected.git.Git.workTreeState")(function* (
-		cwd: string,
-		options?: { readonly ignoreSubmodules?: GitIgnoreSubmodules },
-	) {
-		const ignoreSubmodules = yield* ignoreSubmodulesFor(options?.ignoreSubmodules);
-		yield* Effect.annotateCurrentSpan({ [Attr.ignoreSubmodules]: ignoreSubmodules ?? "(config)" });
-		const invocation = GitCommand.workTreeState(ignoreSubmodules);
-		const [classified, operation] = yield* Effect.all(
-			[runFor(invocation, cwd, "generic"), Effect.result(operationOf(cwd))],
-			{ concurrency: "unbounded" },
-		);
-		switch (classified._tag) {
-			case "success": {
-				const state = parseWorkTreeState(classified.output);
-				if (state === undefined) {
-					return yield* Effect.fail(
-						unparseableOutput(invocation, cwd, "unparseable porcelain v2 status", "unparseable porcelain v2 status"),
-					);
-				}
-				const found = yield* Effect.fromResult(operation);
-				return found === undefined ? state : WorkTreeState.make({ ...state, operation: found });
-			}
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				// status names no ref, so no ref-error stderr can honestly reach this arm.
-				return yield* Effect.die(`Git.workTreeState: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const submoduleState = Effect.fn("effected.git.Git.submoduleState")(function* (cwd: string, path: string) {
-		yield* Effect.annotateCurrentSpan({ [Attr.submodulePath]: path });
-		const located = GitCommand.repoRoot();
-		const top = yield* runParsed("Git.submoduleState", located, cwd, "repository root", "generic", (output) =>
-			output.endsWith("\n") ? output.slice(0, -1) : output,
-		);
-		const paths = yield* Path.Path;
-		const file = paths.join(top, ".gitmodules");
-		const text = yield* AtomicFile.readText(file).pipe(
-			Effect.map(({ text }) => Option.some(text)),
-			Effect.catch((error) =>
-				error.cause.reason._tag === "NotFound"
-					? Effect.succeed(Option.none<string>())
-					: Effect.fail(
-							unparseableOutput(
-								located,
-								cwd,
-								`could not read ${file}: ${error.cause.message}`,
-								"could not read a file of the repository",
-							),
-						),
-			),
-		);
-		if (Option.isNone(text)) return Option.none<SubmoduleState>();
-		const parsed = Gitmodules.parseResult(text.value);
-		if (Result.isFailure(parsed)) {
-			return yield* Effect.fail(
-				unparseableOutput(
-					located,
-					cwd,
-					`unparseable ${file}: ${parsed.failure.message}`,
-					"could not parse a file of the repository",
-				),
+	const workTreeState = unveiled(
+		Effect.fn("effected.git.Git.workTreeState")(function* (
+			cwd: string,
+			options?: { readonly ignoreSubmodules?: GitIgnoreSubmodules },
+		) {
+			const ignoreSubmodules = yield* ignoreSubmodulesFor(options?.ignoreSubmodules);
+			yield* Effect.annotateCurrentSpan({ [Attr.ignoreSubmodules]: ignoreSubmodules ?? "(config)" });
+			const invocation = GitCommand.workTreeState(ignoreSubmodules);
+			const [classified, operation] = yield* Effect.all(
+				[runFor(invocation, cwd, "generic"), Effect.result(operationOf(cwd))],
+				{ concurrency: "unbounded" },
 			);
-		}
-		// git writes `submodule.<name>.path` without a trailing slash; accept one from the caller.
-		const wanted = withoutTrailingSlashes(path);
-		const entry = parsed.success.entries.find((candidate) => candidate.path === wanted);
-		if (entry === undefined) return Option.none<SubmoduleState>();
-		const gitlinks = (yield* runParsed(
-			"Git.submoduleState",
-			GitCommand.lsFiles([entry.path]),
-			top,
-			"index",
-			"generic",
-			parseLsFiles,
-		)).filter((candidate) => candidate.path === entry.path && candidate.mode === "160000");
-		const recorded = gitlinks.find((candidate) => candidate.stage === 0)?.oid;
-		const conflicted = gitlinks.some((candidate) => candidate.stage !== 0);
-		if (recorded === undefined) {
-			// No stage-0 gitlink: `submodule status` has nothing to compare, and
-			// refuses a path the index holds no gitlink at.
-			return Option.some(SubmoduleState.make({ entry, initialized: false, differs: false, conflicted }));
-		}
-		const listed = yield* runParsed(
-			"Git.submoduleState",
-			GitCommand.submoduleStatus([entry.path]),
-			top,
-			"submodule status",
-			"generic",
-			parseSubmoduleStatus,
-		);
-		const status = listed.find((candidate) => candidate.path === entry.path);
-		const initialized = status !== undefined && (status.state === "current" || status.state === "outOfSync");
-		return Option.some(
-			SubmoduleState.make({
-				entry,
-				initialized,
-				recorded,
-				...(initialized && status !== undefined ? { checkout: status.sha } : {}),
-				differs: status?.state === "outOfSync",
-				conflicted: conflicted || status?.state === "conflict",
-			}),
-		);
-	});
-
-	const submoduleUrlBase = Effect.fn("effected.git.Git.submoduleUrlBase")(function* (cwd: string) {
-		const configInvocation = GitCommand.configList();
-		const [listed, head] = yield* Effect.all(
-			[runFor(configInvocation, cwd, "generic"), runFor(GitCommand.headRef(), cwd, "quiet")],
-			{ concurrency: "unbounded" },
-		);
-		const failed = [listed, head].find((classified) => classified._tag !== "success" && classified._tag !== "absent");
-		if (failed !== undefined) {
-			switch (failed._tag) {
+			switch (classified._tag) {
+				case "success": {
+					const state = parseWorkTreeState(classified.output);
+					if (state === undefined) {
+						return yield* Effect.fail(
+							unparseableOutput(invocation, cwd, "unparseable porcelain v2 status", "unparseable porcelain v2 status"),
+						);
+					}
+					const found = yield* Effect.fromResult(operation);
+					return found === undefined ? state : WorkTreeState.make({ ...state, operation: found });
+				}
 				case "notARepository":
 					return yield* Effect.fail(new NotARepositoryError({ cwd }));
 				case "failure":
-					return yield* Effect.fail(failed.error);
+					return yield* Effect.fail(classified.error);
 				default:
-					// Neither read names a ref the caller gave, so no ref error can honestly arise.
-					return yield* Effect.die(`Git.submoduleUrlBase: unexpected classification "${failed._tag}"`);
+					// status names no ref, so no ref-error stderr can honestly reach this arm.
+					return yield* Effect.die(`Git.workTreeState: unexpected classification "${classified._tag}"`);
 			}
-		}
-		if (listed._tag !== "success") {
-			return yield* Effect.fail(
-				unparseableOutput(
-					configInvocation,
-					cwd,
-					"config --list reported no configuration",
-					"config --list reported no configuration",
+		}, veiled),
+	);
+
+	const submoduleState = unveiled(
+		Effect.fn("effected.git.Git.submoduleState")(function* (cwd: string, path: string) {
+			yield* Effect.annotateCurrentSpan({ [Attr.submodulePath]: path });
+			const located = GitCommand.repoRoot();
+			const top = yield* runParsed("Git.submoduleState", located, cwd, "repository root", "generic", (output) =>
+				output.endsWith("\n") ? output.slice(0, -1) : output,
+			);
+			const paths = yield* Path.Path;
+			const file = paths.join(top, ".gitmodules");
+			const text = yield* AtomicFile.readText(file).pipe(
+				Effect.map(({ text }) => Option.some(text)),
+				Effect.catch((error) =>
+					error.cause.reason._tag === "NotFound"
+						? Effect.succeed(Option.none<string>())
+						: Effect.fail(
+								unparseableOutput(
+									located,
+									cwd,
+									`could not read ${file}: ${error.cause.message}`,
+									"could not read a file of the repository",
+								),
+							),
 				),
 			);
-		}
-		// `symbolic-ref --quiet HEAD` names the branch even when it is unborn; a quiet exit 1 is a detached HEAD.
-		const ref = head._tag === "success" ? head.output.replace(/\r?\n$/, "") : undefined;
-		const branch = ref?.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : undefined;
-		const url = submoduleBaseFrom(parseConfigList(listed.output), branch);
-		if (url !== undefined) return url;
-		// No URL: git resolves against the directory `submodule init` runs in, the work tree root.
-		const located = GitCommand.repoRoot();
-		return yield* runParsed("Git.submoduleUrlBase", located, cwd, "repository root", "generic", (output) =>
-			output.endsWith("\n") ? output.slice(0, -1) : output,
-		).pipe(Effect.catchTag("UnknownRefError", () => Effect.die("Git.submoduleUrlBase: rev-parse named no ref")));
-	});
+			if (Option.isNone(text)) return Option.none<SubmoduleState>();
+			const parsed = Gitmodules.parseResult(text.value);
+			if (Result.isFailure(parsed)) {
+				return yield* Effect.fail(
+					unparseableOutput(
+						located,
+						cwd,
+						`unparseable ${file}: ${parsed.failure.message}`,
+						"could not parse a file of the repository",
+					),
+				);
+			}
+			// git writes `submodule.<name>.path` without a trailing slash; accept one from the caller.
+			const wanted = withoutTrailingSlashes(path);
+			const entry = parsed.success.entries.find((candidate) => candidate.path === wanted);
+			if (entry === undefined) return Option.none<SubmoduleState>();
+			const gitlinks = (yield* runParsed(
+				"Git.submoduleState",
+				GitCommand.lsFiles([entry.path]),
+				top,
+				"index",
+				"generic",
+				parseLsFiles,
+			)).filter((candidate) => candidate.path === entry.path && candidate.mode === "160000");
+			const recorded = gitlinks.find((candidate) => candidate.stage === 0)?.oid;
+			const conflicted = gitlinks.some((candidate) => candidate.stage !== 0);
+			if (recorded === undefined) {
+				// No stage-0 gitlink: `submodule status` has nothing to compare, and
+				// refuses a path the index holds no gitlink at.
+				return Option.some(SubmoduleState.make({ entry, initialized: false, differs: false, conflicted }));
+			}
+			const listed = yield* runParsed(
+				"Git.submoduleState",
+				GitCommand.submoduleStatus([entry.path]),
+				top,
+				"submodule status",
+				"generic",
+				parseSubmoduleStatus,
+			);
+			const status = listed.find((candidate) => candidate.path === entry.path);
+			const initialized = status !== undefined && (status.state === "current" || status.state === "outOfSync");
+			return Option.some(
+				SubmoduleState.make({
+					entry,
+					initialized,
+					recorded,
+					...(initialized && status !== undefined ? { checkout: status.sha } : {}),
+					differs: status?.state === "outOfSync",
+					conflicted: conflicted || status?.state === "conflict",
+				}),
+			);
+		}, veiled),
+	);
 
-	const mergeFastForward = Effect.fn("effected.git.Git.mergeFastForward")(function* (cwd: string, ref: string) {
-		yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref });
-		yield* rejectOptionLikeRefs(cwd, [ref]);
-		const operation = yield* operationOf(cwd);
-		if (operation !== undefined) return yield* Effect.fail(new OperationInProgressError({ cwd, operation }));
-		const classified = yield* runFor(GitCommand.mergeFastForward(ref), cwd, "ffOnly");
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notFastForward":
-				return yield* Effect.fail(new FastForwardRefusedError({ cwd, ref, histories: classified.histories }));
-			case "dirtyWorktree":
-				return yield* Effect.fail(new DirtyWorktreeError({ cwd }));
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.mergeFastForward: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const submoduleUrlBase = unveiled(
+		Effect.fn("effected.git.Git.submoduleUrlBase")(function* (cwd: string) {
+			const configInvocation = GitCommand.configList();
+			const [listed, head] = yield* Effect.all(
+				[runFor(configInvocation, cwd, "generic"), runFor(GitCommand.headRef(), cwd, "quiet")],
+				{ concurrency: "unbounded" },
+			);
+			const failed = [listed, head].find((classified) => classified._tag !== "success" && classified._tag !== "absent");
+			if (failed !== undefined) {
+				switch (failed._tag) {
+					case "notARepository":
+						return yield* Effect.fail(new NotARepositoryError({ cwd }));
+					case "failure":
+						return yield* Effect.fail(failed.error);
+					default:
+						// Neither read names a ref the caller gave, so no ref error can honestly arise.
+						return yield* Effect.die(`Git.submoduleUrlBase: unexpected classification "${failed._tag}"`);
+				}
+			}
+			if (listed._tag !== "success") {
+				return yield* Effect.fail(
+					unparseableOutput(
+						configInvocation,
+						cwd,
+						"config --list reported no configuration",
+						"config --list reported no configuration",
+					),
+				);
+			}
+			// `symbolic-ref --quiet HEAD` names the branch even when it is unborn; a quiet exit 1 is a detached HEAD.
+			const ref = head._tag === "success" ? head.output.replace(/\r?\n$/, "") : undefined;
+			const branch = ref?.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : undefined;
+			const url = submoduleBaseFrom(parseConfigList(listed.output), branch);
+			if (url !== undefined) return url;
+			// No URL: git resolves against the directory `submodule init` runs in, the work tree root.
+			const located = GitCommand.repoRoot();
+			return yield* runParsed("Git.submoduleUrlBase", located, cwd, "repository root", "generic", (output) =>
+				output.endsWith("\n") ? output.slice(0, -1) : output,
+			).pipe(Effect.catchTag("UnknownRefError", () => Effect.die("Git.submoduleUrlBase: rev-parse named no ref")));
+		}, veiled),
+	);
+
+	const mergeFastForward = unveiled(
+		Effect.fn("effected.git.Git.mergeFastForward")(function* (cwd: string, ref: string) {
+			yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref });
+			yield* rejectOptionLikeRefs(cwd, [ref]);
+			const operation = yield* operationOf(cwd);
+			if (operation !== undefined) return yield* Effect.fail(new OperationInProgressError({ cwd, operation }));
+			const classified = yield* runFor(GitCommand.mergeFastForward(ref), cwd, "ffOnly");
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notFastForward":
+					return yield* Effect.fail(new FastForwardRefusedError({ cwd, ref, histories: classified.histories }));
+				case "dirtyWorktree":
+					return yield* Effect.fail(new DirtyWorktreeError({ cwd }));
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.mergeFastForward: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
 	/**
 	 * Where this checkout's `$GIT_DIR/<name>` lives, absolute: git's
@@ -6902,771 +7040,828 @@ const make = (
 			),
 		);
 
-	const infoExcludeList = Effect.fn("effected.git.Git.infoExcludeList")(function* (cwd: string) {
-		const { invocation, file } = yield* gitPathFile(cwd, "info/exclude");
-		return excludePatterns(yield* readExclude(invocation, cwd, file));
-	});
+	const infoExcludeList = unveiled(
+		Effect.fn("effected.git.Git.infoExcludeList")(function* (cwd: string) {
+			const { invocation, file } = yield* gitPathFile(cwd, "info/exclude");
+			return excludePatterns(yield* readExclude(invocation, cwd, file));
+		}, veiled),
+	);
 
-	const infoExcludeAdd = Effect.fn("effected.git.Git.infoExcludeAdd")(function* (cwd: string, pattern: string) {
-		yield* Effect.annotateCurrentSpan({ [Attr.ignorePattern]: pattern });
-		if (pattern.trim() === "" || pattern.includes("\n") || pattern.includes("\r") || pattern.startsWith("#")) {
-			return yield* Effect.fail(
-				new GitCommandError({
-					kind: "refused",
-					args: [pattern],
-					cwd,
-					stderr: "",
-					detail: `refused an exclude pattern that is not one pattern line: ${JSON.stringify(pattern)}`,
-					displayDetail: "refused an exclude pattern that is not one pattern line",
-				}),
-			);
-		}
-		const { invocation, file } = yield* gitPathFile(cwd, "info/exclude");
-		const next = appendExcludePattern(yield* readExclude(invocation, cwd, file), pattern);
-		if (next === undefined) return false;
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		yield* fs.makeDirectory(path.dirname(file), { recursive: true }).pipe(
-			Effect.andThen(AtomicFile.write(file, next).pipe(Effect.mapError((error) => error.cause))),
-			Effect.mapError((error) =>
-				unparseableOutput(
-					invocation,
-					cwd,
-					`could not write ${file}: ${error.message}`,
-					"could not write a file of the repository",
+	const infoExcludeAdd = unveiled(
+		Effect.fn("effected.git.Git.infoExcludeAdd")(function* (cwd: string, pattern: string) {
+			yield* Effect.annotateCurrentSpan({ [Attr.ignorePattern]: pattern });
+			if (pattern.trim() === "" || pattern.includes("\n") || pattern.includes("\r") || pattern.startsWith("#")) {
+				return yield* Effect.fail(
+					new GitCommandError({
+						kind: "refused",
+						args: [pattern],
+						cwd,
+						stderr: "",
+						detail: `refused an exclude pattern that is not one pattern line: ${JSON.stringify(pattern)}`,
+						displayDetail: "refused an exclude pattern that is not one pattern line",
+					}),
+				);
+			}
+			const { invocation, file } = yield* gitPathFile(cwd, "info/exclude");
+			const next = appendExcludePattern(yield* readExclude(invocation, cwd, file), pattern);
+			if (next === undefined) return false;
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			yield* fs.makeDirectory(path.dirname(file), { recursive: true }).pipe(
+				Effect.andThen(AtomicFile.write(file, next).pipe(Effect.mapError((error) => error.cause))),
+				Effect.mapError((error) =>
+					unparseableOutput(
+						invocation,
+						cwd,
+						`could not write ${file}: ${error.message}`,
+						"could not write a file of the repository",
+					),
 				),
-			),
-		);
-		return true;
-	});
+			);
+			return true;
+		}, veiled),
+	);
 
-	const lfsInstall = Effect.fn("effected.git.Git.lfsInstall")(function* (
-		cwd: string,
-		options?: { readonly local?: boolean },
-	) {
-		yield* Effect.annotateCurrentSpan({ [Attr.local]: options?.local ?? false });
-		return yield* runVoid("Git.lfsInstall", GitCommand.lfsInstall(options?.local ?? false), cwd, "lfs");
-	});
+	const lfsInstall = unveiled(
+		Effect.fn("effected.git.Git.lfsInstall")(function* (cwd: string, options?: { readonly local?: boolean }) {
+			yield* Effect.annotateCurrentSpan({ [Attr.local]: options?.local ?? false });
+			return yield* runVoid("Git.lfsInstall", GitCommand.lfsInstall(options?.local ?? false), cwd, "lfs");
+		}, veiled),
+	);
 
-	const lfsFetch = Effect.fn("effected.git.Git.lfsFetch")(function* (
-		cwd: string,
-		options: { readonly remote?: string; readonly ref: string },
-	) {
-		const remote = options.remote ?? "origin";
-		// The remote is deliberately NOT annotated: it may be a URL.
-		yield* Effect.annotateCurrentSpan({ [Attr.ref]: options.ref });
-		yield* rejectOptionLikeRefs(cwd, [remote, options.ref]);
-		const classified = yield* runForNetwork(GitCommand.lfsFetch(remote, options.ref), cwd, "generic");
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: options.ref, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.lfsFetch: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const lfsFetch = unveiled(
+		Effect.fn("effected.git.Git.lfsFetch")(function* (
+			cwd: string,
+			options: { readonly remote?: string; readonly ref: string },
+		) {
+			const remote = options.remote ?? "origin";
+			// The remote is deliberately NOT annotated: it may be a URL.
+			yield* Effect.annotateCurrentSpan({ [Attr.ref]: options.ref });
+			yield* rejectOptionLikeRefs(cwd, [remote, options.ref]);
+			const classified = yield* runForNetwork(GitCommand.lfsFetch(remote, options.ref), cwd, "generic");
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: options.ref, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.lfsFetch: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const remoteHead = Effect.fn("effected.git.Git.remoteHead")(function* (cwd: string, remote: string) {
-		// The remote is deliberately NOT annotated: it may be a URL.
-		yield* rejectOptionLikeRefs(cwd, [remote]);
-		return yield* runParsed(
-			"Git.remoteHead",
-			GitCommand.lsRemoteSymref(remote, "HEAD"),
-			cwd,
-			"HEAD",
-			"exitTwoAbsent",
-			(output): Option.Option<string> => {
-				for (const line of output.split("\n")) {
-					const match = /^ref:\s+(\S+)\s+HEAD\s*$/.exec(line);
-					if (match?.[1] !== undefined) {
-						return Option.some(match[1]);
+	const remoteHead = unveiled(
+		Effect.fn("effected.git.Git.remoteHead")(function* (cwd: string, remote: string) {
+			// The remote is deliberately NOT annotated: it may be a URL.
+			yield* rejectOptionLikeRefs(cwd, [remote]);
+			return yield* runParsed(
+				"Git.remoteHead",
+				GitCommand.lsRemoteSymref(remote, "HEAD"),
+				cwd,
+				"HEAD",
+				"exitTwoAbsent",
+				(output): Option.Option<string> => {
+					for (const line of output.split("\n")) {
+						const match = /^ref:\s+(\S+)\s+HEAD\s*$/.exec(line);
+						if (match?.[1] !== undefined) {
+							return Option.some(match[1]);
+						}
 					}
+					return Option.none();
+				},
+				() => Option.none<string>(),
+				true,
+				false,
+				true,
+			);
+		}, veiled),
+	);
+
+	const configSet = unveiled(
+		Effect.fn("effected.git.Git.configSet")(function* (
+			cwd: string,
+			key: string,
+			value: string,
+			options?: { readonly file?: string },
+		) {
+			yield* Effect.annotateCurrentSpan({
+				[Attr.configKey]: maskUserinfoAnywhere(key),
+			});
+			// git config has no documented -- separator, so key, value AND file are all
+			// guarded — a leading-dash value is refused typed rather than risking git
+			// reading it as a flag. Recorded limitation: a legitimate "-..." config
+			// value cannot be written through this method. The value rides the
+			// SENSITIVE arm: a refused config value is reported as <redacted>, never
+			// echoed into the error (the redaction policy).
+			yield* rejectOptionLikeRefs(cwd, [key, ...(options?.file !== undefined ? [options.file] : [])], [value]);
+			const classified = yield* runFor(GitCommand.configSet(key, value, options?.file), cwd, "generic");
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: key, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.configSet: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const configAdd = unveiled(
+		Effect.fn("effected.git.Git.configAdd")(function* (
+			cwd: string,
+			key: string,
+			value: string,
+			options?: { readonly file?: string },
+		) {
+			yield* Effect.annotateCurrentSpan({
+				[Attr.configKey]: maskUserinfoAnywhere(key),
+			});
+			// Same guard as configSet: no -- separator exists, and the value rides the
+			// SENSITIVE arm so a refusal reports <redacted>.
+			yield* rejectOptionLikeRefs(cwd, [key, ...(options?.file !== undefined ? [options.file] : [])], [value]);
+			return yield* runVoid("Git.configAdd", GitCommand.configAdd(key, value, options?.file), cwd, key);
+		}, veiled),
+	);
+
+	const init = unveiled(
+		Effect.fn("effected.git.Git.init")(function* (
+			cwd: string,
+			path: string,
+			options?: { readonly objectFormat?: "sha1" | "sha256"; readonly initialBranch?: string },
+		) {
+			yield* Effect.annotateCurrentSpan({ [Attr.objectFormat]: options?.objectFormat ?? "sha1" });
+			yield* rejectOptionLikeRefs(cwd, [
+				path,
+				...(options?.initialBranch !== undefined ? [options.initialBranch] : []),
+			]);
+			return yield* runVoid("Git.init", GitCommand.init(path, options), cwd, path);
+		}, veiled),
+	);
+
+	const version = unveiled(
+		Effect.fn("effected.git.Git.version")(function* (cwd: string) {
+			const invocation = GitCommand.version();
+			const parsed = yield* runParsed("Git.version", invocation, cwd, "version", "generic", (output) => ({
+				output,
+				version: GitVersion.parse(output),
+			}));
+			if (Option.isNone(parsed.version)) {
+				return yield* Effect.fail(
+					new GitCommandError({
+						kind: "failed",
+						args: invocation.redactedArgs,
+						cwd,
+						stderr: "",
+						detail: `could not parse git version output: ${JSON.stringify(parsed.output.trim())}`,
+						displayDetail: "could not parse git version output",
+					}),
+				);
+			}
+			return parsed.version.value;
+		}, veiled),
+	);
+
+	const add = unveiled(
+		Effect.fn("effected.git.Git.add")(function* (cwd: string, paths: ReadonlyArray<string>) {
+			yield* Effect.annotateCurrentSpan({ [Attr.pathCount]: paths.length });
+			const classified = yield* runFor(GitCommand.add(paths), cwd, "generic");
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: "working tree", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.add: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const defaultBranch = unveiled(
+		Effect.fn("effected.git.Git.defaultBranch")(function* (cwd: string, options?: { readonly remote?: string }) {
+			const remote = options?.remote ?? "origin";
+			yield* rejectOptionLikeRefs(cwd, [remote]);
+			const classified = yield* runFor(GitCommand.defaultBranch(remote), cwd, "quiet");
+			switch (classified._tag) {
+				case "success": {
+					const short = classified.output.trim();
+					const prefix = `${remote}/`;
+					return Option.some(short.startsWith(prefix) ? short.slice(prefix.length) : short);
 				}
-				return Option.none();
+				case "absent":
+					return Option.none();
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: `refs/remotes/${remote}/HEAD`, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.defaultBranch: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const currentBranch = unveiled(
+		Effect.fn("effected.git.Git.currentBranch")(function* (cwd: string) {
+			const classified = yield* runFor(GitCommand.currentBranch(), cwd, "generic");
+			switch (classified._tag) {
+				case "success": {
+					const name = classified.output.trim();
+					// A detached HEAD answers with the literal string "HEAD" (exit 0) —
+					// "no current branch" is the honest typed answer, not a fake name.
+					return name === "HEAD" ? Option.none() : Option.some(name);
+				}
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: "HEAD", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.currentBranch: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const repoRoot = unveiled(
+		Effect.fn("effected.git.Git.repoRoot")(function* (cwd: string, options?: GitLocateOptions) {
+			const classified = yield* runFor(GitCommand.repoRoot(), cwd, "generic", locateUnset(options));
+			switch (classified._tag) {
+				case "success":
+					return classified.output.trim();
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: "working tree", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.repoRoot: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const commonDir = unveiled(
+		Effect.fn("effected.git.Git.commonDir")(function* (cwd: string, options?: GitLocateOptions) {
+			const invocation = GitCommand.commonDir();
+			const classified = yield* runFor(invocation, cwd, "generic", locateUnset(options));
+			switch (classified._tag) {
+				case "success": {
+					// Strip only git's terminating newline, never `trim`: the answer is an
+					// identity, and a directory name may end in whitespace.
+					const answer = classified.output.replace(/\r?\n$/, "");
+					// git before 2.31 does not know --path-format: rev-parse echoes the flag
+					// to stdout, answers the relative form on the next line, and exits 0.
+					if (answer.startsWith("-") || answer.includes("\n")) {
+						return yield* Effect.fail(
+							unparseableOutput(
+								invocation,
+								cwd,
+								`unparseable common-dir output (--path-format needs git 2.31 or later): ${JSON.stringify(answer)}`,
+								"unparseable common-dir output (--path-format needs git 2.31 or later)",
+							),
+						);
+					}
+					return answer;
+				}
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					// rev-parse --git-common-dir names no ref, so no ref-error stderr can reach here.
+					return yield* Effect.die(`Git.commonDir: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const gitDir = unveiled(
+		Effect.fn("effected.git.Git.gitDir")(function* (cwd: string, options?: GitLocateOptions) {
+			const invocation = GitCommand.gitDir();
+			const classified = yield* runFor(invocation, cwd, "generic", locateUnset(options));
+			switch (classified._tag) {
+				case "success": {
+					// Strip only git's terminating newline, never `trim`: a directory name may end in whitespace.
+					const answer = classified.output.replace(/\r?\n$/, "");
+					if (answer === "" || answer.includes("\n")) {
+						return yield* Effect.fail(
+							unparseableOutput(
+								invocation,
+								cwd,
+								`unparseable absolute-git-dir output: ${JSON.stringify(answer)}`,
+								"unparseable absolute-git-dir output",
+							),
+						);
+					}
+					return answer;
+				}
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					// `rev-parse --absolute-git-dir` resolves no ref, so `unknownRef` cannot honestly arise.
+					return yield* Effect.die(`Git.gitDir: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const treeIdentity = unveiled(
+		Effect.fn("effected.git.Git.treeIdentity")(function* (cwd: string, options?: GitLocateOptions) {
+			const invocation = GitCommand.treeIdentity();
+			const classified = yield* runFor(invocation, cwd, "tree", locateUnset(options));
+			switch (classified._tag) {
+				case "success": {
+					const identity = parseTreeIdentity(classified.output);
+					if (identity === undefined) {
+						// git before 2.31 echoes the unknown --path-format flag and exits 0.
+						return yield* Effect.fail(
+							unparseableOutput(
+								invocation,
+								cwd,
+								`unparseable tree-identity output (--path-format needs git 2.31 or later): ${JSON.stringify(classified.output)}`,
+								"unparseable tree-identity output (--path-format needs git 2.31 or later)",
+							),
+						);
+					}
+					return Option.some(identity);
+				}
+				// Outside any repository, and in a repository with no working tree,
+				// there is no tree to identify: a tolerated miss, not a failure.
+				case "notARepository":
+				case "absent":
+					return Option.none();
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					// rev-parse names no ref here, so no ref-error stderr can reach this arm.
+					return yield* Effect.die(`Git.treeIdentity: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const upstream = unveiled(
+		Effect.fn("effected.git.Git.upstream")(function* (cwd: string) {
+			const head = yield* runFor(GitCommand.headRef(), cwd, "quiet");
+			let branchRef: string;
+			switch (head._tag) {
+				case "success":
+					branchRef = head.output.replace(/\r?\n$/, "");
+					break;
+				case "absent":
+					// A detached HEAD is on no branch, so it tracks nothing.
+					return Option.none<UpstreamBranch>();
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(head.error);
+				default:
+					return yield* Effect.die(`Git.upstream: unexpected classification "${head._tag}"`);
+			}
+			const invocation = GitCommand.upstream(branchRef);
+			const classified = yield* runFor(invocation, cwd, "generic");
+			switch (classified._tag) {
+				case "success": {
+					const parsed = parseUpstream(classified.output, branchRef);
+					if (parsed === undefined) {
+						return yield* Effect.fail(
+							unparseableOutput(
+								invocation,
+								cwd,
+								`unparseable upstream tracking state: ${JSON.stringify(classified.output)}`,
+								"unparseable upstream tracking state",
+							),
+						);
+					}
+					return parsed;
+				}
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.upstream: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const configGet = unveiled(
+		Effect.fn("effected.git.Git.configGet")(function* (
+			cwd: string,
+			key: string,
+			options?: { readonly scope?: GitConfigScope },
+		) {
+			yield* Effect.annotateCurrentSpan({
+				[Attr.configKey]: maskUserinfoAnywhere(key),
+				[Attr.configScope]: options?.scope ?? "(merged)",
+			});
+			yield* rejectOptionLikeRefs(cwd, [key]);
+			const classified = yield* runFor(GitCommand.configGet(key, options?.scope), cwd, "quiet");
+			switch (classified._tag) {
+				case "success":
+					return Option.some(classified.output.trim());
+				case "absent":
+					return Option.none();
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: key, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.configGet: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const remoteUrl = unveiled(
+		Effect.fn("effected.git.Git.remoteUrl")(function* (
+			cwd: string,
+			options?: { readonly remote?: string; readonly asWritten?: boolean },
+		) {
+			const remote = options?.remote ?? "origin";
+			const asWritten = options?.asWritten ?? false;
+			yield* Effect.annotateCurrentSpan({ [Attr.asWritten]: asWritten });
+			yield* rejectOptionLikeRefs(cwd, [remote]);
+			if (asWritten) {
+				// `get-url` answers the first value after the last empty one: an empty `url` clears every URL before it
+				// (remote.c), and `--get-all` lists the values in config order. Nothing after it is no URL configured.
+				const values = yield* configGetAll(cwd, `remote.${remote}.url`);
+				return Option.fromUndefinedOr(values[values.lastIndexOf("") + 1]);
+			}
+			const classified = yield* runFor(GitCommand.remoteUrl(remote), cwd, "noSuchRemote");
+			switch (classified._tag) {
+				case "success":
+					return Option.some(classified.output.trim());
+				case "absent":
+					return Option.none();
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: remote, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.remoteUrl: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const commitInfo = unveiled(
+		Effect.fn("effected.git.Git.commitInfo")(function* (cwd: string, ref?: string) {
+			const target = ref ?? "HEAD";
+			yield* Effect.annotateCurrentSpan({ [Attr.ref]: target });
+			yield* rejectOptionLikeRefs(cwd, [target]);
+			const classified = yield* runFor(GitCommand.commitInfo(target), cwd, "generic");
+			switch (classified._tag) {
+				case "success":
+					return parseCommitInfo(classified.output);
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: target, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.commitInfo: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const log = unveiled(
+		Effect.fn("effected.git.Git.log")(function* (
+			cwd: string,
+			options?: {
+				readonly paths?: ReadonlyArray<string>;
+				readonly follow?: boolean;
+				readonly limit?: number;
+				readonly firstParentDiffMerges?: boolean;
+				readonly renames?: boolean;
 			},
-			() => Option.none<string>(),
-			true,
-			false,
-			true,
-		);
-	});
-
-	const configSet = Effect.fn("effected.git.Git.configSet")(function* (
-		cwd: string,
-		key: string,
-		value: string,
-		options?: { readonly file?: string },
-	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.configKey]: maskUserinfoAnywhere(key),
-		});
-		// git config has no documented -- separator, so key, value AND file are all
-		// guarded — a leading-dash value is refused typed rather than risking git
-		// reading it as a flag. Recorded limitation: a legitimate "-..." config
-		// value cannot be written through this method. The value rides the
-		// SENSITIVE arm: a refused config value is reported as <redacted>, never
-		// echoed into the error (the redaction policy).
-		yield* rejectOptionLikeRefs(cwd, [key, ...(options?.file !== undefined ? [options.file] : [])], [value]);
-		const classified = yield* runFor(GitCommand.configSet(key, value, options?.file), cwd, "generic");
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: key, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.configSet: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const configAdd = Effect.fn("effected.git.Git.configAdd")(function* (
-		cwd: string,
-		key: string,
-		value: string,
-		options?: { readonly file?: string },
-	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.configKey]: maskUserinfoAnywhere(key),
-		});
-		// Same guard as configSet: no -- separator exists, and the value rides the
-		// SENSITIVE arm so a refusal reports <redacted>.
-		yield* rejectOptionLikeRefs(cwd, [key, ...(options?.file !== undefined ? [options.file] : [])], [value]);
-		return yield* runVoid("Git.configAdd", GitCommand.configAdd(key, value, options?.file), cwd, key);
-	});
-
-	const init = Effect.fn("effected.git.Git.init")(function* (
-		cwd: string,
-		path: string,
-		options?: { readonly objectFormat?: "sha1" | "sha256"; readonly initialBranch?: string },
-	) {
-		yield* Effect.annotateCurrentSpan({ [Attr.objectFormat]: options?.objectFormat ?? "sha1" });
-		yield* rejectOptionLikeRefs(cwd, [path, ...(options?.initialBranch !== undefined ? [options.initialBranch] : [])]);
-		return yield* runVoid("Git.init", GitCommand.init(path, options), cwd, path);
-	});
-
-	const version = Effect.fn("effected.git.Git.version")(function* (cwd: string) {
-		const invocation = GitCommand.version();
-		const parsed = yield* runParsed("Git.version", invocation, cwd, "version", "generic", (output) => ({
-			output,
-			version: GitVersion.parse(output),
-		}));
-		if (Option.isNone(parsed.version)) {
-			return yield* Effect.fail(
-				new GitCommandError({
-					kind: "failed",
-					args: invocation.redactedArgs,
-					cwd,
-					stderr: "",
-					detail: `could not parse git version output: ${JSON.stringify(parsed.output.trim())}`,
-					displayDetail: "could not parse git version output",
-				}),
+		) {
+			const paths = options?.paths ?? [];
+			const follow = options?.follow ?? false;
+			// Path VALUES are stable identifiers, but a pathspec can be long and is
+			// caller-controlled; the count is what a trace needs to correlate.
+			yield* Effect.annotateCurrentSpan({
+				[Attr.pathCount]: paths.length,
+				[Attr.follow]: follow,
+				[Attr.renames]: options?.renames ?? "(config)",
+			});
+			yield* rejectNonNaturalNumber(cwd, "a log limit", options?.limit);
+			const invocation = GitCommand.log(
+				paths,
+				follow,
+				options?.limit,
+				options?.firstParentDiffMerges ?? false,
+				options?.renames,
 			);
-		}
-		return parsed.version.value;
-	});
-
-	const add = Effect.fn("effected.git.Git.add")(function* (cwd: string, paths: ReadonlyArray<string>) {
-		yield* Effect.annotateCurrentSpan({ [Attr.pathCount]: paths.length });
-		const classified = yield* runFor(GitCommand.add(paths), cwd, "generic");
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: "working tree", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.add: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const defaultBranch = Effect.fn("effected.git.Git.defaultBranch")(function* (
-		cwd: string,
-		options?: { readonly remote?: string },
-	) {
-		const remote = options?.remote ?? "origin";
-		yield* rejectOptionLikeRefs(cwd, [remote]);
-		const classified = yield* runFor(GitCommand.defaultBranch(remote), cwd, "quiet");
-		switch (classified._tag) {
-			case "success": {
-				const short = classified.output.trim();
-				const prefix = `${remote}/`;
-				return Option.some(short.startsWith(prefix) ? short.slice(prefix.length) : short);
+			if (follow && options?.renames === false) {
+				// git 2.56 accepts `--follow --no-renames` and keeps detecting renames anyway, so the walk would not do
+				// what `renames: false` asks: a move would still read as its new path alone.
+				return yield* Effect.fail(
+					new GitCommandError({
+						kind: "refused",
+						args: invocation.redactedArgs,
+						cwd,
+						stderr: "",
+						detail:
+							"refused renames: false with follow: --follow walks a path across renames, so it needs rename detection",
+						displayDetail:
+							"refused renames: false with follow: --follow walks a path across renames, so it needs rename detection",
+					}),
+				);
 			}
-			case "absent":
-				return Option.none();
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: `refs/remotes/${remote}/HEAD`, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.defaultBranch: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const currentBranch = Effect.fn("effected.git.Git.currentBranch")(function* (cwd: string) {
-		const classified = yield* runFor(GitCommand.currentBranch(), cwd, "generic");
-		switch (classified._tag) {
-			case "success": {
-				const name = classified.output.trim();
-				// A detached HEAD answers with the literal string "HEAD" (exit 0) —
-				// "no current branch" is the honest typed answer, not a fake name.
-				return name === "HEAD" ? Option.none() : Option.some(name);
+			if (follow && paths.length !== 1) {
+				// git's own restriction, refused pre-spawn: `--follow` walks ONE
+				// path's history, and git's own diagnostic for the violation is an
+				// unclassifiable usage error.
+				return yield* Effect.fail(
+					new GitCommandError({
+						kind: "refused",
+						args: invocation.redactedArgs,
+						cwd,
+						stderr: "",
+						detail: `refused --follow: git follows exactly one path, received ${paths.length}`,
+						displayDetail: `refused --follow: git follows exactly one path, received ${paths.length}`,
+					}),
+				);
 			}
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: "HEAD", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.currentBranch: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const repoRoot = Effect.fn("effected.git.Git.repoRoot")(function* (cwd: string, options?: GitLocateOptions) {
-		const classified = yield* runFor(GitCommand.repoRoot(), cwd, "generic", locateUnset(options));
-		switch (classified._tag) {
-			case "success":
-				return classified.output.trim();
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: "working tree", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.repoRoot: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const commonDir = Effect.fn("effected.git.Git.commonDir")(function* (cwd: string, options?: GitLocateOptions) {
-		const invocation = GitCommand.commonDir();
-		const classified = yield* runFor(invocation, cwd, "generic", locateUnset(options));
-		switch (classified._tag) {
-			case "success": {
-				// Strip only git's terminating newline, never `trim`: the answer is an
-				// identity, and a directory name may end in whitespace.
-				const answer = classified.output.replace(/\r?\n$/, "");
-				// git before 2.31 does not know --path-format: rev-parse echoes the flag
-				// to stdout, answers the relative form on the next line, and exits 0.
-				if (answer.startsWith("-") || answer.includes("\n")) {
-					return yield* Effect.fail(
-						unparseableOutput(
-							invocation,
-							cwd,
-							`unparseable common-dir output (--path-format needs git 2.31 or later): ${JSON.stringify(answer)}`,
-							"unparseable common-dir output (--path-format needs git 2.31 or later)",
-						),
-					);
+			const classified = yield* runFor(invocation, cwd, "log");
+			switch (classified._tag) {
+				case "success": {
+					const parsed = parseLog(classified.output);
+					if (Result.isFailure(parsed)) {
+						return yield* Effect.fail(
+							unparseableOutput(invocation, cwd, `unparseable log output: ${parsed.failure}`, "unparseable log output"),
+						);
+					}
+					return parsed.success;
 				}
-				return answer;
+				case "absent":
+				case "unknownRef":
+					// An unborn HEAD — however this git spells it — has no history,
+					// which is the empty log, never a failure. `Git.log` takes no ref,
+					// so there is no ref for an UnknownRefError to name and the error
+					// is absent from this member's union by construction.
+					return [] as ReadonlyArray<CommitLogEntry>;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.log: unexpected classification "${classified._tag}"`);
 			}
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				// rev-parse --git-common-dir names no ref, so no ref-error stderr can reach here.
-				return yield* Effect.die(`Git.commonDir: unexpected classification "${classified._tag}"`);
-		}
-	});
+		}, veiled),
+	);
 
-	const gitDir = Effect.fn("effected.git.Git.gitDir")(function* (cwd: string, options?: GitLocateOptions) {
-		const invocation = GitCommand.gitDir();
-		const classified = yield* runFor(invocation, cwd, "generic", locateUnset(options));
-		switch (classified._tag) {
-			case "success": {
-				// Strip only git's terminating newline, never `trim`: a directory name may end in whitespace.
-				const answer = classified.output.replace(/\r?\n$/, "");
-				if (answer === "" || answer.includes("\n")) {
-					return yield* Effect.fail(
-						unparseableOutput(
-							invocation,
-							cwd,
-							`unparseable absolute-git-dir output: ${JSON.stringify(answer)}`,
-							"unparseable absolute-git-dir output",
-						),
-					);
-				}
-				return answer;
+	const status = unveiled(
+		Effect.fn("effected.git.Git.status")(function* (
+			cwd: string,
+			options?: { readonly untrackedFiles?: GitUntrackedFilesMode },
+		) {
+			const untrackedFiles = options?.untrackedFiles ?? "all";
+			yield* Effect.annotateCurrentSpan({ [Attr.untrackedFiles]: untrackedFiles });
+			const classified = yield* runFor(GitCommand.status(untrackedFiles), cwd, "generic");
+			switch (classified._tag) {
+				case "success":
+					return parseStatus(classified.output);
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: "working tree", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.status: unexpected classification "${classified._tag}"`);
 			}
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				// `rev-parse --absolute-git-dir` resolves no ref, so `unknownRef` cannot honestly arise.
-				return yield* Effect.die(`Git.gitDir: unexpected classification "${classified._tag}"`);
-		}
-	});
+		}, veiled),
+	);
 
-	const treeIdentity = Effect.fn("effected.git.Git.treeIdentity")(function* (cwd: string, options?: GitLocateOptions) {
-		const invocation = GitCommand.treeIdentity();
-		const classified = yield* runFor(invocation, cwd, "tree", locateUnset(options));
-		switch (classified._tag) {
-			case "success": {
-				const identity = parseTreeIdentity(classified.output);
-				if (identity === undefined) {
-					// git before 2.31 echoes the unknown --path-format flag and exits 0.
-					return yield* Effect.fail(
-						unparseableOutput(
-							invocation,
-							cwd,
-							`unparseable tree-identity output (--path-format needs git 2.31 or later): ${JSON.stringify(classified.output)}`,
-							"unparseable tree-identity output (--path-format needs git 2.31 or later)",
-						),
-					);
-				}
-				return Option.some(identity);
-			}
-			// Outside any repository, and in a repository with no working tree,
-			// there is no tree to identify: a tolerated miss, not a failure.
-			case "notARepository":
-			case "absent":
-				return Option.none();
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				// rev-parse names no ref here, so no ref-error stderr can reach this arm.
-				return yield* Effect.die(`Git.treeIdentity: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const upstream = Effect.fn("effected.git.Git.upstream")(function* (cwd: string) {
-		const head = yield* runFor(GitCommand.headRef(), cwd, "quiet");
-		let branchRef: string;
-		switch (head._tag) {
-			case "success":
-				branchRef = head.output.replace(/\r?\n$/, "");
-				break;
-			case "absent":
-				// A detached HEAD is on no branch, so it tracks nothing.
-				return Option.none<UpstreamBranch>();
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "failure":
-				return yield* Effect.fail(head.error);
-			default:
-				return yield* Effect.die(`Git.upstream: unexpected classification "${head._tag}"`);
-		}
-		const invocation = GitCommand.upstream(branchRef);
-		const classified = yield* runFor(invocation, cwd, "generic");
-		switch (classified._tag) {
-			case "success": {
-				const parsed = parseUpstream(classified.output, branchRef);
-				if (parsed === undefined) {
-					return yield* Effect.fail(
-						unparseableOutput(
-							invocation,
-							cwd,
-							`unparseable upstream tracking state: ${JSON.stringify(classified.output)}`,
-							"unparseable upstream tracking state",
-						),
-					);
-				}
-				return parsed;
-			}
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.upstream: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const configGet = Effect.fn("effected.git.Git.configGet")(function* (
-		cwd: string,
-		key: string,
-		options?: { readonly scope?: GitConfigScope },
-	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.configKey]: maskUserinfoAnywhere(key),
-			[Attr.configScope]: options?.scope ?? "(merged)",
-		});
-		yield* rejectOptionLikeRefs(cwd, [key]);
-		const classified = yield* runFor(GitCommand.configGet(key, options?.scope), cwd, "quiet");
-		switch (classified._tag) {
-			case "success":
-				return Option.some(classified.output.trim());
-			case "absent":
-				return Option.none();
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: key, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.configGet: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const remoteUrl = Effect.fn("effected.git.Git.remoteUrl")(function* (
-		cwd: string,
-		options?: { readonly remote?: string; readonly asWritten?: boolean },
-	) {
-		const remote = options?.remote ?? "origin";
-		const asWritten = options?.asWritten ?? false;
-		yield* Effect.annotateCurrentSpan({ [Attr.asWritten]: asWritten });
-		yield* rejectOptionLikeRefs(cwd, [remote]);
-		if (asWritten) {
-			// `get-url` answers the first value after the last empty one: an empty `url` clears every URL before it
-			// (remote.c), and `--get-all` lists the values in config order. Nothing after it is no URL configured.
-			const values = yield* configGetAll(cwd, `remote.${remote}.url`);
-			return Option.fromUndefinedOr(values[values.lastIndexOf("") + 1]);
-		}
-		const classified = yield* runFor(GitCommand.remoteUrl(remote), cwd, "noSuchRemote");
-		switch (classified._tag) {
-			case "success":
-				return Option.some(classified.output.trim());
-			case "absent":
-				return Option.none();
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: remote, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.remoteUrl: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const commitInfo = Effect.fn("effected.git.Git.commitInfo")(function* (cwd: string, ref?: string) {
-		const target = ref ?? "HEAD";
-		yield* Effect.annotateCurrentSpan({ [Attr.ref]: target });
-		yield* rejectOptionLikeRefs(cwd, [target]);
-		const classified = yield* runFor(GitCommand.commitInfo(target), cwd, "generic");
-		switch (classified._tag) {
-			case "success":
-				return parseCommitInfo(classified.output);
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: target, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.commitInfo: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const log = Effect.fn("effected.git.Git.log")(function* (
-		cwd: string,
-		options?: {
-			readonly paths?: ReadonlyArray<string>;
-			readonly follow?: boolean;
-			readonly limit?: number;
-			readonly firstParentDiffMerges?: boolean;
-			readonly renames?: boolean;
-		},
-	) {
-		const paths = options?.paths ?? [];
-		const follow = options?.follow ?? false;
-		// Path VALUES are stable identifiers, but a pathspec can be long and is
-		// caller-controlled; the count is what a trace needs to correlate.
-		yield* Effect.annotateCurrentSpan({
-			[Attr.pathCount]: paths.length,
-			[Attr.follow]: follow,
-			[Attr.renames]: options?.renames ?? "(config)",
-		});
-		yield* rejectNonNaturalNumber(cwd, "a log limit", options?.limit);
-		const invocation = GitCommand.log(
-			paths,
-			follow,
-			options?.limit,
-			options?.firstParentDiffMerges ?? false,
-			options?.renames,
-		);
-		if (follow && options?.renames === false) {
-			// git 2.56 accepts `--follow --no-renames` and keeps detecting renames anyway, so the walk would not do
-			// what `renames: false` asks: a move would still read as its new path alone.
-			return yield* Effect.fail(
-				new GitCommandError({
-					kind: "refused",
-					args: invocation.redactedArgs,
-					cwd,
-					stderr: "",
-					detail:
-						"refused renames: false with follow: --follow walks a path across renames, so it needs rename detection",
-					displayDetail:
-						"refused renames: false with follow: --follow walks a path across renames, so it needs rename detection",
-				}),
+	const submoduleStatus = unveiled(
+		Effect.fn("effected.git.Git.submoduleStatus")(function* (
+			cwd: string,
+			options?: { readonly paths?: ReadonlyArray<string>; readonly recursive?: boolean },
+		) {
+			yield* Effect.annotateCurrentSpan({ [Attr.recursive]: options?.recursive ?? false });
+			const classified = yield* runFor(
+				GitCommand.submoduleStatus(options?.paths ?? [], options?.recursive ?? false),
+				cwd,
+				"generic",
 			);
-		}
-		if (follow && paths.length !== 1) {
-			// git's own restriction, refused pre-spawn: `--follow` walks ONE
-			// path's history, and git's own diagnostic for the violation is an
-			// unclassifiable usage error.
-			return yield* Effect.fail(
-				new GitCommandError({
-					kind: "refused",
-					args: invocation.redactedArgs,
-					cwd,
-					stderr: "",
-					detail: `refused --follow: git follows exactly one path, received ${paths.length}`,
-					displayDetail: `refused --follow: git follows exactly one path, received ${paths.length}`,
-				}),
-			);
-		}
-		const classified = yield* runFor(invocation, cwd, "log");
-		switch (classified._tag) {
-			case "success": {
-				const parsed = parseLog(classified.output);
-				if (Result.isFailure(parsed)) {
-					return yield* Effect.fail(
-						unparseableOutput(invocation, cwd, `unparseable log output: ${parsed.failure}`, "unparseable log output"),
-					);
-				}
-				return parsed.success;
+			switch (classified._tag) {
+				case "success":
+					return parseSubmoduleStatus(classified.output);
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: "submodule status", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.submoduleStatus: unexpected classification "${classified._tag}"`);
 			}
-			case "absent":
-			case "unknownRef":
-				// An unborn HEAD — however this git spells it — has no history,
-				// which is the empty log, never a failure. `Git.log` takes no ref,
-				// so there is no ref for an UnknownRefError to name and the error
-				// is absent from this member's union by construction.
-				return [] as ReadonlyArray<CommitLogEntry>;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.log: unexpected classification "${classified._tag}"`);
-		}
-	});
+		}, veiled),
+	);
 
-	const status = Effect.fn("effected.git.Git.status")(function* (
-		cwd: string,
-		options?: { readonly untrackedFiles?: GitUntrackedFilesMode },
-	) {
-		const untrackedFiles = options?.untrackedFiles ?? "all";
-		yield* Effect.annotateCurrentSpan({ [Attr.untrackedFiles]: untrackedFiles });
-		const classified = yield* runFor(GitCommand.status(untrackedFiles), cwd, "generic");
-		switch (classified._tag) {
-			case "success":
-				return parseStatus(classified.output);
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: "working tree", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.status: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const submoduleInit = unveiled(
+		Effect.fn("effected.git.Git.submoduleInit")(function* (
+			cwd: string,
+			options?: { readonly paths?: ReadonlyArray<string> },
+		) {
+			const classified = yield* runFor(GitCommand.submoduleInit(options?.paths ?? []), cwd, "generic");
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: "submodule init", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.submoduleInit: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const submoduleStatus = Effect.fn("effected.git.Git.submoduleStatus")(function* (
-		cwd: string,
-		options?: { readonly paths?: ReadonlyArray<string>; readonly recursive?: boolean },
-	) {
-		yield* Effect.annotateCurrentSpan({ [Attr.recursive]: options?.recursive ?? false });
-		const classified = yield* runFor(
-			GitCommand.submoduleStatus(options?.paths ?? [], options?.recursive ?? false),
-			cwd,
-			"generic",
-		);
-		switch (classified._tag) {
-			case "success":
-				return parseSubmoduleStatus(classified.output);
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: "submodule status", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.submoduleStatus: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const submoduleDeinit = unveiled(
+		Effect.fn("effected.git.Git.submoduleDeinit")(function* (
+			cwd: string,
+			options: { readonly paths?: ReadonlyArray<string>; readonly all?: boolean; readonly force?: boolean },
+		) {
+			const paths = options.paths ?? [];
+			const all = options.all ?? false;
+			yield* Effect.annotateCurrentSpan({ [Attr.all]: all, [Attr.pathCount]: paths.length });
+			if (!all && paths.length === 0) {
+				// git itself refuses deinit with neither --all nor a pathspec; refusing
+				// pre-spawn keeps the contract explicit and spawn-free.
+				return yield* Effect.fail(
+					new GitCommandError({
+						kind: "refused",
+						args: ["submodule", "deinit"],
+						cwd,
+						stderr: "",
+						detail: "refused: submoduleDeinit needs either paths or all: true",
+						displayDetail: "refused: submoduleDeinit needs either paths or all: true",
+					}),
+				);
+			}
+			const classified = yield* runFor(GitCommand.submoduleDeinit(paths, all, options.force ?? false), cwd, "generic");
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: "submodule deinit", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.submoduleDeinit: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const submoduleInit = Effect.fn("effected.git.Git.submoduleInit")(function* (
-		cwd: string,
-		options?: { readonly paths?: ReadonlyArray<string> },
-	) {
-		const classified = yield* runFor(GitCommand.submoduleInit(options?.paths ?? []), cwd, "generic");
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: "submodule init", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.submoduleInit: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const submoduleDeinit = Effect.fn("effected.git.Git.submoduleDeinit")(function* (
-		cwd: string,
-		options: { readonly paths?: ReadonlyArray<string>; readonly all?: boolean; readonly force?: boolean },
-	) {
-		const paths = options.paths ?? [];
-		const all = options.all ?? false;
-		yield* Effect.annotateCurrentSpan({ [Attr.all]: all, [Attr.pathCount]: paths.length });
-		if (!all && paths.length === 0) {
-			// git itself refuses deinit with neither --all nor a pathspec; refusing
-			// pre-spawn keeps the contract explicit and spawn-free.
-			return yield* Effect.fail(
-				new GitCommandError({
-					kind: "refused",
-					args: ["submodule", "deinit"],
-					cwd,
-					stderr: "",
-					detail: "refused: submoduleDeinit needs either paths or all: true",
-					displayDetail: "refused: submoduleDeinit needs either paths or all: true",
-				}),
+	const submoduleSync = unveiled(
+		Effect.fn("effected.git.Git.submoduleSync")(function* (
+			cwd: string,
+			options?: { readonly paths?: ReadonlyArray<string>; readonly recursive?: boolean },
+		) {
+			yield* Effect.annotateCurrentSpan({ [Attr.recursive]: options?.recursive ?? false });
+			const classified = yield* runFor(
+				GitCommand.submoduleSync(options?.paths ?? [], options?.recursive ?? false),
+				cwd,
+				"generic",
 			);
-		}
-		const classified = yield* runFor(GitCommand.submoduleDeinit(paths, all, options.force ?? false), cwd, "generic");
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: "submodule deinit", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.submoduleDeinit: unexpected classification "${classified._tag}"`);
-		}
-	});
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: "submodule sync", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.submoduleSync: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const submoduleSync = Effect.fn("effected.git.Git.submoduleSync")(function* (
-		cwd: string,
-		options?: { readonly paths?: ReadonlyArray<string>; readonly recursive?: boolean },
-	) {
-		yield* Effect.annotateCurrentSpan({ [Attr.recursive]: options?.recursive ?? false });
-		const classified = yield* runFor(
-			GitCommand.submoduleSync(options?.paths ?? [], options?.recursive ?? false),
-			cwd,
-			"generic",
-		);
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: "submodule sync", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.submoduleSync: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const submoduleSetUrl = unveiled(
+		Effect.fn("effected.git.Git.submoduleSetUrl")(function* (cwd: string, path: string, url: string) {
+			// The url is deliberately NOT annotated: a URL can embed userinfo, and
+			// span annotations carry stable identifiers only (the redaction policy).
+			yield* Effect.annotateCurrentSpan({ [Attr.submodulePath]: path });
+			const classified = yield* runFor(GitCommand.submoduleSetUrl(path, url), cwd, "generic");
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: path, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.submoduleSetUrl: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const submoduleSetUrl = Effect.fn("effected.git.Git.submoduleSetUrl")(function* (
-		cwd: string,
-		path: string,
-		url: string,
-	) {
-		// The url is deliberately NOT annotated: a URL can embed userinfo, and
-		// span annotations carry stable identifiers only (the redaction policy).
-		yield* Effect.annotateCurrentSpan({ [Attr.submodulePath]: path });
-		const classified = yield* runFor(GitCommand.submoduleSetUrl(path, url), cwd, "generic");
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: path, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.submoduleSetUrl: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const submoduleSetBranch = unveiled(
+		Effect.fn("effected.git.Git.submoduleSetBranch")(function* (
+			cwd: string,
+			path: string,
+			options?: { readonly branch?: string },
+		) {
+			const branch = options?.branch;
+			yield* Effect.annotateCurrentSpan({
+				[Attr.submodulePath]: path,
+				[Attr.submoduleBranch]: branch ?? "(default)",
+			});
+			if (branch !== undefined) {
+				yield* rejectOptionLikeRefs(cwd, [branch]);
+			}
+			const classified = yield* runFor(GitCommand.submoduleSetBranch(path, branch), cwd, "generic");
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: branch ?? path, cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.submoduleSetBranch: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const submoduleSetBranch = Effect.fn("effected.git.Git.submoduleSetBranch")(function* (
-		cwd: string,
-		path: string,
-		options?: { readonly branch?: string },
-	) {
-		const branch = options?.branch;
-		yield* Effect.annotateCurrentSpan({
-			[Attr.submodulePath]: path,
-			[Attr.submoduleBranch]: branch ?? "(default)",
-		});
-		if (branch !== undefined) {
-			yield* rejectOptionLikeRefs(cwd, [branch]);
-		}
-		const classified = yield* runFor(GitCommand.submoduleSetBranch(path, branch), cwd, "generic");
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: branch ?? path, cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.submoduleSetBranch: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const submoduleAbsorbgitdirs = unveiled(
+		Effect.fn("effected.git.Git.submoduleAbsorbgitdirs")(function* (
+			cwd: string,
+			options?: { readonly paths?: ReadonlyArray<string> },
+		) {
+			const classified = yield* runFor(GitCommand.submoduleAbsorbgitdirs(options?.paths ?? []), cwd, "generic");
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: "submodule absorbgitdirs", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.submoduleAbsorbgitdirs: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const submoduleAbsorbgitdirs = Effect.fn("effected.git.Git.submoduleAbsorbgitdirs")(function* (
-		cwd: string,
-		options?: { readonly paths?: ReadonlyArray<string> },
-	) {
-		const classified = yield* runFor(GitCommand.submoduleAbsorbgitdirs(options?.paths ?? []), cwd, "generic");
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: "submodule absorbgitdirs", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.submoduleAbsorbgitdirs: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const submoduleForeach = Effect.fn("effected.git.Git.submoduleForeach")(function* (
-		cwd: string,
-		command: string,
-		options?: { readonly recursive?: boolean },
-	) {
-		yield* Effect.annotateCurrentSpan({ [Attr.recursive]: options?.recursive ?? false });
-		// The command is a positional git would read as a flag if it led with a
-		// dash — the same option-injection guard as refs.
-		yield* rejectOptionLikeRefs(cwd, [command]);
-		const classified = yield* runFor(GitCommand.submoduleForeach(command, options?.recursive ?? false), cwd, "generic");
-		switch (classified._tag) {
-			case "success":
-				return classified.output;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: "submodule foreach", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.submoduleForeach: unexpected classification "${classified._tag}"`);
-		}
-	});
+	const submoduleForeach = unveiled(
+		Effect.fn("effected.git.Git.submoduleForeach")(function* (
+			cwd: string,
+			command: string,
+			options?: { readonly recursive?: boolean },
+		) {
+			yield* Effect.annotateCurrentSpan({ [Attr.recursive]: options?.recursive ?? false });
+			// The command is a positional git would read as a flag if it led with a
+			// dash — the same option-injection guard as refs.
+			yield* rejectOptionLikeRefs(cwd, [command]);
+			const classified = yield* runFor(
+				GitCommand.submoduleForeach(command, options?.recursive ?? false),
+				cwd,
+				"generic",
+			);
+			switch (classified._tag) {
+				case "success":
+					return classified.output;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: "submodule foreach", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.submoduleForeach: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
 	// Runs a void-returning invocation and classifies through the shared path,
 	// mapping `unknownRef` to the given ref label — the shared shape of every
@@ -7730,80 +7925,90 @@ const make = (
 			}
 		});
 
-	const lsRemote = Effect.fn("effected.git.Git.lsRemote")(function* (
-		cwd: string,
-		remote: string,
-		options?: {
-			readonly heads?: boolean;
-			readonly tags?: boolean;
-			readonly patterns?: ReadonlyArray<string>;
-			readonly symref?: boolean;
-		},
-	) {
-		// The remote is deliberately NOT annotated: it may be a URL embedding
-		// userinfo, and span annotations carry stable identifiers only.
-		yield* Effect.annotateCurrentSpan({
-			[Attr.heads]: options?.heads ?? false,
-			[Attr.tags]: options?.tags ?? false,
-			[Attr.patternCount]: (options?.patterns ?? []).length,
-		});
-		yield* rejectOptionLikeRefs(cwd, [remote, ...(options?.patterns ?? [])]);
-		return yield* runParsed(
-			"Git.lsRemote",
-			GitCommand.lsRemote(
-				remote,
-				options?.heads ?? false,
-				options?.tags ?? false,
-				options?.patterns ?? [],
-				options?.symref ?? false,
-			),
-			cwd,
-			"ls-remote",
-			"generic",
-			parseLsRemote,
-			undefined,
-			true,
-			true,
-			true,
-		);
-	});
+	const lsRemote = unveiled(
+		Effect.fn("effected.git.Git.lsRemote")(function* (
+			cwd: string,
+			remote: string,
+			options?: {
+				readonly heads?: boolean;
+				readonly tags?: boolean;
+				readonly patterns?: ReadonlyArray<string>;
+				readonly symref?: boolean;
+			},
+		) {
+			// The remote is deliberately NOT annotated: it may be a URL embedding
+			// userinfo, and span annotations carry stable identifiers only.
+			yield* Effect.annotateCurrentSpan({
+				[Attr.heads]: options?.heads ?? false,
+				[Attr.tags]: options?.tags ?? false,
+				[Attr.patternCount]: (options?.patterns ?? []).length,
+			});
+			yield* rejectOptionLikeRefs(cwd, [remote, ...(options?.patterns ?? [])]);
+			return yield* runParsed(
+				"Git.lsRemote",
+				GitCommand.lsRemote(
+					remote,
+					options?.heads ?? false,
+					options?.tags ?? false,
+					options?.patterns ?? [],
+					options?.symref ?? false,
+				),
+				cwd,
+				"ls-remote",
+				"generic",
+				parseLsRemote,
+				undefined,
+				true,
+				true,
+				true,
+			);
+		}, veiled),
+	);
 
-	const remoteAdd = Effect.fn("effected.git.Git.remoteAdd")(function* (cwd: string, name: string, url: string) {
-		// The url is deliberately NOT annotated.
-		yield* Effect.annotateCurrentSpan({ [Attr.remoteName]: name });
-		yield* rejectOptionLikeRefs(cwd, [name, url]);
-		return yield* runVoid("Git.remoteAdd", GitCommand.remoteAdd(name, url), cwd, name, true);
-	});
+	const remoteAdd = unveiled(
+		Effect.fn("effected.git.Git.remoteAdd")(function* (cwd: string, name: string, url: string) {
+			// The url is deliberately NOT annotated.
+			yield* Effect.annotateCurrentSpan({ [Attr.remoteName]: name });
+			yield* rejectOptionLikeRefs(cwd, [name, url]);
+			return yield* runVoid("Git.remoteAdd", GitCommand.remoteAdd(name, url), cwd, name, true);
+		}, veiled),
+	);
 
-	const remoteRemove = Effect.fn("effected.git.Git.remoteRemove")(function* (cwd: string, name: string) {
-		yield* Effect.annotateCurrentSpan({ [Attr.remoteName]: name });
-		yield* rejectOptionLikeRefs(cwd, [name]);
-		return yield* runVoid("Git.remoteRemove", GitCommand.remoteRemove(name), cwd, name);
-	});
+	const remoteRemove = unveiled(
+		Effect.fn("effected.git.Git.remoteRemove")(function* (cwd: string, name: string) {
+			yield* Effect.annotateCurrentSpan({ [Attr.remoteName]: name });
+			yield* rejectOptionLikeRefs(cwd, [name]);
+			return yield* runVoid("Git.remoteRemove", GitCommand.remoteRemove(name), cwd, name);
+		}, veiled),
+	);
 
-	const remoteSetUrl = Effect.fn("effected.git.Git.remoteSetUrl")(function* (cwd: string, name: string, url: string) {
-		// The url is deliberately NOT annotated.
-		yield* Effect.annotateCurrentSpan({ [Attr.remoteName]: name });
-		yield* rejectOptionLikeRefs(cwd, [name, url]);
-		return yield* runVoid("Git.remoteSetUrl", GitCommand.remoteSetUrl(name, url), cwd, name);
-	});
+	const remoteSetUrl = unveiled(
+		Effect.fn("effected.git.Git.remoteSetUrl")(function* (cwd: string, name: string, url: string) {
+			// The url is deliberately NOT annotated.
+			yield* Effect.annotateCurrentSpan({ [Attr.remoteName]: name });
+			yield* rejectOptionLikeRefs(cwd, [name, url]);
+			return yield* runVoid("Git.remoteSetUrl", GitCommand.remoteSetUrl(name, url), cwd, name);
+		}, veiled),
+	);
 
-	const stashPush = Effect.fn("effected.git.Git.stashPush")(function* (
-		cwd: string,
-		options?: {
-			readonly message?: string;
-			readonly includeUntracked?: boolean;
-			readonly paths?: ReadonlyArray<string>;
-		},
-	) {
-		yield* Effect.annotateCurrentSpan({ [Attr.includeUntracked]: options?.includeUntracked ?? false });
-		return yield* runVoid(
-			"Git.stashPush",
-			GitCommand.stashPush(options?.message, options?.includeUntracked ?? false, options?.paths ?? []),
-			cwd,
-			"stash",
-		);
-	});
+	const stashPush = unveiled(
+		Effect.fn("effected.git.Git.stashPush")(function* (
+			cwd: string,
+			options?: {
+				readonly message?: string;
+				readonly includeUntracked?: boolean;
+				readonly paths?: ReadonlyArray<string>;
+			},
+		) {
+			yield* Effect.annotateCurrentSpan({ [Attr.includeUntracked]: options?.includeUntracked ?? false });
+			return yield* runVoid(
+				"Git.stashPush",
+				GitCommand.stashPush(options?.message, options?.includeUntracked ?? false, options?.paths ?? []),
+				cwd,
+				"stash",
+			);
+		}, veiled),
+	);
 
 	// The shared body of stashPop and stashApply — the two merge-shaped stash
 	// operations, whose conflict/dirty stderr classifies exactly like a pull's.
@@ -7830,464 +8035,486 @@ const make = (
 			}
 		};
 
-	const stashPop = Effect.fn("effected.git.Git.stashPop")(stashRestore("Git.stashPop", GitCommand.stashPop));
-	const stashApply = Effect.fn("effected.git.Git.stashApply")(stashRestore("Git.stashApply", GitCommand.stashApply));
+	const stashPop = unveiled(
+		Effect.fn("effected.git.Git.stashPop")(stashRestore("Git.stashPop", GitCommand.stashPop), veiled),
+	);
+	const stashApply = unveiled(
+		Effect.fn("effected.git.Git.stashApply")(stashRestore("Git.stashApply", GitCommand.stashApply), veiled),
+	);
 
-	const stashDrop = Effect.fn("effected.git.Git.stashDrop")(function* (
-		cwd: string,
-		options?: { readonly index?: number },
-	) {
-		yield* Effect.annotateCurrentSpan({ [Attr.stashIndex]: options?.index ?? 0 });
-		yield* rejectNonNaturalNumber(cwd, "a stash index", options?.index);
-		return yield* runVoid("Git.stashDrop", GitCommand.stashDrop(options?.index), cwd, "stash");
-	});
+	const stashDrop = unveiled(
+		Effect.fn("effected.git.Git.stashDrop")(function* (cwd: string, options?: { readonly index?: number }) {
+			yield* Effect.annotateCurrentSpan({ [Attr.stashIndex]: options?.index ?? 0 });
+			yield* rejectNonNaturalNumber(cwd, "a stash index", options?.index);
+			return yield* runVoid("Git.stashDrop", GitCommand.stashDrop(options?.index), cwd, "stash");
+		}, veiled),
+	);
 
-	const stashList = Effect.fn("effected.git.Git.stashList")(function* (cwd: string) {
-		return yield* runParsed("Git.stashList", GitCommand.stashList(), cwd, "stash", "generic", parseStashList);
-	});
+	const stashList = unveiled(
+		Effect.fn("effected.git.Git.stashList")(function* (cwd: string) {
+			return yield* runParsed("Git.stashList", GitCommand.stashList(), cwd, "stash", "generic", parseStashList);
+		}, veiled),
+	);
 
-	const branchList = Effect.fn("effected.git.Git.branchList")(function* (
-		cwd: string,
-		options?: { readonly remotes?: boolean; readonly all?: boolean },
-	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.remoteBranches]: options?.remotes ?? false,
-			[Attr.all]: options?.all ?? false,
-		});
-		return yield* runParsed(
-			"Git.branchList",
-			GitCommand.branchList(options?.remotes ?? false, options?.all ?? false),
-			cwd,
-			"branches",
-			"generic",
-			parseBranchList,
-		);
-	});
-
-	const tagCreate = Effect.fn("effected.git.Git.tagCreate")(function* (
-		cwd: string,
-		name: string,
-		options?: { readonly ref?: string; readonly message?: string; readonly force?: boolean },
-	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.tagName]: name,
-			[Attr.ref]: options?.ref ?? "HEAD",
-			[Attr.force]: options?.force ?? false,
-		});
-		yield* rejectOptionLikeRefs(cwd, [name, ...(options?.ref !== undefined ? [options.ref] : [])]);
-		return yield* runVoid(
-			"Git.tagCreate",
-			GitCommand.tagCreate(name, options?.ref, options?.message, options?.force ?? false),
-			cwd,
-			options?.ref ?? name,
-		);
-	});
-
-	const tagDelete = Effect.fn("effected.git.Git.tagDelete")(function* (cwd: string, name: string) {
-		yield* Effect.annotateCurrentSpan({ [Attr.tagName]: name });
-		yield* rejectOptionLikeRefs(cwd, [name]);
-		return yield* runVoid("Git.tagDelete", GitCommand.tagDelete(name), cwd, name);
-	});
-
-	const tagList = Effect.fn("effected.git.Git.tagList")(function* (
-		cwd: string,
-		options?: { readonly pattern?: string },
-	) {
-		yield* rejectOptionLikeRefs(cwd, options?.pattern !== undefined ? [options.pattern] : []);
-		return yield* runParsed("Git.tagList", GitCommand.tagList(options?.pattern), cwd, "tags", "generic", (output) =>
-			output.split("\n").filter((line) => line.length > 0),
-		);
-	});
-
-	const forEachRef = Effect.fn("effected.git.Git.forEachRef")(function* (
-		cwd: string,
-		options?: { readonly patterns?: ReadonlyArray<string> },
-	) {
-		yield* Effect.annotateCurrentSpan({ [Attr.patternCount]: (options?.patterns ?? []).length });
-		yield* rejectOptionLikeRefs(cwd, options?.patterns ?? []);
-		return yield* runParsed(
-			"Git.forEachRef",
-			GitCommand.forEachRef(options?.patterns ?? []),
-			cwd,
-			"for-each-ref",
-			"generic",
-			parseForEachRef,
-		);
-	});
-
-	const revList = Effect.fn("effected.git.Git.revList")(function* (
-		cwd: string,
-		ref: string,
-		options?: { readonly limit?: number; readonly firstParent?: boolean },
-	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.ref]: ref,
-			[Attr.firstParent]: options?.firstParent ?? false,
-		});
-		yield* rejectOptionLikeRefs(cwd, [ref]);
-		yield* rejectNonNaturalNumber(cwd, "a rev-list limit", options?.limit);
-		return yield* runParsed(
-			"Git.revList",
-			GitCommand.revList(ref, options?.limit, options?.firstParent ?? false),
-			cwd,
-			ref,
-			"generic",
-			(output) => output.split("\n").filter((line) => line.length > 0),
-		);
-	});
-
-	const commit = Effect.fn("effected.git.Git.commit")(function* (
-		cwd: string,
-		message: string,
-		options?: {
-			readonly all?: boolean;
-			readonly allowEmpty?: boolean;
-			readonly amend?: boolean;
-			readonly author?: string;
-			readonly sign?: boolean;
-		},
-	) {
-		const sign = options?.sign;
-		yield* Effect.annotateCurrentSpan({
-			[Attr.amend]: options?.amend ?? false,
-			[Attr.sign]: sign ?? "config",
-		});
-		const classified = yield* runFor(
-			GitCommand.commit(
-				message,
-				options?.all ?? false,
-				options?.allowEmpty ?? false,
-				options?.amend ?? false,
-				options?.author,
-				sign,
-			),
-			cwd,
-			sign === true ? "commitSigned" : "commit",
-		);
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "signingFailed":
-				return yield* Effect.fail(new SigningFailedError({ cwd, stderr: classified.stderr }));
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: "HEAD", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.commit: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const workTreePatch = Effect.fn("effected.git.Git.workTreePatch")(function* (
-		cwd: string,
-		ref: string,
-		options?: { readonly include?: ReadonlyArray<string>; readonly exclude?: ReadonlyArray<string> },
-	) {
-		const exclude = options?.exclude ?? [];
-		const include = options?.include;
-		yield* Effect.annotateCurrentSpan({
-			[Attr.ref]: ref,
-			[Attr.includeCount]: include === undefined ? "(work tree)" : include.length,
-			[Attr.excludeCount]: exclude.length,
-		});
-		yield* rejectOptionLikeRefs(cwd, [ref]);
-		const refuse = (args: ReadonlyArray<string>, display: string, quoted?: string) =>
-			Effect.fail(
-				new GitCommandError({
-					kind: "refused",
-					args,
-					cwd,
-					stderr: "",
-					detail: quoted === undefined ? display : `${display}: ${JSON.stringify(quoted)}`,
-					displayDetail: display,
-				}),
+	const branchList = unveiled(
+		Effect.fn("effected.git.Git.branchList")(function* (
+			cwd: string,
+			options?: { readonly remotes?: boolean; readonly all?: boolean },
+		) {
+			yield* Effect.annotateCurrentSpan({
+				[Attr.remoteBranches]: options?.remotes ?? false,
+				[Attr.all]: options?.all ?? false,
+			});
+			return yield* runParsed(
+				"Git.branchList",
+				GitCommand.branchList(options?.remotes ?? false, options?.all ?? false),
+				cwd,
+				"branches",
+				"generic",
+				parseBranchList,
 			);
-		if (include !== undefined && include.length === 0) {
-			return yield* refuse(
-				[],
-				"refused an empty include: it names no root to carry; leave include out to carry the whole work tree",
+		}, veiled),
+	);
+
+	const tagCreate = unveiled(
+		Effect.fn("effected.git.Git.tagCreate")(function* (
+			cwd: string,
+			name: string,
+			options?: { readonly ref?: string; readonly message?: string; readonly force?: boolean },
+		) {
+			yield* Effect.annotateCurrentSpan({
+				[Attr.tagName]: name,
+				[Attr.ref]: options?.ref ?? "HEAD",
+				[Attr.force]: options?.force ?? false,
+			});
+			yield* rejectOptionLikeRefs(cwd, [name, ...(options?.ref !== undefined ? [options.ref] : [])]);
+			return yield* runVoid(
+				"Git.tagCreate",
+				GitCommand.tagCreate(name, options?.ref, options?.message, options?.force ?? false),
+				cwd,
+				options?.ref ?? name,
 			);
-		}
-		const badRoot = include?.find(isMalformedIncludeRoot);
-		if (badRoot !== undefined) {
-			return yield* refuse(
-				[badRoot],
-				"refused an include root that is not a plain path relative to the work tree's root",
-				badRoot,
+		}, veiled),
+	);
+
+	const tagDelete = unveiled(
+		Effect.fn("effected.git.Git.tagDelete")(function* (cwd: string, name: string) {
+			yield* Effect.annotateCurrentSpan({ [Attr.tagName]: name });
+			yield* rejectOptionLikeRefs(cwd, [name]);
+			return yield* runVoid("Git.tagDelete", GitCommand.tagDelete(name), cwd, name);
+		}, veiled),
+	);
+
+	const tagList = unveiled(
+		Effect.fn("effected.git.Git.tagList")(function* (cwd: string, options?: { readonly pattern?: string }) {
+			yield* rejectOptionLikeRefs(cwd, options?.pattern !== undefined ? [options.pattern] : []);
+			return yield* runParsed("Git.tagList", GitCommand.tagList(options?.pattern), cwd, "tags", "generic", (output) =>
+				output.split("\n").filter((line) => line.length > 0),
 			);
-		}
-		const offending = exclude.find((pattern) => pattern === "" || pattern.includes("\n") || pattern.includes("\0"));
-		if (offending !== undefined) {
-			return yield* refuse(
-				[offending],
-				"refused an exclude pattern that is empty or holds a newline or NUL",
-				offending,
+		}, veiled),
+	);
+
+	const forEachRef = unveiled(
+		Effect.fn("effected.git.Git.forEachRef")(function* (
+			cwd: string,
+			options?: { readonly patterns?: ReadonlyArray<string> },
+		) {
+			yield* Effect.annotateCurrentSpan({ [Attr.patternCount]: (options?.patterns ?? []).length });
+			yield* rejectOptionLikeRefs(cwd, options?.patterns ?? []);
+			return yield* runParsed(
+				"Git.forEachRef",
+				GitCommand.forEachRef(options?.patterns ?? []),
+				cwd,
+				"for-each-ref",
+				"generic",
+				parseForEachRef,
 			);
-		}
-		const patch = GitCommand.workTreePatch(ref, exclude, include);
-		const { invocation: located, file: index } = yield* gitPathFile(cwd, "index");
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		return yield* Effect.scoped(
-			Effect.gen(function* () {
-				// The copy is the only index git writes: the real one is read once, by the copy, and never opened for
-				// writing, so it stays byte-identical. No index yet (nothing ever staged) is git's empty index.
-				const copy = yield* fs.makeTempDirectoryScoped({ prefix: "effected-git-index-" }).pipe(
-					Effect.map((directory) => path.join(directory, "index")),
-					Effect.tap((copy) => copyIndex(fs, index, copy)),
-					Effect.mapError((error) =>
-						// Named by the read that located the index: the copy is this member's own step, not git's diff.
-						unparseableOutput(
-							located,
-							cwd,
-							`could not copy the index ${index}: ${error.message}`,
-							"could not copy the index",
-						),
-					),
-				);
-				const env = { GIT_INDEX_FILE: copy };
-				// Unmerged stages first: a conflicted file's markers would otherwise travel as ordinary hunks.
-				const unmerged = yield* runWith(GitCommand.unmergedFiles(), cwd, "refFree", env);
-				switch (unmerged._tag) {
-					case "success": {
-						const paths = parseUnmergedPaths(unmerged.output);
-						if (paths.length > 0) return yield* Effect.fail(new UnmergedPathsError({ cwd, paths }));
-						break;
-					}
-					case "notARepository":
-						return yield* Effect.fail(new NotARepositoryError({ cwd }));
-					case "failure":
-						return yield* Effect.fail(unmerged.error);
-					default:
-						return yield* Effect.die(`Git.workTreePatch: unexpected classification "${unmerged._tag}"`);
-				}
-				const added = yield* runWith(GitCommand.intentToAdd(exclude), cwd, "refFree", env);
-				switch (added._tag) {
-					case "success":
-						break;
-					case "notARepository":
-						return yield* Effect.fail(new NotARepositoryError({ cwd }));
-					case "failure":
-						return yield* Effect.fail(added.error);
-					default:
-						return yield* Effect.die(`Git.workTreePatch: unexpected classification "${added._tag}"`);
-				}
-				const classified = yield* runWith(patch, cwd, "generic", env, true);
-				switch (classified._tag) {
-					case "success":
-						return classified.bytes ?? new Uint8Array(0);
-					case "notARepository":
-						return yield* Effect.fail(new NotARepositoryError({ cwd }));
-					case "unknownRef":
-						return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
-					case "failure":
-						return yield* Effect.fail(classified.error);
-					default:
-						return yield* Effect.die(`Git.workTreePatch: unexpected classification "${classified._tag}"`);
-				}
-			}),
-		);
-	});
+		}, veiled),
+	);
 
-	const wouldOverwrite = Effect.fn("effected.git.Git.wouldOverwrite")(function* (
-		cwd: string,
-		ref: string,
-		options?: { readonly untrackedParents?: boolean; readonly submodules?: boolean },
-	) {
-		const untrackedParents = options?.untrackedParents ?? true;
-		const submodules = options?.submodules ?? true;
-		yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref });
-		yield* rejectOptionLikeRefs(cwd, [ref]);
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		const top = yield* repoRoot(cwd);
-		const target = yield* lsTree(top, ref);
-		const before = (yield* refExists(top, "HEAD")) ? yield* lsTree(top, "HEAD") : [];
-		// Without the submodules: a gitlink's own state is read apart, so it can be named for what it is.
-		const unstaged = yield* unstagedChanges(top, { renames: false, ignoreSubmodules: "all" });
-		// With them: a submodule git shows as changed, because its checked-out commit moved or its work tree holds
-		// changes. The move does not write there, but it moves the gitlink the changes were made against.
-		const withSubmodules = submodules ? yield* unstagedChanges(top, { renames: false, ignoreSubmodules: "none" }) : [];
-		const staged = yield* stagedChanges(top, { renames: false });
-		const untracked = yield* untrackedFiles(top);
-		const ignored = yield* ignoredFiles(top, { directory: true });
-		// Read as git reads a boolean: a bare key is true, and `yes`, `on` or `1` are spellings of it.
-		const precompose = yield* runParsed(
-			"Git.wouldOverwrite",
-			GitCommand.configGetBool("core.precomposeunicode"),
-			top,
-			"core.precomposeunicode",
-			"quiet",
-			gitBoolean,
-			() => false,
-		);
+	const revList = unveiled(
+		Effect.fn("effected.git.Git.revList")(function* (
+			cwd: string,
+			ref: string,
+			options?: { readonly limit?: number; readonly firstParent?: boolean },
+		) {
+			yield* Effect.annotateCurrentSpan({
+				[Attr.ref]: ref,
+				[Attr.firstParent]: options?.firstParent ?? false,
+			});
+			yield* rejectOptionLikeRefs(cwd, [ref]);
+			yield* rejectNonNaturalNumber(cwd, "a rev-list limit", options?.limit);
+			return yield* runParsed(
+				"Git.revList",
+				GitCommand.revList(ref, options?.limit, options?.firstParent ?? false),
+				cwd,
+				ref,
+				"generic",
+				(output) => output.split("\n").filter((line) => line.length > 0),
+			);
+		}, veiled),
+	);
 
-		const found = new Map<string, OverwriteEntry>();
-		const report = (entry: OverwriteEntry) => {
-			if (!found.has(entry.path)) found.set(entry.path, entry);
-		};
-		for (const rel of [...staged, ...unstaged]) report(OverwriteEntry.make({ path: rel, reason: "modified" }));
-		const plain = new Set(unstaged);
-		for (const rel of withSubmodules) {
-			if (!plain.has(rel)) report(OverwriteEntry.make({ path: rel, reason: "submodule-modified" }));
-		}
-
-		const head = new Map(before.map((entry) => [entry.path, entry]));
-		const targeted = new Set(target.map((entry) => entry.path));
-		const headDirs = new Set(before.flatMap((entry) => parentsOf(entry.path)));
-		// `ignoredFiles` with `directory` lists a wholly ignored directory once, as `<dir>/`.
-		const isIgnored = (rel: string) =>
-			ignored.some((entry) => (entry.endsWith("/") ? `${rel}/`.startsWith(entry) : entry === rel));
-		const holdsUntracked = (dir: string) => [...untracked, ...ignored].some((rel) => rel.startsWith(`${dir}/`));
-
-		const listings = new Map<string, ReadonlyArray<string> | undefined>();
-		const listing = (dir: string) =>
-			listings.has(dir)
-				? Effect.succeed(listings.get(dir))
-				: fs.readDirectory(path.join(top, dir)).pipe(
-						Effect.map((names): ReadonlyArray<string> | undefined => names),
-						Effect.orElseSucceed(() => undefined),
-						Effect.tap((names) => Effect.sync(() => listings.set(dir, names))),
-					);
-		// What is at `rel`: `lstat` (never following a link) says whether the volume finds anything under that name,
-		// folding as the volume folds; the parent's listing says whether it holds exactly that spelling.
-		const looked = new Map<string, Lookup>();
-		const look = Effect.fnUntraced(function* (rel: string) {
-			const cached = looked.get(rel);
-			if (cached !== undefined) return cached;
-			const info = yield* fs.lstat(path.join(top, rel)).pipe(Effect.result);
-			let result: Lookup;
-			if (Result.isFailure(info)) {
-				result = info.failure.reason._tag === "NotFound" ? { _tag: "absent" } : { _tag: "unreadable" };
-			} else {
-				const slash = rel.lastIndexOf("/");
-				const parent = slash === -1 ? "" : rel.slice(0, slash);
-				const base = rel.slice(slash + 1);
-				const names = yield* listing(parent);
-				const kind = foundKind(info.success.type);
-				if (names === undefined) result = { _tag: "unreadable" };
-				else if (names.some((name) => name === base || (precompose && name.normalize("NFC") === base))) {
-					result = { _tag: "found", kind };
-				} else {
-					const other = names.find((name) => foldKey(name) === foldKey(base));
-					result = {
-						_tag: "folded",
-						kind,
-						...(other === undefined ? {} : { onDisk: parent === "" ? other : `${parent}/${other}` }),
-					};
-				}
+	const commit = unveiled(
+		Effect.fn("effected.git.Git.commit")(function* (
+			cwd: string,
+			message: string,
+			options?: {
+				readonly all?: boolean;
+				readonly allowEmpty?: boolean;
+				readonly amend?: boolean;
+				readonly author?: string;
+				readonly sign?: boolean;
+			},
+		) {
+			const sign = options?.sign;
+			yield* Effect.annotateCurrentSpan({
+				[Attr.amend]: options?.amend ?? false,
+				[Attr.sign]: sign ?? "config",
+			});
+			const classified = yield* runFor(
+				GitCommand.commit(
+					message,
+					options?.all ?? false,
+					options?.allowEmpty ?? false,
+					options?.amend ?? false,
+					options?.author,
+					sign,
+				),
+				cwd,
+				sign === true ? "commitSigned" : "commit",
+			);
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "signingFailed":
+					return yield* Effect.fail(new SigningFailedError({ cwd, stderr: classified.stderr }));
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: "HEAD", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.commit: unexpected classification "${classified._tag}"`);
 			}
-			looked.set(rel, result);
-			return result;
-		});
-		// Reports what stopped a lookup at `rel`: an unreadable entry or a folded spelling (absence is no loss).
-		const reportBlocked = (rel: string, lookup: Exclude<Lookup, { readonly _tag: "found" }>) => {
-			if (lookup._tag === "unreadable") report(OverwriteEntry.make({ path: rel, reason: "unreadable" }));
-			if (lookup._tag === "folded") {
-				report(
-					OverwriteEntry.make({
-						path: rel,
-						reason: "fold-collision",
-						found: lookup.kind,
-						...(lookup.onDisk === undefined ? {} : { onDisk: lookup.onDisk }),
+		}, veiled),
+	);
+
+	const workTreePatch = unveiled(
+		Effect.fn("effected.git.Git.workTreePatch")(function* (
+			cwd: string,
+			ref: string,
+			options?: { readonly include?: ReadonlyArray<string>; readonly exclude?: ReadonlyArray<string> },
+		) {
+			const exclude = options?.exclude ?? [];
+			const include = options?.include;
+			yield* Effect.annotateCurrentSpan({
+				[Attr.ref]: ref,
+				[Attr.includeCount]: include === undefined ? "(work tree)" : include.length,
+				[Attr.excludeCount]: exclude.length,
+			});
+			yield* rejectOptionLikeRefs(cwd, [ref]);
+			const refuse = (args: ReadonlyArray<string>, display: string, quoted?: string) =>
+				Effect.fail(
+					new GitCommandError({
+						kind: "refused",
+						args,
+						cwd,
+						stderr: "",
+						detail: quoted === undefined ? display : `${display}: ${JSON.stringify(quoted)}`,
+						displayDetail: display,
 					}),
 				);
+			if (include !== undefined && include.length === 0) {
+				return yield* refuse(
+					[],
+					"refused an empty include: it names no root to carry; leave include out to carry the whole work tree",
+				);
 			}
-		};
-
-		// Each path `HEAD` tracks that the target does not: the move removes it. A local edit to one is already a
-		// tracked change; what is left is what the removal goes through. A parent that is no longer a directory (a
-		// link, a file) is named, and nothing behind it is looked at; so is a path the volume finds only under another
-		// spelling, or cannot read.
-		for (const entry of before) {
-			if (targeted.has(entry.path)) continue;
-			let stopped = false;
-			for (const dir of parentsOf(entry.path)) {
-				const lookup = yield* look(dir);
-				if (lookup._tag === "found" && lookup.kind === "directory") continue;
-				stopped = true;
-				if (lookup._tag === "found") {
-					report(OverwriteEntry.make({ path: dir, reason: "kind-change", found: lookup.kind }));
-				} else {
-					reportBlocked(dir, lookup);
-				}
-				break;
+			const badRoot = include?.find(isMalformedIncludeRoot);
+			if (badRoot !== undefined) {
+				return yield* refuse(
+					[badRoot],
+					"refused an include root that is not a plain path relative to the work tree's root",
+					badRoot,
+				);
 			}
-			if (stopped || found.has(entry.path)) continue;
-			// Another kind of entry at the path itself is a change git already listed above.
-			const lookup = yield* look(entry.path);
-			if (lookup._tag !== "found") reportBlocked(entry.path, lookup);
-		}
+			const offending = exclude.find((pattern) => pattern === "" || pattern.includes("\n") || pattern.includes("\0"));
+			if (offending !== undefined) {
+				return yield* refuse(
+					[offending],
+					"refused an exclude pattern that is empty or holds a newline or NUL",
+					offending,
+				);
+			}
+			const patch = GitCommand.workTreePatch(ref, exclude, include);
+			const { invocation: located, file: index } = yield* gitPathFile(cwd, "index");
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			return yield* Effect.scoped(
+				Effect.gen(function* () {
+					// The copy is the only index git writes: the real one is read once, by the copy, and never opened for
+					// writing, so it stays byte-identical. No index yet (nothing ever staged) is git's empty index.
+					const copy = yield* fs.makeTempDirectoryScoped({ prefix: "effected-git-index-" }).pipe(
+						Effect.map((directory) => path.join(directory, "index")),
+						Effect.tap((copy) => copyIndex(fs, index, copy)),
+						Effect.mapError((error) =>
+							// Named by the read that located the index: the copy is this member's own step, not git's diff.
+							unparseableOutput(
+								located,
+								cwd,
+								`could not copy the index ${index}: ${error.message}`,
+								"could not copy the index",
+							),
+						),
+					);
+					const env = { GIT_INDEX_FILE: copy };
+					// Unmerged stages first: a conflicted file's markers would otherwise travel as ordinary hunks.
+					const unmerged = yield* runWith(GitCommand.unmergedFiles(), cwd, "refFree", env);
+					switch (unmerged._tag) {
+						case "success": {
+							const paths = parseUnmergedPaths(unmerged.output);
+							if (paths.length > 0) return yield* Effect.fail(new UnmergedPathsError({ cwd, paths }));
+							break;
+						}
+						case "notARepository":
+							return yield* Effect.fail(new NotARepositoryError({ cwd }));
+						case "failure":
+							return yield* Effect.fail(unmerged.error);
+						default:
+							return yield* Effect.die(`Git.workTreePatch: unexpected classification "${unmerged._tag}"`);
+					}
+					const added = yield* runWith(GitCommand.intentToAdd(exclude), cwd, "refFree", env);
+					switch (added._tag) {
+						case "success":
+							break;
+						case "notARepository":
+							return yield* Effect.fail(new NotARepositoryError({ cwd }));
+						case "failure":
+							return yield* Effect.fail(added.error);
+						default:
+							return yield* Effect.die(`Git.workTreePatch: unexpected classification "${added._tag}"`);
+					}
+					const classified = yield* runWith(patch, cwd, "generic", env, true);
+					switch (classified._tag) {
+						case "success":
+							return classified.bytes ?? new Uint8Array(0);
+						case "notARepository":
+							return yield* Effect.fail(new NotARepositoryError({ cwd }));
+						case "unknownRef":
+							return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
+						case "failure":
+							return yield* Effect.fail(classified.error);
+						default:
+							return yield* Effect.die(`Git.workTreePatch: unexpected classification "${classified._tag}"`);
+					}
+				}),
+			);
+		}, veiled),
+	);
 
-		for (const entry of target) {
-			const tracked = head.get(entry.path);
-			if (tracked !== undefined && tracked.mode === entry.mode && tracked.oid === entry.oid) continue;
-			if (found.has(entry.path)) continue;
-			// Each parent the move needs as a directory: a real directory passes; anything else on disk is lost unless
-			// it is the file or link `HEAD` tracks there, which the move replaces with the directory.
-			let stopped = false;
-			let named = false;
-			for (const dir of parentsOf(entry.path)) {
-				const lookup = yield* look(dir);
-				if (lookup._tag === "found" && lookup.kind === "directory") {
-					// A real directory `HEAD` does not track under this name is the user's own: the move writes into it.
-					// Only the outermost one is named; the walk goes on, so what is in the way deeper is still found.
-					if (untrackedParents && !named && !headDirs.has(dir)) {
-						named = true;
-						report(
-							OverwriteEntry.make({
-								path: dir,
-								reason: isIgnored(dir) ? "ignored-parent" : "untracked-parent",
-								found: "directory",
-							}),
+	const wouldOverwrite = unveiled(
+		Effect.fn("effected.git.Git.wouldOverwrite")(function* (
+			cwd: string,
+			ref: string,
+			options?: { readonly untrackedParents?: boolean; readonly submodules?: boolean },
+		) {
+			const untrackedParents = options?.untrackedParents ?? true;
+			const submodules = options?.submodules ?? true;
+			yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref });
+			yield* rejectOptionLikeRefs(cwd, [ref]);
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const top = yield* repoRoot(cwd);
+			const target = yield* lsTree(top, ref);
+			const before = (yield* refExists(top, "HEAD")) ? yield* lsTree(top, "HEAD") : [];
+			// Without the submodules: a gitlink's own state is read apart, so it can be named for what it is.
+			const unstaged = yield* unstagedChanges(top, { renames: false, ignoreSubmodules: "all" });
+			// With them: a submodule git shows as changed, because its checked-out commit moved or its work tree holds
+			// changes. The move does not write there, but it moves the gitlink the changes were made against.
+			const withSubmodules = submodules
+				? yield* unstagedChanges(top, { renames: false, ignoreSubmodules: "none" })
+				: [];
+			const staged = yield* stagedChanges(top, { renames: false });
+			const untracked = yield* untrackedFiles(top);
+			const ignored = yield* ignoredFiles(top, { directory: true });
+			// Read as git reads a boolean: a bare key is true, and `yes`, `on` or `1` are spellings of it.
+			const precompose = yield* runParsed(
+				"Git.wouldOverwrite",
+				GitCommand.configGetBool("core.precomposeunicode"),
+				top,
+				"core.precomposeunicode",
+				"quiet",
+				gitBoolean,
+				() => false,
+			);
+
+			const found = new Map<string, OverwriteEntry>();
+			const report = (entry: OverwriteEntry) => {
+				if (!found.has(entry.path)) found.set(entry.path, entry);
+			};
+			for (const rel of [...staged, ...unstaged]) report(OverwriteEntry.make({ path: rel, reason: "modified" }));
+			const plain = new Set(unstaged);
+			for (const rel of withSubmodules) {
+				if (!plain.has(rel)) report(OverwriteEntry.make({ path: rel, reason: "submodule-modified" }));
+			}
+
+			const head = new Map(before.map((entry) => [entry.path, entry]));
+			const targeted = new Set(target.map((entry) => entry.path));
+			const headDirs = new Set(before.flatMap((entry) => parentsOf(entry.path)));
+			// `ignoredFiles` with `directory` lists a wholly ignored directory once, as `<dir>/`.
+			const isIgnored = (rel: string) =>
+				ignored.some((entry) => (entry.endsWith("/") ? `${rel}/`.startsWith(entry) : entry === rel));
+			const holdsUntracked = (dir: string) => [...untracked, ...ignored].some((rel) => rel.startsWith(`${dir}/`));
+
+			const listings = new Map<string, ReadonlyArray<string> | undefined>();
+			const listing = (dir: string) =>
+				listings.has(dir)
+					? Effect.succeed(listings.get(dir))
+					: fs.readDirectory(path.join(top, dir)).pipe(
+							Effect.map((names): ReadonlyArray<string> | undefined => names),
+							Effect.orElseSucceed(() => undefined),
+							Effect.tap((names) => Effect.sync(() => listings.set(dir, names))),
 						);
+			// What is at `rel`: `lstat` (never following a link) says whether the volume finds anything under that name,
+			// folding as the volume folds; the parent's listing says whether it holds exactly that spelling.
+			const looked = new Map<string, Lookup>();
+			const look = Effect.fnUntraced(function* (rel: string) {
+				const cached = looked.get(rel);
+				if (cached !== undefined) return cached;
+				const info = yield* fs.lstat(path.join(top, rel)).pipe(Effect.result);
+				let result: Lookup;
+				if (Result.isFailure(info)) {
+					result = info.failure.reason._tag === "NotFound" ? { _tag: "absent" } : { _tag: "unreadable" };
+				} else {
+					const slash = rel.lastIndexOf("/");
+					const parent = slash === -1 ? "" : rel.slice(0, slash);
+					const base = rel.slice(slash + 1);
+					const names = yield* listing(parent);
+					const kind = foundKind(info.success.type);
+					if (names === undefined) result = { _tag: "unreadable" };
+					else if (names.some((name) => name === base || (precompose && name.normalize("NFC") === base))) {
+						result = { _tag: "found", kind };
+					} else {
+						const other = names.find((name) => foldKey(name) === foldKey(base));
+						result = {
+							_tag: "folded",
+							kind,
+							...(other === undefined ? {} : { onDisk: parent === "" ? other : `${parent}/${other}` }),
+						};
+					}
+				}
+				looked.set(rel, result);
+				return result;
+			});
+			// Reports what stopped a lookup at `rel`: an unreadable entry or a folded spelling (absence is no loss).
+			const reportBlocked = (rel: string, lookup: Exclude<Lookup, { readonly _tag: "found" }>) => {
+				if (lookup._tag === "unreadable") report(OverwriteEntry.make({ path: rel, reason: "unreadable" }));
+				if (lookup._tag === "folded") {
+					report(
+						OverwriteEntry.make({
+							path: rel,
+							reason: "fold-collision",
+							found: lookup.kind,
+							...(lookup.onDisk === undefined ? {} : { onDisk: lookup.onDisk }),
+						}),
+					);
+				}
+			};
+
+			// Each path `HEAD` tracks that the target does not: the move removes it. A local edit to one is already a
+			// tracked change; what is left is what the removal goes through. A parent that is no longer a directory (a
+			// link, a file) is named, and nothing behind it is looked at; so is a path the volume finds only under another
+			// spelling, or cannot read.
+			for (const entry of before) {
+				if (targeted.has(entry.path)) continue;
+				let stopped = false;
+				for (const dir of parentsOf(entry.path)) {
+					const lookup = yield* look(dir);
+					if (lookup._tag === "found" && lookup.kind === "directory") continue;
+					stopped = true;
+					if (lookup._tag === "found") {
+						report(OverwriteEntry.make({ path: dir, reason: "kind-change", found: lookup.kind }));
+					} else {
+						reportBlocked(dir, lookup);
+					}
+					break;
+				}
+				if (stopped || found.has(entry.path)) continue;
+				// Another kind of entry at the path itself is a change git already listed above.
+				const lookup = yield* look(entry.path);
+				if (lookup._tag !== "found") reportBlocked(entry.path, lookup);
+			}
+
+			for (const entry of target) {
+				const tracked = head.get(entry.path);
+				if (tracked !== undefined && tracked.mode === entry.mode && tracked.oid === entry.oid) continue;
+				if (found.has(entry.path)) continue;
+				// Each parent the move needs as a directory: a real directory passes; anything else on disk is lost unless
+				// it is the file or link `HEAD` tracks there, which the move replaces with the directory.
+				let stopped = false;
+				let named = false;
+				for (const dir of parentsOf(entry.path)) {
+					const lookup = yield* look(dir);
+					if (lookup._tag === "found" && lookup.kind === "directory") {
+						// A real directory `HEAD` does not track under this name is the user's own: the move writes into it.
+						// Only the outermost one is named; the walk goes on, so what is in the way deeper is still found.
+						if (untrackedParents && !named && !headDirs.has(dir)) {
+							named = true;
+							report(
+								OverwriteEntry.make({
+									path: dir,
+									reason: isIgnored(dir) ? "ignored-parent" : "untracked-parent",
+									found: "directory",
+								}),
+							);
+						}
+						continue;
+					}
+					stopped = true;
+					if (lookup._tag !== "found") {
+						reportBlocked(dir, lookup);
+						break;
+					}
+					const atDir = head.get(dir);
+					if (atDir === undefined || kindOfMode(atDir.mode) !== lookup.kind) {
+						report(OverwriteEntry.make({ path: dir, reason: "kind-change", found: lookup.kind }));
+					}
+					break;
+				}
+				if (stopped) continue;
+				const lookup = yield* look(entry.path);
+				if (lookup._tag !== "found") {
+					reportBlocked(entry.path, lookup);
+					continue;
+				}
+				if (tracked !== undefined && kindOfMode(tracked.mode) === lookup.kind) continue;
+				if (lookup.kind === "directory") {
+					// A new submodule is checked out into the directory, leaving what is there; a file or link replaces it,
+					// which loses whatever in it `HEAD` does not track.
+					if (entry.type === "commit" && tracked === undefined) continue;
+					if (tracked !== undefined || !headDirs.has(entry.path) || holdsUntracked(entry.path)) {
+						report(OverwriteEntry.make({ path: entry.path, reason: "kind-change", found: "directory" }));
 					}
 					continue;
 				}
-				stopped = true;
-				if (lookup._tag !== "found") {
-					reportBlocked(dir, lookup);
-					break;
-				}
-				const atDir = head.get(dir);
-				if (atDir === undefined || kindOfMode(atDir.mode) !== lookup.kind) {
-					report(OverwriteEntry.make({ path: dir, reason: "kind-change", found: lookup.kind }));
-				}
-				break;
+				report(
+					OverwriteEntry.make({
+						path: entry.path,
+						reason:
+							tracked !== undefined || entry.type === "commit"
+								? "kind-change"
+								: isIgnored(entry.path)
+									? "ignored"
+									: "untracked",
+						found: lookup.kind,
+					}),
+				);
 			}
-			if (stopped) continue;
-			const lookup = yield* look(entry.path);
-			if (lookup._tag !== "found") {
-				reportBlocked(entry.path, lookup);
-				continue;
-			}
-			if (tracked !== undefined && kindOfMode(tracked.mode) === lookup.kind) continue;
-			if (lookup.kind === "directory") {
-				// A new submodule is checked out into the directory, leaving what is there; a file or link replaces it,
-				// which loses whatever in it `HEAD` does not track.
-				if (entry.type === "commit" && tracked === undefined) continue;
-				if (tracked !== undefined || !headDirs.has(entry.path) || holdsUntracked(entry.path)) {
-					report(OverwriteEntry.make({ path: entry.path, reason: "kind-change", found: "directory" }));
-				}
-				continue;
-			}
-			report(
-				OverwriteEntry.make({
-					path: entry.path,
-					reason:
-						tracked !== undefined || entry.type === "commit"
-							? "kind-change"
-							: isIgnored(entry.path)
-								? "ignored"
-								: "untracked",
-					found: lookup.kind,
-				}),
-			);
-		}
-		return [...found.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-	});
+			return [...found.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+		}, veiled),
+	);
 
 	/** Annotates the span with an apply's options and answers them in `GitCommand.apply`'s argument order. */
 	const applyFlags = (options: ApplyOptions | undefined) => {
@@ -8339,245 +8566,251 @@ const make = (
 		}
 	});
 
-	const apply = Effect.fn("effected.git.Git.apply")(function* (
-		cwd: string,
-		patch: Uint8Array | string,
-		options?: ApplyOptions,
-	) {
-		const flags = yield* applyFlags(options);
-		// git refuses an empty patch (`No valid patches in input`); there is nothing to apply.
-		if (patch.length === 0) return undefined;
-		const pins = yield* mergeDriverPins("Git.apply", cwd, options);
-		const classified = yield* runFor(GitCommand.apply(patch, ...flags), cwd, "apply", undefined, false, pins);
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "applyConflict":
-				return yield* Effect.fail(
-					new ApplyConflictError({ cwd, paths: classified.paths, keptOurs: classified.keptOurs }),
-				);
-			case "patchDoesNotApply":
-				return yield* Effect.fail(new PatchDoesNotApplyError({ cwd, paths: classified.paths }));
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.apply: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const applyReport = Effect.fn("effected.git.Git.applyReport")(function* (
-		cwd: string,
-		patch: Uint8Array | string,
-		options?: ApplyOptions,
-	) {
-		const flags = yield* applyFlags(options);
-		if (patch.length === 0) return ApplyReport.make({ outcome: "applied", paths: [] });
-		// The files the patch covers, read from the patch itself: git's own report names only the files it merged.
-		const listed = yield* runFor(GitCommand.applyNumstat(patch, flags[3]), cwd, "apply");
-		switch (listed._tag) {
-			case "success":
-				break;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "failure":
-				return yield* Effect.fail(listed.error);
-			default:
-				return yield* Effect.die(`Git.applyReport: unexpected classification "${listed._tag}"`);
-		}
-		const files = parseApplyNumstat(listed.output);
-		const report = (
-			outcome: ApplyReport["outcome"],
-			resultOf: (path: string) => ApplyPathResult["result"],
-			named: ReadonlyArray<string>,
-		) => {
-			const known = new Set(files.map((file) => file.path));
-			return ApplyReport.make({
-				outcome,
-				paths: [
-					...files,
-					// A path git named that the listing spells another way (a deletion, a rename's old name).
-					...named.filter((path) => !known.has(path)).map((path) => ({ path, binary: false })),
-				].map((file) => ApplyPathResult.make({ path: file.path, result: resultOf(file.path), binary: file.binary })),
-			});
-		};
-		const pins = yield* mergeDriverPins("Git.applyReport", cwd, options);
-		const classified = yield* runFor(GitCommand.apply(patch, ...flags), cwd, "apply", undefined, false, pins);
-		switch (classified._tag) {
-			case "success":
-				return report("applied", () => "clean", []);
-			case "applyConflict": {
-				const { paths, keptOurs } = classified;
-				return report(
-					"conflicted",
-					(path) => (keptOurs.includes(path) ? "kept-ours" : paths.includes(path) ? "conflicted" : "clean"),
-					[...paths, ...keptOurs],
-				);
+	const apply = unveiled(
+		Effect.fn("effected.git.Git.apply")(function* (cwd: string, patch: Uint8Array | string, options?: ApplyOptions) {
+			const flags = yield* applyFlags(options);
+			// git refuses an empty patch (`No valid patches in input`); there is nothing to apply.
+			if (patch.length === 0) return undefined;
+			const pins = yield* mergeDriverPins("Git.apply", cwd, options);
+			const classified = yield* runFor(GitCommand.apply(patch, ...flags), cwd, "apply", undefined, false, pins);
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "applyConflict":
+					return yield* Effect.fail(
+						new ApplyConflictError({ cwd, paths: classified.paths, keptOurs: classified.keptOurs }),
+					);
+				case "patchDoesNotApply":
+					return yield* Effect.fail(new PatchDoesNotApplyError({ cwd, paths: classified.paths }));
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.apply: unexpected classification "${classified._tag}"`);
 			}
-			case "patchDoesNotApply": {
-				const { paths } = classified;
-				return report("refused", (path) => (paths.includes(path) ? "rejected" : "not-applied"), paths);
-			}
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.applyReport: unexpected classification "${classified._tag}"`);
-		}
-	});
+		}, veiled),
+	);
 
-	const raw = Effect.fn("effected.git.Git.raw")(function* (
-		cwd: string,
-		args: ReadonlyArray<string>,
-		options?: { readonly stdin?: string | Uint8Array; readonly network?: boolean },
-	) {
-		const [subcommand] = args;
-		const network = options?.network ?? false;
-		// Only the subcommand word is annotated: every later argument is the caller's and may be a URL or a path.
-		yield* Effect.annotateCurrentSpan({
-			[Attr.subcommand]: isSubcommandName(subcommand) ? subcommand : "(refused)",
-			[Attr.network]: network,
-		});
-		const refuse = (display: string) =>
-			Effect.fail(
-				// No argument is echoed: one that is refused here is one nothing has classified as safe to store.
-				new GitCommandError({ kind: "refused", args: [], cwd, stderr: "", detail: display, displayDetail: display }),
-			);
-		// An option before the subcommand is git's own (`-c`, `-C`, `--git-dir`, `--exec-path`, `--config-env`): it
-		// would be read after the pins and could undo any of them.
-		if (!isSubcommandName(subcommand)) {
-			return yield* refuse("refused a raw invocation whose first argument is not a subcommand name");
-		}
-		if (args.some((arg) => arg.includes("\0"))) {
-			return yield* refuse("refused a raw invocation with an argument holding a NUL");
-		}
-		const invocation = GitCommand.raw(args, options?.stdin);
-		// Any argument may be a remote address, so the `ext::` and `fd::` defaults always apply.
-		const classified = yield* network
-			? runForNetwork(invocation, cwd, "raw", false, true)
-			: runFor(invocation, cwd, "raw", undefined, true);
-		switch (classified._tag) {
-			case "raw":
-				yield* Effect.annotateCurrentSpan({ [Attr.exitCode]: classified.exitCode });
-				return GitRawResult.make({
-					stdout: classified.stdout,
-					stderr: classified.stderr,
-					exitCode: classified.exitCode,
+	const applyReport = unveiled(
+		Effect.fn("effected.git.Git.applyReport")(function* (
+			cwd: string,
+			patch: Uint8Array | string,
+			options?: ApplyOptions,
+		) {
+			const flags = yield* applyFlags(options);
+			if (patch.length === 0) return ApplyReport.make({ outcome: "applied", paths: [] });
+			// The files the patch covers, read from the patch itself: git's own report names only the files it merged.
+			const listed = yield* runFor(GitCommand.applyNumstat(patch, flags[3]), cwd, "apply");
+			switch (listed._tag) {
+				case "success":
+					break;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(listed.error);
+				default:
+					return yield* Effect.die(`Git.applyReport: unexpected classification "${listed._tag}"`);
+			}
+			const files = parseApplyNumstat(listed.output);
+			const report = (
+				outcome: ApplyReport["outcome"],
+				resultOf: (path: string) => ApplyPathResult["result"],
+				named: ReadonlyArray<string>,
+			) => {
+				const known = new Set(files.map((file) => file.path));
+				return ApplyReport.make({
+					outcome,
+					paths: [
+						...files,
+						// A path git named that the listing spells another way (a deletion, a rename's old name).
+						...named.filter((path) => !known.has(path)).map((path) => ({ path, binary: false })),
+					].map((file) => ApplyPathResult.make({ path: file.path, result: resultOf(file.path), binary: file.binary })),
 				});
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.raw: unexpected classification "${classified._tag}"`);
-		}
-	});
+			};
+			const pins = yield* mergeDriverPins("Git.applyReport", cwd, options);
+			const classified = yield* runFor(GitCommand.apply(patch, ...flags), cwd, "apply", undefined, false, pins);
+			switch (classified._tag) {
+				case "success":
+					return report("applied", () => "clean", []);
+				case "applyConflict": {
+					const { paths, keptOurs } = classified;
+					return report(
+						"conflicted",
+						(path) => (keptOurs.includes(path) ? "kept-ours" : paths.includes(path) ? "conflicted" : "clean"),
+						[...paths, ...keptOurs],
+					);
+				}
+				case "patchDoesNotApply": {
+					const { paths } = classified;
+					return report("refused", (path) => (paths.includes(path) ? "rejected" : "not-applied"), paths);
+				}
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.applyReport: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const objectInfo = Effect.fn("effected.git.Git.objectInfo")(function* (cwd: string, object: string) {
-		yield* Effect.annotateCurrentSpan({ [Attr.ref]: object });
-		const invocation = GitCommand.objectInfo(object);
-		// The name is one line of the batch's input: an empty one, or one holding a line break, would ask something else.
-		if (object === "" || object.includes("\n") || object.includes("\r") || object.includes("\0")) {
-			return yield* Effect.fail(
-				new GitCommandError({
-					kind: "refused",
-					args: invocation.redactedArgs,
-					cwd,
-					stderr: "",
-					detail: `refused an object name that is empty or holds a line break or NUL: ${JSON.stringify(object)}`,
-					displayDetail: "refused an object name that is empty or holds a line break or NUL",
-				}),
-			);
-		}
-		const classified = yield* runFor(invocation, cwd, "refFree");
-		switch (classified._tag) {
-			case "success": {
-				const line = classified.output.endsWith("\n") ? classified.output.slice(0, -1) : classified.output;
-				const info = parseObjectHeader(line);
-				if (info !== undefined) return Option.some(info);
-				if (line === `${object} missing`) return Option.none<GitObjectInfo>();
+	const raw = unveiled(
+		Effect.fn("effected.git.Git.raw")(function* (
+			cwd: string,
+			args: ReadonlyArray<string>,
+			options?: { readonly stdin?: string | Uint8Array; readonly network?: boolean },
+		) {
+			const [subcommand] = args;
+			const network = options?.network ?? false;
+			// Only the subcommand word is annotated: every later argument is the caller's and may be a URL or a path.
+			yield* Effect.annotateCurrentSpan({
+				[Attr.subcommand]: isSubcommandName(subcommand) ? subcommand : "(refused)",
+				[Attr.network]: network,
+			});
+			const refuse = (display: string) =>
+				Effect.fail(
+					// No argument is echoed: one that is refused here is one nothing has classified as safe to store.
+					new GitCommandError({ kind: "refused", args: [], cwd, stderr: "", detail: display, displayDetail: display }),
+				);
+			// An option before the subcommand is git's own (`-c`, `-C`, `--git-dir`, `--exec-path`, `--config-env`): it
+			// would be read after the pins and could undo any of them.
+			if (!isSubcommandName(subcommand)) {
+				return yield* refuse("refused a raw invocation whose first argument is not a subcommand name");
+			}
+			if (args.some((arg) => arg.includes("\0"))) {
+				return yield* refuse("refused a raw invocation with an argument holding a NUL");
+			}
+			const invocation = GitCommand.raw(args, options?.stdin);
+			// Any argument may be a remote address, so the `ext::` and `fd::` defaults always apply.
+			const classified = yield* network
+				? runForNetwork(invocation, cwd, "raw", false, true)
+				: runFor(invocation, cwd, "raw", undefined, true);
+			switch (classified._tag) {
+				case "raw":
+					yield* Effect.annotateCurrentSpan({ [Attr.exitCode]: classified.exitCode });
+					return GitRawResult.make({
+						stdout: classified.stdout,
+						stderr: classified.stderr,
+						exitCode: classified.exitCode,
+					});
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.raw: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const objectInfo = unveiled(
+		Effect.fn("effected.git.Git.objectInfo")(function* (cwd: string, object: string) {
+			yield* Effect.annotateCurrentSpan({ [Attr.ref]: object });
+			const invocation = GitCommand.objectInfo(object);
+			// The name is one line of the batch's input: an empty one, or one holding a line break, would ask something else.
+			if (object === "" || object.includes("\n") || object.includes("\r") || object.includes("\0")) {
+				return yield* Effect.fail(
+					new GitCommandError({
+						kind: "refused",
+						args: invocation.redactedArgs,
+						cwd,
+						stderr: "",
+						detail: `refused an object name that is empty or holds a line break or NUL: ${JSON.stringify(object)}`,
+						displayDetail: "refused an object name that is empty or holds a line break or NUL",
+					}),
+				);
+			}
+			const classified = yield* runFor(invocation, cwd, "refFree");
+			switch (classified._tag) {
+				case "success": {
+					const line = classified.output.endsWith("\n") ? classified.output.slice(0, -1) : classified.output;
+					const info = parseObjectHeader(line);
+					if (info !== undefined) return Option.some(info);
+					if (line === `${object} missing`) return Option.none<GitObjectInfo>();
+					return yield* Effect.fail(
+						unparseableOutput(
+							invocation,
+							cwd,
+							line === `${object} ambiguous`
+								? `the object name is ambiguous: ${JSON.stringify(object)}`
+								: `unparseable cat-file answer: ${JSON.stringify(line.slice(0, 200))}`,
+							line === `${object} ambiguous` ? "the object name is ambiguous" : "unparseable cat-file answer",
+						),
+					);
+				}
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.objectInfo: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
+
+	const readObject = unveiled(
+		Effect.fn("effected.git.Git.readObject")(function* (cwd: string, oid: string) {
+			yield* Effect.annotateCurrentSpan({ [Attr.ref]: oid });
+			const invocation = GitCommand.readObject(oid);
+			// Only a full id can be checked: a ref or an abbreviation names whatever it resolves to.
+			if (!isObjectId(oid)) {
+				return yield* Effect.fail(
+					new GitCommandError({
+						kind: "refused",
+						args: invocation.redactedArgs,
+						cwd,
+						stderr: "",
+						detail: `refused an object id that is not a full lowercase hex id: ${JSON.stringify(oid)}`,
+						displayDetail: "refused an object id that is not a full lowercase hex id",
+					}),
+				);
+			}
+			const read = yield* runWith(invocation, cwd, "refFree", {}, true);
+			switch (read._tag) {
+				case "success":
+					break;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(read.error);
+				default:
+					return yield* Effect.die(`Git.readObject: unexpected classification "${read._tag}"`);
+			}
+			const answer = read.bytes ?? new Uint8Array(0);
+			const feed = answer.indexOf(0x0a);
+			const header = new TextDecoder().decode(feed === -1 ? answer : answer.subarray(0, feed));
+			if (header === `${oid} missing`) return Option.none<GitObject>();
+			const info = parseObjectHeader(header);
+			if (info === undefined || info.oid !== oid || answer.length < feed + 1 + info.size) {
 				return yield* Effect.fail(
 					unparseableOutput(
 						invocation,
 						cwd,
-						line === `${object} ambiguous`
-							? `the object name is ambiguous: ${JSON.stringify(object)}`
-							: `unparseable cat-file answer: ${JSON.stringify(line.slice(0, 200))}`,
-						line === `${object} ambiguous` ? "the object name is ambiguous" : "unparseable cat-file answer",
+						`unparseable cat-file answer: ${JSON.stringify(header.slice(0, 200))}`,
+						"unparseable cat-file answer",
 					),
 				);
 			}
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.objectInfo: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const readObject = Effect.fn("effected.git.Git.readObject")(function* (cwd: string, oid: string) {
-		yield* Effect.annotateCurrentSpan({ [Attr.ref]: oid });
-		const invocation = GitCommand.readObject(oid);
-		// Only a full id can be checked: a ref or an abbreviation names whatever it resolves to.
-		if (!isObjectId(oid)) {
-			return yield* Effect.fail(
-				new GitCommandError({
-					kind: "refused",
-					args: invocation.redactedArgs,
-					cwd,
-					stderr: "",
-					detail: `refused an object id that is not a full lowercase hex id: ${JSON.stringify(oid)}`,
-					displayDetail: "refused an object id that is not a full lowercase hex id",
-				}),
-			);
-		}
-		const read = yield* runWith(invocation, cwd, "refFree", {}, true);
-		switch (read._tag) {
-			case "success":
-				break;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "failure":
-				return yield* Effect.fail(read.error);
-			default:
-				return yield* Effect.die(`Git.readObject: unexpected classification "${read._tag}"`);
-		}
-		const answer = read.bytes ?? new Uint8Array(0);
-		const feed = answer.indexOf(0x0a);
-		const header = new TextDecoder().decode(feed === -1 ? answer : answer.subarray(0, feed));
-		if (header === `${oid} missing`) return Option.none<GitObject>();
-		const info = parseObjectHeader(header);
-		if (info === undefined || info.oid !== oid || answer.length < feed + 1 + info.size) {
-			return yield* Effect.fail(
-				unparseableOutput(
-					invocation,
-					cwd,
-					`unparseable cat-file answer: ${JSON.stringify(header.slice(0, 200))}`,
-					"unparseable cat-file answer",
-				),
-			);
-		}
-		const bytes = answer.slice(feed + 1, feed + 1 + info.size);
-		// git names an object by the hash of its type, size and content. Hashing what was read as that type, in the
-		// repository's own object format, is the same computation; nothing is written.
-		const hashed = yield* runFor(GitCommand.hashObject(bytes, info.type), cwd, "refFree");
-		switch (hashed._tag) {
-			case "success": {
-				const actual = hashed.output.trim();
-				if (actual !== oid) {
-					return yield* Effect.fail(new ObjectHashMismatchError({ cwd, oid, actual, type: info.type }));
+			const bytes = answer.slice(feed + 1, feed + 1 + info.size);
+			// git names an object by the hash of its type, size and content. Hashing what was read as that type, in the
+			// repository's own object format, is the same computation; nothing is written.
+			const hashed = yield* runFor(GitCommand.hashObject(bytes, info.type), cwd, "refFree");
+			switch (hashed._tag) {
+				case "success": {
+					const actual = hashed.output.trim();
+					if (actual !== oid) {
+						return yield* Effect.fail(new ObjectHashMismatchError({ cwd, oid, actual, type: info.type }));
+					}
+					return Option.some(GitObject.make({ oid, type: info.type, bytes }));
 				}
-				return Option.some(GitObject.make({ oid, type: info.type, bytes }));
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(hashed.error);
+				default:
+					return yield* Effect.die(`Git.readObject: unexpected classification "${hashed._tag}"`);
 			}
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "failure":
-				return yield* Effect.fail(hashed.error);
-			default:
-				return yield* Effect.die(`Git.readObject: unexpected classification "${hashed._tag}"`);
-		}
-	});
+		}, veiled),
+	);
 
 	/** Runs a `hash-object` invocation and answers the id it printed. */
 	const runHash = (method: string, invocation: GitInvocation, cwd: string) =>
@@ -8606,855 +8839,910 @@ const make = (
 			}
 		});
 
-	const hashObject = Effect.fn("effected.git.Git.hashObject")(function* (
-		cwd: string,
-		content: Uint8Array | string,
-		options?: {
-			readonly type?: "blob" | "commit" | "tree" | "tag";
-			readonly write?: boolean;
-			readonly path?: string;
-		},
-	) {
-		const type = options?.type ?? "blob";
-		const write = options?.write ?? false;
-		yield* Effect.annotateCurrentSpan({ [Attr.objectType]: type, [Attr.write]: write });
-		return yield* runHash("Git.hashObject", GitCommand.hashObject(content, type, write, options?.path), cwd);
-	});
+	const hashObject = unveiled(
+		Effect.fn("effected.git.Git.hashObject")(function* (
+			cwd: string,
+			content: Uint8Array | string,
+			options?: {
+				readonly type?: "blob" | "commit" | "tree" | "tag";
+				readonly write?: boolean;
+				readonly path?: string;
+			},
+		) {
+			const type = options?.type ?? "blob";
+			const write = options?.write ?? false;
+			yield* Effect.annotateCurrentSpan({ [Attr.objectType]: type, [Attr.write]: write });
+			return yield* runHash("Git.hashObject", GitCommand.hashObject(content, type, write, options?.path), cwd);
+		}, veiled),
+	);
 
-	const hashFile = Effect.fn("effected.git.Git.hashFile")(function* (
-		cwd: string,
-		path: string,
-		options?: { readonly write?: boolean },
-	) {
-		const write = options?.write ?? false;
-		yield* Effect.annotateCurrentSpan({ [Attr.write]: write });
-		if (isRelativePath(path)) yield* Effect.annotateCurrentSpan({ [Attr.path]: path });
-		const invocation = GitCommand.hashFile(path, write);
-		const fs = yield* FileSystem.FileSystem;
-		const paths = yield* Path.Path;
-		const file = paths.resolve(cwd, path);
-		// Never through a link: the index records a link as a blob of its target text, not as the file it points at.
-		type Found =
-			| { readonly _tag: "absent" }
-			| { readonly _tag: "other" }
-			| { readonly _tag: "link"; readonly target: string };
-		const found = yield* fs.lstat(file).pipe(
-			Effect.flatMap(
-				(info): Effect.Effect<Found, PlatformError.PlatformError> =>
-					info.type === "SymbolicLink"
-						? Effect.map(fs.readLink(file), (target) => ({ _tag: "link", target }))
-						: Effect.succeed({ _tag: "other" }),
-			),
-			Effect.catch(
-				(error): Effect.Effect<Found, GitCommandError> =>
-					error.reason._tag === "NotFound"
-						? Effect.succeed({ _tag: "absent" })
-						: Effect.fail(
-								unparseableOutput(
-									invocation,
-									cwd,
-									`could not read ${file}: ${error.message}`,
-									"could not read a file of the repository",
-								),
-							),
-			),
-		);
-		if (found._tag === "absent") return Option.none<string>();
-		return Option.some(
-			yield* runHash(
-				"Git.hashFile",
-				found._tag === "link" ? GitCommand.hashObject(found.target, "blob", write) : invocation,
-				cwd,
-			),
-		);
-	});
-
-	const checkoutExpecting = Effect.fn("effected.git.Git.checkoutExpecting")(function* (
-		cwd: string,
-		ref: string,
-		expected: ReadonlyArray<CheckoutExpectation>,
-		options?: { readonly detach?: boolean; readonly branch?: string },
-	) {
-		const detach = options?.detach ?? false;
-		const branch = options?.branch;
-		yield* Effect.annotateCurrentSpan({
-			[Attr.ref]: ref,
-			[Attr.detach]: detach,
-			[Attr.pathCount]: expected.length,
-		});
-		yield* rejectOptionLikeRefs(cwd, branch !== undefined ? [ref, branch] : [ref]);
-		const refuse = (display: string, quoted?: string) =>
-			Effect.fail(
-				new GitCommandError({
-					kind: "refused",
-					args: quoted === undefined ? [] : [quoted],
-					cwd,
-					stderr: "",
-					detail: quoted === undefined ? display : `${display}: ${JSON.stringify(quoted)}`,
-					displayDetail: display,
-				}),
-			);
-		if (detach && branch !== undefined) {
-			return yield* refuse(
-				"refused checkout with both branch and detach: git cannot create a branch and detach HEAD at once",
-			);
-		}
-		// Everything a caller supplies is checked before any spawn: a path git would read another way, a path named
-		// twice (two expectations for one file), and an id that is not a full one (an abbreviation names whatever it
-		// resolves to, which is no expectation at all).
-		const named = new Map<string, CheckoutExpectation>();
-		for (const entry of expected) {
-			if (isMalformedIncludeRoot(entry.path) || entry.path.endsWith("/")) {
-				return yield* refuse(
-					"refused an expected path that is not a plain file path relative to the work tree's root",
-					entry.path,
-				);
-			}
-			if (named.has(entry.path)) return yield* refuse("refused a path expected twice", entry.path);
-			if (Option.isSome(entry.oid) && !isObjectId(entry.oid.value)) {
-				return yield* refuse("refused an expected blob id that is not a full lowercase hex id", entry.oid.value);
-			}
-			if (entry.mode !== undefined && !EXPECT_MODES.has(entry.mode)) {
-				return yield* refuse("refused an expected mode that is not 100644, 100755 or 120000", entry.mode);
-			}
-			named.set(entry.path, entry);
-		}
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		const top = yield* repoRoot(cwd);
-		// The commit is resolved once and the switch names it by id. Only the last step can need the name again, and it
-		// checks that the name still means this commit.
-		const resolved = yield* objectInfo(top, `${ref}^{commit}`);
-		if (Option.isNone(resolved)) return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
-		const commit = resolved.value.oid;
-		const target = new Set((yield* lsTree(top, commit)).map((entry) => entry.path));
-		const { invocation: located, file: index } = yield* gitPathFile(top, "index");
-		const unusable = (detail: string, display: string) => unparseableOutput(located, cwd, detail, display);
-		/** One spawn's outcome as the member's own failure; `treeRefusal` is read by the switch alone. */
-		const settled = (
-			classified: Classified,
-			missingRef = "HEAD",
-		): Effect.Effect<string, GitCommandError | NotARepositoryError | UnknownRefError> => {
-			switch (classified._tag) {
-				case "success":
-					return Effect.succeed(classified.output);
-				case "notARepository":
-					return Effect.fail(new NotARepositoryError({ cwd }));
-				case "unknownRef":
-					return Effect.fail(new UnknownRefError({ ref: missingRef, cwd }));
-				case "failure":
-					return Effect.fail(classified.error);
-				default:
-					return Effect.die(`Git.checkoutExpecting: unexpected classification "${classified._tag}"`);
-			}
-		};
-		/** What the work tree holds at a named path, never through a link. */
-		const kindOf = (rel: string) =>
-			fs.lstat(path.join(top, rel)).pipe(
-				Effect.map((info) =>
-					info.type === "SymbolicLink"
-						? ("120000" as const)
-						: info.type === "File"
-							? (info.mode & 0o111) !== 0
-								? ("100755" as const)
-								: ("100644" as const)
-							: ("other" as const),
+	const hashFile = unveiled(
+		Effect.fn("effected.git.Git.hashFile")(function* (
+			cwd: string,
+			path: string,
+			options?: { readonly write?: boolean },
+		) {
+			const write = options?.write ?? false;
+			yield* Effect.annotateCurrentSpan({ [Attr.write]: write });
+			if (isRelativePath(path)) yield* Effect.annotateCurrentSpan({ [Attr.path]: path });
+			const invocation = GitCommand.hashFile(path, write);
+			const fs = yield* FileSystem.FileSystem;
+			const paths = yield* Path.Path;
+			const file = paths.resolve(cwd, path);
+			// Never through a link: the index records a link as a blob of its target text, not as the file it points at.
+			type Found =
+				| { readonly _tag: "absent" }
+				| { readonly _tag: "other" }
+				| { readonly _tag: "link"; readonly target: string };
+			const found = yield* fs.lstat(file).pipe(
+				Effect.flatMap(
+					(info): Effect.Effect<Found, PlatformError.PlatformError> =>
+						info.type === "SymbolicLink"
+							? Effect.map(fs.readLink(file), (target) => ({ _tag: "link", target }))
+							: Effect.succeed({ _tag: "other" }),
 				),
-				// Nothing there, or a file where a parent directory should be: either way the path holds nothing.
-				Effect.orElseSucceed(() => "absent" as const),
+				Effect.catch(
+					(error): Effect.Effect<Found, GitCommandError> =>
+						error.reason._tag === "NotFound"
+							? Effect.succeed({ _tag: "absent" })
+							: Effect.fail(
+									unparseableOutput(
+										invocation,
+										cwd,
+										`could not read ${file}: ${error.message}`,
+										"could not read a file of the repository",
+									),
+								),
+				),
 			);
-		yield* Effect.scoped(
-			Effect.gen(function* () {
-				// git's own lock on the index, taken the way git takes it (an exclusive create of `index.lock`): no other
-				// git process can write the index while it is held, and it doubles as the private index every step below
-				// reads and writes. The real index is replaced only by the switch, by rename, when git refuses nothing.
-				const lock = `${index}.lock`;
-				yield* Effect.acquireRelease(fs.writeFile(lock, new Uint8Array(0), { flag: "wx" }), () =>
-					Effect.ignore(fs.remove(lock)),
-				).pipe(
-					Effect.mapError((error) =>
-						error.reason._tag === "AlreadyExists"
-							? unusable(
-									`the index is locked (${lock} exists): another git process is running in this checkout, or one crashed and left it`,
-									"the index is locked: another git process is running in this checkout, or one crashed and left its lock",
-								)
-							: unusable(`could not lock the index ${index}: ${error.message}`, "could not lock the index"),
-					),
-				);
-				const copied = yield* copyIndex(fs, index, lock).pipe(
-					Effect.mapError((error) =>
-						unusable(`could not copy the index ${index}: ${error.message}`, "could not copy the index"),
-					),
-				);
-				if (!copied) {
-					return yield* Effect.fail(
-						unusable(
-							`the checkout has no index (${index}): check a commit out first`,
-							"the checkout has no index: check a commit out first",
-						),
-					);
-				}
-				const env = { GIT_INDEX_FILE: lock };
-				const staged = parseLsFiles(yield* Effect.flatMap(runWith(GitCommand.lsFiles(), top, "refFree", env), settled));
-				const unmerged = [...new Set(staged.filter((entry) => entry.stage !== 0).map((entry) => entry.path))];
-				if (unmerged.length > 0) return yield* Effect.fail(new UnmergedPathsError({ cwd, paths: unmerged }));
-				const indexed = new Set(staged.map((entry) => entry.path));
-				// Each expectation becomes an index entry git compares the file with, a removal (nothing expected), or,
-				// for a path neither the index nor the target holds, nothing at all: the switch leaves such a file in
-				// place, as any checkout does an untracked one, so it is only compared.
-				const entries: Array<{ readonly path: string; readonly mode: string; readonly oid: string }> = [];
-				const inPlace: Array<{ readonly path: string; readonly oid: string; readonly mode: string | undefined }> = [];
-				const absent: Array<string> = [];
-				for (const [rel, entry] of named) {
-					if (Option.isNone(entry.oid)) {
-						entries.push({ path: rel, mode: "0", oid: "0".repeat(commit.length) });
-						absent.push(rel);
-						continue;
-					}
-					const kind = yield* kindOf(rel);
-					const mode = entry.mode ?? (kind === "absent" || kind === "other" ? "100644" : kind);
-					if (!indexed.has(rel) && !target.has(rel)) {
-						inPlace.push({ path: rel, oid: entry.oid.value, mode: entry.mode });
-						continue;
-					}
-					entries.push({ path: rel, mode, oid: entry.oid.value });
-					// git compares a link with the stored blob of its target (read-cache.c `ce_compare_link`), never by
-					// hashing, so that blob has to exist. Writing the blob of what the link holds now decides nothing: an
-					// id that differs from the expected one is still a difference.
-					if (kind === "120000" && mode === "120000") {
-						yield* hashFile(top, rel, { write: true });
-					}
-				}
-				// `expected`: the tree the caller describes, `HEAD` with each named path as expected. The switch merges
-				// from it, so git treats a named path as its own to replace and every other path as a plain checkout would.
-				const side = yield* fs.makeTempDirectoryScoped({ prefix: "effected-git-index-" }).pipe(
-					Effect.map((directory) => path.join(directory, "index")),
-					Effect.mapError((error) =>
-						unusable(`could not make a temporary index: ${error.message}`, "could not make a temporary index"),
-					),
-				);
-				const sideEnv = { GIT_INDEX_FILE: side };
-				yield* Effect.flatMap(runWith(GitCommand.readTree("HEAD"), top, "generic", sideEnv), settled);
-				if (entries.length > 0) {
-					const info = GitCommand.indexInfo(entries);
-					yield* Effect.flatMap(runWith(info, top, "refFree", sideEnv), settled);
-					yield* Effect.flatMap(runWith(info, top, "refFree", env), settled);
-				}
-				const written = GitCommand.writeTree();
-				const from = (yield* Effect.flatMap(runWith(written, top, "refFree", sideEnv), settled)).trim();
-				if (!isObjectId(from)) {
-					return yield* Effect.fail(
-						unparseableOutput(
-							written,
-							cwd,
-							`unparseable write-tree answer: ${JSON.stringify(from.slice(0, 200))}`,
-							"unparseable write-tree answer",
-						),
-					);
-				}
-				// The comparison: git hashes each named file and records its stat data on the entry only when the content,
-				// the executable bit and the kind are the expected ones. An entry left without them is a difference.
-				const differing = Effect.gen(function* () {
-					yield* Effect.flatMap(runWith(GitCommand.refreshIndex(), top, "refFree", env, false, EXPECT_PINS), settled);
-					const modified = parseModifiedFiles(
-						yield* Effect.flatMap(
-							runWith(GitCommand.modifiedFiles(), top, "refFree", env, false, EXPECT_PINS),
-							settled,
-						),
-					);
-					const found = new Map<string, "changed" | "missing" | "present">();
-					for (const entry of entries) {
-						const reading = entry.mode === "0" ? undefined : modified.get(entry.path);
-						if (reading !== undefined) found.set(entry.path, reading);
-					}
-					for (const rel of absent) {
-						if ((yield* kindOf(rel)) !== "absent") found.set(rel, "present");
-					}
-					for (const entry of inPlace) {
-						const kind = yield* kindOf(entry.path);
-						// A directory or a device has no blob id: it is a difference without asking git.
-						const oid = kind === "other" ? Option.some("") : yield* hashFile(top, entry.path);
-						if (Option.isNone(oid)) found.set(entry.path, "missing");
-						else if (oid.value !== entry.oid || (entry.mode !== undefined && entry.mode !== kind)) {
-							found.set(entry.path, "changed");
-						}
-					}
-					return found;
-				});
-				const mismatch = (
-					found: ReadonlyMap<string, "changed" | "missing" | "present">,
-					caughtBy: CheckoutExpectationError["caughtBy"],
-				) =>
-					new CheckoutExpectationError({
-						cwd,
-						ref,
-						caughtBy,
-						paths: [...named.values()].flatMap((entry) => {
-							const reading = found.get(entry.path);
-							return reading === undefined
-								? []
-								: [
-										{
-											path: entry.path,
-											found: reading,
-											...(Option.isSome(entry.oid) ? { expected: entry.oid.value } : {}),
-										},
-									];
-						}),
-					});
-				const before = yield* differing;
-				if (before.size > 0) return yield* Effect.fail(mismatch(before, "compare"));
-				// The switch: one git process checks every path it is about to replace against the stat data just
-				// recorded, then writes. A named file touched since the comparison no longer matches and git refuses the
-				// whole move; the real index is renamed into place only when it refuses nothing.
-				const switched = yield* runWith(
-					GitCommand.readTreeSwitch(from, commit, index),
-					top,
-					"readTree",
-					env,
-					false,
-					EXPECT_PINS,
-				);
-				if (switched._tag !== "treeRefusal") return yield* settled(switched, ref);
-				const refused = named.get(switched.path);
-				const isNamed =
-					refused !== undefined &&
-					(switched.reason === "changed"
-						? entries.some((entry) => entry.path === switched.path)
-						: switched.reason === "untracked" && Option.isNone(refused.oid));
-				if (!isNamed) {
-					return yield* Effect.fail(
-						new CheckoutWouldOverwriteError({ cwd, ref, path: switched.path, reason: switched.reason }),
-					);
-				}
-				// git named the first path only; a second comparison finds the others it can. It decides nothing.
-				const after = new Map(yield* Effect.orElseSucceed(differing, () => new Map<string, never>()));
-				if (!after.has(switched.path)) {
-					after.set(switched.path, switched.reason === "untracked" ? "present" : "changed");
-				}
-				return yield* Effect.fail(mismatch(after, "switch"));
-			}),
-		);
-		// The work tree and the index now hold the target; an ordinary checkout, which finds nothing left to write,
-		// moves `HEAD` and the branch and records the move in the reflog as any checkout does. Detached or onto
-		// `branch` it is given the commit that was verified. Onto `ref` itself it has to be given the name, so the
-		// name is resolved again first: a ref that moved during the call is refused here rather than followed.
-		const byName = !detach && branch === undefined;
-		if (byName) {
-			const again = yield* objectInfo(top, `${ref}^{commit}`);
-			if (Option.isNone(again) || again.value.oid !== commit) {
-				const detail = `the work tree and the index were switched to ${commit}, but HEAD was not moved: ${ref} no longer names that commit`;
-				return yield* Effect.fail(
-					new GitCommandError({
-						kind: "refused",
-						args: GitCommand.checkout(ref, false, {}).redactedArgs,
-						cwd,
-						stderr: "",
-						detail,
-						displayDetail:
-							"the work tree and the index were switched, but HEAD was not moved: the ref moved during the call",
-					}),
-				);
-			}
-		}
-		const moved = yield* runFor(
-			GitCommand.checkout(byName ? ref : commit, detach, branch !== undefined ? { branch } : {}),
-			top,
-			"generic",
-		);
-		if (moved._tag === "failure") {
-			const { error } = moved;
-			return yield* Effect.fail(
-				new GitCommandError({
-					kind: error.kind,
-					args: error.args,
+			if (found._tag === "absent") return Option.none<string>();
+			return Option.some(
+				yield* runHash(
+					"Git.hashFile",
+					found._tag === "link" ? GitCommand.hashObject(found.target, "blob", write) : invocation,
 					cwd,
-					stderr: error.stderr,
-					...(error.exitCode !== undefined ? { exitCode: error.exitCode } : {}),
-					detail: `the work tree and the index were switched, but HEAD was not moved: ${error.detail ?? error.stderr.trim()}`,
-					displayDetail: `the work tree and the index were switched, but HEAD was not moved: ${error.display}`,
-				}),
+				),
 			);
-		}
-		yield* settled(moved, ref);
-	});
+		}, veiled),
+	);
 
-	const conflictMarkers = Effect.fn("effected.git.Git.conflictMarkers")(function* (
-		cwd: string,
-		options?: { readonly paths?: ReadonlyArray<string>; readonly untracked?: boolean },
-	) {
-		const paths = options?.paths;
-		const untracked = options?.untracked ?? false;
-		yield* Effect.annotateCurrentSpan({
-			[Attr.pathCount]: paths === undefined ? "(work tree)" : paths.length,
-			[Attr.untracked]: untracked,
-		});
-		const invocation = GitCommand.conflictMarkers(paths, untracked);
-		const badPath = paths?.find(isMalformedIncludeRoot);
-		if (badPath !== undefined) {
-			return yield* Effect.fail(
-				new GitCommandError({
-					kind: "refused",
-					args: [badPath],
-					cwd,
-					stderr: "",
-					detail: `refused a path that is not a plain path relative to the work tree's root: ${JSON.stringify(badPath)}`,
-					displayDetail: "refused a path that is not a plain path relative to the work tree's root",
-				}),
-			);
-		}
-		// No path names nothing to scan; git would read a pathspec with no positive element as the whole tree.
-		if (paths !== undefined && paths.length === 0) return [];
-		const found = yield* runParsed(
-			"Git.conflictMarkers",
-			invocation,
-			cwd,
-			"working tree",
-			"quiet",
-			parseConflictMarkers,
-			(): ReadonlyMap<string, ReadonlyArray<ConflictMarker>> => new Map(),
-		);
-		if (found.size === 0) return [];
-		const unmerged = new Set(
-			yield* runParsed("Git.conflictMarkers", GitCommand.unmergedFiles(), cwd, "index", "refFree", parseUnmergedPaths),
-		);
-		return [...found].map(([path, markers]) =>
-			ConflictMarkerEntry.make({ path, unmerged: unmerged.has(path), markers }),
-		);
-	});
-
-	const workTreePatchEntries = Effect.fn("effected.git.Git.workTreePatchEntries")(function* (
-		cwd: string,
-		ref: string,
-		options?: { readonly include?: ReadonlyArray<string>; readonly exclude?: ReadonlyArray<string> },
-	) {
-		yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref });
-		const patch = yield* workTreePatch(cwd, ref, options);
-		const entries = GitPatch.entries(patch);
-		// git writes no `index` line for a file whose content the patch leaves alone (a mode-only change, a rename
-		// with no edit): the blob it produces is the one `ref` already holds at the path it came from.
-		if (entries.every((entry) => entry.status === "deleted" || entry.postimage !== undefined)) {
-			return { patch, entries } satisfies WorkTreePatch;
-		}
-		const tree = new Map((yield* lsTree(yield* repoRoot(cwd), ref)).map((entry) => [entry.path, entry.oid]));
-		return {
-			patch,
-			entries: entries.map((entry) => {
-				if (entry.status === "deleted" || entry.postimage !== undefined) return entry;
-				const oid = tree.get(entry.oldPath ?? entry.path);
-				return oid === undefined ? entry : GitPatchEntry.make({ ...entry, preimage: oid, postimage: oid });
-			}),
-		} satisfies WorkTreePatch;
-	});
-
-	const push = Effect.fn("effected.git.Git.push")(function* (
-		cwd: string,
-		options?: {
-			readonly remote?: string;
-			readonly refspec?: string;
-			readonly force?: boolean;
-			readonly forceWithLease?: boolean;
-			readonly expect?: { readonly ref: string; readonly sha?: string };
-			readonly tags?: boolean;
-			readonly setUpstream?: boolean;
-		},
-	) {
-		const remote = options?.remote ?? "origin";
-		const expect = options?.expect;
-		// The remote is deliberately NOT annotated: it may be a URL.
-		yield* Effect.annotateCurrentSpan({
-			[Attr.refspec]: options?.refspec ?? "(current branch)",
-			[Attr.forceWithLease]: expect !== undefined || (options?.forceWithLease ?? false),
-		});
-		yield* rejectOptionLikeRefs(cwd, [remote, ...(options?.refspec !== undefined ? [options.refspec] : [])]);
-		// The lease is one `--force-with-lease=<ref>:<sha>` token, which git splits at the first colon: a ref holding
-		// one would move the split, and an expected value that is no full id would be resolved as a local ref.
-		if (expect !== undefined) {
-			const refuse = (display: string, quoted: string) =>
+	const checkoutExpecting = unveiled(
+		Effect.fn("effected.git.Git.checkoutExpecting")(function* (
+			cwd: string,
+			ref: string,
+			expected: ReadonlyArray<CheckoutExpectation>,
+			options?: { readonly detach?: boolean; readonly branch?: string },
+		) {
+			const detach = options?.detach ?? false;
+			const branch = options?.branch;
+			yield* Effect.annotateCurrentSpan({
+				[Attr.ref]: ref,
+				[Attr.detach]: detach,
+				[Attr.pathCount]: expected.length,
+			});
+			yield* rejectOptionLikeRefs(cwd, branch !== undefined ? [ref, branch] : [ref]);
+			const refuse = (display: string, quoted?: string) =>
 				Effect.fail(
 					new GitCommandError({
 						kind: "refused",
-						args: GitCommand.push(remote, options?.refspec).redactedArgs,
+						args: quoted === undefined ? [] : [quoted],
 						cwd,
 						stderr: "",
-						detail: `${display}: ${JSON.stringify(quoted)}`,
+						detail: quoted === undefined ? display : `${display}: ${JSON.stringify(quoted)}`,
 						displayDetail: display,
 					}),
 				);
-			if (expect.ref === "" || [...expect.ref].some((char) => char === ":" || char <= " " || char === "\x7f")) {
+			if (detach && branch !== undefined) {
 				return yield* refuse(
-					"refused a lease ref that is empty or holds a colon, a space or a control character",
-					expect.ref,
+					"refused checkout with both branch and detach: git cannot create a branch and detach HEAD at once",
 				);
 			}
-			if (expect.sha !== undefined && !isObjectId(expect.sha)) {
-				return yield* refuse("refused a lease value that is not a full lowercase hex object id", expect.sha);
+			// Everything a caller supplies is checked before any spawn: a path git would read another way, a path named
+			// twice (two expectations for one file), and an id that is not a full one (an abbreviation names whatever it
+			// resolves to, which is no expectation at all).
+			const named = new Map<string, CheckoutExpectation>();
+			for (const entry of expected) {
+				if (isMalformedIncludeRoot(entry.path) || entry.path.endsWith("/")) {
+					return yield* refuse(
+						"refused an expected path that is not a plain file path relative to the work tree's root",
+						entry.path,
+					);
+				}
+				if (named.has(entry.path)) return yield* refuse("refused a path expected twice", entry.path);
+				if (Option.isSome(entry.oid) && !isObjectId(entry.oid.value)) {
+					return yield* refuse("refused an expected blob id that is not a full lowercase hex id", entry.oid.value);
+				}
+				if (entry.mode !== undefined && !EXPECT_MODES.has(entry.mode)) {
+					return yield* refuse("refused an expected mode that is not 100644, 100755 or 120000", entry.mode);
+				}
+				named.set(entry.path, entry);
 			}
-		}
-		// Under untrusted mode, a local destination the repository chose would run that repository's hooks under its
-		// own config, which git does not let `-c` reach (a local transport's child gets no GIT_CONFIG_PARAMETERS).
-		if (isUntrusted((yield* Effect.service(CurrentRunOptions)).untrusted)) {
-			const refuse = (targets: ReadonlyArray<string>, why: string) =>
-				Effect.fail(
-					GitCommandError.make({
-						kind: "refused",
-						reason: "repository-local-remote",
-						args: GitCommand.push(remote, options?.refspec).redactedArgs,
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const top = yield* repoRoot(cwd);
+			// The commit is resolved once and the switch names it by id. Only the last step can need the name again, and it
+			// checks that the name still means this commit.
+			const resolved = yield* objectInfo(top, `${ref}^{commit}`);
+			if (Option.isNone(resolved)) return yield* Effect.fail(new UnknownRefError({ ref, cwd }));
+			const commit = resolved.value.oid;
+			const target = new Set((yield* lsTree(top, commit)).map((entry) => entry.path));
+			const { invocation: located, file: index } = yield* gitPathFile(top, "index");
+			const unusable = (detail: string, display: string) => unparseableOutput(located, cwd, detail, display);
+			/** One spawn's outcome as the member's own failure; `treeRefusal` is read by the switch alone. */
+			const settled = (
+				classified: Classified,
+				missingRef = "HEAD",
+			): Effect.Effect<string, GitCommandError | NotARepositoryError | UnknownRefError> => {
+				switch (classified._tag) {
+					case "success":
+						return Effect.succeed(classified.output);
+					case "notARepository":
+						return Effect.fail(new NotARepositoryError({ cwd }));
+					case "unknownRef":
+						return Effect.fail(new UnknownRefError({ ref: missingRef, cwd }));
+					case "failure":
+						return Effect.fail(classified.error);
+					default:
+						return Effect.die(`Git.checkoutExpecting: unexpected classification "${classified._tag}"`);
+				}
+			};
+			/** What the work tree holds at a named path, never through a link. */
+			const kindOf = (rel: string) =>
+				fs.lstat(path.join(top, rel)).pipe(
+					Effect.map((info) =>
+						info.type === "SymbolicLink"
+							? ("120000" as const)
+							: info.type === "File"
+								? (info.mode & 0o111) !== 0
+									? ("100755" as const)
+									: ("100644" as const)
+								: ("other" as const),
+					),
+					// Nothing there, or a file where a parent directory should be: either way the path holds nothing.
+					Effect.orElseSucceed(() => "absent" as const),
+				);
+			yield* Effect.scoped(
+				Effect.gen(function* () {
+					// git's own lock on the index, taken the way git takes it (an exclusive create of `index.lock`): no other
+					// git process can write the index while it is held, and it doubles as the private index every step below
+					// reads and writes. The real index is replaced only by the switch, by rename, when git refuses nothing.
+					const lock = `${index}.lock`;
+					yield* Effect.acquireRelease(fs.writeFile(lock, new Uint8Array(0), { flag: "wx" }), () =>
+						Effect.ignore(fs.remove(lock)),
+					).pipe(
+						Effect.mapError((error) =>
+							error.reason._tag === "AlreadyExists"
+								? unusable(
+										`the index is locked (${lock} exists): another git process is running in this checkout, or one crashed and left it`,
+										"the index is locked: another git process is running in this checkout, or one crashed and left its lock",
+									)
+								: unusable(`could not lock the index ${index}: ${error.message}`, "could not lock the index"),
+						),
+					);
+					const copied = yield* copyIndex(fs, index, lock).pipe(
+						Effect.mapError((error) =>
+							unusable(`could not copy the index ${index}: ${error.message}`, "could not copy the index"),
+						),
+					);
+					if (!copied) {
+						return yield* Effect.fail(
+							unusable(
+								`the checkout has no index (${index}): check a commit out first`,
+								"the checkout has no index: check a commit out first",
+							),
+						);
+					}
+					const env = { GIT_INDEX_FILE: lock };
+					const staged = parseLsFiles(
+						yield* Effect.flatMap(runWith(GitCommand.lsFiles(), top, "refFree", env), settled),
+					);
+					const unmerged = [...new Set(staged.filter((entry) => entry.stage !== 0).map((entry) => entry.path))];
+					if (unmerged.length > 0) return yield* Effect.fail(new UnmergedPathsError({ cwd, paths: unmerged }));
+					const indexed = new Set(staged.map((entry) => entry.path));
+					// Each expectation becomes an index entry git compares the file with, a removal (nothing expected), or,
+					// for a path neither the index nor the target holds, nothing at all: the switch leaves such a file in
+					// place, as any checkout does an untracked one, so it is only compared.
+					const entries: Array<{ readonly path: string; readonly mode: string; readonly oid: string }> = [];
+					const inPlace: Array<{ readonly path: string; readonly oid: string; readonly mode: string | undefined }> = [];
+					const absent: Array<string> = [];
+					for (const [rel, entry] of named) {
+						if (Option.isNone(entry.oid)) {
+							entries.push({ path: rel, mode: "0", oid: "0".repeat(commit.length) });
+							absent.push(rel);
+							continue;
+						}
+						const kind = yield* kindOf(rel);
+						const mode = entry.mode ?? (kind === "absent" || kind === "other" ? "100644" : kind);
+						if (!indexed.has(rel) && !target.has(rel)) {
+							inPlace.push({ path: rel, oid: entry.oid.value, mode: entry.mode });
+							continue;
+						}
+						entries.push({ path: rel, mode, oid: entry.oid.value });
+						// git compares a link with the stored blob of its target (read-cache.c `ce_compare_link`), never by
+						// hashing, so that blob has to exist. Writing the blob of what the link holds now decides nothing: an
+						// id that differs from the expected one is still a difference.
+						if (kind === "120000" && mode === "120000") {
+							yield* hashFile(top, rel, { write: true });
+						}
+					}
+					// `expected`: the tree the caller describes, `HEAD` with each named path as expected. The switch merges
+					// from it, so git treats a named path as its own to replace and every other path as a plain checkout would.
+					const side = yield* fs.makeTempDirectoryScoped({ prefix: "effected-git-index-" }).pipe(
+						Effect.map((directory) => path.join(directory, "index")),
+						Effect.mapError((error) =>
+							unusable(`could not make a temporary index: ${error.message}`, "could not make a temporary index"),
+						),
+					);
+					const sideEnv = { GIT_INDEX_FILE: side };
+					yield* Effect.flatMap(runWith(GitCommand.readTree("HEAD"), top, "generic", sideEnv), settled);
+					if (entries.length > 0) {
+						const info = GitCommand.indexInfo(entries);
+						yield* Effect.flatMap(runWith(info, top, "refFree", sideEnv), settled);
+						yield* Effect.flatMap(runWith(info, top, "refFree", env), settled);
+					}
+					const written = GitCommand.writeTree();
+					const from = (yield* Effect.flatMap(runWith(written, top, "refFree", sideEnv), settled)).trim();
+					if (!isObjectId(from)) {
+						return yield* Effect.fail(
+							unparseableOutput(
+								written,
+								cwd,
+								`unparseable write-tree answer: ${JSON.stringify(from.slice(0, 200))}`,
+								"unparseable write-tree answer",
+							),
+						);
+					}
+					// The comparison: git hashes each named file and records its stat data on the entry only when the content,
+					// the executable bit and the kind are the expected ones. An entry left without them is a difference.
+					const differing = Effect.gen(function* () {
+						yield* Effect.flatMap(runWith(GitCommand.refreshIndex(), top, "refFree", env, false, EXPECT_PINS), settled);
+						const modified = parseModifiedFiles(
+							yield* Effect.flatMap(
+								runWith(GitCommand.modifiedFiles(), top, "refFree", env, false, EXPECT_PINS),
+								settled,
+							),
+						);
+						const found = new Map<string, "changed" | "missing" | "present">();
+						for (const entry of entries) {
+							const reading = entry.mode === "0" ? undefined : modified.get(entry.path);
+							if (reading !== undefined) found.set(entry.path, reading);
+						}
+						for (const rel of absent) {
+							if ((yield* kindOf(rel)) !== "absent") found.set(rel, "present");
+						}
+						for (const entry of inPlace) {
+							const kind = yield* kindOf(entry.path);
+							// A directory or a device has no blob id: it is a difference without asking git.
+							const oid = kind === "other" ? Option.some("") : yield* hashFile(top, entry.path);
+							if (Option.isNone(oid)) found.set(entry.path, "missing");
+							else if (oid.value !== entry.oid || (entry.mode !== undefined && entry.mode !== kind)) {
+								found.set(entry.path, "changed");
+							}
+						}
+						return found;
+					});
+					const mismatch = (
+						found: ReadonlyMap<string, "changed" | "missing" | "present">,
+						caughtBy: CheckoutExpectationError["caughtBy"],
+					) =>
+						new CheckoutExpectationError({
+							cwd,
+							ref,
+							caughtBy,
+							paths: [...named.values()].flatMap((entry) => {
+								const reading = found.get(entry.path);
+								return reading === undefined
+									? []
+									: [
+											{
+												path: entry.path,
+												found: reading,
+												...(Option.isSome(entry.oid) ? { expected: entry.oid.value } : {}),
+											},
+										];
+							}),
+						});
+					const before = yield* differing;
+					if (before.size > 0) return yield* Effect.fail(mismatch(before, "compare"));
+					// The switch: one git process checks every path it is about to replace against the stat data just
+					// recorded, then writes. A named file touched since the comparison no longer matches and git refuses the
+					// whole move; the real index is renamed into place only when it refuses nothing.
+					const switched = yield* runWith(
+						GitCommand.readTreeSwitch(from, commit, index),
+						top,
+						"readTree",
+						env,
+						false,
+						EXPECT_PINS,
+					);
+					if (switched._tag !== "treeRefusal") return yield* settled(switched, ref);
+					const refused = named.get(switched.path);
+					const isNamed =
+						refused !== undefined &&
+						(switched.reason === "changed"
+							? entries.some((entry) => entry.path === switched.path)
+							: switched.reason === "untracked" && Option.isNone(refused.oid));
+					if (!isNamed) {
+						return yield* Effect.fail(
+							new CheckoutWouldOverwriteError({ cwd, ref, path: switched.path, reason: switched.reason }),
+						);
+					}
+					// git named the first path only; a second comparison finds the others it can. It decides nothing.
+					const after = new Map(yield* Effect.orElseSucceed(differing, () => new Map<string, never>()));
+					if (!after.has(switched.path)) {
+						after.set(switched.path, switched.reason === "untracked" ? "present" : "changed");
+					}
+					return yield* Effect.fail(mismatch(after, "switch"));
+				}),
+			);
+			// The work tree and the index now hold the target; an ordinary checkout, which finds nothing left to write,
+			// moves `HEAD` and the branch and records the move in the reflog as any checkout does. Detached or onto
+			// `branch` it is given the commit that was verified. Onto `ref` itself it has to be given the name, so the
+			// name is resolved again first: a ref that moved during the call is refused here rather than followed.
+			const byName = !detach && branch === undefined;
+			if (byName) {
+				const again = yield* objectInfo(top, `${ref}^{commit}`);
+				if (Option.isNone(again) || again.value.oid !== commit) {
+					const detail = `the work tree and the index were switched to ${commit}, but HEAD was not moved: ${ref} no longer names that commit`;
+					return yield* Effect.fail(
+						new GitCommandError({
+							kind: "refused",
+							args: GitCommand.checkout(ref, false, {}).redactedArgs,
+							cwd,
+							stderr: "",
+							detail,
+							displayDetail:
+								"the work tree and the index were switched, but HEAD was not moved: the ref moved during the call",
+						}),
+					);
+				}
+			}
+			const moved = yield* runFor(
+				GitCommand.checkout(byName ? ref : commit, detach, branch !== undefined ? { branch } : {}),
+				top,
+				"generic",
+			);
+			if (moved._tag === "failure") {
+				const { error } = moved;
+				return yield* Effect.fail(
+					new GitCommandError({
+						kind: error.kind,
+						args: error.args,
 						cwd,
-						stderr: "",
-						detail: `untrusted mode refuses a push to ${why}: ${targets.map((target) => GitRemote.redactText(target)).join(", ")}`,
-						// The destinations are addresses, a local path among them: the display says why and names none.
-						displayDetail: `untrusted mode refuses a push to ${why}`,
+						stderr: error.stderr,
+						...(error.exitCode !== undefined ? { exitCode: error.exitCode } : {}),
+						detail: `the work tree and the index were switched, but HEAD was not moved: ${error.detail ?? error.stderr.trim()}`,
+						displayDetail: `the work tree and the index were switched, but HEAD was not moved: ${error.display}`,
 					}),
 				);
-			// git resolves the argument first, as push does: a remote by that name (its config, a legacy `remotes/` or
-			// `branches/` file, every rewrite), whatever the name looks like, `host:repo.git` included.
-			const urls = yield* runFor(GitCommand.remotePushUrls(remote), cwd, "noSuchRemote");
-			if (urls._tag === "failure") return yield* Effect.fail(urls.error);
-			if (urls._tag === "notARepository") return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			if (urls._tag === "success") {
-				const local = urls.output.split("\n").filter((url) => url !== "" && isLocalAddress(url));
-				if (local.length > 0) return yield* refuse(local, "a local repository the checkout's own config names");
-			} else if (urls._tag !== "absent") {
-				return yield* Effect.die(`Git.push: unexpected classification "${urls._tag}"`);
-			} else if (isRemoteNickname(remote)) {
-				// No remote by a name git would read as one: git pushes to a path of that name in the work tree.
-				return yield* refuse([remote], "a name that is no remote, which git reads as a path");
-			} else {
-				// An address the caller passed is the caller's, unless a rewrite the repository defines redirects it.
-				const listed = yield* runFor(GitCommand.configListWithScope(), cwd, "refFree");
-				if (listed._tag === "failure") return yield* Effect.fail(listed.error);
-				if (listed._tag === "notARepository") return yield* Effect.fail(new NotARepositoryError({ cwd }));
-				if (listed._tag !== "success") return yield* Effect.die(`Git.push: unexpected classification "${listed._tag}"`);
-				const config = parseScopedConfig(listed.output);
-				const rule =
-					rewriteFor(remote, repositoryRewrites(config, "pushinsteadof")) ??
-					rewriteFor(remote, repositoryRewrites(config, "insteadof"));
-				const target = rule === undefined ? remote : `${rule.base}${remote.slice(rule.prefix.length)}`;
-				if (rule !== undefined && isLocalAddress(target)) {
-					return yield* refuse([target], "a local repository the checkout's own config rewrites the address to");
-				}
-				// A local address the caller passed is the caller's choice of repository, except the checkout itself
-				// (`.`, or any spelling of its own path): its receive-pack would run the very hooks the mode distrusts.
-				const localTarget = Option.flatMap(GitRemote.parse(target), GitRemote.localPath);
-				if (Option.isSome(localTarget)) {
-					// The repository's common directory is its identity across worktrees: a push to any worktree of the
-					// checkout's own repository (through a gitfile or not) runs its receive hooks.
-					const ownCommon = yield* physical(platform, yield* commonDir(cwd));
-					const own = [yield* physical(platform, yield* gitDir(cwd)), ownCommon];
-					// git resolves a relative path from where it set the repository up: the work tree's top, or the
-					// git dir of a bare repository, never the caller's subdirectory.
-					const base = yield* repoRoot(cwd).pipe(Effect.catchTag("GitCommandError", () => gitDir(cwd)));
-					const dir = platform.paths.resolve(base, localTarget.value);
-					const named = yield* Effect.all([
-						physical(platform, dir),
-						physical(platform, platform.paths.join(dir, ".git")),
-					]);
-					// git follows a `.git` gitfile into its gitdir (setup.c `enter_repo`); asking git for the target's
-					// common directory resolves that, and a target that is no repository answers nothing.
-					const targetCommon = yield* commonDir(dir).pipe(
-						Effect.flatMap((common) => physical(platform, common)),
-						Effect.orElseSucceed(() => undefined),
+			}
+			yield* settled(moved, ref);
+		}, veiled),
+	);
+
+	const conflictMarkers = unveiled(
+		Effect.fn("effected.git.Git.conflictMarkers")(function* (
+			cwd: string,
+			options?: { readonly paths?: ReadonlyArray<string>; readonly untracked?: boolean },
+		) {
+			const paths = options?.paths;
+			const untracked = options?.untracked ?? false;
+			yield* Effect.annotateCurrentSpan({
+				[Attr.pathCount]: paths === undefined ? "(work tree)" : paths.length,
+				[Attr.untracked]: untracked,
+			});
+			const invocation = GitCommand.conflictMarkers(paths, untracked);
+			const badPath = paths?.find(isMalformedIncludeRoot);
+			if (badPath !== undefined) {
+				return yield* Effect.fail(
+					new GitCommandError({
+						kind: "refused",
+						args: [badPath],
+						cwd,
+						stderr: "",
+						detail: `refused a path that is not a plain path relative to the work tree's root: ${JSON.stringify(badPath)}`,
+						displayDetail: "refused a path that is not a plain path relative to the work tree's root",
+					}),
+				);
+			}
+			// No path names nothing to scan; git would read a pathspec with no positive element as the whole tree.
+			if (paths !== undefined && paths.length === 0) return [];
+			const found = yield* runParsed(
+				"Git.conflictMarkers",
+				invocation,
+				cwd,
+				"working tree",
+				"quiet",
+				parseConflictMarkers,
+				(): ReadonlyMap<string, ReadonlyArray<ConflictMarker>> => new Map(),
+			);
+			if (found.size === 0) return [];
+			const unmerged = new Set(
+				yield* runParsed(
+					"Git.conflictMarkers",
+					GitCommand.unmergedFiles(),
+					cwd,
+					"index",
+					"refFree",
+					parseUnmergedPaths,
+				),
+			);
+			return [...found].map(([path, markers]) =>
+				ConflictMarkerEntry.make({ path, unmerged: unmerged.has(path), markers }),
+			);
+		}, veiled),
+	);
+
+	const workTreePatchEntries = unveiled(
+		Effect.fn("effected.git.Git.workTreePatchEntries")(function* (
+			cwd: string,
+			ref: string,
+			options?: { readonly include?: ReadonlyArray<string>; readonly exclude?: ReadonlyArray<string> },
+		) {
+			yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref });
+			const patch = yield* workTreePatch(cwd, ref, options);
+			const entries = GitPatch.entries(patch);
+			// git writes no `index` line for a file whose content the patch leaves alone (a mode-only change, a rename
+			// with no edit): the blob it produces is the one `ref` already holds at the path it came from.
+			if (entries.every((entry) => entry.status === "deleted" || entry.postimage !== undefined)) {
+				return { patch, entries } satisfies WorkTreePatch;
+			}
+			const tree = new Map((yield* lsTree(yield* repoRoot(cwd), ref)).map((entry) => [entry.path, entry.oid]));
+			return {
+				patch,
+				entries: entries.map((entry) => {
+					if (entry.status === "deleted" || entry.postimage !== undefined) return entry;
+					const oid = tree.get(entry.oldPath ?? entry.path);
+					return oid === undefined ? entry : GitPatchEntry.make({ ...entry, preimage: oid, postimage: oid });
+				}),
+			} satisfies WorkTreePatch;
+		}, veiled),
+	);
+
+	const push = unveiled(
+		Effect.fn("effected.git.Git.push")(function* (
+			cwd: string,
+			options?: {
+				readonly remote?: string;
+				readonly refspec?: string;
+				readonly force?: boolean;
+				readonly forceWithLease?: boolean;
+				readonly expect?: { readonly ref: string; readonly sha?: string };
+				readonly tags?: boolean;
+				readonly setUpstream?: boolean;
+			},
+		) {
+			const remote = options?.remote ?? "origin";
+			const expect = options?.expect;
+			// The remote is deliberately NOT annotated: it may be a URL.
+			yield* Effect.annotateCurrentSpan({
+				[Attr.refspec]: options?.refspec ?? "(current branch)",
+				[Attr.forceWithLease]: expect !== undefined || (options?.forceWithLease ?? false),
+			});
+			yield* rejectOptionLikeRefs(cwd, [remote, ...(options?.refspec !== undefined ? [options.refspec] : [])]);
+			// The lease is one `--force-with-lease=<ref>:<sha>` token, which git splits at the first colon: a ref holding
+			// one would move the split, and an expected value that is no full id would be resolved as a local ref.
+			if (expect !== undefined) {
+				const refuse = (display: string, quoted: string) =>
+					Effect.fail(
+						new GitCommandError({
+							kind: "refused",
+							args: GitCommand.push(remote, options?.refspec).redactedArgs,
+							cwd,
+							stderr: "",
+							detail: `${display}: ${JSON.stringify(quoted)}`,
+							displayDetail: display,
+						}),
 					);
-					if (
-						named.some((path) => path !== undefined && own.includes(path)) ||
-						(targetCommon !== undefined && targetCommon === ownCommon)
-					) {
-						return yield* refuse([target], "the checkout itself");
+				if (expect.ref === "" || [...expect.ref].some((char) => char === ":" || char <= " " || char === "\x7f")) {
+					return yield* refuse(
+						"refused a lease ref that is empty or holds a colon, a space or a control character",
+						expect.ref,
+					);
+				}
+				if (expect.sha !== undefined && !isObjectId(expect.sha)) {
+					return yield* refuse("refused a lease value that is not a full lowercase hex object id", expect.sha);
+				}
+			}
+			// Under untrusted mode, a local destination the repository chose would run that repository's hooks under its
+			// own config, which git does not let `-c` reach (a local transport's child gets no GIT_CONFIG_PARAMETERS).
+			if (isUntrusted((yield* Effect.service(CurrentRunOptions)).untrusted)) {
+				const refuse = (targets: ReadonlyArray<string>, why: string) =>
+					Effect.fail(
+						GitCommandError.make({
+							kind: "refused",
+							reason: "repository-local-remote",
+							args: GitCommand.push(remote, options?.refspec).redactedArgs,
+							cwd,
+							stderr: "",
+							detail: `untrusted mode refuses a push to ${why}: ${targets.map((target) => GitRemote.redactText(target)).join(", ")}`,
+							// The destinations are addresses, a local path among them: the display says why and names none.
+							displayDetail: `untrusted mode refuses a push to ${why}`,
+						}),
+					);
+				// git resolves the argument first, as push does: a remote by that name (its config, a legacy `remotes/` or
+				// `branches/` file, every rewrite), whatever the name looks like, `host:repo.git` included.
+				const urls = yield* runFor(GitCommand.remotePushUrls(remote), cwd, "noSuchRemote");
+				if (urls._tag === "failure") return yield* Effect.fail(urls.error);
+				if (urls._tag === "notARepository") return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				if (urls._tag === "success") {
+					const local = urls.output.split("\n").filter((url) => url !== "" && isLocalAddress(url));
+					if (local.length > 0) return yield* refuse(local, "a local repository the checkout's own config names");
+				} else if (urls._tag !== "absent") {
+					return yield* Effect.die(`Git.push: unexpected classification "${urls._tag}"`);
+				} else if (isRemoteNickname(remote)) {
+					// No remote by a name git would read as one: git pushes to a path of that name in the work tree.
+					return yield* refuse([remote], "a name that is no remote, which git reads as a path");
+				} else {
+					// An address the caller passed is the caller's, unless a rewrite the repository defines redirects it.
+					const listed = yield* runFor(GitCommand.configListWithScope(), cwd, "refFree");
+					if (listed._tag === "failure") return yield* Effect.fail(listed.error);
+					if (listed._tag === "notARepository") return yield* Effect.fail(new NotARepositoryError({ cwd }));
+					if (listed._tag !== "success")
+						return yield* Effect.die(`Git.push: unexpected classification "${listed._tag}"`);
+					const config = parseScopedConfig(listed.output);
+					const rule =
+						rewriteFor(remote, repositoryRewrites(config, "pushinsteadof")) ??
+						rewriteFor(remote, repositoryRewrites(config, "insteadof"));
+					const target = rule === undefined ? remote : `${rule.base}${remote.slice(rule.prefix.length)}`;
+					if (rule !== undefined && isLocalAddress(target)) {
+						return yield* refuse([target], "a local repository the checkout's own config rewrites the address to");
+					}
+					// A local address the caller passed is the caller's choice of repository, except the checkout itself
+					// (`.`, or any spelling of its own path): its receive-pack would run the very hooks the mode distrusts.
+					const localTarget = Option.flatMap(GitRemote.parse(target), GitRemote.localPath);
+					if (Option.isSome(localTarget)) {
+						// The repository's common directory is its identity across worktrees: a push to any worktree of the
+						// checkout's own repository (through a gitfile or not) runs its receive hooks.
+						const ownCommon = yield* physical(platform, yield* commonDir(cwd));
+						const own = [yield* physical(platform, yield* gitDir(cwd)), ownCommon];
+						// git resolves a relative path from where it set the repository up: the work tree's top, or the
+						// git dir of a bare repository, never the caller's subdirectory.
+						const base = yield* repoRoot(cwd).pipe(Effect.catchTag("GitCommandError", () => gitDir(cwd)));
+						const dir = platform.paths.resolve(base, localTarget.value);
+						const named = yield* Effect.all([
+							physical(platform, dir),
+							physical(platform, platform.paths.join(dir, ".git")),
+						]);
+						// git follows a `.git` gitfile into its gitdir (setup.c `enter_repo`); asking git for the target's
+						// common directory resolves that, and a target that is no repository answers nothing.
+						const targetCommon = yield* commonDir(dir).pipe(
+							Effect.flatMap((common) => physical(platform, common)),
+							Effect.orElseSucceed(() => undefined),
+						);
+						if (
+							named.some((path) => path !== undefined && own.includes(path)) ||
+							(targetCommon !== undefined && targetCommon === ownCommon)
+						) {
+							return yield* refuse([target], "the checkout itself");
+						}
 					}
 				}
 			}
-		}
-		const classified = yield* runForNetwork(
-			GitCommand.push(
-				remote,
-				options?.refspec,
-				options?.force ?? false,
-				options?.forceWithLease ?? false,
-				options?.tags ?? false,
-				options?.setUpstream ?? false,
-				expect,
-			),
-			cwd,
-			"push",
-		);
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "nonFastForward":
-				return yield* Effect.fail(
-					new NonFastForwardError({
-						cwd,
-						...(options?.refspec !== undefined ? { refspec: options.refspec } : {}),
-					}),
-				);
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: options?.refspec ?? "HEAD", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.push: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const pull = Effect.fn("effected.git.Git.pull")(function* (
-		cwd: string,
-		options?: {
-			readonly remote?: string;
-			readonly ref?: string;
-			readonly rebase?: boolean;
-			readonly ffOnly?: boolean;
-			readonly recurseSubmodules?: GitRecurseSubmodules;
-		},
-	) {
-		const remote = options?.remote ?? "origin";
-		// The remote is deliberately NOT annotated: it may be a URL.
-		yield* Effect.annotateCurrentSpan({
-			[Attr.ref]: options?.ref ?? "(upstream)",
-			[Attr.rebase]: options?.rebase ?? false,
-		});
-		yield* rejectOptionLikeRefs(cwd, [remote, ...(options?.ref !== undefined ? [options.ref] : [])]);
-		const rebase = options?.rebase ?? false;
-		// git reads the current branch's `branch.<name>.rebase` before `pull.rebase`, so a merge pins that key too.
-		const branch = rebase ? undefined : Option.getOrUndefined(yield* currentBranch(cwd));
-		const classified = yield* runForNetwork(
-			GitCommand.pull(remote, options?.ref, rebase, options?.ffOnly ?? false, options?.recurseSubmodules, branch),
-			cwd,
-			"merge",
-		);
-		switch (classified._tag) {
-			case "success":
-				return undefined;
-			case "dirtyWorktree":
-				return yield* Effect.fail(new DirtyWorktreeError({ cwd }));
-			case "mergeConflict":
-				return yield* Effect.fail(new MergeConflictError({ cwd }));
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "unknownRef":
-				return yield* Effect.fail(new UnknownRefError({ ref: options?.ref ?? "(upstream)", cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.pull: unexpected classification "${classified._tag}"`);
-		}
-	});
-
-	const configList = Effect.fn("effected.git.Git.configList")(function* (
-		cwd: string,
-		options?: { readonly file?: string; readonly scope?: GitConfigScope },
-	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.configScope]: options?.scope ?? "(merged)",
-		});
-		yield* rejectOptionLikeRefs(cwd, options?.file !== undefined ? [options.file] : []);
-		return yield* runParsed(
-			"Git.configList",
-			GitCommand.configList(options?.file, options?.scope),
-			cwd,
-			"config",
-			options?.scope === "worktree" ? "worktreeConfig" : "generic",
-			parseConfigList,
-			// Reached only through the `"worktreeConfig"` kind: no `config.worktree` yet is the empty scope.
-			() => [],
-		);
-	});
-
-	const configListWithScope = Effect.fn("effected.git.Git.configListWithScope")(function* (cwd: string) {
-		const invocation = GitCommand.configListWithScope();
-		const classified = yield* runFor(invocation, cwd, "refFree");
-		switch (classified._tag) {
-			case "success":
-				break;
-			case "notARepository":
-				return yield* Effect.fail(new NotARepositoryError({ cwd }));
-			case "failure":
-				return yield* Effect.fail(classified.error);
-			default:
-				return yield* Effect.die(`Git.configListWithScope: unexpected classification "${classified._tag}"`);
-		}
-		const entries: Array<ScopedConfigEntry> = [];
-		for (const { scope, key, value } of parseScopedConfig(classified.output)) {
-			// A scope this package does not model is a git it was not written against: say so rather than guess.
-			if (!isConfigEntryScope(scope)) {
-				return yield* Effect.fail(
-					unparseableOutput(invocation, cwd, `unknown config scope: ${JSON.stringify(scope)}`, "unknown config scope"),
-				);
+			const classified = yield* runForNetwork(
+				GitCommand.push(
+					remote,
+					options?.refspec,
+					options?.force ?? false,
+					options?.forceWithLease ?? false,
+					options?.tags ?? false,
+					options?.setUpstream ?? false,
+					expect,
+				),
+				cwd,
+				"push",
+			);
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "nonFastForward":
+					return yield* Effect.fail(
+						new NonFastForwardError({
+							cwd,
+							...(options?.refspec !== undefined ? { refspec: options.refspec } : {}),
+						}),
+					);
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: options?.refspec ?? "HEAD", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.push: unexpected classification "${classified._tag}"`);
 			}
-			entries.push(new ScopedConfigEntry({ scope, key, value }, { disableChecks: true }));
-		}
-		return entries;
-	});
+		}, veiled),
+	);
 
-	const configGetAll = Effect.fn("effected.git.Git.configGetAll")(function* (
-		cwd: string,
-		key: string,
-		options?: { readonly file?: string },
-	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.configKey]: maskUserinfoAnywhere(key),
-		});
-		yield* rejectOptionLikeRefs(cwd, [key, ...(options?.file !== undefined ? [options.file] : [])]);
-		return yield* runParsed(
-			"Git.configGetAll",
-			GitCommand.configGetAll(key, options?.file),
-			cwd,
-			key,
-			"quiet",
-			parseNulTerminated,
-			() => [],
-		);
-	});
+	const pull = unveiled(
+		Effect.fn("effected.git.Git.pull")(function* (
+			cwd: string,
+			options?: {
+				readonly remote?: string;
+				readonly ref?: string;
+				readonly rebase?: boolean;
+				readonly ffOnly?: boolean;
+				readonly recurseSubmodules?: GitRecurseSubmodules;
+			},
+		) {
+			const remote = options?.remote ?? "origin";
+			// The remote is deliberately NOT annotated: it may be a URL.
+			yield* Effect.annotateCurrentSpan({
+				[Attr.ref]: options?.ref ?? "(upstream)",
+				[Attr.rebase]: options?.rebase ?? false,
+			});
+			yield* rejectOptionLikeRefs(cwd, [remote, ...(options?.ref !== undefined ? [options.ref] : [])]);
+			const rebase = options?.rebase ?? false;
+			// git reads the current branch's `branch.<name>.rebase` before `pull.rebase`, so a merge pins that key too.
+			const branch = rebase ? undefined : Option.getOrUndefined(yield* currentBranch(cwd));
+			const classified = yield* runForNetwork(
+				GitCommand.pull(remote, options?.ref, rebase, options?.ffOnly ?? false, options?.recurseSubmodules, branch),
+				cwd,
+				"merge",
+			);
+			switch (classified._tag) {
+				case "success":
+					return undefined;
+				case "dirtyWorktree":
+					return yield* Effect.fail(new DirtyWorktreeError({ cwd }));
+				case "mergeConflict":
+					return yield* Effect.fail(new MergeConflictError({ cwd }));
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "unknownRef":
+					return yield* Effect.fail(new UnknownRefError({ ref: options?.ref ?? "(upstream)", cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.pull: unexpected classification "${classified._tag}"`);
+			}
+		}, veiled),
+	);
 
-	const configUnset = Effect.fn("effected.git.Git.configUnset")(function* (
-		cwd: string,
-		key: string,
-		options?: { readonly file?: string; readonly all?: boolean },
-	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.configKey]: maskUserinfoAnywhere(key),
-		});
-		yield* rejectOptionLikeRefs(cwd, [key, ...(options?.file !== undefined ? [options.file] : [])]);
-		return yield* runVoid(
-			"Git.configUnset",
-			GitCommand.configUnset(key, options?.file, options?.all ?? false),
-			cwd,
-			key,
-		);
-	});
+	const configList = unveiled(
+		Effect.fn("effected.git.Git.configList")(function* (
+			cwd: string,
+			options?: { readonly file?: string; readonly scope?: GitConfigScope },
+		) {
+			yield* Effect.annotateCurrentSpan({
+				[Attr.configScope]: options?.scope ?? "(merged)",
+			});
+			yield* rejectOptionLikeRefs(cwd, options?.file !== undefined ? [options.file] : []);
+			return yield* runParsed(
+				"Git.configList",
+				GitCommand.configList(options?.file, options?.scope),
+				cwd,
+				"config",
+				options?.scope === "worktree" ? "worktreeConfig" : "generic",
+				parseConfigList,
+				// Reached only through the `"worktreeConfig"` kind: no `config.worktree` yet is the empty scope.
+				() => [],
+			);
+		}, veiled),
+	);
 
-	const configRemoveSection = Effect.fn("effected.git.Git.configRemoveSection")(function* (
-		cwd: string,
-		section: string,
-		options?: { readonly file?: string },
-	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.configSection]: maskUserinfoAnywhere(section),
-		});
-		// git config has no documented -- separator, so section AND file are both
-		// guarded — the configSet/configUnset posture.
-		yield* rejectOptionLikeRefs(cwd, [section, ...(options?.file !== undefined ? [options.file] : [])]);
-		return yield* runVoid(
-			"Git.configRemoveSection",
-			GitCommand.configRemoveSection(section, options?.file),
-			cwd,
-			section,
-		);
-	});
+	const configListWithScope = unveiled(
+		Effect.fn("effected.git.Git.configListWithScope")(function* (cwd: string) {
+			const invocation = GitCommand.configListWithScope();
+			const classified = yield* runFor(invocation, cwd, "refFree");
+			switch (classified._tag) {
+				case "success":
+					break;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					return yield* Effect.die(`Git.configListWithScope: unexpected classification "${classified._tag}"`);
+			}
+			const entries: Array<ScopedConfigEntry> = [];
+			for (const { scope, key, value } of parseScopedConfig(classified.output)) {
+				// A scope this package does not model is a git it was not written against: say so rather than guess.
+				if (!isConfigEntryScope(scope)) {
+					return yield* Effect.fail(
+						unparseableOutput(
+							invocation,
+							cwd,
+							`unknown config scope: ${JSON.stringify(scope)}`,
+							"unknown config scope",
+						),
+					);
+				}
+				entries.push(new ScopedConfigEntry({ scope, key, value }, { disableChecks: true }));
+			}
+			return entries;
+		}, veiled),
+	);
 
-	const configRenameSection = Effect.fn("effected.git.Git.configRenameSection")(function* (
-		cwd: string,
-		oldName: string,
-		newName: string,
-		options?: { readonly file?: string },
-	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.oldSection]: maskUserinfoAnywhere(oldName),
-			[Attr.newSection]: maskUserinfoAnywhere(newName),
-		});
-		yield* rejectOptionLikeRefs(cwd, [oldName, newName, ...(options?.file !== undefined ? [options.file] : [])]);
-		return yield* runVoid(
-			"Git.configRenameSection",
-			GitCommand.configRenameSection(oldName, newName, options?.file),
-			cwd,
-			oldName,
-		);
-	});
+	const configGetAll = unveiled(
+		Effect.fn("effected.git.Git.configGetAll")(function* (
+			cwd: string,
+			key: string,
+			options?: { readonly file?: string },
+		) {
+			yield* Effect.annotateCurrentSpan({
+				[Attr.configKey]: maskUserinfoAnywhere(key),
+			});
+			yield* rejectOptionLikeRefs(cwd, [key, ...(options?.file !== undefined ? [options.file] : [])]);
+			return yield* runParsed(
+				"Git.configGetAll",
+				GitCommand.configGetAll(key, options?.file),
+				cwd,
+				key,
+				"quiet",
+				parseNulTerminated,
+				() => [],
+			);
+		}, veiled),
+	);
 
-	const rm = Effect.fn("effected.git.Git.rm")(function* (
-		cwd: string,
-		paths: ReadonlyArray<string>,
-		options?: { readonly cached?: boolean; readonly recursive?: boolean; readonly force?: boolean },
-	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.pathCount]: paths.length,
-			[Attr.cached]: options?.cached ?? false,
-		});
-		return yield* runVoid(
-			"Git.rm",
-			GitCommand.rm(paths, options?.cached ?? false, options?.recursive ?? false, options?.force ?? false),
-			cwd,
-			"working tree",
-		);
-	});
+	const configUnset = unveiled(
+		Effect.fn("effected.git.Git.configUnset")(function* (
+			cwd: string,
+			key: string,
+			options?: { readonly file?: string; readonly all?: boolean },
+		) {
+			yield* Effect.annotateCurrentSpan({
+				[Attr.configKey]: maskUserinfoAnywhere(key),
+			});
+			yield* rejectOptionLikeRefs(cwd, [key, ...(options?.file !== undefined ? [options.file] : [])]);
+			return yield* runVoid(
+				"Git.configUnset",
+				GitCommand.configUnset(key, options?.file, options?.all ?? false),
+				cwd,
+				key,
+			);
+		}, veiled),
+	);
 
-	const mv = Effect.fn("effected.git.Git.mv")(function* (
-		cwd: string,
-		source: string,
-		destination: string,
-		options?: { readonly force?: boolean },
-	) {
-		if (isRelativePath(source)) yield* Effect.annotateCurrentSpan({ [Attr.sourcePath]: source });
-		if (isRelativePath(destination)) yield* Effect.annotateCurrentSpan({ [Attr.destinationPath]: destination });
-		return yield* runVoid("Git.mv", GitCommand.mv(source, destination, options?.force ?? false), cwd, "working tree");
-	});
+	const configRemoveSection = unveiled(
+		Effect.fn("effected.git.Git.configRemoveSection")(function* (
+			cwd: string,
+			section: string,
+			options?: { readonly file?: string },
+		) {
+			yield* Effect.annotateCurrentSpan({
+				[Attr.configSection]: maskUserinfoAnywhere(section),
+			});
+			// git config has no documented -- separator, so section AND file are both
+			// guarded — the configSet/configUnset posture.
+			yield* rejectOptionLikeRefs(cwd, [section, ...(options?.file !== undefined ? [options.file] : [])]);
+			return yield* runVoid(
+				"Git.configRemoveSection",
+				GitCommand.configRemoveSection(section, options?.file),
+				cwd,
+				section,
+			);
+		}, veiled),
+	);
 
-	const checkIgnore = Effect.fn("effected.git.Git.checkIgnore")(function* (cwd: string, paths: ReadonlyArray<string>) {
-		yield* Effect.annotateCurrentSpan({ [Attr.pathCount]: paths.length });
-		return yield* runParsed(
-			"Git.checkIgnore",
-			GitCommand.checkIgnore(paths),
-			cwd,
-			"check-ignore",
-			"quiet",
-			parseNulSeparated,
-			() => [],
-		);
-	});
+	const configRenameSection = unveiled(
+		Effect.fn("effected.git.Git.configRenameSection")(function* (
+			cwd: string,
+			oldName: string,
+			newName: string,
+			options?: { readonly file?: string },
+		) {
+			yield* Effect.annotateCurrentSpan({
+				[Attr.oldSection]: maskUserinfoAnywhere(oldName),
+				[Attr.newSection]: maskUserinfoAnywhere(newName),
+			});
+			yield* rejectOptionLikeRefs(cwd, [oldName, newName, ...(options?.file !== undefined ? [options.file] : [])]);
+			return yield* runVoid(
+				"Git.configRenameSection",
+				GitCommand.configRenameSection(oldName, newName, options?.file),
+				cwd,
+				oldName,
+			);
+		}, veiled),
+	);
 
-	const worktreeAdd = Effect.fn("effected.git.Git.worktreeAdd")(function* (
-		cwd: string,
-		path: string,
-		options?: { readonly ref?: string; readonly detach?: boolean; readonly force?: boolean },
-	) {
-		yield* Effect.annotateCurrentSpan({
-			[Attr.ref]: options?.ref ?? "(default)",
-		});
-		yield* rejectOptionLikeRefs(cwd, [path, ...(options?.ref !== undefined ? [options.ref] : [])]);
-		return yield* runVoid(
-			"Git.worktreeAdd",
-			GitCommand.worktreeAdd(path, options?.ref, options?.detach ?? false, options?.force ?? false),
-			cwd,
-			options?.ref ?? path,
-		);
-	});
+	const rm = unveiled(
+		Effect.fn("effected.git.Git.rm")(function* (
+			cwd: string,
+			paths: ReadonlyArray<string>,
+			options?: { readonly cached?: boolean; readonly recursive?: boolean; readonly force?: boolean },
+		) {
+			yield* Effect.annotateCurrentSpan({
+				[Attr.pathCount]: paths.length,
+				[Attr.cached]: options?.cached ?? false,
+			});
+			return yield* runVoid(
+				"Git.rm",
+				GitCommand.rm(paths, options?.cached ?? false, options?.recursive ?? false, options?.force ?? false),
+				cwd,
+				"working tree",
+			);
+		}, veiled),
+	);
 
-	const worktreeList = Effect.fn("effected.git.Git.worktreeList")(function* (cwd: string) {
-		return yield* runParsed(
-			"Git.worktreeList",
-			GitCommand.worktreeList(),
-			cwd,
-			"worktrees",
-			"generic",
-			parseWorktreeList,
-		);
-	});
+	const mv = unveiled(
+		Effect.fn("effected.git.Git.mv")(function* (
+			cwd: string,
+			source: string,
+			destination: string,
+			options?: { readonly force?: boolean },
+		) {
+			if (isRelativePath(source)) yield* Effect.annotateCurrentSpan({ [Attr.sourcePath]: source });
+			if (isRelativePath(destination)) yield* Effect.annotateCurrentSpan({ [Attr.destinationPath]: destination });
+			return yield* runVoid("Git.mv", GitCommand.mv(source, destination, options?.force ?? false), cwd, "working tree");
+		}, veiled),
+	);
 
-	const worktreeRemove = Effect.fn("effected.git.Git.worktreeRemove")(function* (
-		cwd: string,
-		path: string,
-		options?: { readonly force?: boolean },
-	) {
-		yield* rejectOptionLikeRefs(cwd, [path]);
-		return yield* runVoid("Git.worktreeRemove", GitCommand.worktreeRemove(path, options?.force ?? false), cwd, path);
-	});
+	const checkIgnore = unveiled(
+		Effect.fn("effected.git.Git.checkIgnore")(function* (cwd: string, paths: ReadonlyArray<string>) {
+			yield* Effect.annotateCurrentSpan({ [Attr.pathCount]: paths.length });
+			return yield* runParsed(
+				"Git.checkIgnore",
+				GitCommand.checkIgnore(paths),
+				cwd,
+				"check-ignore",
+				"quiet",
+				parseNulSeparated,
+				() => [],
+			);
+		}, veiled),
+	);
 
-	const lsFiles = Effect.fn("effected.git.Git.lsFiles")(function* (
-		cwd: string,
-		options?: { readonly pathspec?: ReadonlyArray<string> },
-	) {
-		yield* Effect.annotateCurrentSpan({ [Attr.patternCount]: (options?.pathspec ?? []).length });
-		return yield* runParsed(
-			"Git.lsFiles",
-			GitCommand.lsFiles(options?.pathspec ?? []),
-			cwd,
-			"index",
-			"generic",
-			parseLsFiles,
-		);
-	});
+	const worktreeAdd = unveiled(
+		Effect.fn("effected.git.Git.worktreeAdd")(function* (
+			cwd: string,
+			path: string,
+			options?: { readonly ref?: string; readonly detach?: boolean; readonly force?: boolean },
+		) {
+			yield* Effect.annotateCurrentSpan({
+				[Attr.ref]: options?.ref ?? "(default)",
+			});
+			yield* rejectOptionLikeRefs(cwd, [path, ...(options?.ref !== undefined ? [options.ref] : [])]);
+			return yield* runVoid(
+				"Git.worktreeAdd",
+				GitCommand.worktreeAdd(path, options?.ref, options?.detach ?? false, options?.force ?? false),
+				cwd,
+				options?.ref ?? path,
+			);
+		}, veiled),
+	);
+
+	const worktreeList = unveiled(
+		Effect.fn("effected.git.Git.worktreeList")(function* (cwd: string) {
+			return yield* runParsed(
+				"Git.worktreeList",
+				GitCommand.worktreeList(),
+				cwd,
+				"worktrees",
+				"generic",
+				parseWorktreeList,
+			);
+		}, veiled),
+	);
+
+	const worktreeRemove = unveiled(
+		Effect.fn("effected.git.Git.worktreeRemove")(function* (
+			cwd: string,
+			path: string,
+			options?: { readonly force?: boolean },
+		) {
+			yield* rejectOptionLikeRefs(cwd, [path]);
+			return yield* runVoid("Git.worktreeRemove", GitCommand.worktreeRemove(path, options?.force ?? false), cwd, path);
+		}, veiled),
+	);
+
+	const lsFiles = unveiled(
+		Effect.fn("effected.git.Git.lsFiles")(function* (
+			cwd: string,
+			options?: { readonly pathspec?: ReadonlyArray<string> },
+		) {
+			yield* Effect.annotateCurrentSpan({ [Attr.patternCount]: (options?.pathspec ?? []).length });
+			return yield* runParsed(
+				"Git.lsFiles",
+				GitCommand.lsFiles(options?.pathspec ?? []),
+				cwd,
+				"index",
+				"generic",
+				parseLsFiles,
+			);
+		}, veiled),
+	);
 
 	// Each member `MUTATING_MEMBERS` names (its TSDoc opens `Mutating:`) is wrapped in `mutating` here.
 	return wrapMutating({
@@ -12411,12 +12699,11 @@ const isRepositoryScope = (scope: GitConfigScope | undefined): scope is "local" 
  * **Transcript.** Every spawn emits one `Effect.logDebug` entry, silent at
  * the default log level: the message is `git <redacted argv>`, annotated with
  * `effected.git.exit_code` (a number, `"spawn-failed"` or `"timeout"`) and
- * `effected.git.duration_ms`, followed by `stdout:` and `stderr:` sections when they
- * are not empty. Both sections are scrubbed of the invocation's secrets and of
- * credential-shaped text, and each is cut at 4000 characters with a trailing
- * `… (<n> more characters)`. The stdout of any `git config` invocation is never logged, only its size as `<n bytes>`, since
- * it may hold a credential header. A raw argv, a token and a config value are
- * never logged.
+ * `effected.git.duration_ms`, followed by a `stdout:` and a `stderr:` line when the
+ * stream is not empty, each stating its size as `<n bytes, m lines>`. What git
+ * printed is never logged: core's default loggers write a log line emitted inside
+ * a span to that span as an event, so the text would reach the trace. A raw argv,
+ * a token and a config value are never logged either.
  *
  * **Redaction policy (documented, not just convention).** Error values
  * persist only the constructor's REDACTED argv (see `GitCommandError.args`),
@@ -12471,6 +12758,36 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 	 * ```
 	 */
 	static readonly mutatingMembers: ReadonlySet<keyof GitShape> = new Set<keyof GitShape>(MUTATING_MEMBERS);
+
+	/**
+	 * The failure a span may see in place of a `Git` member's error: for a {@link GitCommandError}, one of the same
+	 * `kind`, redacted argv, working directory, exit code, `access`, `reason` and `displayDetail` with `stderr`
+	 * emptied and no `detail`, `keys` or `workTree` (each holds text git printed); for a {@link SigningFailedError}, one with `stderr` emptied; any other value
+	 * as it is.
+	 *
+	 * @remarks
+	 * Every `effected.git.Git.*` span already ends with a stand-in: its success value is withheld and its failure is
+	 * this, while the caller still receives the real value and error. A span of your own that encloses a `Git` call ends
+	 * with whatever your code made of it, so veil it with `OutputVeil.veil` from `@effected/commands` and pass this as
+	 * the stand-in, or fall back to it from your own. The stand-in's `message` reads as the original's, which never
+	 * holds git's output. Every other `Git` error carries structured fields only and passes as it is.
+	 *
+	 * @example
+	 * ```ts
+	 * import { OutputVeil } from "@effected/commands";
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * // The span sees neither the file's text nor git's stderr; the caller receives both.
+	 * const readme = OutputVeil.unveiled(
+	 *   Effect.fn("Docs.readme")(function* (cwd: string) {
+	 *     const git = yield* Git;
+	 *     return yield* git.show(cwd, "HEAD", "README.md");
+	 *   }, OutputVeil.veil(Git.standIn)),
+	 * );
+	 * ```
+	 */
+	static readonly standIn: (error: unknown) => unknown = gitStandIn;
 
 	/**
 	 * Runs `self` with {@link GitRunOptions} applied to every `git` spawn it

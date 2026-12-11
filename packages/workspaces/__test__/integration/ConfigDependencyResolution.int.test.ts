@@ -226,7 +226,7 @@ const ladderCases = (label: string, hooksLayer: Layer.Layer<ConfigDependencyHook
 				assert.instanceOf(error, CatalogAssemblyError);
 				assert.strictEqual(error.source, "hooks");
 				assert.strictEqual(error.path, NAME);
-				const message = (error.cause as Error).message;
+				const message = error.message;
 				assert.include(message, `${NAME}@3.0.0`);
 				// What `.pnpm-config` holds instead.
 				assert.include(message, "version 1.0.0");
@@ -243,7 +243,7 @@ const ladderCases = (label: string, hooksLayer: Layer.Layer<ConfigDependencyHook
 				const error = yield* Effect.flip(hooks.inject(root, { [NO_MANIFEST]: "1.0.0" }, SEED));
 				assert.instanceOf(error, CatalogAssemblyError);
 				assert.strictEqual(error.path, NO_MANIFEST);
-				assert.include((error.cause as Error).message, "holds nothing");
+				assert.include(error.message, "holds nothing");
 			}).pipe(Effect.provide(hooksLayer)),
 		);
 
@@ -259,7 +259,7 @@ const ladderCases = (label: string, hooksLayer: Layer.Layer<ConfigDependencyHook
 					assert.instanceOf(error, CatalogAssemblyError);
 					assert.strictEqual(error.path, name);
 					assert.strictEqual(error.reason, reason);
-					const message = (error.cause as Error).message;
+					const message = error.message;
 					assert.include(message, `node_modules/.pnpm-config/${name} holds a package with no version,`);
 					// No version to compare, so no "declares a different version" diagnosis.
 					assert.notInclude(message, "declares a different version");
@@ -354,7 +354,8 @@ const ladderCases = (label: string, hooksLayer: Layer.Layer<ConfigDependencyHook
 				assert.instanceOf(error, CatalogAssemblyError);
 				assert.strictEqual(error.source, "hooks");
 				assert.strictEqual(error.path, AMBIGUOUS);
-				const message = (error.cause as Error).message;
+				// The diagnosis is the kit's own words, so the message carries it.
+				const message = error.message;
 				assert.include(message, "ambiguous");
 				assert.include(message, "2 copies");
 				// The store is named by its REALPATH (macOS's `/var` is `/private/var`):
@@ -417,7 +418,8 @@ const ladderCases = (label: string, hooksLayer: Layer.Layer<ConfigDependencyHook
 				// and the message shows the env store was NOT among those searched.
 				const error = yield* Effect.flip(withoutPnpmHome(hooks.inject(bareRoot, { [ENV_ONLY]: "1.0.0" }, SEED)));
 				assert.instanceOf(error, CatalogAssemblyError);
-				assert.notInclude((error.cause as Error).message, envHome);
+				assert.include(error.message, "is not installed");
+				assert.notInclude(error.message, envHome);
 			}).pipe(Effect.provide(hooksLayer)),
 		);
 
@@ -427,7 +429,7 @@ const ladderCases = (label: string, hooksLayer: Layer.Layer<ConfigDependencyHook
 				const error = yield* Effect.flip(hooks.inject(bareRoot, { "../../evil": "1.0.0" }, SEED));
 				assert.instanceOf(error, CatalogAssemblyError);
 				assert.strictEqual(error.path, "../../evil");
-				assert.include((error.cause as Error).message, "'..' path segment");
+				assert.include(error.message, "'..' path segment");
 			}).pipe(Effect.provide(hooksLayer)),
 		);
 	});
@@ -496,7 +498,7 @@ describe("ConfigDependencyHooks.layerFrom — replays caller-supplied files, res
 			assert.instanceOf(error, CatalogAssemblyError);
 			assert.strictEqual(error.source, "hooks");
 			assert.strictEqual(error.path, "@scope/plugin");
-			assert.include((error.cause as Error).message, "@scope/plugin@3.0.0");
+			assert.include(error.message, "@scope/plugin@3.0.0");
 		}).pipe(Effect.provide(ConfigDependencyHooks.layerFrom({ "@scope/plugin@1.0.0": ONE }))),
 	);
 

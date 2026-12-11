@@ -148,6 +148,29 @@ describe("the checkout boundary's scrub", () => {
 		}
 	});
 
+	it("keeps a default-branch listing's git text off the message, and renders it with messageWithOutput", () => {
+		const error = new CheckoutDefaultBranchError({
+			repository: "own/repo",
+			reason: "listingFailed",
+			detail: "fatal: GIT-SAID-THIS",
+			access: "not-found",
+		});
+		assert.strictEqual(
+			error.message,
+			"Could not determine the default branch of own/repo: listing the remote failed: the remote repository was not found",
+		);
+		assert.notInclude(Checkout.show(error), "GIT-SAID-THIS");
+		assert.strictEqual(error.messageWithOutput(), `${error.message}:\nfatal: GIT-SAID-THIS`);
+		// The control: a remote that names no HEAD is the kit's own words, so its message says so, once.
+		const noHead = new CheckoutDefaultBranchError({
+			repository: "own/repo",
+			reason: "noHead",
+			detail: "the remote names no HEAD",
+		});
+		assert.strictEqual(noHead.message, "Could not determine the default branch of own/repo: the remote names no HEAD");
+		assert.strictEqual(noHead.messageWithOutput(), noHead.message);
+	});
+
 	it("returns a member that carries no git text as it is", () => {
 		const error = members.CheckoutRefNotFoundError;
 		assert.strictEqual(scrubFailure(error, scrub), error);

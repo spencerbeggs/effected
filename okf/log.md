@@ -1,5 +1,22 @@
 # Log
 
+## 2026-12-11
+
+* Updated @effected/bundler
+* Updated @effected/commands
+* Updated @effected/kit
+* Updated @effected/lsp
+* Updated @effected/mcp-kit
+* Updated @effected/plugin
+* Updated @effected/testing
+* Updated @effected/workspaces: monorepo tooling
+* Updated Observability standards
+* Updated actions-step-log
+* Updated actions-storage
+* Updated git
+* Updated github-actions
+* Updated npm
+
 ## 2026-12-10
 
 * Updated @effected/github App authentication

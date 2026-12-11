@@ -9,11 +9,13 @@ import { misconfiguredDetail, resultsBackend } from "./internal/actionsResults.j
 import { unzipCommand, zipCommand, zipManifest } from "./internal/archiveCommands.js";
 import { httpFileTransfer } from "./internal/blobTransport.js";
 import { digestFileHex } from "./internal/digest.js";
+import { withOutputTail } from "./internal/outputTail.js";
 import { isWindowsRunner } from "./internal/runner.js";
 import { spawnOnce } from "./internal/spawn.js";
 import { Attr } from "./internal/telemetry.js";
 import { CONFLICT, field, isOk, stringField, twirpCall, twirpFailureFields } from "./internal/twirp.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import { unveiled, veil } from "./internal/veil.js";
 
 /**
  * Raised when an artifact cannot be uploaded, listed, downloaded or deleted.
@@ -46,11 +48,22 @@ export class ArtifactError extends Schema.TaggedError<ArtifactError>()("Artifact
 	status: Schema.optionalKey(Schema.Number),
 	/** What went wrong, when the reason alone does not say. */
 	detail: Schema.optionalKey(Schema.String),
-	/** `zip`'s own complaint, which is the only useful part of an archive failure. */
+	/**
+	 * What `zip`, `unzip` or PowerShell printed when it failed, stdout and stderr interleaved: the only useful part of
+	 * an archive failure.
+	 *
+	 * @remarks
+	 * Never in `message`, and never in a span: an `Artifact` span ends with a stand-in of this error that has no
+	 * `stderr`. Read it here, or render it with {@link ArtifactError.messageWithOutput}, where you choose to.
+	 */
 	stderr: Schema.optionalKey(Schema.String),
 	/** The underlying failure, preserved structurally. */
 	cause: Schema.optionalKey(Schema.Defect()),
 }) {
+	/**
+	 * Names the reason and the artifact, with the status or detail where the reason carries them. Never what the
+	 * archiving tool printed: that stays on `stderr`, which {@link ArtifactError.messageWithOutput} adds on request.
+	 */
 	override get message(): string {
 		const about = this.artifact === undefined ? "" : ` "${this.artifact}"`;
 		const detail = this.detail === undefined ? "" : `: ${this.detail}`;
@@ -64,14 +77,47 @@ export class ArtifactError extends Schema.TaggedError<ArtifactError>()("Artifact
 			case "notFound":
 				return `No artifact${about} exists in this run`;
 			case "archiveFailed":
-				return `The artifact archive could not be built or extracted${about}${this.stderr === undefined ? "" : `: ${this.stderr}`}`;
+				return `The artifact archive could not be built or extracted${about}`;
 			case "transferFailed":
 				return `The artifact archive did not transfer${about}`;
 			default:
 				return `The artifact call cannot be made as asked${detail}`;
 		}
 	}
+
+	/**
+	 * The `message` followed by the last 2000 characters of `stderr`, when it holds text, for a caller that writes the
+	 * failure to its own log.
+	 *
+	 * @remarks
+	 * `stderr` is whatever the archiving tool printed, which can name the files it packed, so it belongs only where the
+	 * caller chose to put it. A span or log line the caller writes it to is the caller's own.
+	 */
+	messageWithOutput(): string {
+		return withOutputTail(this.message, this.stderr);
+	}
 }
+
+/**
+ * The failure an `Artifact` span ends with in place of `error`: an {@link ArtifactError} with every field but
+ * `stderr`, for one that carries what an archiving tool printed; any other value as it is.
+ *
+ * @remarks
+ * The `cause` stays: on an `archiveFailed` it is a filesystem or spawn failure, which holds nothing the tool wrote.
+ */
+const artifactStandIn = (error: unknown): unknown =>
+	error instanceof ArtifactError && error.stderr !== undefined
+		? new ArtifactError({
+				reason: error.reason,
+				...(error.artifact === undefined ? {} : { artifact: error.artifact }),
+				...(error.status === undefined ? {} : { status: error.status }),
+				...(error.detail === undefined ? {} : { detail: error.detail }),
+				...(error.cause === undefined ? {} : { cause: error.cause }),
+			})
+		: error;
+
+/** Applied inside `upload` and `download`, the two spans over an archiving tool: see `internal/veil.ts`. */
+const veiled = veil(artifactStandIn);
 
 /**
  * One artifact, as the backend describes it.
@@ -372,96 +418,100 @@ const make = (
 			archive(unzipCommand({ windows, source, destination }), artifact);
 
 		return {
-			upload: Effect.fn("effected.github_actions.Artifact.upload")(function* (
-				name: string,
-				files: ReadonlyArray<string>,
-				rootDirectory: string,
-				options?: UploadOptions,
-			) {
-				yield* Effect.annotateCurrentSpan({ [Attr.artifactName]: name });
-				if (files.length === 0) {
-					return yield* Effect.fail(
-						new ArtifactError({ reason: "invalidOptions", artifact: name, detail: "no files were given to upload" }),
-					);
-				}
-				if (options?.retentionDays !== undefined && options.retentionDays <= 0) {
-					return yield* Effect.fail(
-						new ArtifactError({
-							reason: "invalidOptions",
-							artifact: name,
-							detail: "retentionDays must be positive — omit it to use the repository default",
+			upload: unveiled(
+				Effect.fn("effected.github_actions.Artifact.upload")(function* (
+					name: string,
+					files: ReadonlyArray<string>,
+					rootDirectory: string,
+					options?: UploadOptions,
+				) {
+					yield* Effect.annotateCurrentSpan({ [Attr.artifactName]: name });
+					if (files.length === 0) {
+						return yield* Effect.fail(
+							new ArtifactError({ reason: "invalidOptions", artifact: name, detail: "no files were given to upload" }),
+						);
+					}
+					if (options?.retentionDays !== undefined && options.retentionDays <= 0) {
+						return yield* Effect.fail(
+							new ArtifactError({
+								reason: "invalidOptions",
+								artifact: name,
+								detail: "retentionDays must be positive — omit it to use the repository default",
+							}),
+						);
+					}
+					return yield* scratch(name, (directory) =>
+						Effect.gen(function* () {
+							const packed = path.join(directory, "artifact.zip");
+							yield* zip(files, rootDirectory, packed, options?.compressionLevel ?? 6, name);
+
+							const created = yield* call(
+								"CreateArtifact",
+								() => ({ name, version: ARTIFACT_VERSION, mimeType: "application/zip" }),
+								name,
+							);
+							// Unlike the cache, a conflict here is a real failure: a run may
+							// hold one artifact per name, so the second upload is a mistake
+							// rather than a race that resolved itself.
+							if (created === CONFLICT || !isOk(created)) {
+								return yield* Effect.fail(
+									new ArtifactError({
+										reason: "refused",
+										artifact: name,
+										detail: "an artifact with this name already exists in this run",
+									}),
+								);
+							}
+							const url = stringField(created, "signedUploadUrl");
+							if (url === undefined) {
+								return yield* Effect.fail(
+									new ArtifactError({
+										reason: "refused",
+										artifact: name,
+										detail: "CreateArtifact returned no upload url",
+									}),
+								);
+							}
+							yield* transfer.uploadFile(url, packed).pipe(moved(name));
+
+							const size = yield* fs
+								.stat(packed)
+								.pipe(
+									Effect.mapError((cause) => new ArtifactError({ reason: "archiveFailed", artifact: name, cause })),
+								);
+							const digest = yield* digestOf(packed, name);
+							// From `Clock`, so `TestClock` drives the expiry.
+							const expiresAt =
+								options?.retentionDays === undefined
+									? undefined
+									: DateTime.formatIso(DateTime.addDuration(yield* DateTime.now, Duration.days(options.retentionDays)));
+							const finalized = yield* call(
+								"FinalizeArtifact",
+								() => ({
+									name,
+									size: String(size.size),
+									hash: `sha256:${digest}`,
+									...(expiresAt === undefined ? {} : { expiresAt }),
+								}),
+								name,
+							);
+							if (finalized === CONFLICT || !isOk(finalized)) {
+								return yield* Effect.fail(
+									new ArtifactError({
+										reason: "refused",
+										artifact: name,
+										detail: "FinalizeArtifact did not confirm the upload",
+									}),
+								);
+							}
+							return {
+								id: Number(stringField(finalized, "artifactId") ?? 0),
+								size: Number(size.size),
+							} satisfies UploadResult;
 						}),
 					);
-				}
-				return yield* scratch(name, (directory) =>
-					Effect.gen(function* () {
-						const packed = path.join(directory, "artifact.zip");
-						yield* zip(files, rootDirectory, packed, options?.compressionLevel ?? 6, name);
-
-						const created = yield* call(
-							"CreateArtifact",
-							() => ({ name, version: ARTIFACT_VERSION, mimeType: "application/zip" }),
-							name,
-						);
-						// Unlike the cache, a conflict here is a real failure: a run may
-						// hold one artifact per name, so the second upload is a mistake
-						// rather than a race that resolved itself.
-						if (created === CONFLICT || !isOk(created)) {
-							return yield* Effect.fail(
-								new ArtifactError({
-									reason: "refused",
-									artifact: name,
-									detail: "an artifact with this name already exists in this run",
-								}),
-							);
-						}
-						const url = stringField(created, "signedUploadUrl");
-						if (url === undefined) {
-							return yield* Effect.fail(
-								new ArtifactError({
-									reason: "refused",
-									artifact: name,
-									detail: "CreateArtifact returned no upload url",
-								}),
-							);
-						}
-						yield* transfer.uploadFile(url, packed).pipe(moved(name));
-
-						const size = yield* fs
-							.stat(packed)
-							.pipe(Effect.mapError((cause) => new ArtifactError({ reason: "archiveFailed", artifact: name, cause })));
-						const digest = yield* digestOf(packed, name);
-						// From `Clock`, so `TestClock` drives the expiry.
-						const expiresAt =
-							options?.retentionDays === undefined
-								? undefined
-								: DateTime.formatIso(DateTime.addDuration(yield* DateTime.now, Duration.days(options.retentionDays)));
-						const finalized = yield* call(
-							"FinalizeArtifact",
-							() => ({
-								name,
-								size: String(size.size),
-								hash: `sha256:${digest}`,
-								...(expiresAt === undefined ? {} : { expiresAt }),
-							}),
-							name,
-						);
-						if (finalized === CONFLICT || !isOk(finalized)) {
-							return yield* Effect.fail(
-								new ArtifactError({
-									reason: "refused",
-									artifact: name,
-									detail: "FinalizeArtifact did not confirm the upload",
-								}),
-							);
-						}
-						return {
-							id: Number(stringField(finalized, "artifactId") ?? 0),
-							size: Number(size.size),
-						} satisfies UploadResult;
-					}),
-				);
-			}),
+				}, veiled),
+			),
 
 			list: Effect.fn("effected.github_actions.Artifact.list")(function* () {
 				return yield* listAll("*");
@@ -473,52 +523,54 @@ const make = (
 				return Option.fromNullishOr(all.find((item) => item.name === name));
 			}),
 
-			download: Effect.fn("effected.github_actions.Artifact.download")(function* (
-				artifactId: number,
-				options?: DownloadOptions,
-			) {
-				const label = String(artifactId);
-				yield* Effect.annotateCurrentSpan({ [Attr.artifactId]: artifactId });
-				// The signed-url RPC takes a NAME, and a caller holds an id — so the
-				// listing is how the two are reconciled, not an extra round trip that
-				// could be optimized away.
-				const all = yield* listAll(label);
-				const found = all.find((item) => item.id === artifactId);
-				if (found === undefined) {
-					return yield* Effect.fail(new ArtifactError({ reason: "notFound", artifact: label }));
-				}
-				const signed = yield* call("GetSignedArtifactURL", () => ({ name: found.name }), label);
-				const url = signed === CONFLICT ? undefined : stringField(signed, "signedUrl");
-				if (url === undefined) {
-					return yield* Effect.fail(
-						new ArtifactError({
-							reason: "refused",
-							artifact: label,
-							detail: "GetSignedArtifactURL returned no url",
+			download: unveiled(
+				Effect.fn("effected.github_actions.Artifact.download")(function* (
+					artifactId: number,
+					options?: DownloadOptions,
+				) {
+					const label = String(artifactId);
+					yield* Effect.annotateCurrentSpan({ [Attr.artifactId]: artifactId });
+					// The signed-url RPC takes a NAME, and a caller holds an id — so the
+					// listing is how the two are reconciled, not an extra round trip that
+					// could be optimized away.
+					const all = yield* listAll(label);
+					const found = all.find((item) => item.id === artifactId);
+					if (found === undefined) {
+						return yield* Effect.fail(new ArtifactError({ reason: "notFound", artifact: label }));
+					}
+					const signed = yield* call("GetSignedArtifactURL", () => ({ name: found.name }), label);
+					const url = signed === CONFLICT ? undefined : stringField(signed, "signedUrl");
+					if (url === undefined) {
+						return yield* Effect.fail(
+							new ArtifactError({
+								reason: "refused",
+								artifact: label,
+								detail: "GetSignedArtifactURL returned no url",
+							}),
+						);
+					}
+					const destination = options?.path;
+					const downloadPath =
+						destination === undefined
+							? yield* fs
+									.makeTempDirectory({ prefix: "effected-artifact-download-" })
+									.pipe(
+										Effect.mapError((cause) => new ArtifactError({ reason: "archiveFailed", artifact: label, cause })),
+									)
+							: yield* fs.makeDirectory(destination, { recursive: true }).pipe(
+									Effect.as(destination),
+									Effect.mapError((cause) => new ArtifactError({ reason: "archiveFailed", artifact: label, cause })),
+								);
+					yield* scratch(label, (directory) =>
+						Effect.gen(function* () {
+							const packed = path.join(directory, "artifact.zip");
+							yield* transfer.downloadToFile(url, packed).pipe(moved(label));
+							yield* unzip(packed, downloadPath, label);
 						}),
 					);
-				}
-				const destination = options?.path;
-				const downloadPath =
-					destination === undefined
-						? yield* fs
-								.makeTempDirectory({ prefix: "effected-artifact-download-" })
-								.pipe(
-									Effect.mapError((cause) => new ArtifactError({ reason: "archiveFailed", artifact: label, cause })),
-								)
-						: yield* fs.makeDirectory(destination, { recursive: true }).pipe(
-								Effect.as(destination),
-								Effect.mapError((cause) => new ArtifactError({ reason: "archiveFailed", artifact: label, cause })),
-							);
-				yield* scratch(label, (directory) =>
-					Effect.gen(function* () {
-						const packed = path.join(directory, "artifact.zip");
-						yield* transfer.downloadToFile(url, packed).pipe(moved(label));
-						yield* unzip(packed, downloadPath, label);
-					}),
-				);
-				return { downloadPath } satisfies DownloadResult;
-			}),
+					return { downloadPath } satisfies DownloadResult;
+				}, veiled),
+			),
 
 			delete: Effect.fn("effected.github_actions.Artifact.delete")(function* (name: string) {
 				yield* Effect.annotateCurrentSpan({ [Attr.artifactName]: name });

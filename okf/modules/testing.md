@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/testing"
-description: The workspace's private, never-published test kit — Depth, Corpus, Growth, SourceProcess, SpanCapture, MetricSnapshot, OtlpCapture, SpawnFaults and the assertSame and assertNotSame type assertions, the nine primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime; SpanCapture, MetricSnapshot and the two type assertions reach consumers inlined into @effected/plugin/testing.
+description: The workspace's private, never-published test kit — Depth, Corpus, Growth, SourceProcess, SpanCapture, MetricSnapshot, OtlpCapture, OtlpCollector, SpawnFaults and the assertSame and assertNotSame type assertions, the ten primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime; SpanCapture, MetricSnapshot, OtlpCollector and the two type assertions reach consumers inlined into @effected/plugin/testing.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/testing
@@ -35,6 +35,8 @@ sources:
     resource: ../../packages/testing/src/MetricSnapshot.ts
   - id: otlp-capture-ts
     resource: ../../packages/testing/src/OtlpCapture.ts
+  - id: otlp-collector-ts
+    resource: ../../packages/testing/src/OtlpCollector.ts
   - id: spawn-faults-ts
     resource: ../../packages/testing/src/SpawnFaults.ts
   - id: effected-toml
@@ -49,23 +51,23 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T12:39:17Z
+  at: 2026-12-11T20:11:29Z
 x-okfit-integrity:
   generated:
-    body: e945a3e8210bb8fc
+    body: cdcab685bebaaf16
 ---
 
 # @effected/testing
 
 `@effected/testing` is the workspace's private test kit, at
-`packages/testing`. It holds nine primitives the kit's own test files
+`packages/testing`. It holds ten primitives the kit's own test files
 share — `Depth`, `Corpus`, `Growth`, `SourceProcess`, `SpanCapture`,
-`MetricSnapshot`, `OtlpCapture`, `SpawnFaults` and `TypeEquality`'s `assertSame` and
-`assertNotSame` —
+`MetricSnapshot`, `OtlpCapture`, `OtlpCollector`, `SpawnFaults` and
+`TypeEquality`'s `assertSame` and `assertNotSame` —
 so that how much input a test reads, which part of a corpus it runs, how a
 scaling claim is measured, how a real child process runs a fixture over the
 sources, how a test reads the spans and the metrics an effect emitted,
-what an OTLP exporter would ship and how a test pins a type exactly are each decided
+what an OTLP exporter would ship, in process or from a child process, and how a test pins a type exactly are each decided
 in one place instead of once per
 package.[^owner-design]
 
@@ -88,10 +90,11 @@ that keeps this package off npm. Three things follow:
 - It is workspace-only test support, and the package itself stays off
   npm.[^owner-design]
 
-Three of its primitives do reach consumers, inside another package:
+Four of its primitives do reach consumers, inside another package:
 [`@effected/plugin`](plugin.md)'s `./testing` entry re-exports `SpanCapture`,
-`MetricSnapshot` and the type assertions `assertSame` and `assertNotSame`,
-and the plugin's build inlines their code and
+`MetricSnapshot`, `OtlpCollector` (with `OtlpCollectorTimeout` and the
+exported-span and exported-log types it reads back) and the type assertions
+`assertSame` and `assertNotSame`, and the plugin's build inlines their code and
 declarations. There is one implementation of each, here, and
 `@effected/plugin/testing` is its only public door. `Depth`, `Corpus`,
 `Growth`, `SourceProcess`, `OtlpCapture` and `SpawnFaults` are not
@@ -300,6 +303,34 @@ values. It imports `effect` alone. It is how a test proves what an exporter
 would ship off the machine: `@effected/kit`'s `TelemetryRedaction` tests in
 kit, cli-kit and mcp-kit read it. It stays workspace-only.
 
+### OtlpCollector
+
+`OtlpCollector` is a real OTLP/HTTP JSON collector on a loopback port, for
+a test whose program exports from another process: a CLI, an MCP server or a
+Language Server started as a child and pointed at `endpoint` through
+`OTEL_EXPORTER_OTLP_ENDPOINT`.[^otlp-collector-ts] `OtlpCollector.make` (scoped)
+and `OtlpCollector.with(use)` require `HttpServer` in `R` and serve on it, so
+a test provides the platform's server, `NodeHttpServer.layerTest` from
+`@effect/platform-node` (it listens on `127.0.0.1` on a port the system
+picks); the collector holds the server's one handler, so each collector gets
+its own server. Every `POST` is answered `200 {}` and kept, gunzipped first
+when the exporter compressed it; a body that is not JSON (protobuf) is
+answered `400` and kept nowhere, and any other method `405`. Its members
+are `endpoint`, `requests`, `spans` and `logs` (what arrived at `/v1/traces`
+and `/v1/logs` so far, in arrival order, attributes flattened), and
+`spansUntil` and `logsUntil(predicate, { timeout })`, which check the
+predicate at once and again on every arriving request, never on a polling
+timer, and fail `OtlpCollectorTimeout` (naming every span name or log body
+that had arrived) once the timeout passes. The statics `ancestors` and
+`ancestorNames` walk the exported spans' `parentSpanId` links as
+`SpanCapture.ancestors` does in process; the walk is
+`src/internal/ancestors.ts`, shared with `SpanCapture`, and the decoders
+(`exportedSpans`, `exportedLogs`) are shared with `OtlpCapture`. It imports
+`effect`, `effect/http` and `effect/net`, and it is published through
+`@effected/plugin/testing`, so its TSDoc is written for that reader. Pinned
+by `packages/testing/__test__/OtlpCollector.test.ts` over a real child
+(`__test__/fixtures/otlp-child.mts`).
+
 ### SpawnFaults
 
 `SpawnFaults.dyingFinalizer(spawner, { defect?, when? })` wraps a
@@ -459,6 +490,8 @@ here.
     `isolated`, `series` and `histogram`.
 [^otlp-capture-ts]: `packages/testing/src/OtlpCapture.ts` — `make`,
     `OtlpExportedSpan` and `OtlpExportedLog`.
+[^otlp-collector-ts]: `packages/testing/src/OtlpCollector.ts` — `make`,
+    `with`, `spansUntil`, `logsUntil`, `ancestors` and `ancestorNames`.
 [^spawn-faults-ts]: `packages/testing/src/SpawnFaults.ts` —
     `dyingFinalizer`.
 [^effected-toml]: `packages/testing/effected.toml` — `meta = false`.

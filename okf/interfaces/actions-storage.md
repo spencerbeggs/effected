@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T12:39:17Z
+  at: 2026-12-11T20:11:29Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -36,7 +36,7 @@ verified:
     at: 2026-12-10T15:37:17Z
 x-okfit-integrity:
   generated:
-    body: 484d64b5cf05d0b7
+    body: 4a806c51368459b0
   verified:
     by: human:spencer
     at: 2026-12-10T15:37:17Z
@@ -123,6 +123,23 @@ payload, so the floor bounds a request, never an upload. A stalled request
 is a transport fault and retries like one. The cache, artifact and blob
 store transfers all get these bounds; `ActionCache` alone lets a call set
 the stall bound.
+
+**An archiving tool's output is never in a message or a span.**
+`ActionCacheError` (`tar`), `ArtifactError` (`zip`, `unzip` or PowerShell)
+and `ToolInstallerError` (the extraction tool) keep what the tool printed,
+stdout and stderr interleaved, on `stderr`, and their `message` names the
+reason, the key, artifact or subject, and the status or detail where the
+reason carries one. An `ActionCacheError` `archiveFailed` renders its
+`detail`, which is the kit's own sentence about resolving the paths (none
+matched, a `~` with no home directory, an unusable pattern, a directory that
+could not be read), never `tar`'s text. Each has `messageWithOutput()`: the
+message, then `:\n` and the last 2000 characters of `stderr`, for a caller
+that writes the failure to its own log. The spans over a tool
+(`ActionCache.save` and `restore`, `Artifact.upload` and `download`,
+`ToolInstaller.extractTar`, `extractZip` and `provisionArchive`,
+`PackageManagerInstaller.install`) end with a withheld success value and a
+stand-in error without `stderr`, and the caller receives the real ones (see
+[github-actions observability](../modules/github-actions.md#observability)).
 
 ### Protocol details
 
@@ -424,7 +441,8 @@ Any failure is `placeFailed`, its `subject` the target and the filesystem's
 failure its `cause`, which `show` prints with the target.
 `ToolInstaller.show(error)` and `PackageManagerInstaller.show(error)` print an
 installer error as one log-safe line and never the extraction tool's `stderr`
-or the `cause`; a url subject, a `registry` option's included, loses its
+(which `ToolInstallerError.message` never carries either; `messageWithOutput()`
+renders its tail on request) or the `cause`; a url subject, a `registry` option's included, loses its
 userinfo, query and fragment first. A `layoutUnexpected` from
 `provisionArchive` carries the caller's `binary` and, when given, its
 `subdirectory`, both optional on `ToolInstallerError`; its message and

@@ -261,7 +261,15 @@ double of its own: it reads through `ActionEnvironment`, so
 A checkout is one phase, `Checkout <owner>/<name> @ <ref>`, with one step per piece
 of work: version, fetch, checkout, credentials. A green run is a few result lines; a
 red one shows the failing git command and its output without a click. The detail of
-each step is the `@effected/git` Debug transcript, so a checkout you rebuild from
-`Git` members under your own `ActionLogger.step` gets the same one (see
-[action reporting](../reporting.md)). The token is masked before any git runs and never reaches an
+each step is the `@effected/git` Debug transcript: each git command's argv, exit code,
+duration and stream sizes, never what git printed. git's text reaches the log only
+from the checkout itself: a step that fails with a git error writes the output's last
+2000 characters (`messageWithOutput()`), scrubbed and neutralized, beneath its red
+line through `Console`, and a recovered failure writes it beneath its warning. An
+error that carries no output, such as `UnknownRefError` for a ref the remote lacks,
+writes nothing there, so git's `couldn't find remote ref` line does not appear. A
+checkout you rebuild from `Git` members under your own `ActionLogger.step` gets the
+same transcript but not the tail: write `error.messageWithOutput()` through
+`Console` yourself, never through `Effect.log*`, whose line becomes an event of the
+span it runs in (see [action reporting](../reporting.md)). The token is masked before any git runs and never reaches an
 argv or `.git/config`.

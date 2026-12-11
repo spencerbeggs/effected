@@ -15,9 +15,10 @@ import { cmdShim, gitBashShim, posixShim } from "./internal/shim.js";
 import { quotedSubject, safeLine, token } from "./internal/showLine.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import { unveiled, veil } from "./internal/veil.js";
 import { verified } from "./internal/verified.js";
 import type { ToolInstallerError } from "./ToolInstaller.js";
-import { ToolInstaller } from "./ToolInstaller.js";
+import { ToolInstaller, toolInstallerStandIn } from "./ToolInstaller.js";
 
 /**
  * The two `package.json` members the installer reads, as JSON text decoded to
@@ -265,6 +266,33 @@ export interface PackageManagerInstallerErrorConstructor {
 		readonly [typeof PackageManagerIntegrityError, typeof PackageManagerInstallFailedError]
 	>;
 }
+
+/**
+ * The failure `PackageManagerInstaller.install`'s span ends with in place of `error`: the same member with its
+ * `cause` passed through {@link toolInstallerStandIn}, for one whose cause is a {@link ToolInstallerError} carrying
+ * what an extraction tool printed; a bare {@link ToolInstallerError} (elected to a defect) through it too; any other
+ * value as it is.
+ */
+const packageManagerStandIn = (error: unknown): unknown => {
+	if (!(error instanceof PackageManagerIntegrityError || error instanceof PackageManagerInstallFailedError)) {
+		return toolInstallerStandIn(error);
+	}
+	const cause = toolInstallerStandIn(error.cause);
+	if (cause === error.cause) {
+		return error;
+	}
+	const fields = {
+		name: error.name,
+		version: error.version,
+		...(error.subject === undefined ? {} : { subject: error.subject }),
+		...(error.expected === undefined ? {} : { expected: error.expected }),
+		...(error.actual === undefined ? {} : { actual: error.actual }),
+		cause,
+	};
+	return error instanceof PackageManagerIntegrityError
+		? new PackageManagerIntegrityError({ reason: error.reason, artifact: error.artifact, ...fields })
+		: new PackageManagerInstallFailedError({ reason: error.reason, ...fields });
+};
 
 type IntegrityProps = ConstructorParameters<typeof PackageManagerIntegrityError>[0];
 type FailedProps = ConstructorParameters<typeof PackageManagerInstallFailedError>[0];
@@ -1786,64 +1814,68 @@ const make = Effect.gen(function* () {
 	 * skips the cache lookup, and `ambient` says whether an npm pin may be answered by the runner's own npm. Answers
 	 * whether the answer was a hit.
 	 */
-	const installOnce = Effect.fn("effected.github_actions.PackageManagerInstaller.install")(function* (
-		pin: PackageManagerPin,
-		options: PackageManagerInstallOptions<unknown, unknown> | undefined,
-		reinstall: boolean,
-	) {
-		const version = pin.version.toString();
-		yield* Effect.annotateCurrentSpan({ [Attr.packageManagerName]: pin.name, [Attr.packageManagerVersion]: version });
-
-		// Settle ONE effective pin: the `integrity` option folded into the pin
-		// (see PackageManagerInstallOptions.integrity for the rules). Everything
-		// downstream reads only `effective`.
-		const effective = yield* settleInstall(pin, options);
-		const host = yield* resolveHost;
-
-		if (!reinstall) {
-			const cached = yield* installer.find(effective.name, version);
-			if (Option.isSome(cached)) {
-				const record = yield* cachedRecord(host, effective, cached.value, options?.nativeIntegrity);
-				if (Option.isSome(record)) {
-					return { installed: record.value, hit: true };
-				}
-				// A hit that cannot be answered as-is falls through and is reinstalled over.
-			}
-		}
-
-		// Every Node toolchain ships npm; when the ambient one is already the
-		// pinned version there is nothing to download. A failed probe falls
-		// through to the dist path rather than failing. `allowAmbient: false`
-		// suppresses the probe entirely — the run is replacing node, so the
-		// runner's npm is about to be shadowed and its answer is not the npm
-		// that will execute (see PackageManagerInstallOptions.allowAmbient). A
-		// pin carrying an integrity suppresses it too: the runner's npm is not an
-		// artifact this installer hashed, so it cannot answer a verified pin. So
-		// does a `verify`: the runner's npm is not an entry that can be evicted.
-		if (
-			effective.name === "npm" &&
-			effective.integrity === undefined &&
-			options?.allowAmbient !== false &&
-			options?.verify === undefined
+	// The span ends with a stand-in: an extraction failure's ToolInstallerError, on `cause`, carries what the tool
+	// printed, and a span hands its exit to the tracer.
+	const installOnce = unveiled(
+		Effect.fn("effected.github_actions.PackageManagerInstaller.install")(function* (
+			pin: PackageManagerPin,
+			options: PackageManagerInstallOptions<unknown, unknown> | undefined,
+			reinstall: boolean,
 		) {
-			const probed = yield* ambientNpmVersion(host);
-			if (Option.isSome(probed) && probed.value === version) {
-				return {
-					installed: AmbientPackageManager.make({ name: effective.name, version, bins: { npm: "npm", npx: "npx" } }),
-					hit: false,
-				};
-			}
-		}
+			const version = pin.version.toString();
+			yield* Effect.annotateCurrentSpan({ [Attr.packageManagerName]: pin.name, [Attr.packageManagerVersion]: version });
 
-		const installed =
-			effective.name === "bun"
-				? yield* installBun(host, effective)
-				: yield* installFromRegistry(host, effective, {
-						registry: (options?.registry ?? DEFAULT_REGISTRY).replace(/\/+$/, ""),
-						nativeIntegrity: options?.nativeIntegrity,
-					});
-		return { installed, hit: false };
-	});
+			// Settle ONE effective pin: the `integrity` option folded into the pin
+			// (see PackageManagerInstallOptions.integrity for the rules). Everything
+			// downstream reads only `effective`.
+			const effective = yield* settleInstall(pin, options);
+			const host = yield* resolveHost;
+
+			if (!reinstall) {
+				const cached = yield* installer.find(effective.name, version);
+				if (Option.isSome(cached)) {
+					const record = yield* cachedRecord(host, effective, cached.value, options?.nativeIntegrity);
+					if (Option.isSome(record)) {
+						return { installed: record.value, hit: true };
+					}
+					// A hit that cannot be answered as-is falls through and is reinstalled over.
+				}
+			}
+
+			// Every Node toolchain ships npm; when the ambient one is already the
+			// pinned version there is nothing to download. A failed probe falls
+			// through to the dist path rather than failing. `allowAmbient: false`
+			// suppresses the probe entirely — the run is replacing node, so the
+			// runner's npm is about to be shadowed and its answer is not the npm
+			// that will execute (see PackageManagerInstallOptions.allowAmbient). A
+			// pin carrying an integrity suppresses it too: the runner's npm is not an
+			// artifact this installer hashed, so it cannot answer a verified pin. So
+			// does a `verify`: the runner's npm is not an entry that can be evicted.
+			if (
+				effective.name === "npm" &&
+				effective.integrity === undefined &&
+				options?.allowAmbient !== false &&
+				options?.verify === undefined
+			) {
+				const probed = yield* ambientNpmVersion(host);
+				if (Option.isSome(probed) && probed.value === version) {
+					return {
+						installed: AmbientPackageManager.make({ name: effective.name, version, bins: { npm: "npm", npx: "npx" } }),
+						hit: false,
+					};
+				}
+			}
+
+			const installed =
+				effective.name === "bun"
+					? yield* installBun(host, effective)
+					: yield* installFromRegistry(host, effective, {
+							registry: (options?.registry ?? DEFAULT_REGISTRY).replace(/\/+$/, ""),
+							nativeIntegrity: options?.nativeIntegrity,
+						});
+			return { installed, hit: false };
+		}, veil(packageManagerStandIn)),
+	);
 
 	const install = <E = never, R = never>(
 		pin: PackageManagerPin,

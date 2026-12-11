@@ -1,3 +1,4 @@
+import { CatalogResolver } from "@effected/npm";
 import type { FileSystem, Path } from "effect";
 import { Cause, Effect, Exit, Option, Schema } from "effect";
 import * as Fs from "effect/FileSystem";
@@ -18,6 +19,8 @@ import type { RunExeBuildOptions } from "./exe/build.js";
 import { normalizeExeOptions } from "./exe/config.js";
 import { computeExeFileName } from "./exe/filename.js";
 import { causeMessage } from "./internal/causeMessage.js";
+import { CAUSE_DEPTH, read } from "./internal/outputText.js";
+import { unveiled, veil } from "./internal/veil.js";
 import type { JsxConfig as ResolvedJsxConfig, TsconfigJsx } from "./jsx/config.js";
 import { readTsconfigJsx, resolveJsxConfig } from "./jsx/config.js";
 import { builtConditionTargets, mismatchedBuiltTargets, stripBuiltCondition } from "./manifest/built-condition.js";
@@ -101,6 +104,41 @@ export interface BundlerSeams {
 	/** Reads the jsx-relevant slice of the package's tsconfig. */
 	readonly readTsconfigJsx: (cwd: string) => TsconfigJsx;
 }
+
+/**
+ * What the build's message reads from a thrown value: every message along its cause chain, stopping at the first
+ * failure {@link CatalogResolver.standIn} stands in for. That failure (a catalog assembly or resolution error, a
+ * command error, or a wrapper over one) holds a child's output on its cause, and its own message names it without the
+ * output, so the walk never reads past it. Manifest resolution runs a config dependency's hook replay, a subprocess.
+ */
+const failureMessage = (err: unknown): string => {
+	const messages: Array<unknown> = [];
+	let node = err;
+	for (let depth = 0; depth < CAUSE_DEPTH && node !== undefined && node !== null; depth++) {
+		messages.push(typeof node === "string" ? node : read(node, "message"));
+		if (CatalogResolver.standIn(node) !== node) break;
+		node = read(node, "cause");
+	}
+	// The walked messages relinked as a chain of their own, so `causeMessage` joins them as it joins any chain.
+	const chain = messages.reduceRight<unknown>((cause, message) => ({ message, cause }), undefined);
+	return causeMessage(chain) ?? String(err);
+};
+
+/**
+ * What the build span may see in place of a failure or defect. Its `BundlerError`'s message never quotes a child's
+ * output ({@link failureMessage}), but its cause still holds it: manifest resolution's failure carries what a config
+ * dependency's hook replay printed. So a `BundlerError` is rebuilt over `CatalogResolver.standIn` of its cause, and any
+ * other value that reaches the span (a command error elected to a defect while the build's own recovery was skipped
+ * under an interruption) goes through `CatalogResolver.standIn` itself. A `ConfigValidationError` holds no output.
+ */
+const withoutOutput = (error: unknown): unknown => {
+	if (error instanceof ConfigValidationError) return error;
+	if (!(error instanceof BundlerError)) return CatalogResolver.standIn(error);
+	if (error.cause === undefined) return error;
+	const cause = CatalogResolver.standIn(error.cause);
+	if (cause === error.cause) return error;
+	return BundlerError.make({ phase: error.phase, message: error.message, cause, report: error.report });
+};
 
 /**
  * The inputs of one package build.
@@ -802,35 +840,46 @@ export class Bundler {
 	 * emitted manifest's checks) go through the provided `FileSystem` and `Path`, while tsdown, API Extractor and the
 	 * SEA compiler always work on the host disk. Provide the host's (`NodeServices.layer`) for a real build. A memory
 	 * filesystem suits a build whose passes are all replaced through `seams`.
+	 *
+	 * A `BundlerError`'s message never quotes what a child process printed: manifest resolution runs a config
+	 * dependency's hook replay, a subprocess, and its failure's output stays on the error's `cause`, rendered on request
+	 * by `BundlerError.messageWithOutput()`. The `failure` stamped in `issues.json` is the thrown value's own message,
+	 * which for a catalog assembly or resolution error or a command error names the failure without the output.
+	 *
+	 * The `effected.bundler.Bundler.build` span ends with stand-ins: an empty token for the result, and a
+	 * `BundlerError` whose cause is `CatalogResolver.standIn` of the real one (a failure that holds no output passes as
+	 * it is). The caller still receives the real result and the real error.
 	 */
 	static readonly build: (
 		options: BundlerBuildOptions,
 	) => Effect.Effect<BundlerBuildResult, BundlerError | ConfigValidationError, FileSystem.FileSystem | Path.Path> =
-		Effect.fn("effected.bundler.Bundler.build")(function* (options: BundlerBuildOptions) {
-			const collector = new BuildCollector();
-			const progress: BuildProgress = { phase: "validate", packageName: "unknown" };
-			const snapshot = (): BuildReport =>
-				collector.snapshot(progress.packageName)[0] ??
-				BuildReport.make({ package: progress.packageName, targetGroups: [] });
-			const tracker = new PassTracker(collector, options.onProgress);
-			const { issuesPath, targetsPath } = yield* runBuild(options, collector, progress, tracker).pipe(
-				// A typed failure and a thrown value alike end the build: the ported modules throw, the effectful ones fail.
-				Effect.catchCause((cause) => {
-					// An interrupt-only cause carries no failure, so it is re-raised as is.
-					if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause as Cause.Cause<never>);
-					const err = Cause.squash(cause);
-					return Effect.fail(
-						err instanceof ConfigValidationError
-							? err
-							: BundlerError.make({
-									phase: progress.phase,
-									message: causeMessage(err) ?? String(err),
-									cause: err,
-									report: snapshot(),
-								}),
-					);
-				}),
-			);
-			return BundlerBuildResult.make({ report: snapshot(), issuesPath, targetsPath });
-		});
+		unveiled(
+			Effect.fn("effected.bundler.Bundler.build")(function* (options: BundlerBuildOptions) {
+				const collector = new BuildCollector();
+				const progress: BuildProgress = { phase: "validate", packageName: "unknown" };
+				const snapshot = (): BuildReport =>
+					collector.snapshot(progress.packageName)[0] ??
+					BuildReport.make({ package: progress.packageName, targetGroups: [] });
+				const tracker = new PassTracker(collector, options.onProgress);
+				const { issuesPath, targetsPath } = yield* runBuild(options, collector, progress, tracker).pipe(
+					// A typed failure and a thrown value alike end the build: the ported modules throw, the effectful ones fail.
+					Effect.catchCause((cause) => {
+						// An interrupt-only cause carries no failure, so it is re-raised as is.
+						if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause as Cause.Cause<never>);
+						const err = Cause.squash(cause);
+						return Effect.fail(
+							err instanceof ConfigValidationError
+								? err
+								: BundlerError.make({
+										phase: progress.phase,
+										message: failureMessage(err),
+										cause: err,
+										report: snapshot(),
+									}),
+						);
+					}),
+				);
+				return BundlerBuildResult.make({ report: snapshot(), issuesPath, targetsPath });
+			}, veil(withoutOutput)),
+		);
 }

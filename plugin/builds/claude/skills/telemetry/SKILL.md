@@ -81,10 +81,19 @@ level from an environment variable for any entry point.
   redacted error, and the CLI's own output keeps it whole. A cause logged inside a span, which core's
   `tracerLogger` writes onto the span as an event, is exported redacted too. Any other log line's own message is not
   rewritten, so log a cause as its own argument (`Effect.logError("text", cause)`), never inside the message.
-- The kit's `effected.commands.*` spans receive none of a child's output: a `Run` span ends with an empty token for its
-  value and, on failure, a stand-in error without `stdout` or `stderr`. A span of your own that returns the output hands it
-  to your exporter, so keep it off your spans and logs. `OutputVeil` from `@effected/commands` ends a span of yours with a
-  stand-in while the caller keeps the real value and error.
+- No kit span receives a child's output. Every span over a subprocess ends with an empty token for its value and, on
+  failure, a stand-in error without the output: `effected.commands.*`, `effected.git.Git.*` and the git fixtures, the
+  `github-actions` installer, cache and artifact spans, `LspProbe.initialize`, `npm`'s `Manifest.resolve`,
+  `package-json`'s `Package.resolve`, `Bundler.build`, and the `workspaces` spans over a hook replay or a git read. The
+  kit's errors keep a child's output off `message` too, on a field such as `stderr`, and render its tail with
+  `messageWithOutput()`. A span of your own that returns the output, or that encloses a kit call and can see its
+  error, hands it to your exporter: a veil protects only the span that applies it. `OutputVeil` from
+  `@effected/commands` ends a span of yours with a stand-in while the caller keeps the real value and error; pass
+  `OutputVeil.commandStandIn`, `Git.standIn` or `CatalogResolver.standIn` as the stand-in.
+- A log line emitted inside a span is an event of that span, so it reaches your exporter: never put a child's output
+  in an `Effect.log*` line emitted inside a span, `messageWithOutput()` included. The kit's own lines hold none (`@effected/git`'s Debug
+  transcript gives stream sizes, not text). Write a child's output through `Console` instead, as
+  `ActionLogger.command` does.
 - Give the GitHub packages a plain `HttpClient` such as `FetchHttpClient.layer`. They retry by their own policy, so
   a retrying client multiplies the attempts and skews the retry metrics.
 - Keep trace-context headers off third-party hosts. While a tracer is live, core's `HttpClient` sends `traceparent`

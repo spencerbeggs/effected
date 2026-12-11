@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T06:41:09Z
+  at: 2026-12-11T20:11:29Z
 x-okfit-integrity:
   generated:
-    body: eb58783f9627a3ca
+    body: 37a79cc5d5422be2
 ---
 
 # npm
@@ -32,7 +32,7 @@ This package was pure until 2026-07-25, when the registry/tarball/publish servic
 
 Module-per-concept in `src/`, no barrels below `index.ts`. The placements that are decisions rather than mechanics:
 
-- `WorkspaceResolver.ts` owns `DependencyResolutionError` (both resolvers raise it); `CatalogResolver.ts` type-imports it, a one-way edge that keeps `noImportCycles` satisfied.
+- `WorkspaceResolver.ts` owns `DependencyResolutionError` (both resolvers raise it); `CatalogResolver.ts` imports it and `CatalogAssemblyError` (its `standIn` reads both at runtime), and neither imports `CatalogResolver.ts`, so the edges run one way and `noImportCycles` stays satisfied.
 - `CatalogAssemblyError.ts` and `PublishError.ts` are leaf modules, not residents of the module that raises them, because two modules must reference each without an import cycle. `PublishError.kind` is `auth | pack | publish | output | digest | executor`; `digest` exists because npm succeeding while the tarball cannot be read back is not "npm pack failed".
 - `index.ts` owns the composite `Default` layer (both no-op resolver layers merged), the cycle-free home for the merge.
 - `NpmWorkspacePatterns.ts` is the public face of npm's `workspaces` pattern rules; the engine, with its hostile-input ceilings, is `internal/workspacePatterns.ts`, and its failure is the leaf `NpmWorkspacePatternsError.ts`. See [the section below](#npm-workspace-patterns).
@@ -44,7 +44,7 @@ Every Effect class factory is written inline, with the synthesized `_base` herit
 
 `CatalogResolver` and `WorkspaceResolver` are both `Context.Service` with the shape inlined structurally, and no-op layers bound to a `const` so they memoize by reference. `CatalogResolver.rangeOf` takes a package name and an `Option` catalog name (`None` meaning the default catalog) and answers the configured range, or `None` if unresolvable. `WorkspaceResolver.versionOf` answers the concrete version with the range modifier stripped, or `None`. An unmatched specifier is `Option.none()`, not an error — `DependencyResolutionError` is reserved for mechanism failure, never for "no match found." Its one other case is a `workspace:` specifier naming a known member that declares no `version`, which `none` would misreport as a non-member; a `reason` literal (`"mechanism"`, the constructor and decoding default, or `"no-version"`, raised with no `cause`) separates the two so a consumer never string-matches the wrapped cause, and the `message` getter names the no-version case.
 
-`CatalogAssemblyError` is the typed failure of catalog assembly, and it lives beside the contract rather than in the implementing package: the contract package owns the contract's error vocabulary. Before the relocation, `rangeOf` could only name `DependencyResolutionError`, so implementations folded assembly failures into its defect `cause` and every consumer `_tag`-sniffed `unknown` to distinguish an assembly failure from a resolution failure. `@effected/workspaces` implements both contracts directly as layers over its own services, and imports `CatalogAssemblyError` back from here without re-exporting it, so there is exactly one home for it. Its `message` appends the cause's message, since the cause carries the actionable detail and a consumer rendering `message` must not lose it. An optional `reason` (`notInstalled`, `ambiguous`, `fetchFailed`, `integrityMismatch`, `integrityUnavailable`) distinguishes a config dependency that could not be resolved at its declared version (effected#842).
+`CatalogAssemblyError` is the typed failure of catalog assembly, and it lives beside the contract rather than in the implementing package: the contract package owns the contract's error vocabulary. Before the relocation, `rangeOf` could only name `DependencyResolutionError`, so implementations folded assembly failures into its defect `cause` and every consumer `_tag`-sniffed `unknown` to distinguish an assembly failure from a resolution failure. `@effected/workspaces` implements both contracts directly as layers over its own services, and imports `CatalogAssemblyError` back from here without re-exporting it, so there is exactly one home for it. Its `message` names the source, the path and, when set, the `reason`. A `hooks` cause's text is never in it: under a subprocess catalog resolver that cause is what a child printed (a pnpmfile's serialized error, a command error holding the child's streams, a fetch diagnosis quoting the package manager's stderr), and a message is what every span and log line renders. A `manifest` or `catalog` cause, a read or parse failure of the file `path` names, still follows the summary, because the fault's position lives there, unless something along its chain could hold output (a `hooks` assembly error, a command error, a `DependencyResolutionError` with a cause). `messageWithOutput()` renders the withheld text's last 2000 characters after the message (the cause's own `messageWithOutput()` when it has one), for a caller that wants it in its own log. An optional `reason` (`notInstalled`, `ambiguous`, `fetchFailed`, `integrityMismatch`, `integrityUnavailable`) distinguishes a config dependency that could not be resolved at its declared version (effected#842).
 
 ## Manifest: tolerant manifest-level resolution
 
@@ -140,6 +140,25 @@ registry. `NpmRegistry` and `PackageTarball` send through the application's
 `http.request.method` and `status_class`) and `effected.npm.http.duration`
 (`src/internal/metrics.ts`). Core's own HTTP client span records under the
 package's span.
+
+No span exit here holds what a child printed (the kit rule is in
+[observability standards](../conventions/observability-standards.md#data-safety)).
+A veil protects only the span that applies it, so a span that encloses a
+resolver call applies its own. `CatalogAssemblyError.standIn(error)` is the
+error with a withheld cause replaced by a fixed explanatory error, keeping its
+source, path and reason, nested assembly errors included.
+`CatalogResolver.standIn(error)` is total over what can reach such a span,
+typed or elected to a defect: an assembly error through
+`CatalogAssemblyError.standIn`, a `DependencyResolutionError` with a cause over
+a stand-in cause, `@effected/commands`' `CommandFailedError` or
+`CommandOutputError` (recognised by `_tag`, since this package may not import
+the runner) as one with no captured stream, and any value whose cause chain
+holds one of those as a fixed explanatory error. Pass it to
+`OutputVeil.veil` from `@effected/commands`. `Manifest.resolve`'s span is
+veiled that way, with the package's byte-identical copy of `commands`'
+`internal/veil.ts`: an empty token for the manifest and
+`CatalogResolver.standIn` for each failure, while the caller receives the real
+ones (`__test__/Manifest.leak.test.ts`).
 
 ## Testing
 

@@ -21,6 +21,7 @@
 | `McpProbeResult` | Interface | What `McpProbe.initialize` observed. | from `@effected/mcp-kit/testing` |
 | `McpProcess` | Class | A spawned MCP server bin a test writes to while it runs. | from `@effected/mcp-kit/testing` — drive a spawned mcp bin, read json-rpc lines, wait for a stderr report with a timeout, never hang on exit, an over-long stdout line fails as not JSON-RPC and reading resumes at the next line |
 | `McpProcessStderrUntilOptions` | Interface | Options for `McpProcess.stderrUntil`. | from `@effected/mcp-kit/testing` |
+| `McpProcessTranscript` | Interface | Everything an `McpProcess` child wrote, as `McpProcess.transcript` answers it. | from `@effected/mcp-kit/testing` |
 | `McpResourceEntry` | Interface | One resource of a `McpResourceSet`: what `resources/list` shows for it, and how a read gets its content. | |
 | `McpResourceSet` | Class | A set of MCP resources that changes while the server runs: hand it the resources that should exist now, and it brings the server in line with them. | reconcile mcp resources that change at runtime, add retitle remove a resource, hide a deleted resource, send list changed once |
 | `McpResourceSetChange` | Interface | What one `McpResourceSet.reconcile` did, as the URIs in each class, each in the order the caller gave them (`removed` in the order they were first listed). | |

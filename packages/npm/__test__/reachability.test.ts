@@ -36,6 +36,10 @@ const VOCABULARY = [
 	"NpmWorkspacePatterns.ts",
 	"NpmWorkspacePatternsError.ts",
 	"internal/workspacePatterns.ts",
+	// Manifest.ts veils its span with this copy of @effected/commands' veil, never the original.
+	"internal/veil.ts",
+	// The structural command-error stand-in and output tail the resolver errors and `CatalogResolver.standIn` share.
+	"internal/resolverOutput.ts",
 ];
 
 /** Modules that reach IO, directly or transitively. */

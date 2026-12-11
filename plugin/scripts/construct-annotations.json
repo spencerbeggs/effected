@@ -1281,6 +1281,8 @@
 		"defineSchemastore": "default export of schemastore.config.ts, validate and assemble the config with the tool's own schemastore",
 		"ChangeRules": "drift rules for one schema in a config, write bump or refuse per annotation edit and contract change",
 		"MetricSnapshot": "read the metrics a program records in a test, isolated fresh metric registry per test, every series of one instrument, histogram state, assert a counter or a duration",
+		"OtlpCollector": "OTLP collector double for a child process, loopback OTLP/HTTP JSON server for an e2e telemetry test, hand a spawned CLI, MCP or LSP server OTEL_EXPORTER_OTLP_ENDPOINT, read exported spans and log records, wait for an export without sleeping, walk an exported span's ancestors by parentSpanId",
+		"OtlpCollectorTimeout": "typed failure when an OTLP collector wait for spans or logs times out, naming what did arrive",
 		"SpanCapture": "capture the spans a program emits in a test, assert span names, attributes, kind, parent and outcome, tell failure from defect from interrupt, see an unended span, capturing tracer as a layer or a one-call run, walk a span's ancestor chain to its root, assert a span is under another span",
 		"assertNotSame": "compile-time check that two types differ, negative type pin that fails the typecheck",
 		"assertSame": "compile-time type equality assertion, pin a public signature in a test without a declaration snapshot, fail the typecheck when two types differ, strict about `any` and readonly"

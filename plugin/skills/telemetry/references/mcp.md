@@ -192,6 +192,11 @@ Bind the result to a `const` at module level, and give it one server.
 - **The server keeps serving while it runs.** Keep it to a flush: never close resources, answer clients or write to
   stdout from it.
 
+To test it end to end, start the built server with `injectCrash` at `"signal"` and an `unhandledRejection` the policy
+exits on, make a tool call, then `yield* server.kill("SIGUSR2")` with `McpProcess` and read the call's span from an
+`OtlpCollector` the server exports to. Turn off interval exports in the test so only the flush can ship it, and keep a
+`SIGKILL` control that ships nothing ([spawned processes](../../effect-testing/references/spawned-processes.md)).
+
 ## Keeping the wire clean
 
 The exporter posts over HTTP and writes nothing to stdout itself. When a collector is unreachable, it logs

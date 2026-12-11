@@ -264,7 +264,7 @@ describe("ConfigDependencyHooks.layerSubprocess — pnpm 11 loader order and ski
 			assert.instanceOf(error, CatalogAssemblyError);
 			assert.strictEqual(error.source, "hooks");
 			assert.strictEqual(error.path, "absent-dep");
-			assert.include((error.cause as Error).message, "pnpm add --config absent-dep@1.0.0");
+			assert.include(error.message, "pnpm add --config absent-dep@1.0.0");
 		}).pipe(Effect.provide(HooksSubprocess)),
 	);
 

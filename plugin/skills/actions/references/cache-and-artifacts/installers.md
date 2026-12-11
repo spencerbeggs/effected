@@ -222,6 +222,17 @@ that were looked for (the error carries both, and its message names them). An ex
 `stderr` and the `cause` are never in it. The subjects the package-manager
 installer builds from a `registry` option pass through url redaction too.
 
+**The extraction tool's output is never in `ToolInstallerError.message` or a
+span.** It stays on `stderr`, and `error.messageWithOutput()` renders the
+message with the last 2000 characters of it for a report of your own. The
+spans over an extraction (`extractTar`, `extractZip`, `provisionArchive`,
+`PackageManagerInstaller.install`) end with an empty token for the value and a
+stand-in error without `stderr`, and your caller receives the real ones. The
+same holds for `ActionCacheError` (`tar`) and `ArtifactError` (`zip`, `unzip`
+or PowerShell) on the `ActionCache` and `Artifact` spans. Write the tail
+through `Console`, never through `Effect.log*`, whose line becomes an event of
+the span it runs in.
+
 **No failure from `provisionFile`, `provisionArchive` or
 `PackageManagerInstaller.install` names a temporary path.** A download,
 integrity, extraction or layout failure names the url, redacted. A chmod

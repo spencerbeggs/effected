@@ -140,7 +140,7 @@ describe("the checkout step log", () => {
 		}),
 	);
 
-	it.live("records a red fetch step whose detail holds the fetch argv and git's stderr", () =>
+	it.live("records a red fetch step whose detail holds the fetch argv and the size of git's stderr", () =>
 		Effect.gen(function* () {
 			const vars = env();
 			yield* prepare(vars);
@@ -155,7 +155,10 @@ describe("the checkout step log", () => {
 			assert.strictEqual(failed?.summary, "fetch failed · branch or tag 'missing' not found");
 			const detail = failed?.detail.join("\n") ?? "";
 			assert.match(detail, /git -c protocol\.version=2 fetch .*refs\/heads\/missing/);
-			assert.include(detail, "couldn't find remote ref");
+			// `@effected/git`'s transcript states a stream's size, never its text; a missing ref is git's
+			// `UnknownRefError`, which holds no stderr, and the red line says what git said in the kit's words.
+			assert.match(detail, /stderr: <\d+ bytes, \d+ lines?>/);
+			assert.notInclude(detail, "couldn't find remote ref");
 		}),
 	);
 
@@ -219,7 +222,7 @@ describe("the checkout step log", () => {
 			assert.strictEqual(failure._tag, "CheckoutRefNotFoundError");
 			const output = (yield* TestConsole.logLines).map(String).join("\n");
 			assert.include(output, "fetch failed · branch or tag 'missing' not found");
-			assert.include(output, "couldn't find remote ref");
+			assert.match(output, /stderr: <\d+ bytes, \d+ lines?>/);
 			assert.match(output, /git -c protocol\.version=2 fetch /);
 			assert.notInclude(output, TOKEN);
 			assert.notInclude(output, BASIC);

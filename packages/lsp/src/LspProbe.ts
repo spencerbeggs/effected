@@ -1,9 +1,11 @@
 import type { PlatformError } from "effect";
 import { Duration, Effect, Ref } from "effect";
 import type { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { truncate } from "./internal/messages.js";
+import { stderrOutput } from "./internal/messages.js";
+import { unveiled, veil } from "./internal/veil.js";
 import type { LspMessage } from "./LspMessage.js";
-import { spawnParts } from "./LspProcess.js";
+import type { LspHandshakeOptions } from "./LspProcess.js";
+import { initializeRequest, spawnParts } from "./LspProcess.js";
 import { LspTestFailure } from "./LspTestFailure.js";
 
 /**
@@ -11,15 +13,7 @@ import { LspTestFailure } from "./LspTestFailure.js";
  *
  * @public
  */
-export interface LspProbeOptions {
-	/** `initialize`'s `rootUri`. Defaults to `null`: no workspace folder. */
-	readonly rootUri?: string | null;
-	/** `initialize`'s `processId`. Defaults to `null`, so the server never watches a client process for liveness. */
-	readonly processId?: number | null;
-	/** The client capabilities `initialize` announces. Defaults to `{}`. */
-	readonly capabilities?: { readonly [key: string]: unknown };
-	/** `initialize`'s `initializationOptions`; omitted from the request unless given. */
-	readonly initializationOptions?: unknown;
+export interface LspProbeOptions extends LspHandshakeOptions {
 	/** A ceiling over the whole exchange, spawn excluded. Defaults to 30 seconds. */
 	readonly timeout?: Duration.Input;
 }
@@ -43,6 +37,15 @@ export interface LspProbeResult {
 }
 
 /**
+ * The failure the probe's span may see: an {@link LspTestFailure} without `stderr` and `stdout`, whose message
+ * already carries none of the server's output. Anything else holds no output and passes as it is.
+ */
+const withoutOutput = (error: unknown): unknown =>
+	error instanceof LspTestFailure && (error.stderr !== undefined || error.stdout !== undefined)
+		? LspTestFailure.make({ reason: error.reason, message: error.message })
+		: error;
+
+/**
  * The smallest proof that an installed Language Server bin boots: the whole
  * LSP lifecycle over stdio, and exit code 0.
  *
@@ -64,12 +67,17 @@ export interface LspProbeResult {
  * - A request the server sends (`client/registerCapability`, say) is
  *   recorded in `messages` and never answered.
  * - Never hangs: stdout that ends before a response fails `StreamEnded` with
- *   the exit code and stderr; bytes that are not a frame fail `InvalidFrame`;
+ *   the exit code, and the server's stderr on its `stderr` field; bytes that
+ *   are not a frame fail `InvalidFrame`;
  *   and the whole exchange runs under `timeout` (30 seconds by default),
  *   which fails `TimedOut` naming the step it was waiting on. The child is
  *   killed when the probe's scope closes.
  * - The timeout reads `Clock`, so under `it.effect`'s virtual clock it
  *   never fires on its own: run the probe under `it.live`.
+ * - The `effected.lsp.LspProbe.initialize` span never ends holding what the
+ *   server wrote: it ends with an empty stand-in for the result, and with
+ *   a failure stripped of its `stderr` and `stdout`. The caller still
+ *   receives the whole result and the whole failure.
  *
  * @example
  * ```ts
@@ -101,12 +109,14 @@ export class LspProbe {
 		LspProbeResult,
 		LspTestFailure | PlatformError.PlatformError,
 		ChildProcessSpawner.ChildProcessSpawner
-	> = Effect.fn("effected.lsp.LspProbe.initialize")(function* (
-		command: ChildProcess.Command,
-		options: LspProbeOptions = {},
-	) {
-		return yield* Effect.scoped(probe(command, options));
-	});
+	> = unveiled(
+		Effect.fn("effected.lsp.LspProbe.initialize")(function* (
+			command: ChildProcess.Command,
+			options: LspProbeOptions = {},
+		) {
+			return yield* Effect.scoped(probe(command, options));
+		}, veil(withoutOutput)),
+	);
 }
 
 const probe = (command: ChildProcess.Command, options: LspProbeOptions) =>
@@ -126,19 +136,7 @@ const probe = (command: ChildProcess.Command, options: LspProbeOptions) =>
 			});
 
 		const exchange = Effect.gen(function* () {
-			yield* server.send({
-				jsonrpc: "2.0",
-				id: 1,
-				method: "initialize",
-				params: {
-					processId: options.processId ?? null,
-					rootUri: options.rootUri ?? null,
-					capabilities: options.capabilities ?? {},
-					...(options.initializationOptions === undefined
-						? {}
-						: { initializationOptions: options.initializationOptions }),
-				},
-			});
+			yield* server.send(initializeRequest(options));
 			const response = yield* responseTo(1);
 			if (response.error === undefined) yield* server.send({ jsonrpc: "2.0", method: "initialized", params: {} });
 			yield* Ref.set(stage, "the id-2 shutdown response");
@@ -166,9 +164,10 @@ const probe = (command: ChildProcess.Command, options: LspProbeOptions) =>
 				orElse: () =>
 					Effect.gen(function* () {
 						const text = yield* server.stderrSoFar;
-						return yield* new LspTestFailure({
+						return yield* LspTestFailure.make({
 							reason: "TimedOut",
-							message: `timed out waiting for ${yield* Ref.get(stage)}; stderr so far: ${text === "" ? "(empty)" : truncate(text)}`,
+							message: `timed out waiting for ${yield* Ref.get(stage)}`,
+							...stderrOutput(text),
 						});
 					}),
 			}),

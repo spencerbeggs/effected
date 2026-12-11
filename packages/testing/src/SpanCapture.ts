@@ -1,4 +1,5 @@
 import { Context, Effect, Exit, Layer, Option, Tracer } from "effect";
+import { walkAncestors } from "./internal/ancestors.js";
 
 /**
  * How a captured span ended, or `"unended"` while it is still open.
@@ -209,22 +210,8 @@ export class SpanCapture extends Context.Service<SpanCapture, SpanCaptureShape>(
 		spans: ReadonlyArray<CapturedSpan>,
 		span: CapturedSpan,
 		options?: SpanAncestorsOptions,
-	): ReadonlyArray<CapturedSpan> => {
-		const byId = new Map<string, CapturedSpan>();
-		for (const candidate of spans) if (!byId.has(candidate.spanId)) byId.set(candidate.spanId, candidate);
-		const seen = new Set<string>([span.spanId]);
-		const chain: Array<CapturedSpan> = [];
-		let parentId = span.parentSpanId;
-		while (Option.isSome(parentId) && !seen.has(parentId.value)) {
-			const parent = byId.get(parentId.value);
-			if (parent === undefined) break;
-			chain.push(parent);
-			if (parent.name === options?.until) break;
-			seen.add(parent.spanId);
-			parentId = parent.parentSpanId;
-		}
-		return chain;
-	};
+	): ReadonlyArray<CapturedSpan> =>
+		walkAncestors(spans, span, (candidate) => Option.getOrUndefined(candidate.parentSpanId), options?.until);
 
 	/**
 	 * The names of {@link SpanCapture.ancestors}, nearest first and root last, so "this span sits under that one" is

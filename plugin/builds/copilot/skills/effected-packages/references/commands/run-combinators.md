@@ -275,6 +275,34 @@ const withoutOutput = (error: unknown): unknown =>
     : OutputVeil.commandStandIn(error);
 ```
 
+**Build a stand-in by listing the fields you keep, never by spreading the error.**
+A `Schema.TaggedError`'s `cause` is non-enumerable, so `{ ...error }` silently
+drops the `cause` you meant to keep and still copies every output field you
+meant to drop. Name each field, as `withoutOutput` above does.
+
+**Veil a generic `Effect.fn` inside its body.** Passing the veil as the last
+`Effect.fn` argument and wrapping the result in `OutputVeil.unveiled` loses the
+function's type parameters, so a generic member compiles only with casts. Run
+the veil inside the generator instead, and `unveil` each call from outside:
+
+```ts
+const veiled = OutputVeil.veil(withoutOutput);
+
+const recordRunsSpan = Effect.fn("MyTool.recordRuns")(function* <A, E, R>(effect: Effect.Effect<A, E, R>) {
+  return yield* veiled(effect);
+});
+
+const recordRuns = <A, E, R>(effect: Effect.Effect<A, E, R>) => OutputVeil.unveil(recordRunsSpan(effect));
+```
+
+**Other kit packages ship their stand-ins.** `@effected/git`'s `Git.standIn`
+(a `GitCommandError` or `SigningFailedError` without git's text) and
+`@effected/npm`'s `CatalogResolver.standIn` (a catalog assembly or resolution
+error, or a command error inside one) are total stand-ins for a span of yours
+that encloses a `Git` or resolver call: each returns any value it does not own
+as it is, so compose them with `OutputVeil.commandStandIn`, as in
+`(error) => Git.standIn(OutputVeil.commandStandIn(error))`.
+
 **`Run` classifies a failure wherever it sits in the cause.** A run whose spawn scope
 also holds a dying finalizer still fails with the `CommandFailedError` or
 `CommandOutputError` it would have failed with, as a defect beside the finalizer's

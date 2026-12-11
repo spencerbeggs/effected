@@ -1,3 +1,4 @@
+import { LspFrameError } from "../LspFrame.js";
 import type { LspMessage } from "../LspMessage.js";
 import { LspTestFailure } from "../LspTestFailure.js";
 
@@ -24,12 +25,40 @@ export const isLspMessage = (value: unknown): value is LspMessage =>
 	(value as { readonly jsonrpc?: unknown }).jsonrpc === "2.0";
 
 /**
- * The `NotJsonRpc` failure for a well-framed body that is no JSON-RPC 2.0 message.
+ * The `NotJsonRpc` failure for a well-framed body that is no JSON-RPC 2.0 message. The body is what the server wrote,
+ * so it goes on `stdout`, never in the message.
  *
  * @internal
  */
 export const notJsonRpc = (message: unknown): LspTestFailure =>
-	new LspTestFailure({
+	LspTestFailure.make({
 		reason: "NotJsonRpc",
-		message: `the server sent a frame that is not a JSON-RPC 2.0 message: ${truncate(JSON.stringify(message) ?? String(message))}`,
+		message: "the server sent a frame that is not a JSON-RPC 2.0 message",
+		stdout: JSON.stringify(message) ?? String(message),
 	});
+
+/**
+ * What `error` says without its excerpt: the excerpt is the server's own stdout, which a failure keeps on its `stdout`
+ * field rather than in its message.
+ *
+ * @internal
+ */
+export const frameDetail = (error: LspFrameError): string =>
+	error.excerpt === undefined ? error.message : LspFrameError.make({ code: error.code, offset: error.offset }).message;
+
+/**
+ * `{ stdout: excerpt }` when `error` carries an excerpt, `{}` otherwise: a conditional spread for an
+ * `LspTestFailure`'s optional `stdout`.
+ *
+ * @internal
+ */
+export const frameOutput = (error: LspFrameError): { readonly stdout?: string } =>
+	error.excerpt === undefined ? {} : { stdout: error.excerpt };
+
+/**
+ * `{ stderr: text }` when the server wrote anything to stderr, `{}` otherwise: a conditional spread for an
+ * `LspTestFailure`'s optional `stderr`.
+ *
+ * @internal
+ */
+export const stderrOutput = (text: string): { readonly stderr?: string } => (text === "" ? {} : { stderr: text });
