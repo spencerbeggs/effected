@@ -1,5 +1,14 @@
 # @effected/markdown-lint
 
+## 0.5.3
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/markdown | dependency | updated | 0.39.0 | 0.39.1 |
+| @effected/yaml | dependency | updated | 0.34.0 | 0.34.1 |
+
 ## 0.5.2
 
 ### Dependencies

@@ -1,5 +1,23 @@
 # @effected/package-json
 
+## 0.35.6
+
+### Bug Fixes
+
+- The `Package.resolve` and `resolveMap` spans no longer end holding what a subprocess catalog resolver's child printed. They end with an empty token for the resolved value and `CatalogResolver.standIn` for each failure and defect, so a config dependency's hook replay cannot put its output in the trace. The caller still receives the real package and the real error. [#1682][#1682]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/npm | dependency | updated | 0.39.0 | 0.40.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1682]: https://github.com/spencerbeggs/effected/pull/1682
+
 ## 0.35.5
 
 ### Dependencies

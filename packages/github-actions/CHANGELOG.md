@@ -1,5 +1,84 @@
 # @effected/github-actions
 
+## 0.44.0
+
+### Breaking Changes
+
+#### An error's `message` no longer carries what a tool printed
+
+- `ToolInstallerError`, `ActionCacheError` and `ArtifactError` carry what `tar`, `zip`, `unzip` or PowerShell printed on `stderr`, and `CheckoutDefaultBranchError` carries what git printed on `detail`. None of them is in `message` any more: a message is what every log line, span exporter and report renders, and an archiver's output can name the files it packed.
+
+- `ToolInstallerError`, `ActionCacheError` and `ArtifactError` have a new `messageWithOutput()`: the `message` followed by the last 2000 characters of `stderr`, when it holds text.
+
+- `CheckoutDefaultBranchError.message` names the repository and why, in the kit's own words. For a failed listing of the remote it says that listing failed, with the `access` reading when there is one. `messageWithOutput()` adds the tail of git's text from `detail`; for `noHead` the message already holds everything.
+
+- An `ActionCacheError` with the `archiveFailed` reason renders the kit's own `detail` in its message, which says why the paths could not be resolved (none matched, a `~` with no home directory, an unusable pattern, a directory that could not be read). What `tar` printed is `stderr`.
+
+- **Migration:** code that read the archiver's or git's text from `error.message` must read `error.stderr` (or `error.detail` for `CheckoutDefaultBranchError`) or call `error.messageWithOutput()`. A test that asserted on the old message text must assert on the new one.
+
+#### A `provision*` hit under a `sha256` needs a record of that digest
+
+- `ToolInstaller.provisionFile` and `provisionArchive` used to answer a cache hit without looking at the call's `sha256`, so an entry another call installed with no digest, or with a different one, answered a call that gave one. Now an install that verified a `sha256` records it in `.effected-integrity.json` at the entry's root. This is the same file and shape that `PackageManagerInstaller` writes, so an entry has one record whichever installer wrote it, and a record an earlier release wrote still reads. A call with a `sha256` counts a hit only when that record holds the digest. Any other entry is downloaded again, checked and installed over through the usual stage-then-swap, and a download that fails its check leaves the old entry where it was. A call without a `sha256` answers a hit as before.
+
+- The tool cache on a self-hosted runner holds no records from earlier releases, so the first call with a digest reinstalls each entry once.
+
+- **Migration:** you no longer need to put the digest in the tool name (for example `tool+<sha256>`) to keep one plan's install apart from another's. Install under the plain name and read `verified` from the answer.
+
+#### `ToolEntry` and `ProvisionedFile` carry a required `verified`
+
+- `ToolEntry` (what `verify` receives) and `ProvisionedFile` (the answer) now carry `verified: boolean`. It is `true` when the call gave a `sha256`, through either a fresh install that hashed to it or a hit whose record holds it, and `false` when the call gave none.
+
+- **Migration:** an object you annotate as `ToolEntry` or `ProvisionedFile` must add `verified`, and so must a stub typed as the service's own `provisionFile` or `provisionArchive`. A plain test override (`ToolInstallerTestOverrides`) may leave it out, and the double then answers `false`, even for a call that gave a `sha256`.
+
+### Features
+
+#### Spans end with stand-ins
+
+- The tool, cache, artifact and installer spans no longer end holding a child's output. `ToolInstaller`'s `extractTar`, `extractZip` and `provisionArchive`, `PackageManagerInstaller.install`, `ActionCache.save` and `restore`, and `Artifact.upload` and `download` end with an error that has the same fields except `stderr`, and with an empty token in place of a successful result. The caller still receives the whole value and the whole error.
+
+#### Reporting from inside a step
+
+- `ActionLogger.command` writes the child's lines through `Console`, not Effect's logger, so none becomes an event of the span the call runs in and no other installed logger, such as an OTLP exporter, receives them. Inside a step they are the step's detail; outside one they print to the runner's log. They show when an `Info` line would, so a minimum level above `Info` hides them.
+- A `Checkout` step that fails, or recovers from a failure, writes the tail of git's output beneath its red line, scrubbed of the checkout's secrets. A cleanup failure logs the same text beneath its warning.
+- The step's red line is scrubbed of the checkout's secrets before it is written, for every failure the step fails with. [#1682][#1682]
+
+* The `ToolInstaller` doubles (`makeTest`, `layerTest`, `recording`, `layerTestOnDisk`) apply the same rule. A seeded `cached` entry's new `sha256` is the digest its record holds. An entry without a `sha256` still hits a call that gives no digest, answering `verified: false`, and is reinstalled through the double's `download` for a call that gives one. An install records the call's digest. A malformed digest fails `integrityUnverifiable` before the double's `download`. `layerTestOnDisk` writes the record file.
+* `place` leaves the record in the tool cache: the copy it places carries none.
+* A `binary` or `requires` path that names the record at the entry's root fails `layoutUnexpected` before anything downloads.
+* `ToolInstaller.integrityRecordName` names the record file, `.effected-integrity.json`, so a caller or a test can find the record without spelling the name itself.
+* The record is written at mode `0644` whatever the process umask, by both installers. A record that an umask of `077` hid from the next user of a shared tool cache would turn every later hit into a reinstall. [#1682][#1682]
+
+### Bug Fixes
+
+#### No control character reaches a consumer's bundle as a raw byte
+
+- A control character that the source spells as an escape can come out of a bundler as the raw byte. rolldown writes most C0 controls and DEL in a string literal raw, and from 1.5.0 its minifier writes every control in a template raw, `\0` included. A NUL byte makes git treat a committed bundle, such as a GitHub Action's `dist`, as binary, and a text lint refuses any of them.
+
+- Every control character these packages need is now built at run time with `String.fromCodePoint`: the NUL separators of internal keys and of `git`'s `-z` input, the ESC of SGR colours and OSC 8 links, the record and unit separators of `git log` and `git stash list` output, and DEL and ETX in key handling. The strings they make are the same as before, so every key, cache key, hash input and colour sequence is unchanged. [#1682][#1682]
+
+* `ToolInstaller.provisionArchive` with `format: "tar"` now extracts with `tar xf`, so tar detects the compression from the archive's own bytes. An xz tarball (`.tar.xz`, such as Zig or Node), a bzip2 tarball and an uncompressed one now install, and a gzip tarball still does. Before, GNU tar on a Linux runner failed every tarball that was not gzip with `gzip: stdin: not in gzip format`. bsdtar on macOS and Windows already ignored the `z`.
+* GNU tar runs `xz` or `bzip2` to read those formats. A runner without the program fails with `extractFailed`, carrying tar's complaint as its `stderr`.
+* `extractTar` is unchanged: its default `flags` stay `xzf`, so a direct call still reads gzip only unless it passes its own flags. [#1682][#1682]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/git | dependency | updated | 0.46.0 | 0.47.0 |
+| @effected/glob | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/markdown | dependency | updated | 0.39.0 | 0.39.1 |
+| @effected/npm | dependency | updated | 0.39.0 | 0.40.0 |
+| @effected/sbom | dependency | updated | 0.23.2 | 0.23.3 |
+| @effected/templates | dependency | updated | 0.24.0 | 0.24.1 |
+| @effected/walker | dependency | updated | 0.37.0 | 0.37.1 |
+| @effected/yaml | dependency | updated | 0.34.0 | 0.34.1 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1682]: https://github.com/spencerbeggs/effected/pull/1682
+
 ## 0.43.0
 
 ### Breaking Changes

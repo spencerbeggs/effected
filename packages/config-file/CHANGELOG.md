@@ -1,5 +1,15 @@
 # @effected/config-file
 
+## 0.41.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/walker | dependency | updated | 0.37.0 | 0.37.1 |
+| @effected/yaml | dependency | updated | 0.34.0 | 0.34.1 |
+
 ## 0.41.0
 
 ### Breaking Changes

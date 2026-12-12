@@ -1,5 +1,40 @@
 # @effected/workspaces
 
+## 0.52.4
+
+### Bug Fixes
+
+#### No control character reaches a consumer's bundle as a raw byte
+
+- A control character that the source spells as an escape can come out of a bundler as the raw byte. rolldown writes most C0 controls and DEL in a string literal raw, and from 1.5.0 its minifier writes every control in a template raw, `\0` included. A NUL byte makes git treat a committed bundle, such as a GitHub Action's `dist`, as binary, and a text lint refuses any of them.
+
+- Every control character these packages need is now built at run time with `String.fromCodePoint`: the NUL separators of internal keys and of `git`'s `-z` input, the ESC of SGR colours and OSC 8 links, the record and unit separators of `git log` and `git stash list` output, and DEL and ETX in key handling. The strings they make are the same as before, so every key, cache key, hash input and colour sequence is unchanged. [#1682][#1682]
+
+* The `ChangeDetector` and `WorkspaceSnapshots` spans over a git read no longer end holding what git printed. They end with a stand-in (`Git.standIn`) for each `Git` failure and an empty token for the result. The caller still receives the same value and error.
+* A `CatalogAssemblyError` raised by a config dependency's resolution ladder keeps its own diagnosis (what was declared, what is installed, which stores were searched and what to run) on the new `detail` field, so it shows in `message` again now that a `hooks` cause is withheld from it. Where the diagnosis used to be the `cause`'s message, the `cause` is now what it was drawn from, such as a failed fetch's command or IO failure, or absent when there is none.
+* A failed config dependency fetch's diagnosis names the failing command with the command error's message and no longer quotes what pnpm printed. That output stays on the `cause`, and `messageWithOutput()` renders it.
+* A `CatalogAssemblyError` for a lockfile that cannot be read says so without quoting the read failure. [#1682][#1682]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bun | dependency | updated | 0.3.3 | 0.3.4 |
+| @effected/git | dependency | updated | 0.46.0 | 0.47.0 |
+| @effected/glob | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/lockfiles | dependency | updated | 0.33.0 | 0.34.0 |
+| @effected/npm | dependency | updated | 0.39.0 | 0.40.0 |
+| @effected/package-json | dependency | updated | 0.35.5 | 0.35.6 |
+| @effected/pnpm | dependency | updated | 0.6.0 | 0.7.0 |
+| @effected/walker | dependency | updated | 0.37.0 | 0.37.1 |
+| @effected/yaml | dependency | updated | 0.34.0 | 0.34.1 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1682]: https://github.com/spencerbeggs/effected/pull/1682
+
 ## 0.52.3
 
 ### Bug Fixes
