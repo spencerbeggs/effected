@@ -1,5 +1,11 @@
 # Log
 
+## 2026-12-12
+
+* Updated The effected build commands: package build, action build and action init
+* Updated actions-storage
+* Updated runtimes
+
 ## 2026-12-11
 
 * Updated @effected/bundler
@@ -16,6 +22,9 @@
 * Updated git
 * Updated github-actions
 * Updated npm
+* Updated The effected build commands: package build, action build and action init
+* Updated actions-storage
+* Updated runtimes
 
 ## 2026-12-10
 

@@ -9,6 +9,13 @@ import { ChildEnv } from "./ChildEnv.js";
 import { FORCE_KILL_AFTER } from "./internal/archiveCommands.js";
 import { digestFileHex } from "./internal/digest.js";
 import { typeAt } from "./internal/fsProbe.js";
+import type { IntegrityRecord } from "./internal/integrityRecord.js";
+import {
+	INTEGRITY_RECORD,
+	decodeIntegrityRecord,
+	encodeIntegrityRecord,
+	writeIntegrityRecordFile,
+} from "./internal/integrityRecord.js";
 import { PNPM_EXE_PREFIX, detectMusl, isNodeScript, pnpmExeTarget, strongestSri } from "./internal/pnpmExe.js";
 import { isWindowsRunner, runnerArch } from "./internal/runner.js";
 import { cmdShim, gitBashShim, posixShim } from "./internal/shim.js";
@@ -43,29 +50,8 @@ const decodePackument = Schema.decodeUnknownEffect(
 	),
 );
 
-/**
- * The file in a cached entry that records what its install verified. A dot
- * name at the entry's root, beside the shim directory: no registry package or
- * bun zip ships one, and every install this module performs removes whatever
- * the artifact put at this path before it writes its own (or none), so the
- * file in an entry this installer wrote only ever says what this installer
- * checked.
- */
-const INTEGRITY_RECORD = ".effected-integrity.json";
-
-/**
- * The integrity record's contents: each digest an install verified, in
- * corepack `<algo>.<hex>` form. `package` is the manager's own artifact,
- * present only when the install was given an integrity for it; `native` is
- * pnpm's native binary, present on every pnpm install (it is always checked).
- */
-const IntegrityRecord = Schema.Struct({
-	package: Schema.optionalKey(Schema.String),
-	native: Schema.optionalKey(Schema.String),
-});
-type IntegrityRecord = typeof IntegrityRecord.Type;
-const decodeIntegrityRecord = Schema.decodeUnknownEffect(Schema.fromJsonString(IntegrityRecord));
-const encodeIntegrityRecord = Schema.encodeEffect(Schema.fromJsonString(IntegrityRecord));
+// The integrity record (`.effected-integrity.json`) and its shape are `internal/integrityRecord.ts`'s, shared with
+// ToolInstaller's `provision*` calls so an entry has one record whichever installer wrote it.
 
 /** The fields every {@link (PackageManagerInstallerError:type)} member carries. */
 const errorFields = {
@@ -1460,7 +1446,7 @@ const make = Effect.gen(function* () {
 		return Effect.gen(function* () {
 			yield* fs.remove(file, { recursive: true, force: true });
 			if (record.package !== undefined || record.native !== undefined) {
-				yield* fs.writeFileString(file, yield* encodeIntegrityRecord(record));
+				yield* writeIntegrityRecordFile(fs, file, yield* encodeIntegrityRecord(record));
 			}
 		}).pipe(
 			Effect.mapError((cause) =>

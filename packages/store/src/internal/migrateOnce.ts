@@ -1,5 +1,8 @@
 import { Cause, Effect, Exit, Option } from "effect";
 
+/** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
+const NUL = String.fromCodePoint(0);
+
 // The process-wide registry behind `Store.migrateOnce`. Facade-free like
 // `migrator.ts`: the facade hands in the work to run, so this module never
 // imports `Store.ts`.
@@ -66,7 +69,7 @@ export const isEphemeralFilename = (filename: string): boolean =>
 	filename === "" || filename === ":memory:" || filename.startsWith("file:");
 
 /** The registry key: the resolved file, then a separator no path contains, then the run's fingerprint. */
-export const registryKey = (resolvedFile: string, fingerprint: string): string => `${resolvedFile}\u0000${fingerprint}`;
+export const registryKey = (resolvedFile: string, fingerprint: string): string => `${resolvedFile}${NUL}${fingerprint}`;
 
 const outcomeOf = <E>(cause: Cause.Cause<E>): Outcome => {
 	if (Cause.hasInterruptsOnly(cause)) return { _tag: "Interrupted" };

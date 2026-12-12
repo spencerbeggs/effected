@@ -105,9 +105,11 @@ const makeZip = (directory: string, contents: string): string => {
  */
 const countingSpawner = (script: { readonly exitCode: number; readonly output: string }) => {
 	let spawns = 0;
-	const service = ChildProcessSpawner.make(() =>
+	const argvs: Array<ReadonlyArray<string>> = [];
+	const service = ChildProcessSpawner.make((command) =>
 		Effect.sync(() => {
 			spawns += 1;
+			if (command._tag === "StandardCommand") argvs.push([command.command, ...command.args.map(String)]);
 			const bytes = new TextEncoder().encode(script.output);
 			return ChildProcessSpawner.makeHandle({
 				pid: ChildProcessSpawner.ProcessId(4321),
@@ -130,6 +132,7 @@ const countingSpawner = (script: { readonly exitCode: number; readonly output: s
 	);
 	return {
 		count: () => spawns,
+		argvs: () => argvs,
 		layer: Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, service),
 	};
 };
@@ -803,6 +806,13 @@ describe("ToolInstaller", () => {
 			execFileSync("tar", ["czf", archive, "-C", staging, "."]);
 			return new Uint8Array(readFileSync(archive));
 		};
+		/** A tarball under any compression `tar` writes: `J` xz, `j` bzip2, none for a plain tarball. */
+		const tarWith = (compression: "J" | "j" | "", directory: string, files: Record<string, string>): Uint8Array => {
+			const staging = tree(directory, files);
+			const archive = join(directory, `archive-${Math.random().toString(36).slice(2)}.tar`);
+			execFileSync("tar", [`c${compression}f`, archive, "-C", staging, "."]);
+			return new Uint8Array(readFileSync(archive));
+		};
 		const zipOf = (directory: string, files: Record<string, string>): Uint8Array => {
 			const staging = tree(directory, files);
 			const archive = join(directory, `archive-${Math.random().toString(36).slice(2)}.zip`);
@@ -827,6 +837,66 @@ describe("ToolInstaller", () => {
 			[`${NODE}/bin/node`]: "#!/bin/sh\necho node\n",
 			[`${NODE}/lib/node_modules/npm/package.json`]: "{}",
 		};
+
+		// The host-independent half: bsdtar (macOS, Windows) ignores `z` when it reads and detects the
+		// compression anyway, so only GNU tar fails `xzf` on an xz archive. The argv is what pins it.
+		it.live('format "tar" extracts with `tar xf`, leaving the compression to tar', () => {
+			const root = scratch();
+			const spawner = countingSpawner({ exitCode: 0, output: "" });
+			return Effect.gen(function* () {
+				const installer = yield* ToolInstaller;
+				// The scripted tar unpacks nothing, so the layout check fails: the argv is the point.
+				yield* Effect.flip(installer.provisionArchive(node));
+				const tars = spawner.argvs().filter((argv) => argv[0] === "tar");
+				assert.strictEqual(tars.length, 1);
+				assert.strictEqual(tars[0]?.[1], "xf");
+			}).pipe(
+				Effect.provide(
+					ToolInstaller.layer.pipe(
+						Layer.provide(
+							Layer.mergeAll(
+								ActionEnvironment.layerTest({ RUNNER_TOOL_CACHE: root }),
+								NodeServices.layer,
+								FetchHttpClient.layer.pipe(
+									Layer.provide(
+										Layer.succeed(FetchHttpClient.Fetch)(
+											async () => new Response(new Uint8Array([1, 2, 3]), { status: 200 }),
+										),
+									),
+								),
+								spawner.layer,
+							),
+						),
+					),
+				),
+				Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+			);
+		});
+
+		// `"tar"` names a tarball, not its compression: `tar` detects it from the archive's own bytes,
+		// so the downloaded file needs no suffix. Zig ships `.tar.xz` alone.
+		for (const [compression, label] of [
+			["J", "an xz-compressed tarball"],
+			["j", "a bzip2-compressed tarball"],
+			["", "an uncompressed tarball"],
+		] as const) {
+			it.live(`${label} installs under format "tar"`, () => {
+				const root = scratch();
+				const counting = serving(() => tarWith(compression, root, nodeFiles));
+				return Effect.gen(function* () {
+					const installer = yield* ToolInstaller;
+					const provisioned = yield* installer.provisionArchive(node);
+					const directory = ToolInstaller.cachePath({ root, tool: "node", version: "22.11.0", arch: SEEDED_ARCH });
+					assert.strictEqual(provisioned.binDir, join(directory, "bin"));
+					assert.strictEqual(readFileSync(join(directory, "bin", "node"), "utf8"), "#!/bin/sh\necho node\n");
+					assert.strictEqual(statSync(join(directory, "bin", "node")).mode & 0o777, 0o755);
+					assert.deepStrictEqual(stagingLeftovers(root), []);
+				}).pipe(
+					Effect.provide(live(root, counting.fetch)),
+					Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))),
+				);
+			});
+		}
 
 		it.live(
 			"a tarball: the wrapper is stripped, binDir is the subdirectory inside the entry, the binary executable",
@@ -915,6 +985,7 @@ describe("ToolInstaller", () => {
 					binDir: join(directory, "bin"),
 					binary: join(directory, "bin", "node"),
 					hit: true,
+					verified: false,
 					replaced: false,
 				});
 				assert.strictEqual(counting.count(), 0, "a hit must not download");
@@ -1090,6 +1161,7 @@ describe("ToolInstaller", () => {
 						binDir: directory,
 						binary: undefined,
 						hit: false,
+						verified: false,
 						replaced: false,
 					});
 					assert.strictEqual(statSync(join(directory, "load.bash")).mode & 0o777, 0o644, "never chmodded");
@@ -2118,6 +2190,7 @@ describe("ToolInstaller", () => {
 						binDir: `${directory}/bin`,
 						binary: `${directory}/bin/node`,
 						hit: false,
+						verified: true,
 						replaced: false,
 					});
 				});
@@ -2188,6 +2261,7 @@ describe("ToolInstaller", () => {
 						binDir: "/rtc/node/22.11.0/arm64/bin",
 						binary: "/rtc/node/22.11.0/arm64/bin/node",
 						hit: true,
+						verified: false,
 						replaced: false,
 					});
 					assert.deepStrictEqual(recorder.calls, []);
@@ -2198,7 +2272,8 @@ describe("ToolInstaller", () => {
 				Effect.gen(function* () {
 					const answer = { directory: "/d", binDir: "/d/x", binary: "/d/x/node", hit: false, replaced: false };
 					const installer = ToolInstaller.makeTest({ provisionArchive: () => Effect.succeed(answer) }, { cached: [] });
-					assert.deepStrictEqual(yield* installer.provisionArchive(node), answer);
+					// An override that leaves `verified` out answers `false`: a stub says it checked a digest only by saying so.
+					assert.deepStrictEqual(yield* installer.provisionArchive(node), { ...answer, verified: false });
 				}),
 			);
 		});

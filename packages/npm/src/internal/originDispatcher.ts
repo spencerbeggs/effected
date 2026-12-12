@@ -13,6 +13,9 @@ import { Agent, Dispatcher, ProxyAgent } from "@effect/platform-node/Undici";
 import type { NpmConfig, NpmRegistryTls } from "@effected/npm";
 import { Option, Redacted } from "effect";
 
+/** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
+const NUL = String.fromCodePoint(0);
+
 /** The rules to follow: npm's or pnpm's. */
 export type PackageManagerRules = "npm" | "pnpm";
 
@@ -74,8 +77,8 @@ export const transportFiles = (
 	const found: Array<TransportFile> = [];
 	const seen = new Set<string>();
 	const add = (setting: TransportFile["setting"], path: string | undefined): void => {
-		if (path === undefined || path === "" || seen.has(`${setting}\0${path}`)) return;
-		seen.add(`${setting}\0${path}`);
+		if (path === undefined || path === "" || seen.has(`${setting}${NUL}${path}`)) return;
+		seen.add(`${setting}${NUL}${path}`);
 		found.push({ setting, path });
 	};
 	add("cafile", config.transport.cafile);

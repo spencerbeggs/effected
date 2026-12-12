@@ -23,6 +23,9 @@ import { indexInstances, rootInstances } from "./internal/roots.js";
 import type { CatalogSet } from "./WorkspaceCatalogs.js";
 import type { WorkspacePackage } from "./WorkspacePackage.js";
 
+/** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
+const NUL = String.fromCodePoint(0);
+
 /**
  * Why a report is not a complete answer.
  *
@@ -1018,7 +1021,7 @@ const collect = (
 			// invariant at the point the row is emitted: swap the walk for a
 			// per-chain one and this is what still collapses the diamond, which is
 			// mutation-checked in both directions.
-			const key = `${importerPath}\u0000${peer}\u0000${current.instance.instanceId}`;
+			const key = `${importerPath}${NUL}${peer}${NUL}${current.instance.instanceId}`;
 			if (seen.has(key)) continue;
 			seen.add(key);
 			rows.push(

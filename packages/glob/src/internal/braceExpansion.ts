@@ -22,7 +22,7 @@
 // Port notes. 5.1.0 differs from 5.0.13 only by a default export of expand, which this module has no use for, so
 // the notes below name 5.0.13, the release each part was taken from. 5.1.2 adds two things, both taken: a sequence's
 // zero-padding is set by its endpoints alone, as in Bash, so a padded increment (`{1..10..02}`) pads nothing; and
-// escapeBraces / unescapeBraces return a string with no backslash (no NUL) unchanged, a fast path with no change in
+// escapeBraces / unescapeBraces return a string with no backslash (no MARK) unchanged, a fast path with no change in
 // what they answer. 5.1.3 adds a second fast path, taken: expand skips unescaping its results when escaping changed
 // nothing and the {a},b} rewrite never ran (Budget.rewrote). 5.1.4 changes what a group that cannot expand does, all
 // taken: it no longer makes the rest of its string literal, but is carried as literal text (`pending`) onto the next
@@ -53,6 +53,9 @@
 // /,(?!,).*\}/ test), and combine skipping a set's empty values for an empty
 // prefix instead of visiting them one at a time. The escape tokens take
 // Math.random().toFixed(16), so a token never prints in exponent form.
+//
+// The sentinels open and close with U+E000 where upstream's use NUL (see MARK), which no
+// answer can tell apart: a bundler may print a NUL raw, and U+E000 is still text.
 //
 // Three deliberate changes from upstream:
 // 1. Depth guard on expand_ at MAX_NESTING_DEPTH — comma-bearing nesting
@@ -113,14 +116,34 @@ interface Budget {
 	rewrote: boolean;
 }
 
-const escSlash = `\0SLASH${Math.random().toFixed(16)}\0`;
-const escOpen = `\0OPEN${Math.random().toFixed(16)}\0`;
-const escClose = `\0CLOSE${Math.random().toFixed(16)}\0`;
-const escComma = `\0COMMA${Math.random().toFixed(16)}\0`;
-const escPeriod = `\0PERIOD${Math.random().toFixed(16)}\0`;
+// Every sentinel opens and closes with MARK, U+E000 from the Private Use Area,
+// where upstream uses NUL. A bundler may write a string's characters raw rather
+// than as escapes: rolldown 1.5.0 minifying writes a template's `\0` as a NUL
+// byte, and a NUL makes git treat the bundle as binary. MARK is no control
+// character, so written raw or escaped it is still text. The random part keeps
+// a sentinel apart from any input, as upstream's does, and MARK changes no
+// answer: input holding it is matched against the whole token, never MARK alone.
+const MARK = "\uE000";
+const token = (name: string): string => `${MARK}${name}${Math.random().toFixed(16)}${MARK}`;
+const escSlash = token("SLASH");
+const escOpen = token("OPEN");
+const escClose = token("CLOSE");
+const escComma = token("COMMA");
+const escPeriod = token("PERIOD");
 // The `}` the {a},b} rewrite takes away, kept apart from an escaped `\}` so the
 // scans below can tell the two apart (brace-expansion 5.1.4).
-const escRewrittenClose = `\0RCLOS${Math.random().toFixed(16)}\0`;
+const escRewrittenClose = token("RCLOS");
+
+/** Every escape sentinel, for tests that check what a bundler could make of them. */
+export const escapeSentinels: ReadonlyArray<string> = [
+	escSlash,
+	escOpen,
+	escClose,
+	escComma,
+	escPeriod,
+	escRewrittenClose,
+];
+
 const escSlashPattern = new RegExp(escSlash, "g");
 const escOpenPattern = new RegExp(escOpen, "g");
 const escClosePattern = new RegExp(escClose, "g");
@@ -146,7 +169,7 @@ const escapeBraces = (str: string): string =>
 				.replace(periodPattern, escPeriod);
 
 const unescapeBraces = (str: string): string =>
-	!str.includes("\0")
+	!str.includes(MARK)
 		? str
 		: str
 				.replace(escSlashPattern, "\\")
@@ -188,7 +211,7 @@ const balancedWithBudget = (str: string, masked: string, budget: Budget): Budget
 	};
 };
 
-// `masked` with every `{` that has no matching `}` swapped for a `\0`, which
+// `masked` with every `{` that has no matching `}` swapped for MARK, which
 // keeps the length, so a scan of it still lines up with the string it came
 // from. Such a `{` is literal either way, but a scan only learns it is
 // unmatched by reading to the end of the string, so with one heading every
@@ -209,7 +232,7 @@ const maskUnmatchedOpens = (masked: string, budget: Budget): string => {
 	let out = "";
 	let last = 0;
 	for (const at of open) {
-		out += `${masked.slice(last, at)}\0`;
+		out += `${masked.slice(last, at)}${MARK}`;
 		last = at + 1;
 	}
 	return out + masked.slice(last);

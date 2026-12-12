@@ -18,6 +18,9 @@ import type { Lockfile, ResolvedPackage } from "@effected/lockfiles";
 import { Schema } from "effect";
 import { indexInstances, rootInstances } from "./internal/roots.js";
 
+/** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
+const NUL = String.fromCodePoint(0);
+
 /**
  * Options for {@link DuplicateCheck.run}.
  *
@@ -288,7 +291,7 @@ export class DuplicateCheck extends Schema.Class<DuplicateCheck>("DuplicateCheck
 		const dependents = new Map<string, Array<Dependent>>();
 		const seen = new Set<string>();
 		const record = (targetId: string, dependent: Dependent): void => {
-			const key = `${targetId}\0${renderKey(dependent)}`;
+			const key = `${targetId}${NUL}${renderKey(dependent)}`;
 			if (seen.has(key)) return;
 			seen.add(key);
 			const list = dependents.get(targetId) ?? [];
@@ -365,4 +368,6 @@ const dependentOf = (from: ResolvedPackage): Dependent =>
 
 /** @internal */
 const renderKey = (dependent: Dependent): string =>
-	dependent._tag === "importer" ? `importer\0${dependent.path}` : `package\0${dependent.name}\0${dependent.version}`;
+	dependent._tag === "importer"
+		? `importer${NUL}${dependent.path}`
+		: `package${NUL}${dependent.name}${NUL}${dependent.version}`;

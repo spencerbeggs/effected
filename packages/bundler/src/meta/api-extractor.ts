@@ -17,6 +17,9 @@ import type { DiagnosticInput } from "../report/collector.js";
 import type { WarningSuppressionRule } from "./config.js";
 import { createMessageSuppressor } from "./message-suppressor.js";
 
+/** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
+const NUL = String.fromCodePoint(0);
+
 export interface RunApiExtractorOptions {
 	readonly cwd: string;
 	readonly packageJsonPath: string;
@@ -115,7 +118,7 @@ export const writeApiExtractorTsconfig: (
 			...(hasPaths ? { compilerOptions: { paths: { ...(yield* readBasePaths(absBase)), ...ownPaths } } } : {}),
 		};
 		const hash = createHash("sha256")
-			.update(`${absBase}\0${entryDts}${hasPaths ? `\0${JSON.stringify(ownPaths)}` : ""}`)
+			.update(`${absBase}${NUL}${entryDts}${hasPaths ? `${NUL}${JSON.stringify(ownPaths)}` : ""}`)
 			.digest("hex")
 			.slice(0, 16);
 		const out = path.join(tmpdir(), `tsconfig-api-extractor-${process.pid}-${hash}.json`);

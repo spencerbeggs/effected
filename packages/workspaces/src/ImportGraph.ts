@@ -8,6 +8,9 @@ import { SourceBoundary } from "./SourceBoundary.js";
 import { WorkspaceDiscovery } from "./WorkspaceDiscovery.js";
 import type { WorkspacePackage } from "./WorkspacePackage.js";
 
+/** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
+const NUL = String.fromCodePoint(0);
+
 /**
  * The entries list named no file to start from, so a walk would prove nothing.
  *
@@ -472,7 +475,7 @@ export class ImportGraph {
 		const queue: Array<{ readonly full: string; readonly file: string; readonly chain: ReadonlyArray<string> }> = [];
 
 		const recordUnresolved = (file: string, specifier: string): void => {
-			const key = `${file}\u0000${specifier}`;
+			const key = `${file}${NUL}${specifier}`;
 			if (reportedUnresolved.has(key)) return;
 			reportedUnresolved.add(key);
 			unresolved.push(UnresolvedImport.make({ file, specifier }));

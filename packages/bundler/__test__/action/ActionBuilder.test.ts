@@ -185,6 +185,34 @@ describe("ActionBuilder.build", () => {
 		),
 	);
 
+	it.live("warns on a raw control byte in a bundle, and fails on it in strict mode", () =>
+		// rolldown prints a record separator in a string literal raw, the way 1.5.0 prints a template's `\0`.
+		withFiles({ ...ACTION, "src/main.ts": 'console.log("a\\u001eb");\n' }, (cwd) =>
+			Effect.gen(function* () {
+				const relaxed = yield* ActionBuilder.build({ ...options, cwd, root: cwd, config: configOf() });
+				assert.isTrue(relaxed.validation.valid);
+				const found = relaxed.validation.warnings.find((warning) => warning.code === "BUNDLE_CONTROL_BYTES");
+				assert.isDefined(found, "the raw byte is reported");
+				assert.strictEqual(found?.file, "dist/main.js");
+				assert.include(found?.message ?? "", "U+001E at byte ");
+				assert.include(found?.message ?? "", "a\\x1eb");
+				assert.isTrue(relaxed.persisted, "a warning outside strict mode still persists");
+
+				const strict = yield* ActionBuilder.build({
+					...options,
+					cwd,
+					root: cwd,
+					config: configOf({ validation: { strict: true }, persistLocal: { path: ".strict" } }),
+				}).pipe(Effect.flip);
+				assert.instanceOf(strict, ValidationFailed);
+				assert.isFalse(existsSync(join(cwd, ".strict")), "a failed byte check does not persist");
+
+				const skipped = yield* ActionBuilder.build({ ...options, cwd, root: cwd, config: configOf(), validate: false });
+				assert.deepStrictEqual(skipped.validation.warnings, [], "no check without validation");
+			}).pipe(Effect.provide(Live)),
+		),
+	);
+
 	it.live("fails BuildFailed, carrying the build, when an entry does not load", () =>
 		withFiles({ ...ACTION, "src/main.ts": 'throw new TypeError("broken at load");\n' }, (cwd) =>
 			Effect.gen(function* () {

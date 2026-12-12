@@ -45,6 +45,7 @@ export {
 	type DistributionError,
 	type DistributionRequest,
 	RuntimeArch,
+	RuntimeChecksumSource,
 	RuntimeDistribution,
 	RuntimeHost,
 	RuntimeOs,

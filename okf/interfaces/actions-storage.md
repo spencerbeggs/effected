@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-11T20:11:29Z
+  at: 2026-12-12T15:39:50Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -36,7 +36,7 @@ verified:
     at: 2026-12-10T15:37:17Z
 x-okfit-integrity:
   generated:
-    body: 4a806c51368459b0
+    body: c1f93145819604a7
   verified:
     by: human:spencer
     at: 2026-12-10T15:37:17Z
@@ -304,9 +304,10 @@ and `version`; the action, not this package, imports both.
 
 Two packaged workflows cover the compositions with no per-tool variation,
 and both answer `ProvisionedFile`, `{ directory, binDir, binary, hit,
-replaced }`, with `binDir` the directory to `addPath`, `binary` the binary's
-full path, `hit` whether the cache answered without an install and `replaced`
-whether a cached entry failed `verify` and was installed again. They share one
+verified, replaced }`, with `binDir` the directory to `addPath`, `binary` the
+binary's full path, `hit` whether the cache answered without an install,
+`verified` whether the answer was checked against the call's `sha256` and
+`replaced` whether a cached entry failed `verify` and was installed again. They share one
 hit rule: **a cache hit is answered only when `binDir/binary` and every
 `requires` path resolve, through any symlink, to a file inside the entry**; a
 hit missing one, or whose file links out of the entry, is a foreign or
@@ -321,7 +322,7 @@ the entry directory as well as the binary.
   cached directory.
 - `ToolInstaller.provisionArchive` is an archive whose binary sits at a
   known path inside it (Node, Bun, Deno): `find` → `download` → extract
-  (`format: "tar"` is a gzipped tarball, `"zip"` a zip) into a `.staging-*`
+  (`format: "tar"` is a tarball under any compression `tar` detects with `tar xf` — gzip, xz, bzip2 or none — and `"zip"` a zip) into a `.staging-*`
   directory under the tool-cache root → check the binary is there
   (`layoutUnexpected` when it is not) → chmod → rename into
   `<tool>/<version>/<arch>`. `subdirectory`'s **first segment is the
@@ -355,8 +356,40 @@ A file that hashed to something else is removed and fails
 mismatch is not retried. A digest that is not 64 hex digits fails
 `integrityUnverifiable` before any request, `expected` holding it as given,
 and a downloaded file that cannot be read back to hash is removed and fails
-`integrityUnverifiable` with no `actual`. A cache hit is answered without
-re-hashing. `ToolInstallerError`'s `reason` is therefore `downloadFailed`,
+`integrityUnverifiable` with no `actual`.
+
+A hit is not re-hashed; it is checked against a record. An install by
+`provisionFile` or `provisionArchive` that verified a `sha256` writes
+`.effected-integrity.json` at the entry's root, holding `{ "package":
+"sha256.<lowercase hex>" }`: the same file and the same `{ package?, native?
+}` shape `PackageManagerInstaller` writes (below), one module
+(`internal/integrityRecord.ts`) owning both, so an entry has one record
+whichever installer wrote it and a record an earlier release wrote reads
+unchanged. `ToolInstaller.integrityRecordName` names the file. Both installers
+write it at mode `0644` whatever the process umask (the write's mode, then a
+`chmod`, since a mode given to the write is masked): a long-lived self-hosted
+tool cache can be read by another user, and a record an umask of `077` hid
+would turn every later hit into a reinstall. The record is written into the **staged** entry, before the swap,
+so an entry never exists without it; whatever the download put at that path
+is removed first even when there is no digest to record, so an archive cannot
+vouch for itself. A call with a `sha256` answers a hit only when the record (a
+regular file resolving inside the entry) holds that digest; any other entry
+(no record, one installed without a digest or under another, a
+`PackageManagerInstaller` record of another algorithm, one the runner image
+or a `setup-*` action wrote) is downloaded again, checked and installed over
+through the same stage-then-swap, logged at info, and a download that fails
+its check leaves the old entry in place. A call without a `sha256` answers a
+hit as before and reads no record. `verified` is therefore `true` exactly
+when the call gave a `sha256` and succeeded, as `CachedPackageManager.verified`
+is for a package integrity, and `false` without one. A tool cache written by
+a release before this rule holds no records, so its first digest-carrying
+call per entry reinstalls once. A `binary` or `requires` path naming the
+record at the entry's root (compared case-insensitively) fails
+`layoutUnexpected` before anything downloads, since the record would answer
+for a file the artifact never shipped. `place` leaves the record in the tool
+cache: it is removed from the copy before the swap, because it describes the
+install of that entry and nothing outside the tool cache reads it.
+`ToolInstallerError`'s `reason` is therefore `downloadFailed`,
 `extractFailed`, `cacheFailed`, `integrityMismatch`,
 `integrityUnverifiable`, `layoutUnexpected` or `placeFailed`, and it must stay
 a subset of `PackageManagerInstallerError`'s, `placeFailed` alone excepted:
@@ -413,7 +446,8 @@ to say which.
 `ToolInstaller.place(entry, target)` copies a cached entry to a directory the
 caller chooses, for a tool that must live outside the tool cache (a shell
 library under the user's data directory). It makes `target`'s parent, copies
-`entry` into a `.place-<target name>-<suffix>` directory beside `target`,
+`entry` into a `.place-<target name>-<suffix>` directory beside `target` and
+drops the entry's integrity record from the copy,
 renames whatever is at `target` aside to another such name (a link there moves
 as a link and what it points at is left alone), renames the copy into place,
 then deletes what was moved aside, best-effort. So the copy never merges with
@@ -465,8 +499,8 @@ layout fixup beyond stripping one wrapper) still composes `find` →
 `download` → `extractTar` → `cacheDir` itself.
 
 `ToolInstaller.makeTest(overrides?, options?)` and `layerTest` take a
-second argument, `{ cached: [{ tool, version, files?, directory? }], installs?
-}`, that seeds a
+second argument, `{ cached: [{ tool, version, files?, sha256?, directory? }],
+installs? }`, that seeds a
 tool cache: the double's `find`, `provisionFile` and `provisionArchive`
 then answer from it under the live hit rule instead of dying, so a test
 says "cached but without its binary" with `files: []` and pins the
@@ -484,6 +518,18 @@ cache, and needs `FileSystem` and `Path`. A `provision*` call that takes the
 install path replaces the entry's directory with the files the install
 leaves, and `remove`, and a `verify` that evicts, delete it, as the live layer
 does; `place` copies on disk as the live layer does.
+An entry's `sha256` is the digest its integrity record holds: the doubles
+apply the live record rule, so a call with a `sha256` hits a seeded entry only
+when it declares the same digest (either case), and otherwise takes the
+install path, which records the call's own digest (an `installs` entry's
+`sha256` is ignored). A seeded entry with none is an entry with no record: a
+call without a digest hits it with `verified: false`, a call with one
+reinstalls through the double's `download` and then hits it, as a tool cache
+an earlier release wrote does live. A malformed `sha256` fails
+`integrityUnverifiable` before the double's `download`, as the live download
+refuses it before any request. `layerTestOnDisk` writes the record file the
+live install would, and `place` leaves it behind. An override's answer may
+leave `verified` out, and it is then `false`.
 `installs: [{ tool, version, files?, directory? }]`, beside `cached` and in
 its shape, says what a tool's install leaves: a missed call runs the double's
 `download`, installs that entry, and records it in the model so the next call
@@ -605,7 +651,8 @@ binary, and no other reason carries one: the error is a same-tag union of
 
 What a tool-cache install checked is recorded in the entry:
 `.effected-integrity.json` at its root, beside `.bin`, holding
-`{ "package"?, "native"? }` in `<algo>.<hex>` form. `package` is written
+`{ "package"?, "native"? }` in `<algo>.<hex>` form. It is the record
+`ToolInstaller`'s `provision*` calls write (above), one shape for both. `package` is written
 only when the manager's own artifact was hashed against a pin or option
 integrity; `native` on every pnpm install, since the native binary is
 always checked. Nothing to record writes no file. Whatever the artifact

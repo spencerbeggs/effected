@@ -1,5 +1,8 @@
 import type { ColorLevel } from "./ColorLevel.js";
 
+/** ESC, built at run time: a bundler may print a control-character escape into a bundle as a raw byte. */
+const ESC = String.fromCodePoint(0x1b);
+
 /**
  * A basic SGR style: an attribute or one of the 16 base foreground colours.
  *
@@ -90,8 +93,8 @@ export class Sgr {
 		let out = text;
 		for (const name of styles.toReversed()) {
 			const [o, c] = CODES[name];
-			const open = `\u001b[${o}m`;
-			const close = `\u001b[${c}m`;
+			const open = `${ESC}[${o}m`;
+			const close = `${ESC}[${c}m`;
 			out = `${open}${out.replaceAll(close, `${close}${open}`)}${close}`;
 		}
 		return out;

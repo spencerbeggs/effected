@@ -57,6 +57,12 @@ import { tail } from "./internal/tail.js";
 import { Attr, isRelativePath } from "./internal/telemetry.js";
 import { unveiled, veil } from "./internal/veil.js";
 
+/** DEL, built at run time: a bundler may print a control-character escape into a bundle as a raw byte. */
+const DEL = String.fromCodePoint(0x7f);
+
+/** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
+const NUL = String.fromCodePoint(0);
+
 /** git's own ceiling: a run that has not answered in 30s is not going to. */
 const GIT_TIMEOUT = Duration.seconds(30);
 
@@ -3206,7 +3212,7 @@ const followIncludes = (
 			const [real, base] = yield* Effect.all([physical(platform, target), physical(platform, paths.dirname(target))]);
 			if (real === undefined || base === undefined) return refuse();
 			// A path holds no NUL, so the pair's key is unambiguous.
-			const pair = `${real}\0${base}`;
+			const pair = `${real}${NUL}${base}`;
 			if (stack.has(pair)) return refuse();
 			const known = heights.get(pair);
 			if (known !== undefined) return depth + known > MAX_INCLUDE_DEPTH ? refuse() : known;
@@ -3235,7 +3241,7 @@ const followIncludes = (
 					GitCommandError.make({ kind: "failed", args, cwd, stderr: "", detail, displayDetail: detail }),
 				);
 			}
-			yield* below(root, listed, 0, new Set([`${real}\0${base}`]), scope);
+			yield* below(root, listed, 0, new Set([`${real}${NUL}${base}`]), scope);
 		}
 		return Result.succeed<FollowedIncludes>({ entries, unfollowable: [...unfollowable] });
 	});
@@ -3413,7 +3419,7 @@ const CurrentDiscovery = Context.Reference<DiscoveryScope>("@effected/git/Discov
 });
 
 /** The entry key for a root, or for a directory with no work tree, which keys by itself (a path holds no NUL). */
-const discoveryKey = (cwd: string, root: string | undefined): string => (root === undefined ? `\0${cwd}` : root);
+const discoveryKey = (cwd: string, root: string | undefined): string => (root === undefined ? `${NUL}${cwd}` : root);
 
 /** The cached entry for `cwd` with the root it was read for, or `undefined` on a miss. */
 const cachedOverrides = (
@@ -3775,7 +3781,9 @@ export class CommitLogEntry extends Schema.Class<CommitLogEntry>("CommitLogEntry
 }) {}
 
 /** The `\x1e` byte every `git log` record opens with (`GitCommand.log`'s `%x1e`). */
-const LOG_RECORD_SEPARATOR = "\x1e";
+const LOG_RECORD_SEPARATOR = String.fromCodePoint(0x1e);
+/** The unit separator (`%x1f`) between a stash record's fields. */
+const UNIT_SEPARATOR = String.fromCodePoint(0x1f);
 
 /**
  * Parses `GitCommand.log`'s output. Unlike this package's other parsers this
@@ -4157,8 +4165,8 @@ export class StashEntry extends Schema.Class<StashEntry>("StashEntry")({
  */
 const parseStashList = (output: string): ReadonlyArray<StashEntry> =>
 	parseNulSeparated(output).map((record) => {
-		const [ref = "", sha = "", ...rest] = record.split("\u001f");
-		return StashEntry.make({ ref, sha, message: rest.join("\u001f") });
+		const [ref = "", sha = "", ...rest] = record.split(UNIT_SEPARATOR);
+		return StashEntry.make({ ref, sha, message: rest.join(UNIT_SEPARATOR) });
 	});
 
 /**
@@ -4517,7 +4525,7 @@ const TRACK = /^(?:ahead (\d+)(?:, behind (\d+))?|behind (\d+))?$/;
  * `undefined` when the tracking field is not one git's C locale writes.
  */
 const parseUpstream = (output: string, branchRef: string): Option.Option<UpstreamBranch> | undefined => {
-	const prefix = `${branchRef}\0`;
+	const prefix = `${branchRef}${NUL}`;
 	const line = output.split("\n").find((record) => record.startsWith(prefix));
 	if (line === undefined) return Option.none();
 	const [, ref = "", name = "", track = ""] = line.split("\0");
@@ -9334,7 +9342,7 @@ const make = (
 							displayDetail: display,
 						}),
 					);
-				if (expect.ref === "" || [...expect.ref].some((char) => char === ":" || char <= " " || char === "\x7f")) {
+				if (expect.ref === "" || [...expect.ref].some((char) => char === ":" || char <= " " || char === DEL)) {
 					return yield* refuse(
 						"refused a lease ref that is empty or holds a colon, a space or a control character",
 						expect.ref,

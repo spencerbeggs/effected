@@ -101,9 +101,12 @@ describe("ToolInstaller verify", () => {
 				binDir: ENTRY,
 				binary: `${ENTRY}/biome`,
 				hit: true,
+				verified: false,
 				replaced: false,
 			});
-			assert.deepStrictEqual(probe.seen, [{ directory: ENTRY, binDir: ENTRY, binary: `${ENTRY}/biome`, hit: true }]);
+			assert.deepStrictEqual(probe.seen, [
+				{ directory: ENTRY, binDir: ENTRY, binary: `${ENTRY}/biome`, hit: true, verified: false },
+			]);
 			assert.strictEqual(http.requests(), 0);
 		}).pipe(Effect.provide(live(handle, http.layer)));
 	});
