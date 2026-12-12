@@ -213,15 +213,17 @@ describe("Git transcript", () => {
 		}),
 	);
 
-	it.effect("stderr in the transcript is scrubbed", () =>
+	it.effect("stderr in the transcript is its size, never its text", () =>
 		Effect.gen(function* () {
+			const stderr = "fatal: https://u:tok@h/o/r not found";
 			const { entries } = yield* capture(
 				Effect.flatMap(Git, (git) => git.remoteAdd(cwd, "origin", "https://u:tok@h/o/r")),
-				() => ({ exit: 128, stderr: "fatal: https://u:tok@h/o/r not found" }),
+				() => ({ exit: 128, stderr }),
 				"Debug",
 			);
 			assert.strictEqual(entries.length, 1);
-			assert.include(entries[0]?.text, "stderr:");
+			assert.include(entries[0]?.text, `stderr: <${stderr.length} bytes, 1 line>`);
+			assert.notInclude(entries[0]?.text, "not found");
 			assert.notInclude(entries[0]?.text, "tok");
 			assert.strictEqual(entries[0]?.annotations[Attr.exitCode], 128);
 		}),
@@ -239,7 +241,7 @@ describe("Git transcript", () => {
 			for (const read of reads) {
 				const { entries } = yield* capture(read, () => ({ stdout }), "Debug");
 				assert.strictEqual(entries.length, 1);
-				assert.include(entries[0]?.text, `stdout: <${new TextEncoder().encode(stdout).length} bytes>`);
+				assert.include(entries[0]?.text, `stdout: <${new TextEncoder().encode(stdout).length} bytes, 1 line>`);
 				assert.notInclude(entries[0]?.text, "c2VjcmV0");
 			}
 		}),
@@ -255,34 +257,43 @@ describe("Git transcript", () => {
 				"Debug",
 			);
 			assert.strictEqual(entries.length, 1);
-			assert.include(entries[0]?.text, `stdout: <${new TextEncoder().encode(stdout).length} bytes>`);
+			assert.include(entries[0]?.text, `stdout: <${new TextEncoder().encode(stdout).length} bytes, 1 line>`);
 			assert.notInclude(entries[0]?.text, "c2VjcmV0");
 		}),
 	);
 
-	it.effect("ordinary stdout is logged scrubbed", () =>
+	it.effect("ordinary stdout is logged as its size, never its text", () =>
 		Effect.gen(function* () {
+			const stdout = "added https://u:tok@h/o/r\n";
 			const { entries } = yield* capture(
 				Effect.flatMap(Git, (git) => git.remoteAdd(cwd, "origin", "https://u:tok@h/o/r")),
-				() => ({ stdout: "added https://u:tok@h/o/r\n" }),
+				() => ({ stdout }),
 				"Debug",
 			);
 			assert.strictEqual(entries.length, 1);
-			assert.include(entries[0]?.text, "stdout:");
-			assert.include(entries[0]?.text, "<redacted>");
+			assert.include(entries[0]?.text, `stdout: <${stdout.length} bytes, 1 line>`);
+			assert.notInclude(entries[0]?.text, "added");
 			assert.notInclude(entries[0]?.text, "tok");
 		}),
 	);
 
-	it.effect("long output is truncated", () =>
+	it.effect("a stream's size counts its bytes and its lines, an unterminated last line included", () =>
 		Effect.gen(function* () {
-			const { entries } = yield* capture(
-				Effect.flatMap(Git, (git) => git.revParse(cwd, "HEAD")),
-				() => ({ stdout: "x".repeat(10_000) }),
-				"Debug",
-			);
-			assert.strictEqual(entries.length, 1);
-			assert.isTrue(entries[0]?.text.endsWith("… (6000 more characters)"));
+			const sizes: Array<string | undefined> = [];
+			for (const stdout of ["x".repeat(10_000), "a\nb\nc", "a\nb\n", "\u00e9\n"]) {
+				const { entries } = yield* capture(
+					Effect.flatMap(Git, (git) => git.revParse(cwd, "HEAD")),
+					() => ({ stdout }),
+					"Debug",
+				);
+				sizes.push(entries[0]?.text.split("\n")[1]);
+			}
+			assert.deepStrictEqual(sizes, [
+				"stdout: <10000 bytes, 1 line>",
+				"stdout: <5 bytes, 3 lines>",
+				"stdout: <4 bytes, 2 lines>",
+				"stdout: <3 bytes, 1 line>",
+			]);
 		}),
 	);
 

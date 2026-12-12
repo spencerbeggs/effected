@@ -85,7 +85,9 @@ describe("LspProbe.initialize", () => {
 			assert.strictEqual(reasonOf(failure), "StreamEnded");
 			assert.include(failure.message, "the id-1 initialize response");
 			assert.include(failure.message, "exited with code 3");
-			assert.include(failure.message, "fatal: config missing");
+			if (failure._tag !== "LspTestFailure") return assert.fail(failure._tag);
+			assert.notInclude(failure.message, "fatal: config missing");
+			assert.include(failure.stderr ?? "", "fatal: config missing");
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
@@ -107,11 +109,13 @@ describe("LspProbe.initialize", () => {
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
-	it.live("a log line on stdout fails InvalidFrame, echoing the line", () =>
+	it.live("a log line on stdout fails InvalidFrame, carrying the line", () =>
 		Effect.gen(function* () {
 			const failure = yield* Effect.flip(LspProbe.initialize(yield* command("--noise")));
 			assert.strictEqual(reasonOf(failure), "InvalidFrame");
-			assert.include(failure.message, "server starting");
+			if (failure._tag !== "LspTestFailure") return assert.fail(failure._tag);
+			assert.include(failure.stdout ?? "", "server starting");
+			assert.include(failure.messageWithOutput(), "server starting");
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 });

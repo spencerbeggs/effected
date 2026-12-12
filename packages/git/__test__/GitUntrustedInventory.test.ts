@@ -213,12 +213,10 @@ describe("untrusted mode's program-key inventory", () => {
 			if (!(error instanceof GitCommandError)) return;
 			assert.deepStrictEqual(error.keys, ["url.https://<redacted>@github.com/.insteadof"]);
 			assert.notInclude(error.message, "TOKEN");
-			// The message names the refusal and its keys: neither the discovery read the caller never ran, nor the
-			// repository's directory.
-			assert.strictEqual(
-				error.message,
-				"untrusted mode refuses repository config outside its allow-list: url.https://<redacted>@github.com/.insteadof",
-			);
+			// The message is the display line: no key (a subsection is text git printed), neither the discovery read the
+			// caller never ran, nor the repository's directory. The keys are on `keys` and in `messageWithOutput`.
+			assert.strictEqual(error.message, error.display);
+			assert.include(error.messageWithOutput(), "url.https://<redacted>@github.com/.insteadof");
 			assert.notInclude(error.message, "--show-scope");
 			assert.notInclude(error.message, error.cwd);
 			// The display line counts the keys instead of naming them: a key's subsection is free text.

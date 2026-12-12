@@ -104,7 +104,8 @@ describe("LspProcess", () => {
 			yield* server.send(INITIALIZE);
 			const failure = yield* Effect.flip(server.nextMessage);
 			assert.strictEqual(reasonOf(failure), "NotJsonRpc");
-			assert.include(failure.message, "[1,2,3]");
+			assert.strictEqual(failure.stdout, "[1,2,3]");
+			assert.notInclude(failure.message, "[1,2,3]");
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	);
 
@@ -152,7 +153,8 @@ describe("LspProcess.stderrUntil", () => {
 				server.stderrUntil((stderr) => stderr.includes("never written"), { timeout: "5 seconds" }),
 			);
 			assert.strictEqual(reasonOf(failure), "StreamEnded");
-			assert.include(failure.message, "fatal: config missing");
+			assert.include(failure.stderr ?? "", "fatal: config missing");
+			assert.notInclude(failure.message, "fatal: config missing");
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	);
 });
@@ -183,7 +185,8 @@ describe("LspProcess.assertOnlyFrames", () => {
 			const failure = yield* Effect.flip(server.assertOnlyFrames);
 			assert.strictEqual(reasonOf(failure), "InvalidFrame");
 			assert.include(failure.message, "at byte 0");
-			assert.include(failure.message, "server starting");
+			assert.include(failure.stdout ?? "", "server starting");
+			assert.notInclude(failure.message, "server starting");
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	);
 
@@ -196,7 +199,7 @@ describe("LspProcess.assertOnlyFrames", () => {
 			assert.strictEqual(yield* finish(server), 0);
 			const failure = yield* Effect.flip(server.assertOnlyFrames);
 			assert.strictEqual(reasonOf(failure), "InvalidFrame");
-			assert.include(failure.message, "stray between frames");
+			assert.include(failure.stdout ?? "", "stray between frames");
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	);
 
@@ -212,7 +215,7 @@ describe("LspProcess.assertOnlyFrames", () => {
 			assert.strictEqual(yield* server.exitCode, 0);
 			const failure = yield* Effect.flip(server.assertOnlyFrames);
 			assert.strictEqual(reasonOf(failure), "InvalidFrame");
-			assert.include(failure.message, "bye");
+			assert.include(failure.stdout ?? "", "bye");
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	);
 
@@ -225,6 +228,90 @@ describe("LspProcess.assertOnlyFrames", () => {
 			yield* server.exitCode;
 			const failure = yield* Effect.flip(server.assertOnlyFrames);
 			assert.strictEqual(reasonOf(failure), "NotJsonRpc");
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	);
+});
+
+/** The methods the fake server received, as its `fixture/received` report before the id-2 shutdown response lists them. */
+const receivedBefore = (server: LspProcess) =>
+	Effect.gen(function* () {
+		yield* server.send({ jsonrpc: "2.0", id: 2, method: "shutdown" });
+		const { seen } = yield* server.readUntilResponse(2);
+		const report = seen.find((message) => message.method === "fixture/received");
+		return (report?.params as { readonly methods: ReadonlyArray<string> } | undefined)?.methods ?? [];
+	});
+
+describe("LspProcess.handshake and connected", () => {
+	it.live("handshake answers initialize, sends initialized, and turns connected true only once it is read", () =>
+		Effect.gen(function* () {
+			const server = yield* spawn();
+			assert.isFalse(yield* server.connected);
+			const response = yield* server.handshake({ rootUri: "file:///p", initializationOptions: { a: 1 } });
+			assert.strictEqual(response.id, 1);
+			assert.isTrue(yield* server.connected);
+			const echoed = (response.result as { readonly echoed: Record<string, unknown> }).echoed;
+			assert.deepStrictEqual(echoed, {
+				processId: null,
+				rootUri: "file:///p",
+				capabilities: {},
+				initializationOptions: { a: 1 },
+			});
+			assert.deepStrictEqual(yield* receivedBefore(server), ["initialize", "initialized", "shutdown"]);
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	);
+
+	it.live("an initialize sent by hand marks it connected too, once its response is read", () =>
+		Effect.gen(function* () {
+			const server = yield* spawn();
+			yield* server.send(INITIALIZE);
+			assert.isFalse(yield* server.connected, "nothing has read the response yet");
+			yield* server.readUntilResponse(1);
+			assert.isTrue(yield* server.connected);
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	);
+
+	it.live("a refused initialize leaves it unconnected and sends no initialized", () =>
+		Effect.gen(function* () {
+			const server = yield* spawn("--fail-initialize");
+			const response = yield* server.handshake();
+			assert.isDefined(response.error);
+			assert.isFalse(yield* server.connected);
+			assert.deepStrictEqual(yield* receivedBefore(server), ["initialize", "shutdown"]);
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	);
+
+	it.live("a successful response to another request never marks it connected", () =>
+		Effect.gen(function* () {
+			// This mode answers `shutdown` before `initialize` with a result, not an error.
+			const server = yield* spawn("--fail-initialize");
+			yield* server.send({ jsonrpc: "2.0", id: 1, method: "shutdown" });
+			const { response } = yield* server.readUntilResponse(1);
+			assert.isUndefined(response.error, "control: the response is a success");
+			assert.isFalse(yield* server.connected);
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	);
+});
+
+describe("LspProcess.kill and pid", () => {
+	it.live("kill sends SIGTERM by default and waits for the exit", () =>
+		Effect.gen(function* () {
+			const server = yield* spawn();
+			assert.isAbove(server.pid, 0);
+			yield* server.handshake();
+			yield* server.kill();
+			// Ended by the signal, not by `exit`: a process a signal ends has no exit code to read.
+			const exit = yield* Effect.exit(server.exitCode);
+			assert.isTrue(exit._tag === "Failure", "the server ended by the signal, not on its own");
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	);
+
+	it.live("pid is the child's own: a signal sent to it ends the server", () =>
+		Effect.gen(function* () {
+			const server = yield* spawn();
+			yield* server.handshake();
+			process.kill(server.pid, "SIGKILL");
+			const exit = yield* Effect.exit(server.exitCode);
+			assert.isTrue(exit._tag === "Failure", "the server ended by the signal, not on its own");
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	);
 });

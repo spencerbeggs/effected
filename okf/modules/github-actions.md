@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T12:39:17Z
+  at: 2026-12-11T20:11:29Z
 x-okfit-integrity:
   generated:
-    body: 11821a8b595e3b97
+    body: 9a6bca1c9e0850da
 ---
 
 # github-actions
@@ -195,7 +195,9 @@ The server URL is checked once, before any git runs: a host with no scheme
 (`ghe.example.com`) fails `CheckoutServerUrlError` saying to include `https://`,
 as the stock action refuses it, rather than being given a scheme.
 The log is one phase with a step per piece of work, and a step's detail is the
-`git` Debug transcript. A parity workflow, dispatched by hand, runs the stock
+`git` Debug transcript: argv, exit code, duration and stream sizes, never
+git's text. A step that fails with an error carrying git's output writes that
+output's tail beneath its red line instead. A parity workflow, dispatched by hand, runs the stock
 action and this service into two directories and compares the results. On the
 persisted-credential rows it then runs both cleanups in the same job (the kit's
 `cleanup` on a state record the harness writes under `RUNNER_TEMP`, the
@@ -367,6 +369,31 @@ and `effected.github_actions.spawn.duration`, and a spawn of theirs that
 produces no process counts as `spawn_failed` with no duration;
 `DetachedProcess` and `PackageManagerInstaller` count nothing (see
 [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md)).
+
+No span exit here holds what a child printed, under the kit rule in
+[observability standards](../conventions/observability-standards.md#data-safety).
+`ToolInstallerError`, `ActionCacheError` and `ArtifactError` keep the tool's
+output (`tar`, `unzip`, `zip` or PowerShell, stdout and stderr interleaved)
+on `stderr` and never in `message`; each has `messageWithOutput()`, the
+message then `:\n` and the last 2000 characters of `stderr`. An
+`ActionCacheError` `archiveFailed` message renders its `detail`, which is
+the kit's own sentence about the path resolution (no path matched, a `~` with
+no home directory, an unusable pattern, an unreadable directory), never
+`tar`'s text. The spans over a tool (`ToolInstaller.extractTar`,
+`extractZip` and `provisionArchive`, `PackageManagerInstaller.install`,
+`ActionCache.save` and `restore`, `Artifact.upload` and `download`) are
+veiled with the package's byte-identical copy of `commands`'
+`internal/veil.ts`: inside the span a withheld success value and a stand-in
+error without `stderr` (`PackageManagerInstaller`'s with its `cause` passed
+through the `ToolInstallerError` stand-in), swapped back outside so the
+caller receives the real ones. `ActionLogger.command` writes the child's
+lines through `Console` rather than Effect's logger, so none becomes a span
+event ([step log](../interfaces/actions-step-log.md#commands-masking-and-tests)).
+`Checkout` writes git's output tail, scrubbed and neutralized, beneath a
+failed step's red line or a recovered failure's warning, also through
+`Console`; an error that carries no output (`UnknownRefError` for a missing
+ref) writes nothing beneath its line. Pinned by
+`__test__/spawn.leak.test.ts` and `__test__/checkout/Checkout.leak.test.ts`.
 
 Telemetry enters through `Action.run`'s `layer` option, which holds the
 application's tracer and exporter. `Action.run` builds that layer's scope

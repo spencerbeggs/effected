@@ -44,6 +44,14 @@ these before inventing a local convention.
   sibling modules that must not drag each other's dependencies (config vs
   SQLite) simply never import each other — document that the split is
   deliberate.
+- **Never spell a control character where a bundler can print it raw.** A
+  bundler may write the escape `\0` or `\x1b` in a template, or most C0
+  escapes in a string, as the raw byte, and a NUL makes git treat a committed
+  bundle as binary. Build the character at run time
+  (`const NUL = String.fromCodePoint(0)`, then `` `${a}${NUL}${b}` ``), and give
+  a sentinel that needs no control character a private-use code point such as
+  U+E000. A regular expression literal and a `String.raw` template are printed
+  as written, and are safe.
 
 ## Naming
 

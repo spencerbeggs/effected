@@ -17,6 +17,8 @@ import { CredentialRecord, remove } from "./internal/checkout/credentials.js";
 import { declarations, readInputs } from "./internal/checkout/inputs.js";
 import { show } from "./internal/checkout/show.js";
 import { getSource } from "./internal/checkout/source.js";
+import { logFailure } from "./internal/failureOutput.js";
+import { withOutputTail } from "./internal/outputTail.js";
 import { unstubbed } from "./internal/unstubbed.js";
 
 const Sha = Schema.String;
@@ -312,6 +314,13 @@ export class CheckoutPathError extends Schema.TaggedError<CheckoutPathError>()("
 	}
 }
 
+/** What each `access` reading of a failed listing says in a default-branch error's message. */
+const defaultBranchAccess: Readonly<Record<NonNullable<GitCommandError["access"]>, string>> = {
+	authentication: "the remote demanded credentials and none were usable",
+	"not-found": "the remote repository was not found",
+	unreachable: "the remote host could not be reached",
+};
+
 /**
  * Raised when the repository's default branch could not be determined.
  *
@@ -338,7 +347,8 @@ export class CheckoutDefaultBranchError extends Schema.TaggedError<CheckoutDefau
 		reason: Schema.Literals(["noHead", "listingFailed"]),
 		/**
 		 * Why: `the remote names no HEAD` when the remote listed none (it has no commits, or its `HEAD` names a branch
-		 * that does not exist), else what git said when listing the remote failed, with no secret in it.
+		 * that does not exist), else what git said when listing the remote failed, with no secret in it. Only the first
+		 * is in `message`; git's text is rendered by {@link CheckoutDefaultBranchError.messageWithOutput}.
 		 */
 		detail: Schema.String,
 		/**
@@ -349,8 +359,25 @@ export class CheckoutDefaultBranchError extends Schema.TaggedError<CheckoutDefau
 		access: GitCommandError.fields.access,
 	},
 ) {
+	/**
+	 * Names the repository and why, in the kit's own words: `the remote names no HEAD`, or that listing the remote
+	 * failed, with `access` read into a phrase when there is one. Never what git printed: that stays on `detail`, which
+	 * {@link CheckoutDefaultBranchError.messageWithOutput} adds on request.
+	 */
 	override get message(): string {
-		return `Could not determine the default branch of ${this.repository}: ${this.detail}`;
+		const about = `Could not determine the default branch of ${this.repository}`;
+		if (this.reason === "noHead") return `${about}: ${this.detail}`;
+		const failed = `${about}: listing the remote failed`;
+		return this.access === undefined ? failed : `${failed}: ${defaultBranchAccess[this.access]}`;
+	}
+
+	/**
+	 * The `message` followed by the tail of what git printed when listing the remote failed (`detail`, scrubbed of the
+	 * checkout's secrets), for a caller that writes the failure to its own log; the `message` alone for `noHead`, whose
+	 * `detail` is the kit's own words and already in it.
+	 */
+	messageWithOutput(): string {
+		return this.reason === "noHead" ? this.message : withOutputTail(this.message, this.detail);
 	}
 }
 
@@ -465,14 +492,17 @@ export type CheckoutError =
  * Whose words a member's `message` is in:
  *
  * - The kit's own, built from the options and the checkout's state alone:
- *   every {@link CheckoutError} member but two, and `ActionStateError` and
- *   `ActionEnvironmentError`.
+ *   every {@link CheckoutError} member but one, and `ActionStateError` and
+ *   `ActionEnvironmentError`. {@link CheckoutDefaultBranchError}'s `message`
+ *   is one of them: its `detail`, git's stderr when the listing failed, stays
+ *   off it, and its `messageWithOutput()` renders it on request.
  * - {@link CheckoutAuthError}'s `detail` is a fixed phrase: one git or ssh
  *   prints on a refusal, or the kit's own.
- * - {@link CheckoutDefaultBranchError}'s `detail` is git's stderr when the
- *   listing failed.
- * - `GitCommandError`'s `message` carries git's stderr, the arguments and the
- *   working directory; its `display` is `@effected/git`'s own words.
+ * - `GitCommandError`'s `message` names the arguments, the working directory
+ *   and the exit code, never what git printed: that stays on its `stderr` and
+ *   `detail`, which `messageWithOutput()` renders on request. Its `display` is
+ *   `@effected/git`'s own words. A step that fails with one writes git's text,
+ *   scrubbed, beneath its red line in the step log.
  * - `NotARepositoryError` and `UnknownRefError` are `@effected/git`'s words
  *   with the working directory in them, and `PlatformError` is the platform's,
  *   with a path and the operating system's description.
@@ -681,7 +711,7 @@ const make = Effect.gen(function* () {
 					if (Option.isSome(record)) yield* remove(record.value, git);
 				}).pipe(Effect.provideContext(services)),
 			).pipe(
-				Effect.catch((error) => Effect.logWarning(`Checkout cleanup failed: ${error.message}`)),
+				Effect.catch((error) => logFailure("Warn", `Checkout cleanup failed: ${error.message}`, error)),
 				Effect.catchDefect((defect) => Effect.logWarning(`Checkout cleanup failed: ${String(defect)}`)),
 			),
 	} satisfies CheckoutShape;

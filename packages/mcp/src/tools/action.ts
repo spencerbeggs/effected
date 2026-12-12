@@ -28,7 +28,7 @@ export const actionBuild = Tool.make("action_build", {
 		),
 		validate: Schema.optionalKey(
 			Schema.Boolean.annotate({
-				description: "Validate first and check bundle sizes after. Omitted, true.",
+				description: "Validate first, and check each bundle's size and raw control bytes after. Omitted, true.",
 			}),
 		),
 		persist: Schema.optionalKey(

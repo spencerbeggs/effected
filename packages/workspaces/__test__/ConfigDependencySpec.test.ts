@@ -168,4 +168,13 @@ describe("hook replay keeps its lenient reading", () => {
 			assert.strictEqual(resolved[0]?.version, "next");
 		}),
 	);
+
+	it.effect("a declared version with no entry in the map fails with the kit's diagnosis in its message", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(lookupPnpmfiles({ "cfg@1.0.0": "/p/pnpmfile.mjs" }, { cfg: "2.0.0" }));
+			assert.strictEqual(error.source, "hooks");
+			assert.include(error.message, "config dependency cfg@2.0.0 has no entry in the supplied pnpmfile map");
+			assert.include(error.message, "known: cfg@1.0.0");
+		}),
+	);
 });

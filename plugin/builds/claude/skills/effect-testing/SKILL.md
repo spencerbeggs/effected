@@ -42,6 +42,7 @@ index:
 | `Digest`, `Mac`, `Signature`, `SecureRandom` | the real Web Crypto or `NodeCrypto` layer. `NodeServices.layer` provides no crypto service | `effect/crypto` |
 | a `Store`, or an app on `@effected/app` | `Store.layerTest({ migrations })`, or `AppTest.layer(options)` | `@effected/store`, `@effected/app/testing` |
 | a CLI bin, an Ink screen, an MCP or LSP server, or a JWT verifier | `CliTest`, `CliUiTest`, `McpHarness` and `McpProbe`, `LspProbe`, or `TestIssuer` | the kit's `/testing` subpaths |
+| the spans and logs a spawned child exports over OTLP | `OtlpCollector.make` on `NodeHttpServer.layerTest`, with `spansUntil` and `logsUntil` ([spawned processes](./references/spawned-processes.md)) | `@effected/plugin/testing` |
 | an action, the GitHub API, an SBOM signer | the doubles in [testing actions](../actions/references/testing.md) | `@effected/github-actions`, `@effected/github` |
 
 Every row in full, with the git transport rule and the crypto layers spelled out, is in
@@ -259,6 +260,7 @@ This skill names every page. Each holds the detail behind a rule above.
 | [property-testing.md](references/property-testing.md) | Writing or debugging a property test |
 | [testclock.md](references/testclock.md) | The code under test sleeps, retries, times out, polls, reads the time or may never return, a test waits for an `effect/reactivity` registry to drop a node, or a test hangs for exactly the timeout |
 | [test-console.md](references/test-console.md) | Asserting on console or log output, or a "no output" test passes too easily |
+| [spawned-processes.md](references/spawned-processes.md) | Testing a spawned bin end to end: keeping a developer's `OTEL_*` variables out of its environment, reading what it exports over OTLP, choosing when a signal or an injected crash lands, or proving a module was or was not loaded |
 | [span-exits.md](references/span-exits.md) | Proving that a value, such as a child's output or a token, is absent from what a span ends with, where `SpanCapture`'s `outcome` is not enough |
 | [metrics.md](references/metrics.md) | Asserting on a counter, a gauge or a histogram, or a metric value carries over from another test |
 | [mutation-testing.md](references/mutation-testing.md) | Claiming a suite proves a property, or a search came back empty |

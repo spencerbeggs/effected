@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { assert, describe, it } from "@effect/vitest";
 import { balanced } from "../src/internal/balancedMatch.js";
-import { expand } from "../src/internal/braceExpansion.js";
+import { escapeSentinels, expand } from "../src/internal/braceExpansion.js";
 import { GuardExceeded } from "../src/internal/limits.js";
 
 // minimatch's own brace-expansion, the oracle, is resolved from minimatch's
@@ -288,6 +288,41 @@ describe("brace-expansion 5.1.3 and 5.1.4", () => {
 		parity("plain", ["plain"]);
 		parity("a\\{b,c}{1..2}", ["a{b,c}1", "a{b,c}2"]);
 		parity("{a},b}{1,2}", ["a}1", "a}2", "b1", "b2"]);
+	});
+});
+
+describe("the escape sentinels", () => {
+	// A C0 control or DEL, the characters a bundler may print raw into its output.
+	const controls = (text: string): Array<number> =>
+		Array.from(text, (char) => char.codePointAt(0) ?? 0).filter((code) => code < 0x20 || code === 0x7f);
+
+	it("hold no control character, so a bundle that prints them raw stays text", () => {
+		assert.lengthOf(escapeSentinels, 6);
+		for (const sentinel of escapeSentinels) assert.deepStrictEqual(controls(sentinel), [], JSON.stringify(sentinel));
+	});
+
+	it("are distinct and each carries its random part", () => {
+		assert.strictEqual(new Set(escapeSentinels).size, escapeSentinels.length);
+		for (const sentinel of escapeSentinels) assert.match(sentinel, /^\uE000[A-Z]+0\.\d{16}\uE000$/u);
+	});
+
+	it("answer as the oracle does for input holding NUL or U+E000", () => {
+		const oracle = fromMinimatch("brace-expansion") as { readonly expand: (str: string) => Array<string> };
+		const nul = String.fromCodePoint(0);
+		const mark = String.fromCodePoint(0xe000);
+		for (const shape of [
+			`a${nul}{b,c}`,
+			`a${mark}{b,c}`,
+			`${mark}\\{x,y\\,z}`,
+			`${nul}\\{x,y}`,
+			`{a${nul},b${mark}}`,
+			`{${mark}{a,b}`,
+			`{${nul}{a,b}`,
+			`{a},${mark}}{1,2}`,
+			`x\\\\${mark}{1..3}`,
+		]) {
+			assert.deepStrictEqual(expand(shape), oracle.expand(shape), JSON.stringify(shape));
+		}
 	});
 });
 

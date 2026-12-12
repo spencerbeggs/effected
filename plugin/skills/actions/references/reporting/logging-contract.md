@@ -94,7 +94,12 @@ const program = Effect.gen(function* () {
     line, streams its detail and closes with its result line.
   - Detail includes `Debug` and `Trace` lines in the fold, in the failure
     spill and in live output, so a library's debug transcript (the git
-    transcript is one) shows in all three.
+    transcript is one: argv, exit code, duration and stream sizes, never
+    git's text) shows in all three. A child's own output belongs in
+    `Console`, never in an `Effect.log*` line: core writes every log line
+    emitted inside a span to that span as an event, so it would reach the
+    trace. `ActionLogger.command` writes a child's lines that way, and
+    `Checkout` writes git's output tail beneath a failed step's line.
   - Writes straight to `Console`'s `log`, `info`, `debug`, `trace`, `warn`,
     `error` or `dirxml` inside a step are captured as detail, as are
     `@effected/cli-kit`'s renderers; `Console.table`, `dir`, `count`, the

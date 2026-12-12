@@ -480,6 +480,33 @@ describe("effected package build", () => {
 		}),
 	);
 
+	it.effect("a crash on a child's failure prints the child's output beneath the Failed line, and nowhere else", () =>
+		Effect.gen(function* () {
+			const printed = "HOOK-REPLAY-PRINTED-THIS";
+			const { code, out, errText } = yield* cli([], {
+				seams: {
+					buildTargetGroups: () =>
+						Promise.reject(
+							new Error("manifest resolution failed", {
+								cause: Object.assign(new Error('Command "node replay-pnpmfile.cjs" failed (exit 1)'), {
+									_tag: "CommandFailedError",
+									stderr: printed,
+									messageWithOutput: () => `Command "node replay-pnpmfile.cjs" failed (exit 1):\n${printed}`,
+								}),
+							}),
+						),
+				},
+			});
+			assert.strictEqual(code, 1);
+			const failed = out.findIndex((line) => line.startsWith("Failed: "));
+			assert.strictEqual(out[failed], "Failed: manifest resolution failed");
+			assert.include(out[failed + 1] ?? "", printed, out.join("\n"));
+			// The exit's own report is the message alone.
+			assert.include(errText, "manifest resolution failed");
+			assert.notInclude(errText, printed);
+		}),
+	);
+
 	it.effect("a crash before any pass prints the header, the failure and the verdict, and exits 1", () =>
 		Effect.gen(function* () {
 			const { code, out } = yield* cli([], {

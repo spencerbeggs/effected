@@ -732,11 +732,11 @@
 		},
 		{
 			"file": "effect-testing/references/structural-checks.md",
-			"anchor": "packages/npm/__test__/reachability.test.ts:131-147",
+			"anchor": "packages/npm/__test__/reachability.test.ts:135-151",
 			"source": "repo:packages/npm/__test__/reachability.test.ts",
 			"symbols": {
-				"131": "it(\"index.ts exports the services by name\"",
-				"147": "^\t});$"
+				"135": "it(\"index.ts exports the services by name\"",
+				"151": "^\t});$"
 			}
 		},
 		{

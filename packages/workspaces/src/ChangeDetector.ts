@@ -6,10 +6,12 @@
 // repository on disk. `Git` requires core's `ChildProcessSpawner` in `R`, which
 // the consumer's platform layer discharges at the edge.
 
+import { OutputVeil } from "@effected/commands";
 import type { GitCommandError, NotARepositoryError, UnknownRefError } from "@effected/git";
 import { Git } from "@effected/git";
 import { Context, Effect, Layer, Schema } from "effect";
 import { DependencyGraph } from "./DependencyGraph.js";
+import { veiledGit } from "./internal/catalogVeil.js";
 import { Attr } from "./internal/telemetry.js";
 import type { WorkspaceDiscoveryFailure } from "./WorkspaceDiscovery.js";
 import { WorkspaceDiscovery } from "./WorkspaceDiscovery.js";
@@ -201,41 +203,41 @@ export class ChangeDetector extends Context.Service<ChangeDetector, ChangeDetect
 			});
 
 		return {
-			changedFiles: Effect.fn("effected.workspaces.ChangeDetector.changedFiles")(function* (
-				options?: ChangeDetectionOptions,
-			) {
-				const root = yield* rootOf();
-				const files = yield* filesOf(root, options ?? ChangeDetectionOptions.make({}));
-				yield* Effect.logDebug("Changed files detected").pipe(Effect.annotateLogs(Attr.fileCount, files.length));
-				return files;
-			}),
+			changedFiles: OutputVeil.unveiled(
+				Effect.fn("effected.workspaces.ChangeDetector.changedFiles")(function* (options?: ChangeDetectionOptions) {
+					const root = yield* rootOf();
+					const files = yield* filesOf(root, options ?? ChangeDetectionOptions.make({}));
+					yield* Effect.logDebug("Changed files detected").pipe(Effect.annotateLogs(Attr.fileCount, files.length));
+					return files;
+				}, veiledGit),
+			),
 
-			changedPackages: Effect.fn("effected.workspaces.ChangeDetector.changedPackages")(function* (
-				options?: ChangeDetectionOptions,
-			) {
-				const packages = yield* packagesOf(options ?? ChangeDetectionOptions.make({}));
-				yield* Effect.logDebug("Changed packages detected").pipe(
-					Effect.annotateLogs(Attr.packageCount, packages.length),
-				);
-				return packages;
-			}),
+			changedPackages: OutputVeil.unveiled(
+				Effect.fn("effected.workspaces.ChangeDetector.changedPackages")(function* (options?: ChangeDetectionOptions) {
+					const packages = yield* packagesOf(options ?? ChangeDetectionOptions.make({}));
+					yield* Effect.logDebug("Changed packages detected").pipe(
+						Effect.annotateLogs(Attr.packageCount, packages.length),
+					);
+					return packages;
+				}, veiledGit),
+			),
 
-			affectedPackages: Effect.fn("effected.workspaces.ChangeDetector.affectedPackages")(function* (
-				options?: ChangeDetectionOptions,
-			) {
-				const changed = yield* packagesOf(options ?? ChangeDetectionOptions.make({}));
-				const all = yield* discovery.listPackages();
-				const graph = DependencyGraph.make({ packages: all });
-				const names = yield* graph.affectedBy(changed.map((pkg) => pkg.name));
-				const byName = new Map(all.map((pkg) => [pkg.name, pkg]));
-				const affected = names
-					.map((name) => byName.get(name))
-					.filter((pkg): pkg is WorkspacePackage => pkg !== undefined);
-				yield* Effect.logDebug("Affected packages detected").pipe(
-					Effect.annotateLogs(Attr.packageCount, affected.length),
-				);
-				return affected;
-			}),
+			affectedPackages: OutputVeil.unveiled(
+				Effect.fn("effected.workspaces.ChangeDetector.affectedPackages")(function* (options?: ChangeDetectionOptions) {
+					const changed = yield* packagesOf(options ?? ChangeDetectionOptions.make({}));
+					const all = yield* discovery.listPackages();
+					const graph = DependencyGraph.make({ packages: all });
+					const names = yield* graph.affectedBy(changed.map((pkg) => pkg.name));
+					const byName = new Map(all.map((pkg) => [pkg.name, pkg]));
+					const affected = names
+						.map((name) => byName.get(name))
+						.filter((pkg): pkg is WorkspacePackage => pkg !== undefined);
+					yield* Effect.logDebug("Affected packages detected").pipe(
+						Effect.annotateLogs(Attr.packageCount, affected.length),
+					);
+					return affected;
+				}, veiledGit),
+			),
 		};
 	});
 

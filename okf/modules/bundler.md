@@ -27,10 +27,10 @@ sources:
     title: "The source-sibling spike, run with EFFECTED_SPIKE=1"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-06T22:20:16Z
+  at: 2026-12-11T20:11:29Z
 x-okfit-integrity:
   generated:
-    body: 6f2e8d4baade08fe
+    body: 45b46ececc3bdef6
 ---
 
 # @effected/bundler
@@ -80,6 +80,26 @@ The bundler tells its caller what is happening and measures what a report shows,
 - **An action's results carry what its report draws.** `BundleStats.gzip` is each bundle's gzip size, and `ActionBuildResult.persistedTo`, present only when `persisted`, is where the build was copied, relative to the package.
 - **A callback cannot end a build.** A failure or a defect in either `onProgress` is dropped.
 - **`BuildJournal` records sizes.** `record` takes each target group's `GroupSize` (`{ group, bytes, gzip }`) for the `build` line, `recordAction` appends an `action` line with each entry's, and `previous(package, kind)` answers the sizes of the last successful line of that kind, never failing. `layerAt(root)` creates the journal's directory and file, since an append refuses a missing file. `layerReadAt(root)` opens the journal as it is and creates neither: over it `previous` answers none while the journal is missing, and an append fails `JournalNotFound` (#1550). The engine calls all three, and opens a check's journal through `layerReadAt`; [the artifacts contract](../interfaces/build-artifacts.md#the-journals) states the lines.
+
+## Failures and the build span
+
+Manifest resolution runs a config dependency's hook replay, a subprocess, so a
+build failure can wrap what a child printed. `BundlerError.message` never
+quotes it: the message reads the cause chain only as far as the first failure
+`@effected/npm`'s `CatalogResolver.standIn` stands in for (a catalog assembly
+or resolution error, a command error, or a wrapper over one), whose own
+message names it without the output, and the `failure` stamped in
+`issues.json` is that same output-free message. The output stays on `cause`,
+and `BundlerError.messageWithOutput()` renders its last 2000 characters after
+the message, from the first failure along the chain with its own
+`messageWithOutput()`, else from every message along it. The
+`effected.bundler.Bundler.build` span is veiled with the package's
+byte-identical copy of `commands`' `internal/veil.ts`: an empty token for the
+result and a `BundlerError` rebuilt over `CatalogResolver.standIn` of its
+cause, while the caller receives the real ones. A `ConfigValidationError`
+holds no output and passes as it is. The kit rule is in
+[observability standards](../conventions/observability-standards.md#data-safety);
+`__test__/Bundler.leak.test.ts` pins it.
 
 ## What it does not own
 

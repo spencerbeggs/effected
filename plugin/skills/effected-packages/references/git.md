@@ -265,12 +265,34 @@ These members are in the counts above. Read tier unless marked.
   design. Option forms: `clean` takes a double force (nested repositories),
   `branchDelete` a remote form, `submoduleUpdate` `force`/`depth`/`protocolVersion`.
 - **The transcript** — every spawn emits one `Effect.logDebug` entry, invisible at
-  the default level: `git <redacted argv>` annotated with the directory, exit
-  code and duration under the package's `effected.git.*` keys
-  ([spans/git.md](spans/git.md) lists them), then `stdout:`/`stderr:` sections cut at
-  4000 characters and scrubbed of secrets and credential-shaped text. A
-  `git config` invocation's stdout is never logged, only its size. Under an
-  `ActionLogger.step` it is the step's detail.
+  the default level: `git <redacted argv>` annotated with the exit code and
+  duration under the package's `effected.git.*` keys
+  ([spans/git.md](spans/git.md) lists them), then a `stdout:` and a `stderr:`
+  line for each non-empty stream giving its size as `<n bytes, m lines>`.
+  **It never holds what git printed**: core's default loggers write a log line
+  emitted inside a span to that span as an event, so the text would reach your
+  trace. Under an `ActionLogger.step` it is the step's detail. For git's text,
+  read the error's `stderr` or call `messageWithOutput()`.
+- **No `effected.git.*` span holds what git printed.** Every `Git` member's span
+  ends with an empty token in place of its value (a `show` or `revParse` answer is
+  output) and with `Git.standIn(error)` in place of its error: a
+  `GitCommandError` keeping `kind`, argv, `cwd`, `exitCode`, `access`, `reason`
+  and `displayDetail`, with `stderr` emptied and no `detail`, `keys` or
+  `workTree`, or a `SigningFailedError` with `stderr` emptied. Your caller still
+  receives the real value and error. A span of your own that encloses a `Git`
+  call ends holding whatever your code made of it, so veil it with
+  `@effected/commands`' `OutputVeil` and `Git.standIn`
+  ([run-combinators.md](commands/run-combinators.md) has the recipe):
+
+  ```ts
+  const readme = OutputVeil.unveiled(
+    Effect.fn("Docs.readme")(function* (cwd: string) {
+      const git = yield* Git;
+      return yield* git.show(cwd, "HEAD", "README.md");
+    }, OutputVeil.veil(Git.standIn)),
+  );
+  ```
+
 - **Transport defaults — `ext::` and `fd::` refused where the caller hands
   in the address.** `clone`, `submoduleAdd`, `submoduleUpdate`, `remoteAdd`,
   `lsRemote`, `remoteHead` and the fetch members (`fetch`, `fetchAny`,
@@ -501,16 +523,28 @@ const inspect = (checkout: string) =>
   show a person or return from a tool. It is built from the structured
   fields alone (the subcommand word, `exitCode`, `access`, `reason`) or is
   the member's own fixed sentence, and never holds `stderr`, `cwd`, a path
-  or an argument. `message`, `detail` and `refusal` carry git's stderr and
-  absolute paths: log them, do not print them to a caller you do not
-  trust with them. `SigningFailedError.display` is the same for a signing
-  failure, whose message quotes the signing program. A checkout in an action prints
-  `@effected/github-actions`' `Checkout.show(error)` instead, which is
-  `display` for a `GitCommandError` and a safe line for every other
-  checkout failure.
+  or an argument. `stderr`, `detail` and `refusal` carry git's text, and
+  `message` names the working directory and the redacted arguments: log
+  them, do not print them to a caller you do not trust with them.
+  `SigningFailedError.display` is the same for a signing failure. A checkout
+  in an action prints `@effected/github-actions`' `Checkout.show(error)`
+  instead, which is `display` for a `GitCommandError` and a safe line for
+  every other checkout failure.
+- **`message` never carries what git printed.** `GitCommandError.message` is
+  `git <redacted argv> in <cwd> failed (exit N)`, with the `access` reading
+  when set, or `git <argv> in <cwd>: <display>` when git did not run or its
+  answer could not be used; an untrusted-mode refusal is its `display` alone.
+  `SigningFailedError.message` is `could not sign the commit in <cwd>`.
+  `messageWithOutput()`, on both, is the `message`, then `:` and a newline and
+  the last 2000 characters of `stderr` (for `GitCommandError`, of `detail`
+  when stderr holds no text): the same shape as `@effected/commands`'
+  `CommandFailedError.messageWithOutput()`. Call it where you want git's text
+  in a channel that is not a span event (a `Console` write, a report file),
+  never in an `Effect.log*` line inside a span, which becomes a span event.
 
   ```ts
-  // Log the full failure; hand the caller the display line.
+  // Log the failure; hand the caller the display line. An Effect log line inside a span
+  // becomes a span event, so it carries `message`, never `messageWithOutput()`.
   Effect.catchTag("GitCommandError", (error) =>
     Effect.logError(error.message).pipe(Effect.andThen(Effect.fail(error.display))),
   );
@@ -1029,7 +1063,10 @@ real `git` (2.32 or later) on a POSIX host.
   `GitFixtureError` (`code`: `"git-failed"`, `"io-failed"`,
   `"empty-commit"` for a push that would change nothing — its message and its
   `branch` field name the branch pushed to — or `"trace-unreadable"` from
-  `recordSpawns`).
+  `recordSpawns`). Its `message` names the step and directory, never what git
+  printed: a `"git-failed"` step's `stderr` and a `"trace-unreadable"` step's
+  decode failure come through `messageWithOutput()`. The `GitFixture` and
+  `LocalRemote` spans end with stand-ins as `Git`'s do.
 - `GitFixture.recordSpawns(effect, { config? })` → `[result, spawns]`: runs
   `effect` and records every git process its `Git` members spawn, git's own
   children included, from git's trace2 event stream (`GIT_TRACE2_EVENT` into a

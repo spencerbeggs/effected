@@ -23,6 +23,7 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
+		"./checksum": "./src/checksum.ts",
 		"./distribution": "./src/distribution.ts",
 		"./package.json": "./package.json"
 	},

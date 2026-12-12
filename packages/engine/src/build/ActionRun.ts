@@ -44,7 +44,7 @@ export class NotAnActionError extends Schema.TaggedError<NotAnActionError>()("No
  * @public
  */
 export interface ActionRunInput {
-	/** Whether to validate before bundling and check bundle sizes after it. */
+	/** Whether to validate before bundling, and check the bundles' sizes and raw control bytes after it. */
 	readonly validate: boolean;
 	/** Whether to copy the build locally. `persistLocal.enabled = false` turns that off too. */
 	readonly persist: boolean;

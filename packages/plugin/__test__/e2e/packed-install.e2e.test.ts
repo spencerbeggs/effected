@@ -294,12 +294,14 @@ const pnpmWorkspace = (
 		const scrubbed = consumer.env === undefined ? PackedInstall.scrubEnv(RUN.env) : Redacted.value(consumer.env);
 		// The test runs under this monorepo's `pnpm`, whose PATH carries its own `node_modules/.bin`
 		// directories, and the carrier's front ends put a workspace `effected` there; `pnpm exec`
-		// would find that one from `app` and the control would fail for the wrong reason.
+		// would find that one from `app` and the control would fail for the wrong reason. Any other
+		// checkout's `node_modules/.bin` does the same (a git worktree runs beside the checkout whose
+		// session PATH it inherits), so every such directory goes, not only this root's.
 		const env = {
 			...scrubbed,
 			PATH: (scrubbed.PATH ?? "")
 				.split(":")
-				.filter((entry) => !entry.startsWith(ROOT))
+				.filter((entry) => !entry.startsWith(ROOT) && !/[\\/]node_modules[\\/]\.bin[\\/]?$/.test(entry))
 				.join(":"),
 		};
 		const pnpm = (args: ReadonlyArray<string>, cwd: string) =>

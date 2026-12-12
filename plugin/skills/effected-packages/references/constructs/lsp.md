@@ -12,6 +12,7 @@
 | `LspFrameDecoded` | Interface | What `LspFrame.decodeResult` decoded from one buffer. | |
 | `LspFrameError` | Class | A byte stream that is not a sequence of LSP base-protocol frames. | malformed or truncated lsp frame, missing or bad content-length, stray stdout log line |
 | `LspFrameErrorCode` | Variable + TypeAlias | Why a byte stream is not a sequence of LSP base-protocol frames. | lsp frame error codes, missing content-length, header too large, truncated |
+| `LspHandshakeOptions` | Interface | The `initialize` request's parameters, for `LspProcess.handshake`. | from `@effected/lsp/testing` |
 | `LspMessage` | Interface | A JSON-RPC 2.0 message as an LSP frame body carries it: a request (an `id` and a `method`), a notification (a `method`, no `id`) or a response (an `id` and either `result` or `error`). | |
 | `LspPosition` | Interface | A position in a text document: an LSP `Position`. | |
 | `LspPositionEncoding` | TypeAlias | The unit a position's `character` counts, as client and server negotiated it: the LSP `PositionEncodingKind`. | |
@@ -24,7 +25,7 @@
 | `LspRange` | Interface | A range in a text document, `end` exclusive: an LSP `Range`. | |
 | `LspSessionEnd` | Interface | How a Language Server session ended, as the server's own message loop observed it. `LspStdio.exitCode` maps it to the exit code the LSP specification requires. | |
 | `LspStdio` | Class | Run an Effect Language Server over stdio without ever writing a log line or a failure report onto stdout, which is the LSP wire, and exit with the code the LSP specification requires. | launch an effect language server over stdio, keep runMain's failure report off stdout, exit 1 on exit without shutdown, end the process on exit when stdin stays open |
-| `LspTestFailure` | Class | Why `LspProbe.initialize` could not prove a Language Server boots. | from `@effected/lsp/testing` — lsp probe or process failure, stream ended, invalid frame, not json-rpc, timeout |
+| `LspTestFailure` | Class | Why `LspProbe.initialize` could not prove a Language Server boots, or why an `LspProcess` read failed. | from `@effected/lsp/testing` — lsp probe or process failure, stream ended, invalid frame, not json-rpc, timeout |
 | `LspTextDocumentEdit` | Interface | The edits to one text document at one version: an LSP `TextDocumentEdit` whose `textDocument` is an `OptionalVersionedTextDocumentIdentifier`. | |
 | `LspTextEdit` | Interface | A replacement of one range of a document: an LSP `TextEdit`. An empty `range` is an insertion and an empty `newText` a deletion. | |
 | `LspTrace` | Class | One span per Language Server request and per notification, for the server's own dispatcher to run each handler under. | open a span per language server request or notification, wrap a handler in a server span naming the lsp method, trace a handler without recording its params |

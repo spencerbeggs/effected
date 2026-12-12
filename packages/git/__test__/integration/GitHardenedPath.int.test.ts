@@ -296,7 +296,7 @@ describe("Git.raw (real git)", () => {
 });
 
 describe("GitCommandError.display (real git)", () => {
-	it.effect("a failure's display line holds neither git's stderr nor the directory, and message still does", () =>
+	it.effect("a failure's display line holds neither git's stderr nor the directory; message names the directory", () =>
 		Effect.gen(function* () {
 			const git = yield* Git;
 			const { repo } = yield* history();
@@ -306,7 +306,9 @@ describe("GitCommandError.display (real git)", () => {
 			if (!(error instanceof GitCommandError)) return;
 			assert.isAbove(error.stderr.length, 0);
 			assert.include(error.message, repo);
-			assert.include(error.message, error.stderr.trim());
+			// git's text stays out of the message, and comes back on request.
+			assert.notInclude(error.message, error.stderr.trim());
+			assert.include(error.messageWithOutput(), error.stderr.trim());
 			assert.strictEqual(error.display, `git mv failed (exit ${error.exitCode})`);
 			assert.notInclude(error.display, repo);
 		}).pipe(Effect.provide(FixtureLayer)),
@@ -330,7 +332,8 @@ describe("GitCommandError.display (real git)", () => {
 				assert.notInclude(text, dir);
 				assert.notInclude(text, real);
 			}
-			assert.include(config.message, "core.fsmonitor");
+			assert.notInclude(config.message, "core.fsmonitor");
+			assert.include(config.messageWithOutput(), "core.fsmonitor");
 			assert.notInclude(config.display, "core.fsmonitor");
 			yield* GitFixture.git(repo, ["config", "--unset", "core.fsmonitor"]);
 			// The repository's own config moves its work tree away.

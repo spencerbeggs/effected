@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T06:41:09Z
+  at: 2026-12-11T20:11:29Z
 x-okfit-integrity:
   generated:
-    body: 2def12a63c38802f
+    body: 11a2088c6b75530f
 ---
 
 # git
@@ -480,17 +480,48 @@ writing a marker that stays blocked on cached spawns and a filter added by
 the cache).
 
 **The Debug transcript.** Every spawn emits one `Effect.logDebug` entry,
-invisible at the default log level, so a consumer's step log (the
-[step log](../interfaces/actions-step-log.md)) shows it in the fold, the
-failure spill and live output. The message is `git <redacted argv>`,
-annotated with `effected.git.exit_code` and
-`effected.git.duration_ms` (from the package's `Attr` registry), followed by
-`stdout:` and `stderr:` sections cut at 4000 characters. Both sections are
-scrubbed of the invocation's secrets and of credential-shaped text, and the
-stdout of any `git config` invocation is never logged, only its size,
-because it may hold a credential header. Putting it in `Git` rather than in
-a consumer's wrapper is what lets an author who rebuilds a checkout from
-the parts get the same transcript.
+invisible at the default log level. The message is `git <redacted argv>`,
+annotated with `effected.git.exit_code` (a number, `"spawn-failed"` or
+`"timeout"`) and `effected.git.duration_ms` (from the package's `Attr`
+registry), followed by a `stdout:` and a `stderr:` line for each non-empty
+stream stating its size as `<n bytes, m lines>` (a bytes run's stdout as
+`<n bytes>`), never its text. A spawn failure adds the platform's account of
+the spawn, scrubbed, since no process ran. What git printed is never logged:
+core's `tracerLogger` writes a log line emitted inside a span to that span
+as an event, so a transcript that held git's output would put it in the
+trace that the member's veiled span exit keeps it out of (the next
+paragraph). Putting it in `Git` rather than in a
+consumer's wrapper is what lets an author who rebuilds a checkout from the
+parts get the same transcript.
+
+**Output and spans.** No `effected.git.Git.*` span exit holds what git
+printed, under the kit rule in
+[observability standards](../conventions/observability-standards.md#data-safety).
+`GitCommandError.message` names the redacted argv, the working directory and
+the exit code (with the `access` reading when set) when git ran and failed,
+or `` `<argv> in <cwd>: <display>` `` when it did not run or its answer
+could not be used, and an untrusted-mode refusal (`reason` set) is its
+`display` sentence alone. It never renders `stderr` or `detail`, which can
+quote git's own answer; both stay on their fields, and `keys` and `workTree`
+too. `messageWithOutput()` is the opt-in: the `message`, then `:\n` and the
+last 2000 characters of `stderr`, or of `detail` when stderr holds no text,
+the same shape as `commands`' `CommandFailedError.messageWithOutput`.
+`SigningFailedError.message` is `could not sign the commit in <cwd>`, with
+the signing program's stderr only through its own `messageWithOutput()`.
+Every member wraps its `Effect.fn` with the package's copy of `commands`'
+`internal/veil.ts`: inside the span the success value becomes an empty
+`Withheld` token and each error a stand-in, swapped back outside the span so
+the caller receives the real value and error. `Git.standIn` is that stand-in
+made public: a `GitCommandError` keeping `kind`, argv, `cwd`, `exitCode`,
+`access`, `reason` and `displayDetail` with `stderr` emptied and no
+`detail`, `keys` or `workTree`; a `SigningFailedError` with `stderr`
+emptied; any other value as it is (the other errors carry structured fields
+only). A consumer span that encloses a `Git` call veils it with
+`OutputVeil.veil(Git.standIn)` from `@effected/commands`, or falls back to
+`Git.standIn` from its own stand-in. `GitFixture`'s and `LocalRemote`'s
+spans veil the same way (see [Testing](#testing)). Pinned by
+`__test__/Git.leak.test.ts`, a recording tracer over the members' span
+exits, attributes and events, with a case at a Debug minimum level.
 
 **Checkout's operations.** The members a repository checkout needs are
 typed here: `init` (with `objectFormat` and `initialBranch`), `version`
@@ -1540,20 +1571,19 @@ a getter answering the optional `displayDetail` field, else a sentence
 built from the structured fields alone (`kind`, the subcommand word of
 `args`, `exitCode`, `access`, `reason`). It never holds `stderr`,
 `detail`, `cwd`, a path or an argument past the subcommand, where
-`message` and `detail` mix the member's own wording with git's stderr
-and absolute paths. Every construction site in `Git.ts` sets
+`message` names the working directory and the redacted argv and `detail`
+can quote git's answer. Every construction site in `Git.ts` sets
 `displayDetail` (the pre-spawn refusals and `unparseableOutput` with a
 sentence of their own, `classify` from `displayOf`), so the getter's
 fallback is for an error built elsewhere or decoded from an older
-encoding. An untrusted-mode refusal's `message` and `detail` no longer
-carry the repository's absolute path either: `message` is `detail` alone
-when `reason` is set, and a moved work tree is named in the new optional
-`workTree` field, beside `cwd`, for a caller that wants it. Of the
-sibling errors only `SigningFailedError` had the same mixing (its message
-quotes the signing program's stderr), so it alone gained a `display`
-getter, a fixed sentence; the others carry structured fields (`ref`,
-`path`, `paths`, `operation`) and no stderr-derived text of their own
-making.
+encoding. An untrusted-mode refusal's `message` carries no repository
+path: it is the `display` sentence alone when `reason` is set, and a
+moved work tree is named in the optional `workTree` field, beside `cwd`,
+for a caller that wants it. Of the sibling errors only
+`SigningFailedError` held the signing program's stderr, so it alone has a
+`display` getter, a fixed sentence; the others carry structured fields
+(`ref`, `path`, `paths`, `operation`) and no stderr-derived text of their
+own making.
 
 ### The parsed models
 
@@ -1918,7 +1948,9 @@ Named spans on each `Git` method, annotated with stable identifiers under
 contents and never a filesystem location: the working directory, a clone
 target, a worktree path and a `file` config path are not recorded (#1612). A config key
 or section is recorded with any embedded credential masked. The only log is
-the Debug transcript above. Every spawn that exits or is cancelled counts in
+the Debug transcript above, which states each stream's size and never its
+text, and every span's exit is veiled: a withheld success value and an
+output-free stand-in error (`Git.standIn`). Every spawn that exits or is cancelled counts in
 `effected.git.spawn.count` (tagged `exit_class`) and
 `effected.git.spawn.duration`, from `src/internal/metrics.ts`; a spawn that
 produces no process (git missing from `PATH`, the availability probe
@@ -2057,9 +2089,17 @@ recording spawner layer because `Git.layer` captures its spawner at
 construction, so a spawner wrapper cannot be scoped to one effect, and it
 would never see git's own children. A trace line that does not decode
 fails `GitFixtureError` code `"trace-unreadable"`. `GitFixtureError.message`
-renders any `cause` without throwing (a string `message`, else `String`, else
-JSON, else the object tag): `String` alone threw "Cannot convert object to
-primitive value" for a Schema issue object.
+names the step, the directory and what went wrong, never what git printed:
+a `"git-failed"` step's `stderr` and a `"trace-unreadable"` step's decode
+failure (which quotes the trace line) render only through
+`messageWithOutput()`, the message followed by the last 2000 characters of
+that text. Any other code's `cause` is rendered without throwing (a string
+`message`, else `String`, else JSON, else the object tag): `String` alone
+threw "Cannot convert object to primitive value" for a Schema issue object.
+The `GitFixture` and `LocalRemote` spans are veiled like `Git`'s: the
+stand-in drops a `GitFixtureError`'s `stderr` and a `"trace-unreadable"`
+`cause`, and falls back to `Git.standIn`, since `recordSpawns` encloses the
+`Git` calls it records.
 
 `GitFixture.recorder()` is the recording `Git` double: `wrap(git)` wraps every
 function-valued member of a shape (iterating the live shape's own keys, so a

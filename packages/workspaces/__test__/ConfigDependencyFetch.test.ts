@@ -76,7 +76,9 @@ describe("the fetch rung refuses what it cannot verify", () => {
 				return {};
 			});
 			assert.strictEqual(error.reason, "fetchFailed");
+			// The kit's own diagnosis is in the message: no child's text is in it.
 			assert.include(error.message, "rewrote the integrity-pinned scratch lockfile");
+			assert.include(error.message, `pnpm add --config ${NAME}@1.0.0`);
 			assert.strictEqual(spawner.spawns.length, 1);
 		}),
 	);
@@ -97,9 +99,24 @@ describe("the fetch rung refuses what it cannot verify", () => {
 			const { error } = yield* failureWith((command) => ScriptedSpawner.notFound(command));
 			assert.strictEqual(error.reason, "fetchFailed");
 			assert.include(error.message, `pnpm add --config ${NAME}@1.0.0`);
-			// The spawn failure stays on the cause chain beneath the diagnosis.
+			// The spawn failure is the cause the diagnosis was drawn from.
 			assert.instanceOf(error.cause, Error);
-			assert.isDefined(error.cause.cause);
+			assert.strictEqual((error.cause as { readonly _tag?: unknown })._tag, "CommandFailedError");
+		}),
+	);
+
+	it.effect("a pnpm that fails keeps its stderr off the message and the remediation on it", () =>
+		Effect.gen(function* () {
+			const { error } = yield* failureWith(() => ({
+				stderr: "ERR_PNPM_FETCH_404 PNPM-SAID-THIS\n",
+				exit: 1,
+			}));
+			assert.strictEqual(error.reason, "fetchFailed");
+			assert.include(error.message, `config dependency ${NAME}@1.0.0 is not installed`);
+			assert.include(error.message, `pnpm add --config ${NAME}@1.0.0`);
+			assert.notInclude(error.message, "PNPM-SAID-THIS");
+			// The control: pnpm's text is on the error, rendered on request.
+			assert.include(error.messageWithOutput(), "PNPM-SAID-THIS");
 		}),
 	);
 

@@ -117,5 +117,10 @@ export interface RunView {
 	readonly hints: ReadonlyArray<string>;
 	/** Why the run crashed. */
 	readonly failure?: string;
+	/**
+	 * What the failure that crashed the run carried beyond its message: the tail of a child's output, drawn beneath the
+	 * `Failed:` line. Never in the step summary.
+	 */
+	readonly failureOutput?: string;
 	readonly verdict: Verdict;
 }

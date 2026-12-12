@@ -360,7 +360,9 @@ describe("effected#842 — the fetch is never unverified", () => {
 		Effect.gen(function* () {
 			const error = yield* failureAt("tampered");
 			assert.strictEqual(error.reason, "fetchFailed");
-			assert.include(error.message, "ERR_PNPM_TARBALL_INTEGRITY");
+			// pnpm's own text is rendered on request; the kit's remediation is in the message.
+			assert.include(error.messageWithOutput(), "ERR_PNPM_TARBALL_INTEGRITY");
+			assert.notInclude(error.message, "ERR_PNPM_TARBALL_INTEGRITY");
 			assert.include(error.message, `pnpm add --config ${NAME}@0.11.1`);
 			// pnpm ran once, pinned to the tampered record, and installed nothing.
 			assert.strictEqual(pnpmRuns().length, 1);

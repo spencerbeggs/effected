@@ -15,6 +15,8 @@ export interface McpGuardHost {
 	on(event: "uncaughtException", listener: (error: Error, origin: string) => void): unknown;
 	/** Register the `unhandledRejection` listener. */
 	on(event: "unhandledRejection", listener: (reason: unknown) => void): unknown;
+	/** Register the `SIGUSR2` listener. Used only by an {@link McpGuardRunOptions.injectCrash} at `"signal"`. */
+	on(event: "SIGUSR2", listener: () => void): unknown;
 	/** Raise an `uncaughtException` to the registered listeners. Used only by {@link McpGuardRunOptions.injectCrash}. */
 	emit(event: "uncaughtException", error: Error, origin: "uncaughtException" | "unhandledRejection"): unknown;
 	/** Raise an `unhandledRejection` to the registered listeners. Used only by {@link McpGuardRunOptions.injectCrash}. */
@@ -117,6 +119,12 @@ export interface McpGuardRunOptions<ROut, E> {
 	 * - `"connected"` raises it on a timer right after the server is
 	 *   serving, where `"exitBeforeConnect"` logs and keeps serving. A throw
 	 *   from a test double's `exit` there is dropped.
+	 * - `"signal"` raises it each time the process receives `SIGUSR2`, so the
+	 *   test picks the moment: after a tool call whose span has ended, say,
+	 *   with `McpProcess.kill("SIGUSR2")` (for a crash the policy exits on) or
+	 *   `process.kill(server.pid, "SIGUSR2")`. A crash the policy exits on then
+	 *   runs {@link McpGuardedServer.beforeExit} end to end, which is how a test
+	 *   shows a guard exit flushing a serving server's telemetry. POSIX only.
 	 *
 	 * **The `"connected"` report is asynchronous.** It is raised on a later
 	 * tick, a `setTimeout(0)` after the server starts serving, so it can land
@@ -125,8 +133,8 @@ export interface McpGuardRunOptions<ROut, E> {
 	 * buffer. Wait for it with `McpProcess.stderrUntil` from
 	 * `@effected/mcp-kit/testing` rather than reading it once.
 	 *
-	 * Either is raised only through `host.emit`, on a `setTimeout(0)` tick,
-	 * never as a real throw or rejection, so the guard's listeners handle it
+	 * Each is raised only through `host.emit` (`"load"` and `"connected"` on a
+	 * `setTimeout(0)` tick), never as a real throw or rejection, so the guard's listeners handle it
 	 * the same way under the real `process` and under a test double. Under
 	 * `process`, every listener registered for the event sees it, not only
 	 * the guard's. It carries an `[injected]` message; a rejection is emitted
@@ -146,8 +154,11 @@ export interface McpGuardRunOptions<ROut, E> {
  * @public
  */
 export interface InjectCrash {
-	/** `"load"`: before the server module loads. `"connected"`: once the server is serving. */
-	readonly at: "load" | "connected";
+	/**
+	 * `"load"`: before the server module loads. `"connected"`: once the server is serving. `"signal"`: each time the
+	 * process receives `SIGUSR2`.
+	 */
+	readonly at: "load" | "connected" | "signal";
 	/** The process event raised to the guard's listeners. */
 	readonly kind: "uncaughtException" | "unhandledRejection";
 }
@@ -171,7 +182,7 @@ export interface InjectCrash {
  * - "Connected" means the whole server layer has built, so stdin is being
  *   read. That is before any client sends `initialize`.
  * - `injectCrash` drives either half of the policy from a test, before
- *   `load()` or once connected; unset, it does nothing.
+ *   `load()`, once connected, or on `SIGUSR2`; unset, it does nothing.
  * - A `load()` that rejects is reported as `startup failed` and exits 1
  *   whatever the policy. Left to a log-only rejection listener, it would
  *   let the event loop drain and exit 0 with no server.
@@ -208,7 +219,7 @@ export class McpGuard {
 
 	/**
 	 * Parse a test-only crash-injection setting into {@link McpGuardRunOptions.injectCrash}: `<at>:<kind>`, where `at`
-	 * is `"load"` or `"connected"` and `kind` is `"uncaughtException"` or `"unhandledRejection"`. Anything else, or no
+	 * is `"load"`, `"connected"` or `"signal"` and `kind` is `"uncaughtException"` or `"unhandledRejection"`. Anything else, or no
 	 * value, is `undefined`. The same grammar as `ProcessGuard.parseInjectCrash` from `@effected/kit/guard`, which
 	 * this is, so an MCP launcher need not import the engine guard for it.
 	 *

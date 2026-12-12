@@ -195,7 +195,13 @@ default is a real answer or a fabrication wearing a real answer's shape.
   double per call, or call `remove` between calls. The double models `requires`
   and `verify` as the live layer does (a failing hit is evicted through
   `remove` and installed again), and its `place` succeeds for an entry the model
-  holds and fails `placeFailed` otherwise, writing nothing.
+  holds and fails `placeFailed` otherwise, writing nothing. **It models the
+  integrity record too:** a seeded entry's `sha256` is the digest its record
+  holds; a call that gives a `sha256` hits only an entry whose record holds
+  that digest, and otherwise reinstalls and records the call's digest; a seeded
+  entry with no `sha256` still hits a call without one. Every answer carries
+  `verified` (`true` exactly when the call gave a `sha256`); a plain override
+  may leave `verified` out, and the double answers `false`.
 - **`ToolInstaller.layerTestOnDisk(overrides, { root, cached })`** is that cache
   model with each seeded entry's files written to disk under a required
   scratch `root` (mode `0o755`, a record's contents as written, empty for a

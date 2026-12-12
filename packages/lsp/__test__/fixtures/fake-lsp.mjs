@@ -17,6 +17,7 @@ const write = (message) => {
 };
 
 if (flags.has("--noise")) process.stdout.write("server starting\n");
+if (flags.has("--stderr-mark")) process.stderr.write("LSP-STDERR-MARK at startup\n");
 
 process.stdin.on("data", (chunk) => {
 	buffered = Buffer.concat([buffered, chunk]);

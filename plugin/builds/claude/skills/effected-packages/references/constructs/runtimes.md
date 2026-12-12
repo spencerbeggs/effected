@@ -9,6 +9,10 @@
 | `BunRelease` | Class | One published Bun release. | one published bun version and its release date |
 | `BunResolver` | Class | Resolves a semver range to concrete Bun versions, with release data from GitHub (`oven-sh/bun`) or a bundled snapshot. | resolve a bun version from a semver range, pick a bun release, latest bun |
 | `BunResolverOptions` | Variable + TypeAlias | How to resolve Bun versions. | options for resolving bun versions, range and increments and default |
+| `ChecksumFetchError` | Class | A checksum file could not be fetched. | from `@effected/runtimes/checksum` — runtime checksum file could not be downloaded: network, timeout, http status, body too large |
+| `ChecksumFileError` | Class | A checksum file arrived, but does not name exactly one valid digest for the archive. | from `@effected/runtimes/checksum` — runtime checksum file malformed, missing the archive entry, or ambiguous duplicate entries |
+| `ChecksumLocation` | Interface | Where a checksum file is, and which entry in it to read: the shape of a `RuntimeDistribution`'s `checksum` from `@effected/runtimes/distribution`. | from `@effected/runtimes/checksum` |
+| `ChecksumSubject` | Interface | What `RuntimeChecksum.sha256` reads: anything carrying an optional `ChecksumLocation` as `checksum`, a `RuntimeDistribution` among them. | from `@effected/runtimes/checksum` |
 | `DenoRelease` | Class | One published Deno release. | one published deno version and its release date |
 | `DenoResolver` | Class | Resolves a semver range to concrete Deno versions, with release data from GitHub (`denoland/deno`) or a bundled snapshot. | resolve a deno version from a semver range, pick a deno release, latest deno |
 | `DenoResolverOptions` | Variable + TypeAlias | How to resolve Deno versions. | options for resolving deno versions, range and increments and default |
@@ -40,7 +44,10 @@
 | `ResponseParseError` | Class | A feed responded, but not with the shape this package expects. | a runtime feed responded in an unexpected shape, upstream feed changed |
 | `Runtime` | Variable + TypeAlias | The JavaScript runtime a resolver targets. | which javascript runtime a resolver targets: node, bun, or deno |
 | `RuntimeArch` | Variable + TypeAlias | A host CPU architecture, in Node's `process.arch` spelling. | from `@effected/runtimes/distribution` — host cpu architecture literal, x64 arm64 arm ia32 ppc64 s390x |
-| `RuntimeDistribution` | Class | Where a runtime release is downloaded from, and how its archive is laid out. | from `@effected/runtimes/distribution` — node, bun or deno download url, archive format and binary path for a version and host, input to provisionArchive |
+| `RuntimeChecksum` | Class | The publisher's SHA-256 digest for a runtime archive, fetched from the checksum file its `RuntimeDistribution` names. | from `@effected/runtimes/checksum` — fetch and verify the publisher sha256 digest for a node, bun or deno archive, SHASUMS256.txt, sha256 for provisionArchive |
+| `RuntimeChecksumError` | TypeAlias | Every way reading a runtime's checksum fails. | from `@effected/runtimes/checksum` |
+| `RuntimeChecksumSource` | Class | Where the publisher's SHA-256 checksum for one archive is published. | from `@effected/runtimes/distribution` — where a runtime archive's sha256 checksum file is published and its entry name |
+| `RuntimeDistribution` | Class | Where a runtime release is downloaded from, and how its archive is laid out. | from `@effected/runtimes/distribution` — node, bun or deno download url, archive format, binary path and checksum file location for a version and host, input to provisionArchive |
 | `RuntimeHost` | Class | The machine a runtime is installed onto: an operating system and an architecture in Node's `process.platform` and `process.arch` spelling. | from `@effected/runtimes/distribution` — operating system and architecture to install a runtime onto, from process.platform or `RUNNER_OS`/`RUNNER_ARCH` |
 | `RuntimeOs` | Variable + TypeAlias | A host operating system, in Node's `process.platform` spelling. | from `@effected/runtimes/distribution` — host operating system literal, linux darwin win32 aix |
 | `Source` | Variable + TypeAlias | Where a resolution's release data came from. | whether resolved versions came from a live api fetch or the bundled offline snapshot |

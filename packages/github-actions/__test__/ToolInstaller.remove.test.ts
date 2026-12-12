@@ -236,6 +236,7 @@ describe("the test double", () => {
 				binDir: "/made/by/the/test/bin",
 				binary: "/made/by/the/test/bin/node",
 				hit: true,
+				verified: false,
 				replaced: false,
 			});
 			assert.strictEqual(installer.cachePath("bun", "1.0.0"), "/root/bun/1.0.0/arm64");

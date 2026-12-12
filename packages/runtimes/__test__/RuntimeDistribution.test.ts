@@ -459,20 +459,85 @@ describe("RuntimeHost", () => {
 	});
 });
 
+describe("checksum source", () => {
+	const checksum = (result: Result.Result<RuntimeDistribution, DistributionError>) => {
+		if (Result.isFailure(result)) return assert.fail(`expected a distribution, got ${result.failure._tag}`);
+		const source = result.success.checksum;
+		return source === undefined ? undefined : { url: source.url, name: source.name };
+	};
+
+	it("Node.js names its release's SHASUMS256.txt and the archive's file, on POSIX and Windows", () => {
+		assert.deepStrictEqual(checksum(RuntimeDistribution.nodeResult({ version: "24.11.0", os: "linux", arch: "x64" })), {
+			url: "https://nodejs.org/dist/v24.11.0/SHASUMS256.txt",
+			name: "node-v24.11.0-linux-x64.tar.gz",
+		});
+		assert.deepStrictEqual(
+			checksum(RuntimeDistribution.nodeResult({ version: "24.11.0", os: "win32", arch: "arm64" })),
+			{
+				url: "https://nodejs.org/dist/v24.11.0/SHASUMS256.txt",
+				name: "node-v24.11.0-win-arm64.zip",
+			},
+		);
+	});
+
+	it("Node.js carries one from the table's floor and on its alpha builds", () => {
+		assert.deepStrictEqual(checksum(RuntimeDistribution.nodeResult({ version: "16.0.0", os: "win32", arch: "ia32" })), {
+			url: "https://nodejs.org/dist/v16.0.0/SHASUMS256.txt",
+			name: "node-v16.0.0-win-x86.zip",
+		});
+		assert.deepStrictEqual(
+			checksum(RuntimeDistribution.nodeResult({ version: "27.0.0-alpha.0.2.0", os: "linux", arch: "x64" })),
+			{
+				url: "https://nodejs.org/dist/v27.0.0-alpha.0.2.0/SHASUMS256.txt",
+				name: "node-v27.0.0-alpha.0.2.0-linux-x64.tar.gz",
+			},
+		);
+	});
+
+	it("Bun names its release's SHASUMS256.txt asset, from 1.0.0", () => {
+		assert.deepStrictEqual(checksum(RuntimeDistribution.bunResult({ version: "1.0.0", os: "linux", arch: "arm64" })), {
+			url: "https://github.com/oven-sh/bun/releases/download/bun-v1.0.0/SHASUMS256.txt",
+			name: "bun-linux-aarch64.zip",
+		});
+		assert.deepStrictEqual(checksum(RuntimeDistribution.bunResult({ version: "1.4.5", os: "win32", arch: "x64" })), {
+			url: "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/SHASUMS256.txt",
+			name: "bun-windows-x64.zip",
+		});
+	});
+
+	it("Deno names the archive's own .sha256sum asset from 2.0.1, and none before", () => {
+		assert.deepStrictEqual(
+			checksum(RuntimeDistribution.denoResult({ version: "2.0.1", os: "darwin", arch: "arm64" })),
+			{
+				url: "https://github.com/denoland/deno/releases/download/v2.0.1/deno-aarch64-apple-darwin.zip.sha256sum",
+				name: "deno-aarch64-apple-darwin.zip",
+			},
+		);
+		// 2.0.0's `.sha256sum` assets hash the executable, not the zip; 1.x publishes none.
+		assert.isUndefined(checksum(RuntimeDistribution.denoResult({ version: "2.0.0", os: "darwin", arch: "arm64" })));
+		assert.isUndefined(checksum(RuntimeDistribution.denoResult({ version: "1.46.3", os: "linux", arch: "x64" })));
+	});
+
+	it("an absent checksum is an absent key, not an undefined one", () => {
+		const result = RuntimeDistribution.denoResult({ version: "1.46.3", os: "linux", arch: "x64" });
+		if (Result.isFailure(result)) return assert.fail("expected a distribution");
+		assert.isFalse(Object.hasOwn(result.success, "checksum"));
+	});
+});
+
 describe("module isolation", () => {
-	// The module goes into GitHub Action bundles: it must not reach the resolvers, their HTTP code or their snapshots.
-	it("the entry reaches only effect, semver, the telemetry keys and the Runtime vocabulary, never the resolution model", () => {
-		const src = fileURLToPath(new URL("../src/", import.meta.url));
-		const specifiers = (file: string): ReadonlyArray<string> => {
-			const { module } = parseSync(file, readFileSync(path.join(src, file), "utf8"));
-			return [
-				...module.staticImports.map((entry) => entry.moduleRequest.value),
-				...module.staticExports.flatMap((entry) =>
-					entry.entries.flatMap((e) => (e.moduleRequest ? [e.moduleRequest.value] : [])),
-				),
-			];
-		};
-		// Walk every relative edge from the entry; collect the packages it reaches.
+	const src = fileURLToPath(new URL("../src/", import.meta.url));
+	const specifiers = (file: string): ReadonlyArray<string> => {
+		const { module } = parseSync(file, readFileSync(path.join(src, file), "utf8"));
+		return [
+			...module.staticImports.map((entry) => entry.moduleRequest.value),
+			...module.staticExports.flatMap((entry) =>
+				entry.entries.flatMap((e) => (e.moduleRequest ? [e.moduleRequest.value] : [])),
+			),
+		];
+	};
+	/** Walk every relative edge from an entry; answer the files it reaches and the packages they import. */
+	const reach = (entry: string) => {
 		const files = new Set<string>();
 		const packages = new Set<string>();
 		const visit = (file: string) => {
@@ -484,13 +549,24 @@ describe("module isolation", () => {
 				else packages.add(specifier);
 			}
 		};
-		visit("distribution.ts");
-		assert.deepStrictEqual([...files].sort(), [
-			"Runtime.ts",
-			"RuntimeDistribution.ts",
-			"distribution.ts",
-			"internal/telemetry.ts",
-		]);
-		assert.deepStrictEqual([...packages].sort(), ["@effected/semver", "effect"]);
+		visit(entry);
+		return { files: [...files].sort(), packages: [...packages].sort() };
+	};
+
+	// The module goes into GitHub Action bundles: it must not reach the resolvers, their HTTP code or their snapshots.
+	it("the entry reaches only effect, semver, the telemetry keys and the Runtime vocabulary, never the resolution model", () => {
+		assert.deepStrictEqual(reach("distribution.ts"), {
+			files: ["Runtime.ts", "RuntimeDistribution.ts", "distribution.ts", "internal/telemetry.ts"],
+			packages: ["@effected/semver", "effect"],
+		});
+	});
+
+	// So does the checksum helper: it needs HttpClient and the HTTP metrics, and no resolver, GitHub client or release
+	// snapshot. It reads a distribution structurally, so it does not even reach the tables.
+	it("the checksum entry reaches the HTTP metrics alone, never the resolvers, the GitHub client or snapshots", () => {
+		assert.deepStrictEqual(reach("checksum.ts"), {
+			files: ["RuntimeChecksum.ts", "checksum.ts", "internal/metrics.ts"],
+			packages: ["@effected/crypto", "effect", "effect/http"],
+		});
 	});
 });

@@ -26,6 +26,10 @@ export const GAP = "  ";
  */
 export const oneLine = (text: string): string => Fmt.sanitize(text).replace(/[\r\n]+/g, " ");
 
+/** A child's output as lines to draw beneath a failure, each sanitized; none for no output. */
+export const outputLines = (output: string | undefined): ReadonlyArray<string> =>
+	output === undefined || output.trim() === "" ? [] : output.split(/\r\n|\r|\n/).map(oneLine);
+
 /** The kit status a row state is drawn as. */
 export const STATUS: Readonly<Record<RowState, CoreStatusName>> = {
 	pending: "pending",
@@ -379,6 +383,7 @@ export const renderLines = (view: RunView, options: LinesOptions): ReadonlyArray
 	}
 	for (const hint of view.hints) out(oneLine(hint));
 	if (view.failure !== undefined) out(`Failed: ${oneLine(view.failure)}`);
+	for (const line of outputLines(view.failureOutput)) out(`${GAP}${line}`);
 
 	const path = view.verdict.issuesPath;
 	out(

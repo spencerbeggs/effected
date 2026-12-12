@@ -183,6 +183,7 @@ export const fromPackage = (result: BuildRunResult, options: { readonly cwd: str
 		diffs: [],
 		hints: [],
 		...(issues.failure !== undefined ? { failure: issues.failure.message } : {}),
+		...(result.failureOutput !== undefined ? { failureOutput: result.failureOutput } : {}),
 		verdict: {
 			tone: failed ? "error" : issues.warnings.length > 0 ? "warning" : "success",
 			label: failed ? "failed" : "built",

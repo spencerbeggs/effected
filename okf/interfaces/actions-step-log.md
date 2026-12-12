@@ -21,10 +21,10 @@ sources:
     resource: ../../packages/github-actions/src/internal/cappedLines.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T19:44:24Z
+  at: 2026-12-11T20:11:29Z
 x-okfit-integrity:
   generated:
-    body: 903a16eca006622d
+    body: dbc6bc70683ebe95
 ---
 
 # actions-step-log
@@ -138,7 +138,15 @@ A step can hold back only what reaches it. A child spawned with
 `stdout: "inherit"` writes straight to the runner log and defeats the fold, so
 `ActionLogger.command(command, { display?, collect?, drain? })` runs a child
 with `$ <argv>` (secrets redacted), each stdout and stderr line as detail, and
-`exit <code>` last. By default it resolves `{ exitCode, stdout, stderr }`, each
+`exit <code>` last. The `$` and `exit` lines are the kit's own, logged at
+`Info`; the child's lines are written through `Console`, never Effect's
+logger, so none becomes an event of the span the call runs in (core's
+`tracerLogger` writes every log line emitted inside a span to that span) and
+no other installed logger, an OTLP exporter included, receives them. A step
+captures a `Console` line as detail just as it does a log line; outside a
+step they print to the runner's log. They show when an `Info` line would: at
+a minimum level above `Info`, or with no logger installed, they are not
+written. By default it resolves `{ exitCode, stdout, stderr }`, each
 stream collected whole and apart, so a caller can classify a failure from
 either (npm writes its error code to stderr only). The collected text is not
 redacted: the runner masks registered secrets in the logged lines, but a
@@ -169,10 +177,18 @@ caller quoting the returned strings scrubs them first.
   child's process group with the command's own `killSignal` and
   `forceKillAfter`.
 
-Both streams are decoded as UTF-8 text and logged line by line, so a binary
+Both streams are decoded as UTF-8 text and written line by line, so a binary
 stream needs the raw `ChildProcessSpawner` handle.[^command-tests]
-The [`git`](../modules/git.md) Debug transcript is the same idea for git,
-arriving through Effect's logger.
+[`git`](../modules/git.md)'s Debug transcript is not the same idea: it logs
+each spawn's argv, exit code, duration and stream sizes, never git's text.
+What git printed reaches the step log only from `Checkout`: a step that fails
+with an error carrying output (`GitCommandError` through its
+`messageWithOutput()`) writes that output's tail, scrubbed and neutralized,
+beneath its red line through `Console`, and a recovered failure (a cleanup or
+listing step that warns and continues) writes it beneath its warning line
+the same way. An error that carries no output, such as an `UnknownRefError`
+for a ref the remote lacks, writes nothing beneath its line, so git's
+`couldn't find remote ref` text does not appear.
 
 Every line passes through `CommandNeutralizer.text`, so no detail line can be
 a workflow command. Masking needs no logger change: the runner masks every
@@ -198,7 +214,9 @@ of `StepLogEntry` values (a phase, or a step with `name`, `outcome` of
 `success`, `warning`, `failure` or `interrupted`, `summary`, `detail` and
 nested `steps`), so a test asserts on the log's structure rather than its
 rendered text. The step log itself writes nothing to the console, but a raw
-`Console` write inside a recorded step is not detail and still prints.
+`Console` write inside a recorded step is not detail and still prints, and
+that includes the child's lines `command` and `Checkout` write through
+`Console`; test those against the live layer with `TestConsole`.
 `makeTest`, `layerTest` and `layerSilent` pass `group`, `phase`
 and `step` bodies through and model neither nesting nor the step log.
 

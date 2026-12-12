@@ -1,6 +1,7 @@
 import type { GitShape } from "@effected/git";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path } from "effect";
+import { logFailure } from "../failureOutput.js";
 
 /**
  * What {@link prepareExistingDirectory} did with the directory.
@@ -145,8 +146,10 @@ export const prepareExistingDirectory = (
 						Effect.as(true),
 						Effect.catch((error) =>
 							Effect.as(
-								Effect.logDebug(
+								logFailure(
+									"Debug",
 									`The clean command failed. This might be caused by: 1) path too long, 2) permission issue, or 3) file in use. For further investigation, manually run 'git clean -ffdx' on the directory '${repositoryPath}'. ${error.message}`,
+									error,
 								),
 								false,
 							),

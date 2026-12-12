@@ -6,6 +6,9 @@ import { useScreenGuard } from "./internal/ScreenContext.js";
 import type { KeyName } from "./UiKey.js";
 import { UiKey } from "./UiKey.js";
 
+/** DEL, built at run time: a bundler may print a control-character escape into a bundle as a raw byte. */
+const DEL = String.fromCodePoint(0x7f);
+
 /**
  * One row of a {@link KeyTable}: the keys that trigger an action, and the help line that names it.
  *
@@ -161,7 +164,7 @@ const keyOfCharacter = (character: string): UiKey | undefined => {
 	if (character === "\r" || character === "\n" || character === "\r\n") return UiKey.named("enter");
 	if (character === "\t") return UiKey.named("tab");
 	if (character === " ") return UiKey.named("space");
-	if (character === "\u007f" || character === "\b") return UiKey.named("backspace");
+	if (character === DEL || character === "\b") return UiKey.named("backspace");
 	return UiKey.fromInk(character, PLAIN);
 };
 

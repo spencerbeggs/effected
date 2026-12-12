@@ -224,13 +224,11 @@ const at = (version: Version): SemVer => SemVer.of(version[0], version[1], versi
 /** The release a version belongs to: a prerelease of `27.0.0` carries what the `27.0.0` line publishes. */
 const releaseOf = (version: SemVer): SemVer => SemVer.of(version.major, version.minor, version.patch);
 
+const within = (span: Span, release: SemVer): boolean =>
+	(span.from === undefined || release.gte(at(span.from))) && (span.before === undefined || release.lt(at(span.before)));
+
 const published = (target: Target, release: SemVer): boolean =>
-	target.spans === undefined ||
-	target.spans.some(
-		(span) =>
-			(span.from === undefined || release.gte(at(span.from))) &&
-			(span.before === undefined || release.lt(at(span.before))),
-	);
+	target.spans === undefined || target.spans.some((span) => within(span, release));
 
 const hostKey = (os: RuntimeOs, arch: RuntimeArch): string => `${os}-${arch}`;
 
@@ -259,6 +257,10 @@ const NODE_TARGETS: ReadonlyMap<string, Target> = new Map([
 	[hostKey("aix", "ppc64"), { name: "aix-ppc64" }],
 ]);
 
+// Every release from 16.0.0 on, the `alpha` prereleases included, lists its archives in one `SHASUMS256.txt` beside
+// them: `<sha256>  <file name>`, one line per file.
+const NODE_CHECKSUMS: Span = {};
+
 // oven-sh/bun's GitHub releases, from 1.0.0 on. The `-baseline`, `-musl` and `-android` variants are not chosen here.
 const BUN_MINIMUM: Version = [1, 0, 0];
 const BUN_TARGETS: ReadonlyMap<string, Target> = new Map([
@@ -270,6 +272,9 @@ const BUN_TARGETS: ReadonlyMap<string, Target> = new Map([
 	[hostKey("win32", "arm64"), { name: "bun-windows-aarch64", spans: [{ from: [1, 3, 10] }] }],
 ]);
 
+// Every release from 1.0.0 on carries a `SHASUMS256.txt` asset, `<sha256>  <asset name>` per line; 0.x releases do not.
+const BUN_CHECKSUMS: Span = {};
+
 // denoland/deno's GitHub releases, named by Rust target triple, from 1.0.0 on.
 const DENO_MINIMUM: Version = [1, 0, 0];
 const DENO_TARGETS: ReadonlyMap<string, Target> = new Map([
@@ -280,6 +285,12 @@ const DENO_TARGETS: ReadonlyMap<string, Target> = new Map([
 	[hostKey("win32", "x64"), { name: "x86_64-pc-windows-msvc" }],
 	[hostKey("win32", "arm64"), { name: "aarch64-pc-windows-msvc", spans: [{ from: [2, 6, 8] }] }],
 ]);
+
+// From 2.0.1 on, each zip has a `.zip.sha256sum` asset beside it: `<sha256>  <zip name>` from a POSIX runner, and
+// PowerShell's `Get-FileHash | Format-List` block (`Hash : <SHA256>`, uppercase, and a `Path` ending in the zip's
+// name) from a Windows one. 2.0.0's `deno-<triple>.sha256sum` assets hash the executable, not the zip, and 1.x
+// publishes none.
+const DENO_CHECKSUMS: Span = { from: [2, 0, 1] };
 
 /** nodejs.org/dist carries a major's `alpha` builds and no other prerelease. */
 const nodeAlpha = (prerelease: ReadonlyArray<string | number>): boolean => prerelease[0] === "alpha";
@@ -296,7 +307,10 @@ const lookup = (
 	minimum: Version,
 	targets: ReadonlyMap<string, Target>,
 	acceptsPrerelease: (prerelease: ReadonlyArray<string | number>) => boolean,
-): Result.Result<{ readonly version: string; readonly target: string }, DistributionError> => {
+): Result.Result<
+	{ readonly version: string; readonly release: SemVer; readonly target: string },
+	DistributionError
+> => {
 	const parsed =
 		typeof request.version === "string" ? SemVer.parseResult(request.version) : Result.succeed(request.version);
 	if (Result.isFailure(parsed)) return Result.fail(parsed.failure);
@@ -317,8 +331,39 @@ const lookup = (
 	if (target === undefined || !published(target, release)) {
 		return Result.fail(UnsupportedHostError.make({ runtime, version, os: request.os, arch: request.arch }));
 	}
-	return Result.succeed({ version, target: target.name });
+	return Result.succeed({ version, release, target: target.name });
 };
+
+/**
+ * Where the publisher's SHA-256 checksum for one archive is published.
+ *
+ * @remarks
+ * `url` is a checksum file, and `name` is the archive's file name, the entry
+ * inside that file which holds its digest. A file lists one entry per line as
+ * `<sha256>  <name>`, as `sha256sum` writes it; Node.js and Bun publish one
+ * such file per release, listing every archive, and Deno one per archive.
+ * Deno's Windows archives are the exception in form: their file is
+ * PowerShell's `Get-FileHash | Format-List` output, whose `Path` ends in
+ * `name`. `RuntimeChecksum.sha256` from `@effected/runtimes/checksum` fetches
+ * and reads either form.
+ *
+ * @public
+ */
+export class RuntimeChecksumSource extends Schema.Class<RuntimeChecksumSource>("RuntimeChecksumSource")({
+	/** The checksum file to download. */
+	url: Schema.String,
+	/** The archive's file name: the entry inside the file that holds its digest. */
+	name: Schema.String,
+}) {}
+
+/** The checksum source, when the publisher ships one for this release. */
+const checksumOf = (
+	span: Span,
+	release: SemVer,
+	url: string,
+	name: string,
+): { readonly checksum?: RuntimeChecksumSource } =>
+	within(span, release) ? { checksum: RuntimeChecksumSource.make({ url, name }) } : {};
 
 /**
  * Where a runtime release is downloaded from, and how its archive is laid out.
@@ -332,6 +377,11 @@ const lookup = (
  * - `subdirectory` — the directory inside the extracted tree that holds the
  *   executable, `/`-separated; absent when the executable sits at the top.
  * - `binary` — the executable's file name, with `.exe` on Windows.
+ * - `checksum` — where the publisher's SHA-256 checksum for the archive is
+ *   published, as a {@link RuntimeChecksumSource}; absent when the publisher
+ *   ships none for this release (Deno before `2.0.1`). This is a location,
+ *   not a digest: the module does no IO, so fetching it is
+ *   `RuntimeChecksum.sha256` from `@effected/runtimes/checksum`.
  *
  * | Runtime | Archive | `subdirectory` |
  * | --- | --- | --- |
@@ -339,6 +389,12 @@ const lookup = (
  * | Node.js, Windows | `node-v{v}-win-{arch}.zip` | `node-v{v}-win-{arch}` |
  * | Bun | `bun-{os}-{arch}.zip` | `bun-{os}-{arch}` |
  * | Deno | `deno-{triple}.zip` | absent |
+ *
+ * | Runtime | `checksum` |
+ * | --- | --- |
+ * | Node.js | `https://nodejs.org/dist/v{v}/SHASUMS256.txt`, every covered release |
+ * | Bun | the release's `SHASUMS256.txt` asset, every covered release |
+ * | Deno | `{url}.sha256sum`, from `2.0.1`; absent before |
  *
  * @public
  */
@@ -351,6 +407,8 @@ export class RuntimeDistribution extends Schema.Class<RuntimeDistribution>("Runt
 	subdirectory: Schema.optionalKey(Schema.String),
 	/** The executable's file name. */
 	binary: Schema.String,
+	/** Where the publisher's SHA-256 checksum for the archive is published; absent when it ships none. */
+	checksum: Schema.optionalKey(RuntimeChecksumSource),
 }) {
 	/**
 	 * Node.js, from `https://nodejs.org/dist`.
@@ -362,23 +420,37 @@ export class RuntimeDistribution extends Schema.Class<RuntimeDistribution>("Runt
 	 * including the `alpha` prereleases `/dist` publishes; any other prerelease
 	 * (an rc, a nightly, a V8-canary build) is refused, because those live under
 	 * other roots. A prerelease has the targets of the release it precedes.
+	 * `checksum` names the release's `SHASUMS256.txt`, which every covered
+	 * release publishes.
 	 *
 	 * @param request - the version and host
 	 * @returns the distribution, or why there is none
 	 */
 	static nodeResult(request: DistributionRequest): Result.Result<RuntimeDistribution, DistributionError> {
-		return Result.map(lookup("node", request, NODE_MINIMUM, NODE_TARGETS, nodeAlpha), ({ version, target }) => {
-			const stem = `node-v${version}-${target}`;
-			const base = `https://nodejs.org/dist/v${version}/${stem}`;
-			return request.os === "win32"
-				? RuntimeDistribution.make({ url: `${base}.zip`, format: "zip", subdirectory: stem, binary: "node.exe" })
-				: RuntimeDistribution.make({
-						url: `${base}.tar.gz`,
-						format: "tar",
-						subdirectory: `${stem}/bin`,
-						binary: "node",
-					});
-		});
+		return Result.map(
+			lookup("node", request, NODE_MINIMUM, NODE_TARGETS, nodeAlpha),
+			({ version, release, target }) => {
+				const stem = `node-v${version}-${target}`;
+				const root = `https://nodejs.org/dist/v${version}`;
+				const file = request.os === "win32" ? `${stem}.zip` : `${stem}.tar.gz`;
+				const checksum = checksumOf(NODE_CHECKSUMS, release, `${root}/SHASUMS256.txt`, file);
+				return request.os === "win32"
+					? RuntimeDistribution.make({
+							url: `${root}/${file}`,
+							format: "zip",
+							subdirectory: stem,
+							binary: "node.exe",
+							...checksum,
+						})
+					: RuntimeDistribution.make({
+							url: `${root}/${file}`,
+							format: "tar",
+							subdirectory: `${stem}/bin`,
+							binary: "node",
+							...checksum,
+						});
+			},
+		);
 	}
 
 	/**
@@ -389,19 +461,26 @@ export class RuntimeDistribution extends Schema.Class<RuntimeDistribution>("Runt
 	 * executable inside it. Covers `1.0.0` onward: Windows from `1.1.0`, native
 	 * Windows on ARM from `1.3.10`. The standard build is chosen; the
 	 * `-baseline` (no AVX2), `-musl` and `-android` variants are not. Every
-	 * prerelease is refused: Bun tags none from `1.0.0` on.
+	 * prerelease is refused: Bun tags none from `1.0.0` on. `checksum` names
+	 * the release's `SHASUMS256.txt` asset, which every covered release
+	 * publishes.
 	 *
 	 * @param request - the version and host
 	 * @returns the distribution, or why there is none
 	 */
 	static bunResult(request: DistributionRequest): Result.Result<RuntimeDistribution, DistributionError> {
-		return Result.map(lookup("bun", request, BUN_MINIMUM, BUN_TARGETS, noPrerelease), ({ version, target }) =>
-			RuntimeDistribution.make({
-				url: `https://github.com/oven-sh/bun/releases/download/bun-v${version}/${target}.zip`,
-				format: "zip",
-				subdirectory: target,
-				binary: request.os === "win32" ? "bun.exe" : "bun",
-			}),
+		return Result.map(
+			lookup("bun", request, BUN_MINIMUM, BUN_TARGETS, noPrerelease),
+			({ version, release, target }) => {
+				const root = `https://github.com/oven-sh/bun/releases/download/bun-v${version}`;
+				return RuntimeDistribution.make({
+					url: `${root}/${target}.zip`,
+					format: "zip",
+					subdirectory: target,
+					binary: request.os === "win32" ? "bun.exe" : "bun",
+					...checksumOf(BUN_CHECKSUMS, release, `${root}/SHASUMS256.txt`, `${target}.zip`),
+				});
+			},
 		);
 	}
 
@@ -413,18 +492,26 @@ export class RuntimeDistribution extends Schema.Class<RuntimeDistribution>("Runt
 	 * top, so there is no `subdirectory`. Covers `1.0.0` onward: Apple silicon
 	 * from `1.6.0`, Linux on ARM from `1.40.3`, Windows on ARM from `2.6.8`.
 	 * Every prerelease is refused: Deno's only ones (`1.0.0-rc1` to `rc3`) come
-	 * before `1.0.0`, where the table starts.
+	 * before `1.0.0`, where the table starts. `checksum` names the zip's own
+	 * `.sha256sum` asset from `2.0.1` and is absent before: 1.x publishes none,
+	 * and 2.0.0's hash the executable rather than the zip.
 	 *
 	 * @param request - the version and host
 	 * @returns the distribution, or why there is none
 	 */
 	static denoResult(request: DistributionRequest): Result.Result<RuntimeDistribution, DistributionError> {
-		return Result.map(lookup("deno", request, DENO_MINIMUM, DENO_TARGETS, noPrerelease), ({ version, target }) =>
-			RuntimeDistribution.make({
-				url: `https://github.com/denoland/deno/releases/download/v${version}/deno-${target}.zip`,
-				format: "zip",
-				binary: request.os === "win32" ? "deno.exe" : "deno",
-			}),
+		return Result.map(
+			lookup("deno", request, DENO_MINIMUM, DENO_TARGETS, noPrerelease),
+			({ version, release, target }) => {
+				const file = `deno-${target}.zip`;
+				const url = `https://github.com/denoland/deno/releases/download/v${version}/${file}`;
+				return RuntimeDistribution.make({
+					url,
+					format: "zip",
+					binary: request.os === "win32" ? "deno.exe" : "deno",
+					...checksumOf(DENO_CHECKSUMS, release, `${url}.sha256sum`, file),
+				});
+			},
 		);
 	}
 

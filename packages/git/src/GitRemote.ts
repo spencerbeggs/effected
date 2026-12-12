@@ -34,6 +34,9 @@ import { dual } from "effect/Function";
 import { REDACTED, mapTextTokens, maskUserinfoAnywhere } from "./internal/redact.js";
 import { isSchemeChar, schemeRunLength } from "./internal/scheme.js";
 
+/** DEL, built at run time: a bundler may print a control-character escape into a bundle as a raw byte. */
+const DEL = String.fromCodePoint(0x7f);
+
 /**
  * A remote in URL form: `<scheme>://[<user>[:<password>]@]<host>[:<port>]<path>`
  * (`https://github.com/o/n.git`, `ssh://git@host:22/o/n`, `file:///srv/r.git`).
@@ -360,7 +363,7 @@ const CASE_INSENSITIVE_HOSTS: ReadonlySet<string> = new Set(["github.com", "gitl
 /** Whether `text` holds a character no identity part may carry: whitespace, a control character, `?`, `#` or `@`. */
 const hasForbiddenChar = (text: string): boolean => {
 	for (const char of text) {
-		if (char <= " " || char === "\u007f" || char === "?" || char === "#" || char === "@") return true;
+		if (char <= " " || char === DEL || char === "?" || char === "#" || char === "@") return true;
 	}
 	return false;
 };

@@ -57,9 +57,9 @@ describe("ToolInstaller.show", () => {
 		assert.strictEqual(line, 'extractFailed: "/tmp/archive.tgz"');
 		assert.notInclude(line, "STDERR-TEXT");
 		assert.notInclude(line, "CAUSE-TEXT");
-		// The message does carry stderr: the control, so the assertion above is about `show`, not the fixture.
+		// messageWithOutput does carry stderr: the control, so the assertion above is about `show`, not the fixture.
 		assert.include(
-			new ToolInstallerError({ reason: "extractFailed", subject: "x", stderr: "STDERR-TEXT" }).message,
+			new ToolInstallerError({ reason: "extractFailed", subject: "x", stderr: "STDERR-TEXT" }).messageWithOutput(),
 			"STDERR-TEXT",
 		);
 	});

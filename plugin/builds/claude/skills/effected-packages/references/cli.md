@@ -147,7 +147,12 @@ temporary directory with no `PATH`, which runs an action that has no
 `GITHUB_ACTIONS` guard. A worker may be a table of its own,
 `[action.entries.workers.<name>]` with `source` and `importCheck`, and
 `importCheck = false` there skips that worker alone: the shape for a worker
-that exits at import when the environment its action hands it is missing. Exit `1` on validation errors, a failed entry or `--check` drift; a missing
+that exits at import when the environment its action hands it is missing. Each
+bundle is then read back, and a raw C0 control byte other than tab, newline and
+CR, or a DEL, is the warning `BUNDLE_CONTROL_BYTES`, naming the file, the byte offsets and
+the text around them: a NUL makes git treat a committed bundle as binary. Like
+the size check it is a warning, fatal only in strict mode (on in CI), and
+`--no-validate` skips it. Exit `1` on validation errors, a failed entry or `--check` drift; a missing
 `[action]` table, an unloadable config or a refused persist path is `2`; a
 usage error (`--check` with `--watch` or `--no-persist`, `--check` with persist
 off, `--no-persist` with `dist = false`) is `64`. `--check` stages a build and

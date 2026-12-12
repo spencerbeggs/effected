@@ -12,7 +12,7 @@ import { Duration, Effect, Schedule } from "effect";
 import { HttpClient } from "effect/http";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { DEFAULT_MAX_PAGES, DEFAULT_PER_PAGE, PAGE_CEILING } from "./limits.js";
-import { instrument, recordRetry } from "./metrics.js";
+import { outboundClient, recordRetry } from "./metrics.js";
 
 /**
  * A transport failure, before the facade gives it a class.
@@ -96,13 +96,8 @@ export const getJson = <A, I>(
 	headers: Readonly<Record<string, string>> = {},
 ): Effect.Effect<A, HttpFailure, HttpClient.HttpClient> =>
 	Effect.gen(function* () {
-		// Every request the engine sends is one `getJson`: the HTTP instruments count each attempt here. The feed hosts
-		// are third parties: `b3` and `traceparent` would hand them this process's trace and span ids, so none are sent.
-		const client = instrument(
-			HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
-				Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
-			),
-		);
+		// Every request the engine sends is one `getJson`: the HTTP instruments count each attempt here.
+		const client = outboundClient(yield* HttpClient.HttpClient);
 
 		const response = yield* client
 			.get(url, { headers })

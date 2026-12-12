@@ -128,3 +128,12 @@ export const instrument = <E, R>(client: HttpClient.HttpClient.With<E, R>): Http
 /** Counts one retry of a request with `method`. */
 export const recordRetry = (method: string): Effect.Effect<void> =>
 	Metric.update(Metric.withAttributes(httpRetries, { [Tag.method]: methodTag(method) }), 1);
+
+/**
+ * The client every outbound request goes through: {@link instrument}ed, and sending no trace context. Every host this
+ * package talks to is a third party, and `b3` and `traceparent` would hand it this process's trace and span ids.
+ */
+export const outboundClient = <E, R>(client: HttpClient.HttpClient.With<E, R>): HttpClient.HttpClient.With<E, R> =>
+	instrument(
+		HttpClient.transform(client, (effect) => Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false)),
+	);

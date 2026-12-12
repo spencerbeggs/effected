@@ -35,6 +35,7 @@
 | `--not-jsonrpc` | answers `initialize` with a well-framed body that is no JSON-RPC message (`[1,2,3]`) |
 | `--truncate` | answers `initialize` with half a frame and exits 4, so stdout ends inside it |
 | `--stderr-late` | writes `late report` to stderr 200 ms after `initialized`, a later tick than any response |
+| `--stderr-mark` | writes `LSP-STDERR-MARK at startup` to stderr before reading anything, for the span-exit leak tests |
 
 - **Regenerating:** there is nothing to regenerate. Edit by hand, and keep
   one shape per flag.
