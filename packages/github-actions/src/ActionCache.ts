@@ -11,11 +11,13 @@ import { BLOB_STALL_TIMEOUT, FILE_OPTIONS, httpFileTransfer } from "./internal/b
 import type { CacheServiceClient } from "./internal/cacheService.js";
 import { CACHE_SERVICE, finalizeUpload, lookupDownload, reserveUpload } from "./internal/cacheService.js";
 import { sha256Hex } from "./internal/digest.js";
+import { withOutputTail } from "./internal/outputTail.js";
 import { isWindowsRunner } from "./internal/runner.js";
 import { spawnOnce } from "./internal/spawn.js";
 import { Attr } from "./internal/telemetry.js";
 import { TWIRP_ATTEMPT_TIMEOUT, twirpCall, twirpFailureFields } from "./internal/twirp.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import { unveiled, veil } from "./internal/veil.js";
 
 /**
  * Raised when the runner's cache cannot be read or written.
@@ -38,13 +40,28 @@ export class ActionCacheError extends Schema.TaggedError<ActionCacheError>()("Ac
 	key: Schema.optionalKey(Schema.String),
 	/** The HTTP status, when the backend answered. */
 	status: Schema.optionalKey(Schema.Number),
-	/** What went wrong, when the reason alone does not say. */
+	/**
+	 * What went wrong, when the reason alone does not say, in the kit's own words: never a tool's output, which is
+	 * `stderr`. On an `archiveFailed` it says why the paths could not be resolved (none matched, a `~` with no home
+	 * directory, an unusable pattern, a directory that could not be read).
+	 */
 	detail: Schema.optionalKey(Schema.String),
-	/** `tar`'s own complaint, which is the only useful part of an archive failure. */
+	/**
+	 * What `tar` printed when it failed, stdout and stderr interleaved: the only useful part of an archive failure.
+	 *
+	 * @remarks
+	 * Never in `message`, and never in a span: an `ActionCache` span ends with a stand-in of this error that has no
+	 * `stderr`, because what `tar` prints can name files of the cached paths, which a job's own commands may have
+	 * written. Read it here, or render it with {@link ActionCacheError.messageWithOutput}, where you choose to.
+	 */
 	stderr: Schema.optionalKey(Schema.String),
 	/** The underlying failure, preserved structurally. */
 	cause: Schema.optionalKey(Schema.Defect()),
 }) {
+	/**
+	 * Names the reason and the key, with the status or detail where the reason carries them. Never what `tar` printed:
+	 * that stays on `stderr`, which {@link ActionCacheError.messageWithOutput} adds on request.
+	 */
 	override get message(): string {
 		const about = this.key === undefined ? "" : ` for "${this.key}"`;
 		const detail = this.detail === undefined ? "" : `: ${this.detail}`;
@@ -56,14 +73,48 @@ export class ActionCacheError extends Schema.TaggedError<ActionCacheError>()("Ac
 			case "refused":
 				return `The Actions cache refused the request${about}${this.status === undefined ? "" : ` with status ${this.status}`}${detail}`;
 			case "archiveFailed":
-				return `The cache archive could not be built or extracted${about}${this.stderr === undefined ? "" : `: ${this.stderr}`}`;
+				// `detail` is set only by the path resolution, in the kit's own words; what `tar` printed is `stderr`.
+				return `The cache archive could not be built or extracted${about}${detail}`;
 			case "timedOut":
 				return `The Actions cache did not finish${about}${detail}`;
 			default:
 				return `The cache archive did not transfer${about}`;
 		}
 	}
+
+	/**
+	 * The `message` followed by the last 2000 characters of `stderr`, when it holds text, for a caller that writes the
+	 * failure to its own log.
+	 *
+	 * @remarks
+	 * `stderr` is whatever `tar` printed, which can name files of the cached paths, so it belongs only where the caller
+	 * chose to put it. A span or log line the caller writes it to is the caller's own.
+	 */
+	messageWithOutput(): string {
+		return withOutputTail(this.message, this.stderr);
+	}
 }
+
+/**
+ * The failure an `ActionCache` span ends with in place of `error`: an {@link ActionCacheError} with every field but
+ * `stderr`, for one that carries what `tar` printed; any other value as it is.
+ *
+ * @remarks
+ * The `cause` stays: on an `archiveFailed` it is a filesystem or spawn failure, which holds nothing `tar` wrote.
+ */
+const actionCacheStandIn = (error: unknown): unknown =>
+	error instanceof ActionCacheError && error.stderr !== undefined
+		? new ActionCacheError({
+				reason: error.reason,
+				...(error.key === undefined ? {} : { key: error.key }),
+				...(error.status === undefined ? {} : { status: error.status }),
+				...(error.detail === undefined ? {} : { detail: error.detail }),
+				...(error.cause === undefined ? {} : { cause: error.cause }),
+			})
+		: error;
+
+/** Applied inside `save` and `restore`, the two spans over `tar`: see `internal/veil.ts`. */
+const veiled = veil(actionCacheStandIn);
 
 /**
  * The time bounds of one {@link ActionCacheShape.save} or
@@ -514,106 +565,110 @@ const make = (
 			});
 
 		return {
-			save: Effect.fn("effected.github_actions.ActionCache.save")(function* (
-				paths: ReadonlyArray<string>,
-				key: string | CacheKey,
-				options?: ActionCacheOptions,
-			) {
-				const { primary } = ladder(key, undefined);
-				yield* Effect.annotateCurrentSpan({ [Attr.cacheKeyLength]: primary.length });
-				const bounds = yield* boundsOf(options);
-				if (paths.length === 0) {
-					return yield* Effect.fail(
-						new ActionCacheError({ reason: "archiveFailed", key: primary, detail: "no paths were given to cache" }),
-					);
-				}
-				// The LITERAL list, before resolution — see `versionOf` for why.
-				const version = versionOf(paths);
-				const transfer = transferFor(bounds.stall);
-				const work = Effect.gen(function* () {
-					const resolved = yield* resolvePaths(paths, primary);
-					return yield* withArchive(primary, (archive, scratch) =>
-						Effect.gen(function* () {
-							// The resolved list reaches tar through a MANIFEST FILE, never
-							// argv: resolution admits every matched descendant, so a pattern
-							// like `${workspace}/**` resolves to tens of thousands of
-							// absolute paths and overflows the kernel's argv limit (E2BIG)
-							// before tar ever runs. Same fix as the toolkit, which writes
-							// manifest.txt and passes `--files-from`
-							// (`cache/src/internal/tar.ts`). The flag is spelled `-T`: GNU
-							// tar (Linux runners) and bsdtar (macOS runners, and Windows'
-							// system tar.exe) both document `-T` and `--files-from` as
-							// synonyms — probed against bsdtar 3.5.3 with this exact
-							// invocation — and the short spelling sidesteps GNU's
-							// `--files-from=FILE` vs bsdtar's `--files-from FILE` split.
-							// GNU tar reads a manifest line starting with `-` as an option
-							// (its escape hatch, `--verbatim-files-from`, is GNU-only), but
-							// resolved paths here are always absolute, so no line can.
-							const manifest = path.join(scratch, "manifest.txt");
-							yield* fs
-								.writeFileString(manifest, `${resolved.join("\n")}\n`)
-								.pipe(Effect.mapError(archiveFailed(primary)));
-							// `-P` keeps leading separators, so an absolute path is stored
-							// verbatim and restored where it came from rather than under the
-							// working directory of whichever step happens to restore it.
-							yield* tar(["czPf", archive, "-T", manifest], primary, false);
-							const size = yield* fs.stat(archive).pipe(Effect.mapError(archiveFailed(primary)));
-
-							const service = cacheService(primary, bounds.request);
-							// None: another job saved this key first, and the cache already
-							// holds what the caller wanted — but not this call's archive.
-							const url = yield* reserveUpload(service, primary, version);
-							if (Option.isNone(url)) {
-								return "exists" as const;
-							}
-							yield* transfer.uploadFile(url.value, archive).pipe(moved(primary));
-							yield* finalizeUpload(service, primary, version, size.size);
-							return "written" as const;
-						}),
-					);
-				});
-				return yield* work.pipe(deadline(primary, bounds.timeout));
-			}),
-
-			restore: Effect.fn("effected.github_actions.ActionCache.restore")(function* (
-				paths: ReadonlyArray<string>,
-				key: string | CacheKey,
-				restoreKeys?: ReadonlyArray<string>,
-				options?: ActionCacheOptions,
-			) {
-				const { primary, fallbacks } = ladder(key, restoreKeys);
-				yield* Effect.annotateCurrentSpan({ [Attr.cacheKeyLength]: primary.length });
-				const bounds = yield* boundsOf(options);
-				const transfer = transferFor(bounds.stall);
-				const work = Effect.gen(function* () {
-					const hit = yield* lookupDownload(
-						cacheService(primary, bounds.request),
-						primary,
-						fallbacks,
-						versionOf(paths),
-					);
-					if (Option.isNone(hit)) {
-						return Option.none<ActionCacheHit>();
+			save: unveiled(
+				Effect.fn("effected.github_actions.ActionCache.save")(function* (
+					paths: ReadonlyArray<string>,
+					key: string | CacheKey,
+					options?: ActionCacheOptions,
+				) {
+					const { primary } = ladder(key, undefined);
+					yield* Effect.annotateCurrentSpan({ [Attr.cacheKeyLength]: primary.length });
+					const bounds = yield* boundsOf(options);
+					if (paths.length === 0) {
+						return yield* Effect.fail(
+							new ActionCacheError({ reason: "archiveFailed", key: primary, detail: "no paths were given to cache" }),
+						);
 					}
-					yield* withArchive(primary, (archive) =>
-						Effect.gen(function* () {
-							yield* transfer.downloadToFile(hit.value.url, archive).pipe(moved(primary));
-							yield* tar([windows ? "xzPkf" : "xzPf", archive], primary, windows);
-						}),
-					);
-					// The matched key is what the caller branches on: a hit on a restore
-					// key is a partial hit, and re-saving under the primary key is the
-					// whole point of knowing the difference. An unnamed key is never
-					// read as the primary: the service prefix-matches the primary key
-					// too, so even a call with no restore keys can hit another entry.
-					const matchedKey = Option.fromUndefinedOr(hit.value.matchedKey);
-					return Option.some<ActionCacheHit>({
-						matchedKey,
-						exact: Option.isSome(matchedKey) && isExactKey(primary, matchedKey.value),
+					// The LITERAL list, before resolution — see `versionOf` for why.
+					const version = versionOf(paths);
+					const transfer = transferFor(bounds.stall);
+					const work = Effect.gen(function* () {
+						const resolved = yield* resolvePaths(paths, primary);
+						return yield* withArchive(primary, (archive, scratch) =>
+							Effect.gen(function* () {
+								// The resolved list reaches tar through a MANIFEST FILE, never
+								// argv: resolution admits every matched descendant, so a pattern
+								// like `${workspace}/**` resolves to tens of thousands of
+								// absolute paths and overflows the kernel's argv limit (E2BIG)
+								// before tar ever runs. Same fix as the toolkit, which writes
+								// manifest.txt and passes `--files-from`
+								// (`cache/src/internal/tar.ts`). The flag is spelled `-T`: GNU
+								// tar (Linux runners) and bsdtar (macOS runners, and Windows'
+								// system tar.exe) both document `-T` and `--files-from` as
+								// synonyms — probed against bsdtar 3.5.3 with this exact
+								// invocation — and the short spelling sidesteps GNU's
+								// `--files-from=FILE` vs bsdtar's `--files-from FILE` split.
+								// GNU tar reads a manifest line starting with `-` as an option
+								// (its escape hatch, `--verbatim-files-from`, is GNU-only), but
+								// resolved paths here are always absolute, so no line can.
+								const manifest = path.join(scratch, "manifest.txt");
+								yield* fs
+									.writeFileString(manifest, `${resolved.join("\n")}\n`)
+									.pipe(Effect.mapError(archiveFailed(primary)));
+								// `-P` keeps leading separators, so an absolute path is stored
+								// verbatim and restored where it came from rather than under the
+								// working directory of whichever step happens to restore it.
+								yield* tar(["czPf", archive, "-T", manifest], primary, false);
+								const size = yield* fs.stat(archive).pipe(Effect.mapError(archiveFailed(primary)));
+
+								const service = cacheService(primary, bounds.request);
+								// None: another job saved this key first, and the cache already
+								// holds what the caller wanted — but not this call's archive.
+								const url = yield* reserveUpload(service, primary, version);
+								if (Option.isNone(url)) {
+									return "exists" as const;
+								}
+								yield* transfer.uploadFile(url.value, archive).pipe(moved(primary));
+								yield* finalizeUpload(service, primary, version, size.size);
+								return "written" as const;
+							}),
+						);
 					});
-				});
-				return yield* work.pipe(deadline(primary, bounds.timeout));
-			}),
+					return yield* work.pipe(deadline(primary, bounds.timeout));
+				}, veiled),
+			),
+
+			restore: unveiled(
+				Effect.fn("effected.github_actions.ActionCache.restore")(function* (
+					paths: ReadonlyArray<string>,
+					key: string | CacheKey,
+					restoreKeys?: ReadonlyArray<string>,
+					options?: ActionCacheOptions,
+				) {
+					const { primary, fallbacks } = ladder(key, restoreKeys);
+					yield* Effect.annotateCurrentSpan({ [Attr.cacheKeyLength]: primary.length });
+					const bounds = yield* boundsOf(options);
+					const transfer = transferFor(bounds.stall);
+					const work = Effect.gen(function* () {
+						const hit = yield* lookupDownload(
+							cacheService(primary, bounds.request),
+							primary,
+							fallbacks,
+							versionOf(paths),
+						);
+						if (Option.isNone(hit)) {
+							return Option.none<ActionCacheHit>();
+						}
+						yield* withArchive(primary, (archive) =>
+							Effect.gen(function* () {
+								yield* transfer.downloadToFile(hit.value.url, archive).pipe(moved(primary));
+								yield* tar([windows ? "xzPkf" : "xzPf", archive], primary, windows);
+							}),
+						);
+						// The matched key is what the caller branches on: a hit on a restore
+						// key is a partial hit, and re-saving under the primary key is the
+						// whole point of knowing the difference. An unnamed key is never
+						// read as the primary: the service prefix-matches the primary key
+						// too, so even a call with no restore keys can hit another entry.
+						const matchedKey = Option.fromUndefinedOr(hit.value.matchedKey);
+						return Option.some<ActionCacheHit>({
+							matchedKey,
+							exact: Option.isSome(matchedKey) && isExactKey(primary, matchedKey.value),
+						});
+					});
+					return yield* work.pipe(deadline(primary, bounds.timeout));
+				}, veiled),
+			),
 		} satisfies ActionCacheShape;
 	});
 

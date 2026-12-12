@@ -9,6 +9,8 @@ import { REPOSITORY_ENV_VARS } from "../internal/repositoryEnv.js";
 import type { Collected } from "../internal/run.js";
 import { runCollected } from "../internal/run.js";
 import { CurrentBeforeSpawn, CurrentSpawnTrace, SPAWN_CWD_VAR } from "../internal/spawnTrace.js";
+import { tail } from "../internal/tail.js";
+import { unveil, unveiled, veil } from "../internal/veil.js";
 
 /**
  * The config every fixture git process runs with, spelled as `GIT_CONFIG_COUNT` entries so it also reaches the
@@ -299,17 +301,53 @@ export class GitFixtureError extends Schema.TaggedError<GitFixtureError>()("GitF
 	/** The branch a `LocalRemote` push targeted; set for `"empty-commit"`. */
 	branch: Schema.optionalKey(Schema.String),
 }) {
+	/**
+	 * Names the step, the directory and what went wrong. Never what git printed: a `"git-failed"` step's `stderr` and
+	 * a `"trace-unreadable"` step's decode failure (which quotes the trace line) are left to
+	 * {@link GitFixtureError.messageWithOutput}.
+	 */
 	override get message(): string {
 		const step = `${this.args.join(" ")} (in ${this.cwd})`;
 		return this.code === "empty-commit"
 			? `git fixture: ${step} would commit nothing${this.branch === undefined ? "" : ` on branch ${this.branch}`}`
 			: this.code === "git-failed"
-				? `git fixture: git ${step} exited ${String(this.exitCode)}: ${(this.stderr ?? "").trim()}`
+				? `git fixture: git ${step} exited ${String(this.exitCode)}`
 				: this.code === "trace-unreadable"
-					? `git fixture: a trace2 line is not an event (${step}): ${describeCause(this.cause)}`
+					? `git fixture: a trace2 line is not an event (${step})`
 					: `git fixture: ${step} failed: ${describeCause(this.cause)}`;
 	}
+
+	/**
+	 * The `message` followed by the last 2000 characters of what git printed, for a test that writes the failure to
+	 * its own log: a `"git-failed"` step's `stderr`, or a `"trace-unreadable"` step's decode failure.
+	 */
+	messageWithOutput(): string {
+		const output =
+			this.code === "git-failed" ? this.stderr : this.code === "trace-unreadable" ? describeCause(this.cause) : "";
+		return output?.trim() ? `${this.message}:\n${tail(output)}` : this.message;
+	}
 }
+
+/**
+ * The failure a fixture span may see in place of `error`: a `GitFixtureError` with no `stderr` and, for
+ * `"trace-unreadable"`, no `cause` (the decode failure quotes the trace line); a `Git` member's error through
+ * `Git.standIn`, since `recordSpawns` encloses the effect it records; any other value as it is.
+ */
+const fixtureStandIn = (error: unknown): unknown => {
+	if (!(error instanceof GitFixtureError)) return Git.standIn(error);
+	if (error.stderr === undefined && !(error.code === "trace-unreadable" && error.cause !== undefined)) return error;
+	return GitFixtureError.make({
+		code: error.code,
+		cwd: error.cwd,
+		args: error.args,
+		...(error.exitCode === undefined ? {} : { exitCode: error.exitCode }),
+		...(error.code !== "trace-unreadable" && error.cause !== undefined ? { cause: error.cause } : {}),
+		...(error.branch === undefined ? {} : { branch: error.branch }),
+	});
+};
+
+/** Applied inside every fixture span: see `internal/veil.ts`. */
+const veiled = veil(fixtureStandIn);
 
 /**
  * Options for `LocalRemote.push`.
@@ -841,28 +879,31 @@ const recordSpawns = Effect.fn("effected.git.GitFixture.recordSpawns")(function*
 ) {
 	const fs = yield* FileSystem.FileSystem;
 	const patterns = options.config ?? [];
-	return yield* Effect.acquireUseRelease(
-		fs
-			.makeTempFile({ prefix: "effected-git-trace2-", suffix: ".json" })
-			.pipe(Effect.mapError(ioFailed("", "makeTempFile", "effected-git-trace2-"))),
-		(trace) =>
-			Effect.gen(function* () {
-				const result = yield* Git.withRunOptions(Effect.provideService(effect, CurrentSpawnTrace, true), {
-					env: {
-						GIT_TRACE2_EVENT: trace,
-						// Every spawn's own directory, written into its trace by git and inherited by its children.
-						GIT_TRACE2_ENV_VARS: SPAWN_CWD_VAR,
-						...(patterns.length === 0 ? {} : { GIT_TRACE2_CONFIG_PARAMS: patterns.join(",") }),
-					},
-					// An inherited parent sid (a suite run from a git hook) would mark every spawn a child, and an
-					// inherited pattern list would record keys nobody asked for.
-					unset: ["GIT_TRACE2_PARENT_SID", ...(patterns.length === 0 ? ["GIT_TRACE2_CONFIG_PARAMS"] : [])],
-				});
-				const text = yield* fs.readFileString(trace).pipe(Effect.mapError(ioFailed(trace, "readFileString", trace)));
-				const spawns = yield* parseTrace(trace, text);
-				return [result, spawns] as const;
-			}),
-		(trace) => Effect.ignore(fs.remove(trace, { force: true })),
+	// Veiled inside the span here rather than as an `Effect.fn` argument, which would lose the type parameters.
+	return yield* veiled(
+		Effect.acquireUseRelease(
+			fs
+				.makeTempFile({ prefix: "effected-git-trace2-", suffix: ".json" })
+				.pipe(Effect.mapError(ioFailed("", "makeTempFile", "effected-git-trace2-"))),
+			(trace) =>
+				Effect.gen(function* () {
+					const result = yield* Git.withRunOptions(Effect.provideService(effect, CurrentSpawnTrace, true), {
+						env: {
+							GIT_TRACE2_EVENT: trace,
+							// Every spawn's own directory, written into its trace by git and inherited by its children.
+							GIT_TRACE2_ENV_VARS: SPAWN_CWD_VAR,
+							...(patterns.length === 0 ? {} : { GIT_TRACE2_CONFIG_PARAMS: patterns.join(",") }),
+						},
+						// An inherited parent sid (a suite run from a git hook) would mark every spawn a child, and an
+						// inherited pattern list would record keys nobody asked for.
+						unset: ["GIT_TRACE2_PARENT_SID", ...(patterns.length === 0 ? ["GIT_TRACE2_CONFIG_PARAMS"] : [])],
+					});
+					const text = yield* fs.readFileString(trace).pipe(Effect.mapError(ioFailed(trace, "readFileString", trace)));
+					const spawns = yield* parseTrace(trace, text);
+					return [result, spawns] as const;
+				}),
+			(trace) => Effect.ignore(fs.remove(trace, { force: true })),
+		),
 	);
 });
 
@@ -953,133 +994,141 @@ const inside = (path: Path.Path, root: string, relative: string): Effect.Effect<
 };
 
 /** `GitFixture.makeRemote`, whose overloads narrow the answer to `NetworkRemote` under `network: true`. */
-const makeRemote = Effect.fn("effected.git.GitFixture.makeRemote")(function* (
-	dir: string,
-	files: Readonly<Record<string, string | Uint8Array>>,
-	options: MakeRemoteOptions = {},
-) {
-	const fs = yield* FileSystem.FileSystem;
-	const path = yield* Path.Path;
-	const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-	const name = options.name ?? "remote";
-	const root = path.resolve(dir);
-	const bare = yield* inside(path, root, `${name}.git`);
-	const seed = yield* inside(path, root, `${name}-seed`);
-	const globalConfig = yield* inside(path, root, `${name}.gitconfig`);
-
-	const run = <A>(effect: Effect.Effect<A, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner>) =>
-		Effect.provideService(effect, ChildProcessSpawner.ChildProcessSpawner, spawner);
-
-	const writeFiles = Effect.fn(function* (entries: Readonly<Record<string, string | Uint8Array>>) {
-		for (const [relative, content] of Object.entries(entries)) {
-			const target = yield* inside(path, seed, relative);
-			yield* fs
-				.makeDirectory(path.dirname(target), { recursive: true })
-				.pipe(Effect.mapError(ioFailed(seed, "makeDirectory", path.dirname(target))));
-			yield* (typeof content === "string" ? fs.writeFileString(target, content) : fs.writeFile(target, content)).pipe(
-				Effect.mapError(ioFailed(seed, "writeFile", target)),
-			);
-		}
-	});
-
-	// Removal is registered before anything is created, so a seed that fails half-way leaves nothing behind.
-	yield* Effect.addFinalizer(() =>
-		Effect.ignore(
-			Effect.all([
-				fs.remove(seed, { recursive: true, force: true }),
-				fs.remove(bare, { recursive: true, force: true }),
-				...(options.network === true ? [fs.remove(globalConfig, { force: true })] : []),
-			]),
-		),
-	);
-	yield* fs.makeDirectory(seed, { recursive: true }).pipe(Effect.mapError(ioFailed(root, "makeDirectory", seed)));
-	yield* run(gitOut(root, ["init", "-q", "--bare", "-b", "main", bare]));
-	yield* run(gitOut(seed, ["init", "-q", "-b", "main"]));
-	const url = `file://${bare}`;
-	yield* run(gitOut(seed, ["remote", "add", "origin", url]));
-	yield* writeFiles(files);
-	yield* run(gitOut(seed, ["add", "-A"]));
-	yield* run(gitOut(seed, ["commit", "-q", "--allow-empty", "-m", "seed"]));
-	yield* run(gitOut(seed, ["push", "-q", "origin", "main"]));
-	const seedHead = yield* run(gitOut(seed, ["rev-parse", "HEAD"]));
-
-	const lane = yield* Semaphore.make(1);
-
-	const head = Effect.fn("effected.git.LocalRemote.head")(function* (branch = "main") {
-		return yield* run(gitOut(bare, ["rev-parse", "--verify", `refs/heads/${branch}^{commit}`]));
-	});
-
-	/** Commits `more` (less `remove`) on the seed work tree's checked-out `branch` and pushes it: the new tip. */
-	const commitAndPush = Effect.fnUntraced(function* (
-		branch: string,
-		more: Readonly<Record<string, string | Uint8Array>>,
-		message: string,
-		remove: ReadonlyArray<string>,
+const makeRemote = unveiled(
+	Effect.fn("effected.git.GitFixture.makeRemote")(function* (
+		dir: string,
+		files: Readonly<Record<string, string | Uint8Array>>,
+		options: MakeRemoteOptions = {},
 	) {
-		yield* writeFiles(more);
-		for (const relative of remove) {
-			const target = yield* inside(path, seed, relative);
-			yield* fs
-				.remove(target, { recursive: true, force: true })
-				.pipe(Effect.mapError(ioFailed(seed, "remove", target)));
-		}
-		yield* run(gitOut(seed, ["add", "-A"]));
-		if ((yield* run(gitOut(seed, ["status", "--porcelain"]))) === "") {
-			return yield* GitFixtureError.make({
-				code: "empty-commit",
-				cwd: seed,
-				args: ["commit", "-m", message],
-				branch,
-			});
-		}
-		yield* run(gitOut(seed, ["commit", "-q", "-m", message]));
-		yield* run(gitOut(seed, ["push", "-q", "origin", branch]));
-		return yield* run(gitOut(seed, ["rev-parse", "HEAD"]));
-	});
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+		const name = options.name ?? "remote";
+		const root = path.resolve(dir);
+		const bare = yield* inside(path, root, `${name}.git`);
+		const seed = yield* inside(path, root, `${name}-seed`);
+		const globalConfig = yield* inside(path, root, `${name}.gitconfig`);
 
-	const push = Effect.fn("effected.git.LocalRemote.push")(function* (
-		more: Readonly<Record<string, string | Uint8Array>>,
-		message: string,
-		pushOptions: LocalRemotePushOptions = {},
-	) {
-		const branch = pushOptions.branch ?? "main";
-		const exists = yield* run(spawnGit(seed, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`]));
-		yield* run(
-			gitOut(seed, exists.exitCode === 0 ? ["checkout", "-q", branch] : ["checkout", "-q", "-b", branch, "main"]),
+		const run = <A>(effect: Effect.Effect<A, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner>) =>
+			Effect.provideService(effect, ChildProcessSpawner.ChildProcessSpawner, spawner);
+
+		const writeFiles = Effect.fn(function* (entries: Readonly<Record<string, string | Uint8Array>>) {
+			for (const [relative, content] of Object.entries(entries)) {
+				const target = yield* inside(path, seed, relative);
+				yield* fs
+					.makeDirectory(path.dirname(target), { recursive: true })
+					.pipe(Effect.mapError(ioFailed(seed, "makeDirectory", path.dirname(target))));
+				yield* (typeof content === "string" ? fs.writeFileString(target, content) : fs.writeFile(target, content)).pipe(
+					Effect.mapError(ioFailed(seed, "writeFile", target)),
+				);
+			}
+		});
+
+		// Removal is registered before anything is created, so a seed that fails half-way leaves nothing behind.
+		yield* Effect.addFinalizer(() =>
+			Effect.ignore(
+				Effect.all([
+					fs.remove(seed, { recursive: true, force: true }),
+					fs.remove(bare, { recursive: true, force: true }),
+					...(options.network === true ? [fs.remove(globalConfig, { force: true })] : []),
+				]),
+			),
 		);
-		return yield* commitAndPush(branch, more, message, pushOptions.remove ?? []);
-	});
+		yield* fs.makeDirectory(seed, { recursive: true }).pipe(Effect.mapError(ioFailed(root, "makeDirectory", seed)));
+		yield* run(gitOut(root, ["init", "-q", "--bare", "-b", "main", bare]));
+		yield* run(gitOut(seed, ["init", "-q", "-b", "main"]));
+		const url = `file://${bare}`;
+		yield* run(gitOut(seed, ["remote", "add", "origin", url]));
+		yield* writeFiles(files);
+		yield* run(gitOut(seed, ["add", "-A"]));
+		yield* run(gitOut(seed, ["commit", "-q", "--allow-empty", "-m", "seed"]));
+		yield* run(gitOut(seed, ["push", "-q", "origin", "main"]));
+		const seedHead = yield* run(gitOut(seed, ["rev-parse", "HEAD"]));
 
-	const advance = Effect.fn("effected.git.LocalRemote.advance")(function* (
-		branch: string,
-		more: Readonly<Record<string, string | Uint8Array>>,
-		message: string,
-		advanceOptions: { readonly remove?: ReadonlyArray<string> } = {},
-	) {
-		// The bare repository's tip, not the seed's copy of the branch: anything may have pushed since. A branch the
-		// remote lacks fails the fetch. The seed work tree is clean between calls, so the forced checkout loses nothing.
-		const tracking = `refs/remotes/origin/${branch}`;
-		yield* run(gitOut(seed, ["fetch", "-q", "origin", `+refs/heads/${branch}:${tracking}`]));
-		yield* run(gitOut(seed, ["checkout", "-q", "-f", "-B", branch, tracking]));
-		return yield* commitAndPush(branch, more, message, advanceOptions.remove ?? []);
-	});
+		const lane = yield* Semaphore.make(1);
 
-	const remote = {
-		url,
-		path: bare,
-		seedHead,
-		head,
-		push: (more, message, pushOptions) => Semaphore.withPermits(lane, 1)(push(more, message, pushOptions)),
-		advance: (branch, more, message, advanceOptions) =>
-			Semaphore.withPermits(lane, 1)(advance(branch, more, message, advanceOptions)),
-	} satisfies LocalRemote;
-	if (options.network !== true) return remote;
-	// git writes the file, so the subsection is quoted and escaped as git's own parser expects, whatever the path.
-	const networkUrl = `https://example.invalid/${encodeURIComponent(name)}.git`;
-	yield* run(gitOut(root, ["config", "--file", globalConfig, `url.${url}.insteadOf`, networkUrl]));
-	yield* run(gitOut(root, ["config", "--file", globalConfig, "protocol.file.allow", "always"]));
-	return { ...remote, networkUrl, globalConfig } satisfies NetworkRemote;
-});
+		const head = unveiled(
+			Effect.fn("effected.git.LocalRemote.head")(function* (branch = "main") {
+				return yield* run(gitOut(bare, ["rev-parse", "--verify", `refs/heads/${branch}^{commit}`]));
+			}, veiled),
+		);
+
+		/** Commits `more` (less `remove`) on the seed work tree's checked-out `branch` and pushes it: the new tip. */
+		const commitAndPush = Effect.fnUntraced(function* (
+			branch: string,
+			more: Readonly<Record<string, string | Uint8Array>>,
+			message: string,
+			remove: ReadonlyArray<string>,
+		) {
+			yield* writeFiles(more);
+			for (const relative of remove) {
+				const target = yield* inside(path, seed, relative);
+				yield* fs
+					.remove(target, { recursive: true, force: true })
+					.pipe(Effect.mapError(ioFailed(seed, "remove", target)));
+			}
+			yield* run(gitOut(seed, ["add", "-A"]));
+			if ((yield* run(gitOut(seed, ["status", "--porcelain"]))) === "") {
+				return yield* GitFixtureError.make({
+					code: "empty-commit",
+					cwd: seed,
+					args: ["commit", "-m", message],
+					branch,
+				});
+			}
+			yield* run(gitOut(seed, ["commit", "-q", "-m", message]));
+			yield* run(gitOut(seed, ["push", "-q", "origin", branch]));
+			return yield* run(gitOut(seed, ["rev-parse", "HEAD"]));
+		});
+
+		const push = unveiled(
+			Effect.fn("effected.git.LocalRemote.push")(function* (
+				more: Readonly<Record<string, string | Uint8Array>>,
+				message: string,
+				pushOptions: LocalRemotePushOptions = {},
+			) {
+				const branch = pushOptions.branch ?? "main";
+				const exists = yield* run(spawnGit(seed, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`]));
+				yield* run(
+					gitOut(seed, exists.exitCode === 0 ? ["checkout", "-q", branch] : ["checkout", "-q", "-b", branch, "main"]),
+				);
+				return yield* commitAndPush(branch, more, message, pushOptions.remove ?? []);
+			}, veiled),
+		);
+
+		const advance = unveiled(
+			Effect.fn("effected.git.LocalRemote.advance")(function* (
+				branch: string,
+				more: Readonly<Record<string, string | Uint8Array>>,
+				message: string,
+				advanceOptions: { readonly remove?: ReadonlyArray<string> } = {},
+			) {
+				// The bare repository's tip, not the seed's copy of the branch: anything may have pushed since. A branch the
+				// remote lacks fails the fetch. The seed work tree is clean between calls, so the forced checkout loses nothing.
+				const tracking = `refs/remotes/origin/${branch}`;
+				yield* run(gitOut(seed, ["fetch", "-q", "origin", `+refs/heads/${branch}:${tracking}`]));
+				yield* run(gitOut(seed, ["checkout", "-q", "-f", "-B", branch, tracking]));
+				return yield* commitAndPush(branch, more, message, advanceOptions.remove ?? []);
+			}, veiled),
+		);
+
+		const remote = {
+			url,
+			path: bare,
+			seedHead,
+			head,
+			push: (more, message, pushOptions) => Semaphore.withPermits(lane, 1)(push(more, message, pushOptions)),
+			advance: (branch, more, message, advanceOptions) =>
+				Semaphore.withPermits(lane, 1)(advance(branch, more, message, advanceOptions)),
+		} satisfies LocalRemote;
+		if (options.network !== true) return remote;
+		// git writes the file, so the subsection is quoted and escaped as git's own parser expects, whatever the path.
+		const networkUrl = `https://example.invalid/${encodeURIComponent(name)}.git`;
+		yield* run(gitOut(root, ["config", "--file", globalConfig, `url.${url}.insteadOf`, networkUrl]));
+		yield* run(gitOut(root, ["config", "--file", globalConfig, "protocol.file.allow", "always"]));
+		return { ...remote, networkUrl, globalConfig } satisfies NetworkRemote;
+	}, veiled),
+);
 
 /**
  * Test tooling for code that drives git against a remote: an isolated git environment, the `GitRunOptions` and layer
@@ -1598,8 +1647,9 @@ export class GitFixture {
 		cwd: string,
 		args: ReadonlyArray<string>,
 		options?: { readonly env?: Readonly<Record<string, string>>; readonly globalConfig?: string },
-	) => Effect.Effect<string, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> =
-		Effect.fn("effected.git.GitFixture.git")(gitOut);
+	) => Effect.Effect<string, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+		Effect.fn("effected.git.GitFixture.git")(gitOut, veiled),
+	);
 
 	/**
 	 * `GitFixture.git` answering stdout as the bytes git wrote: nothing is trimmed and nothing decoded. For a
@@ -1618,9 +1668,9 @@ export class GitFixture {
 		cwd: string,
 		args: ReadonlyArray<string>,
 		options?: { readonly env?: Readonly<Record<string, string>>; readonly globalConfig?: string },
-	) => Effect.Effect<Uint8Array, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> = Effect.fn(
-		"effected.git.GitFixture.gitBytes",
-	)(gitOutBytes);
+	) => Effect.Effect<Uint8Array, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+		Effect.fn("effected.git.GitFixture.gitBytes")(gitOutBytes, veiled),
+	);
 
 	/**
 	 * Runs `effect` and records every git process its `Git` members spawn, git's own child processes included, through
@@ -1659,8 +1709,10 @@ export class GitFixture {
 	static readonly recordSpawns: <A, E, R>(
 		effect: Effect.Effect<A, E, R>,
 		options?: RecordSpawnsOptions,
-	) => Effect.Effect<readonly [A, ReadonlyArray<GitSpawn>], E | GitFixtureError, R | FileSystem.FileSystem> =
-		recordSpawns;
+	) => Effect.Effect<readonly [A, ReadonlyArray<GitSpawn>], E | GitFixtureError, R | FileSystem.FileSystem> = (
+		effect,
+		options,
+	) => unveil(recordSpawns(effect, options));
 
 	/**
 	 * Builds `<dir>/<name>.git`, a bare repository on `main` holding `files` in one commit, and returns it as a

@@ -17,6 +17,9 @@ import { scrubDeclarationMapsUnder } from "./scrub-declaration-maps.js";
 import { resolvePortableTsconfig } from "./tsconfig-resolver.js";
 import { writeTsdocConfig } from "./tsdoc-config.js";
 
+/** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
+const NUL = String.fromCodePoint(0);
+
 function unscopedName(name: string): string {
 	const slash = name.lastIndexOf("/");
 	return slash >= 0 ? name.slice(slash + 1) : name;
@@ -155,7 +158,8 @@ export const generateMeta: (
 	let firstFailure: { readonly error: unknown } | undefined;
 	// Identity key for the rollup-only-fatal dedup: code + text. Keyed on both so a same-text but
 	// different-category message cannot collide, and only CI-fatal Run B entries are recorded (see below).
-	const diagnosticKey = (e: import("../report/collector.js").DiagnosticInput): string => `${e.code ?? ""}\0${e.text}`;
+	const diagnosticKey = (e: import("../report/collector.js").DiagnosticInput): string =>
+		`${e.code ?? ""}${NUL}${e.text}`;
 	// A copy with the unreliable rollup `file`/`line`/`column` dropped — the bundled-rollup run's positions
 	// point into the rolled-up .d.ts, not the source, so they are worse than no location.
 	const stripLocation = (

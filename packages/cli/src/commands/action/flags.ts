@@ -12,7 +12,7 @@ export const buildFlags = {
 	noValidate: Flag.Boolean("no-validate").pipe(
 		// Omission fails unless a boolean flag is given a fallback.
 		Flag.withDefault(false),
-		Flag.withDescription("Skip validating the config and action.yml, and the bundle size check"),
+		Flag.withDescription("Skip validating the config and action.yml, and the bundle size and control-byte checks"),
 	),
 	noPersist: Flag.Boolean("no-persist").pipe(
 		Flag.withDefault(false),

@@ -32,12 +32,18 @@ sources:
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: "2026-12-04T00:00:00Z"
+  - id: owner-ruling-output
+    resource: https://github.com/spencerbeggs/effected/issues/1678
+    author: human:spencer
+    last_modified: "2026-12-10T00:00:00Z"
+  - id: output-veil-copies
+    resource: ../../__test__/output-veil-copies.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T10:15:57Z
+  at: 2026-12-11T20:11:29Z
 x-okfit-integrity:
   generated:
-    body: 4258b78cea6456f0
+    body: 04638636c5f73c8d
 ---
 
 # Observability standards
@@ -251,7 +257,8 @@ rare and low-level, not a default performance optimization.
 - On failure, `error.type` is the tagged error's tag.
 - A span's exit is data a tracer may inspect or serialize, not only an
   annotation: a span over a child process's output ends with a stand-in that
-  holds none of it, as [`commands`](../modules/commands.md#errors) does.
+  holds none of it, as [`commands`](../modules/commands.md#errors) does. The
+  full rule is under [Data safety](#data-safety).
 
 ## Metrics
 
@@ -341,6 +348,43 @@ rare and low-level, not a default performance optimization.
 - Strip userinfo, query strings and fragments from URLs. Prefer
   `url.template`.
 - Error attributes carry the tag and a fixed message.
+- **No span exit holds what a child process printed.**[^owner-ruling-output]
+  Two halves, both required:
+  - An error's `message` never carries subprocess output. The output stays
+    on a field the caller reads on purpose (`stdout`, `stderr`, `detail`),
+    and a `messageWithOutput()` method renders its tail for a caller that
+    wants it in its own log, as `commands`' `CommandFailedError` does.
+  - The message rule does not clear a span exit: the error still holds the
+    output on its field, and a success value that is output (`Git.show`,
+    `Git.revParse`, `LspProbe.initialize`) is the exit itself. So every span
+    over a subprocess ends with a stand-in: the value swapped for an empty
+    token and each error for one with its output fields dropped, swapped
+    back outside the span so the caller receives the real objects.
+    `@effected/commands`' `OutputVeil` is that mechanism. A module that may
+    not import `commands` (all of `git`, `github-actions`, `lsp`,
+    `package-json` and `bundler`, and `npm`'s vocabulary modules) carries a
+    byte-identical copy of its `internal/veil.ts`, which the root
+    `output-veil-copies` test enforces.
+  - A veil protects only the span that applies it: an error that carries
+    output crosses every span above it, a consumer's included. So a span
+    that encloses a veiled one and can see its error (`npm`'s
+    `Manifest.resolve` over a subprocess catalog resolver) applies its own.
+  - No log line emitted inside a kit span carries subprocess output: core's
+    `tracerLogger` writes every log line (message, annotations and a logged
+    cause) to the current span as an event, so a `logDebug` of a child's
+    stdout puts it in the trace at a Debug minimum level whatever the
+    span's exit holds. A transcript line names the argv, the exit code and
+    byte counts, never the text. An action that wants a child's complaint
+    in its own runner log writes it through a channel that is not a span
+    event, never through `Effect.log*`.
+  - The rule covers every error that wraps a child's failure, not only the
+    ones that spawn: `npm`'s `CatalogAssemblyError` (a pnpmfile hook's
+    error) and `bundler`'s `BundlerError` keep the cause's text out of
+    `message` and render it through `messageWithOutput()`.
+  - Each package whose spans enclose a subprocess has a recording-tracer
+    test (`*.leak.test.ts`, the technique of `commands`'
+    `__test__/Run.leak.test.ts`) showing no child output in any of its span
+    exits, attributes or events, with a case run at a Debug minimum level.
 - Core's OTLP tracer exports a failed span's error message as its status
   message and the message and stack trace as an `exception` event, and its
   logger does the same for a logged cause. A library cannot stop that: the
@@ -439,3 +483,14 @@ one is a minor. A refactor with identical telemetry output is a patch.
     parser metrics family, and the branch's rulings on hyphenated segments,
     nested public spans at `Info`, operator-actionable warnings and core's
     HTTP client span.
+[^owner-ruling-output]: Owner's ruling on
+    [#1678](https://github.com/spencerbeggs/effected/issues/1678),
+    2026-12-10: errors stop carrying output in `message`, and the spans
+    over output-valued successes still end with a stand-in, applied
+    to `GitCommandError`, `ToolInstallerError`, `ArtifactError`,
+    `ActionCacheError` and `LspProbe`'s `StreamEnded`, each as a behaviour
+    break with a changeset and an upgrade-ledger entry. Its 2026-12-11
+    follow-up extended it to every `LspTestFailure` reason, to
+    `CatalogAssemblyError` and `BundlerError`, and to log lines inside a kit
+    span, and had `Checkout` keep git's complaint in the runner log through
+    `messageWithOutput()`.

@@ -16,6 +16,11 @@ export interface ProcessGuardHost {
 	on(event: "uncaughtException", listener: (error: Error, origin: string) => void): unknown;
 	/** Register the `unhandledRejection` listener. */
 	on(event: "unhandledRejection", listener: (reason: unknown) => void): unknown;
+	/**
+	 * Register the `SIGUSR2` listener. Used only by an {@link ProcessGuardOptions.injectCrash} whose `at` is
+	 * `"signal"`.
+	 */
+	on(event: "SIGUSR2", listener: () => void): unknown;
 	/** Raise an `uncaughtException` to the registered listeners. Used only by {@link ProcessGuardOptions.injectCrash}. */
 	emit(event: "uncaughtException", error: Error, origin: "uncaughtException" | "unhandledRejection"): unknown;
 	/** Raise an `unhandledRejection` to the registered listeners. Used only by {@link ProcessGuardOptions.injectCrash}. */
@@ -62,8 +67,11 @@ export interface ProcessGuardPolicy {
  * @public
  */
 export interface ProcessGuardInjection {
-	/** `"load"`: before `load` is called. `"connected"`: after the first {@link ProcessGuardControl.markConnected}. */
-	readonly at: "load" | "connected";
+	/**
+	 * `"load"`: before `load` is called. `"connected"`: after the first {@link ProcessGuardControl.markConnected}.
+	 * `"signal"`: each time the process receives `SIGUSR2`, so the test chooses the moment.
+	 */
+	readonly at: "load" | "connected" | "signal";
 	/** Which event to raise. */
 	readonly kind: "uncaughtException" | "unhandledRejection";
 }
@@ -119,7 +127,8 @@ export interface ProcessGuardControl {
 	 * - The server keeps serving until `next` settles: the guard only waits.
 	 *   A second crash while `next` is pending ends the flush and exits at
 	 *   once, so does a crash `next` raises itself: `next` runs at most once.
-	 * - The guard listens for no signal. A signal arriving while `next` is
+	 * - The guard listens for no signal, unless `injectCrash` is at
+	 *   `"signal"`, where it listens for `SIGUSR2` alone. A signal arriving while `next` is
 	 *   pending goes to whatever else handles it (the platform runner's
 	 *   teardown, which closes the server's scope), and the process may end
 	 *   that way before `next` settles.
@@ -169,6 +178,15 @@ export interface ProcessGuardOptions {
 	 *   `"exitBeforeConnect"` logs and keeps serving. It is never raised if
 	 *   `markConnected` is never called. A throw from a test double's `exit`
 	 *   there is dropped.
+	 * - `"signal"` raises it each time the process receives `SIGUSR2`, from the
+	 *   moment the listeners are installed: the test picks the moment, such as
+	 *   after the server has answered a request whose span has ended, and sends
+	 *   it with `process.kill(pid, "SIGUSR2")`. The policy half that applies is
+	 *   whichever holds then, so a crash the policy exits on after connect runs
+	 *   the {@link ProcessGuardControl.useBeforeExit} flush end to end, and one
+	 *   it only logs leaves the server serving for the next signal. It is
+	 *   raised synchronously in the signal listener. POSIX only: Windows has no
+	 *   `SIGUSR2`. A throw from a test double's `exit` there is dropped.
 	 *
 	 * **The `"connected"` report is asynchronous.** It is raised on a later
 	 * tick, a `setTimeout(0)` after `markConnected`, so it can land after the
@@ -177,8 +195,8 @@ export interface ProcessGuardOptions {
 	 * `McpProcess.stderrUntil` from `@effected/mcp-kit/testing`, for an MCP
 	 * server) rather than reading it once.
 	 *
-	 * Either is raised only through `host.emit`, on a `setTimeout(0)` tick,
-	 * never as a real throw or rejection, so the guard's listeners handle it
+	 * Each is raised only through `host.emit` (`"load"` and `"connected"` on a
+	 * `setTimeout(0)` tick), never as a real throw or rejection, so the guard's listeners handle it
 	 * the same way under the real `process` and under a test double. Under
 	 * `process`, every listener registered for the event sees it, not only
 	 * the guard's. It carries an `[injected]` message; a rejection is emitted
@@ -194,7 +212,7 @@ type InjectedKind = ProcessGuardInjection["kind"];
 const isInjectedKind = (kind: unknown): kind is InjectedKind =>
 	kind === "uncaughtException" || kind === "unhandledRejection";
 
-const INJECT_AT: ReadonlyArray<ProcessGuardInjection["at"]> = ["load", "connected"];
+const INJECT_AT: ReadonlyArray<ProcessGuardInjection["at"]> = ["load", "connected", "signal"];
 const INJECT_KIND: ReadonlyArray<ProcessGuardInjection["kind"]> = ["uncaughtException", "unhandledRejection"];
 
 /** Emit one injected crash through the host, to the listeners the guard installed there. */
@@ -276,7 +294,7 @@ export class ProcessGuard {
 
 	/**
 	 * Parse a test-only crash-injection setting into {@link ProcessGuardOptions.injectCrash}: `<at>:<kind>`, where `at`
-	 * is `"load"` or `"connected"` and `kind` is `"uncaughtException"` or `"unhandledRejection"`. Anything else, or no
+	 * is `"load"`, `"connected"` or `"signal"` and `kind` is `"uncaughtException"` or `"unhandledRejection"`. Anything else, or no
 	 * value, is `undefined` (no injection), so a launcher can pass an environment variable straight through and every
 	 * launcher shares one grammar.
 	 *
@@ -376,6 +394,15 @@ export class ProcessGuard {
 
 		const inject = options.injectCrash;
 		const injectKind = isInjectedKind(inject?.kind) ? inject.kind : undefined;
+		if (inject?.at === "signal" && injectKind !== undefined) {
+			host.on("SIGUSR2", () => {
+				try {
+					emitInjected(host, injectKind);
+				} catch {
+					// Only a test double's `exit` throws here; a real one never returns.
+				}
+			});
+		}
 		if (inject?.at === "load" && injectKind !== undefined) {
 			// Settled either way, so a host whose exit throws can never leave `run` waiting.
 			await new Promise<void>((resolve, reject) => {

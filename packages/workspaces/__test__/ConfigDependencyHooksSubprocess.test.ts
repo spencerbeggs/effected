@@ -198,9 +198,11 @@ describe("ConfigDependencyHooks.layerSubprocess — transport failures are typed
 			assert.strictEqual(error.source, "hooks");
 			assert.strictEqual(error.path, ROOT);
 			// The child printed no payload line, so its stderr is the only account of
-			// why: the caller's message carries the tail beside the exit code.
-			assert.include(error.message, "exit 7");
-			assert.include(error.message, "boom from node");
+			// why: the caller's error renders the tail beside the exit code on
+			// request, and its message names neither (effected#1678).
+			assert.include(error.messageWithOutput(), "exit 7");
+			assert.include(error.messageWithOutput(), "boom from node");
+			assert.notInclude(error.message, "boom from node");
 			// Run.jsonLine's CommandOutputError sits under the error that carries
 			// that message: its own message names the exit code and no output, and
 			// the captured stderr stays on its `stderr` field.

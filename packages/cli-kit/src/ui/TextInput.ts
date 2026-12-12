@@ -9,6 +9,9 @@ import { KeyTable } from "./KeyTable.js";
 import { UiKey } from "./UiKey.js";
 import { Styled, useGlyphs, useTerminalSize } from "./UiTheme.js";
 
+/** DEL, built at run time: a bundler may print a control-character escape into a bundle as a raw byte. */
+const DEL = String.fromCodePoint(0x7f);
+
 /**
  * Where a {@link TextInput} is: its value, the cursor within it, and whether enter was pressed.
  *
@@ -142,7 +145,7 @@ const typedKeys = (input: string, key: Parameters<typeof UiKey.fromInk>[1]): Rea
 			keys.push(UiKey.named("enter"));
 			break;
 		}
-		if (piece === "\u007f" || piece === "\b") keys.push(UiKey.named("backspace"));
+		if (piece === DEL || piece === "\b") keys.push(UiKey.named("backspace"));
 		else if (piece === "\n") keys.push(UiKey.char(" "));
 		else if (!CONTROLS.test(piece)) keys.push(UiKey.char(piece));
 	}

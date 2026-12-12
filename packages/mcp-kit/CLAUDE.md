@@ -96,9 +96,9 @@ carry `initialize`, `initializeWith`, `sentSoFar`, `receivedSoFar`, `settle`, `r
 `startRequest`, `notify`, `sendRaw`, `awaitOutboundMethod`, `stderrSoFar`,
 `consoleLogSoFar`, `close`, `stop`), `McpProcess` (`spawn`; instances carry `send`,
 `sendRaw`, `nextLine`, `readUntilResponse`, `handshake`, `closeStdin`,
-`exitCode`, `stderrSoFar`, `stderrUntil`, `stderrFinal`), `McpProbe` (`initialize`),
+`exitCode`, `stderrSoFar`, `stderrUntil`, `stderrFinal`, `stdoutSoFar`, `transcript`, `pid`, `kill`), `McpProbe` (`initialize`),
 `McpTestFailure`, `McpToolAudit` (`check`), plus the `McpHarnessOptions`,
-`McpProbeOptions`, `McpProbeResult`, `McpProcessStderrUntilOptions`, `McpToolAuditPolicy`, `JsonRpcMessage`,
+`McpProbeOptions`, `McpProbeResult`, `McpProcessStderrUntilOptions`, `McpProcessTranscript`, `McpToolAuditPolicy`, `JsonRpcMessage`,
 `ServedTool` and `ServedResource` types.
 
 ## Load-bearing decisions

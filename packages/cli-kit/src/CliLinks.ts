@@ -9,6 +9,9 @@ import { isAllowedLinkUrl } from "./internal/linkScheme.js";
 import { DRIVE, UNC, encodeForOsc8, fileUrlPath } from "./internal/linkTarget.js";
 import { linkedFile } from "./internal/paths.js";
 
+/** ESC, built at run time: a bundler may print a control-character escape into a bundle as a raw byte. */
+const ESC = String.fromCodePoint(0x1b);
+
 /**
  * Whether file links open in an editor.
  *
@@ -294,7 +297,7 @@ export class CliLinks extends Context.Service<CliLinks, CliLinksShape>()("@effec
 			if (Option.isNone(url)) return label;
 			const written = encodeForOsc8(cleanUrl(url.value));
 			if (!isAllowedLinkUrl(written)) return label;
-			return `\u001B]8;;${written}\u001B\\${label}\u001B]8;;\u001B\\`;
+			return `${ESC}]8;;${written}${ESC}\\${label}${ESC}]8;;${ESC}\\`;
 		};
 }
 

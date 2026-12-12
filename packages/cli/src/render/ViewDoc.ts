@@ -6,7 +6,17 @@ import { Doc, Fmt, Status } from "@effected/cli-kit";
 import { DiffDoc } from "./DiffDoc.js";
 import { layoutIssues } from "./issues.js";
 import type { LaidLine } from "./Lines.js";
-import { GAP, STATUS, TONE, alignColumns, layoutGroup, locationOf, oneLine, verdictText } from "./Lines.js";
+import {
+	GAP,
+	STATUS,
+	TONE,
+	alignColumns,
+	layoutGroup,
+	locationOf,
+	oneLine,
+	outputLines,
+	verdictText,
+} from "./Lines.js";
 import type { Issue, Level, RunView, Tone } from "./RunView.js";
 
 /** How {@link renderDoc} draws. */
@@ -208,6 +218,7 @@ export const renderDoc = (view: RunView, options: DocOptions): ReadonlyArray<Doc
 			: []),
 		...view.hints.map((hint): LineOf => [oneLine(hint)]),
 		...(view.failure !== undefined ? [[Doc.text(`Failed: ${oneLine(view.failure)}`, "error")] as LineOf] : []),
+		...outputLines(view.failureOutput).map((line): LineOf => [`${GAP}${line}`]),
 		[
 			Doc.status(Status.core, TONE[view.verdict.tone]),
 			" ",

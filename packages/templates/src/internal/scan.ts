@@ -13,6 +13,9 @@ import { PlacedSection, Section } from "../Section.js";
 import type { Eol, SectionDialect } from "../SectionDialect.js";
 import { parseAttributeRun } from "./attributes.js";
 
+/** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
+const NUL = String.fromCodePoint(0);
+
 /** The ways a document can be structurally unreadable. */
 export const SCAN_FAILURE_REASONS = [
 	"unterminatedSection",
@@ -93,7 +96,7 @@ interface MarkerHit {
 }
 
 /** The identity two sections must share to be duplicates of each other. */
-export const identityOf = (key: string, style: CommentStyle): string => `${key}\u0000${style.id}`;
+export const identityOf = (key: string, style: CommentStyle): string => `${key}${NUL}${style.id}`;
 
 const collectHits = (text: string, dialect: SectionDialect): ReadonlyArray<MarkerHit> => {
 	const hits: Array<MarkerHit> = [];

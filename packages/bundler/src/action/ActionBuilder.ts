@@ -99,7 +99,7 @@ export interface ActionBuilderOptions {
 	readonly root: string;
 	/** The decoded `[action]` table. */
 	readonly config: ActionConfig;
-	/** Whether to validate before bundling and check bundle sizes after it. */
+	/** Whether to validate before bundling, and check the bundles' sizes and raw control bytes after it. */
 	readonly validate: boolean;
 	/** Whether to copy the build locally. `persistLocal.enabled = false` turns that off too. */
 	readonly persist: boolean;
@@ -128,9 +128,9 @@ export class ActionBuildResult extends Schema.Class<ActionBuildResult>("ActionBu
 	/** What differs from the committed build. Present only under check, and empty when nothing does. */
 	drift: Schema.optionalKey(Schema.Array(DriftEntry)),
 	/**
-	 * Whether validation (and with it the bundle size check) ran. `false` when the build was asked not to validate,
-	 * which `validation` alone cannot say: a skipped validation is empty and valid. Absent on a result written before
-	 * it was reported.
+	 * Whether validation (and with it the bundle size and control-byte checks) ran. `false` when the build was asked
+	 * not to validate, which `validation` alone cannot say: a skipped validation is empty and valid. Absent on a result
+	 * written before it was reported.
 	 */
 	validated: Schema.optionalKey(Schema.Boolean),
 	/** Whether a warning failed the build like an error: `validation.strict`, else whether the run was under CI. */
@@ -175,9 +175,11 @@ export class ActionBuilder {
 	 * @remarks
 	 * It writes nothing to stdout; rendering belongs to the caller. A step that fails stops the ones after it, so an
 	 * invalid action leaves `dist` as it was, and a failed build or size check persists nothing. In strict mode, set
-	 * by `validation.strict` or else by running under CI, a warning fails like an error. With `validate` false, neither
-	 * validation nor the size check runs. `build.importCheck` and a worker's own `importCheck` alone decide whether each
-	 * bundle is imported to prove it loads, per {@link ActionBundle.build}.
+	 * by `validation.strict` or else by running under CI, a warning fails like an error. A bundle past
+	 * `validation.maxBundleSize`, or holding a raw C0 control byte other than tab, newline and CR, or a DEL, is a warning
+	 * ({@link ActionValidation.checkBundleBytes}). With `validate` false, neither validation nor those two bundle checks
+	 * run. `build.importCheck` and a worker's own `importCheck` alone decide whether each bundle is imported to prove it
+	 * loads, per {@link ActionBundle.build}.
 	 *
 	 * Validation and persisting go through the provided `FileSystem`, while bundling always works on the real disk,
 	 * because rolldown does. A memory filesystem therefore suits {@link ActionValidation} and {@link PersistLocal} tests,
@@ -233,15 +235,23 @@ export class ActionBuilder {
 				});
 			}
 
-			const oversized = options.validate
-				? ActionValidation.checkBundleSizes(
-						config,
-						build.entries.flatMap((entry) => (entry.stats !== undefined ? [entry.stats] : [])),
+			const built = build.entries.flatMap((entry) => (entry.stats !== undefined ? [entry.stats] : []));
+			const oversized = options.validate ? ActionValidation.checkBundleSizes(config, built) : [];
+			// Each bundle as written, read back for the raw control bytes a bundler can print (a NUL makes git call it binary).
+			const controlBytes = options.validate
+				? ActionValidation.checkBundleBytes(
+						yield* Effect.forEach(built, (stats) =>
+							Effect.map(fs.readFile(path.join(outDir, `${stats.entry}.js`)), (bytes) => ({
+								entry: stats.entry,
+								outputPath: stats.outputPath,
+								bytes,
+							})),
+						),
 					)
 				: [];
 			const validation = ActionValidation.resultOf(
 				before.errors,
-				[...before.warnings, ...oversized],
+				[...before.warnings, ...oversized, ...controlBytes],
 				strict && options.validate,
 			);
 			if (!validation.valid) return yield* failValidation(validation, build);

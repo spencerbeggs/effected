@@ -207,6 +207,15 @@ holds: `process` is passed in by the caller. `setTimeout` and
 `clearTimeout` (for `injectCrash`, and the 2 second `useBeforeExit` bound
 when the host passes no `setTimer`) are the only globals used.
 
+`injectCrash` takes `at: "load" | "connected" | "signal"`. `"signal"` installs a
+`SIGUSR2` listener through `host.on` (the host's third `on` overload, which
+`McpGuardHost` in mcp-kit repeats) beside the two crash listeners and emits the
+injected crash synchronously on each signal: the one way a test chooses when a
+post-connect crash lands, so a guard exit's `useBeforeExit` flush is provable
+end to end for a serving process (mcp-kit's `McpGuard.test.ts` ships a tool
+call's span to an `OtlpCollector` this way, with a `SIGKILL` control). No other
+`at` listens for a signal.
+
 `ProcessGuard.run` launches nothing. The caller's `load(guard)` starts the
 server and calls `guard.markConnected()` once it is serving (a plain
 callback, so a non-Effect LSP and `McpGuard`'s `McpStdio.launch` `onReady`

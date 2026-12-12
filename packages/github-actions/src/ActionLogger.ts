@@ -23,6 +23,7 @@ import type { ChildProcess } from "effect/process";
 import { ChildProcessSpawner, CommandLine } from "effect/process";
 import { ActionEnvironment } from "./ActionEnvironment.js";
 import * as CappedLines from "./internal/cappedLines.js";
+import { outputShows } from "./internal/failureOutput.js";
 import { observeExit, observeSpawn, spawnStart } from "./internal/metrics.js";
 import type { StepFrame, StepOutcome } from "./internal/stepLog.js";
 import * as StepLog from "./internal/stepLog.js";
@@ -583,6 +584,10 @@ export const runCommand = (
 			const collect = options?.collect !== false;
 			const drain = Duration.fromInputUnsafe(options?.drain ?? COMMAND_DRAIN);
 			yield* Effect.logInfo(`$ ${options?.display ?? commandLine(command)}`);
+			// The child's lines are its output, so they go to the runner through `Console`, never through Effect's
+			// logger: core's `tracerLogger` would make each one an event of the span the call runs in. A step captures
+			// a `Console` line as detail just as it does a log line, and they show when an Info line would.
+			const shows = yield* outputShows("Info");
 			const start = yield* spawnStart;
 			const handle = yield* observeSpawn(spawner.spawn(command));
 			const collected: Record<"stdout" | "stderr", Array<string>> = { stdout: [], stderr: [] };
@@ -600,7 +605,7 @@ export const runCommand = (
 					: text;
 				return kept.pipe(
 					CappedLines.splitLines(lineLimit),
-					Stream.runForEach((line) => Effect.logInfo(line)),
+					Stream.runForEach((line) => (shows ? Console.log(CommandNeutralizer.text(line)) : Effect.void)),
 				);
 			};
 			const exited = yield* Deferred.make<void>();
@@ -867,7 +872,14 @@ export class ActionLogger extends Context.Service<ActionLogger, ActionLoggerShap
 	 * for as long as it lives. What it wrote after that is not read or collected. See
 	 * {@link ActionCommandOptions.drain}.
 	 *
-	 * Both streams are decoded as UTF-8 text and logged line by line, so this suits a child whose output is text; a
+	 * The child's lines are written through `Console`, not Effect's logger, so none becomes an event of the span the
+	 * call runs in (core's `tracerLogger` writes every log line emitted inside a span to that span) and no other
+	 * installed logger, such as an OTLP exporter, receives them. Inside a step they are its detail, as a log line would
+	 * be; outside one they print to the runner's log. They show when an `Info` line would: at a minimum level above
+	 * `Info`, or with no logger installed, they are not written. The `$ <display>` and `exit <code>` lines are the
+	 * kit's own and are logged at `Info`.
+	 *
+	 * Both streams are decoded as UTF-8 text and written line by line, so this suits a child whose output is text; a
 	 * binary stream needs the raw `ChildProcessSpawner` handle. A line breaks at LF, CRLF or a lone CR.
 	 *
 	 * A line longer than 1 MiB of text (1,048,576 UTF-16 code units) is **cut, not refused**: it is logged as several

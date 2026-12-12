@@ -3,6 +3,9 @@ import { ChildProcess } from "effect/process";
 import { REDACTED, credentialSegments, maskSecrets, maskUserinfoAnywhere } from "./internal/redact.js";
 import { redactRemoteText, remoteSecrets } from "./internal/redactRemote.js";
 
+/** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
+const NUL = String.fromCodePoint(0);
+
 /**
  * A pure `git` invocation: the spawnable command plus the diagnostic argv the
  * error taxonomy is allowed to persist.
@@ -1939,7 +1942,7 @@ export class GitCommand {
 	 * argv. When NO path is ignored, git exits 1 with silent stderr.
 	 */
 	static readonly checkIgnore = (paths: ReadonlyArray<string>): GitInvocation =>
-		git(["check-ignore", "-z", "--stdin"], paths.map((path) => `${path}\0`).join(""));
+		git(["check-ignore", "-z", "--stdin"], paths.map((path) => `${path}${NUL}`).join(""));
 
 	/**
 	 * Mutating: `git worktree add [--force] [--detach] <path> [<ref>]` —
@@ -2192,7 +2195,7 @@ export class GitCommand {
 	): GitInvocation =>
 		git(
 			["update-index", "-z", "--index-info"],
-			entries.map(({ path, mode, oid }) => `${mode} ${oid}\t${path}\0`).join(""),
+			entries.map(({ path, mode, oid }) => `${mode} ${oid}\t${path}${NUL}`).join(""),
 		);
 
 	/**

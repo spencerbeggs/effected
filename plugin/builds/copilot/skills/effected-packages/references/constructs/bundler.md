@@ -19,7 +19,7 @@
 | `ActionPersistLocalOptions` | Class | The local copy of an action's build for testing with nektos/act, the `[action.persistLocal]` table. | copy an action build locally for nektos act testing |
 | `ActionProgress` | TypeAlias | Progress through one action build, as it happens. | |
 | `ActionStep` | TypeAlias | A step of an action build that is not an entry's bundle. | |
-| `ActionValidation` | Class | Checks an action's config, entry points and `action.yml`, and the size of what it built. | check action config, entry points, action.yml and bundle sizes before shipping |
+| `ActionValidation` | Class | Checks an action's config, entry points and `action.yml`, and the size and bytes of what it built. | check action config, entry points, action.yml and bundle sizes before shipping, find raw NUL or other control bytes in a built bundle that make git read it as binary (`checkBundleBytes`) |
 | `ActionValidationOptions` | Class | What an action build checks before it builds, the `[action.validation]` table. | require action.yml, cap bundle size, treat warnings as errors |
 | `ActionValidationRunOptions` | Interface | How `ActionValidation.validate` decides strict mode. | |
 | `ActionWorker` | Class | A worker written as a table, `[action.entries.workers.<name>]`, for a worker that needs more than its source. | a worker bundle as its own table, source and a per-worker import check opt-out |

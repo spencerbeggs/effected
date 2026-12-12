@@ -1,5 +1,8 @@
 import { Schema } from "effect";
 
+/** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
+const NUL = String.fromCodePoint(0);
+
 /**
  * A comment delimiter: non-empty, and free of control characters.
  *
@@ -92,7 +95,7 @@ export class CommentStyle extends Schema.Class<CommentStyle>("CommentStyle")({
 	 * so the encoding is unambiguous.
 	 */
 	get id(): string {
-		return `${this.prefix}\u0000${this.suffix ?? ""}`;
+		return `${this.prefix}${NUL}${this.suffix ?? ""}`;
 	}
 
 	/** True when the style wraps its content, i.e. it carries a suffix. */

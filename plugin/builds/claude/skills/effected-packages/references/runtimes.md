@@ -8,9 +8,10 @@ Resolve semver-compatible Node.js, Bun and Deno versions from live release feeds
 import { BunResolver, DenoResolver, GitHubClient, NodeResolver, NodeSchedule } from "@effected/runtimes";
 ```
 
-Two entrypoints. The root holds the resolvers. **`@effected/runtimes/distribution`** holds where a release is downloaded from, and imports none of the resolvers, their HTTP client or their bundled snapshots, so an action bundle that needs only download URLs carries none of them:
+Three entrypoints. The root holds the resolvers. **`@effected/runtimes/distribution`** holds where a release is downloaded from, and imports none of the resolvers, their HTTP client or their bundled snapshots, so an action bundle that needs only download URLs carries none of them. **`@effected/runtimes/checksum`** fetches the publisher's SHA-256 for an archive; it needs `HttpClient` and still imports no resolver, GitHub client or snapshot, so an action bundle can carry it too. Import both subpaths, never the root, in an action:
 
 ```ts
+import { RuntimeChecksum } from "@effected/runtimes/checksum";
 import { RuntimeDistribution, RuntimeHost } from "@effected/runtimes/distribution";
 ```
 
@@ -22,7 +23,13 @@ import { RuntimeDistribution, RuntimeHost } from "@effected/runtimes/distributio
 - **`GitHubClient` / `GitHubAuth`** — the authenticated REST seam Bun/Deno need. `GitHubAuth` ships `.anonymous`, `.token(redactedPat)` and `.layer` (env-detected: `GITHUB_PERSONAL_ACCESS_TOKEN`, then `GITHUB_TOKEN`, then anonymous, read through `Config` so a test swaps the `ConfigProvider` rather than mutating `process.env`). `GitHubClient.layerDefault` pre-wires `GitHubAuth.layer` over `FetchHttpClient.layer`; `GitHubClient.layer` takes your own `HttpClient | GitHubAuth`. `NodeResolver` needs only `HttpClient` (nodejs.org is unauthenticated).
 - **`NodeSchedule` / `NodeRelease`** — Node release-line lifecycle, deliberately non-mutable: `NodeSchedule.fromData(rawScheduleJson)` parses the upstream feed shape; `schedule.phaseFor(version, now)` and `schedule.entryFor(version)` take a `{ major, minor? }`-shaped release line (a `SemVer` satisfies it structurally). `NodeRelease` is a plain `Schema.Class` (`version`, `npm`, `date`) whose `release.phase(schedule, now)` / `release.isLts(schedule, now)` ask the same question of a specific release — phase is a function of `(release, schedule, now)`, not a property either object carries.
 
-- **`RuntimeDistribution`** (`./distribution`) — pure, no IO and no release data. `nodeResult`, `bunResult`, `denoResult` and `resolveResult(runtime, request)` map `{ version, os, arch }` to a `Result` of `{ url, format, subdirectory?, binary }`; `resolve(runtime, request)` is the same as an `Effect` in a span. The four fields are exactly what `@effected/github-actions`' `ToolInstaller.provisionArchive` takes beside `tool` and `version`, so the answer spreads straight in. `os` and `arch` use Node's `process.platform` and `process.arch` spelling (`RuntimeOs`, `RuntimeArch`); `RuntimeHost.fromProcess(platform, arch)` and `RuntimeHost.fromRunner(RUNNER_OS, RUNNER_ARCH)` narrow raw strings to a host, each answering `Option`. A host the runtime does not publish for at that version fails `UnsupportedHostError` (Node.js's macOS x64 tarball ends with `26.x`, 32-bit ARM Linux with `23.x`), and a version older than the table's floor (Node.js 16, Bun 1.0, Deno 1.0) fails `UnsupportedVersionError`, never a guessed URL. Prereleases: a Node.js `alpha`, which `nodejs.org/dist` publishes, resolves; every other Node.js prerelease, and every Bun or Deno prerelease, fails `UnsupportedVersionError` with `reason: "prerelease"`. A prerelease has the targets of the release it precedes. No fallback host is chosen: a Windows on ARM caller that wants the x64 build asks for `arch: "x64"` itself.
+- **`RuntimeDistribution`** (`./distribution`) — pure, no IO and no release data. `nodeResult`, `bunResult`, `denoResult` and `resolveResult(runtime, request)` map `{ version, os, arch }` to a `Result` of `{ url, format, subdirectory?, binary }`; `resolve(runtime, request)` is the same as an `Effect` in a span. The four fields are exactly what `@effected/github-actions`' `ToolInstaller.provisionArchive` takes beside `tool` and `version`, so the answer spreads straight in. `os` and `arch` use Node's `process.platform` and `process.arch` spelling (`RuntimeOs`, `RuntimeArch`); `RuntimeHost.fromProcess(platform, arch)` and `RuntimeHost.fromRunner(RUNNER_OS, RUNNER_ARCH)` narrow raw strings to a host, each answering `Option`. A host the runtime does not publish for at that version fails `UnsupportedHostError` (Node.js's macOS x64 tarball ends with `26.x`, 32-bit ARM Linux with `23.x`), and a version older than the table's floor (Node.js 16, Bun 1.0, Deno 1.0) fails `UnsupportedVersionError`, never a guessed URL. Prereleases: a Node.js `alpha`, which `nodejs.org/dist` publishes, resolves; every other Node.js prerelease, and every Bun or Deno prerelease, fails `UnsupportedVersionError` with `reason: "prerelease"`. A prerelease has the targets of the release it precedes. No fallback host is chosen: a Windows on ARM caller that wants the x64 build asks for `arch: "x64"` itself. The answer also carries an optional `checksum` (`RuntimeChecksumSource`: `{ url, name }`), where the publisher's SHA-256 for the archive is published: Node.js's `SHASUMS256.txt` for every covered release, Bun's `SHASUMS256.txt` release asset for every covered release, and Deno's `<archive>.zip.sha256sum` asset from `2.0.1`. It is absent for Deno before `2.0.1`, whose releases publish none for the zip. It is a location, not a digest: the subpath does no IO.
+- **`RuntimeChecksum.sha256(distribution)`** (`./checksum`) — `Effect<Option<string>, ChecksumFetchError | ChecksumFileError, HttpClient>`. It fetches the file `checksum` names and answers the archive's digest as 64 lowercase hex digits. It reads `sha256sum` lines (`<hex>  <name>`, or one bare `<hex>`) and Deno's Windows files, which are PowerShell `Get-FileHash` blocks with uppercase hex. There are three outcomes, kept apart:
+  - **`Option.none()`, with no request**, when the distribution has no `checksum`, because the publisher ships none.
+  - **`ChecksumFetchError`** when the file could not be fetched. Its `reason` is `network`, `timeout`, `status` (with `status`) or `too-large`. A caller may fall back on it, to a `--version` probe say, but must never read it as absence.
+  - **`ChecksumFileError`** when the file arrived and is wrong, which is an integrity problem. Its `reason` is `malformed` (with `line`), `missing` (no entry names the archive) or `ambiguous` (two or more do, even when they agree).
+
+  The bounds are statics: `RuntimeChecksum.timeout` is 10 s per attempt, response and body together, and `RuntimeChecksum.maxBytes` is 64 KiB, checked against `content-length` and counted as the body arrives. A network failure, a timeout, a `5xx` or a `429` is retried `RuntimeChecksum.retries` (2) times, backing off from 500 ms. No other `4xx` is retried, and neither is an oversized body. The parameter is structural (`{ readonly checksum?: { url, name } }`), so the subpath reaches no table.
 
 ## Usage
 
@@ -42,10 +49,11 @@ const program = Effect.gen(function* () {
 }).pipe(Effect.provide(RuntimesLive));
 ```
 
-Install the resolved version on a runner with the distribution subpath and `ToolInstaller`:
+Install the resolved version on a runner with the two subpaths and `ToolInstaller`. The publisher's digest makes a cache hit count only when its integrity record holds it:
 
 ```ts
 import { ActionEnvironment, ToolInstaller } from "@effected/github-actions";
+import { RuntimeChecksum } from "@effected/runtimes/checksum";
 import { RuntimeDistribution, RuntimeHost } from "@effected/runtimes/distribution";
 import { Effect, Option } from "effect";
 
@@ -55,8 +63,10 @@ const installNode = (version: string) =>
   const runner = yield* env.pickRunner("os", "arch");
   const host = Option.getOrThrow(RuntimeHost.fromRunner(runner.os, runner.arch));
   const distribution = yield* RuntimeDistribution.resolve("node", { version, ...host });
+  // None when the publisher ships no checksum for this release; a fetch failure stays a typed error.
+  const sha256 = yield* RuntimeChecksum.sha256(distribution);
   const installer = yield* ToolInstaller;
-  return yield* installer.provisionArchive({ tool: "node", version, ...distribution });
+  return yield* installer.provisionArchive({ tool: "node", version, ...distribution, sha256: Option.getOrUndefined(sha256) });
  });
 ```
 

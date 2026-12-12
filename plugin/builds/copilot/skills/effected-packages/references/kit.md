@@ -240,13 +240,17 @@ re-exports it.
   (`ProcessGuardPolicy`): `onUncaught: "exit" | "exitBeforeConnect"`,
   `onRejection: "exit" | "exitBeforeConnect" | "log"`, both defaulting to
   `"exit"`. A rejected `load` is `<label>: startup failed: …` and exit 1 under
-  every policy. `injectCrash: { at: "load" | "connected", kind }` drives
+  every policy. `injectCrash: { at: "load" | "connected" | "signal", kind }` drives
   either half of a policy from a test (`ProcessGuard.parseInjectCrash(env)`
   parses the shared `<at>:<kind>` grammar from a variable, `undefined` for
   anything else); a stdio server is "serving" once its transport is built and
   reading stdin; the `"connected"` report lands on a
   later tick than `markConnected`, so a test waits for it rather than
-  reading stderr once. `@effected/mcp-kit/guard`'s `McpGuard.run` is this guard
+  reading stderr once. `"signal"` raises it each time the process receives
+  `SIGUSR2` (POSIX only; the host gains an `on("SIGUSR2", …)` overload, which
+  `process` satisfies), so a test crashes a serving server after a request
+  whose span has ended and a policy that exits shows the `useBeforeExit` flush
+  end to end. `@effected/mcp-kit/guard`'s `McpGuard.run` is this guard
   plus an MCP stdio launch.
 - **`ProcessTelemetry`** — `ProcessTelemetry.make({ layer, flush })` shares
   one build of an application's telemetry layer between a stdio server's

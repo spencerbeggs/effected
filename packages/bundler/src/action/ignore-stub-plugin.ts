@@ -1,6 +1,7 @@
 import type { Plugin } from "rolldown";
 
-const STUB_PREFIX = "\0effected-action-ignore:";
+// The `\0` prefix that marks a virtual module id, built at run time like every control character in the kit.
+const STUB_PREFIX = `${String.fromCodePoint(0)}effected-action-ignore:`;
 
 /**
  * Replaces each ignored package with a virtual module that throws when it is loaded.

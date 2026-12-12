@@ -471,6 +471,15 @@ const stderr = yield* server.stderrUntil((text) => text.includes("[injected]"), 
   `StreamEnded` if the child exits first and `TimedOut` at the real-time
   timeout, so run the test under `it.live`.
 
+- `at: "signal"` raises it each time the process receives `SIGUSR2`
+  (POSIX only), so the test picks the moment: make the tool call whose span
+  should ship, then `yield* server.kill("SIGUSR2")` for a crash the policy
+  exits on (an `unhandledRejection` under the default `onRejection`), and
+  read the span from an `OtlpCollector`: the guard's `beforeExit` flushed
+  it. `"connected"` fires before any request, so it can never show that
+  flush. [Spawned processes](../../../effect-testing/references/spawned-processes.md)
+  covers the collector and the child's environment.
+
 Test both phases under the same `"exitBeforeConnect"` policy: exit 1 at
 `"load"` and a handshake that still succeeds at `"connected"` is the pair
 that proves the policy switches on the connect signal.

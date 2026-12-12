@@ -29,6 +29,7 @@ interface ToolResult {
 		readonly verdict?: string;
 		readonly package?: string;
 		readonly issues?: { readonly buildOk?: boolean; readonly failure?: { readonly message?: string } };
+		readonly failureOutput?: string;
 	};
 	readonly content?: ReadonlyArray<{ readonly text?: string }>;
 }
@@ -147,6 +148,30 @@ describe("package_build", () => {
 			assert.strictEqual(result.structuredContent?.verdict, "failed");
 			assert.strictEqual(result.structuredContent?.issues?.buildOk, false);
 			assert.strictEqual(result.structuredContent?.issues?.failure?.message, "tsdown exploded");
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("a crash on a child's failure answers its output on failureOutput, beside a failure line without it", () =>
+		Effect.gen(function* () {
+			const printed = "HOOK-REPLAY-PRINTED-THIS";
+			const { harness } = yield* serve({
+				seams: {
+					buildTargetGroups: () =>
+						Promise.reject(
+							new Error("manifest resolution failed", {
+								cause: Object.assign(new Error('Command "node replay-pnpmfile.cjs" failed (exit 1)'), {
+									_tag: "CommandFailedError",
+									stderr: printed,
+									messageWithOutput: () => `Command "node replay-pnpmfile.cjs" failed (exit 1):\n${printed}`,
+								}),
+							}),
+						),
+				},
+			});
+			const result = resultOf(yield* harness.callTool("package_build", {}));
+			assert.strictEqual(result.structuredContent?.verdict, "failed", textOf(result));
+			assert.strictEqual(result.structuredContent?.issues?.failure?.message, "manifest resolution failed");
+			assert.include(result.structuredContent?.failureOutput ?? "", printed);
 		}).pipe(Effect.scoped),
 	);
 

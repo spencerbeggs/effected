@@ -295,6 +295,58 @@ describe("ActionValidation.checkBundleSizes", () => {
 	});
 });
 
+describe("ActionValidation.checkBundleBytes", () => {
+	const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+	const c = (code: number): string => String.fromCodePoint(code);
+	const bundle = (text: string) => ({ entry: "main", outputPath: "dist/main.js", bytes: encode(text) });
+
+	it("reports nothing for text, tab, newline and CR included", () => {
+		assert.deepStrictEqual(ActionValidation.checkBundleBytes([bundle("const a = `x\ty`;\r\nconst b = 1;\n")]), []);
+		assert.deepStrictEqual(ActionValidation.checkBundleBytes([bundle(`const s = "${c(0xe000)}é";\n`)]), []);
+	});
+
+	it("names the bundle, each byte's offset, line and column, and quotes the text around it", () => {
+		const text = `const a = 1;\nconst e = \`${c(0)}SLASH\${x}${c(0)}\`;\nconst f = \`${c(0x1b)}[1m\`;\n`;
+		const issues = ActionValidation.checkBundleBytes([bundle(text), bundle("clean")]);
+		assert.deepStrictEqual(codes(issues), ["BUNDLE_CONTROL_BYTES"]);
+		const [found] = issues;
+		assert.strictEqual(found?.file, "dist/main.js");
+		const message = found?.message ?? "";
+		assert.include(message, "Bundle 'main' holds 3 raw control bytes");
+		assert.include(message, "NUL at byte 24 (line 2, column 12)");
+		assert.include(message, "NUL at byte 34 (line 2, column 22)");
+		assert.include(message, "U+001B at byte 49 (line 3, column 12)");
+		assert.include(message, `\\x00SLASH\${x}\\x00`, "the excerpt shows each control as an escape");
+		assert.include(message, "\\x0a", "a newline in the excerpt is an escape too");
+		assert.notInclude(message, "\n", "so the message is one line");
+		assert.notInclude(message, c(0), "the message itself holds no raw control");
+		assert.isDefined(found?.suggestion);
+	});
+
+	it("counts DEL, a control outside C0 that the kit's own scan already refuses", () => {
+		const issues = ActionValidation.checkBundleBytes([bundle(`const k = "${c(0x7f)}";\n`)]);
+		const message = issues[0]?.message ?? "";
+		assert.include(message, "holds 1 raw control byte,");
+		assert.include(message, "U+007F at byte 11 (line 1, column 12)");
+	});
+
+	it("lists ten offsets, quotes three, and counts the rest", () => {
+		const issues = ActionValidation.checkBundleBytes([bundle(`${c(1)}a`.repeat(12))]);
+		const message = issues[0]?.message ?? "";
+		assert.include(message, "holds 12 raw control bytes");
+		assert.strictEqual(message.split(" at byte ").length - 1, 10);
+		assert.strictEqual(message.split(' in "').length - 1, 3);
+		assert.include(message, "; and 2 more");
+	});
+
+	it("cuts an excerpt on character boundaries", () => {
+		const issues = ActionValidation.checkBundleBytes([bundle(`a${"é".repeat(40)}${c(0)}${"€".repeat(20)}`)]);
+		const message = issues[0]?.message ?? "";
+		assert.notInclude(message, "\uFFFD", "no multi-byte character is split");
+		assert.include(message, "é\\x00€");
+	});
+});
+
 describe("ActionValidation.validate externals under the workspace base", () => {
 	const document = { build: { externals: ["sharp"] } };
 

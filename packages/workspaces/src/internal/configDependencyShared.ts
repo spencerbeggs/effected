@@ -24,6 +24,19 @@ export const hooksError = (
 ): CatalogAssemblyError =>
 	new CatalogAssemblyError({ source: "hooks", path, cause, ...(reason === undefined ? {} : { reason }) });
 
+/**
+ * A `hooks`-source failure the ladder diagnosed in its own words: `detail` is what was declared, found and searched,
+ * and the remediation, which the error's `message` shows. `cause` is what the diagnosis was drawn from, when there is
+ * one (a fetch's command or IO failure), and the message withholds it as it withholds any `hooks` cause.
+ */
+export const diagnosedError = (
+	path: string,
+	detail: string,
+	reason?: CatalogAssemblyError["reason"],
+	cause?: unknown,
+): CatalogAssemblyError =>
+	new CatalogAssemblyError({ source: "hooks", path, cause, detail, ...(reason === undefined ? {} : { reason }) });
+
 /** The message of a cause, for splicing into ours; a cause with no message renders as its string form. */
 export const messageOf = (cause: unknown): string => causeMessage(cause) ?? String(cause);
 

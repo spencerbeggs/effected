@@ -281,3 +281,55 @@ describe("McpProcess over-long stdout lines", () => {
 		}),
 	);
 });
+
+describe("McpProcess transcript, kill and pid", () => {
+	it.live("transcript holds every stdout line, read and unread, and every stderr byte, once both end", () =>
+		Effect.gen(function* () {
+			const server = yield* McpProcess.spawn(command("--stderr-on-start", "--count-on-end"));
+			yield* server.handshake();
+			const sofar = yield* server.stdoutSoFar;
+			assert.include(sofar, '"method":"notifications/tools/list_changed"', "a line read past is kept");
+			assert.include(sofar, '"id":1', "the line the handshake took is kept");
+			yield* server.closeStdin;
+			const transcript = yield* server.transcript;
+			const lines = transcript.stdout.split("\n").filter((line) => line !== "");
+			assert.deepStrictEqual(
+				lines.map((line) => (JSON.parse(line) as { readonly method?: string }).method ?? "response"),
+				["notifications/tools/list_changed", "response", "count"],
+				"the unread count line is there too",
+			);
+			assert.strictEqual(transcript.stderr, "booting\n");
+		}).pipe(Effect.scoped, Effect.timeout("5 seconds"), Effect.provide(NodeServices.layer)),
+	);
+
+	it.live("the transcript keeps a stdout line that is not JSON-RPC, for a stdout-stays-the-wire check", () =>
+		Effect.gen(function* () {
+			const server = yield* McpProcess.spawn(command("--noise"));
+			yield* server.closeStdin;
+			const { stdout } = yield* server.transcript;
+			assert.strictEqual(stdout, "this line is not json-rpc\n");
+		}).pipe(Effect.scoped, Effect.timeout("5 seconds"), Effect.provide(NodeServices.layer)),
+	);
+
+	it.live("kill sends SIGTERM by default and waits for the exit the signal caused", () =>
+		Effect.gen(function* () {
+			const server = yield* McpProcess.spawn(command());
+			yield* server.handshake();
+			yield* server.kill();
+			// The fake server exits 0 on its own; a process the signal ended has no exit code to read.
+			const exit = yield* Effect.exit(server.exitCode);
+			assert.isTrue(exit._tag === "Failure");
+		}).pipe(Effect.scoped, Effect.timeout("5 seconds"), Effect.provide(NodeServices.layer)),
+	);
+
+	it.live("pid is the child's own: a signal sent to it from the test ends the server", () =>
+		Effect.gen(function* () {
+			const server = yield* McpProcess.spawn(command());
+			assert.isAbove(server.pid, 0);
+			yield* server.handshake();
+			process.kill(server.pid, "SIGKILL");
+			const exit = yield* Effect.exit(server.exitCode);
+			assert.isTrue(exit._tag === "Failure");
+		}).pipe(Effect.scoped, Effect.timeout("5 seconds"), Effect.provide(NodeServices.layer)),
+	);
+});

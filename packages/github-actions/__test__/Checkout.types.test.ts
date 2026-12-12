@@ -59,8 +59,10 @@ describe("Checkout errors", () => {
 		assert.include(errors[4]?.message, "bad credentials");
 		assert.include(errors[5]?.message, "../x");
 		assert.include(errors[5]?.message, "/w");
-		assert.include(errors[6]?.message, "o/r");
-		assert.include(errors[6]?.message, "failed (401): Bad credentials");
+		// A failed listing's detail is what git printed, so the message names the repository and the failure alone,
+		// and messageWithOutput adds the detail.
+		assert.strictEqual(errors[6]?.message, "Could not determine the default branch of o/r: listing the remote failed");
+		assert.include((errors[6] as CheckoutDefaultBranchError).messageWithOutput(), "failed (401): Bad credentials");
 	});
 });
 

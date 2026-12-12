@@ -2,6 +2,9 @@ import { CommandNeutralizer, WorkflowCommand } from "@effected/github-commands";
 import type { Console, LogLevel } from "effect";
 import { Context, Inspectable } from "effect";
 
+/** ESC, built at run time: a bundler may print a control-character escape into a bundle as a raw byte. */
+const ESC = String.fromCodePoint(0x1b);
+
 /**
  * The step log's state and renderer: what `ActionLogger.step` holds while a step runs, and the lines it writes when
  * the step ends.
@@ -180,13 +183,13 @@ export type StepOutcome =
 	| { readonly _tag: "Failure"; readonly text: string }
 	| { readonly _tag: "Interrupted" };
 
-const green = (text: string): string => `\x1b[32m${text}\x1b[39m`;
-const yellow = (text: string): string => `\x1b[33m${text}\x1b[39m`;
-const red = (text: string): string => `\x1b[31m${text}\x1b[39m`;
-const dim = (text: string): string => `\x1b[2m${text}\x1b[22m`;
+const green = (text: string): string => `${ESC}[32m${text}${ESC}[39m`;
+const yellow = (text: string): string => `${ESC}[33m${text}${ESC}[39m`;
+const red = (text: string): string => `${ESC}[31m${text}${ESC}[39m`;
+const dim = (text: string): string => `${ESC}[2m${text}${ESC}[22m`;
 
 /** A phase heading: bold, one line. */
-export const heading = (title: string): string => `\x1b[1m${singleLine(title)}\x1b[22m`;
+export const heading = (title: string): string => `${ESC}[1m${singleLine(title)}${ESC}[22m`;
 
 /** A duration as the result line shows it: tenths of a second under a minute, then minutes and seconds. */
 export const formatDuration = (millis: number): string => {

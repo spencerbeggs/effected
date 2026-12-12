@@ -1,8 +1,10 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import { OtlpCollector } from "@effected/testing";
 import { Effect, Fiber, Layer } from "effect";
 import { ChildProcess } from "effect/process";
 import type { InjectCrash, McpGuardHost, McpGuardPolicy, McpGuardRunOptions } from "../src/guard.js";
@@ -341,7 +343,7 @@ describe("McpGuard.run with a host double", () => {
 	});
 });
 
-const guardMain = (...flags: ReadonlyArray<string>) =>
+const guardMainWith = (env: Readonly<Record<string, string>>, ...flags: ReadonlyArray<string>) =>
 	ChildProcess.make(
 		process.execPath,
 		[
@@ -350,8 +352,9 @@ const guardMain = (...flags: ReadonlyArray<string>) =>
 			join(import.meta.dirname, "fixtures", "guard-main.ts"),
 			...flags,
 		],
-		{ env: { PATH: process.env.PATH ?? "" } },
+		{ env: { PATH: process.env.PATH ?? "", ...env } },
 	);
+const guardMain = (...flags: ReadonlyArray<string>) => guardMainWith({}, ...flags);
 
 /** Wait until the child's stderr contains `text`: the "connected" report lands on a later tick than the first responses. */
 const stderrShows = (server: McpProcess, text: string) =>
@@ -511,5 +514,75 @@ describe("McpGuard.run in a real process", () => {
 			assert.strictEqual(yield* server.exitCode, 0);
 			assert.strictEqual(yield* server.stderrFinal, "");
 		}).pipe(Effect.scoped, Effect.timeout("10 seconds"), Effect.provide(NodeServices.layer)),
+	);
+});
+
+const ECHO_CALL = { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "echo", arguments: { text: "hi" } } };
+const ECHO_SPAN = "tools/call echo";
+
+// A guard exit skips every finalizer, so only the beforeExit flush can ship what the exporter holds. `--otlp` exports
+// to the collector with no interval export, and `signal:` lets the test crash the server after the call's span ended.
+describe("McpGuard.run: a guard exit flushes a serving server's telemetry", () => {
+	const Live = Layer.merge(NodeHttpServer.layerTest, NodeServices.layer);
+
+	it.live("an injected crash on SIGUSR2 after a tool call exits 1 and ships the call's span", () =>
+		Effect.gen(function* () {
+			const collector = yield* OtlpCollector.make;
+			const server = yield* McpProcess.spawn(
+				guardMainWith(
+					{ OTEL_EXPORTER_OTLP_ENDPOINT: collector.endpoint },
+					"--policy=exitBeforeConnect",
+					"--otlp",
+					"--inject=signal:unhandledRejection",
+				),
+			);
+			yield* server.handshake();
+			yield* server.send(ECHO_CALL);
+			yield* server.readUntilResponse(2);
+			yield* server.kill("SIGUSR2");
+			assert.strictEqual(yield* server.exitCode, 1);
+			assert.include(
+				yield* server.stderrFinal,
+				"guard-fixture: unhandledRejection: formatted([injected] unhandledRejection)",
+			);
+			const spans = yield* collector.spansUntil((spans) => spans.some((span) => span.name === ECHO_SPAN), {
+				timeout: "5 seconds",
+			});
+			assert.isDefined(spans.find((span) => span.name === ECHO_SPAN));
+		}).pipe(Effect.scoped, Effect.timeout("20 seconds"), Effect.provide(Live)),
+	);
+
+	it.live("control: the same server ended by SIGKILL after the same call ships nothing", () =>
+		Effect.gen(function* () {
+			const collector = yield* OtlpCollector.make;
+			const server = yield* McpProcess.spawn(
+				guardMainWith(
+					{ OTEL_EXPORTER_OTLP_ENDPOINT: collector.endpoint },
+					"--policy=exitBeforeConnect",
+					"--otlp",
+					"--inject=signal:unhandledRejection",
+				),
+			);
+			yield* server.handshake();
+			yield* server.send(ECHO_CALL);
+			yield* server.readUntilResponse(2);
+			process.kill(server.pid, "SIGKILL");
+			yield* server.stderrFinal;
+			assert.deepStrictEqual(yield* collector.spans, []);
+		}).pipe(Effect.scoped, Effect.timeout("20 seconds"), Effect.provide(Live)),
+	);
+
+	it.live("under a policy that only logs it, SIGUSR2 is reported and the server keeps serving", () =>
+		Effect.gen(function* () {
+			const server = yield* McpProcess.spawn(guardMain("--rejection=log", "--inject=signal:unhandledRejection"));
+			yield* server.handshake();
+			assert.notInclude(yield* server.stderrSoFar, "[injected]", "nothing is raised before the signal");
+			process.kill(server.pid, "SIGUSR2");
+			yield* stderrShows(server, "unhandledRejection");
+			yield* server.send(ECHO_CALL);
+			assert.isDefined((yield* server.readUntilResponse(2)).response.result);
+			yield* server.closeStdin;
+			assert.strictEqual(yield* server.exitCode, 0);
+		}).pipe(Effect.scoped, Effect.timeout("20 seconds"), Effect.provide(NodeServices.layer)),
 	);
 });

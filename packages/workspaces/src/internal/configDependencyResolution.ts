@@ -35,7 +35,7 @@ import { Array as Arr, Config, Duration, Effect, Exit, Option, Predicate, Result
 import type { HookReplayContext, HookReplaySource } from "../ConfigDependencyHooks.js";
 import type { FetchConfigDependency, FetchFailure, RecordedLocks } from "./configDependencyFetch.js";
 import type { ManifestVersion } from "./configDependencyShared.js";
-import { carries, hooksError, ioOrNone, manifestVersion, sideLabel } from "./configDependencyShared.js";
+import { carries, diagnosedError, ioOrNone, manifestVersion, sideLabel } from "./configDependencyShared.js";
 import { splitConfigDependencySpec } from "./configDependencySpecGrammar.js";
 
 /**
@@ -101,9 +101,7 @@ const declaredEntries = (
 	const traversal = entries.find((entry) => hasTraversalSegment(entry.name));
 	return traversal === undefined
 		? Effect.succeed(entries)
-		: Effect.fail(
-				hooksError(traversal.name, new Error(`config dependency name has a '..' path segment: ${traversal.name}`)),
-			);
+		: Effect.fail(diagnosedError(traversal.name, `config dependency name has a '..' path segment: ${traversal.name}`));
 };
 
 /** Directory entries of `dir`, or `[]` when it is absent; typed on any other failure. */
@@ -392,9 +390,12 @@ const pnpmfileIn = (name: string, dir: string): Effect.Effect<Option.Option<stri
  * per call and only by the fetch rung.
  *
  * @remarks
- * A fetch failure is folded into the not-installed message, so the error
- * still says what was declared, what is installed and where the ladder
- * looked, and it keeps the fetch rung's own `reason` (`integrityMismatch`,
+ * A fetch failure is folded into the not-installed diagnosis, the error's
+ * `detail` that its message shows, so the error still says what was
+ * declared, what is installed and where the ladder looked; the fetch's own
+ * cause (a command or IO failure, which may hold what pnpm printed) is the
+ * error's `cause`, rendered by `messageWithOutput()` alone. It keeps the
+ * fetch rung's own `reason` (`integrityMismatch`,
  * `integrityUnavailable`, `fetchFailed`). The `pnpm add --config`
  * remediation is kept except for `integrityMismatch`, where the pins must be
  * reconciled first.
@@ -420,16 +421,13 @@ const resolveDirectory = (
 		// which one the ref's integrity pinned, so replaying either would be a
 		// guess about which code to execute. Fail closed and say why.
 		if (only !== undefined)
-			return yield* Effect.fail(
-				hooksError(name, new Error(ambiguousMessage(name, declared, store, matches)), "ambiguous"),
-			);
+			return yield* Effect.fail(diagnosedError(name, ambiguousMessage(name, declared, store, matches), "ambiguous"));
 		const notInstalled = (fetch: Option.Option<FetchFailure>) => {
-			const message = notInstalledMessage(name, declared, installed, searched, side, fetch);
-			const cause = Option.getOrUndefined(fetch)?.cause;
-			return hooksError(
+			return diagnosedError(
 				name,
-				cause === undefined ? new Error(message) : new Error(message, { cause }),
+				notInstalledMessage(name, declared, installed, searched, side, fetch),
 				Option.match(fetch, { onNone: () => "notInstalled" as const, onSome: (failure) => failure.reason }),
+				Option.getOrUndefined(fetch)?.cause,
 			);
 		};
 		if (options.fetch === undefined) return yield* Effect.fail(notInstalled(Option.none()));
@@ -513,13 +511,11 @@ export const lookupPnpmfiles = (
 			if (path === undefined) {
 				const known = Object.keys(entries);
 				return Effect.fail(
-					hooksError(
+					diagnosedError(
 						name,
-						new Error(
-							`config dependency ${key} has no entry in the supplied pnpmfile map (known: ${
-								known.length === 0 ? "none" : known.join(", ")
-							})`,
-						),
+						`config dependency ${key} has no entry in the supplied pnpmfile map (known: ${
+							known.length === 0 ? "none" : known.join(", ")
+						})`,
 					),
 				);
 			}

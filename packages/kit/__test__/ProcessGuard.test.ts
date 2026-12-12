@@ -52,7 +52,7 @@ const runGuard = (options: ProcessGuardOptions) =>
 
 describe("ProcessGuard.parseInjectCrash", () => {
 	it("parses every <at>:<kind> pair", () => {
-		for (const at of ["load", "connected"] as const)
+		for (const at of ["load", "connected", "signal"] as const)
 			for (const kind of ["uncaughtException", "unhandledRejection"] as const)
 				assert.deepStrictEqual(ProcessGuard.parseInjectCrash(`${at}:${kind}`), { at, kind });
 	});
@@ -313,4 +313,74 @@ describe("ProcessGuard.run", () => {
 		assert.deepStrictEqual(exits, []);
 		assert.deepStrictEqual(stderr, []);
 	});
+
+	it("injectCrash at signal listens for SIGUSR2, and only then", async () => {
+		const plain = fakeHost();
+		await ProcessGuard.run({ label: "srv", host: plain.host, load: async () => undefined });
+		assert.notProperty(plain.listeners, "SIGUSR2");
+		for (const at of ["load", "connected"] as const) {
+			const other = fakeHost();
+			await ProcessGuard.run({
+				label: "srv",
+				host: other.host,
+				policy: { onUncaught: "exitBeforeConnect", onRejection: "log" },
+				injectCrash: { at, kind: "unhandledRejection" },
+				load: async () => undefined,
+			});
+			assert.notProperty(other.listeners, "SIGUSR2", at);
+		}
+		const { host, listeners } = fakeHost();
+		await ProcessGuard.run({
+			label: "srv",
+			host,
+			injectCrash: { at: "signal", kind: "uncaughtException" },
+			load: async () => undefined,
+		});
+		assert.property(listeners, "SIGUSR2");
+	});
+
+	it("injectCrash at signal raises nothing until the signal, then raises it on each one, synchronously", async () => {
+		const { host, stderr, exits, listeners } = fakeHost();
+		await ProcessGuard.run({
+			label: "srv",
+			host,
+			policy: { onUncaught: "exitBeforeConnect" },
+			injectCrash: { at: "signal", kind: "uncaughtException" },
+			load: async (guard) => guard.markConnected(),
+		});
+		await settle();
+		assert.deepStrictEqual(stderr, [], "connecting raises nothing: the test picks the moment");
+		listeners.SIGUSR2?.();
+		assert.lengthOf(stderr, 1);
+		assert.include(stderr[0] ?? "", "srv: uncaughtException (uncaughtException): Error: [injected] uncaughtException");
+		listeners.SIGUSR2?.();
+		assert.lengthOf(stderr, 2, "a crash the policy only logs leaves the next signal armed");
+		assert.deepStrictEqual(exits, []);
+	});
+
+	for (const [kind, policy] of [
+		["uncaughtException", { onUncaught: "exit" }],
+		["unhandledRejection", { onUncaught: "exitBeforeConnect", onRejection: "exit" }],
+	] as const) {
+		it(`injectCrash at signal, ${kind} the policy exits on once connected: the beforeExit hook runs, then exit 1`, async () => {
+			const { host, exits, listeners } = fakeHost();
+			const order: Array<string> = [];
+			await ProcessGuard.run({
+				label: "srv",
+				host,
+				policy,
+				injectCrash: { at: "signal", kind },
+				load: async (guard) => {
+					guard.useBeforeExit(async () => {
+						order.push("flushed");
+					});
+					guard.markConnected();
+				},
+			});
+			listeners.SIGUSR2?.();
+			while (exits.length === 0) await settle();
+			order.push(`exit(${exits[0]})`);
+			assert.deepStrictEqual(order, ["flushed", "exit(1)"]);
+		});
+	}
 });

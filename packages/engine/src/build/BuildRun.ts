@@ -5,6 +5,7 @@
 import type {
 	BuildIssues,
 	BuildReport,
+	BundlerError,
 	BundlerProgress,
 	BundlerSeams,
 	ConfigValidationError,
@@ -39,6 +40,7 @@ import {
 	Schema,
 } from "effect";
 import { observeBuild } from "../internal/metrics.js";
+import { unveiled, veil } from "../internal/veil.js";
 import type { BuildLockHolder, BuildLockOptions, BuildLockTimeoutError } from "./BuildLock.js";
 import { acquireBuildLock, buildLockPath } from "./BuildLock.js";
 import { BuildRunResult } from "./BuildRunResult.js";
@@ -161,7 +163,26 @@ interface BuildOutcome {
 	readonly report: BuildReport;
 	readonly issuesPath: string;
 	readonly crash: Option.Option<{ readonly name: string; readonly message: string }>;
+	/** The tail of a child's output the crash's error keeps off its message, for the answer alone. */
+	readonly crashOutput: Option.Option<string>;
 }
+
+/**
+ * What `error`'s `messageWithOutput()` adds after its message: the tail of a child's output, or none when it adds
+ * nothing.
+ */
+const outputOf = (error: BundlerError): Option.Option<string> => {
+	const rendered = error.messageWithOutput();
+	const prefix = `${error.message}:\n`;
+	return rendered.startsWith(prefix) ? Option.some(rendered.slice(prefix.length)) : Option.none();
+};
+
+/**
+ * The `effected.engine.BuildRun.run` span ends with a stand-in for the answer, never the answer itself: a crashed
+ * build's {@link BuildRunResult.failureOutput} is what a child printed, and a tracer may render or serialize the exit
+ * it ends with. Nothing in the error channel holds output, so a failure passes as it is.
+ */
+const veiled = veil((error) => error);
 
 const decodeIssues = Schema.decodeUnknownEffect(Schema.fromJsonString(BuildIssuesSchema));
 
@@ -225,93 +246,102 @@ export class BuildRun {
 		| BuildLockTimeoutError
 		| PlatformError.PlatformError,
 		FileSystem.FileSystem | Path.Path
-	> = Effect.fn("effected.engine.BuildRun.run")(function* (input: BuildRunInput, deps: BuildRunDeps) {
-		const pathService = yield* Path.Path;
-		const cwd = pathService.resolve(deps.cwd);
-		// A front end's drawing must never end a build.
-		const emit = (event: BuildProgress): Effect.Effect<void> =>
-			deps.onProgress === undefined
-				? Effect.void
-				: Effect.asVoid(Effect.exit(Effect.suspend(() => deps.onProgress?.(event) ?? Effect.void)));
+	> = unveiled(
+		Effect.fn("effected.engine.BuildRun.run")(
+			function* (input: BuildRunInput, deps: BuildRunDeps) {
+				const pathService = yield* Path.Path;
+				const cwd = pathService.resolve(deps.cwd);
+				// A front end's drawing must never end a build.
+				const emit = (event: BuildProgress): Effect.Effect<void> =>
+					deps.onProgress === undefined
+						? Effect.void
+						: Effect.asVoid(Effect.exit(Effect.suspend(() => deps.onProgress?.(event) ?? Effect.void)));
 
-		const packageName = yield* readPackageName(cwd);
-		const discovery = WorkspaceDiscovery.layer({ cwd }).pipe(Layer.provide(WorkspaceRoot.layer));
-		const root = yield* workspaceRootOf(cwd).pipe(Effect.provide(discovery));
-		const resolved = yield* EffectedConfigFile.load({ cwd, root }).pipe(Effect.provide(discovery));
-		const { build, bundle } = resolved.config.package;
-		const plugins = yield* loadPlugins({
-			cwd,
-			modules: build.plugins,
-			...(deps.importModule !== undefined ? { importModule: deps.importModule } : {}),
-		});
-		const lockPath = buildLockPath(pathService, root, packageName);
-		const { outcome, issues, previous, wallMs } = yield* Effect.scoped(
-			Effect.gen(function* () {
-				yield* acquireBuildLock(lockPath, cwd, deps.lock, (holder) => emit({ _tag: "Waiting", lockPath, holder }));
-				yield* emit({ _tag: "Started", package: packageName, config: resolved });
-				const startedAt = DateTime.toEpochMillis(yield* DateTime.now);
-				const outcome: BuildOutcome = yield* Bundler.build({
+				const packageName = yield* readPackageName(cwd);
+				const discovery = WorkspaceDiscovery.layer({ cwd }).pipe(Layer.provide(WorkspaceRoot.layer));
+				const root = yield* workspaceRootOf(cwd).pipe(Effect.provide(discovery));
+				const resolved = yield* EffectedConfigFile.load({ cwd, root }).pipe(Effect.provide(discovery));
+				const { build, bundle } = resolved.config.package;
+				const plugins = yield* loadPlugins({
 					cwd,
-					config: build,
-					bundle,
-					noExe: input.noExe,
-					...(input.pluginTimings === true ? { pluginTimings: true } : {}),
-					onProgress: emit,
-					plugins,
-					ci: deps.ci,
-					...(deps.seams !== undefined ? { seams: deps.seams } : {}),
-				}).pipe(
-					Effect.map(
-						(result): BuildOutcome => ({
-							report: result.report,
-							issuesPath: result.issuesPath,
-							crash: Option.none(),
-						}),
-					),
-					Effect.catchTag("BundlerError", (error) =>
-						Effect.succeed<BuildOutcome>({
-							report: error.report,
-							issuesPath: pathService.join(cwd, "dist", "prod", "issues.json"),
-							crash: Option.some({ name: error.name, message: error.message }),
-						}),
-					),
-				);
-
-				const issues = yield* readIssues(outcome, packageName, startedAt);
-				const journals = Layer.mergeAll(BuildJournal.layerAt(root), IssueJournal.layerAt(root)).pipe(
-					Layer.provide(deps.journalWatcher ?? NodeJournalWatcher.layer),
-				);
-				// Each group's output, the meta pass left out: what the next build compares its own against.
-				const sizes: ReadonlyArray<GroupSize> = outcome.report.targetGroups.map((group) => {
-					const files = group.passes.flatMap((pass) => pass.files);
-					return {
-						group: group.id,
-						bytes: files.reduce((sum, file) => sum + file.bytes, 0),
-						gzip: files.reduce((sum, file) => sum + (file.gzip ?? 0), 0),
-					};
+					modules: build.plugins,
+					...(deps.importModule !== undefined ? { importModule: deps.importModule } : {}),
 				});
-				// Read before this build's own line is appended.
-				const previous = yield* BuildJournal.previous(packageName, "build").pipe(Effect.provide(journals));
-				yield* BuildJournal.record(issues, cwd, sizes).pipe(Effect.provide(journals));
-				const wallMs = DateTime.toEpochMillis(yield* DateTime.now) - startedAt;
-				yield* emit({ _tag: "Done", issues });
-				return { outcome, issues, previous, wallMs };
-			}),
-		);
+				const lockPath = buildLockPath(pathService, root, packageName);
+				const { outcome, issues, previous, wallMs } = yield* Effect.scoped(
+					Effect.gen(function* () {
+						yield* acquireBuildLock(lockPath, cwd, deps.lock, (holder) => emit({ _tag: "Waiting", lockPath, holder }));
+						yield* emit({ _tag: "Started", package: packageName, config: resolved });
+						const startedAt = DateTime.toEpochMillis(yield* DateTime.now);
+						const outcome: BuildOutcome = yield* Bundler.build({
+							cwd,
+							config: build,
+							bundle,
+							noExe: input.noExe,
+							...(input.pluginTimings === true ? { pluginTimings: true } : {}),
+							onProgress: emit,
+							plugins,
+							ci: deps.ci,
+							...(deps.seams !== undefined ? { seams: deps.seams } : {}),
+						}).pipe(
+							Effect.map(
+								(result): BuildOutcome => ({
+									report: result.report,
+									issuesPath: result.issuesPath,
+									crash: Option.none(),
+									crashOutput: Option.none(),
+								}),
+							),
+							Effect.catchTag("BundlerError", (error) =>
+								Effect.succeed<BuildOutcome>({
+									report: error.report,
+									issuesPath: pathService.join(cwd, "dist", "prod", "issues.json"),
+									crash: Option.some({ name: error.name, message: error.message }),
+									crashOutput: outputOf(error),
+								}),
+							),
+						);
 
-		return BuildRunResult.make({
-			package: packageName,
-			verdict: !issues.buildOk || issues.errors.length > 0 ? "failed" : "ok",
-			issues,
-			report: outcome.report,
-			config: {
-				sources: resolved.sources,
-				formats: build.format,
-				bundled: build.bundle,
-				external: build.externals,
+						const issues = yield* readIssues(outcome, packageName, startedAt);
+						const journals = Layer.mergeAll(BuildJournal.layerAt(root), IssueJournal.layerAt(root)).pipe(
+							Layer.provide(deps.journalWatcher ?? NodeJournalWatcher.layer),
+						);
+						// Each group's output, the meta pass left out: what the next build compares its own against.
+						const sizes: ReadonlyArray<GroupSize> = outcome.report.targetGroups.map((group) => {
+							const files = group.passes.flatMap((pass) => pass.files);
+							return {
+								group: group.id,
+								bytes: files.reduce((sum, file) => sum + file.bytes, 0),
+								gzip: files.reduce((sum, file) => sum + (file.gzip ?? 0), 0),
+							};
+						});
+						// Read before this build's own line is appended.
+						const previous = yield* BuildJournal.previous(packageName, "build").pipe(Effect.provide(journals));
+						yield* BuildJournal.record(issues, cwd, sizes).pipe(Effect.provide(journals));
+						const wallMs = DateTime.toEpochMillis(yield* DateTime.now) - startedAt;
+						yield* emit({ _tag: "Done", issues });
+						return { outcome, issues, previous, wallMs };
+					}),
+				);
+
+				return BuildRunResult.make({
+					package: packageName,
+					verdict: !issues.buildOk || issues.errors.length > 0 ? "failed" : "ok",
+					issues,
+					report: outcome.report,
+					config: {
+						sources: resolved.sources,
+						formats: build.format,
+						bundled: build.bundle,
+						external: build.externals,
+					},
+					wallMs,
+					...(Option.isSome(previous) ? { previous: previous.value } : {}),
+					...(Option.isSome(outcome.crashOutput) ? { failureOutput: outcome.crashOutput.value } : {}),
+				});
 			},
-			wallMs,
-			...(Option.isSome(previous) ? { previous: previous.value } : {}),
-		});
-	}, observeBuild);
+			observeBuild,
+			veiled,
+		),
+	);
 }

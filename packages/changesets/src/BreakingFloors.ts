@@ -9,6 +9,9 @@ import { WORKSPACE, cleanVersion, parseRange, satisfies } from "./internal/versi
 import type { EditsPlan } from "./ReleaseEdits.js";
 import { computeEdits } from "./ReleaseEdits.js";
 
+/** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
+const NUL = String.fromCodePoint(0);
+
 /**
  * The one manifest field whose floor can strand a consumer. A regular or optional dependency is
  * installed for the dependent alone, so a newer one nests beside the consumer's; a peer binds to
@@ -100,7 +103,7 @@ export const computeBreakingFloors = (
 	const written = new Map<string, string>();
 	for (const manifest of edits.success.manifests) {
 		for (const edit of manifest.ranges) {
-			if (edit.kind === "peerDependencies") written.set(`${manifest.name}\0${edit.dependency}`, edit.to);
+			if (edit.kind === "peerDependencies") written.set(`${manifest.name}${NUL}${edit.dependency}`, edit.to);
 		}
 	}
 	const { releases } = plan;
@@ -127,7 +130,7 @@ export const computeBreakingFloors = (
 			for (const [dependency, specifier] of Object.entries(pkg[kind])) {
 				const moved = breaking.get(dependency);
 				if (moved === undefined) continue;
-				const range = publishedRange(written.get(`${release.name}\0${dependency}`) ?? specifier, moved.newVersion);
+				const range = publishedRange(written.get(`${release.name}${NUL}${dependency}`) ?? specifier, moved.newVersion);
 				if (range === undefined || satisfies(moved.oldVersion, range)) continue;
 				causes.push(FloorCause.make({ kind, dependency, ...moved, range }));
 			}

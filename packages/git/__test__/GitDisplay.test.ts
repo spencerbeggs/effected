@@ -96,8 +96,9 @@ describe("GitCommandError.display", () => {
 			});
 			assert.include(error.display, "untrusted mode refused");
 			assert.notInclude(error.display, SECRET_PATH);
-			// An untrusted-mode refusal's message is its detail alone: no directory is appended.
-			assert.strictEqual(error.message, `x ${SECRET_PATH}`);
+			// An untrusted-mode refusal's message is its display line alone: neither the detail nor a directory.
+			assert.strictEqual(error.message, error.display);
+			assert.strictEqual(error.messageWithOutput(), `${error.display}:\nx ${SECRET_PATH}`);
 		}
 	});
 

@@ -47,6 +47,8 @@ Durable knowledge lives in the OKF bundle at the repo root. Start at `okf/module
 - `GitFixture.layerWith`'s `beforeSpawn` travels as `CurrentBeforeSpawn` (`internal/spawnTrace.ts`), read at `spawnClassified` only and unset by default. Never read it anywhere else, and never set it outside `src/testing/`.
 - `"Needed a single revision"` is read on the `"verify"` classify kind only (`revParse`); keep it out of `UNKNOWN_REF_PATTERNS`, since git's script commands run `rev-parse --verify` themselves.
 - Never widen the narrow `_base` suppression in the bundler's default config.
+- Every `Git` member is `unveiled(Effect.fn("effected.git.Git.<name>")(body, veiled))`, and every other `effected.git.*` span veils the same way: a span's exit never holds what git printed. `internal/veil.ts` is a byte-identical copy of `@effected/commands`' and must never diverge; the stand-in is `Git.standIn`. `__test__/Git.leak.test.ts` calls every `GitShape` member, so a new member fails it until it is in its table. A `message` never renders `stderr` or `detail`; `messageWithOutput()` does.
+- No log line emitted inside an `effected.git.*` span carries what git printed: core's default `tracerLogger` writes every log line (message, annotations, a logged cause) to the current span as an event. The per-spawn Debug transcript is the redacted argv, the exit code, the duration and each stream's size (`<n bytes, m lines>`), never the text; `Git.leak.test.ts` runs every member at Debug to hold it.
 
 ## Commands
 

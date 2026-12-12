@@ -23,6 +23,9 @@ import type { YamlNode } from "./YamlNode.js";
 import { YamlAlias, YamlMap, YamlScalar } from "./YamlNode.js";
 import { tokensOf } from "./YamlToken.js";
 
+/** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
+const NUL = String.fromCodePoint(0);
+
 // ── Config ──────────────────────────────────────────────────────────────────
 
 /**
@@ -268,13 +271,13 @@ export class StyleEvidence extends Schema.Class<StyleEvidence>("StyleEvidence")(
 	static combine(a: StyleEvidence, b: StyleEvidence): StyleEvidence {
 		const votes = new Map<string, StyleVoteTally>();
 		for (const tally of [...a.votes, ...b.votes]) {
-			const key = `${tally.rule}\0${tally.dimension}\0${valueKey(tally.value)}`;
+			const key = `${tally.rule}${NUL}${tally.dimension}${NUL}${valueKey(tally.value)}`;
 			const seen = votes.get(key);
 			votes.set(key, seen === undefined ? tally : StyleVoteTally.make({ ...seen, count: seen.count + tally.count }));
 		}
 		const floors = new Map<string, StyleFloorTally>();
 		for (const floor of [...a.floors, ...b.floors]) {
-			const key = `${floor.rule}\0${floor.dimension}`;
+			const key = `${floor.rule}${NUL}${floor.dimension}`;
 			const seen = floors.get(key);
 			floors.set(key, seen === undefined || floor.value > seen.value ? floor : seen);
 		}

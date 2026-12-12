@@ -1,6 +1,9 @@
 import { Effect } from "effect";
 import type { BuildCollector, PassKind } from "./collector.js";
 
+/** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
+const NUL = String.fromCodePoint(0);
+
 /**
  * Progress through one build's passes, as it happens.
  *
@@ -91,7 +94,7 @@ export class PassTracker implements PassTracking {
 
 	/** Marks a started pass as failed, in the report and in its `PassDone`. */
 	fail(group: string, pass: PassKind): void {
-		this.failed.add(`${group}\x00${pass}`);
+		this.failed.add(`${group}${NUL}${pass}`);
 		this.collector.markPassFailed(group, pass);
 	}
 
@@ -108,7 +111,7 @@ export class PassTracker implements PassTracking {
 						group,
 						pass,
 						...this.collector.passTotals(group, pass),
-						ok: !this.failed.has(`${group}\x00${pass}`),
+						ok: !this.failed.has(`${group}${NUL}${pass}`),
 					}),
 				{ discard: true },
 			);

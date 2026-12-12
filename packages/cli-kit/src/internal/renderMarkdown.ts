@@ -14,8 +14,11 @@ type Lines = ReadonlyArray<string>;
 /** How a line break inside text is written: a hard break in flowing text, `<br>` in a table cell, a space in a line. */
 type Mode = "flow" | "cell" | "line";
 
-/** Marks a line break inside flowing text until the paragraph is split into lines. Sanitized text never holds NUL. */
-const BREAK = "\u0000";
+/**
+ * Marks a line break inside flowing text until the paragraph is split into lines. Sanitized text never holds NUL. It
+ * is built at run time, so no bundler can print it raw.
+ */
+const BREAK = String.fromCodePoint(0);
 
 /**
  * Escape what markdown would read as syntax: backslash, backtick, `*`, `_`, brackets, angle brackets, `&`, `~` and

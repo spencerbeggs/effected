@@ -11,6 +11,7 @@ import { ActionLogger } from "../../ActionLogger.js";
 import type { ActionOutputs } from "../../ActionOutputs.js";
 import { Secret } from "../../Secret.js";
 import { FORCE_KILL_AFTER } from "../archiveCommands.js";
+import { logFailure } from "../failureOutput.js";
 import { isWindowsRunner } from "../runner.js";
 import { serverOrigin } from "./refs.js";
 import type { Settings } from "./settings.js";
@@ -188,7 +189,9 @@ export const prepareGlobalConfig = (
 			yield* git
 				.configAdd(path.dirname(file), "safe.directory", settings.path, { file })
 				.pipe(
-					Effect.catch((error) => Effect.logInfo(`Failed to initialize safe directory with error: ${error.message}`)),
+					Effect.catch((error) =>
+						logFailure("Info", `Failed to initialize safe directory with error: ${error.message}`, error),
+					),
 				);
 		}
 		return file;
@@ -705,10 +708,14 @@ const removeIncludeIfCredentials = (
 		return found;
 	});
 
-/** Runs one removal step; a failure logs a warning and the removal continues. */
+/** Runs one removal step; a failure logs a warning, git's text beneath it, and the removal continues. */
 const bestEffort = <E, R>(description: string, effect: Effect.Effect<void, E, R>): Effect.Effect<void, never, R> =>
 	Effect.catch(effect, (error) =>
-		Effect.logWarning(`Failed to remove ${description}: ${error instanceof Error ? error.message : String(error)}`),
+		logFailure(
+			"Warn",
+			`Failed to remove ${description}: ${error instanceof Error ? error.message : String(error)}`,
+			error,
+		),
 	);
 
 /**
@@ -791,7 +798,10 @@ const removeLayout = (
 		// left credentials in submodules this one never fetched, as checkout's removeAuth assumes.
 		const gitDirs = yield* submoduleGitDirs(git, repo, true).pipe(
 			Effect.catch((error) =>
-				Effect.as(Effect.logWarning(`Failed to list submodules: ${error.message}`), [] as ReadonlyArray<string>),
+				Effect.as(
+					logFailure("Warn", `Failed to list submodules: ${error.message}`, error),
+					[] as ReadonlyArray<string>,
+				),
 			),
 		);
 		for (const gitDir of gitDirs) {
@@ -878,7 +888,11 @@ export const remove = (
 				Effect.map(Option.some),
 				Effect.catch((error) =>
 					Effect.as(
-						Effect.logWarning(`Failed to create a temporary global config for safe.directory: ${error.message}`),
+						logFailure(
+							"Warn",
+							`Failed to create a temporary global config for safe.directory: ${error.message}`,
+							error,
+						),
 						Option.none<string>(),
 					),
 				),

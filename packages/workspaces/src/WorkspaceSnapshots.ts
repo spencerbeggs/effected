@@ -37,6 +37,9 @@ import type { WorkspaceRootNotFoundError } from "./WorkspaceRoot.js";
 import { WorkspaceRoot } from "./WorkspaceRoot.js";
 import { PackageStateSnapshot, WorkspaceStateSnapshot } from "./WorkspaceStateSnapshot.js";
 
+/** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
+const NUL = String.fromCodePoint(0);
+
 /**
  * Every failure `WorkspaceSnapshots.at` can surface: git's own typed
  * errors, a catalog-assembly failure from the inline config source or the
@@ -508,10 +511,10 @@ export class WorkspaceSnapshots extends Context.Service<WorkspaceSnapshots, Work
 					// through Path when it runs: at call time, not at layer build.
 					const root = yield* findLayerRoot(roots, options);
 					// NUL-separated — a NUL can occur in neither a path nor a ref, so keys
-					// cannot collide. Kept as the `\0` escape deliberately: a literal NUL
-					// byte makes `file` classify this source as binary and grep/ripgrep
-					// silently skip it.
-					const key = `${root}\0${ref}`;
+					// cannot collide. NUL is built at run time (see its declaration): a
+					// literal NUL byte, in this source or a bundle of it, makes `file`
+					// classify it as binary and grep/ripgrep silently skip it.
+					const key = `${root}${NUL}${ref}`;
 					let memo = atCaches.get(key);
 					if (memo === undefined) {
 						const built = yield* Effect.cachedWithTTL(computeAt(root, ref), (exit) =>

@@ -311,6 +311,10 @@ describe("ActionCache", () => {
 			);
 			assert.instanceOf(error, ActionCacheError);
 			assert.strictEqual(error.reason, "archiveFailed");
+			assert.strictEqual(
+				error.message,
+				'The cache archive could not be built or extracted for "k": no paths were given to cache',
+			);
 			// Reserving an entry for an archive that will never exist leaves a key
 			// that answers "present" and serves nothing.
 			assert.lengthOf(calls, 0);
@@ -337,6 +341,8 @@ describe("ActionCache", () => {
 				Effect.flatMap(ActionCache, (cache) => cache.restore(["x"], "k")).pipe(Effect.provide(live(fetch, corrupt))),
 			);
 			assert.strictEqual(error.reason, "archiveFailed");
+			// tar's output stays off the message: an archive tar refused carries no detail.
+			assert.strictEqual(error.message, 'The cache archive could not be built or extracted for "k"');
 			// The exit code says it failed; only stderr says why, and the difference
 			// between "not in gzip format" and "tar is not installed" is the whole message.
 			assert.isDefined(error.stderr);
@@ -521,6 +527,11 @@ describe("ActionCache", () => {
 					);
 					assert.strictEqual(error.reason, "archiveFailed");
 					assert.include(error.detail, "matched");
+					// The message says why, not only that: the detail is the kit's sentence, never tar's output.
+					assert.strictEqual(
+						error.message,
+						`The cache archive could not be built or extracted for "k": no file or directory matched the cache paths: ${root}/nothing-*`,
+					);
 					// Reserving an entry for an archive that will never exist leaves a
 					// key that answers "present" and serves nothing — same rule as the
 					// empty input list, which is the toolkit's hard Path Validation

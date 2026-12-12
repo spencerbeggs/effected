@@ -195,8 +195,9 @@ console.log(JSON.stringify([SchemastoreVersion.current, SchemastoreVersion.of(ho
 		});
 
 		it("imports effect and node:assert, and its declarations import effect alone", () => {
-			assert.deepStrictEqual(importsOf(TESTING), ["node:assert/strict", "effect"]);
-			assert.deepStrictEqual(importsOf(join(PKG, "testing.d.ts")), ["effect"]);
+			// effect/http and effect/net are OtlpCollector's: the HttpServer it serves on is the importer's too.
+			assert.deepStrictEqual(importsOf(TESTING), ["node:assert/strict", "effect", "effect/http", "effect/net"]);
+			assert.deepStrictEqual(importsOf(join(PKG, "testing.d.ts")), ["effect", "effect/http"]);
 			// The private test kit is inlined: nothing installs it.
 			assert.notInclude(readFileSync(TESTING, "utf8"), '@effected/testing"');
 			assert.notInclude(readFileSync(join(PKG, "testing.d.ts"), "utf8"), '@effected/testing"');

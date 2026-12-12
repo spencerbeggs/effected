@@ -62,6 +62,44 @@ const formatBytes = (bytes: number): string => {
 	return bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
+/** How many offsets a control-byte warning names, and how many of them it quotes. */
+const MAX_OFFSETS = 10;
+const MAX_EXCERPTS = 3;
+/** How many bytes of context an excerpt takes on each side of the byte. */
+const EXCERPT_RADIUS = 32;
+
+/**
+ * Whether `byte` is a C0 control other than tab, LF and CR, or DEL: what makes a text tool refuse a file.
+ * A `0x7f` byte is always DEL in UTF-8, since every multi-byte sequence uses bytes at `0x80` and above.
+ */
+const isControlByte = (byte: number): boolean =>
+	byte === 0x7f || (byte < 0x20 && byte !== 0x09 && byte !== 0x0a && byte !== 0x0d);
+
+/** A control's name for a message: `NUL`, else `U+001B` and the like. */
+const controlName = (byte: number): string =>
+	byte === 0 ? "NUL" : `U+${byte.toString(16).toUpperCase().padStart(4, "0")}`;
+
+/** Every C0 control and DEL in `text` written as a visible escape, so an excerpt is one printable line. */
+const visible = (text: string): string =>
+	text.replace(
+		// biome-ignore lint/suspicious/noControlCharactersInRegex: the controls are what it makes visible
+		/[\u0000-\u001f\u007f]/g,
+		(char) => `\\x${(char.codePointAt(0) ?? 0).toString(16).padStart(2, "0")}`,
+	);
+
+/**
+ * The text around the byte at `offset`, cut on UTF-8 character boundaries. A C0 byte is never part of a multi-byte
+ * sequence, so the offset itself is always a boundary.
+ */
+const excerpt = (bytes: Uint8Array, offset: number): string => {
+	const isContinuation = (at: number): boolean => ((bytes[at] ?? 0) & 0xc0) === 0x80;
+	let start = Math.max(0, offset - EXCERPT_RADIUS);
+	while (start < offset && isContinuation(start)) start++;
+	let end = Math.min(bytes.length, offset + EXCERPT_RADIUS + 1);
+	while (end < bytes.length && isContinuation(end)) end++;
+	return visible(new TextDecoder().decode(bytes.subarray(start, end)));
+};
+
 const issue = (code: string, message: string, file?: string, suggestion?: string): ValidationIssue =>
 	ValidationIssue.make({
 		code,
@@ -219,7 +257,7 @@ const checkEntries = Effect.fnUntraced(function* (config: ActionConfig, cwd: str
 });
 
 /**
- * Checks an action's config, entry points and `action.yml`, and the size of what it built.
+ * Checks an action's config, entry points and `action.yml`, and the size and bytes of what it built.
  *
  * @public
  */
@@ -316,6 +354,52 @@ export class ActionValidation {
 					"Raise validation.maxBundleSize, or move a dependency to build.externals or build.ignore",
 				),
 			);
+	}
+
+	/**
+	 * The bundles holding a raw C0 control byte other than tab, newline and CR, or a DEL, one warning each.
+	 *
+	 * @remarks
+	 * A bundler can write a control character the source spelled as an escape (`\0` in a template) as the raw byte. A
+	 * NUL makes git treat the committed bundle as binary, so its diff disappears from review, and a text lint refuses
+	 * any of them. The bundle still runs, which is why this is a warning and not an error: like an oversized bundle,
+	 * it stops the build only in strict mode, which CI turns on. Each warning names the bundle, the offsets of the
+	 * first ten such bytes with their line and column, and quotes the text around the first three.
+	 */
+	static checkBundleBytes(
+		bundles: ReadonlyArray<{ readonly entry: string; readonly outputPath: string; readonly bytes: Uint8Array }>,
+	): ReadonlyArray<ValidationIssue> {
+		return bundles.flatMap((bundle) => {
+			// One pass: every offset counted, the first MAX_OFFSETS described with their 1-based line and byte column.
+			const listed: Array<string> = [];
+			let found = 0;
+			let line = 1;
+			let lineStart = 0;
+			for (let at = 0; at < bundle.bytes.length; at++) {
+				const byte = bundle.bytes[at] ?? 0x20;
+				if (byte === 0x0a) {
+					line++;
+					lineStart = at + 1;
+				} else if (isControlByte(byte)) {
+					if (found < MAX_OFFSETS) {
+						const where = `${controlName(byte)} at byte ${at} (line ${line}, column ${at - lineStart + 1})`;
+						listed.push(found < MAX_EXCERPTS ? `${where} in "${excerpt(bundle.bytes, at)}"` : where);
+					}
+					found++;
+				}
+			}
+			if (found === 0) return [];
+			const more = found > MAX_OFFSETS ? `; and ${found - MAX_OFFSETS} more` : "";
+			const count = `${found} raw control byte${found === 1 ? "" : "s"}`;
+			return [
+				issue(
+					"BUNDLE_CONTROL_BYTES",
+					`Bundle '${bundle.entry}' holds ${count}, which git and text tools may refuse: ${listed.join("; ")}${more}`,
+					bundle.outputPath,
+					"Find the escape in the source that reaches the bundle (often `\\0` or `\\x1b` in a template literal) and build the character at run time with String.fromCodePoint, or use a sentinel that is no control character",
+				),
+			];
+		});
 	}
 
 	/** A result from its findings: valid with no errors, and in strict mode no warnings either. */

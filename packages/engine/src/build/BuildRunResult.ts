@@ -31,4 +31,11 @@ export class BuildRunResult extends Schema.Class<BuildRunResult>("BuildRunResult
 	wallMs: Schema.optionalKey(Schema.Number),
 	/** Each target group's output size in the package's last successful build. Absent when there was none. */
 	previous: Schema.optionalKey(Schema.Array(GroupSize)),
+	/**
+	 * What the failure that crashed the build carried beyond its message: the tail of a child process's output, such as
+	 * a config dependency's hook replay printed while the manifest resolved. For the front end to show the person or
+	 * agent who asked, beneath `issues.failure`; it is never in `issues`, `issues.json` or a journal line. Absent when
+	 * the build did not crash, or its failure carried no output.
+	 */
+	failureOutput: Schema.optionalKey(Schema.String),
 }) {}

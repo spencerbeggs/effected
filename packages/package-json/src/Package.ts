@@ -13,12 +13,19 @@ import { Dependency } from "./Dependency.js";
 import { DevEnginesSchema } from "./DevEngines.js";
 import { Funding } from "./Funding.js";
 import { renderJson, resolveFormatOptions } from "./internal/format.js";
+import { unveiled, veil } from "./internal/veil.js";
 import { makeWire } from "./internal/wire.js";
 import { InvalidSpdxLicenseError, SpdxLicense, isValidSpdx } from "./License.js";
 import { PackageManager } from "./PackageManager.js";
 import { InvalidPackageNameError, PackageName } from "./PackageName.js";
 import { Person } from "./Person.js";
 import { Bugs, Repository } from "./Repository.js";
+
+// What a resolve span may see in place of a failure or defect: `CatalogResolver.standIn`, which withholds whatever a
+// subprocess catalog resolver's child printed (an assembly error's hook cause, a resolution error's cause, a command
+// error elected to a defect). An error crosses every span above the one that veiled it, so `@effected/npm`'s own
+// veiled `Manifest.resolve` does not cover these spans. See `internal/veil.ts`.
+const veiled = veil(CatalogResolver.standIn);
 
 // ── Field codecs ────────────────────────────────────────────────────────────
 // Exported @public as reusable field schemas: they compose the `Package` model
@@ -469,6 +476,13 @@ export class Package extends Schema.Class<Package>("Package")({
 	 * resolution over the tolerant model, see `@effected/npm`'s
 	 * `Manifest#resolve`.
 	 *
+	 * The `effected.package_json.Package.resolve` and `resolveMap` spans end
+	 * with stand-ins: an empty token for the resolved value, and
+	 * `CatalogResolver.standIn` for each failure and defect, so a resolver
+	 * over a subprocess (a config dependency's hook replay) cannot put what a
+	 * child printed in the trace. The caller still receives the real package
+	 * and the real error.
+	 *
 	 * @example
 	 * ```ts
 	 * import { Default } from "@effected/npm";
@@ -487,40 +501,42 @@ export class Package extends Schema.Class<Package>("Package")({
 	 *
 	 * @param pkg - the package whose specifiers to resolve
 	 */
-	static readonly resolve = Effect.fn("effected.package_json.Package.resolve")(function* (pkg: Package) {
-		const workspace = yield* WorkspaceResolver;
-		const catalog = yield* CatalogResolver;
+	static readonly resolve = unveiled(
+		Effect.fn("effected.package_json.Package.resolve")(function* (pkg: Package) {
+			const workspace = yield* WorkspaceResolver;
+			const catalog = yield* CatalogResolver;
 
-		const resolveMap = Effect.fn("effected.package_json.Package.resolveMap")(function* (
-			map: HashMap.HashMap<string, string>,
-		) {
-			let next = map;
-			for (const [name, specifier] of HashMap.entries(map)) {
-				if (DependencySpecifier.isWorkspace(specifier)) {
-					// The alias form resolves the TARGET package's version; the plain
-					// form resolves the map key's.
-					const target = Option.getOrElse(DependencySpecifier.workspaceTargetOf(specifier), () => name);
-					const version = yield* workspace.versionOf(target);
-					if (Option.isSome(version)) {
-						next = HashMap.set(next, name, DependencySpecifier.resolveWorkspace(specifier, version.value));
+			const resolveMap = unveiled(
+				Effect.fn("effected.package_json.Package.resolveMap")(function* (map: HashMap.HashMap<string, string>) {
+					let next = map;
+					for (const [name, specifier] of HashMap.entries(map)) {
+						if (DependencySpecifier.isWorkspace(specifier)) {
+							// The alias form resolves the TARGET package's version; the plain
+							// form resolves the map key's.
+							const target = Option.getOrElse(DependencySpecifier.workspaceTargetOf(specifier), () => name);
+							const version = yield* workspace.versionOf(target);
+							if (Option.isSome(version)) {
+								next = HashMap.set(next, name, DependencySpecifier.resolveWorkspace(specifier, version.value));
+							}
+						} else if (DependencySpecifier.isCatalog(specifier)) {
+							const range = yield* catalog.rangeOf(name, DependencySpecifier.catalogNameOf(specifier));
+							if (Option.isSome(range)) {
+								next = HashMap.set(next, name, range.value);
+							}
+						}
 					}
-				} else if (DependencySpecifier.isCatalog(specifier)) {
-					const range = yield* catalog.rangeOf(name, DependencySpecifier.catalogNameOf(specifier));
-					if (Option.isSome(range)) {
-						next = HashMap.set(next, name, range.value);
-					}
-				}
-			}
-			return next;
-		});
+					return next;
+				}, veiled),
+			);
 
-		return pkg.copyWith({
-			dependencies: yield* resolveMap(pkg.dependencies),
-			devDependencies: yield* resolveMap(pkg.devDependencies),
-			peerDependencies: yield* resolveMap(pkg.peerDependencies),
-			optionalDependencies: yield* resolveMap(pkg.optionalDependencies),
-		});
-	});
+			return pkg.copyWith({
+				dependencies: yield* resolveMap(pkg.dependencies),
+				devDependencies: yield* resolveMap(pkg.devDependencies),
+				peerDependencies: yield* resolveMap(pkg.peerDependencies),
+				optionalDependencies: yield* resolveMap(pkg.optionalDependencies),
+			});
+		}, veiled),
+	);
 
 	// ── Serialization ─────────────────────────────────────────────────────
 

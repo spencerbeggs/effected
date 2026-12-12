@@ -12,6 +12,7 @@ import { inspect } from "node:util";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import type { ScriptResult } from "@effected/commands";
 import { ScriptedSpawner } from "@effected/commands";
+import { CatalogAssemblyError } from "@effected/npm";
 import { SpawnFaults } from "@effected/testing";
 import { Cause, Effect, Exit, Fiber, Layer, Option, Tracer } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
@@ -90,8 +91,8 @@ const record = (program: Effect.Effect<unknown, unknown>): Effect.Effect<Recorde
 
 /**
  * The span named `name` ended the way the caller's run did, with the same `_tag`; no span of this package holds the
- * marker; and the caller holds it. With `message`, the caller's error also names the marker in its message, and the
- * span's does not.
+ * marker; and the caller holds it. With `message`, the caller's error renders the marker on request
+ * (`messageWithOutput()`), and neither its message nor the span's names it.
  */
 const assertClean = (recorded: Recorded, name: string, message = false) => {
 	const named = recorded.spans.find((span) => span.name === name);
@@ -107,10 +108,14 @@ const assertClean = (recorded: Recorded, name: string, message = false) => {
 	assert.strictEqual(tagOf(failureOf(named.status.exit)), tagOf(failureOf(recorded.exit)));
 	// The control: the caller still receives what the child printed.
 	assert.isTrue(leaksOf(recorded.exit).includes("walk"), "what the caller receives");
-	// A failure's message is a getter, so no rendering above reads it: the caller's names the output, the span's not.
+	// A failure's message is a getter, so no rendering above reads it: neither the caller's nor the span's names the
+	// output, and the caller's renders it on request.
 	const messageOf = (error: unknown) => String((error as { readonly message?: unknown } | undefined)?.message);
 	if (message) {
-		assert.include(messageOf(failureOf(recorded.exit)), MARK, "the caller's message");
+		const caller = failureOf(recorded.exit);
+		assert.instanceOf(caller, CatalogAssemblyError);
+		if (caller instanceof CatalogAssemblyError) assert.include(caller.messageWithOutput(), MARK, "the caller's output");
+		assert.notInclude(messageOf(caller), MARK, "the caller's message");
 		assert.notInclude(messageOf(failureOf(named.status.exit)), MARK, `${name}'s message`);
 	}
 };

@@ -93,7 +93,10 @@ export type FetchFailureReason = "fetchFailed" | "integrityMismatch" | "integrit
  */
 export interface FetchFailure {
 	readonly reason: FetchFailureReason;
-	/** The complete sentence(s) the ladder splices into its message. */
+	/**
+	 * The complete sentence(s) the ladder splices into its diagnosis, which the error's message shows: the rung's own
+	 * words, never what pnpm printed (that stays on `cause`) nor a quote of the declaring side's lockfile.
+	 */
 	readonly message: string;
 	/** The underlying failure, when there is one. */
 	readonly cause?: unknown;
@@ -148,8 +151,8 @@ export const expectedIntegrity = (
 			Effect.mapError((cause) =>
 				fetchFailure(
 					"integrityUnavailable",
-					`config dependency ${key} must be fetched, but the pnpm-lock.yaml of ${sideLabel(side)} cannot be read ` +
-						`(${messageOf(cause)}), so its recorded integrity cannot be checked and nothing was fetched.`,
+					`config dependency ${key} must be fetched, but the pnpm-lock.yaml of ${sideLabel(side)} cannot be read, ` +
+						"so its recorded integrity cannot be checked and nothing was fetched.",
 					cause,
 				),
 			),
@@ -354,11 +357,11 @@ export const makeFetchConfigDependency =
 				});
 				yield* Run.text(command, { timeout: FETCH_TIMEOUT }).pipe(
 					Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-					// pnpm says why a fetch failed (a 404, an auth refusal) on stderr, and `Run` keeps a child's output out
-					// of its error's message, so this message asks for the tail itself.
+					// pnpm says why a fetch failed (a 404, an auth refusal) on stderr, which `Run` keeps off its error's
+					// message: it stays on the command error, this failure's cause, which `messageWithOutput()` renders.
 					Effect.mapError((cause) =>
 						failed(
-							`fetching ${key} with \`${executable} ${fetchArgs("<scratch>", request.stores).join(" ")}\` failed: ${cause.messageWithOutput()}`,
+							`fetching ${key} with \`${executable} ${fetchArgs("<scratch>", request.stores).join(" ")}\` failed: ${cause.message}`,
 							cause,
 						),
 					),

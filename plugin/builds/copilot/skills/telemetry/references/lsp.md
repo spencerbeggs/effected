@@ -79,7 +79,7 @@ await ProcessGuard.run({
 })
 ```
 
-Register `beforeExit` inside `load`, before the server starts: a crash before the registration flushes nothing. Under `"exitBeforeConnect"` the guard exits only before `markConnected`, so `beforeExit` covers the boot window alone: a test that crashes the server once it is serving reaches the logged row, never the flush.
+Register `beforeExit` inside `load`, before the server starts: a crash before the registration flushes nothing. Under `"exitBeforeConnect"` the guard exits only before `markConnected`, so `beforeExit` covers the boot window alone: a test that crashes the server once it is serving reaches the logged row, never the flush. To show the flush end to end, inject an `unhandledRejection` with `injectCrash` at `"signal"` under an `onRejection` that exits, send the server `SIGUSR2` after the request whose span you want, and read the span from an `OtlpCollector` ([spawned processes](../../effect-testing/references/spawned-processes.md)).
 
 `Layer.provideMerge(telemetry.layer)` puts the tracer beneath `AppLayer`, so the spans its own construction emits
 reach the exporter too, and keeps it in the program's context for the handlers. `ProcessTelemetry.make` takes a layer

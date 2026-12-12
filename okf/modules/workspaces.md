@@ -31,10 +31,10 @@ sources:
     resource: ../../packages/workspaces/src/testing.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-08T17:07:16Z
+  at: 2026-12-11T20:11:29Z
 x-okfit-integrity:
   generated:
-    body: b71f4dde9d4f3f2a
+    body: 040ac24df22d4893
 ---
 
 # @effected/workspaces: monorepo tooling
@@ -504,6 +504,20 @@ form. There is no post-hoc `onExit` invalidate anywhere.
 Named `Effect.fn` spans sit on public fallible boundaries only, uniformly,
 with a dedicated log-annotation namespace and Debug-level-only default
 silence. There are no metrics.
+
+No span exit here holds what a child printed (the kit rule is in
+[observability standards](../conventions/observability-standards.md#data-safety)).
+The spans that enclose a hook replay, a config-dependency fetch or a git
+read apply `@effected/commands`' `OutputVeil` with the stand-ins in
+`src/internal/catalogVeil.ts`: `veiledCatalogs` (a catalog assembly failure
+as `CatalogAssemblyError.standIn`, a command error as its output-free stand-in,
+a `Git` member's error as `Git.standIn`) around `WorkspaceCatalogs`' members
+and `WorkspaceSnapshots.at` and `worktree`, `PackedInstall.run`'s own
+stand-in around its run, and
+`veiledGit` (`Git.standIn`) around `ChangeDetector.changedFiles`,
+`changedPackages` and `affectedPackages`, which read git alone. Each ends with
+a withheld success value; the caller receives the real value and error.
+Pinned by `__test__/SpanOutput.test.ts` and `__test__/GitSpanOutput.test.ts`.
 
 ## Hardening
 

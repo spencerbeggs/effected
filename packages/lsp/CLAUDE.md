@@ -50,8 +50,10 @@ dispatcher to run each handler under; the kit still owns no loop), `LspUri`
 `LspProcess` (`spawn`; instances carry `send`, `sendRaw`, `nextMessage`,
 `readUntilResponse`, `closeStdin`, `exitCode`, `stderrSoFar`,
 `stderrUntil`, `stderrFinal`, `stdoutSoFar`, `stdoutFinal`,
-`assertOnlyFrames`), `LspTestFailure`, plus the `LspProbeOptions`,
-`LspProbeResult`, `LspProcessStderrUntilOptions` and `LspMessage` types.
+`assertOnlyFrames`, `handshake`, `connected`, `pid`, `kill`), `LspTestFailure`, plus the `LspHandshakeOptions`, `LspProbeOptions`
+(which extends it), `LspProbeResult`, `LspProcessStderrUntilOptions` and `LspMessage` types. `connected` turns
+true when a reader reads a successful response to an `initialize` that `send` (or `handshake`) sent: `send` records
+each `initialize` id, so a hand-sent one counts too; `LspProbe` builds its request with the same `initializeRequest`.
 `testing.ts` re-exports `LspMessage` because its own signatures name it; api-extractor models each entrypoint as its own surface.
 
 ## Load-bearing decisions
@@ -93,9 +95,16 @@ dispatcher to run each handler under; the kit still owns no loop), `LspUri`
   is deliberately no drain-only teardown; `LspStdio.test.ts` pins the hang
   with a no-op host plus a held interval as the control.
 - **One stdout reader.** `LspProbe` runs on `spawnParts` from
-  `LspProcess.ts` (internal), with a `settle` option that folds the exit
-  code and whole stderr into `StreamEnded` — safe only under the probe's
-  outer timeout. `LspProcess`'s raw capture sits before the decoder, so
+  `LspProcess.ts` (internal), with a `settle` option that waits for the
+  exit code (into `StreamEnded`'s message) and the whole stderr (onto its
+  `stderr` field) — safe only under the probe's outer timeout.
+- **No `LspTestFailure` message carries what the server wrote.** Stderr
+  goes on `stderr`, a frame excerpt or a non-JSON-RPC body on `stdout`, and
+  `messageWithOutput()` renders the tail on request. The
+  `effected.lsp.LspProbe.initialize` span is veiled with
+  `src/internal/veil.ts`, a byte-identical copy of `@effected/commands`'
+  (the root `output-veil-copies.test.ts` pins it); `LspProbe.leak.test.ts`
+  proves no span exit holds the server's output. `LspProcess`'s raw capture sits before the decoder, so
   `assertOnlyFrames` checks every byte even after a frame error stopped
   decoding; it is `LspFrame.decodeAllResult` over the capture.
 - **The probe sends `initialized`** (the specification requires it before

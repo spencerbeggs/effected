@@ -34,6 +34,7 @@ describe("ToolInstaller.layerTestOnDisk", () => {
 				binDir: "/cache/node/22.11.0/x64/bin",
 				binary: "/cache/node/22.11.0/x64/bin/node",
 				hit: true,
+				verified: false,
 				replaced: false,
 			});
 			const fs = yield* FileSystem.FileSystem;
@@ -90,6 +91,7 @@ describe("ToolInstaller.layerTestOnDisk", () => {
 				binDir: "/staged/bats/bin",
 				binary: "/staged/bats/bin/bats",
 				hit: true,
+				verified: false,
 				replaced: false,
 			});
 		}).pipe(
@@ -247,6 +249,7 @@ describe("ToolInstaller doubles: requires, verify, installs and place", () => {
 				binDir: "/cache/bats-support/0.3.0/x64",
 				binary: undefined,
 				hit: true,
+				verified: false,
 				replaced: false,
 			});
 			assert.deepStrictEqual(calls, []);

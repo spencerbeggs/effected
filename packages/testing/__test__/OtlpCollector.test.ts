@@ -1,0 +1,221 @@
+import { join } from "node:path";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, describe, it } from "@effect/vitest";
+import { Effect, Fiber, Layer } from "effect";
+import { FetchHttpClient, HttpBody, HttpClient, HttpServer } from "effect/http";
+import { NetAddress } from "effect/net";
+import { Otlp } from "effect/observability";
+import type { OtlpExportedSpan } from "../src/index.js";
+import { OtlpCollector, SourceProcess } from "../src/index.js";
+
+const CHILD = join(import.meta.dirname, "fixtures", "otlp-child.mts");
+
+/** A real server on 127.0.0.1 and an ephemeral port, its client, and the platform's spawner. */
+const Live = Layer.merge(NodeHttpServer.layerTest, NodeServices.layer);
+
+const named = (spans: ReadonlyArray<OtlpExportedSpan>, name: string): OtlpExportedSpan => {
+	const found = spans.find((span) => span.name === name);
+	if (found === undefined) return assert.fail(`no exported span named ${name}; got ${spans.map((s) => s.name)}`);
+	return found;
+};
+
+const hasSpan = (name: string) => (spans: ReadonlyArray<OtlpExportedSpan>) => spans.some((span) => span.name === name);
+
+/** A minimal OTLP JSON trace payload of one root span. */
+const tracePayload = (name: string) => ({
+	resourceSpans: [{ scopeSpans: [{ spans: [{ name, spanId: "aa", parentSpanId: "", status: {} }] }] }],
+});
+
+describe("OtlpCollector", () => {
+	it.live(
+		"collects the span tree and the log record a child process exports to its endpoint",
+		() =>
+			Effect.gen(function* () {
+				const collector = yield* OtlpCollector.make;
+				assert.match(collector.endpoint, /^http:\/\/127\.0\.0\.1:\d+$/);
+				const result = yield* SourceProcess.run(CHILD, { env: { OTEL_EXPORTER_OTLP_ENDPOINT: collector.endpoint } });
+				assert.strictEqual(result.exitCode, 0, result.stderr);
+
+				const spans = yield* collector.spansUntil(hasSpan("child.run"), { timeout: "10 seconds" });
+				const run = named(spans, "child.run");
+				const step = named(spans, "child.step");
+				assert.isUndefined(run.parentSpanId);
+				assert.strictEqual(step.parentSpanId, run.spanId);
+				assert.deepStrictEqual(OtlpCollector.ancestorNames(spans, step), ["child.run"]);
+				assert.strictEqual(step.attributes["child.items"], 2);
+				assert.strictEqual(step.status.code, 0);
+
+				const logs = yield* collector.logsUntil((logs) => logs.length > 0, { timeout: "10 seconds" });
+				assert.lengthOf(logs, 1);
+				assert.strictEqual(logs[0]?.body, "child.step ran");
+				assert.strictEqual(logs[0]?.severityText, "Warn");
+				assert.strictEqual(logs[0]?.attributes["child.attempt"], 1);
+			}).pipe(Effect.scoped, Effect.provide(Live)),
+		30_000,
+	);
+
+	it.live("decompresses a gzip export from an in-process exporter over real loopback HTTP", () =>
+		Effect.gen(function* () {
+			const collector = yield* OtlpCollector.make;
+			const exporter = Otlp.layerJson({
+				baseUrl: collector.endpoint,
+				compression: "gzip",
+				resource: { serviceName: "gzip" },
+			}).pipe(Layer.provide(FetchHttpClient.layer));
+			// Releasing the exporter's layer at the end of the provide flushes what it holds.
+			yield* Effect.void.pipe(Effect.withSpan("gzip.child"), Effect.withSpan("gzip.parent"), Effect.provide(exporter));
+			const spans = yield* collector.spansUntil(hasSpan("gzip.parent"), { timeout: "10 seconds" });
+			assert.deepStrictEqual(OtlpCollector.ancestorNames(spans, named(spans, "gzip.child")), ["gzip.parent"]);
+			const requests = yield* collector.requests;
+			assert.isTrue(requests.some((request) => request.url === "/v1/traces"));
+		}).pipe(Effect.scoped, Effect.provide(Live)),
+	);
+
+	it.live("answers a body that is not JSON 400 and another method 405, and keeps neither", () =>
+		Effect.gen(function* () {
+			const collector = yield* OtlpCollector.make;
+			const bad = yield* HttpClient.post("/v1/traces", {
+				body: HttpBody.text("\u0000not json", "application/x-protobuf"),
+			});
+			assert.strictEqual(bad.status, 400);
+			const get = yield* HttpClient.get("/v1/traces");
+			assert.strictEqual(get.status, 405);
+			assert.deepStrictEqual(yield* collector.requests, []);
+			// Control: a JSON payload on the same path is answered 200 and kept.
+			const good = yield* HttpClient.post("/v1/traces?x=1", { body: HttpBody.jsonUnsafe(tracePayload("posted")) });
+			assert.strictEqual(good.status, 200);
+			assert.deepStrictEqual(
+				(yield* collector.spans).map((span) => span.name),
+				["posted"],
+			);
+		}).pipe(Effect.scoped, Effect.provide(Live)),
+	);
+
+	it.live("spansUntil fails OtlpCollectorTimeout naming what did arrive, once its timeout passes", () =>
+		Effect.gen(function* () {
+			const collector = yield* OtlpCollector.make;
+			yield* HttpClient.post("/v1/traces", { body: HttpBody.jsonUnsafe(tracePayload("arrived")) });
+			// Control: a predicate that holds answers at once.
+			assert.lengthOf(yield* collector.spansUntil(hasSpan("arrived"), { timeout: "5 seconds" }), 1);
+			const error = yield* Effect.flip(collector.spansUntil(hasSpan("never"), { timeout: "50 millis" }));
+			assert.strictEqual(error._tag, "OtlpCollectorTimeout");
+			assert.strictEqual(error.signal, "spans");
+			assert.include(error.message, "spans so far: arrived");
+			const logs = yield* Effect.flip(collector.logsUntil((logs) => logs.length > 0, { timeout: "50 millis" }));
+			assert.strictEqual(logs.signal, "logs");
+			assert.include(logs.message, "logs so far: none");
+		}).pipe(Effect.scoped, Effect.provide(Live)),
+	);
+
+	it.live("spansUntil wakes on an export that arrives after it started waiting", () =>
+		Effect.gen(function* () {
+			const collector = yield* OtlpCollector.make;
+			let firstCheck: () => void = () => undefined;
+			const checked = new Promise<void>((resolve) => {
+				firstCheck = resolve;
+			});
+			const waiting = yield* collector
+				.spansUntil(
+					(spans) => {
+						firstCheck();
+						return hasSpan("later")(spans);
+					},
+					{ timeout: "10 seconds" },
+				)
+				.pipe(Effect.forkChild);
+			// The predicate has run against the empty collector, so the wait is subscribed before the export lands.
+			yield* Effect.promise(() => checked);
+			yield* HttpClient.post("/v1/traces", { body: HttpBody.jsonUnsafe(tracePayload("later")) });
+			const spans = yield* Fiber.join(waiting);
+			assert.deepStrictEqual(
+				spans.map((span) => span.name),
+				["later"],
+			);
+		}).pipe(Effect.scoped, Effect.provide(Live)),
+	);
+
+	it.live("with runs its callback against a fresh collector and answers what it returns", () =>
+		Effect.gen(function* () {
+			const names = yield* OtlpCollector.with((collector) =>
+				Effect.andThen(
+					HttpClient.post("/v1/traces", { body: HttpBody.jsonUnsafe(tracePayload("inside")) }),
+					Effect.map(collector.spans, (spans) => spans.map((span) => span.name)),
+				),
+			);
+			assert.deepStrictEqual(names, ["inside"]);
+		}).pipe(Effect.provide(Live)),
+	);
+
+	describe("endpoint", () => {
+		const fakeServer = (address: NetAddress.SocketAddress) =>
+			Layer.succeed(HttpServer.HttpServer, HttpServer.make({ serve: () => Effect.void, address }));
+
+		it.effect("reaches a server bound to every interface through 127.0.0.1", () =>
+			Effect.gen(function* () {
+				const collector = yield* OtlpCollector.make;
+				assert.strictEqual(collector.endpoint, "http://127.0.0.1:4318");
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(fakeServer(NetAddress.inetAddressUnsafe(NetAddress.ipv4Unspecified, 4318))),
+			),
+		);
+
+		it.effect("keeps a concrete address as it is", () =>
+			Effect.gen(function* () {
+				const collector = yield* OtlpCollector.make;
+				assert.strictEqual(collector.endpoint, "http://10.1.2.3:4318");
+			}).pipe(Effect.scoped, Effect.provide(fakeServer(NetAddress.inetAddressFromIpStringUnsafe("10.1.2.3", 4318)))),
+		);
+
+		it.effect("dies on a Unix socket server", () =>
+			Effect.gen(function* () {
+				const exit = yield* Effect.exit(OtlpCollector.make);
+				assert.isTrue(exit._tag === "Failure");
+				if (exit._tag === "Failure") assert.include(String(exit.cause), "needs a TCP HttpServer");
+			}).pipe(Effect.scoped, Effect.provide(fakeServer(NetAddress.unixPathAddress("/tmp/otlp.sock")))),
+		);
+	});
+});
+
+describe("OtlpCollector.ancestors", () => {
+	const span = (name: string, spanId: string, parentSpanId?: string): OtlpExportedSpan => ({
+		name,
+		spanId,
+		parentSpanId,
+		status: { code: 0, message: undefined },
+		attributes: {},
+		events: [],
+	});
+	const root = span("cli.main", "1");
+	const run = span("jobs.run", "2", "1");
+	const step = span("jobs.step", "3", "2");
+	const remote = span("remote.child", "4", "ff");
+
+	it("walks parentSpanId links nearest first, root last, never including the span itself", () => {
+		assert.deepStrictEqual(OtlpCollector.ancestorNames([step, run, root], step), ["jobs.run", "cli.main"]);
+		assert.deepStrictEqual(OtlpCollector.ancestors([step, run, root], root), []);
+	});
+
+	it("stops at the first ancestor named until, answering it last", () => {
+		assert.deepStrictEqual(OtlpCollector.ancestorNames([root, run, step], step, { until: "jobs.run" }), ["jobs.run"]);
+	});
+
+	it("stops at a parent not among the spans, and at a cycle", () => {
+		assert.deepStrictEqual(OtlpCollector.ancestors([root, remote], remote), []);
+		assert.deepStrictEqual(OtlpCollector.ancestorNames([run, step], step), ["jobs.run"]);
+		const a = span("a", "a", "b");
+		const b = span("b", "b", "a");
+		assert.deepStrictEqual(OtlpCollector.ancestorNames([a, b], a), ["b"]);
+	});
+
+	it("matches by id, so two spans of one name are never confused", () => {
+		const first = span("same", "x");
+		const second = span("same", "y", "x");
+		const leaf = span("leaf", "z", "y");
+		assert.deepStrictEqual(
+			OtlpCollector.ancestors([first, second, leaf], leaf).map((ancestor) => ancestor.spanId),
+			["y", "x"],
+		);
+	});
+});

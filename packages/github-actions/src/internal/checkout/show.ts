@@ -33,11 +33,13 @@ export const show = (error: CheckoutFailure): string => {
  * @remarks
  * Only three members can hold git's text: a `GitCommandError` (its `stderr`, `detail`, `args` and `displayDetail`),
  * a `CheckoutDefaultBranchError` (its `detail`) and a `CheckoutAuthError` (its `detail`, a fixed phrase today). Every
- * other member is built from the checkout's own words and the caller's options, and is returned as it is.
+ * other member is built from the checkout's own words and the caller's options, and is returned as it is, as is any
+ * value that is none of the three. Each of the three is rebuilt as its own class, so the type the caller held stands:
+ * a step scrubs whatever its effect fails with before its red line reads the message.
  *
  * @internal
  */
-export const scrubFailure = (error: CheckoutFailure, scrub: (text: string) => string): CheckoutFailure => {
+export const scrubFailure = <E>(error: E, scrub: (text: string) => string): E => {
 	// Spread, so a field `@effected/git` adds later survives; an optional key is set only when present, because the
 	// constructor refuses an explicit `undefined`.
 	if (error instanceof GitCommandError) {
@@ -48,13 +50,13 @@ export const scrubFailure = (error: CheckoutFailure, scrub: (text: string) => st
 			...(error.detail === undefined ? {} : { detail: scrub(error.detail) }),
 			...(error.keys === undefined ? {} : { keys: error.keys.map(scrub) }),
 			...(error.displayDetail === undefined ? {} : { displayDetail: scrub(error.displayDetail) }),
-		});
+		}) as E;
 	}
 	if (error instanceof CheckoutDefaultBranchError) {
-		return CheckoutDefaultBranchError.make({ ...error, detail: scrub(error.detail) });
+		return CheckoutDefaultBranchError.make({ ...error, detail: scrub(error.detail) }) as E;
 	}
 	if (error instanceof CheckoutAuthError) {
-		return CheckoutAuthError.make({ ...error, detail: scrub(error.detail) });
+		return CheckoutAuthError.make({ ...error, detail: scrub(error.detail) }) as E;
 	}
 	return error;
 };

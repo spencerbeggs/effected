@@ -55,13 +55,15 @@ its own `find` → `download` → extract → `cacheDir` chain:
   for a tool that ships as one bare binary (Biome).
 - **`provisionArchive({ tool, version, url, format, binary?, requires?, subdirectory?, sha256?, reinstall?, verify? })`**
   for a tool that ships as an archive (Node, Bun, Deno). `format: "tar"`
-  is a gzipped tarball; `"zip"` a zip. A call names a `binary`, a non-empty
+  is a tarball under any compression `tar xf` detects (gzip, xz as Zig ships,
+  bzip2, none); `"zip"` a zip. A call names a `binary`, a non-empty
   `requires`, or both.
 
-Both answer `ProvisionedFile` (`{ directory, binDir, binary, hit, replaced }`),
+Both answer `ProvisionedFile` (`{ directory, binDir, binary, hit, verified, replaced }`),
 and `binDir` is what to hand `ActionOutputs.addPath`. `binary` is the
 binary's full path, `hit` says whether the cache answered without an
-install, and `replaced` whether a cached entry failed `verify` and was
+install, `verified` whether the answer was checked against the call's
+`sha256`, and `replaced` whether a cached entry failed `verify` and was
 installed again. Both close the traps a hand-composed chain reopens:
 
 - **A hit must hold the binary.** A cached entry without `binDir/binary`
@@ -118,12 +120,37 @@ const installNode = (version: string) =>
 **Pass `sha256` when the vendor publishes one.** It is 64 hex digits, the
 spelling `SHASUMS256.txt` and a release's `.sha256` asset use, and is
 checked by streaming the downloaded file back through the hash before
-anything is extracted or cached. A mismatch removes the download and
+anything is extracted or cached. For Node.js, Bun and Deno,
+`RuntimeChecksum.sha256(distribution)` from `@effected/runtimes/checksum`
+fetches it from the file the distribution's `checksum` names. It answers
+`Option.none()` with no request when the publisher ships none (Deno before
+`2.0.1`), and a typed `ChecksumFetchError` when the file could not be fetched. A mismatch removes the download and
 fails `integrityMismatch` with `expected` and `actual`, and is not retried:
 the server answered, and the bytes are wrong. A value that is not 64 hex
 digits fails `integrityUnverifiable` before any request, and so does a
-download that cannot be read back to hash. A cache hit is answered without
-re-hashing.
+download that cannot be read back to hash.
+
+**A hit under a `sha256` counts only when the entry's record holds it.** An
+install that verified a digest writes `.effected-integrity.json` into the
+staged entry (`{ "package": "sha256.<hex>" }`, the file
+`PackageManagerInstaller` writes, named by `ToolInstaller.integrityRecordName`
+and written at mode `0644` whatever the umask), so the record lands with the
+entry. A
+later call with a `sha256` answers a hit only when that record holds the same
+digest. Any other entry, one installed with no digest or another one
+included, is downloaded again, checked and installed over, and a mismatch
+leaves the old entry in place. Report the answer's `verified`, never your own
+echo of the digest: it is `true` when the call gave a `sha256` (a fresh
+install hashed against it, or a hit whose record holds it) and `false`
+without one. So never fold the digest into the tool name to keep plans apart:
+the installer already does. `place` does not copy the record, and a `binary`
+or `requires` path naming it fails `layoutUnexpected`. The doubles model the
+same rule: a seeded `cached` entry's `sha256` is the digest its record holds,
+an entry with none hits only a call without a digest (`verified: false`) and
+is reinstalled through the double's `download` under one, an install records
+the call's digest, and an override that leaves `verified` out answers
+`false`, even for a call that gave a `sha256`: an override standing in for a
+verified install answers `verified: true` itself.
 
 **Symlinks may not escape the entry.** In-tree links are kept (Node's
 `bin/npm` links into its own `lib/`), but the binary must resolve inside the
@@ -160,7 +187,7 @@ shared: a removal reaches every later step on the runner, an entry the runner
 image or another `setup-*` action wrote included.
 
 **Pass `verify` when your own check decides whether an entry is good.** The
-call is `verify(entry)`, where `entry` is `{ directory, binDir, binary, hit }`
+call is `verify(entry)`, where `entry` is `{ directory, binDir, binary, hit, verified }`
 (a `ToolEntry`), returning an `Effect<void, E, R>` that fails when the entry
 is wrong, such as a binary whose `--version` names another version. It runs
 on a hit and on a fresh install, and `entry.hit` says which:
@@ -221,6 +248,17 @@ the expected and measured digests where there are any, and, for a
 that were looked for (the error carries both, and its message names them). An extraction tool's
 `stderr` and the `cause` are never in it. The subjects the package-manager
 installer builds from a `registry` option pass through url redaction too.
+
+**The extraction tool's output is never in `ToolInstallerError.message` or a
+span.** It stays on `stderr`, and `error.messageWithOutput()` renders the
+message with the last 2000 characters of it for a report of your own. The
+spans over an extraction (`extractTar`, `extractZip`, `provisionArchive`,
+`PackageManagerInstaller.install`) end with an empty token for the value and a
+stand-in error without `stderr`, and your caller receives the real ones. The
+same holds for `ActionCacheError` (`tar`) and `ArtifactError` (`zip`, `unzip`
+or PowerShell) on the `ActionCache` and `Artifact` spans. Write the tail
+through `Console`, never through `Effect.log*`, whose line becomes an event of
+the span it runs in.
 
 **No failure from `provisionFile`, `provisionArchive` or
 `PackageManagerInstaller.install` names a temporary path.** A download,

@@ -382,6 +382,19 @@ send a valid request in the same `sendRaw` write after it to prove a
 co-batched frame is still answered. Match replies by `id`, never by
 position: a guard reply can precede core's answer to an earlier line.
 
+### The transcript, the pid and a signal
+
+`transcript` answers `{ stdout, stderr }`, everything the child wrote, once
+both streams have ended: the stdout lines `nextLine` and the other readers
+took are in it too, so a "stdout stays JSON-RPC" test splits `stdout` on
+newlines and parses every non-empty line after the child exits.
+`stdoutSoFar` is the same record mid-run. `kill(signal?)` sends `SIGTERM` by
+default and waits for the exit, so a "flushes on `SIGTERM`" test needs no
+preload writing a pid file; `pid` is there for a signal the child does not
+end on (`process.kill(server.pid, "SIGUSR2")`). A server's telemetry export
+is read with `OtlpCollector` from `@effected/plugin/testing`
+([spawned processes](../../../effect-testing/references/spawned-processes.md)).
+
 ### Waiting on stderr: `stderrUntil`
 
 `stderrSoFar` is one read. A report the server writes on a later tick than

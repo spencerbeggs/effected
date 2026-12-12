@@ -13,5 +13,5 @@
  */
 export type { LspMessage } from "./LspMessage.js";
 export { LspProbe, type LspProbeOptions, type LspProbeResult } from "./LspProbe.js";
-export { LspProcess, type LspProcessStderrUntilOptions } from "./LspProcess.js";
+export { type LspHandshakeOptions, LspProcess, type LspProcessStderrUntilOptions } from "./LspProcess.js";
 export { LspTestFailure } from "./LspTestFailure.js";

@@ -2,7 +2,7 @@ import type { PlatformError, Scope } from "effect";
 import { Cause, Deferred, Duration, Effect, Option, Queue, Ref, Result, Stream, SubscriptionRef } from "effect";
 import type { ChildProcess } from "effect/process";
 import { ChildProcessSpawner } from "effect/process";
-import { isLspMessage, notJsonRpc, truncate } from "./internal/messages.js";
+import { frameDetail, frameOutput, isLspMessage, notJsonRpc, stderrOutput, truncate } from "./internal/messages.js";
 import { LspFrame, LspFrameError } from "./LspFrame.js";
 import type { LspMessage } from "./LspMessage.js";
 import { LspTestFailure } from "./LspTestFailure.js";
@@ -38,6 +38,46 @@ interface StderrState {
 	readonly done: boolean;
 }
 
+/**
+ * The `initialize` request's parameters, for {@link LspProcess.handshake}.
+ *
+ * @public
+ */
+export interface LspHandshakeOptions {
+	/** `initialize`'s `rootUri`. Defaults to `null`: no workspace folder. */
+	readonly rootUri?: string | null;
+	/** `initialize`'s `processId`. Defaults to `null`, so the server never watches a client process for liveness. */
+	readonly processId?: number | null;
+	/** The client capabilities `initialize` announces. Defaults to `{}`. */
+	readonly capabilities?: { readonly [key: string]: unknown };
+	/** `initialize`'s `initializationOptions`; omitted from the request unless given. */
+	readonly initializationOptions?: unknown;
+}
+
+/**
+ * The id-1 `initialize` request for `options`, shared with `LspProbe`.
+ *
+ * @internal
+ */
+export const initializeRequest = (options: LspHandshakeOptions) => ({
+	jsonrpc: "2.0",
+	id: 1,
+	method: "initialize",
+	params: {
+		processId: options.processId ?? null,
+		rootUri: options.rootUri ?? null,
+		capabilities: options.capabilities ?? {},
+		...(options.initializationOptions === undefined ? {} : { initializationOptions: options.initializationOptions }),
+	},
+});
+
+/** The id of `message` when it is an `initialize` request, so its answer can mark the server connected. */
+const initializeId = (message: unknown): string | number | undefined => {
+	if (typeof message !== "object" || message === null) return undefined;
+	const { method, id } = message as { readonly method?: unknown; readonly id?: unknown };
+	return method === "initialize" && (typeof id === "string" || typeof id === "number") ? id : undefined;
+};
+
 /** @internal */
 export interface ProcessParts {
 	readonly send: (message: unknown) => Effect.Effect<void>;
@@ -57,6 +97,10 @@ export interface ProcessParts {
 	readonly stdoutSoFar: Effect.Effect<Uint8Array>;
 	readonly stdoutFinal: Effect.Effect<Uint8Array>;
 	readonly assertOnlyFrames: Effect.Effect<ReadonlyArray<LspMessage>, LspTestFailure>;
+	readonly handshake: (options?: LspHandshakeOptions) => Effect.Effect<LspMessage, LspTestFailure>;
+	readonly connected: Effect.Effect<boolean>;
+	readonly pid: number;
+	readonly kill: (signal?: ChildProcess.Signal) => Effect.Effect<void, PlatformError.PlatformError>;
 }
 
 /**
@@ -160,7 +204,7 @@ export class LspProcess {
 	 * then again on every chunk the child writes, never on a polling timer.
 	 * Fails `StreamEnded` when stderr ends (the child exited) without the
 	 * predicate holding, and `TimedOut` once `options.timeout` passes; both
-	 * messages carry the stderr seen so far. Reach for it whenever a report
+	 * carry the stderr seen so far on `stderr`, never in the message. Reach for it whenever a report
 	 * lands on a later tick than the messages a test reads, such as a crash
 	 * guard's report once the server is serving. `options.timeout` is real
 	 * time: run the test under `it.live`.
@@ -183,13 +227,43 @@ export class LspProcess {
 	 * @remarks
 	 * The stdout hygiene check: a stray byte before the first frame, between
 	 * two frames or after the last fails `InvalidFrame`, whose message names
-	 * the stream offset and quotes the offending bytes; so does a stream that
-	 * ends inside a frame. A well-framed body that is not JSON-RPC fails
+	 * the stream offset and whose `stdout` quotes the offending bytes; so does
+	 * a stream that ends inside a frame. A well-framed body that is not JSON-RPC fails
 	 * `NotJsonRpc`. It reads the raw capture, not `nextMessage`'s queue, so
 	 * the messages a test already read are still checked. It waits for the
 	 * child to exit: send `exit` (or close stdin) first.
 	 */
 	readonly assertOnlyFrames: Effect.Effect<ReadonlyArray<LspMessage>, LspTestFailure>;
+	/**
+	 * Send `initialize` (id 1), read its response, and send `initialized` when it succeeded; answers the response.
+	 *
+	 * @remarks
+	 * The opening every client makes, and the first moment a test can see the server serving: once it answers,
+	 * {@link LspProcess.connected} is `true`. A refused `initialize` is still a response, sent no `initialized`:
+	 * assert `response.error === undefined`. Use ids of 2 or more for your own requests.
+	 */
+	readonly handshake: (options?: LspHandshakeOptions) => Effect.Effect<LspMessage, LspTestFailure>;
+	/**
+	 * Whether the server has answered an `initialize` request without an error: the request sent by
+	 * {@link LspProcess.handshake} or by `send`, its response read by any reader.
+	 *
+	 * @remarks
+	 * A server is serving once its transport reads stdin, but nothing on the wire shows that moment; its answer to
+	 * `initialize` is the earliest a client can observe. `false` until a reader has read that response, so a test that
+	 * waits for it reads the response first.
+	 */
+	readonly connected: Effect.Effect<boolean>;
+	/** The child's process id, for a signal {@link LspProcess.kill} does not send, such as one that does not end it. */
+	readonly pid: number;
+	/**
+	 * Send `signal` (`SIGTERM` by default) to the child and wait for it to exit.
+	 *
+	 * @remarks
+	 * It waits with no time limit, so send only a signal the server ends on; a server that ignores it holds the test
+	 * to the runner's timeout. Read the exit afterwards with {@link LspProcess.exitCode}. To send a signal that does
+	 * not end the process, use `process.kill(server.pid, signal)` in the test.
+	 */
+	readonly kill: (signal?: ChildProcess.Signal) => Effect.Effect<void, PlatformError.PlatformError>;
 
 	private constructor(parts: ProcessParts) {
 		this.send = parts.send;
@@ -204,6 +278,10 @@ export class LspProcess {
 		this.stdoutSoFar = parts.stdoutSoFar;
 		this.stdoutFinal = parts.stdoutFinal;
 		this.assertOnlyFrames = parts.assertOnlyFrames;
+		this.handshake = parts.handshake;
+		this.connected = parts.connected;
+		this.pid = parts.pid;
+		this.kill = parts.kill;
 	}
 
 	/** Spawn `command` for the life of the current scope. */
@@ -304,9 +382,10 @@ export const spawnParts = (
 					return predicate(state.text)
 						? Effect.succeed(state.text)
 						: Effect.fail(
-								new LspTestFailure({
+								LspTestFailure.make({
 									reason: "StreamEnded",
-									message: `the server's stderr ended before it matched; stderr: ${truncate(state.text)}`,
+									message: "the server's stderr ended before it matched",
+									...stderrOutput(state.text),
 								}),
 							);
 				}),
@@ -315,16 +394,18 @@ export const spawnParts = (
 					orElse: () =>
 						Effect.flatMap(stderrSoFar, (text) =>
 							Effect.fail(
-								new LspTestFailure({
+								LspTestFailure.make({
 									reason: "TimedOut",
-									message: `the server's stderr did not match within ${Duration.format(Duration.fromInputUnsafe(until.timeout))}; stderr so far: ${truncate(text)}`,
+									message: `the server's stderr did not match within ${Duration.format(Duration.fromInputUnsafe(until.timeout))}`,
+									...stderrOutput(text),
 								}),
 							),
 						),
 				}),
 			);
 
-		const ended = (why: string) =>
+		// `frame` is the frame error of a stream that ended inside a frame: its excerpt is stdout, kept off the message.
+		const ended = (why: string, frame?: LspFrameError) =>
 			Effect.gen(function* () {
 				const pending = options.pending === undefined ? "the expected message" : yield* options.pending;
 				const pump = yield* Ref.get(pumpFailure);
@@ -337,37 +418,50 @@ export const spawnParts = (
 						onSuccess: (exitCode) => String(Number(exitCode)),
 					});
 					const text = yield* stderrFinal;
-					return yield* new LspTestFailure({
+					return yield* LspTestFailure.make({
 						reason: "StreamEnded",
-						message: `the server's stdout ${why} before ${pending}; the server exited with code ${code}; stderr: ${
-							text === "" ? "(empty)" : truncate(text)
-						}${pumpText}`,
+						message: `the server's stdout ${why} before ${pending}; the server exited with code ${code}${pumpText}`,
+						...stderrOutput(text),
+						...(frame === undefined ? {} : frameOutput(frame)),
 					});
 				}
 				const text = yield* stderrSoFar;
-				return yield* new LspTestFailure({
+				return yield* LspTestFailure.make({
 					reason: "StreamEnded",
-					message: `the server's stdout ${why} before ${pending}; stderr so far: ${
-						text === "" ? "(empty)" : truncate(text)
-					}${pumpText}`,
+					message: `the server's stdout ${why} before ${pending}${pumpText}`,
+					...stderrOutput(text),
+					...(frame === undefined ? {} : frameOutput(frame)),
 				});
 			});
+		// The ids of every `initialize` sent; a successful answer to one marks the server connected.
+		const initializeIds = new Set<string | number>();
+		const connected = yield* Ref.make(false);
 		const nextMessage: Effect.Effect<LspMessage, LspTestFailure> = Queue.take(inbox).pipe(
 			Effect.catch((error) =>
 				Cause.isDone(error)
 					? ended("ended")
 					: error instanceof LspFrameError
 						? error.code === "Truncated"
-							? ended(`ended inside a frame (${error.message})`)
+							? ended(`ended inside a frame (${frameDetail(error)})`, error)
 							: Effect.fail(
-									new LspTestFailure({
+									LspTestFailure.make({
 										reason: "InvalidFrame",
-										message: `the server's stdout is not LSP frames: ${error.message}`,
+										message: `the server's stdout is not LSP frames: ${frameDetail(error)}`,
+										...frameOutput(error),
 									}),
 								)
 						: ended(`failed to read (${error.message})`),
 			),
 			Effect.flatMap((message) => (isLspMessage(message) ? Effect.succeed(message) : Effect.fail(notJsonRpc(message)))),
+			Effect.tap((message) =>
+				message.method === undefined &&
+				message.error === undefined &&
+				message.id !== undefined &&
+				message.id !== null &&
+				initializeIds.has(message.id)
+					? Ref.set(connected, true)
+					: Effect.void,
+			),
 		);
 		const readUntilResponse = (id: string | number) =>
 			Effect.gen(function* () {
@@ -383,9 +477,10 @@ export const spawnParts = (
 			const decoded = LspFrame.decodeAllResult(bytes);
 			if (Result.isFailure(decoded)) {
 				return Effect.fail(
-					new LspTestFailure({
+					LspTestFailure.make({
 						reason: "InvalidFrame",
-						message: `the server's stdout carried bytes outside a well-formed frame: ${decoded.failure.message}`,
+						message: `the server's stdout carried bytes outside a well-formed frame: ${frameDetail(decoded.failure)}`,
+						...frameOutput(decoded.failure),
 					}),
 				);
 			}
@@ -398,8 +493,22 @@ export const spawnParts = (
 		const sendRaw = (bytes: string | Uint8Array): Effect.Effect<void> =>
 			Effect.asVoid(Queue.offer(stdin, typeof bytes === "string" ? encoder.encode(bytes) : bytes));
 
+		const send = (message: unknown): Effect.Effect<void> =>
+			Effect.suspend(() => {
+				const id = initializeId(message);
+				if (id !== undefined) initializeIds.add(id);
+				return sendRaw(LspFrame.encode(message));
+			});
+		const handshake = (handshakeOptions: LspHandshakeOptions = {}) =>
+			Effect.gen(function* () {
+				yield* send(initializeRequest(handshakeOptions));
+				const { response } = yield* readUntilResponse(1);
+				if (response.error === undefined) yield* send({ jsonrpc: "2.0", method: "initialized", params: {} });
+				return response;
+			});
+
 		return {
-			send: (message) => sendRaw(LspFrame.encode(message)),
+			send,
 			sendRaw,
 			nextMessage,
 			readUntilResponse,
@@ -411,5 +520,9 @@ export const spawnParts = (
 			stdoutSoFar,
 			stdoutFinal,
 			assertOnlyFrames,
+			handshake,
+			connected: Ref.get(connected),
+			pid: Number(handle.pid),
+			kill: (signal) => handle.kill(signal === undefined ? undefined : { killSignal: signal }),
 		} satisfies ProcessParts;
 	});

@@ -35,10 +35,10 @@ sources:
     resource: ../../packages/commands/src/internal/veil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T16:48:46Z
+  at: 2026-12-11T20:11:29Z
 x-okfit-integrity:
   generated:
-    body: 0686459c76cbceea
+    body: 636bad327083654c
 ---
 
 # @effected/commands
@@ -518,9 +518,22 @@ spans use it, and inherit the guard: under a pending interruption their own
 `mapError` that wraps a command error is skipped, so their span and caller get
 `Run`'s stand-in rather than their wrapper error, and a wrapper error that
 already exists still meets their guarded veil. A veil covers only the span it
-is applied to: an error that carries output by design still reaches every span above one that veils it,
-and `effected.npm.Manifest.resolve` is one such span, left because
-`Manifest.ts` may not import `@effected/commands`.
+is applied to: an error that carries output by design still reaches every span
+above one that veils it, so each enclosing span applies its own. The
+packages that veil their own spans without importing `OutputVeil` (`git`,
+`github-actions`, `lsp`, `npm`, `package-json`, `bundler`) each carry a copy
+of `internal/veil.ts` at the same path, and the root
+`__test__/output-veil-copies.test.ts` holds every copy byte-identical to this
+original; `effected.npm.Manifest.resolve` is veiled that way, with
+`CatalogResolver.standIn` as its stand-in.
+
+Two traps when writing a stand-in or applying a veil. A `Schema.TaggedError`'s
+`cause` is non-enumerable, so a stand-in built with `{ ...error }` silently
+drops it and keeps every field you meant to drop; list the fields you keep,
+as every stand-in in the kit does. And passing a generic `Effect.fn` to
+`unveiled` with the veil as its last argument loses the function's type
+parameters, so a generic member veils inside its body instead
+(`return yield* veiled(...)`), as `GitFixture.recordSpawns` does.
 
 **Each `Run` member declares only the kinds it can raise.** The error channel
 is an exported alias per member, a union with one member per kind, built from

@@ -45,7 +45,8 @@ const PALETTE16: ReadonlyArray<readonly [number, number, number]> = [
 /** The six levels of each axis of the xterm 6x6x6 colour cube. */
 const CUBE = [0, 95, 135, 175, 215, 255] as const;
 
-const ESC = "\x1b[";
+// Built at run time: a bundler may print a control-character escape into a bundle as a raw byte.
+const ESC = `${String.fromCodePoint(0x1b)}[`;
 
 type Rgb = readonly [number, number, number];
 

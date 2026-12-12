@@ -7,6 +7,7 @@ import { Base64 } from "effect/encoding";
 import type { ChildProcessSpawner } from "effect/process";
 import type { ActionEnvironmentError } from "../../ActionEnvironment.js";
 import { ActionEnvironment } from "../../ActionEnvironment.js";
+import type { StepOptions } from "../../ActionLogger.js";
 import { ActionLogger } from "../../ActionLogger.js";
 import type { ActionOutputs } from "../../ActionOutputs.js";
 import type { ActionStateError } from "../../ActionState.js";
@@ -22,6 +23,7 @@ import {
 	CheckoutStateKeyInUseError,
 } from "../../Checkout.js";
 import { Secret } from "../../Secret.js";
+import { OutputScrub, writeErrorOutput } from "../failureOutput.js";
 import {
 	CredentialRecord,
 	configure,
@@ -349,7 +351,8 @@ const fetchFailure = (cause: Cause.Cause<unknown>): string => {
 		return "fetch failed · authentication refused";
 	}
 	if (error instanceof CheckoutDefaultBranchError) {
-		return `fetch failed · no default branch: ${firstLine(error.detail)}`;
+		// Its message, never its `detail`: that is git's text, written beneath this line.
+		return `fetch failed · ${firstLine(error.message)}`;
 	}
 	const squashed = Cause.squash(cause);
 	return `fetch failed · ${firstLine(squashed instanceof Error ? squashed.message : String(squashed))}`;
@@ -413,12 +416,13 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 				onSome: (file) => fs.remove(path.dirname(file), { recursive: true, force: true }).pipe(Effect.ignore),
 			}),
 		);
+		// Scrubbed here as well as around the phase: as a finalizer it runs with the context it was added in.
 		const removeCredentials = Effect.suspend(() =>
 			Option.match(credentials, {
 				onNone: () => Effect.void,
 				onSome: (record) => logger.step("credentials removed", remove(record, git), { window: "10 seconds" }),
 			}),
-		);
+		).pipe(Effect.provideService(OutputScrub, scrub));
 
 		if (settings.credentials === "action") {
 			// Registered before anything is written, so an interruption at any later point still removes it.
@@ -662,14 +666,29 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 				}),
 			);
 
+		/**
+		 * A step whose failure is scrubbed of the token before its red line reads the message, and which, when the
+		 * failure carries git's output, writes it beneath that line: neither the error's `message` nor
+		 * `@effected/git`'s transcript carries git's text, and the `Console` route keeps it out of every span.
+		 */
+		const step = <A, E, R>(name: string, effect: Effect.Effect<A, E, R>, options?: StepOptions<A>) =>
+			logger.step(
+				name,
+				effect.pipe(
+					Effect.mapError((error) => scrubFailure(error, scrub)),
+					Effect.tapError((error) => writeErrorOutput("Error", error)),
+				),
+				options,
+			);
+
 		const sequence = Effect.gen(function* () {
-			const setup = yield* logger.step("prepare", prepare, {
+			const setup = yield* step("prepare", prepare, {
 				window: "10 seconds",
 				summary: ({ version, prepared }) =>
 					`git ${version} · ${prepared.reused ? (prepared.cleaned ? "reused, cleaned" : "reused") : "fresh clone"}`,
 			});
 
-			const fetched = yield* logger.step("fetch", fetchRef(setup.head), {
+			const fetched = yield* step("fetch", fetchRef(setup.head), {
 				window: "2 minutes",
 				summary: ({ fetched }) =>
 					`fetched ${short(fetched)} · ${settings.depth > 0 ? `depth ${settings.depth}` : "full history"}`,
@@ -678,7 +697,7 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 
 			if (settings.lfs && Option.isNone(settings.sparse)) {
 				// One explicit fetch downloads the LFS objects in parallel; a sparse checkout fetches them lazily.
-				yield* logger.step(
+				yield* step(
 					"lfs",
 					withRun(
 						retried(
@@ -694,14 +713,14 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 				);
 			}
 
-			const checkedOut = yield* logger.step("checkout", checkoutRef(fetched.info), {
+			const checkedOut = yield* step("checkout", checkoutRef(fetched.info), {
 				window: "10 seconds",
 				summary: ({ commit, subject, branch }) =>
 					`checked out ${short(commit)} (${Option.getOrElse(branch, () => "detached")}) "${subject}"`,
 			});
 
 			if (settings.submodules) {
-				yield* logger.step("submodules", updateSubmodules(setup.record), {
+				yield* step("submodules", updateSubmodules(setup.record), {
 					window: "2 minutes",
 					summary: (count) => `${count} submodule${count === 1 ? "" : "s"} checked out`,
 				});
@@ -722,9 +741,13 @@ export const getSource = (options: CheckoutOptions): Effect.Effect<CheckoutResul
 		});
 
 		const body = settings.credentials === "none" ? Effect.ensuring(sequence, removeCredentials) : sequence;
+		// Every recovered failure inside writes its line and git's text through the scrub, the cleanup's included.
 		return yield* logger
 			.phase(`Checkout ${settings.owner}/${settings.name} @ ${target}`, Effect.ensuring(body, discardGlobalConfig))
-			.pipe(Effect.mapError((error) => scrubFailure(error, scrub)));
+			.pipe(
+				Effect.provideService(OutputScrub, scrub),
+				Effect.mapError((error) => scrubFailure(error, scrub)),
+			);
 	}).pipe(
 		Git.withRunOptions({
 			env: options.lfs === true ? {} : { GIT_LFS_SKIP_SMUDGE: "1" },

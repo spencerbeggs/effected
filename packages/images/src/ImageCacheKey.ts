@@ -5,6 +5,9 @@ import { canonicalJson } from "./internal/canonical.js";
 import { DIGEST_PATTERN } from "./internal/digest.js";
 import { Attr } from "./internal/telemetry.js";
 
+/** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
+const NUL = String.fromCodePoint(0);
+
 /**
  * Options for {@link ImageCacheKey.fromParams}.
  *
@@ -54,7 +57,7 @@ export class ImageCacheKey extends Schema.Class<ImageCacheKey>("ImageCacheKey")(
 			const digest = yield* Digest.Digest;
 			const hex = yield* digest.digestHex(
 				Digest.sha256,
-				new TextEncoder().encode(`${options.salt}\u0000${canonical.success}`),
+				new TextEncoder().encode(`${options.salt}${NUL}${canonical.success}`),
 			);
 			return ImageCacheKey.make({ digest: hex, salt: options.salt, namespace: options.namespace });
 		}).pipe(

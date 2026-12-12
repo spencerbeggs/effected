@@ -40,10 +40,10 @@ sources:
     resource: ../../packages/cli/src/render/issues.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T18:34:21Z
+  at: 2026-12-12T14:35:21Z
 x-okfit-integrity:
   generated:
-    body: 7d079ddf58613eea
+    body: 538825f93a077315
 ---
 
 # The effected build commands: package build, action build and action init
@@ -132,7 +132,7 @@ Under `--format=json`, stdout holds exactly one `BuildRunResult`: `package`, `ve
 | --- | --- |
 | `--format=human\|json` | The report's form, as above |
 | `--quiet`, `--verbose` | The level, as [above](#what-a-run-prints). Verbose adds nothing to this command's report |
-| `--no-validate` | Skips validating the config and `action.yml`, and the bundle size check |
+| `--no-validate` | Skips validating the config and `action.yml`, and the bundle size and control-byte checks |
 | `--no-persist` | Skips copying the build to the local action directory |
 | `--check` | Builds to a staging directory and fails when the committed build differs; persists nothing, but the staging build needs write access to the package |
 | `--watch` | Rebuilds whenever a source file or `effected.toml` changes, until interrupted; see [Watching](#watching) |
@@ -155,6 +155,8 @@ Under `--format=json`, stdout holds one `ActionRunResult`: `verdict` and `result
 **The persisted directory follows `[action.persistLocal]`.** Under `base = "workspace"` it is `.github/actions/<package directory basename>` at the workspace root, and with `dist = false` the bundles are staged in `<package>/.action-staging`, which is removed after every build, so the package keeps no `dist/`.
 
 **`--check` compares and persists nothing.** It stages a build in the package's `.action-staging` (so it needs write access to the package, and removes the staging directory after), then compares `action.yml` and `dist/**` byte for byte against the persisted directory, and against the package `dist/` when the package keeps one. The `check` row says `matches the committed build` or how many files differ. With drift, a `check` block lists each difference as target, kind and path, where the kind is `changed`, `missing` or `extra`, followed by `rebuild and commit: effected action build`. Any drift is exit 1 and a match is exit 0. A check still shows the size change against the last recorded build when the journal exists, and records nothing itself. Under `--format=json` the drift is `result.drift`. A check always compares against the persisted build, so it does not combine with `--no-persist`.
+
+**A raw control byte in a bundle is a warning.** After bundling, each bundle is read back, and a C0 control byte other than tab, newline and CR, or a DEL, is reported as `BUNDLE_CONTROL_BYTES`: one warning per bundle naming its file, the byte offset, line and column of the first ten such bytes, and the text around the first three with each control shown as an escape. A NUL makes git treat the committed bundle as binary and hide its diff, and a text lint refuses any of them; rolldown 1.5.0 minifying writes a template's `\0` as one. It is a warning and not an error, like an oversized bundle: the bundle loads and runs, and the cause may be a dependency's source. So it stops the build only in strict mode, which CI turns on, and `--no-validate` skips it. No rolldown option prevents it: `output.charset: "ascii"` escapes only non-ASCII characters.[^action-builder]
 
 **The load check runs what it built.** Unless `[action.build] importCheck = false`, each bundle is imported in a fresh Node to prove it loads, which runs an action with no `GITHUB_ACTIONS` guard around its program for real. A worker that refuses to start at import by design sets `importCheck = false` in its own `[action.entries.workers.<name>]` table, which skips that bundle alone.
 

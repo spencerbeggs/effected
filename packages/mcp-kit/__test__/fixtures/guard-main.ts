@@ -2,8 +2,9 @@ import type { McpGuardHost, McpGuardPolicy, McpGuardRunOptions } from "../../src
 import { McpGuard } from "../../src/guard.js";
 
 // Flags: --policy=exit|exitBeforeConnect, --rejection=exit|exitBeforeConnect|log,
-// --inject=load|connected:uncaughtException|unhandledRejection, --fail-load, --crash-in-load,
+// --inject=load|connected|signal:uncaughtException|unhandledRejection, --fail-load, --crash-in-load,
 // --trace-load (writes "guard-fixture: load ran" to stderr when load() is called),
+// --otlp (exports over OTLP/HTTP JSON to OTEL_EXPORTER_OTLP_ENDPOINT through McpTelemetry, whose flush is beforeExit),
 // --genuine-crash=uncaughtException|unhandledRejection (a REAL crash once connected: see below).
 const flag = (name: string): string | undefined =>
 	process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -57,10 +58,31 @@ await McpGuard.run({
 		const NodeStdio = await import("@effect/platform-node/NodeStdio");
 		const { Layer } = await import("effect");
 		const { fixtureServer } = await import("./server.js");
-		return {
-			layer: fixtureServer().pipe(Layer.provide(NodeStdio.layer)),
-			runMain: NodeRuntime.runMain,
-			format: (error: unknown) => `formatted(${error instanceof Error ? error.message : String(error)})`,
-		};
+		const format = (error: unknown) => `formatted(${error instanceof Error ? error.message : String(error)})`;
+		const endpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+		if (has("otlp") && endpoint !== undefined) {
+			const { FetchHttpClient } = await import("effect/http");
+			const { Otlp, OtlpExporter } = await import("effect/observability");
+			const { McpTelemetry } = await import("../../src/index.js");
+			const telemetry = McpTelemetry.make({
+				// No interval export inside a test: a span reaches the collector only through a flush or the release.
+				layer: Otlp.layerJson({
+					baseUrl: endpoint,
+					resource: { serviceName: "guard-fixture" },
+					tracerExportInterval: "1 hour",
+					loggerExportInterval: "1 hour",
+				}).pipe(
+					Layer.provide(FetchHttpClient.layer),
+				),
+				flush: OtlpExporter.Flusher.use((flusher) => flusher.flush),
+			});
+			return {
+				layer: fixtureServer().pipe(Layer.provide(telemetry.layer), Layer.provide(NodeStdio.layer)),
+				runMain: NodeRuntime.runMain,
+				format,
+				beforeExit: telemetry.beforeExit,
+			};
+		}
+		return { layer: fixtureServer().pipe(Layer.provide(NodeStdio.layer)), runMain: NodeRuntime.runMain, format };
 	},
 });

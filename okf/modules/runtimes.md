@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T19:44:24Z
+  at: 2026-12-11T20:52:27Z
 x-okfit-integrity:
   generated:
-    body: 74ae6ec0819b99c2
+    body: 5c0191da840e4ef7
 ---
 
 # runtimes
@@ -26,7 +26,9 @@ snapshot. Three resolver services (`NodeResolver`, `BunResolver`,
 `DenoResolver`), each exposing three cache strategies, sit over one
 parameterized internal engine. A second, pure entry,
 `@effected/runtimes/distribution`, answers where a resolved release is
-downloaded from (see [the distribution subpath](#the-distribution-subpath)).
+downloaded from (see [the distribution subpath](#the-distribution-subpath)),
+and a third, `@effected/runtimes/checksum`, fetches the publisher's SHA-256
+for that download (see [the checksum subpath](#the-checksum-subpath)).
 
 The library and its CLI live in different repositories, deliberately. A
 `runtime-resolver` binary ships from the external `runtime-resolver`
@@ -82,8 +84,9 @@ stay split for Node alone, because the schedule is a separate concept
 with its own lifecycle model and Node's release carries an extra field.
 
 `RuntimeDistribution.ts` is the distribution concept, reached only through
-`src/distribution.ts`, the `./distribution` subpath's entry; the root
-`src/index.ts` does not export it.
+`src/distribution.ts`, the `./distribution` subpath's entry, and
+`RuntimeChecksum.ts` the checksum helper, reached only through
+`src/checksum.ts`; the root `src/index.ts` exports neither.
 
 `internal/defaults/` holds the three generated offline snapshots — see
 [the bundled defaults data model](../models/runtimes-bundled-defaults.md)
@@ -98,7 +101,15 @@ binary }` out, the fields `ToolInstaller.provisionArchive` in
 beside `tool` and `version`. `RuntimeDistribution.nodeResult`, `bunResult`,
 `denoResult` and `resolveResult` are synchronous and answer a `Result`;
 `RuntimeDistribution.resolve` is the same lookup as an `Effect`, in the span
-`effected.runtimes.RuntimeDistribution.resolve`. The host vocabulary is
+`effected.runtimes.RuntimeDistribution.resolve`. The answer also carries
+an optional `checksum`, a `RuntimeChecksumSource` (`{ url, name }`): the
+publisher's checksum file and the archive's entry in it. It is a location,
+not a digest. The tables' `*_CHECKSUMS` spans say which releases publish one:
+Node.js's `SHASUMS256.txt` and Bun's `SHASUMS256.txt` release asset for
+every covered release, and Deno's `<archive>.zip.sha256sum` asset from
+`2.0.1`, so a Deno release before that has no `checksum` key (1.x
+publishes none, and 2.0.0's `.sha256sum` assets hash the executable, not
+the zip). The host vocabulary is
 Node's own `process.platform` and `process.arch` spelling (`RuntimeOs`,
 `RuntimeArch`), and `RuntimeHost.fromProcess` and `RuntimeHost.fromRunner`
 (from `RUNNER_OS` and `RUNNER_ARCH`) narrow onto it, each answering an
@@ -131,6 +142,44 @@ client and no bundled snapshot. A module-isolation test in
 its only packages are `effect` and `@effected/semver`; an import that reaches a
 resolver fails it.
 
+## The checksum subpath
+
+`@effected/runtimes/checksum` is the effectful half of a runtime digest.
+`RuntimeChecksum.sha256(distribution)` needs `HttpClient` alone. It
+fetches the file a distribution's `checksum` names and answers the
+archive's digest as 64 lowercase hex digits, ready for
+`ToolInstaller.provisionArchive`'s `sha256`. It reads two forms:
+`sha256sum` lines (`<hex>  <name>`, or one bare `<hex>` as a per-archive
+file's only entry), and the PowerShell `Get-FileHash | Format-List` block
+that Deno's Windows assets are, whose uppercase hash is lowercased and
+whose `Path` must end in the entry's name.
+
+Three outcomes are kept apart, so a caller can fall back on a fetch failure
+without ever mistaking it for absence:
+
+- **`Option.none()`, with no request**, when the distribution has no
+  `checksum`.
+- **`ChecksumFetchError`** (`network`, `timeout`, `status` or
+  `too-large`) when the file could not be fetched.
+- **`ChecksumFileError`** (`malformed` with a `line`, `missing`, or
+  `ambiguous`) when it arrived and does not name exactly one valid digest
+  for the archive. Two entries for it are refused even when they agree.
+
+The bounds are part of the contract and are statics on the class.
+`timeout` is 10 seconds per attempt, response and body together.
+`maxBytes` is 64 KiB, about twenty times the largest file published: a
+declared `content-length` over it fails before the read, and the body is
+counted as it arrives. A network failure, a timeout, a `5xx` or a `429` is
+retried `retries` (2) times, backing off from 500 ms, so the worst case is
+about 32 seconds. Any other status and an oversized body fail at once.
+
+The parameter is structural (`ChecksumSubject`, an optional
+`ChecksumLocation` as `checksum`), so the subpath reaches no distribution
+table and names no type of another entry. The same module-isolation test
+pins its files (`checksum.ts`, `RuntimeChecksum.ts` and
+`internal/metrics.ts`) and packages (`effect`, `effect/http` and
+`@effected/crypto`).
+
 ## Cache-strategy-as-layer
 
 See [cache-strategy-as-layer](../decisions/cache-strategy-as-layer.md) —
@@ -159,7 +208,10 @@ uniformly, with span annotations carrying stable identifiers only — no
 payloads, no tokens. Warnings fire on the auto strategy's snapshot
 fallback and on ambiguous credentials; nothing else logs.
 `RuntimeDistribution.resolve` is the distribution subpath's one span; its
-`Result` functions carry none. The live
+`Result` functions carry none. `RuntimeChecksum.sha256` is the checksum
+subpath's one span, `effected.runtimes.RuntimeChecksum.sha256`, and its
+requests count in the same HTTP metrics as the feeds', each retry
+included, with no trace context sent to the publisher. The live
 feeds' requests count in `effected.runtimes.http.requests`,
 `effected.runtimes.http.duration` and `effected.runtimes.http.retries`
 (`src/internal/metrics.ts`); the cache is not instrumented. No exporter
@@ -180,7 +232,10 @@ favour of the exponential schedule; and a `403` is classified from status
 and headers — the remaining-quota header for the primary rate limit,
 `retry-after` for the secondary — never from body-message inspection,
 so a `403` with neither stays an unretried transport error and a `429` is
-definitionally a rate limit.
+definitionally a rate limit. A checksum file is bounded too, by a
+per-attempt timeout and a body cap counted as it arrives, and every line
+of it must parse: no unknown line is skipped, and two entries for one
+archive are refused.
 
 ## Testing
 

@@ -78,7 +78,7 @@ Consuming `@effected/plugin` from the registry runs a built bin and needs none o
   and no build-info file under `dist/` (the bundle is the shipped artifact).
 - **`PLUGIN_VERSION`** — the package's own version, replaced at build.
 - **`@effected/plugin/testing`** — `SpanCapture` and `MetricSnapshot`, the test helpers for
-  a program's spans and metrics (below), and `assertSame` / `assertNotSame`, which pin
+  a program's spans and metrics, `OtlpCollector` for what a spawned child exports (below), and `assertSame` / `assertNotSame`, which pin
   a type exactly ([the effect-testing house conventions](../../effect-testing/references/house-conventions.md)).
 
 Nothing else belongs here; shared logic lives in `@effected/engine`.
@@ -86,7 +86,7 @@ Nothing else belongs here; shared logic lives in `@effected/engine`.
 ## Test helpers: `@effected/plugin/testing`
 
 ```ts
-import { MetricSnapshot, SpanCapture } from "@effected/plugin/testing";
+import { MetricSnapshot, OtlpCollector, SpanCapture } from "@effected/plugin/testing";
 ```
 
 Assert the spans and metrics a program emits. Never hand-write a `Tracer.make`
@@ -134,6 +134,22 @@ holds, which `SpanCapture` does not keep
 - **`MetricSnapshot.histogram(id)`** — the state of the histogram's first
   series. It fails the test when the instrument has no series or is not a
   histogram.
+- **`OtlpCollector.make`** — `Effect<OtlpCollector, never, HttpServer | Scope>`.
+  A real OTLP/HTTP JSON collector for a program that exports from a **child
+  process**, which `SpanCapture` cannot see. It serves on the `HttpServer` in
+  `R`: provide `NodeHttpServer.layerTest` from `@effect/platform-node`
+  (`127.0.0.1`, a port the system picks). Hand `endpoint` to the child as
+  `OTEL_EXPORTER_OTLP_ENDPOINT`. `spans` and `logs` read what arrived
+  (`OtlpExportedSpan`: `name`, `spanId`, `parentSpanId`, `status`, `attributes`,
+  `events`; `OtlpExportedLog`: `body`, `severityText`, `attributes`), and
+  `spansUntil(predicate, { timeout })` / `logsUntil` wait for an export,
+  event-driven, failing `OtlpCollectorTimeout` (real time: `it.live`).
+  `OtlpCollector.with(use)` scopes one to a callback, and
+  `OtlpCollector.ancestors` / `ancestorNames` walk `parentSpanId` as
+  `SpanCapture`'s do. A gzip body is decompressed; a body that is not JSON is
+  answered `400` and kept nowhere. Testing a spawned bin end to end, its
+  environment included, is
+  [spawned processes](../../effect-testing/references/spawned-processes.md).
 
 ```ts
 import { assert, it } from "@effect/vitest";

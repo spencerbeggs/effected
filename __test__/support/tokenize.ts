@@ -30,7 +30,16 @@ export interface Token {
 	readonly kind: SyntaxKind;
 	readonly value: string;
 	readonly start: number;
+	/** A template part's cooked text, its escapes resolved: present on every template token. */
+	readonly cooked?: string;
 }
+
+const TEMPLATE_PARTS: ReadonlySet<SyntaxKind> = new Set([
+	SyntaxKind.NoSubstitutionTemplateLiteral,
+	SyntaxKind.TemplateHead,
+	SyntaxKind.TemplateMiddle,
+	SyntaxKind.TemplateTail,
+]);
 
 /**
  * The code tokens of `text`, trivia skipped, with template substitutions
@@ -71,7 +80,7 @@ export const tokenize = (text: string): ReadonlyArray<Token> => {
 				if (token === SyntaxKind.TemplateMiddle) {
 					templateDepths.push(depth);
 				}
-				tokens.push({ kind: token, value: "", start: scanner.getTokenStart() });
+				tokens.push({ kind: token, value: "", start: scanner.getTokenStart(), cooked: scanner.getTokenValue() });
 				token = scanner.scan();
 				continue;
 			}
@@ -87,6 +96,7 @@ export const tokenize = (text: string): ReadonlyArray<Token> => {
 					? scanner.getTokenValue()
 					: scanner.getTokenText(),
 			start: scanner.getTokenStart(),
+			...(TEMPLATE_PARTS.has(token) ? { cooked: scanner.getTokenValue() } : {}),
 		});
 		token = scanner.scan();
 	}

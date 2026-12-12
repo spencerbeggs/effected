@@ -43,6 +43,7 @@ const freshEntry = (options: Pick<ProvisionArchiveOptions, "tool" | "binary">): 
 	binDir: `/staged/${options.tool}/bin`,
 	binary: options.binary === undefined ? undefined : `/staged/${options.tool}/bin/${options.binary}`,
 	hit: false,
+	verified: false,
 });
 
 describe("ToolInstaller doubles: plain provisioning overrides", () => {
@@ -66,11 +67,18 @@ describe("ToolInstaller doubles: plain provisioning overrides", () => {
 				binDir: "/staged/node/bin",
 				binary: "/staged/node/bin/node",
 				hit: false,
+				verified: false,
 				replaced: false,
 			});
 			assert.deepStrictEqual(calls, [NODE], "the plain function saw the call's options, and no verify");
 			assert.deepStrictEqual(checked, [
-				{ directory: "/staged/node", binDir: "/staged/node/bin", binary: "/staged/node/bin/node", hit: false },
+				{
+					directory: "/staged/node",
+					binDir: "/staged/node/bin",
+					binary: "/staged/node/bin/node",
+					hit: false,
+					verified: false,
+				},
 			]);
 		});
 	});
@@ -207,7 +215,14 @@ describe("ToolInstaller doubles: plain provisioning overrides", () => {
 		const member: ToolInstallerShape["provisionFile"] = (options) =>
 			Effect.sync(() => {
 				seen.push(options.verify !== undefined);
-				return { directory: "/d", binDir: "/d", binary: `/d/${options.binary}`, hit: false, replaced: false };
+				return {
+					directory: "/d",
+					binDir: "/d",
+					binary: `/d/${options.binary}`,
+					hit: false,
+					verified: false,
+					replaced: false,
+				};
 			});
 		const overrides: Partial<ToolInstallerShape> = { provisionFile: member };
 		const installer = ToolInstaller.makeTest(overrides);
@@ -355,7 +370,14 @@ describe("PackageManagerInstaller doubles: a plain install override", () => {
 /** What a consumer naturally writes: plain, non-generic functions over the default options. */
 export const plainOverridesCompile = (): ToolInstallerTestOverrides => ({
 	provisionFile: (options: ProvisionFileOptions): Effect.Effect<ProvisionedFile, ToolInstallerError> =>
-		Effect.succeed({ directory: "/d", binDir: "/d", binary: `/d/${options.binary}`, hit: false, replaced: false }),
+		Effect.succeed({
+			directory: "/d",
+			binDir: "/d",
+			binary: `/d/${options.binary}`,
+			hit: false,
+			verified: false,
+			replaced: false,
+		}),
 	provisionArchive: (
 		options: ProvisionArchiveOptions,
 	): Effect.Effect<ProvisionedFile<string | undefined>, ToolInstallerError> =>
