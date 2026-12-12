@@ -1,5 +1,59 @@
 # @effected/bundler
 
+## 0.13.0
+
+### Breaking Changes
+
+#### `BundlerError.message` never quotes a child's output
+
+- Manifest resolution runs a config dependency's hook replay, a subprocess, and its failure carries the child's output on its cause. `BundlerError.message` is now read along the cause chain only as far as that failure's own message, which names it without the output. The `failure` stamped in `issues.json` is the same message. The output stays on `cause`.
+
+- `BundlerError.messageWithOutput()` renders the message followed by the tail of the output it withholds, cut to the last 2000 characters with the cut counted (`...[N chars truncated from head]...`), as `@effected/commands` errors render theirs. It returns the message alone when nothing is withheld.
+
+- **Migration:** code that read a hook replay's printed output from `bundlerError.message` must call `bundlerError.messageWithOutput()` or read `bundlerError.cause`.
+
+### Features
+
+#### An action build reports a raw control byte in a bundle
+
+- `effected action build` (and the `action_build` MCP tool) now reads each bundle it writes and reports a raw C0 control byte other than tab, newline and CR, or a DEL, as the warning `BUNDLE_CONTROL_BYTES`. The warning names the bundle file, gives the byte offset, line and column of each of the first ten such bytes, and quotes the text around the first three, with each control shown as an escape. A NUL makes git treat a committed bundle as binary and hide its diff, and a text lint refuses any control byte, so a bundler that prints an escape raw no longer goes unnoticed. `ActionValidation.checkBundleBytes` is the check on its own.
+
+- It is a warning, not an error, like the bundle size check: the bundle still loads and runs, and the cause may be a dependency's source. In strict mode, which CI turns on, it fails the build as every warning does. `--no-validate`, or `validate: false` over MCP, skips it with the size check.
+
+- No bundler option prevents it: rolldown's `output.charset: "ascii"` escapes only non-ASCII characters, and a control character is ASCII. [#1682][#1682]
+
+* The `effected.bundler.Bundler.build` span ends with an empty token for the result and, for a failure, a `BundlerError` whose cause is `CatalogResolver.standIn` of the real one, so a build's trace never holds what a hook replay printed. The caller still receives the real result and the real error. [#1682][#1682]
+
+### Bug Fixes
+
+#### No control character reaches a consumer's bundle as a raw byte
+
+- A control character that the source spells as an escape can come out of a bundler as the raw byte. rolldown writes most C0 controls and DEL in a string literal raw, and from 1.5.0 its minifier writes every control in a template raw, `\0` included. A NUL byte makes git treat a committed bundle, such as a GitHub Action's `dist`, as binary, and a text lint refuses any of them.
+
+- Every control character these packages need is now built at run time with `String.fromCodePoint`: the NUL separators of internal keys and of `git`'s `-z` input, the ESC of SGR colours and OSC 8 links, the record and unit separators of `git log` and `git stash list` output, and DEL and ETX in key handling. The strings they make are the same as before, so every key, cache key, hash input and colour sequence is unchanged. [#1682][#1682]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.18.0 | 0.19.0 |
+| @effected/config-file | dependency | updated | 0.41.0 | 0.41.1 |
+| @effected/env | dependency | updated | 0.15.0 | 0.15.1 |
+| @effected/glob | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/images | dependency | updated | 0.12.0 | 0.12.1 |
+| @effected/npm | dependency | updated | 0.39.0 | 0.40.0 |
+| @effected/package-json | dependency | updated | 0.35.5 | 0.35.6 |
+| @effected/tsconfig-json | dependency | updated | 0.30.0 | 0.30.1 |
+| @effected/walker | dependency | updated | 0.37.0 | 0.37.1 |
+| @effected/workspaces | dependency | updated | 0.52.3 | 0.52.4 |
+| @effected/yaml | dependency | updated | 0.34.0 | 0.34.1 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1682]: https://github.com/spencerbeggs/effected/pull/1682
+
 ## 0.12.4
 
 ### Dependencies

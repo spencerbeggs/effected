@@ -52,6 +52,12 @@ const document = Arbitrary.array(Arbitrary.schema(Schema.Literals(ALPHABET)), { 
 	Arbitrary.map((pieces) => pieces.join("")),
 );
 
+/**
+ * At full depth each property runs 40,000 cases, which took just over the 5 s default on a loaded CI runner; the
+ * timeout scales with the depth.
+ */
+const timeout = Depth.pick({ sample: 5_000, full: 120_000 });
+
 describe("line breaks — property", () => {
 	it.prop(
 		"a document parses to the same value under LF, bare CR and CRLF",
@@ -61,6 +67,6 @@ describe("line breaks — property", () => {
 			assert.strictEqual(parsedValue(withBreaks(lf, CR)), expected, `CR twin of ${JSON.stringify(lf)}`);
 			assert.strictEqual(parsedValue(withBreaks(lf, CRLF)), expected, `CRLF twin of ${JSON.stringify(lf)}`);
 		},
-		{ arbitrary: { runs: Depth.pick({ sample: 4_000, full: 40_000 }), size: 16 } },
+		{ arbitrary: { runs: Depth.pick({ sample: 4_000, full: 40_000 }), size: 16 }, timeout },
 	);
 });

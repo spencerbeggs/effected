@@ -1,5 +1,28 @@
 # @effected/pnpm
 
+## 0.7.0
+
+### Breaking Changes
+
+- Requires `@effected/npm` 0.40.0 (`peerDependencies`: `^0.40.0`), a breaking release from 0.39.0. A consumer still on 0.39.0 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/npm` to 0.40.0 in the same install as this release. [#1682][#1682]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/npm | dependency | updated | 0.39.0 | 0.40.0 |
+| @effected/walker | dependency | updated | 0.37.0 | 0.37.1 |
+| @effected/yaml | dependency | updated | 0.34.0 | 0.34.1 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1682]: https://github.com/spencerbeggs/effected/pull/1682
+
 ## 0.6.0
 
 ### Breaking Changes

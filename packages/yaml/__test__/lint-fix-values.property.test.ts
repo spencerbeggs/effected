@@ -66,22 +66,29 @@ const keepsValue = ([input]: readonly [string]): void => {
 	);
 };
 
+/**
+ * At full depth each property runs 40,000 cases, which took just over the 5 s default on a loaded CI runner; the
+ * timeout scales with the depth.
+ */
+const timeout = Depth.pick({ sample: 5_000, full: 120_000 });
+
 describe("YamlLint.fix — property", () => {
 	it.prop("applying every fix never changes the parsed value", [documentOf(BASE, 16)], keepsValue, {
 		arbitrary: { runs: Depth.pick({ sample: 4_000, full: 40_000 }), size: 16 },
+		timeout,
 	});
 
 	it.prop(
 		"applying every fix never changes the parsed value, flow and block indicators included",
 		[documentOf(RICH, 16)],
 		keepsValue,
-		{ arbitrary: { runs: Depth.pick({ sample: 4_000, full: 40_000 }), size: 16 } },
+		{ arbitrary: { runs: Depth.pick({ sample: 4_000, full: 40_000 }), size: 16 }, timeout },
 	);
 
 	it.prop(
 		"applying every fix never changes the parsed value, around anchors, aliases and tags",
 		[documentOf(PROPERTIES, 12)],
 		keepsValue,
-		{ arbitrary: { runs: Depth.pick({ sample: 4_000, full: 40_000 }), size: 12 } },
+		{ arbitrary: { runs: Depth.pick({ sample: 4_000, full: 40_000 }), size: 12 }, timeout },
 	);
 });

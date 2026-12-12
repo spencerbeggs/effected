@@ -1,5 +1,13 @@
 # @effected/markdown
 
+## 0.39.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/yaml | dependency | updated | 0.34.0 | 0.34.1 |
+
 ## 0.39.0
 
 ### Bug Fixes

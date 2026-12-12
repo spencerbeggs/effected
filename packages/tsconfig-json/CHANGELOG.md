@@ -1,5 +1,14 @@
 # @effected/tsconfig-json
 
+## 0.30.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/walker | dependency | updated | 0.37.0 | 0.37.1 |
+
 ## 0.30.0
 
 ### Breaking Changes

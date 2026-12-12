@@ -1,5 +1,39 @@
 # @effected/changesets
 
+## 0.19.0
+
+### Breaking Changes
+
+- Requires `@effected/npm` 0.40.0 (`peerDependencies`: `^0.40.0`), a breaking release from 0.39.0. A consumer still on 0.39.0 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/npm` to 0.40.0 in the same install as this release. [#1682][#1682]
+
+### Bug Fixes
+
+#### No control character reaches a consumer's bundle as a raw byte
+
+- A control character that the source spells as an escape can come out of a bundler as the raw byte. rolldown writes most C0 controls and DEL in a string literal raw, and from 1.5.0 its minifier writes every control in a template raw, `\0` included. A NUL byte makes git treat a committed bundle, such as a GitHub Action's `dist`, as binary, and a text lint refuses any of them.
+
+- Every control character these packages need is now built at run time with `String.fromCodePoint`: the NUL separators of internal keys and of `git`'s `-z` input, the ESC of SGR colours and OSC 8 links, the record and unit separators of `git log` and `git stash list` output, and DEL and ETX in key handling. The strings they make are the same as before, so every key, cache key, hash input and colour sequence is unchanged. [#1682][#1682]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/markdown | dependency | updated | 0.39.0 | 0.39.1 |
+| @effected/markdown-lint | dependency | updated | 0.5.2 | 0.5.3 |
+| @effected/npm | dependency | updated | 0.39.0 | 0.40.0 |
+| @effected/pnpm | dependency | updated | 0.6.0 | 0.7.0 |
+| @effected/workspaces | dependency | updated | 0.52.3 | 0.52.4 |
+| @effected/yaml | dependency | updated | 0.34.0 | 0.34.1 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1682]: https://github.com/spencerbeggs/effected/pull/1682
+
 ## 0.18.0
 
 ### Breaking Changes
