@@ -115,7 +115,8 @@ const collect = (requests: SubscriptionRef.SubscriptionRef<ReadonlyArray<OtlpReq
  *
  * @example
  * ```ts
- * import { NodeHttpServer, NodeServices } from "@effect/platform-node";
+ * import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+ * import * as NodeServices from "@effect/platform-node/NodeServices";
  * import { assert, it } from "@effect/vitest";
  * import { OtlpCollector } from "@effected/plugin/testing";
  * import { Effect, Layer } from "effect";

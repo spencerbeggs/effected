@@ -49,7 +49,8 @@ A child exports over OTLP/HTTP, so the in-process `SpanCapture` never sees its s
 trace and log endpoints and keeps what arrives. Do not hand-roll an HTTP server for this.
 
 ```ts
-import { NodeHttpServer, NodeServices } from "@effect/platform-node";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { OtlpCollector } from "@effected/plugin/testing";
 import { Effect, Layer } from "effect";
