@@ -1,5 +1,13 @@
 # @effected/webhooks
 
+## 0.8.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.9.0 | 0.10.0 |
+
 ## 0.8.0
 
 ### Breaking Changes

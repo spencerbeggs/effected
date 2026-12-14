@@ -1,5 +1,37 @@
 # @effected/sbom
 
+## 0.24.0
+
+### Breaking Changes
+
+#### `Sha256Digest` is now `@effected/crypto`'s `Sha256Hex`
+
+- `Sha256Digest` is built on `Sha256Hex` from `@effected/crypto`, so a digest from this package and one from the crypto and images packages are the same type. `@effected/crypto` is a new runtime dependency.
+
+- Decoding accepts upper-case or mixed-case hex and lowers it. It used to reject it
+
+- The brand is `"Sha256Hex"`, not `"Sha256Digest"`. Code that spelled the brand out must use `Sha256Hex`
+
+- The exported JSON Schema pattern is `^[0-9A-Fa-f]{64}$`, where it was `^[0-9a-f]{64}$`
+
+- **Migration:** nothing to change for code that only passes digests through. A checksum file that prints upper-case hex now decodes to the same lower-case value the kit computes, so drop any `toLowerCase()` you added to work around the rejection. A consumer of the JSON Schema that relied on lower case only must read the wider pattern. [#1716][#1716]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/oidc | dependency | updated | 0.7.0 | 0.7.1 |
+| @effected/package-json | dependency | updated | 0.35.6 | 0.35.7 |
+| @effected/crypto | dependency | added | — | 0.10.0 |
+
+[#1716][#1716]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1716]: https://github.com/spencerbeggs/effected/pull/1716
+
 ## 0.23.3
 
 ### Dependencies

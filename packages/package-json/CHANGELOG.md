@@ -1,5 +1,13 @@
 # @effected/package-json
 
+## 0.35.7
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/npm | dependency | updated | 0.40.0 | 0.40.1 |
+
 ## 0.35.6
 
 ### Bug Fixes

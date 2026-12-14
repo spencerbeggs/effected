@@ -1,5 +1,28 @@
 # @effected/jwt
 
+## 0.13.1
+
+### Refactoring
+
+- The JWKS fetch now reads its body through `@effected/http`'s `ResponseBody` and the kit's shared outbound HTTP helpers. The `JwtError` contract is unchanged
+- A malformed `content-length` header on a JWKS response is now ignored, and the streamed byte cap still applies
+- The JWKS fetch records a new `effected.http.ResponseBody.readLimitedText` span beneath it [#1716][#1716]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.9.0 | 0.10.0 |
+| @effected/http | dependency | added | — | 0.1.0 |
+
+[#1716][#1716]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1716]: https://github.com/spencerbeggs/effected/pull/1716
+
 ## 0.13.0
 
 ### Breaking Changes
