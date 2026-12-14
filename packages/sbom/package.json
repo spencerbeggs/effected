@@ -35,7 +35,7 @@
 		"@effected/package-json": "workspace:^",
 		"@effected/spdx": "workspace:^",
 		"@sigstore/bundle": "^5.0.0",
-		"@sigstore/sign": "^5.0.0"
+		"@sigstore/sign": "^5.1.2"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",
