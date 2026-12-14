@@ -3,6 +3,11 @@
 ## 2026-12-14
 
 * Updated actions-storage
+* Updated @effected/crypto
+* Added @effected/http
+* Updated @effected/images
+* Updated @effected/jwt
+* Updated effected
 
 ## 2026-12-12
 

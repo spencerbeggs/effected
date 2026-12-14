@@ -45,6 +45,7 @@ describe("root entrypoint", () => {
 			"Hash",
 			"Hmac",
 			"HttpRedaction",
+			"Sha256Hex",
 			"SigV4",
 			"SigV4EncodingError",
 			"SigV4PathError",

@@ -1,0 +1,130 @@
+import { ByteSize, Effect, Stream } from "effect";
+import type { HttpIncomingMessage } from "effect/http";
+import { HttpBodyDecodeError } from "./HttpBodyDecodeError.js";
+import { HttpBodyTooLargeError } from "./HttpBodyTooLargeError.js";
+import { Attr } from "./internal/telemetry.js";
+
+/**
+ * Options for {@link HttpBody.readLimited} and {@link HttpBody.readLimitedText}.
+ *
+ * @public
+ */
+export interface HttpBodyReadOptions {
+	/**
+	 * The most bytes the body may hold: a count, a `bigint`, a core `ByteSize`
+	 * or a string such as `"1 MiB"` or `"64KiB"`.
+	 */
+	readonly maxBytes: ByteSize.Input;
+}
+
+// Core's rule (`parseContentLength` in effect/http's internal httpBody), parsed as a bigint so a value past
+// Number.MAX_SAFE_INTEGER still compares exactly against the cap instead of being dropped.
+const declaredLength = (header: string | undefined): bigint | undefined =>
+	header !== undefined && /^\d+$/.test(header) ? BigInt(header) : undefined;
+
+const utf8 = new TextDecoder("utf-8", { fatal: true });
+
+// The cap is resolved by the caller, inside its span, so an invalid `maxBytes` dies there.
+const read = <E>(
+	message: HttpIncomingMessage.HttpIncomingMessage<E>,
+	limit: ByteSize.ByteSize,
+): Effect.Effect<Uint8Array, E | HttpBodyTooLargeError> => {
+	const maxBytes = Number(limit);
+	const declared = declaredLength(message.headers["content-length"]);
+	if (declared !== undefined && declared > limit) {
+		return Effect.fail(HttpBodyTooLargeError.make({ maxBytes, reason: "declared", declaredBytes: Number(declared) }));
+	}
+	const body: Stream.Stream<Uint8Array, E | HttpBodyTooLargeError> = message.stream;
+	return Stream.mkUint8Array(
+		Stream.limitBytes(body, limit, () => Stream.fail(HttpBodyTooLargeError.make({ maxBytes, reason: "streamed" }))),
+	);
+};
+
+// Resolves and records the cap on the current span.
+const limitOf = (options: HttpBodyReadOptions): Effect.Effect<ByteSize.ByteSize> =>
+	Effect.sync(() => ByteSize.fromInputUnsafe(options.maxBytes)).pipe(
+		Effect.tap((limit) => Effect.annotateCurrentSpan(Attr.maxBytes, Number(limit))),
+	);
+
+/**
+ * Bounded reads of an HTTP message body: the whole body, refused once it
+ * passes a byte cap.
+ *
+ * @remarks
+ * Core's `HttpClientResponse` reads a body whole (`text`, `json`,
+ * `arrayBuffer`) with no limit. Core's `HttpIncomingMessage.MaxBodySize`
+ * bounds only the server side (`HttpServerRequest`, multipart, the
+ * decompression middleware); no client response reads it. So a body from a
+ * third party, a JWKS, a checksum file or a download, is read through this
+ * instead.
+ *
+ * Every read takes any `HttpIncomingMessage`, so an `HttpClientResponse`
+ * and an `HttpServerRequest` alike, and keeps the message's own stream error
+ * (`HttpClientError` for a client response) in its error channel beside
+ * {@link HttpBodyTooLargeError}. There is no `node:` import, so it runs on
+ * Cloudflare Workers.
+ *
+ * @public
+ */
+export class HttpBody {
+	private constructor() {}
+
+	/**
+	 * Read the whole body of `message` as bytes, refusing a body over
+	 * `options.maxBytes`.
+	 *
+	 * @remarks
+	 * Two checks, in order:
+	 *
+	 * - A `content-length` header of decimal digits only that names more than
+	 *   the cap fails with reason `"declared"` before the body is touched. A
+	 *   malformed header (a sign, a fraction, an exponent, a list, spaces) is
+	 *   ignored, as core ignores it: the streamed check still bounds the read.
+	 * - The body stream is counted as it arrives, by core's
+	 *   `Stream.limitBytes`, and the read stops at the chunk that takes the
+	 *   total past the cap, failing with reason `"streamed"`. A missing or
+	 *   understated `content-length` cannot let the body grow past the cap,
+	 *   and no chunk after that one is pulled.
+	 *
+	 * A body exactly `maxBytes` long is read in full. The cap counts the
+	 * bytes the stream yields: a client that decompresses (fetch does)
+	 * counts decoded bytes, while the header counts the bytes on the wire.
+	 * An invalid `maxBytes` (negative, fractional, not a size) is a defect.
+	 *
+	 * The body is read from `message.stream`, so an absent body fails as that
+	 * stream does: core's `HttpClientResponse` fails a response with no body
+	 * (a `204`, a `HEAD`) with an `HttpClientError` whose reason is
+	 * `EmptyBodyError`. An empty body that is present reads as no bytes.
+	 */
+	static readonly readLimited: <E>(
+		message: HttpIncomingMessage.HttpIncomingMessage<E>,
+		options: HttpBodyReadOptions,
+	) => Effect.Effect<Uint8Array, E | HttpBodyTooLargeError> = Effect.fn("effected.http.HttpBody.readLimited")(
+		function* <E>(message: HttpIncomingMessage.HttpIncomingMessage<E>, options: HttpBodyReadOptions) {
+			return yield* read(message, yield* limitOf(options));
+		},
+	);
+
+	/**
+	 * Read the whole body of `message` as UTF-8 text, refusing a body over
+	 * `options.maxBytes`.
+	 *
+	 * @remarks
+	 * {@link HttpBody.readLimited}, then a strict UTF-8 decode: a malformed
+	 * byte sequence fails with {@link HttpBodyDecodeError} instead of
+	 * becoming U+FFFD. A leading byte order mark is dropped. The cap counts
+	 * bytes, not characters.
+	 */
+	static readonly readLimitedText: <E>(
+		message: HttpIncomingMessage.HttpIncomingMessage<E>,
+		options: HttpBodyReadOptions,
+	) => Effect.Effect<string, E | HttpBodyTooLargeError | HttpBodyDecodeError> = Effect.fn(
+		"effected.http.HttpBody.readLimitedText",
+	)(function* <E>(message: HttpIncomingMessage.HttpIncomingMessage<E>, options: HttpBodyReadOptions) {
+		const bytes = yield* read(message, yield* limitOf(options));
+		return yield* Effect.try({
+			try: () => utf8.decode(bytes),
+			catch: (cause) => HttpBodyDecodeError.make({ cause }),
+		});
+	});
+}

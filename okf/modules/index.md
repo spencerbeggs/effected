@@ -12,6 +12,7 @@
 * [@effected/github](github.md) - The kit's typed GitHub REST and GraphQL API layer, owning the octokit runtime.
 * [@effected/github-commands](github-commands.md) - The GitHub Actions workflow-command grammar as pure functions: render a command, neutralize text so the runner cannot read it as one, and quote a name so every character of it is visible.
 * [@effected/github-references](github-references.md) - GitHub's issue-reference grammar as pure functions, extracted from @effected/github.
+* [@effected/http](http.md) - Bounded reads of an HTTP message body over core effect/http, with no node imports — refuse an oversized declared content-length before reading, stop the stream at a byte cap, and fail with a typed error carrying the limit.
 * [@effected/images](images.md) - Image facts read from bytes with one typed parse failure, plus a generated-image cache keyed by a Schema-encoded parameter object.
 * [@effected/jsonl](jsonl.md) - Append-only, schema-validated JSONL journals exposed as a definable Effect service — the file as a live object, not a text format.
 * [@effected/jwt](jwt.md) - Signed-token primitives (JWS, JWT, JWK, JWKS) over WebCrypto that run anywhere WebCrypto does, including Cloudflare workerd.

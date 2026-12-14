@@ -1,6 +1,6 @@
 # @effected/jwt
 
-Sign and verify compact JWS tokens, validate JWT claims, import keys, and resolve verification keys from an issuer's JWKS. A thin layer over core `effect/jose`, which does every signature, key import and claim check, so it runs anywhere WebCrypto does: Node, browsers and Cloudflare workerd. Boundary tier: no `node:` import, `@effected/crypto` as its only runtime dependency, and `effect` is the only peer.
+Sign and verify compact JWS tokens, validate JWT claims, import keys, and resolve verification keys from an issuer's JWKS. A thin layer over core `effect/jose`, which does every signature, key import and claim check, so it runs anywhere WebCrypto does: Node, browsers and Cloudflare workerd. Boundary tier: no `node:` import, `@effected/crypto` and `@effected/http` as its only runtime dependencies, and `effect` is the only peer.
 
 **Reach for core `effect/jose` directly** when you verify against a key you already hold or one fixed HTTPS JWKS URL (`Jwks.layerRemote`), sign with a PKCS#8 key, or need HMAC or JWE. Reach for this package when you need what core lacks: OIDC discovery across issuers with a pluggable (KV-backable) cache, PKCS#1 GitHub App keys or one-line PEMs, the safer verification defaults below, or `TestIssuer`.
 

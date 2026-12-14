@@ -3,7 +3,8 @@
  * signing, safe for Cloudflare Workers. Every HMAC comes from core's `Mac.Mac` and every digest
  * from core's `Digest.Digest` (`effect/crypto`), both required in `R`; a
  * failure is core's `CryptoError`.
- * `Fingerprint` hashes a canonical JSON text for three-way drift detection.
+ * `Fingerprint` hashes a canonical JSON text for three-way drift detection, and
+ * `Sha256Hex` is the schema of a SHA-256 digest written as lower-case hex.
  *
  * @packageDocumentation
  */
@@ -41,6 +42,7 @@ export type {
 } from "./Hmac.js";
 export { Hmac } from "./Hmac.js";
 export { HttpRedaction } from "./HttpRedaction.js";
+export { Sha256Hex } from "./Sha256Hex.js";
 export type { SigV4Canonical, SigV4Credentials, SigV4Request, SigV4Signed } from "./SigV4.js";
 export { SigV4 } from "./SigV4.js";
 export { SigV4EncodingError } from "./SigV4EncodingError.js";

@@ -1893,6 +1893,7 @@
 		"Hash": "digest a multi-part message, hash bytes to hex or base64, sha-256 sha-512 md5",
 		"Hmac": "compute or verify hmac-sha256 or sha512, redacted key, hex base64 base64url output, over core mac",
 		"HttpRedaction": "scrub credentials from a kept http error cause, redact authorization cookie api key headers, redact url userinfo token query, safe HttpClientError request response copy for logs",
+		"Sha256Hex": "validate a sha-256 hex digest, 64 hex digits, accept upper case and lowercase it, branded checksum schema",
 		"SigV4": "sign an aws or s3-compatible request, sigv4 authorization header, signing key",
 		"SigV4EncodingError": "sigv4 refused a lone surrogate in a path, query, header or method",
 		"SigV4PathError": "handle an s3 key or sigv4 path with a dot segment that a url would collapse"
@@ -1911,5 +1912,10 @@
 		"WebhookVerificationError": "handle webhook verification failure, missing or bad signature, stale timestamp",
 		"WebhookVerificationReason": "route a webhook rejection to 401 or 400 by reason",
 		"Webhooks": "check webhook timestamp freshness against receive time, default replay tolerance"
+	},
+	"http": {
+		"HttpBody": "read an http response body with a size limit, cap bytes read from a fetch, bounded body read, refuse oversized content-length, stop reading a stream past max bytes, read response text under a cap",
+		"HttpBodyDecodeError": "handle a response body that is not valid utf-8, strict text decode failure",
+		"HttpBodyTooLargeError": "handle a response body over the size limit, declared content-length too large or streamed overrun, body too big"
 	}
 }

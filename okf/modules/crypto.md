@@ -35,10 +35,10 @@ sources:
     title: "Intake's HMAC helpers and its hashed secretsEqual"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-11-22T05:32:31Z
+  at: 2026-12-14T17:18:57Z
 x-okfit-integrity:
   generated:
-    body: 78197c10afb68baa
+    body: e97a595fdeb5867c
 ---
 
 # `@effected/crypto`
@@ -69,6 +69,7 @@ Core's `effect/crypto` declares `Digest` (a one-shot digest over bytes already i
 | `src/DriftDecision.ts` | the `DriftDecision` union of `DriftApply`, `DriftUnchanged` and `DriftDetected` |
 | `src/HttpRedaction.ts` | `HttpRedaction`: credential-free copies of core `HttpClientError`, request and response values, for keeping as a `cause` |
 | `src/FingerprintError.ts` | the caller-input tagged error for a value with no canonical JSON form, carrying `path` and `detail` |
+| `src/Sha256Hex.ts` | `Sha256Hex`: the branded schema of a SHA-256 digest as 64 hex digits, decoded to lower case |
 | `src/internal/canonical.ts` | the drift canonicaliser: sorted keys, kept array order, dropped `undefined` members |
 | `src/index.ts` | root entrypoint, re-exporting by name only |
 
@@ -86,6 +87,7 @@ The package follows the [module-per-concept layout](../conventions/module-per-co
 
 - **`HttpRedaction`** exists because core's `HttpClientError` keeps the live request, `authorization`, `cookie` and `proxy-authorization` headers included, as a plain readable field, and redacts them only when rendering (`toJSON`, inspect). A kit error that keeps such an error as its `cause` lets a custom logger, a serializer or any consumer that walks the object read the token. `HttpRedaction.cause(cause)` is the one call every kit site makes where it keeps a cause: an `HttpClientError`, a bare reason, a request or a response becomes a copy, and anything else passes through by identity. The copy keeps the method, the URL with userinfo and sensitive query and fragment values replaced by `REDACTED` (core's own query list, the SigV4 presigned set, Azure SAS `sig`, `token`, `*_token`, `api_key`, `client_secret`, `secret`, `password`, `code`), the status, and the response headers minus `set-cookie` and `cookie`. Sensitive request header values (`authorization`, `proxy-authorization`, `cookie`, `x-api-key`, `private-token` and the `x-*-token` / `x-*-api-key` / `x-*-signature` family) read `REDACTED`. Bodies are dropped. A nested foreign cause (the `TypeError` a fetch rejects with) is rebuilt on the same prototype with its message and stack passed through `HttpRedaction.text`, keeping primitive fields such as `code` and dropping object-valued ones. `HttpRedaction.text` is linear in its input, since an error body is attacker-sized: URLs are found by a hand scan rather than the quadratic `scheme://` regex it replaced, and a `Bearer`/`Basic`/`token` scheme matches in any case but its value is replaced only when it reads as a credential (a digit, `_`, `+`, `/` or `=`, or an uppercase letter after the first character), so prose such as "invalid token provided by" survives. It lives here, rather than in a package of its own, because every HTTP-speaking kit package (`npm`, `runtimes`, `jwt`, `github-actions`) can take a regular dependency on this one without a cycle, it is pure and imports nothing beyond core `effect/http`, and the SigV4 query set it strips belongs beside `SigV4`. Its response stand-in is a body-less WebAPI `Response`, which workerd and Node both provide.
 
+- **`Sha256Hex`** is the one schema of a SHA-256 digest written as hex, asked for in issue #1700 because `images`, `github-actions` and `runtimes` each kept a private regex and disagreed on case, while `sbom`'s `Sha256Digest` sits in the integrated tier where a boundary package cannot reach it. Decoding accepts 64 hexadecimal digits in either case and lowers them; encoding writes lower case; the decoded value is branded `Sha256Hex`. A `sha256:` prefix, surrounding whitespace and any other length are refused, not trimmed. It is composed from core parts only: `isBetweenLength(64, 64)` and an `isPattern` on the encoded side, `SchemaTransformation.toLowerCase()` across, and a lower-case `isPattern` plus the brand on the decoded side, so `make` and `Schema.is` accept only the lower-case form. It is pure and needs nothing in `R`; core's `Digest.digestHex` already writes lower case, so its output decodes unchanged. It ships no `parseResult` twin: the sync callers the [sync-primitive policy](../conventions/sync-primitive-policy.md) serves use core's `Schema.decodeUnknownResult` and `decodeUnknownOption` on the schema itself.
 - **Asynchrony.** On `Mac.layerWebCrypto` every HMAC, and on `Digest.layerWebCrypto` every SHA digest, is truly asynchronous: a test that forks `Hmac.sign`, `Hmac.verify`, `Hash.digest`, `secretsEqual` or `SigV4.sign` and then adjusts `TestClock` can race or hang, and needs a latch or an `Effect.yieldNow` loop.
 
 ## Errors
@@ -104,6 +106,7 @@ SigV4 is pinned to the AWS documented worked examples (the `AKIAIOSFODNN7EXAMPLE
 
 - [`npm`](npm.md), [`runtimes`](runtimes.md) and [`jwt`](jwt.md): `HttpRedaction.cause` on every kept HTTP cause.
 - [`github-actions`](github-actions.md): `S3BlobStore.layer` signs with `SigV4`, requiring `Mac.Mac` and `Digest.Digest`, which `ActionRuntime.layer` provides from `NodeCrypto`; `internal/sigv4.ts` is deleted. `OidcTokenIssuer`, the Twirp results client, the S3 `BlobStore` and `ToolInstaller.download` keep HTTP causes through `HttpRedaction.cause`, and `ToolInstallerError.subject` is the URL through `HttpRedaction.url`.
+- [`images`](images.md): `ImageCacheKey.digest` is a `Sha256Hex` field, and `ImageBackend.layerDirectory` decodes every key through it.
 - [`webhooks`](webhooks.md): every preset verifies through `Hmac` and `ConstantTime`, so every preset requires `Mac.Mac`.
 - `savvy-web/build` intake: its S3 archive signs with `SigV4`, replacing `src/s3/SigV4.ts`, and its verifiers move onto `webhooks`. Its content-hash delivery ids can move onto `Hash.digest`, replacing `src/vendors/hash.ts`.
 

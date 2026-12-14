@@ -37,6 +37,7 @@
 | `HmacVerifyStringOptions` | Interface | The input to `Hmac.verify` for a signature held as an encoded string. | |
 | `HttpRedaction` | Class | Credential-free copies of core HTTP client values, for keeping as an error's `cause` or field. | scrub credentials from a kept http error cause, redact authorization cookie api key headers, redact url userinfo token query, safe HttpClientError request response copy for logs |
 | `SecretInput` | TypeAlias | Secret material for `ConstantTime.secretsEqual`: bytes, a string, or a `Redacted` string. | |
+| `Sha256Hex` | Variable + TypeAlias | A SHA-256 digest as 64 hexadecimal digits in lower case, with no algorithm prefix. | validate a sha-256 hex digest, 64 hex digits, accept upper case and lowercase it, branded checksum schema |
 | `SigV4` | Class | AWS Signature Version 4 request signing, for S3 and S3-compatible stores such as R2, MinIO and Spaces. | sign an aws or s3-compatible request, sigv4 authorization header, signing key |
 | `SigV4Canonical` | Interface | The canonical form of a request, as `SigV4.canonicalize` returns it. | |
 | `SigV4Credentials` | Interface | The access key, optional session token and scope a signature needs. | |

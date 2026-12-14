@@ -1181,7 +1181,29 @@ importers:
         specifier: catalog:effected
         version: 7.1.0-beta
 
+  packages/http:
+    devDependencies:
+      '@effect/vitest':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
+      '@effected/testing':
+        specifier: workspace:*
+        version: link:../testing
+      '@types/node':
+        specifier: catalog:effected
+        version: 26.6.12
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+      typescript:
+        specifier: catalog:effected
+        version: 7.1.0-beta
+
   packages/images:
+    dependencies:
+      '@effected/crypto':
+        specifier: workspace:^
+        version: link:../crypto
     devDependencies:
       '@effect/platform-node':
         specifier: 4.2.1
@@ -1253,6 +1275,9 @@ importers:
       '@effected/crypto':
         specifier: workspace:^
         version: link:../crypto
+      '@effected/http':
+        specifier: workspace:^
+        version: link:../http
     devDependencies:
       '@effect/platform-node':
         specifier: 4.2.1

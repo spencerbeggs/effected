@@ -1,8 +1,8 @@
+import { Sha256Hex } from "@effected/crypto";
 import { Effect, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { ImageCacheKeyError } from "./ImageCacheKeyError.js";
 import { canonicalJson } from "./internal/canonical.js";
-import { DIGEST_PATTERN } from "./internal/digest.js";
 import { Attr } from "./internal/telemetry.js";
 
 /** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
@@ -26,8 +26,11 @@ export interface ImageCacheKeyOptions {
  * @public
  */
 export class ImageCacheKey extends Schema.Class<ImageCacheKey>("ImageCacheKey")({
-	/** Lowercase hex SHA-256 of `salt`, a NUL, and the canonical JSON of the encoded params. */
-	digest: Schema.String.check(Schema.isPattern(DIGEST_PATTERN)),
+	/**
+	 * Lower-case hex SHA-256 of `salt`, a NUL, and the canonical JSON of the encoded params. Decoding accepts the digits
+	 * in any case and lowers them (`@effected/crypto`'s `Sha256Hex`).
+	 */
+	digest: Sha256Hex,
 	/** The salt the digest was derived with. */
 	salt: Schema.String,
 	/** The grouping tag. */
@@ -59,7 +62,7 @@ export class ImageCacheKey extends Schema.Class<ImageCacheKey>("ImageCacheKey")(
 				Digest.sha256,
 				new TextEncoder().encode(`${options.salt}${NUL}${canonical.success}`),
 			);
-			return ImageCacheKey.make({ digest: hex, salt: options.salt, namespace: options.namespace });
+			return ImageCacheKey.make({ digest: Sha256Hex.make(hex), salt: options.salt, namespace: options.namespace });
 		}).pipe(
 			Effect.withSpan("effected.images.ImageCacheKey.fromParams", {
 				attributes: { [Attr.namespace]: options.namespace },

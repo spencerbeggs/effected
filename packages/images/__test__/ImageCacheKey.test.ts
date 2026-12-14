@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import { assert, describe, layer } from "@effect/vitest";
-import { Effect, Layer, Schema, SchemaTransformation } from "effect";
+import { assert, describe, it, layer } from "@effect/vitest";
+import { Effect, Exit, Layer, Schema, SchemaTransformation } from "effect";
 import { Digest } from "effect/crypto";
 import { ImageCacheKey, ImageCacheKeyError } from "../src/cache.js";
 
@@ -120,4 +120,27 @@ describe("ImageCacheKey.fromParams with a Digest double", () => {
 			}),
 		);
 	});
+});
+
+describe("ImageCacheKey decoding", () => {
+	const LOWER = "0123456789abcdef".repeat(4);
+	const decode = Schema.decodeUnknownEffect(ImageCacheKey);
+
+	it.effect("lowers an upper- or mixed-case digest, where it used to reject one", () =>
+		Effect.gen(function* () {
+			for (const digest of [LOWER, LOWER.toUpperCase(), "0123456789ABCDEF0123456789abcdef".repeat(2)]) {
+				const key = yield* decode({ digest, salt: "og-v1", namespace: "og" });
+				assert.strictEqual(key.digest, LOWER, digest);
+			}
+		}),
+	);
+
+	it.effect("still rejects a digest that is not 64 hex digits", () =>
+		Effect.gen(function* () {
+			for (const digest of [LOWER.slice(1), `${LOWER.slice(1)}g`, ` ${LOWER.slice(1)}`]) {
+				const exit = yield* Effect.exit(decode({ digest, salt: "og-v1", namespace: "og" }));
+				assert.isTrue(Exit.isFailure(exit), digest);
+			}
+		}),
+	);
 });

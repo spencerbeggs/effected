@@ -1,9 +1,9 @@
 import { HttpRedaction } from "@effected/crypto";
-import { Cause, Clock, Context, Duration, Effect, Layer, Option, Schema, Semaphore, Stream } from "effect";
+import { HttpBody } from "@effected/http";
+import { Cause, Clock, Context, Duration, Effect, Layer, Option, Schema, Semaphore } from "effect";
 import type { HttpClientResponse } from "effect/http";
 import { HttpClient } from "effect/http";
 import { Jwks as CoreJwks } from "effect/jose";
-import { concat, fatalUtf8 } from "./internal/bytes.js";
 import { finiteMillis } from "./internal/duration.js";
 import { isAcceptedIssuer, isLocalIssuer, issuerAttribute, protocolOf } from "./internal/issuer.js";
 import { isAsymmetricAlgorithm, kidOf, toCoreKeySet, toJwtError, unsupportedAlgorithm } from "./internal/jose.js";
@@ -79,8 +79,8 @@ export interface JwksResolverShape {
 	readonly key: (issuer: string, header: JoseHeader) => Effect.Effect<VerificationKey, JwtError>;
 }
 
-/** The largest discovery document or JWKS read, in bytes. */
-const maxBodyBytes = 1024 * 1024;
+/** The largest discovery document or JWKS read. */
+const maxBodyBytes = "1 MiB";
 
 const Discovery = Schema.Struct({ issuer: Schema.String, jwks_uri: Schema.String });
 const RawKeys = Schema.Struct({ keys: Schema.Array(Schema.Unknown) });
@@ -91,31 +91,16 @@ const RawKeys = Schema.Struct({ keys: Schema.Array(Schema.Unknown) });
 const fetchFailed = (detail: string, cause?: unknown) =>
 	JwtError.of("jwksFetch", detail, cause === undefined ? undefined : { cause: HttpRedaction.cause(cause) });
 
-// Core's client reads a response body whole (`json`, `text`) with no limit,
-// so the body is read from the stream and refused past `maxBodyBytes`.
-const readCapped = (response: HttpClientResponse.HttpClientResponse, what: string): Effect.Effect<string, JwtError> => {
-	const declared = Number(response.headers["content-length"]);
-	if (Number.isFinite(declared) && declared > maxBodyBytes) {
-		return Effect.fail(fetchFailed(`the ${what} is larger than ${maxBodyBytes} bytes`));
-	}
-	return Stream.runFoldEffect(
-		Stream.mapError(response.stream, (cause) => fetchFailed(`the ${what} body could not be read`, cause)),
-		() => ({ chunks: [] as Array<Uint8Array>, size: 0 }),
-		(acc, chunk) => {
-			const size = acc.size + chunk.byteLength;
-			if (size > maxBodyBytes) return Effect.fail(fetchFailed(`the ${what} is larger than ${maxBodyBytes} bytes`));
-			acc.chunks.push(chunk);
-			return Effect.succeed({ chunks: acc.chunks, size });
-		},
-	).pipe(
-		Effect.flatMap(({ chunks }) =>
-			Effect.try({
-				try: () => fatalUtf8.decode(concat(chunks)),
-				catch: (cause) => fetchFailed(`the ${what} is not UTF-8`, cause),
-			}),
-		),
+// Core's client reads a response body whole (`json`, `text`) with no limit, so the body goes through
+// `HttpBody.readLimitedText`: a declared length over the cap is refused unread, and the stream stops at the cap.
+const readCapped = (response: HttpClientResponse.HttpClientResponse, what: string): Effect.Effect<string, JwtError> =>
+	HttpBody.readLimitedText(response, { maxBytes: maxBodyBytes }).pipe(
+		Effect.catchTags({
+			HttpBodyTooLargeError: (error) => Effect.fail(fetchFailed(`the ${what} is larger than ${error.maxBytes} bytes`)),
+			HttpBodyDecodeError: (error) => Effect.fail(fetchFailed(`the ${what} is not UTF-8`, error.cause)),
+			HttpClientError: (cause) => Effect.fail(fetchFailed(`the ${what} body could not be read`, cause)),
+		}),
 	);
-};
 
 // A fetch-backed client follows redirects natively, and core offers no
 // portable way to turn that off, so the response's final URL is checked
