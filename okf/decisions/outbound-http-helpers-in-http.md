@@ -33,6 +33,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: db1360afbd262241
+  verified:
+    by: human:spencer
+    at: 2026-12-14T18:36:57Z
+    content: 52a1cb520645f234
+verified:
+  - by: human:spencer
+    at: 2026-12-14T18:36:57Z
 ---
 
 # The outbound HTTP helpers live in `@effected/http`
