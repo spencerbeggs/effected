@@ -11,8 +11,8 @@ const swapIntoCache = (staging: string, tool: string, version: string): Effect.E
   Effect.gen(function* () {
     const destination = cachePath(tool, version);
     yield* fs.makeDirectory(path.dirname(destination), { recursive: true });
-    // A previous interrupted install, or a re-install of the same version.
-    yield* fs.remove(destination, { recursive: true, force: true });
+    // A previous interrupted install, or a re-install of the same version, whatever modes its directories have.
+    yield* removeTree(destination);
     yield* fs.rename(staging, destination);
     return destination;
   }).pipe(Effect.mapError((cause) => new ToolInstallerError({ reason: "cacheFailed", subject: tool, cause })));
@@ -37,8 +37,27 @@ const staging = yield* fs.makeTempDirectory({ directory: root, prefix: ".staging
 The system temp directory is a different filesystem on most CI images, so
 a rename from there would silently degrade to a copy — exactly the
 naive-and-wrong implementation this discipline exists to rule out.
-Staging is removed on the **failure path only**: on success it has
-already been renamed away, so nothing is left to clean up.
+Staging is removed however the call ends: on a success that renamed the
+staging directory itself into the cache nothing is left, and on one that
+renamed only an archive's wrapper out of it, the archive's other top-level
+entries are.
+
+**Every removal of a tool tree survives read-only directories.** A tree can
+hold directories its owner cannot write (a build's Go module cache is
+`0555`, and a tar archive keeps the modes it recorded), and nothing in one
+can be unlinked. So each removal the installer makes (the old entry under
+the swap, a staging directory, a source a cross-filesystem `cacheDir`
+copied, `remove`'s evicted tree, `place`'s old target and leftovers, and
+`provisionBuild`'s rollback) gives owner write back on every directory in
+the tree, links not followed, and tries once more. The old entry under the
+swap still fails the call `cacheFailed` if it cannot go; every other
+removal is past the point where the call can fail, so one that still fails
+is logged at warning naming what it left (a `.staging-*` directory in the
+tool cache, which `find` never reads and nothing reclaims, or a `.place-*`
+entry the next successful `place` sweeps). The download's temporary
+directory alone is removed silently: it sits under `RUNNER_TEMP`, which the
+runner empties. To test such a path, seed the modes and pass
+`faults: MemoryFileSystem.directoryWritePermission` from `@effected/memfs`.
 
 `ToolInstaller.cachePath` is the layout contract with the runner —
 `<root>/<tool>/<version>/<arch>`, using Node's own architecture spelling
@@ -182,7 +201,9 @@ place. To evict without installing, `remove(tool, version)` answers
 `Effect<boolean, ToolInstallerError>`: `true` when there was an entry. It
 renames the entry out to a `.staging-*` directory before deleting it, so a
 removal that fails part-way never leaves a partial entry for `find` to answer,
-and an entry that is a symbolic link is removed as a link. The tool cache is
+and an entry that is a symbolic link is removed as a link. Once the rename
+succeeded the answer is `true`: a renamed tree that cannot be deleted is
+logged at warning naming its `.staging-*` path rather than failing the call. The tool cache is
 shared: a removal reaches every later step on the runner, an entry the runner
 image or another `setup-*` action wrote included.
 
