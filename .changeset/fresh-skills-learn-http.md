@@ -10,3 +10,4 @@
 * The `github` skill pages are rewritten for the package's own transport over `HttpClient`: `GitHubError.fromResponse`, the `transport` error kind, the user agent and the paginating route types
 * The `effect` skill gains an entry for the `Duration.fromInput(NaN)` trap, a routing row for capping a byte stream (`Stream.limitBytes`, `ResponseBody.readLimited`) and a recipe for overloaded signatures that narrow an option's error channel
 * The construct index gains intents for canonical JSON (`StableJson`)
+* The `upgrade` skill's ledger gains entries 0086 to 0098 for this release: the opt-in `mergeCommits` fill and the octokit transport in `github`, `Sha256Hex` across `sbom`, `images` and `runtimes`, the `ActionCache.restore` options object, `provisionBuild`, typed `CacheKey` throws and the ref-scoped test cache in `github-actions`, and adopt entries for `Sha256Hex` and `StableJson`, the new `@effected/http` and the new `github-actions` helpers
