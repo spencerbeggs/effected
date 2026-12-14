@@ -26,6 +26,13 @@ sources:
 x-okfit-integrity:
   generated:
     body: e6a860835a8a78c8
+  verified:
+    by: human:spencer
+    at: 2026-12-14T19:26:42Z
+    content: ff7a33781e0bebcf
+verified:
+  - by: human:spencer
+    at: 2026-12-14T19:26:42Z
 ---
 
 # @effected/github owns its REST transport
