@@ -11,6 +11,7 @@
 * Updated actions-runtime
 * Updated github-actions
 * Updated runtimes
+* Updated @effected/github resource services
 
 ## 2026-12-12
 

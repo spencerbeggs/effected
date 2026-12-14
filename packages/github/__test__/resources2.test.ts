@@ -486,7 +486,7 @@ describe("PullRequest", () => {
 		body: { data: { nodes: entries.map(([, oid]) => ({ mergeCommit: oid === null ? null : { oid } })) } },
 	});
 
-	it.effect("a merged pull request's mergeCommitSha comes from GraphQL mergeCommit.oid", () =>
+	it.effect("with mergeCommits, a merged pull request's mergeCommitSha comes from GraphQL mergeCommit.oid", () =>
 		Effect.gen(function* () {
 			// api-version 2026-03-10 removed merge_commit_sha from the REST object.
 			// The field is an optionalKey, so without the GraphQL read it would
@@ -498,7 +498,7 @@ describe("PullRequest", () => {
 				],
 				PullRequest,
 				PullRequest,
-				(pulls) => pulls.get(7),
+				(pulls) => pulls.get(7, { mergeCommits: true }),
 			);
 			assert.strictEqual(value.mergeCommitSha, "merge-sha-7");
 			assert.strictEqual(script.count(), 2);
@@ -506,6 +506,49 @@ describe("PullRequest", () => {
 			const sent = JSON.parse(script.calls[1]?.body ?? "{}");
 			assert.include(sent.query, "mergeCommit");
 			assert.deepStrictEqual(sent.variables, { ids: ["PR_7"] });
+		}),
+	);
+
+	it.effect("get without mergeCommits makes no GraphQL request for a merged pull request", () =>
+		Effect.gen(function* () {
+			// The fill is opt-in: the second reply is never consumed without the option.
+			const replies = [
+				{ status: 200, body: pull(7, { state: "closed", merged: true, merged_at: "2026-01-01T00:00:00Z" }) },
+				nodes([["PR_7", "merge-sha-7"]]),
+			];
+			const bare = yield* drive(replies, PullRequest, PullRequest, (pulls) => pulls.get(7));
+			assert.isTrue(bare.value.merged);
+			assert.isUndefined(bare.value.mergeCommitSha);
+			assert.strictEqual(bare.script.count(), 1);
+			assert.isFalse(bare.script.calls.some((call) => call.path === "/graphql"));
+
+			const explicit = yield* drive(replies, PullRequest, PullRequest, (pulls) =>
+				pulls.get(7, { mergeCommits: false }),
+			);
+			assert.strictEqual(explicit.script.count(), 1);
+
+			const filled = yield* drive(replies, PullRequest, PullRequest, (pulls) => pulls.get(7, { mergeCommits: true }));
+			assert.strictEqual(filled.value.mergeCommitSha, "merge-sha-7");
+			assert.strictEqual(filled.script.count(), 2);
+			assert.strictEqual(filled.script.calls[1]?.path, "/graphql");
+		}),
+	);
+
+	it.effect("update fills mergeCommitSha only with mergeCommits", () =>
+		Effect.gen(function* () {
+			const replies = [
+				{ status: 200, body: pull(7, { state: "closed", merged: true, merged_at: "2026-01-01T00:00:00Z" }) },
+				nodes([["PR_7", "merge-sha-7"]]),
+			];
+			const bare = yield* drive(replies, PullRequest, PullRequest, (pulls) => pulls.update(7, { title: "t" }));
+			assert.isUndefined(bare.value.mergeCommitSha);
+			assert.strictEqual(bare.script.count(), 1);
+
+			const filled = yield* drive(replies, PullRequest, PullRequest, (pulls) =>
+				pulls.update(7, { title: "t" }, { mergeCommits: true }),
+			);
+			assert.strictEqual(filled.value.mergeCommitSha, "merge-sha-7");
+			assert.strictEqual(filled.script.count(), 2);
 		}),
 	);
 
@@ -517,7 +560,7 @@ describe("PullRequest", () => {
 				[{ status: 200, body: pull(3, { merge_commit_sha: "test-merge-sha" }) }],
 				PullRequest,
 				PullRequest,
-				(pulls) => pulls.get(3),
+				(pulls) => pulls.get(3, { mergeCommits: true }),
 			);
 			assert.isUndefined(value.mergeCommitSha);
 			assert.strictEqual(script.count(), 1);
@@ -639,7 +682,7 @@ describe("PullRequest", () => {
 					],
 					PullRequest,
 					PullRequest,
-					(pulls) => pulls.get(7),
+					(pulls) => pulls.get(7, { mergeCommits: true }),
 				),
 			);
 			if (error._tag !== "GitHubGraphQLError") return assert.fail(`expected GitHubGraphQLError, got ${error._tag}`);
@@ -690,7 +733,7 @@ describe("PullRequest", () => {
 					],
 					PullRequest,
 					PullRequest,
-					(pulls) => pulls.get(7),
+					(pulls) => pulls.get(7, { mergeCommits: true }),
 				),
 			);
 			assert.strictEqual(error._tag, "GitHubGraphQLError");

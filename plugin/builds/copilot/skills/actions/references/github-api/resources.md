@@ -181,12 +181,12 @@ GitHub's `null` name/body become `""`. `ReleaseAsset = {id, name, url, size}`.
 
 | Member | Signature | Notes |
 | --- | --- | --- |
-| `get` | `(number) => Effect<PullRequestInfo>` | |
+| `get` | `(number, options?: {mergeCommits?}) => Effect<PullRequestInfo>` | `mergeCommitSha` is absent unless `mergeCommits: true`; only then can it fail with `GitHubGraphQLError` |
 | `list` | `(options?: {head?, base?, state?, page?, mergeCommits?}) => Effect<ReadonlyArray<PullRequestInfo>>` | `head` wants `owner:ref` for a cross-fork search; the accessor qualifies a bare ref with your own repo's owner, so pass a fully-qualified `fork-owner:branch` explicitly whenever the head lives in a fork. `mergeCommitSha` is absent unless `mergeCommits: true` |
 | `listFiles` | `(number, options?: {page?}) => Effect<ReadonlyArray<CommitFile>>` | Full `CommitFile`s — path and status, line counts, pre-rename path; the same diff-entry projection `GitHubCommit.changedFiles` returns |
 | `listAssociatedWithCommit` | `(sha, options?: {page?, mergeCommits?}) => Effect<ReadonlyArray<PullRequestInfo>>` | Paginates; `mergeCommitSha` is absent unless `mergeCommits: true` |
 | `create` | `(input) => Effect<PullRequestInfo>` | |
-| `update` | `(number, patch) => Effect<PullRequestInfo>` | Conditional spreads, not `...patch` — `exactOptionalPropertyTypes` makes a present-but-`undefined` key different from an absent one |
+| `update` | `(number, patch, options?: {mergeCommits?}) => Effect<PullRequestInfo>` | `mergeCommitSha` as on `get`. Conditional spreads, not `...patch` — `exactOptionalPropertyTypes` makes a present-but-`undefined` key different from an absent one |
 | `upsert` | `(input) => Effect<UpsertedPullRequest>` | `{pullRequest, created}`; finds the open PR for `head`→`base` via a one-page lookup, else creates |
 | `merge` | `(number, options?: {method?, commitTitle?, commitMessage?}) => Effect<string>` (merge sha) | |
 | `addLabels` | `(number, labels) => Effect<void>` | |
@@ -199,9 +199,11 @@ GitHub's `null` name/body become `""`. `ReleaseAsset = {id, name, url, size}`.
 optional field — whether a PR has merged is a fact GitHub always reports),
 `body?`, `mergeCommitSha?` — read from GraphQL `mergeCommit.oid` (the REST
 object no longer carries it), so it is absent until the pull request merges.
-`get`/`update`/`upsert` always read it; `list`/`listAssociatedWithCommit` read
-it only with `mergeCommits: true` (one GraphQL call per 100 merged pull
-requests). A failed read fails the call with `GitHubGraphQLError` rather than
+`get`, `update`, `list` and `listAssociatedWithCommit` read it only with
+`mergeCommits: true` (one GraphQL call for a merged single read, one per 100
+merged pull requests for a list), and `upsert` never does. Each is an
+overload pair: without the option the error channel is `GitHubError` alone;
+with it, a failed read fails the call with `GitHubGraphQLError` rather than
 dropping the field.
 
 ## `PullRequestComment`

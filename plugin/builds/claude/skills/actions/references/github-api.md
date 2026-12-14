@@ -118,11 +118,12 @@ Verified against the live API:
   decodes the absence clean.** `2026-03-10` removed `merge_commit_sha` from
   pull request objects, so `PullRequestInfo.mergeCommitSha` is read from
   GraphQL `mergeCommit.oid` instead, absent until the pull request merges
-  (never the speculative test-merge sha). `get`, `update` and `upsert` always
-  fill it; **`list` and `listAssociatedWithCommit` leave it absent unless
-  called with `mergeCommits: true`**, which costs one GraphQL call per 100
-  merged pull requests. All five carry `GitHubGraphQLError` in their error
-  channel. Before projecting a new
+  (never the speculative test-merge sha). **`get`, `update`, `list` and
+  `listAssociatedWithCommit` leave it absent unless called with
+  `{ mergeCommits: true }`**, which costs one GraphQL call for a merged single
+  read and one per 100 merged pull requests for a list. Only that call carries
+  `GitHubGraphQLError`: the overloads type a call without the option as
+  `GitHubError` alone, and `upsert` never fills it. Before projecting a new
   field off a REST response, check GitHub's breaking-change list for the
   pinned version.
 

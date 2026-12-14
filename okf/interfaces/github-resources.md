@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-05T05:28:26Z
+  at: 2026-12-14T18:26:51Z
 x-okfit-integrity:
   generated:
-    body: 6ec50aa90a25dc46
+    body: 6bf5cdc49c60cd57
 ---
 
 # @effected/github resource services
@@ -233,6 +233,23 @@ pushes, and say "not checked" cleanly when it cannot ask.
   per 100 of them, so a fork's `owner:ref` head works and there is still one
   pagination engine. An unknown enum value fails decode rather than passing
   through.
+- **The merge-commit fill is opt-in, and the overloads make the error
+  channel honest.** The REST pull request object no longer carries
+  `merge_commit_sha`, so `PullRequestInfo.mergeCommitSha` comes from GraphQL
+  `mergeCommit.oid`, and only when asked: `get`, `update`, `list` and
+  `listAssociatedWithCommit` each take `mergeCommits?: boolean` and are typed
+  as an overload pair. Without `mergeCommits: true` (absent, `undefined` or
+  `false`) the call makes no GraphQL request and its error channel is
+  `GitHubError` alone. With `true`, or a `boolean` not known to be `false`, it
+  is `GitHubError | GitHubGraphQLError`. `upsert` and `create` never fill it,
+  so `upsert` is `GitHubError` only. A REST answer that does carry the field
+  (a client pinned to an older api-version) is used on a merged pull request
+  with or without the option. Each member is one `Effect.fn` body behind
+  overloaded function declarations, the shape `ToolInstaller.provisionArchive`
+  uses, so the span name and the `makeTest` double are unchanged; a test stub
+  that fails a no-option call with `GitHubGraphQLError` no longer typechecks.
+  `listMergeStates`, `mergeState` and `setAutoMerge` keep `GitHubGraphQLError`:
+  their GraphQL read is the operation, not an optional fill.
 - **Custom property values keep their three shapes.**
   `GitHubRepository.customProperties` reads
   `GET /repos/{owner}/{repo}/properties/values`, which GitHub does not

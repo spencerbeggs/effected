@@ -299,12 +299,15 @@ tempted to reach for `as`.
   `CommitComparison`, `changedFiles` (a route octokit does not list as
   paginating, walked by the same one pagination engine); `getFile` /
   `getFileOption(path, { ref? })`.
-- **`PullRequest`** — `get`, `list`, `listFiles`, `listAssociatedWithCommit`
-  (the two lists fill `mergeCommitSha` only with `mergeCommits: true`),
+- **`PullRequest`** — `get`, `list`, `listFiles`, `listAssociatedWithCommit`,
   `create`, `update`, `upsert` → `UpsertedPullRequest { pullRequest, created }`,
   `merge({ method?, commitTitle?, commitMessage? })`, `addLabels`,
   `requestReviewers`, and `setAutoMerge(pullRequest, method | "off")` — GraphQL,
-  so it fails with `GitHubGraphQLError`.
+  so it fails with `GitHubGraphQLError`. **`mergeCommitSha` is absent unless you
+  pass `{ mergeCommits: true }`** to `get`, `update`, `list` or
+  `listAssociatedWithCommit`; only that call can fail with `GitHubGraphQLError`,
+  and the overloads type it so. Without the option the error is `GitHubError`
+  alone.
 - **`PullRequestComment` / `CommentMarker`** — `create`, `upsert(issueNumber,
   marker, body)`, `find`, `delete`. The marker is the existence check, appended
   in exactly `upsert`'s spelling; **two spellings of one sentinel is a duplicate
