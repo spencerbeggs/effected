@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-11T20:52:27Z
+  at: 2026-12-14T17:46:50Z
 x-okfit-integrity:
   generated:
-    body: 5c0191da840e4ef7
+    body: 949a3d864c7bd36a
 ---
 
 # runtimes
@@ -46,9 +46,12 @@ consumer provides the platform layer at the edge. `peerDependencies` is
 (`packages/runtimes/package.json`), for all version math, and
 `@effected/crypto`, whose pure `HttpRedaction` scrubs the GitHub token out
 of the `HttpClientError` a `NetworkError` or `ResponseParseError` keeps as
-its `cause`. Both are kit packages with no external runtime dependency of
-their own, and that constraint is the whole reason the CLI lives in a
-separate repository.
+its `cause` and whose `Sha256Hex` validates and lowers every digest the
+checksum subpath reads, and [`@effected/http`](http.md), whose
+`ResponseBody.readLimitedText` reads a checksum file under its byte cap.
+All three are kit packages with no external runtime dependency of their
+own, and that constraint is the whole reason the CLI lives in a separate
+repository.
 
 The version math uses `@effected/semver`'s `SemVer` and `Range`
 **directly**, not its `VersionCache` service: `VersionCache` is a
@@ -145,14 +148,17 @@ resolver fails it.
 ## The checksum subpath
 
 `@effected/runtimes/checksum` is the effectful half of a runtime digest.
-`RuntimeChecksum.sha256(distribution)` needs `HttpClient` alone. It
-fetches the file a distribution's `checksum` names and answers the
-archive's digest as 64 lowercase hex digits, ready for
-`ToolInstaller.provisionArchive`'s `sha256`. It reads two forms:
-`sha256sum` lines (`<hex>  <name>`, or one bare `<hex>` as a per-archive
-file's only entry), and the PowerShell `Get-FileHash | Format-List` block
-that Deno's Windows assets are, whose uppercase hash is lowercased and
-whose `Path` must end in the entry's name.
+`RuntimeChecksum.sha256(distribution, options?)` needs `HttpClient` alone.
+It fetches the file a distribution's `checksum` names and answers the
+archive's digest as `@effected/crypto`'s branded `Sha256Hex` (64 lowercase
+hex digits), ready for `ToolInstaller.provisionArchive`'s `sha256`. It
+reads two forms: `sha256sum` lines (`<hex>  <name>`, or one bare `<hex>`
+as a per-archive file's only entry), and the PowerShell
+`Get-FileHash | Format-List` block that Deno's Windows assets are, whose
+`Path` must end in the entry's name. Every digest, in either form, goes
+through `Sha256Hex`: either case is accepted and lowered, as at every kit
+site that reads a SHA-256 (#1700). The line regex checks only a line's
+shape.
 
 Three outcomes are kept apart, so a caller can fall back on a fetch failure
 without ever mistaking it for absence:
@@ -163,22 +169,35 @@ without ever mistaking it for absence:
   `too-large`) when the file could not be fetched.
 - **`ChecksumFileError`** (`malformed` with a `line`, `missing`, or
   `ambiguous`) when it arrived and does not name exactly one valid digest
-  for the archive. Two entries for it are refused even when they agree.
+  for the archive. Two entries for it are refused even when they agree. A
+  file that is not valid UTF-8 is `malformed` with no `line`, and is not
+  retried.
 
 The bounds are part of the contract and are statics on the class.
 `timeout` is 10 seconds per attempt, response and body together.
-`maxBytes` is 64 KiB, about twenty times the largest file published: a
-declared `content-length` over it fails before the read, and the body is
-counted as it arrives. A network failure, a timeout, a `5xx` or a `429` is
-retried `retries` (2) times, backing off from 500 ms, so the worst case is
-about 32 seconds. Any other status and an oversized body fail at once.
+`maxBytes` is 64 KiB, about twenty times the largest file published: the
+body is read through `ResponseBody.readLimitedText` from `@effected/http`,
+so a declared `content-length` over it fails before the read and the body
+stream stops at the chunk that crosses it; both map to `too-large`. A
+network failure, a timeout, a `5xx` or a `429` is retried `retries` (2)
+times, backing off from 500 ms, so the worst case is about 32 seconds. Any
+other status, an oversized body and a malformed file fail at once.
+
+A caller can tighten the first two per call (#1706): `options.timeout` (a
+`Duration.Input`) and `options.retries` (a whole number, `0` for one
+attempt) default to the statics, and a timeout still fails as a
+`ChecksumFetchError` with `reason: "timeout"`. `maxBytes` stays a static.
+A timeout that is not a finite, positive duration, or a `retries` that is
+not a whole number of 0 or more, is a defect naming the option, raised
+before any request, as the resolvers' numeric bounds are. Because the
+timeout varies, the error's message no longer names a duration.
 
 The parameter is structural (`ChecksumSubject`, an optional
 `ChecksumLocation` as `checksum`), so the subpath reaches no distribution
 table and names no type of another entry. The same module-isolation test
 pins its files (`checksum.ts`, `RuntimeChecksum.ts` and
-`internal/metrics.ts`) and packages (`effect`, `effect/http` and
-`@effected/crypto`).
+`internal/metrics.ts`) and packages (`effect`, `effect/http`,
+`@effected/crypto` and `@effected/http`).
 
 ## Cache-strategy-as-layer
 

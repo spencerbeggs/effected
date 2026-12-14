@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-12T15:39:50Z
+  at: 2026-12-14T17:46:50Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -38,7 +38,7 @@ verified:
     at: 2026-12-13T19:20:05Z
 x-okfit-integrity:
   generated:
-    body: c1f93145819604a7
+    body: 2700c5348ddec33c
   verified:
     by: human:spencer
     at: 2026-12-13T19:20:05Z
@@ -187,7 +187,16 @@ ladder entirely: restore keys are prefix matches, so folding a bust token
 in later would leave an ordinary run's rung prefix-matching busted
 entries. A caller who wants an in-namespace ladder follows with
 `withRestoreDepths`. `CacheKeyError` is a per-reason union whose members
-each carry their own required field. Segments join with `-`, so a `-`
+each carry their own required field. Building a key is checked apart from
+it: `of`, `forBranch` and `withNamespace` throw a `CacheKeyInvalidError`
+(`CacheKeySegmentError` naming the segment's `index` and whether it is
+`empty` or holds a `reservedCharacter`, or `CacheKeyTooLongError` with the
+`length` past `CacheKey.maxLength`, 512), and `fromSegments` answers the
+same error as a `Result`, so a key built from data becomes a warning and an
+uncached run instead of a defect. The schema still refuses the same values
+for a direct `CacheKey.make`; the typed check runs first so its message says
+which rule broke. `rung(depth)` answers one rung as text, the same string
+`withRestoreDepths([depth])` emits. Segments join with `-`, so a `-`
 inside a segment lets one key's rung prefix-match another key
 (`pnpm@12.10.1-` prefixes `pnpm@12.10.1-beta.1-…`); `CacheKey.encodeSegment`
 percent-encodes `%`, `-`, `,` and line breaks, one to one, so an encoded
@@ -206,7 +215,15 @@ sends an empty `restore_keys` and never falls back. `CacheKey.digest(input,
 length = 8)` is the segment-safe short digest for **non-file** segments (a
 version list, a branch name): sha256, lowercase hex, truncated to satisfy
 the segment grammar so it drops into `CacheKey.of` unchecked; a length
-outside `1..64` is wiring, not data, and throws a `RangeError`. File
+outside `1..64` is wiring, not data, and throws a `RangeError`. An object
+input is digested as its `@effected/crypto` `StableJson` text, so two
+objects that differ only in key order share a digest; one with no stable
+text throws its `StableJsonError`, and a caller holding unvouched data calls
+`StableJson.encode` itself and digests the text. The service compares keys
+without regard to case and `encodeSegment` keeps case, so a segment whose
+case matters goes through `digest`, whose lowercase hex no comparison can
+fold; an encoding that marks upper case was rejected as a second
+escape scheme to keep one-to-one for a need `digest` already meets. File
 content stays with `hashFiles`.
 
 `ActionCache.save` resolves its `paths` as glob **patterns** before `tar`
@@ -235,7 +252,10 @@ the restore keys, so an unnamed hit is never read as the primary. `exact`
 compares a named key with the primary as `actions/cache`'s `isExactKeyMatch`
 does (`localeCompare` with `sensitivity: "accent"`, so case is ignored).
 
-Both members take `ActionCacheOptions`: `timeout` bounds the whole call,
+Both members take `ActionCacheOptions` as their last argument;
+`restore`'s is `ActionCacheRestoreOptions`, which adds `restoreKeys` to
+replace the key's own ladder (`[]` sends none), so a timeout never needs a
+placeholder restore-key list. `timeout` bounds the whole call,
 has no default and fails `timedOut`; `requestTimeout` replaces the RPC
 attempt bound and `stallTimeout` the transfer stall bound, the latter only
 for the built-in transport. A bound that is not a positive duration (`NaN`
@@ -249,9 +269,15 @@ grace.
 
 The doubles are `ActionCache.makeTest` / `layerTest`, whose unstubbed
 `restore` answers a miss and whose unstubbed `save` dies, and
-`TestActionCacheService.make`, an in-memory cache service (the Twirp RPCs and
-signed blob urls, with `env`, `httpClient`, `handle`, `entries`, `calls` and
+`TestActionCacheService.make({ defaultBranch? })`, an in-memory cache service (the Twirp RPCs and
+signed blob urls, with `env`, `envAt`, `envFor`, `httpClient`, `handle`, `entries`, `calls` and
 `missNextLookups`) for a test of the live `ActionCache.layer` end to end.
+It scopes entries by ref as the real service scopes them by runtime token:
+`envAt(ref)` mints a token for a job on that ref, a save belongs to its ref
+(two refs may each hold one key), and a restore runs the whole lookup over
+its own ref's entries and then the default branch's, never a sibling's. The
+live `ActionCache` reads no ref; scoping is the service's alone, which is
+why the double models it on the token.
 
 File hashing is byte-compatible with the official glob action: sorted,
 de-duplicated, each file's digest fed into the accumulator as binary, not
@@ -367,7 +393,17 @@ A hit is not re-hashed; it is checked against a record. An install by
 }` shape `PackageManagerInstaller` writes (below), one module
 (`internal/integrityRecord.ts`) owning both, so an entry has one record
 whichever installer wrote it and a record an earlier release wrote reads
-unchanged. `ToolInstaller.integrityRecordName` names the file. Both installers
+unchanged. `ToolInstaller.integrityRecordName` names the file;
+`ToolInstaller.integrityRecord(sha256)` (pure, over `@effected/crypto`'s
+branded `Sha256Hex`) answers its text and
+`ToolInstaller.writeIntegrityRecord(directory, sha256)` (a plain string,
+decoded, `integrityUnverifiable` when malformed) writes it at `0644`, for a
+harness seeding a real tool cache. `provisionBuild` runs the caller's build at
+the entry's final path (a baked install prefix would not survive a rename),
+after moving any old entry aside to a `.staging-*` name; it writes the record
+`{}` last, as the entry's completion mark, and its hit needs any well-formed
+record plus the binary and `requires` files. A failed, dying or interrupted
+build removes its tree and renames the old entry back. Both installers
 write it at mode `0644` whatever the process umask (the write's mode, then a
 `chmod`, since a mode given to the write is masked): a long-lived self-hosted
 tool cache can be read by another user, and a record an umask of `077` hid

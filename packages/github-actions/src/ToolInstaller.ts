@@ -1,4 +1,4 @@
-import { HttpRedaction } from "@effected/crypto";
+import { HttpRedaction, Sha256Hex } from "@effected/crypto";
 import type { Duration, Exit, PlatformError } from "effect";
 import { Context, Effect, FileSystem, Layer, Option, Path, Schedule, Schema, Stream } from "effect";
 import { HttpClient } from "effect/http";
@@ -8,12 +8,13 @@ import { ActionEnvironment } from "./ActionEnvironment.js";
 import { tarExtractCommand, unzipCommand } from "./internal/archiveCommands.js";
 import { digestFileHex } from "./internal/digest.js";
 import { isErrno, typeAt } from "./internal/fsProbe.js";
+import type { IntegrityRecord } from "./internal/integrityRecord.js";
 import {
 	INTEGRITY_RECORD,
 	decodeIntegrityRecord,
-	encodeIntegrityRecord,
+	integrityRecordText,
 	namesIntegrityRecord,
-	sha256Record,
+	toolInstallerRecord,
 	writeIntegrityRecordFile,
 } from "./internal/integrityRecord.js";
 import { withOutputTail } from "./internal/outputTail.js";
@@ -22,7 +23,7 @@ import { quotedSubject, safeLine, token } from "./internal/showLine.js";
 import { spawnOnce } from "./internal/spawn.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
-import { unveiled, veil } from "./internal/veil.js";
+import { unveil, unveiled, veil } from "./internal/veil.js";
 import { verified } from "./internal/verified.js";
 
 /**
@@ -42,20 +43,26 @@ export class ToolInstallerError extends Schema.TaggedError<ToolInstallerError>()
 	 * `downloadFailed` — the archive could not be fetched. `extractFailed` — the
 	 * extraction tool refused the archive or is not installed. `cacheFailed` —
 	 * the tool could not be written into the runner's tool cache, or (from
-	 * `remove`) its entry could not be moved out of it.
+	 * `remove`) its entry could not be moved out of it, or (from
+	 * `writeIntegrityRecord`) the record could not be written, naming its path.
 	 * `integrityMismatch` — a `sha256` was given and the download hashed to
 	 * something else, carrying both `expected` and `actual`; nothing was
 	 * cached. `integrityUnverifiable` — the download could not be checked: the
 	 * given `sha256` is not 64 hex digits (refused before any request,
 	 * `expected` holding the value as given), or the downloaded file could not
 	 * be read back to hash it (`expected` set, no `actual`); nothing was
-	 * cached.
+	 * cached. From `writeIntegrityRecord`, the given `sha256` is not 64 hex
+	 * digits, naming the entry's directory; nothing was written.
 	 * `layoutUnexpected` — `provisionArchive`'s archive does not hold the
 	 * binary where `subdirectory` says, or a file `requires` names (including
 	 * one that links out of the entry), its wrapper directory is a symlink, or
 	 * `subdirectory` or a `requires` path is not a relative path inside the
 	 * archive; nothing was cached. It carries the `binary` and `subdirectory`
-	 * that were looked for, or the `required` file that was missing.
+	 * that were looked for, or the `required` file that was missing. From
+	 * `provisionBuild` it is the same check of the built tree: the binary or a
+	 * `requires` file the build did not leave (or that links out of the
+	 * entry), or a `binDir`, `binary` or `requires` path that is not relative
+	 * inside the entry, naming the tool; nothing was cached.
 	 * `placeFailed` — `place` could not put a copy of an entry at its target,
 	 * naming the target.
 	 */
@@ -86,16 +93,17 @@ export class ToolInstallerError extends Schema.TaggedError<ToolInstallerError>()
 	 * extraction or layout failure names the redacted url, and a `cacheFailed` names the tool. An `extractFailed` from a
 	 * direct `extractTar` or `extractZip` call names the archive path the caller passed (or the `destination` it gave
 	 * that could not be created), which is the caller's own value. A `placeFailed` names the target `place` was given.
+	 * A failure from `provisionBuild` names the tool: there is no url, and the build's own path is the entry's.
 	 */
 	subject: Schema.String,
 	/**
-	 * On a `layoutUnexpected` from `provisionArchive`, the caller's `binary`:
-	 * the executable that was looked for.
+	 * On a `layoutUnexpected` from `provisionArchive` or `provisionBuild`, the
+	 * caller's `binary`: the executable that was looked for.
 	 */
 	binary: Schema.optionalKey(Schema.String),
 	/**
-	 * On a `layoutUnexpected` from `provisionArchive`, the path in `requires`
-	 * that the archive did not hold, as the caller gave it: the first one
+	 * On a `layoutUnexpected` from `provisionArchive` or `provisionBuild`, the
+	 * path in `requires` that the archive or the build did not hold, as the caller gave it: the first one
 	 * missing, in the caller's order.
 	 */
 	required: Schema.optionalKey(Schema.String),
@@ -103,6 +111,7 @@ export class ToolInstallerError extends Schema.TaggedError<ToolInstallerError>()
 	 * On a `layoutUnexpected` from `provisionArchive`, the caller's
 	 * `subdirectory` as given, when it gave one: where the binary was looked
 	 * for. Absent for a flat archive, whose binary is looked for at the top.
+	 * From `provisionBuild`, the caller's `binDir` as given, when it gave one.
 	 */
 	subdirectory: Schema.optionalKey(Schema.String),
 	/**
@@ -135,7 +144,7 @@ export class ToolInstallerError extends Schema.TaggedError<ToolInstallerError>()
 				return `Could not verify the SHA-256 of ${this.subject}${this.expected === undefined ? "" : ` against ${this.expected}`}`;
 			case "layoutUnexpected":
 				return this.required === undefined
-					? `${this.subject} does not hold the tool's binary where the subdirectory option says${lookedFor(this)}`
+					? `${this.subject} does not hold the tool's binary where the call says${lookedFor(this)}`
 					: `${this.subject} does not hold the required file ${this.required}`;
 			case "placeFailed":
 				return `Could not place a copy of the tool at ${this.subject}`;
@@ -204,6 +213,21 @@ export const toolInstallerStandIn = (error: unknown): unknown =>
 
 /** Applied inside every span over an extraction: see `internal/veil.ts`. */
 const veiled = veil(toolInstallerStandIn);
+
+/**
+ * What a `provisionBuild` span ends with in place of anything but the installer's own error: the caller's `build`
+ * failed or died with it, and it may hold a compiler's output or the caller's secrets. Internal.
+ */
+class WithheldBuildFailure extends Error {
+	override readonly name = "WithheldBuildFailure";
+	constructor() {
+		super("The build failed; what it failed with is withheld from this span.");
+	}
+}
+
+/** `provisionBuild`'s stand-in: {@link toolInstallerStandIn} for the installer's own error, a withheld one otherwise. */
+const buildStandIn = (error: unknown): unknown =>
+	error instanceof ToolInstallerError ? toolInstallerStandIn(error) : new WithheldBuildFailure();
 
 /** A `layoutUnexpected`'s `binary` and `subdirectory`, as its message names them: empty when it carries neither. */
 const lookedFor = (error: { readonly binary?: string; readonly subdirectory?: string }): string =>
@@ -488,6 +512,76 @@ export interface ProvisionArchiveOptions<E = never, R = never, Binary extends st
 }
 
 /**
+ * What {@link ToolInstallerShape.provisionBuild} should build.
+ *
+ * @remarks
+ * **Name a `binary`, `requires`, or both,** as for
+ * {@link ProvisionArchiveOptions}: `provisionBuild`'s overloads refuse a call
+ * that names neither, and one that reaches it anyway (from JavaScript) fails
+ * `layoutUnexpected` before anything is built.
+ *
+ * @public
+ */
+export interface ProvisionBuildOptions<E = never, R = never> {
+	/** The tool-cache name the tool is built under, e.g. `"jq"`. */
+	readonly tool: string;
+	/** The exact version — a tool-cache path segment, so spell it canonically. */
+	readonly version: string;
+	/**
+	 * The executable's file name inside `binDir`: what the tool is invoked as
+	 * once `binDir` is on the `PATH`. Absent for a build that installs no
+	 * executable; name what it must leave in `requires` instead.
+	 *
+	 * @remarks
+	 * A hit must hold it and a build must leave it, each as a regular file
+	 * resolving inside the entry, and the install makes it executable
+	 * (`0o755`, skipped when `RUNNER_OS` is Windows).
+	 */
+	readonly binary?: string | undefined;
+	/**
+	 * The binary directory's path inside the entry, as a relative
+	 * `/`-separated path, e.g. `"bin"` for a build installed with
+	 * `--prefix=<entry>`. Absent means the entry itself.
+	 *
+	 * @remarks
+	 * Unlike {@link ProvisionArchiveOptions.subdirectory} there is no wrapper
+	 * to strip: the build writes the entry itself. A leading `./`, a trailing
+	 * `/` and empty segments are ignored and `\` separates like `/`; an
+	 * absolute path or a `..` segment fails `layoutUnexpected` before anything
+	 * is built.
+	 */
+	readonly binDir?: string | undefined;
+	/**
+	 * Files the built entry must hold, as `/`-separated paths relative to it;
+	 * checked as {@link ProvisionArchiveOptions.requires} checks an archive's,
+	 * and never made executable.
+	 */
+	readonly requires?: ReadonlyArray<string> | undefined;
+	/**
+	 * Build over the entry even when it is a hit. Defaults to `false`.
+	 *
+	 * @remarks
+	 * For a caller whose own check of a hit failed: call again with
+	 * `reinstall: true`. The hit check is skipped and the build runs as for a
+	 * miss, and a failed rebuild puts the old entry back.
+	 */
+	readonly reinstall?: boolean | undefined;
+	/**
+	 * Build and install the tool under `prefix`: the entry's final path,
+	 * `<tool-cache>/<tool>/<version>/<arch>`, an empty directory when it runs.
+	 *
+	 * @remarks
+	 * Its error and requirements are the call's own. A failure, a defect or
+	 * an interruption here removes everything under `prefix` and puts back
+	 * the entry that was there before, so the cache never holds a partial
+	 * build. What it fails with is in no span's exit the kit records and no
+	 * log line: a `provisionBuild` span ends with a stand-in for it, so a
+	 * compiler's output carried on the error is the caller's to print.
+	 */
+	build(prefix: string): Effect.Effect<void, E, R>;
+}
+
+/**
  * The entry a `provisionFile` or `provisionArchive` call is about to answer,
  * as its `verify` sees it.
  *
@@ -587,6 +681,16 @@ export interface ToolInstallerTestEntry {
 	 * file.
 	 */
 	readonly sha256?: string | undefined;
+	/**
+	 * `true` for an entry a `provisionBuild` completed: its integrity record holds no digest.
+	 *
+	 * @remarks
+	 * As in the live layer, a `provisionBuild` call hits a seeded entry only when it has a record, this or a
+	 * well-formed `sha256`, and holds every file the call checks; a `provision*` call with a `sha256` never counts it.
+	 * An entry `provisionBuild` installs is `built`, whatever `installs` declared. In `installs` it is ignored.
+	 * {@link ToolInstaller.layerTestOnDisk} writes the empty record a build leaves when the entry has no `sha256`.
+	 */
+	readonly built?: boolean | undefined;
 	/**
 	 * Where the entry is, overriding the path the double's `root` and `arch`
 	 * imply: for a test that made the entry's directory itself.
@@ -855,6 +959,11 @@ export interface ToolInstallerShape {
 	 * use, instead of deriving root and arch a second time and guarding the
 	 * two against drifting apart. {@link ToolInstaller.cachePath} is the same
 	 * layout as a static function of an explicit root.
+	 *
+	 * The kit never writes or reads `@actions/tool-cache`'s `<arch>.complete`
+	 * marker beside this path (`remove` deletes a legacy one), so an entry laid
+	 * out here by hand needs none; {@link ToolInstallerShape.find} says what
+	 * counts as a hit instead.
 	 */
 	readonly cachePath: (tool: string, version: string) => string;
 	/**
@@ -997,6 +1106,69 @@ export interface ToolInstallerShape {
 		): Effect.Effect<ProvisionedFile<string | undefined>, ToolInstallerError | E, R>;
 	};
 	/**
+	 * Build a tool in place: run the caller's `build` at the entry's final
+	 * path, then complete the entry as `provisionArchive` completes one.
+	 *
+	 * @remarks
+	 * **The build runs at the path the tool is used from.** Many builds bake
+	 * their install prefix into what they install (a `configure --prefix`,
+	 * an rpath, a script's shebang, a generated config), so a tree built in a
+	 * staging directory and renamed into the cache, as `provisionArchive`
+	 * installs one, would point back at a staging path that no longer exists.
+	 * So `build` is handed `<tool-cache>/<tool>/<version>/<arch>` itself,
+	 * {@link ToolInstallerShape.cachePath}'s answer, as an empty `0o755`
+	 * directory, and the swap happens around it instead:
+	 *
+	 * 1. Whatever is at the entry's path is renamed aside to a `.staging-*`
+	 *    directory beside the entries, which `find` never reads as a hit.
+	 * 2. `build` runs with the path.
+	 * 3. The entry is checked as `provisionArchive` checks a staged one: the
+	 *    binary at `binDir/binary` and each `requires` file must be a regular
+	 *    file resolving inside the entry (`layoutUnexpected` otherwise), and
+	 *    the binary and the entry are made `0o755` (skipped when `RUNNER_OS`
+	 *    is Windows).
+	 * 4. The integrity record is written last, and only then is the old entry
+	 *    deleted, best-effort.
+	 *
+	 * **A failed or interrupted build leaves nothing behind.** A failure, a
+	 * defect or an interruption in `build`, or a failed check or record
+	 * write, removes the whole tree under the path and renames the old entry
+	 * back, so the cache holds what it held before the call. Only `build`
+	 * itself can be interrupted: the moves around it run to their end.
+	 *
+	 * **The integrity record marks the entry complete.** A built tree has no
+	 * downloaded artifact, so no digest to record: the record a build writes
+	 * is `{}`, saying only that a kit install finished the entry and verified
+	 * no download. The answer's `verified` is always `false`. A hit needs
+	 * that record (or any well-formed one, such as a verified
+	 * `provisionArchive` install's), plus the binary and every `requires`
+	 * file, each resolving inside the entry; any other entry is built over.
+	 * So a tree a killed process left mid-build, which has no record, is
+	 * rebuilt rather than answered. A `provisionArchive` or `provisionFile`
+	 * call with a `sha256` never counts a built entry, whose record holds no
+	 * digest.
+	 *
+	 * **While `build` runs, the entry's path holds a partial tree** that
+	 * `find` reports as present: `find` reads no record. Two calls must not
+	 * build the same entry at once.
+	 *
+	 * A call names a `binary`, `requires`, or both, as `provisionArchive`'s
+	 * overloads do: the first answers the binary typed present, the second
+	 * `binary: undefined`. A failure of the installer's own names the tool;
+	 * a failure of `build` is the caller's own error, as it failed.
+	 */
+	readonly provisionBuild: {
+		<E = never, R = never>(
+			options: ProvisionBuildOptions<E, R> & { readonly binary: string },
+		): Effect.Effect<ToolEntry, ToolInstallerError | E, R>;
+		<E = never, R = never>(
+			options: ProvisionBuildOptions<E, R> & {
+				readonly binary?: undefined;
+				readonly requires: readonly [string, ...Array<string>];
+			},
+		): Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError | E, R>;
+	};
+	/**
 	 * Put a copy of a cached entry at `target`, replacing whatever is there:
 	 * for a tool that must live somewhere other than the tool cache, such as
 	 * a shell library under the user's data directory.
@@ -1120,15 +1292,9 @@ const archiveLayout = (options: {
 	if (binary === undefined && (options.requires ?? []).length === 0) {
 		return Effect.fail(new ToolInstallerError({ reason: "layoutUnexpected", subject: HttpRedaction.url(options.url) }));
 	}
-	const required: Array<ArchiveLayout["required"][number]> = [];
-	for (const given of options.requires ?? []) {
-		const segments = segmentsInside(given);
-		// The integrity record at the entry's root is the installer's, not the archive's: answered by it, a hit would
-		// count a file the archive never shipped.
-		if (segments === undefined || segments.length === 0 || namesIntegrityRecord(segments)) {
-			return Effect.fail(new ToolInstallerError({ reason: "layoutUnexpected", subject: given, required: given }));
-		}
-		required.push({ given, segments });
+	const required = requiredLayout(options.requires, (given) => given);
+	if (required instanceof ToolInstallerError) {
+		return Effect.fail(required);
 	}
 	if (subdirectory === undefined) {
 		return binary !== undefined && namesIntegrityRecord([binary])
@@ -1146,6 +1312,78 @@ const archiveLayout = (options: {
 		return Effect.fail(recordNamedBinary(options.url, binary, subdirectory));
 	}
 	return Effect.succeed({ wrapper, bin, required });
+};
+
+/**
+ * Parse a `requires` list, or answer the `layoutUnexpected` for its first path that is empty, absolute, climbs out
+ * with `..` or names the integrity record (the installer's file, not the artifact's: answered by it, a hit would count
+ * a file the artifact never shipped). `subject` names the failure's subject for a refused path.
+ */
+const requiredLayout = (
+	requires: ReadonlyArray<string> | undefined,
+	subject: (given: string) => string,
+): ArchiveLayout["required"] | ToolInstallerError => {
+	const required: Array<ArchiveLayout["required"][number]> = [];
+	for (const given of requires ?? []) {
+		const segments = segmentsInside(given);
+		if (segments === undefined || segments.length === 0 || namesIntegrityRecord(segments)) {
+			return new ToolInstallerError({ reason: "layoutUnexpected", subject: subject(given), required: given });
+		}
+		required.push({ given, segments });
+	}
+	return required;
+};
+
+/** A `provisionBuild`'s `layoutUnexpected` for its binary: naming the tool, with the `binary` and `binDir` as given. */
+const buildUnexpected = (options: {
+	readonly tool: string;
+	readonly binDir?: string | undefined;
+	readonly binary?: string | undefined;
+}): ToolInstallerError =>
+	new ToolInstallerError({
+		reason: "layoutUnexpected",
+		subject: options.tool,
+		...(options.binary === undefined ? {} : { binary: options.binary }),
+		...(options.binDir === undefined ? {} : { subdirectory: options.binDir }),
+	});
+
+/**
+ * The files a double's cache model checks for a layout: the binary's path when the call names one, each `requires`
+ * path with the path as given, and all of them together, each `/`-separated and relative to the entry.
+ */
+const layoutFiles = (layout: ArchiveLayout, named: string | undefined) => {
+	const binaryFile = named === undefined ? undefined : [...layout.bin, named].join("/");
+	const requiredFiles = layout.required.map(({ given, segments }) => ({ given, file: segments.join("/") }));
+	const checked = [...(binaryFile === undefined ? [] : [binaryFile]), ...requiredFiles.map(({ file }) => file)];
+	return { binaryFile, requiredFiles, checked };
+};
+
+/**
+ * Parse {@link ProvisionBuildOptions}' `binDir`, `binary` and `requires` into a layout with no wrapper, failing
+ * `layoutUnexpected` naming the tool for a call that names neither a binary nor a required file, for a path outside
+ * the entry, or for a binary that names the integrity record. Shared by the live installer and the double's cache
+ * model.
+ */
+const buildLayout = (options: {
+	readonly tool: string;
+	readonly binDir?: string | undefined;
+	readonly binary?: string | undefined;
+	readonly requires?: ReadonlyArray<string> | undefined;
+}): Effect.Effect<ArchiveLayout, ToolInstallerError> => {
+	const { tool, binDir, binary } = options;
+	const unexpected = buildUnexpected(options);
+	if (binary === undefined && (options.requires ?? []).length === 0) {
+		return Effect.fail(unexpected);
+	}
+	const required = requiredLayout(options.requires, () => tool);
+	if (required instanceof ToolInstallerError) {
+		return Effect.fail(required);
+	}
+	const bin = binDir === undefined ? [] : segmentsInside(binDir);
+	if (bin === undefined || (binary !== undefined && namesIntegrityRecord([...bin, binary]))) {
+		return Effect.fail(unexpected);
+	}
+	return Effect.succeed({ wrapper: undefined, bin, required });
 };
 
 /**
@@ -1258,9 +1496,11 @@ const placeEntry = (
 	);
 };
 
+/** Decode a `sha256` option as `@effected/crypto`'s {@link Sha256Hex}: 64 hex digits in either case, lowered. */
+const decodeSha256 = Schema.decodeUnknownOption(Sha256Hex);
+
 /** A `sha256` option as lowercase hex, or `undefined` when it is not 64 hex digits. */
-const normalizeSha256 = (value: string): string | undefined =>
-	/^[0-9a-f]{64}$/i.test(value) ? value.toLowerCase() : undefined;
+const normalizeSha256 = (value: string): Sha256Hex | undefined => Option.getOrUndefined(decodeSha256(value));
 
 /** How many times a retryable download is retried before giving up. */
 const DOWNLOAD_RETRIES = 2;
@@ -1558,20 +1798,20 @@ const make = Effect.gen(function* () {
 	/**
 	 * Write the integrity record into a STAGED entry, before the swap, so an entry never exists without the record of
 	 * what its install verified: removed first whatever the artifact put at that path, so a download cannot vouch for
-	 * itself, then written when the call verified a `sha256` (lowercase hex). A failure is `cacheFailed` naming the
-	 * record where the entry was to land, never its staged path.
+	 * itself, then written when there is a `record` to write (a verified `sha256`'s, or a build's empty one). A failure
+	 * is `cacheFailed` naming the record where the entry was to land, never its staged path.
 	 */
 	const writeRecord = (
 		staging: string,
 		tool: string,
 		version: string,
-		sha256: string | undefined,
+		record: IntegrityRecord | undefined,
 	): Effect.Effect<void, ToolInstallerError> => {
 		const file = path.join(staging, INTEGRITY_RECORD);
 		return Effect.gen(function* () {
 			yield* fs.remove(file, { recursive: true, force: true });
-			if (sha256 !== undefined) {
-				yield* writeIntegrityRecordFile(fs, file, yield* encodeIntegrityRecord({ package: sha256Record(sha256) }));
+			if (record !== undefined) {
+				yield* writeIntegrityRecordFile(fs, file, integrityRecordText(record));
 			}
 		}).pipe(
 			Effect.mapError(
@@ -1598,7 +1838,16 @@ const make = Effect.gen(function* () {
 		return yield* staged(tool, (staging) =>
 			fs.copyFile(source, path.join(staging, name)).pipe(
 				Effect.mapError((cause) => new ToolInstallerError({ reason: "cacheFailed", subject: tool, cause })),
-				Effect.andThen(record === undefined ? Effect.void : writeRecord(staging, tool, version, record.sha256)),
+				Effect.andThen(
+					record === undefined
+						? Effect.void
+						: writeRecord(
+								staging,
+								tool,
+								version,
+								record.sha256 === undefined ? undefined : toolInstallerRecord(record.sha256),
+							),
+				),
 				Effect.flatMap(() => swapIntoCache(staging, tool, version)),
 			),
 		);
@@ -1653,30 +1902,63 @@ const make = Effect.gen(function* () {
 		}).pipe(Effect.orElseSucceed(() => false));
 
 	/**
-	 * Whether the entry's integrity record, a regular file resolving inside it, holds `sha256` (lowercase hex). An
-	 * absent, unreadable, malformed or escaping record holds nothing.
+	 * Check a staged or built entry before it is counted: the binary at `binDir/binary`, when the call names one, and
+	 * each `requires` file must be a regular file resolving inside the entry, and the binary is then made executable.
+	 *
+	 * @remarks
+	 * An entry without its binary would be a foreign-looking hit that every later run reinstalls over, and a binary that
+	 * links out of the entry would have its target chmodded and be published as this tool. A missing binary fails
+	 * `unexpected`; a missing required file fails `layoutUnexpected` naming `subject` and the path as given. Required
+	 * files are never chmodded: each keeps the mode the artifact or the build gave it.
 	 */
-	const recordHolds = (directory: string, sha256: string): Effect.Effect<boolean> =>
+	const checkEntry = (
+		entry: string,
+		layout: ArchiveLayout,
+		named: string | undefined,
+		unexpected: ToolInstallerError,
+		subject: string,
+		tool: string,
+	): Effect.Effect<void, ToolInstallerError> =>
+		Effect.gen(function* () {
+			const binary = named === undefined ? undefined : path.join(entry, ...layout.bin, named);
+			if (binary !== undefined && !(yield* resolvesInside(entry, binary))) {
+				return yield* Effect.fail(unexpected);
+			}
+			for (const { given, segments } of layout.required) {
+				if (!(yield* resolvesInside(entry, path.join(entry, ...segments)))) {
+					return yield* Effect.fail(new ToolInstallerError({ reason: "layoutUnexpected", subject, required: given }));
+				}
+			}
+			if (binary !== undefined) {
+				yield* makeExecutable(binary, tool);
+			}
+		});
+
+	/**
+	 * The entry's integrity record, when it is a regular file resolving inside the entry that decodes. An absent,
+	 * unreadable, malformed or escaping record is none.
+	 */
+	const readRecord = (directory: string): Effect.Effect<Option.Option<IntegrityRecord>> =>
 		Effect.gen(function* () {
 			const file = path.join(directory, INTEGRITY_RECORD);
 			if (!(yield* resolvesInside(directory, file))) {
-				return false;
+				return Option.none();
 			}
-			const held = yield* fs.readFileString(file).pipe(Effect.flatMap(decodeIntegrityRecord));
-			return held.package === sha256Record(sha256);
-		}).pipe(Effect.orElseSucceed(() => false));
+			return Option.some(yield* fs.readFileString(file).pipe(Effect.flatMap(decodeIntegrityRecord)));
+		}).pipe(Effect.orElseSucceed(() => Option.none()));
 
 	/**
 	 * The cached entry, when one is there and holds every file the call checks: `binDir/binary` when it names one and
-	 * each `requires` path, each resolving inside the entry, and, when the call gave a `sha256`, an integrity record
-	 * that holds it. The shared hit rule of both `provision*` calls.
+	 * each `requires` path, each resolving inside the entry, and the record the call asks for: with a `sha256`, an
+	 * integrity record that holds it, and with `"record"` (`provisionBuild`'s), any integrity record at all. The shared
+	 * hit rule of every `provision*` call.
 	 */
 	const findHolding = (
 		tool: string,
 		version: string,
 		layout: ArchiveLayout,
 		binary: string | undefined,
-		sha256: string | undefined,
+		requirement: { readonly sha256: string | undefined } | "record",
 	): Effect.Effect<Option.Option<{ readonly directory: string; readonly binDir: string }>> =>
 		Effect.gen(function* () {
 			const cached = yield* find(tool, version);
@@ -1700,14 +1982,20 @@ const make = Effect.gen(function* () {
 					return Option.none();
 				}
 			}
+			// A build counts a hit only once an install finished the entry: the record is written last.
+			if (requirement === "record") {
+				return Option.map(yield* readRecord(cached.value), () => ({ directory: cached.value, binDir }));
+			}
 			// A call with a digest counts a hit only when an install verified that digest when it wrote the entry. A
 			// malformed digest is held by no record, and the install path refuses it before any request.
+			const { sha256 } = requirement;
 			if (sha256 !== undefined) {
 				const expected = normalizeSha256(sha256);
 				if (expected === undefined) {
 					return Option.none();
 				}
-				if (!(yield* recordHolds(cached.value, expected))) {
+				const held = yield* readRecord(cached.value);
+				if (Option.isNone(held) || held.value.package !== toolInstallerRecord(expected).package) {
 					yield* Effect.logInfo(
 						`The cached ${tool}@${version} holds no record of the sha256 this install was given; reinstalling it over.`,
 					);
@@ -1716,6 +2004,15 @@ const make = Effect.gen(function* () {
 			}
 			return Option.some({ directory: cached.value, binDir });
 		});
+
+	/**
+	 * A fresh `.staging-*` name beside the entries, which `find` never reads as a hit, free for an entry to be renamed
+	 * to: mktemp reserves it and it is removed again, since Windows refuses to rename onto a directory. The name stays
+	 * reserved in practice, as in `moveIntoStaging`.
+	 */
+	const freshStagingName = fs
+		.makeTempDirectory({ directory: root, prefix: ".staging-" })
+		.pipe(Effect.tap((made) => fs.remove(made, { recursive: true, force: true })));
 
 	const remove = Effect.fn("effected.github_actions.ToolInstaller.remove")(function* (tool: string, version: string) {
 		yield* Effect.annotateCurrentSpan({ [Attr.toolName]: tool, [Attr.toolVersion]: version });
@@ -1734,11 +2031,9 @@ const make = Effect.gen(function* () {
 			return false;
 		}
 		// Renamed out of the entry's path before anything is deleted: a recursive delete that fails half-way would leave
-		// a partial tree where `find` reports a hit. The mktemp name stays reserved in practice once the directory is
-		// removed for the rename, as in `moveIntoStaging` (Windows refuses to rename onto a directory).
-		const tomb = yield* fs.makeTempDirectory({ directory: root, prefix: ".staging-" }).pipe(Effect.mapError(failed));
-		return yield* fs.remove(tomb, { recursive: true, force: true }).pipe(
-			Effect.andThen(fs.rename(entry, tomb)),
+		// a partial tree where `find` reports a hit.
+		const tomb = yield* freshStagingName.pipe(Effect.mapError(failed));
+		return yield* fs.rename(entry, tomb).pipe(
 			Effect.as(true),
 			// Another remover got there between the probe and the rename: the entry is gone, which is the answer.
 			Effect.catchIf(absent, () => Effect.succeed(false)),
@@ -1761,7 +2056,7 @@ const make = Effect.gen(function* () {
 		const verified = options.sha256 !== undefined;
 		const hit = reinstall
 			? Option.none()
-			: yield* findHolding(options.tool, options.version, FLAT_LAYOUT, options.binary, options.sha256);
+			: yield* findHolding(options.tool, options.version, FLAT_LAYOUT, options.binary, { sha256: options.sha256 });
 		if (Option.isSome(hit)) {
 			return { ...hit.value, binary: path.join(hit.value.binDir, options.binary), hit: true, verified };
 		}
@@ -1794,7 +2089,7 @@ const make = Effect.gen(function* () {
 			const verified = options.sha256 !== undefined;
 			const hit = reinstall
 				? Option.none()
-				: yield* findHolding(options.tool, options.version, layout, named, options.sha256);
+				: yield* findHolding(options.tool, options.version, layout, named, { sha256: options.sha256 });
 			if (Option.isSome(hit)) {
 				const binary = named === undefined ? undefined : path.join(hit.value.binDir, named);
 				return { ...hit.value, binary, hit: true, verified };
@@ -1830,25 +2125,8 @@ const make = Effect.gen(function* () {
 								return yield* Effect.fail(unexpected);
 							}
 						}
-						const binary = named === undefined ? undefined : path.join(entry, ...layout.bin, named);
-						// Checked BEFORE the swap: an entry without its binary would be a
-						// foreign-looking hit that every later run reinstalls over, and a
-						// binary that links out of the entry would have its target chmodded
-						// below and be published as this tool.
-						if (binary !== undefined && !(yield* resolvesInside(entry, binary))) {
-							return yield* Effect.fail(unexpected);
-						}
-						// Each required file the same way, and never chmodded: it keeps the archive's mode.
-						for (const { given, segments } of layout.required) {
-							if (!(yield* resolvesInside(entry, path.join(entry, ...segments)))) {
-								return yield* Effect.fail(
-									new ToolInstallerError({ reason: "layoutUnexpected", subject: source, required: given }),
-								);
-							}
-						}
-						if (binary !== undefined) {
-							yield* makeExecutable(binary, options.tool);
-						}
+						// Checked BEFORE the swap.
+						yield* checkEntry(entry, layout, named, unexpected, source, options.tool);
 						// The wrapper's own mode is whatever the archive recorded; the entry
 						// is 0755 regardless (a flat entry already is: it is the staging directory).
 						if (layout.wrapper !== undefined) {
@@ -1856,11 +2134,12 @@ const make = Effect.gen(function* () {
 						}
 						// The record lands with the entry in the one rename below; an archive's own file at its path is
 						// removed even when there is no digest to record, so no archive vouches for itself.
+						const expected = options.sha256 === undefined ? undefined : normalizeSha256(options.sha256);
 						yield* writeRecord(
 							entry,
 							options.tool,
 							options.version,
-							options.sha256 === undefined ? undefined : normalizeSha256(options.sha256),
+							expected === undefined ? undefined : toolInstallerRecord(expected),
 						);
 						const directory = yield* swapIntoCache(entry, options.tool, options.version);
 						const binDir = path.join(directory, ...layout.bin);
@@ -1912,6 +2191,92 @@ const make = Effect.gen(function* () {
 		);
 	}
 
+	/**
+	 * `provisionBuild`'s install: move whatever is at the entry aside, build at the entry's path, check and record it,
+	 * then delete what was moved aside. Only `build` runs interruptibly; every step around it is part of one swap.
+	 */
+	const buildInPlace = <E, R>(
+		options: ProvisionBuildOptions<E, R>,
+		layout: ArchiveLayout,
+	): Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError | E, R> => {
+		const { tool, version } = options;
+		const directory = cachePath(tool, version);
+		const failed = (cause: unknown) => new ToolInstallerError({ reason: "cacheFailed", subject: tool, cause });
+		const discard = (target: string) => Effect.ignore(fs.remove(target, { recursive: true, force: true }));
+		const unexpected = buildUnexpected(options);
+		return Effect.uninterruptibleMask((restore) =>
+			Effect.gen(function* () {
+				yield* fs.makeDirectory(path.dirname(directory), { recursive: true });
+				// `lstat`: a link where the entry goes is moved as the link, and what it points at is left alone.
+				const present = yield* fs.lstat(directory).pipe(
+					Effect.as(true),
+					Effect.catchIf(
+						(error) => error.reason._tag === "NotFound",
+						() => Effect.succeed(false),
+					),
+				);
+				if (!present) {
+					return undefined;
+				}
+				const aside = yield* freshStagingName;
+				yield* fs.rename(directory, aside);
+				return aside;
+			}).pipe(
+				Effect.mapError(failed),
+				Effect.flatMap((aside) =>
+					Effect.gen(function* () {
+						yield* fs.makeDirectory(directory).pipe(Effect.mapError(failed));
+						// mkdir's mode is masked by the umask: the entry is 0755 like every other tool-cache entry.
+						yield* makeExecutable(directory, tool);
+						yield* restore(options.build(directory));
+						yield* checkEntry(directory, layout, options.binary, unexpected, tool, tool);
+						// Last: the record is what makes the entry a hit, so a tree a killed process left has none.
+						yield* writeRecord(directory, tool, version, toolInstallerRecord(undefined));
+						const binDir = path.join(directory, ...layout.bin);
+						return {
+							directory,
+							binDir,
+							binary: options.binary === undefined ? undefined : path.join(binDir, options.binary),
+							hit: false,
+							verified: false,
+						};
+					}).pipe(
+						// Whatever ended the build, the partial tree goes and the old entry comes back, best-effort.
+						Effect.onError(() =>
+							Effect.andThen(
+								discard(directory),
+								aside === undefined ? Effect.void : Effect.ignore(fs.rename(aside, directory)),
+							),
+						),
+						Effect.tap(() => (aside === undefined ? Effect.void : discard(aside))),
+					),
+				),
+			),
+		);
+	};
+
+	const provisionBuild = overloadedBuild(<E, R>(options: ProvisionBuildOptions<E, R>) =>
+		Effect.gen(function* () {
+			yield* Effect.annotateCurrentSpan({ [Attr.toolName]: options.tool, [Attr.toolVersion]: options.version });
+			const layout = yield* buildLayout(options);
+			const hit =
+				options.reinstall === true
+					? Option.none()
+					: yield* findHolding(options.tool, options.version, layout, options.binary, "record");
+			if (Option.isSome(hit)) {
+				const binary = options.binary === undefined ? undefined : path.join(hit.value.binDir, options.binary);
+				return { ...hit.value, binary, hit: true, verified: false };
+			}
+			return yield* buildInPlace(options, layout);
+		}).pipe(
+			// The span ends with a stand-in for whatever the build failed or died with: it is the caller's, and may carry
+			// a compiler's output.
+			veil(buildStandIn),
+			Effect.withSpan("effected.github_actions.ToolInstaller.provisionBuild"),
+			unveil,
+		),
+	);
+
 	return {
 		find,
 
@@ -1942,6 +2307,8 @@ const make = Effect.gen(function* () {
 		provisionFile,
 
 		provisionArchive,
+
+		provisionBuild,
 
 		place: Effect.fn("effected.github_actions.ToolInstaller.place")(function* (entry: string, target: string) {
 			return yield* placeEntry(fs, path, entry, target);
@@ -2000,6 +2367,13 @@ interface TestDisk {
 	readonly install: (directory: string, entry: ToolInstallerTestEntry) => Effect.Effect<void>;
 	/** Delete an evicted entry's directory. */
 	readonly erase: (directory: string) => Effect.Effect<void>;
+	/** Replace the directory at a built entry's path with an empty one, for the caller's `build` to run in. */
+	readonly prepare: (directory: string) => Effect.Effect<void>;
+	/**
+	 * Complete a built entry: write each of its files the build did not leave itself, and its integrity record, without
+	 * touching what the build wrote.
+	 */
+	readonly complete: (directory: string, entry: ToolInstallerTestEntry) => Effect.Effect<void>;
 	/** `place`, over the real filesystem. */
 	readonly place: (entry: string, target: string) => Effect.Effect<void, ToolInstallerError>;
 }
@@ -2023,16 +2397,17 @@ const testModel = (
 	const indexOf = (tool: string, version: string) =>
 		seeded?.findIndex((entry) => entry.tool === tool && entry.version === version) ?? -1;
 	const entryOf = (tool: string, version: string) => seeded?.[indexOf(tool, version)];
+	/** The path the double's `root` and `arch` imply for an entry, before any entry's own `directory` moves it. */
+	const impliedPath = (tool: string, version: string) =>
+		ToolInstaller.cachePath({
+			root: options.root ?? testRoot(),
+			tool,
+			version,
+			arch: options.arch ?? process.arch,
+		});
 	const base: ToolInstallerShape = {
 		find: () => dies("find"),
-		cachePath: (tool, version) =>
-			entryOf(tool, version)?.directory ??
-			ToolInstaller.cachePath({
-				root: options.root ?? testRoot(),
-				tool,
-				version,
-				arch: options.arch ?? process.arch,
-			}),
+		cachePath: (tool, version) => entryOf(tool, version)?.directory ?? impliedPath(tool, version),
 		download: () => dies("download"),
 		extractTar: () => dies("extractTar"),
 		extractZip: () => dies("extractZip"),
@@ -2040,6 +2415,7 @@ const testModel = (
 		cacheFile: () => dies("cacheFile"),
 		provisionFile: () => dies("provisionFile"),
 		provisionArchive: () => dies("provisionArchive"),
+		provisionBuild: () => dies("provisionBuild"),
 		place: () => dies("place"),
 		remove: () => dies("remove"),
 	};
@@ -2078,9 +2454,7 @@ const testModel = (
 		(reinstall: boolean): Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError> =>
 			Effect.gen(function* () {
 				const { tool, version, binary: named } = call;
-				const binaryFile = named === undefined ? undefined : [...layout.bin, named].join("/");
-				const requiredFiles = layout.required.map(({ given, segments }) => ({ given, file: segments.join("/") }));
-				const checked = [...(binaryFile === undefined ? [] : [binaryFile]), ...requiredFiles.map(({ file }) => file)];
+				const { binaryFile, requiredFiles, checked } = layoutFiles(layout, named);
 				// As in the live layer, a successful answer to a call with a digest was checked against it.
 				const verified = call.sha256 !== undefined;
 				const expected = call.sha256 === undefined ? undefined : normalizeSha256(call.sha256);
@@ -2161,6 +2535,83 @@ const testModel = (
 		call: Omit<ProvisionArchiveOptions, "verify">,
 	): Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError> =>
 		Effect.flatMap(archiveLayout(call), (layout) => attempt(call, layout)(call.reinstall === true));
+	/**
+	 * The model's `provisionBuild`: a hit when the entry holds every file the call checks and a record (a seeded
+	 * `built` or well-formed `sha256`), else the caller's `build` at the entry's path, then an install of what
+	 * `options.installs` declares, checked as the live layer checks the built tree.
+	 */
+	const modelBuild = <E, R>(
+		call: ProvisionBuildOptions<E, R>,
+	): Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError | E, R> =>
+		Effect.gen(function* () {
+			const layout = yield* buildLayout(call);
+			const { tool, version, binary: named } = call;
+			const { binaryFile, requiredFiles, checked } = layoutFiles(layout, named);
+			const answer = (hit: boolean): ToolEntry<string | undefined> => {
+				const directory = self.cachePath(tool, version);
+				const binDir = [directory, ...layout.bin].join("/");
+				return {
+					directory,
+					binDir,
+					binary: named === undefined ? undefined : `${binDir}/${named}`,
+					hit,
+					verified: false,
+				};
+			};
+			const current = entryOf(tool, version);
+			const recorded =
+				current !== undefined &&
+				(current.built === true || (current.sha256 !== undefined && normalizeSha256(current.sha256) !== undefined));
+			if (call.reinstall !== true && recorded && checked.every((file) => held(current).includes(file))) {
+				return answer(true);
+			}
+			const declared = options.installs?.find((entry) => entry.tool === tool && entry.version === version);
+			const installed: ToolInstallerTestEntry = {
+				tool,
+				version,
+				files: declared?.files ?? checked,
+				...(declared?.directory === undefined ? {} : { directory: declared.directory }),
+				built: true,
+			};
+			const previous = current === undefined ? undefined : self.cachePath(tool, version);
+			const prefix = installed.directory ?? impliedPath(tool, version);
+			// As the live layer leaves it: the old entry back where it was, and nothing at the build's path.
+			const putBack =
+				disk === undefined
+					? Effect.void
+					: Effect.andThen(
+							disk.erase(prefix),
+							current === undefined || previous === undefined ? Effect.void : disk.install(previous, current),
+						);
+			yield* Effect.gen(function* () {
+				if (disk !== undefined) {
+					if (previous !== undefined) {
+						yield* disk.erase(previous);
+					}
+					yield* disk.prepare(prefix);
+				}
+				yield* call.build(prefix);
+				if (binaryFile !== undefined && !held(installed).includes(binaryFile)) {
+					return yield* Effect.fail(buildUnexpected(call));
+				}
+				const missing = requiredFiles.find(({ file }) => !held(installed).includes(file));
+				if (missing !== undefined) {
+					return yield* Effect.fail(
+						new ToolInstallerError({ reason: "layoutUnexpected", subject: tool, required: missing.given }),
+					);
+				}
+				if (disk !== undefined) {
+					yield* disk.complete(prefix, installed);
+				}
+			}).pipe(Effect.onError(() => putBack));
+			const index = indexOf(tool, version);
+			if (index === -1) {
+				seeded.push(installed);
+			} else {
+				seeded[index] = installed;
+			}
+			return answer(false);
+		});
 	const evict: TestEvict = (tool, version) => self.remove(tool, version);
 	const self: ToolInstallerShape = {
 		...base,
@@ -2168,6 +2619,7 @@ const testModel = (
 			Effect.succeed(entryOf(tool, version) === undefined ? Option.none() : Option.some(self.cachePath(tool, version))),
 		provisionFile: provisionFileOver(plainFile ?? modelFile, evict),
 		provisionArchive: provisionArchiveOver(plainArchive ?? modelArchive, evict),
+		provisionBuild: overloadedBuild(modelBuild),
 		place: (entry, target) => {
 			if (disk !== undefined) {
 				return disk.place(entry, target);
@@ -2194,6 +2646,29 @@ const testModel = (
 		...members,
 	};
 	return self;
+};
+
+/** A generic `provisionBuild` body as the service's overloaded member. */
+const overloadedBuild = (
+	body: <E, R>(
+		call: ProvisionBuildOptions<E, R>,
+	) => Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError | E, R>,
+): ToolInstallerShape["provisionBuild"] => {
+	function provisionBuild<E = never, R = never>(
+		call: ProvisionBuildOptions<E, R> & { readonly binary: string },
+	): Effect.Effect<ToolEntry, ToolInstallerError | E, R>;
+	function provisionBuild<E = never, R = never>(
+		call: ProvisionBuildOptions<E, R> & {
+			readonly binary?: undefined;
+			readonly requires: readonly [string, ...Array<string>];
+		},
+	): Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError | E, R>;
+	function provisionBuild<E, R>(
+		call: ProvisionBuildOptions<E, R>,
+	): Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError | E, R> {
+		return body(call);
+	}
+	return provisionBuild;
 };
 
 /**
@@ -2357,6 +2832,60 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 	 * with the internal constant would be declared as that constant's type, which the API report cannot name.
 	 */
 	static readonly integrityRecordName: ".effected-integrity.json" = INTEGRITY_RECORD;
+
+	/**
+	 * The text of the integrity record a `provision*` install verified against `sha256` writes: the file
+	 * {@link ToolInstaller.integrityRecordName} holds, for a harness that seeds a real tool cache by hand.
+	 *
+	 * @remarks
+	 * Pure and total. The text is the installer's own encoding, so a hit for a call with the same `sha256` (in either
+	 * case) counts an entry holding it. The digest is `@effected/crypto`'s `Sha256Hex`, already lowercase: decode a
+	 * plain string with `Schema.decodeUnknownSync(Sha256Hex)`, or use {@link ToolInstaller.writeIntegrityRecord},
+	 * which takes the plain string and decodes it. Write the file at mode `0644`, as the installer does, so a later
+	 * reader running as another user can read it.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Sha256Hex } from "@effected/crypto";
+	 * import { ToolInstaller } from "@effected/github-actions";
+	 * import { Schema } from "effect";
+	 *
+	 * const digest = Schema.decodeUnknownSync(Sha256Hex)("E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855");
+	 * ToolInstaller.integrityRecord(digest);
+	 * // => {"package":"sha256.e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+	 * ```
+	 */
+	static readonly integrityRecord = (sha256: Sha256Hex): string => integrityRecordText(toolInstallerRecord(sha256));
+
+	/**
+	 * Write the integrity record of `sha256` into the entry at `directory`, at mode `0644` whatever the process umask:
+	 * the file a `provision*` install given that digest leaves, for a harness that seeds a real tool cache.
+	 *
+	 * @remarks
+	 * `sha256` is 64 hex digits in either case, lowered as a `provision*` call lowers it; anything else fails
+	 * `integrityUnverifiable` with `expected` holding it as given, and writes nothing. `directory` must already exist:
+	 * nothing is created. The file replaces whatever file was at {@link ToolInstaller.integrityRecordName}; a write
+	 * the filesystem refuses fails `cacheFailed` naming the record's path. The text is
+	 * {@link ToolInstaller.integrityRecord}'s.
+	 */
+	static readonly writeIntegrityRecord = (
+		directory: string,
+		sha256: string,
+	): Effect.Effect<void, ToolInstallerError, FileSystem.FileSystem | Path.Path> =>
+		Effect.gen(function* () {
+			const expected = normalizeSha256(sha256);
+			if (expected === undefined) {
+				return yield* Effect.fail(
+					new ToolInstallerError({ reason: "integrityUnverifiable", subject: directory, expected: sha256 }),
+				);
+			}
+			const fs = yield* FileSystem.FileSystem;
+			const path = yield* Path.Path;
+			const file = path.join(directory, INTEGRITY_RECORD);
+			yield* writeIntegrityRecordFile(fs, file, ToolInstaller.integrityRecord(expected)).pipe(
+				Effect.mapError((cause) => new ToolInstallerError({ reason: "cacheFailed", subject: file, cause })),
+			);
+		});
 
 	/**
 	 * One line for a {@link ToolInstallerError}, safe to log at `Debug`: no
@@ -2612,21 +3141,25 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 			Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
 				const path = yield* Path.Path;
-				const write = (directory: string, entry: ToolInstallerTestEntry) =>
+				// `keep`: a built entry's files the build already wrote stay as it wrote them.
+				const write = (directory: string, entry: ToolInstallerTestEntry, keep = false) =>
 					Effect.gen(function* () {
 						yield* fs.makeDirectory(directory, { recursive: true });
 						for (const [relative, contents] of seededFiles(entry.files)) {
 							const file = path.join(directory, ...relative.split("/"));
+							if (keep && (yield* fs.exists(file))) {
+								continue;
+							}
 							yield* fs.makeDirectory(path.dirname(file), { recursive: true });
 							yield* fs.writeFileString(file, contents, { mode: 0o755 });
 						}
 						// The record the live install writes, so the entry on disk is the one the live layer leaves.
 						const expected = entry.sha256 === undefined ? undefined : normalizeSha256(entry.sha256);
-						if (expected !== undefined) {
+						if (expected !== undefined || entry.built === true) {
 							yield* writeIntegrityRecordFile(
 								fs,
 								path.join(directory, INTEGRITY_RECORD),
-								yield* Effect.orDie(encodeIntegrityRecord({ package: sha256Record(expected) })),
+								integrityRecordText(toolInstallerRecord(expected)),
 							);
 						}
 					});
@@ -2638,6 +3171,9 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 						// An install that cannot write its files is the test's own setup failing, not an install: it dies.
 						install: (directory, entry) => Effect.orDie(Effect.andThen(erase(directory), write(directory, entry))),
 						erase: (directory) => Effect.orDie(erase(directory)),
+						prepare: (directory) =>
+							Effect.orDie(Effect.andThen(erase(directory), fs.makeDirectory(directory, { recursive: true }))),
+						complete: (directory, entry) => Effect.orDie(write(directory, entry, true)),
 						place: (entry, target) => placeEntry(fs, path, entry, target),
 					},
 				);

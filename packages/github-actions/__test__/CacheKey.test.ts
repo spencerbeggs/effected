@@ -1,10 +1,27 @@
 import { assert, describe, it } from "@effect/vitest";
+import { StableJson } from "@effected/crypto";
 import type { MemoryFileSystemOptions, MemoryFileSystemSeedEntry } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { FileSystem } from "effect";
-import { Effect, Layer, Option, Path, Schema } from "effect";
+import { Effect, Layer, Option, Path, Result, Schema } from "effect";
 import { systemError } from "effect/PlatformError";
-import { CacheKey, CacheKeyBadPatternError, CacheKeyReadError } from "../src/index.js";
+import {
+	CacheKey,
+	CacheKeyBadPatternError,
+	CacheKeyReadError,
+	CacheKeySegmentError,
+	CacheKeyTooLongError,
+} from "../src/index.js";
+
+/** What `f` threw, or a failed assertion when it returned. */
+const thrown = (f: () => unknown): unknown => {
+	try {
+		f();
+	} catch (error) {
+		return error;
+	}
+	assert.fail("expected a throw");
+};
 
 /**
  * The digest of `alpha\n` + `beta\n` under `@actions/glob`'s algorithm, pinned
@@ -63,6 +80,95 @@ describe("CacheKey", () => {
 		it("accepts a key exactly at the limit", () => {
 			const key = CacheKey.of("x".repeat(512));
 			assert.lengthOf(key.key, 512);
+		});
+	});
+
+	describe("building a key from data", () => {
+		it("exports the limit it enforces", () => {
+			assert.strictEqual(CacheKey.maxLength, 512);
+			assert.isTrue(Result.isSuccess(CacheKey.fromSegments(["x".repeat(CacheKey.maxLength)])));
+		});
+
+		it("answers a key with the default ladder for good segments", () => {
+			const key = Result.getOrThrow(CacheKey.fromSegments(["Linux", "pnpm-store", "abc"]));
+			assert.strictEqual(key.key, "Linux-pnpm-store-abc");
+			assert.deepStrictEqual(key.restoreKeys, ["Linux-pnpm-store-", "Linux-"]);
+		});
+
+		it("fails typed, never throws, on a key one character past the limit", () => {
+			// 256 + 1 + 256 = 513: the separator counts.
+			const result = CacheKey.fromSegments(["x".repeat(256), "y".repeat(256)]);
+			assert.isTrue(Result.isFailure(result));
+			if (Result.isSuccess(result)) return;
+			assert.instanceOf(result.failure, CacheKeyTooLongError);
+			assert.strictEqual(result.failure._tag, "CacheKeyTooLongError");
+			if (result.failure._tag === "CacheKeyTooLongError") assert.strictEqual(result.failure.length, 513);
+			assert.isTrue(Result.isSuccess(CacheKey.fromSegments(["x".repeat(255), "y".repeat(256)])));
+		});
+
+		it("names the first bad segment and what is wrong with it", () => {
+			const cases = [
+				[["Linux", ""], 1, "empty"],
+				[["", "a,b"], 0, "empty"],
+				[["Linux", "a,b"], 1, "reservedCharacter"],
+				[["Linux", "x", "a\nb"], 2, "reservedCharacter"],
+				[["a\r"], 0, "reservedCharacter"],
+			] as const;
+			for (const [segments, index, reason] of cases) {
+				const result = CacheKey.fromSegments(segments);
+				if (Result.isSuccess(result)) return assert.fail(`${JSON.stringify(segments)} made a key`);
+				assert.instanceOf(result.failure, CacheKeySegmentError, JSON.stringify(segments));
+				assert.deepInclude(result.failure, { index, reason }, JSON.stringify(segments));
+			}
+		});
+
+		it("of, forBranch and withNamespace throw the same typed error", () => {
+			assert.instanceOf(
+				thrown(() => CacheKey.of("Linux", "x".repeat(512))),
+				CacheKeyTooLongError,
+			);
+			assert.instanceOf(
+				thrown(() => CacheKey.of("Linux", "a,b")),
+				CacheKeySegmentError,
+			);
+			assert.instanceOf(
+				thrown(() => CacheKey.forBranch({ scope: "", branch: "main" })),
+				CacheKeySegmentError,
+			);
+			assert.instanceOf(
+				thrown(() => CacheKey.of("x".repeat(510)).withNamespace("ns")),
+				CacheKeyTooLongError,
+				"a namespace can push a key past the limit",
+			);
+			const message = (thrown(() => CacheKey.of("Linux", "a,b")) as Error).message;
+			assert.strictEqual(message, "Cache key segment 1 holds a comma or a line break");
+		});
+	});
+
+	describe("rung", () => {
+		const key = CacheKey.of("Linux", "X64", "v1hash", "main", "lockhash");
+
+		it("is the first N segments and the separator", () => {
+			assert.strictEqual(key.rung(1), "Linux-");
+			assert.strictEqual(key.rung(3), "Linux-X64-v1hash-");
+			assert.strictEqual(key.rung(4), "Linux-X64-v1hash-main-");
+		});
+
+		it("matches what withRestoreDepths([N]) produces, for every legal N", () => {
+			for (let depth = 1; depth < key.segments.length; depth++) {
+				assert.deepStrictEqual([key.rung(depth)], key.withRestoreDepths([depth]).restoreKeys, String(depth));
+			}
+		});
+
+		it("ignores the key's own ladder policy", () => {
+			assert.strictEqual(key.withoutRestoreKeys().rung(2), "Linux-X64-");
+		});
+
+		it("throws a RangeError for a depth withRestoreDepths refuses", () => {
+			for (const bad of [0, -1, 1.5, key.segments.length, Number.NaN]) {
+				assert.throws(() => key.rung(bad), RangeError);
+				assert.throws(() => key.withRestoreDepths([bad]));
+			}
 		});
 	});
 
@@ -265,6 +371,38 @@ describe("CacheKey", () => {
 			// fewer characters than asked would be a silent lie.
 			for (const bad of [0, -1, 1.5, 65, Number.NaN]) {
 				assert.throws(() => CacheKey.digest("main", bad), RangeError);
+				assert.throws(() => CacheKey.digest({ a: 1 }, bad), RangeError);
+			}
+		});
+
+		it("tells apart two values that differ only in case, where the service would not", () => {
+			// The cache service folds case, so `Foo` and `foo` as raw segments name one entry.
+			assert.strictEqual(CacheKey.encodeSegment("Foo").toLowerCase(), CacheKey.encodeSegment("foo"));
+			assert.notStrictEqual(CacheKey.digest("Foo"), CacheKey.digest("foo"));
+			assert.match(CacheKey.digest("Foo", 64), /^[0-9a-f]{64}$/, "no upper case left to fold");
+		});
+	});
+
+	describe("digest — over a JSON object", () => {
+		it("is the digest of the object's stable JSON text, keys sorted at every depth", () => {
+			const value = { tool: "jq", env: { CC: "clang", AR: "ar" }, args: ["-O2"], skipped: undefined };
+			assert.strictEqual(
+				CacheKey.digest(value),
+				CacheKey.digest('{"args":["-O2"],"env":{"AR":"ar","CC":"clang"},"tool":"jq"}'),
+			);
+			assert.strictEqual(CacheKey.digest(value, 64), CacheKey.digest(Result.getOrThrow(StableJson.encode(value)), 64));
+		});
+
+		it("does not depend on key order, and does depend on array order and values", () => {
+			assert.strictEqual(CacheKey.digest({ a: 1, b: { c: 2, d: 3 } }), CacheKey.digest({ b: { d: 3, c: 2 }, a: 1 }));
+			assert.notStrictEqual(CacheKey.digest({ list: [1, 2] }), CacheKey.digest({ list: [2, 1] }));
+			assert.notStrictEqual(CacheKey.digest({ a: 1 }), CacheKey.digest({ a: 2 }));
+		});
+
+		it("throws the StableJsonError for a value with no stable JSON text", () => {
+			for (const bad of [{ when: new Date(0) }, { n: Number.NaN }, { list: [undefined] }]) {
+				const error = thrown(() => CacheKey.digest(bad));
+				assert.strictEqual((error as { readonly _tag?: string })._tag, "StableJsonError", JSON.stringify(bad));
 			}
 		});
 	});

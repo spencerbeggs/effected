@@ -1,8 +1,7 @@
-import { Sha256Hex } from "@effected/crypto";
+import { Sha256Hex, StableJson } from "@effected/crypto";
 import { Effect, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { ImageCacheKeyError } from "./ImageCacheKeyError.js";
-import { canonicalJson } from "./internal/canonical.js";
 import { Attr } from "./internal/telemetry.js";
 
 /** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
@@ -27,7 +26,8 @@ export interface ImageCacheKeyOptions {
  */
 export class ImageCacheKey extends Schema.Class<ImageCacheKey>("ImageCacheKey")({
 	/**
-	 * Lower-case hex SHA-256 of `salt`, a NUL, and the canonical JSON of the encoded params. Decoding accepts the digits
+	 * Lower-case hex SHA-256 of `salt`, a NUL, and the canonical JSON of the encoded params
+	 * (`@effected/crypto`'s `StableJson`). Decoding accepts the digits
 	 * in any case and lowers them (`@effected/crypto`'s `Sha256Hex`).
 	 */
 	digest: Sha256Hex,
@@ -54,9 +54,9 @@ export class ImageCacheKey extends Schema.Class<ImageCacheKey>("ImageCacheKey")(
 			const encoded = yield* Schema.encodeEffect(schema)(params).pipe(
 				Effect.mapError((cause) => new ImageCacheKeyError({ reason: "encode", detail: cause.message, cause })),
 			);
-			const canonical = canonicalJson(encoded);
+			const canonical = StableJson.encode(encoded);
 			if (Result.isFailure(canonical))
-				return yield* new ImageCacheKeyError({ reason: "non-json", detail: canonical.failure });
+				return yield* new ImageCacheKeyError({ reason: "non-json", detail: canonical.failure.message });
 			const digest = yield* Digest.Digest;
 			const hex = yield* digest.digestHex(
 				Digest.sha256,

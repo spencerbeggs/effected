@@ -8,6 +8,9 @@
 * Updated @effected/images
 * Updated @effected/jwt
 * Updated effected
+* Updated actions-runtime
+* Updated github-actions
+* Updated runtimes
 
 ## 2026-12-12
 

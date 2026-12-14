@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T17:18:57Z
+  at: 2026-12-14T17:46:50Z
 x-okfit-integrity:
   generated:
-    body: 8c678c9380190c8d
+    body: 024e571ed7ce5c10
 ---
 
 # effected
@@ -45,7 +45,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `xdg` | boundary | port of `xdg-effect`; does not depend on `store` |
 | `files` | boundary | invention; `AtomicFile.write`, the atomic single-file write adopted across the kit, and `AtomicDirectory.write`, whole-directory replacement, over core `FileSystem` and `Path` in `R` |
 | `workspaces` | boundary (was integrated) | port of `workspaces-effect`; discovery, dependency graph, catalogs, change detection; pnpm 12's catalog semantics restated in-package, no `@pnpm/*` dependency |
-| `runtimes` | boundary | port of `runtime-resolver`'s library half; a pure `./distribution` subpath, reaching no resolver, maps a Node.js, Bun or Deno release and a host to its download URL and archive layout |
+| `runtimes` | boundary | port of `runtime-resolver`'s library half; a pure `./distribution` subpath, reaching no resolver, maps a Node.js, Bun or Deno release and a host to its download URL and archive layout, and a `./checksum` subpath fetches the publisher's SHA-256 for it through `@effected/http` |
 | `tsconfig-json` | boundary | invention; zero `typescript` imports |
 | `git` | boundary | invention; typed git introspection over core's `ChildProcessSpawner` |
 | `spdx` | pure | invention; vendored SPDX license expressions as pure schemas |
@@ -74,7 +74,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `jwt` | boundary | invention; JWS, JWT, JWK and JWKS sign and verify over WebCrypto, with no `node:` import and `@effected/crypto` (also WebCrypto-only) and `@effected/http` as its only runtime dependencies, so it runs on Cloudflare workerd; the signer under `github`'s App auth and its Actions OIDC verifier |
 | `oidc` | boundary | invention; the OIDC vocabulary over `jwt`: the `IdentityToken` issuer contract (moved from `sbom`), ID-token claims, an unverified decode and an audience-guarded verify |
 | `crypto` | boundary | extraction from `github-actions` and `savvy-web/build` intake; HMAC, constant-time comparison and AWS SigV4 over core `Mac` and `Digest` in `R`, no `node:` import |
-| `http` | boundary | extraction of the bounded body read `jwt` and `runtimes` each hand-rolled (#1699); `HttpBody.readLimited` and `readLimitedText` over any core `HttpIncomingMessage`, refusing an oversized declared `content-length` before reading and stopping the stream at the cap through core's `Stream.limitBytes`, no `node:` import |
+| `http` | boundary | extraction of the bounded body read `jwt` and `runtimes` each hand-rolled (#1699); `ResponseBody.readLimited` and `readLimitedText` over any core `HttpIncomingMessage`, refusing an oversized declared `content-length` before reading and stopping the stream at the cap through core's `Stream.limitBytes`, no `node:` import |
 | `webhooks` | boundary | extraction from `savvy-web/build` intake; inbound webhook signature verification presets (Standard Webhooks, GitHub, Stripe, Sanity, HMAC header, shared secret) over `crypto` |
 | `s3` | boundary | invention, generalized from `savvy-web/build` intake's hand-rolled archive; a minimal client for one bucket of an S3-compatible store (conditional `put`, `get`, `head`, `delete`, a strict ListObjectsV2) over core `HttpClient`, `Digest` and `Mac` in `R`, signing with `crypto`'s `SigV4`, no `node:` import |
 | `changesets` | boundary | invention; a parser for changeset files and `.changeset/config.json` and a release planner, with `@changesets/get-release-plan` kept as a test oracle only |

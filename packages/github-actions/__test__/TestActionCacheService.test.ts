@@ -4,13 +4,13 @@ import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
-import type { TestActionCacheServiceShape } from "../src/index.js";
+import type { TestActionCacheServiceEnv, TestActionCacheServiceShape } from "../src/index.js";
 import { ActionCache, ActionEnvironment, CacheKey, TestActionCacheService } from "../src/index.js";
 
 /** The live cache over the double: real path resolution, real `tar`, real Twirp and blob transfer. */
-const liveOver = (service: TestActionCacheServiceShape) =>
+const liveOver = (service: TestActionCacheServiceShape, env: TestActionCacheServiceEnv = service.env) =>
 	ActionCache.layer.pipe(
-		Layer.provide(Layer.mergeAll(ActionEnvironment.layerTest(service.env), service.httpClient, NodeServices.layer)),
+		Layer.provide(Layer.mergeAll(ActionEnvironment.layerTest(env), service.httpClient, NodeServices.layer)),
 	);
 
 /** A scratch directory holding one file, removed when the test ends. */
@@ -112,6 +112,105 @@ describe("TestActionCacheService under the live ActionCache", () => {
 	);
 });
 
+describe("TestActionCacheService scopes entries by ref", () => {
+	const FEATURE = "refs/heads/feature";
+	const SIBLING = "refs/heads/sibling";
+
+	/** Save `content` under `key` from `ref`, then empty the store. */
+	const saveFrom = (service: TestActionCacheServiceShape, ref: string, store: string, key: string, content: string) =>
+		Effect.gen(function* () {
+			writeFileSync(join(store, "a.txt"), content);
+			const saved = yield* Effect.flatMap(ActionCache, (cache) => cache.save([store], key)).pipe(
+				Effect.provide(liveOver(service, service.envAt(ref))),
+			);
+			writeFileSync(join(store, "a.txt"), "emptied");
+			return saved;
+		});
+
+	/** Restore `key` from `ref`: the key that matched and what landed on disk, or `undefined` for a miss. */
+	const restoreFrom = (
+		service: TestActionCacheServiceShape,
+		ref: string,
+		store: string,
+		key: string,
+		restoreKeys?: ReadonlyArray<string>,
+	) =>
+		Effect.gen(function* () {
+			writeFileSync(join(store, "a.txt"), "emptied");
+			const hit = yield* Effect.flatMap(ActionCache, (cache) => cache.restore([store], key, { restoreKeys })).pipe(
+				Effect.provide(liveOver(service, service.envAt(ref))),
+			);
+			return Option.isNone(hit)
+				? undefined
+				: { matched: Option.getOrUndefined(hit.value.matchedKey), content: readFileSync(join(store, "a.txt"), "utf8") };
+		});
+
+	it.live("a ref reads its own entries and the default branch's, never a sibling's", () =>
+		withStore((store) =>
+			Effect.gen(function* () {
+				const service = yield* TestActionCacheService.make();
+				assert.strictEqual(service.defaultBranch, "refs/heads/main");
+				assert.strictEqual(yield* saveFrom(service, FEATURE, store, "feature-tree", "from feature"), "written");
+				assert.strictEqual(yield* saveFrom(service, service.defaultBranch, store, "main-tree", "from main"), "written");
+
+				assert.deepStrictEqual(yield* restoreFrom(service, FEATURE, store, "feature-tree"), {
+					matched: "feature-tree",
+					content: "from feature",
+				});
+				assert.isUndefined(yield* restoreFrom(service, SIBLING, store, "feature-tree"), "a sibling ref cannot read it");
+				assert.isUndefined(
+					yield* restoreFrom(service, service.defaultBranch, store, "feature-tree"),
+					"nor can the default branch",
+				);
+				for (const ref of [FEATURE, SIBLING, service.defaultBranch]) {
+					assert.deepStrictEqual(
+						yield* restoreFrom(service, ref, store, "main-tree"),
+						{ matched: "main-tree", content: "from main" },
+						`${ref} reads the default branch`,
+					);
+				}
+				assert.deepStrictEqual(
+					service.entries().map(({ key, ref }) => ({ key, ref })),
+					[
+						{ key: "feature-tree", ref: FEATURE },
+						{ key: "main-tree", ref: "refs/heads/main" },
+					],
+				);
+			}),
+		),
+	);
+
+	it.live("each ref holds its own entry of one key, and its own comes first", () =>
+		withStore((store) =>
+			Effect.gen(function* () {
+				const service = yield* TestActionCacheService.make({ defaultBranch: "refs/heads/trunk" });
+				const TRUNK = "refs/heads/trunk";
+				assert.strictEqual(yield* saveFrom(service, TRUNK, store, "tree-1", "trunk one"), "written");
+				assert.strictEqual(yield* saveFrom(service, TRUNK, store, "tree-2", "trunk two"), "written");
+				assert.strictEqual(yield* saveFrom(service, FEATURE, store, "tree-0", "feature older"), "written");
+				assert.strictEqual(yield* saveFrom(service, FEATURE, store, "tree-1", "feature one"), "written");
+				assert.strictEqual(
+					yield* saveFrom(service, FEATURE, store, "tree-1", "again"),
+					"exists",
+					"the ref's own entry is taken",
+				);
+
+				assert.strictEqual((yield* restoreFrom(service, FEATURE, store, "tree-1"))?.content, "feature one");
+				assert.strictEqual((yield* restoreFrom(service, SIBLING, store, "tree-1"))?.content, "trunk one");
+				// The ref's own partial hit outranks the default branch's exact one: the whole search runs per scope.
+				assert.deepStrictEqual(yield* restoreFrom(service, FEATURE, store, "tree-2", ["tree-"]), {
+					matched: "tree-1",
+					content: "feature one",
+				});
+				assert.deepStrictEqual(yield* restoreFrom(service, SIBLING, store, "tree-2", ["tree-"]), {
+					matched: "tree-2",
+					content: "trunk two",
+				});
+			}),
+		),
+	);
+});
+
 describe("TestActionCacheService.handle", () => {
 	const ORIGIN = "http://127.0.0.1:4567";
 	const twirp = (service: TestActionCacheServiceShape, method: string, body: unknown, token?: string) =>
@@ -138,6 +237,33 @@ describe("TestActionCacheService.handle", () => {
 			});
 			const created = yield* createEntry(service);
 			assert.isTrue(created.signedUploadUrl.startsWith(`${ORIGIN}/blob/`));
+		}),
+	);
+
+	it.effect("a ref's token is the bearer with the ref encoded, and the default branch's is the bare one", () =>
+		Effect.gen(function* () {
+			const service = yield* TestActionCacheService.make();
+			assert.strictEqual(service.envAt(service.defaultBranch).ACTIONS_RUNTIME_TOKEN, service.env.ACTIONS_RUNTIME_TOKEN);
+			assert.strictEqual(
+				service.envFor(ORIGIN, "refs/heads/a b").ACTIONS_RUNTIME_TOKEN,
+				`${service.env.ACTIONS_RUNTIME_TOKEN}:refs%2Fheads%2Fa%20b`,
+			);
+			for (const forged of [`${service.env.ACTIONS_RUNTIME_TOKEN}:`, `${service.env.ACTIONS_RUNTIME_TOKEN}:%E0%A4%A`]) {
+				assert.strictEqual((yield* twirp(service, "CreateCacheEntry", { key: "k", version: "v" }, forged)).status, 401);
+			}
+			assert.strictEqual(
+				(yield* twirp(
+					service,
+					"CreateCacheEntry",
+					{ key: "k", version: "v" },
+					service.envAt("refs/heads/x").ACTIONS_RUNTIME_TOKEN,
+				)).status,
+				200,
+			);
+			assert.deepStrictEqual(
+				service.entries().map((entry) => entry.ref),
+				["refs/heads/x"],
+			);
 		}),
 	);
 
@@ -177,7 +303,9 @@ describe("TestActionCacheService.handle", () => {
 			const unsigned = new URL(url);
 			unsigned.search = "";
 			assert.strictEqual((yield* service.handle(new Request(unsigned))).status, 403);
-			assert.deepStrictEqual(service.entries(), [{ key: "k", version: "v", finalized: true, size: 11 }]);
+			assert.deepStrictEqual(service.entries(), [
+				{ key: "k", ref: "refs/heads/main", version: "v", finalized: true, size: 11 },
+			]);
 		}),
 	);
 });

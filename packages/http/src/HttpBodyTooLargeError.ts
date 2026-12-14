@@ -12,7 +12,7 @@ import { Schema } from "effect";
  * crossed the cap, so how much more the sender had is unknown and no count
  * is kept.
  *
- * `HttpBody.readLimited` and `HttpBody.readLimitedText` raise it.
+ * `ResponseBody.readLimited` and `ResponseBody.readLimitedText` raise it.
  *
  * @public
  */

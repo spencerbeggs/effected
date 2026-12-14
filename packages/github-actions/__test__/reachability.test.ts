@@ -196,7 +196,10 @@ describe("bundle reachability", () => {
 		// `Crypto.digest` would make them effectful with `Crypto` in `R`.
 		// `@effected/walker` is the file walker under `matchingFiles`; its own
 		// graph is `effect` and `@effected/glob`, both already here.
+		// `@effected/crypto` is `StableJson`, the sorted-key text `digest` hashes
+		// an object as: a pure module whose own graph is `effect` alone.
 		assert.deepStrictEqual([...reachableBareImports("CacheKey.ts")].sort(), [
+			"@effected/crypto",
 			"@effected/glob",
 			"@effected/walker",
 			"effect",

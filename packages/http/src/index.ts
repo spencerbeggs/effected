@@ -7,7 +7,7 @@
  * @packageDocumentation
  */
 
-export type { HttpBodyReadOptions } from "./HttpBody.js";
-export { HttpBody } from "./HttpBody.js";
 export { HttpBodyDecodeError } from "./HttpBodyDecodeError.js";
 export { HttpBodyTooLargeError } from "./HttpBodyTooLargeError.js";
+export type { ResponseBodyReadOptions } from "./ResponseBody.js";
+export { ResponseBody } from "./ResponseBody.js";

@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-11T20:11:29Z
+  at: 2026-12-14T17:46:50Z
 x-okfit-integrity:
   generated:
-    body: 9a6bca1c9e0850da
+    body: 7437ffbe877bd2c3
 ---
 
 # github-actions
@@ -613,8 +613,10 @@ The doubles worth knowing before writing a test:
   it, where an unstubbed write would report a save that did not happen.
 - `TestActionCacheService.make` is the other end of the cache: an in-memory
   Actions cache service (the Twirp RPCs and the signed blob urls) for a test of
-  the **live** `ActionCache.layer`. `env` and `envFor(origin)` give the two
+  the **live** `ActionCache.layer`. `env`, `envAt(ref)` and `envFor(origin, ref?)` give the two
   variables the runner publishes (`ACTIONS_RESULTS_URL`, `ACTIONS_RUNTIME_TOKEN`),
+  the token scoped to a ref (the default branch for `env`), so entries are
+  scoped by ref as on the real service,
   `httpClient` serves them in process, `handle(request)` is the same service as
   a web-standard handler for an action's bundle running as a separate process,
   `entries()` and `calls()` journal what it holds and was asked, and

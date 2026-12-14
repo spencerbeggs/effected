@@ -5,7 +5,8 @@ import { Schema } from "effect";
  *
  * @remarks
  * `encode`: the parameter schema rejected the params. `non-json`: the encoded form holds a value canonical JSON
- * cannot carry (a `Date`, a `bigint`, a non-finite number, a class instance). The SHA-256 digest itself has no typed
+ * cannot carry (a `Date`, a `bigint`, a non-finite number, a class instance), and `detail` is `@effected/crypto`'s
+ * `StableJsonError` message, naming where it sits. The SHA-256 digest itself has no typed
  * failure, so it is not a reason.
  *
  * @public

@@ -49,6 +49,8 @@ describe("root entrypoint", () => {
 			"SigV4",
 			"SigV4EncodingError",
 			"SigV4PathError",
+			"StableJson",
+			"StableJsonError",
 		]);
 		const reexported = specifiersOf(resolve(SRC, "index.ts"));
 		assert.isTrue(reexported.length > 0);

@@ -96,7 +96,15 @@ boundary: `CacheKey.of("Linux", "pnpm@12.10.1", hash)`'s rung
 segment that can hold a `-` (a version, a branch) through
 `CacheKey.encodeSegment`, which percent-encodes `%`, `-`, `,` and line
 breaks one to one, or through `CacheKey.digest` when it need not stay
-readable.
+readable. The service ignores case, so a segment whose case matters (`Foo`
+and `foo` as two tools) goes through `digest` too. `digest` also takes a
+plain object and sorts its keys, so never hand-sort one into a string.
+
+`CacheKey.of` throws on a bad segment or a key past `CacheKey.maxLength`
+(512). Build a key from data (a tool name, `ImageOS`, an input) with
+`CacheKey.fromSegments([...])`, which answers the same typed error as a
+`Result`: log it as a warning and run uncached. `key.rung(depth)` is one
+rung as text; never build a throwaway key to read one.
 
 Two properties every hand-rolled restore-key ladder gets wrong:
 

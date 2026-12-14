@@ -45,3 +45,5 @@
 | `SigV4PathError` | Class | A SigV4 request path holds a segment that is exactly `.` or `..`, so it cannot be sent as signed. | handle an s3 key or sigv4 path with a dot segment that a url would collapse |
 | `SigV4Request` | Interface | One request to sign. | |
 | `SigV4Signed` | Interface | What `SigV4.sign` returns: the headers to send and the request target they were signed for. | |
+| `StableJson` | Class | One canonical JSON text per JSON value: sorted keys, no whitespace, and nothing that two different values could share. For an identity, a cache key or a digest input. | canonical json text with sorted keys for an identity, cache key or digest input, undefined members dropped, date class instance and non-finite numbers refused, depth cap |
+| `StableJsonError` | Class | A value handed to `StableJson.encode` has no stable JSON text. | handle a value with no stable canonical json text, where it sits and what was found |

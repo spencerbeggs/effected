@@ -1,5 +1,5 @@
 import { HttpRedaction } from "@effected/crypto";
-import { HttpBody } from "@effected/http";
+import { ResponseBody } from "@effected/http";
 import { Cause, Clock, Context, Duration, Effect, Layer, Option, Schema, Semaphore } from "effect";
 import type { HttpClientResponse } from "effect/http";
 import { HttpClient } from "effect/http";
@@ -92,9 +92,9 @@ const fetchFailed = (detail: string, cause?: unknown) =>
 	JwtError.of("jwksFetch", detail, cause === undefined ? undefined : { cause: HttpRedaction.cause(cause) });
 
 // Core's client reads a response body whole (`json`, `text`) with no limit, so the body goes through
-// `HttpBody.readLimitedText`: a declared length over the cap is refused unread, and the stream stops at the cap.
+// `ResponseBody.readLimitedText`: a declared length over the cap is refused unread, and the stream stops at the cap.
 const readCapped = (response: HttpClientResponse.HttpClientResponse, what: string): Effect.Effect<string, JwtError> =>
-	HttpBody.readLimitedText(response, { maxBytes: maxBodyBytes }).pipe(
+	ResponseBody.readLimitedText(response, { maxBytes: maxBodyBytes }).pipe(
 		Effect.catchTags({
 			HttpBodyTooLargeError: (error) => Effect.fail(fetchFailed(`the ${what} is larger than ${error.maxBytes} bytes`)),
 			HttpBodyDecodeError: (error) => Effect.fail(fetchFailed(`the ${what} is not UTF-8`, error.cause)),

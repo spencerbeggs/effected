@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-4caf50.svg)](https://opensource.org/licenses/MIT)
 [![Node.js %3E%3D24.11.0](https://img.shields.io/badge/Node.js-%3E%3D24.11.0-5fa04e.svg)](https://nodejs.org/)
 
-Bounded reads of an HTTP message body for Effect v4. `HttpBody.readLimited` reads a response body whole but refuses one past a byte cap: a declared `content-length` over the cap is refused before anything is read, and the body stream stops as soon as it passes the cap. It has no `node:` import, so the same code runs on Node, Bun, Deno, browsers and Cloudflare Workers.
+Bounded reads of an HTTP message body for Effect v4. `ResponseBody.readLimited` reads a response body whole but refuses one past a byte cap: a declared `content-length` over the cap is refused before anything is read, and the body stream stops as soon as it passes the cap. It has no `node:` import, so the same code runs on Node, Bun, Deno, browsers and Cloudflare Workers.
 
 > **Pre-`1.0.0`.** This package is part of the `@effected/*` kit, built on
 > stable Effect v4 and still in `0.x` development. To keep your `effect` and
@@ -34,25 +34,25 @@ On Node, requires Node.js >=24.11.0. `effect` v4 is the only peer, and there are
 ## Read a body under a cap
 
 ```ts
-import { HttpBody } from "@effected/http";
+import { ResponseBody } from "@effected/http";
 import { Effect } from "effect";
 import { HttpClient } from "effect/http";
 
 export const fetchKeys = (url: string) =>
-  Effect.flatMap(HttpClient.get(url), (response) => HttpBody.readLimitedText(response, { maxBytes: "1 MiB" }));
+  Effect.flatMap(HttpClient.get(url), (response) => ResponseBody.readLimitedText(response, { maxBytes: "1 MiB" }));
 ```
 
-`maxBytes` is a core `ByteSize.Input`: a byte count, a `bigint`, a `ByteSize` or a string such as `"64 KiB"`. `HttpBody.readLimited` answers the bytes as a `Uint8Array`; `HttpBody.readLimitedText` decodes them as UTF-8 and fails on a malformed sequence instead of substituting U+FFFD. Both take any core `HttpIncomingMessage`, so a server request works too, and both keep the message's own stream error (`HttpClientError` for a client response) in their error channel.
+`maxBytes` is a core `ByteSize.Input`: a byte count, a `bigint`, a `ByteSize` or a string such as `"64 KiB"`. `ResponseBody.readLimited` answers the bytes as a `Uint8Array`; `ResponseBody.readLimitedText` decodes them as UTF-8 and fails on a malformed sequence instead of substituting U+FFFD. Both take any core `HttpIncomingMessage`, so a server request works too, and both keep the message's own stream error (`HttpClientError` for a client response) in their error channel.
 
 ## Tell the refusals apart
 
 ```ts
-import { HttpBody } from "@effected/http";
+import { ResponseBody } from "@effected/http";
 import { Effect } from "effect";
 import type { HttpClientResponse } from "effect/http";
 
 export const describeChecksum = (response: HttpClientResponse.HttpClientResponse) =>
-  HttpBody.readLimited(response, { maxBytes: "64 KiB" }).pipe(
+  ResponseBody.readLimited(response, { maxBytes: "64 KiB" }).pipe(
     Effect.map((bytes) => `read ${bytes.byteLength} bytes`),
     Effect.catchTag("HttpBodyTooLargeError", (error) =>
       Effect.succeed(

@@ -609,9 +609,11 @@
 		"BlobStore": "get/put/has durable blob storage with a metadata channel, in-memory backend; s3 and actions-cache backends live on their own classes",
 		"BlobStoreError": "handle a blob store read or write failure, unreachable or refused backend, request signing failure, invalid key",
 		"BlobTransferError": "handle a signed blob url upload or download failure",
-		"CacheKey": "build a GitHub Actions cache key, restore-key fallback ladder, hash files, encode a version segment with a dash so restore keys do not prefix-match",
+		"CacheKey": "build a GitHub Actions cache key, restore-key fallback ladder, hash files, encode a version segment with a dash so restore keys do not prefix-match, build a key from data without throwing (`fromSegments`, `maxLength` 512), one restore rung as a string (`rung`), digest a json object with sorted keys, a case-significant segment through `digest`",
 		"CacheKeyBadPatternError": "handle a glob pattern that will not compile while deriving a cache key",
 		"CacheKeyReadError": "handle a file read failure while hashing files for a cache key",
+		"CacheKeySegmentError": "handle an empty cache key segment or one holding a comma or line break, which segment",
+		"CacheKeyTooLongError": "handle a cache key longer than the 512 characters GitHub accepts, warn and run uncached",
 		"CachedPackageManager": "a package manager installed into the runner's tool cache, binDir to addPath, verified against the caller's integrity, replaced after the caller's own check failed (`replaced`)",
 		"CheckDocument": "reconcile check-run state onto a sticky PR comment or PR description, debounced managed regions",
 		"CheckDocumentError": "handle a check document render, read-back or sink write failure",
@@ -620,7 +622,7 @@
 		"CheckState": "running/pass/fail/warn/skipped/timeout vocabulary for a release pipeline's checks",
 		"CommandOutputLimitError": "a logged command wrote more output than one string can hold, collected stdout or stderr past the limit",
 		"ChildEnv": "prepend directories to PATH for a spawned child, cross-platform PATH casing, extendEnv trap, unset inputs state and runner tokens for a child, strip secrets from a subprocess environment, add or remove variables on a withheld environment, withhold variables and prepend to PATH in one call, withhold the step's command files from a child, runner files `GITHUB_OUTPUT` `GITHUB_ENV` `GITHUB_PATH` `GITHUB_STATE` `GITHUB_STEP_SUMMARY`, keep a child from writing the step's outputs env PATH state or summary, throwaway child that must not speak for the step (`runnerFiles`, `actionAndStepPrivate`), pathKeyOf takes the child's platform: exact `PATH` off Windows, prepend a default PATH before `set` so a `PATH` in `set` replaces it (`prependBasePath`, order of removal, `prependBasePath`, `set`, `prependPath`)",
-		"ChildSpawn": "spawn a child the way an action does, command options with an action's defaults, stdin ignored and output inherited into the step log, kill grace and SIGKILL after a timeout (`forceKillAfter`), default five second grace, withhold the action's private variables from a child, throwaway runner files for a child that must not write the step's outputs (`isolateRunnerFiles`, `replaceableRunnerFiles`), share `GITHUB_STEP_SUMMARY` on purpose, share named runner files with the child (`share`, `RunnerFileName`), best-effort cleanup that never fails the caller when the throwaway directory cannot be removed, a default PATH a caller's own PATH overrides (`prependBasePath`), make the throwaway runner files and the command options from one share list (`isolated`), a name in `share` beats `set`",
+		"ChildSpawn": "spawn a child the way an action does, command options with an action's defaults, stdin ignored and output inherited into the step log, kill grace and SIGKILL after a timeout (`forceKillAfter`), default five second grace, withhold the action's private variables from a child, throwaway runner files for a child that must not write the step's outputs (`isolateRunnerFiles`, `replaceableRunnerFiles`), share `GITHUB_STEP_SUMMARY` on purpose, share named runner files with the child (`share`, `RunnerFileName`), best-effort cleanup that never fails the caller when the throwaway directory cannot be removed, a default PATH a caller's own PATH overrides (`prependBasePath`), make the throwaway runner files and the command options from one share list (`isolated`), an empty scratch working directory removed with them (`scratchCwd`), a name in `share` beats `set`",
 		"DetachedLogUnavailableError": "handle a detached child's log file that could not be opened",
 		"DetachedNotReadyError": "handle a detached child readiness probe that never succeeded",
 		"DetachedOutputError": "handle output from a detached worker that cannot reach the runner file",
@@ -655,7 +657,7 @@
 		"RunnerFileWriteError": "handle a runner file that exists but could not be appended to",
 		"Secret": "mask a Redacted value in runner logs, declassify only for a plain-string api",
 		"ToolInstaller": "download, verify sha256, extract and cache a toolchain binary in the runner's tool cache, provision a runtime archive in one call, find a cached tool that holds its binary, test double with a modelled tool cache, show a tool install error as one log-safe line, evict or remove a cached tool entry, reinstall over a cache hit that failed the caller's own check, point a seeded test entry at a directory the test made, test double with seeded tool cache files written on disk under a scratch root so a seeded binary runs (`layerTestOnDisk`, `files` as a record of path to contents), a layoutUnexpected failure names the binary and subdirectory it looked for, provision an archive that ships files and no executable (`requires`), check an entry with your own test and replace a cached one that fails it (`verify`, `hit`, `replaced`), copy a cached entry to another directory (`place`), declare what a missed install leaves in the test double (`installs`), record every place call in a test with its outcome, refused and override-answered calls included, and each successful place of a model entry (`recording`, `calls`, `placements`), test double overrides of `provisionFile` and `provisionArchive` as plain functions given the options without `verify`, or a `Partial<ToolInstallerShape>` with live or service-typed members as they are, the double runs `verify` once and reinstalls a failing hit, stub a provision call and record its options, `place` swap cannot be interrupted and a later place sweeps its own leftover staging directories and repairs a target a killed process left empty, the name of the integrity record file a verified install writes at a cached entry's root (`integrityRecordName`)",
-		"TestActionCacheService": "in-memory Actions cache service for a test, loopback cache RPC and blob urls, run the live ActionCache against it, env for `ACTIONS_RESULTS_URL` and `ACTIONS_RUNTIME_TOKEN`, serve it from a real server, inspect saved entries and RPC calls, force a lookup miss, another job saved the key first",
+		"TestActionCacheService": "in-memory Actions cache service for a test, loopback cache RPC and blob urls, run the live ActionCache against it, env for `ACTIONS_RESULTS_URL` and `ACTIONS_RUNTIME_TOKEN`, serve it from a real server, inspect saved entries and RPC calls, force a lookup miss, another job saved the key first, entries scoped by ref so a branch reads its own and the default branch's (`envAt`, `defaultBranch`)",
 		"ToolInstallerError": "handle a tool download, extract or tool-cache write failure, retryable download status, sha256 checksum mismatch, archive without the expected binary or a required file (`layoutUnexpected` carries the `binary` and `subdirectory` looked for, and `required`), a cached entry that could not be placed at its target (`placeFailed`)",
 		"TruncatedBlobEnvelopeError": "handle a blob envelope frame that ends mid-header or mid-metadata",
 		"UnsupportedBlobEnvelopeVersionError": "handle a blob envelope written by a newer format revision",
@@ -1896,7 +1898,9 @@
 		"Sha256Hex": "validate a sha-256 hex digest, 64 hex digits, accept upper case and lowercase it, branded checksum schema",
 		"SigV4": "sign an aws or s3-compatible request, sigv4 authorization header, signing key",
 		"SigV4EncodingError": "sigv4 refused a lone surrogate in a path, query, header or method",
-		"SigV4PathError": "handle an s3 key or sigv4 path with a dot segment that a url would collapse"
+		"SigV4PathError": "handle an s3 key or sigv4 path with a dot segment that a url would collapse",
+		"StableJson": "canonical json text with sorted keys for an identity, cache key or digest input, undefined members dropped, date class instance and non-finite numbers refused, depth cap",
+		"StableJsonError": "handle a value with no stable canonical json text, where it sits and what was found"
 	},
 	"webhooks": {
 		"AttestationContextError": "invalid attestation context part, empty or contains a separator",
@@ -1914,7 +1918,7 @@
 		"Webhooks": "check webhook timestamp freshness against receive time, default replay tolerance"
 	},
 	"http": {
-		"HttpBody": "read an http response body with a size limit, cap bytes read from a fetch, bounded body read, refuse oversized content-length, stop reading a stream past max bytes, read response text under a cap",
+		"ResponseBody": "read an http response body with a size limit, cap bytes read from a fetch, bounded body read, refuse oversized content-length, stop reading a stream past max bytes, read response text under a cap",
 		"HttpBodyDecodeError": "handle a response body that is not valid utf-8, strict text decode failure",
 		"HttpBodyTooLargeError": "handle a response body over the size limit, declared content-length too large or streamed overrun, body too big"
 	}

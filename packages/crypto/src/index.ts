@@ -5,6 +5,8 @@
  * failure is core's `CryptoError`.
  * `Fingerprint` hashes a canonical JSON text for three-way drift detection, and
  * `Sha256Hex` is the schema of a SHA-256 digest written as lower-case hex.
+ * `StableJson` is the one canonical JSON text of a JSON value, for an identity
+ * or a cache key.
  *
  * @packageDocumentation
  */
@@ -47,3 +49,5 @@ export type { SigV4Canonical, SigV4Credentials, SigV4Request, SigV4Signed } from
 export { SigV4 } from "./SigV4.js";
 export { SigV4EncodingError } from "./SigV4EncodingError.js";
 export { SigV4PathError } from "./SigV4PathError.js";
+export { StableJson } from "./StableJson.js";
+export { StableJsonError } from "./StableJsonError.js";

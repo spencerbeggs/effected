@@ -157,6 +157,25 @@ export interface ActionCacheOptions {
 }
 
 /**
+ * The options of one {@link ActionCacheShape.restore} call: the restore-key
+ * ladder and the time bounds.
+ *
+ * @public
+ */
+export interface ActionCacheRestoreOptions extends ActionCacheOptions {
+	/**
+	 * The restore keys to fall back through, most specific first, in place of
+	 * the key's own.
+	 *
+	 * @remarks
+	 * Absent means the key's own ladder: a {@link CacheKey}'s
+	 * `restoreKeys`, or none for a `string` key. Given, it replaces that
+	 * ladder whole, and an empty list means none.
+	 */
+	readonly restoreKeys?: ReadonlyArray<string> | undefined;
+}
+
+/**
  * What {@link ActionCacheShape.restore} found.
  *
  * @public
@@ -239,6 +258,8 @@ export interface ActionCacheShape {
 	 * {@link ActionCacheHit}. Passing a {@link CacheKey} supplies its restore-key
 	 * ladder automatically; passing a `string` and no ladder sends no restore
 	 * keys, though the service still prefix-matches the primary key itself.
+	 * {@link ActionCacheRestoreOptions.restoreKeys} replaces either ladder, and
+	 * the time bounds sit beside it in the same options.
 	 *
 	 * `paths` only derives the entry version and MUST be the same literal list
 	 * the save used — no glob resolution happens here, because none is needed:
@@ -248,8 +269,7 @@ export interface ActionCacheShape {
 	readonly restore: (
 		paths: ReadonlyArray<string>,
 		key: string | CacheKey,
-		restoreKeys?: ReadonlyArray<string>,
-		options?: ActionCacheOptions,
+		options?: ActionCacheRestoreOptions,
 	) => Effect.Effect<Option.Option<ActionCacheHit>, ActionCacheError>;
 }
 
@@ -632,10 +652,9 @@ const make = (
 				Effect.fn("effected.github_actions.ActionCache.restore")(function* (
 					paths: ReadonlyArray<string>,
 					key: string | CacheKey,
-					restoreKeys?: ReadonlyArray<string>,
-					options?: ActionCacheOptions,
+					options?: ActionCacheRestoreOptions,
 				) {
-					const { primary, fallbacks } = ladder(key, restoreKeys);
+					const { primary, fallbacks } = ladder(key, options?.restoreKeys);
 					yield* Effect.annotateCurrentSpan({ [Attr.cacheKeyLength]: primary.length });
 					const bounds = yield* boundsOf(options);
 					const transfer = transferFor(bounds.stall);
@@ -708,7 +727,7 @@ const dies = unstubbed("ActionCache.makeTest");
  *   const cache = yield* ActionCache;
  *   const key = CacheKey.of("Linux", "pnpm-store", "abc123");
  *   const paths = ["~/.pnpm-store"];
- *   const hit = yield* cache.restore(paths, key, undefined, { timeout: "10 minutes" });
+ *   const hit = yield* cache.restore(paths, key, { timeout: "10 minutes" });
  *   // Save on a miss and on any hit that is not known to be exact.
  *   if (Option.isNone(hit) || !hit.value.exact) {
  *     const saved = yield* cache.save(paths, key, { timeout: "10 minutes" });

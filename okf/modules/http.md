@@ -32,10 +32,10 @@ sources:
     title: "parseContentLength: digits only, otherwise ignored (internal, not exported)"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-14T17:18:57Z
+  at: 2026-12-14T17:46:50Z
 x-okfit-integrity:
   generated:
-    body: 1d2b1d9000a9bcc7
+    body: d7a0180763ea65fc
 ---
 
 # `@effected/http`
@@ -54,13 +54,13 @@ The streamed cap is core's `Stream.limitBytes`, given a `Stream.fail` of the typ
 
 | File | Responsibility |
 | --- | --- |
-| `src/HttpBody.ts` | `HttpBody.readLimited` (bytes) and `HttpBody.readLimitedText` (strict UTF-8), and the `HttpBodyReadOptions` interface |
+| `src/ResponseBody.ts` | `ResponseBody.readLimited` (bytes) and `ResponseBody.readLimitedText` (strict UTF-8), and the `ResponseBodyReadOptions` interface |
 | `src/HttpBodyTooLargeError.ts` | the tagged error for a body over the cap: `maxBytes`, `reason` (`"declared"` or `"streamed"`) and `declaredBytes` for a declared refusal |
 | `src/HttpBodyDecodeError.ts` | the tagged error for a text body that is not UTF-8, with the decoder's error as `cause` |
 | `src/internal/telemetry.ts` | the `Attr` registry |
 | `src/index.ts` | root entrypoint, re-exporting by name only |
 
-The package follows the [module-per-concept layout](../conventions/module-per-concept-layout.md); `HttpBody` is a grouped-statics class with a private constructor.
+The package follows the [module-per-concept layout](../conventions/module-per-concept-layout.md); `ResponseBody` is a grouped-statics class with a private constructor.
 
 ## Behaviour
 
@@ -77,16 +77,16 @@ The package follows the [module-per-concept layout](../conventions/module-per-co
 
 ## Observability
 
-Each public read is an `Effect.fn` span at the default level, `effected.http.HttpBody.readLimited` and `effected.http.HttpBody.readLimitedText`, annotated with `effected.http.max_bytes`. No body content, header value or URL is recorded. No metric: the reads sit inside a caller's outbound HTTP family, which counts the request.
+Each public read is an `Effect.fn` span at the default level, `effected.http.ResponseBody.readLimited` and `effected.http.ResponseBody.readLimitedText`, annotated with `effected.http.max_bytes`. No body content, header value or URL is recorded. No metric: the reads sit inside a caller's outbound HTTP family, which counts the request.
 
 ## Testing
 
-`__test__/HttpBody.test.ts` serves bodies through `HttpClientResponse.fromWeb` over a web `Response`, as `FetchHttpClient` does. A counted `ReadableStream` with no prefetch errors on any pull past its allowance, so the stop-reading test fails if the read pulls one chunk too many, with a control that shows the same body does fail a read that keeps pulling; a declared refusal asserts zero pulls. Cases: a declared length over the cap and one past `MAX_SAFE_INTEGER`, a streamed overrun with no header, an understated header, exactly at the cap, one over, an empty body, an absent body, malformed headers, `ByteSize` and string caps, an invalid cap as a defect, the stream's own error kept, text decoding, the cap in bytes not characters, a non-UTF-8 body, and both spans.
+`__test__/ResponseBody.test.ts` serves bodies through `HttpClientResponse.fromWeb` over a web `Response`, as `FetchHttpClient` does. A counted `ReadableStream` with no prefetch errors on any pull past its allowance, so the stop-reading test fails if the read pulls one chunk too many, with a control that shows the same body does fail a read that keeps pulling; a declared refusal asserts zero pulls. Cases: a declared length over the cap and one past `MAX_SAFE_INTEGER`, a streamed overrun with no header, an understated header, exactly at the cap, one over, an empty body, an absent body, malformed headers, `ByteSize` and string caps, an invalid cap as a defect, the stream's own error kept, text decoding, the cap in bytes not characters, a non-UTF-8 body, and both spans.
 
 ## Consumers
 
 - [`jwt`](jwt.md): `JwksResolver` reads a discovery document and a JWKS through `readLimitedText` under a 1 MiB cap, mapping both errors onto `JwtError` reason `jwksFetch`.
-- [`runtimes`](runtimes.md): `RuntimeChecksum` still carries its own 64 KiB fold; its move onto `readLimited` is pending.
+- [`runtimes`](runtimes.md): `RuntimeChecksum` reads a checksum file through `readLimitedText` under a 64 KiB cap, mapping `HttpBodyTooLargeError` onto `ChecksumFetchError` reason `too-large`, the stream's `HttpClientError` onto `network`, and `HttpBodyDecodeError` onto a `malformed` `ChecksumFileError`.
 - `savvy-web/silk-action`: tool downloads.
 
 [^issue]: <https://github.com/spencerbeggs/effected/issues/1699>

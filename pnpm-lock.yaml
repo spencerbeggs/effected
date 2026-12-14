@@ -1797,6 +1797,9 @@ importers:
       '@effected/crypto':
         specifier: workspace:^
         version: link:../crypto
+      '@effected/http':
+        specifier: workspace:^
+        version: link:../http
       '@effected/semver':
         specifier: workspace:^
         version: link:../semver

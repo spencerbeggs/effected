@@ -1,6 +1,6 @@
 # CLAUDE.md — @effected/http
 
-Bounded reads of an HTTP message body over core `effect/http`: `HttpBody.readLimited` (bytes) and `HttpBody.readLimitedText` (strict UTF-8) refuse a declared `content-length` over a byte cap before reading, stop the body stream at the cap, and fail with `HttpBodyTooLargeError` (`maxBytes`, `reason: "declared" | "streamed"`, `declaredBytes`) or `HttpBodyDecodeError`. It exists because core's client reads a body whole with no limit, and `HttpIncomingMessage.MaxBodySize` is read only on the server side.
+Bounded reads of an HTTP message body over core `effect/http`: `ResponseBody.readLimited` (bytes) and `ResponseBody.readLimitedText` (strict UTF-8) refuse a declared `content-length` over a byte cap before reading, stop the body stream at the cap, and fail with `HttpBodyTooLargeError` (`maxBytes`, `reason: "declared" | "streamed"`, `declaredBytes`) or `HttpBodyDecodeError`. It exists because core's client reads a body whole with no limit, and `HttpIncomingMessage.MaxBodySize` is read only on the server side.
 
 **Design doc:** `@../../okf/modules/http.md` — load before changing behavior; it is the contract this package implements.
 

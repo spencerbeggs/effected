@@ -4,7 +4,7 @@ import { Schema } from "effect";
  * A message body read as text is not valid UTF-8.
  *
  * @remarks
- * `HttpBody.readLimitedText` decodes strictly: a malformed byte sequence
+ * `ResponseBody.readLimitedText` decodes strictly: a malformed byte sequence
  * fails here rather than turning into U+FFFD, so a body that is not text
  * never reaches a parser that would misread it. `cause` is the decoder's own
  * error, unchanged.

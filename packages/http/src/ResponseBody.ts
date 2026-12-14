@@ -5,11 +5,11 @@ import { HttpBodyTooLargeError } from "./HttpBodyTooLargeError.js";
 import { Attr } from "./internal/telemetry.js";
 
 /**
- * Options for {@link HttpBody.readLimited} and {@link HttpBody.readLimitedText}.
+ * Options for {@link ResponseBody.readLimited} and {@link ResponseBody.readLimitedText}.
  *
  * @public
  */
-export interface HttpBodyReadOptions {
+export interface ResponseBodyReadOptions {
 	/**
 	 * The most bytes the body may hold: a count, a `bigint`, a core `ByteSize`
 	 * or a string such as `"1 MiB"` or `"64KiB"`.
@@ -41,7 +41,7 @@ const read = <E>(
 };
 
 // Resolves and records the cap on the current span.
-const limitOf = (options: HttpBodyReadOptions): Effect.Effect<ByteSize.ByteSize> =>
+const limitOf = (options: ResponseBodyReadOptions): Effect.Effect<ByteSize.ByteSize> =>
 	Effect.sync(() => ByteSize.fromInputUnsafe(options.maxBytes)).pipe(
 		Effect.tap((limit) => Effect.annotateCurrentSpan(Attr.maxBytes, Number(limit))),
 	);
@@ -66,7 +66,7 @@ const limitOf = (options: HttpBodyReadOptions): Effect.Effect<ByteSize.ByteSize>
  *
  * @public
  */
-export class HttpBody {
+export class ResponseBody {
 	private constructor() {}
 
 	/**
@@ -98,9 +98,9 @@ export class HttpBody {
 	 */
 	static readonly readLimited: <E>(
 		message: HttpIncomingMessage.HttpIncomingMessage<E>,
-		options: HttpBodyReadOptions,
-	) => Effect.Effect<Uint8Array, E | HttpBodyTooLargeError> = Effect.fn("effected.http.HttpBody.readLimited")(
-		function* <E>(message: HttpIncomingMessage.HttpIncomingMessage<E>, options: HttpBodyReadOptions) {
+		options: ResponseBodyReadOptions,
+	) => Effect.Effect<Uint8Array, E | HttpBodyTooLargeError> = Effect.fn("effected.http.ResponseBody.readLimited")(
+		function* <E>(message: HttpIncomingMessage.HttpIncomingMessage<E>, options: ResponseBodyReadOptions) {
 			return yield* read(message, yield* limitOf(options));
 		},
 	);
@@ -110,17 +110,17 @@ export class HttpBody {
 	 * `options.maxBytes`.
 	 *
 	 * @remarks
-	 * {@link HttpBody.readLimited}, then a strict UTF-8 decode: a malformed
+	 * {@link ResponseBody.readLimited}, then a strict UTF-8 decode: a malformed
 	 * byte sequence fails with {@link HttpBodyDecodeError} instead of
 	 * becoming U+FFFD. A leading byte order mark is dropped. The cap counts
 	 * bytes, not characters.
 	 */
 	static readonly readLimitedText: <E>(
 		message: HttpIncomingMessage.HttpIncomingMessage<E>,
-		options: HttpBodyReadOptions,
+		options: ResponseBodyReadOptions,
 	) => Effect.Effect<string, E | HttpBodyTooLargeError | HttpBodyDecodeError> = Effect.fn(
-		"effected.http.HttpBody.readLimitedText",
-	)(function* <E>(message: HttpIncomingMessage.HttpIncomingMessage<E>, options: HttpBodyReadOptions) {
+		"effected.http.ResponseBody.readLimitedText",
+	)(function* <E>(message: HttpIncomingMessage.HttpIncomingMessage<E>, options: ResponseBodyReadOptions) {
 		const bytes = yield* read(message, yield* limitOf(options));
 		return yield* Effect.try({
 			try: () => utf8.decode(bytes),

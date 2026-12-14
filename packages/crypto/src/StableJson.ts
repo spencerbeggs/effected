@@ -1,0 +1,65 @@
+import { Result } from "effect";
+import { STRICT_MAX_DEPTH, strictText } from "./internal/canonical.js";
+import { StableJsonError } from "./StableJsonError.js";
+
+/**
+ * One canonical JSON text per JSON value: sorted keys, no whitespace, and nothing that two
+ * different values could share. For an identity, a cache key or a digest input.
+ *
+ * @remarks
+ * The rules:
+ *
+ * - **Object keys are sorted at every depth**, by UTF-16 code units, so two objects that differ
+ *   only in key order encode alike. Numeric-like keys sort lexicographically: `"10"` before `"2"`.
+ * - **Array order is kept.**
+ * - **An `undefined` object member is dropped**, so an absent key and an explicitly undefined key
+ *   encode alike.
+ * - **Everything else must be JSON data.** A string, a finite number, a boolean, `null`, an array
+ *   or a plain object (one whose prototype is `Object.prototype` or `null`). Anything else is
+ *   refused with {@link StableJsonError} rather than coerced: a `bigint`, a function, a symbol, a
+ *   non-finite number, an `undefined` array element or root, a cycle, a getter that throws, and
+ *   any other object, a `Date` and a class instance included, whatever `toJSON` it carries.
+ *   Encode a domain value to plain JSON first, for example with its `Schema`.
+ * - **Nesting is capped at 256 levels**, counting the root as 0, so a hostile value cannot make
+ *   the walk run away.
+ *
+ * Strings and numbers are written as `JSON.stringify` writes them, and there is no whitespace.
+ *
+ * It is `Fingerprint`'s walk under stricter rules. `Fingerprint` follows `JSON.stringify` where
+ * that is faithful, so it accepts a `Date` as its ISO string and writes an `undefined` array
+ * element as `null`, which lets two different values share a text; drift detection wants that,
+ * and an identity does not. It is not RFC 8785 either: `JsoncFingerprint` in `@effected/jsonc`
+ * refuses an `undefined` member where this drops it. And it is not `@effected/schemastore`'s
+ * `CanonicalJson`, a file formatter that keeps key insertion order.
+ *
+ * Pure and synchronous, so it has no `Effect` form. Hash the text with core `Digest`, or with
+ * `Hash.digest` from this package.
+ *
+ * @example
+ * ```ts
+ * import { StableJson } from "@effected/crypto";
+ *
+ * StableJson.encode({ b: [2, 1], a: undefined, c: { y: 1, x: 2 } });
+ * // Result.succeed('{"b":[2,1],"c":{"x":2,"y":1}}')
+ * StableJson.encode({ when: new Date(0) });
+ * // Result.fail(StableJsonError { path: "/when", detail: "a Date (encode it to plain JSON first)" })
+ * ```
+ *
+ * @public
+ */
+export class StableJson {
+	private constructor() {}
+
+	/** How deep a value may sit, counting the root as 0: 256. */
+	static readonly maxDepth: number = STRICT_MAX_DEPTH;
+
+	/**
+	 * The stable JSON text of a value, or why it has none.
+	 *
+	 * @param value - A JSON value.
+	 * @returns A `Result` succeeding with the text, or failing with {@link StableJsonError}.
+	 */
+	static encode(value: unknown): Result.Result<string, StableJsonError> {
+		return Result.mapError(strictText(value), ({ path, detail }) => new StableJsonError({ path, detail }));
+	}
+}

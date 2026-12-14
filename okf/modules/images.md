@@ -11,10 +11,10 @@ tags:
   - performance
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T17:18:57Z
+  at: 2026-12-14T17:46:50Z
 x-okfit-integrity:
   generated:
-    body: b8eb55e30a7b4616
+    body: d3152ee1e457c958
 ---
 
 # `@effected/images`
@@ -49,7 +49,7 @@ Every surface that does no IO ships a `*Result` sync primitive and derives its `
 
 ## Core primitives
 
-Verdict at the site, per [the require-in-R default](../conventions/require-in-r-default.md): the key digest adopts core `Digest.digestHex(Digest.sha256, ...)` with `Digest.Digest` (`effect/crypto`) in `R`, and `effect/encoding/Hex` for the hex form. It passes the three shape checks. It is not a sync site, because its only consumer, `getOrGenerate`, is effectful. It is not a stream, because the input is a short canonical string. Hex is only encoded, never decoded. `NodeServices.layer` provides `FileSystem` and `Path` but no crypto, so a Node application wires the `./cache` surface with `NodeServices.layer` plus a digest layer (`Digest.layerWebCrypto` or `NodeCrypto.layerDigest`). Core `Digest` is marked `@stability unstable`, so a change to it surfaces at an Effect advance. Canonical JSON stays in-house in `src/internal/canonical.ts` because core has none and `@effected/schemastore`'s `CanonicalJson` is a file formatter that preserves insertion order and never sorts keys. A hand-rolled SHA-256, `node:crypto` and Effect's `Hash` were rejected. Core `PersistedCache` and `KeyValueStore` were also considered as the storage backend and rejected; see [the backend decision](../decisions/image-backend-is-a-structural-port.md).
+Verdict at the site, per [the require-in-R default](../conventions/require-in-r-default.md): the key digest adopts core `Digest.digestHex(Digest.sha256, ...)` with `Digest.Digest` (`effect/crypto`) in `R`, and `effect/encoding/Hex` for the hex form. It passes the three shape checks. It is not a sync site, because its only consumer, `getOrGenerate`, is effectful. It is not a stream, because the input is a short canonical string. Hex is only encoded, never decoded. `NodeServices.layer` provides `FileSystem` and `Path` but no crypto, so a Node application wires the `./cache` surface with `NodeServices.layer` plus a digest layer (`Digest.layerWebCrypto` or `NodeCrypto.layerDigest`). Core `Digest` is marked `@stability unstable`, so a change to it surfaces at an Effect advance. Canonical JSON is `@effected/crypto`'s `StableJson.encode` (sorted keys, undefined members dropped, any `Date`, class instance, non-finite number or `undefined` array element refused, nesting capped at 256), which replaced the package's private copy: core has none, `@effected/schemastore`'s `CanonicalJson` is a file formatter that preserves insertion order and never sorts keys, and `Fingerprint`'s drift rules accept a `Date` and write an `undefined` array element as `null`, which would let two different params share a key. A hand-rolled SHA-256, `node:crypto` and Effect's `Hash` were rejected. Core `PersistedCache` and `KeyValueStore` were also considered as the storage backend and rejected; see [the backend decision](../decisions/image-backend-is-a-structural-port.md).
 
 ## Build and the self-reference
 

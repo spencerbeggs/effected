@@ -97,6 +97,7 @@ layer(NodeCrypto.layerDigest)("ImageCacheKey.fromParams", (it) => {
 				ImageCacheKey.fromParams(Schema.Struct({ when: Schema.Date }), { when: new Date(0) }, OPTIONS),
 			);
 			assert.strictEqual(error.reason, "non-json");
+			assert.include(error.detail, '"/when"', "the detail names where the refused value sits");
 		}),
 	);
 });

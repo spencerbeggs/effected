@@ -2,15 +2,15 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
-import { HttpBody } from "../src/index.js";
+import { ResponseBody } from "../src/index.js";
 
 // README: Read a body under a cap
 export const fetchKeys = (url: string) =>
-	Effect.flatMap(HttpClient.get(url), (response) => HttpBody.readLimitedText(response, { maxBytes: "1 MiB" }));
+	Effect.flatMap(HttpClient.get(url), (response) => ResponseBody.readLimitedText(response, { maxBytes: "1 MiB" }));
 
 // README: Tell the refusals apart
 export const describeChecksum = (response: HttpClientResponse.HttpClientResponse) =>
-	HttpBody.readLimited(response, { maxBytes: "64 KiB" }).pipe(
+	ResponseBody.readLimited(response, { maxBytes: "64 KiB" }).pipe(
 		Effect.map((bytes) => `read ${bytes.byteLength} bytes`),
 		Effect.catchTag("HttpBodyTooLargeError", (error) =>
 			Effect.succeed(
