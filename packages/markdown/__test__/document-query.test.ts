@@ -6,6 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
+import { assertSame } from "@effected/testing";
 import { Effect, Option, Result, Stream } from "effect";
 import { MAX_NESTING_DEPTH } from "../src/internal/limits.js";
 import { MarkdownDocument } from "../src/MarkdownDocument.js";
@@ -23,18 +24,16 @@ const parseDoc = (text: string) => {
 // Type-level contract: `find` returns `Option` and every overload still
 // narrows. Checked by `types:check` (the test tree is in the program); the
 // runtime suite only proves the module loaded.
-type Equals<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
-const assertType = <_Expected extends true>(): void => {};
 declare const typedDocument: MarkdownDocument;
 /** Never called: the assertions inside are compile-time only. */
 const findOverloadsNarrow = (): void => {
 	const byTag = typedDocument.find("table");
-	assertType<Equals<typeof byTag, Option.Option<Table>>>();
+	assertSame<typeof byTag, Option.Option<Table>>();
 	const byGuard = typedDocument.find((node): node is Heading => node.type === "heading");
-	assertType<Equals<typeof byGuard, Option.Option<Heading>>>();
+	assertSame<typeof byGuard, Option.Option<Heading>>();
 	// A predicate TypeScript cannot infer a type guard from stays wide.
 	const byPredicate = typedDocument.find((node) => node.position.start.line > 1);
-	assertType<Equals<typeof byPredicate, Option.Option<MarkdownNode>>>();
+	assertSame<typeof byPredicate, Option.Option<MarkdownNode>>();
 };
 
 const source = [

@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-10-24T01:01:34Z
+  at: 2026-12-14T19:23:05Z
 x-okfit-integrity:
   generated:
-    body: 0e4e4139be787e76
+    body: 71dcc63c8b3d09f0
 ---
 
 # sbom
@@ -53,6 +53,12 @@ graph links `package-json`'s IO. The one runtime link is the entry
 point's re-export of `Package`, `Person` and `Repository`, because a
 caller assembling components must be able to name its parameter type
 without declaring an edge on a package it only touches through this one.
+[`crypto`](crypto.md) supplies the digest: `Sha256Digest` is its
+`Sha256Hex` schema with the `sha256:`-stripping statics added, so upper
+case decodes and is lowered at every site (`isValid`, `parseResult`,
+`parse` and a schema decode alike), as the kit's other digest sites do,
+and a digest `runtimes` or `Fingerprint` computes is the same type.
+`crypto` peers only `effect`, so the statement module stays verifier-safe.
 No `github` edge exists in either direction: a `SigstoreBundle` crosses
 that seam as a structural JSON value
 (`{ mediaType, verificationMaterial, dsseEnvelope }`), `github` types the
@@ -76,7 +82,7 @@ the same encoder.
 | `Sbom.ts` | the emitter facade: `generate`, `toJson` (both total), `write` (the package's only IO, over core `FileSystem`) | `SbomDocument.ts` only |
 | `SbomMetadataSource.ts` | derivation from a `Package` manifest plus explicit overrides, and the purl encoder | package-json (types) |
 | `NtiaReport.ts` | the seven-element report | — |
-| `InTotoStatement.ts` | statements, subjects, digests, predicate types | — |
+| `InTotoStatement.ts` | statements, subjects, digests, predicate types | crypto (`Sha256Hex`) |
 | `SlsaProvenance.ts` | the typed SLSA Provenance v1 predicate and its GitHub-workflow constructor | — |
 | `SigstoreBundle.ts` | the DSSE bundle value and its media types; imports nothing from `@sigstore/*` | — |
 | `SigstoreSigner.ts` | the only module importing `@sigstore/*`: the signer service, its layers, `SigningError` | `@sigstore/*` |

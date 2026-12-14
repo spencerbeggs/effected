@@ -6,7 +6,7 @@
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
 | `AnnotationEdit` | TypeAlias | How an annotation keyword differs between the document on disk and the generated one: present only in the new one, present in both with different values, or present only in the old one. | |
-| `CanonicalJson` | Class | Deterministic, canonical JSON text: the package's owned serializer, so a consumer never shells out to an external formatter to produce a stable committed schema file. | deterministic canonical json text, stable diff-friendly serialization for committed schema files, content equality for two parsed json documents |
+| `CanonicalJson` | Class | Deterministic, canonical JSON text: the package's owned serializer, so a consumer never shells out to an external formatter to produce a stable committed schema file. | deterministic canonical json text, stable diff-friendly serialization for committed schema files, content equality for two parsed json documents; keys kept in insertion order, never sorted, unlike crypto StableJson |
 | `CanonicalJsonError` | TypeAlias | Union of the failures `CanonicalJson.serialize` can raise. | |
 | `CanonicalJsonOptions` | Interface | Options for `CanonicalJson.serialize`. | |
 | `CatalogEntry` | Class | A SchemaStore `catalog.json` entry: the class is the schema, so decoding an existing entry and encoding one for submission are the same artifact. `versions` is present only for versioned catalogs (`SchemaVersioning.catalogUrls` assembles both modes). | build a schemastore catalog.json entry, assemble unversioned or versioned schema urls |

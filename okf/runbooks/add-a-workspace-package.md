@@ -10,10 +10,10 @@ sources:
     resource: ../../pnpm-workspace.yaml
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-14T19:23:05Z
 x-okfit-integrity:
   generated:
-    body: 6116a5431a90883f
+    body: af68917b02c4b245
 ---
 
 # Add a workspace package
@@ -49,7 +49,13 @@ A new `@effected/X` library is ready to be scaffolded, following
 `packages/X` builds cleanly through `pnpm build --filter @effected/X`,
 typechecks, passes its tests, and no other package's `pnpm run` was ever
 broken by its presence on disk. Placing it in a layer of
-`lib/configs/layers.json`, adding it to the `effected` catalog literal and
+`lib/configs/layers.json`, adding it to the `effected` catalog literal,
 adding its row to the package table in [the Project concept](../project.md)
-are the next steps, covered by [add a kit package](add-a-kit-package.md).
-Until it has a layer, the layering check fails on any edge into it.
+and the `effected-packages` skill, raising the package counts in the root
+`CLAUDE.md`, and generating its span index are the next steps, covered by
+[add a kit package](add-a-kit-package.md). Until it has a layer, the
+layering check fails on any edge into it. From the moment
+`packages/X/package.json` exists, the root `__test__/package-counts.test.ts`
+fails until the root `CLAUDE.md` and the Project concept count it, and
+once its source holds a span, metric or log annotation, `pnpm spans:check`
+fails until `pnpm spans:generate` writes its index.

@@ -35,10 +35,10 @@ sources:
     title: "Intake's HMAC helpers and its hashed secretsEqual"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-14T17:46:50Z
+  at: 2026-12-14T19:23:05Z
 x-okfit-integrity:
   generated:
-    body: b17c0cf437a3da09
+    body: 4b97264ca3262a76
 ---
 
 # `@effected/crypto`
@@ -109,6 +109,7 @@ SigV4 is pinned to the AWS documented worked examples (the `AKIAIOSFODNN7EXAMPLE
 - [`npm`](npm.md), [`runtimes`](runtimes.md) and [`jwt`](jwt.md): `HttpRedaction.cause` on every kept HTTP cause.
 - [`github-actions`](github-actions.md): `S3BlobStore.layer` signs with `SigV4`, requiring `Mac.Mac` and `Digest.Digest`, which `ActionRuntime.layer` provides from `NodeCrypto`; `internal/sigv4.ts` is deleted. `OidcTokenIssuer`, the Twirp results client, the S3 `BlobStore` and `ToolInstaller.download` keep HTTP causes through `HttpRedaction.cause`, and `ToolInstallerError.subject` is the URL through `HttpRedaction.url`.
 - [`images`](images.md): `ImageCacheKey.digest` is a `Sha256Hex` field, and `ImageBackend.layerDirectory` decodes every key through it.
+- [`sbom`](sbom.md): `Sha256Digest` is `Sha256Hex` with statics that strip a `sha256:` prefix, so an in-toto subject digest lowers upper case like every other digest site.
 - [`webhooks`](webhooks.md): every preset verifies through `Hmac` and `ConstantTime`, so every preset requires `Mac.Mac`.
 - `savvy-web/build` intake: its S3 archive signs with `SigV4`, replacing `src/s3/SigV4.ts`, and its verifiers move onto `webhooks`. Its content-hash delivery ids can move onto `Hash.digest`, replacing `src/vendors/hash.ts`.
 

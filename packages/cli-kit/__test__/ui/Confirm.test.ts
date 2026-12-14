@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { assertSame } from "@effected/testing";
 import { Cause, Effect, Exit, Option } from "effect";
 import { createElement } from "react";
 import { Cancelled, Fmt } from "../../src/index.js";
@@ -220,14 +221,10 @@ describe("Confirm.screen under CliUiTest", () => {
 	);
 });
 
-/** True only when `A` and `B` are the same type. */
-type Equals<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
-
 describe("ConfirmResult typing", () => {
 	it("types a toggle as boolean | undefined, because a conditional toggle may be absent", () => {
 		type Promote = ConfirmResult<"promote">["toggles"]["promote"];
-		const honest: Equals<Promote, boolean | undefined> = true;
-		assert.isTrue(honest);
+		assertSame<Promote, boolean | undefined>();
 	});
 });
 

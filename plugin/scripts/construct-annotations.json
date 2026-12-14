@@ -1493,7 +1493,7 @@
 		"Vocabulary": "ask the vendored schema.org vocabulary directly about types, properties and inheritance"
 	},
 	"schemastore": {
-		"CanonicalJson": "deterministic canonical json text, stable diff-friendly serialization for committed schema files, content equality for two parsed json documents",
+		"CanonicalJson": "deterministic canonical json text, stable diff-friendly serialization for committed schema files, content equality for two parsed json documents; keys kept in insertion order, never sorted, unlike crypto StableJson",
 		"CatalogEntry": "build a schemastore catalog.json entry, assemble unversioned or versioned schema urls",
 		"CatalogLintFinding": "catalog fileMatch hygiene warning, generic pattern or complex glob rejection",
 		"DRAFT_07_META_SCHEMA": "draft-07 meta-schema url constant for $schema",
@@ -1890,7 +1890,7 @@
 		"DriftDecision": "three-way drift outcome apply unchanged or drift, reconcile declared config against a remote",
 		"DriftDetected": "drift decision, live resource changed out of band, carries applied and live fingerprints",
 		"DriftUnchanged": "drift decision to leave a resource alone, live matches applied and desired",
-		"Fingerprint": "stable sha256 fingerprint of a json value, sorted keys, three-way drift detection applied live desired",
+		"Fingerprint": "stable sha256 fingerprint of a json value, three-way drift detection applied live desired, canonical json text with sorted keys (stable json, canonicalizeResult) beside the digest",
 		"FingerprintError": "handle a value with no canonical json form, bigint cycle map or class instance refused",
 		"Hash": "digest a multi-part message, hash bytes to hex or base64, sha-256 sha-512 md5",
 		"Hmac": "compute or verify hmac-sha256 or sha512, redacted key, hex base64 base64url output, over core mac",
@@ -1899,7 +1899,7 @@
 		"SigV4": "sign an aws or s3-compatible request, sigv4 authorization header, signing key",
 		"SigV4EncodingError": "sigv4 refused a lone surrogate in a path, query, header or method",
 		"SigV4PathError": "handle an s3 key or sigv4 path with a dot segment that a url would collapse",
-		"StableJson": "canonical json text with sorted keys for an identity, cache key or digest input, undefined members dropped, date class instance and non-finite numbers refused, depth cap",
+		"StableJson": "canonical json text with sorted keys (stable json) for an identity, cache key or digest input, undefined members dropped, date class instance and non-finite numbers refused, depth cap; not a file formatter, keys sorted where schemastore CanonicalJson keeps insertion order",
 		"StableJsonError": "handle a value with no stable canonical json text, where it sits and what was found"
 	},
 	"webhooks": {

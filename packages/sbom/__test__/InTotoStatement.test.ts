@@ -5,6 +5,7 @@
 // live in their own module rather than inside the signer.
 
 import { assert, describe, it } from "@effect/vitest";
+import { Sha256Hex } from "@effected/crypto";
 import { Effect, Result, Schema } from "effect";
 import {
 	IN_TOTO_STATEMENT_V1,
@@ -75,6 +76,38 @@ describe("Sha256Digest", () => {
 			assert.strictEqual(yield* Sha256Digest.parse(`SHA256:${HEX.toUpperCase()}`), HEX);
 		}),
 	);
+});
+
+describe("Sha256Digest as a schema", () => {
+	// The schema is crypto's `Sha256Hex`: upper case decodes and is lowered at
+	// every site, the statics and the schema alike.
+	it.effect("decodes upper-case hex and lowers it", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(yield* Schema.decodeUnknownEffect(Sha256Digest)(HEX.toUpperCase()), HEX);
+			assert.strictEqual(yield* Schema.decodeUnknownEffect(Sha256Digest)(HEX), HEX);
+		}),
+	);
+
+	it("lowers upper case through isValid as well", () => {
+		assert.isTrue(Sha256Digest.isValid(HEX.toUpperCase()));
+		assert.isTrue(Sha256Digest.isValid(`sha256:${HEX.toUpperCase()}`));
+	});
+
+	it("takes no `sha256:` prefix on the schema itself", () => {
+		assert.isTrue(Result.isFailure(Schema.decodeUnknownResult(Sha256Digest)(`sha256:${HEX}`)));
+	});
+
+	it("refuses an already-decoded value that is not lower case", () => {
+		// The decoded side is the lower-case form, so the type guard reads it.
+		assert.isTrue(Schema.is(Sha256Digest)(HEX));
+		assert.isFalse(Schema.is(Sha256Digest)(HEX.toUpperCase()));
+	});
+
+	it("is interchangeable with crypto's Sha256Hex and leaves that schema untouched", () => {
+		const fromCrypto: Sha256Hex = digestOf(HEX);
+		assert.strictEqual(fromCrypto, HEX);
+		assert.isFalse("parse" in Sha256Hex, "the statics must not be assigned onto crypto's exported schema");
+	});
 });
 
 describe("InTotoSubject", () => {
@@ -183,7 +216,8 @@ describe("InTotoStatement", () => {
 });
 
 describe("Sha256Digest JSON Schema export", () => {
-	it("exports its 64-hex pattern", () => {
-		assert.nestedPropertyVal(Schema.toJsonSchemaDocument(Sha256Digest), "schema.pattern", "^[0-9a-f]{64}$");
+	it("exports the 64-hex pattern of the text it accepts, in either case", () => {
+		// JSON Schema describes the encoded side, which takes upper case too.
+		assert.nestedPropertyVal(Schema.toJsonSchemaDocument(Sha256Digest), "schema.pattern", "^[0-9A-Fa-f]{64}$");
 	});
 });

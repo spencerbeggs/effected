@@ -24,6 +24,10 @@
 * Updated @effected/github errors and retry
 * Added @effected/github owns its REST transport
 * Updated @effected/github owns the octokit runtime
+* Updated @effected/testing
+* Updated Add a kit package
+* Updated Add a workspace package
+* Updated sbom
 
 ## 2026-12-12
 

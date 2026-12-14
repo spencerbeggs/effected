@@ -9,8 +9,9 @@ re-implementing it would be a security defect rather than a bug — while every
 other module is pure computation over owned models.
 `@cyclonedx/cyclonedx-library` is deliberately absent (6.6 MB and seven
 optional peers for ~10 symbols an emitter uses). Pure edges only otherwise:
-`@effected/spdx` for license identifiers and expressions, and
-`@effected/package-json` **type-only in `src/`**. There is no `@effected/github`
+`@effected/spdx` for license identifiers and expressions, `@effected/crypto`
+for the `Sha256Hex` digest schema, and `@effected/package-json` **type-only in
+`src/`**. There is no `@effected/github`
 edge in either direction — a bundle crosses that seam as a structural JSON
 value.
 
@@ -87,10 +88,13 @@ upload; this file is the surface map. Uploading a bundle is
   `componentName`, `componentVersion`, `uniqueIdentifier`,
   `dependencyRelationship`, `sbomAuthor`, `timestamp` — because that is what a
   consumer branches on; a display name is what it renders afterwards.
-- **`Sha256Digest`** — a branded 64-character lowercase hex string, no algorithm
-  prefix: `Sha256Digest.isValid`, `.parseResult` (sync `Result`), `.parse`
-  (`Effect`, failing `InvalidSha256DigestError`). A deliberate small duplication
-  of what `@effected/github` types structurally on its attestation surface.
+- **`Sha256Digest`** — `@effected/crypto`'s `Sha256Hex` schema, a branded
+  64-character lowercase hex string with no algorithm prefix, plus
+  `Sha256Digest.isValid`, `.parseResult` (sync `Result`) and `.parse`
+  (`Effect`, failing `InvalidSha256DigestError`). The statics strip a
+  `sha256:` prefix; the schema does not. Upper-case hex is accepted and lowered
+  everywhere, a schema decode included, and the value is interchangeable with
+  a `Sha256Hex` from crypto, `runtimes` or `Fingerprint`.
 - **`InTotoStatement`** — `of({ subject, predicateType, predicate })` and
   `forSubject({ name, digest, predicateType, predicate })`, both **total**;
   `toJson({ space? })` emits the bytes a DSSE envelope carries, compact and in a

@@ -20,6 +20,7 @@ module, ~380 KB.
 | --- | --- |
 | `@sigstore/sign`, `@sigstore/bundle` | signing. **`SigstoreSigner.ts` only** |
 | `@effected/spdx` (`workspace:^`) | license identifier vs expression, on components |
+| `@effected/crypto` (`workspace:^`) | `Sha256Digest` is its `Sha256Hex`: upper case lowered at every site, schema decode included |
 | `@effected/package-json` (`workspace:^`) | manifest-derived metadata (**type-only** in `src/`; `Package` / `Person` / `Repository` re-exported from the entry point) |
 | `effect` (peer) | core |
 
@@ -72,6 +73,10 @@ stayed within each file — no new imports, so the reachability wall holds.
 
 - `NtiaReport.ts` — the seven minimum elements as a report.
 - `InTotoStatement.ts` — `Sha256Digest`, `InTotoSubject`, `InTotoStatement`.
+  `Sha256Digest` is crypto's `Sha256Hex` (a copy made with `.annotate({})`, so
+  the statics never land on crypto's exported schema) plus statics that strip
+  `sha256:`. The module reaches `effect` and `@effected/crypto` only, which
+  the reachability suite pins.
 - `SlsaProvenance.ts` — the typed SLSA Provenance v1 predicate.
 - `SigstoreBundle.ts` — the bundle value and the media-type constants. Imports
   **nothing** from `@sigstore/*`.
