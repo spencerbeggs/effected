@@ -4,6 +4,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
+import { assertNotSame, assertSame } from "@effected/testing";
 import { Effect, Layer, Path, Schema } from "effect";
 import type { ConfigCodec, ConfigCodecError } from "../src/ConfigCodec.js";
 import type { ConfigLoadError } from "../src/ConfigFile.js";
@@ -33,22 +34,19 @@ class Migrated extends ConfigFile.Service<Migrated, AppShape, ConfigCodec.ErrorO
 	"error-of/Migrated",
 ) {}
 
-type Equals<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false;
-
 describe("ConfigCodec.ErrorOf", () => {
 	it("reads the exact error union back from a codec value", () => {
-		const builtIn: Equals<ConfigCodec.ErrorOf<typeof JsonCodec>, ConfigCodecError> = true;
-		const decorated: Equals<ConfigCodec.ErrorOf<typeof encrypted>, ConfigCodecError | ConfigEncryptionError> = true;
-		const stacked: Equals<
+		assertSame<ConfigCodec.ErrorOf<typeof JsonCodec>, ConfigCodecError>();
+		assertSame<ConfigCodec.ErrorOf<typeof encrypted>, ConfigCodecError | ConfigEncryptionError>();
+		assertSame<
 			ConfigCodec.ErrorOf<typeof migratingEncrypted>,
 			ConfigCodecError | ConfigEncryptionError | ConfigMigrationError
-		> = true;
+		>();
 		// A bare interface default is ConfigCodecError, and a non-codec is never.
-		const defaulted: Equals<ConfigCodec.ErrorOf<ConfigCodec>, ConfigCodecError> = true;
-		const notACodec: Equals<ConfigCodec.ErrorOf<{ readonly name: string }>, never> = true;
-		// @ts-expect-error the decorator's error is part of the union, not dropped
-		const narrow: Equals<ConfigCodec.ErrorOf<typeof encrypted>, ConfigCodecError> = true;
-		for (const pin of [builtIn, decorated, stacked, defaulted, notACodec, narrow]) assert.isTrue(pin);
+		assertSame<ConfigCodec.ErrorOf<ConfigCodec>, ConfigCodecError>();
+		assertSame<ConfigCodec.ErrorOf<{ readonly name: string }>, never>();
+		// The decorator's error is part of the union, not dropped.
+		assertNotSame<ConfigCodec.ErrorOf<typeof encrypted>, ConfigCodecError>();
 	});
 
 	it("a key declared through ErrorOf accepts the codec it was read from", () => {

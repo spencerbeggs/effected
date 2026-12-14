@@ -88,19 +88,19 @@ export class GitHubGraphQLError extends Schema.TaggedError<GitHubGraphQLError>()
 	}
 
 	/**
-	 * Classify anything the GraphQL transport threw.
+	 * Classify a failed GraphQL call, read structurally.
 	 *
 	 * @remarks
-	 * octokit surfaces two different failures here: a `GraphqlResponseError`,
-	 * which is an HTTP 200 whose body carries `errors`, and an ordinary HTTP
-	 * failure with a `status`. Both arrive as throwables and both are read
-	 * structurally, for the same reason the REST classifier does it — the error
-	 * classes live in packages this one does not declare.
+	 * Two failures arrive here: an HTTP 200 whose body carries `errors` (read
+	 * from an `errors` field, with `headers`), and a failed status (a numeric
+	 * `status`, with `response.headers`). A value with neither, such as the
+	 * transport's own failure, classifies as `transport`. The client's transport
+	 * calls this for every failed GraphQL call; it is structural so a consumer
+	 * can classify a GraphQL answer it fetched itself the same way.
 	 *
-	 * The kept `cause` is the same credential-free copy
-	 * {@link GitHubError.fromOctokit} keeps: the GraphQL document, its variables
-	 * and any partial `data` are dropped with the rest of the request and response
-	 * bodies.
+	 * The kept `cause` is a credential-free copy (`internal/scrub.ts`): a
+	 * request or response body, GraphQL variables and any partial `data` are
+	 * dropped, and every credential-bearing header reads `REDACTED`.
 	 */
 	static fromThrowable(operation: string, error: unknown, nowMillis: number): GitHubGraphQLError {
 		const record = typeof error === "object" && error !== null ? (error as Record<string, unknown>) : undefined;

@@ -31,6 +31,9 @@
 		"types:check": "effect-tsgo tsc --noEmit",
 		"types:check:src": "effect-tsgo tsc --noEmit -p tsconfig.src.json"
 	},
+	"dependencies": {
+		"@effected/crypto": "workspace:^"
+	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",

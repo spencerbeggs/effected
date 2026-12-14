@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Git, GitCommandError, NotARepositoryError, UnknownRefError } from "@effected/git";
+import { assertSame } from "@effected/testing";
 import { Effect, Layer, PlatformError, Redacted, Schema } from "effect";
 import type { ActionRunOptions, CheckoutFailure, CheckoutFailureKind, CheckoutShape } from "../src/index.js";
 import {
@@ -133,9 +134,6 @@ describe("Checkout.layer under Action.run", () => {
 	});
 });
 
-/** Whether two types are the same type, both ways. */
-type Equals<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
-
 const git = (over: Partial<{ access: "authentication" | "not-found" | "unreachable" }> = {}) =>
 	new GitCommandError({ kind: "failed", args: ["fetch"], cwd: "/w", stderr: "", ...over });
 
@@ -214,7 +212,7 @@ describe("Checkout.classify", () => {
 
 	it("is total over exactly the checkout's error channel, at the type level", () => {
 		// The union `classify` takes is the one `checkout` fails with: widening one without the other fails here.
-		const sameChannel: Equals<CheckoutFailure, Effect.Error<ReturnType<CheckoutShape["checkout"]>>> = true;
+		assertSame<CheckoutFailure, Effect.Error<ReturnType<CheckoutShape["checkout"]>>>();
 		// Every member's `_tag` is a literal, so the table's mapped type has one required key per member.
 		const literalTags: string extends CheckoutFailure["_tag"] ? false : true = true;
 		class AddedError extends Schema.TaggedError<AddedError>()("AddedError", {}) {}
@@ -237,7 +235,6 @@ describe("Checkout.classify", () => {
 			[...CheckoutServerUrlError.fields.origin.literals].sort(),
 		);
 		assert.isObject(unclassifiedOrigin);
-		assert.isTrue(sameChannel);
 		assert.isTrue(literalTags);
 		assert.isObject(unclassified);
 	});

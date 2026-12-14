@@ -1,12 +1,13 @@
 // in-toto Statement v1: the value that gets signed.
 //
-// This module reaches nothing — no `@sigstore/*`, no filesystem, no clock. That
-// is deliberate: a statement, a subject and a digest are exactly what a
-// VERIFIER needs, and a verifier must be able to depend on the shapes without
-// loading Fulcio's transport. It is also what lets a caller build, inspect and
+// This module reaches nothing but `effect` and `@effected/crypto`'s `Sha256Hex`
+// schema — no `@sigstore/*`, no filesystem, no clock. That is deliberate: a
+// statement, a subject and a digest are exactly what a VERIFIER needs, and a
+// verifier must be able to depend on the shapes without loading Fulcio's
+// transport. It is also what lets a caller build, inspect and
 // serialize a statement in a test with no layers at all.
 
-import type { Brand } from "effect";
+import { Sha256Hex } from "@effected/crypto";
 import { Effect, Result, Schema } from "effect";
 
 /**
@@ -57,13 +58,10 @@ export class InvalidSha256DigestError extends Schema.TaggedError<InvalidSha256Di
 	}
 }
 
-/** 64 hex characters, lowercase — the normalized form. */
-const SHA256_RE = /^[0-9a-f]{64}$/u;
-
 /** The `sha256:` prefix a caller may have carried in from a digest reference. */
 const SHA256_PREFIX_RE = /^sha256:/i;
 
-const normalizeDigest = (value: string): string => value.replace(SHA256_PREFIX_RE, "").toLowerCase();
+const decodeHex = Schema.decodeUnknownResult(Sha256Hex);
 
 /**
  * Statics attached to the {@link (Sha256Digest:variable)} schema.
@@ -75,7 +73,7 @@ export interface Sha256DigestStatics {
 	readonly isValid: (value: string) => boolean;
 	/**
 	 * Validate and normalize synchronously: an optional `sha256:` prefix is
-	 * stripped and hex is lowercased. The sync primitive
+	 * stripped and hex in any case is lowered. The sync primitive
 	 * {@link Sha256DigestStatics.parse} is defined in terms of.
 	 */
 	readonly parseResult: (value: string) => Result.Result<Sha256Digest, InvalidSha256DigestError>;
@@ -83,40 +81,43 @@ export interface Sha256DigestStatics {
 	readonly parse: (value: string) => Effect.Effect<Sha256Digest, InvalidSha256DigestError>;
 }
 
-const parseResult = (value: string): Result.Result<Sha256Digest, InvalidSha256DigestError> => {
-	const normalized = normalizeDigest(value);
-	return SHA256_RE.test(normalized)
-		? Result.succeed(normalized as Sha256Digest)
-		: Result.fail(new InvalidSha256DigestError({ input: value }));
-};
+const parseResult = (value: string): Result.Result<Sha256Digest, InvalidSha256DigestError> =>
+	Result.mapError(decodeHex(value.replace(SHA256_PREFIX_RE, "")), () =>
+		InvalidSha256DigestError.make({ input: value }),
+	);
 
 /**
  * A SHA-256 digest as 64 lowercase hexadecimal characters, without an
  * algorithm prefix.
  *
  * @remarks
- * A deliberate small duplication rather than a shared package: `@effected/github`
- * types the same value structurally on its attestation surface, and dragging a
- * package across that seam to share one branded string would cost more than the
- * duplication does.
+ * The schema is `@effected/crypto`'s `Sha256Hex`: decoding accepts the 64
+ * digits in any case and lowers them, and encoding writes lower case, so a
+ * digest from a checksum file that prints upper case decodes to the same value
+ * the kit computes. The schema itself takes no `sha256:` prefix; the statics
+ * strip one, then decode the same way. A value is interchangeable with a
+ * `Sha256Hex` from `@effected/crypto`.
  *
  * @public
  */
-export const Sha256Digest: Schema.brand<Schema.String, "Sha256Digest"> & Sha256DigestStatics = Object.assign(
-	Schema.String.pipe(Schema.check(Schema.isPattern(SHA256_RE)), Schema.brand("Sha256Digest")),
+export const Sha256Digest: Schema.decodeTo<Schema.brand<Schema.String, "Sha256Hex">, Schema.String> &
+	Sha256DigestStatics = Object.assign(
+	// A copy, so the statics never land on crypto's exported schema.
+	Sha256Hex.annotate({}),
 	{
-		isValid: (value: string): boolean => SHA256_RE.test(normalizeDigest(value)),
+		isValid: (value: string): boolean => Result.isSuccess(parseResult(value)),
 		parseResult,
 		parse: Effect.fn("effected.sbom.Sha256Digest.parse")((value: string) => Effect.fromResult(parseResult(value))),
 	} satisfies Sha256DigestStatics,
 );
 
 /**
- * A SHA-256 digest as 64 lowercase hexadecimal characters.
+ * A SHA-256 digest as 64 lowercase hexadecimal characters: `@effected/crypto`'s
+ * `Sha256Hex`.
  *
  * @public
  */
-export type Sha256Digest = string & Brand.Brand<"Sha256Digest">;
+export type Sha256Digest = Sha256Hex;
 
 /**
  * A content-addressed artifact an attestation is about.

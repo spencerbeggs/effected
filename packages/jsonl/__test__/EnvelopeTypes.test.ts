@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { assertSame } from "@effected/testing";
 import type { DateTime, Result, Schema as SchemaNs } from "effect";
 import { Schema } from "effect";
 import type {
@@ -21,9 +22,6 @@ import { Envelope, Journal, JsonlEvent } from "../src/index.js";
  * build. A `@ts-expect-error` that stops erroring FAILS the typecheck, so each
  * one is a live assertion, not a comment.
  */
-
-type Equals<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
-const assertType = <_Expected extends true>(): void => {};
 
 // ── the registry under test ─────────────────────────────────────────────────
 
@@ -53,28 +51,26 @@ const boundIsLoadBearing = (): void => {
 
 // ── the derived union ───────────────────────────────────────────────────────
 
-assertType<
-	Equals<
-		EnvelopeUnion<Registry>,
-		| EnvelopeType<"mail-received", { readonly round: number; readonly from: string }>
-		| EnvelopeType<"unlinked", void>
-		| EnvelopeType<"relinked", { readonly reason: string }>
-	>
+assertSame<
+	EnvelopeUnion<Registry>,
+	| EnvelopeType<"mail-received", { readonly round: number; readonly from: string }>
+	| EnvelopeType<"unlinked", void>
+	| EnvelopeType<"relinked", { readonly reason: string }>
 >();
 
-assertType<Equals<JsonlEventType.Tag<Registry>, "mail-received" | "unlinked" | "relinked">>();
-assertType<Equals<JsonlEventType.Data<Registry, "mail-received">, { readonly round: number; readonly from: string }>>();
-assertType<Equals<JsonlEventType.Data<Registry, "unlinked">, void>>();
+assertSame<JsonlEventType.Tag<Registry>, "mail-received" | "unlinked" | "relinked">();
+assertSame<JsonlEventType.Data<Registry, "mail-received">, { readonly round: number; readonly from: string }>();
+assertSame<JsonlEventType.Data<Registry, "unlinked">, void>();
 
 // terminal / reopen survive onto the definitions as literals
-assertType<Equals<JsonlEventType.WithTag<Registry, "unlinked">["terminal"], true>>();
-assertType<Equals<JsonlEventType.WithTag<Registry, "unlinked">["reopen"], false>>();
-assertType<Equals<JsonlEventType.WithTag<Registry, "relinked">["reopen"], true>>();
-assertType<Equals<JsonlEventType.WithTag<Registry, "mail-received">["terminal"], false>>();
+assertSame<JsonlEventType.WithTag<Registry, "unlinked">["terminal"], true>();
+assertSame<JsonlEventType.WithTag<Registry, "unlinked">["reopen"], false>();
+assertSame<JsonlEventType.WithTag<Registry, "relinked">["reopen"], true>();
+assertSame<JsonlEventType.WithTag<Registry, "mail-received">["terminal"], false>();
 
 // ── an envelope keeps its line's position, never the line ───────────────────
 
-assertType<Equals<EnvelopeUnion<Registry>["position"], LinePosition>>();
+assertSame<EnvelopeUnion<Registry>["position"], LinePosition>();
 
 declare const anEnvelope: EnvelopeUnion<Registry>;
 
@@ -90,14 +86,12 @@ const envelopeCarriesNoLine = (): void => {
 
 type DecodeFailure =
 	ReturnType<typeof Envelope.decodeResult<Registry>> extends Result.Result<infer _A, infer E> ? E : never;
-assertType<Equals<DecodeFailure, DecodeError>>();
-assertType<Equals<DecodeError, MalformedLine | InvalidData | UnknownEvent>>();
+assertSame<DecodeFailure, DecodeError>();
+assertSame<DecodeError, MalformedLine | InvalidData | UnknownEvent>();
 
-assertType<
-	Equals<
-		EnvelopeWithTag<Registry, "mail-received">,
-		EnvelopeType<"mail-received", { readonly round: number; readonly from: string }>
-	>
+assertSame<
+	EnvelopeWithTag<Registry, "mail-received">,
+	EnvelopeType<"mail-received", { readonly round: number; readonly from: string }>
 >();
 
 // ── encodeResult is typed per tag ───────────────────────────────────────────
@@ -122,7 +116,7 @@ describe("Envelope type-level contract", () => {
 		// build gate fails before this ever runs.
 		assert.isFunction(boundIsLoadBearing);
 		assert.isFunction(encodeIsTyped);
-		assert.isFunction(assertType);
+		assert.isFunction(assertSame);
 		assert.isFunction(envelopeCarriesNoLine);
 	});
 });
@@ -142,36 +136,32 @@ declare const readJournal: import("../src/index.js").JournalShape<Registry>;
  */
 const readSurfacesAreNarrowed = (): void => {
 	const narrowedQuery = readJournal.query({ events: ["mail-received"] });
-	assertType<
-		Equals<
-			import("effect").Stream.Success<typeof narrowedQuery>,
-			EnvelopeType<"mail-received", { readonly round: number; readonly from: string }>
-		>
+	assertSame<
+		import("effect").Stream.Success<typeof narrowedQuery>,
+		EnvelopeType<"mail-received", { readonly round: number; readonly from: string }>
 	>();
 
 	const narrowedChanges = readJournal.changes({ events: ["unlinked"] });
-	assertType<Equals<import("effect").Stream.Success<typeof narrowedChanges>, EnvelopeType<"unlinked", void>>>();
+	assertSame<import("effect").Stream.Success<typeof narrowedChanges>, EnvelopeType<"unlinked", void>>();
 
 	const twoTags = readJournal.changes({ events: ["mail-received", "relinked"] });
-	assertType<
-		Equals<
-			import("effect").Stream.Success<typeof twoTags>,
-			| EnvelopeType<"mail-received", { readonly round: number; readonly from: string }>
-			| EnvelopeType<"relinked", { readonly reason: string }>
-		>
+	assertSame<
+		import("effect").Stream.Success<typeof twoTags>,
+		| EnvelopeType<"mail-received", { readonly round: number; readonly from: string }>
+		| EnvelopeType<"relinked", { readonly reason: string }>
 	>();
 
 	// Omitting the slice — or omitting `events` — yields the FULL union.
 	const unsliced = readJournal.query();
-	assertType<Equals<import("effect").Stream.Success<typeof unsliced>, EnvelopeUnion<Registry>>>();
+	assertSame<import("effect").Stream.Success<typeof unsliced>, EnvelopeUnion<Registry>>();
 	const scopedOnly = readJournal.changes({ scopes: ["mailbox-a"] });
-	assertType<Equals<import("effect").Stream.Success<typeof scopedOnly>, EnvelopeUnion<Registry>>>();
+	assertSame<import("effect").Stream.Success<typeof scopedOnly>, EnvelopeUnion<Registry>>();
 
 	// A projection over a slice sees only that slice's variants.
 	const projected = readJournal.projection(0, (total, envelope) => total + envelope.data.round, {
 		events: ["mail-received"],
 	});
-	assertType<Equals<import("effect").Stream.Success<typeof projected>, number>>();
+	assertSame<import("effect").Stream.Success<typeof projected>, number>();
 };
 void readSurfacesAreNarrowed;
 

@@ -117,12 +117,12 @@ Build the draft as an object literal. A key-by-key loop (`draft[key] =
 source[key]` over a union `key`) still defeats TypeScript's correlation
 between two indexed accesses, which no helper can fix.
 
-**A settings map is a body, never request options.** octokit reads `baseUrl`,
+**A settings map is a body, never request options.** The client reads `baseUrl`,
 `url`, `headers`, `request`, `mediaType`, `method` and `data` off a call's flat
 parameters as the request itself, and the route's `owner` / `repo` as its path,
 so an open map spread into them can send the authenticated PATCH to another
 host with the token attached. `updateSettings` and `applySettings` send the
-settings as octokit's `data` body, where no key is read as an option;
+settings as the `data` body, where no key is read as an option;
 `repositoryPatch` throws a `RangeError` for any of those names (and
 `__proto__`) in the draft or `extra`, and `applySettings` reports them in
 `ignored`, even under `unknownKeys: "send"`. Do not hand-roll the same write
@@ -130,12 +130,12 @@ with `client.request("PATCH /repos/{owner}/{repo}", { ...settings, owner, repo }
 
 The same holds for every open map the package sends.
 `DeploymentEnvironment.upsert(name, config)` sends `config` as the `PUT`'s
-`data` body, and a config naming an octokit option, `owner`, `repo`,
+`data` body, and a config naming a request option, `owner`, `repo`,
 `environment_name` or `__proto__` dies with a `RangeError` before any
 request. `client.graphql` sends its variables inside a
 `{ query, variables }` body, so a variable named `baseUrl` or `headers` stays
-a variable; octokit's own `graphql` method reads those names as request
-options. `client.request` is the raw surface: its `Rest.RequestExtras`
+a variable (octokit's own `graphql` method reads those names as request
+options). `client.request` is the raw surface: its `Rest.RequestExtras`
 (`headers`, `mediaType`) are real options, so never spread an untrusted map
 into its params; pass it as `data` when the route has a body. An option that
 would move the request (`baseUrl`, `url`, `request`, `method`) is refused
@@ -181,12 +181,12 @@ GitHub's `null` name/body become `""`. `ReleaseAsset = {id, name, url, size}`.
 
 | Member | Signature | Notes |
 | --- | --- | --- |
-| `get` | `(number) => Effect<PullRequestInfo>` | |
+| `get` | `(number, options?: {mergeCommits?}) => Effect<PullRequestInfo>` | `mergeCommitSha` is absent unless `mergeCommits: true`; only then can it fail with `GitHubGraphQLError` |
 | `list` | `(options?: {head?, base?, state?, page?, mergeCommits?}) => Effect<ReadonlyArray<PullRequestInfo>>` | `head` wants `owner:ref` for a cross-fork search; the accessor qualifies a bare ref with your own repo's owner, so pass a fully-qualified `fork-owner:branch` explicitly whenever the head lives in a fork. `mergeCommitSha` is absent unless `mergeCommits: true` |
 | `listFiles` | `(number, options?: {page?}) => Effect<ReadonlyArray<CommitFile>>` | Full `CommitFile`s — path and status, line counts, pre-rename path; the same diff-entry projection `GitHubCommit.changedFiles` returns |
 | `listAssociatedWithCommit` | `(sha, options?: {page?, mergeCommits?}) => Effect<ReadonlyArray<PullRequestInfo>>` | Paginates; `mergeCommitSha` is absent unless `mergeCommits: true` |
 | `create` | `(input) => Effect<PullRequestInfo>` | |
-| `update` | `(number, patch) => Effect<PullRequestInfo>` | Conditional spreads, not `...patch` — `exactOptionalPropertyTypes` makes a present-but-`undefined` key different from an absent one |
+| `update` | `(number, patch, options?: {mergeCommits?}) => Effect<PullRequestInfo>` | `mergeCommitSha` as on `get`. Conditional spreads, not `...patch` — `exactOptionalPropertyTypes` makes a present-but-`undefined` key different from an absent one |
 | `upsert` | `(input) => Effect<UpsertedPullRequest>` | `{pullRequest, created}`; finds the open PR for `head`→`base` via a one-page lookup, else creates |
 | `merge` | `(number, options?: {method?, commitTitle?, commitMessage?}) => Effect<string>` (merge sha) | |
 | `addLabels` | `(number, labels) => Effect<void>` | |
@@ -199,9 +199,11 @@ GitHub's `null` name/body become `""`. `ReleaseAsset = {id, name, url, size}`.
 optional field — whether a PR has merged is a fact GitHub always reports),
 `body?`, `mergeCommitSha?` — read from GraphQL `mergeCommit.oid` (the REST
 object no longer carries it), so it is absent until the pull request merges.
-`get`/`update`/`upsert` always read it; `list`/`listAssociatedWithCommit` read
-it only with `mergeCommits: true` (one GraphQL call per 100 merged pull
-requests). A failed read fails the call with `GitHubGraphQLError` rather than
+`get`, `update`, `list` and `listAssociatedWithCommit` read it only with
+`mergeCommits: true` (one GraphQL call for a merged single read, one per 100
+merged pull requests for a list), and `upsert` never does. Each is an
+overload pair: without the option the error channel is `GitHubError` alone;
+with it, a failed read fails the call with `GitHubGraphQLError` rather than
 dropping the field.
 
 ## `PullRequestComment`

@@ -1,18 +1,10 @@
-// A credential-free copy of what octokit throws, for keeping as an error's
-// `cause`.
+// A credential-free copy of a failed call, for keeping as an error's `cause`.
 //
-// `@octokit/request-error` redacts the `authorization` header's credential and
-// the `client_secret` / `access_token` query values, and nothing else. Its
-// `request` still carries the whole request BODY (a webhook `config.secret`, a
-// GraphQL document's variables), every other request header, and the
-// per-request options; its `response` carries every response header,
-// `set-cookie` included, and the parsed body. `@octokit/graphql`'s
-// `GraphqlResponseError` (and the transport's own throw for a 200 with
-// `errors`) adds `headers` and the partial `data`. A logger or serializer that
-// walks the kept cause reads all of it.
-//
-// Structural on purpose, as `readThrowable` is: `@octokit/request-error` is a
-// transitive dependency this package does not declare.
+// `GitHubGraphQLError.fromThrowable` is structural and public: what it is
+// handed may carry a whole request (body, every header, per-request options)
+// or a response (every header, `set-cookie` included, and the parsed body),
+// as an HTTP client's own error does. A logger or serializer that walks the
+// kept cause would read all of it, so only this copy is kept.
 
 import { HttpRedaction } from "@effected/crypto";
 
@@ -129,12 +121,11 @@ const copy = (value: unknown, depth: number): unknown => {
 };
 
 /**
- * Sanitize what octokit threw before keeping it as a cause.
+ * Sanitize a thrown value before keeping it as a cause.
  *
  * @remarks
- * A value carrying a `request`, `response` or `headers` field — octokit's
- * `RequestError`, a `GraphqlResponseError`, the transport's own GraphQL throw
- * — becomes a copy on the same prototype that keeps `name`, `message`,
+ * A value carrying a `request`, `response` or `headers` field — an HTTP
+ * client's error, the transport's own GraphQL failure — becomes a copy on the same prototype that keeps `name`, `message`,
  * `status` and the other primitive fields, the request's method, redacted url
  * and headers, and the response's redacted url, status, headers minus
  * `set-cookie` and the top-level primitive fields of its body (`message`,
@@ -143,7 +134,7 @@ const copy = (value: unknown, depth: number): unknown => {
  * `data`, and the nested `errors` arrays are dropped: the facts a caller
  * routes on (`validation`, `errors`) were already read off the original.
  *
- * Anything else — an `AbortError`, a kit error, a plain object a test throws
+ * Anything else — the transport's `TransportFailure`, a kit error, a plain object a test throws
  * — is returned unchanged, by identity.
  */
 export const scrubThrowable = (error: unknown): unknown => {

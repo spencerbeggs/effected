@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubApp.ts
 tags: [bundle, security]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:19:25Z
+  at: 2026-12-14T19:22:40Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:25.629Z
@@ -24,13 +24,15 @@ verified:
     at: 2026-11-25T21:38:57Z
   - by: human:spencer
     at: 2026-12-10T01:35:52Z
+  - by: human:spencer
+    at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: e75a9d68112d768d
+    body: 24e850cf51494872
   verified:
     by: human:spencer
-    at: 2026-12-10T01:35:52Z
-    content: 279db2efbee3bd13
+    at: 2026-12-14T20:14:50Z
+    content: 5c7a5784538f8060
 ---
 
 # @effected/github App authentication
@@ -165,7 +167,7 @@ the relying party's ref policy, never in place of it: a protected tag and every
 other protected branch also carry `refProtected: true`, so a branch-only gate
 also checks `refType` and keeps its allowlist on `ref`. GHE.com enterprise issuers and
 GHES issuers are refused. The module reaches `@effected/jwt` and not
-octokit.
+the REST transport.
 
 ## The token lifecycle
 

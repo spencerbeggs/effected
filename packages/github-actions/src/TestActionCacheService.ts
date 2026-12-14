@@ -4,8 +4,14 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 /** The origin {@link TestActionCacheServiceShape.httpClient} answers on. */
 const ORIGIN = "https://results.actions.test";
 
-/** The runtime token the double accepts as the Twirp bearer. */
+/**
+ * The runtime token the double accepts as the Twirp bearer for the default
+ * branch. A token for another ref is this, a `:` and the ref, URI-encoded.
+ */
 const RUNTIME_TOKEN = "test-actions-runtime-token";
+
+/** The default branch when {@link TestActionCacheServiceOptions.defaultBranch} names none. */
+const DEFAULT_BRANCH = "refs/heads/main";
 
 /** The Twirp service path the cache RPCs live under. */
 const SERVICE = "/twirp/github.actions.results.api.v1.CacheService/";
@@ -32,6 +38,20 @@ export type TestActionCacheServiceEnv = {
 };
 
 /**
+ * What {@link TestActionCacheService.make} takes.
+ *
+ * @public
+ */
+export interface TestActionCacheServiceOptions {
+	/**
+	 * The repository's default branch, as a full ref. Defaults to
+	 * `refs/heads/main`. Every ref reads the entries saved on it, and
+	 * {@link TestActionCacheServiceShape.env} is scoped to it.
+	 */
+	readonly defaultBranch?: string | undefined;
+}
+
+/**
  * One cache entry the double holds, as {@link TestActionCacheServiceShape.entries}
  * reports it.
  *
@@ -40,6 +60,8 @@ export type TestActionCacheServiceEnv = {
 export interface TestActionCacheServiceEntry {
 	/** The key it was reserved under. */
 	readonly key: string;
+	/** The ref it was saved from: the ref of the runtime token the save carried. */
+	readonly ref: string;
 	/** The version it was reserved under: `ActionCache` derives it from the path list. */
 	readonly version: string;
 	/** Whether the upload was finalized. Only a finalized entry is found by a lookup. */
@@ -57,16 +79,31 @@ export interface TestActionCacheServiceEntry {
 export interface TestActionCacheServiceShape {
 	/**
 	 * `ACTIONS_RESULTS_URL` and `ACTIONS_RUNTIME_TOKEN` for the in-process
-	 * {@link TestActionCacheServiceShape.httpClient}. Merge them into the
-	 * environment the live `ActionCache.layer` reads.
+	 * {@link TestActionCacheServiceShape.httpClient}, scoped to the default
+	 * branch. Merge them into the environment the live `ActionCache.layer`
+	 * reads.
 	 */
 	readonly env: TestActionCacheServiceEnv;
 	/**
+	 * The same two variables with a runtime token scoped to `ref`, a full ref
+	 * such as `refs/heads/feature`: a job running on that ref.
+	 *
+	 * @remarks
+	 * A save made through it is the ref's own, and a restore through it finds
+	 * the ref's own entries first and then the default branch's, as the real
+	 * service scopes them. Give two live caches two of these to show that an
+	 * entry saved on one ref is or is not found from another.
+	 */
+	readonly envAt: (ref: string) => TestActionCacheServiceEnv;
+	/**
 	 * The same two variables, pointing at `origin` instead: for a server of the
 	 * test's own that mounts {@link TestActionCacheServiceShape.handle}, such
-	 * as one an action's built bundle reaches from a separate process.
+	 * as one an action's built bundle reaches from a separate process. The
+	 * token is scoped to `ref`, the default branch when it is absent.
 	 */
-	readonly envFor: (origin: string | URL) => TestActionCacheServiceEnv;
+	readonly envFor: (origin: string | URL, ref?: string) => TestActionCacheServiceEnv;
+	/** The default branch every ref also reads from, as a full ref. */
+	readonly defaultBranch: string;
 	/**
 	 * An `HttpClient` serving the cache service and its blob urls on the
 	 * origin {@link TestActionCacheServiceShape.env} names, and 404 for any
@@ -95,6 +132,7 @@ export interface TestActionCacheServiceShape {
 interface StoredEntry {
 	readonly id: number;
 	readonly key: string;
+	readonly ref: string;
 	readonly version: string;
 	readonly blocks: Map<string, Uint8Array>;
 	data: Uint8Array | undefined;
@@ -122,14 +160,40 @@ const concat = (parts: ReadonlyArray<Uint8Array>): Uint8Array => {
 	return out;
 };
 
-const make = (): Effect.Effect<TestActionCacheServiceShape> =>
+/** The runtime token scoped to `ref`: the bare token for the default branch, so `env` keeps its old value. */
+const tokenFor = (ref: string, defaultBranch: string): string =>
+	ref === defaultBranch ? RUNTIME_TOKEN : `${RUNTIME_TOKEN}:${encodeURIComponent(ref)}`;
+
+/** The ref a bearer is scoped to, or `undefined` for a bearer the double never issued. */
+const refOf = (authorization: string | null, defaultBranch: string): string | undefined => {
+	const prefix = `Bearer ${RUNTIME_TOKEN}`;
+	if (authorization === prefix) {
+		return defaultBranch;
+	}
+	if (authorization?.startsWith(`${prefix}:`) !== true) {
+		return undefined;
+	}
+	try {
+		const ref = decodeURIComponent(authorization.slice(prefix.length + 1));
+		return ref === "" ? undefined : ref;
+	} catch {
+		return undefined;
+	}
+};
+
+const make = (options?: TestActionCacheServiceOptions): Effect.Effect<TestActionCacheServiceShape> =>
 	Effect.sync(() => {
+		const defaultBranch = options?.defaultBranch ?? DEFAULT_BRANCH;
 		const stored: Array<StoredEntry> = [];
 		const calls: Array<string> = [];
 		let misses = 0;
 
-		const lookup = (key: string, restoreKeys: ReadonlyArray<string>, version: string): StoredEntry | undefined => {
-			const live = stored.filter((entry) => entry.finalized && entry.version === version);
+		/** One scope's answer: the exact key, then the primary key and each restore key as a prefix, newest first. */
+		const lookupIn = (
+			live: ReadonlyArray<StoredEntry>,
+			key: string,
+			restoreKeys: ReadonlyArray<string>,
+		): StoredEntry | undefined => {
 			const exact = live.find((entry) => entry.key === key);
 			if (exact !== undefined) {
 				return exact;
@@ -144,19 +208,44 @@ const make = (): Effect.Effect<TestActionCacheServiceShape> =>
 			return undefined;
 		};
 
+		/** The caller's ref is searched whole first, then the default branch: a ref never reads a sibling's entries. */
+		const lookup = (
+			ref: string,
+			key: string,
+			restoreKeys: ReadonlyArray<string>,
+			version: string,
+		): StoredEntry | undefined => {
+			const live = stored.filter((entry) => entry.finalized && entry.version === version);
+			const scopes = ref === defaultBranch ? [ref] : [ref, defaultBranch];
+			for (const scope of scopes) {
+				const found = lookupIn(
+					live.filter((entry) => entry.ref === scope),
+					key,
+					restoreKeys,
+				);
+				if (found !== undefined) {
+					return found;
+				}
+			}
+			return undefined;
+		};
+
 		const blobUrl = (origin: string, entry: StoredEntry): string => `${origin}${BLOB}${entry.id}?sig=${SIGNATURE}`;
 
-		const rpc = (method: string, body: Record<string, unknown>, origin: string): Response => {
+		const rpc = (method: string, body: Record<string, unknown>, origin: string, ref: string): Response => {
 			const key = typeof body.key === "string" ? body.key : "";
 			const version = typeof body.version === "string" ? body.version : "";
+			/** The caller's own entry of this key and version: each ref holds its own. */
+			const own = (entry: StoredEntry): boolean => entry.key === key && entry.version === version && entry.ref === ref;
 			switch (method) {
 				case "CreateCacheEntry": {
-					if (stored.some((entry) => entry.key === key && entry.version === version)) {
+					if (stored.some(own)) {
 						return json(409, { code: "already_exists", msg: "cache entry already exists" });
 					}
 					const entry: StoredEntry = {
 						id: stored.length + 1,
 						key,
+						ref,
 						version,
 						blocks: new Map(),
 						data: undefined,
@@ -166,7 +255,7 @@ const make = (): Effect.Effect<TestActionCacheServiceShape> =>
 					return json(200, { ok: true, signedUploadUrl: blobUrl(origin, entry) });
 				}
 				case "FinalizeCacheEntryUpload": {
-					const entry = stored.find((candidate) => candidate.key === key && candidate.version === version);
+					const entry = stored.find(own);
 					if (entry === undefined || entry.data === undefined || entry.finalized) {
 						return json(200, { ok: false });
 					}
@@ -181,7 +270,7 @@ const make = (): Effect.Effect<TestActionCacheServiceShape> =>
 					const restoreKeys = Array.isArray(body.restore_keys)
 						? body.restore_keys.filter((rung): rung is string => typeof rung === "string")
 						: [];
-					const found = lookup(key, restoreKeys, version);
+					const found = lookup(ref, key, restoreKeys, version);
 					return found === undefined
 						? json(200, { ok: false })
 						: json(200, { ok: true, signedDownloadUrl: blobUrl(origin, found), matchedKey: found.key });
@@ -250,7 +339,8 @@ const make = (): Effect.Effect<TestActionCacheServiceShape> =>
 				if (request.method !== "POST" || !url.pathname.startsWith(SERVICE)) {
 					return json(404);
 				}
-				if (request.headers.get("authorization") !== `Bearer ${RUNTIME_TOKEN}`) {
+				const ref = refOf(request.headers.get("authorization"), defaultBranch);
+				if (ref === undefined) {
 					return json(401, { code: "unauthenticated", msg: "bad runtime token" });
 				}
 				const method = url.pathname.slice(SERVICE.length);
@@ -264,7 +354,7 @@ const make = (): Effect.Effect<TestActionCacheServiceShape> =>
 				if (typeof body !== "object" || body === null) {
 					return json(400, { code: "malformed", msg: "the body is not a JSON object" });
 				}
-				return rpc(method, body as Record<string, unknown>, url.origin);
+				return rpc(method, body as Record<string, unknown>, url.origin, ref);
 			});
 
 		const httpClient = Layer.succeed(
@@ -279,19 +369,22 @@ const make = (): Effect.Effect<TestActionCacheServiceShape> =>
 			),
 		);
 
-		const envFor = (origin: string | URL): TestActionCacheServiceEnv => ({
+		const envFor = (origin: string | URL, ref: string = defaultBranch): TestActionCacheServiceEnv => ({
 			ACTIONS_RESULTS_URL: `${new URL(origin).origin}/`,
-			ACTIONS_RUNTIME_TOKEN: RUNTIME_TOKEN,
+			ACTIONS_RUNTIME_TOKEN: tokenFor(ref, defaultBranch),
 		});
 
 		return {
 			env: envFor(ORIGIN),
+			envAt: (ref) => envFor(ORIGIN, ref),
 			envFor,
+			defaultBranch,
 			httpClient,
 			handle,
 			entries: () =>
 				stored.map((entry) => ({
 					key: entry.key,
+					ref: entry.ref,
 					version: entry.version,
 					finalized: entry.finalized,
 					size: entry.data?.byteLength ?? 0,
@@ -323,8 +416,16 @@ const make = (): Effect.Effect<TestActionCacheServiceShape> =>
  * entry first, always naming `matchedKey`), and the signed urls' `PUT`, as one
  * shot or as blocks and a block list, and `GET`. Only a finalized entry of
  * the same version is found. The Twirp bearer is checked (`401`), and so is
- * the blob url's signature (`403`). Nothing about the real service's limits,
- * eviction or scoping by branch is modelled.
+ * the blob url's signature (`403`).
+ *
+ * **Entries are scoped by ref**, as the real service scopes them by the
+ * runtime token: {@link TestActionCacheServiceShape.envAt} gives a job on a
+ * ref its own token. A save belongs to the ref that made it, so two refs may
+ * each hold the same key. A restore searches the caller's ref first, by the
+ * whole order above, and then the default branch's entries, and never a
+ * sibling ref's. {@link TestActionCacheServiceShape.env} is the default
+ * branch. A pull request's base branch, which the real service also reads,
+ * the service's limits and its eviction are not modelled.
  *
  * A free-standing export in a module of its own, apart from `ActionCache`, so
  * an action that imports the cache bundles none of it. A test whose action
@@ -358,6 +459,6 @@ const make = (): Effect.Effect<TestActionCacheServiceShape> =>
 export class TestActionCacheService {
 	private constructor() {}
 
-	/** Make an empty cache service. */
-	static readonly make: () => Effect.Effect<TestActionCacheServiceShape> = make;
+	/** Make an empty cache service, with `refs/heads/main` as the default branch unless `options` names another. */
+	static readonly make: (options?: TestActionCacheServiceOptions) => Effect.Effect<TestActionCacheServiceShape> = make;
 }

@@ -202,7 +202,7 @@ describe("PullRequestInfo head repository, author and commit count", () => {
 					},
 					{ status: 200, body: { data: { nodes: [{ mergeCommit: { oid: "merge-sha" } }] } } },
 				],
-				(pulls) => pulls.get(12),
+				(pulls) => pulls.get(12, { mergeCommits: true }),
 			);
 			assert.strictEqual(value.mergeCommitSha, "merge-sha");
 			assert.strictEqual(value.commits, 5);

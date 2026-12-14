@@ -1,5 +1,6 @@
 import { Run } from "@effected/commands";
 import { HttpRedaction } from "@effected/crypto";
+import { HttpMetrics, HttpTracing } from "@effected/http";
 import type { Scope } from "effect";
 import { Context, Effect, FileSystem, Layer, Option, Redacted, Result, Schema, Stream } from "effect";
 import { Digest } from "effect/crypto";
@@ -7,7 +8,7 @@ import * as Base64 from "effect/encoding/Base64";
 import { HttpClient } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { IntegrityHash } from "./IntegrityHash.js";
-import { instrument } from "./internal/metrics.js";
+import { outbound } from "./internal/metrics.js";
 import { MAX_ARCHIVE_BYTES, gunzip, tarEntryText } from "./internal/tarEntry.js";
 import type { PublishedVersion, RegistryTarget } from "./NpmRegistry.js";
 import { DEFAULT_REGISTRY, NpmRegistry, RegistryReadError } from "./NpmRegistry.js";
@@ -164,11 +165,7 @@ const make = Effect.fnUntraced(function* () {
 	// Instrumented inside the redirect walk, so each hop counts as one attempt.
 	// The registry may be a third party: `b3` and `traceparent` would hand it this process's trace and span ids.
 	const http = HttpClient.followRedirects(
-		instrument(
-			HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
-				Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
-			),
-		),
+		HttpMetrics.instrument(HttpTracing.withoutPropagation(yield* HttpClient.HttpClient), outbound),
 	);
 	const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
@@ -300,11 +297,7 @@ export const changelogWithin = Effect.fn("effected.npm.PackageTarball.changelog"
 	// Instrumented inside the redirect walk, so each hop counts as one attempt.
 	// The registry may be a third party: `b3` and `traceparent` would hand it this process's trace and span ids.
 	const http = HttpClient.followRedirects(
-		instrument(
-			HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
-				Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
-			),
-		),
+		HttpMetrics.instrument(HttpTracing.withoutPropagation(yield* HttpClient.HttpClient), outbound),
 	);
 	const response = yield* http
 		.get(url.value, { headers: sameOrigin ? authorizationHeader(target.credential) : {} })

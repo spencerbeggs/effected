@@ -35,7 +35,7 @@ page.
 - [module-index.md](module-index.md) — Effect v4 module index. Load when: Finding which core module ships a capability: the "Routing by task" table, every module, the namespaces and the sharp corners.
 - [module-index/core-modules.md](module-index/core-modules.md) — Core modules. Load when: no routing row fits, you are about to write a helper core might ship, or you need a module's contract beyond its signature.
 - [module-index/namespaces.md](module-index/namespaces.md) — The unstable-stability namespaces (`effect/<ns>`). Load when: the task is HTTP, SQL, RPC, AI, MCP, CLI, crypto, JWTs, an encoding, a KV store, a subprocess, workers or a bot, or you are about to add an npm package for one.
-- [module-index/sharp-corners.md](module-index/sharp-corners.md) — Sharp corners in core. Load when: choosing a cache TTL, providing a crypto layer or hashing large input, passing a token to a request, or writing a retry or recovery branch on an HTTP client error.
+- [module-index/sharp-corners.md](module-index/sharp-corners.md) — Sharp corners in core. Load when: validating a `Duration.Input` option, choosing a cache TTL, providing a crypto layer or hashing large input, passing a token to a request, or writing a retry or recovery branch on an HTTP client error.
 
 ## observability
 
@@ -88,7 +88,7 @@ page.
 - [services-layers/layer-statics-and-construction.md](services-layers/layer-statics-and-construction.md) — Layer statics and construction — `this`, import-time reads, and naming. Load when: writing a `layer` static or a `make`, or a suite reports `0 tests passed` after a layer change.
 - [services-layers/memoization.md](services-layers/memoization.md) — Memoization — layers build once, by reference. Load when: a resource is built twice, state splits in two, or a layer holds per-run state.
 - [services-layers/platform-capabilities.md](services-layers/platform-capabilities.md) — Platform capabilities — require in R, never own a backend. Load when: a library needs IO, a subprocess, a terminal or crypto.
-- [services-layers/service-design.md](services-layers/service-design.md) — Service-design rules that decide module shape. Load when: designing a service shape, adding a member to one, or a contract has several implementations.
+- [services-layers/service-design.md](services-layers/service-design.md) — Service-design rules that decide module shape. Load when: designing a service shape, adding a member to one, a contract has several implementations, or an opt-in option should narrow what a member can fail with.
 - [services-layers/service-shape-types.md](services-layers/service-shape-types.md) — Service shape types — naming the shape, pinning a key, and accessors. Load when: a factory returns a service implementation, a parameter takes a consumer's key, or TS2353 names a service class.
 
 ## source-lookup

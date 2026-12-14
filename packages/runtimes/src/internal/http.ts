@@ -7,12 +7,13 @@
 // importable from every direction without an import cycle.
 
 import { HttpRedaction } from "@effected/crypto";
+import { HttpMetrics } from "@effected/http";
 import type { Schema } from "effect";
 import { Duration, Effect, Schedule } from "effect";
 import { HttpClient } from "effect/http";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { DEFAULT_MAX_PAGES, DEFAULT_PER_PAGE, PAGE_CEILING } from "./limits.js";
-import { outboundClient, recordRetry } from "./metrics.js";
+import { outbound, outboundClient } from "./metrics.js";
 
 /**
  * A transport failure, before the facade gives it a class.
@@ -144,17 +145,14 @@ const rateLimitBackoff: Schedule.Schedule<HttpFailure, HttpFailure> = Schedule.e
  * caller's quota.
  */
 export const retryOnRateLimit = <A, R>(effect: Effect.Effect<A, HttpFailure, R>): Effect.Effect<A, HttpFailure, R> =>
-	Effect.suspend(() => {
-		// Each run after the first is a retry; `getJson` sends only GETs.
-		let runs = 0;
-		return Effect.suspend(() => (runs++ === 0 ? effect : Effect.andThen(recordRetry("GET"), effect))).pipe(
-			Effect.retry({
-				schedule: rateLimitBackoff,
-				times: 3,
-				while: (failure: HttpFailure) => failure._kind === "rateLimit",
-			}),
-		);
-	});
+	// Each run after the first is a retry; `getJson` sends only GETs.
+	HttpMetrics.countRetries(outbound, "GET", effect, (counted) =>
+		Effect.retry(counted, {
+			schedule: rateLimitBackoff,
+			times: 3,
+			while: (failure: HttpFailure) => failure._kind === "rateLimit",
+		}),
+	);
 
 /**
  * Options accepted by a paginated listing.

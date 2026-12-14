@@ -10,7 +10,7 @@
 | `DriftDecision` | Variable + TypeAlias | The outcome of a three-way drift comparison: `Apply`, `Unchanged` or `Drift`, as returned by `Fingerprint.decide`. | three-way drift outcome apply unchanged or drift, reconcile declared config against a remote |
 | `DriftDetected` | Class | Somebody else changed the resource: its live fingerprint no longer matches the one last applied. | drift decision, live resource changed out of band, carries applied and live fingerprints |
 | `DriftUnchanged` | Class | Leave the resource alone: the live value matches the baseline, and the desired value is the one that was applied. | drift decision to leave a resource alone, live matches applied and desired |
-| `Fingerprint` | Class | Stable fingerprints of JSON-shaped values, and the three-way drift decision built on them. | stable sha256 fingerprint of a json value, sorted keys, three-way drift detection applied live desired |
+| `Fingerprint` | Class | Stable fingerprints of JSON-shaped values, and the three-way drift decision built on them. | stable sha256 fingerprint of a json value, three-way drift detection applied live desired, canonical json text with sorted keys (stable json, canonicalizeResult) beside the digest |
 | `FingerprintDecideInput` | Interface | The three fingerprints `Fingerprint.decide` compares. | |
 | `FingerprintError` | Class | A value handed to `Fingerprint` has no canonical JSON form, so it cannot be fingerprinted. | handle a value with no canonical json form, bigint cycle map or class instance refused |
 | `Hash` | Class | Message digests over core's `Digest` service, taking the same messages and returning the same encodings as `Hmac.sign`. | digest a multi-part message, hash bytes to hex or base64, sha-256 sha-512 md5 |
@@ -37,6 +37,7 @@
 | `HmacVerifyStringOptions` | Interface | The input to `Hmac.verify` for a signature held as an encoded string. | |
 | `HttpRedaction` | Class | Credential-free copies of core HTTP client values, for keeping as an error's `cause` or field. | scrub credentials from a kept http error cause, redact authorization cookie api key headers, redact url userinfo token query, safe HttpClientError request response copy for logs |
 | `SecretInput` | TypeAlias | Secret material for `ConstantTime.secretsEqual`: bytes, a string, or a `Redacted` string. | |
+| `Sha256Hex` | Variable + TypeAlias | A SHA-256 digest as 64 hexadecimal digits in lower case, with no algorithm prefix. | validate a sha-256 hex digest, 64 hex digits, accept upper case and lowercase it, branded checksum schema |
 | `SigV4` | Class | AWS Signature Version 4 request signing, for S3 and S3-compatible stores such as R2, MinIO and Spaces. | sign an aws or s3-compatible request, sigv4 authorization header, signing key |
 | `SigV4Canonical` | Interface | The canonical form of a request, as `SigV4.canonicalize` returns it. | |
 | `SigV4Credentials` | Interface | The access key, optional session token and scope a signature needs. | |
@@ -44,3 +45,5 @@
 | `SigV4PathError` | Class | A SigV4 request path holds a segment that is exactly `.` or `..`, so it cannot be sent as signed. | handle an s3 key or sigv4 path with a dot segment that a url would collapse |
 | `SigV4Request` | Interface | One request to sign. | |
 | `SigV4Signed` | Interface | What `SigV4.sign` returns: the headers to send and the request target they were signed for. | |
+| `StableJson` | Class | One canonical JSON text per JSON value: sorted keys, no whitespace, and nothing that two different values could share. For an identity, a cache key or a digest input. | canonical json text with sorted keys (stable json) for an identity, cache key or digest input, undefined members dropped, date class instance and non-finite numbers refused, depth cap; not a file formatter, keys sorted where schemastore CanonicalJson keeps insertion order |
+| `StableJsonError` | Class | A value handed to `StableJson.encode` has no stable JSON text. | handle a value with no stable canonical json text, where it sits and what was found |

@@ -199,6 +199,24 @@ is a file or input the code under test refuses by its own rules, and skip a
 mode-based case under root (`process.getuid?.() === 0`) instead of letting it
 pass.
 
+When the failure is a read-only directory (a build left a tree `0555`, and
+code under test must still remove it), do not hand-walk the tree in a fault
+handler. Seed the modes and pass `faults: MemoryFileSystem.directoryWritePermission`:
+an entry added to or removed from a directory without its owner write bit fails
+`PermissionDenied`/`EACCES`, as the kernel does, so the test fails until the
+code restores owner write. It is opt-in: a volume without it still enforces no
+mode at all. To combine it with your own faults, spread it in a factory,
+`(base) => ({ ...MemoryFileSystem.directoryWritePermission(base), rename: … })`;
+your key replaces its key. To keep its rule on a member you also fault, call
+through `MemoryFileSystem.makeFaulty(base, MemoryFileSystem.directoryWritePermission)`.
+
+```ts
+const Locked = MemoryFileSystem.layerWith(
+  { "/cache/go/pkg/mod/go.mod": "module x", "/cache/go/pkg/mod": MemoryFileSystem.directory({ mode: 0o555 }) },
+  { faults: MemoryFileSystem.directoryWritePermission },
+);
+```
+
 `MemoryFileSystem.failTimes(n, error)` fails `n` executions then delegates (so
 `Effect.retry` outlasts it). `MemoryFileSystem.die(defect)` fails a member as a
 **defect**, which a caller's `Effect.catch` cannot absorb — the shape

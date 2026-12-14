@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T06:41:09Z
+  at: 2026-12-14T20:46:04Z
 x-okfit-integrity:
   generated:
-    body: 901841eeca5f913f
+    body: c864946a2729019a
 ---
 
 # `@effected/markdown`
@@ -87,9 +87,17 @@ discipline](../conventions/peer-dependency-discipline.md) asks for no peer.
 `peerDependencies` is `effect` plus
 **optional** kit peers on `@effected/yaml`, `@effected/toml` and
 `@effected/jsonc` (via `peerDependenciesMeta`), consumed only by the
-respective frontmatter codec modules — a recorded delta from
-`@effected/config-file`, whose codec peers are not optional. `"sideEffects":
-false`.
+respective frontmatter codec modules, each of which ships from its own entry
+point — `@effected/markdown/yaml`, `/toml` and `/json` — that the root entry
+never reaches. That is the shape of
+[`@effected/config-file`'s codecs](../decisions/codecs-are-free-standing-named-exports.md),
+for the same reason: a root re-export of a codec made `import
+"@effected/markdown"` die with `ERR_MODULE_NOT_FOUND` wherever its optional
+peer was not installed. `__test__/subpaths.test.ts` walks the built module
+graph, so the package is in the pre-test build's `READS_OWN_BUILD` list, and
+`effected.toml` keeps the self-referencing `@effected/markdown` type import
+external in the codec declarations, with an `ae-forgotten-export` suppression
+scoped to the three codec entry points. `"sideEffects": false`.
 
 The HTML5 named character references ship as a committed TypeScript map
 generated from the WHATWG HTML standard's entity document
@@ -400,7 +408,9 @@ packages put on their error channel.
 ## Module layout
 
 One concern per file, mirroring the `yaml` package's layout; `src/index.ts`
-is the sole barrel. `MarkdownNode.ts` co-locates every node class in one file
+is the barrel of the root entry, and `stringify.ts`, `yaml.ts`, `toml.ts` and
+`json.ts` are the other entry points. `MarkdownNode.ts` co-locates every node
+class in one file
 to break the recursive-AST cycle (`Schema.suspend`, no parent pointers,
 recursive references typed as codecs), and also owns the position type and
 the node-type selector vocabulary. `FrontmatterResolver.ts` is its own module
@@ -408,7 +418,8 @@ so the frontmatter resolver seam stays a lean composition point and a
 consumer who never resolves declarations never loads the resolution
 machinery. The three frontmatter codecs (`YamlFrontmatter.ts`,
 `TomlFrontmatter.ts`, `JsonFrontmatter.ts`) are separate modules for the same
-tree-shaking reason. `src/internal/` never imports a public module — the
+tree-shaking reason, and are re-exported by the `yaml.ts`, `toml.ts` and
+`json.ts` entry points rather than by `src/index.ts`. `src/internal/` never imports a public module — the
 raw-carrier cycle firewall, with the facade materializing diagnostics.
 
 House schema conventions apply throughout: `make` rather than `new` in the

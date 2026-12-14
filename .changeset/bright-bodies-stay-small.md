@@ -1,0 +1,28 @@
+---
+"@effected/http": minor
+---
+
+## Features
+
+First release of `@effected/http`: helpers for Effect v4's core `HttpClient` that run on any runtime, with no `node:` import and no runtime dependency beyond `effect`.
+
+### Size-capped body reads
+
+Core reads a response body whole and with no limit. `ResponseBody.readLimited` and `ResponseBody.readLimitedText` refuse a body past a byte cap: a declared `content-length` over the cap is refused before anything is read, and the stream stops once it passes the cap. A malformed `content-length` is ignored and the streamed cap still applies. `readLimitedText` decodes UTF-8 and fails on a malformed sequence instead of substituting U+FFFD.
+
+```ts
+import { ResponseBody } from "@effected/http";
+import { Effect } from "effect";
+import { HttpClient } from "effect/http";
+
+export const fetchKeys = (url: string) =>
+  Effect.flatMap(HttpClient.get(url), (response) => ResponseBody.readLimitedText(response, { maxBytes: "1 MiB" }));
+```
+
+The refusals are typed. `HttpBodyTooLargeError` carries `maxBytes` and a `reason` of `"declared"` or `"streamed"`, and `HttpBodyDecodeError` reports a body that is not valid UTF-8.
+
+### Outbound HTTP metrics and trace isolation
+
+* `HttpMetrics.instrument` records a request count and a duration per attempt on instruments you declare, tagged by method and status class. `instrumentWithBody` reads each body inside the attempt so the duration includes it
+* `HttpMetrics.countRetries` and `recordRetry` count retries; `methodTag`, `statusClass` and `observeAttempt` are the building blocks
+* `HttpTracing.withoutPropagation` keeps a client from sending `b3` and `traceparent` headers to a third party while still recording its client span locally

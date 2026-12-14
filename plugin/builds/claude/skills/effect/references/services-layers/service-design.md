@@ -192,3 +192,63 @@ Layer.succeed(PublishabilityDetector, {
 with no wrapping ceremony. Naming convention: the value carries the policy name
 (`npm`, `none`), the layer is `layer<PolicyName>` — never a bare `layer`, which
 would imply a default the contract deliberately does not have.
+
+## A literal option that narrows the error channel: overloaded call signatures
+
+When one member takes an opt-in option and the option decides what can fail
+(or what comes back), type the member as **overloaded call signatures keyed on
+the option's literal**, so a caller who leaves the option off never sees the
+error it opts into. `ActionLogger.command` in `@effected/github-actions` drops
+`CommandOutputLimitError` for `collect: false`, and
+`ToolInstallerShape.provisionArchive` answers `binary` typed present only when
+the call names one. The shape has three parts.
+
+The member is an object type holding call signatures, narrowest first, with a
+last signature for an option known only at run time:
+
+```ts
+interface RunnerShape {
+  readonly run: {
+    (options?: RunOptions & { readonly strict?: false }): Effect.Effect<Report, RunError>;
+    (options: RunOptions & { readonly strict: true }): Effect.Effect<Report, RunError | StrictError>;
+    // `strict: boolean` from a flag: the union, so a run-time choice still compiles.
+    (options: RunOptions): Effect.Effect<Report, RunError | StrictError>;
+  };
+}
+```
+
+The implementation is a `function` declaration with the same overloads and one
+implementation signature, which returns the widest type. The body can still be
+an `Effect.fn` for its span. The overload declarations are what the compiler
+checks against the interface:
+
+```ts
+const body = Effect.fn("Runner.run")(function* (options?: RunOptions) { /* ... */ });
+
+function run(options?: RunOptions & { readonly strict?: false }): Effect.Effect<Report, RunError>;
+function run(options: RunOptions & { readonly strict: true }): Effect.Effect<Report, RunError | StrictError>;
+function run(options: RunOptions): Effect.Effect<Report, RunError | StrictError>;
+function run(options?: RunOptions): Effect.Effect<Report, RunError | StrictError> {
+  return body(options);
+}
+
+const runner: RunnerShape = { run };
+```
+
+**`Effect.fn` cannot produce the overloads.** It infers one signature from one
+generator body, and that signature's error is the union of every branch. A
+single signature is assignable to an overloaded type only when it fits every
+overload. `Effect<Report, RunError | StrictError>` does not fit the narrow
+overload's `Effect<Report, RunError>`, so `run: Effect.fn("Runner.run")(...)`
+fails with TS2322. A cast to the overloaded type compiles, but then nothing
+checks that the body keeps its promise. Declaring the overloads on a `function`
+keeps the one cast-free check TypeScript has: each overload must be compatible
+with the implementation signature.
+
+Pin each overload's channels in a type test with `assertSame` from
+`@effected/testing` (a consumer imports it from `@effected/plugin/testing`):
+`assertSame<Effect.Error<ReturnType<typeof narrow>>, RunError>()`, one line per
+overload and one for the run-time `boolean`. A test double has to match every
+signature too. A double's override written as a plain function hits the same
+TS2322, so take the plain function in the double's options and wrap it in the
+overloaded form inside the double, as `ToolInstaller.makeTest` does.

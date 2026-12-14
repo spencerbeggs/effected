@@ -13,10 +13,10 @@ sources:
     resource: ../../scratchpad/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T00:14:40Z
+  at: 2026-12-14T20:46:32Z
 x-okfit-integrity:
   generated:
-    body: d826e98e3b925b3f
+    body: 5b598c8e8508795a
 ---
 
 # scratchpad
@@ -43,7 +43,10 @@ only scripts are the three runners (`probe`, `check`, `reset`).
 Its manifest lists `effect: catalog:effected` and every published
 `@effected/*` package at `workspace:*` — the manifest **is** the probe
 roster, so a package missing from it is simply unprobeable here, and a
-new kit package has to be added to it explicitly. Dev dependencies are
+new kit package has to be added to it explicitly. The one published
+package left out is `@effected/plugin`, which must never be a package's
+dependency; the root `__test__/scratchpad-roster.test.ts` fails when the
+roster and the published set drift apart. Dev dependencies are
 `@effect/vitest` (`catalog:effected`), `tsx`, `typescript` and `@types/node`
 (`catalog:effected`). It carries no `vitest` devDependency of its own — the
 project runs through the root vitest install, and adding one locally

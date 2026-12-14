@@ -1,6 +1,6 @@
 import { Jsonc } from "@effected/jsonc";
+import type { FrontmatterCodec } from "@effected/markdown";
 import { Effect } from "effect";
-import type { FrontmatterCodec } from "./Frontmatter.js";
 import { FrontmatterDecodeError, FrontmatterEncodeError, FrontmatterFormatMismatchError } from "./Frontmatter.js";
 
 /**
@@ -9,7 +9,7 @@ import { FrontmatterDecodeError, FrontmatterEncodeError, FrontmatterFormatMismat
  * @remarks
  * Decodes a `---json`-fenced capture's raw value with `Jsonc.parse`, so the
  * jsonc engine's nesting depth cap fails through the typed channel: a hostile
- * frontmatter block surfaces as a {@link FrontmatterDecodeError} carrying the
+ * frontmatter block surfaces as a `FrontmatterDecodeError` carrying the
  * `JsoncParseError` structurally, never a defect. JSONC being a JSON
  * superset, comments and trailing commas in a json capture decode rather than
  * fail — deliberate leniency, matching the kit's one JSON-family engine. An
@@ -18,12 +18,13 @@ import { FrontmatterDecodeError, FrontmatterEncodeError, FrontmatterFormatMismat
  *
  * Encodes with `Jsonc.stringify` — plain 2-space JSON emission, never
  * comments; a circular reference, a `bigint` or a top-level unrepresentable
- * value fails as a {@link FrontmatterEncodeError} carrying the
+ * value fails as a `FrontmatterEncodeError` carrying the
  * `JsoncStringifyError` structurally. An empty object encodes to `{}`.
  *
- * `@effected/jsonc` is an optional peer — importing this module is what
- * requires it; a consumer who never touches json frontmatter never loads the
- * jsonc engine.
+ * `@effected/jsonc` is an optional peer, so this codec ships from the
+ * `@effected/markdown/json` entry point and never from the package root:
+ * importing that entry point is what requires the peer, and a consumer who
+ * never touches json frontmatter neither installs nor loads the jsonc engine.
  *
  * @public
  */

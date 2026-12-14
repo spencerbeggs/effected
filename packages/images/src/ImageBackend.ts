@@ -1,9 +1,9 @@
 // Root types are named through the package's own name, so the emitted cache.d.ts imports them from "@effected/images".
+import { Sha256Hex } from "@effected/crypto";
 import type * as Images from "@effected/images";
-import { Context, Effect, FileSystem, Layer, Option, Path, Random } from "effect";
+import { Context, Effect, FileSystem, Layer, Option, Path, Random, Schema } from "effect";
 import { ImageBackendError } from "./ImageBackendError.js";
 import { EXTENSIONS, MIME_TYPES } from "./ImageFormat.js";
-import { DIGEST_PATTERN } from "./internal/digest.js";
 
 /**
  * Bytes and media type a backend holds for one key.
@@ -62,10 +62,14 @@ const FILES = Object.entries(EXTENSIONS).map(
 /** Media type to extension. Read only through `Object.hasOwn`: a content type is caller input. */
 const EXTENSION_BY_TYPE: Readonly<Record<string, string>> = Object.fromEntries(FILES.map(([ext, type]) => [type, ext]));
 
-const assertDigest = (key: string): Effect.Effect<void> =>
-	DIGEST_PATTERN.test(key)
-		? Effect.void
-		: Effect.die(new TypeError(`image backend key ${JSON.stringify(key)} is not a 64-char hex digest`));
+const decodeDigest = Schema.decodeUnknownOption(Sha256Hex);
+
+/** The key as the lower-case digest a file is named by, or a defect when it is not a SHA-256 hex digest. */
+const digestOf = (key: string): Effect.Effect<Sha256Hex> =>
+	Option.match(decodeDigest(key), {
+		onNone: () => Effect.die(new TypeError(`image backend key ${JSON.stringify(key)} is not a 64-char hex digest`)),
+		onSome: Effect.succeed,
+	});
 
 /**
  * The storage port behind `ImageCache`.
@@ -93,8 +97,9 @@ export class ImageBackend extends Context.Service<ImageBackend, ImageBackendShap
 	 * @remarks
 	 * Writes go to a temp file in the same directory and are renamed into place, so a failed or interrupted write
 	 * never leaves a file that reads as a hit. Tags are accepted and ignored — a directory has no tag index. Keys must
-	 * be 64-char lowercase hex digests (as `ImageCacheKey` produces); anything else is a defect, so a key can never
-	 * name a path outside the directory. No expiry or eviction.
+	 * be SHA-256 hex digests, 64 hex digits (as `ImageCacheKey` produces), decoded through `@effected/crypto`'s
+	 * `Sha256Hex`: an upper- or mixed-case key is lowered, so it names the same file as its lower-case spelling, and
+	 * anything else is a defect, so a key can never name a path outside the directory. No expiry or eviction.
 	 *
 	 * Each call mints a fresh layer; bind the result to a `const` or the backend builds twice.
 	 */
@@ -109,9 +114,9 @@ export class ImageBackend extends Context.Service<ImageBackend, ImageBackendShap
 				const fileFor = (key: string, ext: string) => path.join(options.directory, `${key}.${ext}`);
 
 				const get = Effect.fn("effected.images.ImageBackendDirectory.get")(function* (key: string) {
-					yield* assertDigest(key);
+					const digest = yield* digestOf(key);
 					for (const [ext, contentType] of FILES) {
-						const bytes = yield* fs.readFile(fileFor(key, ext)).pipe(
+						const bytes = yield* fs.readFile(fileFor(digest, ext)).pipe(
 							Effect.map(Option.some),
 							Effect.catchReason("PlatformError", "NotFound", () => Effect.succeedNone),
 							Effect.mapError((cause) => new ImageBackendError({ operation: "get", reason: "backend", key, cause })),
@@ -122,7 +127,7 @@ export class ImageBackend extends Context.Service<ImageBackend, ImageBackendShap
 				});
 
 				const set = Effect.fn("effected.images.ImageBackendDirectory.set")(function* (params: ImageBackendSetParams) {
-					yield* assertDigest(params.key);
+					const digest = yield* digestOf(params.key);
 					const ext =
 						params.contentType !== undefined && Object.hasOwn(EXTENSION_BY_TYPE, params.contentType)
 							? EXTENSION_BY_TYPE[params.contentType]
@@ -135,9 +140,9 @@ export class ImageBackend extends Context.Service<ImageBackend, ImageBackendShap
 							cause: new Error(`unsupported content type ${JSON.stringify(params.contentType ?? null)}`),
 						});
 					}
-					const target = fileFor(params.key, ext);
+					const target = fileFor(digest, ext);
 					const suffix = yield* Random.nextIntBetween(0, 0x7fffffff);
-					const temp = path.join(options.directory, `.${params.key}.${suffix.toString(36)}.tmp`);
+					const temp = path.join(options.directory, `.${digest}.${suffix.toString(36)}.tmp`);
 					// Stale other-format files are removed BEFORE the rename. Removing them after would let two concurrent
 					// writers of different formats each delete the other's freshly renamed file, leaving no hit at all.
 					// Removing first can at worst leave two complete files, and get's fixed extension order picks one.
@@ -145,7 +150,7 @@ export class ImageBackend extends Context.Service<ImageBackend, ImageBackendShap
 						yield* fs.makeDirectory(options.directory, { recursive: true });
 						yield* fs.writeFile(temp, params.value);
 						for (const [other] of FILES) {
-							if (other !== ext) yield* fs.remove(fileFor(params.key, other), { force: true });
+							if (other !== ext) yield* fs.remove(fileFor(digest, other), { force: true });
 						}
 						yield* fs.rename(temp, target);
 					});

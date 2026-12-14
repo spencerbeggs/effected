@@ -36,7 +36,7 @@ There is no `baseUrl` extra: passing one is a compile error. The raw members
 
 To reach another GitHub host, build a second client configured for it. A
 route whose body has a field named `url` (a webhook configuration) sends it
-inside `data`, which octokit never reads as an option.
+inside `data`, which is never read as an option.
 `GitHubRelease.uploadAsset` reaches the upload host through a private
 channel the built client carries, derived from the configured base.
 
@@ -48,7 +48,7 @@ absolute-URL route on a double must name `api.github.com`. A refused call is
 not recorded in `fixtures.requested`.
 
 **Interrupting a walk aborts its in-flight page.** `paginate` and
-`paginateStream` hand each page request the fiber's `AbortSignal`, so an
+`paginateStream` send each page in the calling fiber, so an
 interrupt (an `Effect.timeout`, a cancelled caller) cancels the HTTP request
 rather than leaving it running, and no further page is requested.
 
@@ -62,8 +62,10 @@ synthetic stream), not real undici sockets, and a transport that ignores its
 abort signal leaves the request running on the wire. There is no `timeout` option on the client; bound a
 call with `Effect.timeout`.
 
-`RestPaginatingRoute` is narrower than `RestRoute` — only the routes GitHub's
-pagination plugin actually knows how to walk. Handing a non-paginating route
+`RestPaginatingRoute` is narrower than `RestRoute` — only the routes octokit's
+pagination plugin knows how to walk, generated from its map into
+`RestPaginatingRouteNamespaces` (route to the envelope key its items sit
+under, or `null` for a bare array). Handing a non-paginating route
 to `client.paginate` is therefore a **compile** error, not a runtime
 surprise: the type system rejects it before the request is ever built.
 
@@ -133,9 +135,9 @@ exhausted-budget case correctly.
 `GitHubErrorKind` is a closed literal union: `notFound`, `alreadyExists`,
 `rejected`, `unauthorized`, `rateLimited`, `transport`, `decode`.
 Classification happens once, in `GitHubError`'s shared classifier, reached
-through `GitHubError.fromOctokit(operation, error, nowMillis)` for an octokit
-throwable or `GitHubError.fromResponse(operation, { status, headers?, body? },
-nowMillis)` for a raw response — nothing else in the package inspects a status
+through `GitHubError.fromResponse(operation, { status, headers?, body? },
+nowMillis)` for a raw response (the client's own transport calls it for every
+failed REST answer) — nothing else in the package inspects a status
 code. In a test, record a raw response with `GitHubFixtures.failure({ status,
 headers?, body? })` on `GitHubClient.layerFixture` and it is classified the same
 way at call time.

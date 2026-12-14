@@ -38,12 +38,20 @@ sources:
     last_modified: "2026-12-10T00:00:00Z"
   - id: output-veil-copies
     resource: ../../__test__/output-veil-copies.test.ts
+  - id: owner-ruling-http
+    resource: https://github.com/spencerbeggs/effected/issues/1572
+    author: human:spencer
+    last_modified: "2026-12-14T00:00:00Z"
+  - id: http-metrics
+    resource: ../../packages/http/src/HttpMetrics.ts
+  - id: spawn-metrics-copies
+    resource: ../../__test__/spawn-metrics-copies.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-11T20:11:29Z
+  at: 2026-12-14T18:27:13Z
 x-okfit-integrity:
   generated:
-    body: 04638636c5f73c8d
+    body: 1592f31d1344b0c8
 ---
 
 # Observability standards
@@ -52,6 +60,16 @@ A kit library instruments; an application decides whether any of it is
 collected. Libraries call Effect core's primitives directly: there is no
 shared telemetry runtime package and no wrapper around `Effect.fn` or
 `Effect.withSpan`.[^owner-ruling]
+
+The one shared piece is HTTP, and it lives in an HTTP package, not a
+telemetry one: [`@effected/http`](../modules/http.md) holds the outbound
+HTTP family's recording rule (`HttpMetrics`) and the client that sends no
+trace context (`HttpTracing.withoutPropagation`), because every package that
+calls a third party over core's `HttpClient` needs the same two and their
+copies drifted. It is boundary tier with `effect` as its only peer and no
+`node:` import, so `jwt` and `s3` still run on workerd through it. The
+instruments themselves stay each package's own. See
+[outbound HTTP helpers live in `@effected/http`](../decisions/outbound-http-helpers-in-http.md).[^owner-ruling-http]
 
 ## Responsibility
 
@@ -215,11 +233,13 @@ core's, not the kit's: they sit outside the 20-span budget and the
 `effected.` naming, and the application turns them off with core's
 `HttpClient.TracerDisabledWhen`.[^effect-http-client][^owner-ruling]
 
-None of those packages sends trace context. Each turns core's
+None of those packages sends trace context. Each wraps its client in
+`@effected/http`'s `HttpTracing.withoutPropagation`, which turns core's
 `HttpClient.TracerPropagationEnabled` off on every request it sends, so no
 `traceparent` or `b3` header carries the process's trace and span ids to a
-third-party host. The client span is still recorded
-locally.[^effect-http-client]
+third-party host. Core ships no client combinator for the reference, so the
+transform is written once there, never inlined. The client span is still
+recorded locally.[^effect-http-client]
 
 Define a traced operation with `Effect.fn("effected.<segment>.<Module>.<operation>")(function* () { ... })`
 rather than a function returning an anonymous `Effect.gen`, which loses
@@ -264,13 +284,21 @@ rare and low-level, not a default performance optimization.
 
 | Family | Instruments | Packages |
 | :-- | :-- | :-- |
-| Outbound HTTP | `http.requests` counter, `http.duration` histogram, `http.retries` counter where the client retries | `github`, `npm`, `s3`, `runtimes`, `jwt`; retries in `github` and `runtimes` |
+| Outbound HTTP | `http.requests` counter, `http.duration` histogram, `http.retries` counter where the client retries | `github`, `github-actions`, `npm`, `s3`, `runtimes`, `jwt`; retries in `github`, `github-actions` and `runtimes` |
 | Caches | `cache.lookups` counter, tagged `hit` | `store`, `images` |
 | Subprocesses | `spawn.count` counter, `spawn.duration` histogram | `commands`, `git`, `github-actions` |
 | Filesystem traversal | `walk.entries` histogram per top-level walk | `walker` |
 | Builds | `build.duration` histogram, `build.issues` counter by severity | `engine` |
 | Verification | `verify.outcomes` counter | `webhooks`, `jwt` |
 
+- The outbound HTTP family is recorded through `@effected/http`'s
+  `HttpMetrics` and nowhere else: `HttpMetrics.instrument` (to the response
+  headers), `HttpMetrics.instrumentWithBody` (through a buffered body) and
+  `HttpMetrics.countRetries` (over `recordRetry`). A package declares its three instruments in its
+  own `metrics.ts` and hands them over as one family,
+  `const outbound = { requests, duration, retries } satisfies HttpInstruments`;
+  the scanner copies the tags `HttpMetrics` records onto each instrument so
+  handed, so the package's index lists them as its own.[^http-metrics]
 - Declare every instrument once, as a module-level constant in the
   package's `src/internal/metrics.ts`, named
   `effected.<segment>.<measure>` in lowercase snake_case segments and
@@ -293,13 +321,15 @@ rare and low-level, not a default performance optimization.
   - `exit_class`: `zero`, `nonzero`, `signal`, `cancelled` and
     `spawn_failed` (the spawn produced no process; it is counted and never
     timed, so `spawn.duration`'s count is the processes that ended).
-- `http.duration` does not mean the same in every package. In `npm`, `s3`,
-  `runtimes` and `jwt` it runs from sending an attempt until its response
-  headers arrive, so a cancel while the caller reads the body is already
-  counted by status class. In `github` the body is read inside the counted
+- `http.duration` does not mean the same in every package, and each
+  instrument's description says which it measures. In `github-actions`,
+  `npm`, `s3`, `runtimes` and `jwt` (`HttpMetrics.instrument`) it runs from
+  sending an attempt until its response headers arrive, so a cancel while
+  the caller reads the body is already counted by status class. In `github`
+  (`HttpMetrics.instrumentWithBody`) the body is read inside the counted
   region, so the duration includes it and a cancel mid-body is
-  `cancelled`. The failure rule differs too: `github` counts a failure by
-  its status only for a status error, and the other four count any failure
+  `cancelled`. The failure rule differs with it: `github` counts a failure
+  by its status only for a status error, and the others count any failure
   that carries a response by that response's status. See
   [the github transport decision](../decisions/github-httpclient-transport.md).
 - Never tag a URL, route, path, key, owner, token or status code number.
@@ -308,9 +338,9 @@ rare and low-level, not a default performance optimization.
   interrupt or change the operation's types. The two cache sites record
   inline.[^effect-metric]
 - Not instrumented, by choice: `oidc`, `shell`, `glob`, `bundler`,
-  `runtimes`' cache, `github-actions`' direct HTTP (the cache and artifact
-  backends, tool downloads and the OIDC token request, which emit only
-  core's HTTP client span), and cache entry gauges. Format parsers carry no metric
+  `runtimes`' cache, `github-actions`' `DetachedProcess.httpProbe` (a
+  readiness poll of the action's own child on the ambient client, which
+  emits only core's HTTP client span), and cache entry gauges. Format parsers carry no metric
   family.[^owner-ruling] Some subprocess paths are uncounted too: see
   [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md).
 - A metric belongs at a boundary someone can act on, never on every
@@ -433,6 +463,14 @@ rare and low-level, not a default performance optimization.
   index as not read statically, with its source text, never guessed:
   today `webhooks`' `WebhookVerificationError["reason"]`, a type from
   another module.
+- The subprocess family has no shared home (it is not HTTP, and `git` and
+  `github-actions` may not depend on `commands`), so its recording module is
+  copied into `commands`, `git` and `github-actions`. The root
+  `__test__/spawn-metrics-copies.test.ts` compares the copies as code,
+  comments dropped and the package segment normalized: `git` and
+  `github-actions` must match declaration for declaration, and every
+  declaration all three share must match `commands`' (whose `observeExit`
+  awaits `exitStatus` rather than `exitCode`).[^spawn-metrics-copies]
 - `__test__/telemetry-imports.test.ts` enforces the dependency rule and
   `__test__/library-log-levels.test.ts` the log levels, both over the same
   `packages/*/src` files the scanner reads.[^telemetry-imports][^library-log-levels] The
@@ -483,6 +521,17 @@ one is a minor. A refactor with identical telemetry output is a patch.
     parser metrics family, and the branch's rulings on hyphenated segments,
     nested public spans at `Info`, operator-actionable warnings and core's
     HTTP client span.
+[^owner-ruling-http]: Owner's ruling on
+    [#1572](https://github.com/spencerbeggs/effected/issues/1572),
+    2026-12-14: the copied outbound HTTP helpers move into `@effected/http`,
+    an HTTP package and not the shared telemetry package the 2026-12-04
+    ruling forbade; `github-actions`' own HTTP clients join the outbound
+    family; the subprocess module stays copied, held by a root drift test;
+    `http.duration` keeps its two meanings.
+[^http-metrics]: `packages/http/src/HttpMetrics.ts` — `HttpInstruments`,
+    `HttpMetrics.instrument`, `instrumentWithBody`, `observeAttempt`,
+    `recordRetry`, `methodTag` and `statusClass`.
+[^spawn-metrics-copies]: `__test__/spawn-metrics-copies.test.ts`
 [^owner-ruling-output]: Owner's ruling on
     [#1678](https://github.com/spencerbeggs/effected/issues/1678),
     2026-12-10: errors stop carrying output in `message`, and the spans

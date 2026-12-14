@@ -106,6 +106,34 @@ export interface IsolateRunnerFilesOptions {
 }
 
 /**
+ * What {@link ChildSpawn.isolated} takes: {@link ChildSpawnOptions}, or the
+ * same without `cwd` and with `scratchCwd: true`.
+ *
+ * @remarks
+ * With `scratchCwd: true` the child's working directory is a fresh, empty
+ * directory made beside the throwaway runner files and removed with them, so
+ * a command that must not run in the workspace gets a directory of the same
+ * lifetime from the same call. A `cwd` of the caller's own cannot be given
+ * with it: the two would name two working directories.
+ *
+ * @public
+ */
+export type ChildSpawnIsolatedOptions =
+	| (ChildSpawnOptions & {
+			/** Leave the working directory to `cwd`, or to the spawner's default. */
+			readonly scratchCwd?: false | undefined;
+	  })
+	| (Omit<ChildSpawnOptions, "cwd"> & {
+			/**
+			 * Make an empty scratch directory under the throwaway directory and pass it as `cwd`; the
+			 * enclosing scope removes it with the runner files.
+			 */
+			readonly scratchCwd: true;
+			/** Never given with `scratchCwd`. */
+			readonly cwd?: undefined;
+	  });
+
+/**
  * What {@link ChildSpawn.isolated} answers: the throwaway files and the command options that point the child at them.
  *
  * @public
@@ -116,7 +144,11 @@ export interface IsolatedChildSpawn {
 	 * {@link ChildSpawn.isolateRunnerFiles} answers: read what the child wrote from these before the scope closes.
 	 */
 	readonly files: Readonly<Record<string, string>>;
-	/** The child's command options, from {@link ChildSpawn.options}, with the files laid under the caller's `set`. */
+	/**
+	 * The child's command options, from {@link ChildSpawn.options}, with the files laid under the caller's `set`.
+	 * Under `scratchCwd: true`, `options.cwd` is the scratch directory: put the child's inputs there before it
+	 * runs, and read its outputs back before the scope closes.
+	 */
 	readonly options: ChildSpawnCommandOptions;
 }
 
@@ -133,6 +165,35 @@ const baseValue = (
 	platform === "win32"
 		? Object.entries(base).find(([key, value]) => value !== undefined && key.toUpperCase() === name)?.[1]
 		: base[name];
+
+/**
+ * The throwaway runner files in a fresh directory under `directory`, removed best-effort when the scope closes:
+ * that directory and the overlay pointing at its files. `isolateRunnerFiles` answers the overlay alone, and
+ * `isolated` also makes its scratch working directory in the same directory.
+ */
+const runnerFiles = (directory: string, share: ReadonlyArray<string> | undefined) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		yield* fs.makeDirectory(directory, { recursive: true });
+		// Not `makeTempDirectoryScoped`: its release dies when the removal fails, after the child has already exited.
+		const holder = yield* Effect.acquireRelease(fs.makeTempDirectory({ directory, prefix: "runner-files-" }), (made) =>
+			fs
+				.remove(made, { recursive: true })
+				.pipe(Effect.catchCause(() => Effect.logDebug("ChildSpawn: the throwaway runner files could not be removed"))),
+		);
+		const shared = sharedRunnerFiles(share);
+		const names = ChildSpawn.replaceableRunnerFiles.filter((name) => !shared.includes(name));
+		const entries = yield* Effect.forEach(names, (name) => {
+			const file = path.join(holder, name);
+			return Effect.as(fs.writeFileString(file, ""), [name, file] as const);
+		});
+		const overlay: Readonly<Record<string, string>> = Object.fromEntries(entries);
+		return { holder, overlay };
+	});
+
+/** The scratch working directory's name inside the runner files' directory: no runner file is named so. */
+const SCRATCH_CWD = "cwd";
 
 /**
  * Spawning a child the way an action spawns one: core `ChildProcess` command
@@ -309,23 +370,7 @@ export class ChildSpawn {
 		directory: string,
 		options?: IsolateRunnerFilesOptions,
 	) {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		yield* fs.makeDirectory(directory, { recursive: true });
-		// Not `makeTempDirectoryScoped`: its release dies when the removal fails, after the child has already exited.
-		const holder = yield* Effect.acquireRelease(fs.makeTempDirectory({ directory, prefix: "runner-files-" }), (made) =>
-			fs
-				.remove(made, { recursive: true })
-				.pipe(Effect.catchCause(() => Effect.logDebug("ChildSpawn: the throwaway runner files could not be removed"))),
-		);
-		const shared = sharedRunnerFiles(options?.share);
-		const names = ChildSpawn.replaceableRunnerFiles.filter((name) => !shared.includes(name));
-		const entries = yield* Effect.forEach(names, (name) => {
-			const file = path.join(holder, name);
-			return Effect.as(fs.writeFileString(file, ""), [name, file] as const);
-		});
-		const overlay: Readonly<Record<string, string>> = Object.fromEntries(entries);
-		return overlay;
+		return (yield* runnerFiles(directory, options?.share)).overlay;
 	});
 
 	/**
@@ -346,6 +391,13 @@ export class ChildSpawn {
 	 * The secret-safety rule is `share`'s: only a {@link ChildEnv.runnerFiles}
 	 * name is shared, and any other name that reaches the list is ignored.
 	 *
+	 * **`scratchCwd: true`** also makes an empty directory beside the files and
+	 * passes it as `cwd`, for a command that must not run in the workspace. It
+	 * is removed with the files when the scope closes, best-effort as they
+	 * are, so read what the child wrote there before then. It is the
+	 * throwaway directory's own, so a child that runs there can see its runner
+	 * files one level up, which it is handed the paths of anyway.
+	 *
 	 * @example
 	 * ```ts
 	 * import { ActionEnvironment, ChildSpawn } from "@effected/github-actions";
@@ -365,10 +417,25 @@ export class ChildSpawn {
 	 */
 	static readonly isolated = (
 		directory: string,
-		options: ChildSpawnOptions,
+		options: ChildSpawnIsolatedOptions,
 	): Effect.Effect<IsolatedChildSpawn, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path | Scope.Scope> =>
-		Effect.map(
-			ChildSpawn.isolateRunnerFiles(directory, options.share === undefined ? undefined : { share: options.share }),
-			(files) => ({ files, options: ChildSpawn.options({ ...options, set: { ...files, ...options.set } }) }),
-		);
+		Effect.gen(function* () {
+			const { scratchCwd, cwd: given, ...spawn } = options;
+			const { holder, overlay: files } = yield* runnerFiles(directory, spawn.share);
+			let cwd = given;
+			if (scratchCwd === true) {
+				const fs = yield* FileSystem.FileSystem;
+				const path = yield* Path.Path;
+				cwd = path.join(holder, SCRATCH_CWD);
+				yield* fs.makeDirectory(cwd);
+			}
+			return {
+				files,
+				options: ChildSpawn.options({
+					...spawn,
+					...(cwd === undefined ? {} : { cwd }),
+					set: { ...files, ...spawn.set },
+				}),
+			};
+		}).pipe(Effect.withSpan("effected.github_actions.ChildSpawn.isolated"));
 }

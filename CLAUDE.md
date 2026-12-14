@@ -53,7 +53,7 @@ The roster (libraries, the companion `pnpm-plugin-effected`, and the four `effec
 
 ## Repository Layout
 
-- `packages/` — the 56 workspace packages: the 55 publishable ones and `@effected/testing`, the private test kit, which never publishes and is in no catalog → `okf/modules/testing.md`.
+- `packages/` — the 57 workspace packages: the 56 publishable ones and `@effected/testing`, the private test kit, which never publishes and is in no catalog → `okf/modules/testing.md`.
 - `plugin/` — the "effected" agent plugin (skills, specialist agents, a SessionStart briefing): one source that `pluginfinity` builds into committed Claude Code and Copilot plugins under `plugin/builds/`, which are **never hand-edited**. Its private tracking package `@effected/ai-plugins` versions and tags both builds but **never publishes to npm**; a plugin release is a git tag plus a GitHub release. Read `plugin/CLAUDE.md` before working there.
 - `website/` — RSPress docs site; per-package api-extractor models live in `website/lib/models/`. **The website is frozen: write no docs pages, nav entries or website content for new or changed packages.** It ships as-is and will move to its own repo, so don't spend effort keeping it current.
 - `scratchpad/` — private agent-probe workspace: every kit package at `workspace:*`, three runners, never published, invisible to CI. Read `scratchpad/CLAUDE.md` before working there.
@@ -63,7 +63,7 @@ The roster (libraries, the companion `pnpm-plugin-effected`, and the four `effec
 
 ### Package context files
 
-Each package has its own `CLAUDE.md` and documents itself. Read it before working there; do not duplicate its content here. The roster of all 55 — what each one is, and the parenthetical tier tag every **library** carries (pure / boundary / integrated, per `okf/glossary/library-tier.md`) — lives in `okf/project.md`'s packages table. Load it when: choosing which package owns a capability, or checking a package's tier or scope before working in it.
+Each package has its own `CLAUDE.md` and documents itself. Read it before working there; do not duplicate its content here. The roster of all 56 — what each one is, and the parenthetical tier tag every **library** carries (pure / boundary / integrated, per `okf/glossary/library-tier.md`) — lives in `okf/project.md`'s packages table. Load it when: choosing which package owns a capability, or checking a package's tier or scope before working in it.
 
 ## Build Pipeline
 

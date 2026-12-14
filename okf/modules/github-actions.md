@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-11T20:11:29Z
+  at: 2026-12-14T18:27:13Z
 x-okfit-integrity:
   generated:
-    body: 9a6bca1c9e0850da
+    body: 353bbf5e46ec6f0c
 ---
 
 # github-actions
@@ -369,6 +369,25 @@ and `effected.github_actions.spawn.duration`, and a spawn of theirs that
 produces no process counts as `spawn_failed` with no duration;
 `DetachedProcess` and `PackageManagerInstaller` count nothing (see
 [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md)).
+The spawn recording module in `src/internal/metrics.ts` is a copy of
+`commands`' and `git`'s, held to them by the root `spawn-metrics-copies`
+test.
+
+The package's own HTTP clients (`ActionCache` and `Artifact` with the blob
+transport behind them, `GitHubCacheBlobStore`, `S3BlobStore`, `ToolInstaller`
+and `OidcTokenIssuer`) send through `internal/outbound.ts`'s
+`outboundClient`: `@effected/http`'s `HttpMetrics.instrument` over
+`HttpTracing.withoutPropagation`. Every attempt counts in
+`effected.github_actions.http.requests` (by `http.request.method` and
+`status_class`) and `effected.github_actions.http.duration`, timed until the
+response headers arrive (a download streams to disk after the attempt), and
+every retry the Twirp client, the blob transport and the tool download
+perform counts in `effected.github_actions.http.retries`. No trace context
+reaches any of those hosts; core's own client span still records.
+`DetachedProcess.httpProbe` runs on the ambient client with propagation off
+and is not counted: it polls the action's own child. The HTTP helpers live
+in `internal/outbound.ts`, apart from `metrics.ts`, so a module that records
+only spawns (`ActionLogger`, `ChildSpawn`) never reaches `@effected/http`.
 
 No span exit here holds what a child printed, under the kit rule in
 [observability standards](../conventions/observability-standards.md#data-safety).
@@ -613,8 +632,10 @@ The doubles worth knowing before writing a test:
   it, where an unstubbed write would report a save that did not happen.
 - `TestActionCacheService.make` is the other end of the cache: an in-memory
   Actions cache service (the Twirp RPCs and the signed blob urls) for a test of
-  the **live** `ActionCache.layer`. `env` and `envFor(origin)` give the two
+  the **live** `ActionCache.layer`. `env`, `envAt(ref)` and `envFor(origin, ref?)` give the two
   variables the runner publishes (`ACTIONS_RESULTS_URL`, `ACTIONS_RUNTIME_TOKEN`),
+  the token scoped to a ref (the default branch for `env`), so entries are
+  scoped by ref as on the real service,
   `httpClient` serves them in process, `handle(request)` is the same service as
   a web-standard handler for an action's bundle running as a separate process,
   `entries()` and `calls()` journal what it holds and was asked, and

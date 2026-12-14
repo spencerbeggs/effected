@@ -1,14 +1,14 @@
 ---
 name: effected-packages
 description: >-
-  Use before writing a helper the @effected kit's 55 packages may already ship: YAML, JSONC, TOML or Markdown, globs,
+  Use before writing a helper the @effected kit's 56 packages may already ship: YAML, JSONC, TOML or Markdown, globs,
   directory walks, package.json, lockfiles, semver, commands, the GitHub API, memfs, CLI output, MCP, tokens. Also
   when choosing dependencies.
 ---
 
 # The @effected package index
 
-`@effected/*` is an Effect v4-first app kit: 55 packages (50 libraries, the `pnpm-plugin-effected` companion, and the
+`@effected/*` is an Effect v4-first app kit: 56 packages (51 libraries, the `pnpm-plugin-effected` companion, and the
 four packages of the `effected` tool). Every `effect` dependency comes from one pnpm catalog range, held to one Effect
 minor.
 
@@ -83,6 +83,7 @@ test code that uses it.
 | `@effected/images` | Image facts (format, MIME type, dimensions) from bytes, and a generated-image cache, for Effect | boundary (`./cache` needs `FileSystem`, `Path`, `Digest.Digest`) | [images.md](references/images.md) |
 | `@effected/jwt` | JWS, JWT, JWK and JWKS sign and verify over WebCrypto for Effect v4, safe for Workers | boundary (signing and verifying need core `Signature`, `JwksResolver` needs `HttpClient` and `JwksStore`) | [jwt.md](references/jwt.md) |
 | `@effected/crypto` | HMAC, message digests, constant-time comparison and AWS SigV4 request signing on Effect v4's core Mac and Digest services, safe for Workers | boundary (`Hmac`, `secretsEqual` and `SigV4` need `Mac.Mac`, `Hash`, `SigV4` and `Fingerprint.of` need `Digest.Digest`) | [crypto.md](references/crypto.md) |
+| `@effected/http` | HTTP helpers for Effect v4: bounded body reads that refuse an oversized content-length, the outbound request metrics, and a client that sends no trace context, safe for Workers | boundary (reads a message's own stream; needs nothing in `R`) | [http.md](references/http.md) |
 | `@effected/s3` | A minimal S3-compatible object client on Effect v4: conditional put, get, head, delete and strict ListObjectsV2 over SigV4, safe for Workers | boundary (`S3Client.layer` and `make` need `HttpClient`, `Digest.Digest`, `Mac.Mac`, methods then need nothing) | [s3.md](references/s3.md) |
 | `@effected/webhooks` | Inbound webhook signature verification for Effect v4: Standard Webhooks, GitHub, Stripe, Sanity, HMAC header and shared-secret presets | boundary (every `verify` needs `Mac.Mac`) | [webhooks.md](references/webhooks.md) |
 | `@effected/oidc` | OpenID Connect for Effect v4: the IdentityToken issuer contract, ID-token claims, and a discovery-backed verify over @effected/jwt | boundary (`Oidc.verify` needs `JwksResolver` and core `Signature`) | [oidc.md](references/oidc.md) |
@@ -101,7 +102,7 @@ test code that uses it.
 | `@effected/schemastore` | Build, validate, version and publish SchemaStore-shaped Draft-07 JSON Schema documents from Effect Schema sources: document assembly, ajv strict-mode validation, structural lints, catalog entries, canonical JSON and a content-comparing emit pipeline | boundary | [schemastore.md](references/schemastore.md) |
 | `@effected/store` | Durable local state for Effect: a schema-versioned, migrated SQLite store and a TTL cache with tag invalidation, eviction, and a cache event stream | integrated | [store.md](references/store.md) |
 | `@effected/workspaces` | Monorepo workspace tooling as Effect services — root discovery, package enumeration, the dependency graph, package-manager detection, pnpm catalog resolution, lockfile IO and git-based change detection | boundary | [workspaces.md](references/workspaces.md) |
-| `@effected/github` | Typed GitHub REST and GraphQL services over the octokit core request surface, with app auth and resource helpers | integrated | [github.md](references/github.md) |
+| `@effected/github` | Typed GitHub REST and GraphQL services over the application's HttpClient, with route-keyed octokit types, app auth and resource helpers | integrated | [github.md](references/github.md) |
 | `@effected/github-references` | GitHub's issue-reference grammar as pure functions: inline-in-prose harvesting, bare-line parsing and the closing-list dialect | pure | [github-references.md](references/github-references.md) |
 | `@effected/github-actions` | The GitHub Actions runtime: env, inputs, outputs, state, logging, cache, artifacts, blob storage, OIDC and the token bridge | integrated | [github-actions.md](references/github-actions.md) |
 | `@effected/github-commands` | The GitHub Actions workflow-command grammar as pure functions: render a command, and neutralize text so the runner cannot read it as one | pure | [github-commands.md](references/github-commands.md) |

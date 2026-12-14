@@ -240,6 +240,11 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					peer: { value: "^0.9.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
+				"@effected/http": {
+					dependency: "^0.1.0",
+					peer: { value: "^0.1.0", strategy: "lock-minor" },
+					source: "workspace",
+				},
 				"@effected/kit": {
 					dependency: "^0.23.0",
 					peer: { value: "^0.23.0", strategy: "lock-minor" },

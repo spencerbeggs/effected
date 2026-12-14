@@ -18,6 +18,7 @@
 				"../github-references/package.json",
 				"../github/package.json",
 				"../glob/package.json",
+				"../http/package.json",
 				"../jsonc/package.json",
 				"../jsonl/package.json",
 				"../lockfiles/package.json",

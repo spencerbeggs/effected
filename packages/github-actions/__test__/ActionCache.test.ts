@@ -213,6 +213,27 @@ describe("ActionCache", () => {
 		}),
 	);
 
+	it.effect("sends the options' restore keys in place of the key's own ladder, an empty list as none", () =>
+		Effect.gen(function* () {
+			const key = CacheKey.of("Linux", "pnpm-store", "abc123");
+			const { transfer } = fileTransfer();
+			const { calls, fetch } = twirpFetch({ GetCacheEntryDownloadURL: () => json({ ok: false }) });
+			yield* Effect.flatMap(ActionCache, (cache) =>
+				Effect.all([
+					cache.restore(["x"], key, { restoreKeys: ["Linux-"], timeout: "1 minute" }),
+					cache.restore(["x"], key, { restoreKeys: [] }),
+					cache.restore(["x"], "plain", { restoreKeys: ["pla"] }),
+					// A timeout alone keeps the key's own ladder.
+					cache.restore(["x"], key, { timeout: "1 minute" }),
+				]),
+			).pipe(Effect.provide(live(fetch, transfer)));
+			assert.deepStrictEqual(
+				calls.map((call) => call.body.restore_keys),
+				[["Linux-"], [], ["pla"], ["Linux-pnpm-store-", "Linux-"]],
+			);
+		}),
+	);
+
 	it.effect("reports a miss as nothing", () =>
 		Effect.gen(function* () {
 			const { transfer } = fileTransfer();
@@ -240,7 +261,7 @@ describe("ActionCache", () => {
 					Effect.provide(live(fetch, transfer)),
 				);
 				const matched = yield* Effect.flatMap(ActionCache, (cache) =>
-					cache.restore([file], "primary", ["Linux-"]),
+					cache.restore([file], "primary", { restoreKeys: ["Linux-"] }),
 				).pipe(Effect.provide(live(fetch, transfer)));
 				// A hit on a restore key is a PARTIAL hit; a caller that cannot tell it
 				// from an exact hit never re-saves and the cache never warms.
@@ -265,9 +286,9 @@ describe("ActionCache", () => {
 				});
 				const scope = live(fetch, transfer);
 				yield* Effect.flatMap(ActionCache, (cache) => cache.save([file], "primary")).pipe(Effect.provide(scope));
-				const matched = yield* Effect.flatMap(ActionCache, (cache) => cache.restore([file], "primary", ["prim"])).pipe(
-					Effect.provide(scope),
-				);
+				const matched = yield* Effect.flatMap(ActionCache, (cache) =>
+					cache.restore([file], "primary", { restoreKeys: ["prim"] }),
+				).pipe(Effect.provide(scope));
 				// The service prefix-matches the primary key and every restore key, so an
 				// unnamed hit may be any of them. Answering the primary here would make a
 				// partial hit read as exact, and a caller saving on non-exact hits would
@@ -871,9 +892,9 @@ describe("ActionCache", () => {
 				const { fetch } = silent();
 				const { transfer } = fileTransfer();
 				const exit = yield* settle(
-					Effect.flatMap(ActionCache, (cache) =>
-						cache.restore(["x"], "k", undefined, { requestTimeout: "2 seconds" }),
-					).pipe(Effect.provide(live(fetch, transfer))),
+					Effect.flatMap(ActionCache, (cache) => cache.restore(["x"], "k", { requestTimeout: "2 seconds" })).pipe(
+						Effect.provide(live(fetch, transfer)),
+					),
 					TestClock.adjust("1 minute"),
 				);
 				const failure = Exit.isFailure(exit) ? Option.getOrThrow(Cause.findErrorOption(exit.cause)) : undefined;
@@ -886,7 +907,7 @@ describe("ActionCache", () => {
 				const { fetch } = silent();
 				const { transfer } = fileTransfer();
 				const exit = yield* settle(
-					Effect.flatMap(ActionCache, (cache) => cache.restore(["x"], "k", undefined, { timeout: "45 seconds" })).pipe(
+					Effect.flatMap(ActionCache, (cache) => cache.restore(["x"], "k", { timeout: "45 seconds" })).pipe(
 						Effect.provide(live(fetch, transfer)),
 					),
 					TestClock.adjust("1 minute"),
@@ -937,7 +958,7 @@ describe("ActionCache", () => {
 					{ timeout: "-1 seconds" },
 				] as const) {
 					const exit = yield* Effect.exit(
-						Effect.flatMap(ActionCache, (cache) => cache.restore(["x"], "k", undefined, options)).pipe(
+						Effect.flatMap(ActionCache, (cache) => cache.restore(["x"], "k", options)).pipe(
 							Effect.provide(live(fetch, transfer)),
 						),
 					);
@@ -945,7 +966,7 @@ describe("ActionCache", () => {
 				}
 				// The control: a valid bound is no defect.
 				const ok = yield* Effect.flatMap(ActionCache, (cache) =>
-					cache.restore(["x"], "k", undefined, { requestTimeout: "5 seconds", timeout: Duration.infinity }),
+					cache.restore(["x"], "k", { requestTimeout: "5 seconds", timeout: Duration.infinity }),
 				).pipe(Effect.provide(live(fetch, transfer)));
 				assert.isTrue(Option.isNone(ok));
 			}),

@@ -2,14 +2,15 @@
 type: Decision
 title: "@effected/github owns the octokit runtime"
 description: Why the octokit client and the sealed-box primitives live in @effected/github rather than being pushed to consumers.
-status: stable
+status: deprecated
+superseded_by: github-owns-its-rest-transport.md
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-16T17:04:15Z
+  at: 2026-12-14T19:22:40Z
 x-okfit-integrity:
   generated:
-    body: 9a11c882da0ec9ec
+    body: 0a84403052caaad5
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -24,6 +25,10 @@ verified:
 ---
 
 # @effected/github owns the octokit runtime
+
+> Superseded by [`@effected/github` owns its REST transport](github-owns-its-rest-transport.md):
+> `@octokit/core` and `@octokit/plugin-paginate-rest` are no longer runtime dependencies; route
+> expansion, the request call and the `Link`-header walk are the package's own, over `HttpClient`.
 
 ## Context
 

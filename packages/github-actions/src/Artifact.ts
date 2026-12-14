@@ -9,6 +9,7 @@ import { misconfiguredDetail, resultsBackend } from "./internal/actionsResults.j
 import { unzipCommand, zipCommand, zipManifest } from "./internal/archiveCommands.js";
 import { httpFileTransfer } from "./internal/blobTransport.js";
 import { digestFileHex } from "./internal/digest.js";
+import { outboundClient } from "./internal/outbound.js";
 import { withOutputTail } from "./internal/outputTail.js";
 import { isWindowsRunner } from "./internal/runner.js";
 import { spawnOnce } from "./internal/spawn.js";
@@ -273,11 +274,8 @@ const make = (
 	| ChildProcessSpawner.ChildProcessSpawner
 > =>
 	Effect.gen(function* () {
-		// Trace context stays inside the process: `b3` and `traceparent` would hand the artifact backend and its blob store this run's trace and span
-		// ids on every request. The client span is still recorded locally.
-		const http = HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
-			Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
-		);
+		// Counted in the outbound HTTP family, and sending no trace context to a third party (see `outboundClient`).
+		const http = outboundClient(yield* HttpClient.HttpClient);
 		const fs = yield* FileSystem.FileSystem;
 		// The signed-url transport, unless a test supplied its own.
 		const transfer = custom ?? httpFileTransfer(http, fs);

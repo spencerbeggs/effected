@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T09:07:46Z
+  at: 2026-12-14T17:46:50Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:31.377Z
@@ -32,7 +32,7 @@ verified:
     at: 2026-12-10T15:37:14Z
 x-okfit-integrity:
   generated:
-    body: a1ac270c0c9e57b8
+    body: 20dfae14df063467
   verified:
     by: human:spencer
     at: 2026-12-10T15:37:14Z
@@ -487,7 +487,11 @@ credential. The environment is built in the order removal, `prependBasePath`,
 with the step's own value, whatever `set` says**; to point a child at a file of
 your own for a runner file, set it and leave it out of `share`. (`set` stays
 free to re-grant a withheld name that is not shared, and a `set` entry in
-`isolated`'s options still wins over a stand-in.) Sharing `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH` or `GITHUB_STATE`
+`isolated`'s options still wins over a stand-in.) `isolated`'s
+`scratchCwd: true` also makes an empty directory beside the stand-ins and
+passes it as `cwd`, removed with them, for a command that must not run in the
+workspace; the options type refuses a `cwd` of the caller's own beside it.
+Sharing `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH` or `GITHUB_STATE`
 lets the child write the action's outputs, the job's environment and `PATH`, or
 the state its later phases read.
 

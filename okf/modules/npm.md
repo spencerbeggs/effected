@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-11T20:11:29Z
+  at: 2026-12-14T18:27:13Z
 x-okfit-integrity:
   generated:
-    body: 37a79cc5d5422be2
+    body: 14bfe6f489487100
 ---
 
 # npm
@@ -24,7 +24,7 @@ x-okfit-integrity:
 
 ## Tier and dependency posture
 
-Boundary tier — not because of an [R2](../conventions/dependency-policy.md) edge (the `@effected/commands` dependency is itself boundary, with zero runtime dependencies, and boundary does not propagate), but because the package performs IO itself through core-declared contracts (`HttpClient`, `ChildProcessSpawner`, `FileSystem`, `Path`, and `Digest` from `effect/crypto`) required in `R` — the same shape `walker`, `xdg` and `git` share. `peerDependencies` is `effect` plus one pure-to-pure `@effected/semver` edge, used only so the range case validates through `Range.FromString`. `dependencies` is `@effected/commands`, `@effected/crypto` (pure `HttpRedaction`, which scrubs the credential out of a kept HTTP cause) and `@effected/glob` (pure, zero-dependency, for `NpmWorkspacePatterns`; a regular dependency because no glob value crosses this package's surface) and nothing else — zero external runtime dependencies. `@effected/package-json`, `@effected/lockfiles` and `@effected/workspaces` all depend on this package; the dependency arrows point at it, never away from it.
+Boundary tier — not because of an [R2](../conventions/dependency-policy.md) edge (the `@effected/commands` dependency is itself boundary, with zero runtime dependencies, and boundary does not propagate), but because the package performs IO itself through core-declared contracts (`HttpClient`, `ChildProcessSpawner`, `FileSystem`, `Path`, and `Digest` from `effect/crypto`) required in `R` — the same shape `walker`, `xdg` and `git` share. `peerDependencies` is `effect` plus one pure-to-pure `@effected/semver` edge, used only so the range case validates through `Range.FromString`. `dependencies` is `@effected/commands`, `@effected/crypto` (pure `HttpRedaction`, which scrubs the credential out of a kept HTTP cause) `@effected/glob` (pure, zero-dependency, for `NpmWorkspacePatterns`; a regular dependency because no glob value crosses this package's surface) and `@effected/http` (boundary, effect-only, for the outbound HTTP family and the propagation-off client) and nothing else — zero external runtime dependencies. `@effected/package-json`, `@effected/lockfiles` and `@effected/workspaces` all depend on this package; the dependency arrows point at it, never away from it.
 
 This package was pure until 2026-07-25, when the registry/tarball/publish services landed; a guardrail keeps it from drifting further to integrated — see [the tier guardrail](../decisions/npm-tier-guardrail.md).
 
@@ -138,8 +138,11 @@ Spans are `effected.npm.<Module>.<operation>`, with keys from the `Attr`
 registry. `NpmRegistry` and `PackageTarball` send through the application's
 `HttpClient`, and every attempt counts in `effected.npm.http.requests` (by
 `http.request.method` and `status_class`) and `effected.npm.http.duration`
-(`src/internal/metrics.ts`). Core's own HTTP client span records under the
-package's span.
+(`src/internal/metrics.ts`), recorded by `@effected/http`'s
+`HttpMetrics.instrument` until the response headers arrive, inside the
+redirect walk so each hop counts. Each client is wrapped in
+`HttpTracing.withoutPropagation`, so no trace context reaches the registry.
+Core's own HTTP client span records under the package's span.
 
 No span exit here holds what a child printed (the kit rule is in
 [observability standards](../conventions/observability-standards.md#data-safety)).

@@ -8,7 +8,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Run } from "@effected/commands";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Effect, Exit, Logger, PlatformError, References, Scope } from "effect";
+import { Effect, Exit, FileSystem, Logger, PlatformError, References, Scope } from "effect";
 import { ChildProcess } from "effect/process";
 import type { RunnerFileName } from "../src/index.js";
 import { ChildEnv, ChildSpawn } from "../src/index.js";
@@ -413,6 +413,47 @@ describe("ChildSpawn.isolated", () => {
 			assert.deepStrictEqual(Object.keys(files), [...ChildSpawn.replaceableRunnerFiles]);
 			assert.isUndefined(options.env.INPUT_TOKEN, "a private name is never shared");
 			assert.isUndefined(options.env.ACTIONS_RUNTIME_TOKEN, "a private name is never shared");
+		}).pipe(Effect.scoped, Effect.provide(handle.layer));
+	});
+
+	it.effect("scratchCwd makes an empty working directory beside the stand-ins, removed with them", () => {
+		const handle = MemoryFileSystem.makeSync({ "/tmp/child/keep.txt": "kept" });
+		return Effect.gen(function* () {
+			const scope = yield* Scope.make();
+			const { files, options } = yield* ChildSpawn.isolated("/tmp/child", {
+				base: BASE,
+				platform: "linux",
+				scratchCwd: true,
+			}).pipe(Scope.provide(scope));
+			const holder = (files.GITHUB_OUTPUT ?? "").slice(0, (files.GITHUB_OUTPUT ?? "").lastIndexOf("/"));
+			assert.strictEqual(options.cwd, `${holder}/cwd`, "the scratch directory is the child's cwd");
+			assert.deepStrictEqual(handle.volume.readDirectory(options.cwd ?? ""), [], "it is empty");
+			assert.strictEqual(options.env.GITHUB_OUTPUT, files.GITHUB_OUTPUT, "the stand-ins are still laid over");
+			// A file the child leaves behind goes with the directory.
+			yield* Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(`${options.cwd}/out.txt`, "made"));
+			yield* Scope.close(scope, Exit.void);
+			assert.isFalse(handle.volume.has(options.cwd ?? ""), "closing the scope removes the scratch directory");
+			assert.isFalse(handle.volume.has(holder));
+			assert.strictEqual(handle.volume.text("/tmp/child/keep.txt"), "kept", "the directory given stays");
+		}).pipe(Effect.provide(handle.layer));
+	});
+
+	it("refuses a cwd of the caller's own beside scratchCwd, at compile time", () => {
+		const both = () =>
+			// @ts-expect-error -- `scratchCwd: true` names the working directory itself.
+			ChildSpawn.isolated("/tmp/child", { base: BASE, platform: "linux", scratchCwd: true, cwd: "/work/repo" });
+		assert.isFunction(both);
+	});
+
+	it.effect("without scratchCwd, the caller's cwd passes through and no directory is made for one", () => {
+		const handle = MemoryFileSystem.makeSync();
+		return Effect.gen(function* () {
+			const given = yield* ChildSpawn.isolated("/tmp/child", { base: BASE, platform: "linux", cwd: "/work/repo" });
+			assert.strictEqual(given.options.cwd, "/work/repo");
+			const unset = yield* ChildSpawn.isolated("/tmp/child", { base: BASE, platform: "linux", scratchCwd: false });
+			assert.isUndefined(unset.options.cwd);
+			const holder = (unset.files.GITHUB_OUTPUT ?? "").slice(0, (unset.files.GITHUB_OUTPUT ?? "").lastIndexOf("/"));
+			assert.isFalse(handle.volume.has(`${holder}/cwd`));
 		}).pipe(Effect.scoped, Effect.provide(handle.layer));
 	});
 

@@ -36,6 +36,7 @@ export {
 	ActionCacheError,
 	type ActionCacheHit,
 	type ActionCacheOptions,
+	type ActionCacheRestoreOptions,
 	type ActionCacheShape,
 } from "./ActionCache.js";
 export {
@@ -113,7 +114,15 @@ export { GitHubCacheBlobStore } from "./BlobStore.githubCache.js";
 export { BlobStore, BlobStoreError, type BlobStoreShape, type StoredBlob } from "./BlobStore.js";
 export { S3BlobStore, type S3Config } from "./BlobStore.s3.js";
 export { BlobTransferError, type DataBlobTransfer, type FileBlobTransfer } from "./BlobTransfer.js";
-export { CacheKey, CacheKeyBadPatternError, type CacheKeyError, CacheKeyReadError } from "./CacheKey.js";
+export {
+	CacheKey,
+	CacheKeyBadPatternError,
+	type CacheKeyError,
+	type CacheKeyInvalidError,
+	CacheKeyReadError,
+	CacheKeySegmentError,
+	CacheKeyTooLongError,
+} from "./CacheKey.js";
 export {
 	CheckDocument,
 	CheckDocumentError,
@@ -164,6 +173,7 @@ export {
 export {
 	ChildSpawn,
 	type ChildSpawnCommandOptions,
+	type ChildSpawnIsolatedOptions,
 	type ChildSpawnOptions,
 	type IsolateRunnerFilesOptions,
 	type IsolatedChildSpawn,
@@ -233,6 +243,7 @@ export {
 	TestActionCacheService,
 	type TestActionCacheServiceEntry,
 	type TestActionCacheServiceEnv,
+	type TestActionCacheServiceOptions,
 	type TestActionCacheServiceShape,
 } from "./TestActionCacheService.js";
 export {
@@ -244,6 +255,7 @@ export {
 export {
 	type ExtractOptions,
 	type ProvisionArchiveOptions,
+	type ProvisionBuildOptions,
 	type ProvisionFileOptions,
 	type ProvisionedFile,
 	type RecordingToolInstaller,

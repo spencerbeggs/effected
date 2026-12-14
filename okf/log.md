@@ -3,6 +3,35 @@
 ## 2026-12-14
 
 * Updated actions-storage
+* Updated @effected/crypto
+* Added @effected/http
+* Updated @effected/images
+* Updated @effected/jwt
+* Updated effected
+* Updated actions-runtime
+* Updated github-actions
+* Updated runtimes
+* Updated @effected/github resource services
+* Updated @effected/github
+* Updated @effected/github sends every request through the application's HttpClient
+* Updated @effected/s3
+* Updated Observability standards
+* Added The outbound HTTP helpers live in @effected/http, an HTTP package, not a shared telemetry package
+* Updated npm
+* Updated @effected/github App authentication
+* Updated @effected/github GraphQL
+* Updated @effected/github REST client
+* Updated @effected/github errors and retry
+* Added @effected/github owns its REST transport
+* Updated @effected/github owns the octokit runtime
+* Updated @effected/testing
+* Updated Add a kit package
+* Updated Add a workspace package
+* Updated sbom
+* Updated @effected/markdown
+* Updated @effected/markdown frontmatter
+* Updated @effected/memfs
+* Updated scratchpad
 
 ## 2026-12-12
 

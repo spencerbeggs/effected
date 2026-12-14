@@ -18,7 +18,7 @@ A minimal client for one bucket of an S3-compatible store (S3, R2, MinIO, Spaces
 - **A `409 ConditionalRequestConflict` to a `put` is `S3ConditionalConflict`**, read from the error document's `Code` (any other `409` is `S3RequestFailed`). AWS says to retry it; the client does not.
 - **Only `NoSuchKey` is a missing object** on `get` or `delete`: read the error document's `Code`. A `404` with `NoSuchBucket`, an HTML page, plain text or an empty body is `S3RequestFailed` (a misrouted endpoint answers `404` for every key). `head` has no body, so its `404` is `S3NotFound`.
 - **Timestamps are checked before they are parsed** (`src/internal/dates.ts`): shape, then calendar. `Date` and `DateTime.make` read `"1"` as 2001 and roll `30 Feb` over to March.
-- **No trace context to the store** (`HttpClient.TracerPropagationEnabled` off). Signing time is `DateTime.now`, so `TestClock` drives it.
+- **No trace context to the store** (`@effected/http`'s `HttpTracing.withoutPropagation`; every attempt counts through `HttpMetrics.instrument`). Signing time is `DateTime.now`, so `TestClock` drives it.
 - **No timeout or retry inside the client.** Callers compose them.
 - Module-per-concept: `S3Client.ts`, `S3Error.ts`, `S3Object.ts`, `S3ListPage.ts`; pure engines in `src/internal/`; only `index.ts` re-exports.
 

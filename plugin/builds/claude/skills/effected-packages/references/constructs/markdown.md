@@ -49,7 +49,7 @@
 | `Image` | Class | Image — an inline image (`![alt](url "title")`). | build an inline image node, construct an image for stringify |
 | `ImageReference` | Class | ImageReference — an image referring to a `Definition` by identifier (`![alt][ref]`). | build a reference-style image node, image pointing at a definition by identifier |
 | `InlineCode` | Class | InlineCode — a code span: `foo` written between backtick fences in the source. `value` holds the span's content with the backtick fence stripped and the spec's space-stripping applied. | build an inline code span node, construct backtick code for stringify |
-| `JsonFrontmatter` | Variable | The json frontmatter codec, over `@effected/jsonc`. | json frontmatter codec, decode and encode json frontmatter over jsonc |
+| `JsonFrontmatter` | Variable | The json frontmatter codec, over `@effected/jsonc`. | from `@effected/markdown/json` — json frontmatter codec, decode and encode json frontmatter over jsonc |
 | `Link` | Class | Link — an inline link (`[text](url "title")`), including autolinks. | build an inline link node, construct a link or autolink for stringify |
 | `LinkBearingNode` | TypeAlias | The node types `MarkdownDocument.links` collects: the nodes that carry an outbound URL themselves (`Link`, `Image`, `Definition`) and the reference nodes that reach one through the definition index (`LinkReference`, `ImageReference`). | |
 | `LinkReference` | Class | LinkReference — a link referring to a `Definition` by identifier (`[text][ref]`). | build a reference-style link node, link pointing at a definition by identifier |
@@ -132,8 +132,8 @@
 | `Text` | Class | Text — a run of literal characters, with entity references and backslash escapes already resolved into `value`. | build a text node, construct literal run of characters for stringify |
 | `ThematicBreak` | Class | ThematicBreak — a horizontal rule (`---`, `***`, `___`). | build a thematic break node, construct a horizontal rule for stringify |
 | `ThematicBreakChar` | Variable + TypeAlias | The three characters a thematic break may be drawn with. | thematic break character literals, dash asterisk underscore |
-| `TomlFrontmatter` | Variable | The toml frontmatter codec, over `@effected/toml`. | toml frontmatter codec, decode and encode toml frontmatter over @effected/toml |
+| `TomlFrontmatter` | Variable | The toml frontmatter codec, over `@effected/toml`. | from `@effected/markdown/toml` — toml frontmatter codec, decode and encode toml frontmatter over @effected/toml |
 | `UnresolvedFootnoteReference` | Interface | A GFM footnote marker with no matching definition, from `MarkdownDocument.unresolvedFootnoteReferences`: the `[^label]` the parse left as literal text. | footnote marker with no definition, lint undefined footnotes, label and position |
-| `YamlFrontmatter` | Variable | The yaml frontmatter codec, over `@effected/yaml`. | yaml frontmatter codec, decode and encode yaml frontmatter over @effected/yaml |
+| `YamlFrontmatter` | Variable | The yaml frontmatter codec, over `@effected/yaml`. | from `@effected/markdown/yaml` — yaml frontmatter codec, decode and encode yaml frontmatter over @effected/yaml |
 | `stringify` | Function | Serialize a `Root` tree, or a single `(FlowContent:type)` node, to canonical markdown. Defined in terms of `stringifyResult` — synchronous callers can use that variant directly. | serialize a node tree to markdown without the parser, tree-shakable, effect form |
 | `stringifyResult` | Function | Serialize a `Root` tree, or a single `(FlowContent:type)` node, to canonical markdown, synchronously, as a `Result`. | serialize a node tree to markdown synchronously, parser-free bundle, result form |

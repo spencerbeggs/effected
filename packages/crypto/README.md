@@ -100,6 +100,18 @@ const archiveKey = (window: number, body: Uint8Array) =>
 
 `algorithm` is `MD5`, `SHA-1`, `SHA-256`, `SHA-384` or `SHA-512`, every algorithm core's `Digest` supports; MD5 and SHA-1 are broken for collision resistance, so use them only to match an existing protocol or checksum. The message and the encodings are those of `Hmac.sign`: a string is its UTF-8 bytes (a lone surrogate becomes `EF BF BD`, exactly as `node:crypto` writes it), a list is its parts' bytes joined in order, and `encoding` is `hex`, `base64`, `base64url` or, when omitted, raw bytes. Each part is encoded on its own, so a surrogate pair split across two parts is two lone surrogates, as it is across two `update` calls. A digest cannot fail. On `Digest.layerWebCrypto` a runtime with no `crypto.subtle` is a defect: a SHA digest dies, while MD5 runs in pure TypeScript and keeps working.
 
+## Validate a SHA-256 hex digest
+
+```ts
+import { Sha256Hex } from "@effected/crypto";
+import { Schema } from "effect";
+
+const published = Schema.decodeUnknownOption(Sha256Hex)(checksumLine.slice(0, 64));
+// Option<Sha256Hex>, lower case whatever case the file used
+```
+
+`Sha256Hex` is a schema, not an effect: 64 hexadecimal digits in either case decode to lower case, branded `Sha256Hex`, and encode as lower case. A `sha256:` prefix, surrounding whitespace or any other length is refused, never trimmed. Core's `Digest.digestHex` and `Hash.digest` with `encoding: "hex"` already write lower case, so their output decodes unchanged. Use it as a `Schema.Class` field, or decode through core's `Schema.decodeUnknownResult` or `Schema.decodeUnknownOption` where the caller is synchronous.
+
 ## Compare in constant time
 
 ```ts

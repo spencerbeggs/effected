@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Fiber, Layer, Metric, Option, Result } from "effect";
+import { Cause, Effect, Exit, Fiber, Layer, Metric, Option, Result } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
-import type { RuntimeChecksumError } from "../src/checksum.js";
+import type { RuntimeChecksumError, RuntimeChecksumOptions } from "../src/checksum.js";
 import { ChecksumFetchError, ChecksumFileError, RuntimeChecksum } from "../src/checksum.js";
 import { RuntimeDistribution } from "../src/distribution.js";
 
@@ -47,8 +47,8 @@ const text =
 	() =>
 		new Response(body, { status });
 
-const sha256 = (d: RuntimeDistribution, fetch: ReturnType<typeof fakeFetch>) =>
-	RuntimeChecksum.sha256(d).pipe(Effect.provide(fetch.layer));
+const sha256 = (d: RuntimeDistribution, fetch: ReturnType<typeof fakeFetch>, options?: RuntimeChecksumOptions) =>
+	RuntimeChecksum.sha256(d, options).pipe(Effect.provide(fetch.layer));
 
 const fileError = (error: RuntimeChecksumError): ChecksumFileError => {
 	if (!(error instanceof ChecksumFileError)) return assert.fail(`expected a ChecksumFileError, got ${error._tag}`);
@@ -158,7 +158,7 @@ describe("RuntimeChecksum.sha256", () => {
 		Effect.gen(function* () {
 			for (const [bad, line] of [
 				[`${"a".repeat(63)}  node-v24.11.0-linux-x64.tar.gz`, 2],
-				[`${HEX_A.toUpperCase()}  node-v24.11.0-linux-x64.tar.gz`, 2],
+				[`${"A".repeat(65)}  node-v24.11.0-linux-x64.tar.gz`, 2],
 				[`${"g".repeat(64)}  node-v24.11.0-darwin-x64.tar.gz`, 2],
 				[HEX_B, 2],
 			] as const) {
@@ -167,6 +167,26 @@ describe("RuntimeChecksum.sha256", () => {
 				assert.strictEqual(error.reason, "malformed", bad);
 				assert.strictEqual(error.line, line, bad);
 			}
+		}),
+	);
+
+	it.effect("reads an upper- or mixed-case sha256sum digest, answered in lower case", () =>
+		Effect.gen(function* () {
+			for (const digest of [HEX_A.toUpperCase(), `${"A".repeat(32)}${"a".repeat(32)}`]) {
+				const body = `${HEX_B}  node-v24.11.0-darwin-arm64.tar.gz\n${digest}  node-v24.11.0-linux-x64.tar.gz\n`;
+				assert.deepStrictEqual(yield* sha256(NODE, fakeFetch(text(body))), Option.some(HEX_A), digest);
+			}
+		}),
+	);
+
+	it.effect("a file that is not UTF-8 is malformed, with no line, and is not retried", () =>
+		Effect.gen(function* () {
+			const bytes = new Uint8Array([...new TextEncoder().encode(`${HEX_A}  `), 0xff, 0xfe]);
+			const fetch = fakeFetch(() => new Response(bytes, { status: 200 }));
+			const error = fileError(yield* Effect.flip(sha256(DENO, fetch)));
+			assert.strictEqual(error.reason, "malformed");
+			assert.isFalse(Object.hasOwn(error, "line"));
+			assert.strictEqual(fetch.urls.length, 1);
 		}),
 	);
 
@@ -262,6 +282,65 @@ describe("RuntimeChecksum.sha256", () => {
 			const error = fetchError(yield* Fiber.join(fiber));
 			assert.strictEqual(error.reason, "timeout");
 			assert.strictEqual(fetch.urls.length, 3);
+		}),
+	);
+});
+
+describe("RuntimeChecksum.sha256 options", () => {
+	it.effect("a timeout option bounds each attempt, and still fails as timeout", () =>
+		Effect.gen(function* () {
+			const fetch = fakeFetch(() => "hang");
+			const fiber = yield* Effect.forkChild(Effect.flip(sha256(NODE, fetch, { timeout: "1 second", retries: 0 })));
+			yield* TestClock.adjust("999 millis");
+			assert.isUndefined(fiber.pollUnsafe(), "the attempt has not timed out before its 1 second");
+			yield* TestClock.adjust("1 millis");
+			const error = fetchError(yield* Fiber.join(fiber));
+			assert.strictEqual(error.reason, "timeout");
+			assert.strictEqual(fetch.urls.length, 1);
+		}),
+	);
+
+	it.effect("retries: 0 makes one attempt", () =>
+		Effect.gen(function* () {
+			const fetch = fakeFetch(text("busy", 503), text(`${HEX_A}  node-v24.11.0-linux-x64.tar.gz\n`));
+			const error = fetchError(yield* Effect.flip(sha256(NODE, fetch, { retries: 0 })));
+			assert.strictEqual(error.reason, "status");
+			assert.strictEqual(error.status, 503);
+			assert.strictEqual(fetch.urls.length, 1);
+		}),
+	);
+
+	it.effect("a retries option sets how many retries follow the first attempt", () =>
+		Effect.gen(function* () {
+			const fetch = fakeFetch(() => "throw");
+			const fiber = yield* Effect.forkChild(Effect.flip(sha256(NODE, fetch, { retries: 3 })));
+			for (const step of ["500 millis", "1 second", "2 seconds"] as const) yield* TestClock.adjust(step);
+			assert.strictEqual(fetchError(yield* Fiber.join(fiber)).reason, "network");
+			assert.strictEqual(fetch.urls.length, 4);
+		}),
+	);
+
+	it.effect("an invalid bound is a defect naming the option, before any request", () =>
+		Effect.gen(function* () {
+			const cases: ReadonlyArray<readonly [RuntimeChecksumOptions, string]> = [
+				[{ retries: -1 }, "retries"],
+				[{ retries: Number.NaN }, "retries"],
+				[{ retries: 1.5 }, "retries"],
+				[{ retries: Number.POSITIVE_INFINITY }, "retries"],
+				[{ timeout: Number.NaN }, "timeout"],
+				[{ timeout: 0 }, "timeout"],
+				[{ timeout: -5 }, "timeout"],
+				[{ timeout: "Infinity" }, "timeout"],
+			];
+			for (const [options, name] of cases) {
+				const fetch = fakeFetch(text(`${HEX_A}  node-v24.11.0-linux-x64.tar.gz\n`));
+				const exit = yield* Effect.exit(sha256(NODE, fetch, options));
+				if (!Exit.isFailure(exit)) return assert.fail(`expected a defect for ${JSON.stringify(options)}`);
+				const defect = Cause.findDefect(exit.cause);
+				if (Result.isFailure(defect)) return assert.fail(`expected a defect, got ${Cause.pretty(exit.cause)}`);
+				assert.include(String(defect.success), name, JSON.stringify(options));
+				assert.deepStrictEqual(fetch.urls, [], "no request is sent");
+			}
 		}),
 	);
 });

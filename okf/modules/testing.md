@@ -51,10 +51,10 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-11T20:11:29Z
+  at: 2026-12-14T19:23:05Z
 x-okfit-integrity:
   generated:
-    body: cdcab685bebaaf16
+    body: f8aef5593aa8e967
 ---
 
 # @effected/testing
@@ -286,7 +286,12 @@ constraint: `TypesDiffer<A, B>` for `assertSame`, `TypesMatch<T>` for
 `assertNotSame`. Two cases cannot be named: `any` against a differing type
 can only say that it does not satisfy `never`, and `assertNotSame<never,
 never>` reports a missing argument. `assertNotSame` is the control that
-shows a type distinguishes what it should. The module is
+shows a type distinguishes what it should. Kit test files pin a type
+through these two rather than a local `Equals` alias plus an
+`assertType` or a `const x: Equals<…> = true`: the copies in `cli-kit`,
+`config-file`, `github-actions`, `images`, `jsonl` and `markdown` moved onto
+them, and `images`' copy compared by mutual assignability, which the move
+tightened to `Types.Equals`. The module is
 `packages/testing/src/TypeEquality.ts`, pinned by
 `packages/testing/__test__/TypeEquality.test.ts`, and both functions are
 published through `@effected/plugin/testing`, so their TSDoc is written for

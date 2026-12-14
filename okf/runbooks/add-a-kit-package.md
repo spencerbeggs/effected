@@ -8,10 +8,10 @@ tags:
   - architecture
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-11-13T06:27:13Z
+  at: 2026-12-14T19:23:05Z
 x-okfit-integrity:
   generated:
-    body: f41ad9a4ad5a57ea
+    body: 98150ea709aac1fa
 ---
 
 # Add a kit package
@@ -51,6 +51,19 @@ that does not yet exist.
    fails on a publishable package with no row, a row with no reference file
    and a count that disagrees with the packages on disk, so it goes red at
    scaffold time if this is left for later.
+   Add its row to
+   `plugin/skills/effected-packages/references/using-the-kit/package-table.md`
+   too, the table that says what each package contains and when to reach
+   for it.
+   Then raise the hard-coded counts in the root `CLAUDE.md` (the workspace
+   and publishable counts under "Repository Layout" and the roster count
+   under "Package context files") and the roster count in the Project
+   concept. The root `__test__/package-counts.test.ts` fails until they
+   agree with `packages/` on disk. Grep for the old number before you
+   finish (`grep -rn "<old count> \(workspace \|publishable \)\?packages"
+   --include=*.md . | grep -v node_modules`): a prose count elsewhere has
+   no test, and dated records under `okf/log.md`, `okf/incidents/` and
+   `okf/measurements/` keep the number they recorded.
 8. **Wire it into the workspace checks.**
    - Place the package in a layer of `lib/configs/layers.json`, below
      every package it depends on and above every package that depends on
@@ -64,6 +77,13 @@ that does not yet exist.
      refuses a membership gap rather than guessing the first range, so
      this is written by hand. Write a `@effected/pnpm-plugin-effected`
      changeset for the new catalog entry.
+   - Run `pnpm spans:generate` before `pnpm spans:check`. The check
+     compares a fresh scan with the committed index under
+     `plugin/skills/effected-packages/references/spans/`, so a new package
+     fails it as `<pkg>.md: missing; run pnpm spans:generate` until its
+     index file is written. A package with no span, metric or log
+     annotation gets no file, and the private `testing` package is skipped.
+     Never hand-edit the generated file.
 
 Step 2's mechanical half — creating the workspace package skeleton — is
 [add a workspace package](add-a-workspace-package.md), the ordered
@@ -81,6 +101,9 @@ for what that file must state.
 The package has a Module concept in `okf/modules/`, a working
 `packages/X` directory that builds and tests cleanly, a wired
 api-extractor model, any durable design lessons distilled into plugin
-skills, a row in the Project concept's package table, a router row in the `effected-packages` skill, a place in
+skills, a row in the Project concept's package table, a router row in the
+`effected-packages` skill and a row in its package table, package counts in
+the root `CLAUDE.md` and the Project concept that match `packages/`, a
+generated span index that `pnpm spans:check` accepts, a place in
 `lib/configs/layers.json`, and an `effected` catalog entry that
 `pnpm catalog:check` reports in sync.

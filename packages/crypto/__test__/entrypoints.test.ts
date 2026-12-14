@@ -45,9 +45,12 @@ describe("root entrypoint", () => {
 			"Hash",
 			"Hmac",
 			"HttpRedaction",
+			"Sha256Hex",
 			"SigV4",
 			"SigV4EncodingError",
 			"SigV4PathError",
+			"StableJson",
+			"StableJsonError",
 		]);
 		const reexported = specifiersOf(resolve(SRC, "index.ts"));
 		assert.isTrue(reexported.length > 0);

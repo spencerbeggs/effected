@@ -86,7 +86,7 @@ describe("ImageBackend.layerDirectory", () => {
 	it.effect("a key that is not a digest dies — it can never become a path", () =>
 		Effect.gen(function* () {
 			const images = yield* ImageBackend;
-			for (const bad of ["../escape", "A".repeat(64), "a".repeat(63)]) {
+			for (const bad of ["../escape", "a".repeat(63), "g".repeat(64), ` ${"a".repeat(63)}`]) {
 				const exit = yield* Effect.exit(images.get(bad));
 				assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause), bad);
 				const written = yield* Effect.exit(images.set({ key: bad, value: PNG, contentType: "image/png" }));
@@ -96,6 +96,19 @@ describe("ImageBackend.layerDirectory", () => {
 			const fs = yield* FileSystem.FileSystem;
 			assert.isFalse(yield* fs.exists(DIR));
 			assert.isFalse(yield* fs.exists("/cache/escape.png"));
+		}).pipe(Effect.provide(backend())),
+	);
+
+	it.effect("an upper-case key is lowered, so it names the lower-case key's file", () =>
+		Effect.gen(function* () {
+			const images = yield* ImageBackend;
+			yield* images.set({ key: KEY.toUpperCase(), value: PNG, contentType: "image/png" });
+			const fs = yield* FileSystem.FileSystem;
+			assert.deepStrictEqual(yield* fs.readDirectory(DIR), [`${KEY}.png`]);
+			for (const key of [KEY, KEY.toUpperCase(), `${"A".repeat(32)}${"a".repeat(32)}`]) {
+				const stored = yield* images.get(key);
+				assert.isTrue(Option.isSome(stored) && stored.value.contentType === "image/png", key);
+			}
 		}).pipe(Effect.provide(backend())),
 	);
 

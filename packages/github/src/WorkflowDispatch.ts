@@ -313,8 +313,8 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 				...(client.apiVersion < RUN_DETAILS_BY_DEFAULT ? { return_run_details: true } : {}),
 			},
 		);
-		// The client hands back only `data`. octokit answers a 204 (or 205) by
-		// returning before it reads the body, leaving `data` at its initial `""`;
+		// The client hands back only `data`. The transport answers a 204 (or 205)
+		// without reading the body, leaving `data` at its initial `""`;
 		// any 2xx with a body is parsed. So `""` is exactly "no run details".
 		// `null` is the fixture convention for a no-body route; a real 200 body
 		// never parses to a bare `null`, so accepting it costs nothing.

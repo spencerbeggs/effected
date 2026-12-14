@@ -1,6 +1,7 @@
+import { StableJson } from "@effected/crypto";
 import { GlobSet } from "@effected/glob";
 import { descend } from "@effected/walker";
-import { Effect, FileSystem, Option, Path, Schema } from "effect";
+import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
 import { sha256, sha256Hex } from "./internal/digest.js";
 
 /**
@@ -53,6 +54,53 @@ export class CacheKeyBadPatternError extends Schema.TaggedError<CacheKeyBadPatte
 export type CacheKeyError = CacheKeyReadError | CacheKeyBadPatternError;
 
 /**
+ * Raised when segments would make a key longer than {@link CacheKey.maxLength}.
+ *
+ * @public
+ */
+export class CacheKeyTooLongError extends Schema.TaggedError<CacheKeyTooLongError>()("CacheKeyTooLongError", {
+	/** The length of the key the segments would make. */
+	length: Schema.Number,
+}) {
+	override get message(): string {
+		return `A cache key of ${this.length} characters is longer than the ${MAX_KEY_LENGTH} GitHub accepts`;
+	}
+}
+
+/**
+ * Raised when a segment is empty or holds a comma or a line break.
+ *
+ * @public
+ */
+export class CacheKeySegmentError extends Schema.TaggedError<CacheKeySegmentError>()("CacheKeySegmentError", {
+	/** The segment's position, from 0. */
+	index: Schema.Number,
+	/**
+	 * `empty`: the segment is the empty string. `reservedCharacter`: it holds a comma, a line feed or a
+	 * carriage return, which the runner reads as the end of a restore key.
+	 */
+	reason: Schema.Literals(["empty", "reservedCharacter"]),
+}) {
+	override get message(): string {
+		return this.reason === "empty"
+			? `Cache key segment ${this.index} is empty`
+			: `Cache key segment ${this.index} holds a comma or a line break`;
+	}
+}
+
+/**
+ * Why segments do not make a key: what {@link CacheKey.fromSegments} fails with, and what
+ * {@link CacheKey.of}, {@link CacheKey.forBranch} and {@link CacheKey.withNamespace} throw.
+ *
+ * @remarks
+ * Not part of {@link CacheKeyError}: building a key reads nothing, and a caller that derives keys from
+ * files handles those failures apart from a key it built wrong.
+ *
+ * @public
+ */
+export type CacheKeyInvalidError = CacheKeyTooLongError | CacheKeySegmentError;
+
+/**
  * The separator between key segments.
  *
  * @remarks
@@ -74,6 +122,9 @@ const SEGMENT_ESCAPES: Readonly<Record<string, string>> = {
 /** GitHub refuses a cache key longer than this. */
 const MAX_KEY_LENGTH = 512;
 
+/** The characters a segment may not hold: the runner delimits the restore-key list with them. */
+const RESERVED = /[,\n\r]/u;
+
 /**
  * One component of a cache key.
  *
@@ -82,6 +133,31 @@ const MAX_KEY_LENGTH = 512;
  * restore-key list — a segment carrying one would silently become two keys.
  */
 const Segment = Schema.String.check(Schema.isPattern(/^[^,\n\r]+$/u));
+
+/**
+ * What is wrong with `segments`, checked in the order the runner would trip on it: each segment,
+ * then the joined length. The same rules as the `Segments` schema, said as a typed error.
+ */
+const invalid = (segments: ReadonlyArray<string>): Option.Option<CacheKeyInvalidError> => {
+	for (const [index, segment] of segments.entries()) {
+		if (segment === "") {
+			return Option.some(new CacheKeySegmentError({ index, reason: "empty" }));
+		}
+		if (RESERVED.test(segment)) {
+			return Option.some(new CacheKeySegmentError({ index, reason: "reservedCharacter" }));
+		}
+	}
+	const length = segments.join(SEPARATOR).length;
+	return length > MAX_KEY_LENGTH ? Option.some(new CacheKeyTooLongError({ length })) : Option.none();
+};
+
+/** Throw {@link invalid}'s typed error, when there is one: the throwing constructors' one check. */
+const assertValid = (segments: ReadonlyArray<string>): void => {
+	const error = invalid(segments);
+	if (Option.isSome(error)) {
+		throw error.value;
+	}
+};
 
 const Segments = Schema.NonEmptyArray(Segment).check(
 	Schema.makeFilter((values) => values.join(SEPARATOR).length <= MAX_KEY_LENGTH, {
@@ -180,15 +256,48 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 	 * "every prefix".
 	 */
 	get restoreKeys(): ReadonlyArray<string> {
-		const rung = (length: number): string => `${this.segments.slice(0, length).join(SEPARATOR)}${SEPARATOR}`;
 		if (this.restoreDepths !== undefined) {
-			return this.restoreDepths.map(rung);
+			return this.restoreDepths.map((depth) => this.rung(depth));
 		}
 		const rungs: Array<string> = [];
-		for (let length = this.segments.length - 1; length >= 1; length -= 1) {
-			rungs.push(rung(length));
+		for (let depth = this.segments.length - 1; depth >= 1; depth -= 1) {
+			rungs.push(this.rung(depth));
 		}
 		return rungs;
+	}
+
+	/**
+	 * One restore rung: the first `depth` segments and the separator, exactly as
+	 * `withRestoreDepths([depth])` would make it.
+	 *
+	 * @remarks
+	 * For a caller that needs one rung as a string (to compare a hit's
+	 * `matchedKey` with, or to name in a log line) without building a second
+	 * key. It ignores this key's own ladder policy: the rung is a function of
+	 * the segments alone.
+	 *
+	 * A `depth` outside `1..segments.length - 1`, or a fractional one, is a
+	 * wiring mistake and **throws a `RangeError`**, as
+	 * {@link CacheKey.withRestoreDepths} refuses it: `0` would match every
+	 * cache in the repository, and `segments.length` is the primary key
+	 * followed by a separator, which matches nothing the primary key does not
+	 * already reach.
+	 *
+	 * @example
+	 * ```ts
+	 * import { CacheKey } from "@effected/github-actions";
+	 *
+	 * const key = CacheKey.of("Linux", "X64", "v1hash", "main", "lockhash");
+	 * key.rung(3); // "Linux-X64-v1hash-"
+	 * ```
+	 */
+	rung(depth: number): string {
+		if (!Number.isInteger(depth) || depth < 1 || depth > this.segments.length - 1) {
+			throw new RangeError(
+				`A restore depth must be an integer between 1 and ${this.segments.length - 1}, got ${depth}`,
+			);
+		}
+		return `${this.segments.slice(0, depth).join(SEPARATOR)}${SEPARATOR}`;
 	}
 
 	/**
@@ -266,6 +375,10 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 	 * another can follow with {@link CacheKey.withRestoreDepths} and get an
 	 * in-namespace ladder deliberately.
 	 *
+	 * A namespace that is empty, holds a comma or a line break, or makes the
+	 * key longer than {@link CacheKey.maxLength} throws, as {@link CacheKey.of}
+	 * does.
+	 *
 	 * @example
 	 * ```ts
 	 * import { CacheKey } from "@effected/github-actions";
@@ -278,7 +391,9 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 	 * @param segment - The namespace, e.g. a cache-bust token.
 	 */
 	withNamespace(segment: string): CacheKey {
-		return CacheKey.make({ segments: [segment, ...this.segments], restoreDepths: [] });
+		const segments: [string, ...Array<string>] = [segment, ...this.segments];
+		assertValid(segments);
+		return CacheKey.make({ segments, restoreDepths: [] });
 	}
 
 	/**
@@ -293,9 +408,60 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 	 * store. Pass any segment that can hold a `-` (a version, a branch name)
 	 * through {@link CacheKey.encodeSegment}, or through
 	 * {@link CacheKey.digest} when it need not stay readable.
+	 *
+	 * **Throws a {@link CacheKeyInvalidError}** when a segment is empty or
+	 * holds a comma or a line break, or the key would be longer than
+	 * {@link CacheKey.maxLength}: the typed error itself, not a schema
+	 * failure, so its `message` says which. Call it with segments you control.
+	 * For segments built from data (a tool name, a runner's `ImageOS`, an
+	 * input), call {@link CacheKey.fromSegments}, which answers the same error
+	 * as a `Result`, so a key that cannot be made becomes a warning and an
+	 * uncached run instead of a defect.
 	 */
 	static of(...segments: readonly [string, ...ReadonlyArray<string>]): CacheKey {
+		assertValid(segments);
 		return CacheKey.make({ segments });
+	}
+
+	/**
+	 * The most characters a key may hold: 512, GitHub's limit.
+	 *
+	 * @remarks
+	 * Measured over the joined key, separators included, which is
+	 * `key.length`. {@link CacheKey.fromSegments} checks it for you.
+	 */
+	static readonly maxLength: number = MAX_KEY_LENGTH;
+
+	/**
+	 * A key from its segments, or the typed reason the segments make none.
+	 *
+	 * @remarks
+	 * {@link CacheKey.of}'s check without the throw, for segments built from
+	 * data: it fails with a {@link CacheKeySegmentError} for the first segment
+	 * that is empty or holds a comma or a line break, and then with a
+	 * {@link CacheKeyTooLongError} when the joined key would be longer than
+	 * {@link CacheKey.maxLength}. A cache problem is a reason to run uncached,
+	 * so a caller usually logs the error's `message` as a warning and goes on.
+	 *
+	 * @example
+	 * ```ts
+	 * import { CacheKey } from "@effected/github-actions";
+	 * import { Effect, Result } from "effect";
+	 *
+	 * const restore = (tool: string, version: string) =>
+	 *   Result.match(CacheKey.fromSegments(["Linux", CacheKey.encodeSegment(tool), CacheKey.encodeSegment(version)]), {
+	 *     onFailure: (error) => Effect.logWarning(`not caching ${tool}: ${error.message}`),
+	 *     onSuccess: (key) => Effect.log(`restoring ${key.key}`),
+	 *   });
+	 * ```
+	 */
+	static fromSegments(
+		segments: readonly [string, ...ReadonlyArray<string>],
+	): Result.Result<CacheKey, CacheKeyInvalidError> {
+		return Option.match(invalid(segments), {
+			onNone: () => Result.succeed(CacheKey.make({ segments })),
+			onSome: Result.fail,
+		});
 	}
 
 	/**
@@ -316,7 +482,13 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 	 * found under encoded ones.
 	 *
 	 * Case is kept as given, and the cache service compares keys without
-	 * regard to case: two keys that differ only in case name one entry.
+	 * regard to case: two keys that differ only in case name one entry, so a
+	 * tool named `Foo` and one named `foo` share a cache. When case is
+	 * significant, pass the value through {@link CacheKey.digest} instead:
+	 * the digest of `Foo` and the digest of `foo` differ, and a digest is
+	 * lower-case hex, which no comparison can fold. Keep the readable form
+	 * beside it as a segment of its own when a person needs to recognise the
+	 * entry (`CacheKey.of("Linux", CacheKey.encodeSegment(name), CacheKey.digest(name))`).
 	 *
 	 * @example
 	 * ```ts
@@ -345,7 +517,8 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 	 *
 	 * Every part is an explicit argument rather than read from the environment,
 	 * so a key is reproducible outside a runner and a test needs no ambient
-	 * state.
+	 * state. Invalid parts throw a {@link CacheKeyInvalidError}, as
+	 * {@link CacheKey.of} does.
 	 */
 	static forBranch(options: {
 		/** What is being cached, e.g. `"pnpm-store"`. */
@@ -362,11 +535,12 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 		if (options.hash !== undefined) {
 			segments.push(options.hash);
 		}
+		assertValid(segments);
 		return CacheKey.make({ segments });
 	}
 
 	/**
-	 * A segment-safe short digest of a string.
+	 * A segment-safe short digest of a string, or of a JSON object.
 	 *
 	 * @remarks
 	 * {@link CacheKey.hashFiles} covers file *content*; this covers the key
@@ -391,6 +565,17 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 	 * SHA-256 has, and asking for more would silently answer fewer characters
 	 * than the caller believes it got.
 	 *
+	 * **An object is digested as its stable JSON text**, `@effected/crypto`'s
+	 * `StableJson.encode`: keys sorted at every depth, `undefined` members
+	 * dropped, array order kept. So two objects that differ only in key order
+	 * share a digest, and `digest(value)` equals `digest(text)` where `text` is
+	 * `StableJson.encode(value)`'s success. A value with no stable JSON text (a
+	 * `Date`, a class instance, a non-finite number, an `undefined` array
+	 * element, nesting past 256 levels) **throws** its `StableJsonError`: build
+	 * the object from plain data you control. For an object that holds data
+	 * you cannot vouch for, call `StableJson.encode` yourself and digest the
+	 * text, which keeps the refusal a `Result`.
+	 *
 	 * @example
 	 * ```ts
 	 * import { CacheKey } from "@effected/github-actions";
@@ -399,14 +584,16 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 	 *   "Linux",
 	 *   CacheKey.digest("node:24.4.0,pnpm:10.13.1"),
 	 *   CacheKey.digest("feat/my-branch"),
+	 *   CacheKey.digest({ tool: "jq", version: "1.7.1", env: { CC: "clang", AR: "ar" } }),
 	 * );
 	 * ```
 	 */
-	static digest(input: string, length: number = 8): string {
+	static digest(input: string | { readonly [key: string]: unknown }, length: number = 8): string {
 		if (!Number.isInteger(length) || length < 1 || length > 64) {
 			throw new RangeError(`A digest length must be an integer between 1 and 64, got ${length}`);
 		}
-		return sha256Hex(input).slice(0, length);
+		const text = typeof input === "string" ? input : Result.getOrThrowWith(StableJson.encode(input), (error) => error);
+		return sha256Hex(text).slice(0, length);
 	}
 
 	/**

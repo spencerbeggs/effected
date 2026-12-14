@@ -8,7 +8,8 @@ cut across packages.
 - **Every published kit package is `0.x`, so a minor is a breaking line.** Whether a package has published at all is a check, not something to remember: `npm view @effected/<name> version`.
 - **`@effected/markdown` peers on `@effected/yaml` / `@effected/toml` /
   `@effected/jsonc` *optionally*** (`peerDependenciesMeta`), consumed only by the
-  three frontmatter codec modules. Parsing markdown pulls in none of them. Note
+  three frontmatter codecs, which ship from `@effected/markdown/yaml`, `/toml`
+  and `/json` and never from the root. Parsing markdown pulls in none of them. Note
   also that **markdown→HTML and HTML→markdown are permanently out of scope**: to
   render, project via `Mdast` and hand the plain-mdast tree to a renderer.
 - **`@effected/package-json` delegates license validity to `@effected/spdx`** —
@@ -90,7 +91,8 @@ cut across packages.
   `@effected/commands/node-bounded` (`runBounded`, a deadline-bounded child
   process that loads without `effect`),
   `@effected/app/testing` (`AppTest`), `@effected/plugin/testing` (`SpanCapture`, `MetricSnapshot`, `assertSame`), `@effected/markdown/stringify` (serialize
-  markdown with no parser in the bundle), `@effected/mcp-kit/node` (`StdioCapture`),
+  markdown with no parser in the bundle), `@effected/markdown/yaml`, `/toml` and
+  `/json` (the frontmatter codecs, behind the optional format-package peers), `@effected/mcp-kit/node` (`StdioCapture`),
   `@effected/cli-kit/testing` (`CliTest`, `TestTerminal`), `@effected/cli-kit/ui`
   (Ink screens and the live view, behind the optional `ink`/`react` peers),
   `@effected/cli-kit/ui/testing` (`CliUiTest`), `@effected/mcp-kit/testing` (`McpHarness`,

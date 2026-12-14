@@ -59,8 +59,24 @@ export const decodeIntegrityRecord = Schema.decodeUnknownEffect(Schema.fromJsonS
 /** Encode a record as the file's text. */
 export const encodeIntegrityRecord = Schema.encodeEffect(Schema.fromJsonString(IntegrityRecord));
 
+/**
+ * Encode a record as the file's text, synchronously: {@link encodeIntegrityRecord}'s answer for a record built in this
+ * package, whose two optional string fields cannot fail to encode.
+ */
+export const integrityRecordText: (record: IntegrityRecord) => string = Schema.encodeSync(
+	Schema.fromJsonString(IntegrityRecord),
+);
+
 /** The record's `package` value for a `ToolInstaller` install verified against `sha256` (lowercase hex). */
 export const sha256Record = (sha256: string): string => `sha256.${sha256}`;
+
+/**
+ * The record a `ToolInstaller` install writes: `package` holding the verified `sha256` (lowercase hex) in
+ * {@link sha256Record}'s form, or no field at all for an install that verified no digest but must still mark its entry
+ * complete (`provisionBuild`'s).
+ */
+export const toolInstallerRecord = (sha256: string | undefined): IntegrityRecord =>
+	sha256 === undefined ? {} : { package: sha256Record(sha256) };
 
 /**
  * Whether a caller's path relative to an entry names the record at its root: a `binary` or `requires` path that would

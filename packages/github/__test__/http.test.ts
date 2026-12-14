@@ -2,14 +2,15 @@ import { assert, describe, it } from "@effect/vitest";
 import { Cause, Deferred, Effect, Fiber } from "effect";
 import type { HttpClientRequest } from "effect/http";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
-import { TransportFailure, fetchOver } from "../src/internal/http.js";
+import type { WireRequest } from "../src/internal/http.js";
+import { TransportFailure, sendOver } from "../src/internal/http.js";
 
 /**
- * The `fetch` octokit is handed, adapted from the application's `HttpClient`.
+ * The send function the REST and GraphQL transport uses, over the application's `HttpClient`.
  *
  * @remarks
- * Every test drives the adapter with a client built over `HttpClient.make`, so what reaches "the wire" is exactly the
- * `HttpClientRequest` the handler records, and what comes back is exactly the `Response` octokit would read.
+ * Every test drives it with a client built over `HttpClient.make`, so what reaches "the wire" is exactly the
+ * `HttpClientRequest` the handler records, and what comes back is exactly the response the transport reads.
  */
 
 const SECRET = "client-secret-0123456789abcdef";
@@ -38,39 +39,27 @@ const fakeClient = (answer: (request: HttpClientRequest.HttpClientRequest, index
 	return { client, seen };
 };
 
-/** The adapted `fetch` over `client`, bound to the running fiber's context. */
-const adapted = (client: HttpClient.HttpClient) =>
-	Effect.map(Effect.context<never>(), (context) => fetchOver(client)(context));
-
-/** Call the adapted `fetch` and read its whole answer back. */
-const call = (fetch: typeof globalThis.fetch, url: string, init?: RequestInit) =>
-	Effect.promise(async () => {
-		const response = await fetch(url, init);
-		return { status: response.status, url: response.url, headers: response.headers, bytes: await response.bytes() };
-	});
-
-/** Call the adapted `fetch` and capture what it rejected with. */
-const rejection = (fetch: typeof globalThis.fetch, url: string, init?: RequestInit) =>
-	Effect.promise(() =>
-		fetch(url, init).then(
-			() => assert.fail("expected the fetch to reject"),
-			(error: unknown) => error,
-		),
-	);
+/** A GET of `url` with no headers and no body, overridable. */
+const wire = (url: string, overrides: Partial<WireRequest> = {}): WireRequest => ({
+	method: "GET",
+	url,
+	headers: {},
+	body: undefined,
+	...overrides,
+});
 
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
-describe("fetchOver: statuses", () => {
+describe("sendOver: statuses", () => {
 	for (const [status, body] of [
 		[200, '{"ok":true}'],
 		[404, '{"message":"Not Found"}'],
 		[500, "boom"],
 	] as const) {
-		it.effect(`answers a ${status} as a Response with its body`, () =>
+		it.effect(`answers a ${status} with its body`, () =>
 			Effect.gen(function* () {
 				const { client } = fakeClient(() => new Response(body, { status }));
-				const { fetch } = yield* adapted(client);
-				const response = yield* call(fetch, "https://api.github.com/x");
+				const response = yield* sendOver(client)(wire("https://api.github.com/x"));
 				assert.strictEqual(response.status, status);
 				assert.strictEqual(text(response.bytes), body);
 			}),
@@ -78,36 +67,38 @@ describe("fetchOver: statuses", () => {
 	}
 
 	for (const status of [204, 304]) {
-		it.effect(`answers a ${status} with a null body`, () =>
+		it.effect(`answers a ${status} with an empty body`, () =>
 			Effect.gen(function* () {
 				const { client } = fakeClient(() => new Response(null, { status }));
-				const { fetch } = yield* adapted(client);
-				const response = yield* Effect.promise(() => fetch("https://api.github.com/x"));
+				const response = yield* sendOver(client)(wire("https://api.github.com/x"));
 				assert.strictEqual(response.status, status);
-				assert.isNull(response.body);
+				assert.strictEqual(response.bytes.length, 0);
 			}),
 		);
 	}
 
-	it.effect("carries the response URL octokit's paginator reads", () =>
+	it.effect("carries the response URL a comparison walk continues from", () =>
 		Effect.gen(function* () {
 			const { client } = fakeClient(() => new Response("[]", { status: 200 }));
-			const { fetch } = yield* adapted(client);
-			const response = yield* call(fetch, "https://api.github.com/repos/o/r/compare/a...b?page=2");
+			const response = yield* sendOver(client)(wire("https://api.github.com/repos/o/r/compare/a...b?page=2"));
 			assert.strictEqual(response.url, "https://api.github.com/repos/o/r/compare/a...b?page=2");
 		}),
 	);
 });
 
-describe("fetchOver: headers and bodies", () => {
-	it.effect("sends octokit's headers as given, adds no content type and no trace context", () =>
+describe("sendOver: headers and bodies", () => {
+	it.effect("sends the headers as given, adds no content type and no trace context", () =>
 		Effect.gen(function* () {
 			const { client, seen } = fakeClient(() => new Response("{}", { status: 200 }));
-			const { fetch } = yield* adapted(client);
-			yield* call(fetch, "https://api.github.com/x", {
-				method: "GET",
-				headers: { authorization: `token ${TOKEN}`, "x-github-api-version": "2026-03-10", accept: "application/json" },
-			});
+			yield* sendOver(client)(
+				wire("https://api.github.com/x", {
+					headers: {
+						authorization: `token ${TOKEN}`,
+						"x-github-api-version": "2026-03-10",
+						accept: "application/json",
+					},
+				}),
+			);
 			assert.deepStrictEqual(seen[0]?.headers, {
 				authorization: `token ${TOKEN}`,
 				"x-github-api-version": "2026-03-10",
@@ -117,26 +108,26 @@ describe("fetchOver: headers and bodies", () => {
 		}),
 	);
 
-	it.effect("sends a text body as its bytes under octokit's content type", () =>
+	it.effect("sends a text body as its bytes under the given content type", () =>
 		Effect.gen(function* () {
 			const { client, seen } = fakeClient(() => new Response("{}", { status: 201 }));
-			const { fetch } = yield* adapted(client);
-			yield* call(fetch, "https://api.github.com/x", {
-				method: "POST",
-				headers: { "content-type": "application/json; charset=utf-8" },
-				body: '{"name":"é"}',
-			});
+			yield* sendOver(client)(
+				wire("https://api.github.com/x", {
+					method: "POST",
+					headers: { "content-type": "application/json; charset=utf-8" },
+					body: '{"name":"é"}',
+				}),
+			);
 			assert.strictEqual(seen[0]?.method, "POST");
 			assert.strictEqual(seen[0]?.headers["content-type"], "application/json; charset=utf-8");
 			assert.strictEqual(text(seen[0]?.body ?? new Uint8Array()), '{"name":"é"}');
 		}),
 	);
 
-	it.effect("adds no content type to a body octokit sent without one", () =>
+	it.effect("adds no content type to a body sent without one", () =>
 		Effect.gen(function* () {
 			const { client, seen } = fakeClient(() => new Response("{}", { status: 201 }));
-			const { fetch } = yield* adapted(client);
-			yield* call(fetch, "https://api.github.com/x", { method: "POST", body: new Uint8Array([1]) });
+			yield* sendOver(client)(wire("https://api.github.com/x", { method: "POST", body: new Uint8Array([1]) }));
 			assert.isUndefined(seen[0]?.headers["content-type"]);
 		}),
 	);
@@ -144,13 +135,13 @@ describe("fetchOver: headers and bodies", () => {
 	it.effect("sends a byte body unchanged", () =>
 		Effect.gen(function* () {
 			const { client, seen } = fakeClient(() => new Response("{}", { status: 201 }));
-			const { fetch } = yield* adapted(client);
-			const bytes = new Uint8Array([0, 255, 1, 254]);
-			yield* call(fetch, "https://uploads.github.com/x", {
-				method: "POST",
-				headers: { "content-type": "application/octet-stream" },
-				body: bytes,
-			});
+			yield* sendOver(client)(
+				wire("https://uploads.github.com/x", {
+					method: "POST",
+					headers: { "content-type": "application/octet-stream" },
+					body: new Uint8Array([0, 255, 1, 254]),
+				}),
+			);
 			assert.deepStrictEqual([...(seen[0]?.body ?? [])], [0, 255, 1, 254]);
 		}),
 	);
@@ -167,48 +158,29 @@ describe("fetchOver: headers and bodies", () => {
 				new Response(binary, { status: 200, headers: { "content-type": "application/octet-stream" } }),
 			];
 			const { client } = fakeClient((_, index) => replies[index] ?? new Response(null, { status: 500 }));
-			const { fetch } = yield* adapted(client);
-			const json = yield* call(fetch, "https://api.github.com/a");
-			assert.strictEqual(json.headers.get("x-ratelimit-remaining"), "9");
-			assert.strictEqual(json.headers.get("content-type"), "application/json");
+			const send = sendOver(client);
+			const json = yield* send(wire("https://api.github.com/a"));
+			assert.strictEqual(json.headers["x-ratelimit-remaining"], "9");
+			assert.strictEqual(json.headers["content-type"], "application/json");
 			assert.strictEqual(text(json.bytes), '{"a":1}');
-			assert.strictEqual(text((yield* call(fetch, "https://api.github.com/b")).bytes), "plain");
-			assert.deepStrictEqual([...(yield* call(fetch, "https://api.github.com/c")).bytes], [...binary]);
-		}),
-	);
-
-	it.effect("refuses a Request object and a stream body before anything is sent", () =>
-		Effect.gen(function* () {
-			const { client, seen } = fakeClient(() => new Response("{}", { status: 200 }));
-			const { fetch } = yield* adapted(client);
-			const asRequest = yield* Effect.promise(() =>
-				fetch(new Request("https://api.github.com/x")).then(
-					() => undefined,
-					(error: unknown) => error,
-				),
-			);
-			assert.instanceOf(asRequest, TypeError);
-			const streamed = yield* rejection(fetch, "https://api.github.com/x", {
-				method: "POST",
-				body: new ReadableStream(),
-			});
-			assert.instanceOf(streamed, TypeError);
-			assert.strictEqual(seen.length, 0);
+			assert.strictEqual(text((yield* send(wire("https://api.github.com/b"))).bytes), "plain");
+			assert.deepStrictEqual([...(yield* send(wire("https://api.github.com/c"))).bytes], [...binary]);
 		}),
 	);
 });
 
-describe("fetchOver: redirects", () => {
+describe("sendOver: redirects", () => {
 	const redirecting = (location: string) =>
 		fakeClient((_, index) =>
 			index === 0 ? new Response(null, { status: 302, headers: { location } }) : new Response("done", { status: 200 }),
 		);
 
-	it.effect("follows a redirect by default, answering the final response and URL", () =>
+	it.effect("follows a redirect, answering the final response and URL", () =>
 		Effect.gen(function* () {
 			const { client, seen } = redirecting("https://api.github.com/moved");
-			const { fetch } = yield* adapted(client);
-			const response = yield* call(fetch, "https://api.github.com/x", { headers: { authorization: `token ${TOKEN}` } });
+			const response = yield* sendOver(client)(
+				wire("https://api.github.com/x", { headers: { authorization: `token ${TOKEN}` } }),
+			);
 			assert.strictEqual(response.status, 200);
 			assert.strictEqual(text(response.bytes), "done");
 			assert.strictEqual(response.url, "https://api.github.com/moved");
@@ -219,38 +191,18 @@ describe("fetchOver: redirects", () => {
 	it.effect("drops the credential on a redirect to another origin", () =>
 		Effect.gen(function* () {
 			const { client, seen } = redirecting("https://codeload.github.com/o/r/tar.gz/main");
-			const { fetch } = yield* adapted(client);
-			yield* call(fetch, "https://api.github.com/x", { headers: { authorization: `token ${TOKEN}` } });
+			yield* sendOver(client)(wire("https://api.github.com/x", { headers: { authorization: `token ${TOKEN}` } }));
 			assert.strictEqual(seen.length, 2);
 			assert.isUndefined(seen[1]?.headers.authorization);
 		}),
 	);
-
-	it.effect("answers the 3xx itself under redirect: manual", () =>
-		Effect.gen(function* () {
-			const { client, seen } = redirecting("https://api.github.com/moved");
-			const { fetch } = yield* adapted(client);
-			const response = yield* call(fetch, "https://api.github.com/x", { redirect: "manual" });
-			assert.strictEqual(response.status, 302);
-			assert.strictEqual(seen.length, 1);
-		}),
-	);
-
-	it.effect("rejects a 3xx with a TypeError under redirect: error", () =>
-		Effect.gen(function* () {
-			const { client } = redirecting("https://api.github.com/moved");
-			const { fetch } = yield* adapted(client);
-			assert.instanceOf(yield* rejection(fetch, "https://api.github.com/x", { redirect: "error" }), TypeError);
-		}),
-	);
 });
 
-describe("fetchOver: an application client that filters statuses", () => {
+describe("sendOver: an application client that filters statuses", () => {
 	it.effect("answers a filtered 404 as the response it carried", () =>
 		Effect.gen(function* () {
 			const { client } = fakeClient(() => new Response('{"message":"Not Found"}', { status: 404 }));
-			const { fetch } = yield* adapted(HttpClient.filterStatusOk(client));
-			const response = yield* call(fetch, "https://api.github.com/x");
+			const response = yield* sendOver(HttpClient.filterStatusOk(client))(wire("https://api.github.com/x"));
 			assert.strictEqual(response.status, 404);
 			assert.strictEqual(text(response.bytes), '{"message":"Not Found"}');
 		}),
@@ -270,27 +222,18 @@ const silentClient = () =>
 		return { client, arrived, aborts: () => aborts };
 	});
 
-describe("fetchOver: cancellation", () => {
-	it.effect("octokit aborting its signal aborts the request and rejects with an AbortError", () =>
+describe("sendOver: cancellation", () => {
+	it.effect("interrupting the caller aborts the request in flight", () =>
 		Effect.gen(function* () {
 			const silent = yield* silentClient();
-			const { fetch, settle } = yield* adapted(silent.client);
-			const controller = new AbortController();
-			const pending = fetch("https://api.github.com/x", { signal: controller.signal }).then(
-				() => undefined,
-				(error: unknown) => error,
-			);
+			const fiber = yield* Effect.forkChild(sendOver(silent.client)(wire("https://api.github.com/x")));
 			yield* Deferred.await(silent.arrived);
-			controller.abort();
-			const error = yield* Effect.promise(() => pending);
-			assert.instanceOf(error, DOMException);
-			assert.strictEqual((error as DOMException).name, "AbortError");
-			yield* settle;
+			yield* Fiber.interrupt(fiber);
 			assert.strictEqual(silent.aborts(), 1);
 		}),
 	);
 
-	it.effect("an abort while the body is read aborts the request too", () =>
+	it.effect("interrupting the caller while the body is read aborts the request too", () =>
 		Effect.gen(function* () {
 			const reading = yield* Deferred.make<void>();
 			let aborts = 0;
@@ -308,46 +251,17 @@ describe("fetchOver: cancellation", () => {
 					return HttpClientResponse.fromWeb(request, new Response(body, { status: 200 }));
 				}),
 			);
-			const { fetch, settle } = yield* adapted(client);
-			const controller = new AbortController();
-			const pending = fetch("https://api.github.com/x", { signal: controller.signal }).then(
-				() => undefined,
-				(error: unknown) => error,
-			);
+			const fiber = yield* Effect.forkChild(sendOver(client)(wire("https://api.github.com/x")));
 			yield* Deferred.await(reading);
-			controller.abort();
-			assert.strictEqual(((yield* Effect.promise(() => pending)) as DOMException).name, "AbortError");
-			yield* settle;
-			assert.strictEqual(aborts, 1);
-		}),
-	);
-
-	it.effect("an already aborted signal sends nothing", () =>
-		Effect.gen(function* () {
-			const { client, seen } = fakeClient(() => new Response("{}", { status: 200 }));
-			const { fetch } = yield* adapted(client);
-			const error = yield* rejection(fetch, "https://api.github.com/x", { signal: AbortSignal.abort() });
-			assert.strictEqual((error as DOMException).name, "AbortError");
-			assert.strictEqual(seen.length, 0);
-		}),
-	);
-
-	it.effect("interrupting the Effect that awaits the fetch aborts the request, and settle waits for it", () =>
-		Effect.gen(function* () {
-			const silent = yield* silentClient();
-			const { fetch, settle } = yield* adapted(silent.client);
-			const fiber = yield* Effect.forkChild(
-				Effect.tryPromise((signal) => fetch("https://api.github.com/x", { signal })),
-			);
-			yield* Deferred.await(silent.arrived);
 			yield* Fiber.interrupt(fiber);
-			yield* settle;
-			assert.strictEqual(silent.aborts(), 1);
+			const exit = yield* Fiber.await(fiber);
+			assert.isTrue(exit._tag === "Failure" && Cause.hasInterruptsOnly(exit.cause), "it ends interrupted, not failed");
+			assert.strictEqual(aborts, 1);
 		}),
 	);
 });
 
-describe("fetchOver: a transport failure carries no credential", () => {
+describe("sendOver: a transport failure carries no credential", () => {
 	const failing = HttpClient.make((request) =>
 		Effect.fail(
 			new HttpClientError.HttpClientError({
@@ -360,16 +274,18 @@ describe("fetchOver: a transport failure carries no credential", () => {
 		),
 	);
 
-	it.effect("rejects with a fresh TransportFailure: fixed message, reason tag, no cause, no request", () =>
+	it.effect("fails with a fresh TransportFailure: fixed message, reason tag, no cause, no request", () =>
 		Effect.gen(function* () {
-			const { fetch } = yield* adapted(failing);
-			const error = yield* rejection(fetch, `https://api.github.com/x?client_secret=${SECRET}`, {
-				method: "POST",
-				headers: { authorization: `token ${TOKEN}`, "content-type": "application/json" },
-				body: JSON.stringify({ client_secret: SECRET, token: TOKEN }),
-			});
-			assert.instanceOf(error, TransportFailure);
-			const failure = error as TransportFailure;
+			const failure = yield* Effect.flip(
+				sendOver(failing)(
+					wire(`https://api.github.com/x?client_secret=${SECRET}`, {
+						method: "POST",
+						headers: { authorization: `token ${TOKEN}`, "content-type": "application/json" },
+						body: JSON.stringify({ client_secret: SECRET, token: TOKEN }),
+					}),
+				),
+			);
+			assert.instanceOf(failure, TransportFailure);
 			assert.strictEqual(failure.reason, "TransportError");
 			assert.strictEqual(failure.message, "GitHub request failed (TransportError)");
 			assert.isUndefined(failure.cause);
@@ -392,10 +308,9 @@ describe("fetchOver: a transport failure carries no credential", () => {
 	it.effect("names a client that died Defect, and nothing of the defect", () =>
 		Effect.gen(function* () {
 			const dying = HttpClient.make(() => Effect.die(new Error(`died holding ${SECRET}`)));
-			const { fetch } = yield* adapted(dying);
-			const error = (yield* rejection(fetch, "https://api.github.com/x")) as TransportFailure;
-			assert.strictEqual(error.reason, "Defect");
-			assert.notInclude(String(error), SECRET);
+			const failure = yield* Effect.flip(sendOver(dying)(wire("https://api.github.com/x")));
+			assert.strictEqual(failure.reason, "Defect");
+			assert.notInclude(String(failure), SECRET);
 		}),
 	);
 });

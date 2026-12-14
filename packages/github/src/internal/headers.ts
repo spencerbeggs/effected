@@ -1,8 +1,9 @@
 // Reading GitHub's response headers.
 //
-// octokit hands headers back as a plain object whose values may be `string`,
-// `number` or absent depending on the fetch implementation, so every read here
-// is defensive about both. Header names are already lowercased by octokit.
+// Headers arrive as a plain object whose values may be `string`, `number` or
+// absent (a caller's own record for `GitHubError.fromResponse`, or the
+// transport's), so every read here is defensive about both. The transport
+// lowercases header names; `fromResponse` lowercases a caller's.
 
 /** A header's value as a string, when it is present and non-empty. */
 export const headerString = (

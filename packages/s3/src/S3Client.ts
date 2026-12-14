@@ -1,5 +1,6 @@
 import type { SigV4Credentials } from "@effected/crypto";
 import { HttpRedaction, SigV4 } from "@effected/crypto";
+import { HttpMetrics, HttpTracing } from "@effected/http";
 import { Context, DateTime, Effect, Layer, Option, Redacted, Result, Stream } from "effect";
 import type { Digest, Mac } from "effect/crypto";
 import { HttpClient, HttpClientRequest } from "effect/http";
@@ -17,7 +18,7 @@ import {
 import type { ErrorDocument, Mismatch } from "./internal/documents.js";
 import { readErrorDocument, readListPage } from "./internal/documents.js";
 import { readHead, readPutResult } from "./internal/headers.js";
-import { instrument } from "./internal/metrics.js";
+import { outbound } from "./internal/metrics.js";
 import { Attr } from "./internal/telemetry.js";
 import { decodeDocument } from "./internal/xml.js";
 import type {
@@ -242,11 +243,7 @@ const makeClient = (
 		// process's trace and span ids on every request. They are unsigned, so the
 		// signature does not change; the client span is still recorded locally.
 		// Every request leaves through here, so the HTTP instruments count each attempt once.
-		const http = instrument(
-			HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
-				Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
-			),
-		);
+		const http = HttpMetrics.instrument(HttpTracing.withoutPropagation(yield* HttpClient.HttpClient), outbound);
 		const crypto = yield* Effect.context<Digest.Digest | Mac.Mac>();
 		const { bucket } = address;
 

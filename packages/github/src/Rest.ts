@@ -1,6 +1,6 @@
-import type { PaginatingEndpoints } from "@octokit/plugin-paginate-rest";
 import type { Endpoints, RequestHeaders } from "@octokit/types";
 import { Schema } from "effect";
+import type { PaginatingRouteNamespaces } from "./internal/paginatingRoutes.js";
 
 /**
  * Every REST route GitHub documents, as a `"<METHOD> <path>"` literal — for
@@ -20,11 +20,10 @@ import { Schema } from "effect";
 export type Route = keyof Endpoints;
 
 /**
- * Transport knobs octokit accepts on any route, narrowed to the two this
- * package allows.
+ * Transport knobs any route accepts, narrowed to the two this package allows.
  *
  * @remarks
- * octokit's own `RequestParameters` carries an `[parameter: string]: unknown`
+ * `@octokit/types`' own `RequestParameters` carries an `[parameter: string]: unknown`
  * index signature, so intersecting it would silently accept every misspelled
  * parameter. These two are the ones callers need: `headers` for a release
  * asset's `content-type` and the attestations API version pin, and
@@ -32,8 +31,8 @@ export type Route = keyof Endpoints;
  * reach for is a real endpoint parameter and is already typed.
  *
  * There is no knob that moves a request: **a client's token only ever goes to
- * the host it was configured with.** octokit reads `baseUrl` and `url` off the
- * flat parameters as the request's host, so the raw surface refuses either
+ * the host it was configured with.** The transport reads `baseUrl` and `url`
+ * off the flat parameters as the request's host, so the raw surface refuses either
  * name, and an absolute-URL route, with a `rejected` `GitHubError` and nothing
  * sent. A request to another GitHub host is a second client configured for it.
  *
@@ -85,33 +84,33 @@ export type Data<R extends Route> = [Endpoints[R]["response"]["data"]] extends [
  * @remarks
  * Handing a non-paginating route to a paginating call is a **compile** error.
  *
- * Intersected with `Rest.Route` because `plugin-paginate-rest` generates its
- * map from its own `@octokit/types` pin, which can trail the one this package
- * resolves; a route the newer map has deleted must not survive here as a key
- * `Endpoints` no longer indexes.
+ * The set is generated from GitHub's OpenAPI description (through the route
+ * map `@octokit/plugin-paginate-rest` publishes) into
+ * `RestPaginatingRouteNamespaces`, and intersected with `Rest.Route`, so a
+ * route the installed `@octokit/types` no longer indexes cannot survive here.
  *
  * @public
  */
-export type PaginatingRoute = keyof PaginatingEndpoints & Route;
+export type PaginatingRoute = keyof PaginatingRouteNamespaces & Route;
 
 /**
  * One element of a paginating route's collection.
  *
  * @remarks
- * Derived here rather than imported: `@octokit/plugin-paginate-rest` computes
- * the same thing internally as `GetResultsType`, but does not export it. The
- * second branch covers the search-shaped endpoints whose payload is
- * `{ total_count, items }` rather than a bare array — octokit normalizes those
- * to the inner array at runtime, and this mirrors that at the type level.
+ * For a route whose response body is the array itself, its element; for one
+ * whose array sits in an envelope (search results under `items`, installation
+ * repositories under `repositories`, and their kin), the element of that inner
+ * array, which is
+ * what a paginated read returns: the transport normalizes those envelopes to
+ * the inner array at runtime, and this mirrors it at the type level.
  *
  * @public
  */
-export type Item<R extends PaginatingRoute> =
-	PaginatingEndpoints[R]["response"]["data"] extends ReadonlyArray<infer T>
-		? T
-		: PaginatingEndpoints[R]["response"]["data"] extends { readonly items: ReadonlyArray<infer T> }
-			? T
-			: never;
+export type Item<R extends PaginatingRoute> = [PaginatingRouteNamespaces[R]] extends [null]
+	? Extract<Endpoints[R]["response"]["data"], ReadonlyArray<unknown>>[number]
+	: PaginatingRouteNamespaces[R] extends keyof Endpoints[R]["response"]["data"]
+		? Extract<Endpoints[R]["response"]["data"][PaginatingRouteNamespaces[R]], ReadonlyArray<unknown>>[number]
+		: never;
 
 /**
  * How far a paginated read should go.

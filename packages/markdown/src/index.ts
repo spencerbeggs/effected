@@ -8,9 +8,11 @@
  * `parse` Effect and the `MarkdownFromString` codec), {@link MarkdownDocument}
  * (source, tree, diagnostics, definitions), the mdast-shaped node classes, and
  * {@link MarkdownDiagnostic}. Frontmatter is captured raw behind a parse
- * toggle and decoded through the free-standing codecs — `YamlFrontmatter`,
- * `TomlFrontmatter`, `JsonFrontmatter` — each peering optionally on its
- * format package. The edit vocabulary (`MarkdownEdit`, `MarkdownRange` and
+ * toggle and decoded through the free-standing codecs, each on its own
+ * entry point because each peers optionally on its format package and this
+ * root entry never reaches one: `YamlFrontmatter` from
+ * `@effected/markdown/yaml`, `TomlFrontmatter` from `@effected/markdown/toml`
+ * and `JsonFrontmatter` from `@effected/markdown/json`. The edit vocabulary (`MarkdownEdit`, `MarkdownRange` and
  * `MarkdownEdit.applyAll`) carries the cross-package offset-splice parity
  * contract; `Markdown.stringify` serializes trees canonically (and the free
  * `stringify`/`stringifyResult` functions, also the whole surface of the
@@ -73,7 +75,6 @@ export {
 	FrontmatterSourceSplit,
 	type FrontmatterSourceSplitOptions,
 } from "./FrontmatterSource.js";
-export { JsonFrontmatter } from "./JsonFrontmatter.js";
 export { Markdown, MarkdownDialect, MarkdownParseError, MarkdownParseOptions } from "./Markdown.js";
 export { MarkdownDiagnostic, MarkdownParseErrorCode } from "./MarkdownDiagnostic.js";
 export type {
@@ -168,5 +169,3 @@ export type { MarkdownTraverseVisitor, MarkdownVisitAction, MarkdownVisitContext
 export { MarkdownVisitor, MarkdownVisitorEvent } from "./MarkdownVisitor.js";
 export type { MdastNode, MdastToTextOptions } from "./Mdast.js";
 export { Mdast, MdastDecodeError } from "./Mdast.js";
-export { TomlFrontmatter } from "./TomlFrontmatter.js";
-export { YamlFrontmatter } from "./YamlFrontmatter.js";

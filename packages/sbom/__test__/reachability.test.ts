@@ -142,9 +142,15 @@ describe("bundle reachability", () => {
 		);
 	});
 
-	it("the statement and provenance models reach nothing but effect", () => {
-		// This is what lets a VERIFIER depend on the shapes alone.
-		for (const entry of ["InTotoStatement.ts", "SlsaProvenance.ts", "NtiaReport.ts"]) {
+	it("the statement and provenance models reach nothing but effect and crypto's digest schema", () => {
+		// This is what lets a VERIFIER depend on the shapes alone. `Sha256Digest`
+		// is `@effected/crypto`'s `Sha256Hex`, and crypto peers only `effect`.
+		assert.deepStrictEqual(
+			[...reachableBareImports("InTotoStatement.ts")].sort(),
+			["@effected/crypto", "effect"],
+			"InTotoStatement.ts",
+		);
+		for (const entry of ["SlsaProvenance.ts", "NtiaReport.ts"]) {
 			assert.deepStrictEqual([...reachableBareImports(entry)].sort(), ["effect"], entry);
 		}
 	});

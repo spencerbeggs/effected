@@ -23,6 +23,32 @@ detail.
   read the module, not memory.
 - Testing utilities live in core under `effect/testing/*` — no separate
   test-support package.
+- **`Duration.fromInput` answers `None` only for input it cannot parse.**
+  `Duration.fromInput(NaN)` is `Some(Duration.zero)`: core's `make` maps a
+  `NaN` number to zero (`Duration.ts`, `make`), and the tuple and object forms
+  collapse a `NaN` member to zero too (`[NaN, 0]`, `{ seconds: NaN }`).
+  A negative number is a negative finite `Some`, and `Infinity` and
+  `"Infinity"` are `Some(Duration.infinity)`. Only unparseable text such as
+  `"abc"` is `None`. So an option typed `Duration.Input` is checked after the
+  conversion, and a `NaN` is refused before it whenever zero is a legal value:
+
+  ```ts
+  import { Duration, Option } from "effect"
+
+  // A finite duration of zero or more; None for NaN, negatives, infinity and junk.
+  const nonNegative = (input: Duration.Input): Option.Option<Duration.Duration> =>
+    typeof input === "number" && Number.isNaN(input)
+      ? Option.none()
+      : Option.filter(Duration.fromInput(input), (d) => Duration.isFinite(d) && !Duration.isNegative(d))
+  ```
+
+  When zero is refused, `Duration.isPositive` already rejects the collapsed
+  `NaN`, so `Option.filter(Duration.fromInput(input), (d) => Duration.isFinite(d) && Duration.isPositive(d))`
+  is the whole check and needs no pre-check. A `NaN` inside a tuple or an
+  object still reads as zero; when zero is legal and those forms reach you
+  from untrusted input, narrow the option's type to `Duration.Duration` or a
+  number of milliseconds instead. A bad static option is a programming error,
+  so it dies with a message naming the option.
 
 ## Crypto
 

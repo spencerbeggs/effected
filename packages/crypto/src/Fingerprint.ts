@@ -1,11 +1,14 @@
-import type { Result } from "effect";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { Digest } from "effect/crypto";
 import type { DriftDecision } from "./DriftDecision.js";
 import { DriftApply, DriftDetected, DriftUnchanged } from "./DriftDecision.js";
-import type { FingerprintError } from "./FingerprintError.js";
+import { FingerprintError } from "./FingerprintError.js";
 import { utf8 } from "./internal/bytes.js";
-import { canonicalText } from "./internal/canonical.js";
+import { driftText } from "./internal/canonical.js";
+
+/** The drift text of a value, or a typed refusal. */
+const canonicalText = (value: unknown): Result.Result<string, FingerprintError> =>
+	Result.mapError(driftText(value), ({ path, detail }) => new FingerprintError({ path, detail }));
 
 /**
  * The three fingerprints {@link Fingerprint.decide} compares.
@@ -53,7 +56,10 @@ export interface FingerprintDecideInput {
  * example with its `Schema`.
  *
  * This is deliberately not RFC 8785: `JsoncFingerprint` in `@effected/jsonc`
- * refuses `undefined`, where drift detection must treat it as absent.
+ * refuses `undefined`, where drift detection must treat it as absent. For a
+ * text where no two different values may coincide (an identity or a cache
+ * key), use `StableJson`: the same sorting over the same walk, with no
+ * `Date` accepted and an `undefined` array element refused.
  *
  * The digest comes from core's `Digest.Digest` service, required in `R`, so
  * the same code runs on Node and on Cloudflare Workers: provide

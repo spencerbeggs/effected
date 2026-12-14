@@ -9,8 +9,9 @@ the contract this package implements.
 
 ## Tier: boundary
 
-`effect` is the only peer. **Zero external runtime dependencies, zero
-`@effected/*` edges, no `node:` import anywhere under `src/`** (`TextEncoder` is
+`effect` is the only peer. **One runtime dependency, `@effected/crypto`
+(`workspace:^`, for its `Sha256Hex` schema), no other `@effected/*` edge, no
+third-party runtime dependency, and no `node:` import anywhere under `src/`** (`TextEncoder` is
 a global). `@effected/store`, `@effected/memfs` and `@effect/platform-node` are
 devDependencies for tests only; no `src/` file imports them and no published
 `.d.ts` names a store type. Never add `image-size` or any image library — the
@@ -55,8 +56,10 @@ file is ever reported `malformed` (a short prefix is `truncated`).
 - A stored hit that fails to parse, or is outside `accept`, is a miss and is overwritten.
 - Generated output that is empty, unparseable or outside `accept` is never stored.
 - Backend errors are surfaced, never swallowed; the generator's own error passes through.
-- The directory backend writes a temp file then renames (atomic); a key that is
-  not 64 lowercase hex digits is a defect so a key can never traverse a path.
+- The directory backend writes a temp file then renames (atomic); every key decodes
+  through `@effected/crypto`'s `Sha256Hex`, so an upper- or mixed-case key is
+  lowered and names the lower-case key's file, and a key that is not 64 hex
+  digits is a defect so a key can never traverse a path.
 - The directory backend accepts and ignores `tags`.
 - `ImageBackend.layerNone` stores nothing: `get` misses, `set` discards.
 - `getOrGenerate` is generic in `const F`; the runtime is the same for every `F`.

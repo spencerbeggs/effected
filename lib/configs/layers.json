@@ -53,7 +53,7 @@
 			"@effected/toml",
 			"@effected/yaml"
 		],
-		["@effected/crypto", "@effected/files"],
+		["@effected/crypto", "@effected/files", "@effected/http"],
 		["@effected/source"]
 	],
 	"tooling": ["@effected/pnpm-plugin-effected"],

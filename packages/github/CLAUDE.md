@@ -1,8 +1,10 @@
 # CLAUDE.md — @effected/github
 
-Typed GitHub REST and GraphQL over octokit's core request surface, with App
+Typed GitHub REST and GraphQL over the package's own transport and the
+application's `HttpClient`, typed by `@octokit/types` (types only), with App
 auth, one resource service per GitHub noun, and the configuration-write half.
-**Integrated tier** — it owns the octokit runtime so nothing downstream has to.
+**Integrated tier** — it owns GitHub's transport and semantics so nothing
+downstream has to, and no `@octokit/*` package runs.
 
 Durable knowledge lives in the bundle, not here. Start at
 `okf/modules/github.md` and load the child a task needs:
@@ -30,10 +32,12 @@ Durable knowledge lives in the bundle, not here. Start at
 - `okf/gotchas/repaired-fixtures-go-green-on-impossible-state.md` — Load
   when: a source change moves a call to a new route and the fixture suites
   die with `no fixture for`.
-- `okf/decisions/github-owns-octokit-runtime.md`,
+- `okf/decisions/github-owns-its-rest-transport.md` (superseding
+  `github-owns-octokit-runtime.md`),
   `okf/decisions/github-compat-re-export-droppable.md` — Load when: adding a
-  dependency, or touching the six-name `@effected/github-references`
-  re-export in `src/index.ts`.
+  dependency, touching `src/internal/endpoint.ts`, `transport.ts` or the
+  generated `paginatingRoutes.ts`, or touching the six-name
+  `@effected/github-references` re-export in `src/index.ts`.
 - `okf/modules/github-references.md` — Load when: the task is the
   issue-reference grammar itself; it lives in `packages/github-references`.
 
@@ -50,15 +54,23 @@ Durable knowledge lives in the bundle, not here. Start at
 - Read `__test__/reachability.test.ts` before adding any import between
   `src/` modules or any dependency: it pins the import graph the bundle's
   reachability table describes, that every `src/` module is re-exported from
-  `src/index.ts`, and that `RepositorySecret` alone reaches the sealed-box primitives.
+  `src/index.ts`, that `RepositorySecret` alone reaches the sealed-box
+  primitives, and that no `src/` module imports an `@octokit/*` package at
+  runtime.
+- `@octokit/core`, `@octokit/endpoint` and `@octokit/plugin-paginate-rest`
+  are `devDependencies`: `__test__/endpoint.test.ts` pins route expansion
+  against `@octokit/endpoint` over every route literal in `src/`, and the
+  paginating-route map is generated from the plugin
+  (`lib/scripts/generate-paginating-routes.ts`; re-run it after a bump,
+  `__test__/paginatingRoutes.test.ts` fails on drift). Never import them
+  from `src/`.
 - Keep `internal/crypto.ts` and the copied primitives beside it
   (`blake2b.ts`, `x25519.ts`, `xsalsa20poly1305.ts`, each with a provenance
   header) imported by `RepositorySecret` and nothing else; `tweetnacl`,
   `blakejs` and `libsodium-wrappers` are test oracles in `devDependencies`, never
   runtime imports; `crypto.libsodium.test.ts` is the authoritative cross-check.
 - Wrap a `static readonly layer` factory in an arrow; classify status codes
-  only through `GitHubError`'s shared `classify` (`fromOctokit` /
-  `fromResponse`) — the one exception is `GitHubUserAuth`, whose OAuth
+  only through `GitHubError`'s shared `classify` (`fromResponse`) — the one exception is `GitHubUserAuth`, whose OAuth
   final/temporary-with-`remedy` contract is not `GitHubError`'s `kind` and
   whose token endpoint refuses with HTTP 200, so it classifies its own
   replies (`okf/modules/github.md`); narrow ids only through

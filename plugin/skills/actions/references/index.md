@@ -95,7 +95,7 @@ page.
 
 ## testing
 
-- [testing.md](testing.md) — Testing GitHub Actions, GitHub API and supply-chain code. Load when: Testing an action or GitHub API code: `makeTest` and `layerTest` doubles, the scripted octokit harness, the lifecycle through `Action.run`, a test that hits the network or hangs.
+- [testing.md](testing.md) — Testing GitHub Actions, GitHub API and supply-chain code. Load when: Testing an action or GitHub API code: `makeTest` and `layerTest` doubles, the scripted-`fetch` harness, the lifecycle through `Action.run`, a test that hits the network or hangs.
 - [testing/doubles-catalog.md](testing/doubles-catalog.md) — The doubles landscape. Load when: writing a new double or deciding whether one should die or answer.
 - [testing/mutants.md](testing/mutants.md) — Discriminating mutants for this domain. Load when: writing or reviewing a test that claims to guard one of these specific behaviors.
-- [testing/octokit-harness.md](testing/octokit-harness.md) — The octokit harness, and real IO where the claim is about IO. Load when: writing a `@effected/github` test, or deciding whether a test needs real IO.
+- [testing/octokit-harness.md](testing/octokit-harness.md) — The scripted-`fetch` harness, and real IO where the claim is about IO. Load when: writing a `@effected/github` test, or deciding whether a test needs real IO.

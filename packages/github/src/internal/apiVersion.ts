@@ -1,9 +1,9 @@
 // The REST api-version vocabulary, in a module that imports nothing.
 //
-// `GitHubClient` pins it on every octokit request; `GitHubUserAuth` pins it on
+// `GitHubClient` pins it on every REST and GraphQL request; `GitHubUserAuth` pins it on
 // the grant-revoke call it sends through the application's `HttpClient`. Keeping the constant
-// here rather than in `internal/octokit.ts` is what lets `GitHubUserAuth`
-// share it without linking octokit.
+// here rather than in `internal/transport.ts` is what lets `GitHubUserAuth`
+// share it without linking the REST transport.
 
 /**
  * The REST api-version a client pins when its options name none.

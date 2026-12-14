@@ -41,4 +41,5 @@ export {
 	type ChecksumSubject,
 	RuntimeChecksum,
 	type RuntimeChecksumError,
+	type RuntimeChecksumOptions,
 } from "./RuntimeChecksum.js";

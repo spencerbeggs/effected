@@ -1,14 +1,12 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
+import { assertSame } from "@effected/testing";
 import { Data, Effect, Layer, Option, Path, Schema } from "effect";
 import type { ImageBackendSetParams, ImageBackendShape } from "../src/cache.js";
 import { ImageBackend, ImageBackendError, ImageCache, ImageCacheKey, ImageGenerateError } from "../src/cache.js";
 import type { ImageFormat } from "../src/index.js";
 import { counting, fixture } from "./helpers.js";
-
-/** True only when `A` and `B` are the same type, so a narrowing and its absence are both pinned. */
-type Equals<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
 class RenderError extends Data.TaggedError("RenderError")<{ readonly why: string }> {}
 
@@ -41,10 +39,9 @@ describe("ImageCache.getOrGenerate", () => {
 			// Compiles only when the result's format is narrowed by accept: a table with no gif or avif key is indexable.
 			const extensions: Record<"png" | "jpeg" | "webp", string> = { png: "png", jpeg: "jpg", webp: "webp" };
 			assert.strictEqual(extensions[narrowed.facts.format], "png");
-			const narrowedExactly: Equals<typeof narrowed.facts.format, "png" | "jpeg" | "webp"> = true;
+			assertSame<typeof narrowed.facts.format, "png" | "jpeg" | "webp">();
 			const wide = yield* cache.getOrGenerate(yield* keyFor("wide"), () => Effect.succeed(GIF));
-			const wideExactly: Equals<typeof wide.facts.format, ImageFormat> = true;
-			assert.isTrue(narrowedExactly && wideExactly);
+			assertSame<typeof wide.facts.format, ImageFormat>();
 			assert.strictEqual(wide.facts.format, "gif");
 		}).pipe(Effect.provide(live())),
 	);
@@ -56,13 +53,12 @@ describe("ImageCache.getOrGenerate", () => {
 			const constant = yield* cache.getOrGenerate(yield* keyFor("const-accept"), () => Effect.succeed(PNG), {
 				accept: ACCEPT,
 			});
-			const constantExactly: Equals<typeof constant.facts.format, "png" | "jpeg" | "webp"> = true;
+			assertSame<typeof constant.facts.format, "png" | "jpeg" | "webp">();
 			const formats: Array<ImageFormat> = ["png", "gif"];
 			const variable = yield* cache.getOrGenerate(yield* keyFor("var-accept"), () => Effect.succeed(GIF), {
 				accept: formats,
 			});
-			const variableExactly: Equals<typeof variable.facts.format, ImageFormat> = true;
-			assert.isTrue(constantExactly && variableExactly);
+			assertSame<typeof variable.facts.format, ImageFormat>();
 			assert.strictEqual(constant.facts.format, "png");
 			assert.strictEqual(variable.facts.format, "gif");
 		}).pipe(Effect.provide(live())),

@@ -2,12 +2,12 @@
 import { createHash, createHmac } from "node:crypto";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it, layer } from "@effect/vitest";
-import { Effect, Layer, Redacted, Schema } from "effect";
+import { Effect, Layer, Option, Redacted, Schema } from "effect";
 import type { CryptoError } from "effect/crypto";
 import { Digest, Mac, SecureRandom } from "effect/crypto";
 import { HttpClient, HttpClientError } from "effect/http";
 import type { FingerprintError, SigV4Credentials, SigV4EncodingError, SigV4PathError } from "../src/index.js";
-import { ConstantTime, Fingerprint, Hash, Hmac, HttpRedaction, SigV4 } from "../src/index.js";
+import { ConstantTime, Fingerprint, Hash, Hmac, HttpRedaction, Sha256Hex, SigV4 } from "../src/index.js";
 
 // README: What to provide
 export const CryptoLive: Layer.Layer<Mac.Mac | Digest.Digest> = Layer.mergeAll(
@@ -40,6 +40,10 @@ export const verifyDelivery = (
 // README: Hash a message
 export const archiveKey = (window: number, body: Uint8Array): Effect.Effect<string, never, Digest.Digest> =>
 	Hash.digest({ algorithm: "SHA-256", message: [`${window}.`, body], encoding: "hex" });
+
+// README: Validate a SHA-256 hex digest
+const checksumLine = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855  empty.txt";
+export const published = Schema.decodeUnknownOption(Sha256Hex)(checksumLine.slice(0, 64));
 
 // README: Compare in constant time
 const expectedHex = "9f86d081884c7d65";
@@ -212,6 +216,13 @@ describe("README examples", () => {
 			);
 		});
 	}
+
+	it("decodes a checksum file's upper-case digest to lower case", () => {
+		assert.deepStrictEqual(
+			published,
+			Option.some(Sha256Hex.make("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")),
+		);
+	});
 
 	it("compares digests in constant time", () => {
 		assert.isTrue(sameDigest);

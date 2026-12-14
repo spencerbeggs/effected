@@ -51,9 +51,7 @@ Sample at the collector, or with `Otlp.layerFromConfig`'s sampler variables. Nev
 
 The packages that send HTTP through your `HttpClient` (`@effected/github`, `@effected/github-actions`, `@effected/npm`,
 `@effected/s3`, `@effected/runtimes` and `@effected/jwt`) also produce core's own HTTP client span, under the kit's
-span. For `@effected/github-actions` (its cache and artifact backends, tool downloads and the OIDC token request) that
-span is all there is: those requests are in no metric family. Core's
-`HttpClient.SpanNameGenerator` names it. By default the name is the request method alone, such as `GET`. Turn those
+span. Core's `HttpClient.SpanNameGenerator` names it. By default the name is the request method alone, such as `GET`. Turn those
 spans off with core's `HttpClient.TracerDisabledWhen`, a predicate over the request:
 
 ```ts
@@ -86,7 +84,7 @@ says which query names it redacts and how to add yours.
 
 | Family | Instruments | Packages | Tags |
 | :-- | :-- | :-- | :-- |
-| Outbound HTTP | `effected.<segment>.http.requests`, `.http.duration`, `.http.retries` | `github`, `npm`, `s3`, `runtimes`, `jwt` | `http.request.method`, `status_class` |
+| Outbound HTTP | `effected.<segment>.http.requests`, `.http.duration`, `.http.retries` | `github`, `github_actions`, `npm`, `s3`, `runtimes`, `jwt` | `http.request.method`, `status_class` |
 | Caches | `effected.<segment>.cache.lookups` | `store`, `images` | `hit` |
 | Subprocesses | `effected.<segment>.spawn.count`, `.spawn.duration` | `commands`, `git`, `github_actions` | `exit_class` |
 | Traversal | `effected.walker.walk.entries` | `walker` | none |
@@ -113,10 +111,15 @@ way:
 - The unit rides a `unit` attribute, such as `s` or `{request}`, where core's OTLP exporter reads it. No unit is in a
   metric's name.
 
-`http.duration` does not time the same span of work everywhere. In `npm`, `s3`, `runtimes` and `jwt` it runs until the
-response headers arrive, so a cancel while the body is read is already counted by its status class. In `github` it
-includes reading the body, and a cancel mid-body counts as `cancelled`. A failure that carries a response counts by
-that response's status in the four; in `github`, only a status error does, and any other failure counts as `error`.
+`http.duration` does not time the same span of work everywhere, and each instrument's description in the span index
+says which it measures. In `github_actions`, `npm`, `s3`, `runtimes` and `jwt` it runs until the response headers
+arrive, so a cancel while the body is read is already counted by its status class. In `github` it includes reading the
+body, and a cancel mid-body counts as `cancelled`. A failure that carries a response counts by that response's status
+in the five; in `github`, only a status error does, and any other failure counts as `error`.
+
+In `github_actions` the family covers the cache and artifact backends with their blob transfers, both blob stores, tool
+downloads and the OIDC token request. `http.retries` there counts the retries of the cache and artifact RPCs, the blob
+transfers and the tool download. `DetachedProcess.httpProbe` is not counted.
 
 The metrics reach your collector only when your telemetry layer exports metrics: `OTEL_METRICS_EXPORTER=otlp` with
 `Otlp.layerFromConfig`.

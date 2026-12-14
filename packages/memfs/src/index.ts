@@ -12,6 +12,9 @@
  * exercise permission-failure paths, inject faults with
  * `MemoryFileSystem.layerWith(seed, { faults })` — or `layerFaulty`, a
  * delegate-by-default wrapper over any `FileSystem` implementation.
+ * `MemoryFileSystem.directoryWritePermission` is a ready-made fault factory
+ * for one such path: a directory without its owner write bit takes no new
+ * entry and loses none.
  *
  * For write-path assertions, every memory layer also publishes
  * `MemoryFileSystem.Volume` — a

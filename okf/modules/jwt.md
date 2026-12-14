@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/jwt/effected.toml
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:52:08Z
+  at: 2026-12-14T18:27:13Z
 x-okfit-integrity:
   generated:
-    body: 52e2797fe0ec2448
+    body: c356b31cd05f9483
 ---
 
 # `@effected/jwt`
@@ -37,7 +37,7 @@ x-okfit-integrity:
 
 ## Tier and dependencies
 
-Boundary tier, which runs anywhere WebCrypto does: Node, browsers and Cloudflare workerd. There is no `node:` import under `src/`, because the consumer that motivated the package is a Cloudflare Workers GitHub App (savvy-web/silk-app) with no `node:crypto`. Its one runtime dependency is `@effected/crypto`, which is also WebCrypto-only and has no `node:` import, so the package still runs on workerd; it supplies `HttpRedaction`, through which `JwksResolver` keeps a fetch failure's `HttpClientError` cause without the request's credentials. `peerDependencies` is `effect` alone.
+Boundary tier, which runs anywhere WebCrypto does: Node, browsers and Cloudflare workerd. There is no `node:` import under `src/`, because the consumer that motivated the package is a Cloudflare Workers GitHub App (savvy-web/silk-app) with no `node:crypto`. Its two runtime dependencies are `@effected/crypto` and [`@effected/http`](http.md), neither with a `node:` import, so the package still runs on workerd. `crypto` supplies `HttpRedaction`, through which `JwksResolver` keeps a fetch failure's `HttpClientError` cause without the request's credentials; `http` supplies `ResponseBody.readLimitedText`, which reads a discovery document or JWKS under the 1 MiB cap, refusing an oversized declared `content-length` before reading and stopping the stream at the cap. `peerDependencies` is `effect` alone.
 
 The package never touches `crypto.subtle`. Signing and verifying run on core's `Signature` service, which every signing or verifying operation (`Jws.sign`, `Jws.verify`, `Jwt.sign`, `Jwt.verify`, `JwtKey.generate`, `TestIssuer`) requires in `R` per [require services in `R`](../conventions/require-in-r-default.md); the application provides `Signature.layerWebCrypto` over `SecureRandom.layerWebCrypto` once at its edge. Key import (`JwtKey.fromPkcs8Pem`, `JwtKey.fromJwk`, and the resolver's imports) needs no service, because core imports on its `WebCrypto` reference. There is no `unsupportedRuntime` reason: the package no longer acquires WebCrypto itself, so a runtime without it fails inside core's layer or import instead.
 
@@ -90,7 +90,8 @@ Spans are `effected.jwt.<Module>.<operation>`; the JWKS fetch,
 records (`effected.jwt.issuer`) has its userinfo, query and fragment
 stripped. Two metric families come from `src/internal/metrics.ts`: the
 JWKS and discovery requests count in `effected.jwt.http.requests` and
-`effected.jwt.http.duration`, and every JWS or JWT verification that reaches
+`effected.jwt.http.duration`, recorded by `@effected/http`'s
+`HttpMetrics.instrument` until the response headers arrive, and every JWS or JWT verification that reaches
 an answer counts in `effected.jwt.verify.outcomes`, tagged by a closed
 `outcome` (`valid`, `malformed`, `unsupported_algorithm`,
 `bad_signature`, `unknown_key`, `key_unavailable`, `expired`,

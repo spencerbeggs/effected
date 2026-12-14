@@ -34,7 +34,8 @@
 	"dependencies": {
 		"@effected/commands": "workspace:^",
 		"@effected/crypto": "workspace:^",
-		"@effected/glob": "workspace:^"
+		"@effected/glob": "workspace:^",
+		"@effected/http": "workspace:^"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",
