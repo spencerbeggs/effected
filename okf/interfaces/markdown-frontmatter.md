@@ -9,7 +9,7 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T01:09:21Z
+  at: 2026-12-14T20:46:04Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:41.636Z
@@ -23,7 +23,7 @@ verified:
     at: 2026-12-02T00:23:24Z
 x-okfit-integrity:
   generated:
-    body: a8ef7d3bc0f94a74
+    body: 61b97ca5a2f4ca3a
   verified:
     by: human:spencer
     at: 2026-12-02T00:23:24Z
@@ -36,7 +36,9 @@ Frontmatter is the one subsystem of the [markdown module](../modules/markdown.md
 that reaches across packages: the engine captures the frontmatter block as a
 raw fidelity-preserving node, and three free-standing codec modules — each on
 an optional peer, `@effected/yaml`, `@effected/toml` or `@effected/jsonc` —
-decode and encode its body.
+decode and encode its body. Each codec ships from its own entry point,
+`@effected/markdown/yaml`, `/toml` or `/json`, and the root entry never reaches
+one, so importing the root loads no format package.
 
 ## The capture node
 
@@ -45,7 +47,13 @@ node: text plus a format marker. Schema decoding ships as free-standing
 named codec modules, one per format, each peering on its corresponding
 format package. Never a namespace object: the kit's tree-shaking rule
 applies verbatim, and a JSON-frontmatter consumer must not pay for the
-`yaml` engine. mdast has no native frontmatter parsing story, so this is a
+`yaml` engine. Never a root re-export either: an optional peer stays optional
+only while no shared module reaches it, and a root re-export once made
+`import "@effected/markdown"` fail with `ERR_MODULE_NOT_FOUND` wherever a peer
+was missing. `packages/markdown/__test__/subpaths.test.ts` walks the built
+module graph and fails if the root reaches any engine or a codec subpath
+reaches another's; the shape is
+[config-file's](../decisions/codecs-are-free-standing-named-exports.md). mdast has no native frontmatter parsing story, so this is a
 differentiator from the wider ecosystem.
 
 Capture defaults off: an enabled capture changes how a leading `---` parses,

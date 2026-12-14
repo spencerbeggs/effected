@@ -43,7 +43,7 @@ pnpm add @effected/markdown effect
 
 Requires Node.js >=24.11.0. `effect` v4 is a peer dependency; the package's one runtime dependency is the dependency-free `@effected/source`, whose `LineIndex` it re-exports.
 
-`@effected/yaml`, `@effected/toml` and `@effected/jsonc` are **optional** peers, required only by the frontmatter codec module you import. A consumer decoding yaml frontmatter installs `@effected/yaml` and nothing else; a consumer who never touches frontmatter installs none of them.
+`@effected/yaml`, `@effected/toml` and `@effected/jsonc` are **optional** peers, required only by the frontmatter codec entry point you import (`@effected/markdown/yaml`, `/toml` or `/json`); the root entry never loads one. A consumer decoding yaml frontmatter installs `@effected/yaml` and nothing else; a consumer who never touches frontmatter installs none of them.
 
 ```bash
 npm install @effected/yaml
@@ -140,10 +140,11 @@ console.log(MarkdownFormat.format(source, undefined, options));
 
 ## Frontmatter
 
-Frontmatter capture is opt-in, because enabling it changes how a document opening with `---` parses: CommonMark reads `---\ntitle: x\n---` as a thematic break and a setext heading, and that spec-conformant reading holds unless you ask for something else. Turn it on and compose your schema with a codec for typed gray-matter parity:
+Frontmatter capture is opt-in, because enabling it changes how a document opening with `---` parses: CommonMark reads `---\ntitle: x\n---` as a thematic break and a setext heading, and that spec-conformant reading holds unless you ask for something else. Turn it on and compose your schema with a codec for typed gray-matter parity. Each codec ships from its own entry point and needs its format package installed beside this one (`npm install @effected/yaml` for the example):
 
 ```ts
-import { MarkdownDocument, MarkdownFrontmatter, MarkdownParseOptions, YamlFrontmatter } from "@effected/markdown";
+import { MarkdownDocument, MarkdownFrontmatter, MarkdownParseOptions } from "@effected/markdown";
+import { YamlFrontmatter } from "@effected/markdown/yaml";
 import { Effect, Schema } from "effect";
 
 const source = `---
@@ -187,7 +188,7 @@ if (Result.isFailure(yaml)) {
 }
 ```
 
-The three codecs — `YamlFrontmatter` (`---`), `TomlFrontmatter` (`+++`) and `JsonFrontmatter` (`---json`) — are free-standing named exports, one module each, deliberately never collected into a namespace object. Naming one codec is what pulls in its format engine, so a JSON-frontmatter consumer never pays for the yaml parser.
+The three codecs — `YamlFrontmatter` (`---`) from `@effected/markdown/yaml`, `TomlFrontmatter` (`+++`) from `@effected/markdown/toml` and `JsonFrontmatter` (`---json`) from `@effected/markdown/json` — are free-standing named exports, one entry point each, deliberately never collected into a namespace object. Each format package (`@effected/yaml`, `@effected/toml`, `@effected/jsonc`) is an optional peer that only its codec's entry point loads, and the root entry never reaches one: parsing markdown installs no frontmatter engine, and a JSON-frontmatter consumer never pays for the yaml parser.
 
 Frontmatter blocks can also describe their own schema. `SchemaResolver.classify` sorts a `$schema` value into a tagged union — `ByUrl`, `ByPath`, `Inline` and `ByName` — and `SchemaResolver.fromRegistry` resolves `ByName` declarations like `skill@2.1.0` against schemas you register. URLs, paths and inline documents are carried as data and never fetched: this is a pure package and it performs no IO.
 
@@ -452,7 +453,7 @@ The bytes are exactly `Markdown.stringify`'s — those statics delegate to these
 - `MarkdownFormat` — `format`/`formatToString` compute conservative marker-normalization edits; `modify`/`modifyToString` replace a node by identity through the canonical stringifier.
 - `MarkdownVisitor` — walk a parsed tree as `Enter`/`Exit` events with child-index paths and depth: synchronously as a lazy `Iterable` (`walk`), as a `Stream` (`visit`), or through `enter`/`exit` callbacks with `SKIP`/`EXIT` signals, ancestors and type-narrowed selectors (`traverse`).
 - `Mdast` — `toMdast` projects to plain mdast JSON; `fromMdast`/`fromMdastResult` admit a foreign mdast tree with validation.
-- `MarkdownFrontmatter.schema` plus the `YamlFrontmatter`, `TomlFrontmatter` and `JsonFrontmatter` codecs — typed frontmatter decoding over optional per-format peers, with four separately catchable failure modes and a `FrontmatterMissingReason` on the absent one.
+- `MarkdownFrontmatter.schema` plus the `YamlFrontmatter`, `TomlFrontmatter` and `JsonFrontmatter` codecs from the `./yaml`, `./toml` and `./json` entry points — typed frontmatter decoding over optional per-format peers, with four separately catchable failure modes and a `FrontmatterMissingReason` on the absent one.
 - `SchemaResolver` — classify a frontmatter `$schema` declaration into `ByUrl`/`ByPath`/`Inline`/`ByName` and resolve names against a registry, with no IO and no dependencies.
 - `MarkdownDiagnostic` — the structured diagnostic (`code`, `message`, `offset`, `length`, `line`, `character`) every typed error carries, shaped identically to the sibling packages'.
 

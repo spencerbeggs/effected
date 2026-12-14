@@ -48,6 +48,8 @@ export const READS_OWN_BUILD = [
 	// Its testing-declarations test reads the built `./testing` declarations.
 	"@effected/git",
 	"@effected/kit",
+	// Its subpaths test walks the built module graph: the root must reach no optional frontmatter engine.
+	"@effected/markdown",
 	"@effected/markdown-lint",
 	"@effected/mcp",
 	"@effected/npm",

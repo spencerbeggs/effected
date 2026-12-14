@@ -28,6 +28,8 @@
 * Updated Add a kit package
 * Updated Add a workspace package
 * Updated sbom
+* Updated @effected/markdown
+* Updated @effected/markdown frontmatter
 
 ## 2026-12-12
 

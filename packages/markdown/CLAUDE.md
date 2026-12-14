@@ -68,7 +68,12 @@ pnpm build --filter @effected/markdown
   on entry-for-entry data equality with the old map.
 - The `commonmark` oracle is an exact-pinned devDependency imported only by
   `__test__/oracle.property.test.ts` — never a runtime dep, never elsewhere.
-- The bundler's default config carries one narrow API Extractor suppression
-  (`ae-forgotten-export` / `_base`) for inline class-factory heritage symbols.
-  **Never widen it.** `package.json` stays `"private": true` — the bundler
+- The frontmatter codecs ship from `./yaml`, `./toml` and `./json`, never from
+  `src/index.ts`: each needs an optional peer, and a root re-export makes
+  `import "@effected/markdown"` fail wherever that peer is missing.
+  `__test__/subpaths.test.ts` walks the built graph to hold the rule.
+- `effected.toml` carries two API Extractor suppressions: `ae-forgotten-export`
+  / `_base` for inline class-factory heritage symbols, and one scoped to the
+  three codec entry points, whose self-referencing `@effected/markdown` type
+  import the second pass reports as forgotten. **Never widen either.** `package.json` stays `"private": true` — the bundler
   emits the publishable manifest.

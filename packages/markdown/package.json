@@ -23,7 +23,10 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
+		"./json": "./src/json.ts",
 		"./stringify": "./src/stringify.ts",
+		"./toml": "./src/toml.ts",
+		"./yaml": "./src/yaml.ts",
 		"./package.json": "./package.json"
 	},
 	"scripts": {

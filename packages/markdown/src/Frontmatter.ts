@@ -100,7 +100,9 @@ export class FrontmatterEncodeError extends Schema.TaggedError<FrontmatterEncode
  * peering on its format package (`@effected/yaml`, `@effected/toml`,
  * `@effected/jsonc`). They are deliberately never collected into a namespace
  * object: name the one codec you use and a bundler drops the rest, engines
- * included.
+ * included. Each ships from its own entry point (`@effected/markdown/yaml`,
+ * `/toml` and `/json`), never from the package root, so a consumer installs
+ * only the format package of the codec it imports.
  *
  * A codec checks the capture's `format` marker before parsing and fails with
  * {@link FrontmatterFormatMismatchError} when handed the wrong format;
@@ -274,7 +276,8 @@ const renderBlock = (format: FrontmatterFormat, body: string): string => {
  *
  * @example
  * ```ts
- * import { MarkdownDocument, MarkdownFrontmatter, MarkdownParseOptions, YamlFrontmatter } from "@effected/markdown";
+ * import { MarkdownDocument, MarkdownFrontmatter, MarkdownParseOptions } from "@effected/markdown";
+ * import { YamlFrontmatter } from "@effected/markdown/yaml";
  * import { Effect, Schema } from "effect";
  *
  * const Meta = Schema.Struct({ title: Schema.String });
