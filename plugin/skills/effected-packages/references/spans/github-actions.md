@@ -74,6 +74,9 @@ The metric instruments this package declares in `src/internal/metrics.ts`.
 
 | Name | Kind | Unit | Description | File |
 | --- | --- | --- | --- | --- |
+| `effected.github_actions.http.duration` | histogram | `s` | Duration of one outbound HTTP request attempt, until its response headers arrive | `packages/github-actions/src/internal/metrics.ts` |
+| `effected.github_actions.http.requests` | counter | `{request}` | Outbound HTTP request attempts, by method and status class | `packages/github-actions/src/internal/metrics.ts` |
+| `effected.github_actions.http.retries` | counter | `{retry}` | Outbound HTTP request retries the cache, artifact, blob and download clients perform, by method | `packages/github-actions/src/internal/metrics.ts` |
 | `effected.github_actions.spawn.count` | counter | `{process}` | Child process spawns, by exit class | `packages/github-actions/src/internal/metrics.ts` |
 | `effected.github_actions.spawn.duration` | histogram | `s` | Duration of one child process, from spawn to its end | `packages/github-actions/src/internal/metrics.ts` |
 
@@ -85,5 +88,9 @@ statically, with its source text.
 
 | Metric | Tag key | Values |
 | --- | --- | --- |
+| `effected.github_actions.http.duration` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
+| `effected.github_actions.http.requests` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
+| `effected.github_actions.http.requests` | `status_class` | `2xx`, `3xx`, `4xx`, `5xx`, `error`, `cancelled` |
+| `effected.github_actions.http.retries` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
 | `effected.github_actions.spawn.count` | `exit_class` | `spawn_failed`, `zero`, `nonzero`, `signal`, `cancelled` |
 | `effected.github_actions.spawn.duration` | (none) | |

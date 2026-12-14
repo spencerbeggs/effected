@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/jwt/effected.toml
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T17:46:50Z
+  at: 2026-12-14T18:27:13Z
 x-okfit-integrity:
   generated:
-    body: 0db73bb2469c5dc0
+    body: c356b31cd05f9483
 ---
 
 # `@effected/jwt`
@@ -90,7 +90,8 @@ Spans are `effected.jwt.<Module>.<operation>`; the JWKS fetch,
 records (`effected.jwt.issuer`) has its userinfo, query and fragment
 stripped. Two metric families come from `src/internal/metrics.ts`: the
 JWKS and discovery requests count in `effected.jwt.http.requests` and
-`effected.jwt.http.duration`, and every JWS or JWT verification that reaches
+`effected.jwt.http.duration`, recorded by `@effected/http`'s
+`HttpMetrics.instrument` until the response headers arrive, and every JWS or JWT verification that reaches
 an answer counts in `effected.jwt.verify.outcomes`, tagged by a closed
 `outcome` (`valid`, `malformed`, `unsupported_algorithm`,
 `bad_signature`, `unknown_key`, `key_unavailable`, `expired`,

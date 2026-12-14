@@ -36,6 +36,7 @@ import { HttpBody, HttpClientRequest } from "effect/http";
 import type { DataBlobTransfer, FileBlobTransfer } from "../BlobTransfer.js";
 import { BlobTransferError } from "../BlobTransfer.js";
 import { blobUrl } from "./blobCause.js";
+import { countingRetries } from "./outbound.js";
 
 /**
  * The storage service version sent as `x-ms-version`.
@@ -211,12 +212,19 @@ const send = (
 		}),
 	);
 
-const withRetry = <A, Err>(options: BlobTransferOptions, attempt: Effect.Effect<A, Err>): Effect.Effect<A, Err> =>
-	E.retry(attempt, {
-		schedule: options.retrySchedule,
-		times: options.retries,
-		while: (error) => error instanceof BlobRequestError && isTransient(error),
-	});
+/** `attempt`, retried while transient; each run after the first is one retry of a `method` request, counted. */
+const withRetry = <A, Err>(
+	options: BlobTransferOptions,
+	method: "PUT" | "GET",
+	attempt: Effect.Effect<A, Err>,
+): Effect.Effect<A, Err> =>
+	countingRetries(method, attempt, (counted) =>
+		E.retry(counted, {
+			schedule: options.retrySchedule,
+			times: options.retries,
+			while: (error) => error instanceof BlobRequestError && isTransient(error),
+		}),
+	);
 
 const putBody = (
 	http: HttpClient.HttpClient,
@@ -231,7 +239,7 @@ const putBody = (
 		base("PUT", url).pipe(HttpClientRequest.setBody(body)),
 	);
 	const typed = blobType ? HttpClientRequest.setHeader(request, "x-ms-blob-type", "BlockBlob") : request;
-	return withRetry(options, E.asVoid(E.scoped(send(http, "PUT", url, typed, putAllowance(options, body)))));
+	return withRetry(options, "PUT", E.asVoid(E.scoped(send(http, "PUT", url, typed, putAllowance(options, body)))));
 };
 
 /**
@@ -373,6 +381,7 @@ export const httpDataTransfer = (
 	downloadToBuffer: (url) =>
 		withRetry(
 			options,
+			"GET",
 			E.scoped(
 				E.flatMap(send(http, "GET", url, base("GET", url), options.stallTimeout), (response) =>
 					unstalled(
@@ -422,6 +431,7 @@ export const httpFileTransfer = (
 	downloadToFile: (url, file) =>
 		withRetry(
 			options,
+			"GET",
 			E.scoped(
 				E.flatMap(send(http, "GET", url, base("GET", url), options.stallTimeout), (response) =>
 					unstalled(

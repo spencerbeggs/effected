@@ -11,6 +11,7 @@ import { BLOB_STALL_TIMEOUT, FILE_OPTIONS, httpFileTransfer } from "./internal/b
 import type { CacheServiceClient } from "./internal/cacheService.js";
 import { CACHE_SERVICE, finalizeUpload, lookupDownload, reserveUpload } from "./internal/cacheService.js";
 import { sha256Hex } from "./internal/digest.js";
+import { outboundClient } from "./internal/outbound.js";
 import { withOutputTail } from "./internal/outputTail.js";
 import { isWindowsRunner } from "./internal/runner.js";
 import { spawnOnce } from "./internal/spawn.js";
@@ -343,11 +344,8 @@ const make = (
 	| ChildProcessSpawner.ChildProcessSpawner
 > =>
 	Effect.gen(function* () {
-		// Trace context stays inside the process: `b3` and `traceparent` would hand the cache backend and its blob store this run's trace and span
-		// ids on every request. The client span is still recorded locally.
-		const http = HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
-			Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
-		);
+		// Counted in the outbound HTTP family, and sending no trace context to a third party (see `outboundClient`).
+		const http = outboundClient(yield* HttpClient.HttpClient);
 		const fs = yield* FileSystem.FileSystem;
 		// The signed-url transport for one call's stall bound, unless a test supplied its own.
 		const transferFor = (stall: Duration.Duration): FileBlobTransfer =>

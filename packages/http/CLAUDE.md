@@ -1,6 +1,6 @@
 # CLAUDE.md — @effected/http
 
-Bounded reads of an HTTP message body over core `effect/http`: `ResponseBody.readLimited` (bytes) and `ResponseBody.readLimitedText` (strict UTF-8) refuse a declared `content-length` over a byte cap before reading, stop the body stream at the cap, and fail with `HttpBodyTooLargeError` (`maxBytes`, `reason: "declared" | "streamed"`, `declaredBytes`) or `HttpBodyDecodeError`. It exists because core's client reads a body whole with no limit, and `HttpIncomingMessage.MaxBodySize` is read only on the server side.
+HTTP helpers over core `effect/http` that every kit package shares. Bounded reads of a message body: `ResponseBody.readLimited` (bytes) and `ResponseBody.readLimitedText` (strict UTF-8) refuse a declared `content-length` over a byte cap before reading, stop the body stream at the cap, and fail with `HttpBodyTooLargeError` (`maxBytes`, `reason: "declared" | "streamed"`, `declaredBytes`) or `HttpBodyDecodeError`. It exists because core's client reads a body whole with no limit, and `HttpIncomingMessage.MaxBodySize` is read only on the server side. Also the outbound HTTP family's one recording rule, `HttpMetrics` (`instrument` to the response headers, `instrumentWithBody` through a buffered body, `countRetries`, `recordRetry`, `observeAttempt`, `methodTag`, `statusClass`) over instruments the caller declares (`HttpInstruments`), and `HttpTracing.withoutPropagation`, the one propagation-off client: core ships no metrics and no combinator for `TracerPropagationEnabled`. Why they live here and not in a telemetry package: `@../../okf/decisions/outbound-http-helpers-in-http.md`.
 
 **Design doc:** `@../../okf/modules/http.md` — load before changing behavior; it is the contract this package implements.
 
@@ -14,6 +14,8 @@ Bounded reads of an HTTP message body over core `effect/http`: `ResponseBody.rea
 - The `content-length` rule is core's internal `parseContentLength` (digits only, otherwise ignored), parsed as a `bigint`. A malformed header is ignored, never refused: the streamed cap still bounds the read.
 - Reads take any `HttpIncomingMessage<E>` and keep its `E`; never narrow to `HttpClientResponse`.
 - Record no body content, header value or URL on a span. The one attribute is `Attr.maxBytes`.
+- `HttpMetrics` declares no instrument and opens no span: it records on the instruments it is handed, through `Metric.withAttributes(instruments.<role>, ...)`, which is the shape `pnpm spans:check` reads as the shared family's tag rule. Keep a tag value a closed literal set typed in this file (`HttpMethodTag`, `HttpStatusClass`), never a URL, host or status number.
+- A change to the tag or outcome rule changes every consumer's telemetry (`github`, `github-actions`, `jwt`, `npm`, `runtimes`, `s3`): that is a minor with an upgrade-ledger entry, per the observability convention's Stability section.
 - Module-per-concept: one exported concept per `src/<Concept>.ts`, engines in `src/internal/`, only `index.ts` re-exports. Grouped statics are classes, never `as const` objects.
 
 ```bash

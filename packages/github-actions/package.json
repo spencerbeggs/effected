@@ -36,6 +36,7 @@
 		"@effected/github": "workspace:^",
 		"@effected/github-commands": "workspace:^",
 		"@effected/glob": "workspace:^",
+		"@effected/http": "workspace:^",
 		"@effected/jwt": "workspace:^",
 		"@effected/markdown": "workspace:^",
 		"@effected/npm": "workspace:^",

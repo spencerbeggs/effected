@@ -214,11 +214,13 @@ describe("bundle reachability", () => {
 		// neither the REST transport nor the App signer. The client module
 		// reaching octokit is the control: it proves the walker sees that edge,
 		// so its absence here is not a broken walker. `effect/http` is core's
-		// `HttpClient`, the application's transport, which the flow requires.
+		// `HttpClient`, the application's transport, which the flow requires;
+		// `@effected/http` counts its attempts and keeps trace context in, with no
+		// graph beyond `effect`.
 		assert.isTrue(reachableBareImports("GitHubClient.ts").has("@octokit/core"), "control: the client reaches octokit");
 		assert.deepStrictEqual(
 			[...reachableBareImports("GitHubUserAuth.ts")].sort(),
-			["@effected/crypto", "effect", "effect/encoding", "effect/http"],
+			["@effected/crypto", "@effected/http", "effect", "effect/encoding", "effect/http"],
 			"GitHubUserAuth.ts",
 		);
 	});

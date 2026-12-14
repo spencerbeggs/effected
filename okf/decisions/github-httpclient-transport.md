@@ -22,10 +22,10 @@ sources:
     resource: ../../packages/github/__test__/fixtures.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T06:56:46Z
+  at: 2026-12-14T18:27:13Z
 x-okfit-integrity:
   generated:
-    body: 76e91b0fedb0ae1f
+    body: ba4ba03b9a285ff7
 ---
 
 # @effected/github sends every request through the application's HttpClient
@@ -96,12 +96,16 @@ rather than keep two raw-`fetch` paths.[^owner-ruling]
 - **`http.duration` means more here.** Because the body is read inside the
   counted region, `effected.github.http.duration` runs from sending the
   request until its whole body is read, and an attempt cancelled mid-body
-  counts as `cancelled`. The other four packages time an attempt only until
-  its response headers arrive, so a cancel during their body read is
-  already counted by its status class. They also differ on failures: here
-  only a status error counts by its status, and any other failure carrying
-  a response counts as `error`; the other four count any failure that
-  carries a response by that response's status.[^http-ts]
+  counts as `cancelled`. The other packages in the family (`github-actions`,
+  `jwt`, `npm`, `runtimes`, `s3`) time an attempt only until its response
+  headers arrive, so a cancel during their body read is already counted by
+  its status class. They also differ on failures: here only a status error
+  counts by its status, and any other failure carrying a response counts as
+  `error`; the others count any failure that carries a response by that
+  response's status.[^http-ts] Both rules are `@effected/http`'s: this
+  transport uses `HttpMetrics.instrumentWithBody`, the others
+  `HttpMetrics.instrument` (see
+  [outbound HTTP helpers live in `@effected/http`](outbound-http-helpers-in-http.md)).
 - Each attempt also emits core's HTTP client span under the package's own
   span.
 - A transport failure's message is fixed text, not the platform's cause

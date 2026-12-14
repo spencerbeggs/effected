@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:19:25Z
+  at: 2026-12-14T18:27:13Z
 x-okfit-integrity:
   generated:
-    body: 67d7ee9d86840c6a
+    body: 986072e9ea8f59b2
 ---
 
 # @effected/github
@@ -77,6 +77,7 @@ package named for it.
 | `@effected/jwt` (`workspace:^`) | signs the App JWT on core `effect/jose` (the `Signature` service, required in `R` by the App layers); kept as the edge because it accepts PKCS#1 and escaped-newline PEMs, which core's `Jwk.importPkcs8` does not — see [`jwt`](jwt.md) |
 | `@effected/semver` (`workspace:^`) | semver-aware tag selection; pure tier, so the edge is free |
 | `@effected/github-references` (`workspace:^`) | the compat re-export of six issue-reference names — see [`github-references`](github-references.md) |
+| `@effected/http` (`workspace:^`) | `HttpMetrics` and `HttpTracing`, the outbound HTTP family's recording and the propagation-off client the transport in `src/internal/http.ts` is built from — see [`http`](http.md); boundary, with an `effect` peer only and no `node:` import |
 | `@effected/crypto` (`workspace:^`) | `HttpRedaction`, which the kept-cause scrubber (`internal/scrub.ts`) builds on: `GitHubError.fromOctokit` and `GitHubGraphQLError.fromThrowable` keep a credential-free copy of octokit's throwable — see [`crypto`](crypto.md); pure, with an `effect` peer only. It pulls core's `effect/http` modules onto the error path |
 
 **The sealed box has no third-party dependency, and `node:crypto` is not an
@@ -347,10 +348,11 @@ versions compare lexically as strings.
 The version change removed `merge_commit_sha` from REST pull request
 objects. `PullRequest` fills `PullRequestInfo.mergeCommitSha` from GraphQL
 `mergeCommit.oid` (verified live: the oid equals the old REST value on a
-merged pull request and is null on an unmerged one). Single reads (`get`,
-`update`, `upsert`) always do; `list` and `listAssociatedWithCommit` only
-with `mergeCommits: true`, in `nodes(ids:)` batches of 100 run four at a
-time and joined positionally. `WorkflowDispatch.dispatchWithRun` sends
+merged pull request and is null on an unmerged one), but only when asked:
+`get`, `update`, `list` and `listAssociatedWithCommit` fill it with
+`mergeCommits: true` and carry `GitHubGraphQLError` only then, by overload;
+`upsert` never does. A list fills in `nodes(ids:)` batches of 100 run four at
+a time and joined positionally. `WorkflowDispatch.dispatchWithRun` sends
 `return_run_details: true` only for a client pinned before `2026-03-10`,
 which removed the flag, and `use_squash_pr_title_as_default` is ignored by
 `applySettings` from that version on.
@@ -494,7 +496,10 @@ client, App and user-auth layer requires it in `R`), with octokit sending
 over an internal `fetch` adapter built on it. That transport is the one place the HTTP metrics count:
 `effected.github.http.requests` (by method and status class),
 `effected.github.http.duration` and `effected.github.http.retries`, each
-attempt's body read inside the measured region. It sends no trace context to
+attempt's body read inside the measured region. The recording is
+`@effected/http`'s `HttpMetrics.instrumentWithBody` and `recordRetry` over
+the instruments `src/internal/metrics.ts` declares, and the client is
+wrapped in `HttpTracing.withoutPropagation`, so it sends no trace context to
 GitHub, but core's own HTTP client span still records under the package's
 span. Why it is built this way:
 [github sends through HttpClient](../decisions/github-httpclient-transport.md).

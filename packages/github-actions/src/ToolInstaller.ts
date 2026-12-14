@@ -17,6 +17,7 @@ import {
 	toolInstallerRecord,
 	writeIntegrityRecordFile,
 } from "./internal/integrityRecord.js";
+import { countingRetries, outboundClient } from "./internal/outbound.js";
 import { withOutputTail } from "./internal/outputTail.js";
 import { isWindowsRunner, runnerArch, toolCacheRoot } from "./internal/runner.js";
 import { quotedSubject, safeLine, token } from "./internal/showLine.js";
@@ -1512,11 +1513,8 @@ const make = Effect.gen(function* () {
 	const env = yield* ActionEnvironment;
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
-	// Trace context stays inside the process: `b3` and `traceparent` would hand a download host this run's trace and span
-	// ids on every request. The client span is still recorded locally.
-	const http = HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
-		Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
-	);
+	// Counted in the outbound HTTP family, and sending no trace context to a third party (see `outboundClient`).
+	const http = outboundClient(yield* HttpClient.HttpClient);
 	const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
 	// Resolved once, at construction (`internal/runner.ts` says why not at import).
@@ -1729,19 +1727,22 @@ const make = Effect.gen(function* () {
 			);
 		});
 
-		const retried = attempt.pipe(
-			// The per-attempt budget sits INSIDE the retry: a connection that stops
-			// moving becomes a typed, statusless (and therefore retryable)
-			// downloadFailed instead of a silent hang to the job timeout.
-			Effect.timeout(options?.timeout ?? DOWNLOAD_TIMEOUT),
-			Effect.catchTag("TimeoutError", (cause) =>
-				Effect.fail(new ToolInstallerError({ reason: "downloadFailed", subject, cause })),
+		// Each run after the first is one retry of the download, counted in the outbound HTTP family.
+		const retried = countingRetries("GET", attempt, (counted) =>
+			counted.pipe(
+				// The per-attempt budget sits INSIDE the retry: a connection that stops
+				// moving becomes a typed, statusless (and therefore retryable)
+				// downloadFailed instead of a silent hang to the job timeout.
+				Effect.timeout(options?.timeout ?? DOWNLOAD_TIMEOUT),
+				Effect.catchTag("TimeoutError", (cause) =>
+					Effect.fail(new ToolInstallerError({ reason: "downloadFailed", subject, cause })),
+				),
+				Effect.retry({
+					schedule: Schedule.exponential("1 second"),
+					times: DOWNLOAD_RETRIES,
+					while: (error: ToolInstallerError) => error.retryable,
+				}),
 			),
-			Effect.retry({
-				schedule: Schedule.exponential("1 second"),
-				times: DOWNLOAD_RETRIES,
-				while: (error: ToolInstallerError) => error.retryable,
-			}),
 		);
 		if (expected === undefined) {
 			return yield* retried;

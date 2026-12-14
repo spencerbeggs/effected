@@ -1,3 +1,4 @@
+import { HttpMetrics } from "@effected/http";
 import { Octokit } from "@octokit/core";
 import { composePaginateRest } from "@octokit/plugin-paginate-rest";
 import type { OctokitResponse } from "@octokit/types";
@@ -10,7 +11,7 @@ import { RateLimitSnapshot } from "../Resilience.js";
 import type { ExpandRoute } from "./confinement.js";
 import { rawRequestRefusal, refusedRequest, reservedParamReason, routeReason } from "./confinement.js";
 import { fetchOver } from "./http.js";
-import { recordRetry, routeMethod } from "./metrics.js";
+import { outbound, routeMethod } from "./metrics.js";
 import type { PageSource } from "./paginate.js";
 import { Attr } from "./telemetry.js";
 import { DOTCOM_API_BASE_URL, originOf } from "./uploads.js";
@@ -213,18 +214,17 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			method: string,
 			effect: Effect.Effect<A, E>,
 		): Effect.Effect<A, E> =>
-			Effect.suspend(() => {
-				// Each run after the first is a retry this client performs.
-				let runs = 0;
-				return Effect.suspend(() => (runs++ === 0 ? effect : Effect.andThen(recordRetry(method), effect))).pipe(
+			// Each run after the first is a retry this client performs.
+			HttpMetrics.countRetries(outbound, method, effect, (counted) =>
+				counted.pipe(
 					Effect.tapError((error) =>
 						policy.retries(error)
 							? Effect.logDebug("github.retry").pipe(Effect.annotateLogs({ [Attr.operation]: operation }))
 							: Effect.void,
 					),
 					Effect.retry(policy.schedule<E>()),
-				);
-			});
+				),
+			);
 
 		const apiOrigin = originOf(options.baseUrl ?? DOTCOM_API_BASE_URL);
 

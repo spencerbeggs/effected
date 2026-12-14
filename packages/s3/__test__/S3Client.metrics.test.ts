@@ -3,7 +3,6 @@ import { MetricSnapshot } from "@effected/testing";
 import { Deferred, Effect, Fiber, Layer } from "effect";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import { methodTag, statusClass } from "../src/internal/metrics.js";
 import type { S3ClientShape } from "../src/S3Client.js";
 import { S3Client } from "../src/S3Client.js";
 import { CryptoLive, fakeS3, r2Options, xmlError } from "./utils/fake-s3.js";
@@ -130,32 +129,4 @@ describe("S3Client outbound HTTP metrics", () => {
 			}),
 		),
 	);
-});
-
-describe("s3 metric tag values", () => {
-	it("classes a final status by its hundreds and anything outside 200 to 599 as error", () => {
-		assert.deepStrictEqual([199, 200, 299, 300, 399, 400, 499, 500, 599, 600, 204.5, Number.NaN].map(statusClass), [
-			"error",
-			"2xx",
-			"2xx",
-			"3xx",
-			"3xx",
-			"4xx",
-			"4xx",
-			"5xx",
-			"5xx",
-			"error",
-			"error",
-			"error",
-		]);
-	});
-
-	it("tags a known method uppercase and any other as _OTHER", () => {
-		assert.deepStrictEqual(
-			["GET", "get", "Post", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT", "PURGE", ""].map(
-				methodTag,
-			),
-			["GET", "GET", "POST", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS", "_OTHER", "_OTHER", "_OTHER", "_OTHER"],
-		);
-	});
 });

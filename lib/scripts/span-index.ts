@@ -30,6 +30,13 @@
  * expressions) of a local function. What none of those reads is listed in the index as not read statically, with its
  * source text, never guessed.
  *
+ * A recording rule shared across packages (`@effected/http`'s `HttpMetrics`) writes its tag sites against a member of
+ * the instruments it is handed (`Metric.withAttributes(instruments.requests, { ... })`). A package hands its own
+ * instruments to it through a family declared in its `metrics.ts`, `const outbound = { requests: httpRequests, ... }
+ * satisfies HttpInstruments`, and the scanner copies each role's tag sites from the file exporting that interface onto
+ * the instrument handed the role, so the package's index lists the tags as if it recorded them itself. A family whose
+ * type no file exports, a role with no tag site and a member that is no instrument of the file are violations.
+ *
  * Metric tag keys are deliberately not held to the span-attribute key rule. They are short unprefixed snake_case names
  * (`status_class`, `hit`, `outcome`) or a semantic-convention key (`http.request.method`), declared next to the
  * instrument in `metrics.ts` from a fixed per-instrument set: the instrument name already carries the package, and a
@@ -791,6 +798,13 @@ export type MetricTarget =
 	| { readonly kind: "name"; readonly name: string }
 	/** `Metric.withAttributes(binding, ...)`: the variable holding the instrument. */
 	| { readonly kind: "binding"; readonly binding: string }
+	/**
+	 * `Metric.withAttributes(object.member, ...)`: a member of a value, such as an instrument family parameter. A
+	 * shared family's recording module writes its tag sites this way; {@link resolveFamilies} claims them.
+	 */
+	| { readonly kind: "member"; readonly object: string; readonly member: string }
+	/** A member site claimed by a shared family: the tags every instrument handed to that family's `role` takes. */
+	| { readonly kind: "role"; readonly type: string; readonly role: string }
 	/** Anything else, with its source text: a data-last call, a non-literal name, an expression. */
 	| { readonly kind: "unreadable"; readonly text: string };
 
@@ -1347,10 +1361,13 @@ export function scanMetricTags(pkg: string, file: string, text: string): Readonl
 				continue;
 			}
 			const instrument = text.slice(a0.start, a0.end).trim();
+			const member = /^([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)$/.exec(instrument);
 			record(
 				/^[A-Za-z_$][\w$]*$/.test(instrument)
 					? { kind: "binding", binding: instrument }
-					: { kind: "unreadable", text: brief(instrument) },
+					: member !== null
+						? { kind: "member", object: member[1] as string, member: member[2] as string }
+						: { kind: "unreadable", text: brief(instrument) },
 				a1,
 				false,
 			);
@@ -1370,6 +1387,128 @@ export function scanMetricTags(pkg: string, file: string, text: string): Readonl
 		}
 	}
 	return sites;
+}
+
+/**
+ * One shared instrument family a package hands its own instruments to: an object literal of instrument bindings,
+ * declared `const <name> = { <role>: <instrument>, ... } satisfies <Type>` or `const <name>: <Type> = { ... }`.
+ */
+export interface MetricFamily {
+	readonly pkg: string;
+	readonly file: string;
+	readonly line: number;
+	/** The interface the object satisfies, such as `HttpInstruments`. */
+	readonly type: string;
+	/** Each role of the family and the instrument binding the package hands it. */
+	readonly members: ReadonlyArray<{ readonly role: string; readonly binding: string }>;
+}
+
+const FAMILY_SATISFIES =
+	/(?:^|\n)\s*(?:export\s+)?const\s+[A-Za-z_$][\w$]*\s*=\s*\{([^{}]*)\}\s*satisfies\s+([A-Za-z_$][\w$]*)\s*;/g;
+const FAMILY_ANNOTATED =
+	/(?:^|\n)\s*(?:export\s+)?const\s+[A-Za-z_$][\w$]*\s*:\s*([A-Za-z_$][\w$]*)\s*=\s*\{([^{}]*)\}\s*;/g;
+
+/**
+ * Every shared instrument family a package's `src/internal/metrics.ts` declares.
+ *
+ * @remarks
+ * Only that file is read: the instruments live there, so their family does too. A member is `role: binding` or the
+ * shorthand `binding`. Comments are blanked first, so a commented-out family is not read.
+ */
+export function scanMetricFamilies(pkg: string, file: string, text: string): ReadonlyArray<MetricFamily> {
+	if (file !== `packages/${pkg}/src/internal/metrics.ts`) return [];
+	const code = blankComments(text);
+	const lineOf = (index: number): number => code.slice(0, index).split("\n").length;
+	const membersOf = (body: string) =>
+		body
+			.split(",")
+			.map((entry) => entry.trim())
+			.filter((entry) => entry !== "")
+			.map((entry) => {
+				const [role, binding] = entry.split(":").map((part) => part.trim());
+				return { role: role ?? "", binding: binding ?? role ?? "" };
+			});
+	const out: Array<MetricFamily> = [];
+	for (const match of code.matchAll(FAMILY_SATISFIES))
+		out.push({
+			pkg,
+			file,
+			line: lineOf(match.index + match[0].search(/\S/)),
+			type: match[2] as string,
+			members: membersOf(match[1] as string),
+		});
+	for (const match of code.matchAll(FAMILY_ANNOTATED))
+		out.push({
+			pkg,
+			file,
+			line: lineOf(match.index + match[0].search(/\S/)),
+			type: match[1] as string,
+			members: membersOf(match[2] as string),
+		});
+	return out.sort((a, b) => a.line - b.line);
+}
+
+/** The interfaces a text exports, by name: the candidates for a family's type. */
+export function scanExportedInterfaces(text: string): ReadonlyArray<string> {
+	return [...blankComments(text).matchAll(/\bexport\s+interface\s+([A-Za-z_$][\w$]*)/g)].map(
+		(match) => match[1] as string,
+	);
+}
+
+/**
+ * Attributes a shared family's tag sites to the instruments each package hands it.
+ *
+ * @remarks
+ * A family's type is found as the interface some scanned file exports under that name; that file is the family's
+ * recording module. Its member tag sites (`Metric.withAttributes(instruments.requests, ...)`) are its roles: each is
+ * copied onto every instrument a family declaration hands that role, in the declaring package, and the original is
+ * re-targeted as a `role` site so the recording module's own index names it as shared rather than unread. A family
+ * whose type no file exports, a member whose role has no tag site, and a member whose binding is no instrument of the
+ * declaring file are problems.
+ */
+export function resolveFamilies(
+	metrics: ReadonlyArray<MetricSite>,
+	tags: ReadonlyArray<MetricTagSite>,
+	families: ReadonlyArray<MetricFamily>,
+	interfaces: ReadonlyMap<string, string>,
+): { readonly tags: ReadonlyArray<MetricTagSite>; readonly problems: ReadonlyArray<string> } {
+	const problems: Array<string> = [];
+	const derived: Array<MetricTagSite> = [];
+	const claimed = new Map<MetricTagSite, { type: string; role: string }>();
+	for (const family of families) {
+		const where = `${family.file}:${family.line}`;
+		const home = interfaces.get(family.type);
+		if (home === undefined) {
+			problems.push(`${where}: instrument family type ${family.type} is exported by no packages/*/src file`);
+			continue;
+		}
+		for (const { role, binding } of family.members) {
+			if (!metrics.some((m) => m.file === family.file && m.binding === binding))
+				problems.push(`${where}: family member ${role}: ${binding} is not an instrument declared in ${family.file}`);
+			const roleSites = tags.filter((t) => t.file === home && t.target.kind === "member" && t.target.member === role);
+			if (roleSites.length === 0) {
+				problems.push(
+					`${where}: family member ${role} has no Metric.withAttributes(<instruments>.${role}, ...) site in ${home}`,
+				);
+				continue;
+			}
+			for (const site of roleSites) {
+				claimed.set(site, { type: family.type, role });
+				derived.push({
+					...site,
+					pkg: family.pkg,
+					file: family.file,
+					line: family.line,
+					target: { kind: "binding", binding },
+				});
+			}
+		}
+	}
+	const resolved = tags.map((site) => {
+		const role = claimed.get(site);
+		return role === undefined ? site : { ...site, target: { kind: "role", ...role } as const };
+	});
+	return { tags: [...resolved, ...derived], problems };
 }
 
 /** How one attribute or log-annotation key is written at a call site. */
@@ -1882,12 +2021,17 @@ const metricTagTable = (
 	});
 	const orphanLabels = new Map<string, Array<MetricTagSite>>();
 	for (const site of orphans) {
+		const target = site.target;
 		const label =
-			site.target.kind === "binding"
-				? `(not read statically: ${site.target.binding})`
-				: site.target.kind === "unreadable"
-					? `(not read statically: ${site.target.text})`
-					: `(not read statically: ${site.target.name})`;
+			target.kind === "role"
+				? `(shared: ${target.type}.${target.role}, recorded on each instrument a family hands it)`
+				: target.kind === "binding"
+					? `(not read statically: ${target.binding})`
+					: target.kind === "member"
+						? `(not read statically: ${target.object}.${target.member})`
+						: target.kind === "unreadable"
+							? `(not read statically: ${target.text})`
+							: `(not read statically: ${target.name})`;
 		orphanLabels.set(label, [...(orphanLabels.get(label) ?? []), site]);
 	}
 	for (const [label, sites] of [...orphanLabels].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
@@ -2030,7 +2174,12 @@ export interface RepositoryScan {
 	/** A file that shadows its package's `Attr` registry. */
 	readonly shadowProblems: ReadonlyArray<string>;
 	readonly metrics: ReadonlyArray<MetricSite>;
+	/** Every tag site, with each shared family's tags copied onto the instruments it is handed. */
 	readonly tags: ReadonlyArray<MetricTagSite>;
+	/** The shared instrument families the packages declare. */
+	readonly families: ReadonlyArray<MetricFamily>;
+	/** A family that names no exported type, hands a role no tag site records, or hands a non-instrument. */
+	readonly familyProblems: ReadonlyArray<string>;
 }
 
 /**
@@ -2056,6 +2205,8 @@ export function scanAll(root: string): RepositoryScan {
 	const shadowProblems: Array<string> = [];
 	const metrics: Array<MetricSite> = [];
 	const tags: Array<MetricTagSite> = [];
+	const families: Array<MetricFamily> = [];
+	const interfaces = new Map<string, string>();
 	for (const path of sourceFiles(root)) {
 		if (!/\.(ts|tsx|mts)$/.test(path)) continue;
 		const pkg = path.split("/")[1];
@@ -2063,6 +2214,8 @@ export function scanAll(root: string): RepositoryScan {
 		const text = readFileSync(join(root, path), "utf8");
 		metrics.push(...scanMetrics(pkg, path, text));
 		tags.push(...scanMetricTags(pkg, path, text));
+		families.push(...scanMetricFamilies(pkg, path, text));
+		for (const name of scanExportedInterfaces(text)) if (!interfaces.has(name)) interfaces.set(name, path);
 		if (path === `packages/${pkg}/src/internal/telemetry.ts`) {
 			const { registry, problem } = classifyTelemetryFile(pkg, path, text);
 			if (registry !== undefined) registries.set(pkg, registry);
@@ -2073,7 +2226,18 @@ export function scanAll(root: string): RepositoryScan {
 		attributes.push(...scanAttributes(pkg, path, text));
 		shadowProblems.push(...scanAttrShadows(pkg, path, text));
 	}
-	return { sites, attributes, registries, registryProblems, shadowProblems, metrics, tags };
+	const resolved = resolveFamilies(metrics, tags, families, interfaces);
+	return {
+		sites,
+		attributes,
+		registries,
+		registryProblems,
+		shadowProblems,
+		metrics,
+		tags: resolved.tags,
+		families,
+		familyProblems: resolved.problems,
+	};
 }
 
 /** The rendered index, keyed by file name, for every package with a span, a registry, an exempt site or an instrument. */
@@ -2122,6 +2286,7 @@ export function checkRepository(root: string): RepositoryScan & { readonly probl
 		...violations(scan.sites, scan.attributes, scan.registries, scan.metrics),
 		...scan.registryProblems,
 		...scan.shadowProblems,
+		...scan.familyProblems,
 	];
 	for (const [file, body] of rendered) {
 		if (!existing.includes(file)) problems.push(`${OUT_DIR}/${file}: missing; run pnpm spans:generate`);

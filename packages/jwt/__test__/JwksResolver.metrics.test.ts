@@ -1,9 +1,8 @@
-import { assert, describe, it, layer } from "@effect/vitest";
+import { assert, it, layer } from "@effect/vitest";
 import { MetricSnapshot } from "@effected/testing";
 import { Deferred, Effect, Fiber, Layer } from "effect";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import { methodTag, statusClass } from "../src/internal/metrics.js";
 import { JwksResolver } from "../src/JwksResolver.js";
 import { JwksStore } from "../src/JwksStore.js";
 import { Jws } from "../src/Jws.js";
@@ -139,32 +138,4 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver outbound HTTP metrics", 
 			}),
 		),
 	);
-});
-
-describe("jwt metric tag values", () => {
-	it("classes a final status by its hundreds and anything outside 200 to 599 as error", () => {
-		assert.deepStrictEqual([199, 200, 299, 300, 399, 400, 499, 500, 599, 600, 204.5, Number.NaN].map(statusClass), [
-			"error",
-			"2xx",
-			"2xx",
-			"3xx",
-			"3xx",
-			"4xx",
-			"4xx",
-			"5xx",
-			"5xx",
-			"error",
-			"error",
-			"error",
-		]);
-	});
-
-	it("tags a known method uppercase and any other as _OTHER", () => {
-		assert.deepStrictEqual(
-			["GET", "get", "Post", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT", "PURGE", ""].map(
-				methodTag,
-			),
-			["GET", "GET", "POST", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS", "_OTHER", "_OTHER", "_OTHER", "_OTHER"],
-		);
-	});
 });

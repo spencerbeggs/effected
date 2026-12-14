@@ -11,6 +11,7 @@ import type { Redacted } from "effect";
 import { Duration, Effect, Schedule } from "effect";
 import type { HttpClient } from "effect/http";
 import { HttpClientRequest } from "effect/http";
+import { countingRetries } from "./outbound.js";
 
 /**
  * Returned instead of a failure when the backend answers HTTP 409.
@@ -170,13 +171,16 @@ export const twirpCall = (options: {
 		);
 	});
 
-	return attempt.pipe(
-		// Time comes from the fiber's `Clock`, so a `TestClock` drives it.
-		Effect.timeoutOrElse({
-			duration: after,
-			orElse: () => Effect.fail<TwirpFailure>({ method, kind: "timeout", after }),
-		}),
-		Effect.retry({ schedule: Schedule.exponential("3 seconds", 1.5), times: RETRIES, while: isRetryable }),
+	// Each run after the first is one retry of the RPC, counted in the outbound HTTP family.
+	return countingRetries("POST", attempt, (counted) =>
+		counted.pipe(
+			// Time comes from the fiber's `Clock`, so a `TestClock` drives it.
+			Effect.timeoutOrElse({
+				duration: after,
+				orElse: () => Effect.fail<TwirpFailure>({ method, kind: "timeout", after }),
+			}),
+			Effect.retry({ schedule: Schedule.exponential("3 seconds", 1.5), times: RETRIES, while: isRetryable }),
+		),
 	);
 };
 

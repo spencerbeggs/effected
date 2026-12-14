@@ -1,8 +1,20 @@
 // The README's examples, compiled and run, so the published page cannot drift from the API.
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
+import { MetricSnapshot } from "@effected/testing";
+import { Effect, Layer, Metric } from "effect";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
-import { ResponseBody } from "../src/index.js";
+import { HttpMetrics, HttpTracing, ResponseBody } from "../src/index.js";
+
+// README: Count requests and keep trace context in
+const requests = Metric.counter("myapp.http.requests", { attributes: { unit: "{request}" }, incremental: true });
+const duration = Metric.histogram("myapp.http.duration", {
+	attributes: { unit: "s" },
+	boundaries: [0.01, 0.1, 1, 10],
+});
+
+export const thirdPartyClient = Effect.map(HttpClient.HttpClient, (client) =>
+	HttpMetrics.instrument(HttpTracing.withoutPropagation(client), { requests, duration }),
+);
 
 // README: Read a body under a cap
 export const fetchKeys = (url: string) =>
@@ -49,5 +61,28 @@ describe("README examples", () => {
 				"stopped reading past 65536 bytes",
 			);
 		}),
+	);
+
+	it.effect("thirdPartyClient counts a request and sends no trace context", () =>
+		MetricSnapshot.isolated(
+			Effect.gen(function* () {
+				const seen: Array<Readonly<Record<string, string>>> = [];
+				const base = HttpClient.make((request) =>
+					Effect.sync(() => {
+						seen.push(request.headers);
+						return HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }));
+					}),
+				);
+				const client = yield* thirdPartyClient.pipe(Effect.provide(Layer.succeed(HttpClient.HttpClient, base)));
+				yield* client.get("https://third-party.test/");
+				assert.notProperty(seen[0], "traceparent");
+				assert.deepStrictEqual(yield* MetricSnapshot.series("myapp.http.requests"), [
+					{
+						attributes: { unit: "{request}", "http.request.method": "GET", status_class: "2xx" },
+						state: { count: 1, incremental: true },
+					},
+				]);
+			}),
+		),
 	);
 });

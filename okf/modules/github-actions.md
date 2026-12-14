@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T17:46:50Z
+  at: 2026-12-14T18:27:13Z
 x-okfit-integrity:
   generated:
-    body: 7437ffbe877bd2c3
+    body: 353bbf5e46ec6f0c
 ---
 
 # github-actions
@@ -369,6 +369,25 @@ and `effected.github_actions.spawn.duration`, and a spawn of theirs that
 produces no process counts as `spawn_failed` with no duration;
 `DetachedProcess` and `PackageManagerInstaller` count nothing (see
 [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md)).
+The spawn recording module in `src/internal/metrics.ts` is a copy of
+`commands`' and `git`'s, held to them by the root `spawn-metrics-copies`
+test.
+
+The package's own HTTP clients (`ActionCache` and `Artifact` with the blob
+transport behind them, `GitHubCacheBlobStore`, `S3BlobStore`, `ToolInstaller`
+and `OidcTokenIssuer`) send through `internal/outbound.ts`'s
+`outboundClient`: `@effected/http`'s `HttpMetrics.instrument` over
+`HttpTracing.withoutPropagation`. Every attempt counts in
+`effected.github_actions.http.requests` (by `http.request.method` and
+`status_class`) and `effected.github_actions.http.duration`, timed until the
+response headers arrive (a download streams to disk after the attempt), and
+every retry the Twirp client, the blob transport and the tool download
+perform counts in `effected.github_actions.http.retries`. No trace context
+reaches any of those hosts; core's own client span still records.
+`DetachedProcess.httpProbe` runs on the ambient client with propagation off
+and is not counted: it polls the action's own child. The HTTP helpers live
+in `internal/outbound.ts`, apart from `metrics.ts`, so a module that records
+only spawns (`ActionLogger`, `ChildSpawn`) never reaches `@effected/http`.
 
 No span exit here holds what a child printed, under the kit rule in
 [observability standards](../conventions/observability-standards.md#data-safety).

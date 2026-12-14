@@ -4,7 +4,7 @@ import { Deferred, Duration, Effect, Fiber, Layer, Redacted, Schema } from "effe
 import { TestClock } from "effect/testing";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GraphQLDocument } from "../src/GraphQL.js";
-import { methodTag, routeMethod, statusClass } from "../src/internal/metrics.js";
+import { routeMethod } from "../src/internal/metrics.js";
 import { RetryPolicy } from "../src/Resilience.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, hangingFetch, linkNext, scriptedFetch } from "./fixtures.js";
@@ -219,32 +219,7 @@ describe("GitHubClient outbound HTTP metrics", () => {
 });
 
 describe("github metric tag values", () => {
-	it("classes a final status by its hundreds and anything outside 200 to 599 as error", () => {
-		assert.deepStrictEqual([199, 200, 299, 300, 399, 400, 499, 500, 599, 600, 204.5, Number.NaN].map(statusClass), [
-			"error",
-			"2xx",
-			"2xx",
-			"3xx",
-			"3xx",
-			"4xx",
-			"4xx",
-			"5xx",
-			"5xx",
-			"error",
-			"error",
-			"error",
-		]);
-	});
-
-	it("tags a known method uppercase and any other as _OTHER", () => {
-		assert.deepStrictEqual(
-			["GET", "get", "Post", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT", "PURGE", ""].map(
-				methodTag,
-			),
-			["GET", "GET", "POST", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS", "_OTHER", "_OTHER", "_OTHER", "_OTHER"],
-		);
-	});
-
+	// The status class and method tag rules are `@effected/http`'s `HttpMetrics`, tested there.
 	it("reads a route's method through the closed set, a bare path as GET", () => {
 		assert.deepStrictEqual(
 			["GET /repos/{owner}/{repo}", "post /graphql", "PURGE /x", "/repos/{owner}/{repo}", "DELETE\t/x"].map(

@@ -12,6 +12,12 @@
 * Updated github-actions
 * Updated runtimes
 * Updated @effected/github resource services
+* Updated @effected/github
+* Updated @effected/github sends every request through the application's HttpClient
+* Updated @effected/s3
+* Updated Observability standards
+* Added The outbound HTTP helpers live in @effected/http, an HTTP package, not a shared telemetry package
+* Updated npm
 
 ## 2026-12-12
 

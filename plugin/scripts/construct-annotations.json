@@ -1920,6 +1920,8 @@
 	"http": {
 		"ResponseBody": "read an http response body with a size limit, cap bytes read from a fetch, bounded body read, refuse oversized content-length, stop reading a stream past max bytes, read response text under a cap",
 		"HttpBodyDecodeError": "handle a response body that is not valid utf-8, strict text decode failure",
-		"HttpBodyTooLargeError": "handle a response body over the size limit, declared content-length too large or streamed overrun, body too big"
+		"HttpBodyTooLargeError": "handle a response body over the size limit, declared content-length too large or streamed overrun, body too big",
+		"HttpMetrics": "count outbound http requests by method and status class, time an http request attempt, record http retries, http client metrics, instrument an HttpClient with request count and duration histogram",
+		"HttpTracing": "stop sending traceparent and b3 headers to a third party, turn off trace propagation for an http client, keep trace context in, TracerPropagationEnabled false on a client"
 	}
 }

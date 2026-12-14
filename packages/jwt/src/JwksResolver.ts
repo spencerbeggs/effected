@@ -1,5 +1,5 @@
 import { HttpRedaction } from "@effected/crypto";
-import { ResponseBody } from "@effected/http";
+import { HttpMetrics, HttpTracing, ResponseBody } from "@effected/http";
 import { Cause, Clock, Context, Duration, Effect, Layer, Option, Schema, Semaphore } from "effect";
 import type { HttpClientResponse } from "effect/http";
 import { HttpClient } from "effect/http";
@@ -7,7 +7,7 @@ import { Jwks as CoreJwks } from "effect/jose";
 import { finiteMillis } from "./internal/duration.js";
 import { isAcceptedIssuer, isLocalIssuer, issuerAttribute, protocolOf } from "./internal/issuer.js";
 import { isAsymmetricAlgorithm, kidOf, toCoreKeySet, toJwtError, unsupportedAlgorithm } from "./internal/jose.js";
-import { instrument } from "./internal/metrics.js";
+import { outbound } from "./internal/metrics.js";
 import { kidLimit, quote } from "./internal/quote.js";
 import { Attr } from "./internal/telemetry.js";
 import { Jwks } from "./Jwk.js";
@@ -208,11 +208,7 @@ const make = (options: JwksResolverOptions) =>
 		// Instrumented before the status filter, so a refused status still counts by its class. The issuer is a third
 		// party: `b3` and `traceparent` would hand it this process's trace and span ids, so none are sent.
 		const client = HttpClient.filterStatusOk(
-			instrument(
-				HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
-					Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
-				),
-			),
+			HttpMetrics.instrument(HttpTracing.withoutPropagation(yield* HttpClient.HttpClient), outbound),
 		);
 		const store = yield* JwksStore;
 		const ttlMillis = yield* positiveMillis("ttl", options.ttl ?? Duration.hours(1));

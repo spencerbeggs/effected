@@ -210,10 +210,12 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...reachableBareImports("BlobStore.ts")].sort(), ["effect"]);
 		// SigV4 is `@effected/crypto`'s (HMACs through core `Mac.Mac` and digests
 		// through core `Digest.Digest`, both in `R`), so the S3 store reaches no
-		// `node:crypto` at all.
+		// `node:crypto` at all. `@effected/http` is the outbound HTTP family and the
+		// propagation-off client (`internal/outbound.ts`): effect-only, no `node:`.
 		assert.deepStrictEqual([...reachableBareImports("BlobStore.s3.ts")].sort(), [
 			"@effected/crypto",
 			"@effected/github-commands",
+			"@effected/http",
 			"effect",
 			"effect/crypto",
 			"effect/http",
@@ -314,6 +316,8 @@ describe("bundle reachability", () => {
 			"@effected/crypto",
 			// `@effected/github-commands` for `show`'s quoting, through `internal/showLine.ts`: pure, side-effect free.
 			"@effected/github-commands",
+			// `@effected/http` for ToolInstaller's outbound HTTP family and propagation-off client: effect-only.
+			"@effected/http",
 			"@effected/npm",
 			"effect",
 			"effect/encoding/Base64",
@@ -332,8 +336,9 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...reachableBareImports("internal/actionsResults.ts")].sort(), ["@effected/jwt", "effect"]);
 		assert.deepStrictEqual(
 			[...reachableBareImports("internal/twirp.ts")].sort(),
-			// `@effected/crypto` for `HttpRedaction`, which scrubs a kept cause.
-			["@effected/crypto", "effect", "effect/http"],
+			// `@effected/crypto` for `HttpRedaction`, which scrubs a kept cause, and `@effected/http` for the retry
+			// counter (`internal/outbound.ts`): both effect-only.
+			["@effected/crypto", "@effected/http", "effect", "effect/http"],
 			"the Twirp client speaks HTTP and nothing heavier",
 		);
 		// The cache-entry choreography shared by `ActionCache` and
@@ -341,6 +346,7 @@ describe("bundle reachability", () => {
 		// between them — that is the whole point of it being an internal.
 		assert.deepStrictEqual([...reachableBareImports("internal/cacheService.ts")].sort(), [
 			"@effected/crypto",
+			"@effected/http",
 			"effect",
 			"effect/http",
 		]);
@@ -351,9 +357,10 @@ describe("bundle reachability", () => {
 			"@effected/crypto",
 			"effect/http",
 		]);
-		// The blob transport is `effect` and its own url redactor, nothing heavier.
+		// The blob transport is `effect`, its own url redactor and the retry counter, nothing heavier.
 		assert.deepStrictEqual([...reachableBareImports("internal/blobTransport.ts")].sort(), [
 			"@effected/crypto",
+			"@effected/http",
 			"effect",
 			"effect/http",
 		]);
@@ -385,6 +392,7 @@ describe("bundle reachability", () => {
 			"@effected/crypto",
 			"@effected/github",
 			"@effected/github-commands",
+			"@effected/http",
 			"@effected/oidc",
 			"effect",
 			"effect/encoding/Base64Url",

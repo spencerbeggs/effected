@@ -1,8 +1,9 @@
+import { HttpMetrics, HttpTracing } from "@effected/http";
 import type { Context } from "effect";
 import { Cause, Effect, Exit } from "effect";
 import type { HttpClientResponse } from "effect/http";
 import { HttpBody, HttpClient, HttpClientError, HttpClientRequest, HttpMethod } from "effect/http";
-import { instrument } from "./metrics.js";
+import { outbound } from "./metrics.js";
 
 /**
  * The package's one transport: the application's `HttpClient`, and a `fetch` built over it for octokit.
@@ -38,14 +39,7 @@ import { instrument } from "./metrics.js";
  */
 export const githubClient = (client: HttpClient.HttpClient): HttpClient.HttpClient =>
 	HttpClient.transformResponse(
-		instrument(
-			HttpClient.transform(client, (effect) =>
-				Effect.tap(
-					Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
-					(response) => response.arrayBuffer,
-				),
-			),
-		),
+		HttpMetrics.instrumentWithBody(HttpTracing.withoutPropagation(client), outbound),
 		recoverResponse,
 	);
 

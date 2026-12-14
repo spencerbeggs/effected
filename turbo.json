@@ -28,6 +28,7 @@
 				"$TURBO_ROOT$/packages/git/src/**",
 				"$TURBO_ROOT$/packages/github-commands/src/**",
 				"$TURBO_ROOT$/packages/glob/src/**",
+				"$TURBO_ROOT$/packages/http/src/**",
 				"$TURBO_ROOT$/packages/images/src/**",
 				"$TURBO_ROOT$/packages/jsonc/src/**",
 				"$TURBO_ROOT$/packages/jsonl/src/**",

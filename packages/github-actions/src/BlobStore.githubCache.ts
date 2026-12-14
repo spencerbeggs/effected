@@ -11,6 +11,7 @@ import { httpDataTransfer } from "./internal/blobTransport.js";
 import type { CacheServiceClient } from "./internal/cacheService.js";
 import { CACHE_SERVICE, finalizeUpload, lookupDownload, reserveUpload } from "./internal/cacheService.js";
 import { sha256Hex } from "./internal/digest.js";
+import { outboundClient } from "./internal/outbound.js";
 import { twirpCall, twirpFailureFields } from "./internal/twirp.js";
 
 /**
@@ -32,11 +33,8 @@ const make = (
 	custom?: DataBlobTransfer,
 ): Effect.Effect<BlobStoreShape, never, HttpClient.HttpClient | ActionEnvironment> =>
 	Effect.gen(function* () {
-		// Trace context stays inside the process: `b3` and `traceparent` would hand the cache backend and its blob store this run's trace and span
-		// ids on every request. The client span is still recorded locally.
-		const http = HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
-			Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
-		);
+		// Counted in the outbound HTTP family, and sending no trace context to a third party (see `outboundClient`).
+		const http = outboundClient(yield* HttpClient.HttpClient);
 		// The signed-url transport, unless a test supplied its own.
 		const transfer = custom ?? httpDataTransfer(http);
 		// Resolved once, at construction, so every member's `R` is `never`.

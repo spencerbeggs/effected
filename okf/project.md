@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T17:46:50Z
+  at: 2026-12-14T18:27:13Z
 x-okfit-integrity:
   generated:
-    body: 024e571ed7ce5c10
+    body: d9d10011dcffcf8f
 ---
 
 # effected
@@ -74,9 +74,9 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `jwt` | boundary | invention; JWS, JWT, JWK and JWKS sign and verify over WebCrypto, with no `node:` import and `@effected/crypto` (also WebCrypto-only) and `@effected/http` as its only runtime dependencies, so it runs on Cloudflare workerd; the signer under `github`'s App auth and its Actions OIDC verifier |
 | `oidc` | boundary | invention; the OIDC vocabulary over `jwt`: the `IdentityToken` issuer contract (moved from `sbom`), ID-token claims, an unverified decode and an audience-guarded verify |
 | `crypto` | boundary | extraction from `github-actions` and `savvy-web/build` intake; HMAC, constant-time comparison and AWS SigV4 over core `Mac` and `Digest` in `R`, no `node:` import |
-| `http` | boundary | extraction of the bounded body read `jwt` and `runtimes` each hand-rolled (#1699); `ResponseBody.readLimited` and `readLimitedText` over any core `HttpIncomingMessage`, refusing an oversized declared `content-length` before reading and stopping the stream at the cap through core's `Stream.limitBytes`, no `node:` import |
+| `http` | boundary | extraction of the bounded body read `jwt` and `runtimes` each hand-rolled (#1699); `ResponseBody.readLimited` and `readLimitedText` over any core `HttpIncomingMessage`, refusing an oversized declared `content-length` before reading and stopping the stream at the cap through core's `Stream.limitBytes`; and the extraction of the outbound HTTP helpers five packages copied (#1572): `HttpMetrics`, the outbound HTTP family recorded on each package's own instruments, and `HttpTracing.withoutPropagation`; no `node:` import |
 | `webhooks` | boundary | extraction from `savvy-web/build` intake; inbound webhook signature verification presets (Standard Webhooks, GitHub, Stripe, Sanity, HMAC header, shared secret) over `crypto` |
-| `s3` | boundary | invention, generalized from `savvy-web/build` intake's hand-rolled archive; a minimal client for one bucket of an S3-compatible store (conditional `put`, `get`, `head`, `delete`, a strict ListObjectsV2) over core `HttpClient`, `Digest` and `Mac` in `R`, signing with `crypto`'s `SigV4`, no `node:` import |
+| `s3` | boundary | invention, generalized from `savvy-web/build` intake's hand-rolled archive; a minimal client for one bucket of an S3-compatible store (conditional `put`, `get`, `head`, `delete`, a strict ListObjectsV2) over core `HttpClient`, `Digest` and `Mac` in `R`, signing with `crypto`'s `SigV4`, counting each attempt and keeping trace context in through `http`, no `node:` import |
 | `changesets` | boundary | invention; a parser for changeset files and `.changeset/config.json` and a release planner, with `@changesets/get-release-plan` kept as a test oracle only |
 | `manifest` | pure | extraction from `bundler`, which took it from `@tsdoctor/manifest`; the `bundle.json` spec-1 schema, its encode and decode boundaries and the `ManifestSource` authoring shape, with `effect` its only peer so a doc-site reader never installs the build toolchain; a regular dependency of `bundler`, which re-exports every name |
 | `bundler` | integrated | port of `@savvy-web/tsdown-plugins` and `@savvy-web/bundler`, the `bundle.json` schema from `@tsdoctor/manifest`, and a rolldown rewrite of `@savvy-web/github-action-builder`; a `typescript` peer shared only with the tool's `cli`, `mcp` and `plugin` |

@@ -1,13 +1,17 @@
 /**
- * Bounded reads of an HTTP message body over core `effect/http`: refuse a
- * `content-length` over a byte cap before reading, stop the body stream as
- * soon as it passes the cap, and fail with a typed error that carries the
- * limit. No `node:` import, so it runs on Cloudflare Workers.
+ * HTTP helpers over core `effect/http` that every kit package shares: bounded
+ * reads of a message body that refuse a `content-length` over a byte cap and
+ * stop the body stream as soon as it passes the cap, the outbound HTTP metric
+ * family's recording, and a client that sends no trace context. No `node:`
+ * import, so it runs on Cloudflare Workers.
  *
  * @packageDocumentation
  */
 
 export { HttpBodyDecodeError } from "./HttpBodyDecodeError.js";
 export { HttpBodyTooLargeError } from "./HttpBodyTooLargeError.js";
+export type { HttpAttemptStatus, HttpInstruments, HttpMethodTag, HttpStatusClass } from "./HttpMetrics.js";
+export { HttpMetrics } from "./HttpMetrics.js";
+export { HttpTracing } from "./HttpTracing.js";
 export type { ResponseBodyReadOptions } from "./ResponseBody.js";
 export { ResponseBody } from "./ResponseBody.js";

@@ -7,6 +7,7 @@ import type { ActionOutputs } from "./ActionOutputs.js";
 import { BlobEnvelope } from "./BlobEnvelope.js";
 import type { BlobStoreShape, StoredBlob } from "./BlobStore.js";
 import { BlobStore, BlobStoreError } from "./BlobStore.js";
+import { outboundClient } from "./internal/outbound.js";
 import { Secret } from "./Secret.js";
 
 /**
@@ -43,12 +44,8 @@ const makeS3 = (
 	config: S3Config,
 ): Effect.Effect<BlobStoreShape, never, HttpClient.HttpClient | ActionOutputs | Digest.Digest | Mac.Mac> =>
 	Effect.gen(function* () {
-		// Trace context stays inside the process: the store is a third party, and
-		// `b3`/`traceparent` would hand it this run's trace and span ids on every
-		// request. The client span is still recorded locally.
-		const http = HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
-			Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
-		);
+		// Counted in the outbound HTTP family, and sending no trace context to a third party (see `outboundClient`).
+		const http = outboundClient(yield* HttpClient.HttpClient);
 		// Resolved once, so every member's `R` stays `never`.
 		const digest = yield* Digest.Digest;
 		const mac = yield* Mac.Mac;

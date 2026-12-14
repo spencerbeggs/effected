@@ -7,6 +7,7 @@ import { HttpClient, HttpClientRequest } from "effect/http";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { ActionEnvironment } from "./ActionEnvironment.js";
 import { ActionOutputs } from "./ActionOutputs.js";
+import { outboundClient } from "./internal/outbound.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Secret } from "./Secret.js";
 
@@ -336,11 +337,8 @@ export interface OidcTokenIssuerShape {
 const make = (mask: (token: Redacted.Redacted<string>) => Effect.Effect<void>) =>
 	Effect.gen(function* () {
 		const env = yield* ActionEnvironment;
-		// Trace context stays inside the process: `b3` and `traceparent` would hand the token endpoint this run's trace
-		// and span ids on every request. The client span is still recorded locally.
-		const http = HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
-			Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
-		);
+		// Counted in the outbound HTTP family, and sending no trace context to a third party (see `outboundClient`).
+		const http = outboundClient(yield* HttpClient.HttpClient);
 
 		const required = (name: string): Effect.Effect<string, OidcTokenError> =>
 			env.get(name).pipe(Effect.mapError(() => new OidcTokenError({ reason: "unavailable", detail: name })));

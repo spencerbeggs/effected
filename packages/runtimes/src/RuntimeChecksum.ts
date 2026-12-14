@@ -2,10 +2,10 @@
 // `@effected/runtimes/checksum`. The pure descriptor says where the file is; this module reads it.
 
 import { HttpRedaction, Sha256Hex } from "@effected/crypto";
-import { ResponseBody } from "@effected/http";
+import { HttpMetrics, ResponseBody } from "@effected/http";
 import { Duration, Effect, Option, Schedule, Schema } from "effect";
 import { HttpClient } from "effect/http";
-import { outboundClient, recordRetry } from "./internal/metrics.js";
+import { outbound, outboundClient } from "./internal/metrics.js";
 
 /**
  * Where a checksum file is, and which entry in it to read: the shape of a
@@ -284,13 +284,9 @@ const fetchText = (
 	source: ChecksumLocation,
 	bounds: Bounds,
 ): Effect.Effect<string, RuntimeChecksumError, HttpClient.HttpClient> =>
-	Effect.suspend(() => {
-		let runs = 0;
-		const attempt = fetchOnce(source, bounds.timeout);
-		return Effect.suspend(() => (runs++ === 0 ? attempt : Effect.andThen(recordRetry("GET"), attempt))).pipe(
-			Effect.retry({ schedule: Schedule.exponential("500 millis"), times: bounds.retries, while: transient }),
-		);
-	});
+	HttpMetrics.countRetries(outbound, "GET", fetchOnce(source, bounds.timeout), (counted) =>
+		Effect.retry(counted, { schedule: Schedule.exponential("500 millis"), times: bounds.retries, while: transient }),
+	);
 
 /**
  * The publisher's SHA-256 digest for a runtime archive, fetched from the

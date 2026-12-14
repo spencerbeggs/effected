@@ -1,9 +1,10 @@
 import { HttpRedaction } from "@effected/crypto";
+import { HttpMetrics, HttpTracing } from "@effected/http";
 import { Context, DateTime, Effect, Layer, Option, Redacted, Schema } from "effect";
 import type { HttpClientError } from "effect/http";
 import { HttpClient } from "effect/http";
 import { IntegrityHash } from "./IntegrityHash.js";
-import { instrument } from "./internal/metrics.js";
+import { outbound } from "./internal/metrics.js";
 import { Attr } from "./internal/telemetry.js";
 import type { RegistryCredential } from "./RegistryCredential.js";
 import { classifyRegistry } from "./RegistryKind.js";
@@ -386,11 +387,7 @@ const make = Effect.fnUntraced(function* () {
 	// Instrumented inside the redirect walk, so each hop counts as one attempt.
 	// The registry may be a third party: `b3` and `traceparent` would hand it this process's trace and span ids.
 	const client = HttpClient.followRedirects(
-		instrument(
-			HttpClient.transform(yield* HttpClient.HttpClient, (effect) =>
-				Effect.provideService(effect, HttpClient.TracerPropagationEnabled, false),
-			),
-		),
+		HttpMetrics.instrument(HttpTracing.withoutPropagation(yield* HttpClient.HttpClient), outbound),
 	);
 
 	/**

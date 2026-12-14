@@ -2,8 +2,19 @@
 	"name": "@effected/http",
 	"version": "0.0.0",
 	"private": true,
-	"description": "Bounded reads of an HTTP message body for Effect v4: refuse an oversized declared content-length, stop the stream at a byte cap, safe for Workers.",
-	"keywords": ["http", "body", "limit", "content-length", "stream", "workers", "effect", "effected"],
+	"description": "HTTP helpers for Effect v4: bounded body reads that refuse an oversized content-length, the outbound request metrics, and a client that sends no trace context, safe for Workers.",
+	"keywords": [
+		"http",
+		"body",
+		"limit",
+		"content-length",
+		"stream",
+		"metrics",
+		"tracing",
+		"workers",
+		"effect",
+		"effected"
+	],
 	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/http#readme",
 	"bugs": {
 		"url": "https://github.com/spencerbeggs/effected/issues"

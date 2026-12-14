@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T17:46:50Z
+  at: 2026-12-14T18:27:13Z
 x-okfit-integrity:
   generated:
-    body: 949a3d864c7bd36a
+    body: 85598f8b515e629c
 ---
 
 # runtimes
@@ -233,7 +233,9 @@ requests count in the same HTTP metrics as the feeds', each retry
 included, with no trace context sent to the publisher. The live
 feeds' requests count in `effected.runtimes.http.requests`,
 `effected.runtimes.http.duration` and `effected.runtimes.http.retries`
-(`src/internal/metrics.ts`); the cache is not instrumented. No exporter
+(`src/internal/metrics.ts`'s `outboundClient`, `@effected/http`'s
+`HttpMetrics.instrument` over `HttpTracing.withoutPropagation`, timed until
+the response headers arrive); the cache is not instrumented. No exporter
 import.
 
 ## Hardening

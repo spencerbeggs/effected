@@ -1,3 +1,4 @@
+import type { HttpInstruments } from "@effected/http";
 import type { PlatformError } from "effect";
 import { Cause, Clock, Effect, Exit, Metric, Option, Result } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
@@ -9,7 +10,13 @@ import type { ChildProcessSpawner } from "effect/process";
  * Internal: the package index does not re-export it. `pnpm spans:check` rejects an instrument declared anywhere else.
  * Effect's `Metric` has no unit option; the unit rides the static `unit` attribute, where core's OTLP exporter reads it.
  * Tag keys are a fixed set per instrument and every value comes from a closed set; never tag a command, its arguments,
- * the working directory or the exit code number.
+ * the working directory, the exit code number, a URL, a host, a cache key, an artifact name or a status code number.
+ *
+ * The HTTP instruments are recorded through `@effected/http`'s `HttpMetrics`, which holds the tag rule every kit
+ * package shares; {@link outbound} hands it this package's instruments, through `internal/outbound.ts` so that a
+ * module recording only spawns never reaches `@effected/http`. The spawn instruments are recorded here: the
+ * three copies of `observeSpawn` and `observeExit` (`commands`, `git` and this package) are held together by the root
+ * `spawn-metrics-copies` test.
  */
 
 /** Duration histogram boundaries, in seconds. */
@@ -104,3 +111,31 @@ export const observeExit = (
 					),
 		);
 	});
+
+/** One completed outbound request attempt, by method and status class. */
+export const httpRequests = Metric.counter("effected.github_actions.http.requests", {
+	description: "Outbound HTTP request attempts, by method and status class",
+	attributes: { unit: "{request}" },
+	incremental: true,
+});
+
+/** The duration of one request attempt, by method: from sending it until its response headers arrive. */
+export const httpDuration = Metric.histogram("effected.github_actions.http.duration", {
+	description: "Duration of one outbound HTTP request attempt, until its response headers arrive",
+	attributes: { unit: "s" },
+	boundaries: DURATION_BOUNDARIES,
+});
+
+/** One retry a backend client performs, by method. */
+export const httpRetries = Metric.counter("effected.github_actions.http.retries", {
+	description: "Outbound HTTP request retries the cache, artifact, blob and download clients perform, by method",
+	attributes: { unit: "{retry}" },
+	incremental: true,
+});
+
+/** The outbound HTTP family, as `@effected/http`'s `HttpMetrics` records it. */
+export const outbound = {
+	requests: httpRequests,
+	duration: httpDuration,
+	retries: httpRetries,
+} satisfies HttpInstruments;

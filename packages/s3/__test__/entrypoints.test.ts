@@ -82,15 +82,21 @@ describe("root entrypoint", () => {
 			imports.filter(({ specifier }) => specifier.startsWith("node:")),
 			[],
 		);
-		// Only effect and the one sibling: the boundary tier's whole dependency surface.
+		// Only effect and the two siblings, both effect-only with no `node:` import: the boundary tier's whole dependency
+		// surface. `@effected/crypto` signs; `@effected/http` counts each attempt and keeps trace context in.
 		const bare = new Set(imports.map(({ specifier }) => specifier).filter((specifier) => !specifier.startsWith(".")));
 		assert.deepStrictEqual(
 			[...bare].filter(
-				(specifier) => specifier !== "@effected/crypto" && specifier !== "effect" && !specifier.startsWith("effect/"),
+				(specifier) =>
+					specifier !== "@effected/crypto" &&
+					specifier !== "@effected/http" &&
+					specifier !== "effect" &&
+					!specifier.startsWith("effect/"),
 			),
 			[],
 		);
 		assert.isTrue(bare.has("@effected/crypto"));
+		assert.isTrue(bare.has("@effected/http"));
 	});
 
 	it("the walker sees a node: import in every import form, and not in a comment", () => {

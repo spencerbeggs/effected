@@ -34,7 +34,13 @@ const reachableFrom = (entry: string): ReadonlySet<string> => {
 describe("root entrypoint", () => {
 	it("exports the public surface and nothing from src/internal", async () => {
 		const main = await import("../src/index.js");
-		assert.deepStrictEqual(Object.keys(main).sort(), ["HttpBodyDecodeError", "HttpBodyTooLargeError", "ResponseBody"]);
+		assert.deepStrictEqual(Object.keys(main).sort(), [
+			"HttpBodyDecodeError",
+			"HttpBodyTooLargeError",
+			"HttpMetrics",
+			"HttpTracing",
+			"ResponseBody",
+		]);
 		const reexported = specifiersOf(resolve(SRC, "index.ts"));
 		assert.isTrue(reexported.length > 0);
 		assert.deepStrictEqual(
@@ -50,6 +56,8 @@ describe("root entrypoint", () => {
 		assert.isTrue(reachable.some((file) => file.endsWith("ResponseBody.ts")));
 		assert.isTrue(reachable.some((file) => file.endsWith("HttpBodyTooLargeError.ts")));
 		assert.isTrue(reachable.some((file) => file.endsWith("HttpBodyDecodeError.ts")));
+		assert.isTrue(reachable.some((file) => file.endsWith("HttpMetrics.ts")));
+		assert.isTrue(reachable.some((file) => file.endsWith("HttpTracing.ts")));
 		const nodeImports = reachable.flatMap((file) =>
 			specifiersOf(file)
 				.filter((specifier) => specifier.startsWith("node:"))

@@ -14,3 +14,16 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 | Key | Registry member |
 | --- | --- |
 | `effected.http.max_bytes` | `Attr.maxBytes` |
+
+## Metric tags
+
+The tag keys each instrument is updated with, and each key's closed value set, read from `Metric.withAttributes`
+and the constructor's static attributes. A value the scanner cannot reduce to literals is listed as not read
+statically, with its source text.
+
+| Metric | Tag key | Values |
+| --- | --- | --- |
+| (shared: HttpInstruments.duration, recorded on each instrument a family hands it) in `packages/http/src/HttpMetrics.ts` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
+| (shared: HttpInstruments.requests, recorded on each instrument a family hands it) in `packages/http/src/HttpMetrics.ts` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
+| (shared: HttpInstruments.requests, recorded on each instrument a family hands it) in `packages/http/src/HttpMetrics.ts` | `status_class` | `2xx`, `3xx`, `4xx`, `5xx`, `error`, `cancelled` |
+| (shared: HttpInstruments.retries, recorded on each instrument a family hands it) in `packages/http/src/HttpMetrics.ts` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
