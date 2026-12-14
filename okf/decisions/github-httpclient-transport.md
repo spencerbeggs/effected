@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: "@effected/github sends every request through the application's HttpClient"
-description: The github package has one transport, the application's Effect HttpClient required in R, with octokit sending over an internal fetch adapter built on it; the fetch options are gone, and the HTTP metrics count in one place.
+description: The github package has one transport, the application's Effect HttpClient required in R, which the package's own REST transport sends over through sendOver; the fetch options are gone, and the HTTP metrics count in one place.
 status: draft
 tags:
   - architecture
@@ -14,18 +14,18 @@ sources:
     last_modified: "2026-12-04T00:00:00Z"
   - id: http-ts
     resource: ../../packages/github/src/internal/http.ts
-  - id: octokit-ts
-    resource: ../../packages/github/src/internal/octokit.ts
+  - id: transport-ts
+    resource: ../../packages/github/src/internal/transport.ts
   - id: user-auth
     resource: ../../packages/github/src/GitHubUserAuth.ts
   - id: fixtures
     resource: ../../packages/github/__test__/fixtures.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T18:27:13Z
+  at: 2026-12-14T19:22:40Z
 x-okfit-integrity:
   generated:
-    body: ba4ba03b9a285ff7
+    body: 6ad233f9ccf814c3
 ---
 
 # @effected/github sends every request through the application's HttpClient
@@ -35,7 +35,7 @@ x-okfit-integrity:
 The kit's outbound HTTP metrics (`effected.<segment>.http.*`) count at one
 wrapper around an Effect `HttpClient` in `s3`, `npm`, `jwt` and `runtimes`.
 `@effected/github` sent through raw `fetch` in two places: octokit's
-transport and `GitHubUserAuth`'s OAuth calls, each with its own `fetch`
+transport (octokit was then the REST runtime) and `GitHubUserAuth`'s OAuth calls, each with its own `fetch`
 option, so each needed its own hand-wrapped counting site. The repository
 owner chose to move the package onto `HttpClient` in the telemetry branch
 rather than keep two raw-`fetch` paths.[^owner-ruling]
@@ -54,11 +54,12 @@ rather than keep two raw-`fetch` paths.[^owner-ruling]
   the metrics region, and turns a status-filtered failure that carries a
   response back into that response, so classification is
   unchanged.[^http-ts]
-- octokit keeps its API and sends over `fetchOver`, a `fetch` built on
-  that client and bound per attempt to the calling fiber's context (span
-  parent, `TestClock`, metric registry). The octokit instance's own
-  default `fetch` always rejects, so a path that forgot the per-request
-  `fetch` fails loudly instead of reaching the global one.[^octokit-ts]
+- The REST transport sends over `sendOver`, an Effect send function over
+  that client: one text or byte body out, redirects followed, the whole body
+  read back, run in the calling fiber (span parent, `TestClock`, metric
+  registry). It first sent octokit over a `fetch` adapter built on the
+  client; [owning the REST transport](github-owns-its-rest-transport.md)
+  replaced octokit and the adapter with it.[^transport-ts]
 - `GitHubUserAuth` sends through the same wrapped client directly, and a
   network failure keeps only a `TransportFailure` with the client error's
   reason tag and a fixed message.[^user-auth]
@@ -83,12 +84,11 @@ rather than keep two raw-`fetch` paths.[^owner-ruling]
   request is one counted attempt. With a client that does not,
   `HttpClient.followRedirects` follows them, dropping `authorization` and
   cookies on a hop to another origin, and each hop counts as an attempt.
-- **Abort.** octokit's `AbortSignal` interrupts the attempt's fiber, and
+- **Abort.** Interrupting the calling fiber interrupts the attempt, and
   core aborts the request in the headers or the body read alike; an
   attempt cut off that way counts as `cancelled`.
-- **Bodies are buffered.** octokit always reads whole bodies, so the
-  adapter buffers them; a streamed or form request body is refused with a
-  `TypeError` (the package sends neither).
+- **Bodies are buffered.** The transport reads whole bodies, and sends only a
+  text or byte body; any other body is refused before anything is sent.
 - **What the application's client must be.** A plain client: no base URL,
   no credential and no retries of its own, since the package retries by
   its own rate-limit-aware policy. Trace propagation and status filtering
@@ -117,9 +117,9 @@ rather than keep two raw-`fetch` paths.[^owner-ruling]
     `packages/github` onto Effect's `HttpClient` in the telemetry branch,
     and keep core's HTTP client span.
 [^http-ts]: `packages/github/src/internal/http.ts` — `githubClient`,
-    `fetchOver` and `TransportFailure`.
-[^octokit-ts]: `packages/github/src/internal/octokit.ts` — the transport
-    options and the always-rejecting instance `fetch`.
+    `sendOver` and `TransportFailure`.
+[^transport-ts]: `packages/github/src/internal/transport.ts` — the transport
+    options and `exchange`, which sends through `sendOver`.
 [^user-auth]: `packages/github/src/GitHubUserAuth.ts` — `send` and the
     layer's TSDoc on the client it expects.
 [^fixtures]: `packages/github/__test__/fixtures.ts` — `fetchClient`.

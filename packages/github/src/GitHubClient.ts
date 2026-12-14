@@ -6,9 +6,9 @@ import type { GraphQLDocument } from "./GraphQL.js";
 import { GitHubGraphQLError } from "./GraphQL.js";
 import { API_VERSION_PATTERN, DEFAULT_API_VERSION } from "./internal/apiVersion.js";
 import { rawRequestRefusal, refusedRequest } from "./internal/confinement.js";
-import { expandOnDotcom, makeTransport } from "./internal/octokit.js";
 import { fromArray, paginate } from "./internal/paginate.js";
 import { Attr } from "./internal/telemetry.js";
+import { expandOnDotcom, makeTransport } from "./internal/transport.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { DOTCOM_API_BASE_URL, originOf, uploadsBaseUrlFor, withUploadChannel } from "./internal/uploads.js";
 import type { RateLimitSnapshot } from "./Resilience.js";
@@ -77,11 +77,11 @@ export interface GitHubClientShape {
 	 * do not describe.
 	 *
 	 * The token goes to the configured base URL and nowhere else. An
-	 * absolute-URL route (`"POST https://host/path"`, which octokit would send
-	 * as written) on another origin, a `baseUrl`, `url`, `request` or `method`
+	 * absolute-URL route (`"POST https://host/path"`, which the transport would
+	 * send as written) on another origin, a `baseUrl`, `url`, `request` or `method`
 	 * parameter, or a template that expands to another host fails
-	 * `kind: "rejected"` with no status and nothing sent. A body field octokit
-	 * would otherwise read as an option, such as a webhook configuration's
+	 * `kind: "rejected"` with no status and nothing sent. A body field the
+	 * transport would otherwise read as an option, such as a webhook configuration's
 	 * `url`, goes inside `data`, which is sent as the whole body.
 	 */
 	readonly requestDecoded: <A, I>(
@@ -176,7 +176,7 @@ export interface GitHubClientOptions {
 	readonly retry?: RetryPolicy | "off" | undefined;
 	/** A GitHub Enterprise API root, e.g. `https://github.acme.com/api/v3`. */
 	readonly baseUrl?: string | undefined;
-	/** Appended to octokit's own user agent. */
+	/** Prepended to the client's own user agent, `@effected/github`. */
 	readonly userAgent?: string | undefined;
 	/**
 	 * The REST api-version every request pins, sent as `x-github-api-version`.
@@ -450,7 +450,7 @@ const confineDouble = (shape: GitHubClientShape): GitHubClientShape => ({
  * @remarks
  * The route is the key. `@octokit/types` generates a map from GitHub's OpenAPI
  * description that carries every endpoint's parameter and response shapes, and
- * `@octokit/core`'s `request` already consumes it — so a caller writes a route
+ * this client's `request` consumes it — so a caller writes a route
  * literal and gets both sides typed, with no callback, no type parameter to
  * invent, and no cast.
  *
@@ -487,7 +487,9 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 	 * A client authenticated with a token you already hold.
 	 *
 	 * @remarks
-	 * This module imports `@octokit/core` and nothing heavier. A consumer that
+	 * This module imports the package's own REST transport and nothing heavier;
+	 * no `@octokit/*` package ships at runtime (`@octokit/types` is types only).
+	 * A consumer that
 	 * only ever authenticates with a token never links the GitHub App JWT signer,
 	 * because the App-authenticated layer lives in `GitHubApp` — a different
 	 * module — rather than as a third static here.
@@ -496,7 +498,7 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 	 * builds; every request, page and GraphQL call goes through it. Provide a
 	 * plain client, such as `FetchHttpClient.layer`:
 	 *
-	 * - **no base URL and no credential of its own** — octokit sends absolute
+	 * - **no base URL and no credential of its own** — the client sends absolute
 	 *   URLs and its own `authorization` header, and a client that rewrites
 	 *   either sends the token somewhere else or replaces it;
 	 * - **no retries** — this client retries by its own {@link RetryPolicy},

@@ -84,10 +84,10 @@ export type RepositoryPatchExtra = { readonly [key: string]: unknown } & {
  * Names {@link repositoryPatch} refuses in a draft or an extra.
  *
  * @remarks
- * octokit takes a route's path parameters, body fields and transport options
- * in one flat object, and `@octokit/endpoint` reads these names as the request
- * itself: `baseUrl` and `url` pick the host the authenticated request goes to,
- * `headers` its headers, `request` the fetch implementation, `data` the whole
+ * The client takes a route's path parameters, body fields and transport
+ * options in one flat object, and its route expansion (a port of
+ * `@octokit/endpoint`) reads these names as the request itself: `baseUrl` and `url` pick the host the authenticated request goes to,
+ * `headers` its headers, `request` the per-request options, `data` the whole
  * body, `method` the verb, and `owner` / `repo` the path of
  * `PATCH /repos/{owner}/{repo}`. `__proto__` would set the patch's prototype
  * instead of a field. None of them is a repository setting.
@@ -225,7 +225,7 @@ const refuseReserved = (key: string): void => {
  * The parameters of a repository PATCH, with the settings as octokit's `data`.
  *
  * @remarks
- * `data` is octokit's explicit body: `@octokit/endpoint` sends it verbatim and
+ * `data` is the explicit body: the route expansion sends it verbatim and
  * reads no key inside it as a request option or a path parameter. Spreading
  * the settings beside `owner` and `repo` instead lets an open map choose the
  * request's host, headers, fetch implementation or path, which is how an

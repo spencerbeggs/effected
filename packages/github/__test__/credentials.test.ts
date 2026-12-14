@@ -4,7 +4,8 @@ import { Effect, Layer, Redacted, Schema } from "effect";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { GitHubGraphQLError, GraphQLDocument } from "../src/GraphQL.js";
-import type { Reply } from "./fixtures.js";
+import { TransportFailure } from "../src/internal/http.js";
+import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 
 /**
@@ -40,15 +41,16 @@ const HOOK_SECRET = "SECRET_webhook_config_secret_8d8d";
 const COOKIE = "SECRET_response_cookie_2e2e";
 const VARIABLE = "SECRET_graphql_variable_6f6f";
 
-/** The client under test, over octokit's real transport and a scripted `fetch`. */
+/** The client under test, over the real transport and a scripted `fetch`. */
 const withClient = <A, E>(
 	replies: ReadonlyArray<Reply>,
 	use: (client: GitHubClient["Service"]) => Effect.Effect<A, E>,
+	script: ScriptedFetch = scriptedFetch(replies),
 ): Effect.Effect<A, E> =>
 	Effect.provide(
 		Effect.flatMap(GitHubClient, use),
 		GitHubClient.layerFromToken({ token: Redacted.make(TOKEN), retry: "off" }).pipe(
-			Layer.provide(fetchClient(scriptedFetch(replies).fetch)),
+			Layer.provide(fetchClient(script.fetch)),
 		),
 	);
 
@@ -69,77 +71,62 @@ const createHook = (client: GitHubClient["Service"]) =>
 		config: { url: "https://hooks.example/in", secret: HOOK_SECRET },
 	});
 
-describe("the positive control", () => {
-	it.effect("octokit's own RequestError keeps the request body and the response cookie", () =>
+describe("the positive controls", () => {
+	it("the walk finds a secret hidden in a nested, non-enumerable field", () => {
+		// Without this, every `assertNoSecret` below could pass on a walk that sees nothing.
+		const hidden = Object.defineProperty({ outer: { name: "x" } }, "request", {
+			value: { headers: { authorization: `token ${TOKEN}` } },
+			enumerable: false,
+		});
+		assert.isTrue(visibleStrings(hidden).some((s) => s.includes(TOKEN)));
+	});
+
+	it.effect("the refused write really carried the token, the webhook secret and a cookie", () =>
 		Effect.gen(function* () {
-			// Classify a REAL RequestError with the classifier bypassed: the raw
-			// throwable is what `fromOctokit` used to keep, and the walk must see
-			// the planted secrets on it, or the assertions below prove nothing.
-			const { fetch } = scriptedFetch([REFUSED]);
-			const { Octokit } = yield* Effect.promise(() => import("@octokit/core"));
-			const raw = yield* Effect.promise(() =>
-				new Octokit({ auth: TOKEN, request: { fetch } })
-					.request("POST /repos/{owner}/{repo}/hooks", {
-						owner: "o",
-						repo: "r",
-						config: { url: "https://hooks.example/in", secret: HOOK_SECRET },
-					})
-					.then(
-						() => undefined,
-						(error: unknown) => error,
-					),
-			);
-			const strings = reachableStrings(raw);
-			assert.isTrue(
-				strings.some((s) => s.includes(HOOK_SECRET)),
-				"the raw request body keeps the webhook secret",
-			);
-			assert.isTrue(
-				strings.some((s) => s.includes(COOKIE)),
-				"the raw response headers keep set-cookie",
-			);
+			// The secrets were on the wire and in the answer, so their absence from
+			// the error below is the client's doing, not the fixture's.
+			const script = scriptedFetch([REFUSED]);
+			yield* Effect.flip(withClient([REFUSED], createHook, script));
+			assert.strictEqual(script.calls[0]?.headers.authorization, `token ${TOKEN}`);
+			assert.include(script.calls[0]?.body ?? "", HOOK_SECRET);
 		}),
 	);
 });
 
-describe("GitHubError.fromOctokit keeps a credential-free cause", () => {
-	it.effect("a refused write: the cause keeps the status, url and request id, and no credential", () =>
+describe("a failed REST call carries no credential", () => {
+	it.effect("a refused write: classified from the response, nothing of the request kept", () =>
 		withClient([REFUSED], (client) =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(createHook(client));
 				assert.instanceOf(error, GitHubError);
 				assert.strictEqual(error.kind, "rejected");
-				assert.strictEqual(error.validation?.[0]?.code, "invalid", "the facts were read off the original");
-				const cause = error.cause as {
-					readonly name?: string;
-					readonly status?: number;
-					readonly request?: {
-						readonly method?: string;
-						readonly url?: string;
-						readonly headers?: Record<string, unknown>;
-					};
-					readonly response?: { readonly headers?: Record<string, unknown>; readonly data?: Record<string, unknown> };
-				};
-				assert.isTrue(cause instanceof Error, "the copy is still an Error");
-				assert.strictEqual(cause.name, "HttpError");
-				assert.strictEqual(cause.status, 422);
-				assert.strictEqual(cause.request?.method, "POST");
-				assert.strictEqual(cause.request?.url, "https://api.github.com/repos/o/r/hooks");
-				assert.strictEqual(cause.request?.headers?.authorization, "REDACTED");
-				assert.isFalse("body" in (cause.request ?? {}), "the request body is gone");
-				assert.strictEqual(cause.response?.headers?.["x-github-request-id"], "ABCD:1234");
-				assert.isFalse("set-cookie" in (cause.response?.headers ?? {}));
-				assert.strictEqual(cause.response?.data?.message, "Validation Failed");
-				assert.include(String(cause.response?.data?.documentation_url), "docs.github.com");
+				assert.strictEqual(error.status, 422);
+				assert.strictEqual(error.reason, "Validation Failed");
+				assert.strictEqual(error.validation?.[0]?.code, "invalid");
+				assert.isUndefined(error.cause, "a classified response keeps no cause");
 				assertNoSecret(error, [TOKEN, HOOK_SECRET, COOKIE]);
 			}),
 		),
 	);
 
-	it("a throwable with no request, response or headers is kept as it is", () => {
-		const original = { name: "AbortError", message: "aborted" };
-		assert.strictEqual(GitHubError.fromOctokit("x", original, 0).cause, original);
-	});
+	it.effect("a transport failure keeps only the credential-free TransportFailure", () =>
+		Effect.gen(function* () {
+			const fetch: typeof globalThis.fetch = () => Promise.reject(new Error(`socket closed holding ${TOKEN}`));
+			const error = yield* Effect.flip(
+				Effect.provide(
+					Effect.flatMap(GitHubClient, createHook),
+					GitHubClient.layerFromToken({ token: Redacted.make(TOKEN), retry: "off" }).pipe(
+						Layer.provide(fetchClient(fetch)),
+					),
+				),
+			);
+			assert.strictEqual(error.kind, "transport");
+			assert.isUndefined(error.status);
+			assert.strictEqual(error.reason, "GitHub request failed (TransportError)");
+			assert.instanceOf(error.cause, TransportFailure);
+			assertNoSecret(error, [TOKEN, HOOK_SECRET]);
+		}),
+	);
 });
 
 describe("GitHubGraphQLError.fromThrowable keeps a credential-free cause", () => {

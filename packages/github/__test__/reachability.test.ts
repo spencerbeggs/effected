@@ -16,7 +16,8 @@ import { assert, describe, it } from "@effect/vitest";
  * So the claim "a token-only consumer cannot reach the GitHub App JWT signer" is
  * checked here, structurally, by walking the **runtime** import graph of `src`.
  * `import type` is skipped because it is erased — which is also what makes the
- * generous use of `@octokit/types` free, and that is asserted too.
+ * generous use of `@octokit/types` free, and that is asserted too, as is the
+ * absence of every other `@octokit/*` package from the runtime graph.
  *
  * What this does not prove is that a downstream bundler drops the unreferenced
  * module; that rests on `"sideEffects": false` (asserted below) plus the
@@ -176,10 +177,63 @@ describe("bundle reachability", () => {
 			reachable.has(SIGNER),
 			`GitHubClient reaches ${SIGNER} — layerFromApp's dependency has leaked into the token path`,
 		);
-		assert.isTrue(reachable.has("@octokit/core"), "but it does reach the transport it needs");
+		assert.isTrue(reachable.has("@effected/http"), "but it does reach the transport it needs");
 	});
 
-	it("the Actions OIDC verifier reaches @effected/oidc but not octokit", () => {
+	it("no octokit runtime: a one-import of GitHubClient.layerFromToken reaches no @octokit/* module", () => {
+		// The route expansion, the request call and the Link-header walk are the
+		// package's own (`internal/endpoint.ts`, `internal/transport.ts`); octokit
+		// survives as `@octokit/types`, which is types only. A one-import bundle
+		// of the token layer starts at the module that defines it, so the walk
+		// from `GitHubClient.ts` is that bundle's graph, and the entry point and
+		// the App module cover every other construct.
+		const octokit = (entry: string) =>
+			[...reachableBareImports(entry)].filter((specifier) => specifier.startsWith("@octokit/")).sort();
+		// The control: the same predicate over the same walker finds a runtime
+		// octokit import, and the walker does see `@octokit/types` as an import
+		// (type-only, so erased), so an empty answer below is not a blind walk.
+		assert.deepStrictEqual(
+			[
+				...runtimeSpecifiers(
+					'import { Octokit } from "@octokit/core";\nimport type { Endpoints } from "@octokit/types";',
+				),
+			],
+			["@octokit/core"],
+		);
+		assert.include(readFileSync(resolve(SRC, "internal", "transport.ts"), "utf8"), 'from "@octokit/types"');
+		assert.isTrue(
+			[...walk("GitHubClient.ts")].some((file) => file.endsWith(join("internal", "transport.ts"))),
+			"control: the walk reaches the transport that replaced octokit",
+		);
+		assert.deepStrictEqual(octokit("GitHubClient.ts"), [], "GitHubClient.ts");
+		assert.deepStrictEqual(octokit("index.ts"), [], "index.ts");
+		assert.deepStrictEqual(octokit("GitHubApp.ts"), [], "GitHubApp.ts");
+		// Every module, internal/ included, so a new one cannot bring it back
+		// through a file the entry walks have not reached yet.
+		const files = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts"));
+		assert.include(files, join("internal", "endpoint.ts"), "control: the scan sees internal/");
+		const offenders = files.filter((name) =>
+			runtimeSpecifiers(readFileSync(resolve(SRC, name), "utf8")).some((specifier) =>
+				specifier.startsWith("@octokit/"),
+			),
+		);
+		assert.deepStrictEqual(offenders, [], "src module(s) importing an @octokit/* package at runtime");
+		// The runtime packages are test oracles and generator inputs only.
+		const manifest = JSON.parse(readFileSync(resolve(SRC, "..", "package.json"), "utf8")) as {
+			dependencies?: Record<string, string>;
+			devDependencies?: Record<string, string>;
+		};
+		for (const oracle of ["@octokit/core", "@octokit/endpoint", "@octokit/plugin-paginate-rest"]) {
+			assert.isUndefined(manifest.dependencies?.[oracle], `${oracle} must not be a runtime dependency`);
+			assert.isDefined(manifest.devDependencies?.[oracle], `${oracle} is a test oracle`);
+		}
+		assert.deepStrictEqual(
+			Object.keys(manifest.dependencies ?? {}).filter((name) => name.startsWith("@octokit/")),
+			["@octokit/types"],
+		);
+	});
+
+	it("the Actions OIDC verifier reaches @effected/oidc but not the REST transport", () => {
 		// A service that only verifies runner tokens must not link the REST
 		// client. The first assertion is the control: it proves the walker sees
 		// this module's edges, so the absence after it is not a broken walker.
@@ -187,7 +241,7 @@ describe("bundle reachability", () => {
 		// dependency of it); this module names jwt's types only, which erase.
 		const reachable = reachableBareImports("ActionsOidc.ts");
 		assert.isTrue(reachable.has("@effected/oidc"), "ActionsOidc reaches @effected/oidc");
-		assert.isFalse(reachable.has("@octokit/core"), "ActionsOidc reaches @octokit/core");
+		assert.isFalse(reachable.has("@effected/http"), "ActionsOidc reaches the REST transport");
 		assert.deepStrictEqual([...reachable].sort(), ["@effected/oidc", "effect"]);
 	});
 
@@ -209,15 +263,22 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...reachableBareImports("InstallationTokenStore.ts")].sort(), ["effect"]);
 	});
 
-	it("the OAuth user flow reaches neither octokit nor the JWT signer", () => {
+	it("the OAuth user flow reaches neither the REST transport nor the JWT signer", () => {
 		// A Worker that only signs users in imports this module; it must link
 		// neither the REST transport nor the App signer. The client module
-		// reaching octokit is the control: it proves the walker sees that edge,
-		// so its absence here is not a broken walker. `effect/http` is core's
+		// reaching the transport is the control: it proves the walker sees that
+		// edge, so its absence here is not a broken walker. `effect/http` is core's
 		// `HttpClient`, the application's transport, which the flow requires;
 		// `@effected/http` counts its attempts and keeps trace context in, with no
 		// graph beyond `effect`.
-		assert.isTrue(reachableBareImports("GitHubClient.ts").has("@octokit/core"), "control: the client reaches octokit");
+		assert.isTrue(
+			[...walk("GitHubClient.ts")].some((file) => file.endsWith(join("internal", "transport.ts"))),
+			"control: the client reaches the REST transport",
+		);
+		assert.isFalse(
+			[...walk("GitHubUserAuth.ts")].some((file) => file.endsWith(join("internal", "transport.ts"))),
+			"GitHubUserAuth reaches the REST transport",
+		);
 		assert.deepStrictEqual(
 			[...reachableBareImports("GitHubUserAuth.ts")].sort(),
 			["@effected/crypto", "@effected/http", "effect", "effect/encoding", "effect/http"],
@@ -225,21 +286,25 @@ describe("bundle reachability", () => {
 		);
 	});
 
-	it("the octokit type packages are reachable only as types", () => {
-		// `@octokit/types` ships no JavaScript at all, and `plugin-paginate-rest`'s
-		// generated route map is likewise types. Leaning on them costs zero runtime
-		// bytes, which is why this package types every endpoint rather than none.
+	it("the octokit type package is reachable only as types", () => {
+		// `@octokit/types` ships no JavaScript at all, and the paginating-route map
+		// generated from `plugin-paginate-rest` is an interface. Leaning on them
+		// costs zero runtime bytes, which is why this package types every endpoint
+		// rather than none.
 		const reachable = reachableBareImports("Rest.ts");
 		assert.deepStrictEqual([...reachable].sort(), ["effect"]);
 	});
 
 	it("the pure classes reach nothing but effect", () => {
 		assert.deepStrictEqual([...reachableBareImports("Resilience.ts")].sort(), ["effect"], "Resilience.ts");
+		assert.deepStrictEqual([...reachableBareImports("GitHubError.ts")].sort(), ["effect"], "GitHubError.ts");
 		// `@effected/crypto` for `HttpRedaction`, which the kept-cause scrubber
 		// builds on; it is pure, with an `effect` peer and nothing else.
-		for (const entry of ["GraphQL.ts", "GitHubError.ts"]) {
-			assert.deepStrictEqual([...reachableBareImports(entry)].sort(), ["@effected/crypto", "effect"], entry);
-		}
+		assert.deepStrictEqual(
+			[...reachableBareImports("GraphQL.ts")].sort(),
+			["@effected/crypto", "effect"],
+			"GraphQL.ts",
+		);
 	});
 
 	it("the package declares itself side-effect free", () => {
@@ -313,9 +378,7 @@ describe("bundle reachability", () => {
 	});
 
 	it("every runtime dependency is declared", () => {
-		// A package you import but do not declare is how a peer closure rots; the
-		// classifier in GitHubError reads octokit's throwables structurally rather
-		// than importing `@octokit/request-error` for exactly this reason.
+		// A package you import but do not declare is how a peer closure rots.
 		const manifest = JSON.parse(readFileSync(resolve(SRC, "..", "package.json"), "utf8")) as {
 			dependencies?: Record<string, string>;
 			peerDependencies?: Record<string, string>;

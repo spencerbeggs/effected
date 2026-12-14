@@ -232,7 +232,7 @@ const testClaims = (overrides: Readonly<Record<string, unknown>> = {}): Record<s
  * and a GitHub Enterprise Server issuer (`https://<host>/_services/token`)
  * are refused as `wrongIssuer`.
  *
- * This module does not reach octokit: a service that only verifies tokens
+ * This module does not reach the REST transport: a service that only verifies tokens
  * links `@effected/oidc` and `@effected/jwt` and nothing else from this
  * package.
  *

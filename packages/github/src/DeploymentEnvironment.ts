@@ -151,7 +151,7 @@ const make = (client: GitHubClient["Service"]): DeploymentEnvironmentShape => {
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 
 		const environments = yield* client.paginate("GET /repos/{owner}/{repo}/environments", { owner, repo });
-		// Paginated, so this is already an array — octokit's paginator normalises
+		// Paginated, so this is already an array — the transport's page walk normalises
 		// the envelope, including the case where a repository with none answers
 		// without the key at all.
 		return environments.map((environment): DeploymentEnvironmentInfo => ({ name: environment.name }));

@@ -187,6 +187,7 @@ export {
 	paginateConnectionStream,
 } from "./GraphQL.js";
 export { InstallationTokenStore, type InstallationTokenStoreShape } from "./InstallationTokenStore.js";
+export type { PaginatingRouteNamespaces as RestPaginatingRouteNamespaces } from "./internal/paginatingRoutes.js";
 export { MergeMethod, MergeMethodFromGitHub } from "./MergeMethod.js";
 export {
 	AutoMergeRequest,

@@ -1,27 +1,23 @@
 import { assert, describe, it } from "@effect/vitest";
 import { GitHubError, readRateLimitHeaders } from "../src/GitHubError.js";
 
-/** Builds the shape octokit's RequestError actually throws. */
-const thrown = (options: {
-	status?: number;
+/** A failed response as the live client hands it to the classifier: a status, its headers and its JSON body. */
+const failed = (options: {
+	status: number;
 	message?: string;
-	headers?: Record<string, unknown>;
+	headers?: Record<string, string>;
 	errors?: ReadonlyArray<unknown>;
-}): unknown => ({
-	name: "HttpError",
-	message: options.message ?? "boom",
-	...(options.status !== undefined ? { status: options.status } : {}),
-	response: {
-		headers: options.headers ?? {},
-		data: options.errors !== undefined ? { errors: options.errors } : {},
-	},
+}) => ({
+	status: options.status,
+	headers: options.headers ?? {},
+	body: { message: options.message ?? "boom", ...(options.errors !== undefined ? { errors: options.errors } : {}) },
 });
 
 const NOW = 1_700_000_000_000;
 
-describe("GitHubError.fromOctokit", () => {
+describe("GitHubError.fromResponse classification", () => {
 	it("classifies a 404 as notFound", () => {
-		const error = GitHubError.fromOctokit("GitBranch.sha", thrown({ status: 404, message: "Not Found" }), NOW);
+		const error = GitHubError.fromResponse("GitBranch.sha", failed({ status: 404, message: "Not Found" }), NOW);
 		assert.strictEqual(error.kind, "notFound");
 		assert.strictEqual(error.status, 404);
 		assert.strictEqual(error.reason, "Not Found");
@@ -29,7 +25,7 @@ describe("GitHubError.fromOctokit", () => {
 	});
 
 	it("classifies a 401 as unauthorized", () => {
-		const error = GitHubError.fromOctokit("x", thrown({ status: 401, message: "Bad credentials" }), NOW);
+		const error = GitHubError.fromResponse("x", failed({ status: 401, message: "Bad credentials" }), NOW);
 		assert.strictEqual(error.kind, "unauthorized");
 		assert.isFalse(error.retryable);
 	});
@@ -37,7 +33,7 @@ describe("GitHubError.fromOctokit", () => {
 	it("classifies a bare 403 as unauthorized, not rate limited", () => {
 		// A 403 with no rate-limit evidence is a permission problem. The package
 		// this replaces retried these, because its retry had no predicate.
-		const error = GitHubError.fromOctokit("x", thrown({ status: 403, message: "Resource not accessible" }), NOW);
+		const error = GitHubError.fromResponse("x", failed({ status: 403, message: "Resource not accessible" }), NOW);
 		assert.strictEqual(error.kind, "unauthorized");
 		assert.isFalse(error.retryable);
 		assert.strictEqual(error.retryAfterMillis, undefined);
@@ -45,9 +41,9 @@ describe("GitHubError.fromOctokit", () => {
 
 	it("classifies a 403 with an exhausted budget as rateLimited, with the reset as a delay", () => {
 		const resetEpochSeconds = Math.floor(NOW / 1000) + 90;
-		const error = GitHubError.fromOctokit(
+		const error = GitHubError.fromResponse(
 			"x",
-			thrown({
+			failed({
 				status: 403,
 				message: "API rate limit exceeded",
 				headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(resetEpochSeconds) },
@@ -60,9 +56,9 @@ describe("GitHubError.fromOctokit", () => {
 	});
 
 	it("prefers an explicit retry-after over the rate-limit reset", () => {
-		const error = GitHubError.fromOctokit(
+		const error = GitHubError.fromResponse(
 			"x",
-			thrown({
+			failed({
 				status: 403,
 				headers: {
 					"retry-after": "12",
@@ -78,9 +74,9 @@ describe("GitHubError.fromOctokit", () => {
 	it("ignores a reset header when the budget is NOT exhausted", () => {
 		// Every successful response carries a reset header. Reading it as a delay
 		// would make an unrelated failure look rate limited.
-		const error = GitHubError.fromOctokit(
+		const error = GitHubError.fromResponse(
 			"x",
-			thrown({
+			failed({
 				status: 403,
 				headers: { "x-ratelimit-remaining": "4999", "x-ratelimit-reset": String(Math.floor(NOW / 1000) + 60) },
 			}),
@@ -91,36 +87,23 @@ describe("GitHubError.fromOctokit", () => {
 	});
 
 	it("classifies a 429 as rateLimited even with no headers", () => {
-		const error = GitHubError.fromOctokit("x", thrown({ status: 429 }), NOW);
+		const error = GitHubError.fromResponse("x", failed({ status: 429 }), NOW);
 		assert.strictEqual(error.kind, "rateLimited");
 		assert.isTrue(error.retryable);
 	});
 
 	it("classifies 5xx as transport", () => {
 		for (const status of [500, 502, 503]) {
-			const error = GitHubError.fromOctokit("x", thrown({ status }), NOW);
+			const error = GitHubError.fromResponse("x", failed({ status }), NOW);
 			assert.strictEqual(error.kind, "transport", `status ${status}`);
 			assert.isTrue(error.retryable);
 		}
 	});
 
-	it("classifies a throwable with no status as transport", () => {
-		const error = GitHubError.fromOctokit("x", new TypeError("fetch failed"), NOW);
-		assert.strictEqual(error.kind, "transport");
-		assert.strictEqual(error.status, undefined);
-		assert.strictEqual(error.reason, "fetch failed");
-	});
-
-	it("classifies a non-object throwable as transport", () => {
-		const error = GitHubError.fromOctokit("x", "exploded", NOW);
-		assert.strictEqual(error.kind, "transport");
-		assert.strictEqual(error.reason, "exploded");
-	});
-
 	it("reads already-exists off the top-level message", () => {
-		const error = GitHubError.fromOctokit(
+		const error = GitHubError.fromResponse(
 			"GitBranch.create",
-			thrown({ status: 422, message: "Reference already exists" }),
+			failed({ status: 422, message: "Reference already exists" }),
 			NOW,
 		);
 		assert.strictEqual(error.kind, "alreadyExists");
@@ -129,9 +112,9 @@ describe("GitHubError.fromOctokit", () => {
 	it("reads already-exists out of the nested errors array", () => {
 		// GitHub often puts the useful sentence in data.errors[].message and leaves
 		// the top-level message as "Validation Failed".
-		const error = GitHubError.fromOctokit(
+		const error = GitHubError.fromResponse(
 			"GitTag.create",
-			thrown({ status: 422, message: "Validation Failed", errors: [{ message: "Reference already exists" }] }),
+			failed({ status: 422, message: "Validation Failed", errors: [{ message: "Reference already exists" }] }),
 			NOW,
 		);
 		assert.strictEqual(error.kind, "alreadyExists");
@@ -140,9 +123,9 @@ describe("GitHubError.fromOctokit", () => {
 	it("reads already-exists off a structured already_exists code with no message", () => {
 		// The exact body POST /repos/{owner}/{repo}/releases answers for a tag that
 		// already has a release: no errors[].message, only the documented code.
-		const error = GitHubError.fromOctokit(
+		const error = GitHubError.fromResponse(
 			"Release.create",
-			thrown({
+			failed({
 				status: 422,
 				message: "Validation Failed",
 				errors: [{ resource: "Release", code: "already_exists", field: "tag_name" }],
@@ -153,9 +136,9 @@ describe("GitHubError.fromOctokit", () => {
 	});
 
 	it("classifies a 422 whose structured code is something else as rejected", () => {
-		const error = GitHubError.fromOctokit(
+		const error = GitHubError.fromResponse(
 			"x",
-			thrown({
+			failed({
 				status: 422,
 				message: "Validation Failed",
 				errors: [{ resource: "Release", code: "invalid", field: "tag_name" }],
@@ -166,14 +149,14 @@ describe("GitHubError.fromOctokit", () => {
 	});
 
 	it("classifies a 409 saying so as alreadyExists", () => {
-		const error = GitHubError.fromOctokit("x", thrown({ status: 409, message: "Ref already exists" }), NOW);
+		const error = GitHubError.fromResponse("x", failed({ status: 409, message: "Ref already exists" }), NOW);
 		assert.strictEqual(error.kind, "alreadyExists");
 	});
 
 	it("classifies a 422 that says nothing about existence as rejected", () => {
-		const error = GitHubError.fromOctokit(
+		const error = GitHubError.fromResponse(
 			"x",
-			thrown({ status: 422, message: "Validation Failed", errors: [{ message: "body is too long" }] }),
+			failed({ status: 422, message: "Validation Failed", errors: [{ message: "body is too long" }] }),
 			NOW,
 		);
 		assert.strictEqual(error.kind, "rejected");
@@ -181,9 +164,9 @@ describe("GitHubError.fromOctokit", () => {
 	});
 
 	it("carries each validation entry, skipping ones with nothing GitHub-shaped in them", () => {
-		const error = GitHubError.fromOctokit(
+		const error = GitHubError.fromResponse(
 			"x",
-			thrown({
+			failed({
 				status: 422,
 				message: "Validation Failed",
 				errors: [
@@ -206,14 +189,14 @@ describe("GitHubError.fromOctokit", () => {
 	});
 
 	it("omits validation when GitHub sent no errors array", () => {
-		const error = GitHubError.fromOctokit("x", thrown({ status: 422, message: "Update is not a fast forward" }), NOW);
+		const error = GitHubError.fromResponse("x", failed({ status: 422, message: "Update is not a fast forward" }), NOW);
 		assert.isUndefined(error.validation);
 	});
 
 	it("classifies an undocumented code as rejected rather than failing to build the error", () => {
-		const error = GitHubError.fromOctokit(
+		const error = GitHubError.fromResponse(
 			"x",
-			thrown({ status: 422, message: "Validation Failed", errors: [{ code: "too_many" }] }),
+			failed({ status: 422, message: "Validation Failed", errors: [{ code: "too_many" }] }),
 			NOW,
 		);
 		assert.strictEqual(error.kind, "rejected");
@@ -221,9 +204,9 @@ describe("GitHubError.fromOctokit", () => {
 	});
 
 	it("replaces an HTML error page with a sentence", () => {
-		const error = GitHubError.fromOctokit(
+		const error = GitHubError.fromResponse(
 			"x",
-			thrown({ status: 500, message: "<html><body>unicorn</body></html>" }),
+			failed({ status: 500, message: "<html><body>unicorn</body></html>" }),
 			NOW,
 		);
 		assert.notInclude(error.reason, "<html>");
@@ -231,21 +214,9 @@ describe("GitHubError.fromOctokit", () => {
 	});
 
 	it("truncates an absurdly long reason", () => {
-		const error = GitHubError.fromOctokit("x", thrown({ status: 500, message: "x".repeat(5000) }), NOW);
+		const error = GitHubError.fromResponse("x", failed({ status: 500, message: "x".repeat(5000) }), NOW);
 		assert.isBelow(error.reason.length, 600);
 		assert.isTrue(error.reason.endsWith("…"));
-	});
-
-	it("keeps a redacted copy of the throwable on cause", () => {
-		// A copy, not the original: an octokit throwable carries its request body
-		// and response headers, which `__test__/credentials.test.ts` pins.
-		const original = thrown({ status: 404, message: "Not Found" });
-		const error = GitHubError.fromOctokit("x", original, NOW);
-		assert.notStrictEqual(error.cause, original);
-		const cause = error.cause as { readonly name?: string; readonly message?: string; readonly status?: number };
-		assert.strictEqual(cause.name, "HttpError");
-		assert.strictEqual(cause.message, "Not Found");
-		assert.strictEqual(cause.status, 404);
 	});
 });
 
@@ -291,9 +262,9 @@ describe("GitHubError statics", () => {
 	});
 
 	it("hasValidationCode matches any listed code and is false without validation", () => {
-		const error = GitHubError.fromOctokit(
+		const error = GitHubError.fromResponse(
 			"x",
-			thrown({ status: 422, message: "Validation Failed", errors: [{ code: "missing_field", field: "tag_name" }] }),
+			failed({ status: 422, message: "Validation Failed", errors: [{ code: "missing_field", field: "tag_name" }] }),
 			NOW,
 		);
 		assert.isTrue(GitHubError.hasValidationCode("invalid", "missing_field")(error));
@@ -349,7 +320,7 @@ describe("GitHubError.fromResponse", () => {
 		errors: [{ resource: "Release", code: "already_exists", field: "tag_name" }],
 	};
 
-	it("classifies raw responses through the same table as fromOctokit", () => {
+	it("classifies raw responses through the shared table", () => {
 		const cases: ReadonlyArray<{
 			status: number;
 			headers?: Record<string, string>;
@@ -374,18 +345,6 @@ describe("GitHubError.fromResponse", () => {
 			assert.strictEqual(error.status, entry.status, label);
 			assert.strictEqual(error.operation, "op", label);
 			assert.strictEqual(error.retryAfterMillis, entry.retryAfterMillis, label);
-			// The same facts through octokit's shape classify identically: one classifier.
-			const viaOctokit = GitHubError.fromOctokit(
-				"op",
-				{
-					status: entry.status,
-					// octokit's message is the body's message, which the prose check reads.
-					message: (entry.body as { message?: string } | undefined)?.message ?? "x",
-					response: { headers: entry.headers ?? {}, data: entry.body ?? {} },
-				},
-				NOW,
-			);
-			assert.strictEqual(viaOctokit.kind, error.kind, `${label} matches fromOctokit`);
 		}
 	});
 
@@ -403,7 +362,7 @@ describe("GitHubError.fromResponse", () => {
 		);
 	});
 
-	it("sanitizes the body message exactly as fromOctokit sanitizes octokit's", () => {
+	it("sanitizes an HTML or overlong body message", () => {
 		const html = GitHubError.fromResponse("op", { status: 500, body: { message: "<!DOCTYPE html><p>down</p>" } }, NOW);
 		assert.strictEqual(html.reason, "GitHub returned an HTML error page instead of a JSON response");
 		const long = GitHubError.fromResponse("op", { status: 500, body: { message: "x".repeat(2000) } }, NOW);

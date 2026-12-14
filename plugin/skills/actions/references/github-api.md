@@ -1,6 +1,7 @@
 # `@effected/github`: calling GitHub from Effect v4
 
-Typed GitHub REST and GraphQL over `@octokit/core`'s request surface, plus
+Typed GitHub REST and GraphQL over the package's own transport and your
+application's `HttpClient`, keyed by `@octokit/types`' route map (types only), plus
 the resource services (`GitBranch`, `PullRequest`, `GitHubIssue`, …) that
 turn raw endpoints into domain operations. General Effect v4 rules — service
 shapes, layer composition, memoization, `Schema.Class`, testing idioms —
@@ -55,7 +56,7 @@ routing index, not the catalogue.
   proactive rate limiter — read `client.rateLimit` and pace yourself if you
   need to.
 - **Catch on `GitHubError.kind`, never a resource-specific tag.** One
-  taxonomy, classified once by `GitHubError`'s shared classifier (`fromOctokit` / `fromResponse`) — a
+  taxonomy, classified once by `GitHubError`'s shared classifier (`fromResponse`) — a
   resource-specific error class has no successor to catch, and a real
   survey of consumers found a resource-specific tag matched almost never.
 - **Prefer `GitBranch.upsert`/`GitTag.upsert` over a hand-rolled
@@ -88,7 +89,7 @@ routing index, not the catalogue.
 Verified against the live API:
 
 - **The client pins `x-github-api-version: 2026-03-10` on every request.**
-  octokit itself sends no header, and without one GitHub serves its oldest
+  Without one GitHub serves its oldest
   supported calendar version (`2022-11-28`, sunset 2028-03-10). The pin is a
   `GitHubClientOptions.apiVersion` (and `GitHubAppOptions.apiVersion`)
   option, which must be `YYYY-MM-DD` (anything else dies at construction).
@@ -97,7 +98,7 @@ Verified against the live API:
   supports. The resolved value is `client.apiVersion`; calendar versions
   compare correctly as strings (`client.apiVersion < "2026-03-10"`).
 - **The route types describe a different version than the one the client
-  sends.** `client.request`'s params and `data` come from octokit's
+  sends.** `client.request`'s params and `data` come from `@octokit/types`'
   generated types, which describe GitHub's oldest supported api-version, not
   the default the client pins. So a route type can claim a field —
   `merge_commit_sha` on a pull request, `has_downloads` on a repository —
@@ -109,9 +110,9 @@ Verified against the live API:
   [`references/pagination-retry-errors.md`](github-api/pagination-retry-errors.md)
   before you pass one), and a client pinned elsewhere leaves it alone.
 - **On the old default, GitHub adds `Deprecation`/`Sunset`/`Link` headers
-  only on endpoints the new version CHANGED**, and octokit prints a warning
-  for each that cannot be silenced (its fetch wrapper logs via
-  `request.log ?? console`). That warning means "this client is on an old
+  only on endpoints the new version CHANGED**. The client logs no warning for
+  them; an octokit-based client prints one per call that cannot be silenced
+  (its fetch wrapper logs via `request.log ?? console`). Such a warning means "this client is on an old
   calendar version", not "this route is deprecated"; the fix is the pin,
   never a logging knob.
 - **A calendar-version change REMOVES response fields, and an `optionalKey`
@@ -141,8 +142,8 @@ Verified against the live API:
   [`references/pagination-retry-errors.md`](github-api/pagination-retry-errors.md).
 - A hand-written route (release-asset upload, attestation upload) owns its
   own query parameters in the URI template — a parameter passed only as an
-  argument, never templated, gets silently dropped by octokit rather than
-  rejected.
+  argument, never templated, gets silently dropped by route expansion rather
+  than rejected.
 - `GitCommit` and `GitHubCommit` are easy to confuse: writing a commit onto
   a tree is `GitCommit` (Git Database API, no subprocess); reading what a
   commit says is `GitHubCommit` (the higher-level commits API).

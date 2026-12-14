@@ -1,6 +1,5 @@
 import { Schema } from "effect";
 import { headerNumber, headerString, retryAfterMillisFrom } from "./internal/headers.js";
-import { scrubThrowable } from "./internal/scrub.js";
 
 /**
  * Why a GitHub call failed, as a value you can branch on.
@@ -122,7 +121,7 @@ export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError"
 	 * 422s ("Update is not a fast forward") are prose only.
 	 */
 	validation: Schema.optionalKey(Schema.Array(GitHubValidationEntry)),
-	/** The underlying throwable, when one exists; an octokit throwable is kept as a credential-free copy. */
+	/** The underlying failure, when one exists: a schema error, or the credential-free transport failure. */
 	cause: Schema.optionalKey(Schema.Defect()),
 }) {
 	/** `"GitBranch.upsert failed (422): Reference already exists"`. */
@@ -175,49 +174,23 @@ export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError"
 	}
 
 	/**
-	 * Classify anything octokit threw.
-	 *
-	 * @remarks
-	 * The single classification step for the whole package — every resource
-	 * method's failures come through here, so the taxonomy cannot drift between
-	 * resources.
-	 *
-	 * `nowMillis` is passed in rather than read from the wall clock so the
-	 * function stays pure and total: the rate-limit reset header is an absolute
-	 * epoch second, and turning it into a delay needs a "now" the caller controls.
-	 * The client supplies `Clock.currentTimeMillis`, which is the `TestClock`
-	 * under test.
-	 *
-	 * The kept `cause` is a credential-free copy of the throwable, not the
-	 * throwable itself. octokit redacts only the `authorization` credential and
-	 * two query values; the copy also drops the request body (a webhook secret,
-	 * GraphQL variables), the per-request options and the response body beyond
-	 * its top-level `message` and `documentation_url`, drops `set-cookie`, and
-	 * reads `REDACTED` for every other credential-bearing header. It keeps the
-	 * prototype (so `instanceof` still answers), `name`, `message`, `status`,
-	 * the method, the redacted url and the remaining headers. A throwable with
-	 * no `request`, `response` or `headers` field is kept as it is.
-	 */
-	static fromOctokit(operation: string, error: unknown, nowMillis: number): GitHubError {
-		// The facts are read off the original; only a redacted copy is kept.
-		return fromFacts(operation, readThrowable(error), nowMillis, scrubThrowable(error));
-	}
-
-	/**
 	 * Classify a raw HTTP response: a status, its headers and its JSON body.
 	 *
 	 * @remarks
-	 * For a response that never went through octokit, such as one a test
-	 * records with `GitHubFixtures.failure` or one a consumer fetched itself. It
-	 * reads the same facts {@link GitHubError.fromOctokit} reads (`reason` from
-	 * `body.message`, else `HTTP <status>`, sanitized the same way; `validation`
-	 * from `body.errors`) and runs the same classifier, so a raw response and
-	 * the octokit error for it classify identically.
+	 * The single classification step for the whole package: the live client
+	 * classifies every failed response through here, every resource method's
+	 * failures with it, so the taxonomy cannot drift between resources. A test
+	 * records the same thing with `GitHubFixtures.failure`, and a consumer that
+	 * fetched a response itself classifies it the same way.
 	 *
-	 * Header names are matched in any case. `nowMillis` is required, as in
-	 * {@link GitHubError.fromOctokit}: it turns an absolute rate-limit reset
-	 * (an epoch second) into a delay, so it must be the real current time,
-	 * usually `Clock.currentTimeMillis`. A zero would make the delay decades.
+	 * `reason` is `body.message`, else `HTTP <status>`, with an HTML page or an
+	 * overlong message replaced; `validation` comes from `body.errors`.
+	 *
+	 * Header names are matched in any case. `nowMillis` is passed in rather
+	 * than read from the wall clock so the function stays pure and total: it
+	 * turns an absolute rate-limit reset (an epoch second) into a delay, so it
+	 * must be the real current time, usually `Clock.currentTimeMillis` (the
+	 * `TestClock` under test). A zero would make the delay decades.
 	 */
 	static fromResponse(
 		operation: string,
@@ -230,12 +203,7 @@ export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError"
 	): GitHubError {
 		const body = asRecord(response.body);
 		const message = typeof body?.message === "string" ? body.message : `HTTP ${response.status}`;
-		return fromFacts(
-			operation,
-			factsFrom(response.status, lowercaseKeys(response.headers), message, body),
-			nowMillis,
-			undefined,
-		);
+		return fromFacts(operation, factsFrom(response.status, lowercaseKeys(response.headers), message, body), nowMillis);
 	}
 
 	/**
@@ -327,7 +295,7 @@ export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError"
 	}
 }
 
-/** What classification needs out of an unknown throwable. */
+/** What classification needs out of a failed response. */
 interface Throwable {
 	readonly status: number | undefined;
 	readonly headers: Readonly<Record<string, unknown>> | undefined;
@@ -336,33 +304,8 @@ interface Throwable {
 }
 
 /**
- * Read an unknown throwable structurally.
- *
- * @remarks
- * Deliberately structural rather than `instanceof RequestError`:
- * `@octokit/request-error` is a transitive dependency this package does not
- * declare, and importing a package you did not declare is how a peer closure
- * rots. The shape it throws — `{ status, response: { headers, data } }` — is
- * stable and public.
- */
-const readThrowable = (error: unknown): Throwable => {
-	if (typeof error !== "object" || error === null) {
-		return { status: undefined, headers: undefined, reason: String(error), validation: [] };
-	}
-	const record = error as Record<string, unknown>;
-	const response = asRecord(record.response);
-	return factsFrom(
-		typeof record.status === "number" ? record.status : undefined,
-		asRecord(response?.headers),
-		typeof record.message === "string" ? record.message : String(error),
-		asRecord(response?.data),
-	);
-};
-
-/**
- * The classification facts from a response's parts: the half shared by
- * {@link GitHubError.fromOctokit} and {@link GitHubError.fromResponse}.
- * `headers` must already be lowercase-keyed.
+ * The classification facts from a response's parts. `headers` must already be
+ * lowercase-keyed.
  */
 const factsFrom = (
 	status: number | undefined,
@@ -377,7 +320,7 @@ const factsFrom = (
 });
 
 /** Classify `facts` and build the error: the one place a `GitHubError` is classified. */
-const fromFacts = (operation: string, facts: Throwable, nowMillis: number, cause: unknown): GitHubError => {
+const fromFacts = (operation: string, facts: Throwable, nowMillis: number): GitHubError => {
 	const retryAfterMillis = retryAfterMillisFrom(facts.headers, nowMillis);
 	const kind = classify(facts, retryAfterMillis);
 	return new GitHubError({
@@ -387,11 +330,10 @@ const fromFacts = (operation: string, facts: Throwable, nowMillis: number, cause
 		...(facts.status !== undefined ? { status: facts.status } : {}),
 		...(retryAfterMillis !== undefined ? { retryAfterMillis } : {}),
 		...(facts.validation.length > 0 ? { validation: facts.validation } : {}),
-		...(cause !== undefined ? { cause } : {}),
 	});
 };
 
-/** Header names as octokit delivers them: lowercase. A caller may write `Retry-After`. */
+/** Header names as the transport delivers them: lowercase. A caller may write `Retry-After`. */
 const lowercaseKeys = (
 	headers: Readonly<Record<string, string>> | undefined,
 ): Readonly<Record<string, string>> | undefined =>

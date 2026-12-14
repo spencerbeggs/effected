@@ -1013,12 +1013,6 @@ importers:
       '@effected/semver':
         specifier: workspace:^
         version: link:../semver
-      '@octokit/core':
-        specifier: ^7.0.6
-        version: 7.0.8
-      '@octokit/plugin-paginate-rest':
-        specifier: ^16.0.0
-        version: 16.0.0(@octokit/core@7.0.8)
       '@octokit/types':
         specifier: ^18.0.0
         version: 18.0.0
@@ -1032,9 +1026,18 @@ importers:
       '@effected/testing':
         specifier: workspace:*
         version: link:../testing
+      '@octokit/core':
+        specifier: ^7.0.6
+        version: 7.0.8
+      '@octokit/endpoint':
+        specifier: ^11.0.6
+        version: 11.0.6
       '@octokit/openapi-types':
         specifier: ^29.0.1
         version: 29.0.1
+      '@octokit/plugin-paginate-rest':
+        specifier: ^16.0.0
+        version: 16.0.0(@octokit/core@7.0.8)
       '@types/node':
         specifier: catalog:effected
         version: 26.6.12
@@ -1266,6 +1269,9 @@ importers:
       '@effected/memfs':
         specifier: workspace:*
         version: link:../memfs
+      '@effected/testing':
+        specifier: workspace:*
+        version: link:../testing
       '@types/node':
         specifier: catalog:effected
         version: 26.6.12
@@ -1859,6 +1865,9 @@ importers:
 
   packages/sbom:
     dependencies:
+      '@effected/crypto':
+        specifier: workspace:^
+        version: link:../crypto
       '@effected/oidc':
         specifier: workspace:^
         version: link:../oidc

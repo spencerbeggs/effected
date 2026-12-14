@@ -352,7 +352,7 @@ export interface GitHubUserAuthShape {
  * the web host rather than the REST host, and the revoke authenticates as the
  * app's OAuth client with HTTP Basic rather than with a bearer token. So the
  * service sends through the application's `HttpClient` directly, and this
- * module imports neither octokit nor the JWT signer — a Worker that only signs
+ * module imports neither the REST transport nor the JWT signer — a Worker that only signs
  * users in links neither.
  *
  * Every failure is one of two errors, and the split is the point:

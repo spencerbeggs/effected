@@ -1,17 +1,18 @@
 # @effected/github
 
-Typed GitHub REST and GraphQL over octokit's core `request` (GraphQL is sent
-as `POST /graphql` with a `data: { query, variables }` body, never through
-`octokit.graphql`, and on GitHub Enterprise Server to `/api/graphql`): one client
+Typed GitHub REST and GraphQL over the package's own transport and the
+application's `HttpClient`, keyed by `@octokit/types`' route map (types only;
+GraphQL is sent as `POST /graphql` with a `data: { query, variables }` body,
+and on GitHub Enterprise Server to `/api/graphql`): one client
 service, one error taxonomy, one retry policy, one pagination engine, and
 twenty-odd resource services on top — branches, tags, commits, contents,
 issues, pull requests, comments, checks, releases, workflow dispatch,
 attestations, and the configuration-write six (secrets, variables, rulesets,
 deployment environments, security toggles, code scanning). It also owns GitHub
 App authentication and the libsodium sealed box GitHub's secrets
-API demands (in-house copies of audited `@noble` code, no third-party crypto dependency). **Integrated tier** — it holds `@octokit/core`,
-`@octokit/plugin-paginate-rest` so nothing
-downstream has to, and signs the App JWT with `@effected/jwt` over core
+API demands (in-house copies of audited `@noble` code, no third-party crypto dependency). **Integrated tier** — it owns route expansion, the request call and the
+`Link`-header walk itself, so no `@octokit/*` package runs in a consumer's
+bundle, and signs the App JWT with `@effected/jwt` over core
 `effect/jose` (so App auth runs on Workers too, and its layers require core's
 `Signature` service); `@octokit/rest` and `@octokit/auth-app`
 are deliberately absent and must never be reintroduced. Its pure edges are
@@ -87,8 +88,8 @@ tempted to reach for `as`.
   route table, never from typing. Two real cases: release-asset upload and the
   pinned-api-version attestation reads.
 - **A hand-written route owns its query parameters in the template.** Nothing
-  outside the map tells octokit that `name` is a query parameter, so
-  `assets{?name}` must spell it or octokit drops it and GitHub answers 400.
+  outside the map tells the client that `name` is a query parameter, so
+  `assets{?name}` must spell it or route expansion drops it and GitHub answers 400.
 
 ## Core API
 
@@ -121,9 +122,9 @@ tempted to reach for `as`.
   alreadyExists | rejected | unauthorized | rateLimited | transport | decode`),
   `operation`, `reason`, optional `status`, `retryAfterMillis`, `validation`,
   `cause`. Classification happens **once**, in `GitHubError`'s shared
-  classifier, reached through `GitHubError.fromOctokit` (an octokit throwable)
-  or `GitHubError.fromResponse(operation, { status, headers?, body? }, nowMillis)`
-  (a raw response: header names in any case, `nowMillis` required because it
+  classifier, reached through
+  `GitHubError.fromResponse(operation, { status, headers?, body? }, nowMillis)`
+  (a REST answer, which the client's transport passes for every failure: header names in any case, `nowMillis` required because it
   turns a rate-limit reset into a delay); nothing else in the package reads a
   status code. `GitHubError.hasKind(...kinds)`
   builds a predicate for `Effect.catchIf`, and
@@ -203,14 +204,14 @@ tempted to reach for `as`.
   allowlist on `ref`.
   `ActionsOidc.testClaims(overrides?)`
   is a wire-shaped payload for tests, signed with `@effected/jwt/testing`'s
-  `TestIssuer`. The module does not reach octokit.
+  `TestIssuer`. The module does not reach the REST transport.
 - **`GitHubUserAuth`** — the OAuth web flow a GitHub App or OAuth App uses to act
   as a user. `Context.Service` with `exchange({ code, codeVerifier?, redirectUri? })`
   → `GitHubUserTokens`, `refresh({ refreshToken })` → `ExpiringUserTokens` and
   `revokeGrant({ accessToken })` → `void`, each failing `GitHubUserAuthError`. It
   sends through the application's `HttpClient` (required in `R`), never through
-  `GitHubClient`, so a Worker that only signs users in links neither octokit nor
-  the JWT signer. A network failure is `GitHubUserAuthTemporary` whose `cause` is a
+  `GitHubClient`, so a Worker that only signs users in links neither the REST
+  transport nor the JWT signer. A network failure is `GitHubUserAuthTemporary` whose `cause` is a
   credential-free `TransportFailure` (a fixed message and a reason tag).
   `GitHubUserAuth.layer({ clientId, clientSecret, tokenUrl?, apiUrl?,
   apiVersion?, userAgent?, timeout? })` takes the secret as `Redacted` (`timeout`
@@ -248,7 +249,7 @@ tempted to reach for `as`.
   instead (a setting GitHub ships before its description does) and names it in
   `AppliedSettings.unverified` as well as `rest`: a 200 does not say GitHub
   used it. A removed key stays ignored and GraphQL-only keys still route to
-  GraphQL. Settings travel as octokit's `data` body, so no key is ever read as
+  GraphQL. Settings travel as the `data` body, so no key is ever read as
   a request option; an option name (`baseUrl`, `url`, `headers`, `request`,
   `data`, ...), `owner`, `repo` and `__proto__` are never sent and land in
   `ignored`. A `layerFixture` records the PATCH params as
@@ -275,7 +276,7 @@ tempted to reach for `as`.
   `RepositoryPatchExtra`) carries settings octokit's types do not declare yet,
   verbatim, while the draft stays type-checked: a known key is a compile error
   in a literal `extra` and a `RangeError` at runtime (a GraphQL-only key too,
-  and a `RepositoryPatchReservedKey` in the draft or the extra: an octokit
+  and a `RepositoryPatchReservedKey` in the draft or the extra: a
   request option, `owner`, `repo` or `__proto__`).
   GitHub may ignore an extra silently, so read it back when it matters.
 - **`GitBranch` / `GitTag`** — `create`, `upsert` (`GitBranch.upsert` answers
@@ -370,7 +371,7 @@ tempted to reach for `as`.
   shape, plain strings), `Ruleset` (`upsert`/`list`/`delete`, plus `teamId` and
   `roleId` lookups), `DeploymentEnvironment` (`upsert(name, config)` sends the
   open `config` as the `PUT`'s `data` body, and dies with a `RangeError` on an
-  octokit option name, `owner`, `repo`, `environment_name` or `__proto__`),
+  request option name, `owner`, `repo`, `environment_name` or `__proto__`),
   `RepositorySecurity` (three
   getter/setter pairs) and `CodeScanning` (`configure`, `languages`). Two rules
   that cost real damage: **filter rulesets on `source_type` before matching by
@@ -387,8 +388,8 @@ tempted to reach for `as`.
 - **`GraphQLDocument.make({ name, document, response })`** — the typed GraphQL
   unit; `client.graphql(document, variables)` decodes through its codec. The
   variables travel inside a `{ query, variables }` body, so a variable named
-  `baseUrl`, `headers` or `query` stays a variable — octokit's own `graphql`
-  method reads those names as request options or refuses them.
+  `baseUrl`, `headers` or `query` stays a variable (octokit's own `graphql`
+  method would read those names as request options or refuse them).
 
 ## Testing machinery
 

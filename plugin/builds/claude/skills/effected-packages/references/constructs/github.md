@@ -178,9 +178,10 @@
 | `RequiredStatusCheck` | Class | One status check a `required_status_checks` rule requires. | one required status check context and the app it must come from |
 | `RequiredStatusChecksRule` | Class | `required_status_checks`: the named checks must pass before a matching ref is updated. | branch ruleset required status checks rule, check contexts and strict policy |
 | `RestData` | TypeAlias | The `data` payload `Route` returns. | |
-| `RestExtras` | Interface | Transport knobs octokit accepts on any route, narrowed to the two this package allows. | |
+| `RestExtras` | Interface | Transport knobs any route accepts, narrowed to the two this package allows. | |
 | `RestItem` | TypeAlias | One element of a paginating route's collection. | |
 | `RestPaginatingRoute` | TypeAlias | The subset of routes that paginate. | |
+| `RestPaginatingRouteNamespaces` | Interface | Every REST route that paginates, mapped to the key of its response envelope that holds the page's items, or `null` when the response body is the array itself. | |
 | `RestParams` | TypeAlias | The parameters `Route` accepts — path, query and body parameters from GitHub's OpenAPI description, plus the extras below. | |
 | `RestResponse` | TypeAlias | The full response `Route` returns, including `status`, `headers` and `data`. | |
 | `RestRoute` | TypeAlias | Every REST route GitHub documents, as a `"<METHOD> <path>"` literal — for example `"GET /repos/{owner}/{repo}"`. | |

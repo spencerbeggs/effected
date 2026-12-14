@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GraphQL.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T19:35:52Z
+  at: 2026-12-14T19:22:40Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:30.132Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-02T00:23:24Z
 x-okfit-integrity:
   generated:
-    body: 40d5fec4270a6d37
+    body: bd88b429407a404b
   verified:
     by: human:spencer
     at: 2026-12-02T00:23:24Z
@@ -67,15 +67,15 @@ structurally there is nothing left for it to do.
 
 ## On the wire: `POST /graphql` with a `data` body
 
-`client.graphql` does not call `octokit.graphql`. The transport
-(`packages/github/src/internal/octokit.ts`) sends `POST /graphql` through
-octokit's core `request`, with the whole body as
-`data: { query, variables }` (`variables` omitted when there are none).
-octokit's own `graphql` merges a call's variables into its request options
+The transport (`packages/github/src/internal/transport.ts`) sends
+`POST /graphql` through the same route expansion and request call as REST,
+with the whole body as `data: { query, variables }` (`variables` omitted
+when there are none). octokit's own `graphql`, which an earlier transport
+called, merges a call's variables into its request options
 and reads `baseUrl`, `headers`, `request`, `mediaType` and `operationName`
 off them as the request itself, so a variable named `baseUrl` sent the
-authenticated call, token attached, to that host. Inside `data`, octokit
-reads no key as a request option, so every variable name, `baseUrl` and
+authenticated call, token attached, to that host. Inside `data`, route
+expansion reads no key as a request option, so every variable name, `baseUrl` and
 `query` included, reaches GitHub as a variable. No name is refused, because
 variable names are the document's own namespace.
 
@@ -85,15 +85,17 @@ miss it. A configured base ending in `/api/v3` is rewritten to `/api/graphql`,
 the rewrite `@octokit/graphql` applied, and any other base keeps the route's
 own `/graphql` under it. The endpoint is derived from the configured base
 alone, so it never names another host. That is why the GraphQL call sends
-through octokit directly with its own `url`, rather than through the confined
+through the transport directly with its own `url`, rather than through the confined
 REST `request`, which refuses a `url` option from a caller (see the REST
 client interface's "The token stays on the configured base"): the URL here is
 the transport's own, never a caller's.
 
 GitHub answers a GraphQL failure with HTTP 200 and an `errors` array. The
-transport throws that array with the response headers, which
-`GitHubGraphQLError.fromThrowable` reads structurally, so a failure
-classifies the same way it did through `@octokit/graphql`.
+transport hands that array with the response headers to
+`GitHubGraphQLError.fromThrowable`, which reads it structurally, so a failure
+classifies the same way it did through `@octokit/graphql`; an HTTP failure's
+reason is the body's `message` (or `HTTP <status>`), without a
+documentation URL.
 
 ## A document owns its headers
 
@@ -106,8 +108,8 @@ doubles need no change to carry it. Names are lowercased when the document
 is built. `authorization`, `content-type`, `content-length` and `host` are
 refused there with a `RangeError`, a wiring bug raised where it was
 written, as `repositoryPatch` raises one: the client owns the credential
-and the JSON body. octokit's auth hook would overwrite `authorization`
-anyway when a token is configured, but an unauthenticated client would
+and the JSON body. The transport sets `authorization` after every other
+header when a token is configured, but an unauthenticated client would
 have sent the document's.
 
 ## Connections page through the one engine

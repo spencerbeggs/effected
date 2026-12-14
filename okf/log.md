@@ -18,6 +18,12 @@
 * Updated Observability standards
 * Added The outbound HTTP helpers live in @effected/http, an HTTP package, not a shared telemetry package
 * Updated npm
+* Updated @effected/github App authentication
+* Updated @effected/github GraphQL
+* Updated @effected/github REST client
+* Updated @effected/github errors and retry
+* Added @effected/github owns its REST transport
+* Updated @effected/github owns the octokit runtime
 
 ## 2026-12-12
 

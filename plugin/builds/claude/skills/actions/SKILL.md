@@ -59,7 +59,7 @@ the `effected-packages` skill before you write it.
 - **`@effected/github-actions` is the one package with a required Node platform peer**, and the only one where a raw
   `node:` import is sanctioned. Everything that can go through a core contract still does.
 - **Heavy engines stay confined, and a reachability test proves it.** The blob transport lives in three modules,
-  Sigstore in one and octokit in `@effected/github`. Never gather an engine into a namespace object, a shared helper or
+  Sigstore in one, and `@effected/github` runs no `@octokit/*` package at all (`@octokit/types` is types only). Never gather an engine into a namespace object, a shared helper or
   a default runtime.
 - **The kit ships no `@actions/*` package, no rate limiter, no ANSI colour API and no per-resource error class.**
   It does ship `GitHubMarkdown`, the GFM writer, so never hand-roll a markdown writer.
@@ -86,7 +86,7 @@ when no row below fits.
 | [github-app-tokens.md](references/github-app-tokens.md) | A client from a plain token or a GitHub App, an installation token cache, or `GitHubToken` across the three phases |
 | [release-and-publish.md](references/release-and-publish.md) | Publishing to npm, reading the registry, release tags and GitHub releases, a release-age gate, or a changeset bump for a changed error type |
 | [supply-chain-attestation.md](references/supply-chain-attestation.md) | A CycloneDX SBOM, NTIA elements, an in-toto statement or SLSA provenance, Sigstore signing, or an attestation upload |
-| [testing.md](references/testing.md) | Testing an action or GitHub API code: `makeTest` and `layerTest` doubles, the scripted octokit harness, the lifecycle through `Action.run`, a test that hits the network or hangs |
+| [testing.md](references/testing.md) | Testing an action or GitHub API code: `makeTest` and `layerTest` doubles, the scripted-`fetch` harness, the lifecycle through `Action.run`, a test that hits the network or hangs |
 
 The general Effect v4 rules these pages sit on, such as schema design, services and layers, idioms and testing, are
 in the `effect` and `effect-testing` skills. These pages carry only the GitHub-specific instances.

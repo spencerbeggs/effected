@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubError.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-28T19:29:52Z
+  at: 2026-12-14T19:22:40Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:34.761Z
@@ -20,7 +20,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: cca312f6d4041f01
+    body: 7e36bcaa92666889
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -46,12 +46,12 @@ discriminant; package-wide framing is in
 The package declares one error for the REST surface, one for GraphQL, one
 for App authentication and one raised by the pure permission comparator
 (`packages/github/src/GitHubError.ts` and its siblings). Classification
-happens in exactly one place, the shared classifier, reached through two
-boundary mappers that read the same facts: `GitHubError.fromOctokit` turns
-an unknown octokit throwable into a classified error, and
+happens in exactly one place, the shared classifier, reached through
 `GitHubError.fromResponse(operation, { status, headers?, body? }, nowMillis)`
-does the same for a raw HTTP response (header names in any case; the body's
-`message` sanitized the same way; `nowMillis` required, because it turns an
+for a REST answer (the package's own transport calls it for every failed
+response, and a consumer calls it for a raw HTTP response; header names in any case; the body's
+`message` sanitized, and the reason is that message or `HTTP <status>`;
+`nowMillis` required, because it turns an
 absolute rate-limit reset into a delay). Nothing else in the package
 inspects a status code or a message. A test records a raw response with
 `GitHubFixtures.failure(...)` on the fixture client, which classifies it at
@@ -87,19 +87,19 @@ with ergonomic statics filling them from the value the mapper already has.
   error carried structurally.
 - **Statics cover every hand-construction site**, so a consumer test that
   used to build an error by hand is a one-liner.
-- **A kept octokit cause is a credential-free copy.** `fromOctokit` and
-  `GitHubGraphQLError.fromThrowable` read the classification facts off the
-  original throwable, then keep only `internal/scrub.ts`'s copy as `cause`.
-  octokit's `RequestError` redacts the `authorization` credential and the
-  `client_secret` and `access_token` query values and nothing else: its
-  `request` keeps the body (a webhook `config.secret`, GraphQL variables),
-  every other header and the per-request options, and its `response` keeps
-  `set-cookie` and the parsed body. The copy keeps the prototype, `name`,
-  `message`, `status`, the method, the URL and headers through
-  `@effected/crypto`'s `HttpRedaction`, and the top-level primitives of the
-  response body (`message`, `documentation_url`); it drops bodies, options,
-  `set-cookie`, partial GraphQL `data` and nested `errors` (already read into
-  `validation` and `errors`). A throwable with no `request`, `response` or
+- **A REST error keeps no wire throwable.** `fromResponse` builds the error
+  from the status, headers and body alone and keeps no `cause`; a transport
+  failure keeps only the credential-free `TransportFailure` (a reason tag and
+  a fixed message) and has no status. `GitHubError.fromOctokit` went with
+  octokit's runtime ([owning the REST transport](../decisions/github-owns-its-rest-transport.md)).
+- **A kept GraphQL cause is a credential-free copy.**
+  `GitHubGraphQLError.fromThrowable` reads the classification facts off the
+  throwable, then keeps only `internal/scrub.ts`'s copy as `cause`: the
+  prototype, `name`, `message`, `status`, the method, the URL and headers
+  through `@effected/crypto`'s `HttpRedaction`, and the top-level primitives
+  of the response body (`message`, `documentation_url`); it drops bodies,
+  options, `set-cookie`, partial GraphQL `data` and nested `errors` (already
+  read into `errors`). A throwable with no `request`, `response` or
   `headers` field is kept by identity. `GitHubAppError` needs no scrub of its
   own: its causes are a `GitHubError` (already scrubbed), a `JwtError`, or a
   token-payload `SchemaError`, whose issue tree holds only the failing field,

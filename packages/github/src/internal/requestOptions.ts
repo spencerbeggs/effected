@@ -1,23 +1,25 @@
-// The parameter names octokit reads as REQUEST OPTIONS rather than as body
+// The parameter names the client reads as REQUEST OPTIONS rather than as body
 // fields, for the open-map write paths: `GitHubRepository`'s settings and
 // `DeploymentEnvironment.upsert`'s config.
 //
-// octokit takes a route's path parameters, its body fields and its transport
-// options in ONE flat object. `@octokit/endpoint` then splits it:
+// The client takes a route's path parameters, its body fields and its transport
+// options in ONE flat object, an octokit convention its route expansion keeps
+// (`internal/endpoint.ts`, a port of @octokit/endpoint 11, pinned against it by
+// `__test__/endpoint.test.ts`). The expansion then splits it:
 //
-// - `parse` (dist-src/parse.js, @octokit/endpoint 11) removes `method`,
+// - `parse` removes `method`,
 //   `baseUrl`, `url`, `headers`, `request` and `mediaType` from the parameters
 //   before anything else, and reads them as the request itself: `url` and
 //   `baseUrl` pick the host, `method` the verb, `headers` the headers (the
-//   auth hook's `authorization` among them), `mediaType` the accept header.
+//   transport sets `authorization` after them), `mediaType` the accept header.
 // - It then expands the URL template with the remaining parameters and drops
-//   every key the template names (`extractUrlVariableNames`), so a body key
+//   every key the template names, so a body key
 //   called `owner` or `repo` is consumed as the path coordinate and never sent.
 // - Of what remains, a key called `data` REPLACES the whole body.
-// - `@octokit/request` (dist-src/fetch-wrapper.js, @octokit/request 10) reads
-//   `request.fetch`, `request.hook`, `request.signal` and `request.redirect`
-//   off the merged `request` option, so a `request` key can swap the fetch
-//   implementation that receives the authenticated request.
+// - `request` was octokit's per-request option bag (`request.fetch` swapped
+//   the fetch implementation that received the authenticated request). The
+//   transport reads nothing from it, but it stays refused: it is an option
+//   name, never a body field.
 //
 // So an untrusted map spread into the parameters can redirect the
 // authenticated request to another host (the token travels with it), replace
@@ -26,7 +28,7 @@
 // is defence in depth, and keeps a refused key out of what is reported sent.
 
 /**
- * The options `@octokit/endpoint`'s `parse` reads off the flat parameter
+ * The options the route expansion's `parse` reads off the flat parameter
  * object, plus `data`, which replaces the body.
  *
  * @internal
@@ -42,7 +44,7 @@ export const OCTOKIT_REQUEST_OPTION_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The template parameters of `PATCH /repos/{owner}/{repo}`, which octokit
+ * The template parameters of `PATCH /repos/{owner}/{repo}`, which the route
  * consumes as the path and never sends.
  *
  * @internal
@@ -51,7 +53,7 @@ export const REPOSITORY_PATCH_ROUTE_PARAMS: ReadonlySet<string> = new Set(["owne
 
 /**
  * The template parameters of
- * `PUT /repos/{owner}/{repo}/environments/{environment_name}`, which octokit
+ * `PUT /repos/{owner}/{repo}/environments/{environment_name}`, which the route
  * consumes as the path and never sends.
  *
  * @internal
@@ -107,7 +109,7 @@ export const RAW_PASSTHROUGH_OPTION_KEYS: ReadonlySet<string> = new Set(["header
  * `method` overrides the route's verb. None is in the raw surface's type, so
  * one arriving here came through a cast or an untyped object. A route whose
  * own body has a field called `url` (a webhook's configuration) sends it
- * inside `data`, where octokit never reads it as an option.
+ * inside `data`, where the transport never reads it as an option.
  *
  * @internal
  */

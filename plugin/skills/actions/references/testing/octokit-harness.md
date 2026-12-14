@@ -1,10 +1,10 @@
-# The octokit harness, and real IO where the claim is about IO
+# The scripted-`fetch` harness, and real IO where the claim is about IO
 
 Load when: writing a test against `@effected/github` that needs the real
 request path, or deciding whether a test needs real IO (filesystem, HTTP,
 a real subprocess) versus an in-memory double.
 
-## The octokit harness — drive the REAL client, not a double of it
+## The scripted-`fetch` harness — drive the REAL client, not a double of it
 
 `@effected/github` tests never stub `GitHubClient`. They provide the
 application's `HttpClient` as core's `FetchHttpClient.layer` over a scripted
@@ -31,13 +31,12 @@ export const harness = (replies: ReadonlyArray<Reply>): Harness => {
 
 Two facts cost real debugging time before the harness accounted for them:
 
-- **A hand-built `Response` has `url === ""`.** octokit's paginator
-  constructs a `URL` from the response's own `url` for any payload
-  carrying a total-count field. The client's response falls back to the
-  request URL, so the harness is safe; a fake that bypasses
-  `FetchHttpClient` and answers a web `Response` directly must define
-  `url` itself.
-- **octokit percent-encodes path parameters.** A ref like `heads/main`
+- **A hand-built `Response` has `url === ""`.** The client's response
+  falls back to the request URL, so the harness is safe; a fake that
+  bypasses `FetchHttpClient` and answers a web `Response` directly must
+  define `url` itself, or a comparison walk (which continues from the
+  response URL) has nowhere to go.
+- **The client percent-encodes path parameters.** A ref like `heads/main`
   goes out as `heads%2Fmain`. Assert against the harness's decoded
   recorded path, never the raw `url` field.
 

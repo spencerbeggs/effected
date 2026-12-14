@@ -1,7 +1,7 @@
 // The token-confinement rules of the raw request surface (`request`,
 // `requestDecoded`, `paginate`, `paginateStream`), written once.
 //
-// The live transport (`internal/octokit.ts`) applies them before it sends, and
+// The live transport (`internal/transport.ts`) applies them before it sends, and
 // the shipped doubles (`GitHubClient.makeTest`, `GitHubClient.layerFixture`)
 // apply the same functions before they answer, so a consumer's suite on a
 // double sees exactly the refusals production would raise. There is no second
@@ -13,7 +13,7 @@ import { reservedRawParam } from "./requestOptions.js";
 import { originOf } from "./uploads.js";
 
 /**
- * Expand a route and its parameters into the request octokit would send —
+ * Expand a route and its parameters into the request the transport would send —
  * template expansion, an absolute route and the base URL all applied. Only the
  * `url` is read.
  *
@@ -44,8 +44,8 @@ export const reservedParamReason = (params: Record<string, unknown>): string | u
  * `undefined` when it may.
  *
  * @remarks
- * The URL checked is the one `expand` builds, which is the one octokit itself
- * would send, so no spelling of the route reaches a host this check did not
+ * The URL checked is the one `expand` builds, which is the one the transport
+ * itself would send, so no spelling of the route reaches a host this check did not
  * see.
  *
  * @internal

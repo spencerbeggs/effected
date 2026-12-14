@@ -1,14 +1,14 @@
 ---
 type: Interface
 title: "@effected/github REST client"
-description: The route-keyed REST client, its escape hatch, and the pagination model over octokit.
+description: The route-keyed REST client over octokit's generated types, its escape hatch, the package's own transport, and the pagination model.
 status: stable
 x-okfit-kind: api
 resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:19:25Z
+  at: 2026-12-14T19:22:40Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-10T01:35:52Z
 x-okfit-integrity:
   generated:
-    body: 0b0b0d3ea3810618
+    body: bc132df0cc2b4c06
   verified:
     by: human:spencer
     at: 2026-12-10T01:35:52Z
@@ -112,24 +112,26 @@ merely undescribed; `__proto__` is never sent, since assigning it would set
 the body's prototype rather than a field. `unverified` is a required field,
 empty under the default `"ignore"`.
 
-### Both write paths send the settings as octokit's `data`
+### Both write paths send the settings as the `data` body
 
-octokit takes a route's path parameters, body fields and transport options
-in one flat object, and `@octokit/endpoint`'s `parse` splits it: `method`,
+The client takes a route's path parameters, body fields and transport
+options in one flat object, an octokit convention its route expansion
+(`src/internal/endpoint.ts`, a port of `@octokit/endpoint`) keeps, and the
+expansion's `parse` splits it: `method`,
 `baseUrl`, `url`, `headers`, `request` and `mediaType` are read as the
 request itself, any key the URL template names (`owner`, `repo`) is consumed
-as the path, and a `data` key replaces the whole body. `@octokit/request`
-then reads `request.fetch` and `request.hook` off the merged options. An open
+as the path, and a `data` key replaces the whole body. (When octokit was the
+runtime, `@octokit/request` also read `request.fetch` off the merged options,
+which is why `request` stays reserved.) An open
 settings map spread beside `owner` and `repo` could therefore send the
-authenticated PATCH to another host with the token attached (the auth hook
-adds it to every request), swap the `fetch` the transport supplies per
-request, replace its body, or have an
+authenticated PATCH to another host with the token attached (the transport
+adds it to every request), replace its body, or have an
 `owner` / `repo` key silently overwritten while it was reported sent.
 
 So `updateSettings` and `applySettings` send `{ owner, repo, data: body }`
 (`patchParams` in `GitHubRepository.ts`): no key inside `data` is ever read
 as an option, and confinement holds by construction. The reserved names
-(`src/internal/requestOptions.ts`, citing the octokit source) are refused as
+(`src/internal/requestOptions.ts`) are refused as
 well, as defence in depth: `repositoryPatch` throws a `RangeError` for one in
 the draft or the extra (`RepositoryPatchReservedKey`, typed `never` in
 `RepositoryPatchExtra`), and `applySettings` reports one in `ignored` under
@@ -142,14 +144,14 @@ are named after. A `GitHubClient.layerFixture` records the PATCH's params as
 ### Every open map the kit sends is a `data` body or an allowlist
 
 The settings writes are not the only open map. An audit of every call site
-in `src/` that builds octokit params found two more, both now confined the
+in `src/` that builds request params found two more, both now confined the
 same way:
 
 - **`DeploymentEnvironment.upsert(name, config)`** sends
   `{ owner, repo, environment_name, data: { ...config } }`. The config used
   to be spread into the flat params (first, so the coordinates won), which
   left `baseUrl`, `headers`, `request` and `data` live. A reserved name
-  (`reservedBodyKey` with `ENVIRONMENT_PUT_ROUTE_PARAMS`: the octokit options,
+  (`reservedBodyKey` with `ENVIRONMENT_PUT_ROUTE_PARAMS`: the request options,
   `owner`, `repo`, `environment_name`, `__proto__`) now dies with a
   `RangeError` before any request; a config naming a coordinate used to
   succeed with the key silently overridden. The fixture records
@@ -159,19 +161,19 @@ same way:
   and `operationName` out as the request (its `NON_VARIABLE_OPTIONS`), and
   rejects `query`, `method` and `url`. A variable named `baseUrl` sent the
   authenticated call, token attached, to that host. The transport
-  (`internal/octokit.ts`) therefore no longer calls `octokit.graphql`: it
-  sends `POST /graphql` with `data: { query, variables }`, rewriting a GHES
-  `/api/v3` base to `/api/graphql` as `@octokit/graphql` did, and throws the
-  answer's `errors` with its headers so `GitHubGraphQLError.fromThrowable`
-  classifies exactly as before. No variable name is refused: GraphQL
+  (`internal/transport.ts`) therefore sends `POST /graphql` with
+  `data: { query, variables }`, rewriting a GHES `/api/v3` base to
+  `/api/graphql` as `@octokit/graphql` did, and hands an answer's `errors`
+  with its headers to `GitHubGraphQLError.fromThrowable`, which classifies
+  them as it did through octokit. No variable name is refused: GraphQL
   variable names are the document's own namespace, and inside `data` none is
   ever read as an option.
 
 The rest are closed: typed literals of route parameters, conditional spreads
 of typed fields, or a fixed allowlist (`CodeScanning`'s `SETUP_KEYS`,
 `Ruleset`'s six payload fields); open values (`WorkflowDispatch` `inputs`,
-ruleset `rules`, check-run `output`) sit one level down, where octokit reads
-nothing. `client.request` itself is the raw surface: its params are the
+ruleset `rules`, check-run `output`) sit one level down, where nothing is
+read as an option. `client.request` itself is the raw surface: its params are the
 caller's own, and `Rest.RequestExtras` deliberately lets a call set
 `headers` and `mediaType`, so a caller must never spread an untrusted map
 into it. The options that would move the request are refused there at
@@ -180,34 +182,36 @@ runtime, as the next section describes.
 ### The token stays on the configured base
 
 A client's token goes to the host it was configured with and nowhere else.
-octokit sends a request wherever its options point: a `baseUrl` or `url`
+Route expansion sends a request wherever its options point: a `baseUrl` or `url`
 parameter, an absolute-URL route (`"POST https://host/path"`, sent as
 written), a `{+x}` template expanding to one, or, during pagination, the
 absolute `next` URL of the response's `Link` header (and, for a comparison,
-the response's own URL). `@octokit/plugin-paginate-rest`'s iterator follows
-that URL to any origin with the auth header attached; a scripted fetch
-returning a foreign `Link` header proved it.
+the response's own URL). `@octokit/plugin-paginate-rest`'s iterator, which
+the package used until it owned its transport, followed that URL to any
+origin with the auth header attached; a scripted fetch returning a foreign
+`Link` header proved it.
 
 So every request the public raw surface (`request`, `requestDecoded`,
 `paginate`, `paginateStream`) makes is confined in the transport
-(`packages/github/src/internal/octokit.ts`):
+(`packages/github/src/internal/transport.ts`):
 
 - A `baseUrl`, `url`, `request` or `method` parameter is refused by name. The
   list is `OCTOKIT_REQUEST_OPTION_KEYS` in
   `packages/github/src/internal/requestOptions.ts`, minus the options the raw
   surface accepts (`headers`, `mediaType`, and `data`, which replaces the body
   but cannot move it). Only a cast reaches this, since the types exclude them.
-  A body field that octokit would read as an option, such as a webhook
+  A body field that would be read as an option, such as a webhook
   configuration's `url`, goes inside `data`.
-- The URL octokit itself would build — `octokit.request.endpoint(route,
-  params).url`, so template expansion, absolute routes and the base are all
-  applied — must be on the configured base's origin.
-- The paginator is handed a request FUNCTION in place of the route (the
-  iterator accepts one), which refuses any page whose URL is on another
-  origin before requesting it.
+- The URL the transport itself would send — its route expansion's
+  `endpoint(defaults, route, params).url`, so template expansion, absolute
+  routes and the base are all applied — must be on the configured base's
+  origin.
+- The page walk (`pageSource`) refuses any page whose URL is on another
+  origin before requesting it, and resolves a relative `Link` target
+  against the configured base.
 
 The rules are written once, in `packages/github/src/internal/confinement.ts`
-(`rawRequestRefusal`, `refusedRequest`); the transport supplies octokit's own
+(`rawRequestRefusal`, `refusedRequest`); the transport supplies its own
 URL expansion to them.
 
 Every refusal is a `GitHubError` of `kind: "rejected"` with no status and
@@ -219,8 +223,8 @@ The shipped doubles, `GitHubClient.makeTest` (and `layerTest`) and
 `GitHubClient.layerFixture`, apply the same functions in front of their four
 raw members, so a consumer's suite on a double sees the refusal production
 would raise. A double has no configured base, so it is held to github.com's
-REST root (`expandOnDotcom` in `internal/octokit.ts`, an octokit instance
-that never sends): an absolute-URL route on a double must name
+REST root (`expandOnDotcom` in `internal/transport.ts`, the route expansion
+over github.com's defaults, which never sends): an absolute-URL route on a double must name
 `api.github.com`. A refused call never reaches the override, the fixture or
 `fixtures.requested`, as a refused live call never reaches the wire. Only the
 `Link`-header check has no double counterpart, since a double's pages come
@@ -228,13 +232,11 @@ from a recorded array.
 
 ### Interrupting a walk aborts its page request
 
-`@octokit/plugin-paginate-rest`'s iterator calls its request function with
-`{ method, url, headers }` only, dropping every request option, so the
-fiber's `AbortSignal` that `Effect.tryPromise` supplies never reached a page
-request: interrupting `paginate` or `paginateStream` left the HTTP request in
-flight. Each `next()` attempt now records its own signal and the confined
-request function merges it into the page it sends as `request: { signal }`,
-the same merge every single request makes. Interrupting a walk aborts the
+Each page is an Effect sent through `sendOver` in the calling fiber, so
+interrupting `paginate` or `paginateStream` interrupts the page attempt and
+core aborts the HTTP request. (Under octokit's iterator, which dropped every
+request option, the fiber's `AbortSignal` never reached a page request and a
+fix had to thread it through by hand.) Interrupting a walk aborts the
 in-flight page and requests nothing further
 (`packages/github/__test__/PaginationAbort.test.ts`, over a fetch that never
 resolves).
@@ -298,12 +300,12 @@ is where that would show up.
 A route GitHub does not document in its OpenAPI schema, or one whose live
 shape differs from it, goes through a decoding request that takes a
 **mandatory** schema. Two real cases: release-asset upload (omitted by
-octokit's generator because it takes a raw binary body on the upload host)
+`@octokit/types`' generator because it takes a raw binary body on the upload host)
 and the attestation reads (a pinned API version, so the live contract
 differs from the description).
 
 A hand-written route owns its query parameters in the template. Outside the
-generated map, nothing tells octokit that a given parameter is a query
+generated map, nothing tells route expansion that a given parameter is a query
 parameter, so a parameter it cannot place is silently dropped — the live
 symptom was a rejection on every asset upload, from a call whose arguments
 all looked right. The template must spell them, and in two forms rather than
@@ -325,9 +327,9 @@ and stubbable from a partial record.
 
 Layer variants: from an explicit token, and from the ambient config
 provider. Both require the application's `HttpClient.HttpClient` in `R`:
-octokit sends over an internal `fetch` adapter built on that client, and
-the instance's own default `fetch` always rejects, so no request can reach
-the global `fetch`. There is no `fetch` option. The config variant reads a
+the package's own transport sends every request through that client
+(`sendOver`), so no request can reach the global `fetch`. There is no
+`fetch` option. The config variant reads a
 redacted token and fails with
 `ConfigError` — an honest "no token is configured" rather than a
 wire-failure type. The layer is then testable by providing a provider, is
@@ -359,19 +361,29 @@ Four rules:
    inside the iterator adapter so the traversal stops issuing requests
    rather than filtering after the fact.
 4. **A non-paginating route is a compile error**, which an
-   operation-string-plus-callback surface could never express.
+   operation-string-plus-callback surface could never express. The set of
+   paginating routes, and the envelope key each one's items sit under, is
+   `src/internal/paginatingRoutes.ts`, generated from
+   `@octokit/plugin-paginate-rest`'s own map (a devDependency) and exported
+   as the type `RestPaginatingRouteNamespaces`;
+   `__test__/paginatingRoutes.test.ts` fails on drift and checks the derived
+   `RestPaginatingRoute` and `RestItem` against the plugin's, route by route.
 
-The engine is octokit's own iterator, not a hand-rolled link walk: its cursor
-advances only on success, so wrapping it in the retry re-requests a failed
-page rather than skipping it, and it already carries a compare endpoint's
-continuation, the search-shaped payload normalization, and the
-empty-repository conflict case that would otherwise have been reimplemented.
-The page bound and header capture stay on this package's side.
+The live page source is the transport's `Link`-header walk (`pageSource`
+in `src/internal/transport.ts`, over core's `Headers.parseLink`), a port of
+the paginate plugin's iterator: its cursor advances only on success, so
+wrapping it in the retry re-requests a failed page rather than skipping it,
+and it carries a compare endpoint's `page` continuation (until
+`page * per_page` reaches `total_commits`), the envelope normalization (a
+search-shaped or installation payload yields its inner array, and an
+envelope with none an empty page), and the empty-repository 409, which ends
+the walk empty. `__test__/pageWalk.test.ts` pins each. The page bound and
+header capture live in the engine.
 
 There is exactly one pagination implementation
 (`packages/github/src/internal/paginate.ts`), and the seam that keeps it
 that way is a page source. One resource pages by file at a fixed size on a
-route octokit does not list as paginating (its payload is an object, not an
+route the paginate plugin does not list as paginating (its payload is an object, not an
 array), so it constructs pages itself and hands them to the same engine. The
 fixture client double in [the `github` module's testing
 section](../modules/github.md#testing) feeds the same engine from recorded

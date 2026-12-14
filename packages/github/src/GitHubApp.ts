@@ -379,7 +379,7 @@ export class Installation extends Schema.Class<Installation>("Installation")({
 export interface GitHubAppOptions {
 	/** A GitHub Enterprise API root. */
 	readonly baseUrl?: string | undefined;
-	/** Appended to octokit's user agent. */
+	/** Prepended to the client's own user agent, `@effected/github`. */
 	readonly userAgent?: string | undefined;
 	/** Retry behavior for the app's own calls. */
 	readonly retry?: RetryPolicy | "off" | undefined;

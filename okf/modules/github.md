@@ -1,37 +1,40 @@
 ---
 type: Module
 title: "@effected/github"
-description: The kit's typed GitHub REST and GraphQL API layer, owning the octokit runtime.
+description: The kit's typed GitHub REST and GraphQL API layer, owning its REST transport over the application's HttpClient.
 status: stable
 x-okfit-kind: package
 resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T18:27:13Z
+  at: 2026-12-14T19:22:40Z
 x-okfit-integrity:
   generated:
-    body: 986072e9ea8f59b2
+    body: 6bc5d6c9140121de
 ---
 
 # @effected/github
 
 `@effected/github` is the kit's typed GitHub API layer: one client over
 GitHub's REST and GraphQL endpoints, plus the resource services that turn raw
-endpoints into domain operations. It owns the octokit runtime so that
+endpoints into domain operations. It owns its REST transport — route
+expansion, the request call and the `Link`-header walk, over the
+application's `HttpClient` — so that
 [`@effected/github-actions`](github-actions.md) and the consumer repositories
-never take an octokit edge themselves.
+never take an octokit edge themselves, and no `@octokit/*` runtime module ships
+at all.
 
 Three properties define the package:
 
-1. **Nothing is `unknown`.** octokit ships a complete, generated, types-only
+1. **Nothing is `unknown`.** `@octokit/types` ships a complete, generated, types-only
    description of every GitHub endpoint. `client.request("GET
    /repos/{owner}/{repo}", { owner, repo })` types both the parameters and the
    returned data from the route literal alone — see
    [the REST client interface](../interfaces/github-rest-client.md).
 2. **A light consumer cannot reach a heavy engine.** The client, the repo
-   coordinate and most resource services import only octokit core and its
-   paginator; the JWT signer and the sealed-box primitives are each confined
+   coordinate and most resource services import only the package's own
+   transport; the JWT signer and the sealed-box primitives are each confined
    to one module. See [Bundle reachability](#bundle-reachability).
 3. **Errors are sized to what consumers read**: a reason string, a status, an
    operation name and a structural `kind` — see
@@ -60,25 +63,34 @@ The contract lives in five child interfaces:
 - [GraphQL](../interfaces/github-graphql.md) — typed documents and which of
   them this package owns.
 
-See also [why `github` owns the octokit runtime](../decisions/github-owns-octokit-runtime.md).
+See also [why `github` owns its REST transport](../decisions/github-owns-its-rest-transport.md), which superseded [owning the octokit runtime](../decisions/github-owns-octokit-runtime.md).
 
 ## Tier and dependencies
 
 **Integrated tier**, per [the tier taxonomy](../glossary/library-tier.md) —
-it owns the octokit runtime, which is the whole reason the package exists:
+it owns GitHub's REST transport and semantics, which is the whole reason the package exists:
 interpreting GitHub's API is a concern that should exist once, typed, in a
 package named for it.
 
 | Dependency | Why |
 | --- | --- |
-| `@octokit/core` | the `Octokit` class: a route-keyed, fully typed `request`, which carries GraphQL too (`POST /graphql` with a `data` body, never its `graphql` method) |
-| `@octokit/plugin-paginate-rest` | the composable paginator over a bare core instance, plus the type that statically rejects paginating a non-paginating route |
-| `@octokit/types` | the generated endpoint map; ships no JavaScript — types only |
+| `@octokit/types` | the generated endpoint map; ships no JavaScript — types only. The only `@octokit/*` dependency |
 | `@effected/jwt` (`workspace:^`) | signs the App JWT on core `effect/jose` (the `Signature` service, required in `R` by the App layers); kept as the edge because it accepts PKCS#1 and escaped-newline PEMs, which core's `Jwk.importPkcs8` does not — see [`jwt`](jwt.md) |
 | `@effected/semver` (`workspace:^`) | semver-aware tag selection; pure tier, so the edge is free |
 | `@effected/github-references` (`workspace:^`) | the compat re-export of six issue-reference names — see [`github-references`](github-references.md) |
 | `@effected/http` (`workspace:^`) | `HttpMetrics` and `HttpTracing`, the outbound HTTP family's recording and the propagation-off client the transport in `src/internal/http.ts` is built from — see [`http`](http.md); boundary, with an `effect` peer only and no `node:` import |
-| `@effected/crypto` (`workspace:^`) | `HttpRedaction`, which the kept-cause scrubber (`internal/scrub.ts`) builds on: `GitHubError.fromOctokit` and `GitHubGraphQLError.fromThrowable` keep a credential-free copy of octokit's throwable — see [`crypto`](crypto.md); pure, with an `effect` peer only. It pulls core's `effect/http` modules onto the error path |
+| `@effected/crypto` (`workspace:^`) | `HttpRedaction`, which the kept-cause scrubber (`internal/scrub.ts`) builds on: `GitHubGraphQLError.fromThrowable` keeps a credential-free copy of a GraphQL failure — see [`crypto`](crypto.md); pure, with an `effect` peer only. It pulls core's `effect/http` modules onto the error path |
+
+**`@octokit/core`, `@octokit/endpoint` and `@octokit/plugin-paginate-rest` are
+`devDependencies`, never runtime imports.** Route expansion
+(`src/internal/endpoint.ts`) is a port of `@octokit/endpoint` 11, pinned by
+`__test__/endpoint.test.ts` against the real one over every route literal in
+`src/`; the request call and the `Link`-header walk are `src/internal/transport.ts`;
+the paginating-route map (`src/internal/paginatingRoutes.ts`) is generated from
+the paginate plugin's `.d.ts` by `lib/scripts/generate-paginating-routes.ts`
+and checked for drift by `__test__/paginatingRoutes.test.ts`. Re-run the
+generator (`pnpm exec tsx lib/scripts/generate-paginating-routes.ts` in the
+package) after bumping the plugin.
 
 **The sealed box has no third-party dependency, and `node:crypto` is not an
 alternative.** A sealed box is `crypto_box` under an ephemeral keypair with a
@@ -109,18 +121,26 @@ The tree-shakability invariant is measured:
 
 | A consumer that imports… | links | does **not** link |
 | --- | --- | --- |
-| the client, the repo coordinate, the route vocabulary, any resource service but `RepositorySecret` | octokit core and the paginator | the JWT signer, the sealed-box primitives |
+| the client, the repo coordinate, the route vocabulary, any resource service but `RepositorySecret` | the package's own transport, `@effected/http`, `@effected/crypto` and `effect` — no `@octokit/*` module | the JWT signer, the sealed-box primitives, all octokit |
 | the App service or any of its client layers | the above plus the JWT signer | the sealed-box primitives |
-| the Actions OIDC verifier (`ActionsOidc`) | `@effected/oidc` and `@effected/jwt`, nothing else | all octokit, the sealed-box primitives |
-| the installation token store seam (`InstallationTokenStore`) | nothing but `effect` | the JWT signer, all octokit |
-| the OAuth user flow (`GitHubUserAuth`) | `effect` (with `effect/http` and `effect/encoding`) and `@effected/crypto` (for `HttpRedaction`) | all octokit, the JWT signer, the sealed-box primitives |
+| the Actions OIDC verifier (`ActionsOidc`) | `@effected/oidc` and `@effected/jwt`, nothing else | the REST transport, the sealed-box primitives |
+| the installation token store seam (`InstallationTokenStore`) | nothing but `effect` | the JWT signer, the REST transport |
+| the OAuth user flow (`GitHubUserAuth`) | `effect` (with `effect/http` and `effect/encoding`) and `@effected/crypto` (for `HttpRedaction`) | the REST transport, the JWT signer, the sealed-box primitives |
 | `RepositorySecret` | the above plus the in-house sealed-box primitives (no package) | the JWT signer |
-| the pure classes | nothing but `effect` (the GraphQL and REST error classes also reach `@effected/crypto`) | all octokit |
+| the pure classes | nothing but `effect` (the GraphQL error class also reaches `@effected/crypto`) | the REST transport |
+
+Measured as a one-import rolldown bundle of `GitHubClient.layerFromToken`
+(2026-12-14): 938,715 B with octokit's runtime (8 `@octokit/*` modules,
+27,180 B, plus 7 transitive modules, about 26.8 kB: `before-after-hook`,
+`content-type`, `json-with-bigint`, `universal-user-agent`), and 891,567 B
+after the transport replaced it, with no `@octokit/*` module; the package's
+own share grew from 16 modules / 81,563 B to 17 / 89,905 B. `effect` is
+about 782 kB of either.
 
 Three mechanisms carry it:
 
 1. **Module-per-layer-variant.** The token and config client layers live in
-   `GitHubClient.ts`, which imports only octokit core and the paginator; the
+   `GitHubClient.ts`, which imports only the package's own transport; the
    App-authenticated client layer lives in `GitHubApp.ts`, the only module
    importing the JWT signer.
 2. **No namespace object, anywhere** — see
@@ -134,7 +154,7 @@ Three mechanisms carry it:
    moved out entirely — see [`github-references`](github-references.md) —
    because hosting a pure vendor rule "in the kit" turned out not to mean
    "in this package": keeping it here cost nothing to `github`'s own
-   consumers and cost the octokit-free ones the whole client tree. `github`
+   consumers and cost the client-free ones the whole client tree. `github`
    keeps a six-name compat re-export and nothing else.
 
 This invariant gets a test rather than a promise:
@@ -144,9 +164,11 @@ asserting the token-only client does not reach the JWT signer and that the
 App module does, that `GitHubUserAuth` reaches exactly `effect`,
 `effect/encoding`, `effect/http` and `@effected/crypto`, that `ActionsOidc`
 reaches `@effected/oidc` and
-`@effected/jwt` but not octokit, that `InstallationTokenStore` reaches nothing but `effect` (neither
+`@effected/jwt` but not the REST transport, that `InstallationTokenStore` reaches nothing but `effect` (neither
 the signer nor the App module), and that `RepositorySecret` reaches the
-sealed-box primitives while no other resource service does. Each "does not reach"
+sealed-box primitives while no other resource service does, and that no `src/`
+module imports an `@octokit/*` package at runtime (the three runtime packages
+are devDependencies only). Each "does not reach"
 assertion has a positive control beside it. It constrains the import graph, not the
 resolver graph: the claim is "no edge exists, so a tree-shaking bundler can
 drop it," not "it is absent from any particular consumer's bundle."
@@ -156,8 +178,9 @@ drop it," not "it is absent from any particular consumer's bundle."
 Module-per-concept, no barrels, `src/index.ts` re-exports only. `src/` holds
 the route vocabulary and the client, the App module, the repo coordinate,
 resilience, GraphQL, one module per resource service, and the pure permission
-comparator; `src/internal/` holds the octokit factory, the pagination
-engine, the crypto leaf, the id funnel and header parsing.
+comparator; `src/internal/` holds the route expansion (`endpoint.ts`), the
+REST transport (`transport.ts`), the generated paginating-route map, the
+pagination engine, the crypto leaf, the id funnel and header parsing.
 
 Repository settings and topics live on `GitHubRepository`, not in a service
 of their own, because the endpoint a settings service would want is one
@@ -222,19 +245,19 @@ is reported in `AppliedSettings.ignored` and never sent, because the REST
 the api-version that removed them; `applySettings` ignores such a key only
 when `client.apiVersion` is at or past that version. `{ unknownKeys: "send" }`
 forwards an undescribed key instead and reports it in
-`AppliedSettings.unverified`; a removed key stays ignored. An octokit
+`AppliedSettings.unverified`; a removed key stays ignored. A
 request-option name (`baseUrl`, `url`, `headers`, `request`, `mediaType`,
 `method`, `data`), the route's `owner` / `repo` and `__proto__` are never
-sent under either mode: both write paths send the settings as octokit's
+sent under either mode: both write paths send the settings as the
 `data` body, so no key in them is read as a request option (the
 confinement and its source citations are in the REST client interface). The typed escape
 hatch for the same need is `repositoryPatch(draft, { extra })` — see
 [the REST client interface](../interfaces/github-rest-client.md).
 `DeploymentEnvironment.upsert`'s open `config` rides the same way, as the
 `PUT`'s `data` body, and dies with a `RangeError` on a reserved name; GraphQL
-calls send `POST /graphql` with `data: { query, variables }` rather than
-through `octokit.graphql`, which reads a variable named `baseUrl`, `headers`,
-`request`, `mediaType` or `operationName` as a request option. The audit of
+calls send `POST /graphql` with `data: { query, variables }`, so a variable
+named `baseUrl`, `headers`, `request`, `mediaType` or `operationName` is never
+read as a request option (as octokit's own `graphql` method would). The audit of
 every params-building call site behind both is in the REST client interface.
 `GitHubRelease.uploadAsset` takes its upload host from the client's
 configured base (`internal/uploads.ts`), never from the release's
@@ -264,9 +287,9 @@ and the grant revoke (`DELETE /applications/{client_id}/grant`) authenticates
 as the OAuth client with HTTP Basic. So the service sends through the
 application's `HttpClient` directly (`GitHubUserAuth.layer` requires it in
 `R`), with both URLs overridable for GitHub Enterprise Server, and its module
-imports no octokit. It takes the default api-version from
+imports no REST transport. It takes the default api-version from
 `src/internal/apiVersion.ts`, an import-free module `GitHubClient` reads too,
-which is what lets it share the constant without linking octokit.
+which is what lets it share the constant without linking the REST transport.
 
 The module is a pure core under a thin IO shell. `classifyTokenReply`,
 `classifyRevokeReply` and `toTokens` decide every outcome from a status and a
@@ -333,12 +356,12 @@ the `hangingFetch("body")` metrics test pins it.
 
 ## The api-version pin
 
-Every request carries `x-github-api-version`, set by a `before` hook on the
-octokit instance in `src/internal/octokit.ts` from
+Every request carries `x-github-api-version`, set by the transport's
+`exchange` in `src/internal/transport.ts` from
 `GitHubClientOptions.apiVersion` / `GitHubAppOptions.apiVersion` (default
-`2026-03-10`). The hook fills the header only when the call did not set one,
+`2026-03-10`). It fills the header only when the call did not set one,
 so `Attestation`'s per-call pin wins. Without it GitHub serves its oldest
-calendar version and octokit prints an unsuppressable deprecation warning.
+calendar version.
 The option must match `YYYY-MM-DD`; anything else dies at client (or
 `GitHubApp` layer) construction with a defect naming the option. The
 resolved version is `GitHubClientShape.apiVersion`, a plain string member, so
@@ -391,7 +414,7 @@ layer, and what keeps it out instead:
 
 | Leak avoided | Replacement |
 | --- | --- |
-| rerouting octokit's request log into a workflow command | octokit's log is silenced, and the client logs its own retries with `Effect.logDebug`; `@effected/github-actions` maps Effect logs onto workflow commands through a `Logger` |
+| rerouting a client request log into a workflow command | the client logs only its own retries, with `Effect.logDebug`; `@effected/github-actions` maps Effect logs onto workflow commands through a `Logger` |
 | reading the repository slug from the environment | [the repo coordinate](#the-repo-coordinate), with the env-driven layer variant named for what it does |
 | reading the token from the environment | the config-provider client layer, over a redacted config |
 
@@ -434,14 +457,16 @@ runnable anywhere.
 - Tests drive the real client through core's `FetchHttpClient.layer` over a
   scripted `fetch` (`fetchClient` in `packages/github/__test__/fixtures.ts`),
   the `HttpClient` an application provides at its edge, not a double of this
-  package's own service, so the adapter octokit sends through,
+  package's own service, so route expansion, the transport,
   classification, header capture, retry and
-  link-following pagination are all genuinely exercised. A hand-built
-  response has an empty URL, and octokit's paginator constructs a URL from
-  it for any payload carrying a total count, so the harness must define
-  that property or the failure gets classified as a transport fault
-  instead. octokit percent-encodes path parameters, so assertions run
+  link-following pagination are all genuinely exercised. The comparison walk
+  continues from the response URL, so the harness defines it. Route
+  expansion percent-encodes path parameters, so assertions run
   against the recorded decoded path rather than the URL.
+- Route expansion is pinned against `@octokit/endpoint` (a devDependency
+  oracle) by `__test__/endpoint.test.ts`, over every route literal in `src/`;
+  the `Link`-header walk's shapes and stops by `__test__/pageWalk.test.ts`;
+  `sendOver` by `__test__/http.test.ts`.
 - `GitHubClient.makeTest` / `layerTest` and `GitHubClient.layerFixture`
   refuse what the live client refuses (a reserved `baseUrl` / `url` /
   `request` / `method` parameter, a top-level `url` body field, a route off
@@ -490,10 +515,10 @@ attribute keys come from the `Attr` registry in `src/internal/telemetry.ts`.
 Retries log at debug, one line per retry, and that is the only logging in the
 package.
 
-Every request, octokit's and `GitHubUserAuth`'s alike, goes through one
-transport, `src/internal/http.ts`: the application's `HttpClient` (every live
-client, App and user-auth layer requires it in `R`), with octokit sending
-over an internal `fetch` adapter built on it. That transport is the one place the HTTP metrics count:
+Every request, the REST transport's and `GitHubUserAuth`'s alike, goes through
+one transport, `src/internal/http.ts`: the application's `HttpClient` (every
+live client, App and user-auth layer requires it in `R`), which the REST
+transport sends over through `sendOver`. That transport is the one place the HTTP metrics count:
 `effected.github.http.requests` (by method and status class),
 `effected.github.http.duration` and `effected.github.http.retries`, each
 attempt's body read inside the measured region. The recording is
@@ -516,7 +541,8 @@ error at import time while typechecking clean
 
 - [`github-references`](github-references.md) — the extracted issue-reference
   grammar and the compat re-export back into this package.
-- [why `github` owns the octokit runtime](../decisions/github-owns-octokit-runtime.md)
+- [why `github` owns its REST transport](../decisions/github-owns-its-rest-transport.md)
+- [why `github` owned the octokit runtime](../decisions/github-owns-octokit-runtime.md) (superseded)
 - [the sealed-box primitives are copied into `github`](../decisions/sealed-box-primitives-copied.md)
 - [the GraphQL schema is not owned here](../limitations/github-graphql-schema-not-owned.md)
 - [branch reset closes an open pull request](../gotchas/branch-reset-closes-pull-request.md)

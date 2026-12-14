@@ -2,7 +2,7 @@
 	"name": "@effected/github",
 	"version": "0.38.0",
 	"private": true,
-	"description": "Typed GitHub REST and GraphQL services over the octokit core request surface, with app auth and resource helpers.",
+	"description": "Typed GitHub REST and GraphQL services over the application's HttpClient, with route-keyed octokit types, app auth and resource helpers.",
 	"keywords": ["github", "octokit", "rest", "graphql", "app-auth", "effect", "effected"],
 	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/github#readme",
 	"bugs": {
@@ -37,15 +37,16 @@
 		"@effected/jwt": "workspace:^",
 		"@effected/oidc": "workspace:^",
 		"@effected/semver": "workspace:^",
-		"@octokit/core": "^7.0.6",
-		"@octokit/plugin-paginate-rest": "^16.0.0",
 		"@octokit/types": "^18.0.0"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
 		"@effected/testing": "workspace:*",
+		"@octokit/core": "^7.0.6",
+		"@octokit/endpoint": "^11.0.6",
 		"@octokit/openapi-types": "^29.0.1",
+		"@octokit/plugin-paginate-rest": "^16.0.0",
 		"@types/node": "catalog:effected",
 		"blakejs": "1.2.1",
 		"effect": "catalog:effected",
