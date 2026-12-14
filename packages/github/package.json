@@ -38,7 +38,7 @@
 		"@effected/semver": "workspace:^",
 		"@octokit/core": "^7.0.6",
 		"@octokit/plugin-paginate-rest": "^16.0.0",
-		"@octokit/types": "^18.0.0"
+		"@octokit/types": "^19.0.0"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",
