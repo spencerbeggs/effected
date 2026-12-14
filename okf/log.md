@@ -31,6 +31,7 @@
 * Updated @effected/markdown
 * Updated @effected/markdown frontmatter
 * Updated @effected/memfs
+* Updated scratchpad
 
 ## 2026-12-12
 

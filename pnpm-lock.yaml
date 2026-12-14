@@ -2335,6 +2335,15 @@ importers:
       '@effected/bun':
         specifier: workspace:*
         version: link:../packages/bun
+      '@effected/bundler':
+        specifier: workspace:*
+        version: link:../packages/bundler
+      '@effected/changesets':
+        specifier: workspace:*
+        version: link:../packages/changesets
+      '@effected/cli':
+        specifier: workspace:*
+        version: link:../packages/cli
       '@effected/cli-kit':
         specifier: workspace:*
         version: link:../packages/cli-kit
@@ -2344,6 +2353,12 @@ importers:
       '@effected/config-file':
         specifier: workspace:*
         version: link:../packages/config-file
+      '@effected/crypto':
+        specifier: workspace:*
+        version: link:../packages/crypto
+      '@effected/engine':
+        specifier: workspace:*
+        version: link:../packages/engine
       '@effected/env':
         specifier: workspace:*
         version: link:../packages/env
@@ -2368,21 +2383,42 @@ importers:
       '@effected/glob':
         specifier: workspace:*
         version: link:../packages/glob
+      '@effected/http':
+        specifier: workspace:*
+        version: link:../packages/http
+      '@effected/images':
+        specifier: workspace:*
+        version: link:../packages/images
       '@effected/jsonc':
         specifier: workspace:*
         version: link:../packages/jsonc
       '@effected/jsonl':
         specifier: workspace:*
         version: link:../packages/jsonl
+      '@effected/jwt':
+        specifier: workspace:*
+        version: link:../packages/jwt
       '@effected/kit':
         specifier: workspace:*
         version: link:../packages/kit
       '@effected/lockfiles':
         specifier: workspace:*
         version: link:../packages/lockfiles
+      '@effected/lsp':
+        specifier: workspace:*
+        version: link:../packages/lsp
+      '@effected/manifest':
+        specifier: workspace:*
+        version: link:../packages/manifest
       '@effected/markdown':
         specifier: workspace:*
         version: link:../packages/markdown
+      '@effected/markdown-lint':
+        specifier: workspace:*
+        version: link:../packages/markdown-lint
+      '@effected/mcp':
+        specifier: workspace:*
+        version: link:../packages/mcp
       '@effected/mcp-kit':
         specifier: workspace:*
         version: link:../packages/mcp-kit
@@ -2392,6 +2428,9 @@ importers:
       '@effected/npm':
         specifier: workspace:*
         version: link:../packages/npm
+      '@effected/oidc':
+        specifier: workspace:*
+        version: link:../packages/oidc
       '@effected/package-json':
         specifier: workspace:*
         version: link:../packages/package-json
@@ -2404,6 +2443,9 @@ importers:
       '@effected/runtimes':
         specifier: workspace:*
         version: link:../packages/runtimes
+      '@effected/s3':
+        specifier: workspace:*
+        version: link:../packages/s3
       '@effected/sbom':
         specifier: workspace:*
         version: link:../packages/sbom
@@ -2416,6 +2458,12 @@ importers:
       '@effected/semver':
         specifier: workspace:*
         version: link:../packages/semver
+      '@effected/shell':
+        specifier: workspace:*
+        version: link:../packages/shell
+      '@effected/source':
+        specifier: workspace:*
+        version: link:../packages/source
       '@effected/spdx':
         specifier: workspace:*
         version: link:../packages/spdx
@@ -2434,6 +2482,9 @@ importers:
       '@effected/walker':
         specifier: workspace:*
         version: link:../packages/walker
+      '@effected/webhooks':
+        specifier: workspace:*
+        version: link:../packages/webhooks
       '@effected/workspaces':
         specifier: workspace:*
         version: link:../packages/workspaces
