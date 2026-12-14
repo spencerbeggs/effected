@@ -35,6 +35,7 @@ A hand-written `ToolInstaller` implementation no longer type-checks until it add
 * `ToolInstallerTestEntry.built` lets the test double model a built entry
 * `cachePath` now documents that the kit never writes or reads a `.complete` marker
 * The downloaded digest is checked as a `Sha256Hex`
+* Every other removal of a tool tree (`remove`'s evicted entry, the old entry under a swap, a staging directory, a cross-filesystem `cacheDir` source and `place`'s old target) restores owner write and retries the same way, and one that still fails after the call can no longer fail now logs a warning naming what it left instead of staying silent
 
 ### Cache keys that cannot overflow
 

@@ -9,6 +9,7 @@ import { Context, Effect, FileSystem, Layer, Path } from "effect";
 import { dyingFileSystem } from "./internal/dying.js";
 import { ErrnoException, errnoError, nodeErrno } from "./internal/errno.js";
 import { makeGate, wrapFaulty, wrapFile } from "./internal/faults.js";
+import { directoryWriteFaults } from "./internal/permissions.js";
 import {
 	makePromisesFileSystem,
 	makeSyncFileSystem,
@@ -1876,6 +1877,82 @@ export class MemoryFileSystem {
 		(defect: unknown): (() => Effect.Effect<never>) =>
 		() =>
 			Effect.die(defect);
+
+	/**
+	 * A fault factory that applies POSIX's directory write rule: an entry is
+	 * added to or removed from a directory only when the directory's owner
+	 * write bit (`0o200`) is set. Anything else fails `PermissionDenied` with
+	 * errno `EACCES`, as the host answers.
+	 *
+	 * @remarks
+	 * The volume itself never enforces a mode (see the class notes), so a
+	 * program that must survive a read-only directory, such as a tree a build
+	 * left `0o555`, has nothing to fail against. Pass this as `faults` and it
+	 * does, with no other change to the volume: a test that leaves it out sees
+	 * exactly the volume it saw before. It is a fault factory and not a volume
+	 * option because the volume models no process identity: it reads the
+	 * owner bit only, as if every entry belonged to the caller, and nothing is
+	 * exempt the way root is on a host.
+	 *
+	 * What it checks, each against the directory that would gain or lose the
+	 * entry (the parent, folded lexically from the volume root):
+	 *
+	 * - `remove`: the parent of an entry that is there. With `recursive`, also
+	 *   every directory in the tree that holds an entry (links are not
+	 *   followed), naming the first entry it could not unlink. The refusal
+	 *   comes before anything is removed, where a host may remove part of the
+	 *   tree first. A missing path is not checked, so `force` still succeeds.
+	 * - `rename`: both parents, when the source is there.
+	 * - `makeDirectory`: the parent, or with `recursive` the deepest directory
+	 *   already there, when the path is absent.
+	 * - `writeFile` and `open` with a creating flag (any `w` or `a` form),
+	 *   `symlink`, `link` and `copyFile`: the parent of the new entry, when the
+	 *   path is absent. Writing to a file already there needs no write on its
+	 *   directory, so it is not checked.
+	 * - `makeTempDirectory`, `makeTempFile` and their `Scoped` forms: the
+	 *   `directory` option, `/tmp` by default.
+	 *
+	 * An entry already there is never refused for the directory's sake, so
+	 * `makeDirectory` of an existing path still fails `EEXIST`. Nothing else is
+	 * checked: `copy` delegates unchecked, file modes stay metadata, and a
+	 * directory's read and search bits are not consulted. A path the volume
+	 * must reject (empty, or holding a NUL byte) is passed through, so its own
+	 * error wins. Derived members follow their core member, so
+	 * `writeFileString` is checked through `writeFile`.
+	 *
+	 * Every case is run against the real filesystem too, where the kernel
+	 * enforces the rule, so the two answer alike. The error names the path the
+	 * refusal concerns: for a two-path call, the side whose directory refused.
+	 *
+	 * To combine it with faults of your own, spread it in a factory:
+	 * `(base) => ({ ...MemoryFileSystem.directoryWritePermission(base), readFile: … })`.
+	 * A key you set replaces the one it set.
+	 *
+	 * @example
+	 * ```ts
+	 * import { assert, it } from "@effect/vitest";
+	 * import { MemoryFileSystem } from "@effected/memfs";
+	 * import { Effect, FileSystem } from "effect";
+	 *
+	 * it.effect("a file under a 0555 directory cannot be removed", () =>
+	 *   Effect.gen(function* () {
+	 *     const fs = yield* FileSystem.FileSystem;
+	 *     const error = yield* Effect.flip(fs.remove("/locked/go.mod"));
+	 *     assert.strictEqual(error.reason._tag, "PermissionDenied");
+	 *     yield* fs.chmod("/locked", 0o755);
+	 *     yield* fs.remove("/locked/go.mod");
+	 *   }).pipe(
+	 *     Effect.provide(
+	 *       MemoryFileSystem.layerWith(
+	 *         { "/locked/go.mod": "module x", "/locked": MemoryFileSystem.directory({ mode: 0o555 }) },
+	 *         { faults: MemoryFileSystem.directoryWritePermission },
+	 *       ),
+	 *     ),
+	 *   ),
+	 * );
+	 * ```
+	 */
+	static readonly directoryWritePermission: MemoryFileSystemFaultsFactory = directoryWriteFaults;
 
 	/**
 	 * A seed entry for a file, optionally carrying its initial permission mode.

@@ -108,36 +108,6 @@ const warningLog = () => {
 	return { layer, lines };
 };
 
-/**
- * POSIX's rule, which memfs does not enforce on its own: nothing under a directory its owner cannot write can be
- * unlinked, so a recursive `remove` of a tree holding one fails.
- */
-const refusingReadOnly = (base: FileSystem.FileSystem) => {
-	const writable = (target: string): Effect.Effect<boolean, PlatformError.PlatformError> =>
-		Effect.flatMap(base.lstat(target), (info) =>
-			info.type !== "Directory"
-				? Effect.succeed(true)
-				: (info.mode & 0o200) === 0
-					? Effect.succeed(false)
-					: Effect.flatMap(base.readDirectory(target), (names) =>
-							Effect.map(
-								Effect.forEach(names, (name) => writable(`${target}/${name}`)),
-								(all) => all.every(Boolean),
-							),
-						),
-		);
-	return {
-		remove: (
-			target: string,
-			options?: { readonly recursive?: boolean | undefined; readonly force?: boolean | undefined },
-		) =>
-			Effect.flatMap(
-				Effect.orElseSucceed(writable(target), () => true),
-				(ok) => (ok ? base.remove(target, options) : Effect.fail(denied("remove", target))),
-			),
-	};
-};
-
 describe("ToolInstaller.provisionBuild (live)", () => {
 	it.effect("builds at the entry's final path, checks the binary, records it last, and answers a hit after", () => {
 		const handle = MemoryFileSystem.makeSync({});
@@ -374,7 +344,10 @@ describe("ToolInstaller.provisionBuild (live)", () => {
 
 	it.effect("a failed build that left read-only directories is still removed, and the old entry comes back", () => {
 		const warnings = warningLog();
-		const handle = MemoryFileSystem.makeSync({ [`${ENTRY}/bin/jq`]: "old" }, { faults: refusingReadOnly });
+		const handle = MemoryFileSystem.makeSync(
+			{ [`${ENTRY}/bin/jq`]: "old" },
+			{ faults: MemoryFileSystem.directoryWritePermission },
+		);
 		const broke = new BuildBroke({ output: "go: error" });
 		return Effect.gen(function* () {
 			const installer = yield* ToolInstaller;
@@ -410,7 +383,7 @@ describe("ToolInstaller.provisionBuild (live)", () => {
 				[`${ENTRY}/pkg/mod/go.mod`]: "module x",
 				[`${ENTRY}/pkg/mod`]: MemoryFileSystem.directory({ mode: 0o555 }),
 			},
-			{ faults: refusingReadOnly },
+			{ faults: MemoryFileSystem.directoryWritePermission },
 		);
 		return Effect.gen(function* () {
 			const installer = yield* ToolInstaller;

@@ -1007,6 +1007,14 @@ export interface ToolInstallerShape {
 	 * otherwise copied and then removed. Write everything the cached entry must
 	 * contain — shims, overlaid binaries — into `source` *before* this call,
 	 * and read nothing from it afterwards.
+	 *
+	 * An entry already at the cache path is removed first, and a staging
+	 * directory left by a failed call is removed on the way out. Either tree
+	 * may hold directories its owner cannot write; each removal gives owner
+	 * write back on every directory in the tree, links not followed, and tries
+	 * once more. An old entry that still cannot be removed fails the call
+	 * `cacheFailed`; a staging directory or a copied source that cannot be is
+	 * logged at warning naming it, and the call ends as it would have.
 	 */
 	readonly cacheDir: (source: string, tool: string, version: string) => Effect.Effect<string, ToolInstallerError>;
 	/**
@@ -1215,7 +1223,10 @@ export interface ToolInstallerShape {
 	 * nothing is at `target`). Once a later `place` of the same `target` has
 	 * its copy in, it removes every entry named `.place-<name>-` followed only
 	 * by letters and digits, the names it makes for that target and no other;
-	 * a link is removed as a link. A failed place sweeps nothing. So two calls
+	 * a link is removed as a link. A failed place sweeps nothing. A leftover
+	 * holding directories its owner cannot write has owner write given back
+	 * and is removed once more, and one that still cannot be removed is
+	 * logged at warning naming it. So two calls
 	 * must not place to the same `target` at once: one may sweep the other's
 	 * staging directory.
 	 *
@@ -1246,7 +1257,13 @@ export interface ToolInstallerShape {
 	 * entries, which `find` never reads as a hit, and then deleted. So a
 	 * removal that fails or is interrupted part-way never leaves a partial
 	 * entry for `find` to answer, and deleting the renamed tree is
-	 * best-effort: once the rename succeeded the entry is gone. An entry that
+	 * best-effort: once the rename succeeded the entry is gone, and the call
+	 * answers `true` whatever the delete does. A tree whose delete fails (an
+	 * entry can hold directories its owner cannot write, as a Go module cache
+	 * does) has owner write given back on every directory in it, links not
+	 * followed, and is deleted once more; a delete that still fails is logged
+	 * at warning naming the `.staging-*` directory it left, which nothing
+	 * reclaims until it is deleted by hand. An entry that
 	 * is a symbolic link is removed as a link, and what it points at is left
 	 * alone. The `<arch>.complete` marker `@actions/tool-cache` writes beside
 	 * an entry is removed too, best-effort. Absent is `false`, not an error; a
@@ -1438,6 +1455,38 @@ const provisioned = <Binary extends string | undefined, E, R>(
 	Effect.map(verified(attempt, evict, reinstall, verify), ({ answer, replaced }) => ({ ...answer, replaced }));
 
 /**
+ * Remove a tree whatever its directories' modes, over a filesystem: shared by the live layer, {@link placeEntry} and
+ * {@link ToolInstaller.layerTestOnDisk}.
+ *
+ * @remarks
+ * A recursive remove first. When it fails, the owner is given `rwx` on every directory under the target, links not
+ * followed, and the remove runs once more: a tree can hold directories its owner cannot write (a build's Go module
+ * cache is `0555`, and a tar archive keeps the modes it recorded), and a file in one cannot be unlinked, so `rm -rf`
+ * stops part-way through such a tree. The second failure is the one answered.
+ */
+const treeRemover = (fs: FileSystem.FileSystem, path: Path.Path) => {
+	const makeRemovable = (target: string): Effect.Effect<void, PlatformError.PlatformError> =>
+		Effect.flatMap(fs.lstat(target), (info) =>
+			info.type !== "Directory"
+				? Effect.void
+				: fs.chmod(target, (info.mode & 0o7777) | 0o700).pipe(
+						Effect.andThen(fs.readDirectory(target)),
+						Effect.flatMap((names) =>
+							Effect.forEach(names, (name) => makeRemovable(path.join(target, name)), { discard: true }),
+						),
+					),
+		);
+	return (target: string): Effect.Effect<void, PlatformError.PlatformError> => {
+		const removal = fs.remove(target, { recursive: true, force: true });
+		return Effect.catch(removal, () => Effect.andThen(makeRemovable(target), removal));
+	};
+};
+
+/** Log a removal that failed and what it left, at warning, with the filesystem's own message. */
+const warnLeftover = (message: string, cause: PlatformError.PlatformError): Effect.Effect<void> =>
+	Effect.logWarning(`${message} (${cause.message})`);
+
+/**
  * {@link ToolInstallerShape.place} over a filesystem: shared by the live layer and
  * {@link ToolInstaller.layerTestOnDisk}, so the double places exactly as the live layer does.
  */
@@ -1449,7 +1498,17 @@ const placeEntry = (
 ): Effect.Effect<void, ToolInstallerError> => {
 	const failed = (cause: unknown) => new ToolInstallerError({ reason: "placeFailed", subject: target, cause });
 	const parent = path.dirname(target);
-	const discard = (directory: string) => Effect.ignore(fs.remove(directory, { recursive: true, force: true }));
+	const removeTree = treeRemover(fs, path);
+	// Never fails: what it cannot remove stays beside the target for the next successful place to sweep, so it is named.
+	const discard = (directory: string) =>
+		removeTree(directory).pipe(
+			Effect.catch((cause) =>
+				warnLeftover(
+					`Could not remove ${directory} beside ${target}; the next successful place of that target sweeps it`,
+					cause,
+				),
+			),
+		);
 	// Every name this call makes beside the target is `.place-<target's name>-<mktemp's letters and digits>`. The
 	// suffix has no `-`, so a name of that shape belongs to this target alone, never to a sibling such as `<name>-x`.
 	const prefix = `.place-${path.basename(target)}-`;
@@ -1484,7 +1543,7 @@ const placeEntry = (
 					yield* restore(Effect.flatMap(fs.realPath(entry), (source) => fs.copy(source, staging)));
 					// The integrity record stays in the tool cache: it says what an install of THAT entry verified, nothing
 					// outside the tool cache reads it, and a copy is no install. Removed from the copy before it goes in.
-					yield* fs.remove(path.join(staging, INTEGRITY_RECORD), { recursive: true, force: true });
+					yield* removeTree(path.join(staging, INTEGRITY_RECORD));
 					// From here to the end the swap is one uninterruptible step, so an interruption can never land between
 					// moving the old target aside and renaming the copy in. What was at the target is moved aside, never
 					// deleted in place: a rename takes a link at the target as the link, never following it, and the old
@@ -1543,6 +1602,16 @@ const make = Effect.gen(function* () {
 	// The runner's per-job temp directory, which the runner empties after the
 	// job; the OS temp directory (which no runner cleans) only off a runner.
 	const tempRoot = Option.getOrUndefined(yield* env.getOptional("RUNNER_TEMP"));
+
+	/** Remove a tree, restoring owner write on its directories and retrying once when the first removal fails. */
+	const removeTree = treeRemover(fs, path);
+
+	/**
+	 * Remove a tree that is no longer anyone's, never failing: a removal that still fails after the retry is logged at
+	 * warning, `left` saying what stays where.
+	 */
+	const discardTree = (target: string, left: string): Effect.Effect<void> =>
+		removeTree(target).pipe(Effect.catch((cause) => warnLeftover(left, cause)));
 
 	/** A fresh temporary directory under `RUNNER_TEMP` when it is set, else the OS temp directory. */
 	const makeTemp = (prefix: string): Effect.Effect<string, PlatformError.PlatformError> =>
@@ -1622,8 +1691,8 @@ const make = Effect.gen(function* () {
 		Effect.gen(function* () {
 			const destination = cachePath(tool, version);
 			yield* fs.makeDirectory(path.dirname(destination), { recursive: true });
-			// A previous interrupted install, or a re-install of the same version.
-			yield* fs.remove(destination, { recursive: true, force: true });
+			// A previous interrupted install, or a re-install of the same version, whatever modes its directories have.
+			yield* removeTree(destination);
 			yield* fs.rename(staging, destination);
 			return destination;
 		}).pipe(Effect.mapError((cause) => new ToolInstallerError({ reason: "cacheFailed", subject: tool, cause })));
@@ -1652,7 +1721,14 @@ const make = Effect.gen(function* () {
 				() =>
 					fs
 						.copy(source, staging, { overwrite: true })
-						.pipe(Effect.andThen(Effect.ignore(fs.remove(source, { recursive: true, force: true })))),
+						.pipe(
+							Effect.andThen(
+								discardTree(
+									source,
+									`Could not remove ${source} after copying it into the tool cache; the cached entry is complete, and the source stays`,
+								),
+							),
+						),
 			),
 		);
 
@@ -1680,17 +1756,27 @@ const make = Effect.gen(function* () {
 						// becomes the entry: 0755, like every other tool-cache entry, so a
 						// step running as another user can still list and run the tool.
 						restore(Effect.andThen(makeExecutable(staging, tool), use(staging))).pipe(
-							// Removed on the failure path only: on the success path it has
-							// already been renamed away and is no longer there to remove.
-							Effect.onError(() => Effect.ignore(fs.remove(staging, { recursive: true, force: true }))),
+							// Removed however `use` ends. On a success that renamed the staging
+							// directory itself into the cache there is nothing left to remove; on
+							// one that renamed only a wrapper out of it, the archive's other
+							// top-level entries are still there.
+							Effect.ensuring(
+								discardTree(
+									staging,
+									`Could not remove the staging directory ${staging} in the tool cache; find never reads it as a hit, and it stays until it is deleted by hand`,
+								),
+							),
 						),
 					),
 				),
 		);
 
-	/** Remove a downloaded file's temporary directory, best-effort: nothing about the install depends on it. */
-	const discardDownload = (file: string): Effect.Effect<void> =>
-		Effect.ignore(fs.remove(path.dirname(file), { recursive: true, force: true }));
+	/**
+	 * Remove a downloaded file's temporary directory, best-effort and silent: nothing about the install depends on it,
+	 * it has a fresh mktemp name nothing else reads, and on a runner it sits under `RUNNER_TEMP`, which the runner
+	 * empties after the job.
+	 */
+	const discardDownload = (file: string): Effect.Effect<void> => Effect.ignore(removeTree(path.dirname(file)));
 
 	const download = Effect.fn("effected.github_actions.ToolInstaller.download")(function* (
 		url: string,
@@ -1827,7 +1913,7 @@ const make = Effect.gen(function* () {
 	): Effect.Effect<void, ToolInstallerError> => {
 		const file = path.join(staging, INTEGRITY_RECORD);
 		return Effect.gen(function* () {
-			yield* fs.remove(file, { recursive: true, force: true });
+			yield* removeTree(file);
 			if (record !== undefined) {
 				yield* writeIntegrityRecordFile(fs, file, integrityRecordText(record));
 			}
@@ -2056,7 +2142,13 @@ const make = Effect.gen(function* () {
 			// Another remover got there between the probe and the rename: the entry is gone, which is the answer.
 			Effect.catchIf(absent, () => Effect.succeed(false)),
 			Effect.mapError(failed),
-			Effect.ensuring(Effect.ignore(fs.remove(tomb, { recursive: true, force: true }))),
+			// The entry is gone once the rename succeeded, so a tree that cannot be deleted fails nothing: it is named.
+			Effect.ensuring(
+				discardTree(
+					tomb,
+					`Could not delete the evicted ${tool}@${version} entry: it is left at ${tomb}, which find never reads as a hit, until it is deleted by hand`,
+				),
+			),
 		);
 	});
 
@@ -2122,58 +2214,58 @@ const make = Effect.gen(function* () {
 				...(options.subdirectory === undefined ? {} : { subdirectory: options.subdirectory }),
 			});
 			return yield* withDownload(options.url, options.sha256, (archive) =>
-				staged(options.tool, (staging) =>
-					Effect.gen(function* () {
-						// Extracted straight into the staging directory, which lives under
-						// the cache root: the swap below is then a rename on one
-						// filesystem, never a copy of the toolchain.
-						yield* (
-							options.format === "zip"
-								? extractZip(archive, { destination: staging })
-								: // `xf`, not `extractTar`'s `xzf`: GNU tar would then read only gzip, and the
-									// downloaded file has no suffix to go by, so tar reads its compression from its bytes.
-									extractTar(archive, { destination: staging, flags: ["xf"] })
-						).pipe(Effect.mapError(extractFailedAt(source)));
-						const entry = layout.wrapper === undefined ? staging : path.join(staging, layout.wrapper);
-						// The wrapper must be a real directory: renamed into the cache, a
-						// symlinked one would make the entry a link to wherever it points.
-						if (layout.wrapper !== undefined) {
-							const wrapper = yield* Effect.option(fs.lstat(entry));
-							if (Option.isNone(wrapper) || wrapper.value.type !== "Directory") {
-								return yield* Effect.fail(unexpected);
+				staged(
+					options.tool,
+					(staging) =>
+						Effect.gen(function* () {
+							// Extracted straight into the staging directory, which lives under
+							// the cache root: the swap below is then a rename on one
+							// filesystem, never a copy of the toolchain.
+							yield* (
+								options.format === "zip"
+									? extractZip(archive, { destination: staging })
+									: // `xf`, not `extractTar`'s `xzf`: GNU tar would then read only gzip, and the
+										// downloaded file has no suffix to go by, so tar reads its compression from its bytes.
+										extractTar(archive, { destination: staging, flags: ["xf"] })
+							).pipe(Effect.mapError(extractFailedAt(source)));
+							const entry = layout.wrapper === undefined ? staging : path.join(staging, layout.wrapper);
+							// The wrapper must be a real directory: renamed into the cache, a
+							// symlinked one would make the entry a link to wherever it points.
+							if (layout.wrapper !== undefined) {
+								const wrapper = yield* Effect.option(fs.lstat(entry));
+								if (Option.isNone(wrapper) || wrapper.value.type !== "Directory") {
+									return yield* Effect.fail(unexpected);
+								}
 							}
-						}
-						// Checked BEFORE the swap.
-						yield* checkEntry(entry, layout, named, unexpected, source, options.tool);
-						// The wrapper's own mode is whatever the archive recorded; the entry
-						// is 0755 regardless (a flat entry already is: it is the staging directory).
-						if (layout.wrapper !== undefined) {
-							yield* makeExecutable(entry, options.tool);
-						}
-						// The record lands with the entry in the one rename below; an archive's own file at its path is
-						// removed even when there is no digest to record, so no archive vouches for itself.
-						const expected = options.sha256 === undefined ? undefined : normalizeSha256(options.sha256);
-						yield* writeRecord(
-							entry,
-							options.tool,
-							options.version,
-							expected === undefined ? undefined : toolInstallerRecord(expected),
-						);
-						const directory = yield* swapIntoCache(entry, options.tool, options.version);
-						const binDir = path.join(directory, ...layout.bin);
-						return {
-							directory,
-							binDir,
-							binary: named === undefined ? undefined : path.join(binDir, named),
-							hit: false,
-							verified,
-						};
-					}).pipe(
-						// With a wrapper, only the wrapper is renamed away: whatever else the
-						// archive held at its top level is still in the staging directory.
-						// `staged` removes it on failure; this is the success path's half.
-						Effect.ensuring(Effect.ignore(fs.remove(staging, { recursive: true, force: true }))),
-					),
+							// Checked BEFORE the swap.
+							yield* checkEntry(entry, layout, named, unexpected, source, options.tool);
+							// The wrapper's own mode is whatever the archive recorded; the entry
+							// is 0755 regardless (a flat entry already is: it is the staging directory).
+							if (layout.wrapper !== undefined) {
+								yield* makeExecutable(entry, options.tool);
+							}
+							// The record lands with the entry in the one rename below; an archive's own file at its path is
+							// removed even when there is no digest to record, so no archive vouches for itself.
+							const expected = options.sha256 === undefined ? undefined : normalizeSha256(options.sha256);
+							yield* writeRecord(
+								entry,
+								options.tool,
+								options.version,
+								expected === undefined ? undefined : toolInstallerRecord(expected),
+							);
+							const directory = yield* swapIntoCache(entry, options.tool, options.version);
+							const binDir = path.join(directory, ...layout.bin);
+							return {
+								directory,
+								binDir,
+								binary: named === undefined ? undefined : path.join(binDir, named),
+								hit: false,
+								verified,
+							};
+						}),
+					// With a wrapper, only the wrapper is renamed away: whatever else the
+					// archive held at its top level is still in the staging directory,
+					// which `staged` removes however the call ends.
 				),
 			);
 		}, veiled),
@@ -2222,29 +2314,6 @@ const make = Effect.gen(function* () {
 		const failed = (cause: unknown) => new ToolInstallerError({ reason: "cacheFailed", subject: tool, cause });
 		const unexpected = buildUnexpected(options);
 		/**
-		 * Give the owner `rwx` on every directory under `target`, links not followed. A build can leave directories its
-		 * owner cannot write (Go's module cache is `0555`), and a file in one cannot be unlinked, so `rm -rf` stops
-		 * part-way through such a tree.
-		 */
-		const makeRemovable = (target: string): Effect.Effect<void, PlatformError.PlatformError> =>
-			Effect.flatMap(fs.lstat(target), (info) =>
-				info.type !== "Directory"
-					? Effect.void
-					: fs.chmod(target, (info.mode & 0o7777) | 0o700).pipe(
-							Effect.andThen(fs.readDirectory(target)),
-							Effect.flatMap((names) =>
-								Effect.forEach(names, (name) => makeRemovable(path.join(target, name)), { discard: true }),
-							),
-						),
-			);
-		/** Remove a tree; when the removal fails, make its directories writable and try once more. */
-		const removeTree = (target: string): Effect.Effect<void, PlatformError.PlatformError> => {
-			const removal = fs.remove(target, { recursive: true, force: true });
-			return Effect.catch(removal, () => Effect.andThen(makeRemovable(target), removal));
-		};
-		const warn = (message: string, cause: PlatformError.PlatformError) =>
-			Effect.logWarning(`${message} (${cause.message})`);
-		/**
 		 * After a failed, dying or interrupted build: remove the partial tree and rename the old entry back. Neither step
 		 * can fail the call, which ends with the build's own failure; a step that fails is logged at warning, naming
 		 * where things were left.
@@ -2254,7 +2323,7 @@ const make = Effect.gen(function* () {
 				const removed = yield* Effect.result(removeTree(directory));
 				if (aside === undefined) {
 					if (Result.isFailure(removed)) {
-						yield* warn(
+						yield* warnLeftover(
 							`Could not remove the failed build of ${tool}@${version} at ${directory}; it has no integrity record, so the next provisionBuild builds over it`,
 							removed.failure,
 						);
@@ -2264,7 +2333,7 @@ const make = Effect.gen(function* () {
 				// Tried even after a failed removal: a removal that got as far as an empty directory still lets it in.
 				const renamed = yield* Effect.result(fs.rename(aside, directory));
 				if (Result.isFailure(renamed)) {
-					yield* warn(
+					yield* warnLeftover(
 						`Could not restore the previous ${tool}@${version} entry after a failed build: it is left at ${aside}, and ${directory} holds ${Result.isFailure(removed) ? "the failed build's partial tree, with no integrity record" : "nothing"}`,
 						renamed.failure,
 					);
@@ -2312,13 +2381,9 @@ const make = Effect.gen(function* () {
 						Effect.tap(() =>
 							aside === undefined
 								? Effect.void
-								: removeTree(aside).pipe(
-										Effect.catch((cause) =>
-											warn(
-												`Could not delete the previous ${tool}@${version} entry after a build replaced it: it is left at ${aside}`,
-												cause,
-											),
-										),
+								: discardTree(
+										aside,
+										`Could not delete the previous ${tool}@${version} entry after a build replaced it: it is left at ${aside}`,
 									),
 						),
 					),
@@ -3235,7 +3300,8 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 							);
 						}
 					});
-				const erase = (directory: string) => fs.remove(directory, { recursive: true, force: true });
+				// As the live layer removes a tree, so an entry with read-only directories is erased here too.
+				const erase = treeRemover(fs, path);
 				const model = testModel(
 					overrides,
 					{ ...options, cached: options.cached ?? [] },

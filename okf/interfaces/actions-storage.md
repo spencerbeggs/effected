@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T20:11:13Z
+  at: 2026-12-14T20:46:18Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -38,7 +38,7 @@ verified:
     at: 2026-12-13T19:20:05Z
 x-okfit-integrity:
   generated:
-    body: 0fff265fe02a30b7
+    body: 1f834a151436d6c6
   verified:
     by: human:spencer
     at: 2026-12-13T19:20:05Z
@@ -413,7 +413,21 @@ entry is then stranded under its `.staging-*` name, which `find` never reads
 and nothing sweeps (a sweep would race the other installers' live staging
 directories in the same root), and a partial tree left at the entry's path
 has no record, so the next call builds over it. Two concurrent builds of one
-tool, version and arch are unsupported: nothing serialises them. Both installers
+tool, version and arch are unsupported: nothing serialises them.
+The same removal, the module-level `treeRemover` (owner `rwx` restored on
+every directory, links not followed, then one retry), serves every removal of
+a tool tree, not only the build's (effected#1717): the old entry
+`swapIntoCache` removes (still `cacheFailed` when it cannot go), `staged`'s
+staging directory (removed however the call ends, so `provisionArchive` no
+longer removes it itself), the source a cross-filesystem `cacheDir` copied,
+`remove`'s renamed tree, `place`'s old target and swept leftovers, a record
+path an artifact filled, and `layerTestOnDisk`'s erase. A removal past the
+point where the call can fail logs at warning naming what it left, except the
+download's temporary directory, removed silently because it sits under
+`RUNNER_TEMP`, which the runner empties. The tests seed the modes and refuse
+an unlink under a read-only directory through `@effected/memfs`'
+`MemoryFileSystem.directoryWritePermission`
+(`__test__/ToolInstaller.removal.test.ts`, `ToolInstaller.build.test.ts`). Both installers
 write it at mode `0644` whatever the process umask (the write's mode, then a
 `chmod`, since a mode given to the write is masked): a long-lived self-hosted
 tool cache can be read by another user, and a record an umask of `077` hid
@@ -458,7 +472,9 @@ best-effort, so a removal that fails or is interrupted part-way never leaves a
 partial entry; a link at the entry's path is removed as a link, its target
 left alone; the `<arch>.complete` marker beside it goes too; an absent entry is
 `false`, not an error, and a rename the filesystem refuses fails `cacheFailed`
-naming the entry. The tool cache is shared: the entry may have been written by
+naming the entry; once the rename succeeded the call answers `true`, and a
+renamed tree that cannot be deleted is logged at warning naming its
+`.staging-*` path (silent before effected#1717). The tool cache is shared: the entry may have been written by
 the runner image or another `setup-*` action, and its removal reaches every
 later step on the runner.
 

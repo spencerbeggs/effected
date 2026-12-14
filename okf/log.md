@@ -30,6 +30,7 @@
 * Updated sbom
 * Updated @effected/markdown
 * Updated @effected/markdown frontmatter
+* Updated @effected/memfs
 
 ## 2026-12-12
 

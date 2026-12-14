@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-08T17:17:35Z
+  at: 2026-12-14T20:46:18Z
 x-okfit-integrity:
   generated:
-    body: 7d3be2f2a04c5eb8
+    body: 4b03fe79a396e39a
 ---
 
 # @effected/memfs
@@ -179,7 +179,7 @@ service. Consumers that compose two memory layers with `Layer.merge` get
 two `Volume`s and the last wins — as `FileSystem` already behaves.
 
 Helpers: `file`, `directory`, `symlink` (seed entries), `failTimes`,
-`die`, `wrapFile(file, overrides)`, `errno(code, syscall, path?)` and the
+`die`, `directoryWritePermission`, `wrapFile(file, overrides)`, `errno(code, syscall, path?)` and the
 `Volume` key.
 
 `watchEvents: "manual"` stops the volume's own mutations from publishing
@@ -274,6 +274,30 @@ arbitrary base:
 - `MemoryFileSystemFaultsFactory` — `(base) => faults`, where `base` is
   the **unfaulted** filesystem, so a handler can rewrite arguments and
   delegate without re-entering its own fault.
+- `directoryWritePermission` — a ready-made `MemoryFileSystemFaultsFactory`
+  (`src/internal/permissions.ts`, effected#1717) applying POSIX's directory
+  write rule: an entry is added to or removed from a directory only when the
+  directory's owner write bit (`0o200`) is set, else `PermissionDenied` with
+  errno `EACCES`. It checks `remove` (the parent of an entry that is there;
+  with `recursive`, every directory in the tree that holds an entry, links
+  not followed, refused before anything is removed), `rename` (both
+  parents), `makeDirectory` (the parent, or the deepest existing ancestor
+  with `recursive`), a creating `writeFile`/`open`, `symlink`, `link`,
+  `copyFile` (the new entry's parent, when the path is absent) and the four
+  `makeTemp*` members (their `directory`, `/tmp` by default). An entry already
+  there is never refused, so `EEXIST` still comes first; `copy`, file modes
+  and read and search bits are unchecked; a malformed path passes through to
+  the volume's own error. `DirectoryWriteContract.ts` runs every case against
+  the volume with the factory (`DirectoryWritePermission.test.ts`) and the
+  host with none (`integration/directory-write.int.test.ts`, skipped as
+  root). It replaced the hand-written walk `@effected/github-actions`'
+  `ToolInstaller.build.test.ts` carried. **Why a fault factory and not a
+  volume option**: mode enforcement in the engine was declined (see
+  [behavioral contracts](#behavioral-contracts)); this is the sanctioned
+  injection written once, owner bit only, opt-in, and it composes with any
+  other fault by spreading. A volume option would have meant a process
+  identity in the engine and a second meaning for modes the default volume
+  would have to keep ignoring.
 
 Design decisions worth keeping:
 
@@ -591,7 +615,8 @@ re-exporting module.
   This is intended rather than a gap: modeling process identity is a
   large feature that fault injection replaces more cheaply, and
   injecting the failure is the sanctioned way to exercise a
-  permission-failure path. `access` ignoring its `readable`/`writable`/`ok`
+  permission-failure path. `directoryWritePermission` is that injection,
+  ready-made for read-only directories. `access` ignoring its `readable`/`writable`/`ok`
   options is the same contract, not a separate quirk.
 - **POSIX semantics** as the vendored engine defines them: bounded
   symlink traversal (40, exceeding → typed `BadResource`), root-clamped
