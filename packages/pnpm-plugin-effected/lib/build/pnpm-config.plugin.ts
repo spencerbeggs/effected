@@ -176,8 +176,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effected/app": {
-					dependency: "^0.46.1",
-					peer: { value: "^0.46.0", strategy: "lock-minor" },
+					dependency: "^0.47.0",
+					peer: { value: "^0.47.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/manifest": {
@@ -186,27 +186,27 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/bun": {
-					dependency: "^0.3.4",
+					dependency: "^0.3.5",
 					peer: { value: "^0.3.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/bundler": {
-					dependency: "^0.13.0",
+					dependency: "^0.13.1",
 					peer: { value: "^0.13.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/changesets": {
-					dependency: "^0.19.0",
-					peer: { value: "^0.19.0", strategy: "lock-minor" },
+					dependency: "^0.20.0",
+					peer: { value: "^0.20.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/markdown-lint": {
-					dependency: "^0.5.3",
+					dependency: "^0.5.4",
 					peer: { value: "^0.5.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/s3": {
-					dependency: "^0.4.0",
+					dependency: "^0.4.1",
 					peer: { value: "^0.4.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
@@ -216,7 +216,7 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/cli": {
-					dependency: "^0.38.6",
+					dependency: "^0.38.7",
 					peer: { value: "^0.38.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
@@ -236,8 +236,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/crypto": {
-					dependency: "^0.9.0",
-					peer: { value: "^0.9.0", strategy: "lock-minor" },
+					dependency: "^0.10.0",
+					peer: { value: "^0.10.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/http": {
@@ -256,7 +256,7 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/engine": {
-					dependency: "^0.26.0",
+					dependency: "^0.26.1",
 					peer: { value: "^0.26.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
@@ -271,13 +271,13 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/github": {
-					dependency: "^0.38.0",
-					peer: { value: "^0.38.0", strategy: "lock-minor" },
+					dependency: "^0.39.0",
+					peer: { value: "^0.39.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/github-actions": {
-					dependency: "^0.44.0",
-					peer: { value: "^0.44.0", strategy: "lock-minor" },
+					dependency: "^0.45.0",
+					peer: { value: "^0.45.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/github-commands": {
@@ -301,12 +301,12 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/images": {
-					dependency: "^0.12.1",
-					peer: { value: "^0.12.0", strategy: "lock-minor" },
+					dependency: "^0.13.0",
+					peer: { value: "^0.13.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/jwt": {
-					dependency: "^0.13.0",
+					dependency: "^0.13.1",
 					peer: { value: "^0.13.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
@@ -316,7 +316,7 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/lockfiles": {
-					dependency: "^0.34.0",
+					dependency: "^0.34.1",
 					peer: { value: "^0.34.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
@@ -326,12 +326,12 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/markdown": {
-					dependency: "^0.39.1",
-					peer: { value: "^0.39.0", strategy: "lock-minor" },
+					dependency: "^0.40.0",
+					peer: { value: "^0.40.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/mcp": {
-					dependency: "^0.21.11",
+					dependency: "^0.21.12",
 					peer: { value: "^0.21.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
@@ -341,43 +341,43 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/memfs": {
-					dependency: "^0.33.0",
-					peer: { value: "^0.33.0", strategy: "lock-minor" },
+					dependency: "^0.34.0",
+					peer: { value: "^0.34.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/npm": {
-					dependency: "^0.40.0",
+					dependency: "^0.40.1",
 					peer: { value: "^0.40.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/oidc": {
-					dependency: "^0.7.0",
+					dependency: "^0.7.1",
 					peer: { value: "^0.7.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/package-json": {
-					dependency: "^0.35.6",
+					dependency: "^0.35.7",
 					peer: { value: "^0.35.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/plugin": {
-					dependency: "^0.11.0",
+					dependency: "^0.11.1",
 					peer: { value: "^0.11.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/pnpm": {
-					dependency: "^0.7.0",
+					dependency: "^0.7.1",
 					peer: { value: "^0.7.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/runtimes": {
-					dependency: "^0.23.0",
-					peer: { value: "^0.23.0", strategy: "lock-minor" },
+					dependency: "^0.24.0",
+					peer: { value: "^0.24.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/sbom": {
-					dependency: "^0.23.3",
-					peer: { value: "^0.23.0", strategy: "lock-minor" },
+					dependency: "^0.24.0",
+					peer: { value: "^0.24.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/schema-org": {
@@ -431,12 +431,12 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/webhooks": {
-					dependency: "^0.8.0",
+					dependency: "^0.8.1",
 					peer: { value: "^0.8.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/workspaces": {
-					dependency: "^0.52.4",
+					dependency: "^0.52.5",
 					peer: { value: "^0.52.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
