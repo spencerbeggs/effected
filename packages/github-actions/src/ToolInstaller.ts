@@ -1,6 +1,6 @@
 import { HttpRedaction, Sha256Hex } from "@effected/crypto";
 import type { Duration, Exit, PlatformError } from "effect";
-import { Context, Effect, FileSystem, Layer, Option, Path, Schedule, Schema, Stream } from "effect";
+import { Context, Effect, FileSystem, Layer, Option, Path, Result, Schedule, Schema, Stream } from "effect";
 import { HttpClient } from "effect/http";
 import type { ChildProcess } from "effect/process";
 import { ChildProcessSpawner } from "effect/process";
@@ -1129,13 +1129,25 @@ export interface ToolInstallerShape {
 	 *    the binary and the entry are made `0o755` (skipped when `RUNNER_OS`
 	 *    is Windows).
 	 * 4. The integrity record is written last, and only then is the old entry
-	 *    deleted, best-effort.
+	 *    deleted, best-effort: a delete that fails leaves it under its
+	 *    `.staging-*` name, logged at warning.
 	 *
-	 * **A failed or interrupted build leaves nothing behind.** A failure, a
-	 * defect or an interruption in `build`, or a failed check or record
-	 * write, removes the whole tree under the path and renames the old entry
-	 * back, so the cache holds what it held before the call. Only `build`
-	 * itself can be interrupted: the moves around it run to their end.
+	 * **A failed or interrupted build is rolled back, best-effort.** A
+	 * failure, a defect or an interruption in `build`, or a failed check or
+	 * record write, removes the whole tree under the path and renames the old
+	 * entry back, so the cache ordinarily holds what it held before the call.
+	 * A tree whose removal fails (a build can leave directories its owner
+	 * cannot write, as Go's module cache does) has write permission given back
+	 * to the owner on every directory in it, links not followed, and is
+	 * removed once more. Neither step can fail the call, which always fails
+	 * with what ended the build; a step that still fails is logged at warning
+	 * naming the paths, and then the previous entry may be left under its
+	 * `.staging-*` name, with the failed build's partial tree, which has no
+	 * integrity record, at the entry's path. The next `provisionBuild` builds
+	 * over that partial tree, since it has no record; nothing reclaims the
+	 * stranded `.staging-*` directory, which `find` never reads and which stays
+	 * until it is deleted by hand. Only `build` itself can be interrupted: the
+	 * moves around it run to their end.
 	 *
 	 * **The integrity record marks the entry complete.** A built tree has no
 	 * downloaded artifact, so no digest to record: the record a build writes
@@ -1150,8 +1162,13 @@ export interface ToolInstallerShape {
 	 * digest.
 	 *
 	 * **While `build` runs, the entry's path holds a partial tree** that
-	 * `find` reports as present: `find` reads no record. Two calls must not
-	 * build the same entry at once.
+	 * `find` reports as present: `find` reads no record.
+	 *
+	 * **Two concurrent builds of the same tool, version and arch are
+	 * unsupported**, in one process or across processes sharing the tool
+	 * cache: nothing serialises them, so each moves the other's tree aside
+	 * and either may answer, roll back or delete the other's. Serialise them
+	 * in the caller.
 	 *
 	 * A call names a `binary`, `requires`, or both, as `provisionArchive`'s
 	 * overloads do: the first answers the binary typed present, the second
@@ -2203,8 +2220,56 @@ const make = Effect.gen(function* () {
 		const { tool, version } = options;
 		const directory = cachePath(tool, version);
 		const failed = (cause: unknown) => new ToolInstallerError({ reason: "cacheFailed", subject: tool, cause });
-		const discard = (target: string) => Effect.ignore(fs.remove(target, { recursive: true, force: true }));
 		const unexpected = buildUnexpected(options);
+		/**
+		 * Give the owner `rwx` on every directory under `target`, links not followed. A build can leave directories its
+		 * owner cannot write (Go's module cache is `0555`), and a file in one cannot be unlinked, so `rm -rf` stops
+		 * part-way through such a tree.
+		 */
+		const makeRemovable = (target: string): Effect.Effect<void, PlatformError.PlatformError> =>
+			Effect.flatMap(fs.lstat(target), (info) =>
+				info.type !== "Directory"
+					? Effect.void
+					: fs.chmod(target, (info.mode & 0o7777) | 0o700).pipe(
+							Effect.andThen(fs.readDirectory(target)),
+							Effect.flatMap((names) =>
+								Effect.forEach(names, (name) => makeRemovable(path.join(target, name)), { discard: true }),
+							),
+						),
+			);
+		/** Remove a tree; when the removal fails, make its directories writable and try once more. */
+		const removeTree = (target: string): Effect.Effect<void, PlatformError.PlatformError> => {
+			const removal = fs.remove(target, { recursive: true, force: true });
+			return Effect.catch(removal, () => Effect.andThen(makeRemovable(target), removal));
+		};
+		const warn = (message: string, cause: PlatformError.PlatformError) =>
+			Effect.logWarning(`${message} (${cause.message})`);
+		/**
+		 * After a failed, dying or interrupted build: remove the partial tree and rename the old entry back. Neither step
+		 * can fail the call, which ends with the build's own failure; a step that fails is logged at warning, naming
+		 * where things were left.
+		 */
+		const rollback = (aside: string | undefined): Effect.Effect<void> =>
+			Effect.gen(function* () {
+				const removed = yield* Effect.result(removeTree(directory));
+				if (aside === undefined) {
+					if (Result.isFailure(removed)) {
+						yield* warn(
+							`Could not remove the failed build of ${tool}@${version} at ${directory}; it has no integrity record, so the next provisionBuild builds over it`,
+							removed.failure,
+						);
+					}
+					return;
+				}
+				// Tried even after a failed removal: a removal that got as far as an empty directory still lets it in.
+				const renamed = yield* Effect.result(fs.rename(aside, directory));
+				if (Result.isFailure(renamed)) {
+					yield* warn(
+						`Could not restore the previous ${tool}@${version} entry after a failed build: it is left at ${aside}, and ${directory} holds ${Result.isFailure(removed) ? "the failed build's partial tree, with no integrity record" : "nothing"}`,
+						renamed.failure,
+					);
+				}
+			});
 		return Effect.uninterruptibleMask((restore) =>
 			Effect.gen(function* () {
 				yield* fs.makeDirectory(path.dirname(directory), { recursive: true });
@@ -2243,13 +2308,19 @@ const make = Effect.gen(function* () {
 						};
 					}).pipe(
 						// Whatever ended the build, the partial tree goes and the old entry comes back, best-effort.
-						Effect.onError(() =>
-							Effect.andThen(
-								discard(directory),
-								aside === undefined ? Effect.void : Effect.ignore(fs.rename(aside, directory)),
-							),
+						Effect.onError(() => rollback(aside)),
+						Effect.tap(() =>
+							aside === undefined
+								? Effect.void
+								: removeTree(aside).pipe(
+										Effect.catch((cause) =>
+											warn(
+												`Could not delete the previous ${tool}@${version} entry after a build replaced it: it is left at ${aside}`,
+												cause,
+											),
+										),
+									),
 						),
-						Effect.tap(() => (aside === undefined ? Effect.void : discard(aside))),
 					),
 				),
 			),

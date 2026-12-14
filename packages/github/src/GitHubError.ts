@@ -364,13 +364,20 @@ const sanitizeReason = (message: string): string => {
 
 const MAX_REASON_LENGTH = 500;
 
-/** GitHub's validation failures arrive as `data.errors[]` entries. */
+/**
+ * GitHub's validation failures arrive as `data.errors[]` entries.
+ *
+ * @remarks
+ * Most entries are objects, but some endpoints answer with bare strings
+ * (`"errors": ["Reference already exists"]`). A string entry is read as its
+ * `message`, so the already-exists check still sees it.
+ */
 const readValidation = (data: Record<string, unknown> | undefined): ReadonlyArray<GitHubValidationEntry> => {
 	const errors = data?.errors;
 	if (!Array.isArray(errors)) return [];
 	const entries: Array<GitHubValidationEntry> = [];
 	for (const raw of errors) {
-		const record = asRecord(raw);
+		const record = typeof raw === "string" ? { message: raw } : asRecord(raw);
 		if (record === undefined) continue;
 		const resource = stringField(record, "resource");
 		const field = stringField(record, "field");

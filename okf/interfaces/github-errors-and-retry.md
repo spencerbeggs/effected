@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubError.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T19:22:40Z
+  at: 2026-12-14T20:11:13Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:34.761Z
@@ -20,7 +20,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 7e36bcaa92666889
+    body: ec36fd6e8a5bf0c1
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -81,7 +81,11 @@ with ergonomic statics filling them from the value the mapper already has.
   the `validation` field and `hasValidationCode`. `missing` is deliberately
   not `notFound`: it names a resource the request referred to, not the one
   it acted on, and routing it there would let a not-found recovery swallow
-  a bad argument.
+  a bad argument. A bare-string `errors[]` entry, which some endpoints
+  send in place of an object, is read as that entry's `message`, so an
+  already-exists sentence there still classifies as already-exists. The
+  octokit runtime reached it through the thrown error's message, which
+  appended every entry's JSON.
 - **A schema failure never escapes.** The decoding request and the GraphQL
   member normalize a decode failure into the decode kind with the schema
   error carried structurally.

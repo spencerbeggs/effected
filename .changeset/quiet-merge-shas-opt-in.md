@@ -24,6 +24,7 @@ Octokit's runtime is replaced by the package's own transport over `HttpClient`, 
 * A transport failure is now `kind: "transport"` with no `status`. It used to carry status 500. Its `cause` is a `TransportFailure`
 * A REST error's `reason` is the body's `message`, or `HTTP <status>` when there is none. The documentation-URL suffix is gone, the body may be JSON or raw text, and a REST error built from a response keeps no `cause`
 * A GraphQL HTTP-failure `reason` drops the documentation URL, and a HEAD error's `reason` is `HTTP <status>`
+* A bare-string `errors[]` entry is carried on `error.validation` as `{ message }`, so a 409 or 422 whose string entry says "already exists" still classifies as `alreadyExists`
 
 **Migration:** replace `GitHubError.fromOctokit(error)` with `GitHubError.fromResponse`. Code that matched on status 500 to detect a network failure should match on `error.kind === "transport"`. Code that parsed the documentation URL out of a `reason` must read it from elsewhere.
 

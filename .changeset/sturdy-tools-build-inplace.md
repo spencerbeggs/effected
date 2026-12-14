@@ -29,7 +29,7 @@ A hand-written `ToolInstaller` implementation no longer type-checks until it add
 
 ### Build a tool in place
 
-`ToolInstaller.provisionBuild` runs your build at the cache entry's final path, so a prefix baked into the output stays true. It checks the binary, writes the integrity record last, answers a hit on the next call, and rolls the entry back when the build fails or is interrupted. `ProvisionBuildOptions` names the tool, version, `binDir`, `binary` or `requires`, and the `build` effect.
+`ToolInstaller.provisionBuild` runs your build at the cache entry's final path, so a prefix baked into the output stays true. It checks the binary, writes the integrity record last, answers a hit on the next call, and rolls the entry back, best-effort, when the build fails or is interrupted. A tree with read-only directories (a Go module cache) gets owner write back before removal, and a rollback that still cannot finish logs a warning naming the stranded `.staging-*` path while the call fails with the build's own error. Two concurrent builds of the same tool, version and arch are unsupported. `ProvisionBuildOptions` names the tool, version, `binDir`, `binary` or `requires`, and the `build` effect.
 
 * `ToolInstaller.integrityRecord` and `writeIntegrityRecord` read and write the integrity record for a tool's own layouts
 * `ToolInstallerTestEntry.built` lets the test double model a built entry

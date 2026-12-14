@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T17:46:50Z
+  at: 2026-12-14T20:11:13Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -38,7 +38,7 @@ verified:
     at: 2026-12-13T19:20:05Z
 x-okfit-integrity:
   generated:
-    body: 2700c5348ddec33c
+    body: 0fff265fe02a30b7
   verified:
     by: human:spencer
     at: 2026-12-13T19:20:05Z
@@ -403,7 +403,17 @@ the entry's final path (a baked install prefix would not survive a rename),
 after moving any old entry aside to a `.staging-*` name; it writes the record
 `{}` last, as the entry's completion mark, and its hit needs any well-formed
 record plus the binary and `requires` files. A failed, dying or interrupted
-build removes its tree and renames the old entry back. Both installers
+build removes its tree and renames the old entry back, best-effort: a tree
+whose removal fails (a build can leave owner-read-only directories, as Go's
+module cache does) has owner `rwx` restored on every directory in it, links
+not followed, and is removed once more. A rollback step that still fails, or
+a failed delete of the old entry after a successful build, is logged at
+warning naming the paths and never replaces the build's own failure; the old
+entry is then stranded under its `.staging-*` name, which `find` never reads
+and nothing sweeps (a sweep would race the other installers' live staging
+directories in the same root), and a partial tree left at the entry's path
+has no record, so the next call builds over it. Two concurrent builds of one
+tool, version and arch are unsupported: nothing serialises them. Both installers
 write it at mode `0644` whatever the process umask (the write's mode, then a
 `chmod`, since a mode given to the write is masked): a long-lived self-hosted
 tool cache can be read by another user, and a record an umask of `077` hid

@@ -120,6 +120,52 @@ describe("GitHubError.fromResponse classification", () => {
 		assert.strictEqual(error.kind, "alreadyExists");
 	});
 
+	for (const status of [409, 422]) {
+		it(`reads already-exists out of a ${status} whose errors are bare strings`, () => {
+			// Some endpoints answer errors[] as plain strings, not entry objects.
+			const error = GitHubError.fromResponse(
+				"GitBranch.create",
+				failed({ status, message: "Validation Failed", errors: ["Reference already exists"] }),
+				NOW,
+			);
+			assert.strictEqual(error.kind, "alreadyExists");
+			assert.deepStrictEqual(
+				error.validation?.map((entry) => entry.message),
+				["Reference already exists"],
+			);
+		});
+	}
+
+	it("reads already-exists out of a mixed array of object and string entries", () => {
+		const error = GitHubError.fromResponse(
+			"GitTag.create",
+			failed({
+				status: 422,
+				message: "Validation Failed",
+				errors: [{ resource: "Ref", code: "custom", field: "ref" }, "Reference already exists", 7, null],
+			}),
+			NOW,
+		);
+		assert.strictEqual(error.kind, "alreadyExists");
+		assert.deepStrictEqual(
+			error.validation?.map((entry) => [entry.code, entry.message]),
+			[
+				["custom", undefined],
+				[undefined, "Reference already exists"],
+			],
+		);
+	});
+
+	it("classifies a 422 whose string entry says nothing about existence as rejected", () => {
+		const error = GitHubError.fromResponse(
+			"x",
+			failed({ status: 422, message: "Validation Failed", errors: ["sha is not a valid object"] }),
+			NOW,
+		);
+		assert.strictEqual(error.kind, "rejected");
+		assert.strictEqual(error.validation?.[0]?.message, "sha is not a valid object");
+	});
+
 	it("reads already-exists off a structured already_exists code with no message", () => {
 		// The exact body POST /repos/{owner}/{repo}/releases answers for a tag that
 		// already has a release: no errors[].message, only the documented code.
@@ -163,7 +209,7 @@ describe("GitHubError.fromResponse classification", () => {
 		assert.isFalse(error.retryable);
 	});
 
-	it("carries each validation entry, skipping ones with nothing GitHub-shaped in them", () => {
+	it("carries each validation entry, reading a string as its message and skipping ones with nothing GitHub-shaped in them", () => {
 		const error = GitHubError.fromResponse(
 			"x",
 			failed({
@@ -172,9 +218,10 @@ describe("GitHubError.fromResponse classification", () => {
 				errors: [
 					{ resource: "Label", code: "invalid", field: "color" },
 					{ code: "custom", message: "name is reserved" },
-					"not an object",
+					"a bare string",
 					{},
 					{ code: 7 },
+					42,
 				],
 			}),
 			NOW,
@@ -184,6 +231,7 @@ describe("GitHubError.fromResponse classification", () => {
 			[
 				{ resource: "Label", field: "color", code: "invalid" },
 				{ code: "custom", message: "name is reserved" },
+				{ message: "a bare string" },
 			],
 		);
 	});
