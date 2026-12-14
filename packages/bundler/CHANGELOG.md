@@ -1,5 +1,23 @@
 # @effected/bundler
 
+## 0.13.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.19.0 | 0.20.0 |
+| @effected/config-file | dependency | updated | 0.41.1 | 0.41.1 |
+| @effected/env | dependency | updated | 0.15.1 | 0.15.1 |
+| @effected/files | dependency | updated | 0.13.0 | 0.13.0 |
+| @effected/images | dependency | updated | 0.12.1 | 0.13.0 |
+| @effected/jsonl | dependency | updated | 0.22.0 | 0.22.0 |
+| @effected/npm | dependency | updated | 0.40.0 | 0.40.1 |
+| @effected/package-json | dependency | updated | 0.35.6 | 0.35.7 |
+| @effected/tsconfig-json | dependency | updated | 0.30.1 | 0.30.1 |
+| @effected/walker | dependency | updated | 0.37.1 | 0.37.1 |
+| @effected/workspaces | dependency | updated | 0.52.4 | 0.52.5 |
+
 ## 0.13.0
 
 ### Breaking Changes

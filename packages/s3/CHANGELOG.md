@@ -1,5 +1,26 @@
 # @effected/s3
 
+## 0.4.1
+
+### Refactoring
+
+- S3 requests now record their telemetry through the shared `@effected/http` helpers. Span names, attributes and metrics are unchanged [#1716][#1716]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.9.0 | 0.10.0 |
+| @effected/http | dependency | added | — | 0.1.0 |
+
+[#1716][#1716]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1716]: https://github.com/spencerbeggs/effected/pull/1716
+
 ## 0.4.0
 
 ### Breaking Changes

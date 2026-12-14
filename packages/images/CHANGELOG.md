@@ -1,5 +1,39 @@
 # @effected/images
 
+## 0.13.0
+
+### Breaking Changes
+
+- `ImageCacheKey` now types its digest as `Sha256Hex` from `@effected/crypto` and takes its canonical JSON from `StableJson`.
+
+- An upper-case or mixed-case digest is now accepted and lowered. It used to be rejected
+
+- `ImageCacheKey.make({ digest })` needs a branded `Sha256Hex`, so passing a plain `string` is a type error
+
+- The `non-json` detail of `ImageCacheKeyError` now comes from `StableJsonError`
+
+- **Migration:** brand the digest where you build the key. A digest you did not compute yourself should go through the schema, which also lowers it. [#1716][#1716]
+
+```ts
+import { Sha256Hex } from "@effected/crypto";
+
+const digest = Sha256Hex.make(hexFromYourHasher);
+```
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | added | — | 0.10.0 |
+
+[#1716][#1716]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1716]: https://github.com/spencerbeggs/effected/pull/1716
+
 ## 0.12.1
 
 ### Bug Fixes
