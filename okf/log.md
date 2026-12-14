@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-14
+
+* Updated actions-storage
+
 ## 2026-12-12
 
 * Updated The effected build commands: package build, action build and action init
