@@ -219,7 +219,7 @@
 | `emitManifest` | Function | Rolldown plugin: emit the transformed package.json + LICENSE/README into the output pkg/ root. | rolldown plugin writing transformed package.json, license and readme to output |
 | `extractAmbientDts` | Function | Extract the types-only `.d.ts` exports from a package's `exports` map. Pure. Throws `ConfigValidationError` on a mixed export (Decision 2) or an ambient-vs-ambient output-name collision. | find types-only declaration exports in an exports map, reject mixed ones |
 | `extractEntries` | Function | | derive build entry points and bins from package.json |
-| `findRelativeSpecifiers` | Function | | list relative imports in a declaration file, is it self-contained |
+| `findRelativeSpecifiers` | Function | Find every relative module specifier in a declaration source: static `import`/`export … from`, `import("…")` type nodes, and `/// <reference path="…" />`. Pure parsing — no I/O. | list relative imports in a declaration file, is it self-contained |
 | `flattenIssues` | Function | Flatten a build snapshot into the aggregated, de-duplicated issues artifact. Pure. | aggregate and de-duplicate a build snapshot into the issues artifact |
 | `formatTime` | Function | | format milliseconds as human-readable duration |
 | `githubOwnerRepo` | Function | `owner/repo` from any of the GitHub URL spellings a `repository.url` carries (https, `git+https`, `git@`, `ssh://`, `git://`, the `github:` shorthand), or `undefined` for anything else. | parse owner/repo from any github repository url spelling |
