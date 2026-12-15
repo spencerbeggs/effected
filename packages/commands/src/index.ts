@@ -48,6 +48,8 @@ export type {
 	RunJsonLineError,
 	RunOptions,
 	RunSpawnError,
+	RunStreamError,
+	RunStreamOptions,
 	RunTextError,
 } from "./Run.js";
 export {

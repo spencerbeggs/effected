@@ -10,6 +10,7 @@ import type {
 	RunJsonError,
 	RunJsonLineError,
 	RunSpawnError,
+	RunStreamError,
 	RunTextError,
 } from "../src/index.js";
 import { CommandFailedError, CommandOutputError, OutputVeil, Run, ScriptedSpawner } from "../src/index.js";
@@ -47,7 +48,7 @@ assertSame<ErrorOf<ReturnType<typeof Run.succeeds>>, never>();
 assertSame<ErrorOf<ReturnType<typeof Run.detach>>, RunSpawnError>();
 assertSame<
 	ReturnType<typeof Run.stream> extends Stream.Stream<infer _A, infer E, infer _R> ? E : never,
-	RunSpawnError
+	RunStreamError
 >();
 
 // ── each alias, by kind ─────────────────────────────────────────────────────
@@ -60,6 +61,8 @@ assertSame<FailedKinds<RunJsonError>, "nonZero" | "spawn" | "signaled" | "timeou
 assertSame<OutputKinds<RunJsonError>, "notJson" | "schema" | "tooLarge">();
 assertSame<FailedKinds<RunJsonLineError>, "spawn" | "signaled" | "timeout">();
 assertSame<OutputKinds<RunJsonLineError>, "notJson" | "schema" | "tooLarge">();
+assertSame<FailedKinds<RunStreamError>, "nonZero" | "spawn" | "signaled" | "timeout">();
+assertSame<OutputKinds<RunStreamError>, "tooLarge">();
 assertSame<FailedKinds<RunSpawnError>, "spawn">();
 assertSame<OutputKinds<RunSpawnError>, never>();
 

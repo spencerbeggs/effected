@@ -1,9 +1,22 @@
-import type { Duration } from "effect";
-import { Data, Effect, Function as Fn, PlatformError, Redacted, Result, Schema, Stdio, Stream } from "effect";
+import type { Duration, Scope } from "effect";
+import {
+	Data,
+	Deferred,
+	Effect,
+	Function as Fn,
+	PlatformError,
+	Redacted,
+	Ref,
+	Result,
+	Schema,
+	Stdio,
+	Stream,
+} from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { OutputTooLarge, collectBounded, collectBoundedBytes } from "./internal/capture.js";
-import type { Stopped } from "./internal/deadline.js";
-import { DeadlineExceeded, superviseChild } from "./internal/deadline.js";
+import type { StopPolicy, StopReason, Stopped } from "./internal/deadline.js";
+import { DeadlineExceeded, stopChild, superviseChild } from "./internal/deadline.js";
+import { boundedLines } from "./internal/lines.js";
 import { observeExit, observeSpawn, spawnStart } from "./internal/metrics.js";
 import { Attr } from "./internal/telemetry.js";
 import { catchCauseAlways, mapCauseValues, unveiled, veil } from "./internal/veil.js";
@@ -14,8 +27,8 @@ import { REDACTED, Redaction } from "./Redaction.js";
  *
  * @remarks
  * Collecting a child's output without a bound is a memory-exhaustion vector.
- * Output genuinely larger than this belongs on {@link Run.stream}, which never
- * accumulates.
+ * Output genuinely larger than this belongs on {@link Run.stream}, which holds
+ * one line at a time, bounded by the same default.
  *
  * @public
  */
@@ -129,6 +142,33 @@ export interface RunOptions {
 	 * not captured, so it is never counted and its captured text is empty.
 	 */
 	readonly maxOutputBytes?: number | undefined;
+}
+
+/**
+ * Policy for one {@link Run.stream}.
+ *
+ * @remarks
+ * {@link RunOptions} without `maxOutputBytes`, which bounds what a collecting member keeps and has nothing to bound in
+ * a stream that keeps nothing, and with the two fields only a stream reads. `timeout`, `killGrace` and `redact` mean
+ * what they mean for every other member: the ceiling runs from the spawn whatever pace the consumer reads at, the
+ * grace bounds every stop of the child (the timeout's, an over-long line's, and a consumer that stops reading early),
+ * and `redact` scrubs each emitted line and every error.
+ *
+ * @public
+ */
+export interface RunStreamOptions extends Omit<RunOptions, "maxOutputBytes"> {
+	/** Interleave stderr's lines with stdout's. Defaults to `false`: stderr is read and discarded, never emitted. */
+	readonly includeStderr?: boolean | undefined;
+	/**
+	 * The most bytes one line may hold, its line break aside. Defaults to {@link DEFAULT_MAX_OUTPUT_BYTES}.
+	 *
+	 * @remarks
+	 * Counted on the raw bytes before decoding, as `maxOutputBytes` is. Passing it fails the stream with
+	 * {@link CommandOutputError} of kind `"tooLarge"` the moment the extra bytes arrive, before they are kept, after
+	 * emitting every line that ended before it; nothing is truncated, and the child is stopped. A line is held only
+	 * until its break arrives, so this bounds what the stream holds whatever the child writes.
+	 */
+	readonly maxLineBytes?: number | undefined;
 }
 
 /**
@@ -499,8 +539,19 @@ export type RunJsonLineError =
 	| CommandOutputErrorOf<CommandOutputError["kind"]>;
 
 /**
- * How {@link Run.stream} and {@link Run.detach} can fail: the process could not be started, or for
- * {@link Run.stream} a stream could not be read (`"spawn"`).
+ * How {@link Run.stream} can fail, at the point the stream reaches it: the process never started or a stream could
+ * not be read (`"spawn"`), it exited non-zero (`"nonZero"`) or a signal the run did not send ended it (`"signaled"`),
+ * both at the stream's end, its `RunStreamOptions.timeout` stopped it (`"timeout"`, only when one is set), or a line
+ * passed `RunStreamOptions.maxLineBytes` (`"tooLarge"`). The kinds of {@link RunTextError}.
+ *
+ * @public
+ */
+export type RunStreamError =
+	| CommandFailedErrorOf<"nonZero" | "spawn" | "signaled" | "timeout">
+	| CommandOutputErrorOf<"tooLarge">;
+
+/**
+ * How {@link Run.detach} can fail: the process could not be started (`"spawn"`).
  *
  * @public
  */
@@ -691,8 +742,23 @@ const classify = <A>(
 	options: RunOptions | undefined,
 	raw: Effect.Effect<A, RawFailure, ChildProcessSpawner.ChildProcessSpawner>,
 ): Effect.Effect<A, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> => {
+	const classified = classifier(command, options);
+	return catchCauseAlways(raw, (cause) =>
+		Effect.failCause(mapCauseValues<RawFailure, RunCollectError>(cause, classified)),
+	);
+};
+
+/**
+ * One raw failure mode (or a defect, when `defect` is set) in this package's taxonomy: `classify`'s mapping, which
+ * `Run.stream` applies to its own failures too. A defect it does not recognise passes as it is; any other typed
+ * failure is the spawner's and becomes kind `"spawn"`.
+ */
+const classifier = (
+	command: ChildProcess.Command,
+	options: Pick<RunOptions, "redact"> | undefined,
+): ((value: unknown, defect: boolean) => unknown) => {
 	const described = describeCommand(command);
-	const classified = (value: unknown, defect: boolean): unknown =>
+	return (value, defect) =>
 		value instanceof OutputTooLarge
 			? outputOf({ kind: "tooLarge", command: described.command, cause: value })
 			: value instanceof DeadlineExceeded
@@ -706,9 +772,6 @@ const classify = <A>(
 					: defect
 						? value
 						: CommandFailedError.spawn(command, value as PlatformError.PlatformError, options?.redact);
-	return catchCauseAlways(raw, (cause) =>
-		Effect.failCause(mapCauseValues<RawFailure, RunCollectError>(cause, classified)),
-	);
 };
 
 /** How a stopped child ended, in `CommandFailedError.timedOut`'s terms. */
@@ -754,6 +817,125 @@ const annotate = (command: ChildProcess.Command): Effect.Effect<void> =>
 	});
 
 /**
+ * How a streamed child's exit fails the stream, or `undefined` for a zero exit. It carries none of the child's
+ * output: the stream emitted that already, and a tail kept here could open mid-secret, past what redaction matches.
+ */
+const streamExitError = (
+	command: ChildProcess.Command,
+	status: ChildProcessSpawner.ExitStatus,
+	secrets: ReadonlyArray<Redacted.Redacted<string>> | undefined,
+): CommandFailedErrorOf<"nonZero" | "signaled"> | undefined => {
+	if (status._tag === "Exited" && Number(status.code) === 0) return undefined;
+	const described = describeCommand(command);
+	const base = { command: described.command, args: safeArgs(described.args, secrets) };
+	return status._tag === "Signaled"
+		? failedOf({ kind: "signaled", ...base, signal: status.signal })
+		: failedOf({ kind: "nonZero", ...base, exitCode: Number(status.code) });
+};
+
+/** The raw failure modes of one streamed run, before `classifier` maps them; the exit's own failures are public. */
+type StreamFailure =
+	| PlatformError.PlatformError
+	| OutputTooLarge
+	| DeadlineExceeded
+	| CommandFailedErrorOf<"nonZero" | "signaled">;
+
+/**
+ * Spawns `command` in the stream's scope and answers its lines, then its exit.
+ *
+ * @remarks
+ * The child's end is settled exactly once, by whichever comes first: the exit read after the last line, the timeout's
+ * stop, an over-long line's stop, or the scope's close (a consumer that stopped reading, or any failure). The scope's
+ * finalizer stops a child still running and waits for its exit, under the kill grace on the `Clock` when there is one,
+ * before the spawner's own release runs, so an abandoned stream leaves no child behind. Each settled child is counted
+ * once in the spawn metrics, by how it ended.
+ */
+const streamed = (
+	command: ChildProcess.Command,
+	options: RunStreamOptions | undefined,
+): Effect.Effect<
+	Stream.Stream<string, StreamFailure>,
+	PlatformError.PlatformError,
+	ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
+> =>
+	Effect.gen(function* () {
+		const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+		const start = yield* spawnStart;
+		const grace = killGraceOf(command, options);
+		const spawned = grace === undefined ? command : backstopKill(command, grace);
+		const handle = yield* observeSpawn(spawner.spawn(spawned));
+		const standard = ChildProcess.isStandardCommand(spawned) ? spawned.options : undefined;
+		const policy: StopPolicy = { killSignal: standard?.killSignal, forceKillAfter: standard?.forceKillAfter, grace };
+		const settled = yield* Ref.make(false);
+		/** Whether this caller settles the child's end: `true` once, for the first to ask. */
+		const claim = Effect.map(Ref.getAndSet(settled, true), (was) => !was);
+		/** Stops the child, counting it by how it ended once its status could be read. */
+		const stop = (reason: StopReason): Effect.Effect<Stopped> =>
+			Effect.tap(stopChild(handle, policy, reason), (stopped) =>
+				stopped.status === undefined ? Effect.void : Effect.ignore(observeExit(handle, start)),
+			);
+		// Added after the spawn, so it runs before the spawner's release: that release only signals, and on native time.
+		yield* Effect.addFinalizer(() =>
+			Effect.gen(function* () {
+				if (!(yield* claim)) return;
+				const running = yield* Effect.catch(handle.isRunning, () => Effect.succeed(true));
+				if (running) yield* stop("closed");
+				else yield* Effect.ignore(observeExit(handle, start));
+			}),
+		);
+		const stopped = yield* Deferred.make<Stopped>();
+		const deadline = Effect.flatMap(Deferred.await(stopped), (ended) =>
+			Effect.fail(new DeadlineExceeded({ stopped: ended })),
+		);
+		const timeout = options?.timeout;
+		if (timeout !== undefined) {
+			// From the spawn, on the Clock. The claim and the stop run whole, so a scope that closes mid-stop waits for it.
+			yield* Effect.forkScoped(
+				Effect.andThen(
+					Effect.sleep(timeout),
+					Effect.uninterruptible(
+						Effect.flatMap(claim, (owns) =>
+							owns ? Effect.flatMap(stop("deadline"), (ended) => Deferred.succeed(stopped, ended)) : Effect.void,
+						),
+					),
+				),
+			);
+		}
+		const source = options?.includeStderr === true ? handle.all : handle.stdout;
+		const lines = source.pipe(
+			boundedLines(options?.maxLineBytes ?? DEFAULT_MAX_OUTPUT_BYTES),
+			Stream.catchTag("OutputTooLarge", (error) =>
+				// The timeout claimed the child first: the stream is a timeout, as for the collecting members.
+				Stream.fromEffectDrain(
+					Effect.flatMap(
+						Effect.uninterruptible(
+							Effect.flatMap(claim, (owns) => (owns ? Effect.as(stop("output_limit"), true) : Effect.succeed(false))),
+						),
+						(stopped): Effect.Effect<never, OutputTooLarge | DeadlineExceeded> =>
+							stopped ? Effect.fail(error) : deadline,
+					),
+				),
+			),
+		);
+		const exit = Stream.fromEffectDrain(
+			Effect.gen(function* () {
+				const status = yield* handle.exitStatus;
+				// The timeout claimed the child first: the stream is a timeout however the child then ended.
+				if (!(yield* claim)) return yield* deadline;
+				yield* Effect.ignore(observeExit(handle, start));
+				const failed = streamExitError(command, status, options?.redact);
+				if (failed !== undefined) return yield* Effect.fail(failed);
+			}),
+		);
+		let out: Stream.Stream<string, StreamFailure> = Stream.concat(lines, exit);
+		// stderr is drained beside both the lines and the exit wait, or a child that fills its stderr pipe never exits.
+		if (options?.includeStderr !== true) out = Stream.mergeEffect(out, Stream.runDrain(handle.stderr));
+		if (timeout !== undefined) out = Stream.interruptWhen(out, deadline);
+		const secrets = options?.redact;
+		return secrets === undefined || secrets.length === 0 ? out : Stream.map(out, (line) => safeText(line, secrets));
+	});
+
+/**
  * Structured running of core `ChildProcess.Command` values.
  *
  * @remarks
@@ -764,8 +946,9 @@ const annotate = (command: ChildProcess.Command): Effect.Effect<void> =>
  *
  * A non-zero exit is a *result* for {@link Run.collect}, {@link Run.exitCode},
  * {@link Run.succeeds} and {@link Run.jsonLine}, and a typed *failure* for
- * {@link Run.text}, {@link Run.lines}, {@link Run.json} and {@link Run.bytes},
- * which alone hands back stdout undecoded — the split is
+ * {@link Run.text}, {@link Run.lines}, {@link Run.json}, {@link Run.bytes},
+ * which alone hands back stdout undecoded, and {@link Run.stream}, which fails
+ * at its end, after every line — the split is
  * deliberate, matching core (where a non-zero exit is a success) at the
  * reporting level while giving the interpreting helpers the ergonomics callers
  * actually want.
@@ -1219,21 +1402,59 @@ export class Run {
 	);
 
 	/**
-	 * Decoded stdout lines as they arrive, for output too large or too long-lived to collect.
+	 * Decoded stdout lines as they arrive, for output too large or too long-lived to collect, then the child's exit.
 	 *
 	 * @remarks
-	 * The stream reads the child's output and never its exit, so it fails only when the process cannot be started or a
-	 * stream cannot be read (kind `"spawn"`): a non-zero exit or a signal exit ends the stream like a zero exit does.
+	 * Lines split as core's `Stream.splitLines` splits them (LF, CRLF or a lone CR, an empty line kept), are decoded as
+	 * UTF-8 and, with {@link RunOptions.redact}, scrubbed. The child is spawned when the stream is run and belongs to
+	 * the stream's scope.
+	 *
+	 * **The exit fails the stream, as it fails {@link Run.text}.** After the last line the stream waits for the exit: a
+	 * zero exit ends it, a non-zero exit fails it with {@link CommandFailedError} of kind `"nonZero"` (with `exitCode`),
+	 * and a signal the run did not send fails it with kind `"signaled"` (with `signal`). Either failure arrives after
+	 * every line, and carries no `stdout` or `stderr`: the lines reached the consumer already, and stderr, unless
+	 * `includeStderr` emits it, is read and discarded. There is no option to read past a failed exit, as there is none
+	 * on {@link Run.text}; a consumer for whom a non-zero exit is a result recovers it on the stream, with
+	 * `Stream.catchIf` on `kind === "nonZero"`, or uses {@link Run.collect} when the output fits in memory.
+	 *
+	 * **Every line is bounded.** A line longer than {@link RunStreamOptions.maxLineBytes} (default
+	 * {@link DEFAULT_MAX_OUTPUT_BYTES}) fails the stream with {@link CommandOutputError} of kind `"tooLarge"` the moment
+	 * it passes the bound, after the lines before it, and stops the child; nothing is truncated, as nothing is for
+	 * `maxOutputBytes`. So the stream holds at most one bounded line, however much or however the child writes.
+	 *
+	 * **The child never outlives the stream.** A consumer that stops reading early (`Stream.take`, an interruption, a
+	 * failure downstream) closes the stream's scope, which stops a child still running with its `killSignal` and waits
+	 * for its exit, escalating to `SIGKILL` after {@link RunOptions.killGrace} when one applies, as every other member
+	 * stops a child. An {@link RunOptions.timeout} runs from the spawn, whatever pace the consumer reads at, and fails
+	 * the stream with kind `"timeout"` once the child is stopped. A spawn or read failure is kind `"spawn"`.
+	 *
+	 * No span covers the stream (its life is the consumer's), and none of its errors carries what the child wrote.
+	 * The spawn metrics count each streamed child once, by how it ended.
+	 *
+	 * @example A follower that reports a failed exit after its last line
+	 * ```ts
+	 * import { Run } from "@effected/commands";
+	 * import { Effect, Stream } from "effect";
+	 * import { ChildProcess } from "effect/process";
+	 *
+	 * const follow = Run.stream(ChildProcess.make("tool", ["--watch"]), { timeout: "10 minutes", maxLineBytes: 65_536 }).pipe(
+	 *   Stream.runForEach((line) => Effect.log(line)),
+	 *   Effect.catchTag("CommandFailedError", (error) =>
+	 *     error.kind === "nonZero" ? Effect.logWarning(`tool exited ${error.exitCode}`) : Effect.fail(error),
+	 *   ),
+	 * );
+	 * ```
 	 */
 	static stream(
 		command: ChildProcess.Command,
-		options?: { readonly includeStderr?: boolean | undefined },
-	): Stream.Stream<string, RunSpawnError, ChildProcessSpawner.ChildProcessSpawner> {
-		return Stream.unwrap(
-			Effect.map(ChildProcessSpawner.ChildProcessSpawner, (spawner) =>
-				spawner.streamLines(command, { includeStderr: options?.includeStderr ?? false }),
+		options?: RunStreamOptions,
+	): Stream.Stream<string, RunStreamError, ChildProcessSpawner.ChildProcessSpawner> {
+		const classified = classifier(command, options);
+		return Stream.unwrap(streamed(command, options)).pipe(
+			Stream.mapError(
+				(error) => (error instanceof CommandFailedError ? error : classified(error, false)) as RunStreamError,
 			),
-		).pipe(Stream.mapError((error) => CommandFailedError.spawn(command, error)));
+		);
 	}
 
 	/**

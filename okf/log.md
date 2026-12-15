@@ -9,6 +9,8 @@
 * Updated git
 * Updated glob
 * Updated runtimes
+* Updated @effected/commands
+* Updated Some subprocess paths record no spawn metric
 
 ## 2026-12-14
 

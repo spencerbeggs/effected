@@ -39,8 +39,11 @@ export interface StopPolicy {
 	readonly grace: Duration.Input | undefined;
 }
 
-/** Why a child is being stopped, as the stop span records it. */
-export type StopReason = "deadline" | "output_limit";
+/**
+ * Why a child is being stopped, as the stop span records it: the run's timeout, an output or line limit, or a
+ * `Run.stream` whose consumer stopped reading (or whose stream ended some other way) before the child's exit was read.
+ */
+export type StopReason = "deadline" | "output_limit" | "closed";
 
 /**
  * Signals the child, then waits for its exit status.

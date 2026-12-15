@@ -35,10 +35,10 @@ sources:
     resource: ../../packages/commands/src/internal/veil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-11T20:11:29Z
+  at: 2026-12-15T19:41:07Z
 x-okfit-integrity:
   generated:
-    body: 636bad327083654c
+    body: e10cad2857437dc2
 ---
 
 # @effected/commands
@@ -204,6 +204,7 @@ Module-per-concept, no barrels; `src/index.ts` re-exports only. See
 | `internal/toolResolution.ts` | the pure resolution core both discovery surfaces share: name refusal, probe args, the presence rule, version reading, the copy decision; not exported |
 | `ScriptedSpawner.ts` | the public scripted `ChildProcessSpawner` double |
 | `internal/capture.ts` | bounded stream capture; not exported |
+| `internal/lines.ts` | `Run.stream`'s byte-level line splitter, bounded per line; not exported |
 | `internal/veil.ts` | the span-exit stand-ins: `veil` swaps a result for a token or stand-in inside a span, `unveil` swaps it back outside; not exported |
 
 `Run`, `Redaction` and `Retry` are static classes with a private
@@ -242,7 +243,8 @@ while a class's `static readonly` declarations keep it.
   and a stream the command sends elsewhere (`inherit`, `ignore`) is never
   captured or counted. The stop is one Debug span,
   `effected.commands.deadline.stopChild`, attributed with `stop_reason`
-  (`deadline` or `output_limit`) and `escalated`. Two things stay on native
+  (`deadline`, `output_limit`, or `closed` for a `Run.stream` whose
+  consumer stopped reading first) and `escalated`. Two things stay on native
   time, outside the `Clock`: core's Node spawner gives the rest of the child's
   process group up to one second to exit after each signal, and an
   interruption from outside the run (a caller's own `Effect.timeout`, a fiber
@@ -262,8 +264,8 @@ while a class's `static readonly` declarations keep it.
   works on `ResolvedTool.command`'s output, so no caller rebuilds a
   `StandardCommand` from its fields. It stays a command combinator rather
   than a `RunOptions` field because the kill is the command's, not the
-  run's: `Run.stream` and `Run.detach` take no options, and it remains the
-  bound for a child spawned any other way. An e2e test pins it against a
+  run's: `Run.detach` takes no options, and it remains the bound for a child
+  spawned any other way. An e2e test pins it against a
   child that ignores `SIGTERM`.
 - **`Run.extendEnv` exists because core's `setEnv` is a trap.** `setEnv`
   merges into `options.env` but never sets `extendEnv`, and the Node
@@ -311,7 +313,8 @@ while a class's `static readonly` declarations keep it.
 - **Capture is bounded.** Unbounded collection of a child's output is a
   memory-exhaustion vector, so an overflow fails typed as
   `CommandOutputError` rather than dying. Genuinely large output is
-  `Run.stream`'s job.
+  `Run.stream`'s job, which holds one bounded line at a time (see
+  [`Run.stream` fails at its end](#runstream-fails-at-its-end-and-bounds-every-line)).
 - **`Run.collect` is the kit's one spawn-and-collect implementation, and
   it is public on purpose.** A consumer needing `@effected/git`-shaped
   discipline for a command `Git` does not model composes `Run.collect`
@@ -338,6 +341,62 @@ the run's context — exit code and both redacted streams — with `kind:
 line was JSON, and `"notJson"` only when none was.
 `@effected/workspaces`' `ConfigDependencyHooks.layerSubprocess` is the
 in-kit consumer; do not hand-roll last-line parsing at a call site.
+
+### `Run.stream` fails at its end and bounds every line
+
+`Run.stream` spawns the child itself, in the stream's scope, rather than
+through core's `streamLines`, which reads the output and never the exit.
+Three decisions follow, each taken from a precedent already in the module:
+
+- **A failed exit fails the stream, after every line.** A zero exit ends
+  it; a non-zero exit fails it with `CommandFailedError { kind: "nonZero" }`
+  and a signal the run did not send with `kind: "signaled"`, as `Run.text`
+  fails. This was a deliberate break (#1677): before it a failed child
+  ended the stream like a clean one. The module's opt-out from exit
+  checking is a different member, never an option (`collect` beside
+  `text`), and there is no non-failing streaming member, so a consumer for
+  whom a non-zero exit is a result recovers it on the stream
+  (`Stream.catchIf` on `kind === "nonZero"`). The error carries no `stdout`
+  or `stderr`: the lines reached the consumer already, and a kept tail of
+  stderr could open mid-secret, past what value redaction matches, so the
+  output-veil rule holds with nothing to veil.
+- **Every line is bounded, and an over-long one fails typed.**
+  `RunStreamOptions.maxLineBytes` (default `DEFAULT_MAX_OUTPUT_BYTES`,
+  16 MiB) counts each line's raw bytes before decoding, as `maxOutputBytes`
+  counts a captured stream's, and a line that passes it fails
+  `CommandOutputError { kind: "tooLarge" }` the moment the extra bytes
+  arrive, after the lines before it, and stops the child; nothing is
+  truncated, as nothing is under `maxOutputBytes`. Core's
+  `Stream.splitLines` has no bound, and the two sibling splitters
+  (`mcp-kit`'s, which drops an over-long frame, and `github-actions`',
+  which cuts a log line into marked pieces) count decoded UTF-16 code
+  units in packages `commands` cannot depend on, so `internal/lines.ts`
+  splits the bytes itself with the same break rules (LF, CRLF and a lone
+  CR, a CRLF split across chunks one break, an empty line kept). LF and CR
+  never occur inside a UTF-8 sequence, so each line decodes whole, and
+  only the stream's own leading BOM is dropped, as core's decoder drops it.
+- **The child never outlives the stream.** The stream takes
+  `RunStreamOptions`, which is `RunOptions` without `maxOutputBytes` plus
+  `includeStderr` and `maxLineBytes`, so `timeout`, `killGrace` and
+  `redact` carry over with their meanings (`redact` also scrubs each
+  emitted line). The child's end is settled once, by the first of: the
+  exit read after the last line, the timeout's stop (from the spawn, on
+  the `Clock`, whatever pace the consumer reads at), an over-long line's
+  stop, or the scope's close. A consumer that stops early (`Stream.take`,
+  an interruption, a downstream failure) closes the scope, and a finalizer
+  added after the spawn, so it runs before the spawner's release, stops a
+  child still running and waits for its exit with the same `stopChild`
+  and grace every other member uses (`stop_reason` `closed`). Without a
+  grace that wait is as long as the command's own `forceKillAfter` makes
+  it, as for an interrupted collecting run. stderr, when not emitted, is
+  drained beside both the lines and the exit wait, or a child that fills
+  its stderr pipe would never exit.
+
+No span covers the stream, since its life is the consumer's, and the stop
+of a child is the usual Debug `stopChild` span.
+`__test__/Run.stream.test.ts` pins each decision over a scripted spawner
+and the e2e suite against real children, and `lines.hostile.test.ts`
+bounds the splitter's growth.
 
 ### `Run.detach` encodes an ordering invariant
 
@@ -545,7 +604,8 @@ is an exported alias per member, a union with one member per kind, built from
 | `text`, `lines`, `bytes` | `RunTextError` | all four | `tooLarge` |
 | `json` | `RunJsonError` | all four | all three |
 | `jsonLine` | `RunJsonLineError` | `spawn`, `signaled`, `timeout` | all three |
-| `stream`, `detach` | `RunSpawnError` | `spawn` | none |
+| `stream` | `RunStreamError` | all four | `tooLarge` |
+| `detach` | `RunSpawnError` | `spawn` | none |
 
 `Run.succeeds` never fails, and the static factories narrow the same way
 (`CommandFailedError.nonZero` answers `CommandFailedErrorOf<"nonZero">`). The
@@ -566,7 +626,8 @@ bad `cwd` or a platform refusal. A child the run's own `timeout` stops stays
 "tooLarge" }`. `Run.succeeds` answers `false` for it, and `Retry.isTransient`
 judges it by the transient patterns over what the process wrote, as it does a
 `"nonZero"` exit, since a signal alone does not say another attempt would fare
-better. `Run.stream` and `Run.detach` read no exit, so neither reports one.
+better. `Run.stream` reports one at its end, after every line, with no
+captured stream; `Run.detach` reads no exit, so it reports none.
 `RunOnce.commandSync` reports one the same way: `SyncRunResult` carries an
 optional `signal`, which `nodeRunSync` fills from `spawnSync`'s result, and a
 `null` status with a signal fails `"signaled"`. A runner `error` is checked
@@ -1005,7 +1066,9 @@ child a signal ended counts `signal`, read from its exit status) and
 `effected.commands.spawn.duration`, record each process the collecting
 `Run` members wait on. A spawn that produces no process (a missing
 executable, a permission refusal) counts as `spawn_failed` and records no
-duration; `Run.stream` and `Run.detach` record nothing (see
+duration. `Run.stream` counts its child once, by the exit it read at the
+end or by how the stop ended a child its consumer abandoned; `Run.detach`
+records nothing (see
 [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md)).
 The stop of a timed-out or over-limit child is one more span at Debug,
 `effected.commands.deadline.stopChild`, annotated with `stop_reason` and
