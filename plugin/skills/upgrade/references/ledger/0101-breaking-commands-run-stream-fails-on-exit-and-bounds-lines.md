@@ -7,6 +7,7 @@ applies:
   "@effected/commands": ">=0.28.0"
 detect: ["Run\\.stream\\(", "RunSpawnError"]
 exclude: ["*.md", "**/dist/**", "dist/**"]
+changesets: ["brisk-streams-fail-loudly"]
 closes: ["#1677"]
 ---
 
