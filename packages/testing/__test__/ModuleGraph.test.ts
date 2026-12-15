@@ -64,6 +64,12 @@ describe("ModuleGraph.walk", () => {
 		assert.deepStrictEqual(walk(files, { dynamic: false, typeImports: false }).packages, ["node:path", "node:url"]);
 	});
 
+	it("keeps a require after a type-only statement with typeImports: false, since a require is never type-only", () => {
+		const text =
+			'export type O = {};\nconst os = require("node:os");\nimport type { P } from "node:path";\nconst fs = require("node:fs");';
+		assert.deepStrictEqual(ModuleGraph.specifiers(text, { typeImports: false }), ["node:os", "node:fs"]);
+	});
+
 	it("throws for a relative import it cannot read, so a broken link never reads as clean", () => {
 		assert.throws(() => walk({ "/p/index.js": 'import "./missing.js";' }), /missing\.js/);
 	});

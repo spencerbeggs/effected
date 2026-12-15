@@ -189,6 +189,8 @@ const lex = (text: string): { readonly code: string; readonly literals: Readonly
 /** What precedes a specifier literal: `from`, `import(`, `require(`, or a side-effect `import`. */
 const BEFORE_SPECIFIER = /(?:\bfrom|\bimport\s*\(|\brequire\s*\(|\bimport)\s*$/;
 const DYNAMIC = /\bimport\s*\(\s*$/;
+/** A `require(` is never type-only, so no `import type` or `export type` before it decides its kind. */
+const REQUIRE = /\brequire\s*\(\s*$/;
 /** The statement keyword a `from` belongs to, and whether `type` follows it. */
 const STATEMENT = /\b(?:import|export)\b(\s+type\b(?!\s*(?:,|from\b)))?/g;
 
@@ -202,7 +204,7 @@ const specifiersIn = (text: string, options: ModuleGraphOptions): ReadonlyArray<
 			if (options.dynamic !== false) specifiers.push(value);
 			continue;
 		}
-		if (options.typeImports === false) {
+		if (options.typeImports === false && !REQUIRE.test(before)) {
 			const keywords = [...before.matchAll(STATEMENT)];
 			if (keywords.at(-1)?.[1] !== undefined) continue;
 		}

@@ -41,18 +41,27 @@ const append = (state: LineState, segment: Uint8Array): boolean => {
 	return true;
 };
 
-/** End the current line and decode it, dropping a BOM that opens the stream as core's text decoder does. */
-const endLine = (state: LineState): string => {
+const EMPTY = new Uint8Array(0);
+
+/**
+ * End the current line with `tail`, the bytes before its break in the chunk being read, and decode it, dropping a BOM
+ * that opens the stream as core's text decoder does. A line wholly inside one chunk is decoded from that chunk with no
+ * copy: a chunk of many short lines allocates only their strings.
+ */
+const endLine = (state: LineState, tail: Uint8Array): string => {
 	let bytes: Uint8Array;
-	if (state.parts.length === 1) {
+	if (state.parts.length === 0) {
+		bytes = tail;
+	} else if (state.parts.length === 1 && tail.length === 0) {
 		bytes = state.parts[0] as Uint8Array;
 	} else {
-		bytes = new Uint8Array(state.held);
+		bytes = new Uint8Array(state.held + tail.length);
 		let offset = 0;
 		for (const part of state.parts) {
 			bytes.set(part, offset);
 			offset += part.length;
 		}
+		bytes.set(tail, offset);
 	}
 	if (state.first && bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
 		bytes = bytes.subarray(3);
@@ -74,8 +83,9 @@ export const feed = (state: LineState, chunk: Uint8Array): Array<string | Output
 	for (let index = from; index < chunk.length; index++) {
 		const byte = chunk[index];
 		if (byte !== LF && byte !== CR) continue;
-		if (!append(state, chunk.subarray(from, index))) return overflow(state, out);
-		out.push(endLine(state));
+		const tail = chunk.subarray(from, index);
+		if (state.held + tail.length > state.limit) return overflow(state, out);
+		out.push(endLine(state, tail));
 		if (byte === CR) {
 			if (index + 1 === chunk.length) state.midCRLF = true;
 			else if (chunk[index + 1] === LF) index++;
@@ -97,7 +107,7 @@ const overflow = (state: LineState, out: Array<string | OutputTooLarge>): Array<
 
 /** The end of the stream: the last line, when it had bytes and no break after it. */
 export const flush = (state: LineState): Array<string | OutputTooLarge> =>
-	state.over || state.held === 0 ? [] : [endLine(state)];
+	state.over || state.held === 0 ? [] : [endLine(state, EMPTY)];
 
 /** A fresh splitter, bounded at `limit` bytes per line. */
 export const make = (limit: number): LineState => ({
