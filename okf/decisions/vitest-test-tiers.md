@@ -40,8 +40,8 @@ x-okfit-integrity:
     body: 439cf6a4c25a79de
   verified:
     by: human:spencer
-    at: 2026-12-10T01:35:52Z
-    content: 69f868417d32c835
+    at: 2026-12-15T20:28:51Z
+    content: edd92815e23176f0
 verified:
   - by: human:spencer
     at: 2026-11-21T19:47:49Z
@@ -59,6 +59,8 @@ verified:
     at: 2026-12-03T02:31:25Z
   - by: human:spencer
     at: 2026-12-10T01:35:52Z
+  - by: human:spencer
+    at: 2026-12-15T20:28:51Z
 ---
 
 # The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
