@@ -1,5 +1,28 @@
 # @effected/lockfiles
 
+## 0.35.0
+
+### Breaking Changes
+
+- Requires `@effected/glob` 0.27.0 (`peerDependencies`: `^0.27.0`), a breaking release from 0.26.1. A consumer still on 0.26.1 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/glob` to 0.27.0 in the same install as this release. [#1727][#1727]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bun | dependency | updated | 0.3.5 | 0.3.6 |
+| @effected/glob | dependency | updated | 0.26.1 | 0.27.0 |
+| @effected/npm | dependency | updated | 0.40.1 | 0.40.2 |
+| @effected/pnpm | dependency | updated | 0.7.1 | 0.7.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1727]: https://github.com/spencerbeggs/effected/pull/1727
+
 ## 0.34.1
 
 ### Dependencies

@@ -1,5 +1,15 @@
 # @effected/npm
 
+## 0.40.2
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/commands | dependency | updated | 0.27.0 | 0.28.0 |
+| @effected/crypto | dependency | updated | 0.10.0 | 0.11.0 |
+| @effected/glob | dependency | updated | 0.26.1 | 0.27.0 |
+
 ## 0.40.1
 
 ### Refactoring

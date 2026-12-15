@@ -1,5 +1,27 @@
 # @effected/xdg
 
+## 0.35.0
+
+### Breaking Changes
+
+- Requires `@effected/glob` 0.27.0 (`peerDependencies`: `^0.27.0`), a breaking release from 0.26.1. A consumer still on 0.26.1 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/glob` to 0.27.0 in the same install as this release. [#1727][#1727]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | dependency | updated | 0.41.1 | 0.42.0 |
+| @effected/glob | dependency | updated | 0.26.1 | 0.27.0 |
+| @effected/walker | dependency | updated | 0.37.1 | 0.38.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1727]: https://github.com/spencerbeggs/effected/pull/1727
+
 ## 0.34.1
 
 ### Dependencies

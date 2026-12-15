@@ -1,5 +1,18 @@
 # @effected/memfs
 
+## 0.35.0
+
+### Features
+
+- `MemoryFileSystemFaultHandlers` is a new type: a fault map of handlers only, assignable to `MemoryFileSystemFaults`, so it is accepted wherever a fault map is
+- `MemoryFileSystem.directoryWritePermission` now answers `MemoryFileSystemFaultHandlers` instead of `MemoryFileSystemFaults`. Every member is a function, so a fault of your own on a member it also checks can fall back to the rule by calling it: `{ ...rule, remove: (path, options) => (path === "/busy" ? Effect.fail(busy) : rule.remove?.(path, options)) }` [#1727][#1727]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1727]: https://github.com/spencerbeggs/effected/pull/1727
+
 ## 0.34.0
 
 ### Features

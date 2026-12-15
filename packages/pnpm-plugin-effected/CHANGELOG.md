@@ -1,5 +1,55 @@
 # @effected/pnpm-plugin-effect
 
+## 0.29.14
+
+### Maintenance
+
+#### Updates 37 catalog:effected versions
+
+- `@effected/app` ^0.47.0 -> ^0.48.0 (peer ^0.48.0)
+- `@effected/bun` ^0.3.5 -> ^0.3.6 (peer ^0.3.0)
+- `@effected/bundler` ^0.13.1 -> ^0.13.2 (peer ^0.13.0)
+- `@effected/changesets` ^0.20.0 -> ^0.21.0 (peer ^0.21.0)
+- `@effected/cli` ^0.38.7 -> ^0.38.8 (peer ^0.38.0)
+- `@effected/cli-kit` ^0.41.3 -> ^0.42.0 (peer ^0.42.0)
+- `@effected/commands` ^0.27.0 -> ^0.28.0 (peer ^0.28.0)
+- `@effected/config-file` ^0.41.1 -> ^0.42.0 (peer ^0.42.0)
+- `@effected/crypto` ^0.10.0 -> ^0.11.0 (peer ^0.11.0)
+- `@effected/engine` ^0.26.1 -> ^0.26.2 (peer ^0.26.0)
+- `@effected/git` ^0.47.0 -> ^0.48.0 (peer ^0.48.0)
+- `@effected/github` ^0.39.0 -> ^0.40.0 (peer ^0.40.0)
+- `@effected/github-actions` ^0.45.0 -> ^0.46.0 (peer ^0.46.0)
+- `@effected/glob` ^0.26.1 -> ^0.27.0 (peer ^0.27.0)
+- `@effected/images` ^0.13.0 -> ^0.13.1 (peer ^0.13.0)
+- `@effected/jwt` ^0.13.1 -> ^0.13.2 (peer ^0.13.0)
+- `@effected/kit` ^0.23.0 -> ^0.24.0 (peer ^0.24.0)
+- `@effected/lockfiles` ^0.34.1 -> ^0.35.0 (peer ^0.35.0)
+- `@effected/lsp` ^0.14.0 -> ^0.15.0 (peer ^0.15.0)
+- `@effected/markdown` ^0.40.0 -> ^0.41.0 (peer ^0.41.0)
+- `@effected/markdown-lint` ^0.5.4 -> ^0.5.5 (peer ^0.5.0)
+- `@effected/mcp` ^0.21.12 -> ^0.21.13 (peer ^0.21.0)
+- `@effected/mcp-kit` ^0.24.0 -> ^0.25.0 (peer ^0.25.0)
+- `@effected/memfs` ^0.34.0 -> ^0.35.0 (peer ^0.35.0)
+- `@effected/npm` ^0.40.1 -> ^0.40.2 (peer ^0.40.0)
+- `@effected/oidc` ^0.7.1 -> ^0.7.2 (peer ^0.7.0)
+- `@effected/package-json` ^0.35.7 -> ^0.35.8 (peer ^0.35.0)
+- `@effected/plugin` ^0.11.1 -> ^0.12.0 (peer ^0.12.0)
+- `@effected/pnpm` ^0.7.1 -> ^0.7.2 (peer ^0.7.0)
+- `@effected/runtimes` ^0.24.0 -> ^0.25.0 (peer ^0.25.0)
+- `@effected/s3` ^0.4.1 -> ^0.4.2 (peer ^0.4.0)
+- `@effected/sbom` ^0.24.0 -> ^0.24.1 (peer ^0.24.0)
+- `@effected/tsconfig-json` ^0.30.1 -> ^0.31.0 (peer ^0.31.0)
+- `@effected/walker` ^0.37.1 -> ^0.38.0 (peer ^0.38.0)
+- `@effected/webhooks` ^0.8.1 -> ^0.8.2 (peer ^0.8.0)
+- `@effected/workspaces` ^0.52.5 -> ^0.52.6 (peer ^0.52.0)
+- `@effected/xdg` ^0.34.1 -> ^0.35.0 (peer ^0.35.0) [#1727][#1727]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1727]: https://github.com/spencerbeggs/effected/pull/1727
+
 ## 0.29.13
 
 ### Maintenance

@@ -1,5 +1,15 @@
 # @effected/pnpm
 
+## 0.7.2
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.26.1 | 0.27.0 |
+| @effected/npm | dependency | updated | 0.40.1 | 0.40.2 |
+| @effected/walker | dependency | updated | 0.37.1 | 0.38.0 |
+
 ## 0.7.1
 
 ### Dependencies
