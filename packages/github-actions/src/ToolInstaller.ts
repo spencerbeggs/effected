@@ -7,7 +7,7 @@ import { ChildProcessSpawner } from "effect/process";
 import { ActionEnvironment } from "./ActionEnvironment.js";
 import { tarExtractCommand, unzipCommand } from "./internal/archiveCommands.js";
 import { digestFileHex } from "./internal/digest.js";
-import { isErrno, typeAt } from "./internal/fsProbe.js";
+import { isErrno, ownTypeAt, typeAt } from "./internal/fsProbe.js";
 import type { IntegrityRecord } from "./internal/integrityRecord.js";
 import {
 	INTEGRITY_RECORD,
@@ -1233,8 +1233,20 @@ export interface ToolInstallerShape {
 	 * call with a `sha256` never counts a built entry, whose record holds no
 	 * digest.
 	 *
+	 * **A symbolic link at the entry's path is never a hit,** whatever it
+	 * points at and whatever the call names: the installer never writes one
+	 * there. It is evicted as the link it is, as
+	 * {@link ToolInstallerShape.remove} evicts one (what it points at is left
+	 * alone), `verify` never sees it, and the call builds as on a miss. This
+	 * is `provisionBuild`'s rule alone: `find`, `provisionFile` and
+	 * `provisionArchive` follow a link there.
+	 *
 	 * **While `build` runs, the entry's path holds a partial tree** that
 	 * `find` reports as present: `find` reads no record.
+	 *
+	 * **In a test, {@link ToolInstaller.layerTestOnDisk} runs `build` and
+	 * `verify` for real** at the entry's path under its `root`, and writes the
+	 * record; see there for how its checks differ from the live layer's.
 	 *
 	 * **Two concurrent builds of the same tool, version and arch are
 	 * unsupported**, in one process or across processes sharing the tool
@@ -2479,9 +2491,16 @@ const make = Effect.gen(function* () {
 		Effect.gen(function* () {
 			yield* Effect.annotateCurrentSpan({ [Attr.toolName]: options.tool, [Attr.toolVersion]: options.version });
 			const layout = yield* buildLayout(options);
-			const hit = reinstall
-				? Option.none()
-				: yield* findHolding(options.tool, options.version, layout, options.binary, "record");
+			// A link at the entry's path is never a complete tree: the installer never writes one there. It is evicted as
+			// the link it is, leaving what it points at alone, and the call builds as on a miss.
+			const linked = (yield* ownTypeAt(fs, cachePath(options.tool, options.version))) === "SymbolicLink";
+			if (linked) {
+				yield* remove(options.tool, options.version);
+			}
+			const hit =
+				reinstall || linked
+					? Option.none()
+					: yield* findHolding(options.tool, options.version, layout, options.binary, "record");
 			if (Option.isSome(hit)) {
 				const binary = options.binary === undefined ? undefined : path.join(hit.value.binDir, options.binary);
 				return { ...hit.value, binary, hit: true, verified: false };
@@ -3330,6 +3349,42 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 	 * fails the layer; an installed one that cannot be written, or a directory
 	 * that cannot be deleted, dies: either is the test's own setup failing,
 	 * not an install.
+	 *
+	 * **`provisionBuild` runs for real too,** with no override: the caller's
+	 * `build` runs at `<root>/<tool>/<version>/<arch>`, emptied first, the
+	 * record a build leaves (`{}`) is written beside what it wrote, and
+	 * `verify` runs as in the live layer, on the fresh build and on a hit,
+	 * evicting a hit it fails before building again (so a rebuild that fails
+	 * leaves nothing). A later call hits the entry. It differs from the live
+	 * layer in three ways, all of them the model's: a hit is decided by the
+	 * model (a seeded or built entry), not by reading the disk, so a tree a
+	 * test wrote itself is built over unless it is seeded; the `binary` and
+	 * `requires` check reads the `installs` entry declared for the tool, and
+	 * without one an empty file is written at each checked path the build did
+	 * not leave; and a link at the entry's path is not looked for. A test that
+	 * needs the real build and check needs no live-layer helper:
+	 *
+	 * ```ts
+	 * import { ToolInstaller } from "@effected/github-actions";
+	 * import { NodeServices } from "@effect/platform-node";
+	 * import { Effect, Layer } from "effect";
+	 *
+	 * declare const scratch: string;
+	 * declare const check: (directory: string) => Effect.Effect<void, Error>;
+	 *
+	 * const layer = ToolInstaller.layerTestOnDisk({}, { root: scratch, arch: "x64" }).pipe(
+	 *   Layer.provide(NodeServices.layer),
+	 * );
+	 * const program = Effect.gen(function* () {
+	 *   const installer = yield* ToolInstaller;
+	 *   return yield* installer.provisionBuild({
+	 *     tool: "silk-build-cov",
+	 *     version: "2.1.0",
+	 *     build: (prefix) => Effect.log(`building into ${prefix}`),
+	 *     verify: (entry) => check(entry.directory),
+	 *   });
+	 * }).pipe(Effect.provide(layer));
+	 * ```
 	 *
 	 * `root` is required, so the double never writes into the runner's own
 	 * tool cache. Give it a scratch directory, or provide `@effected/memfs` for

@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-15T19:41:24Z
+  at: 2026-12-15T19:48:47Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -38,7 +38,7 @@ verified:
     at: 2026-12-13T19:20:05Z
 x-okfit-integrity:
   generated:
-    body: 1de51fc57607a43e
+    body: aa7fe03dffb170cc
   verified:
     by: human:spencer
     at: 2026-12-13T19:20:05Z
@@ -412,7 +412,13 @@ prefix when `build` returns (a cache restore inside `build` brings one back) is
 removed and written again, so it never vouches for the build. Until that write,
 though, a restored record makes the tree look complete to a process killed
 mid-build; a caller without `verify` closes that window by removing the
-restored record right after its restore. A failed, dying or interrupted
+restored record right after its restore. A symbolic link at the entry's path is
+never a `provisionBuild` hit, on any overload, whatever it points at: the
+installer never writes one there, so it is evicted as a link (as `remove`
+evicts one, its target left alone), `verify` never sees it, and the call
+builds as on a miss. `find`, `provisionFile` and `provisionArchive` still
+follow a link there, and answer a hit through it when its target holds what
+the call checks. A failed, dying or interrupted
 build removes its tree and renames the old entry back, best-effort: a tree
 whose removal fails (a build can leave owner-read-only directories, as Go's
 module cache does) has owner `rwx` restored on every directory in it, links
@@ -603,7 +609,17 @@ the **required** `root`, so the double never writes into the runner's own tool
 cache, and needs `FileSystem` and `Path`. A `provision*` call that takes the
 install path replaces the entry's directory with the files the install
 leaves, and `remove`, and a `verify` that evicts, delete it, as the live layer
-does; `place` copies on disk as the live layer does.
+does; `place` copies on disk as the live layer does. Its `provisionBuild` runs
+for real with no override: the caller's `build` runs at the entry's path under
+`root`, emptied first, the record `{}` is written beside what it wrote, and
+`verify` runs on the fresh build and on a hit, a failed hit evicted before the
+rebuild, so a consumer needs no helper lifting the live member into a double
+(`layerTestOnDisk({}, { root: scratch, arch: "x64" })` over
+`NodeServices.layer`). It differs from the live layer only where the model
+decides: a hit is a seeded or built model entry, never a tree read off the
+disk; the `binary` and `requires` check reads the declared `installs` entry,
+and without one an empty file is written at each checked path the build did
+not leave; and no link at the entry's path is looked for.
 An entry's `sha256` is the digest its integrity record holds: the doubles
 apply the live record rule, so a call with a `sha256` hits a seeded entry only
 when it declares the same digest (either case), and otherwise takes the

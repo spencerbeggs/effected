@@ -411,3 +411,131 @@ describe("VerifyInconclusive across provisionFile and provisionArchive (live)", 
 		}).pipe(Effect.provide(live(handle, http.layer)));
 	});
 });
+
+describe("ToolInstaller.provisionBuild: a symbolic link at the entry path (live)", () => {
+	const TARGET = "/elsewhere/tree";
+	/** A volume whose entry path is a link to a complete-looking tree elsewhere: a record and the file a check reads. */
+	const linkedEntry = () => {
+		const handle = MemoryFileSystem.makeSync({
+			[`${TARGET}/lib/cov.js`]: "good",
+			[`${TARGET}/bin/cov`]: "#!/bin/sh",
+			[`${TARGET}/.effected-integrity.json`]: "{}",
+		});
+		const link = Effect.flatMap(FileSystem.FileSystem, (fs) =>
+			Effect.andThen(fs.makeDirectory(`${ROOT}/${TOOL}/2.1.0`, { recursive: true }), fs.symlink(TARGET, ENTRY)),
+		);
+		return { handle, link };
+	};
+
+	it.effect("is never a hit: evicted as a link, built as on a miss, verify never sees the target", () => {
+		const { handle, link } = linkedEntry();
+		const runs: Array<string> = [];
+		const check = checking(handle);
+		return Effect.gen(function* () {
+			yield* link;
+			const answer = yield* (yield* ToolInstaller).provisionBuild({
+				tool: TOOL,
+				version: "2.1.0",
+				build: building(runs),
+				verify: check.verify,
+			});
+			assert.isFalse(answer.hit, "a link holding a record is no hit");
+			assert.deepStrictEqual(runs, [ENTRY]);
+			assert.deepStrictEqual(
+				check.seen.map((entry) => entry.hit),
+				[false],
+				"verify ran once, on the fresh build, never on the link's target",
+			);
+			const fs = yield* FileSystem.FileSystem;
+			assert.strictEqual((yield* fs.lstat(ENTRY)).type, "Directory", "the entry is a real tree now");
+			assert.deepStrictEqual(
+				[...(handle.volume.readDirectory(TARGET) ?? [])].sort(),
+				[".effected-integrity.json", "bin", "lib"],
+				"the link's target is untouched",
+			);
+			assert.strictEqual(handle.volume.text(`${TARGET}/lib/cov.js`), "good");
+			assert.strictEqual(handle.volume.text(`${TARGET}/.effected-integrity.json`), "{}");
+		}).pipe(Effect.provide(live(handle)));
+	});
+
+	it.effect("a call naming a binary the link's target holds is no hit either", () => {
+		const { handle, link } = linkedEntry();
+		const runs: Array<string> = [];
+		return Effect.gen(function* () {
+			yield* link;
+			const answer = yield* (yield* ToolInstaller).provisionBuild({
+				tool: TOOL,
+				version: "2.1.0",
+				binDir: "bin",
+				binary: "cov",
+				build: (prefix) =>
+					Effect.andThen(
+						building(runs)(prefix),
+						Effect.flatMap(FileSystem.FileSystem, (fs) =>
+							Effect.andThen(
+								fs.makeDirectory(`${prefix}/bin`, { recursive: true }),
+								fs.writeFileString(`${prefix}/bin/cov`, "built"),
+							),
+						),
+					),
+			});
+			assert.isFalse(answer.hit);
+			assert.deepStrictEqual(runs, [ENTRY]);
+			assert.strictEqual(handle.volume.text(`${TARGET}/bin/cov`), "#!/bin/sh", "the target's binary is untouched");
+		}).pipe(Effect.provide(live(handle)));
+	});
+});
+
+describe("ToolInstaller.layerTestOnDisk runs provisionBuild's build and verify", () => {
+	it.effect(
+		"builds at the entry path on disk, writes the record, verifies, hits after, and replaces a failed hit",
+		() => {
+			const handle = MemoryFileSystem.makeSync({});
+			const runs: Array<string> = [];
+			const check = checking(handle);
+			return Effect.gen(function* () {
+				const installer = yield* ToolInstaller;
+				const call = { tool: TOOL, version: "2.1.0", build: building(runs), verify: check.verify };
+				const built = yield* installer.provisionBuild(call);
+				assert.deepStrictEqual(built, {
+					directory: ENTRY,
+					binDir: ENTRY,
+					binary: undefined,
+					hit: false,
+					verified: false,
+					replaced: false,
+				});
+				assert.deepStrictEqual(runs, [ENTRY], "the build ran at the entry's path under root");
+				assert.strictEqual(handle.volume.text(`${ENTRY}/lib/cov.js`), "good", "what the build wrote stays");
+				assert.strictEqual(handle.volume.text(RECORD), "{}");
+				assert.isTrue((yield* installer.provisionBuild(call)).hit);
+				assert.deepStrictEqual(
+					check.seen.map((entry) => entry.hit),
+					[false, true],
+					"verify ran on the fresh build and on the hit",
+				);
+				// The tree goes bad on disk: verify fails the hit, and the double evicts it and builds again.
+				yield* Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(`${ENTRY}/lib/cov.js`, "bad"));
+				const replaced = yield* installer.provisionBuild(call);
+				assert.isTrue(replaced.replaced);
+				assert.strictEqual(runs.length, 2);
+				assert.strictEqual(handle.volume.text(`${ENTRY}/lib/cov.js`), "good");
+				// As in the live layer, a hit that failed verify is not put back when the rebuild fails.
+				yield* Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(`${ENTRY}/lib/cov.js`, "bad"));
+				const broke = new BuildBroke({ output: "" });
+				assert.strictEqual(
+					yield* Effect.flip(installer.provisionBuild({ ...call, build: () => Effect.fail(broke) })),
+					broke,
+				);
+				assert.isTrue((yield* installer.find(TOOL, "2.1.0"))._tag === "None", "evicted from the model");
+				assert.isFalse(handle.volume.has(ENTRY), "and from the disk");
+			}).pipe(
+				Effect.provide(
+					Layer.merge(ToolInstaller.layerTestOnDisk({}, { root: ROOT, arch: "x64" }), handle.layer).pipe(
+						Layer.provide(handle.layer),
+					),
+				),
+			);
+		},
+	);
+});
