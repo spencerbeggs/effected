@@ -115,6 +115,7 @@
 | `GraphQLDocument` | Class | A named GraphQL document, its variables, and how to read its answer. | a named graphql query or mutation, its variables and response codec, typed graphql call, send extra request headers such as a preview media type |
 | `GraphQLErrorEntry` | Class | One entry from a GraphQL response's `errors` array. | one entry from a graphql response's errors array, message and github's error type |
 | `GraphQLPageInfo` | Variable | A GraphQL connection's paging cursor, as GitHub answers it. | graphql connection page info schema, hasNextPage endCursor cursor |
+| `GuardedCheckRunUpdate` | Interface | What `CheckRunShape.updateIfOpen` did: whether it wrote, and the run as GitHub reported it. | |
 | `Installation` | Class | One installation of the app. | one installation of a github app, installation id and account |
 | `InstallationToken` | Class | An installation access token and what GitHub said about it. | a minted app installation token, expiry and permissions, re-mint before it expires |
 | `InstallationTokenStore` | Class | Where `GitHubApp.cachedToken` keeps installation tokens between request scopes. | cache installation tokens across requests or worker isolates, kv-backed token store seam |

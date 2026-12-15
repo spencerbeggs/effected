@@ -1,6 +1,10 @@
 ---
-"@effected/cli-kit": patch
+"@effected/cli-kit": minor
 ---
+
+## Features
+
+* `Fmt.withOutput` is `@effected/kit`'s `ErrorText.withOutput`: a failure as text with the output its error keeps off `message` (`messageWithOutput()`), otherwise `Fmt.describe`
 
 ## Refactoring
 

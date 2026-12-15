@@ -11,10 +11,10 @@ sources:
     resource: ../../plugin/scripts/generate-constructs.mts
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-11-28T00:21:23Z
+  at: 2026-12-15T20:27:40Z
 x-okfit-integrity:
   generated:
-    body: 3625ecd640d6b218
+    body: 2ef9d7515714d9a2
 ---
 
 # Never hand-edit the construct index — regenerate it
@@ -35,17 +35,17 @@ To change what the index says:
    build --filter @effected/<pkg>`.
 2. Edit the intent keywords or `implements` link in
    `plugin/scripts/construct-annotations.json`.
-3. Regenerate with bare Node, naming the packages you changed:
-   `node plugin/scripts/generate-constructs.mts generate
-   --only <pkg,...>`. `--only` leaves every other table byte-identical,
-   so a stale local build of an unrelated package cannot rewrite its
-   rows. A bare `generate` reads every package's model and exits 3,
+3. Regenerate, naming the packages you changed:
+   `pnpm constructs:generate --only <pkg,...>` (the root script runs
+   `node plugin/scripts/generate-constructs.mts generate`). `--only`
+   leaves every other table byte-identical, so a stale local build of an
+   unrelated package cannot rewrite its rows. A bare `generate` reads every package's model and exits 3,
    naming the package, when any model is older than its `src/`; rebuild
    that package, or add `--force` to the build if turbo replayed a cache
    hit onto an unchanged model.
-4. Confirm coverage with `... check --require-intent`, which fails
-   naming any Class, Function or Variable construct still missing an
-   intent annotation.
+4. Confirm coverage with `pnpm constructs:check` (`check
+   --require-intent`), which fails naming any Class, Function or Variable
+   construct still missing an intent annotation.
 5. Rebuild the plugin with `pnpm build --filter @effected/ai-plugins`,
    which copies the regenerated tables into both committed builds under
    `plugin/builds/`, and commit the source and builds together.

@@ -3366,7 +3366,7 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 	 *
 	 * ```ts
 	 * import { ToolInstaller } from "@effected/github-actions";
-	 * import { NodeServices } from "@effect/platform-node";
+	 * import * as NodeServices from "@effect/platform-node/NodeServices";
 	 * import { Effect, Layer } from "effect";
 	 *
 	 * declare const scratch: string;

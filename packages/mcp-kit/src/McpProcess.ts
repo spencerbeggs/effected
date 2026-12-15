@@ -163,7 +163,14 @@ export class McpProcess {
 		{ readonly response: JsonRpcMessage; readonly seen: ReadonlyArray<JsonRpcMessage> },
 		McpTestFailure
 	>;
-	/** `initialize` (id 1) then `notifications/initialized`, or `server/discover` (id 1) on a stateless revision. Use ids of 2 or more for your own requests. */
+	/**
+	 * Send `initialize` (id 1), read its response, and send `notifications/initialized` when it succeeded; answers
+	 * the response. On a stateless revision it sends `server/discover` (id 1) instead, and nothing after it.
+	 *
+	 * @remarks
+	 * A refused `initialize` is still a response, sent no `notifications/initialized`: assert
+	 * `response.error === undefined`. Use ids of 2 or more for your own requests.
+	 */
 	readonly handshake: (protocol?: McpProtocol.ProtocolAdapter) => Effect.Effect<JsonRpcMessage, McpTestFailure>;
 	/** End stdin after every frame already sent. */
 	readonly closeStdin: Effect.Effect<void>;
@@ -395,7 +402,8 @@ export class McpProcess {
 						frame(protocol, DEFAULT_CLIENT_INFO, "initialize", initializeParams(protocol, DEFAULT_CLIENT_INFO), 1),
 					);
 					const { response } = yield* readUntilResponse(1);
-					yield* send(frame(protocol, DEFAULT_CLIENT_INFO, "notifications/initialized", undefined));
+					if (response.error === undefined)
+						yield* send(frame(protocol, DEFAULT_CLIENT_INFO, "notifications/initialized", undefined));
 					return response;
 				});
 

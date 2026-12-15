@@ -499,6 +499,25 @@ export class Fmt {
 	static readonly describe: (value: unknown) => string = ErrorText.describe;
 
 	/**
+	 * A failure as text with the output its error chose to keep off `message`: the value's own `messageWithOutput()`
+	 * when it offers one, otherwise {@link Fmt.describe}.
+	 *
+	 * @remarks
+	 * Some kit errors keep a child process's output off `message`, so a span or a log line never carries it, and offer
+	 * `messageWithOutput()` for a caller that chose to show it (`@effected/git`'s `GitCommandError`,
+	 * `@effected/commands`' `CommandFailedError`). This reads that method by its shape, so a CLI's last-resort error
+	 * line or JSON error envelope can show the output without naming those classes. A method that throws, or answers
+	 * anything but a string, is ignored. An Effect `Cause` or `Exit` reads each failure and defect inside it the same
+	 * way, and {@link Fmt.errorText}'s text otherwise.
+	 *
+	 * The output is whatever the child wrote and is not sanitised: pass it through {@link Fmt.sanitize} before
+	 * printing it. Never throws. It is `@effected/kit`'s `ErrorText.withOutput`, the same function.
+	 *
+	 * @param value - the error, or whatever was thrown
+	 */
+	static readonly withOutput: (value: unknown) => string = ErrorText.withOutput;
+
+	/**
 	 * Every distinct non-empty message along a value's `cause` chain, nearest first and joined with `: `, or
 	 * `undefined` when nothing along it has one.
 	 *

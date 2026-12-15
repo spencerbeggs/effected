@@ -32,3 +32,8 @@ Every line is bounded too. A line longer than `maxLineBytes` (default 16 MiB, co
 
 * `RunStreamOptions` is the new type of `Run.stream`'s second argument: `includeStderr` as before, plus `timeout`, `killGrace` and `redact` with their `RunOptions` meanings (`redact` also scrubs each emitted line), plus `maxLineBytes`
 * A consumer that stops reading early now has the child stopped and its exit waited for, under `killGrace` when one applies, so an abandoned stream leaves no child behind
+* `ScriptedSpawner` scripts a stream as a list of chunks, each emitted separately, and a `{ data, delay }` chunk arrives once its delay passes on the Effect `Clock`, so `TestClock` drives it; the chunk type is the new `ScriptChunk` export
+
+## Bug Fixes
+
+* `ScriptedSpawner`'s `kill` of a child that has already ended now fails with a `PlatformError` and records no signal in `SpawnRecord.kills`, as the Node backend's `kill` does; `kills` lists only signals a running child received

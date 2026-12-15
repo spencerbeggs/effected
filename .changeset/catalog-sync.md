@@ -17,7 +17,7 @@
 - `@effected/crypto` ^0.10.0 -> ^0.11.0 (peer ^0.11.0)
 - `@effected/engine` ^0.26.1 -> ^0.26.2 (peer ^0.26.0)
 - `@effected/git` ^0.47.0 -> ^0.48.0 (peer ^0.48.0)
-- `@effected/github` ^0.39.0 -> ^0.39.1 (peer ^0.39.0)
+- `@effected/github` ^0.39.0 -> ^0.40.0 (peer ^0.40.0)
 - `@effected/github-actions` ^0.45.0 -> ^0.46.0 (peer ^0.46.0)
 - `@effected/glob` ^0.26.1 -> ^0.27.0 (peer ^0.27.0)
 - `@effected/images` ^0.13.0 -> ^0.13.1 (peer ^0.13.0)

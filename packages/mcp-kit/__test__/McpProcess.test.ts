@@ -96,6 +96,19 @@ describe("McpProcess", () => {
 		}).pipe(Effect.timeout("3 seconds"), Effect.provide(NodeServices.layer)),
 	);
 
+	it.live("handshake sends no notifications/initialized after a refused initialize", () =>
+		Effect.gen(function* () {
+			const server = yield* McpProcess.spawn(command("--fail-initialize", "--count-on-end"));
+			const response = yield* server.handshake();
+			assert.isDefined(response.error, "control: the server refused initialize");
+			yield* server.closeStdin;
+			const count = JSON.parse(yield* server.nextLine) as {
+				readonly params: { readonly methods: ReadonlyArray<string> };
+			};
+			assert.deepStrictEqual(count.params.methods, ["initialize"]);
+		}).pipe(Effect.timeout("3 seconds"), Effect.provide(NodeServices.layer)),
+	);
+
 	it.live("handshake speaks server/discover on a stateless revision and sends nothing after it", () =>
 		Effect.gen(function* () {
 			const server = yield* McpProcess.spawn(command("--count-on-end"));

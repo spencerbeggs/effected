@@ -13,6 +13,13 @@
 * Updated Some subprocess paths record no spawn metric
 * Updated actions-storage
 * Updated effected.toml: the build config's tables, defaults and discovery
+* Updated @effected/cli-kit
+* Updated @effected/github
+* Updated @effected/github resource services
+* Updated @effected/mcp-kit
+* Added GitHub ignores a status sent to a completed check run but applies its output and conclusion
+* Updated Never hand-edit the construct index — regenerate it
+* Updated The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
 
 ## 2026-12-14
 

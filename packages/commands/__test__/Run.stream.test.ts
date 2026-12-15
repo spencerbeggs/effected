@@ -154,6 +154,34 @@ describe("Run.stream's line bound", () => {
 	);
 });
 
+describe("Run.stream across chunk boundaries", () => {
+	it.effect("joins a line split across chunks, a character split mid-sequence, and a CRLF split between two", () =>
+		Effect.gen(function* () {
+			const wide = new TextEncoder().encode("é\n");
+			const { run } = scripted(
+				{ stdout: ["on", "e\ntw", "o\r", "\n", wide.subarray(0, 1), wide.subarray(1)] },
+				Stream.runCollect(Run.stream(command)),
+			);
+			assert.deepStrictEqual([...(yield* run)], ["one", "two", "é"]);
+		}),
+	);
+
+	it.effect("counts a line's bytes across its chunks against maxLineBytes", () =>
+		Effect.gen(function* () {
+			const { spawner, run } = scripted(
+				{ stdout: ["ok\n", "x".repeat(10), `${"x".repeat(10)}\n`], hang: true },
+				drain(Run.stream(command, { maxLineBytes: 16 })),
+			);
+			const { seen, error } = yield* run;
+			assert.deepStrictEqual(seen, ["ok"]);
+			if (!(error instanceof CommandOutputError))
+				return assert.fail(`expected CommandOutputError, got ${String(error)}`);
+			assert.strictEqual(error.kind, "tooLarge");
+			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM"]);
+		}),
+	);
+});
+
 describe("Run.stream's splitter", () => {
 	const split = (chunks: ReadonlyArray<string | Uint8Array>, limit = 1024) =>
 		Stream.runCollect(
@@ -198,6 +226,25 @@ describe("Run.stream's child never outlives the stream", () => {
 				Stream.runCollect(Stream.take(Run.stream(command), 1)),
 			);
 			assert.deepStrictEqual([...(yield* run)], ["one"]);
+			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM"]);
+		}),
+	);
+
+	it.effect("a consumer that stops on a line still arriving stops the child without waiting for the rest", () =>
+		Effect.gen(function* () {
+			const { spawner, run } = scripted(
+				{
+					hang: true,
+					stdout: ["one\n", { data: "two\n", delay: "1 second" }, { data: "three\n", delay: "1 hour" }],
+				},
+				Stream.runCollect(Stream.take(Run.stream(command), 2)),
+			);
+			const fiber = yield* Effect.forkChild(run);
+			yield* TestClock.adjust("999 millis");
+			assert.strictEqual(fiber.pollUnsafe(), undefined, "the second line has not arrived");
+			assert.deepStrictEqual(killsOf(spawner), []);
+			yield* TestClock.adjust("1 milli");
+			assert.deepStrictEqual([...(yield* Fiber.join(fiber))], ["one", "two"]);
 			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM"]);
 		}),
 	);
@@ -264,6 +311,49 @@ describe("Run.stream's timeout", () => {
 			assert.strictEqual(failed.signal, "SIGKILL");
 			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM", "SIGKILL"]);
 		}),
+	);
+
+	it.effect('a long line that arrives after the timeout fired, while its stop waits, reports "timeout"', () =>
+		Effect.gen(function* () {
+			const { spawner, run } = scripted(
+				{
+					hang: true,
+					trap: ["SIGTERM"],
+					stdout: ["one\n", { data: `${"x".repeat(64)}\n`, delay: "2 seconds" }],
+				},
+				drain(Run.stream(command, { timeout: "1 second", maxLineBytes: 16 })),
+			);
+			const fiber = yield* Effect.forkChild(run);
+			yield* TestClock.adjust("1 second");
+			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM"], "the timeout's stop has begun");
+			yield* TestClock.adjust("1 second");
+			assert.strictEqual(fiber.pollUnsafe(), undefined, "the long line waits for the timeout's stop");
+			yield* TestClock.adjust(Run.DEFAULT_KILL_GRACE);
+			const { seen, error } = yield* Fiber.join(fiber);
+			assert.deepStrictEqual(seen, ["one"]);
+			const failed = failedKind(error);
+			assert.strictEqual(failed.kind, "timeout");
+			assert.strictEqual(failed.escalated, true);
+			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM", "SIGKILL"]);
+		}),
+	);
+
+	it.effect(
+		"a consumer that stops reading while the timeout's stop waits closes on that stop, with no second signal",
+		() =>
+			Effect.gen(function* () {
+				const { spawner, run } = scripted(
+					{ hang: true, trap: ["SIGTERM"], stdout: ["one\n", { data: "two\n", delay: "2 seconds" }, "three\n"] },
+					Stream.runCollect(Stream.take(Run.stream(command, { timeout: "1 second" }), 2)),
+				);
+				const fiber = yield* Effect.forkChild(run);
+				yield* TestClock.adjust("2 seconds");
+				assert.strictEqual(fiber.pollUnsafe(), undefined, "the close waits for the timeout's stop");
+				assert.deepStrictEqual(killsOf(spawner), ["SIGTERM"]);
+				yield* TestClock.adjust(Run.DEFAULT_KILL_GRACE);
+				assert.deepStrictEqual([...(yield* Fiber.join(fiber))], ["one", "two"]);
+				assert.deepStrictEqual(killsOf(spawner), ["SIGTERM", "SIGKILL"]);
+			}),
 	);
 
 	it.effect("a child that exits before the deadline ends the stream with its own exit", () =>

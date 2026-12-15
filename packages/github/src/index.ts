@@ -75,6 +75,7 @@ export {
 	type CompleteCheckRunOptions,
 	type ConcludeCheckRun,
 	type CreateCheckRunOptions,
+	type GuardedCheckRunUpdate,
 	type ListCheckRunsOptions,
 	ReportedCheckConclusion,
 	ReportedCheckRunOutput,

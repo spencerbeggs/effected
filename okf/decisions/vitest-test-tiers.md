@@ -34,10 +34,10 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T00:14:40Z
+  at: 2026-12-15T20:27:40Z
 x-okfit-integrity:
   generated:
-    body: 200a67bc03b94bf8
+    body: 439cf6a4c25a79de
   verified:
     by: human:spencer
     at: 2026-12-10T01:35:52Z
@@ -78,6 +78,8 @@ Two things then grew past that split. The step reached 38 minutes with 87% of th
 - **`hostile`** — what `pnpm ci:test:hostile` runs, coverage off, with `fileParallelism: false`. It includes every `*.hostile.test.ts` file, selected by suffix, and a project with none is dropped. These files bound how work grows with its input, and a growth ratio needs the runner to itself: run in parallel with the other slow files, they failed two of four Slow Tests runs, each just past its bound (#1387).
 - **`full`** — what `pnpm ci:test:full` runs, coverage off. Each project includes only its depth-aware files, the ones named `.parity.test.ts`, `.corpus.test.ts` or `.property.test.ts`, and gets `EFFECTED_TEST_DEPTH=full` in its test environment.
 - **Unset** — every local run — runs everything **except the hostile files**, at sample depth. `pnpm test:hostile` runs the hostile tier and `pnpm test:full` the full tier, each with coverage off.[^root-package-json]
+
+To run one hostile file, set the tier on a direct vitest run: `EFFECTED_TEST_TIER=hostile pnpm vitest run <file>`. `pnpm test:hostile -- <file>` does not narrow the run, which goes on to run the whole hostile tier, and a plain `pnpm vitest run <file>` names a file the unset tier excludes, so it collects nothing and exits 1 with `Tests: 0/0`.
 
 A tier drops a project that has none of its files, so `--project` naming such a package matches nothing and vitest stops with its no-projects error instead of passing a run of zero tests. `EFFECTED_TEST_DEPTH` is `sample` or `full`; unset is `sample`, and the config parses it on every run, so a mistyped depth stops a run whose files never read it.[^vitest-config]
 

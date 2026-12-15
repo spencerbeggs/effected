@@ -69,3 +69,13 @@ hand-rolling a spawner stub per suite. A recorded `SpawnRecord.args` is
 `ReadonlyArray<CommandLine.Word>`, so a `Redacted` argument stays `Redacted`
 in the record (compare with `args.map(String)` or against the `Redacted`
 itself); the script function sees it as `"<redacted>"`.
+
+Script output that arrives in pieces or over time as a list of chunks:
+`stdout: ["on", "e\n", { data: "late\n", delay: "2 seconds" }]` emits each
+chunk separately, and a delayed one once `TestClock` passes its delay, so a
+test can split a line across chunks or have output arrive while a timeout's
+stop waits. Pair delays with `hang: true` for a child still running while it
+writes: a delay never holds the exit of one that does not hang. A `kill` of a
+child that has already ended fails with a `PlatformError` and is not listed in
+`SpawnRecord.kills`, as the Node backend's kill fails then, so `kills` lists
+only signals a running child received.

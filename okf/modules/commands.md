@@ -35,10 +35,10 @@ sources:
     resource: ../../packages/commands/src/internal/veil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-15T19:41:07Z
+  at: 2026-12-15T20:27:40Z
 x-okfit-integrity:
   generated:
-    body: e10cad2857437dc2
+    body: 221d0e8317d8ecf9
 ---
 
 # @effected/commands
@@ -993,9 +993,26 @@ resolving) until a kill ends it: a kill with a signal the result's `trap` does
 not list settles it as `Signaled` with that signal, a trapped signal is
 recorded and the process runs on (the shape of a child that ignores
 `SIGTERM`), and `SIGKILL` cannot be trapped. Each `SpawnRecord` lists the
-signals its handle's `kill` received in `kills`. The scripted `kill` returns at
+signals its handle's `kill` delivered to a running process in `kills`. A kill
+of a process that has already ended (one that does not hang, or a hanging one
+a kill already ended) fails with an `Unknown` `PlatformError` from `kill` and
+is not recorded, because core's Node backend does the same: once the child's
+exit is recorded its group signal fails with `ESRCH`, its fallback
+`ChildProcess.kill` returns `false`, and the kill fails with no signal
+delivered (probed against `@effect/platform-node` while closing the
+test-double gap `Run.stream`'s bounds left). `Run.stream`'s finalizer reads
+`isRunning` before it stops a child for that reason, and `stopChild` ignores a
+failed kill. The scripted `kill` returns at
 once and ignores `forceKillAfter`, so a test of an escalation drives the grace
-from the run's side with a `TestClock`. It is
+from the run's side with a `TestClock`. `stdout` and `stderr` may be a list of
+`ScriptChunk`s, each emitted as its own chunk (a line, a CRLF or a UTF-8
+sequence split across a boundary), and a `{ data, delay }` chunk arrives once
+its delay has passed on the `Clock`, counted from the chunk before it, so a
+`TestClock` stages output that keeps arriving while a timeout's stop waits.
+The handle's `all` merges two timed streams as their chunks arrive and serves
+untimed ones stdout first. A delay never holds the exit of a process that
+does not hang (pair it with `hang` for a child still running while it
+writes), and a kill does not cut a chunk still to come. It is
 not an exception to the one rule: it implements nothing for production, it
 *provides* core's own contract from a caller's script, the test-side
 analogue of `makeTest` on a service. The spawn log records whether `unref`

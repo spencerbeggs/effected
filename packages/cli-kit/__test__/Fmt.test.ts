@@ -389,6 +389,29 @@ describe("Fmt.errorText", () => {
 		assert.strictEqual(Fmt.describe, ErrorText.describe);
 		assert.strictEqual(Fmt.causeMessage, ErrorText.causeMessage);
 		assert.strictEqual(Fmt.errorText, ErrorText.of);
+		assert.strictEqual(Fmt.withOutput, ErrorText.withOutput);
+	});
+});
+
+describe("Fmt.withOutput", () => {
+	it("is the value's own messageWithOutput() when it offers one", () => {
+		const failure = {
+			message: "git fetch failed (exit 128)",
+			messageWithOutput: () => "git fetch failed (exit 128):\nfatal: no remote",
+		};
+		assert.strictEqual(Fmt.describe(failure), "git fetch failed (exit 128)", "control: describe drops the output");
+		assert.strictEqual(Fmt.withOutput(failure), "git fetch failed (exit 128):\nfatal: no remote");
+	});
+
+	it("reads as describe reads it otherwise, a throwing method included", () => {
+		assert.strictEqual(Fmt.withOutput(new Error("boom")), "boom");
+		const throwing = {
+			message: "plain",
+			messageWithOutput: () => {
+				throw new Error("no");
+			},
+		};
+		assert.strictEqual(Fmt.withOutput(throwing), "plain");
 	});
 });
 

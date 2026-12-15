@@ -88,6 +88,10 @@ Rules that bite while editing:
   fails on any other import in the built entry. Its test children end
   themselves after two minutes, so a failing test leaves nothing behind
   for good; keep that when adding one.
+- **`ScriptedSpawner` is the platform's shape, not a convenience.** Its
+  `kill` of an ended child fails and records nothing because core's Node
+  backend fails one; a scripted delay runs on the `Clock` and never holds a
+  non-hanging child's exit. Re-probe the real backend before changing either.
 - **A type re-exported from both entries must not `{@link}` a symbol only
   `.` exports** — that is an `ae-unresolved-link` on the node-sync report;
   spell it in backticks.

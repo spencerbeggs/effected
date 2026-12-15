@@ -68,7 +68,9 @@ construct-index bats suites.
   and again after any edit, a formatter pass included). Run it with bare
   `node` and a verb: `generate [--only <pkg>]` rewrites the tables, `check
   [--only <pkg>] [--require-intent]` verifies them; a bare `--only` is a
-  usage error. Then rebuild the plugin.
+  usage error. The root scripts `pnpm constructs:generate` and `pnpm
+  constructs:check` (which adds `--require-intent`) run it and pass any
+  further arguments through. Then rebuild the plugin.
 
 **The plugin carries no machinery for grading itself.** `.claude/skills/improve`
 maintains `plugin/skills/` and `.claude/skills/constructs` maintains the

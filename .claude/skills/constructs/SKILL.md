@@ -32,7 +32,8 @@ intent annotation with the static's verbs and objects, then regenerate.
    with exit 2 and a `build first:` message; a model older than any file in
    its package's `src/` fails with exit 3 and a `stale doc model:` message
    naming the package, both timestamps and the rebuild command.
-2. `node plugin/scripts/generate-constructs.mts check --require-intent --only <pkg,...>` —
+2. `pnpm constructs:check --only <pkg,...>` (the root script for
+   `node plugin/scripts/generate-constructs.mts check --require-intent`) —
    lists stale annotations and unannotated value constructs for those
    packages (drop `--only` to check the whole kit; every model must then be
    fresh).
@@ -44,7 +45,8 @@ intent annotation with the static's verbs and objects, then regenerate.
    diff changes during the hook: one agent's annotation can land in the
    other's commit. When agents share a tree, give the annotations to one of
    them, or commit the file on its own after both finish.
-4. `node plugin/scripts/generate-constructs.mts generate --only <pkg,...>` —
+4. `pnpm constructs:generate --only <pkg,...>` (the root script for
+   `node plugin/scripts/generate-constructs.mts generate`) —
    rewrites only those packages' committed tables, leaving every other table
    byte-identical. Name every package whose table the change touches,
    including the other side of an `implements` link. A bare `generate` reads
@@ -74,7 +76,7 @@ intent annotation with the static's verbs and objects, then regenerate.
    It regenerates and checks **every** package, never an `--only` subset, so
    it is the check that catches a table you did not name in step 4: a green
    `check --only <pkg,...>` is not a green repo. Run it, then
-   `node plugin/scripts/generate-constructs.mts check --require-intent` with
+   `pnpm constructs:check` with
    no `--only`, before every commit that touches exports or TSDoc.
    `construct-index.bats` beside it pins the generator against fixtures.
 
