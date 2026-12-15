@@ -1,5 +1,13 @@
 # @effected/jwt
 
+## 0.13.2
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.10.0 | 0.11.0 |
+
 ## 0.13.1
 
 ### Refactoring

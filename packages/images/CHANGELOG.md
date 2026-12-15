@@ -1,5 +1,13 @@
 # @effected/images
 
+## 0.13.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.10.0 | 0.11.0 |
+
 ## 0.13.0
 
 ### Breaking Changes

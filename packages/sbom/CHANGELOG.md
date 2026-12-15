@@ -1,5 +1,15 @@
 # @effected/sbom
 
+## 0.24.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.10.0 | 0.11.0 |
+| @effected/oidc | dependency | updated | 0.7.1 | 0.7.2 |
+| @effected/package-json | dependency | updated | 0.35.7 | 0.35.8 |
+
 ## 0.24.0
 
 ### Breaking Changes

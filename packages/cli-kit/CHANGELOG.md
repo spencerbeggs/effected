@@ -1,5 +1,31 @@
 # @effected/cli
 
+## 0.42.0
+
+### Features
+
+- `Fmt.withOutput` is `@effected/kit`'s `ErrorText.withOutput`: a failure as text with the output its error keeps off `message` (`messageWithOutput()`), otherwise `Fmt.describe`
+
+### Refactoring
+
+- The `error.type` computation behind a run's trace attribute moved to an internal file shared byte for byte with `@effected/lsp`; the recorded value does not change [#1727][#1727]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/commands | dependency | updated | 0.27.0 | 0.28.0 |
+| @effected/env | dependency | updated | 0.15.1 | 0.15.1 |
+| @effected/glob | dependency | updated | 0.26.1 | 0.27.0 |
+| @effected/kit | dependency | updated | 0.23.0 | 0.24.0 |
+| @effected/walker | dependency | updated | 0.37.1 | 0.38.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1727]: https://github.com/spencerbeggs/effected/pull/1727
+
 ## 0.41.3
 
 ### Bug Fixes
