@@ -203,17 +203,18 @@ export interface GitRunOptions {
 	 * **What it covers.** Every member. The read set reaches the local read
 	 * members (`status`, `workTreeState`, `operationInProgress`,
 	 * `unstagedChanges`, `stagedChanges`, `untrackedFiles`, `ignoredFiles`, `workingChanges`, `diffFile`, `changedFiles`,
-	 * `nameStatus`, `show`, `lsTree`, `lsFiles`, `log`, `commitInfo`,
+	 * `nameStatus`, `workTreePatch`, `workTreePatchEntries`, `wouldOverwrite`, `conflictMarkers`, `show`, `lsTree`,
+	 * `lsFiles`, `objectInfo`, `readObject`, `log`, `commitInfo`,
 	 * `revParse`, `refExists`, `mergeBase`, `mergeBaseOption`, `aheadBehind`,
 	 * `followState`, `currentBranch`, `upstream`, `repoRoot`, `commonDir`,
-	 * `gitDir`, `treeIdentity`, `isShallow`, `submoduleStatus`, `submoduleState`, `submoduleUrlBase`,
-	 * `configGet`, `configList`, `branchList`, `tagList`, `forEachRef`,
-	 * `revList`, `stashList`, `worktreeList`, `checkIgnore`,
+	 * `gitDir`, `stamp`, `treeIdentity`, `isShallow`, `submoduleStatus`, `submoduleState`, `submoduleUrlBase`,
+	 * `configGet`, `configGetAll`, `configList`, `configListWithScope`, `branchList`, `tagList`, `forEachRef`,
+	 * `revList`, `stashList`, `worktreeList`, `checkIgnore`, `infoExcludeList`,
 	 * `sparseCheckoutList`, `defaultBranch`, `remoteUrl`, `version`) and the
 	 * network reads (`lsRemote`, `remoteHead`); the write set every mutating
 	 * member. Two vectors need no override for the reads: git starts a pager
 	 * only when stdout is a terminal, and every spawn's stdout is a pipe; and
-	 * the patch member `diffFile` already passes `--no-ext-diff --no-textconv`,
+	 * the patch members, `diffFile` and `workTreePatch`, already pass `--no-ext-diff --no-textconv`,
 	 * while the other diff and log members print no patch, so `diff.external`
 	 * and a diff driver's `textconv` or `command` never run.
 	 *

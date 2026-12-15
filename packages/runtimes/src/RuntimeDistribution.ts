@@ -138,10 +138,13 @@ const PRERELEASE_HOME: Record<Runtime, string> = {
  *
  * @remarks
  * Either the host was never a target (Deno on 32-bit ARM), or the target came
- * or went at another version (native Windows on ARM: Node.js from `19.9.0`,
- * Bun from `1.3.10`, Deno from `2.6.8`; Node.js on 32-bit ARM Linux ends with
- * `23.x`, and Node.js's macOS x64 tarball with `26.x`). No fallback is chosen for the caller: a Windows on ARM host that
- * wants the x64 build under emulation asks for `arch: "x64"` itself.
+ * or went at another version (Deno on Linux ARM before `1.40.3`; Node.js on
+ * 32-bit ARM Linux ends with `23.x`, and Node.js's macOS x64 tarball with
+ * `26.x`). An arm64 Windows or macOS host is refused only when the x64 build
+ * it would run under emulation is missing too: before a native build exists
+ * (Windows on ARM: Node.js before `19.9.0`, Bun before `1.3.10`, Deno before
+ * `2.6.8`; Apple silicon: Deno before `1.6.0`) the answer is the x64 build,
+ * marked `emulated` (see {@link RuntimeDistribution}).
  *
  * @public
  */
@@ -298,6 +301,22 @@ const nodeAlpha = (prerelease: ReadonlyArray<string | number>): boolean => prere
 /** Bun and Deno publish no prerelease release at or above their table's floor. */
 const noPrerelease = (): boolean => false;
 
+// The host an arm64 Windows or macOS host runs under emulation when a runtime publishes no native build for it at
+// that version: Windows 11 on ARM runs x64 programs (Prism) and macOS on Apple silicon runs them (Rosetta 2). Linux
+// on ARM has no such layer, so it has no row. The same rule for every runtime, so the tables answer alike.
+const EMULATED_BY: ReadonlyMap<string, RuntimeArch> = new Map([
+	[hostKey("win32", "arm64"), "x64"],
+	[hostKey("darwin", "arm64"), "x64"],
+]);
+
+/** What a lookup found: the release, the target's name, and whether it is a build the host runs under emulation. */
+interface Found {
+	readonly version: string;
+	readonly release: SemVer;
+	readonly target: string;
+	readonly emulated: boolean;
+}
+
 /**
  * Parse the version, check the table's floor, and find the host's target, or fail with why not.
  */
@@ -307,10 +326,7 @@ const lookup = (
 	minimum: Version,
 	targets: ReadonlyMap<string, Target>,
 	acceptsPrerelease: (prerelease: ReadonlyArray<string | number>) => boolean,
-): Result.Result<
-	{ readonly version: string; readonly release: SemVer; readonly target: string },
-	DistributionError
-> => {
+): Result.Result<Found, DistributionError> => {
 	const parsed =
 		typeof request.version === "string" ? SemVer.parseResult(request.version) : Result.succeed(request.version);
 	if (Result.isFailure(parsed)) return Result.fail(parsed.failure);
@@ -328,11 +344,19 @@ const lookup = (
 		);
 	}
 	const target = targets.get(hostKey(request.os, request.arch));
-	if (target === undefined || !published(target, release)) {
-		return Result.fail(UnsupportedHostError.make({ runtime, version, os: request.os, arch: request.arch }));
+	if (target !== undefined && published(target, release)) {
+		return Result.succeed({ version, release, target: target.name, emulated: false });
 	}
-	return Result.succeed({ version, release, target: target.name });
+	const emulatedArch = EMULATED_BY.get(hostKey(request.os, request.arch));
+	const emulated = emulatedArch === undefined ? undefined : targets.get(hostKey(request.os, emulatedArch));
+	if (emulated !== undefined && published(emulated, release)) {
+		return Result.succeed({ version, release, target: emulated.name, emulated: true });
+	}
+	return Result.fail(UnsupportedHostError.make({ runtime, version, os: request.os, arch: request.arch }));
 };
+
+/** The `emulated` key of an answer: present, and `true`, only on a build the host runs under emulation. */
+const emulation = (emulated: boolean): { readonly emulated?: true } => (emulated ? { emulated: true } : {});
 
 /**
  * Where the publisher's SHA-256 checksum for one archive is published.
@@ -382,6 +406,22 @@ const checksumOf = (
  *   ships none for this release (Deno before `2.0.1`). This is a location,
  *   not a digest: the module does no IO, so fetching it is
  *   `RuntimeChecksum.sha256` from `@effected/runtimes/checksum`.
+ * - `emulated` — `true` when the archive is the x64 build for an arm64
+ *   Windows or macOS host, because the runtime publishes no native arm64
+ *   build at that version; absent on every native answer, never `false`.
+ *
+ * **Emulation.** Windows 11 on ARM runs x64 programs under emulation, and
+ * macOS on Apple silicon runs them under Rosetta 2, so for those two hosts a
+ * release with no native arm64 build answers its x64 build, with
+ * `emulated: true`, instead of failing: Windows on ARM before Node.js `19.9.0`, Bun
+ * `1.3.10` and Deno `2.6.8`, and Apple silicon before Deno `1.6.0`. The rule
+ * is the same for every runtime. At and above those versions the native
+ * build is the answer and has no `emulated` key. The x64 build runs slower
+ * than a native one, Windows 10 on ARM cannot run it, and a Mac needs Rosetta
+ * installed; a caller that must not run emulated checks `emulated` and
+ * refuses. Linux on ARM has no emulation layer, so a missing native build
+ * there is still {@link UnsupportedHostError}, as is a host whose x64 build
+ * is missing too (Bun on Windows before `1.1.0`).
  *
  * | Runtime | Archive | `subdirectory` |
  * | --- | --- | --- |
@@ -409,6 +449,11 @@ export class RuntimeDistribution extends Schema.Class<RuntimeDistribution>("Runt
 	binary: Schema.String,
 	/** Where the publisher's SHA-256 checksum for the archive is published; absent when it ships none. */
 	checksum: Schema.optionalKey(RuntimeChecksumSource),
+	/**
+	 * `true` when the archive is the x64 build an arm64 Windows or macOS host runs under emulation, because no native
+	 * build is published at that version; absent on a native answer, never `false`.
+	 */
+	emulated: Schema.optionalKey(Schema.Literal(true)),
 }) {
 	/**
 	 * Node.js, from `https://nodejs.org/dist`.
@@ -416,7 +461,9 @@ export class RuntimeDistribution extends Schema.Class<RuntimeDistribution>("Runt
 	 * @remarks
 	 * A gzipped tarball on POSIX and a zip on Windows. Both wrap everything in a
 	 * `node-v{version}-{platform}-{arch}` directory; the executable is under its
-	 * `bin` on POSIX and at its top on Windows. Covers `16.0.0` onward,
+	 * `bin` on POSIX and at its top on Windows. Windows on ARM before `19.9.0`
+	 * (and every 18.x, which never gained the build) answers `win-x64` with
+	 * `emulated: true`. Covers `16.0.0` onward,
 	 * including the `alpha` prereleases `/dist` publishes; any other prerelease
 	 * (an rc, a nightly, a V8-canary build) is refused, because those live under
 	 * other roots. A prerelease has the targets of the release it precedes.
@@ -429,7 +476,7 @@ export class RuntimeDistribution extends Schema.Class<RuntimeDistribution>("Runt
 	static nodeResult(request: DistributionRequest): Result.Result<RuntimeDistribution, DistributionError> {
 		return Result.map(
 			lookup("node", request, NODE_MINIMUM, NODE_TARGETS, nodeAlpha),
-			({ version, release, target }) => {
+			({ version, release, target, emulated }) => {
 				const stem = `node-v${version}-${target}`;
 				const root = `https://nodejs.org/dist/v${version}`;
 				const file = request.os === "win32" ? `${stem}.zip` : `${stem}.tar.gz`;
@@ -441,6 +488,7 @@ export class RuntimeDistribution extends Schema.Class<RuntimeDistribution>("Runt
 							subdirectory: stem,
 							binary: "node.exe",
 							...checksum,
+							...emulation(emulated),
 						})
 					: RuntimeDistribution.make({
 							url: `${root}/${file}`,
@@ -448,6 +496,7 @@ export class RuntimeDistribution extends Schema.Class<RuntimeDistribution>("Runt
 							subdirectory: `${stem}/bin`,
 							binary: "node",
 							...checksum,
+							...emulation(emulated),
 						});
 			},
 		);
@@ -459,7 +508,9 @@ export class RuntimeDistribution extends Schema.Class<RuntimeDistribution>("Runt
 	 * @remarks
 	 * A zip whose one top-level directory repeats the target name, with the
 	 * executable inside it. Covers `1.0.0` onward: Windows from `1.1.0`, native
-	 * Windows on ARM from `1.3.10`. The standard build is chosen; the
+	 * Windows on ARM from `1.3.10`. Windows on ARM from `1.1.0` to `1.3.9`
+	 * answers `bun-windows-x64` with `emulated: true`; from `1.3.10` it answers
+	 * `bun-windows-aarch64` with no `emulated` key. The standard build is chosen; the
 	 * `-baseline` (no AVX2), `-musl` and `-android` variants are not. Every
 	 * prerelease is refused: Bun tags none from `1.0.0` on. `checksum` names
 	 * the release's `SHASUMS256.txt` asset, which every covered release
@@ -471,7 +522,7 @@ export class RuntimeDistribution extends Schema.Class<RuntimeDistribution>("Runt
 	static bunResult(request: DistributionRequest): Result.Result<RuntimeDistribution, DistributionError> {
 		return Result.map(
 			lookup("bun", request, BUN_MINIMUM, BUN_TARGETS, noPrerelease),
-			({ version, release, target }) => {
+			({ version, release, target, emulated }) => {
 				const root = `https://github.com/oven-sh/bun/releases/download/bun-v${version}`;
 				return RuntimeDistribution.make({
 					url: `${root}/${target}.zip`,
@@ -479,6 +530,7 @@ export class RuntimeDistribution extends Schema.Class<RuntimeDistribution>("Runt
 					subdirectory: target,
 					binary: request.os === "win32" ? "bun.exe" : "bun",
 					...checksumOf(BUN_CHECKSUMS, release, `${root}/SHASUMS256.txt`, `${target}.zip`),
+					...emulation(emulated),
 				});
 			},
 		);
@@ -491,6 +543,8 @@ export class RuntimeDistribution extends Schema.Class<RuntimeDistribution>("Runt
 	 * A zip named by Rust target triple, holding the executable alone at its
 	 * top, so there is no `subdirectory`. Covers `1.0.0` onward: Apple silicon
 	 * from `1.6.0`, Linux on ARM from `1.40.3`, Windows on ARM from `2.6.8`.
+	 * Before those, Apple silicon and Windows on ARM answer the x64 build with
+	 * `emulated: true`; Linux on ARM fails with {@link UnsupportedHostError}.
 	 * Every prerelease is refused: Deno's only ones (`1.0.0-rc1` to `rc3`) come
 	 * before `1.0.0`, where the table starts. `checksum` names the zip's own
 	 * `.sha256sum` asset from `2.0.1` and is absent before: 1.x publishes none,
@@ -502,7 +556,7 @@ export class RuntimeDistribution extends Schema.Class<RuntimeDistribution>("Runt
 	static denoResult(request: DistributionRequest): Result.Result<RuntimeDistribution, DistributionError> {
 		return Result.map(
 			lookup("deno", request, DENO_MINIMUM, DENO_TARGETS, noPrerelease),
-			({ version, release, target }) => {
+			({ version, release, target, emulated }) => {
 				const file = `deno-${target}.zip`;
 				const url = `https://github.com/denoland/deno/releases/download/v${version}/${file}`;
 				return RuntimeDistribution.make({
@@ -510,6 +564,7 @@ export class RuntimeDistribution extends Schema.Class<RuntimeDistribution>("Runt
 					format: "zip",
 					binary: request.os === "win32" ? "deno.exe" : "deno",
 					...checksumOf(DENO_CHECKSUMS, release, `${url}.sha256sum`, file),
+					...emulation(emulated),
 				});
 			},
 		);

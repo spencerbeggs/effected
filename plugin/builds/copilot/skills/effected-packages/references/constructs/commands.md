@@ -60,11 +60,14 @@
 | `RunOnceOutcome` | TypeAlias | How a run-once call ended. | |
 | `RunOnceSyncHost` | Interface | Everything `RunOnce.runSync` runs against. | |
 | `RunOptions` | Interface | Policy for one run. | |
-| `RunSpawnError` | TypeAlias | How `Run.stream` and `Run.detach` can fail: the process could not be started, or for `Run.stream` a stream could not be read (`"spawn"`). | |
+| `RunSpawnError` | TypeAlias | How `Run.detach` can fail: the process could not be started (`"spawn"`). | |
+| `RunStreamError` | TypeAlias | How `Run.stream` can fail, at the point the stream reaches it: the process never started or a stream could not be read (`"spawn"`), it exited non-zero (`"nonZero"`) or a signal the run did not send ended it (`"signaled"`), both at the stream's end, its `RunStreamOptions.timeout` stopped it (`"timeout"`, only when one is set), or a line passed `RunStreamOptions.maxLineBytes` (`"tooLarge"`). The kinds of `RunTextError`. | |
+| `RunStreamOptions` | Interface | Policy for one `Run.stream`. | |
 | `RunTextError` | TypeAlias | How `Run.text`, `Run.lines` and `Run.bytes` can fail: `RunCollectError`, and a non-zero exit as kind `"nonZero"`. | |
 | `SECRET_FLAGS` | Variable | Argument tokens whose *following* positional (or `=`-joined value) is a secret. Lowercase; matching is case-insensitive. | argv flag names whose following value is treated as a secret to redact |
+| `ScriptChunk` | TypeAlias | One chunk of a scripted stream, given as a list in a `ScriptResult`'s `stdout` or `stderr`: text (encoded as UTF-8) or raw bytes, emitted as it is, or `{ data, delay }` to emit `data` once `delay` has passed. | |
 | `ScriptResult` | TypeAlias | One scripted outcome for a spawned command. | |
-| `ScriptedSpawner` | Class | A scripted `ChildProcessSpawner` test double: script each spawn's outcome, read back what was spawned. | test double for ChildProcessSpawner: script each spawn's outcome, inspect recorded spawns, script a child that traps SIGTERM (`trap`), record the signals a run killed it with (`kills`), hang until killed |
+| `ScriptedSpawner` | Class | A scripted `ChildProcessSpawner` test double: script each spawn's outcome, read back what was spawned. | test double for ChildProcessSpawner: script each spawn's outcome, inspect recorded spawns, script a child that traps SIGTERM (`trap`), record the signals a run killed it with (`kills`), hang until killed, emit output in chunks or after a delay on the Clock |
 | `SpawnRecord` | Interface | What the scripted spawner observed for one spawn, in call order. | |
 | `SpawnScript` | TypeAlias | The script a `ScriptedSpawner` answers spawns from: the executable and argv in, a `ScriptResult` out. A `Redacted` argument reaches the script as its placeholder (`"<redacted>"`), never its value; the `SpawnRecord` keeps the `Redacted` itself. | |
 | `SyncRun` | TypeAlias | Runs `command` with `args` synchronously, with no shell, to completion. | |

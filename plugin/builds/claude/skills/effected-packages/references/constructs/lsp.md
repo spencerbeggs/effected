@@ -33,3 +33,4 @@
 | `LspUriOptions` | Interface | Options for `LspUri.toPath` and `LspUri.fromPath`. | |
 | `LspUriPlatform` | TypeAlias | Which path syntax `LspUri` reads and writes: `"posix"` (`/home/a`) or `"win32"` (`C:\\Users\\a`, `\\\\server\\share\\a`). | |
 | `LspWorkspaceEdit` | Interface | A change to the workspace carried as `documentChanges`: an LSP `WorkspaceEdit`, as a `workspace/applyEdit` request or a code action sends it. | |
+| `LspWorkspaceFolder` | Interface | One workspace folder of `initialize`'s `workspaceFolders`: the LSP specification's `WorkspaceFolder`. | from `@effected/lsp/testing` |

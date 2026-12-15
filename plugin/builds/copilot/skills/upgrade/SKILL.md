@@ -67,6 +67,14 @@ NODE_OPTIONS= pnpm clean --lockfile --yes && NODE_OPTIONS= pnpm install --ignore
 
 The empty `NODE_OPTIONS` is load-bearing too. A session started through a `pnpm run` script (a repository's `claude` script, say) inherits the workspace's `nodeOptions` as `NODE_OPTIONS`. With `--import=tsx` in it, an install with no `node_modules` dies before tsx is installed. If the repository's `claude` script starts the session that way, suggest to the user that it begin with `NODE_OPTIONS=`.
 
+**Then run the build scripts the install skipped**, when `pnpm-workspace.yaml` allows any (an `allowBuilds` or `onlyBuiltDependencies` entry):
+
+```bash
+NODE_OPTIONS= pnpm rebuild --pending
+```
+
+`--ignore-scripts` skips every dependency's install script, the allowed ones included, and nothing in the install's output says so. Some builds need one, such as a postinstall that downloads a UI library's components or builds a native binary. Without it, such a repository fails later with files missing and no reason given. With `node_modules` in place, `rebuild --pending` runs the builds the install skipped.
+
 Dropping the lockfile is load-bearing. Its first document pins each config dependency independently of `pnpm-workspace.yaml`, and its body pins every resolved version, so a bumped pin plus a plain `pnpm install` reports the lockfile up to date and keeps the old versions. A `clean` script in the root `package.json` overrides the built-in `pnpm clean`: check `jq -r '.scripts.clean // empty' package.json` first, and if it does not remove `pnpm-lock.yaml` and every `node_modules`, delete them directly.
 
 Verify by resolution, not by reading manifests:

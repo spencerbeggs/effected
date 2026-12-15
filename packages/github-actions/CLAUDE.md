@@ -48,7 +48,10 @@ what matches what you touch:
 - Cache, artifacts, blob store, cache keys, tool and package-manager install
   (`provisionFile`, `provisionArchive`, `sha256`, the doubles' seeded
   `cached` entries, the `.effected-integrity.json` record a hit is checked
-  against, `verified`, `integrityUnverifiable`) →
+  against, `verified`, `integrityUnverifiable`, `provisionBuild` naming
+  neither a `binary` nor `requires`, the shared `verify` rule in
+  `internal/verified.ts` and its `VerifyInconclusive` pass-through, which
+  fails the call and keeps the entry) →
   `okf/interfaces/actions-storage.md` — Load when:
   touching `ActionCache`, `Artifact`, `BlobStore*`, `CacheKey`,
   `ToolInstaller` or `PackageManagerInstaller`.

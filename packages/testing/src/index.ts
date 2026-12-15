@@ -1,5 +1,5 @@
 /**
- * Private test support for the effected workspace: test depth, corpus sampling, growth measurement, span and metric capture, an OTLP capture client and a loopback OTLP collector, spawner faults and real child processes over the package sources.
+ * Private test support for the effected workspace: test depth, corpus sampling, growth measurement, span and metric capture, an OTLP capture client and a loopback OTLP collector, spawner faults, built import graphs and real child processes over the package sources.
  *
  * @packageDocumentation
  */
@@ -12,7 +12,9 @@ export type { GrowthOptions, GrowthResult } from "./Growth.js";
 export { Growth } from "./Growth.js";
 export type { MetricSeries } from "./MetricSnapshot.js";
 export { MetricSnapshot } from "./MetricSnapshot.js";
-export type { OtlpAttributes, OtlpExportedLog, OtlpExportedSpan } from "./OtlpCapture.js";
+export type { ModuleGraphOptions, ModuleGraphRead, ModuleGraphResult } from "./ModuleGraph.js";
+export { ModuleGraph } from "./ModuleGraph.js";
+export type { OtlpAttributes, OtlpExportedLog, OtlpExportedSpan, OtlpRequest, OtlpSpanKind } from "./OtlpCapture.js";
 export { OtlpCapture } from "./OtlpCapture.js";
 export type { OtlpCollectorUntilOptions } from "./OtlpCollector.js";
 export { OtlpCollector, OtlpCollectorTimeout } from "./OtlpCollector.js";

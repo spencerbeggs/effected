@@ -32,7 +32,8 @@ import { Schema, SchemaTransformation } from "effect";
  * @public
  */
 export const Sha256Hex: Schema.decodeTo<Schema.brand<Schema.String, "Sha256Hex">, Schema.String> = Schema.String.check(
-	Schema.isBetweenLength(64, 64),
+	// The pattern alone pins the length: a separate length check would only publish core's loose
+	// `minLength: 32` (half the length, since JSON Schema counts code points) in every consumer's document.
 	Schema.isPattern(/^[0-9A-Fa-f]{64}$/u),
 )
 	.annotate({ expected: "a SHA-256 digest as 64 hexadecimal digits" })

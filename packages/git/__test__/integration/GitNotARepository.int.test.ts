@@ -83,6 +83,7 @@ const CASES: Readonly<Record<string, Call>> = {
 	repoRoot: (git, cwd) => git.repoRoot(cwd),
 	commonDir: (git, cwd) => git.commonDir(cwd),
 	gitDir: (git, cwd) => git.gitDir(cwd),
+	stamp: (git, cwd) => git.stamp(cwd),
 	treeIdentity: (git, cwd) => git.treeIdentity(cwd),
 	upstream: (git, cwd) => git.upstream(cwd),
 	"configGet local": (git, cwd) => git.configGet(cwd, "a.b", { scope: "local" }),

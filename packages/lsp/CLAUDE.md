@@ -50,8 +50,9 @@ dispatcher to run each handler under; the kit still owns no loop), `LspUri`
 `LspProcess` (`spawn`; instances carry `send`, `sendRaw`, `nextMessage`,
 `readUntilResponse`, `closeStdin`, `exitCode`, `stderrSoFar`,
 `stderrUntil`, `stderrFinal`, `stdoutSoFar`, `stdoutFinal`,
-`assertOnlyFrames`, `handshake`, `connected`, `pid`, `kill`), `LspTestFailure`, plus the `LspHandshakeOptions`, `LspProbeOptions`
-(which extends it), `LspProbeResult`, `LspProcessStderrUntilOptions` and `LspMessage` types. `connected` turns
+`assertOnlyFrames`, `handshake`, `connected`, `pid`, `kill`), `LspTestFailure`, plus the `LspHandshakeOptions` (its `workspaceFolders` is
+omitted from `initialize` unless given, so `null` and absent stay apart), `LspProbeOptions`
+(which extends it), `LspProbeResult`, `LspProcessStderrUntilOptions`, `LspWorkspaceFolder` and `LspMessage` types. `connected` turns
 true when a reader reads a successful response to an `initialize` that `send` (or `handshake`) sent: `send` records
 each `initialize` id, so a hand-sent one counts too; `LspProbe` builds its request with the same `initializeRequest`.
 `testing.ts` re-exports `LspMessage` because its own signatures name it; api-extractor models each entrypoint as its own surface.

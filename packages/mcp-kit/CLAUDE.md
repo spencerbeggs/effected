@@ -96,7 +96,7 @@ carry `initialize`, `initializeWith`, `sentSoFar`, `receivedSoFar`, `settle`, `r
 `startRequest`, `notify`, `sendRaw`, `awaitOutboundMethod`, `stderrSoFar`,
 `consoleLogSoFar`, `close`, `stop`), `McpProcess` (`spawn`; instances carry `send`,
 `sendRaw`, `nextLine`, `readUntilResponse`, `handshake`, `closeStdin`,
-`exitCode`, `stderrSoFar`, `stderrUntil`, `stderrFinal`, `stdoutSoFar`, `transcript`, `pid`, `kill`), `McpProbe` (`initialize`),
+`exitCode`, `stderrSoFar`, `stderrUntil`, `stderrFinal`, `stdoutSoFar`, `transcript`, `connected`, `pid`, `kill`), `McpProbe` (`initialize`),
 `McpTestFailure`, `McpToolAudit` (`check`), plus the `McpHarnessOptions`,
 `McpProbeOptions`, `McpProbeResult`, `McpProcessStderrUntilOptions`, `McpProcessTranscript`, `McpToolAuditPolicy`, `JsonRpcMessage`,
 `ServedTool` and `ServedResource` types.
@@ -240,6 +240,9 @@ carry `initialize`, `initializeWith`, `sentSoFar`, `receivedSoFar`, `settle`, `r
   test did this — proves nothing against a server that stops at EOF without
   answering what is in flight: it drops the in-flight response, exits
   0, and reads as a pass with no response.
+- **`McpProcess.connected` is `LspProcess.connected`'s contract.** `send` records each `initialize` id, and
+  `nextLine` (under every reader) marks the process connected when it takes an error-free response to one; a
+  stateless `server/discover` handshake leaves it `false`.
 - **`McpProcess.handshake` always uses id 1.** A test's own requests should
   start at id 2 or above — the harness does not reserve or check this, so
   reusing id 1 collides with the handshake's own response.

@@ -12,6 +12,14 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 export type OtlpAttributes = Readonly<Record<string, unknown>>;
 
 /**
+ * An exported span's kind, read from the payload's numeric `kind`: the names `Tracer.SpanKind` uses, plus
+ * `unspecified` for `0`, a missing kind or a number OTLP does not define. Imported from `@effected/plugin/testing`.
+ *
+ * @public
+ */
+export type OtlpSpanKind = "unspecified" | "internal" | "server" | "client" | "producer" | "consumer";
+
+/**
  * One span as the OTLP JSON payload exported it: what `OtlpCollector` reads back. Imported from
  * `@effected/plugin/testing`.
  *
@@ -20,6 +28,22 @@ export type OtlpAttributes = Readonly<Record<string, unknown>>;
 export interface OtlpExportedSpan {
 	readonly name: string;
 	readonly spanId: string;
+	/**
+	 * The attributes of the resource the span was exported under, flattened like {@link OtlpExportedSpan.attributes}:
+	 * `service.name`, `service.version` and whatever else the exporter's resource carried. `{}` when it carried none.
+	 */
+	readonly resource: OtlpAttributes;
+	/** The span's kind, `internal` unless the program started it with another. */
+	readonly kind: OtlpSpanKind;
+	/** When the span started, in nanoseconds since the Unix epoch, `0n` when the payload carried no readable time. */
+	readonly startTimeUnixNano: bigint;
+	/** When the span ended, in nanoseconds since the Unix epoch, `0n` when the payload carried no readable time. */
+	readonly endTimeUnixNano: bigint;
+	/**
+	 * The span's object exactly as the decoded payload carried it, for a field this shape does not read: `traceId`,
+	 * `links`, `flags`, or an attribute value in its OTLP `AnyValue` form.
+	 */
+	readonly raw: unknown;
 	/** The parent span's id, `undefined` for a root span. */
 	readonly parentSpanId: string | undefined;
 	/** The span's status code (`0` unset, `2` error) and its message, `undefined` when the payload has none. */
@@ -51,25 +75,59 @@ const attributeValue = (value: Record<string, unknown>): unknown =>
 const flatten = (attributes: ReadonlyArray<KeyValue> | undefined): OtlpAttributes =>
 	Object.fromEntries((attributes ?? []).map((kv) => [kv.key, attributeValue(kv.value)]));
 
-/** One OTLP JSON request as a collector received it: where it was posted and its decoded body. */
+/**
+ * One OTLP JSON request as a collector kept it. Imported from `@effected/plugin/testing`.
+ *
+ * @public
+ */
 export interface OtlpRequest {
+	/**
+	 * The URL the request was sent to, as received: on `OtlpCollector` the request target, a path plus any query string
+	 * (`/v1/traces`; an OTLP exporter sends no query); on `OtlpCapture` the full URL the exporter called.
+	 */
 	readonly url: string;
+	/** The path alone, with no query string, host or scheme: `/v1/traces` or `/v1/logs`. Filter on this. */
+	readonly path: string;
+	/** The body, decoded as JSON. */
 	readonly body: unknown;
 }
+
+const KINDS: ReadonlyArray<OtlpSpanKind> = ["unspecified", "internal", "server", "client", "producer", "consumer"];
+
+const kindOf = (kind: unknown): OtlpSpanKind => (typeof kind === "number" ? KINDS[kind] : undefined) ?? "unspecified";
+
+/** A `*UnixNano` field (a decimal string, or a number from a lenient exporter) as a bigint, `0n` when unreadable. */
+const nanos = (value: unknown): bigint => {
+	if (typeof value !== "string" && typeof value !== "number") return 0n;
+	try {
+		return BigInt(value);
+	} catch {
+		return 0n;
+	}
+};
+
+/** The path of a request target or an absolute URL, with no query string. */
+export const pathOf = (url: string): string => new URL(url, "http://collector.invalid").pathname;
 
 /** Every span in the requests posted to a `/v1/traces` URL, in export order, flattened. */
 export const exportedSpans = (requests: ReadonlyArray<OtlpRequest>): ReadonlyArray<OtlpExportedSpan> =>
 	requests
-		.filter((request) => request.url.endsWith("/v1/traces"))
+		.filter((request) => request.path.endsWith("/v1/traces"))
 		.flatMap((request) =>
 			// biome-ignore lint/suspicious/noExplicitAny: the OTLP JSON payload, read structurally
-			((request.body as any)?.resourceSpans ?? []).flatMap((resource: any) =>
+			((request.body as any)?.resourceSpans ?? []).flatMap((resource: any) => {
+				const resourceAttributes = flatten(resource.resource?.attributes);
 				// biome-ignore lint/suspicious/noExplicitAny: the OTLP JSON payload, read structurally
-				(resource.scopeSpans ?? []).flatMap((scope: any) =>
+				return (resource.scopeSpans ?? []).flatMap((scope: any) =>
 					// biome-ignore lint/suspicious/noExplicitAny: the OTLP JSON payload, read structurally
 					(scope.spans ?? []).map((span: any) => ({
 						name: span.name,
 						spanId: span.spanId,
+						resource: resourceAttributes,
+						kind: kindOf(span.kind),
+						startTimeUnixNano: nanos(span.startTimeUnixNano),
+						endTimeUnixNano: nanos(span.endTimeUnixNano),
+						raw: span,
 						parentSpanId: span.parentSpanId === "" ? undefined : span.parentSpanId,
 						status: { code: span.status?.code ?? 0, message: span.status?.message },
 						attributes: flatten(span.attributes),
@@ -78,14 +136,14 @@ export const exportedSpans = (requests: ReadonlyArray<OtlpRequest>): ReadonlyArr
 							attributes: flatten(event.attributes),
 						})),
 					})),
-				),
-			),
+				);
+			}),
 		);
 
 /** Every log record in the requests posted to a `/v1/logs` URL, in export order, flattened. */
 export const exportedLogs = (requests: ReadonlyArray<OtlpRequest>): ReadonlyArray<OtlpExportedLog> =>
 	requests
-		.filter((request) => request.url.endsWith("/v1/logs"))
+		.filter((request) => request.path.endsWith("/v1/logs"))
 		.flatMap((request) =>
 			// biome-ignore lint/suspicious/noExplicitAny: the OTLP JSON payload, read structurally
 			((request.body as any)?.resourceLogs ?? []).flatMap((resource: any) =>
@@ -125,7 +183,7 @@ export class OtlpCapture {
 				Effect.sync(() => {
 					const body = request.body;
 					const text = body._tag === "Uint8Array" ? new TextDecoder().decode(body.body) : "null";
-					this.requests.push({ url: request.url, body: JSON.parse(text) });
+					this.requests.push({ url: request.url, path: pathOf(request.url), body: JSON.parse(text) });
 					return HttpClientResponse.fromWeb(request, new Response("{}", { status: 200 }));
 				}),
 			),

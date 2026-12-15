@@ -11,6 +11,7 @@
 
 - **Within a tier, only the first file found is read.** A `lib/configs/effected.toml` is ignored when the package also has an `effected.toml`.
 - **Across tiers, the package merges over the root** on the raw documents, before decoding. Tables merge per key. An array or a scalar replaces the root's value whole, so a package's `externals` does not add to the root's.
+- **A package that adds one entry to an array restates every entry it inherited.** That covers the root's entries and the decode default the key would otherwise take. A package that adds one `tsdoc.suppressWarnings` rule writes the default `_base` rule into its own list too, or its `_base` symbols come back as `ae-forgotten-export` warnings.
 - **A table the root writes reaches every package under it.** A root `[action]` table makes every package an action to `effected action build`.
 
 ## Decoding and refusals

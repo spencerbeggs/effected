@@ -12,9 +12,12 @@ import { Data, Effect, Ref, Stream } from "effect";
  */
 export class OutputTooLarge extends Data.TaggedError("OutputTooLarge")<{
 	readonly limit: number;
+	/** Set when the limit is `Run.stream`'s per-line `maxLineBytes` rather than a captured stream's `maxOutputBytes`. */
+	readonly line?: boolean;
 }> {
 	override get message(): string {
-		return `@effected/commands: a child's captured output passed its ${this.limit}-byte limit, and the run's failure left it unclassified; nothing captured is kept here`;
+		const what = this.line === true ? "streamed line" : "captured output";
+		return `@effected/commands: a child's ${what} passed its ${this.limit}-byte limit, and the run's failure left it unclassified; nothing captured is kept here`;
 	}
 }
 

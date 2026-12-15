@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T18:27:13Z
+  at: 2026-12-15T19:40:43Z
 x-okfit-integrity:
   generated:
-    body: 85598f8b515e629c
+    body: 33157247f93bab3b
 ---
 
 # runtimes
@@ -120,9 +120,16 @@ Node's own `process.platform` and `process.arch` spelling (`RuntimeOs`,
 publishers' layouts as tables.
 
 A host a runtime does not publish for at that version is a typed
-`UnsupportedHostError`, never a guessed URL, and no fallback is chosen (a
-Windows on ARM host that wants the x64 build asks for `arch: "x64"`), so
-Node.js's macOS x64 tarball, which ends with `26.x`, is refused from 27 on.
+`UnsupportedHostError`, never a guessed URL, so Node.js's macOS x64
+tarball, which ends with `26.x`, is refused from 27 on. The one fallback is
+emulation (#1675, owner ruling "fall back in the table"): an arm64 Windows
+or macOS host with no native build at that version answers the x64 build,
+which Windows 11's emulation and Rosetta 2 run, with `emulated: true`
+(`EMULATED_BY` in `RuntimeDistribution.ts`, one rule for all three
+runtimes: Windows on ARM before Node.js 19.9.0, Bun 1.3.10 and Deno 2.6.8,
+Apple silicon before Deno 1.6.0). A native answer has no `emulated` key,
+never `false`. Linux on ARM has no emulation layer, and a host whose x64
+build is missing too (Bun on Windows before 1.1.0) is still refused.
 A version below the tables' floor (Node.js 16.0.0, Bun 1.0.0, Deno 1.0.0)
 is an `UnsupportedVersionError` (`below-minimum`), and so is a prerelease
 the publisher does not carry (`prerelease`), with a message saying where

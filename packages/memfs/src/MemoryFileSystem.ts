@@ -1114,6 +1114,25 @@ export type MemoryFileSystemFaults = {
 };
 
 /**
+ * A fault map of handlers only: per intercepted method, a
+ * {@link MemoryFileSystemFaultHandler}, never a transient fault or a gate.
+ * Assignable to {@link MemoryFileSystemFaults}, so it is accepted wherever a
+ * fault map is.
+ *
+ * @remarks
+ * Each member is a function, so code that holds such a map can call a member
+ * directly and fall back to it from a fault of its own: "my fault for this
+ * path, otherwise the rule". A member of a {@link MemoryFileSystemFaults} map
+ * cannot be called that way, because it may be a transient fault or a gate.
+ * {@link MemoryFileSystem.directoryWritePermission} answers this type.
+ *
+ * @public
+ */
+export type MemoryFileSystemFaultHandlers = {
+	readonly [Method in MemoryFileSystemFaultMethod]?: MemoryFileSystemFaultHandler<Method>;
+};
+
+/**
  * The factory form of {@link MemoryFileSystemFaults}: called with the
  * filesystem being wrapped, it returns the fault map. Accepted wherever a
  * fault map is.
@@ -1926,7 +1945,23 @@ export class MemoryFileSystem {
 	 *
 	 * To combine it with faults of your own, spread it in a factory:
 	 * `(base) => ({ ...MemoryFileSystem.directoryWritePermission(base), readFile: … })`.
-	 * A key you set replaces the one it set.
+	 * A key you set replaces the one it set. It answers
+	 * {@link MemoryFileSystemFaultHandlers}, whose members are all functions,
+	 * so a fault of your own on a member it also checks can fall back to the
+	 * rule by calling it:
+	 *
+	 * ```ts
+	 * const faults = (base: FileSystem.FileSystem): MemoryFileSystemFaultHandlers => {
+	 *   const rule = MemoryFileSystem.directoryWritePermission(base);
+	 *   return {
+	 *     ...rule,
+	 *     remove: (path, options) => (path === "/busy" ? Effect.fail(busy) : rule.remove?.(path, options)),
+	 *   };
+	 * };
+	 * ```
+	 *
+	 * Each of its handlers runs the call on `base` itself once the rule
+	 * passes, so it never declines: a fallback to it is the checked call.
 	 *
 	 * @example
 	 * ```ts
@@ -1952,7 +1987,8 @@ export class MemoryFileSystem {
 	 * );
 	 * ```
 	 */
-	static readonly directoryWritePermission: MemoryFileSystemFaultsFactory = directoryWriteFaults;
+	static readonly directoryWritePermission: (base: FileSystem.FileSystem) => MemoryFileSystemFaultHandlers =
+		directoryWriteFaults;
 
 	/**
 	 * A seed entry for a file, optionally carrying its initial permission mode.

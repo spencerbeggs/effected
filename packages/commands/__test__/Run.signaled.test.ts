@@ -151,10 +151,20 @@ describe("a child a signal ended", () => {
 		}),
 	);
 
-	it.effect("Run.stream reads output, not the exit, so a signal exit ends it like any other", () =>
+	it.effect('Run.stream emits every line, then fails kind "signaled" with the signal', () =>
 		Effect.gen(function* () {
-			const lines = yield* run(Stream.runCollect(Run.stream(command)), { stdout: "one\ntwo\n", signal: "SIGKILL" });
-			assert.deepStrictEqual([...lines], ["one", "two"]);
+			const seen: Array<string> = [];
+			const error = yield* failed(
+				Stream.runForEach(Run.stream(command), (line) => Effect.sync(() => seen.push(line))),
+				{ stdout: "one\ntwo\n", signal: "SIGKILL" },
+			);
+			assert.deepStrictEqual(seen, ["one", "two"]);
+			assert.strictEqual(error.kind, "signaled");
+			assert.strictEqual(error.signal, "SIGKILL");
+			assert.isUndefined(error.exitCode);
+			assert.isUndefined(error.stdout);
+			assert.isUndefined(error.stderr);
+			assert.deepStrictEqual(error.args, ["--token", "***"]);
 		}),
 	);
 });

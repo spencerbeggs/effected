@@ -20,7 +20,7 @@ additionally requires `Stdio`):
 | `Run.jsonLine` | the LAST stdout line that both JSON-parses and schema-decodes | a **result** — it decodes regardless of the exit code |
 | `Run.exitCode` | just the exit code | a **result** |
 | `Run.succeeds` | did it run and exit zero? | never fails — answers `false` |
-| `Run.stream` | decoded stdout lines as they arrive | never reported: the stream ends |
+| `Run.stream` | decoded stdout lines as they arrive, each bounded by `maxLineBytes` | typed `CommandFailedError` at the stream's end, after every line |
 | `Run.detach` | spawn, unref, return the pid | never reported: it fails only if it never started |
 
 If a consumer still writes `JSON.parse(output.stdout) as X`, reach for
@@ -372,7 +372,8 @@ instances: `catchTag`, `instanceof` and every field work as before.
 | `text`, `lines`, `bytes` | `RunTextError` | all four | `tooLarge` |
 | `json` | `RunJsonError` | all four | all three |
 | `jsonLine` | `RunJsonLineError` | `spawn`, `signaled`, `timeout` | all three |
-| `stream`, `detach` | `RunSpawnError` | `spawn` | none |
+| `stream` | `RunStreamError` | all four | `tooLarge` |
+| `detach` | `RunSpawnError` | `spawn` | none |
 
 `Run.succeeds` never fails. `timeout` is raised only when the run sets `RunOptions.timeout`. The static
 factories narrow the same way: `CommandFailedError.nonZero` answers

@@ -51,7 +51,42 @@ keeping the second entry's surface closed:
   `{ readonly env; readonly unset }` rather than as `GitRunOptions`, which
   that entry does not re-export; the value is still assignable to it.
 
-## A subpath that names the root's types: the self-import pattern
+## A subpath that names the root's types: a structural parameter or a self-import
+
+A subpath whose signature names a type that the root, or another subpath of the
+same package, exports reports `ae-forgotten-export` on its own entry. There are
+two fixes. Choose by how much of the type the subpath needs:
+
+- **Type the parameter structurally when the function reads a few members.**
+  Write out the members it reads in place of the other entry's type. A value
+  of that type is still assignable, so callers change nothing. This needs no
+  suppression and no self-import, and the subpath stays free of the root.
+- **Use the self-import pattern below when the whole nominal type must
+  cross.** Examples are a return type, a class the caller matches with
+  `instanceof`, a branded or schema type, and a type too large to copy
+  structurally.
+
+Worked example of the structural fix: `@effected/runtimes/checksum`.
+`RuntimeChecksum.sha256` takes a `RuntimeDistribution`, which
+`@effected/runtimes/distribution` exports. It reads only the checksum file's
+URL and the archive's name, so it is declared against `ChecksumSubject`, an
+interface the `checksum` entry exports itself:
+
+```ts
+export interface ChecksumLocation {
+  readonly url: string
+  readonly name: string
+}
+
+export interface ChecksumSubject {
+  readonly checksum?: ChecksumLocation | undefined
+}
+
+// A RuntimeDistribution is a ChecksumSubject, so callers pass it unchanged.
+declare const sha256: (subject: ChecksumSubject) => unknown
+```
+
+### The self-import pattern
 
 A second entrypoint whose signatures name types the root already exports —
 `@effected/npm/node` names `NpmConfig`, `@effected/pnpm/settings` names

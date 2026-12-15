@@ -72,6 +72,10 @@ pnpm build --filter @effected/markdown
   `src/index.ts`: each needs an optional peer, and a root re-export makes
   `import "@effected/markdown"` fail wherever that peer is missing.
   `__test__/subpaths.test.ts` walks the built graph to hold the rule.
+  Each codec's `decodeResult`/`encodeResult` (module-local consts over the
+  engine's `parseResult`/`stringifyResult`) are the primitives; `decode` and
+  `encode` are `Effect.fn` spans over `Effect.fromResult` of them. Never call
+  the engine's `Effect` form from a codec again.
 - `effected.toml` carries two API Extractor suppressions: `ae-forgotten-export`
   / `_base` for inline class-factory heritage symbols, and one scoped to the
   three codec entry points, whose self-referencing `@effected/markdown` type

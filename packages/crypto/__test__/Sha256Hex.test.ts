@@ -97,11 +97,9 @@ describe("Sha256Hex", () => {
 
 	it("publishes a unicode pattern in its JSON Schema", () => {
 		const document = Schema.toJsonSchemaDocument(Sha256Hex);
-		// Core writes minLength as ceil(64 / 2): JSON Schema counts code points, JavaScript counts UTF-16 units.
+		// The pattern pins the length; no minLength/maxLength pair is published beside it.
 		assert.deepStrictEqual<unknown>(document.schema, {
 			type: "string",
-			minLength: 32,
-			maxLength: 64,
 			pattern: "^[0-9A-Fa-f]{64}$",
 		});
 	});

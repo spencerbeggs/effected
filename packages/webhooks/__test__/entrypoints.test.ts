@@ -1,39 +1,20 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { ModuleGraph } from "@effected/testing";
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 
+/** Every import specifier in a module, as written. */
+const specifiersOf = (file: string): ReadonlyArray<string> => ModuleGraph.specifiers(readFileSync(file, "utf8"));
+
 /**
- * Every import specifier in a source text: `import ... from "x"` and
- * `export ... from "x"`, a bare side-effect `import "x"`, and a dynamic
- * `import("x")`.
+ * Every module reachable from an entrypoint through relative imports, transitively. A source entry reads `./x.js` as
+ * `./x.ts`; a built one reads the `.js` itself.
  */
-const specifiersIn = (source: string): ReadonlyArray<string> =>
-	[...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((match) => match[1] ?? "");
-
-/** Every import specifier in a module. */
-const specifiersOf = (file: string): ReadonlyArray<string> => specifiersIn(readFileSync(file, "utf8"));
-
-/** Every module reachable from an entrypoint through relative imports, transitively. */
-const reachableFrom = (entry: string): ReadonlySet<string> => {
-	const seen = new Set<string>();
-	const queue = [entry];
-	while (queue.length > 0) {
-		const file = queue.pop();
-		if (file === undefined || seen.has(file)) continue;
-		seen.add(file);
-		for (const specifier of specifiersOf(file)) {
-			if (!specifier.startsWith(".")) continue;
-			// Source imports name the emitted .js; read the .ts beside it when there is one (a built package has none).
-			const target = resolve(dirname(file), specifier);
-			const source = target.replace(/\.js$/, ".ts");
-			queue.push(existsSync(source) ? source : target);
-		}
-	}
-	return seen;
-};
+const reachableFrom = (entry: string) =>
+	ModuleGraph.walk(entry, entry.endsWith(".ts") ? { extension: ".ts" } : {}).modules;
 
 describe("root entrypoint", () => {
 	it("exports the public surface and nothing from src/internal", async () => {
@@ -60,7 +41,7 @@ describe("root entrypoint", () => {
 	});
 
 	it("reaches every module and no node: import, so it runs on workerd", () => {
-		const reachable = [...reachableFrom(resolve(SRC, "index.ts"))];
+		const reachable = reachableFrom(resolve(SRC, "index.ts"));
 		// positive control: the walker resolves through to the internal engines
 		assert.isTrue(reachable.some((file) => file.endsWith("internal/verify.ts")));
 		assert.isTrue(reachable.some((file) => file.endsWith("StandardWebhooks.ts")));
@@ -75,7 +56,7 @@ describe("root entrypoint", () => {
 
 	it("depends on a @effected/crypto that imports nothing from node: either", () => {
 		const entry = fileURLToPath(import.meta.resolve("@effected/crypto"));
-		const reachable = [...reachableFrom(entry)];
+		const reachable = reachableFrom(entry);
 		// positive control: the walk reached the engines and read real imports
 		assert.isTrue(reachable.some((file) => file.endsWith("internal/hmac.ts")));
 		assert.isTrue(specifiersOf(entry).some((specifier) => specifier.startsWith("./")));
@@ -96,7 +77,7 @@ describe("root entrypoint", () => {
 			'export { thing } from "node:reexport";',
 			'import type { T } from "node:type-only";',
 		].join("\n");
-		assert.deepStrictEqual([...specifiersIn(fixture)].sort(), [
+		assert.deepStrictEqual([...ModuleGraph.specifiers(fixture)].sort(), [
 			"node:dynamic",
 			"node:reexport",
 			"node:side-effect",

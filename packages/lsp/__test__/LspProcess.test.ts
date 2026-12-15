@@ -260,6 +260,23 @@ describe("LspProcess.handshake and connected", () => {
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	);
 
+	it.live("handshake passes workspaceFolders through as given, an array or null, and omits them otherwise", () =>
+		Effect.gen(function* () {
+			const echoedOf = (response: { readonly result?: unknown }) =>
+				(response.result as { readonly echoed: Record<string, unknown> }).echoed;
+			const folders = [
+				{ uri: "file:///work/a", name: "a" },
+				{ uri: "file:///work/b", name: "b" },
+			];
+			const withFolders = yield* (yield* spawn()).handshake({ workspaceFolders: folders });
+			assert.deepStrictEqual(echoedOf(withFolders).workspaceFolders, folders);
+			const withNull = yield* (yield* spawn()).handshake({ workspaceFolders: null });
+			assert.isNull(echoedOf(withNull).workspaceFolders, "null (none open) is sent, not dropped");
+			const without = yield* (yield* spawn()).handshake();
+			assert.notProperty(echoedOf(without), "workspaceFolders", "unsupported is the key left out");
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	);
+
 	it.live("an initialize sent by hand marks it connected too, once its response is read", () =>
 		Effect.gen(function* () {
 			const server = yield* spawn();

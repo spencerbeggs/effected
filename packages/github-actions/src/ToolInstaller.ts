@@ -7,7 +7,7 @@ import { ChildProcessSpawner } from "effect/process";
 import { ActionEnvironment } from "./ActionEnvironment.js";
 import { tarExtractCommand, unzipCommand } from "./internal/archiveCommands.js";
 import { digestFileHex } from "./internal/digest.js";
-import { isErrno, typeAt } from "./internal/fsProbe.js";
+import { isErrno, ownTypeAt, typeAt } from "./internal/fsProbe.js";
 import type { IntegrityRecord } from "./internal/integrityRecord.js";
 import {
 	INTEGRITY_RECORD,
@@ -499,6 +499,9 @@ export interface ProvisionArchiveOptions<E = never, R = never, Binary extends st
 	 *   install.
 	 * - **`reinstall: true`** skips the hit check, so `verify` runs only on the
 	 *   fresh install, and a failure fails the call as above.
+	 * - **A {@link VerifyInconclusive} failure** is not a failed check: it says
+	 *   the check could not run. The call fails with it, unchanged, and nothing
+	 *   is evicted or installed, on a hit and on a fresh install alike.
 	 * - **A defect or an interruption** inside `verify` is not a failed check:
 	 *   it ends the call as it is, and nothing is evicted.
 	 *
@@ -516,14 +519,29 @@ export interface ProvisionArchiveOptions<E = never, R = never, Binary extends st
  * What {@link ToolInstallerShape.provisionBuild} should build.
  *
  * @remarks
- * **Name a `binary`, `requires`, or both,** as for
- * {@link ProvisionArchiveOptions}: `provisionBuild`'s overloads refuse a call
- * that names neither, and one that reaches it anyway (from JavaScript) fails
- * `layoutUnexpected` before anything is built.
+ * **Name a `binary`, `requires`, both, or neither.** Unlike
+ * {@link ProvisionArchiveOptions}, a build may name nothing to look for: a
+ * caller whose only proof of a built tree is its own check (a test command, a
+ * version probe) names neither, and passes that check as `verify`. Such a
+ * call's hit is an entry holding a well-formed integrity record and nothing
+ * more, its build is checked for nothing but the record's write, and its
+ * answer's `binary` is `undefined`.
+ *
+ * `E` and `R` are `build`'s error and requirements, `VE` and `VR` are
+ * `verify`'s: two pairs, so a `build` and a `verify` that fail with different
+ * errors each infer their own. `Binary` is the type of the `binary` the entry
+ * `verify` receives carries: `string` when the call named one, `undefined`
+ * when it did not.
  *
  * @public
  */
-export interface ProvisionBuildOptions<E = never, R = never> {
+export interface ProvisionBuildOptions<
+	E = never,
+	R = never,
+	Binary extends string | undefined = string | undefined,
+	VE = never,
+	VR = never,
+> {
 	/** The tool-cache name the tool is built under, e.g. `"jq"`. */
 	readonly tool: string;
 	/** The exact version — a tool-cache path segment, so spell it canonically. */
@@ -564,7 +582,12 @@ export interface ProvisionBuildOptions<E = never, R = never> {
 	 * @remarks
 	 * For a caller whose own check of a hit failed: call again with
 	 * `reinstall: true`. The hit check is skipped and the build runs as for a
-	 * miss, and a failed rebuild puts the old entry back.
+	 * miss, and a failed rebuild puts the old entry back. A caller that
+	 * checks every hit is better served by `verify`, under which a rebuild
+	 * over a hit that failed the check never puts that entry back.
+	 *
+	 * With `verify`, the hit check is skipped as ever, so `verify` runs once,
+	 * on the fresh build, and a failure there fails the call.
 	 */
 	readonly reinstall?: boolean | undefined;
 	/**
@@ -578,17 +601,55 @@ export interface ProvisionBuildOptions<E = never, R = never> {
 	 * build. What it fails with is in no span's exit the kit records and no
 	 * log line: a `provisionBuild` span ends with a stand-in for it, so a
 	 * compiler's output carried on the error is the caller's to print.
+	 *
+	 * A `build` may write an integrity record into `prefix` itself, as a
+	 * restore of an earlier entry from a hosted cache does: the installer
+	 * replaces whatever is at the record's path with its own record once the
+	 * build is checked. Until then that record makes the tree look complete,
+	 * so a process killed (not interrupted) after the restore and before the
+	 * build ends leaves an entry the next call counts as a hit; a `verify`
+	 * that checks the tree catches it there.
 	 */
 	build(prefix: string): Effect.Effect<void, E, R>;
+	/**
+	 * The caller's own check of the entry the call is about to answer, such as
+	 * running the built tool's test command. It runs on a cache hit and on a
+	 * fresh build, and `entry.hit` says which.
+	 *
+	 * @remarks
+	 * The rule {@link ProvisionArchiveOptions.verify} states, with one
+	 * difference for a build:
+	 *
+	 * - **A hit that fails it** is evicted, as
+	 *   {@link ToolInstallerShape.remove} evicts one, and built once more,
+	 *   and the fresh entry is checked again; the answer carries
+	 *   `replaced: true`. **The failed hit is never put back:** it is gone
+	 *   before the rebuild starts, so a rebuild that fails leaves nothing at
+	 *   the entry's path and the call fails with the rebuild's error. (A
+	 *   `reinstall: true` call without `verify` keeps its rollback.)
+	 * - **A fresh build that fails it** fails the call with `verify`'s own
+	 *   error, typed (`VE` in the call's error), and the entry is evicted
+	 *   first, best-effort. There is no second build.
+	 * - **A {@link VerifyInconclusive} failure** says the check could not
+	 *   run: the call fails with it, unchanged, and the entry is kept, on a
+	 *   hit and on a fresh build alike.
+	 * - **A defect or an interruption** inside `verify` ends the call as it
+	 *   is, and nothing is evicted.
+	 *
+	 * **The kit never logs, shows or records what `verify` failed with.** It
+	 * runs outside this installer's spans; the eviction and the rebuild are
+	 * recorded as the `remove` and `provisionBuild` spans they are.
+	 */
+	verify?(entry: ToolEntry<Binary>): Effect.Effect<void, VE, VR>;
 }
 
 /**
- * The entry a `provisionFile` or `provisionArchive` call is about to answer,
- * as its `verify` sees it.
+ * The entry a `provisionFile`, `provisionArchive` or `provisionBuild` call is
+ * about to answer, as its `verify` sees it.
  *
  * @remarks
  * `Binary` is `string` when the call named a `binary`, and `undefined` when
- * it named only `requires`.
+ * it named none.
  *
  * @public
  */
@@ -618,8 +679,9 @@ export interface ToolEntry<Binary extends string | undefined = string> {
 }
 
 /**
- * Where {@link ToolInstallerShape.provisionFile} or
- * {@link ToolInstallerShape.provisionArchive} put a tool.
+ * Where {@link ToolInstallerShape.provisionFile},
+ * {@link ToolInstallerShape.provisionArchive} or
+ * {@link ToolInstallerShape.provisionBuild} put a tool.
  *
  * @remarks
  * The same `directory`/`binDir` shape as `PackageManagerInstaller`'s
@@ -630,8 +692,10 @@ export interface ToolEntry<Binary extends string | undefined = string> {
  * that `subdirectory` names (Node's `bin`).
  *
  * `binary` is typed present for a call that named one: `provisionFile`
- * always does, and `provisionArchive`'s overloads answer
- * `ProvisionedFile<string | undefined>` only to a call that named none.
+ * always does, `provisionArchive`'s and `provisionBuild`'s overloads answer
+ * `ProvisionedFile<string | undefined>` to a call that named only
+ * `requires`, and `provisionBuild` answers `ProvisionedFile<undefined>` to a
+ * call that named neither.
  *
  * @public
  */
@@ -1169,8 +1233,20 @@ export interface ToolInstallerShape {
 	 * call with a `sha256` never counts a built entry, whose record holds no
 	 * digest.
 	 *
+	 * **A symbolic link at the entry's path is never a hit,** whatever it
+	 * points at and whatever the call names: the installer never writes one
+	 * there. It is evicted as the link it is, as
+	 * {@link ToolInstallerShape.remove} evicts one (what it points at is left
+	 * alone), `verify` never sees it, and the call builds as on a miss. This
+	 * is `provisionBuild`'s rule alone: `find`, `provisionFile` and
+	 * `provisionArchive` follow a link there.
+	 *
 	 * **While `build` runs, the entry's path holds a partial tree** that
 	 * `find` reports as present: `find` reads no record.
+	 *
+	 * **In a test, {@link ToolInstaller.layerTestOnDisk} runs `build` and
+	 * `verify` for real** at the entry's path under its `root`, and writes the
+	 * record; see there for how its checks differ from the live layer's.
 	 *
 	 * **Two concurrent builds of the same tool, version and arch are
 	 * unsupported**, in one process or across processes sharing the tool
@@ -1178,21 +1254,39 @@ export interface ToolInstallerShape {
 	 * and either may answer, roll back or delete the other's. Serialise them
 	 * in the caller.
 	 *
-	 * A call names a `binary`, `requires`, or both, as `provisionArchive`'s
-	 * overloads do: the first answers the binary typed present, the second
-	 * `binary: undefined`. A failure of the installer's own names the tool;
-	 * a failure of `build` is the caller's own error, as it failed.
+	 * **A call may name nothing to check.** With neither a `binary` nor a
+	 * `requires` path, a hit is an entry holding a well-formed integrity
+	 * record, the built tree is checked for nothing but the record's write,
+	 * `binDir` is the entry (or the caller's `binDir`) and `binary` is
+	 * `undefined`. The caller's own proof of the tree goes in `verify`.
+	 *
+	 * **`verify` checks the entry before it is answered,** a hit or a fresh
+	 * build. A hit that fails it is evicted before it is built again, so a
+	 * rebuild that then fails leaves nothing at the entry's path rather than
+	 * the entry `verify` refused, and a {@link VerifyInconclusive} failure
+	 * fails the call and keeps the entry; see
+	 * {@link ProvisionBuildOptions.verify}.
+	 *
+	 * Three overloads: the first, for a call naming a `binary`, answers it
+	 * typed present; the second, for a call naming only a non-empty
+	 * `requires`, answers `binary: string | undefined`; the third, for a call
+	 * naming no `binary` (and any `requires` list, empty included), answers
+	 * `binary: undefined`. A failure of the installer's own names the tool; a
+	 * failure of `build` or `verify` is the caller's own error, as it failed.
 	 */
 	readonly provisionBuild: {
-		<E = never, R = never>(
-			options: ProvisionBuildOptions<E, R> & { readonly binary: string },
-		): Effect.Effect<ToolEntry, ToolInstallerError | E, R>;
-		<E = never, R = never>(
-			options: ProvisionBuildOptions<E, R> & {
+		<E = never, R = never, VE = never, VR = never>(
+			options: ProvisionBuildOptions<E, R, string, VE, VR> & { readonly binary: string },
+		): Effect.Effect<ProvisionedFile, ToolInstallerError | E | VE, R | VR>;
+		<E = never, R = never, VE = never, VR = never>(
+			options: ProvisionBuildOptions<E, R, string | undefined, VE, VR> & {
 				readonly binary?: undefined;
 				readonly requires: readonly [string, ...Array<string>];
 			},
-		): Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError | E, R>;
+		): Effect.Effect<ProvisionedFile<string | undefined>, ToolInstallerError | E | VE, R | VR>;
+		<E = never, R = never, VE = never, VR = never>(
+			options: ProvisionBuildOptions<E, R, undefined, VE, VR> & { readonly binary?: undefined },
+		): Effect.Effect<ProvisionedFile<undefined>, ToolInstallerError | E | VE, R | VR>;
 	};
 	/**
 	 * Put a copy of a cached entry at `target`, replacing whatever is there:
@@ -1395,9 +1489,9 @@ const layoutFiles = (layout: ArchiveLayout, named: string | undefined) => {
 
 /**
  * Parse {@link ProvisionBuildOptions}' `binDir`, `binary` and `requires` into a layout with no wrapper, failing
- * `layoutUnexpected` naming the tool for a call that names neither a binary nor a required file, for a path outside
- * the entry, or for a binary that names the integrity record. Shared by the live installer and the double's cache
- * model.
+ * `layoutUnexpected` naming the tool for a path outside the entry, or for a binary that names the integrity record.
+ * A call naming neither a binary nor a required file is a layout that checks nothing: its record is its only proof.
+ * Shared by the live installer and the double's cache model.
  */
 const buildLayout = (options: {
 	readonly tool: string;
@@ -1407,9 +1501,6 @@ const buildLayout = (options: {
 }): Effect.Effect<ArchiveLayout, ToolInstallerError> => {
 	const { tool, binDir, binary } = options;
 	const unexpected = buildUnexpected(options);
-	if (binary === undefined && (options.requires ?? []).length === 0) {
-		return Effect.fail(unexpected);
-	}
 	const required = requiredLayout(options.requires, () => tool);
 	if (required instanceof ToolInstallerError) {
 		return Effect.fail(required);
@@ -1446,12 +1537,12 @@ const segmentsInside = (relative: string): ReadonlyArray<string> | undefined => 
  * A `provision*` call with its `verify` applied, as `internal/verified.ts` composes it, answering the entry with
  * `replaced`. Shared by the live layer and the doubles.
  */
-const provisioned = <Binary extends string | undefined, E, R>(
-	attempt: (reinstall: boolean) => Effect.Effect<ToolEntry<Binary>, ToolInstallerError>,
+const provisioned = <Binary extends string | undefined, F, RA, E, R>(
+	attempt: (reinstall: boolean) => Effect.Effect<ToolEntry<Binary>, ToolInstallerError | F, RA>,
 	evict: Effect.Effect<boolean, ToolInstallerError>,
 	reinstall: boolean,
 	verify: ((entry: ToolEntry<Binary>) => Effect.Effect<void, E, R>) | undefined,
-): Effect.Effect<ProvisionedFile<Binary>, ToolInstallerError | E, R> =>
+): Effect.Effect<ProvisionedFile<Binary>, ToolInstallerError | F | E, RA | R> =>
 	Effect.map(verified(attempt, evict, reinstall, verify), ({ answer, replaced }) => ({ ...answer, replaced }));
 
 /**
@@ -2306,7 +2397,7 @@ const make = Effect.gen(function* () {
 	 * then delete what was moved aside. Only `build` runs interruptibly; every step around it is part of one swap.
 	 */
 	const buildInPlace = <E, R>(
-		options: ProvisionBuildOptions<E, R>,
+		options: ProvisionBuildOptions<E, R, string | undefined, unknown, unknown>,
 		layout: ArchiveLayout,
 	): Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError | E, R> => {
 		const { tool, version } = options;
@@ -2392,12 +2483,22 @@ const make = Effect.gen(function* () {
 		);
 	};
 
-	const provisionBuild = overloadedBuild(<E, R>(options: ProvisionBuildOptions<E, R>) =>
+	/** `provisionBuild` without its `verify`: the spanned part, which fails with the installer's or `build`'s error. */
+	const provisionBuildOnce = <E, R>(
+		options: ProvisionBuildOptions<E, R, string | undefined, unknown, unknown>,
+		reinstall: boolean,
+	): Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError | E, R> =>
 		Effect.gen(function* () {
 			yield* Effect.annotateCurrentSpan({ [Attr.toolName]: options.tool, [Attr.toolVersion]: options.version });
 			const layout = yield* buildLayout(options);
+			// A link at the entry's path is never a complete tree: the installer never writes one there. It is evicted as
+			// the link it is, leaving what it points at alone, and the call builds as on a miss.
+			const linked = (yield* ownTypeAt(fs, cachePath(options.tool, options.version))) === "SymbolicLink";
+			if (linked) {
+				yield* remove(options.tool, options.version);
+			}
 			const hit =
-				options.reinstall === true
+				reinstall || linked
 					? Option.none()
 					: yield* findHolding(options.tool, options.version, layout, options.binary, "record");
 			if (Option.isSome(hit)) {
@@ -2411,8 +2512,9 @@ const make = Effect.gen(function* () {
 			veil(buildStandIn),
 			Effect.withSpan("effected.github_actions.ToolInstaller.provisionBuild"),
 			unveil,
-		),
-	);
+		);
+
+	const provisionBuild = overloadedBuild(provisionBuildOnce, remove);
 
 	return {
 		find,
@@ -2678,7 +2780,8 @@ const testModel = (
 	 * `options.installs` declares, checked as the live layer checks the built tree.
 	 */
 	const modelBuild = <E, R>(
-		call: ProvisionBuildOptions<E, R>,
+		call: ProvisionBuildOptions<E, R, string | undefined, unknown, unknown>,
+		reinstall: boolean,
 	): Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError | E, R> =>
 		Effect.gen(function* () {
 			const layout = yield* buildLayout(call);
@@ -2699,7 +2802,7 @@ const testModel = (
 			const recorded =
 				current !== undefined &&
 				(current.built === true || (current.sha256 !== undefined && normalizeSha256(current.sha256) !== undefined));
-			if (call.reinstall !== true && recorded && checked.every((file) => held(current).includes(file))) {
+			if (!reinstall && recorded && checked.every((file) => held(current).includes(file))) {
 				return answer(true);
 			}
 			const declared = options.installs?.find((entry) => entry.tool === tool && entry.version === version);
@@ -2756,7 +2859,8 @@ const testModel = (
 			Effect.succeed(entryOf(tool, version) === undefined ? Option.none() : Option.some(self.cachePath(tool, version))),
 		provisionFile: provisionFileOver(plainFile ?? modelFile, evict),
 		provisionArchive: provisionArchiveOver(plainArchive ?? modelArchive, evict),
-		provisionBuild: overloadedBuild(modelBuild),
+		// Suspended, as the other doubles' evictions are: a `remove` override runs only when an eviction does.
+		provisionBuild: overloadedBuild(modelBuild, (tool, version) => Effect.suspend(() => evict(tool, version))),
 		place: (entry, target) => {
 			if (disk !== undefined) {
 				return disk.place(entry, target);
@@ -2785,25 +2889,39 @@ const testModel = (
 	return self;
 };
 
-/** A generic `provisionBuild` body as the service's overloaded member. */
+/**
+ * A `provisionBuild` install without its `verify` as the service's overloaded member, with the call's `verify` applied
+ * as `provisioned` applies every `provision*` call's: shared by the live layer and the double's cache model. `evict`
+ * runs before a hit that failed `verify` is built over, so a rebuild that fails has nothing to put back.
+ */
 const overloadedBuild = (
-	body: <E, R>(
-		call: ProvisionBuildOptions<E, R>,
+	attempt: <E, R>(
+		call: ProvisionBuildOptions<E, R, string | undefined, unknown, unknown>,
+		reinstall: boolean,
 	) => Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError | E, R>,
+	evict: (tool: string, version: string) => Effect.Effect<boolean, ToolInstallerError>,
 ): ToolInstallerShape["provisionBuild"] => {
-	function provisionBuild<E = never, R = never>(
-		call: ProvisionBuildOptions<E, R> & { readonly binary: string },
-	): Effect.Effect<ToolEntry, ToolInstallerError | E, R>;
-	function provisionBuild<E = never, R = never>(
-		call: ProvisionBuildOptions<E, R> & {
+	function provisionBuild<E = never, R = never, VE = never, VR = never>(
+		call: ProvisionBuildOptions<E, R, string, VE, VR> & { readonly binary: string },
+	): Effect.Effect<ProvisionedFile, ToolInstallerError | E | VE, R | VR>;
+	function provisionBuild<E = never, R = never, VE = never, VR = never>(
+		call: ProvisionBuildOptions<E, R, string | undefined, VE, VR> & {
 			readonly binary?: undefined;
 			readonly requires: readonly [string, ...Array<string>];
 		},
-	): Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError | E, R>;
-	function provisionBuild<E, R>(
-		call: ProvisionBuildOptions<E, R>,
-	): Effect.Effect<ToolEntry<string | undefined>, ToolInstallerError | E, R> {
-		return body(call);
+	): Effect.Effect<ProvisionedFile<string | undefined>, ToolInstallerError | E | VE, R | VR>;
+	function provisionBuild<E = never, R = never, VE = never, VR = never>(
+		call: ProvisionBuildOptions<E, R, undefined, VE, VR> & { readonly binary?: undefined },
+	): Effect.Effect<ProvisionedFile<undefined>, ToolInstallerError | E | VE, R | VR>;
+	function provisionBuild<E, R, VE, VR>(
+		call: ProvisionBuildOptions<E, R, string | undefined, VE, VR>,
+	): Effect.Effect<ProvisionedFile<string | undefined>, ToolInstallerError | E | VE, R | VR> {
+		return provisioned(
+			(reinstall) => attempt(call, reinstall),
+			evict(call.tool, call.version),
+			call.reinstall === true,
+			call.verify,
+		);
 	}
 	return provisionBuild;
 };
@@ -3231,6 +3349,42 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 	 * fails the layer; an installed one that cannot be written, or a directory
 	 * that cannot be deleted, dies: either is the test's own setup failing,
 	 * not an install.
+	 *
+	 * **`provisionBuild` runs for real too,** with no override: the caller's
+	 * `build` runs at `<root>/<tool>/<version>/<arch>`, emptied first, the
+	 * record a build leaves (`{}`) is written beside what it wrote, and
+	 * `verify` runs as in the live layer, on the fresh build and on a hit,
+	 * evicting a hit it fails before building again (so a rebuild that fails
+	 * leaves nothing). A later call hits the entry. It differs from the live
+	 * layer in three ways, all of them the model's: a hit is decided by the
+	 * model (a seeded or built entry), not by reading the disk, so a tree a
+	 * test wrote itself is built over unless it is seeded; the `binary` and
+	 * `requires` check reads the `installs` entry declared for the tool, and
+	 * without one an empty file is written at each checked path the build did
+	 * not leave; and a link at the entry's path is not looked for. A test that
+	 * needs the real build and check needs no live-layer helper:
+	 *
+	 * ```ts
+	 * import { ToolInstaller } from "@effected/github-actions";
+	 * import * as NodeServices from "@effect/platform-node/NodeServices";
+	 * import { Effect, Layer } from "effect";
+	 *
+	 * declare const scratch: string;
+	 * declare const check: (directory: string) => Effect.Effect<void, Error>;
+	 *
+	 * const layer = ToolInstaller.layerTestOnDisk({}, { root: scratch, arch: "x64" }).pipe(
+	 *   Layer.provide(NodeServices.layer),
+	 * );
+	 * const program = Effect.gen(function* () {
+	 *   const installer = yield* ToolInstaller;
+	 *   return yield* installer.provisionBuild({
+	 *     tool: "silk-build-cov",
+	 *     version: "2.1.0",
+	 *     build: (prefix) => Effect.log(`building into ${prefix}`),
+	 *     verify: (entry) => check(entry.directory),
+	 *   });
+	 * }).pipe(Effect.provide(layer));
+	 * ```
 	 *
 	 * `root` is required, so the double never writes into the runner's own
 	 * tool cache. Give it a scratch directory, or provide `@effected/memfs` for

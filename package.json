@@ -31,6 +31,8 @@
 		"ci:test:slow": "CI=\"true\" tsx lib/scripts/test-builds.ts slow && CI=\"true\" EFFECTED_TEST_TIER=slow vitest run",
 		"claude": "NODE_OPTIONS= claude --plugin-dir plugin/builds/claude",
 		"claude:debug": "NODE_OPTIONS= PLUGINFINITY_DEBUG=1 claude --plugin-dir plugin/builds/claude",
+		"constructs:check": "node plugin/scripts/generate-constructs.mts check --require-intent",
+		"constructs:generate": "node plugin/scripts/generate-constructs.mts generate",
 		"copilot": "NODE_OPTIONS= copilot --plugin-dir plugin/builds/copilot",
 		"copilot:debug": "NODE_OPTIONS= PLUGINFINITY_DEBUG=1 copilot --plugin-dir plugin/builds/copilot",
 		"dev": "turbo run dev --filter=docs",

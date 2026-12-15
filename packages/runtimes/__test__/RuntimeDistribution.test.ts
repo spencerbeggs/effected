@@ -3,11 +3,12 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
 import { SemVer } from "@effected/semver";
-import { Effect, Option, Result } from "effect";
+import { Effect, Option, Result, Schema } from "effect";
 import { parseSync } from "oxc-parser";
 import type { DistributionError } from "../src/distribution.js";
 import {
 	RuntimeArch,
+	RuntimeChecksumSource,
 	RuntimeDistribution,
 	RuntimeHost,
 	RuntimeOs,
@@ -33,6 +34,13 @@ const succeed = (result: Result.Result<RuntimeDistribution, DistributionError>):
 	if (Result.isFailure(result))
 		assert.fail(`expected a distribution, got ${result.failure._tag}: ${result.failure.message}`);
 	return plain(result.success);
+};
+
+/** The whole answer, `emulated` and `checksum` included, which `succeed` leaves out. */
+const answer = (result: Result.Result<RuntimeDistribution, DistributionError>): RuntimeDistribution => {
+	if (Result.isFailure(result))
+		assert.fail(`expected a distribution, got ${result.failure._tag}: ${result.failure.message}`);
+	return result.success;
 };
 
 const failure = (result: Result.Result<RuntimeDistribution, DistributionError>): DistributionError => {
@@ -225,16 +233,17 @@ describe("RuntimeDistribution.nodeResult", () => {
 		});
 	});
 
-	it("native Windows on ARM starts at 19.9.0", () => {
-		assert.strictEqual(
-			succeed(RuntimeDistribution.nodeResult({ version: "19.9.0", os: "win32", arch: "arm64" })).url,
-			"https://nodejs.org/dist/v19.9.0/node-v19.9.0-win-arm64.zip",
-		);
+	it("native Windows on ARM starts at 19.9.0; before it, the x64 build is answered as emulated", () => {
+		const native = answer(RuntimeDistribution.nodeResult({ version: "19.9.0", os: "win32", arch: "arm64" }));
+		assert.strictEqual(native.url, "https://nodejs.org/dist/v19.9.0/node-v19.9.0-win-arm64.zip");
+		assert.notProperty(native, "emulated");
 		// 18.x released after 19.9.0, and still carries no win-arm64 build.
-		assert.instanceOf(
-			failure(RuntimeDistribution.nodeResult({ version: "18.20.8", os: "win32", arch: "arm64" })),
-			UnsupportedHostError,
-		);
+		const emulated = answer(RuntimeDistribution.nodeResult({ version: "18.20.8", os: "win32", arch: "arm64" }));
+		assert.strictEqual(emulated.url, "https://nodejs.org/dist/v18.20.8/node-v18.20.8-win-x64.zip");
+		assert.strictEqual(emulated.subdirectory, "node-v18.20.8-win-x64");
+		assert.strictEqual(emulated.binary, "node.exe");
+		assert.strictEqual(emulated.emulated, true);
+		assert.strictEqual(emulated.checksum?.name, "node-v18.20.8-win-x64.zip");
 	});
 
 	it("32-bit Windows skips 18.0.0 to 18.2.0 and ends with 22.x", () => {
@@ -333,17 +342,49 @@ describe("RuntimeDistribution.bunResult", () => {
 		});
 	});
 
-	it("Windows on ARM before 1.3.10 fails typed rather than guessing the x64 build", () => {
-		assertUnsupportedHost(failure(RuntimeDistribution.bunResult({ version: "1.3.9", os: "win32", arch: "arm64" })), {
+	// #1675: Windows on ARM runs the x64 build under emulation, so the table falls back to it, marked.
+	it("Windows on ARM before 1.3.10 answers the x64 build as emulated; from 1.3.10 the native build", () => {
+		assert.deepStrictEqual(
+			{ ...answer(RuntimeDistribution.bunResult({ version: "1.3.9", os: "win32", arch: "arm64" })) },
+			{
+				url: "https://github.com/oven-sh/bun/releases/download/bun-v1.3.9/bun-windows-x64.zip",
+				format: "zip",
+				subdirectory: "bun-windows-x64",
+				binary: "bun.exe",
+				checksum: RuntimeChecksumSource.make({
+					url: "https://github.com/oven-sh/bun/releases/download/bun-v1.3.9/SHASUMS256.txt",
+					name: "bun-windows-x64.zip",
+				}),
+				emulated: true,
+			},
+		);
+		const native = answer(RuntimeDistribution.bunResult({ version: "1.3.10", os: "win32", arch: "arm64" }));
+		assert.strictEqual(
+			native.url,
+			"https://github.com/oven-sh/bun/releases/download/bun-v1.3.10/bun-windows-aarch64.zip",
+		);
+		assert.notProperty(native, "emulated");
+		// The x64 build a host would emulate is itself answered as native.
+		assert.notProperty(
+			answer(RuntimeDistribution.bunResult({ version: "1.3.9", os: "win32", arch: "x64" })),
+			"emulated",
+		);
+	});
+
+	it("Windows on ARM before 1.1.0 still fails typed: there is no x64 build to emulate either", () => {
+		assertUnsupportedHost(failure(RuntimeDistribution.bunResult({ version: "1.0.36", os: "win32", arch: "arm64" })), {
 			runtime: "bun",
-			version: "1.3.9",
+			version: "1.0.36",
 			os: "win32",
 			arch: "arm64",
 		});
-		assert.strictEqual(
-			succeed(RuntimeDistribution.bunResult({ version: "1.3.10", os: "win32", arch: "arm64" })).url,
-			"https://github.com/oven-sh/bun/releases/download/bun-v1.3.10/bun-windows-aarch64.zip",
-		);
+	});
+
+	it("the emulated answer encodes and decodes with its flag", () => {
+		const emulated = answer(RuntimeDistribution.bunResult({ version: "1.2.0", os: "win32", arch: "arm64" }));
+		const encoded = Schema.encodeSync(RuntimeDistribution)(emulated);
+		assert.strictEqual(encoded.emulated, true);
+		assert.strictEqual(Schema.decodeUnknownSync(RuntimeDistribution)(encoded).emulated, true);
 	});
 
 	it("Windows starts at 1.1.0", () => {
@@ -381,14 +422,27 @@ describe("RuntimeDistribution.denoResult", () => {
 	it("ARM targets start where Deno first published them", () => {
 		const deno = (version: string, os: RuntimeOs, arch: RuntimeArch) =>
 			RuntimeDistribution.denoResult({ version, os, arch });
-		assert.instanceOf(failure(deno("2.6.7", "win32", "arm64")), UnsupportedHostError);
+		const winEmulated = answer(deno("2.6.7", "win32", "arm64"));
+		assert.strictEqual(
+			winEmulated.url,
+			"https://github.com/denoland/deno/releases/download/v2.6.7/deno-x86_64-pc-windows-msvc.zip",
+		);
+		assert.strictEqual(winEmulated.emulated, true);
 		assert.strictEqual(succeed(deno("2.6.8", "win32", "arm64")).binary, "deno.exe");
+		assert.notProperty(answer(deno("2.6.8", "win32", "arm64")), "emulated");
+		// Linux on ARM has no emulation layer: a missing native build is still refused.
 		assert.instanceOf(failure(deno("1.40.2", "linux", "arm64")), UnsupportedHostError);
 		assert.strictEqual(
 			succeed(deno("1.40.3", "linux", "arm64")).url,
 			"https://github.com/denoland/deno/releases/download/v1.40.3/deno-aarch64-unknown-linux-gnu.zip",
 		);
-		assert.instanceOf(failure(deno("1.5.4", "darwin", "arm64")), UnsupportedHostError);
+		// Apple silicon runs the x64 build under Rosetta 2.
+		const macEmulated = answer(deno("1.5.4", "darwin", "arm64"));
+		assert.strictEqual(
+			macEmulated.url,
+			"https://github.com/denoland/deno/releases/download/v1.5.4/deno-x86_64-apple-darwin.zip",
+		);
+		assert.strictEqual(macEmulated.emulated, true);
 		assert.strictEqual(succeed(deno("1.6.0", "darwin", "arm64")).binary, "deno");
 	});
 });

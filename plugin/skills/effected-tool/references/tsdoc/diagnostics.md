@@ -68,6 +68,8 @@ A type from another package can be physically inlined into the bundled `.d.ts` (
 
 Some of these appear only in the bundled rollup and carry no `file` or `line`: find them by the symbol in the message. A type reached through a second export entry (`./testing`, `./node`) must be exported from that entry too; [class-factory bases and links](../api-extractor-bases.md) covers that rule.
 
+When a subpath's signature names a type that the root or another subpath of the same package exports, there are two fixes. Type the parameter structurally, with the members the function reads, when it reads a few. Use a self-import with a suppression scoped to that entry when the whole nominal type must cross. Both are in [entry points](../api-extractor-bases/entry-points.md#a-subpath-that-names-the-roots-types-a-structural-parameter-or-a-self-import).
+
 ## `ae-incompatible-release-tags`
 
 A `@public` signature names a less visible symbol, such as an `@internal` type it returns or extends. Make the tags compatible: promote the referenced type to `@public` when consumers touch it through the signature, or lower the referencing declaration when it is not really public. Never silence it: the public API would leak a type it calls internal.

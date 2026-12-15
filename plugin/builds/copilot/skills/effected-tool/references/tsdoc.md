@@ -41,6 +41,7 @@ This page owns the general policy. Two neighbours own the rest, and the three ar
 | `ae-forgotten-export` on any other symbol | export it `@public`, or inline its shape structurally | [diagnostics.md](tsdoc/diagnostics.md) |
 | `ae-incompatible-release-tags` | make the referenced type as visible as the signature | [diagnostics.md](tsdoc/diagnostics.md) |
 | `ae-unresolved-link` | a selector, a link through the exported name, or backticks | [class-factory bases and links](api-extractor-bases.md) |
+| `ae-unresolved-link` in a module a subpath (`./testing`, `./node`) ships, on a symbol only the root exports | backticks, or re-export the symbol from that subpath when its surface needs it | [link-resolution.md](api-extractor-bases/link-resolution.md) |
 | `ae-wrong-input-file-type` | the package's own declarations reached its source; fix the import or tsconfig | [diagnostics.md](tsdoc/diagnostics.md) |
 | `tsdoc-undefined-tag` | fix the tag, or register it | [custom-tags-and-suppression.md](tsdoc/custom-tags-and-suppression.md) |
 | other `tsdoc-*` | fix the syntax | [diagnostics.md](tsdoc/diagnostics.md) |
@@ -51,7 +52,7 @@ This page owns the general policy. Two neighbours own the rest, and the three ar
 - `@internal` never clears an `ae-forgotten-export`: on an unexported type it changes nothing, and on an exported one it becomes `ae-incompatible-release-tags`. Before you tag a type to clear a forgotten export, load [diagnostics.md](tsdoc/diagnostics.md).
 - A named type alias for an internal shape forgotten-exports under its own name. Before you name an internal shape on a public signature, load [diagnostics.md](tsdoc/diagnostics.md).
 - `static readonly x = x` declares as `typeof x` and forgotten-exports the local; never export the local to silence it. Before you fix a forgotten export that names a module-local, load [diagnostics.md](tsdoc/diagnostics.md).
-- A `suppressWarnings` list you write replaces the default `_base` rule; restate it. Before you write a `suppressWarnings` list, load [custom-tags-and-suppression.md](tsdoc/custom-tags-and-suppression.md).
+- A `suppressWarnings` list you write replaces the default `_base` rule and any list the root config writes. Restate every rule you still need. Before you write a `suppressWarnings` list, load [custom-tags-and-suppression.md](tsdoc/custom-tags-and-suppression.md).
 - A `pattern` is a regular expression first, so `.` and `(` match more than they say. Before you write a suppression `pattern`, load [custom-tags-and-suppression.md](tsdoc/custom-tags-and-suppression.md).
 - A scoped package name in prose (`@effected/x`) parses as a tag; backtick it, even inside a markdown link's URL. Before you name or link a scoped package in TSDoc, load [diagnostics.md](tsdoc/diagnostics.md).
 - A backtick span wrapped across two comment lines fans out into brace and inline-tag warnings below it. Before you chase a brace or inline-tag warning, load [diagnostics.md](tsdoc/diagnostics.md).

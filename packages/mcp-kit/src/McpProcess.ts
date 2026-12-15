@@ -40,9 +40,17 @@ interface ProcessParts {
 	readonly stderrFinal: Effect.Effect<string>;
 	readonly stdoutSoFar: Effect.Effect<string>;
 	readonly transcript: Effect.Effect<McpProcessTranscript>;
+	readonly connected: Effect.Effect<boolean>;
 	readonly pid: number;
 	readonly kill: (signal?: ChildProcess.Signal) => Effect.Effect<void, PlatformError.PlatformError>;
 }
+
+/** The id of `message` when it is an `initialize` request, so its answer can mark the server connected. */
+const initializeId = (message: unknown): string | number | undefined => {
+	if (typeof message !== "object" || message === null) return undefined;
+	const { method, id } = message as { readonly method?: unknown; readonly id?: unknown };
+	return method === "initialize" && (typeof id === "string" || typeof id === "number") ? id : undefined;
+};
 
 /**
  * Everything an {@link McpProcess} child wrote, as {@link McpProcess.transcript} answers it.
@@ -155,7 +163,14 @@ export class McpProcess {
 		{ readonly response: JsonRpcMessage; readonly seen: ReadonlyArray<JsonRpcMessage> },
 		McpTestFailure
 	>;
-	/** `initialize` (id 1) then `notifications/initialized`, or `server/discover` (id 1) on a stateless revision. Use ids of 2 or more for your own requests. */
+	/**
+	 * Send `initialize` (id 1), read its response, and send `notifications/initialized` when it succeeded; answers
+	 * the response. On a stateless revision it sends `server/discover` (id 1) instead, and nothing after it.
+	 *
+	 * @remarks
+	 * A refused `initialize` is still a response, sent no `notifications/initialized`: assert
+	 * `response.error === undefined`. Use ids of 2 or more for your own requests.
+	 */
 	readonly handshake: (protocol?: McpProtocol.ProtocolAdapter) => Effect.Effect<JsonRpcMessage, McpTestFailure>;
 	/** End stdin after every frame already sent. */
 	readonly closeStdin: Effect.Effect<void>;
@@ -201,6 +216,18 @@ export class McpProcess {
 	 * reader already took included, while `stderr` shows where the logs went.
 	 */
 	readonly transcript: Effect.Effect<McpProcessTranscript>;
+	/**
+	 * Whether the server has answered an `initialize` request without an error: the request sent by
+	 * {@link McpProcess.handshake} or by `send`, its response read by any reader.
+	 *
+	 * @remarks
+	 * A server is serving once its transport reads stdin, but nothing on the wire shows that moment; its answer to
+	 * `initialize` is the earliest a client can observe, and the moment to send a crash injected at `"connected"`.
+	 * `false` until a reader has read that response, so a test that waits for it reads the response first. The
+	 * stateless revision has no `initialize`: a `server/discover` handshake leaves it `false`. The same contract as
+	 * `@effected/lsp/testing`'s `LspProcess.connected`.
+	 */
+	readonly connected: Effect.Effect<boolean>;
 	/** The child's process id, for a signal {@link McpProcess.kill} does not send, such as one that does not end it. */
 	readonly pid: number;
 	/**
@@ -228,6 +255,7 @@ export class McpProcess {
 		this.stderrFinal = parts.stderrFinal;
 		this.stdoutSoFar = parts.stdoutSoFar;
 		this.transcript = parts.transcript;
+		this.connected = parts.connected;
 		this.pid = parts.pid;
 		this.kill = parts.kill;
 	}
@@ -322,10 +350,23 @@ export class McpProcess {
 					),
 				),
 			);
+			// The ids of every `initialize` sent; a successful answer to one marks the server connected.
+			const initializeIds = new Set<string | number>();
+			const connected = yield* Ref.make(false);
+			const markIfConnected = (line: string): Effect.Effect<void> => {
+				if (initializeIds.size === 0) return Effect.void;
+				const message = parseFrame(line);
+				return isJsonRpcMessage(message) &&
+					isResponse(message) &&
+					message.error === undefined &&
+					initializeIds.has(message.id)
+					? Ref.set(connected, true)
+					: Effect.void;
+			};
 			const nextLine: Effect.Effect<string, McpTestFailure> = Effect.flatMap(taken, (line) =>
 				isOverflow(line)
 					? Effect.fail(new McpTestFailure({ reason: "NotJsonRpc", message: overflowMessage(line) }))
-					: Effect.succeed(line),
+					: Effect.as(markIfConnected(line), line),
 			);
 			const readUntilResponse = (id: string | number) =>
 				Effect.gen(function* () {
@@ -345,7 +386,12 @@ export class McpProcess {
 				});
 			const sendRaw = (text: string | Uint8Array): Effect.Effect<void> =>
 				Effect.asVoid(Queue.offer(stdin, typeof text === "string" ? encoder.encode(text) : text));
-			const send = (message: unknown): Effect.Effect<void> => sendRaw(`${JSON.stringify(message)}\n`);
+			const send = (message: unknown): Effect.Effect<void> =>
+				Effect.suspend(() => {
+					const id = initializeId(message);
+					if (id !== undefined) initializeIds.add(id);
+					return sendRaw(`${JSON.stringify(message)}\n`);
+				});
 			const handshake = (protocol: McpProtocol.ProtocolAdapter = McpProtocol.v2025_11_25) =>
 				Effect.gen(function* () {
 					if (isStateless(protocol)) {
@@ -356,7 +402,8 @@ export class McpProcess {
 						frame(protocol, DEFAULT_CLIENT_INFO, "initialize", initializeParams(protocol, DEFAULT_CLIENT_INFO), 1),
 					);
 					const { response } = yield* readUntilResponse(1);
-					yield* send(frame(protocol, DEFAULT_CLIENT_INFO, "notifications/initialized", undefined));
+					if (response.error === undefined)
+						yield* send(frame(protocol, DEFAULT_CLIENT_INFO, "notifications/initialized", undefined));
 					return response;
 				});
 
@@ -376,6 +423,7 @@ export class McpProcess {
 					Effect.all([Deferred.await(stdoutDone), Deferred.await(stderrDone)]),
 					Effect.all({ stdout: Ref.get(stdoutText), stderr: stderrText }),
 				),
+				connected: Ref.get(connected),
 				pid: Number(handle.pid),
 				kill: (signal) => handle.kill(signal === undefined ? undefined : { killSignal: signal }),
 			});

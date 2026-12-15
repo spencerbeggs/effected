@@ -48,6 +48,8 @@ export type {
 	RunJsonLineError,
 	RunOptions,
 	RunSpawnError,
+	RunStreamError,
+	RunStreamOptions,
 	RunTextError,
 } from "./Run.js";
 export {
@@ -70,7 +72,7 @@ export type {
 	SyncRunResult,
 } from "./RunOnce.js";
 export { ProcessLiveness, RunOnce } from "./RunOnce.js";
-export type { ScriptResult, SpawnRecord, SpawnScript } from "./ScriptedSpawner.js";
+export type { ScriptChunk, ScriptResult, SpawnRecord, SpawnScript } from "./ScriptedSpawner.js";
 export { ScriptedSpawner } from "./ScriptedSpawner.js";
 export {
 	MismatchPolicy,

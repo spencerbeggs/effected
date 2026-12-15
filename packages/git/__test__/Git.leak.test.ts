@@ -204,6 +204,7 @@ const calls: { readonly [K in keyof GitShape]: (git: GitShape) => Effect.Effect<
 	repoRoot: (git) => git.repoRoot(cwd),
 	commonDir: (git) => git.commonDir(cwd),
 	gitDir: (git) => git.gitDir(cwd),
+	stamp: (git) => git.stamp(cwd),
 	treeIdentity: (git) => git.treeIdentity(cwd),
 	upstream: (git) => git.upstream(cwd),
 	configGet: (git) => git.configGet(cwd, "user.name"),

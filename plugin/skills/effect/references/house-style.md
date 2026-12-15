@@ -52,6 +52,15 @@ these before inventing a local convention.
   a sentinel that needs no control character a private-use code point such as
   U+E000. A regular expression literal and a `String.raw` template are printed
   as written, and are safe.
+- **Each file defines the control characters it needs.** The kit has no shared
+  `NUL`/`ESC`/`DEL` module. A one-line `String.fromCodePoint` constant is
+  cheaper than the dependency edge a shared home would add to every package
+  that needs one. The copies need no common source to stay right: the kit's
+  root `__test__/bundle-safe-literals.test.ts` checks every source for a
+  control character a bundler could print raw. The `OutputVeil` copies set the
+  precedent: duplicated on purpose, with a test that holds them in line
+  (`__test__/output-veil-copies.test.ts`). In your own repository, keep the
+  constant beside the code that uses it the same way.
 
 ## Naming
 

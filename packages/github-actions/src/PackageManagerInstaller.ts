@@ -447,6 +447,10 @@ export interface PackageManagerInstallOptions<E = never, R = never> {
 	 *   call's. The entry it just installed is evicted first, best-effort, so
 	 *   the next run does not find a manager that already failed. There is no
 	 *   second install.
+	 * - **A {@link VerifyInconclusive} failure** is not a failed check: it says
+	 *   the check could not run. The call fails with it, unchanged, and
+	 *   nothing is evicted or installed, on a hit and on a fresh install
+	 *   alike: the rule `ToolInstaller`'s `provision*` calls share.
 	 * - **No ambient answer.** A call carrying `verify` is never answered by
 	 *   the runner's own npm, whatever `allowAmbient` says; see
 	 *   {@link PackageManagerInstallOptions.allowAmbient}.

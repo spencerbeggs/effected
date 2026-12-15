@@ -2,36 +2,15 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { ModuleGraph } from "@effected/testing";
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 
-/**
- * Every import specifier in a source text: `import ... from "x"`,
- * `export ... from "x"`, a bare `import "x"` and a dynamic `import("x")`.
- * Comments are stripped first (line before block), so a comment naming a
- * module is never read as an import.
- */
-const specifiersIn = (source: string): ReadonlyArray<string> => {
-	const code = source.replace(/(^|[^:"'`])\/\/.*$/gm, "$1").replace(/\/\*[\s\S]*?\*\//g, "");
-	return [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((match) => match[1] ?? "");
-};
-
-const specifiersOf = (file: string): ReadonlyArray<string> => specifiersIn(readFileSync(file, "utf8"));
+/** Every import specifier in a module, as written; comments, strings and templates are never read as one. */
+const specifiersOf = (file: string): ReadonlyArray<string> => ModuleGraph.specifiers(readFileSync(file, "utf8"));
 
 /** Every module reachable from an entrypoint through relative imports. */
-const reachableFrom = (entry: string): ReadonlySet<string> => {
-	const seen = new Set<string>();
-	const queue = [entry];
-	while (queue.length > 0) {
-		const file = queue.pop();
-		if (file === undefined || seen.has(file)) continue;
-		seen.add(file);
-		for (const specifier of specifiersOf(file)) {
-			if (specifier.startsWith(".")) queue.push(resolve(dirname(file), specifier.replace(/\.js$/, ".ts")));
-		}
-	}
-	return seen;
-};
+const reachableFrom = (entry: string) => ModuleGraph.walk(entry, { extension: ".ts" }).modules;
 
 describe("root entrypoint", () => {
 	it("exports the public surface and nothing from src/internal", async () => {
@@ -63,7 +42,7 @@ describe("root entrypoint", () => {
 	});
 
 	it("reaches every module and no node: import, so it runs on workerd", () => {
-		const reachable = [...reachableFrom(resolve(SRC, "index.ts"))];
+		const reachable = reachableFrom(resolve(SRC, "index.ts"));
 		// Positive control: the walk resolves through to the internal engines.
 		for (const file of [
 			"S3Client.ts",
@@ -110,7 +89,7 @@ describe("root entrypoint", () => {
 			'// import "node:line-comment";',
 			'/* import "node:block-comment"; */',
 		].join("\n");
-		assert.deepStrictEqual([...specifiersIn(fixture)].sort(), [
+		assert.deepStrictEqual([...ModuleGraph.specifiers(fixture)].sort(), [
 			"node:dynamic",
 			"node:reexport",
 			"node:side-effect",

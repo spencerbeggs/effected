@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/testing"
-description: The workspace's private, never-published test kit — Depth, Corpus, Growth, SourceProcess, SpanCapture, MetricSnapshot, OtlpCapture, OtlpCollector, SpawnFaults and the assertSame and assertNotSame type assertions, the ten primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime; SpanCapture, MetricSnapshot, OtlpCollector and the two type assertions reach consumers inlined into @effected/plugin/testing.
+description: The workspace's private, never-published test kit — Depth, Corpus, Growth, SourceProcess, SpanCapture, MetricSnapshot, OtlpCapture, OtlpCollector, SpawnFaults, ModuleGraph and the assertSame and assertNotSame type assertions, the eleven primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime; SpanCapture, MetricSnapshot, OtlpCollector and the two type assertions reach consumers inlined into @effected/plugin/testing.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/testing
@@ -39,6 +39,8 @@ sources:
     resource: ../../packages/testing/src/OtlpCollector.ts
   - id: spawn-faults-ts
     resource: ../../packages/testing/src/SpawnFaults.ts
+  - id: module-graph-ts
+    resource: ../../packages/testing/src/ModuleGraph.ts
   - id: effected-toml
     resource: ../../packages/testing/effected.toml
   - id: testing-turbo-json
@@ -51,19 +53,19 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T19:23:05Z
+  at: 2026-12-15T19:40:12Z
 x-okfit-integrity:
   generated:
-    body: f8aef5593aa8e967
+    body: 49dfd57388b9cba3
 ---
 
 # @effected/testing
 
 `@effected/testing` is the workspace's private test kit, at
-`packages/testing`. It holds ten primitives the kit's own test files
+`packages/testing`. It holds eleven primitives the kit's own test files
 share — `Depth`, `Corpus`, `Growth`, `SourceProcess`, `SpanCapture`,
-`MetricSnapshot`, `OtlpCapture`, `OtlpCollector`, `SpawnFaults` and
-`TypeEquality`'s `assertSame` and `assertNotSame` —
+`MetricSnapshot`, `OtlpCapture`, `OtlpCollector`, `SpawnFaults`,
+`ModuleGraph` and `TypeEquality`'s `assertSame` and `assertNotSame` —
 so that how much input a test reads, which part of a corpus it runs, how a
 scaling claim is measured, how a real child process runs a fixture over the
 sources, how a test reads the spans and the metrics an effect emitted,
@@ -97,8 +99,8 @@ exported-span and exported-log types it reads back) and the type assertions
 `assertSame` and `assertNotSame`, and the plugin's build inlines their code and
 declarations. There is one implementation of each, here, and
 `@effected/plugin/testing` is its only public door. `Depth`, `Corpus`,
-`Growth`, `SourceProcess`, `OtlpCapture` and `SpawnFaults` are not
-re-exported.
+`Growth`, `SourceProcess`, `OtlpCapture`, `SpawnFaults` and `ModuleGraph`
+are not re-exported.
 
 ## A build, for its declarations only
 
@@ -304,7 +306,8 @@ exporter.[^otlp-capture-ts] `OtlpCapture.make()` gives a `layer`, an
 `HttpClient` that answers `200 {}` and keeps each decoded body, to provide
 to `Otlp.layerJson`, and `spans` and `logs` read back what was posted
 (`OtlpExportedSpan`, `OtlpExportedLog`), with attributes flattened to plain
-values. It imports `effect` alone. It is how a test proves what an exporter
+values. Its `requests` are `OtlpRequest`s whose `url` is the full URL the
+exporter called and whose `path` is the path alone. It imports `effect` alone. It is how a test proves what an exporter
 would ship off the machine: `@effected/kit`'s `TelemetryRedaction` tests in
 kit, cli-kit and mcp-kit read it. It stays workspace-only.
 
@@ -321,8 +324,11 @@ picks); the collector holds the server's one handler, so each collector gets
 its own server. Every `POST` is answered `200 {}` and kept, gunzipped first
 when the exporter compressed it; a body that is not JSON (protobuf) is
 answered `400` and kept nowhere, and any other method `405`. Its members
-are `endpoint`, `requests`, `spans` and `logs` (what arrived at `/v1/traces`
-and `/v1/logs` so far, in arrival order, attributes flattened), and
+are `endpoint`, `requests` (each an `OtlpRequest`: `url`, the request target
+as received, which carries a query string only if the sender added one and
+an OTLP exporter adds none; `path`, the target with no query, which is what a
+test filters on; and the decoded `body`), `spans` and `logs` (what arrived at
+`/v1/traces` and `/v1/logs` so far, in arrival order, attributes flattened), and
 `spansUntil` and `logsUntil(predicate, { timeout })`, which check the
 predicate at once and again on every arriving request, never on a polling
 timer, and fail `OtlpCollectorTimeout` (naming every span name or log body
@@ -330,11 +336,59 @@ that had arrived) once the timeout passes. The statics `ancestors` and
 `ancestorNames` walk the exported spans' `parentSpanId` links as
 `SpanCapture.ancestors` does in process; the walk is
 `src/internal/ancestors.ts`, shared with `SpanCapture`, and the decoders
-(`exportedSpans`, `exportedLogs`) are shared with `OtlpCapture`. It imports
+(`exportedSpans`, `exportedLogs`) are shared with `OtlpCapture`.
+
+An `OtlpExportedSpan` carries, beside its name, ids, status, attributes and
+events, the flattened attributes of the `resource` it was exported under
+(`service.name`, `service.version`; `{}` when the payload carried none), its
+`kind` as an `OtlpSpanKind` (the `Tracer.SpanKind` names, plus `unspecified`
+for `0`, a missing kind or an undefined number), `startTimeUnixNano` and
+`endTimeUnixNano` as `bigint` (`0n` when unreadable), and `raw`, the span's
+object exactly as the decoded payload carried it, for a field the shape does
+not read (#1691).
+
+`OtlpCollector.refusingEndpoint(server)` answers an endpoint URL that refuses
+connections, for a test of an exporter that cannot reach its collector. It
+builds the given server layer (`NodeHttpServer.layerTest`) in a memo map of
+its own, so it never shares a server the test provides elsewhere, reads the
+port, and closes the server's scope before it answers. When it succeeds
+nothing listens on the port, so a connection is refused at once on every
+platform; the port is free again, so a test uses the URL at once and asserts
+that the export failed, never which error code.
+
+`NodeHttpServer.layerTest` declares `FileSystem`, `Path` and an
+`HttpClient` but no `ChildProcessSpawner`, so a test whose child the test
+spawns merges `NodeServices.layer` beside it. The merge builds the platform
+services once: `layerTest` is built from the same `NodeServices.layer`, and
+a layer is memoized by reference within one provide. It imports
 `effect`, `effect/http` and `effect/net`, and it is published through
 `@effected/plugin/testing`, so its TSDoc is written for that reader. Pinned
 by `packages/testing/__test__/OtlpCollector.test.ts` over a real child
 (`__test__/fixtures/otlp-child.mts`).
+
+### ModuleGraph
+
+`ModuleGraph` is the one import-graph walker the kit's `entrypoints` and
+`subpaths` tests share.[^module-graph-ts] `ModuleGraph.walk(entry, options?)`
+follows relative imports from a source or built entry and answers `{ modules,
+packages, imports }`: every module read (absolute paths, sorted), every bare
+specifier they load (sorted), and each module's own specifiers. Each file is
+lexed first, with comments, strings, templates and regular-expression
+literals blanked, so a specifier quoted in a TSDoc example, a string or a
+comment is never an edge; a specifier is a literal after `from`, a
+side-effect `import`, or inside `import(...)` or `require(...)`. The options
+are `extension: ".ts"` (read a relative `.js` as its source, for a `src/`
+walk), `dynamic: false` (drop `import()`), `typeImports: false` (drop
+`import type` and `export type` statements) and `read`, which swaps the disk
+for `ModuleGraph.files(record)`, the in-memory reader a mutation control
+walks. A module it cannot read throws, so a broken link never reads as
+clean. `ModuleGraph.specifiers(text)` answers one module's specifiers.
+
+It replaced the hand-copied walkers in the `app`, `changesets`, `cli-kit`,
+`commands`, `config-file`, `crypto`, `http`, `jsonl`, `jwt`, `kit`, `lsp`,
+`markdown`, `mcp-kit`, `npm`, `pnpm`, `s3`, `schema-org`, `walker` and
+`webhooks` tests (#1718). It imports `node:fs` and `node:path` and stays
+workspace-only.
 
 ### SpawnFaults
 
@@ -494,11 +548,14 @@ here.
 [^metric-snapshot-ts]: `packages/testing/src/MetricSnapshot.ts` —
     `isolated`, `series` and `histogram`.
 [^otlp-capture-ts]: `packages/testing/src/OtlpCapture.ts` — `make`,
-    `OtlpExportedSpan` and `OtlpExportedLog`.
+    `OtlpExportedSpan`, `OtlpSpanKind`, `OtlpRequest` and `OtlpExportedLog`.
 [^otlp-collector-ts]: `packages/testing/src/OtlpCollector.ts` — `make`,
-    `with`, `spansUntil`, `logsUntil`, `ancestors` and `ancestorNames`.
+    `with`, `refusingEndpoint`, `spansUntil`, `logsUntil`, `ancestors` and
+    `ancestorNames`.
 [^spawn-faults-ts]: `packages/testing/src/SpawnFaults.ts` —
     `dyingFinalizer`.
+[^module-graph-ts]: `packages/testing/src/ModuleGraph.ts` — `walk`,
+    `specifiers` and `files`.
 [^effected-toml]: `packages/testing/effected.toml` — `meta = false`.
 [^testing-turbo-json]: `packages/testing/turbo.json` — the `build` task's
     `inputs`.

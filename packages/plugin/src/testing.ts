@@ -23,6 +23,8 @@ export {
 	type OtlpCollectorUntilOptions,
 	type OtlpExportedLog,
 	type OtlpExportedSpan,
+	type OtlpRequest,
+	type OtlpSpanKind,
 	type SpanAncestorsOptions,
 	SpanCapture,
 	type SpanCaptureShape,

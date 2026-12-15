@@ -41,6 +41,7 @@ export {
 	type MemoryFileSystemDirent,
 	type MemoryFileSystemErrnoError,
 	type MemoryFileSystemFaultHandler,
+	type MemoryFileSystemFaultHandlers,
 	type MemoryFileSystemFaultMethod,
 	type MemoryFileSystemFaults,
 	type MemoryFileSystemFaultsFactory,

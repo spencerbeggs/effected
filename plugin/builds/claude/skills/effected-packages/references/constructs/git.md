@@ -52,6 +52,7 @@
 | `GitFixtureLayerOptions` | Interface | Options for `GitFixture.layerWith`: the run options of `GitFixtureOptions`, plus what only a layer can carry. | from `@effected/git/testing` |
 | `GitFixtureOptions` | Interface | Options for `GitFixture.runOptionsWith`. | from `@effected/git/testing` |
 | `GitIgnoreSubmodules` | TypeAlias | How far `git status` and the working-tree diff look into a submodule, as git's `--ignore-submodules=<when>`: `"none"` reports a submodule whose checkout moved or whose working tree holds changes or untracked files, `"untracked"` leaves its untracked files out, `"dirty"` reports only a moved checkout (a commit other than the one recorded), and `"all"` reports nothing about submodules at all. | |
+| `GitIndexStamp` | Class | What `Git.stamp` read from one checkout's index file: its modification time, size and inode, the stat data `git` itself compares to tell a rewritten index from an unchanged one. | index file mtime size and inode, stat data of a checkout's index for a cache key |
 | `GitInvocation` | Interface | A pure `git` invocation: the spawnable command plus the diagnostic argv the error taxonomy is allowed to persist. | |
 | `GitLocateOptions` | Interface | Options for the repository-locating reads (`Git.repoRoot`, `Git.commonDir`, `Git.gitDir` and `Git.treeIdentity`) and for `Git.diffFile`. | |
 | `GitObject` | Class | An object read by `Git.readObject`: its raw content, checked against its id. | raw bytes of a git object verified against its id, read a commit from an untrusted object store, trailers |
@@ -78,9 +79,10 @@
 | `GitRemoteTransport` | Class | A remote routed through a named remote helper: `<transport>::<address>` (`persistent::https://host/r`, `ext::ssh host %S`). git runs `git-remote-<transport>` and hands it `address`. | a remote routed through a transport helper, double-colon address |
 | `GitRemoteUrl` | Class | A remote in URL form: `<scheme>://[<user>[:<password>]@]<host>[:<port>]<path>` (`https://github.com/o/n.git`, `ssh://git@host:22/o/n`, `file:///srv/r.git`). | a remote in url form with scheme, credentials, host, port and path |
 | `GitRunOptions` | Interface | Per-scope options applied to every `git` spawn a `Git` member makes while they are in force. Install them for one effect with `Git.withRunOptions`, or for a whole program with the `Git.layerRunOptions` layer. | |
-| `GitShape` | Interface | The `Git` service shape. | |
+| `GitShape` | Interface | The `Git` service shape. | type a test double or wrapper of the Git service, the service's members, Layer.succeed(Git, double) |
 | `GitSpawn` | Interface | One git process recorded by `GitFixture.recordSpawns`. | from `@effected/git/testing` |
 | `GitSpawnConfig` | Interface | One config entry a recorded spawn ran with, as git reports it in a trace2 `def_param` event. | from `@effected/git/testing` |
+| `GitStamp` | Class | A cheap stamp of a checkout's `HEAD` and index, from `Git.stamp`: two stamps of the same checkout that differ mean `HEAD` or the index moved between the reads. For a cache key: compare two with `Equal.equals`, or key a `Map` by `GitStamp.key`. | cache key for git answers, has HEAD or the index moved, memoize per work-tree state, HEAD commit and branch plus index stat |
 | `GitUntrackedFilesMode` | TypeAlias | The untracked-files mode of `git status` — git's `--untracked-files` flag. | |
 | `GitUntrustedOptions` | Interface | The object form of `GitRunOptions.untrusted`: the mode on, with reuse, a relaxed first layer, or both. | |
 | `GitVersion` | Class | A git release as `major.minor.patch`, parsed from `git version` output. | parse git version output, compare git versions, check git is at least a floor |

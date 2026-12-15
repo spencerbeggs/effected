@@ -226,7 +226,8 @@ A green suite proves nothing about a property no test can observe. Before you cl
 
 - **Zero collected tests is never a pass.** A filter that matches nothing prints `Tests: 0/0 passed` and exits 1: read
   the exit code and `unhandledErrors`, not only the Tests line.
-- **A type error in a test file aborts a type-checked run with zero tests**, which is not a red test.
+- **A whole project at `0/0` under a type-checked run is a compile error in one of its files**, not an empty
+  project. Run the project's typecheck to find it.
 - **Run vitest from the repo root, never with `--passWithNoTests`, and never piped into `tail` or `grep`** without
   `set -o pipefail`. Read [running-the-suite.md](./references/running-the-suite.md) when a run's output and exit code
   disagree.

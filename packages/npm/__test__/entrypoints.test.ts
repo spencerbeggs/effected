@@ -3,42 +3,17 @@
 // optional peer), so nothing the root reaches may import it. Only `./node`
 // does. Checked over the source graph, which is what the build bundles.
 
-import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { ModuleGraph } from "@effected/testing";
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 const PLATFORM = "@effect/platform-node";
 
-type Read = (file: string) => string;
-const readDisk: Read = (file) => readFileSync(file, "utf8");
-
-/** Line comments first, then blocks: a `/*`-bearing word in a line comment must not open a phantom block. */
-const stripComments = (text: string): string => text.replace(/(^|\n)\s*\/\/.*/g, "$1").replace(/\/\*[\s\S]*?\*\//g, "");
-
-/** Every specifier a module loads: imports, re-exports, side-effect imports and `import("<literal>")`. */
-const specifiersOf = (text: string): ReadonlyArray<string> =>
-	[...stripComments(text).matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])([^"']+)\1/g)].map(
-		(match) => match[2] ?? "",
-	);
-
 /** The package specifiers every source module reachable from `entry` loads, sorted. `.js` specifiers map to `.ts`. */
-const packagesReachedFrom = (entry: string, read: Read = readDisk): ReadonlyArray<string> => {
-	const seen = new Set<string>();
-	const packages = new Set<string>();
-	const queue = [entry];
-	while (queue.length > 0) {
-		const file = queue.pop();
-		if (file === undefined || seen.has(file)) continue;
-		seen.add(file);
-		for (const specifier of specifiersOf(read(file))) {
-			if (specifier.startsWith(".")) queue.push(resolve(dirname(file), specifier).replace(/\.js$/, ".ts"));
-			else packages.add(specifier);
-		}
-	}
-	return [...packages].sort();
-};
+const packagesReachedFrom = (entry: string, read?: (file: string) => string): ReadonlyArray<string> =>
+	ModuleGraph.walk(entry, { extension: ".ts", ...(read === undefined ? {} : { read }) }).packages;
 
 const reachesPlatform = (packages: ReadonlyArray<string>): boolean =>
 	packages.some((name) => name === PLATFORM || name.startsWith(`${PLATFORM}/`));
@@ -61,7 +36,7 @@ describe("entrypoints", () => {
 			"/pkg/a.ts": 'export { B } from "./b.js";',
 			"/pkg/b.ts": 'import { Agent } from "@effect/platform-node/Undici";\nexport const B = Agent;',
 		};
-		const read: Read = (file) => files[file] ?? "";
+		const read = ModuleGraph.files(files);
 		assert.deepStrictEqual(packagesReachedFrom("/pkg/index.ts", read), ["@effect/platform-node/Undici"]);
 		files["/pkg/b.ts"] = "export const B = 1;";
 		assert.deepStrictEqual(packagesReachedFrom("/pkg/index.ts", read), []);

@@ -7,28 +7,18 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { ModuleGraph } from "@effected/testing";
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 
-const specifiersOf = (file: string): ReadonlyArray<string> =>
-	[...readFileSync(file, "utf8").matchAll(/(?:from|import)\s+"([^"]+)"/g)].map((match) => match[1] ?? "");
+/** Every import specifier in a module, as written. */
+const specifiersOf = (file: string): ReadonlyArray<string> => ModuleGraph.specifiers(readFileSync(file, "utf8"));
 
-const reachableFrom = (entry: string): ReadonlySet<string> => {
-	const seen = new Set<string>();
-	const queue = [entry];
-	while (queue.length > 0) {
-		const file = queue.pop();
-		if (file === undefined || seen.has(file)) continue;
-		seen.add(file);
-		for (const specifier of specifiersOf(file)) {
-			if (specifier.startsWith(".")) queue.push(resolve(dirname(file), specifier.replace(/\.js$/, ".ts")));
-		}
-	}
-	return seen;
-};
+/** Every module reachable from an entrypoint through relative imports, transitively. */
+const reachableFrom = (entry: string) => ModuleGraph.walk(entry, { extension: ".ts" }).modules;
 
 describe("entrypoint boundary", () => {
-	const main = [...reachableFrom(resolve(SRC, "index.ts"))];
+	const main = reachableFrom(resolve(SRC, "index.ts"));
 
 	it("nothing reachable from `.` is ./node-sync, and nothing imports a node: built-in", () => {
 		assert.deepStrictEqual(

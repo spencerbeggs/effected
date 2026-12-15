@@ -253,6 +253,14 @@ export interface CreateCheckRunOptions {
 	readonly externalId?: string | undefined;
 	/** Where the integrator's full details live (wire `details_url`). */
 	readonly detailsUrl?: string | undefined;
+	/**
+	 * The run's initial rendered output (wire `output`), sent in the creating
+	 * POST, so a queued run with a title and summary is one request rather than
+	 * a create followed by an {@link CheckRunShape.update}. It is encoded as
+	 * {@link CheckRunShape.update} encodes it, cut to GitHub's byte limits
+	 * first. Omitted, the run has no output until a later write gives it one.
+	 */
+	readonly output?: CheckRunOutput | undefined;
 }
 
 /**
@@ -266,10 +274,43 @@ export interface UpdateCheckRunOptions {
 	 * stamps `started_at`, as {@link CheckRunShape.create} does. Completing it
 	 * goes through {@link CheckRunShape.complete}, which also records the
 	 * conclusion.
+	 *
+	 * @remarks
+	 * **On a run that has already completed, the status is ignored.** GitHub's
+	 * "Update a check run" reference does not say so; it lists the statuses
+	 * with no restriction by the run's current state and documents only a 200.
+	 * Observed: GitHub answers 200 and the run stays `"completed"`, its
+	 * conclusion, `started_at` and `completed_at` unchanged. A completed run is
+	 * never reopened, and the write is not refused.
+	 *
+	 * **Everything else in the same PATCH is applied.** An `output` sent with
+	 * the ignored status overwrites the completed run's title and summary, so
+	 * a late "started" write replaces a run's final report with its opening
+	 * one. {@link CheckRunShape.updateIfOpen} skips the write on a completed
+	 * run.
 	 */
 	readonly status?: "queued" | "in_progress" | undefined;
 	/** Where the integrator's full details live (wire `details_url`). */
 	readonly detailsUrl?: string | undefined;
+}
+
+/**
+ * What {@link CheckRunShape.updateIfOpen} did: whether it wrote, and the run
+ * as GitHub reported it.
+ *
+ * @public
+ */
+export interface GuardedCheckRunUpdate {
+	/**
+	 * `true` when the run was open and the PATCH was sent; `false` when the
+	 * read found it already `"completed"` and nothing was written.
+	 */
+	readonly updated: boolean;
+	/**
+	 * The run after the PATCH when `updated`, or the completed run the read
+	 * found when not, so a caller mirroring the run needs no second read.
+	 */
+	readonly run: CheckRunRef;
 }
 
 /**
@@ -367,6 +408,11 @@ export interface CheckRunShape {
 	 *
 	 * A 404 is retried three times over 1.75s, as for `complete`: GitHub can
 	 * answer 404 for a run created moments earlier.
+	 *
+	 * **On a completed run.** The status is ignored, so the run stays
+	 * completed, but an `output` is still written over its final one (see
+	 * {@link UpdateCheckRunOptions.status}). This member does not check; use
+	 * {@link CheckRunShape.updateIfOpen} to leave a finished run alone.
 	 */
 	readonly update: (
 		id: number,
@@ -383,12 +429,47 @@ export interface CheckRunShape {
 	 * than discarded. A separate member rather than a new return type on
 	 * `update`, so a test double that stubs `update` with `Effect.void` keeps
 	 * compiling.
+	 *
+	 * Like `update`, it does not check whether the run has already completed:
+	 * on a completed run GitHub ignores the status but still writes the
+	 * `output` over the final one, and the answer is the still-completed run.
+	 * {@link CheckRunShape.updateIfOpen} is the guarded form.
 	 */
 	readonly updateRef: (
 		id: number,
 		output?: CheckRunOutput,
 		options?: UpdateCheckRunOptions,
 	) => Effect.Effect<CheckRunRef, GitHubError, Repo>;
+	/**
+	 * {@link CheckRunShape.updateRef}, skipped when the run has already
+	 * completed.
+	 *
+	 * @remarks
+	 * Reads the run first (`GET`), and sends the same PATCH `updateRef` would
+	 * only when the run's status is not `"completed"`. The answer says which
+	 * happened and carries the run either way: the PATCH's response when it
+	 * wrote, or the completed run the read found when it skipped.
+	 *
+	 * It protects a completed run's final output from a late write. GitHub
+	 * never reopens a completed run, but it does write an `output` sent with
+	 * the ignored status (see {@link UpdateCheckRunOptions.status}), so a late
+	 * "started" event arriving after the completion would replace the run's
+	 * verdict text with its opening text.
+	 *
+	 * **The guard narrows the race; it cannot close it.** A read then a write is
+	 * two requests and GitHub offers no conditional update for check runs, so a
+	 * completion landing between the read and the PATCH is still overwritten
+	 * by it. Treat `updated: true` as "the run was open when read", not as
+	 * proof nothing completed it since.
+	 *
+	 * Both requests retry a 404 three times over 1.75s, as `update` does, for a
+	 * run created moments earlier. Costs one request more than `updateRef`.
+	 */
+	readonly updateIfOpen: (
+		id: number,
+		output?: CheckRunOutput,
+		options?: UpdateCheckRunOptions,
+	) => Effect.Effect<GuardedCheckRunUpdate, GitHubError, Repo>;
 	/**
 	 * The check runs on a commit, newest per name unless `options.filter` is
 	 * `"all"`.
@@ -414,12 +495,37 @@ export interface CheckRunShape {
 	 * An empty `externalId` is none without a request: GitHub reports a run
 	 * created without an external id as `""`, so matching on it would find
 	 * every such run.
+	 *
+	 * To find several ids on one commit, use
+	 * {@link CheckRunShape.findAllByExternalId}: one paged listing instead of
+	 * one per id, under the same rules.
 	 */
 	readonly findByExternalId: (
 		headSha: string,
 		name: string,
 		externalId: string,
 	) => Effect.Effect<Option.Option<CheckRunRef>, GitHubError, Repo>;
+	/**
+	 * The newest run on `headSha` for each of `externalIds`, keyed by external
+	 * id; an id no run carries has no entry.
+	 *
+	 * @remarks
+	 * {@link CheckRunShape.findByExternalId}'s rules over **one** paged listing
+	 * of the commit's runs (`filter: "all"`, every page) with **no** name
+	 * filter, so a plan of several checks costs one walk rather than one per
+	 * check. "Newest" is the highest id, and an empty id never matches: it is
+	 * ignored, and when every id is empty (or none is given) the answer is an
+	 * empty map with no request at all.
+	 *
+	 * With no name filter, an external id is matched across every check name
+	 * on the commit; keep external ids unique per commit, or use
+	 * `findByExternalId` to narrow by name. The map iterates in the order the
+	 * ids were given, duplicates collapsed.
+	 */
+	readonly findAllByExternalId: (
+		headSha: string,
+		externalIds: ReadonlyArray<string>,
+	) => Effect.Effect<ReadonlyMap<string, CheckRunRef>, GitHubError, Repo>;
 	/**
 	 * Finish a run, stamping `completed_at` from `Clock`.
 	 *
@@ -433,6 +539,9 @@ export interface CheckRunShape {
 	 * GitHub's checks API can answer 404 for a run created moments earlier.
 	 * Every other failure follows the client's retry policy. A retry resends
 	 * the first attempt's `completed_at`.
+	 *
+	 * On a run that has already completed, GitHub applies the new conclusion
+	 * and output: completing twice rewrites the verdict rather than failing.
 	 */
 	readonly complete: (
 		id: number,
@@ -533,8 +642,10 @@ export class CheckRun extends Context.Service<CheckRun, CheckRunShape>()("@effec
 		get: overrides.get ?? (() => dies("get")),
 		update: overrides.update ?? (() => dies("update")),
 		updateRef: overrides.updateRef ?? (() => dies("updateRef")),
+		updateIfOpen: overrides.updateIfOpen ?? (() => dies("updateIfOpen")),
 		list: overrides.list ?? (() => dies("list")),
 		findByExternalId: overrides.findByExternalId ?? (() => dies("findByExternalId")),
+		findAllByExternalId: overrides.findAllByExternalId ?? (() => dies("findAllByExternalId")),
 		complete: overrides.complete ?? (() => dies("complete")),
 		completeRef: overrides.completeRef ?? (() => dies("completeRef")),
 		withCheckRun: overrides.withCheckRun ?? (() => dies("withCheckRun")),
@@ -633,6 +744,46 @@ const concludeFor = <A, E>(
 };
 
 const decodeRef = Schema.decodeUnknownEffect(CheckRunRef);
+
+/**
+ * The external ids a lookup can match, in the order given, duplicates
+ * collapsed: every id but `""`.
+ *
+ * @remarks
+ * GitHub reports a run created without an external id as `""`, so matching on
+ * it would find every such run. Shared by
+ * {@link CheckRunShape.findByExternalId} and
+ * {@link CheckRunShape.findAllByExternalId}, which both skip the request when
+ * nothing is left.
+ */
+const matchableIds = (externalIds: ReadonlyArray<string>): ReadonlySet<string> =>
+	new Set(externalIds.filter((externalId) => externalId !== ""));
+
+/**
+ * The newest run per wanted external id, from a commit's listing: the one rule
+ * {@link CheckRunShape.findByExternalId} and
+ * {@link CheckRunShape.findAllByExternalId} share, so the two cannot drift.
+ *
+ * @remarks
+ * "Newest" is the highest id. `wanted` comes from {@link matchableIds}, so a
+ * run with no external id (`null`, absent or `""`) never matches. Raw runs
+ * rather than decoded ones, so only the winners are decoded and a malformed
+ * run nobody asked for fails nothing.
+ */
+const newestByExternalId = <Run extends { readonly id: number | bigint; readonly external_id?: string | null }>(
+	runs: ReadonlyArray<Run>,
+	wanted: ReadonlySet<string>,
+): ReadonlyMap<string, Run> => {
+	const newest = new Map<string, Run>();
+	for (const run of runs) {
+		// `wanted` never holds "", so a run with no external id never matches.
+		const externalId = run.external_id ?? "";
+		if (!wanted.has(externalId)) continue;
+		const held = newest.get(externalId);
+		if (held === undefined || numericId(run.id) > numericId(held.id)) newest.set(externalId, run);
+	}
+	return newest;
+};
 
 /**
  * The fields of GitHub's check-run payload this package projects.
@@ -736,16 +887,16 @@ const refOf = (operation: string, raw: RawCheckRun): Effect.Effect<CheckRunRef, 
 	);
 
 /**
- * Retry a check-run PATCH that GitHub answered 404, three times over 1.75s.
+ * Retry a check-run request that GitHub answered 404, three times over 1.75s.
  *
  * @remarks
- * GitHub's checks API reads after writes from a replica, so a PATCH sent
+ * GitHub's checks API reads after writes from a replica, so a request sent
  * within about a second of the POST that created the run can 404 on a run
  * that exists. The client's `RetryPolicy` never retries a 404, rightly
  * for every other route, so this one is scoped to the two check-run PATCH
- * routes. The waits (250ms, 500ms, 1s) run on `Clock`, so `TestClock` drives
- * them, and a genuinely wrong id still fails with its original 404, 1.75s
- * later.
+ * routes and the read `updateIfOpen` makes before its PATCH. The waits
+ * (250ms, 500ms, 1s) run on `Clock`, so `TestClock` drives them, and a
+ * genuinely wrong id still fails with its original 404, 1.75s later.
  */
 const retryStaleNotFound = <A, R>(self: Effect.Effect<A, GitHubError, R>): Effect.Effect<A, GitHubError, R> =>
 	Effect.retry(self, {
@@ -783,6 +934,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			// would create a run that lookup can never find.
 			...(options?.externalId ? { external_id: options.externalId } : {}),
 			...(options?.detailsUrl !== undefined ? { details_url: options.detailsUrl } : {}),
+			...(options?.output !== undefined ? { output: wireOutput(options.output) } : {}),
 		});
 		return yield* refOf("CheckRun.create", created);
 	});
@@ -861,19 +1013,36 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			return yield* retryStaleNotFound(client.request("PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}", body));
 		});
 
+	/** The run's raw state, read by id. */
+	const getRaw = (id: number) =>
+		Effect.gen(function* () {
+			const { owner, repo } = yield* Repo;
+			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.checkRunId]: id });
+			return yield* client.request("GET /repos/{owner}/{repo}/check-runs/{check_run_id}", {
+				owner,
+				repo,
+				check_run_id: id,
+			});
+		});
+
+	/** Every run on a commit, every page, raw; `filter: "all"` so an older run is not hidden behind a newer one. */
+	const listAllRaw = (owner: string, repo: string, headSha: string, name?: string) =>
+		client.paginate("GET /repos/{owner}/{repo}/commits/{ref}/check-runs", {
+			owner,
+			repo,
+			ref: headSha,
+			...(name !== undefined ? { check_name: name } : {}),
+			// The default, `latest`, returns only the newest run per name, which
+			// hides an older run that carries the wanted external id.
+			filter: "all",
+		});
+
 	return {
 		create,
 		complete,
 
 		get: Effect.fn("effected.github.CheckRun.get")(function* (id: number) {
-			const { owner, repo } = yield* Repo;
-			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.checkRunId]: id });
-			const raw = yield* client.request("GET /repos/{owner}/{repo}/check-runs/{check_run_id}", {
-				owner,
-				repo,
-				check_run_id: id,
-			});
-			return yield* refOf("CheckRun.get", raw);
+			return yield* refOf("CheckRun.get", yield* getRaw(id));
 		}),
 
 		update: Effect.fn("effected.github.CheckRun.update")(function* (
@@ -890,6 +1059,22 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			options?: UpdateCheckRunOptions,
 		) {
 			return yield* refOf("CheckRun.updateRef", yield* updatePatch(id, output, options));
+		}),
+
+		updateIfOpen: Effect.fn("effected.github.CheckRun.updateIfOpen")(function* (
+			id: number,
+			output?: CheckRunOutput,
+			options?: UpdateCheckRunOptions,
+		) {
+			// The read retries a 404 as the PATCH does: a run created moments
+			// earlier can 404 on either route.
+			const current = yield* refOf("CheckRun.updateIfOpen", yield* retryStaleNotFound(getRaw(id)));
+			yield* Effect.annotateCurrentSpan({ [Attr.checkStatus]: current.status });
+			if (current.status === "completed") return { updated: false, run: current };
+			// Not atomic: a completion landing between the read and this PATCH is
+			// still overwritten. GitHub offers no conditional check-run update.
+			const run = yield* refOf("CheckRun.updateIfOpen", yield* updatePatch(id, output, options));
+			return { updated: true, run };
 		}),
 
 		completeRef,
@@ -918,7 +1103,8 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			name: string,
 			externalId: string,
 		) {
-			if (externalId === "") return Option.none<CheckRunRef>();
+			const wanted = matchableIds([externalId]);
+			if (wanted.size === 0) return Option.none<CheckRunRef>();
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({
 				[Attr.owner]: owner,
@@ -927,23 +1113,34 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 				[Attr.checkName]: name,
 				[Attr.externalId]: externalId,
 			});
-			const runs = yield* client.paginate("GET /repos/{owner}/{repo}/commits/{ref}/check-runs", {
-				owner,
-				repo,
-				ref: headSha,
-				check_name: name,
-				// The default, `latest`, returns only the newest run per name, which
-				// hides an older run that carries the wanted external id.
-				filter: "all",
-			});
-			let newest: (typeof runs)[number] | undefined;
-			for (const run of runs) {
-				if (run.external_id !== externalId) continue;
-				if (newest === undefined || numericId(run.id) > numericId(newest.id)) newest = run;
-			}
+			const runs = yield* listAllRaw(owner, repo, headSha, name);
+			const newest = newestByExternalId(runs, wanted).get(externalId);
 			return newest === undefined
 				? Option.none<CheckRunRef>()
 				: Option.some(yield* refOf("CheckRun.findByExternalId", newest));
+		}),
+
+		findAllByExternalId: Effect.fn("effected.github.CheckRun.findAllByExternalId")(function* (
+			headSha: string,
+			externalIds: ReadonlyArray<string>,
+		) {
+			const wanted = matchableIds(externalIds);
+			const found = new Map<string, CheckRunRef>();
+			if (wanted.size === 0) return found;
+			const { owner, repo } = yield* Repo;
+			yield* Effect.annotateCurrentSpan({
+				[Attr.owner]: owner,
+				[Attr.repo]: repo,
+				[Attr.headSha]: headSha,
+				[Attr.lookupCount]: wanted.size,
+			});
+			const newest = newestByExternalId(yield* listAllRaw(owner, repo, headSha), wanted);
+			// In the order the ids were given, decoding only the winners.
+			for (const externalId of wanted) {
+				const run = newest.get(externalId);
+				if (run !== undefined) found.set(externalId, yield* refOf("CheckRun.findAllByExternalId", run));
+			}
+			return found;
 		}),
 
 		withCheckRun: <A, E, R>(

@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-14T18:26:51Z
+  at: 2026-12-15T20:27:40Z
 x-okfit-integrity:
   generated:
-    body: 6bf5cdc49c60cd57
+    body: 9d8635c37dfee5ef
 ---
 
 # @effected/github resource services
@@ -344,8 +344,11 @@ Outside the bracket, the run's surface is additive over the original
 `create(name, headSha)`, which still starts an in-progress run:
 
 - `create`'s options queue a run instead (a queued run carries no
-  `started_at`) and set `external_id` and `details_url`; an empty external id
-  is not sent, because no lookup can match it.
+  `started_at`) and set `external_id`, `details_url` and the initial
+  `output`; an empty external id is not sent, because no lookup can match it.
+  The output goes through the same encoder and byte cap as `update`'s, so a
+  queued run with a title and summary is one request: a create followed by an
+  update was two, and losing the second left a titleless run on the PR.
 - `update(id, output?, options?)` takes the output as optional: omitted, no
   `output` key is sent and the run keeps the output it has, so a queued run
   moves to in progress with only `status` and `details_url`. Its options move
@@ -357,7 +360,8 @@ Outside the bracket, the run's surface is additive over the original
   sent as `details_url` only when given, so a finished run can link to the
   workflow run behind it without losing the `completed_at` stamp or the
   output byte cap.
-- Every member that answers a run (`create`, `get`, `findByExternalId`)
+- Every member that answers a run (`create`, `get`, `findByExternalId`,
+  `findAllByExternalId`, `updateIfOpen`)
   **decodes** the response into `CheckRunRef` rather than constructing it, so
   a response missing a field fails with a typed `decode` error naming the
   operation instead of dying.
@@ -366,6 +370,29 @@ Outside the bracket, the run's surface is additive over the original
   only the newest run per name and would hide an older match — paginates,
   matches `external_id` locally and answers the newest by id. An empty
   external id is none without a request.
+- `findAllByExternalId(headSha, externalIds)` answers a map from external id
+  to the newest run carrying it, over **one** paged listing with
+  `filter: "all"` and no name filter, so a plan of several checks costs one
+  walk instead of one per check. It shares `findByExternalId`'s two rules —
+  which ids can match (never `""`) and newest-is-highest-id — through one
+  pair of helpers, so the members cannot drift; an id no run carries has no
+  entry, and no matchable id means no request.
+- **A status sent to a completed run is ignored, but its output is not.**
+  GitHub's documentation does not say what happens. A probe found that
+  `"queued"` or `"in_progress"` sent to a completed run answers 200 and
+  leaves it completed, but an output in the same PATCH overwrites the final
+  report and a conclusion overwrites the verdict
+  ([the probe](../measurements/check-run-update-on-completed-run.md)).
+  `update` and `updateRef` send the PATCH as asked. `updateIfOpen` is the
+  guarded form, which protects a finished run's report from a late write:
+  it reads the run, skips the PATCH when the run is `completed`, and
+  answers `{ updated, run }`, either the PATCH's run or the completed run it
+  read. A read then a write is two requests and GitHub offers no
+  conditional check-run update, so the guard narrows the race with a
+  concurrent completion but cannot close it. It is a separate member, not
+  an option on `updateRef`. A return type that changed with an option would
+  break every double that stubs `update` or `updateRef` with a plain effect.
+  Its read retries a 404 as the PATCH routes do.
 - Times (`started_at`, `completed_at`) come from `Clock`, so `TestClock`
   drives them.
 - `CheckRunRef` carries the whole read model, every addition an optional

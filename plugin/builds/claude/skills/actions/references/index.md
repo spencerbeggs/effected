@@ -16,6 +16,7 @@ page.
 - [cache-and-artifacts/blob-stores.md](cache-and-artifacts/blob-stores.md) — Blob stores, the results backend, and the Twirp protocol. Load when: storing a keyed blob, reviewing why a cache/artifact call reports `misconfigured`, or auditing the blob-transport boundary.
 - [cache-and-artifacts/cache-and-keys.md](cache-and-artifacts/cache-and-keys.md) — `ActionCache` paths, and `CacheKey`. Load when: designing a cache step, a restore-key fallback policy, or a file-hash-derived key.
 - [cache-and-artifacts/installers.md](cache-and-artifacts/installers.md) — `ToolInstaller` and `PackageManagerInstaller`. Load when: installing a toolchain or an exact package-manager version, or reviewing a `node:` import in this package.
+- [cache-and-artifacts/proving-on-runners.md](cache-and-artifacts/proving-on-runners.md) — Proving a cached tool on real runners. Load when: writing a workflow that proves a cached tool or build tree on real runners, or a restored binary fails to load.
 
 ## capabilities
 

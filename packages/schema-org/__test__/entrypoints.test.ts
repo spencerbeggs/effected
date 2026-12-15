@@ -1,29 +1,12 @@
-import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { ModuleGraph } from "@effected/testing";
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 
-/** Every relative import specifier in a module, resolved to a source path. */
-const importsOf = (file: string): ReadonlyArray<string> => {
-	const source = readFileSync(file, "utf8");
-	const specifiers = [...source.matchAll(/from\s+"(\.[^"]+)"/g)].map((match) => match[1] ?? "");
-	return specifiers.map((specifier) => resolve(dirname(file), specifier.replace(/\.js$/, ".ts")));
-};
-
-/** Every module reachable from an entrypoint, transitively. */
-const reachableFrom = (entry: string): ReadonlySet<string> => {
-	const seen = new Set<string>();
-	const queue = [entry];
-	while (queue.length > 0) {
-		const file = queue.pop();
-		if (file === undefined || seen.has(file)) continue;
-		seen.add(file);
-		for (const next of importsOf(file)) queue.push(next);
-	}
-	return seen;
-};
+/** Every module reachable from an entrypoint through relative imports, `import type` included, transitively. */
+const reachableFrom = (entry: string) => ModuleGraph.walk(entry, { extension: ".ts" }).modules;
 
 describe("entrypoint boundary", () => {
 	/**
@@ -35,7 +18,7 @@ describe("entrypoint boundary", () => {
 	it("nothing reachable from `.` imports the vocabulary dataset", () => {
 		const reachable = reachableFrom(resolve(SRC, "index.ts"));
 
-		const offenders = [...reachable].filter((file) => /internal\/vocabulary\.ts$/.test(file));
+		const offenders = reachable.filter((file) => /internal\/vocabulary\.ts$/.test(file));
 
 		assert.deepStrictEqual(
 			offenders,
@@ -47,7 +30,7 @@ describe("entrypoint boundary", () => {
 	it("nothing reachable from `.` imports Vocabulary or Conformance either", () => {
 		const reachable = reachableFrom(resolve(SRC, "index.ts"));
 
-		const offenders = [...reachable].filter((file) => /src\/(Vocabulary|Conformance)\.ts$/.test(file));
+		const offenders = reachable.filter((file) => /src\/(Vocabulary|Conformance)\.ts$/.test(file));
 
 		assert.deepStrictEqual(offenders, [], "the validator and its data belong behind `./conformance`");
 	});
@@ -60,9 +43,9 @@ describe("entrypoint boundary", () => {
 	it("positive control: the conformance entrypoint DOES reach the dataset", () => {
 		const reachable = reachableFrom(resolve(SRC, "conformance-entry.ts"));
 
-		assert.isAbove(reachable.size, 1, "the walker must actually resolve imports");
+		assert.isAbove(reachable.length, 1, "the walker must actually resolve imports");
 		assert.isTrue(
-			[...reachable].some((file) => /src\/Vocabulary\.ts$/.test(file)),
+			reachable.some((file) => /src\/Vocabulary\.ts$/.test(file)),
 			"if this fails the walker is broken and the assertions above prove nothing",
 		);
 	});
@@ -72,7 +55,7 @@ describe("entrypoint boundary", () => {
 
 		for (const module of ["JsonLdDocument.ts", "NodeRef.ts", "TechArticle.ts", "SoftwareSourceCode.ts", "Thing.ts"]) {
 			assert.isTrue(
-				[...reachable].some((file) => file.endsWith(`/${module}`)),
+				reachable.some((file) => file.endsWith(`/${module}`)),
 				`${module} must be reachable from the default entrypoint`,
 			);
 		}

@@ -374,10 +374,30 @@ describe("no effected.commands span receives what a child printed", () => {
 	it.effect("Run.stream opens no span, and its lines reach the caller", () =>
 		Effect.gen(function* () {
 			const recorded = yield* record(
-				Stream.runCollect(Run.stream(command)).pipe(Effect.provide(scripted({ stdout: `${MARK}\n`, exit: 3 }))),
+				Stream.runCollect(Run.stream(command)).pipe(Effect.provide(scripted({ stdout: `${MARK}\n`, stderr: MARK }))),
 			);
 			assert.deepStrictEqual(recorded.spans, []);
 			assert.isTrue(leaksOf(recorded.exit).includes("walk"));
+		}),
+	);
+
+	it.effect("Run.stream's failed exit holds none of what the child printed", () =>
+		Effect.gen(function* () {
+			for (const result of [
+				{ stdout: `${MARK}\n`, stderr: MARK, exit: 3 },
+				{ stdout: `${MARK}\n`, stderr: MARK, signal: "SIGKILL" },
+			] satisfies ReadonlyArray<ScriptResult>) {
+				const recorded = yield* record(
+					Stream.runDrain(Run.stream(command, { includeStderr: true })).pipe(Effect.provide(scripted(result))),
+				);
+				assert.deepStrictEqual(recorded.spans, []);
+				// The control: it did fail, with the exit's kind.
+				const error = failureOf(recorded.exit);
+				if (!(error instanceof CommandFailedError)) return assert.fail("expected a CommandFailedError");
+				assert.include(["nonZero", "signaled"], error.kind);
+				assert.deepStrictEqual(leaksOf(recorded.exit), []);
+				assert.notInclude(error.messageWithOutput(), MARK);
+			}
 		}),
 	);
 

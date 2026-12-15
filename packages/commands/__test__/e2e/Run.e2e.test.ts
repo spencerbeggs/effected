@@ -10,7 +10,7 @@ import { inspect } from "node:util";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { SpawnFaults } from "@effected/testing";
-import { Cause, Deferred, Effect, Exit, Fiber, Schema, Sink, Stdio, Tracer } from "effect";
+import { Cause, Deferred, Effect, Exit, Fiber, Schema, Sink, Stdio, Stream, Tracer } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { CommandFailedError, CommandOutputError, Run } from "../../src/Run.js";
 
@@ -498,5 +498,98 @@ describe("the bounded-stdout recipe on Run.collect", () => {
 			assert.instanceOf(error, CommandOutputError);
 			assert.strictEqual(error.kind, "tooLarge");
 		}),
+	);
+});
+
+describe("Run.stream against real processes", () => {
+	// Every child here ends itself after two minutes, so a failing test leaves nothing running for good.
+	const selfEnding = "setTimeout(() => process.exit(0), 120000);";
+
+	it.effect("emits every line, then fails nonZero with the real code", () =>
+		Effect.gen(function* () {
+			const seen: Array<string> = [];
+			const error = yield* Effect.flip(
+				live(
+					Stream.runForEach(
+						Run.stream(node("console.log('one'); console.log('two'); process.stderr.write('bad'); process.exit(3)")),
+						(line) => Effect.sync(() => seen.push(line)),
+					),
+				),
+			);
+			assert.deepStrictEqual(seen, ["one", "two"]);
+			assert.instanceOf(error, CommandFailedError);
+			if (error instanceof CommandFailedError) {
+				assert.strictEqual(error.kind, "nonZero");
+				assert.strictEqual(error.exitCode, 3);
+			}
+		}),
+	);
+
+	it.effect.skipIf(process.platform === "win32")("a child that kills itself fails signaled", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				live(Stream.runDrain(Run.stream(node("console.log('one'); process.kill(process.pid, 'SIGKILL')")))),
+			);
+			assert.instanceOf(error, CommandFailedError);
+			if (error instanceof CommandFailedError) {
+				assert.strictEqual(error.kind, "signaled");
+				assert.strictEqual(error.signal, "SIGKILL");
+			}
+		}),
+	);
+
+	it.effect("a line past maxLineBytes fails tooLarge however long the child keeps writing it", () =>
+		Effect.gen(function* () {
+			const endless = node(
+				`const x = 'x'.repeat(65536); const write = () => process.stdout.write(x, write); write(); ${selfEnding}`,
+			);
+			const error = yield* Effect.flip(live(Stream.runDrain(Run.stream(endless, { maxLineBytes: 1024 * 1024 }))));
+			assert.instanceOf(error, CommandOutputError);
+			assert.strictEqual(error.kind, "tooLarge");
+		}),
+	);
+
+	it.live.skipIf(process.platform === "win32")(
+		"a consumer that stops reading early leaves no child behind",
+		() =>
+			Effect.gen(function* () {
+				const chatty = node(`console.log(process.pid); setInterval(() => console.log('tick'), 10); ${selfEnding}`);
+				const first = yield* live(Stream.runCollect(Stream.take(Run.stream(chatty), 1)));
+				const pid = Number([...first][0]);
+				assert.isAbove(pid, 0);
+				// The stream's close waited for the exit, so the child is gone by the time the stream returns.
+				assert.isFalse(isAlive(pid));
+			}),
+		10_000,
+	);
+
+	it.live.skipIf(process.platform === "win32")(
+		"an early stop sends SIGKILL to a child that ignores SIGTERM once the grace passes",
+		() =>
+			Effect.gen(function* () {
+				const stubborn = node(
+					`process.on('SIGTERM', () => {}); console.log(process.pid); setInterval(() => console.log('tick'), 10); ${selfEnding}`,
+				);
+				const first = yield* live(Stream.runCollect(Stream.take(Run.stream(stubborn, { killGrace: "300 millis" }), 1)));
+				assert.isFalse(isAlive(Number([...first][0])));
+			}),
+		// The control is the same stream without killGrace: the trapped SIGTERM holds the close until the child ends itself.
+		10_000,
+	);
+
+	it.live.skipIf(process.platform === "win32")(
+		"a timeout stops a running child and fails timeout",
+		() =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(
+					live(Stream.runDrain(Run.stream(node(`console.log('up'); ${selfEnding}`), { timeout: "500 millis" }))),
+				);
+				assert.instanceOf(error, CommandFailedError);
+				if (error instanceof CommandFailedError) {
+					assert.strictEqual(error.kind, "timeout");
+					assert.strictEqual(error.signal, "SIGTERM");
+				}
+			}),
+		10_000,
 	);
 });

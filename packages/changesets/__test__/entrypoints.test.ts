@@ -1,5 +1,6 @@
-import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { assert, it } from "@effect/vitest";
+import { ModuleGraph } from "@effected/testing";
 import * as Changesets from "../src/index.js";
 
 it("the root exports exactly the public surface", () => {
@@ -59,21 +60,11 @@ it("the lint entry exports exactly ChangesetLint", async () => {
 it("the root never reaches the optional markdown peers", () => {
 	// Walk the root's relative imports: a consumer of the planner alone does not
 	// install @effected/markdown or @effected/markdown-lint.
-	const seen = new Set<string>();
-	const reached = new Set<string>();
-	const visit = (url: URL): void => {
-		if (seen.has(url.href)) return;
-		seen.add(url.href);
-		const source = readFileSync(url, "utf8");
-		for (const [, specifier = ""] of source.matchAll(/from "([^"]+)"/g)) {
-			if (specifier.startsWith(".")) visit(new URL(specifier.replace(/\.js$/, ".ts"), url));
-			else reached.add(specifier);
-		}
-	};
-	visit(new URL("../src/index.ts", import.meta.url));
-	assert.isAbove(seen.size, 5);
-	assert.isTrue(reached.has("@effected/semver"));
-	assert.isFalse([...reached].some((specifier) => specifier.startsWith("@effected/markdown")));
-	visit(new URL("../src/lint.ts", import.meta.url));
-	assert.isTrue(reached.has("@effected/markdown-lint"));
+	const walk = (entry: string) =>
+		ModuleGraph.walk(fileURLToPath(new URL(entry, import.meta.url)), { extension: ".ts" });
+	const root = walk("../src/index.ts");
+	assert.isAbove(root.modules.length, 5);
+	assert.include(root.packages, "@effected/semver");
+	assert.isFalse(root.packages.some((specifier) => specifier.startsWith("@effected/markdown")));
+	assert.include(walk("../src/lint.ts").packages, "@effected/markdown-lint");
 });

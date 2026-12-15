@@ -179,9 +179,10 @@ export interface ProcessGuardOptions {
 	 *   `markConnected` is never called. A throw from a test double's `exit`
 	 *   there is dropped.
 	 * - `"signal"` raises it each time the process receives `SIGUSR2`, from the
-	 *   moment the listeners are installed: the test picks the moment, such as
-	 *   after the server has answered a request whose span has ended, and sends
-	 *   it with `process.kill(pid, "SIGUSR2")`. The policy half that applies is
+	 *   moment the listeners are installed, which is before `load` is called,
+	 *   so a test needs only to send it after its handshake. The test picks the
+	 *   moment, such as after the server has answered a request whose span has
+	 *   ended, and sends it with `process.kill(pid, "SIGUSR2")`. The policy half that applies is
 	 *   whichever holds then, so a crash the policy exits on after connect runs
 	 *   the {@link ProcessGuardControl.useBeforeExit} flush end to end, and one
 	 *   it only logs leaves the server serving for the next signal. It is

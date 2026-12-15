@@ -17,6 +17,7 @@ closes: [1615]
 - **`stdoutSoFar`** answers everything written to stdout so far, decoded as UTF-8, every line the readers took and every one not read yet, a line past core's frame cap included whole.
 - **`pid`** is the child's process id, for a signal `kill` does not send.
 - **`kill(signal?)`** sends a signal (`SIGTERM` by default) and waits for the child to exit, for a test of what a server does on a signal, such as flushing its telemetry. It waits with no time limit, so send only a signal the server ends on.
+- **`exitCode` after `kill` fails for a process the signal ended.** A server that exits on its own after the signal (it catches `SIGTERM`, flushes and calls `process.exit`) has an exit code. A server the signal terminated has none, and `exitCode` fails with a `PlatformError`. Assert on what the server did, such as the spans it exported, or handle the signal in the server.
 
 Where a test wraps `McpProcess.spawn` with a preload that writes a pid file, a second reader that collects stdout, or its own wait for exit, use these instead.
 

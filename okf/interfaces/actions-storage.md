@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T20:46:18Z
+  at: 2026-12-15T19:48:47Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -38,7 +38,7 @@ verified:
     at: 2026-12-13T19:20:05Z
 x-okfit-integrity:
   generated:
-    body: 1f834a151436d6c6
+    body: aa7fe03dffb170cc
   verified:
     by: human:spencer
     at: 2026-12-13T19:20:05Z
@@ -402,7 +402,23 @@ harness seeding a real tool cache. `provisionBuild` runs the caller's build at
 the entry's final path (a baked install prefix would not survive a rename),
 after moving any old entry aside to a `.staging-*` name; it writes the record
 `{}` last, as the entry's completion mark, and its hit needs any well-formed
-record plus the binary and `requires` files. A failed, dying or interrupted
+record plus the binary and `requires` files. Unlike `provisionFile` and
+`provisionArchive`, it also takes a call that names neither (a third overload,
+for a tool the caller builds from its own commands and proves with its own
+check): the record alone is then the hit and the build is checked only for the
+record write, `binDir` is the entry or the caller's (still `layoutUnexpected`
+outside it), and the answer's `binary` is `undefined`. A record already in the
+prefix when `build` returns (a cache restore inside `build` brings one back) is
+removed and written again, so it never vouches for the build. Until that write,
+though, a restored record makes the tree look complete to a process killed
+mid-build; a caller without `verify` closes that window by removing the
+restored record right after its restore. A symbolic link at the entry's path is
+never a `provisionBuild` hit, on any overload, whatever it points at: the
+installer never writes one there, so it is evicted as a link (as `remove`
+evicts one, its target left alone), `verify` never sees it, and the call
+builds as on a miss. `find`, `provisionFile` and `provisionArchive` still
+follow a link there, and answer a hit through it when its target holds what
+the call checks. A failed, dying or interrupted
 build removes its tree and renames the old entry back, best-effort: a tree
 whose removal fails (a build can leave owner-read-only directories, as Go's
 module cache does) has owner `rwx` restored on every directory in it, links
@@ -478,7 +494,7 @@ renamed tree that cannot be deleted is logged at warning naming its
 the runner image or another `setup-*` action, and its removal reaches every
 later step on the runner.
 
-`verify` on `provisionFile`, `provisionArchive` and
+`verify` on `provisionFile`, `provisionArchive`, `provisionBuild` and
 `PackageManagerInstaller.install` is the caller's own check of the entry the
 call is about to answer (running the binary for its version, say), applied on
 a cache hit and on a fresh install alike; the entry it receives carries `hit`
@@ -492,6 +508,18 @@ to say which.
   `verify` failed with: the call's error is the installer's own or the
   caller's, typed, and its requirements are `verify`'s. There is no second
   install.
+- **On `provisionBuild`, a hit that fails it is removed before the rebuild**,
+  so a rebuild that then fails leaves nothing at the entry and fails with the
+  build's error: an entry the caller proved bad is never renamed back. Only
+  `reinstall: true` without `verify` keeps the rollback above. `verify`'s error
+  and requirements are their own type parameters, apart from `build`'s.
+- **`VerifyInconclusive`** is the check that could not run (no scratch
+  directory, no shell): a `verify` that fails with it, wrapping its own error in
+  `cause`, fails the call with that wrapper unchanged, on a hit or a fresh
+  install, and nothing is evicted or installed, so the next call checks the
+  entry again. Its `message` is fixed text, never the cause's. The caller
+  unwraps it with `Effect.catchTag("VerifyInconclusive", (e) =>
+  Effect.fail(e.cause))`.
 - **`reinstall: true`** skips the hit check, so `verify` runs once, on the
   fresh install, and a failure fails the call as above.
 - **A defect or an interruption** inside `verify` is not a failed check: it
@@ -581,7 +609,17 @@ the **required** `root`, so the double never writes into the runner's own tool
 cache, and needs `FileSystem` and `Path`. A `provision*` call that takes the
 install path replaces the entry's directory with the files the install
 leaves, and `remove`, and a `verify` that evicts, delete it, as the live layer
-does; `place` copies on disk as the live layer does.
+does; `place` copies on disk as the live layer does. Its `provisionBuild` runs
+for real with no override: the caller's `build` runs at the entry's path under
+`root`, emptied first, the record `{}` is written beside what it wrote, and
+`verify` runs on the fresh build and on a hit, a failed hit evicted before the
+rebuild, so a consumer needs no helper lifting the live member into a double
+(`layerTestOnDisk({}, { root: scratch, arch: "x64" })` over
+`NodeServices.layer`). It differs from the live layer only where the model
+decides: a hit is a seeded or built model entry, never a tree read off the
+disk; the `binary` and `requires` check reads the declared `installs` entry,
+and without one an empty file is written at each checked path the build did
+not leave; and no link at the entry's path is looked for.
 An entry's `sha256` is the digest its integrity record holds: the doubles
 apply the live record rule, so a call with a `sha256` hits a seeded entry only
 when it declares the same digest (either case), and otherwise takes the

@@ -5,7 +5,7 @@ kind: breaking
 shows: behavioural
 applies:
   "@effected/lsp": ">=0.14.0"
-detect: ["LspTestFailure", "LspProbe\\.initialize\\(", "LspProcess\\.spawn\\("]
+detect: ["LspTestFailure", "LspProbe\\.initialize\\(", "LspProcess\\.spawn\\(", "ErrorText\\.(describe|of)\\(", "Fmt\\.(describe|errorText)\\(", "Cause\\.squash", "[(,][[:space:]]*[A-Za-z_]+\\??[[:space:]]*:[[:space:]]*\\{[[:space:]]*(readonly[[:space:]]+)?message\\??[[:space:]]*:[[:space:]]*string"]
 exclude: ["*.md", "**/dist/**", "dist/**"]
 changesets: ["quiet-lsp-failures-keep-server-output"]
 closes: [1678]
@@ -22,6 +22,7 @@ Check each match:
 
 - **A test that matched the server's stderr or the frame excerpt in `failure.message`** (often after `Effect.flip(LspProbe.initialize(...))`) reads `failure.stderr` or `failure.stdout`, or matches on `failure.messageWithOutput()`.
 - **A packed-install or e2e test that prints `failure.message` to explain a red run** prints `messageWithOutput()` instead, or it loses the server's stderr.
+- **Code that reads `message` off whatever a probe or a reader failed with, without naming `LspTestFailure`.** A mapper typed against a structural `{ message: string }`, a `Cause.squash(cause)` followed by `.message`, and `ErrorText.describe`, `ErrorText.of`, `Fmt.describe` or `Fmt.errorText` at a test's or an edge's error line all read `message`. It now holds no server output. Where that line needs the server's text, call `messageWithOutput()` on a value that offers it. Follow each hit to see whether an `LspTestFailure` reaches it.
 - **A hit that only checks `reason` or a successful `response`** is unaffected.
 
 Check each shape against the installed `.d.ts`.

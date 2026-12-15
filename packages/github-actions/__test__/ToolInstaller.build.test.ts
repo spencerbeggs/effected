@@ -125,6 +125,7 @@ describe("ToolInstaller.provisionBuild (live)", () => {
 				binary: `${ENTRY}/bin/jq`,
 				hit: false,
 				verified: false,
+				replaced: false,
 			});
 			// The baked prefix still names where the tool is: nothing was renamed after the build.
 			assert.include(handle.volume.text(`${ENTRY}/bin/jq`) ?? "", `# prefix=${ENTRY}`);
@@ -495,7 +496,7 @@ describe("ToolInstaller.provisionBuild (live)", () => {
 		},
 	);
 
-	it.effect("a path outside the entry, or a call naming nothing to check, fails before any build", () => {
+	it.effect("a path outside the entry fails before any build, whatever the call names", () => {
 		const handle = MemoryFileSystem.makeSync({});
 		const prefixes: Array<string> = [];
 		return Effect.gen(function* () {
@@ -515,11 +516,12 @@ describe("ToolInstaller.provisionBuild (live)", () => {
 				installer.provisionBuild({ tool: "jq", version: "1.7.1", requires: ["/etc/passwd"], build }),
 			);
 			assert.strictEqual(required.required, "/etc/passwd");
-			// From JavaScript only: the overloads refuse a call naming neither.
-			const untyped: (options: object) => Effect.Effect<unknown, ToolInstallerError> =
-				installer.provisionBuild as never;
-			const nothing = yield* Effect.flip(untyped({ tool: "jq", version: "1.7.1", build }));
+			// A call naming neither still has its binDir checked: it is the answer's `binDir`.
+			const nothing = yield* Effect.flip(
+				installer.provisionBuild({ tool: "jq", version: "1.7.1", binDir: "/usr/bin", build }),
+			);
 			assert.strictEqual(nothing.reason, "layoutUnexpected");
+			assert.strictEqual(nothing.subdirectory, "/usr/bin");
 			assert.deepStrictEqual(prefixes, []);
 			assert.deepStrictEqual(handle.volume.paths(), []);
 		}).pipe(Effect.provide(live(handle)));

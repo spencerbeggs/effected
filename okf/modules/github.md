@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T19:22:40Z
+  at: 2026-12-15T20:27:40Z
 x-okfit-integrity:
   generated:
-    body: 6bc5d6c9140121de
+    body: 7954f5e04154b789
 ---
 
 # @effected/github
@@ -58,8 +58,11 @@ The contract lives in five child interfaces:
   bridge on.
 - [The resource services](../interfaces/github-resources.md) — what each
   resource owns: upserts, say-once semantics, projections, the
-  configuration-write half, the check-run bracket, byte budgeting, the
-  permission comparator, and attestation metadata.
+  configuration-write half, the check-run bracket and its guarded update,
+  byte budgeting, the permission comparator, and attestation metadata.
+- [What GitHub does to a completed check run](../measurements/check-run-update-on-completed-run.md)
+  — the 2026-12-15 probe: a status sent to a completed run is ignored and
+  never reopens it, while an output or conclusion is still applied.
 - [GraphQL](../interfaces/github-graphql.md) — typed documents and which of
   them this package owns.
 

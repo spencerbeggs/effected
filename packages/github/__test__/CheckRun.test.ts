@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Duration, Effect, Fiber, Layer } from "effect";
+import { Duration, Effect, Fiber, Layer, Option } from "effect";
 import { TestClock } from "effect/testing";
-import { CheckRun, CheckRunOutput, CheckRunRef, ReportedCheckRunOutput } from "../src/CheckRun.js";
+import { Annotation, CheckRun, CheckRunOutput, CheckRunRef, ReportedCheckRunOutput } from "../src/CheckRun.js";
 import type { Repo } from "../src/Repo.js";
 import { PageOptions } from "../src/Rest.js";
 import type { Reply } from "./fixtures.js";
@@ -355,11 +355,181 @@ describe("CheckRun.makeTest", () => {
 	it.effect("dies when run, naming an unstubbed new member", () =>
 		Effect.gen(function* () {
 			const double = CheckRun.makeTest();
-			for (const member of ["updateRef", "completeRef", "list"] as const) {
+			for (const member of ["updateRef", "updateIfOpen", "completeRef", "list", "findAllByExternalId"] as const) {
 				const call = double[member] as (...args: Array<unknown>) => Effect.Effect<unknown, unknown>;
 				const exit = yield* Effect.exit(call(1, "x"));
 				assert.match(defectMessage(exit) ?? "", new RegExp(`${member}\\(\\) was called but not stubbed`));
 			}
+		}),
+	);
+});
+
+describe("CheckRun.create with an output", () => {
+	it.effect("sends the output in the creating POST, encoded and capped as update encodes it", () =>
+		Effect.gen(function* () {
+			const output = CheckRunOutput.make({
+				title: "plan",
+				summary: "✅".repeat(20_000),
+				text: "details",
+				annotations: [
+					Annotation.make({ path: "a.ts", startLine: 1, endLine: 2, level: "warning", message: "m", title: "t" }),
+				],
+			});
+			const reply: Reply = { status: 201, body: wireRun({ status: "queued", conclusion: null }) };
+			const created = yield* drive([reply], (check) =>
+				check.create("lint", "abc", { status: "queued", externalId: "op-1", output }),
+			);
+			const updated = yield* drive([reply], (check) => check.update(4, output));
+			assert.lengthOf(created.script.calls, 1);
+			assert.strictEqual(created.script.calls[0]?.method, "POST");
+			const body = JSON.parse(created.script.calls[0]?.body ?? "{}");
+			assert.deepStrictEqual([body.status, body.external_id, body.started_at], ["queued", "op-1", undefined]);
+			// The same wire output update sends, byte cap and annotation renames included.
+			assert.deepStrictEqual(body.output, JSON.parse(updated.script.calls[0]?.body ?? "{}").output);
+			assert.isAtMost(new TextEncoder().encode(body.output.summary).length, CheckRunOutput.LIMIT_BYTES);
+			assert.deepStrictEqual(body.output.annotations, [
+				{ path: "a.ts", start_line: 1, end_line: 2, annotation_level: "warning", message: "m", title: "t" },
+			]);
+			assert.strictEqual(body.output.text, "details");
+		}),
+	);
+
+	it.effect("sends no output key when none is given", () =>
+		Effect.gen(function* () {
+			const { script } = yield* drive([{ status: 201, body: wireRun() }], (check) => check.create("lint", "abc"));
+			assert.isFalse("output" in JSON.parse(script.calls[0]?.body ?? "{}"));
+		}),
+	);
+});
+
+describe("CheckRun.findAllByExternalId", () => {
+	const runAt = (id: number, name: string, externalId: string | null) =>
+		wireRun({ id, name, external_id: externalId, status: "completed" });
+	const page1 = {
+		total_count: 6,
+		check_runs: [runAt(10, "build", "op-a"), runAt(30, "test", "op-b"), runAt(5, "build", ""), runAt(6, "x", null)],
+	};
+	const page2 = {
+		total_count: 6,
+		// op-a's newest is on page 2, under another name; op-b's older re-run sits after its newest.
+		check_runs: [runAt(40, "build-retry", "op-a"), runAt(20, "test", "op-b")],
+	};
+	const replies: ReadonlyArray<Reply> = [
+		{ status: 200, body: page1, headers: linkNext("https://api.github.com/next?page=2") },
+		{ status: 200, body: page2 },
+	];
+
+	it.effect("walks one paged listing of every run, with no name filter", () =>
+		Effect.gen(function* () {
+			const { value, script } = yield* drive(replies, (check) =>
+				check.findAllByExternalId("abc", ["op-b", "op-a", "op-missing", "", "op-a"]),
+			);
+			assert.lengthOf(script.calls, 2);
+			assert.strictEqual(script.calls[0]?.path, "/repos/acme/widget/commits/abc/check-runs");
+			const query = script.queryOf(0);
+			assert.strictEqual(query.get("filter"), "all");
+			assert.isNull(query.get("check_name"));
+			// Newest per id is the highest id, across pages and names; given order kept, a miss absent.
+			assert.deepStrictEqual(
+				[...value].map(([externalId, run]) => [externalId, run.id]),
+				[
+					["op-b", 30],
+					["op-a", 40],
+				],
+			);
+		}),
+	);
+
+	it.effect("an empty id never matches a run created without one", () =>
+		Effect.gen(function* () {
+			const { value, script } = yield* drive(replies, (check) => check.findAllByExternalId("abc", ["", "op-a"]));
+			assert.deepStrictEqual([...value.keys()], ["op-a"]);
+			assert.lengthOf(script.calls, 2);
+		}),
+	);
+
+	it.effect("answers an empty map without a request when no id can match", () =>
+		Effect.gen(function* () {
+			for (const ids of [[], [""]] as const) {
+				const { value, script } = yield* drive(replies, (check) => check.findAllByExternalId("abc", ids));
+				assert.strictEqual(value.size, 0);
+				assert.strictEqual(script.count(), 0);
+			}
+		}),
+	);
+
+	it.effect("agrees with findByExternalId on the same runs", () =>
+		Effect.gen(function* () {
+			const all = yield* drive(replies, (check) => check.findAllByExternalId("abc", ["op-b"]));
+			const one = yield* drive(replies, (check) => check.findByExternalId("abc", "test", "op-b"));
+			assert.isTrue(Option.isSome(one.value));
+			assert.strictEqual(all.value.get("op-b")?.id, Option.getOrThrow(one.value).id);
+		}),
+	);
+});
+
+describe("CheckRun.updateIfOpen", () => {
+	const output = CheckRunOutput.make({ title: "t", summary: "s" });
+
+	it.effect("skips the PATCH when the run has already completed, answering the run it read", () =>
+		Effect.gen(function* () {
+			const { value, script } = yield* drive(
+				[{ status: 200, body: wireRun({ status: "completed", conclusion: "success" }) }],
+				(check) => check.updateIfOpen(4, output, { status: "in_progress" }),
+			);
+			assert.isFalse(value.updated);
+			assert.deepStrictEqual([value.run.status, value.run.conclusion], ["completed", "success"]);
+			assert.lengthOf(script.calls, 1);
+			assert.deepStrictEqual(
+				[script.calls[0]?.method, script.calls[0]?.path],
+				["GET", "/repos/acme/widget/check-runs/4"],
+			);
+		}),
+	);
+
+	it.effect("reads, then sends the PATCH updateRef sends when the run is open", () =>
+		Effect.gen(function* () {
+			const patched: Reply = { status: 200, body: wireRun({ status: "in_progress", conclusion: null }) };
+			const { value, script } = yield* drive(
+				[{ status: 200, body: wireRun({ status: "queued", conclusion: null }) }, patched],
+				(check) => check.updateIfOpen(4, output, { status: "in_progress", detailsUrl: "https://example.com/d" }),
+			);
+			const plain = yield* drive([patched], (check) =>
+				check.updateRef(4, output, { status: "in_progress", detailsUrl: "https://example.com/d" }),
+			);
+			assert.isTrue(value.updated);
+			assert.strictEqual(value.run.status, "in_progress");
+			assert.deepStrictEqual(
+				script.calls.map((call) => call.method),
+				["GET", "PATCH"],
+			);
+			const sent = JSON.parse(script.calls[1]?.body ?? "{}");
+			const expected = JSON.parse(plain.script.calls[0]?.body ?? "{}");
+			// started_at comes from Clock and is the same under TestClock.
+			assert.deepStrictEqual(sent, expected);
+			assert.strictEqual(sent.status, "in_progress");
+		}),
+	);
+
+	it.effect("retries a 404 on the read, as the PATCH does", () =>
+		Effect.gen(function* () {
+			const fiber = yield* Effect.forkChild(
+				drive(
+					[
+						{ status: 404, body: { message: "Not Found" } },
+						{ status: 200, body: wireRun({ status: "in_progress", conclusion: null }) },
+						{ status: 200, body: wireRun({ status: "in_progress", conclusion: null }) },
+					],
+					(check) => check.updateIfOpen(4),
+				),
+			);
+			yield* TestClock.adjust(Duration.seconds(2));
+			const { value, script } = yield* Fiber.join(fiber);
+			assert.isTrue(value.updated);
+			assert.deepStrictEqual(
+				script.calls.map((call) => call.method),
+				["GET", "GET", "PATCH"],
+			);
 		}),
 	);
 });

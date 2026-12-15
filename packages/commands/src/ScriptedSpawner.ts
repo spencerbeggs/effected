@@ -1,6 +1,28 @@
+import type { Duration } from "effect";
 import { Deferred, Effect, Layer, PlatformError, Redacted, Sink, Stream } from "effect";
 import type { CommandLine } from "effect/process";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+
+/**
+ * One chunk of a scripted stream, given as a list in a {@link ScriptResult}'s
+ * `stdout` or `stderr`: text (encoded as UTF-8) or raw bytes, emitted as it
+ * is, or `{ data, delay }` to emit `data` once `delay` has passed.
+ *
+ * @remarks
+ * Each chunk reaches the reader as a separate chunk, so a line can be split
+ * across two, or a multi-byte character across a chunk boundary. A `delay`
+ * runs on the Effect `Clock`, so a `TestClock` drives it and no test waits in
+ * real time. It is counted from the moment the stream emitted the chunk
+ * before it (from the moment the stream is first read, for the first), so the
+ * delays of one stream add up. stdout and stderr keep separate schedules, and
+ * the handle's `all` merges the two as their chunks arrive when either has a
+ * delay, or serves stdout then stderr when neither does. A kill does not cut
+ * a chunk still to come, the shape of a child whose descendant holds its pipes
+ * open.
+ *
+ * @public
+ */
+export type ScriptChunk = string | Uint8Array | { readonly data: string | Uint8Array; readonly delay: Duration.Input };
 
 /**
  * One scripted outcome for a spawned command.
@@ -9,13 +31,17 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
  * A completed run is an object of optional fields — `stdout` and `stderr`
  * default to empty, `exit` to `0`, so `{}` scripts a silent success. Either
  * stream may be raw bytes (a `Uint8Array`) rather than text, for output that
- * is not valid UTF-8. Setting
+ * is not valid UTF-8, or a list of {@link ScriptChunk}s, each emitted as its
+ * own chunk and any of them after a delay on the Effect `Clock`. Setting
  * `hang: true` makes the handle's `exitCode` never resolve until the handle is
  * killed, which exercises a caller-supplied timeout (pair it with `TestClock`
  * from `effect/testing`). A kill ends a hanging process as `Signaled` with the
  * signal sent, unless `trap` lists that signal: a trapped signal is recorded
  * and the process runs on, the shape of a child that ignores `SIGTERM`.
- * `SIGKILL` cannot be trapped.
+ * `SIGKILL` cannot be trapped. A process that does not hang has ended at its
+ * spawn, as far as `kill` and `isRunning` can tell: a delayed chunk does not
+ * hold its exit (pair delays with `hang` for a child still running while it
+ * writes).
  * Setting `signal` scripts a process a signal ended, as a platform backend
  * reports one: `exitStatus` resolves to `Signaled` with that signal and
  * `exitCode` fails with a `PlatformError`, so `exit` is ignored. Both streams
@@ -28,8 +54,8 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
  */
 export type ScriptResult =
 	| {
-			readonly stdout?: string | Uint8Array;
-			readonly stderr?: string | Uint8Array;
+			readonly stdout?: string | Uint8Array | ReadonlyArray<ScriptChunk>;
+			readonly stderr?: string | Uint8Array | ReadonlyArray<ScriptChunk>;
 			readonly exit?: number;
 			readonly signal?: ChildProcess.Signal;
 			readonly hang?: boolean;
@@ -78,34 +104,42 @@ export interface SpawnRecord {
 	readonly options: ChildProcess.CommandOptions;
 	/** Set when the handle's `unref` effect actually RAN (not merely was built). */
 	readonly unrefed: boolean;
-	/** The signals the handle's `kill` was called with, in call order (`SIGTERM` for a kill that names none). */
+	/**
+	 * The signals the handle's `kill` delivered to the running process, in call order (`SIGTERM` for a kill that
+	 * names none). A trapped signal is delivered and listed; a kill of a process that has already ended delivers
+	 * nothing, fails, and is not listed.
+	 */
 	readonly kills: ReadonlyArray<ChildProcess.Signal>;
 }
 
-// The raw bytes of one scripted stream: text is UTF-8 encoded, bytes pass through.
-const raw = (output: string | Uint8Array | undefined): Uint8Array =>
-	output === undefined ? new Uint8Array() : typeof output === "string" ? new TextEncoder().encode(output) : output;
+// The raw bytes of one chunk: text is UTF-8 encoded, bytes pass through.
+const raw = (data: string | Uint8Array): Uint8Array =>
+	typeof data === "string" ? new TextEncoder().encode(data) : data;
 
-// Implementation of the byte streams a handle serves; one chunk.
-const bytes = (chunk: Uint8Array): Stream.Stream<Uint8Array, PlatformError.PlatformError> =>
-	chunk.length === 0 ? Stream.empty : Stream.make(chunk);
+// One scripted stream as its chunks, in the order they are emitted.
+const chunksOf = (output: string | Uint8Array | ReadonlyArray<ScriptChunk> | undefined): ReadonlyArray<ScriptChunk> =>
+	output === undefined ? [] : typeof output === "string" || output instanceof Uint8Array ? [output] : output;
 
-// Both streams' bytes, stdout first, for the handle's `all`.
-const concat = (left: Uint8Array, right: Uint8Array): Uint8Array => {
-	const joined = new Uint8Array(left.length + right.length);
-	joined.set(left, 0);
-	joined.set(right, left.length);
-	return joined;
-};
+// Whether a chunk waits on the Clock before it is emitted.
+const isDelayed = (chunk: ScriptChunk): chunk is Exclude<ScriptChunk, string | Uint8Array> =>
+	typeof chunk !== "string" && !(chunk instanceof Uint8Array);
 
-// Implementation of ScriptedSpawner.notFound / permissionDenied.
-const spawnError = (tag: "NotFound" | "PermissionDenied", command: string, code: string): PlatformError.PlatformError =>
-	PlatformError.systemError({
-		_tag: tag,
-		module: "ChildProcess",
-		method: "spawn",
-		description: `spawn ${command} ${code}`,
-	});
+// Implementation of the byte streams a handle serves: one chunk each, a delayed one emitted after its sleep, and
+// an empty one dropped, as a pipe delivers no empty read.
+const bytes = (chunks: ReadonlyArray<ScriptChunk>): Stream.Stream<Uint8Array, PlatformError.PlatformError> =>
+	Stream.fromIterable(chunks).pipe(
+		Stream.mapEffect((chunk) =>
+			isDelayed(chunk) ? Effect.as(Effect.sleep(chunk.delay), raw(chunk.data)) : Effect.succeed(raw(chunk)),
+		),
+		Stream.filter((chunk) => chunk.length > 0),
+	);
+
+// A ChildProcess system error: ScriptedSpawner.notFound / permissionDenied, and a kill of a process that has ended.
+const processError = (
+	tag: "NotFound" | "PermissionDenied" | "Unknown",
+	method: "spawn" | "kill",
+	description: string,
+): PlatformError.PlatformError => PlatformError.systemError({ _tag: tag, module: "ChildProcess", method, description });
 
 /**
  * A scripted `ChildProcessSpawner` test double: script each spawn's outcome,
@@ -178,11 +212,16 @@ export class ScriptedSpawner {
 	 * signal. Running the handle's `unref` — as `Run.detach` does — flips the
 	 * record's `unrefed` flag.
 	 *
-	 * `kill` records its signal in the record's `kills` and returns at once; it
-	 * ignores `forceKillAfter`, so a test of an escalation drives it from the
-	 * caller's side. Killing a `hang: true` process with a signal its `trap`
-	 * does not list settles its `exitStatus` as `Signaled` with that signal;
-	 * killing a process that has already ended changes nothing.
+	 * `kill` of a running process records its signal in the record's `kills`
+	 * and returns at once; it ignores `forceKillAfter`, so a test of an
+	 * escalation drives it from the caller's side. Killing a `hang: true`
+	 * process with a signal its `trap` does not list settles its `exitStatus`
+	 * as `Signaled` with that signal. Killing a process that has already ended
+	 * (one that does not hang, or a hanging one a kill already ended) fails
+	 * with an `Unknown` `PlatformError` from `kill`, records nothing and
+	 * changes nothing, as core's Node backend answers a kill once the child's
+	 * exit is recorded: no signal reaches it. A caller that kills whatever
+	 * the state ignores the failure or reads `isRunning` first.
 	 */
 	static readonly make = (script: SpawnScript): ScriptedSpawner => {
 		const spawns: Array<SpawnRecord> = [];
@@ -218,6 +257,11 @@ export class ScriptedSpawner {
 					}
 					// A hanging process ends only when a kill it does not trap settles this.
 					const killed = Deferred.makeUnsafe<ChildProcessSpawner.ExitStatus>();
+					const running = (): boolean => result.hang === true && !Deferred.isDoneUnsafe(killed);
+					const outChunks = chunksOf(result.stdout);
+					const errChunks = chunksOf(result.stderr);
+					const stdout = bytes(outChunks);
+					const stderr = bytes(errChunks);
 					const exitStatus: Effect.Effect<ChildProcessSpawner.ExitStatus> =
 						result.hang === true
 							? Deferred.await(killed)
@@ -243,19 +287,28 @@ export class ScriptedSpawner {
 										),
 							),
 							exitStatus,
-							isRunning: Effect.sync(() => result.hang === true && !Deferred.isDoneUnsafe(killed)),
+							isRunning: Effect.sync(running),
 							kill: (options) =>
-								Effect.sync(() => {
+								Effect.suspend(() => {
+									// Core's Node backend fails a kill once the exit is recorded, and signals nothing.
+									if (!running())
+										return Effect.fail(
+											processError("Unknown", "kill", `kill ${command.command}: the process has already ended`),
+										);
 									const signal = options?.killSignal ?? "SIGTERM";
 									kills.push(signal);
-									if (result.hang === true && (signal === "SIGKILL" || !(result.trap ?? []).includes(signal))) {
+									if (signal === "SIGKILL" || !(result.trap ?? []).includes(signal)) {
 										Deferred.doneUnsafe(killed, Effect.succeed({ _tag: "Signaled", signal }));
 									}
+									return Effect.void;
 								}),
 							stdin: Sink.drain,
-							stdout: bytes(raw(result.stdout)),
-							stderr: bytes(raw(result.stderr)),
-							all: bytes(concat(raw(result.stdout), raw(result.stderr))),
+							stdout,
+							stderr,
+							all:
+								outChunks.some(isDelayed) || errChunks.some(isDelayed)
+									? Stream.merge(stdout, stderr)
+									: Stream.concat(stdout, stderr),
 							getInputFd: () => Sink.drain,
 							getOutputFd: () => Stream.empty,
 							// `unref` yields a Reref effect; the record flips when unref RUNS.
@@ -277,12 +330,12 @@ export class ScriptedSpawner {
 	 * as "absent".
 	 */
 	static readonly notFound = (command: string): PlatformError.PlatformError =>
-		spawnError("NotFound", command, "ENOENT");
+		processError("NotFound", "spawn", `spawn ${command} ENOENT`);
 
 	/**
 	 * `PlatformError` for a spawn that failed for a reason other than absence —
 	 * the tool exists but could not be run.
 	 */
 	static readonly permissionDenied = (command: string): PlatformError.PlatformError =>
-		spawnError("PermissionDenied", command, "EACCES");
+		processError("PermissionDenied", "spawn", `spawn ${command} EACCES`);
 }

@@ -84,6 +84,9 @@ it.live("the bin exports its command span under the run span", () =>
 - **The collector serves on the `HttpServer` you provide.** `NodeHttpServer.layerTest` listens on `127.0.0.1` on a
   port the system picks, and its `HttpClient` already points at the server, for a test that posts to it directly.
   Give each collector its own server: it holds the server's one handler.
+- **Merge `NodeServices.layer` in to spawn the child.** `layerTest` exposes `FileSystem` and `Path` but not
+  `ChildProcessSpawner`. The merge builds nothing twice: `layerTest` is built over the same `NodeServices.layer`, and
+  layers are memoised by reference. A test that only posts to the collector needs `layerTest` alone.
 - **Wait for the export; never sleep.** An exporter batches, so a span ends long before it is posted: at the export
   interval, at a flush, or when the telemetry layer is released at exit. `spansUntil` and `logsUntil` check their
   predicate at once and again on every request that arrives, and fail `OtlpCollectorTimeout` naming what did arrive.

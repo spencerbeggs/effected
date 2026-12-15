@@ -30,6 +30,10 @@ Everything else is a backtick span.
   `Foo` is at `.`. This is the most common way a multi-entrypoint package
   breaks the rule. Backticks — or, when the symbol belongs to that surface,
   re-export it from the second entry point too, and the link resolves there.
+  A package-qualified link to the package's own name
+  (`{@link @effected/foo#Foo}`) does not help: API Extractor reads every link
+  to the working package against the entry point of the pass it is running,
+  and the build runs each entry's pass with the same `package.json`.
 
 ## Merged value + type names: a member-reference selector
 

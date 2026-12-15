@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T20:46:18Z
+  at: 2026-12-15T19:40:43Z
 x-okfit-integrity:
   generated:
-    body: 4b03fe79a396e39a
+    body: 721eb6b583b22093
 ---
 
 # @effected/memfs
@@ -274,7 +274,10 @@ arbitrary base:
 - `MemoryFileSystemFaultsFactory` — `(base) => faults`, where `base` is
   the **unfaulted** filesystem, so a handler can rewrite arguments and
   delegate without re-entering its own fault.
-- `directoryWritePermission` — a ready-made `MemoryFileSystemFaultsFactory`
+- `directoryWritePermission` — a ready-made fault factory answering
+  `MemoryFileSystemFaultHandlers` (handlers only, so every member is
+  callable and a caller's own fault falls back to the rule by calling it,
+  effected#1718; assignable to `MemoryFileSystemFaults`)
   (`src/internal/permissions.ts`, effected#1717) applying POSIX's directory
   write rule: an entry is added to or removed from a directory only when the
   directory's owner write bit (`0o200`) is set, else `PermissionDenied` with

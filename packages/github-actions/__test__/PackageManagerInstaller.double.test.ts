@@ -9,6 +9,7 @@ import {
 	PackageManagerInstaller,
 	PackageManagerInstallerError,
 	PackageManagerIntegrityError,
+	VerifyInconclusive,
 } from "../src/index.js";
 
 const install = (pin: string) =>
@@ -283,6 +284,37 @@ describe("PackageManagerInstaller doubles: verify and installs", () => {
 				),
 			),
 	);
+
+	it.effect("makeTest: a hit whose verify could not check fails with VerifyInconclusive and stays cached", () => {
+		const hits: Array<boolean> = [];
+		const inconclusive = new VerifyInconclusive({ cause: "no shell" as const });
+		return Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				installWith("pnpm@12.10.1", (entry) => {
+					hits.push(entry.hit);
+					return Effect.fail(inconclusive);
+				}),
+			);
+			assert.strictEqual(error, inconclusive, "passed through as it was failed with");
+			assert.deepStrictEqual(hits, [true], "checked once, and nothing was installed over it");
+			const again = cachedOf(
+				yield* installWith("pnpm@12.10.1", (entry) => Effect.sync(() => void hits.push(entry.hit))),
+			);
+			assert.isFalse(again.replaced);
+			assert.deepStrictEqual(hits, [true, true], "the entry was kept: the next call hits it");
+		}).pipe(
+			Effect.provide(
+				PackageManagerInstaller.layerTest(
+					{},
+					{
+						arch: "x64",
+						cached: [{ name: "pnpm", version: "12.10.1", files: stalePnpm }],
+						installs: [{ name: "pnpm", version: "12.10.1", files: pnpmFiles }],
+					},
+				),
+			),
+		);
+	});
 
 	it.effect("makeTest: with no installs entry the install override is handed the options without verify", () => {
 		const seen: Array<boolean> = [];

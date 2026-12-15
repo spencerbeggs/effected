@@ -1312,6 +1312,36 @@ export class GitCommand {
 		git(["rev-parse", "--show-toplevel", "--path-format=absolute", "--git-common-dir"]);
 
 	/**
+	 * `git rev-parse --path-format=absolute --git-path index --revs-only HEAD --symbolic-full-name HEAD` — the three
+	 * answers `Git.stamp` reads, in one process: the absolute path of this checkout's index file, then the commit
+	 * `HEAD` resolves to and the full refname `HEAD` points at (`HEAD` itself when detached).
+	 *
+	 * @remarks
+	 * On an unborn branch `--revs-only` drops the unresolvable `HEAD` silently, so the answer is the index path
+	 * alone and the exit is 0. `--git-path index` honours `GIT_INDEX_FILE` and a linked worktree's own index.
+	 * `--path-format` needs git 2.31 or later; an older git echoes the flag back.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.stamp().redactedArgs.join(" "));
+	 * // => rev-parse --path-format=absolute --git-path index --revs-only HEAD --symbolic-full-name HEAD
+	 * ```
+	 */
+	static readonly stamp = (): GitInvocation =>
+		git([
+			"rev-parse",
+			"--path-format=absolute",
+			"--git-path",
+			"index",
+			"--revs-only",
+			"HEAD",
+			"--symbolic-full-name",
+			"HEAD",
+		]);
+
+	/**
 	 * `git symbolic-ref --quiet HEAD` — the full refname `HEAD` points at
 	 * (`refs/heads/<branch>`), or a silent exit 1 when `HEAD` is detached.
 	 *

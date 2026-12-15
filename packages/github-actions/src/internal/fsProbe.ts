@@ -15,6 +15,15 @@ export const typeAt = (fs: FileSystem.FileSystem, path: string): Effect.Effect<F
 	Effect.map(Effect.option(fs.stat(path)), (info) => (info._tag === "Some" ? info.value.type : undefined));
 
 /**
+ * {@link typeAt} without following a link: the type of what is at `path` itself, so a symbolic link answers
+ * `"SymbolicLink"` whatever it points at.
+ *
+ * @internal
+ */
+export const ownTypeAt = (fs: FileSystem.FileSystem, path: string): Effect.Effect<FileSystem.File.Type | undefined> =>
+	Effect.map(Effect.option(fs.lstat(path)), (info) => (info._tag === "Some" ? info.value.type : undefined));
+
+/**
  * Whether a thrown value is a Node errno error with the given code — the
  * platform's `SystemError` keeps the raw exception as its `cause`, and codes
  * it maps to no named tag (`EXDEV`, `ESRCH`) are only recoverable from there.

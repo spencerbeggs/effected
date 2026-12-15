@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T20:46:04Z
+  at: 2026-12-15T19:40:43Z
 x-okfit-integrity:
   generated:
-    body: c864946a2729019a
+    body: b23c533d0f3f6165
 ---
 
 # `@effected/markdown`
@@ -419,7 +419,13 @@ consumer who never resolves declarations never loads the resolution
 machinery. The three frontmatter codecs (`YamlFrontmatter.ts`,
 `TomlFrontmatter.ts`, `JsonFrontmatter.ts`) are separate modules for the same
 tree-shaking reason, and are re-exported by the `yaml.ts`, `toml.ts` and
-`json.ts` entry points rather than by `src/index.ts`. `src/internal/` never imports a public module — the
+`json.ts` entry points rather than by `src/index.ts`. Each codec's `decodeResult` and
+`encodeResult` are its synchronous primitives over the engine's `parseResult` and
+`stringifyResult`; `decode` and `encode` are built from them and add only the
+`effected.markdown.<Codec>.decode` / `.encode` spans, per the
+[sync-primitive policy](../conventions/sync-primitive-policy.md) (#1590, #1697).
+`FrontmatterCodec` requires all four, so a codec written outside the kit
+implements the Result pair too. `src/internal/` never imports a public module — the
 raw-carrier cycle firewall, with the facade materializing diagnostics.
 
 House schema conventions apply throughout: `make` rather than `new` in the
