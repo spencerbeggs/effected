@@ -1,10 +1,9 @@
-import type { Scope } from "effect";
-import { Duration, Effect, Option, Schema, Stream, SubscriptionRef } from "effect";
+import { Context, Duration, Effect, Layer, Option, Schema, Scope, Stream, SubscriptionRef } from "effect";
 import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { NetAddress } from "effect/net";
 import { walkAncestors } from "./internal/ancestors.js";
 import type { OtlpExportedLog, OtlpExportedSpan, OtlpRequest } from "./OtlpCapture.js";
-import { exportedLogs, exportedSpans } from "./OtlpCapture.js";
+import { exportedLogs, exportedSpans, pathOf } from "./OtlpCapture.js";
 import type { SpanAncestorsOptions } from "./SpanCapture.js";
 
 /**
@@ -74,6 +73,18 @@ const parseJson = (text: string): Option.Option<unknown> => {
 	}
 };
 
+/** The base URL of a TCP server, reached through `127.0.0.1` when it listens on every interface; dies on a socket. */
+const endpointOf = (server: HttpServer.HttpServer["Service"], caller: string): Effect.Effect<string> =>
+	Effect.gen(function* () {
+		const address = server.address;
+		if (NetAddress.isUnixPathAddress(address)) {
+			return yield* Effect.die(new Error(`${caller} needs a TCP HttpServer, not a Unix socket`));
+		}
+		const url = yield* Effect.fromResult(NetAddress.toUrl(address)).pipe(Effect.orDie);
+		if (NetAddress.isUnspecified(address.address)) url.hostname = NetAddress.formatIp(NetAddress.ipv4Loopback);
+		return url.origin;
+	});
+
 /** Answers every POST with `200 {}` and keeps its decoded body; anything it cannot read is a `400`, kept nowhere. */
 const collect = (requests: SubscriptionRef.SubscriptionRef<ReadonlyArray<OtlpRequest>>) =>
 	Effect.gen(function* () {
@@ -81,8 +92,8 @@ const collect = (requests: SubscriptionRef.SubscriptionRef<ReadonlyArray<OtlpReq
 		if (request.method !== "POST") return HttpServerResponse.empty({ status: 405 });
 		const decoded = Option.flatMap(yield* bodyText(request), parseJson);
 		if (Option.isNone(decoded)) return HttpServerResponse.empty({ status: 400 });
-		const url = request.url.split("?")[0] ?? request.url;
-		yield* SubscriptionRef.update(requests, (sofar) => [...sofar, { url, body: decoded.value }]);
+		const kept: OtlpRequest = { url: request.url, path: pathOf(request.url), body: decoded.value };
+		yield* SubscriptionRef.update(requests, (sofar) => [...sofar, kept]);
 		return HttpServerResponse.jsonUnsafe({});
 	});
 
@@ -95,6 +106,11 @@ const collect = (requests: SubscriptionRef.SubscriptionRef<ReadonlyArray<OtlpReq
  * {@link OtlpCollector.make} serves on the `HttpServer` in `R`, so the test provides the platform's server.
  * `NodeHttpServer.layerTest` from `@effect/platform-node` listens on `127.0.0.1` on a port the system picks, which is
  * the form to use. The collector holds the server's one handler, so give each collector its own server.
+ *
+ * `NodeHttpServer.layerTest` also provides `FileSystem`, `Path` and an `HttpClient`, but its type declares no
+ * `ChildProcessSpawner`, so a test that spawns its child merges `NodeServices.layer` beside it:
+ * `Layer.merge(NodeHttpServer.layerTest, NodeServices.layer)`. That builds the platform services once, not twice:
+ * `layerTest` is built from the same `NodeServices.layer`, and a layer is memoized by reference within one provide.
  *
  * - Every `POST` is answered `200 {}` and kept, decoded as JSON, gunzipped first when the exporter compressed it
  *   (`OTEL_EXPORTER_OTLP_COMPRESSION=gzip`). A body that is not JSON (an exporter speaking protobuf) is answered
@@ -150,8 +166,12 @@ export class OtlpCollector {
 	 * child, or the `baseUrl` of `Otlp.layerJson`. The exporter appends `/v1/traces` and `/v1/logs` itself.
 	 */
 	readonly endpoint: string;
-	/** Every request kept so far, in arrival order: the path it was posted to and its decoded body. */
-	readonly requests: Effect.Effect<ReadonlyArray<{ readonly url: string; readonly body: unknown }>>;
+	/**
+	 * Every request kept so far, in arrival order: its request target as received (`url`, which carries a query string
+	 * only if the sender added one, and an OTLP exporter adds none), its `path` with no query string, and its decoded
+	 * body. Filter on `path`.
+	 */
+	readonly requests: Effect.Effect<ReadonlyArray<OtlpRequest>>;
 	/** Every span exported so far, in arrival order. */
 	readonly spans: Effect.Effect<ReadonlyArray<OtlpExportedSpan>>;
 	/** Every log record exported so far, in arrival order. */
@@ -218,19 +238,46 @@ export class OtlpCollector {
 	static readonly make: Effect.Effect<OtlpCollector, never, HttpServer.HttpServer | Scope.Scope> = Effect.gen(
 		function* () {
 			const server = yield* HttpServer.HttpServer;
-			const address = server.address;
-			if (NetAddress.isUnixPathAddress(address)) {
-				return yield* Effect.die(new Error("OtlpCollector.make needs a TCP HttpServer, not a Unix socket"));
-			}
-			const url = yield* Effect.fromResult(NetAddress.toUrl(address)).pipe(Effect.orDie);
-			if (NetAddress.isUnspecified(address.address)) url.hostname = NetAddress.formatIp(NetAddress.ipv4Loopback);
+			const endpoint = yield* endpointOf(server, "OtlpCollector.make");
 			const requests = yield* SubscriptionRef.make<ReadonlyArray<OtlpRequest>>([]);
 			yield* server.serve(collect(requests));
-			return new OtlpCollector({ endpoint: url.origin, requests });
+			return new OtlpCollector({ endpoint, requests });
 		},
 	);
 
-	/** Run `use` with a fresh collector, which stops serving when `use` ends. */
+	/**
+	 * An OTLP endpoint URL that refuses connections, for a test of a program whose exporter cannot reach its collector.
+	 *
+	 * @remarks
+	 * It builds `server` (pass `NodeHttpServer.layerTest`, the layer a collector test already uses) in a memo map of its
+	 * own, so it never shares a server the test provides elsewhere, reads the port the system gave it, then closes the
+	 * server's scope before it answers the URL, such as `http://127.0.0.1:54321`.
+	 *
+	 * The guarantee: when the effect succeeds nothing listens on that port, so a connection to it is refused at once,
+	 * on every platform, with no timeout to wait through. The port is free again, so the system may later hand it to
+	 * another listener: use the URL in the test that asked for it, and assert that the export failed, never which error
+	 * code it failed with.
+	 *
+	 * Dies when `server` listens on a Unix socket, as {@link OtlpCollector.make} does.
+	 */
+	static readonly refusingEndpoint = <E, R>(
+		server: Layer.Layer<HttpServer.HttpServer, E, R>,
+	): Effect.Effect<string, E, Exclude<R, Scope.Scope>> =>
+		Effect.scoped(
+			Effect.gen(function* () {
+				const scope = yield* Scope.Scope;
+				const context = yield* Layer.buildWithMemoMap(server, Layer.makeMemoMapUnsafe(), scope);
+				return yield* endpointOf(Context.get(context, HttpServer.HttpServer), "OtlpCollector.refusingEndpoint");
+			}),
+		);
+
+	/**
+	 * Run `use` with a fresh collector, which stops serving when `use` ends.
+	 *
+	 * @remarks
+	 * Provide `NodeHttpServer.layerTest` for the `HttpServer`, merged with `NodeServices.layer` when `use` spawns a
+	 * child: `layerTest` declares `FileSystem`, `Path` and `HttpClient` but no `ChildProcessSpawner`.
+	 */
 	static readonly with = <A, E, R>(
 		use: (collector: OtlpCollector) => Effect.Effect<A, E, R>,
 	): Effect.Effect<A, E, Exclude<R, Scope.Scope> | HttpServer.HttpServer> =>

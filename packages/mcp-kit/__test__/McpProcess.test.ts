@@ -333,3 +333,56 @@ describe("McpProcess transcript, kill and pid", () => {
 		}).pipe(Effect.scoped, Effect.timeout("5 seconds"), Effect.provide(NodeServices.layer)),
 	);
 });
+
+describe("McpProcess.connected", () => {
+	it.live("handshake turns connected true only once the initialize response is read", () =>
+		Effect.gen(function* () {
+			const server = yield* McpProcess.spawn(command());
+			assert.isFalse(yield* server.connected);
+			const response = yield* server.handshake();
+			assert.strictEqual(response.id, 1);
+			assert.isTrue(yield* server.connected);
+		}).pipe(Effect.scoped, Effect.timeout("5 seconds"), Effect.provide(NodeServices.layer)),
+	);
+
+	it.live("an initialize sent by hand marks it connected too, once any reader reads its response", () =>
+		Effect.gen(function* () {
+			const server = yield* McpProcess.spawn(command());
+			yield* server.send({ ...INITIALIZE, id: "init" });
+			assert.isFalse(yield* server.connected, "nothing has read the response yet");
+			// The fake server writes a notification first: the first line read leaves it unconnected.
+			yield* server.nextLine;
+			assert.isFalse(yield* server.connected, "a notification is not the answer");
+			yield* server.nextLine;
+			assert.isTrue(yield* server.connected);
+		}).pipe(Effect.scoped, Effect.timeout("5 seconds"), Effect.provide(NodeServices.layer)),
+	);
+
+	it.live("a refused initialize leaves it unconnected", () =>
+		Effect.gen(function* () {
+			const server = yield* McpProcess.spawn(command("--fail-initialize"));
+			const response = yield* server.handshake();
+			assert.isDefined(response.error);
+			assert.isFalse(yield* server.connected);
+		}).pipe(Effect.scoped, Effect.timeout("5 seconds"), Effect.provide(NodeServices.layer)),
+	);
+
+	it.live("a successful response to another request never marks it connected", () =>
+		Effect.gen(function* () {
+			const server = yield* McpProcess.spawn(command());
+			// The fake server answers `server/discover` with a result: a success that is not `initialize`'s.
+			yield* server.send({ jsonrpc: "2.0", id: 2, method: "server/discover", params: {} });
+			const { response } = yield* server.readUntilResponse(2);
+			assert.isUndefined(response.error, "control: the response is a success");
+			assert.isFalse(yield* server.connected);
+		}).pipe(Effect.scoped, Effect.timeout("5 seconds"), Effect.provide(NodeServices.layer)),
+	);
+
+	it.live("a stateless server/discover handshake leaves it unconnected", () =>
+		Effect.gen(function* () {
+			const server = yield* McpProcess.spawn(command());
+			yield* server.handshake(McpProtocol.v2026_07_28);
+			assert.isFalse(yield* server.connected);
+		}).pipe(Effect.scoped, Effect.timeout("5 seconds"), Effect.provide(NodeServices.layer)),
+	);
+});

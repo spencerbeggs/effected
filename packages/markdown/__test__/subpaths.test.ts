@@ -1,9 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import type { ModuleGraphRead } from "@effected/testing";
+import { ModuleGraph } from "@effected/testing";
 
 const PACKAGE = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** The build: the test pre-build refreshes it, and its graph is the one a consumer installs, so no chunk can leak an engine. */
@@ -20,35 +22,9 @@ const SUBPATHS = [
 	{ subpath: "./yaml", entry: "yaml", codec: "YamlFrontmatter", engine: "@effected/yaml" },
 ] as const;
 
-/** Reads a module's text; the real graph reads the disk, the mutation control reads a map. */
-type Read = (file: string) => string;
-const readDisk: Read = (file) => readFileSync(file, "utf8");
-
-/** Line comments, then block comments, removed, so a TSDoc example's `import … from "…"` is not an edge. */
-const stripComments = (text: string): string => text.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
-
-/** Every specifier a module loads: static imports, re-exports, side-effect imports and `import("<literal>")`. */
-const specifiersOf = (text: string): ReadonlyArray<string> =>
-	[...stripComments(text).matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])([^"']+)\1/g)].map(
-		(match) => match[2] ?? "",
-	);
-
 /** The bare (package) specifiers every module reachable from `entry` loads, transitively, sorted. */
-const packagesReachedFrom = (entry: string, read: Read = readDisk): ReadonlyArray<string> => {
-	const seen = new Set<string>();
-	const packages = new Set<string>();
-	const queue = [entry];
-	while (queue.length > 0) {
-		const file = queue.pop();
-		if (file === undefined || seen.has(file)) continue;
-		seen.add(file);
-		for (const specifier of specifiersOf(read(file))) {
-			if (specifier.startsWith(".")) queue.push(resolve(dirname(file), specifier));
-			else packages.add(specifier);
-		}
-	}
-	return [...packages].sort();
-};
+const packagesReachedFrom = (entry: string, read?: ModuleGraphRead): ReadonlyArray<string> =>
+	ModuleGraph.walk(entry, read === undefined ? {} : { read }).packages;
 
 /** The `@effected/*` packages among `packages`: `effect` and its subpaths are always allowed. */
 const kitPackages = (packages: ReadonlyArray<string>): ReadonlyArray<string> =>
@@ -80,7 +56,7 @@ describe("the built module graph", () => {
 			"/pkg/a.js": 'export const A = () => import("./b.js");',
 			"/pkg/b.js": 'import { Toml } from "@effected/toml";\nexport const B = Toml;',
 		};
-		const read: Read = (file) => files[file] ?? "";
+		const read = ModuleGraph.files(files);
 		assert.deepStrictEqual(packagesReachedFrom("/pkg/index.js", read), ["@effected/toml", "effect"]);
 	});
 });

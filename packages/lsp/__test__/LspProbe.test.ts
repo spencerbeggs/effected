@@ -48,12 +48,14 @@ describe("LspProbe.initialize", () => {
 				processId: 42,
 				capabilities: { workspace: { configuration: true } },
 				initializationOptions: { mode: "probe" },
+				workspaceFolders: [{ uri: "file:///work", name: "work" }],
 			});
 			assert.deepStrictEqual((given.response.result as { readonly echoed: unknown }).echoed, {
 				processId: 42,
 				rootUri: "file:///work",
 				capabilities: { workspace: { configuration: true } },
 				initializationOptions: { mode: "probe" },
+				workspaceFolders: [{ uri: "file:///work", name: "work" }],
 			});
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);

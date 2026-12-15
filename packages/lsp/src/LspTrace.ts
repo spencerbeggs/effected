@@ -1,25 +1,8 @@
-import { Cause, Effect } from "effect";
+import type { Cause } from "effect";
+import { Effect } from "effect";
 import { dual } from "effect/Function";
+import { errorTypeOf } from "./internal/errorType.js";
 import { Attr } from "./internal/telemetry.js";
-
-/**
- * The `error.type` of a failed handler: the failure's `_tag`, else its class name, else `_OTHER`, never its message.
- * A plain object's class name, `Object`, names no type, so it is `_OTHER` too. A Fail is preferred over a Die.
- * `undefined` for an interrupt alone, so a cancelled request records none.
- */
-const errorTypeOf = (cause: Cause.Cause<unknown>): string | undefined => {
-	if (Cause.hasInterruptsOnly(cause)) return undefined;
-	const error = Cause.squash(cause);
-	try {
-		if (typeof error !== "object" || error === null) return "_OTHER";
-		const tag = (error as { readonly _tag?: unknown })._tag;
-		if (typeof tag === "string" && tag !== "") return tag;
-		const name = error.constructor?.name;
-		return typeof name === "string" && name !== "" && name !== "Object" ? name : "_OTHER";
-	} catch {
-		return "_OTHER";
-	}
-};
 
 /** Sets `error.type` on the current span when `cause` is more than an interrupt. */
 const annotateFailure = <E>(cause: Cause.Cause<E>): Effect.Effect<void> => {

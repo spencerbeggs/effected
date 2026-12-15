@@ -39,6 +39,18 @@ interface StderrState {
 }
 
 /**
+ * One workspace folder of `initialize`'s `workspaceFolders`: the LSP specification's `WorkspaceFolder`.
+ *
+ * @public
+ */
+export interface LspWorkspaceFolder {
+	/** The folder's URI, a `file:` URI for a local folder (`LspUri.fromPath` builds one). */
+	readonly uri: string;
+	/** The folder's name in the user interface. */
+	readonly name: string;
+}
+
+/**
  * The `initialize` request's parameters, for {@link LspProcess.handshake}.
  *
  * @public
@@ -52,6 +64,15 @@ export interface LspHandshakeOptions {
 	readonly capabilities?: { readonly [key: string]: unknown };
 	/** `initialize`'s `initializationOptions`; omitted from the request unless given. */
 	readonly initializationOptions?: unknown;
+	/**
+	 * `initialize`'s `workspaceFolders`, as an editor such as VS Code sends them; omitted from the request unless given.
+	 *
+	 * @remarks
+	 * The specification reads the three states apart: omitted, the client does not support workspace folders; `null`,
+	 * it supports them but has none open; an array, the folders open. Give `rootUri` too for a server that reads only
+	 * the deprecated root.
+	 */
+	readonly workspaceFolders?: ReadonlyArray<LspWorkspaceFolder> | null;
 }
 
 /**
@@ -68,6 +89,7 @@ export const initializeRequest = (options: LspHandshakeOptions) => ({
 		rootUri: options.rootUri ?? null,
 		capabilities: options.capabilities ?? {},
 		...(options.initializationOptions === undefined ? {} : { initializationOptions: options.initializationOptions }),
+		...(options.workspaceFolders === undefined ? {} : { workspaceFolders: options.workspaceFolders }),
 	},
 });
 
@@ -260,8 +282,9 @@ export class LspProcess {
 	 *
 	 * @remarks
 	 * It waits with no time limit, so send only a signal the server ends on; a server that ignores it holds the test
-	 * to the runner's timeout. Read the exit afterwards with {@link LspProcess.exitCode}. To send a signal that does
-	 * not end the process, use `process.kill(server.pid, signal)` in the test.
+	 * to the runner's timeout. Read the exit afterwards with {@link LspProcess.exitCode}, which fails for a process the
+	 * signal itself ended rather than one that exited on it. To send a signal that does not end the process, use
+	 * `process.kill(server.pid, signal)` in the test.
 	 */
 	readonly kill: (signal?: ChildProcess.Signal) => Effect.Effect<void, PlatformError.PlatformError>;
 

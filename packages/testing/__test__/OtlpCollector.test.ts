@@ -11,7 +11,10 @@ import { OtlpCollector, SourceProcess } from "../src/index.js";
 
 const CHILD = join(import.meta.dirname, "fixtures", "otlp-child.mts");
 
-/** A real server on 127.0.0.1 and an ephemeral port, its client, and the platform's spawner. */
+/**
+ * A real server on 127.0.0.1 and an ephemeral port, its client, and the platform's spawner, which `layerTest` does not
+ * declare. `layerTest` is built from the same `NodeServices.layer`, so the merge builds the platform services once.
+ */
 const Live = Layer.merge(NodeHttpServer.layerTest, NodeServices.layer);
 
 const named = (spans: ReadonlyArray<OtlpExportedSpan>, name: string): OtlpExportedSpan => {
@@ -61,14 +64,30 @@ describe("OtlpCollector", () => {
 			const exporter = Otlp.layerJson({
 				baseUrl: collector.endpoint,
 				compression: "gzip",
-				resource: { serviceName: "gzip" },
+				resource: { serviceName: "gzip", serviceVersion: "1.2.3" },
 			}).pipe(Layer.provide(FetchHttpClient.layer));
 			// Releasing the exporter's layer at the end of the provide flushes what it holds.
-			yield* Effect.void.pipe(Effect.withSpan("gzip.child"), Effect.withSpan("gzip.parent"), Effect.provide(exporter));
+			yield* Effect.void.pipe(
+				Effect.withSpan("gzip.child", { kind: "client" }),
+				Effect.withSpan("gzip.parent"),
+				Effect.provide(exporter),
+			);
 			const spans = yield* collector.spansUntil(hasSpan("gzip.parent"), { timeout: "10 seconds" });
-			assert.deepStrictEqual(OtlpCollector.ancestorNames(spans, named(spans, "gzip.child")), ["gzip.parent"]);
+			const child = named(spans, "gzip.child");
+			const parent = named(spans, "gzip.parent");
+			assert.deepStrictEqual(OtlpCollector.ancestorNames(spans, child), ["gzip.parent"]);
+			assert.strictEqual(child.resource["service.name"], "gzip");
+			assert.strictEqual(child.resource["service.version"], "1.2.3");
+			assert.strictEqual(child.kind, "client");
+			assert.strictEqual(parent.kind, "internal");
+			assert.isTrue(child.startTimeUnixNano > 1_600_000_000_000_000_000n, "a real epoch time, in nanoseconds");
+			assert.isTrue(child.endTimeUnixNano >= child.startTimeUnixNano);
+			assert.isTrue(parent.startTimeUnixNano <= child.startTimeUnixNano, "the parent started first");
+			const raw = child.raw as { readonly traceId?: unknown; readonly name?: unknown };
+			assert.strictEqual(raw.name, "gzip.child");
+			assert.strictEqual(raw.traceId, (parent.raw as { readonly traceId?: unknown }).traceId);
 			const requests = yield* collector.requests;
-			assert.isTrue(requests.some((request) => request.url === "/v1/traces"));
+			assert.isTrue(requests.some((request) => request.url === "/v1/traces" && request.path === "/v1/traces"));
 		}).pipe(Effect.scoped, Effect.provide(Live)),
 	);
 
@@ -89,6 +108,23 @@ describe("OtlpCollector", () => {
 				(yield* collector.spans).map((span) => span.name),
 				["posted"],
 			);
+			// The request target is kept as received; the path drops the query a sender added.
+			assert.deepStrictEqual(
+				(yield* collector.requests).map(({ url, path }) => ({ url, path })),
+				[{ url: "/v1/traces?x=1", path: "/v1/traces" }],
+			);
+		}).pipe(Effect.scoped, Effect.provide(Live)),
+	);
+
+	it.live("reads a payload with no resource, kind or times as empty, unspecified and zero", () =>
+		Effect.gen(function* () {
+			const collector = yield* OtlpCollector.make;
+			yield* HttpClient.post("/v1/traces", { body: HttpBody.jsonUnsafe(tracePayload("bare")) });
+			const [bare] = yield* collector.spans;
+			assert.deepStrictEqual(bare?.resource, {});
+			assert.strictEqual(bare?.kind, "unspecified");
+			assert.strictEqual(bare?.startTimeUnixNano, 0n);
+			assert.strictEqual(bare?.endTimeUnixNano, 0n);
 		}).pipe(Effect.scoped, Effect.provide(Live)),
 	);
 
@@ -147,6 +183,31 @@ describe("OtlpCollector", () => {
 		}).pipe(Effect.provide(Live)),
 	);
 
+	describe("refusingEndpoint", () => {
+		const post = (url: string) => Effect.tryPromise(() => fetch(`${url}/v1/traces`, { method: "POST", body: "{}" }));
+
+		it.live("answers a loopback URL that refuses the connection", () =>
+			Effect.gen(function* () {
+				const endpoint = yield* OtlpCollector.refusingEndpoint(NodeHttpServer.layerTest);
+				assert.match(endpoint, /^http:\/\/127\.0\.0\.1:\d+$/);
+				const error = yield* Effect.flip(post(endpoint));
+				const cause = (error.cause as { readonly cause?: { readonly code?: unknown } } | undefined)?.cause;
+				assert.strictEqual(cause?.code, "ECONNREFUSED");
+			}),
+		);
+
+		it.live("never shares the server a test already provides: the collector beside it still serves", () =>
+			Effect.gen(function* () {
+				const collector = yield* OtlpCollector.make;
+				const endpoint = yield* OtlpCollector.refusingEndpoint(NodeHttpServer.layerTest);
+				assert.notStrictEqual(endpoint, collector.endpoint);
+				// Control: the same POST to the live collector is answered.
+				assert.strictEqual((yield* post(collector.endpoint)).status, 200);
+				yield* Effect.flip(post(endpoint));
+			}).pipe(Effect.scoped, Effect.provide(Live)),
+		);
+	});
+
 	describe("endpoint", () => {
 		const fakeServer = (address: NetAddress.SocketAddress) =>
 			Layer.succeed(HttpServer.HttpServer, HttpServer.make({ serve: () => Effect.void, address }));
@@ -183,6 +244,11 @@ describe("OtlpCollector.ancestors", () => {
 		name,
 		spanId,
 		parentSpanId,
+		resource: {},
+		kind: "internal",
+		startTimeUnixNano: 0n,
+		endTimeUnixNano: 0n,
+		raw: {},
 		status: { code: 0, message: undefined },
 		attributes: {},
 		events: [],

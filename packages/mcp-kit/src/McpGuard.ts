@@ -119,9 +119,10 @@ export interface McpGuardRunOptions<ROut, E> {
 	 * - `"connected"` raises it on a timer right after the server is
 	 *   serving, where `"exitBeforeConnect"` logs and keeps serving. A throw
 	 *   from a test double's `exit` there is dropped.
-	 * - `"signal"` raises it each time the process receives `SIGUSR2`, so the
-	 *   test picks the moment: after a tool call whose span has ended, say,
-	 *   with `McpProcess.kill("SIGUSR2")` (for a crash the policy exits on) or
+	 * - `"signal"` raises it each time the process receives `SIGUSR2`. The
+	 *   listener is installed before `load()` is called, so a test needs only
+	 *   to send the signal after its handshake, and the test picks the moment:
+	 *   after a tool call whose span has ended, say, with `McpProcess.kill("SIGUSR2")` (for a crash the policy exits on) or
 	 *   `process.kill(server.pid, "SIGUSR2")`. A crash the policy exits on then
 	 *   runs {@link McpGuardedServer.beforeExit} end to end, which is how a test
 	 *   shows a guard exit flushing a serving server's telemetry. POSIX only.

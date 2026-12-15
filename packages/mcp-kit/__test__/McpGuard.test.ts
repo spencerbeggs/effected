@@ -523,6 +523,8 @@ const ECHO_SPAN = "tools/call echo";
 // A guard exit skips every finalizer, so only the beforeExit flush can ship what the exporter holds. `--otlp` exports
 // to the collector with no interval export, and `signal:` lets the test crash the server after the call's span ended.
 describe("McpGuard.run: a guard exit flushes a serving server's telemetry", () => {
+	// layerTest declares no ChildProcessSpawner, so the spawner comes from NodeServices.layer; layerTest is built from that
+	// same layer, which is memoized by reference, so the merge builds the platform services once.
 	const Live = Layer.merge(NodeHttpServer.layerTest, NodeServices.layer);
 
 	it.live("an injected crash on SIGUSR2 after a tool call exits 1 and ships the call's span", () =>

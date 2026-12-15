@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-15
+
+* Updated @effected/testing
+
 ## 2026-12-14
 
 * Updated actions-storage

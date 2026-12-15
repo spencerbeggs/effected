@@ -10,30 +10,18 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { ModuleGraph } from "@effected/testing";
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 
-/** Every `from "…"` / `import "…"` specifier in a module's source. */
-const specifiersOf = (file: string): ReadonlyArray<string> =>
-	[...readFileSync(file, "utf8").matchAll(/(?:from|import)\s+"([^"]+)"/g)].map((match) => match[1] ?? "");
+/** Every import specifier in a module, as written. */
+const specifiersOf = (file: string): ReadonlyArray<string> => ModuleGraph.specifiers(readFileSync(file, "utf8"));
 
 /** Every module reachable from an entrypoint through relative imports, transitively. */
-const reachableFrom = (entry: string): ReadonlySet<string> => {
-	const seen = new Set<string>();
-	const queue = [entry];
-	while (queue.length > 0) {
-		const file = queue.pop();
-		if (file === undefined || seen.has(file)) continue;
-		seen.add(file);
-		for (const specifier of specifiersOf(file)) {
-			if (specifier.startsWith(".")) queue.push(resolve(dirname(file), specifier.replace(/\.js$/, ".ts")));
-		}
-	}
-	return seen;
-};
+const reachableFrom = (entry: string) => ModuleGraph.walk(entry, { extension: ".ts" }).modules;
 
 describe("entrypoint boundary", () => {
-	const main = [...reachableFrom(resolve(SRC, "index.ts"))];
+	const main = reachableFrom(resolve(SRC, "index.ts"));
 
 	it("nothing reachable from `.` is ./node-sync", () => {
 		assert.deepStrictEqual(
@@ -59,7 +47,7 @@ describe("entrypoint boundary", () => {
 				module,
 			);
 		}
-		const nodeSync = [...reachableFrom(resolve(SRC, "node-sync.ts"))];
+		const nodeSync = reachableFrom(resolve(SRC, "node-sync.ts"));
 		for (const module of ["src/ModuleResolution.ts", "src/internal/anchor.ts"]) {
 			assert.isTrue(
 				nodeSync.some((file) => file.endsWith(module)),
@@ -81,31 +69,10 @@ describe("entrypoint boundary", () => {
 describe("./node-bounded loads without effect", () => {
 	const BUILT = resolve(SRC, "../dist/prod/npm/pkg");
 
-	/** Every static or dynamic import specifier of a built module, comments stripped first. */
-	const builtSpecifiersOf = (file: string): ReadonlyArray<string> => {
-		const code = readFileSync(file, "utf8")
-			.replace(/\/\*[\s\S]*?\*\//g, "")
-			.replace(/^\s*\/\/.*$/gm, "");
-		return [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["']([^"']+)["']/g)].map(
-			(match) => match[1] ?? "",
-		);
-	};
-
-	/** Every built module reachable from `entry`, and every bare specifier any of them imports. */
+	/** Every built module reachable from `entry`, relative to the build, and every bare specifier any of them imports. */
 	const builtGraphOf = (entry: string) => {
-		const modules = new Set<string>();
-		const packages = new Set<string>();
-		const queue = [resolve(BUILT, entry)];
-		while (queue.length > 0) {
-			const file = queue.pop();
-			if (file === undefined || modules.has(file)) continue;
-			modules.add(file);
-			for (const specifier of builtSpecifiersOf(file)) {
-				if (specifier.startsWith(".")) queue.push(resolve(dirname(file), specifier));
-				else packages.add(specifier);
-			}
-		}
-		return { modules: [...modules].map((file) => file.slice(BUILT.length + 1)).sort(), packages: [...packages].sort() };
+		const { modules, packages } = ModuleGraph.walk(resolve(BUILT, entry));
+		return { modules: modules.map((file) => file.slice(BUILT.length + 1)), packages };
 	};
 
 	it("the built entry is one module that imports node: built-ins only", () => {
@@ -115,7 +82,7 @@ describe("./node-bounded loads without effect", () => {
 	});
 
 	it("the built declarations import nothing at all", () => {
-		assert.deepStrictEqual(builtSpecifiersOf(resolve(BUILT, "node-bounded.d.ts")), []);
+		assert.deepStrictEqual(specifiersOf(resolve(BUILT, "node-bounded.d.ts")), []);
 	});
 
 	it("positive control: the same walk finds effect behind ./node-sync and the main entry", () => {

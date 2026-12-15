@@ -41,7 +41,9 @@ function handle(message) {
 	}
 	if (message.id === undefined) return;
 	const respond = () => {
-		if (message.method === "initialize") {
+		if (message.method === "initialize" && flags.has("--fail-initialize")) {
+			write({ jsonrpc: "2.0", id: message.id, error: { code: -32602, message: "unsupported protocol version" } });
+		} else if (message.method === "initialize") {
 			write({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
 			write({
 				jsonrpc: "2.0",

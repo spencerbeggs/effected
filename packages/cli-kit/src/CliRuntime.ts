@@ -16,6 +16,7 @@ import { CliLog, envBuildLogLayer, platformLogLayer } from "./CliLog.js";
 import { CliLogger, makeCliLogger } from "./CliLogger.js";
 import { sanitize } from "./Fmt.js";
 import { ExitRequested } from "./internal/ExitRequested.js";
+import { errorTypeOf } from "./internal/errorType.js";
 import type { FailureTarget } from "./internal/failureTarget.js";
 import {
 	FailureTargetCell,
@@ -41,24 +42,6 @@ const isShowHelp = (u: unknown): u is CliError.ShowHelp => CliError.isCliError(u
 const isHelpOnly = (cause: Cause.Cause<unknown>): boolean => {
 	const error = Cause.squash(cause);
 	return isShowHelp(error) && error.errors.length === 0;
-};
-
-/**
- * The `error.type` of a failed run: the failure's `_tag`, else its class name, else `_OTHER`, never its message. A
- * plain object's class name, `Object`, names no type, so it is `_OTHER` too. A Fail is preferred over a Die, as the
- * report prefers it. `undefined` for an interrupt alone.
- */
-const errorTypeOf = (cause: Cause.Cause<unknown>): string | undefined => {
-	if (Cause.hasInterruptsOnly(cause)) return undefined;
-	const error = Cause.squash(cause);
-	const tag = tagOf(error);
-	if (tag !== undefined && tag !== "") return tag;
-	try {
-		const name = typeof error === "object" && error !== null ? error.constructor?.name : undefined;
-		return typeof name === "string" && name !== "" && name !== "Object" ? name : "_OTHER";
-	} catch {
-		return "_OTHER";
-	}
 };
 
 /** The `telemetry` option's two forms: a layer, or an effect that answers one or `undefined` for none. */

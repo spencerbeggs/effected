@@ -2,34 +2,15 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { ModuleGraph } from "@effected/testing";
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 
-/**
- * Every import specifier in a source text: `import ... from "x"` and
- * `export ... from "x"`, a bare side-effect `import "x"`, and a dynamic
- * `import("x")`.
- */
-const specifiersIn = (source: string): ReadonlyArray<string> =>
-	[...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((match) => match[1] ?? "");
-
-/** Every import specifier in a module. */
-const specifiersOf = (file: string): ReadonlyArray<string> => specifiersIn(readFileSync(file, "utf8"));
+/** Every import specifier in a module, as written. */
+const specifiersOf = (file: string): ReadonlyArray<string> => ModuleGraph.specifiers(readFileSync(file, "utf8"));
 
 /** Every module reachable from an entrypoint through relative imports, transitively. */
-const reachableFrom = (entry: string): ReadonlySet<string> => {
-	const seen = new Set<string>();
-	const queue = [entry];
-	while (queue.length > 0) {
-		const file = queue.pop();
-		if (file === undefined || seen.has(file)) continue;
-		seen.add(file);
-		for (const specifier of specifiersOf(file)) {
-			if (specifier.startsWith(".")) queue.push(resolve(dirname(file), specifier.replace(/\.js$/, ".ts")));
-		}
-	}
-	return seen;
-};
+const reachableFrom = (entry: string) => ModuleGraph.walk(entry, { extension: ".ts" }).modules;
 
 describe("root entrypoint", () => {
 	it("exports the public surface and nothing from src/internal", async () => {
@@ -61,7 +42,7 @@ describe("root entrypoint", () => {
 	});
 
 	it("reaches every module and no node: import, so it runs on workerd", () => {
-		const reachable = [...reachableFrom(resolve(SRC, "index.ts"))];
+		const reachable = reachableFrom(resolve(SRC, "index.ts"));
 		// positive control: the walker resolves through to the internal engines
 		assert.isTrue(reachable.some((file) => file.endsWith("internal/hmac.ts")));
 		assert.isTrue(reachable.some((file) => file.endsWith("internal/encoding.ts")));
@@ -85,7 +66,7 @@ describe("root entrypoint", () => {
 			'export { thing } from "node:reexport";',
 			'import type { T } from "node:type-only";',
 		].join("\n");
-		assert.deepStrictEqual([...specifiersIn(fixture)].sort(), [
+		assert.deepStrictEqual([...ModuleGraph.specifiers(fixture)].sort(), [
 			"node:dynamic",
 			"node:reexport",
 			"node:side-effect",
