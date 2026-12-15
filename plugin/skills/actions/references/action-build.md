@@ -65,3 +65,16 @@ sets `base = "workspace"` and `dist = false`, which `effected action init --loca
 
 `effected action build --check` (MCP `check: true`) persists nothing. It fails when the committed build differs from a
 fresh one. It still builds into the package's `.action-staging/`, so it needs write access to the package.
+
+## A raw control byte in a committed bundle
+
+**Never write a control character as an escape in a string or template literal in source that reaches a bundle.**
+The bundler may print the escape `\0` or `\x1b` as the raw byte. A NUL makes git treat the committed `dist/<entry>.js`
+as binary, so its diff disappears from review. Build the character at run time instead:
+`const NUL = String.fromCodePoint(0)`, then `` `${a}${NUL}${b}` ``. A regular expression literal and a `String.raw`
+template are printed as written, and are safe. The rule and its reason are in the `effect` skill's
+[house style](../../effect/references/house-style.md#module-layout).
+
+**`BUNDLE_CONTROL_BYTES` is the check that catches a slip.** The build reads each bundle it writes and warns on any
+C0 control byte other than tab, newline and CR, and on DEL. The warning names the bundle, the byte offsets, and the text
+around the first few. A strict build, which CI runs, fails on it. Fix the source the bytes came from, never the bundle.

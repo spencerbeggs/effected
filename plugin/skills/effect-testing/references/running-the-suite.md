@@ -83,6 +83,13 @@ under it names a wrong directory, a filter and a load-time error, never the
 build. The compiler diagnostic printed above the Tests line is the only thing
 that tells the two apart, so read upward before you touch the filter.
 
+**When a whole project runs `0/0` and nothing above the line names a file, run the
+project's typecheck.** The error can be in any test file of the project, not only the
+one you edited. One file's type error stops every file in the project from being
+collected. A reporter or a cached build step can leave the diagnostic out of the
+run's output. Run the project's typecheck (its `types:check` script, or `tsc --noEmit`)
+and fix what it names before you touch the filter or the test.
+
 This matters most for a failing-first test whose only failure is a type error,
 such as a call to a property that does not exist yet. The abort is not the usual
 red. Read the compiler diagnostic and confirm it names the line you expect. A

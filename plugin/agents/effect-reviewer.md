@@ -145,8 +145,9 @@ holds. Not for writing feature code from scratch — that is the developer.
    `_base` warning is suppressed in the build config and the report is
    zero-warning (base entries in the `suppressed` bucket).
 4. **Check database and state wiring** (`@effected/store`, `@effected/app`).
-   Flag each of these; the package references in `effected-packages` carry
-   the reasoning:
+   Skip this step when the change touches neither package, and say so in one
+   line. Otherwise flag each of these. The package references in
+   `effected-packages` carry the reasoning:
    - `App.layer(…)`, `AppStore.layer(…)` or any store factory called **inline
      at two provide sites** — two connections, two ledgers, split event
      streams. Bind once to a const. And `App.layer` at a CLI's entry point
@@ -187,27 +188,27 @@ holds. Not for writing feature code from scratch — that is the developer.
 
 ## The simplifier pass
 
-Simplifier passes have repeatedly caught real defects that green tests missed.
-Treat every suggested simplification as a possible bug: verify it, and re-run
-the gates over any change the pass made. Never skip the pass because the tests are green. The pass is done when a round
-yields no further change, or after two rounds.
-
 **When the caller forbids edits** (a read-only review, or one of a branch you
 must not change), still run the pass, but apply nothing: report each
 simplification it would make as a finding with its file:line, and say in the
 report that the pass ran read-only.
 
+Simplifier passes have repeatedly caught real defects that green tests missed.
+Treat every suggested simplification as a possible bug: verify it, and re-run
+the gates over any change the pass made. Never skip the pass because the tests are green. The pass is done when a round
+yields no further change, or after two rounds.
+
 <!-- pluginfinity:only claude -->
-Invoke the built-in `simplify` skill with the Skill tool over the diff. It
+**In a read-only review, never invoke the built-in `simplify` skill**: it
+edits the files it reviews. Run the review inline over the diff instead, reading it once
+each for reuse, simplification, efficiency and altitude.
+
+Otherwise, invoke the `simplify` skill with the Skill tool over the diff. It
 reviews changed code for reuse, simplification, efficiency and altitude.
 
 That skill fans its review out to subagents. A dispatched subagent usually cannot
-dispatch more. If you cannot, do not skip the pass: run the same review inline
-over your own diff, reading it once each for reuse, simplification, efficiency
-and altitude, and say in your report that it ran inline.
-
-The `simplify` skill applies its fixes, so when the caller forbids edits, run
-that same inline review instead of invoking it.
+dispatch more. If you cannot, do not skip the pass: run the same inline review
+over your own diff. Say in your report that it ran inline.
 <!-- /pluginfinity:only -->
 <!-- pluginfinity:only copilot -->
 Walk the diff against this checklist:
@@ -253,7 +254,8 @@ reference). Flag, as findings:
   is `@effected/memfs`, never `FileSystem.layerNoop`"; an "unchanged" proof
   faults the write members with `MemoryFileSystem.die` instead.
 
-CLI code on `@effected/cli-kit` follows the `effect-cli-and-mcp` skill's CLI page. Flag, as findings:
+CLI code on `@effected/cli-kit` follows the `effect-cli-and-mcp` skill's CLI page. Skip this list when the change has
+no CLI code. Otherwise flag, as findings:
 
 - any escape sequence reaching an agent audience, a hand-copied "agent gets no
   colour" rule instead of `CliTheme.forAudience`, or a glyph hand-painted into

@@ -12,6 +12,7 @@
 * Updated @effected/commands
 * Updated Some subprocess paths record no spawn metric
 * Updated actions-storage
+* Updated effected.toml: the build config's tables, defaults and discovery
 
 ## 2026-12-14
 

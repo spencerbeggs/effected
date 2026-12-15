@@ -115,6 +115,7 @@ that collects nothing exits **1** while printing a summary line that says
 | any filter matching nothing | `0/0 passed` | 1 | the **Tests line** |
 | a test file that throws at load time | `✗ test suite failed to load`, naming the file and the throw | 1 | neither |
 | a `globalSetup` pre-build that fails (another package's half-made edit fails its typecheck) | `0 tests collected`, with the build error above it | 1 | the **summary**: nothing ran, so nothing about your change is known |
+| a whole project at `0/0` under a type-checked run | `0/0 passed`, possibly with no diagnostic | 1 | the **Tests line**: a compile error somewhere in the project. Run its typecheck |
 
 **So read BOTH, and treat disagreement as the alarm.** The Tests line lies on
 every zero-match run; a reporter that enforced global coverage thresholds on a

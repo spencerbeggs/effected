@@ -31,10 +31,10 @@ sources:
     resource: ../../packages/bundler/lib/configs/schemastore.config.ts
 generated:
   by: "claude-code/sonnet-5.5"
-  at: 2026-11-30T03:44:21Z
+  at: 2026-12-15T19:41:46Z
 x-okfit-integrity:
   generated:
-    body: 75fc268efe5ed156
+    body: 3d098e9ae2602aed
 ---
 
 # effected.toml: the build config's tables, defaults and discovery
@@ -60,6 +60,7 @@ The merge runs on the raw documents before any decoding, so a default can never 
 
 - **Two tables merge per key.**
 - **An array or a scalar replaces whatever the root had, whole.** A package's `externals` does not add to the root's.
+- **A package that adds one entry to an array restates every entry it inherited.** That covers the root's entries and a decode default the key would otherwise take. The common case is `tsdoc.suppressWarnings`: a package that adds one scoped suppression must write the default `_base` rule into its own list too, or its `_base` symbols come back as `ae-forgotten-export` warnings.
 - `__proto__`, `constructor` and `prototype` keys are kept as inert own data properties, never reaching a prototype. None is a config key, so the strict decode below refuses one as an unknown key.
 
 A table the root writes reaches every package under it, `[action]` included, and that makes each of them an action to `effected action build`.

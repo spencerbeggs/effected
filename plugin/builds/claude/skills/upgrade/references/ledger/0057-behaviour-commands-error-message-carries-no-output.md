@@ -5,7 +5,7 @@ kind: behaviour
 shows: behavioural
 applies:
   "@effected/commands": ">=0.27.0"
-detect: ["CommandFailedError", "CommandOutputError", "Run\\.(collect|collectTee|text|lines|json|jsonLine|bytes|exitCode)\\(", "withTracerEnabled\\(false\\)", "OutputVeil\\.veil\\(", "OutputVeil\\.commandStandIn\\("]
+detect: ["CommandFailedError", "CommandOutputError", "Run\\.(collect|collectTee|text|lines|json|jsonLine|bytes|exitCode)\\(", "withTracerEnabled\\(false\\)", "OutputVeil\\.veil\\(", "OutputVeil\\.commandStandIn\\(", "ErrorText\\.(describe|of)\\(", "Fmt\\.(describe|errorText)\\(", "Cause\\.squash", "[(,][[:space:]]*[A-Za-z_]+\\??[[:space:]]*:[[:space:]]*\\{[[:space:]]*(readonly[[:space:]]+)?message\\??[[:space:]]*:[[:space:]]*string"]
 exclude: ["*.md", "**/dist/**", "dist/**"]
 changesets: ["steady-children-stop-on-time"]
 ---
@@ -23,6 +23,7 @@ The captured streams are still on the error's `stdout` and `stderr` fields, reda
 Check each match:
 
 - **Code that matches on or displays the output through `message`** (a `includes`, a regex, a log line, a summary built from `error.message`, `Cause.pretty` over a failed run) reads `error.stderr` or `error.stdout` instead, or calls `error.messageWithOutput()`, which renders the `message` followed by the last 2000 characters of captured stderr (`CommandFailedError` uses stdout when stderr holds no text, `CommandOutputError` stderr only). Put that line in your own log, never in a span or in an error message a span records.
+- **Code that reads `message` off whatever a run failed with, without naming a command error class.** A mapper typed against a structural `{ message: string }`, a `Cause.squash(cause)` followed by `.message`, and `ErrorText.describe`, `ErrorText.of`, `Fmt.describe` or `Fmt.errorText` at a CLI, MCP or LSP edge all read `message`, which now holds no output. Where the edge needs the child's text, call `messageWithOutput()` on a value that offers it. Follow each hit to see whether a `CommandFailedError` or `CommandOutputError` reaches it.
 - **A test asserting that `message` contains what a scripted child wrote** asserts on `stderr` or `stdout`, or on `messageWithOutput()`.
 - **A `"timeout"` error carries no output at all**, in its fields or its message. Collect what you need with a streaming call.
 - **A run that only branches on `kind`** is unaffected.
