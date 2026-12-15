@@ -272,3 +272,4 @@ export {
 	type ToolInstallerTestProvisionArchive,
 	type ToolInstallerTestProvisionFile,
 } from "./ToolInstaller.js";
+export { VerifyInconclusive } from "./VerifyInconclusive.js";
