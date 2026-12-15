@@ -13,6 +13,7 @@
 // yaml and toml engines into their bundle (the config-file tree-shaking
 // rule, applied verbatim).
 
+import type { Result } from "effect";
 import { Effect, Option, Schema } from "effect";
 import type { MarkdownDocument } from "./MarkdownDocument.js";
 import { MarkdownEdit } from "./MarkdownEdit.js";
@@ -118,17 +119,36 @@ export class FrontmatterEncodeError extends Schema.TaggedError<FrontmatterEncode
  * represent — fail with {@link FrontmatterEncodeError} carrying the format
  * package's failure structurally.
  *
+ * Each direction comes in two forms. `decodeResult` and `encodeResult` are
+ * the primitives: synchronous, returning a `Result`, for a caller with no
+ * Effect runtime (a pure check over one document, a lint-staged handler).
+ * `decode` and `encode` are derived from them and add only a tracing span,
+ * the way `MarkdownDocument.parse` is derived from `parseResult`, so the two
+ * forms cannot disagree. A codec written outside the kit implements all four.
+ *
  * @public
  */
 export interface FrontmatterCodec {
 	/** The format this codec decodes and encodes. */
 	readonly format: FrontmatterFormat;
-	/** Decode a capture node's raw value into data. */
+	/** Decode a capture node's raw value into data. The `Effect` form of {@link FrontmatterCodec.decodeResult}. */
 	readonly decode: (
 		node: FrontmatterNode,
 	) => Effect.Effect<unknown, FrontmatterDecodeError | FrontmatterFormatMismatchError>;
-	/** Serialize data into a frontmatter body, without fences. */
+	/** Serialize data into a frontmatter body, without fences. The `Effect` form of {@link FrontmatterCodec.encodeResult}. */
 	readonly encode: (data: unknown) => Effect.Effect<string, FrontmatterEncodeError>;
+	/**
+	 * Decode a capture node's raw value into data, synchronously: the primitive {@link FrontmatterCodec.decode} is
+	 * built from. Same failures, as a `Result`; carries no span.
+	 */
+	readonly decodeResult: (
+		node: FrontmatterNode,
+	) => Result.Result<unknown, FrontmatterDecodeError | FrontmatterFormatMismatchError>;
+	/**
+	 * Serialize data into a frontmatter body, without fences, synchronously: the primitive
+	 * {@link FrontmatterCodec.encode} is built from. Same failures, as a `Result`; carries no span.
+	 */
+	readonly encodeResult: (data: unknown) => Result.Result<string, FrontmatterEncodeError>;
 }
 
 /**

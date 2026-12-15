@@ -461,6 +461,12 @@ it**. `package.json` stays `"private": true`.
   spelling-sensitive, which is why each root carries its `spellings` — never
   canonicalize a match. `dot` defaults to `false` (minimatch's default); Vitest
   globs use `dot: true`, so say so to agree with it. See `@./okf/modules/glob.md`.
+- **`options` and `key`** (#1695): `options` is the `GlobPatternOptions`
+  instance passed to `compile`/`compileResult` (an empty one otherwise);
+  `key` is `JSON.stringify([source, effectiveOptions])` with every default
+  dropped and names sorted (`OPTION_ROWS` in `GlobPattern.ts`, a `Record`
+  over `keyof EngineOptions`, so a new engine option fails to compile until
+  it has a row naming its default).
 - The enumerator getters (`enumerationPrefix`, `crossesSegments`,
   `enumerationRoots`, `literalPrefix`) are computed under the pattern's own
   options. Under `matchBase` a compiled row of ONE portion matches by

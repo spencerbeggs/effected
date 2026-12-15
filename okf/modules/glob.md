@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T06:56:46Z
+  at: 2026-12-15T19:40:43Z
 x-okfit-integrity:
   generated:
-    body: 88bc58da586ef63e
+    body: d9d2c06dbc8c9d33
 ---
 
 # glob
@@ -56,6 +56,8 @@ A `Schema.Class` with one encoded field, the pattern source; the compiled matche
 **`extglobBang`** is an opt-in option (an engine adaptation in `parseNegate`) that stops negation before a `!` opening an extglob, as picomatch does, except before `(?` plus one of `!=<:` and under `noext`. It is off by default because the package matches its minimatch oracle by contract, and the compliance rows that pin a leading `!(` as negation stay as they are. It promises parity with picomatch at that one point only. `nonegate: true` already gives picomatch's answer for `!(`, but also turns off plain `!a`. `GlobSet` cannot reach the option: it has no options surface and strips one `!` itself as the exclusion marker, so `!(src)/**` in a set excludes `(src)/**`.
 
 **`enumerationRoots`** keeps the alternatives apart where those two fold them into one answer (the shared prefix, "deep if any is"): it returns one `EnumerationRoot { prefix, deep, spellings }` per brace alternative, so `packages/{a,b}/src/*.ts` reads `packages/a/src/` and `packages/b/src/`, one level each, rather than all of `packages/`. `prefix` is canonical and slash-terminated (no `.` or empty segment, a `..` resolved against the segment before it, a leading `..` kept so a walker can still refuse the climb; `""` is the walk's own base), so `{src,./src}/*.ts` has the single root `src/`; an all-literal alternative's final segment is a file name and is excluded from the prefix. A root inside a `deep` root's prefix is dropped and its spellings join that root's, so two kept roots never yield the same file. A climbing prefix (`../x/`) is never inside the base root `""`: it stays its own root, so a walker refuses it and `{**/*.md,../x/*.ts}` yields only the `.md` files, as a standalone climb yields nothing. `spellings` lists every literal prefix the root covers as the pattern spells it, in pattern order: matching is spelling-sensitive (`./src/*.ts` does not match `src/a.ts`), so a walker tests a canonical path once per spelling and answers in the earliest one that matches. Under `matchBase` an alternative compiled to one path portion has the root `""`, `deep`, spelled `""`, which absorbs every other root inside the base. Like the other getters it reads the inner pattern and ignores negation. [walker](walker.md)'s per-root walk is its consumer.
+
+**`options` and `key`** (#1695): a compiled pattern answers the `GlobPatternOptions` instance it was compiled with (an empty one when built by `make`, decode or with no options), and `key`, a stable JSON string of its source and its effective options for a `Map` of compiled patterns. The key drops every option at the engine's default (`false` flags, `optimizationLevel` 1, `braceExpandMax` 100,000, `maxGlobstarRecursion` 200), keeps `platform` only as `"win32"` (the engine reads no other), keeps `windowsNoMagicRoot` only on win32 against its `nocase` default, and never keeps `maxExtglobRecursion`, which limits nothing. Equal keys mean the same matcher; options inert together (`extglobBang` under `noext`) still key apart.
 
 **`dot` defaults to `false`**, as minimatch's does: `*` and `**` never match a dotfile or a dot-directory. Vitest matches its include and exclude globs with `dot: true`, so a pattern meant to agree with Vitest says so with `GlobPatternOptions.make({ dot: true })`.
 

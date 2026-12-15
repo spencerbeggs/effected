@@ -41,8 +41,10 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   to `R`), `distributionSuffix`.
 - `src/Remediation.ts` — `Remediation` (`Schema.Struct` + type): what a
   caller, usually an agent, should do after a failure.
-- `src/ErrorText.ts` — `ErrorText` (`describe`, `causeMessage`, `of`): any
-  value as error text, never throwing. A defect needs no caller handling:
+- `src/ErrorText.ts` — `ErrorText` (`describe`, `causeMessage`, `of`,
+  `withOutput`): any value as error text, never throwing. `withOutput`
+  duck-types `messageWithOutput()` (git, commands, lsp errors) and otherwise
+  is `describe`; the kit names none of those packages. A defect needs no caller handling:
   an `Error` defect is its message, a message-less tagged error its `_tag`,
   and an Effect `Cause` its reasons in order (failure and defect read with
   `of`, interruption `interrupted`, joined `;`), because a `Cause`'s JSON

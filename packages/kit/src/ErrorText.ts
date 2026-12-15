@@ -5,15 +5,35 @@ import { causeMessage } from "./internal/causeMessage.js";
 const text = (value: unknown): string => causeMessage(value) ?? describe(value);
 
 /**
+ * The string a value's own `messageWithOutput()` answers, or `undefined` when it has no such method, the method
+ * throws, or it answers anything but a string. Duck-typed, so the kit names no error class of git, lsp or commands.
+ */
+const ownOutputMessage = (value: unknown): string | undefined => {
+	try {
+		if (!Predicate.hasProperty(value, "messageWithOutput") || !Predicate.isFunction(value.messageWithOutput)) {
+			return undefined;
+		}
+		const message: unknown = value.messageWithOutput();
+		return Predicate.isString(message) ? message : undefined;
+	} catch {
+		return undefined;
+	}
+};
+
+/** One value as error text with its output: its `messageWithOutput()`, else what `text` reads. */
+const textWithOutput = (value: unknown): string => ownOutputMessage(value) ?? text(value);
+
+/**
  * A `Cause` by its reasons, in order: a failure as its error's text, a defect as the defect's text, an interruption
  * as `interrupted`, joined with `; `. A `Cause` has no message of its own and its JSON drops an `Error` defect's
  * message (an `Error` has no enumerable fields), so the generic branches below would lose exactly what matters.
+ * `read` is how one error or defect becomes text: `text`, or `textWithOutput` for `withOutput`.
  */
-const describeCause = (cause: Cause.Cause<unknown>): string => {
+const describeCause = (cause: Cause.Cause<unknown>, read: (value: unknown) => string): string => {
 	if (cause.reasons.length === 0) return "[empty cause]";
 	return cause.reasons
 		.map((reason) =>
-			Cause.isFailReason(reason) ? text(reason.error) : Cause.isDieReason(reason) ? text(reason.defect) : "interrupted",
+			Cause.isFailReason(reason) ? read(reason.error) : Cause.isDieReason(reason) ? read(reason.defect) : "interrupted",
 		)
 		.join("; ");
 };
@@ -22,17 +42,24 @@ const describeCause = (cause: Cause.Cause<unknown>): string => {
  * An `Exit`: a failure exactly as its `Cause`, so a defect's message survives where the `Exit`'s JSON drops it; a
  * success as `succeeded`, or `succeeded: ` and the value's text, so it never reads as a failure's message.
  */
-const describeExit = (exit: Exit.Exit<unknown, unknown>): string => {
-	if (Exit.isFailure(exit)) return describeCause(exit.cause);
-	return exit.value === undefined ? "succeeded" : `succeeded: ${text(exit.value)}`;
+const describeExit = (exit: Exit.Exit<unknown, unknown>, read: (value: unknown) => string): string => {
+	if (Exit.isFailure(exit)) return describeCause(exit.cause, read);
+	return exit.value === undefined ? "succeeded" : `succeeded: ${read(exit.value)}`;
+};
+
+/** `describe`, except that a value offering `messageWithOutput()` is that text, inside a `Cause` or `Exit` too. */
+const withOutput = (value: unknown): string => {
+	if (Cause.isCause(value)) return describeCause(value, textWithOutput);
+	if (Exit.isExit(value)) return describeExit(value, textWithOutput);
+	return ownOutputMessage(value) ?? describe(value);
 };
 
 const describe = (value: unknown): string => {
 	if (Predicate.isString(value)) return value;
 	if (value === undefined || value === null) return String(value);
 	if (typeof value !== "object" && typeof value !== "function") return String(value);
-	if (Cause.isCause(value)) return describeCause(value);
-	if (Exit.isExit(value)) return describeExit(value);
+	if (Cause.isCause(value)) return describeCause(value, text);
+	if (Exit.isExit(value)) return describeExit(value, text);
 	try {
 		if (Predicate.hasProperty(value, "message") && Predicate.isString(value.message)) {
 			// A tagged error declared with no message (`Data.TaggedError`, `Schema.TaggedError`) has `""`: its tag says more.
@@ -153,4 +180,43 @@ export class ErrorText {
 	 * @param value - the error, or whatever was thrown
 	 */
 	static readonly of: (value: unknown) => string = text;
+
+	/**
+	 * A failure as text with the output its error chose to keep off `message`: the value's own `messageWithOutput()`
+	 * when it offers one, otherwise {@link ErrorText.describe}.
+	 *
+	 * @remarks
+	 * Some kit errors keep a child process's output off `message`, so a span or a log line never carries it, and offer
+	 * `messageWithOutput()` for a caller that chose to show it: `@effected/git`'s `GitCommandError` and
+	 * `SigningFailedError`, `@effected/commands`' `CommandFailedError`, and `@effected/lsp`'s `LspTestFailure`. This
+	 * reads that method by its shape, without naming any of those classes, so it serves an edge that renders an unknown
+	 * failure (a CLI's last-resort error line, a JSON error envelope, an MCP tool's failure text) and wants the output.
+	 *
+	 * The method is used when it is a function that answers a string. One that throws, or answers anything else, is
+	 * ignored, and the value reads as `describe` reads it. An Effect `Cause` or `Exit` reads as `describe` reads it,
+	 * except that each failure and defect inside it is its own `messageWithOutput()` when it offers one, and
+	 * {@link ErrorText.of}'s text otherwise.
+	 *
+	 * The output is whatever the child wrote. It can quote paths, arguments or a server's reply, and it is not
+	 * sanitised, so show it only where the caller chose to put it. {@link ErrorText.of} and
+	 * {@link ErrorText.causeMessage} take no such option: they join the one-line messages of a cause chain with `: `,
+	 * and multi-line output inside that join would bury the chain. Never throws.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ErrorText } from "@effected/kit"
+	 *
+	 * const failure = {
+	 *   message: "git fetch failed (exit 128)",
+	 *   messageWithOutput: () => "git fetch failed (exit 128):\nfatal: no remote",
+	 * }
+	 * console.log(ErrorText.withOutput(failure))
+	 * // => "git fetch failed (exit 128):\nfatal: no remote"
+	 * console.log(ErrorText.withOutput(new Error("boom")))
+	 * // => "boom"
+	 * ```
+	 *
+	 * @param value - the error, or whatever was thrown
+	 */
+	static readonly withOutput: (value: unknown) => string = withOutput;
 }

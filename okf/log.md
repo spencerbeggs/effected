@@ -3,6 +3,12 @@
 ## 2026-12-15
 
 * Updated @effected/testing
+* Updated @effected/kit
+* Updated @effected/markdown
+* Updated @effected/memfs
+* Updated git
+* Updated glob
+* Updated runtimes
 
 ## 2026-12-14
 

@@ -9,7 +9,12 @@
 
 import { Effect, Result, Schema, SchemaTransformation } from "effect";
 import { compileBudget } from "./internal/ast.js";
-import { EXPANSION_MAX, MAX_GLOBSTAR_RECURSION_CEILING, isGuardExceeded } from "./internal/limits.js";
+import {
+	EXPANSION_MAX,
+	MAX_GLOBSTAR_RECURSION,
+	MAX_GLOBSTAR_RECURSION_CEILING,
+	isGuardExceeded,
+} from "./internal/limits.js";
 import type { EngineOptions } from "./internal/minimatch.js";
 import {
 	GLOBSTAR,
@@ -202,6 +207,52 @@ const toEngineOptions = (o?: GlobPatternOptions): EngineOptions => ({
 	...(o?.maxExtglobRecursion !== undefined && { maxExtglobRecursion: o.maxExtglobRecursion }),
 });
 
+// The options a pattern built without any carries: `make`, decode and a `GlobSet` member.
+const NO_OPTIONS = GlobPatternOptions.make({});
+
+// The effective options as a canonical record for `GlobPattern.key`: every option at its default dropped, the rest
+// in name order. Each row reads one option's effective value and names its default; the `Record` over
+// `keyof EngineOptions` makes a new option a compile error here until it has a row. Only `"win32"` is a platform the
+// engine reads (every other is POSIX), and only there does `windowsNoMagicRoot` matter, defaulting to `nocase`.
+// `maxExtglobRecursion` limits nothing, so it is never kept.
+type OptionValue = boolean | number | string;
+const OPTION_ROWS: Record<
+	keyof EngineOptions,
+	(o: EngineOptions) => readonly [value: OptionValue | undefined, fallback: OptionValue]
+> = {
+	braceExpandMax: (o) => [o.braceExpandMax, EXPANSION_MAX],
+	dot: (o) => [o.dot, false],
+	extglobBang: (o) => [o.extglobBang, false],
+	flipNegate: (o) => [o.flipNegate, false],
+	magicalBraces: (o) => [o.magicalBraces, false],
+	matchBase: (o) => [o.matchBase, false],
+	maxExtglobRecursion: () => [undefined, 0],
+	maxGlobstarRecursion: (o) => [o.maxGlobstarRecursion, MAX_GLOBSTAR_RECURSION],
+	nobrace: (o) => [o.nobrace, false],
+	nocase: (o) => [o.nocase, false],
+	nocaseMagicOnly: (o) => [o.nocaseMagicOnly, false],
+	nocomment: (o) => [o.nocomment, false],
+	noext: (o) => [o.noext, false],
+	noglobstar: (o) => [o.noglobstar, false],
+	nonegate: (o) => [o.nonegate, false],
+	optimizationLevel: (o) => [o.optimizationLevel, 1],
+	partial: (o) => [o.partial, false],
+	platform: (o) => [o.platform === "win32" ? "win32" : undefined, "posix"],
+	preserveMultipleSlashes: (o) => [o.preserveMultipleSlashes, false],
+	windowsNoMagicRoot: (o) => [o.platform === "win32" ? o.windowsNoMagicRoot : undefined, o.nocase === true],
+	windowsPathsNoEscape: (o) => [o.windowsPathsNoEscape, false],
+};
+const OPTION_NAMES = (Object.keys(OPTION_ROWS) as ReadonlyArray<keyof EngineOptions>).toSorted();
+
+const effectiveOptions = (o: EngineOptions): Record<string, OptionValue> => {
+	const effective: Record<string, OptionValue> = {};
+	for (const name of OPTION_NAMES) {
+		const [value, fallback] = OPTION_ROWS[name](o);
+		if (value !== undefined && value !== fallback) effective[name] = value;
+	}
+	return effective;
+};
+
 // The schema check: compilability under DEFAULT options. Returning the guard
 // message string makes it the thrown validation message (a bare false would
 // render as "Expected <filter>"). A non-guard throw is programmer error and
@@ -356,6 +407,8 @@ export class GlobPattern extends Schema.Class<GlobPattern>("GlobPattern")(
 ) {
 	#engine: Minimatch | undefined;
 	#engineOptions: EngineOptions = {};
+	#options: GlobPatternOptions = NO_OPTIONS;
+	#key: string | undefined;
 
 	static {
 		adoptEngine = (source, engine) => {
@@ -429,6 +482,7 @@ export class GlobPattern extends Schema.Class<GlobPattern>("GlobPattern")(
 				const pattern = new GlobPattern({ source }, { disableChecks: true });
 				pattern.#engine = engine;
 				pattern.#engineOptions = engineOptions;
+				if (options !== undefined) pattern.#options = options;
 				return pattern;
 			},
 			catch: (e) => {
@@ -504,6 +558,50 @@ export class GlobPattern extends Schema.Class<GlobPattern>("GlobPattern")(
 			// The cap's own answer when no alternative is allowed to match.
 			return engine.options.flipNegate ? false : engine.negate;
 		}
+	}
+
+	/**
+	 * The options this pattern was compiled with, as they were passed to {@link GlobPattern.compile} or
+	 * {@link GlobPattern.compileResult}.
+	 *
+	 * @remarks
+	 * A pattern compiled with no options, built with `make` or decoded answers an empty
+	 * `GlobPatternOptions`, since it matches under the defaults. The value is the one passed in, not a normalised
+	 * copy; {@link GlobPattern.key} is the normalised reading.
+	 */
+	get options(): GlobPatternOptions {
+		return this.#options;
+	}
+
+	/**
+	 * A stable string naming this pattern's source and its effective options, for a `Map` or a cache of compiled
+	 * patterns.
+	 *
+	 * @remarks
+	 * Two patterns with the same source and the same effective options have the same key, whatever order the
+	 * options were written in and whether a default was spelled out: an option at its default is left out, so
+	 * `{ dot: false }` keys as no options at all. The defaults are `false` for every flag, `optimizationLevel` 1,
+	 * `braceExpandMax` 100,000 and `maxGlobstarRecursion` 200. Every `platform` but `"win32"` reads paths as POSIX, so
+	 * only `"win32"` is kept, and `windowsNoMagicRoot` is kept only on `"win32"`, where it defaults to `nocase`.
+	 * `maxExtglobRecursion` limits nothing and is never kept.
+	 *
+	 * Equal keys mean the same matcher. Different keys do not prove different answers: options that are inert
+	 * together (such as `extglobBang` under `noext`) still key apart. The format is JSON, the source and then the kept
+	 * options in name order, such as `["src/*.ts",{"dot":true}]`; treat it as opaque and compare it whole.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GlobPattern, GlobPatternOptions } from "@effected/glob";
+	 * import { Result } from "effect";
+	 *
+	 * const a = Result.getOrThrow(GlobPattern.compileResult("*.ts", GlobPatternOptions.make({ dot: true, nocase: false })));
+	 * const b = Result.getOrThrow(GlobPattern.compileResult("*.ts", GlobPatternOptions.make({ dot: true })));
+	 * a.key === b.key; // => true
+	 * ```
+	 */
+	get key(): string {
+		if (this.#key === undefined) this.#key = JSON.stringify([this.source, effectiveOptions(this.#engineOptions)]);
+		return this.#key;
 	}
 
 	/**

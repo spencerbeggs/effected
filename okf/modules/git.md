@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-11T20:11:29Z
+  at: 2026-12-15T19:40:43Z
 x-okfit-integrity:
   generated:
-    body: 11a2088c6b75530f
+    body: 8e72f15edcb7a8eb
 ---
 
 # git
@@ -662,6 +662,25 @@ linked one and `.git/modules/<name>` in a submodule. It takes the same
 `GitLocateOptions` as the other locating reads, strips only git's
 terminating newline, and fails an empty or multi-line answer as a
 `GitCommandError`.
+
+**`stamp(cwd)`** (#1696) is a cheap cache key for "has `HEAD` or the
+index moved": one `rev-parse --path-format=absolute --git-path index
+--revs-only HEAD --symbolic-full-name HEAD` (`GitCommand.stamp()`, kind
+`"refFree"`) answers the checkout's own index path (a linked worktree's,
+or `GIT_INDEX_FILE`'s), `HEAD`'s commit and its refname, then one
+`FileSystem.stat` of the index through `withPlatform`. On an unborn branch
+`--revs-only` drops `HEAD` silently, so the answer is one line and a
+`symbolic-ref --quiet HEAD` follows for the branch name. It answers
+`GitStamp { head?, ref?, index?: GitIndexStamp { mtime?, size, ino? } }`:
+`head` absent when unborn, `ref` absent when detached, `index` absent when
+none exists (a stat `NotFound`). Compare with `Equal.equals` or key a `Map`
+by `GitStamp.key`. It does not see an unstaged edit, an untracked file,
+config or any ref but `HEAD`'s, and a refreshing `git status` moves it
+spuriously; the index part is stat data, so a same-size rewrite in the same
+millisecond on a reused inode reads unchanged (git's racy case). Read-only:
+not in `MUTATING_MEMBERS`. `integration/GitStamp.int.test.ts` holds it to
+real git (commit, staging, same-commit branch switch, detached, unborn,
+linked worktree, outside a repository).
 
 **`treeIdentity(cwd)`** answers both in one spawn
 (`GitCommand.treeIdentity()`: `rev-parse --show-toplevel

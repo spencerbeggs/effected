@@ -1335,6 +1335,19 @@ describe("GitCommand", () => {
 			assertGitCommand(GitCommand.gitDir(), ["rev-parse", "--absolute-git-dir"]);
 		});
 
+		it("stamp is one rev-parse: the index path, HEAD's commit and HEAD's refname", () => {
+			assertGitCommand(GitCommand.stamp(), [
+				"rev-parse",
+				"--path-format=absolute",
+				"--git-path",
+				"index",
+				"--revs-only",
+				"HEAD",
+				"--symbolic-full-name",
+				"HEAD",
+			]);
+		});
+
 		it("fetch and pull spell each recursion choice, and pass no flag when it is left to git", () => {
 			assertGitCommand(GitCommand.fetch("origin", "main"), ["fetch", "origin", "main"]);
 			assertGitCommand(GitCommand.fetch("origin", "main", undefined, false, false, true), [

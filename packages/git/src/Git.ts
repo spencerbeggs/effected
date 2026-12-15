@@ -4693,6 +4693,78 @@ export class WorkTreeState extends Schema.Class<WorkTreeState>("WorkTreeState")(
 }) {}
 
 /**
+ * What `Git.stamp` read from one checkout's index file: its modification time, size and inode, the stat data
+ * `git` itself compares to tell a rewritten index from an unchanged one.
+ *
+ * @remarks
+ * `mtime` is milliseconds since the epoch, absent when the platform reports none; `ino` is absent likewise. git
+ * rewrites the index through a lock file renamed over it, so any write gives it a new inode on most filesystems,
+ * and usually a new time as well.
+ *
+ * @public
+ */
+export class GitIndexStamp extends Schema.Class<GitIndexStamp>("GitIndexStamp")({
+	/** The index file's modification time, in milliseconds since the epoch; absent when the platform reports none. */
+	mtime: Schema.optionalKey(Schema.Number),
+	/** The index file's size in bytes. */
+	size: Schema.BigInt,
+	/** The index file's inode number; absent when the platform reports none. */
+	ino: Schema.optionalKey(Schema.BigInt),
+}) {}
+
+/**
+ * A cheap stamp of a checkout's `HEAD` and index, from `Git.stamp`: two stamps of the same checkout that differ
+ * mean `HEAD` or the index moved between the reads. For a cache key: compare two with `Equal.equals`, or key a
+ * `Map` by {@link GitStamp.key}.
+ *
+ * @remarks
+ * - `head` is the full object id `HEAD` resolves to; absent on an unborn branch (no commit yet).
+ * - `ref` is the full refname `HEAD` points at (`refs/heads/main`), set on an unborn branch too; absent when `HEAD`
+ *   is detached. A switch between two branches at the same commit moves it.
+ * - `index` is the stat of this checkout's own index file (a linked worktree's, or `GIT_INDEX_FILE`'s); absent when
+ *   there is none yet (nothing was ever staged).
+ *
+ * **What moves it.** A commit, an amend, a reset, a checkout or switch, a merge, a rebase step, a pull that moves the
+ * branch, and anything that writes the index: `add`, `rm`, `restore --staged`, and also a `git status` that
+ * refreshes stat data without changing what is staged. That last one is a stamp that moved with nothing a cache
+ * cares about changed: a spurious miss, never a stale hit.
+ *
+ * **What it does not detect.** An edit to a tracked file that is not staged, an untracked file, a change to the
+ * configuration, a ref other than the one `HEAD` points at (another branch, a tag, a remote-tracking ref), and the
+ * stash. Pair it with `Git.workTreeState` or a hash of the paths you read when those matter.
+ *
+ * **Same-millisecond rewrites.** The index part is stat data, not content. A rewrite that keeps the same size, lands
+ * in the same millisecond and reuses the same inode reads as unchanged. git's lock-and-rename write makes the inode
+ * change on common filesystems, but one that reuses a freed inode at once, or reports no inode, leaves time and size
+ * to tell them apart. This is the stat-data question git itself calls racy; it does not affect `head` or `ref`.
+ *
+ * @public
+ */
+export class GitStamp extends Schema.Class<GitStamp>("GitStamp")({
+	/** The full object id `HEAD` resolves to; absent on an unborn branch. */
+	head: Schema.optionalKey(Schema.String),
+	/** The full refname `HEAD` points at; absent when `HEAD` is detached. */
+	ref: Schema.optionalKey(Schema.String),
+	/** The stat of this checkout's index file; absent when it has none. */
+	index: Schema.optionalKey(GitIndexStamp),
+}) {
+	/**
+	 * The stamp as one string, for a `Map` key: equal for two stamps exactly when `Equal.equals` says they are
+	 * equal. Treat it as opaque.
+	 */
+	get key(): string {
+		const index = this.index;
+		return JSON.stringify([
+			this.head ?? null,
+			this.ref ?? null,
+			index === undefined
+				? null
+				: [index.mtime ?? null, String(index.size), index.ino === undefined ? null : String(index.ino)],
+		]);
+	}
+}
+
+/**
  * An operation a checkout can be stopped in, as {@link WorkTreeState}'s
  * `operation` and `Git.operationInProgress` report it.
  *
@@ -7386,6 +7458,89 @@ const make = (
 		}, veiled),
 	);
 
+	const stamp = unveiled(
+		Effect.fn("effected.git.Git.stamp")(function* (cwd: string) {
+			const invocation = GitCommand.stamp();
+			const classified = yield* runFor(invocation, cwd, "refFree");
+			switch (classified._tag) {
+				case "success":
+					break;
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(classified.error);
+				default:
+					// `refFree` reads no ref error, and an unborn `HEAD` is dropped by `--revs-only`, not refused.
+					return yield* Effect.die(`Git.stamp: unexpected classification "${classified._tag}"`);
+			}
+			// Only git's terminating newline goes: a directory may end in whitespace.
+			const answers = (classified.output.endsWith("\n") ? classified.output.slice(0, -1) : classified.output).split(
+				"\n",
+			);
+			const [indexPath = "", oid = "", symbolic = ""] = answers;
+			// One line on an unborn branch, three otherwise; a git before 2.31 echoes `--path-format=absolute` first.
+			const unborn = answers.length === 1;
+			const born = answers.length === 3 && oid !== "" && symbolic !== "";
+			if (indexPath === "" || indexPath.startsWith("-") || !(unborn || born)) {
+				return yield* Effect.fail(
+					unparseableOutput(
+						invocation,
+						cwd,
+						`unparseable stamp output (--path-format needs git 2.31 or later): ${JSON.stringify(classified.output)}`,
+						"unparseable stamp output (--path-format needs git 2.31 or later)",
+					),
+				);
+			}
+			let ref: string | undefined;
+			if (born) {
+				ref = symbolic === "HEAD" ? undefined : symbolic;
+			} else {
+				// Unborn: `--revs-only` dropped `HEAD`, so ask which branch it names (a silent exit 1 is detached).
+				const named = yield* runFor(GitCommand.headRef(), cwd, "quiet");
+				switch (named._tag) {
+					case "success":
+						ref = named.output.trim();
+						break;
+					case "absent":
+						break;
+					case "notARepository":
+						return yield* Effect.fail(new NotARepositoryError({ cwd }));
+					case "failure":
+						return yield* Effect.fail(named.error);
+					default:
+						return yield* Effect.die(`Git.stamp: unexpected classification "${named._tag}"`);
+				}
+			}
+			const fs = yield* FileSystem.FileSystem;
+			const info = yield* fs.stat(indexPath).pipe(
+				Effect.map(Option.some),
+				Effect.catch((error) =>
+					error.reason._tag === "NotFound"
+						? Effect.succeed(Option.none<FileSystem.File.Info>())
+						: Effect.fail(
+								unparseableOutput(
+									invocation,
+									cwd,
+									`could not stat ${indexPath}: ${error.message}`,
+									"could not stat a file of the repository",
+								),
+							),
+				),
+			);
+			return GitStamp.make({
+				...(born && { head: oid }),
+				...(ref !== undefined && { ref }),
+				...(Option.isSome(info) && {
+					index: GitIndexStamp.make({
+						size: BigInt(info.value.size),
+						...(Option.isSome(info.value.mtime) && { mtime: info.value.mtime.value.getTime() }),
+						...(Option.isSome(info.value.ino) && { ino: info.value.ino.value }),
+					}),
+				}),
+			});
+		}, veiled),
+	);
+
 	const treeIdentity = unveiled(
 		Effect.fn("effected.git.Git.treeIdentity")(function* (cwd: string, options?: GitLocateOptions) {
 			const invocation = GitCommand.treeIdentity();
@@ -9817,6 +9972,7 @@ const make = (
 		repoRoot,
 		commonDir,
 		gitDir,
+		stamp: withPlatform(stamp),
 		treeIdentity,
 		upstream,
 		configGet,
@@ -11425,6 +11581,41 @@ export interface GitShape {
 		options?: GitLocateOptions,
 	) => Effect.Effect<string, GitCommandError | NotARepositoryError>;
 	/**
+	 * A cheap {@link GitStamp} of the checkout at `cwd`: the commit `HEAD` resolves to, the refname it points at, and
+	 * the stat of the checkout's index file. Two stamps that differ mean `HEAD` or the index moved between the reads;
+	 * meant for a cache key (`Equal.equals`, or a `Map` keyed by `GitStamp.key`).
+	 *
+	 * @remarks
+	 * One `git rev-parse` ({@link GitCommand.stamp}) answers the index path, the commit and the refname, then one stat
+	 * of the index through the `FileSystem` `Git.layer` was built with (the member's `R` stays `never`). An unborn
+	 * branch costs one more process, `git symbolic-ref --quiet HEAD`, for the branch name. The index read is the
+	 * checkout's own: a linked worktree's index, not the main worktree's, and `GIT_INDEX_FILE`'s when that is set.
+	 * Nothing is written, and no lock is taken.
+	 *
+	 * It does not see an unstaged edit, an untracked file, a configuration change or any ref but the one `HEAD`
+	 * points at, and a `git status` that refreshes the index moves it with nothing staged changing. The index part is
+	 * stat data: a same-size rewrite in the same millisecond on the same inode reads as unchanged. Both are spelled
+	 * out on {@link GitStamp}. Needs git 2.31 or later; an older git fails as a `GitCommandError` (`kind: "failed"`).
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const cache = new Map<string, ReadonlyArray<string>>();
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   const { key } = yield* git.stamp("/work/site");
+	 *   const hit = cache.get(key);
+	 *   if (hit !== undefined) return hit;
+	 *   const files = (yield* git.lsFiles("/work/site")).map((entry) => entry.path);
+	 *   cache.set(key, files);
+	 *   return files;
+	 * });
+	 * ```
+	 */
+	readonly stamp: (cwd: string) => Effect.Effect<GitStamp, GitCommandError | NotARepositoryError>;
+	/**
 	 * `git rev-parse --show-toplevel --path-format=absolute --git-common-dir` —
 	 * the {@link TreeIdentity} of the working tree holding `cwd`, in one spawn,
 	 * or `Option.none` when `cwd` is in no working tree.
@@ -12720,6 +12911,10 @@ const isRepositoryScope = (scope: GitConfigScope | undefined): scope is "local" 
  * userinfo. No span or log annotation records a filesystem location: not the working
  * directory, a clone target, a worktree path or a config file given with `file`.
  *
+ * **The shape.** The service's members are the exported {@link GitShape} interface (also `typeof Git.Service`):
+ * type a test double, a wrapper or a field holding the service with it, and provide a double with
+ * `Layer.succeed(Git, double)`.
+ *
  * @example
  * ```ts
  * import { Git } from "@effected/git";
@@ -13090,6 +13285,7 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		repoRoot: notStubbed("repoRoot"),
 		commonDir: notStubbed("commonDir"),
 		gitDir: notStubbed("gitDir"),
+		stamp: notStubbed("stamp"),
 		treeIdentity: notStubbed("treeIdentity"),
 		upstream: notStubbed("upstream"),
 		configGet: notStubbed("configGet"),
@@ -13274,6 +13470,7 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		repoRoot: outsideRepository,
 		commonDir: outsideRepository,
 		gitDir: outsideRepository,
+		stamp: outsideRepository,
 		treeIdentity: () => Effect.succeed(Option.none()),
 		upstream: outsideRepository,
 		configGet: (cwd, _key, options) =>

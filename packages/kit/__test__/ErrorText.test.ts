@@ -193,3 +193,56 @@ describe("ErrorText.of", () => {
 		assert.strictEqual(ErrorText.of(noPrototype), "{}");
 	});
 });
+
+describe("ErrorText.withOutput", () => {
+	class Failed extends Schema.TaggedError<Failed>()("Failed", { stderr: Schema.String }) {
+		override get message(): string {
+			return "tool failed (exit 1)";
+		}
+		messageWithOutput(): string {
+			return `${this.message}:\n${this.stderr}`;
+		}
+	}
+	const failed = Failed.make({ stderr: "fatal: no remote" });
+
+	it("is the value's messageWithOutput() when it offers one", () => {
+		assert.strictEqual(ErrorText.withOutput(failed), "tool failed (exit 1):\nfatal: no remote");
+		assert.strictEqual(ErrorText.describe(failed), "tool failed (exit 1)");
+		assert.strictEqual(ErrorText.withOutput({ message: "m", messageWithOutput: () => "m: out" }), "m: out");
+	});
+
+	it("falls back to describe for a value without one", () => {
+		for (const value of ["thrown", 3, undefined, { code: 7 }, new Error("boom", { cause: new Error("inner") })]) {
+			assert.strictEqual(ErrorText.withOutput(value), ErrorText.describe(value));
+		}
+	});
+
+	it("ignores a method that throws, is not a function, or answers no string", () => {
+		const throwing = {
+			message: "m",
+			messageWithOutput: () => {
+				throw new Error("no");
+			},
+		};
+		assert.strictEqual(ErrorText.withOutput(throwing), "m");
+		assert.strictEqual(ErrorText.withOutput({ message: "m", messageWithOutput: "text" }), "m");
+		assert.strictEqual(ErrorText.withOutput({ message: "m", messageWithOutput: () => 7 }), "m");
+		const throwingGetter = Object.defineProperty({ message: "m" }, "messageWithOutput", {
+			get() {
+				throw new Error("no");
+			},
+		});
+		assert.strictEqual(ErrorText.withOutput(throwingGetter), "m");
+	});
+
+	it("reads each failure and defect inside a Cause or an Exit with its output", () => {
+		const cause = Cause.combine(Cause.fail(failed), Cause.die(new Error("outer", { cause: new Error("inner") })));
+		assert.strictEqual(ErrorText.withOutput(cause), "tool failed (exit 1):\nfatal: no remote; outer: inner");
+		assert.strictEqual(ErrorText.describe(cause), "tool failed (exit 1); outer: inner");
+		assert.strictEqual(ErrorText.withOutput(Exit.fail(failed)), "tool failed (exit 1):\nfatal: no remote");
+		assert.strictEqual(
+			ErrorText.withOutput(Exit.succeed(failed)),
+			"succeeded: tool failed (exit 1):\nfatal: no remote",
+		);
+	});
+});

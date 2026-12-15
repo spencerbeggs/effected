@@ -4,7 +4,8 @@
 // without it is unchanged, and how the factory composes.
 
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer } from "effect";
+import { Effect, FileSystem, Layer, PlatformError } from "effect";
+import type { MemoryFileSystemFaultHandlers } from "../src/index.js";
 import { MemoryFileSystem } from "../src/index.js";
 import { directoryWriteSuite } from "./DirectoryWriteContract.js";
 import { denied } from "./helpers.js";
@@ -122,6 +123,49 @@ describe("MemoryFileSystem.directoryWritePermission", () => {
 						remove: (path) => Effect.fail(denied("remove", path)),
 					}),
 				}),
+			),
+		),
+	);
+
+	// #1718 item 4: the rule answers handlers only, so a fault of your own can fall back to its member directly.
+	it.effect("a fault of your own falls back to the rule by calling its member", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			// Your fault: a path the rule would let through is refused as busy.
+			const busy = yield* Effect.flip(fs.remove("/open/busy"));
+			assert.strictEqual(busy.reason._tag, "Busy");
+			assert.isTrue(yield* fs.exists("/open/busy"));
+			// Otherwise the rule: a read-only parent still refuses.
+			const refused = yield* Effect.flip(fs.remove("/locked/go.mod"));
+			assert.strictEqual(refused.reason._tag, "PermissionDenied");
+			assert.isTrue(yield* fs.exists("/locked/go.mod"));
+			// And past the rule, the real call: a writable parent removes.
+			yield* fs.remove("/open/free");
+			assert.isFalse(yield* fs.exists("/open/free"));
+		}).pipe(
+			Effect.provide(
+				MemoryFileSystem.layerWith(
+					{ ...locked, "/open/busy": "b", "/open/free": "f" },
+					{
+						faults: (base): MemoryFileSystemFaultHandlers => {
+							const rule = MemoryFileSystem.directoryWritePermission(base);
+							return {
+								...rule,
+								remove: (path, options) =>
+									path === "/open/busy"
+										? Effect.fail(
+												PlatformError.systemError({
+													_tag: "Busy",
+													module: "FileSystem",
+													method: "remove",
+													pathOrDescriptor: path,
+												}),
+											)
+										: rule.remove?.(path, options),
+							};
+						},
+					},
+				),
 			),
 		),
 	);

@@ -14,9 +14,9 @@ import { assert, describe, it } from "@effect/vitest";
 import { JsoncParseError } from "@effected/jsonc";
 import { TomlParseError } from "@effected/toml";
 import { YamlParseError } from "@effected/yaml";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import type { FrontmatterCodec } from "../src/Frontmatter.js";
-import { FrontmatterDecodeError, FrontmatterFormatMismatchError } from "../src/Frontmatter.js";
+import { FrontmatterDecodeError, FrontmatterEncodeError, FrontmatterFormatMismatchError } from "../src/Frontmatter.js";
 import { JsonFrontmatter } from "../src/JsonFrontmatter.js";
 import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
 import type { FrontmatterFormat } from "../src/MarkdownNode.js";
@@ -191,14 +191,105 @@ describe("frontmatter codecs", () => {
 		it("the three codecs carry field-identical contract shapes", () => {
 			const codecs: ReadonlyArray<FrontmatterCodec> = [YamlFrontmatter, TomlFrontmatter, JsonFrontmatter];
 			for (const codec of codecs) {
-				assert.deepStrictEqual(Object.keys(codec).sort(), ["decode", "encode", "format"]);
+				assert.deepStrictEqual(Object.keys(codec).sort(), [
+					"decode",
+					"decodeResult",
+					"encode",
+					"encodeResult",
+					"format",
+				]);
 				assert.isFunction(codec.decode);
 				assert.isFunction(codec.encode);
+				assert.isFunction(codec.decodeResult);
+				assert.isFunction(codec.encodeResult);
 			}
 			assert.deepStrictEqual(
 				codecs.map((codec) => codec.format),
 				["yaml", "toml", "json"],
 			);
 		});
+	});
+
+	// #1590 / #1697: the synchronous Result forms, and the Effect forms agreeing with them.
+	describe("Result forms", () => {
+		const cases: ReadonlyArray<{
+			readonly codec: FrontmatterCodec;
+			readonly valid: string;
+			readonly data: unknown;
+			readonly invalid: string;
+			readonly other: FrontmatterFormat;
+			readonly unencodable: unknown;
+			readonly parseError: new (...args: never) => unknown;
+		}> = [
+			{
+				codec: YamlFrontmatter,
+				valid: "title: Hello\n",
+				data: { title: "Hello" },
+				invalid: "a: [1\n",
+				other: "toml",
+				unencodable: Symbol("s"),
+				parseError: YamlParseError,
+			},
+			{
+				codec: TomlFrontmatter,
+				valid: 'title = "Hello"\n',
+				data: { title: "Hello" },
+				invalid: "a = \n",
+				other: "json",
+				unencodable: { nope: null },
+				parseError: TomlParseError,
+			},
+			{
+				codec: JsonFrontmatter,
+				valid: '{ "title": "Hello" }',
+				data: { title: "Hello" },
+				invalid: "{ bad",
+				other: "yaml",
+				unencodable: 10n,
+				parseError: JsoncParseError,
+			},
+		];
+
+		for (const { codec, valid, data, invalid, other, unencodable, parseError } of cases) {
+			it(`${codec.format}: decodeResult succeeds with the data, synchronously`, () => {
+				const result = codec.decodeResult(capture(codec.format, valid));
+				assert.isTrue(Result.isSuccess(result));
+				if (Result.isSuccess(result)) assert.deepStrictEqual(result.success, data);
+			});
+
+			it(`${codec.format}: decodeResult fails typed on unparseable content and on a format mismatch`, () => {
+				const bad = codec.decodeResult(capture(codec.format, invalid));
+				assert.isTrue(Result.isFailure(bad));
+				if (Result.isFailure(bad)) {
+					assert.instanceOf(bad.failure, FrontmatterDecodeError);
+					if (bad.failure._tag === "FrontmatterDecodeError") assert.instanceOf(bad.failure.cause, parseError);
+				}
+				const mismatch = codec.decodeResult(capture(other, valid));
+				assert.isTrue(Result.isFailure(mismatch));
+				if (Result.isFailure(mismatch)) assert.instanceOf(mismatch.failure, FrontmatterFormatMismatchError);
+			});
+
+			it(`${codec.format}: encodeResult round-trips through decodeResult, and fails typed on an unencodable value`, () => {
+				const body = codec.encodeResult(data);
+				assert.isTrue(Result.isSuccess(body));
+				if (Result.isSuccess(body)) {
+					assert.deepStrictEqual(codec.decodeResult(capture(codec.format, body.success)), Result.succeed(data));
+				}
+				const bad = codec.encodeResult(unencodable);
+				assert.isTrue(Result.isFailure(bad));
+				if (Result.isFailure(bad)) assert.instanceOf(bad.failure, FrontmatterEncodeError);
+			});
+
+			it.effect(`${codec.format}: decode and encode answer exactly what the Result forms answer`, () =>
+				Effect.gen(function* () {
+					for (const node of [capture(codec.format, valid), capture(codec.format, invalid), capture(other, valid)]) {
+						assert.deepStrictEqual(yield* Effect.result(codec.decode(node)), codec.decodeResult(node));
+					}
+					for (const value of [data, unencodable]) {
+						assert.deepStrictEqual(yield* Effect.result(codec.encode(value)), codec.encodeResult(value));
+					}
+				}),
+			);
+		}
 	});
 });
