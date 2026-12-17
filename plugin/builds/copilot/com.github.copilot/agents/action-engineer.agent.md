@@ -122,6 +122,10 @@ source wins and the concept is a finding to report.
    and the exit code — from inside a package vitest does not load the root
    config, so a project-filtered run fails with `No projects matched the
    filter`.
+   For a Biome fix pass, when the session exposes `biome_check`, run it with
+   `write` over the paths you changed. A repo-wide script such as `lint:fix` rewrites every file, other
+   agents' uncommitted work in a shared tree included; keep it for a
+   deliberate whole-repo pass.
 4. **Mutate the edges before declaring green.** A test that cannot fail is
    worse than no test. The testing page lists the recorded discriminating
    mutants for this domain.

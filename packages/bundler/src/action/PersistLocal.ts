@@ -1,9 +1,9 @@
 import type { AtomicFileWriteError } from "@effected/files";
 import { AtomicDirectory, AtomicFile } from "@effected/files";
-import { Yaml } from "@effected/yaml";
 import type { PlatformError } from "effect";
-import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
+import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import { ActionYmlPathError, PersistLocalError } from "./ActionErrors.js";
+import { ActionManifestPath, persistedManifest, runsPaths } from "./ActionManifestPath.js";
 import type { ResolvedPersist } from "./PersistTarget.js";
 import { within } from "./PersistTarget.js";
 import { sameBytes, walkEntries } from "./tree.js";
@@ -48,16 +48,7 @@ const checkRunsPaths = Effect.fnUntraced(function* (actionYml: string, outputPat
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
 	if (!(yield* fs.exists(actionYml))) return;
-	const parsed = Yaml.parseResult(yield* fs.readFileString(actionYml));
-	if (Result.isFailure(parsed)) return;
-	const runs = (parsed.success as { readonly runs?: unknown } | null)?.runs as
-		| Readonly<Record<string, unknown>>
-		| null
-		| undefined;
-	if (runs === undefined || runs === null) return;
-	for (const entryType of ["main", "pre", "post"]) {
-		const specifiedPath = runs[entryType];
-		if (typeof specifiedPath !== "string" || specifiedPath.length === 0) continue;
+	for (const [entryType, specifiedPath] of runsPaths(yield* fs.readFileString(actionYml))) {
 		const expectedPath = path.resolve(outputPath, specifiedPath);
 		if (!(yield* fs.exists(expectedPath))) {
 			return yield* new ActionYmlPathError({ entryType, specifiedPath, expectedPath });
@@ -120,6 +111,20 @@ const persistedFiles = Effect.fnUntraced(function* (dist: string) {
 });
 
 /**
+ * What {@link PersistLocal.persist} takes beside its target.
+ *
+ * @public
+ */
+export interface PersistLocalOptions {
+	/** The action's directory. */
+	readonly cwd: string;
+	/** Where its bundles are: the package's own `dist/`, or the staging directory. */
+	readonly distDir: string;
+	/** The action's manifest, from {@link ActionManifestPath.resolve}. Absent, `action.yml` in `cwd`. */
+	readonly manifest?: string | undefined;
+}
+
+/**
  * Copies an action's build to a local action directory, for testing with nektos/act.
  *
  * @public
@@ -144,16 +149,21 @@ export class PersistLocal {
 	 * stays inside the workspace; one that would leave it is skipped with a warning and listed in `actTemplateSkipped`.
 	 * A `runs` path in `action.yml` that names no persisted file fails {@link ActionYmlPathError}.
 	 *
+	 * The `action.yml` copied is `options.manifest`. One outside `cwd` is written with each `runs` path that resolves,
+	 * from the manifest's directory, inside the package rewritten relative to the package, so the persisted copy's
+	 * `runs.main` names the `dist/main.js` beside it; the edit keeps the manifest's comments and quoting. One in `cwd`
+	 * is copied byte for byte.
+	 *
 	 * @param target - Where to persist, from {@link PersistTarget.resolve}.
-	 * @param options - `cwd` is the action's directory and `distDir` is where its bundles are.
+	 * @param options - The action's directory, where its bundles are, and its manifest.
 	 */
 	static readonly persist: (
 		target: ResolvedPersist,
-		options: { readonly cwd: string; readonly distDir: string },
+		options: PersistLocalOptions,
 	) => Effect.Effect<PersistLocalResult, PersistLocalError | ActionYmlPathError, FileSystem.FileSystem | Path.Path> =
 		Effect.fn("effected.bundler.PersistLocal.persist")(function* (
 			target: ResolvedPersist,
-			options: { readonly cwd: string; readonly distDir: string },
+			options: PersistLocalOptions,
 		) {
 			const fs = yield* FileSystem.FileSystem;
 			const path = yield* Path.Path;
@@ -208,17 +218,18 @@ export class PersistLocal {
 				);
 			}
 
-			const actionYml = path.resolve(options.cwd, "action.yml");
+			const actionYml = options.manifest ?? path.resolve(options.cwd, ActionManifestPath.DEFAULT);
 			const persistedActionYml = path.resolve(outputPath, "action.yml");
 			if (yield* fs.exists(actionYml).pipe(failingAt(actionYml))) {
+				// A manifest outside the package is persisted with its runs paths rewritten to the dist/ beside the copy.
+				const content = yield* persistedManifest(actionYml, options.cwd).pipe(failingAt(actionYml));
 				const unchanged = yield* Effect.gen(function* () {
 					const types = yield* entryType(persistedActionYml);
 					if (Option.isNone(types) || types.value !== "File") return false;
-					return sameBytes(yield* fs.readFile(actionYml), yield* fs.readFile(persistedActionYml));
+					return sameBytes(content, yield* fs.readFile(persistedActionYml));
 				}).pipe(failingAt(actionYml));
 				if (unchanged) filesSkipped++;
 				else {
-					const content = yield* fs.readFile(actionYml).pipe(failingAt(actionYml));
 					// "replace": a committed link at the persisted path is swapped for a file, never written through.
 					yield* AtomicFile.write(persistedActionYml, content, { links: "replace" }).pipe(failingAt(actionYml));
 					filesCopied++;

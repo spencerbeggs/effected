@@ -2,12 +2,14 @@ import { join } from "node:path";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Fiber, Layer } from "effect";
+import { Context, Effect, Fiber, Layer, Ref } from "effect";
 import { FetchHttpClient, HttpBody, HttpClient, HttpServer } from "effect/http";
 import { NetAddress } from "effect/net";
 import { Otlp } from "effect/observability";
-import type { OtlpExportedSpan } from "../src/index.js";
-import { OtlpCollector, SourceProcess } from "../src/index.js";
+import type { OtlpCollectorServer, OtlpExportedSpan } from "../src/index.js";
+import { OtlpCollector, SourceProcess, assertSame } from "../src/index.js";
+
+class Marker extends Context.Service<Marker, string>()("test/Marker") {}
 
 const CHILD = join(import.meta.dirname, "fixtures", "otlp-child.mts");
 
@@ -83,9 +85,13 @@ describe("OtlpCollector", () => {
 			assert.isTrue(child.startTimeUnixNano > 1_600_000_000_000_000_000n, "a real epoch time, in nanoseconds");
 			assert.isTrue(child.endTimeUnixNano >= child.startTimeUnixNano);
 			assert.isTrue(parent.startTimeUnixNano <= child.startTimeUnixNano, "the parent started first");
-			const raw = child.raw as { readonly traceId?: unknown; readonly name?: unknown };
-			assert.strictEqual(raw.name, "gzip.child");
-			assert.strictEqual(raw.traceId, (parent.raw as { readonly traceId?: unknown }).traceId);
+			// raw is typed with the OTLP/JSON field names, so a field the flattened shape does not read needs no cast.
+			assert.strictEqual(child.raw.name, "gzip.child");
+			assert.isString(child.raw.traceId);
+			assert.strictEqual(child.raw.traceId, parent.raw.traceId);
+			assert.strictEqual(child.raw.parentSpanId, parent.spanId);
+			assert.deepStrictEqual(child.raw.links, []);
+			assert.strictEqual(child.raw.kind, 3);
 			const requests = yield* collector.requests;
 			assert.isTrue(requests.some((request) => request.url === "/v1/traces" && request.path === "/v1/traces"));
 		}).pipe(Effect.scoped, Effect.provide(Live)),
@@ -205,6 +211,88 @@ describe("OtlpCollector", () => {
 				assert.strictEqual((yield* post(collector.endpoint)).status, 200);
 				yield* Effect.flip(post(endpoint));
 			}).pipe(Effect.scoped, Effect.provide(Live)),
+		);
+	});
+
+	describe("layerServer", () => {
+		/** One layer for every form: `with` and `make` read its `HttpServer`, `refusingEndpoint()` its server layer. */
+		const Served = OtlpCollector.layerServer(NodeHttpServer.layerTest);
+		const post = (url: string) => Effect.tryPromise(() => fetch(`${url}/v1/traces`, { method: "POST", body: "{}" }));
+		/** The system error code under a failed `fetch`: `fetch` rejects a `TypeError` whose cause is the socket error. */
+		const refusedCode = (error: { readonly cause?: unknown }) =>
+			(error.cause as { readonly cause?: { readonly code?: unknown } } | undefined)?.cause?.code;
+
+		it.effect("types the no-argument form as reading OtlpCollectorServer, with no typed failure", () =>
+			Effect.sync(() => {
+				assertSame<
+					ReturnType<typeof OtlpCollector.refusingEndpoint<never, never>>,
+					Effect.Effect<string, never, never>
+				>();
+				const fromContext = OtlpCollector.refusingEndpoint();
+				assertSame<typeof fromContext, Effect.Effect<string, never, OtlpCollectorServer>>();
+			}),
+		);
+
+		it.live("with collects under it as under the bare server layer", () =>
+			Effect.gen(function* () {
+				const names = yield* OtlpCollector.with((collector) =>
+					Effect.andThen(
+						HttpClient.post("/v1/traces", { body: HttpBody.jsonUnsafe(tracePayload("served")) }),
+						Effect.map(collector.spans, (spans) => spans.map((span) => span.name)),
+					),
+				);
+				assert.deepStrictEqual(names, ["served"]);
+			}).pipe(Effect.provide(Served)),
+		);
+
+		it.live("refusingEndpoint() answers a loopback URL whose connection is refused, not answered", () =>
+			Effect.gen(function* () {
+				const endpoint = yield* OtlpCollector.refusingEndpoint();
+				assert.match(endpoint, /^http:\/\/127\.0\.0\.1:\d+$/);
+				const error = yield* Effect.flip(post(endpoint));
+				assert.strictEqual(refusedCode(error), "ECONNREFUSED");
+				// An exporter's client fails on the connect, with no status to read.
+				const failure = yield* Effect.flip(
+					HttpClient.post(`${endpoint}/v1/traces`, { body: HttpBody.jsonUnsafe(tracePayload("lost")) }).pipe(
+						Effect.provide(FetchHttpClient.layer),
+					),
+				);
+				assert.strictEqual(failure.reason._tag, "TransportError");
+			}).pipe(Effect.provide(Served)),
+		);
+
+		it.live("refusingEndpoint() opens and closes a server of its own on every call, beside a live collector", () =>
+			Effect.gen(function* () {
+				const collector = yield* OtlpCollector.make;
+				const first = yield* OtlpCollector.refusingEndpoint();
+				const second = yield* OtlpCollector.refusingEndpoint();
+				assert.notStrictEqual(first, collector.endpoint);
+				assert.notStrictEqual(second, collector.endpoint);
+				assert.strictEqual(refusedCode(yield* Effect.flip(post(first))), "ECONNREFUSED");
+				assert.strictEqual(refusedCode(yield* Effect.flip(post(second))), "ECONNREFUSED");
+				// Control: the same POST to the provided server's collector is answered.
+				assert.strictEqual((yield* post(collector.endpoint)).status, 200);
+			}).pipe(Effect.scoped, Effect.provide(Served)),
+		);
+
+		it.live("supplies what the server layer required, so refusingEndpoint() needs nothing more", () =>
+			Effect.gen(function* () {
+				const built = yield* Ref.make(0);
+				const counted = Layer.unwrap(
+					Effect.as(
+						Ref.update(built, (n) => n + 1),
+						NodeHttpServer.layerTest,
+					),
+				);
+				const marker = Layer.succeed(Marker, "supplied");
+				const needsMarker = Layer.unwrap(Effect.as(Marker, counted));
+				const endpoint = yield* OtlpCollector.refusingEndpoint().pipe(
+					Effect.provide(OtlpCollector.layerServer(needsMarker).pipe(Layer.provide(marker))),
+				);
+				assert.strictEqual(refusedCode(yield* Effect.flip(post(endpoint))), "ECONNREFUSED");
+				// Once for the provided HttpServer, once for the refused one.
+				assert.strictEqual(yield* Ref.get(built), 2);
+			}),
 		);
 	});
 

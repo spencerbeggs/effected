@@ -240,6 +240,22 @@ export class ActionPersistLocalOptions extends Schema.Class<ActionPersistLocalOp
  */
 export class ActionConfig extends Schema.Class<ActionConfig>("ActionConfig")(
 	Schema.Struct({
+		/**
+		 * The action's manifest, its `action.yml`, relative to the package. Absent, `action.yml` in the package.
+		 *
+		 * @remarks
+		 * For an action whose manifest sits outside its package, such as one published from a repository root while
+		 * its package is `action/`: `manifest = "../action.yml"`. A set path must resolve, links followed, inside the
+		 * workspace root, or the build fails `ManifestPathError`. Its `runs.main`, `runs.pre` and `runs.post` are
+		 * relative to the manifest's own directory, and the persisted copy has them rewritten to the `dist/` beside it.
+		 */
+		manifest: Schema.optionalKey(
+			Schema.String.annotate({
+				description:
+					"The action's manifest (action.yml), relative to the package; it must stay inside the workspace root. Its runs paths are relative to its own directory, and the persisted copy has them rewritten to the dist/ beside it. Absent: action.yml in the package.",
+				examples: ["../action.yml"],
+			}),
+		),
 		/** The bundles to build. */
 		entries: ActionEntries.pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
 		/** How to build them. */

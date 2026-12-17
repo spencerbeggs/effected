@@ -27,10 +27,11 @@ import { manifestPatternsOf, pnpmPatternsOf } from "./internal/patterns.js";
 import { Traversal, badMaxDepthMessage, isPruned, isValidMaxDepth, joinRelative } from "./internal/traverse.js";
 import type { DetectedPackageManager, PackageManagerDetectionFailure } from "./PackageManagerName.js";
 import { PackageManagerDetectionError, PackageManagerEvidence, verdictResult } from "./PackageManagerName.js";
+import { PublishConfig } from "./PublishConfig.js";
 import { WorkspaceDiscoveryError, WorkspacePatternError } from "./WorkspaceDiscovery.js";
 import type { WorkspaceMarker } from "./WorkspaceMarker.js";
 import { WorkspaceRootMatch, probedMarkers } from "./WorkspaceMarker.js";
-import { PublishConfig, WorkspaceManifestError, WorkspacePackage } from "./WorkspacePackage.js";
+import { WorkspaceManifestError, WorkspacePackage } from "./WorkspacePackage.js";
 
 /**
  * The synchronous file operations the sync entry points need, supplied by the

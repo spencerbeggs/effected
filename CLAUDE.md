@@ -79,7 +79,7 @@ Mechanics → `okf/modules/workspace.md`, `okf/conventions/build-through-turbo-o
 
 **The `effected` bin runs from source.** In a pnpm script or turbo task, `nodeOptions` in `pnpm-workspace.yaml` loads tsx. A direct run of `node_modules/.bin/effected` or `effected-mcp` registers tsx itself. Why → `okf/decisions/bundler-bootstraps-from-source.md`.
 
-**`@effected/plugin` is a root devDependency and must never be a package's dependency.** `tsx` is the workspace root's alone too.
+**`@effected/plugin` is a root devDependency and must never be a package's dependency.** `tsx` is the workspace root's alone too. It bundles the tool packages, so a dogfood loop links it alone, rebuilt, and `pnpm carrier:check` gates the handoff.
 
 **`typescript` is peered only by `@effected/bundler` and the tool packages `@effected/engine`, `@effected/cli`, `@effected/mcp` and `@effected/plugin`**, at `7.1.0-beta || 7.1.1-rc || >=7.1.0 <8`.
 

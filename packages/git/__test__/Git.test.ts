@@ -1318,6 +1318,26 @@ describe("Git", () => {
 			}),
 		);
 
+		it.effect("removes them from both of stamp's processes, the unborn branch's symbolic-ref included", () =>
+			Effect.gen(function* () {
+				// The recorder answers one line, which stamp reads as an unborn branch and asks symbolic-ref about.
+				const seen = yield* envs(Effect.flatMap(Git, (git) => git.stamp(cwd, { ignoreRepositoryEnv: true })));
+				assert.lengthOf(seen, 2);
+				for (const env of seen) {
+					for (const key of scrubbed) {
+						assert.isTrue(Object.hasOwn(env ?? {}, key), key);
+						assert.isUndefined(env?.[key], key);
+					}
+					assert.strictEqual(env?.LC_ALL, "C");
+				}
+				const plain = yield* envs(Effect.flatMap(Git, (git) => git.stamp(cwd)));
+				assert.lengthOf(plain, 2);
+				for (const env of plain) {
+					for (const key of scrubbed) assert.isFalse(Object.hasOwn(env ?? {}, key), key);
+				}
+			}),
+		);
+
 		it.effect("leaves the inherited environment alone by default", () =>
 			Effect.gen(function* () {
 				const seen = yield* envs(

@@ -10,6 +10,7 @@ import type {
 	CleanError,
 	EffectedConfigError,
 	GroupSize,
+	ManifestPathError,
 	NoOutput,
 	PersistLocalError,
 	PersistPathError,
@@ -91,7 +92,8 @@ const failedResult = (
  *
  * With `check`, it writes nothing and a check that finds drift is the verdict `failed` with `result.drift`; the error
  * channel adds `CheckUnavailable` (nothing persisted to compare), `NoOutput` (`dist = false` with persisting off) and
- * `PersistPathError` (a persist path the bundler refuses).
+ * `PersistPathError` (a persist path the bundler refuses). An `[action] manifest` that leaves the workspace root fails
+ * `ManifestPathError` before anything runs.
  *
  * A build that is not a check appends one `action` line to the workspace's build journal, with each entry's size,
  * and the result's `previous` holds the sizes of the package's last successful action build. A check appends nothing
@@ -116,6 +118,7 @@ export class ActionRun {
 		| WriteError
 		| PersistLocalError
 		| PersistPathError
+		| ManifestPathError
 		| CheckUnavailable
 		| NoOutput
 		| ActionYmlPathError

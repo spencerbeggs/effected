@@ -1,8 +1,8 @@
 import { assert, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Layer, Schema } from "effect";
+import { PublishConfig } from "../src/PublishConfig.js";
 import { WorkspaceDiscovery } from "../src/WorkspaceDiscovery.js";
-import { PublishConfig } from "../src/WorkspacePackage.js";
 import { WorkspaceRoot } from "../src/WorkspaceRoot.js";
 
 // `publishConfig.name` is the name a package publishes under; pnpm probes the registry for it

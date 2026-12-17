@@ -29,12 +29,14 @@ sources:
     resource: ../../packages/workspaces/src/Workspaces.ts
   - id: testing-ts
     resource: ../../packages/workspaces/src/testing.ts
+  - id: schema-ts
+    resource: ../../packages/workspaces/src/schema.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-11T20:11:29Z
+  at: 2026-12-17T17:58:01Z
 x-okfit-integrity:
   generated:
-    body: 040ac24df22d4893
+    body: 6148b4f14a4c90c6
 ---
 
 # @effected/workspaces: monorepo tooling
@@ -150,8 +152,16 @@ mechanics:
 - `src/ReleaseTag.ts` is a leaf importing nothing else in the package, which
   is what keeps the release-tag vocabulary pure.
 - `src/node-sync.ts` is a second package entry point, not a module of the
-  first, and `src/testing.ts` is a third. Only `src/index.ts`,
-  `src/node-sync.ts` and `src/testing.ts` re-export.
+  first, `src/testing.ts` is a third and `src/schema.ts` a fourth. Only
+  `src/index.ts`, `src/node-sync.ts`, `src/testing.ts` and `src/schema.ts`
+  re-export.
+- `src/PublishConfig.ts`, `src/Publishability.ts`, `src/ReleaseTag.ts` and
+  `src/VersioningStrategy.ts` import `effect` and each other alone at run
+  time, which is what lets the `./schema` entry serve them on workerd.
+  `PublishConfig` has its own module for that reason, and
+  `VersioningStrategy.detect` yields `WorkspaceDiscovery` through
+  `src/internal/discoveryKey.ts`, a key built from the same string, rather
+  than importing `WorkspaceDiscovery.ts`.
 - `CatalogAssemblyError` is not this package's module; it lives in
   `@effected/npm` beside the contract that names it.
 - Lockfile framing is not this package's job. `@effected/lockfiles` owns
@@ -169,7 +179,7 @@ mechanics:
 
 ## Public surface
 
-`src/index.ts` is the only re-exporting entry point.[^index-ts] The seven
+`src/index.ts` is the main re-exporting entry point.[^index-ts] The seven
 subsystems each ship their own contract, covered as their own Interface
 concepts: [discovery and detection](../interfaces/workspaces-discovery.md),
 [the dependency graph](../interfaces/workspaces-graph.md),
@@ -205,6 +215,34 @@ with unaffected call syntax.
 declared by the workspace file plus replayed config-dependency hooks, with
 no environment or global layer. It assembles `@effected/pnpm`'s
 `ReleaseAgeGate`.
+
+## The `./schema` subpath
+
+`@effected/workspaces/schema` is the fourth entry point, for code that must
+load on workerd: the Silk bot, a Cloudflare Worker, reads a repository's
+publish shape and versioning through it.[^schema-ts] It exports
+`PublishConfig`, `PublishTarget`, `VersioningStrategy`,
+`VersioningStrategyType`, and the release-tag leaf (`TagStyle`, `ReleaseTag`,
+`TrackingTag`, `classifyTag`), each the same object the root exports, so a
+value decoded through it is an instance of the root's class.
+
+- Its run-time graph reaches `effect` alone: no `node:` module, no other kit
+  package, no filesystem-backed module of this package, and never the root.
+  The root's `.` entry cannot serve a Worker, because it re-exports
+  `ConfigDependencyHooks`, which imports `node:url`.
+- `VersioningStrategy.detect` is still a static of the class, so its
+  requirement and error closure (`WorkspaceDiscovery`, `WorkspaceRoot`,
+  `PublishabilityDetector`, `WorkspacePackage`, their shapes, options and
+  failures) is re-exported from the entry as types only, which API Extractor
+  needs and the compiler erases. Running `detect` still needs the root's
+  discovery layer.
+- The service key trick it relies on is core's documented identity rule: a
+  `Context` service's runtime identity is its key string. `WORKSPACE_DISCOVERY_KEY`
+  is the one string both handles are built from.
+- `__test__/schema-entry.test.ts` walks the entry's source graph (type-only
+  statements skipped) and its built graph with `ModuleGraph`, pins the
+  exported names, asserts each is the root's object, and runs `detect`
+  through the key. The package is in `READS_OWN_BUILD` for it.
 
 ## The `./testing` subpath
 
@@ -644,3 +682,5 @@ suppressed.
     (`static readonly` members near the end of the file).
 [^testing-ts]: `packages/workspaces/src/testing.ts` — the third entry point
     and its re-exports.
+[^schema-ts]: `packages/workspaces/src/schema.ts` — the fourth entry point,
+    its `@packageDocumentation` block and its type-only re-exports.

@@ -95,6 +95,10 @@ it.live("the bin exports its command span under the run span", () =>
   `spanId`, `parentSpanId`, `status`, `attributes` and `events` for a span, and `body`, `severityText` and
   `attributes` for a log record. `OtlpCollector.ancestors(spans, span, { until })` walks `parentSpanId` by id, as
   `SpanCapture.ancestors` does in process.
+- **For an unreachable collector, provide `OtlpCollector.layerServer(NodeHttpServer.layerTest)`.** It provides all
+  that `layerTest` does, so `make` and `with` work under it unchanged, and `OtlpCollector.refusingEndpoint()` then
+  builds a server from the same layer and closes it, answering a URL whose connection is refused. Assert that the
+  export failed, never which error code: the port is free again.
 - **A body that is not JSON is answered `400` and kept nowhere.** Core's exporter speaks JSON. A gzip body is
   decompressed first.
 - **To show a flush, stop interval exports.** A span that arrives proves the flush shipped it only when nothing else

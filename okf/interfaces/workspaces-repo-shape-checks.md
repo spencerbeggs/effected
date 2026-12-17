@@ -48,10 +48,10 @@ sources:
     resource: ../../packages/workspaces/__test__/e2e/PackedInstall.e2e.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-08T17:07:16Z
+  at: 2026-12-17T18:30:15Z
 x-okfit-integrity:
   generated:
-    body: 423df03103b3df6d
+    body: 02b3f1158180b673
 ---
 
 # @effected/workspaces/testing: the repo-shape checks
@@ -378,6 +378,21 @@ traversal: called with each bare specifier, it answers the file to continue
 from (relative to the root or absolute, resolved like an entry) or
 `undefined` to stop there. A stale mapping lands in `unresolved`, not in a
 silent hole.
+
+### The reachable closure
+
+The same walk answers a dependency-closure check, "does the root entry reach
+`yaml`?" or "which peers does this subpath need?" (#1723). `specifiers` is
+every non-relative specifier a reached file imports (`effect/Schema`,
+`node:fs`, `#internal`), as written, once each, sorted; the `packages` getter
+folds them to the package names they spell (`effect`, `@org/pkg`), leaving
+out `node:`, URL-scheme, `#` and absolute specifiers. Both are conservative
+like the walk, so a type-only import counts; with `followPackage`, the
+followed specifier is listed and so is everything the files it led to
+import. Pass `forbid: []` when the closure is the only question. The
+workspace's own entry tests ask the run-time form of it through
+`@effected/testing`'s `ModuleGraph`, whose walk can drop type-only edges
+(`typeImports: false`).
 
 ### Undeclared imports and what hoisting hides
 

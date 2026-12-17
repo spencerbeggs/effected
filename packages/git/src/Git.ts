@@ -4433,7 +4433,7 @@ export class TreeIdentity extends Schema.Class<TreeIdentity>("TreeIdentity")({
 
 /**
  * Options for the repository-locating reads (`Git.repoRoot`, `Git.commonDir`,
- * `Git.gitDir` and `Git.treeIdentity`) and for `Git.diffFile`.
+ * `Git.gitDir`, `Git.treeIdentity` and `Git.stamp`) and for `Git.diffFile`.
  *
  * @public
  */
@@ -4721,8 +4721,8 @@ export class GitIndexStamp extends Schema.Class<GitIndexStamp>("GitIndexStamp")(
  * - `head` is the full object id `HEAD` resolves to; absent on an unborn branch (no commit yet).
  * - `ref` is the full refname `HEAD` points at (`refs/heads/main`), set on an unborn branch too; absent when `HEAD`
  *   is detached. A switch between two branches at the same commit moves it.
- * - `index` is the stat of this checkout's own index file (a linked worktree's, or `GIT_INDEX_FILE`'s); absent when
- *   there is none yet (nothing was ever staged).
+ * - `index` is the stat of this checkout's own index file (a linked worktree's, or `GIT_INDEX_FILE`'s unless the
+ *   stamp was read with `ignoreRepositoryEnv`); absent when there is none yet (nothing was ever staged).
  *
  * **What moves it.** A commit, an amend, a reset, a checkout or switch, a merge, a rebase step, a pull that moves the
  * branch, and anything that writes the index: `add`, `rm`, `restore --staged`, and also a `git status` that
@@ -7459,9 +7459,10 @@ const make = (
 	);
 
 	const stamp = unveiled(
-		Effect.fn("effected.git.Git.stamp")(function* (cwd: string) {
+		Effect.fn("effected.git.Git.stamp")(function* (cwd: string, options?: GitLocateOptions) {
 			const invocation = GitCommand.stamp();
-			const classified = yield* runFor(invocation, cwd, "refFree");
+			const unset = locateUnset(options);
+			const classified = yield* runFor(invocation, cwd, "refFree", unset);
 			switch (classified._tag) {
 				case "success":
 					break;
@@ -7496,7 +7497,7 @@ const make = (
 				ref = symbolic === "HEAD" ? undefined : symbolic;
 			} else {
 				// Unborn: `--revs-only` dropped `HEAD`, so ask which branch it names (a silent exit 1 is detached).
-				const named = yield* runFor(GitCommand.headRef(), cwd, "quiet");
+				const named = yield* runFor(GitCommand.headRef(), cwd, "quiet", unset);
 				switch (named._tag) {
 					case "success":
 						ref = named.output.trim();
@@ -11592,6 +11593,11 @@ export interface GitShape {
 	 * checkout's own: a linked worktree's index, not the main worktree's, and `GIT_INDEX_FILE`'s when that is set.
 	 * Nothing is written, and no lock is taken.
 	 *
+	 * Pass the {@link GitLocateOptions} you located the repository with, so the stamp reads the same one: under
+	 * `{ ignoreRepositoryEnv: true }` both processes run with the repository variables removed, as `gitDir` and
+	 * `treeIdentity` do, so an inherited `GIT_DIR` (a git hook's) no longer chooses the repository and
+	 * `GIT_INDEX_FILE` no longer chooses the index: the checkout found from `cwd` answers with its own index.
+	 *
 	 * It does not see an unstaged edit, an untracked file, a configuration change or any ref but the one `HEAD`
 	 * points at, and a `git status` that refreshes the index moves it with nothing staged changing. The index part is
 	 * stat data: a same-size rewrite in the same millisecond on the same inode reads as unchanged. Both are spelled
@@ -11614,7 +11620,10 @@ export interface GitShape {
 	 * });
 	 * ```
 	 */
-	readonly stamp: (cwd: string) => Effect.Effect<GitStamp, GitCommandError | NotARepositoryError>;
+	readonly stamp: (
+		cwd: string,
+		options?: GitLocateOptions,
+	) => Effect.Effect<GitStamp, GitCommandError | NotARepositoryError>;
 	/**
 	 * `git rev-parse --show-toplevel --path-format=absolute --git-common-dir` —
 	 * the {@link TreeIdentity} of the working tree holding `cwd`, in one spawn,

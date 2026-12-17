@@ -1,6 +1,15 @@
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Path } from "effect";
 
+/** `directory` resolved and realpathed, or only resolved when it cannot be realpathed (it does not exist yet). */
+export const realOrResolved = (directory: string): Effect.Effect<string, never, FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		const resolved = path.resolve(directory);
+		return yield* fs.realPath(resolved).pipe(Effect.orElseSucceed(() => resolved));
+	});
+
 export const sameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
 	a.length === b.length && a.every((byte, index) => byte === b[index]);
 

@@ -31,6 +31,11 @@ The rest of the repository, such as tests, workflows, `schema/` and `state.ts`, 
 
 The `[action]` tables of `effected.toml` configure the build: `entries`, `build`, `validation` and `persistLocal`.
 
+- **`[action] manifest` names an `action.yml` outside the package,** for a repository root that is the published
+  action while its package is `action/`: `manifest = "../action.yml"`. It must stay inside the workspace root, its
+  `runs` paths are relative to its own directory (`action/dist/main.js`), and the persisted copy has them rewritten to
+  the `dist/` beside it, which is what `--check` compares. Absent, the manifest is `action.yml` in the package.
+
 - **It writes one self-contained ESM file per entry** to `dist/<entry>.js`.
 - **It then imports each bundle** in an isolated directory with no `PATH`, to prove it loads.
   `[action.build] importCheck = false` turns that off. `importCheck = false` in a worker's own

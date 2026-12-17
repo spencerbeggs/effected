@@ -14,10 +14,19 @@ export type { MetricSeries } from "./MetricSnapshot.js";
 export { MetricSnapshot } from "./MetricSnapshot.js";
 export type { ModuleGraphOptions, ModuleGraphRead, ModuleGraphResult } from "./ModuleGraph.js";
 export { ModuleGraph } from "./ModuleGraph.js";
-export type { OtlpAttributes, OtlpExportedLog, OtlpExportedSpan, OtlpRequest, OtlpSpanKind } from "./OtlpCapture.js";
+export type {
+	OtlpAnyValue,
+	OtlpAttributes,
+	OtlpExportedLog,
+	OtlpExportedSpan,
+	OtlpKeyValue,
+	OtlpRawSpan,
+	OtlpRequest,
+	OtlpSpanKind,
+} from "./OtlpCapture.js";
 export { OtlpCapture } from "./OtlpCapture.js";
 export type { OtlpCollectorUntilOptions } from "./OtlpCollector.js";
-export { OtlpCollector, OtlpCollectorTimeout } from "./OtlpCollector.js";
+export { OtlpCollector, OtlpCollectorServer, OtlpCollectorTimeout } from "./OtlpCollector.js";
 export type { SourceProcessOptions, SourceProcessResult } from "./SourceProcess.js";
 export { SourceProcess } from "./SourceProcess.js";
 export type { CapturedSpan, SpanAncestorsOptions, SpanCaptureShape, SpanOutcome } from "./SpanCapture.js";

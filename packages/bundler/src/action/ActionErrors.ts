@@ -1,3 +1,4 @@
+import { PathEscapeReason } from "@effected/walker";
 import { Schema } from "effect";
 import { causeMessage } from "../internal/causeMessage.js";
 
@@ -157,5 +158,31 @@ export class NoOutput extends Schema.TaggedError<NoOutput>()("NoOutput", {
 }) {
 	override get message(): string {
 		return "persistLocal.dist = false keeps no dist, and this run persists nothing, so the build would be written nowhere";
+	}
+}
+
+/**
+ * The `[action] manifest` path cannot be used: it does not stay inside the workspace root.
+ *
+ * @remarks
+ * `reason` is `@effected/walker`'s refusal: `outside` when the path, links followed, lands outside the workspace
+ * root, `unresolvable` when it cannot be resolved (a dangling link, a link loop, a permission error), `empty` when it
+ * names the workspace root itself, and the rest as {@link @effected/walker#PathEscapeReason} documents them. `cause`
+ * is the walker's `PathEscapeError`.
+ *
+ * @public
+ */
+export class ManifestPathError extends Schema.TaggedError<ManifestPathError>()("ManifestPathError", {
+	/** The manifest path as configured. */
+	path: Schema.String,
+	/** The workspace root it had to stay inside. */
+	root: Schema.String,
+	/** Why it was refused. */
+	reason: PathEscapeReason,
+	/** The walker's `PathEscapeError`. */
+	cause: Schema.Defect(),
+}) {
+	override get message(): string {
+		return `The action manifest ${this.path} must stay inside the workspace root ${this.root}: ${causeMessage(this.cause) ?? this.reason}`;
 	}
 }

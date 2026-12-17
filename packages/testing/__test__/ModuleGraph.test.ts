@@ -85,3 +85,35 @@ describe("ModuleGraph.specifiers", () => {
 		assert.deepStrictEqual(ModuleGraph.specifiers('import "b";\nexport * from "./a.js";'), ["b", "./a.js"]);
 	});
 });
+
+describe("ModuleGraph.nodeImports", () => {
+	it("names each node: specifier with its module, modules sorted and specifiers in source order", () => {
+		const graph = walk({
+			"/p/index.js": 'import "effect";\nexport * from "./z.js";\nexport * from "./a.js";',
+			"/p/z.js": 'import { join } from "node:path";\nimport { readFileSync } from "node:fs";',
+			"/p/a.js": 'import { spawn } from "node:child_process";\nimport "@effected/source";',
+		});
+		assert.deepStrictEqual(ModuleGraph.nodeImports(graph), [
+			"/p/a.js: node:child_process",
+			"/p/z.js: node:path",
+			"/p/z.js: node:fs",
+		]);
+		assert.deepStrictEqual(graph.packages, [
+			"@effected/source",
+			"effect",
+			"node:child_process",
+			"node:fs",
+			"node:path",
+		]);
+	});
+
+	it("answers [] for a graph that reaches no built-in, and skips one only a comment or a type-only edge names", () => {
+		const files = {
+			"/p/index.js": '/** import "node:comment" */\nexport type { D } from "./d.js";\nimport "effect";',
+			"/p/d.js": 'import { readFileSync } from "node:fs";',
+		};
+		assert.deepStrictEqual(ModuleGraph.nodeImports(walk(files, { typeImports: false })), []);
+		// The control: with type-only edges counted, the same graph reaches node:fs.
+		assert.deepStrictEqual(ModuleGraph.nodeImports(walk(files)), ["/p/d.js: node:fs"]);
+	});
+});

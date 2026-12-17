@@ -1,5 +1,19 @@
 # Log
 
+## 2026-12-17
+
+* Updated @effected/bundler
+* Updated The effected build commands: package build, action build and action init
+* Updated effected.toml: the build config's tables, defaults and discovery
+* Updated git
+* Updated @effected/plugin
+* Updated @effected/workspaces: monorepo tooling
+* Updated @effected/mcp-kit
+* Updated @effected/testing
+* Updated @effected/workspaces/testing: the repo-shape checks
+* Updated Never hand-edit the construct index — regenerate it
+* Updated Schema standards
+
 ## 2026-12-15
 
 * Updated @effected/testing

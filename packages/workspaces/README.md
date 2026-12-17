@@ -275,6 +275,21 @@ For a test fake, `@effected/memfs`' `MemoryFileSystem.syncFileSystem(volume)` sa
 
 Windows correctness is therefore the operations you pass, and nothing else. Both entry points drive one traversal state machine (the same dequeue order, depth rule, visit budget and `node_modules` prune), so the sync and Effect surfaces can never disagree about what a pattern means. The one deliberate difference is at a bound: the Effect enumerator fails typed, the sync one truncates. Prefer the Effect API everywhere you can run one.
 
+## Schemas on workerd (`@effected/workspaces/schema`)
+
+The main entry cannot load in a Cloudflare Worker: it re-exports services that import `node:` modules. The `@effected/workspaces/schema` subpath serves the release vocabulary alone, and its graph reaches `effect` and nothing else: `PublishConfig`, `PublishTarget`, `VersioningStrategy` and `VersioningStrategyType`, plus the release-tag values `TagStyle`, `ReleaseTag`, `TrackingTag` and `classifyTag`. They are the same classes the main entry exports, so a value decoded in a Worker is an instance of the class a Node program checks against, and `PublishConfig.extend` works the same from either import.
+
+```ts
+import { PublishConfig, VersioningStrategy } from "@effected/workspaces/schema";
+import { Schema } from "effect";
+
+const config = Schema.decodeUnknownSync(PublishConfig)({ access: "public" });
+const strategy = VersioningStrategy.classify({ packages: ["@acme/a", "@acme/b"] });
+const tags = strategy.tagsFor([{ name: "@acme/a", version: "1.2.3" }]).map((tag) => tag.value);
+```
+
+`VersioningStrategy.detect` is still there, but it needs the main entry's `WorkspaceDiscovery` layer to run, so call it from Node.
+
 ## Repo-shape checks (`@effected/workspaces/testing`)
 
 A monorepo's shape drifts in ways no unit test sees: a package that should stay platform-free starts reading `process`, a root entry grows a static path into a module it must never load, an import resolves only because the workspace hoists it, a low-level package grows an edge up into an application, or a bin resolves fine inside the workspace and is missing once installed from its tarball. The `@effected/workspaces/testing` subpath holds four checks you run from your own test suite to catch each one. The main entry never re-exports it, so a consumer of `.` never loads a scanner or package-manager orchestration it does not use.
@@ -621,6 +636,7 @@ A name miss in the derived `getPackage` fails with the service's own typed `Pack
 - `VersioningStrategy` — classify a workspace as `single`, `fixed-group` or `independent` from package names and fixed groups, or detect it live against `PublishabilityDetector`, and produce the release tags for a batch with `tagsFor`.
 - `findWorkspaceRootSync` / `getWorkspacePackagesSync` — the synchronous escape hatch for config-time callers that cannot await, over file and path operations you supply.
 - `@effected/workspaces/testing` — a third entry point holding the repo-shape checks: `WorkspaceLayering` and `LayerPolicy` (the package graph against a committed `layers.json`), `SourceBoundary` (a lexer-backed scanner for `process` reads, forbidden imports and console writes, with shipped positive controls), `ImportGraph` (the two import-graph checks: reachability from entry files to a forbidden specifier, with the chain that reaches it, and undeclared runtime imports against each package's manifest) and `PackedInstall` (the carrier's bins installed from packed tarballs under every available package manager).
+- `@effected/workspaces/schema` — a fourth entry point serving `PublishConfig`, `PublishTarget`, `VersioningStrategy` and the release-tag values with no `node:` import, for a Cloudflare Worker; the classes are the main entry's own.
 - `@effected/workspaces/node-sync` — a second entry point holding the Node bindings for those operations (`nodeFileSystem`, `nodePath` and the `nodeSyncOps` bag), kept off the main entry so `node:*` never reaches a consumer that supplies its own. `nodeFileSystem` implements the optional `readDirectoryWithTypes` fast path, so the bindings enumerate a workspace in one `readdirSync` per directory.
 
 ## License

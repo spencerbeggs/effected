@@ -82,6 +82,54 @@ describe("ImportGraph.reachability", () => {
 		);
 	});
 
+	// The dependency-closure question (#1723): which bare specifiers, and so which packages, an entry reaches.
+	const CLOSURE = {
+		"/k/src/index.ts": `${[
+			'/** import { parse } from "yaml"; */',
+			'export * from "./codec.js";',
+			'import { Schema } from "effect/Schema";',
+			"const note = \"import 'toml'\";",
+		].join("\n")}\n`,
+		"/k/src/codec.ts": `${[
+			'import { readFileSync } from "node:fs";',
+			'import type { Doc } from "@org/doc/types";',
+			'import { local } from "#internal";',
+			'import { Effect } from "effect";',
+			'export const lazy = () => import("@org/engine");',
+		].join("\n")}\n`,
+		"/k/src/lean.ts": 'import { Effect } from "effect";\nexport const e = Effect;\n',
+	};
+	layer(
+		Layer.mergeAll(MemoryFileSystem.layerWith(CLOSURE), Path.layer),
+		LIVE_CLOCK,
+	)((it) => {
+		it.effect("answers every non-relative specifier the entries reach, and the packages they name", () =>
+			Effect.gen(function* () {
+				const scan = yield* ImportGraph.reachability({ root: "/k/src", entries: ["index.ts"], forbid: [] });
+				assert.deepStrictEqual(scan.files, ["codec.ts", "index.ts"]);
+				// A comment's or a string's mention is no import; a type-only and a dynamic one are, as the walk follows both.
+				assert.deepStrictEqual(scan.specifiers, [
+					"#internal",
+					"@org/doc/types",
+					"@org/engine",
+					"effect",
+					"effect/Schema",
+					"node:fs",
+				]);
+				assert.deepStrictEqual(scan.packages, ["@org/doc", "@org/engine", "effect"]);
+				assert.notInclude(scan.packages, "yaml");
+			}).pipe(Effect.timeout("3 seconds")),
+		);
+
+		it.effect("answers only what the walk read: an entry beside the codec reaches effect alone", () =>
+			Effect.gen(function* () {
+				const scan = yield* ImportGraph.reachability({ root: "/k/src", entries: ["lean.ts"], forbid: [] });
+				assert.deepStrictEqual(scan.specifiers, ["effect"]);
+				assert.deepStrictEqual(scan.packages, ["effect"]);
+			}).pipe(Effect.timeout("3 seconds")),
+		);
+	});
+
 	// The hole a directory rule cannot close: every ink import stays inside
 	// ink/, so the confined scan is clean, yet the root entry statically
 	// reaches ink/ and therefore loads ink.
@@ -211,6 +259,7 @@ describe("ImportGraph.reachability", () => {
 				});
 				assert.deepStrictEqual(scan.files, ["index.ts"]);
 				assert.deepStrictEqual(scan.violations, ["index.ts:1:20 @org/ui via index.ts"]);
+				assert.deepStrictEqual(scan.specifiers, ["@org/ui"]);
 			}).pipe(Effect.timeout("3 seconds")),
 		);
 
@@ -225,6 +274,9 @@ describe("ImportGraph.reachability", () => {
 				assert.deepStrictEqual(scan.violations, [
 					"../../ui/src/index.ts:1:24 ink via index.ts -> ../../ui/src/index.ts",
 				]);
+				// The followed specifier is listed, and so is what the package it led to imports.
+				assert.deepStrictEqual(scan.specifiers, ["@org/ui", "ink"]);
+				assert.deepStrictEqual(scan.packages, ["@org/ui", "ink"]);
 				const stale = yield* ImportGraph.reachability({
 					root: "/x/app/src",
 					entries: ["index.ts"],

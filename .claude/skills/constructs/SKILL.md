@@ -35,8 +35,11 @@ intent annotation with the static's verbs and objects, then regenerate.
 2. `pnpm constructs:check --only <pkg,...>` (the root script for
    `node plugin/scripts/generate-constructs.mts check --require-intent`) —
    lists stale annotations and unannotated value constructs for those
-   packages (drop `--only` to check the whole kit; every model must then be
-   fresh).
+   packages. **Always pass `--only` with the packages you changed**
+   (`git diff --name-only main... -- packages/ | cut -d/ -f2 | sort -u`).
+   An unscoped run needs every package's model fresh, so mid-branch it exits
+   3 on packages you never touched, whose models are older than their
+   sources.
 3. Author what it lists in `plugin/scripts/construct-annotations.json`
    (shape below). Read the construct's source first — never write intent
    keywords from the name alone.
@@ -75,9 +78,12 @@ intent annotation with the static's verbs and objects, then regenerate.
 6. `bats plugin/__test__/construct-index-repo.bats` — must be green before commit.
    It regenerates and checks **every** package, never an `--only` subset, so
    it is the check that catches a table you did not name in step 4: a green
-   `check --only <pkg,...>` is not a green repo. Run it, then
-   `pnpm constructs:check` with
-   no `--only`, before every commit that touches exports or TSDoc.
+   `check --only <pkg,...>` is not a green repo. Run it, and
+   `pnpm constructs:check --only` over every package the branch changed,
+   before every commit that touches exports or TSDoc. Run
+   `pnpm constructs:check` with no `--only` only after a full `pnpm build`,
+   when every model is fresh; before that its exit 3 says nothing about your
+   change.
    `construct-index.bats` beside it pins the generator against fixtures.
 
 ## Annotations file shape

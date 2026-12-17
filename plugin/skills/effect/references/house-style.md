@@ -52,6 +52,13 @@ these before inventing a local convention.
   a sentinel that needs no control character a private-use code point such as
   U+E000. A regular expression literal and a `String.raw` template are printed
   as written, and are safe.
+- **A control-character neutralizer is a code-point loop, not a regular
+  expression.** Biome's `noControlCharactersInRegex` fires on a control
+  character in a regular expression literal, and also on the escape in a
+  string passed to `new RegExp`, such as `new RegExp("[\\u0000-\\u001f]")`.
+  Walk the string with `for (const ch of text)`, test `ch.codePointAt(0)`
+  against the ranges you reject, and build the output from the characters you
+  keep.
 - **Each file defines the control characters it needs.** The kit has no shared
   `NUL`/`ESC`/`DEL` module. A one-line `String.fromCodePoint` constant is
   cheaper than the dependency edge a shared home would add to every package

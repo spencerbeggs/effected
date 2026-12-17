@@ -11,10 +11,10 @@ sources:
     resource: ../../plugin/scripts/generate-constructs.mts
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-15T20:27:40Z
+  at: 2026-12-17T18:30:15Z
 x-okfit-integrity:
   generated:
-    body: 2ef9d7515714d9a2
+    body: c8a60491c9a77684
 ---
 
 # Never hand-edit the construct index — regenerate it
@@ -43,9 +43,12 @@ To change what the index says:
    naming the package, when any model is older than its `src/`; rebuild
    that package, or add `--force` to the build if turbo replayed a cache
    hit onto an unchanged model.
-4. Confirm coverage with `pnpm constructs:check` (`check
-   --require-intent`), which fails naming any Class, Function or Variable
-   construct still missing an intent annotation.
+4. Confirm coverage with `pnpm constructs:check --only <pkg,...>` (`check
+   --require-intent`), naming the packages you changed. It fails naming any
+   Class, Function or Variable construct still missing an intent
+   annotation. Without `--only` it needs every package's model fresh, so
+   mid-branch it exits 3 on packages you never touched; run it unscoped only
+   after a full build.
 5. Rebuild the plugin with `pnpm build --filter @effected/ai-plugins`,
    which copies the regenerated tables into both committed builds under
    `plugin/builds/`, and commit the source and builds together.

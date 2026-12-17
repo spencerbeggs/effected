@@ -14,6 +14,7 @@ import {
 	BundleFailed,
 	CheckFailed,
 	CheckUnavailable,
+	ManifestPathError,
 	NoOutput,
 	PersistPathError,
 	ValidationFailed,
@@ -551,6 +552,94 @@ describe("ActionBuilder.build check mode", () => {
 					assert.isFalse(existsSync(join(cwd, ".action-staging")));
 					assert.isFalse(existsSync(join(root, ".github")));
 				}).pipe(Effect.provide(Live)),
+		),
+	);
+});
+
+describe("ActionBuilder.build with a manifest above the package", () => {
+	// The silk layout: the repository root is the published action, and its package is `action/`.
+	const ROOTED = {
+		"action/src/main.ts": 'console.log("main");\n',
+		"action.yml": `name: test
+description: A test action
+runs:
+  using: node24
+  main: action/dist/main.js # built by action/
+branding:
+  icon: zap
+  color: blue
+`,
+	};
+	const rooted = configOf({ manifest: "../action.yml" });
+
+	it.live("validates the root manifest, persists it rewritten, and a check after the persist is clean", () =>
+		withFiles(ROOTED, (root) =>
+			Effect.gen(function* () {
+				const cwd = join(root, "action");
+				const built = yield* ActionBuilder.build({ ...options, ci: true, cwd, root, config: rooted });
+				assert.deepStrictEqual(built.validation.warnings, []);
+				assert.isTrue(built.persisted);
+				const persisted = readFileSync(join(cwd, ".github/actions/local/action.yml"), "utf8");
+				assert.include(persisted, "  main: dist/main.js # built by action/\n");
+				assert.isTrue(existsSync(join(cwd, ".github/actions/local/dist/main.js")));
+				const checked = yield* ActionBuilder.build({ ...options, check: true, cwd, root, config: rooted });
+				assert.deepStrictEqual(checked.drift, []);
+			}).pipe(Effect.provide(Live)),
+		),
+	);
+
+	it.live("a change to the root manifest after the persist fails the check", () =>
+		withFiles(ROOTED, (root) =>
+			Effect.gen(function* () {
+				const cwd = join(root, "action");
+				yield* ActionBuilder.build({ ...options, cwd, root, config: rooted });
+				const { writeFileSync } = yield* Effect.promise(() => import("node:fs"));
+				writeFileSync(join(root, "action.yml"), (ROOTED["action.yml"] ?? "").replace("name: test", "name: renamed"));
+				const error = yield* ActionBuilder.build({ ...options, check: true, cwd, root, config: rooted }).pipe(
+					Effect.flip,
+				);
+				assert.instanceOf(error, CheckFailed);
+				if (error instanceof CheckFailed) {
+					assert.deepStrictEqual(
+						error.drift.map((entry) => [entry.target, entry.path, entry.kind]),
+						[["persisted", "action.yml", "changed"]],
+					);
+				}
+			}).pipe(Effect.provide(Live)),
+		),
+	);
+
+	it.live("checks runs from the manifest's directory without a persist", () =>
+		withFiles(
+			{ ...ROOTED, "action.yml": (ROOTED["action.yml"] ?? "").replace("action/dist/main.js", "action/dist/gone.js") },
+			(root) =>
+				Effect.gen(function* () {
+					const cwd = join(root, "action");
+					const error = yield* ActionBuilder.build({ ...options, persist: false, cwd, root, config: rooted }).pipe(
+						Effect.flip,
+					);
+					assert.instanceOf(error, ActionYmlPathError);
+					if (error instanceof ActionYmlPathError) {
+						assert.strictEqual(error.specifiedPath, "action/dist/gone.js");
+						assert.strictEqual(error.expectedPath, join(realpathSync(cwd), "dist/gone.js"));
+					}
+				}).pipe(Effect.provide(Live)),
+		),
+	);
+
+	it.live("a manifest outside the workspace root fails before validating or bundling", () =>
+		withFiles(ROOTED, (root) =>
+			Effect.gen(function* () {
+				const cwd = join(root, "action");
+				const error = yield* ActionBuilder.build({
+					...options,
+					cwd,
+					root: cwd,
+					config: rooted,
+				}).pipe(Effect.flip);
+				assert.instanceOf(error, ManifestPathError);
+				assert.isFalse(existsSync(join(cwd, "dist")));
+			}).pipe(Effect.provide(Live)),
 		),
 	);
 });

@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-15T19:40:43Z
+  at: 2026-12-17T18:30:15Z
 x-okfit-integrity:
   generated:
-    body: 8e72f15edcb7a8eb
+    body: 286aed5d25523ca2
 ---
 
 # git
@@ -663,7 +663,7 @@ linked one and `.git/modules/<name>` in a submodule. It takes the same
 terminating newline, and fails an empty or multi-line answer as a
 `GitCommandError`.
 
-**`stamp(cwd)`** (#1696) is a cheap cache key for "has `HEAD` or the
+**`stamp(cwd, options?)`** (#1696) is a cheap cache key for "has `HEAD` or the
 index moved": one `rev-parse --path-format=absolute --git-path index
 --revs-only HEAD --symbolic-full-name HEAD` (`GitCommand.stamp()`, kind
 `"refFree"`) answers the checkout's own index path (a linked worktree's,
@@ -680,7 +680,14 @@ spuriously; the index part is stat data, so a same-size rewrite in the same
 millisecond on a reused inode reads unchanged (git's racy case). Read-only:
 not in `MUTATING_MEMBERS`. `integration/GitStamp.int.test.ts` holds it to
 real git (commit, staging, same-commit branch switch, detached, unborn,
-linked worktree, outside a repository).
+linked worktree, outside a repository). It takes the same
+`GitLocateOptions` as the locating reads (#1729), and both of its
+processes, the unborn branch's `symbolic-ref` included, run with the
+repository variables removed under `ignoreRepositoryEnv`, so a caller that
+located a repository with the option stamps that same repository rather
+than the one an inherited `GIT_DIR` names (and reads the checkout's own
+index, not `GIT_INDEX_FILE`'s). `GitCommand.stamp()` takes no option: the
+removal travels as `runFor`'s `unset`, never on the invocation.
 
 **`treeIdentity(cwd)`** answers both in one spawn
 (`GitCommand.treeIdentity()`: `rev-parse --show-toplevel
@@ -697,7 +704,8 @@ output only with git output, never with a path the caller spelled. The
 answer must be exactly two non-empty lines, so an older git that echoes the
 flag fails as a `GitCommandError`.
 
-**Inside a git hook the three locating reads and `diffFile` take `{ ignoreRepositoryEnv:
+**Inside a git hook the locating reads (`repoRoot`, `commonDir`, `gitDir`,
+`treeIdentity`), `stamp` and `diffFile` take `{ ignoreRepositoryEnv:
 true }`** (`GitLocateOptions`). git exports `GIT_DIR`, `GIT_INDEX_FILE` and
 `GIT_PREFIX` to a hook, and a child git that inherits `GIT_DIR` with no
 `GIT_WORK_TREE` takes its `cwd` as the top of the working tree: probed in a
@@ -1310,6 +1318,51 @@ class module's two), and loads it under `node` in a directory where
 `effect` does not resolve (control: the class module fails there). The
 published manifest still declares the `effect` peer, so the promise is about
 what the entry loads, not about what a package manager installs beside it.
+
+**`@effected/git/commit` is commit-message plumbing with no IO.**
+`src/commit.ts` is a fourth entry point over `CommitMessage.ts` and
+`CommitRules.ts`; it replaces commitlint for a consumer that validates a
+pull request's proposed squash commit inside a Cloudflare Worker, so its
+module graph reaches `effect` and `@effected/source` (for
+`EditDistance.suggest`, a zero-dependency pure package) and nothing else:
+no `node:` module and no module of the root. `__test__/commit-entry.test.ts`
+walks the source and the built graph with `ModuleGraph` (control: an
+in-memory graph reaching `node:child_process` through a relative module),
+and checks `@effected/source` for `node:` imports too. It is not
+re-exported from the root.
+
+`CommitMessage.parse(text, { commentPrefix })` is total: every string
+parses, and what a message gets wrong is a rule's to report. That is why
+it is a sync `parse` with no `parseResult` / `Effect` twin (the
+`GitRemote.parse` precedent; nothing can fail, so there is no span
+either). Cleanup is `git commit`'s default for an edited message: cut at
+the exact scissors line, drop comment lines, strip trailing whitespace
+(git's isspace, so a CRLF break reads as one), drop leading and trailing
+blank lines and collapse blank runs. Every line number is the 1-based
+raw line, so a diagnostic points at the editor's line. A header that is
+not conventional parses with `type`, `scope` and `subject` absent rather
+than failing, so `type-empty` and `subject-empty` report it, which is
+commitlint's own behaviour. The trailer block is git's
+`find_trailer_block_start` (last paragraph after the title, all trailers,
+or a quarter with a `Signed-off-by:` / `(cherry picked from commit`
+line), with `:` and `#` as separators (`trailer.separators=":#"`) and
+`BREAKING CHANGE` as the one spaced token. Lines of the block before its
+first trailer end the body; a non-trailer line inside it belongs to
+neither but stays in `lines`.
+
+A rule is a plain `{ name, severity, check }` object, `check` returning
+any iterable of `{ message, line?, suggestion? }`, so a house rule is a
+literal. `CommitRules.run` returns a `CommitReport` (`valid` counts
+errors only, `format` renders plain text or paints through a caller's
+`paint`, escaping control and bidirectional characters from the
+untrusted message). `CommitRules.configure` re-grades or drops rules by
+name and throws a `RangeError` on a name no rule has.
+`CommitRules.conventional` is config-conventional's set at its
+severities, every length 100 in code points, with `signed-off-by`
+opt-in. Not ported: `subject-case`, `type-case`, `header-trim` and
+commitlint's default ignores. `__test__/CommitMessage.hostile.test.ts`
+holds parse plus the conventional run linear on seven shapes (control:
+a per-footer line scan in `footer-max-line-length` measures about 10x).
 
 `push` takes `expect: { ref, sha }`, an explicit lease spelled
 `--force-with-lease=<ref>:<sha>` in place of the bare flag (`sha` left
@@ -1934,14 +1987,16 @@ See [the git redaction policy](../conventions/git-redaction-policy.md).
 
 ## Module layout
 
-Fourteen source modules, per the module-per-concept standard: `GitCommand.ts`
+Seventeen source modules, per the module-per-concept standard: `GitCommand.ts`
 (pure invocation constructors, both tiers), `Git.ts` (the service, its
 live layer and test double, the error taxonomy, `classify`/`runClassified`
 and the parsed-result models, `TreeIdentity` and `UpstreamBranch`
 included), `GitRemote.ts` (the pure remote-address parser, a pure module
 inside the boundary package), `GitFile.ts` (the pure gitfile parser,
 likewise), `GitRef.ts` (the pure ref-name validator, likewise),
-`GitPatch.ts` (the pure patch-header reader, likewise), `conflict-marker.ts`
+`GitPatch.ts` (the pure patch-header reader, likewise), `CommitMessage.ts`
+and `CommitRules.ts` (the commit-message parse and rule runner behind the
+`./commit` entry, `commit.ts`), `conflict-marker.ts`
 (the conflict-marker scan as plain functions, the dependency-free
 `./conflict-marker` entry), `ConflictMarker.ts` (the schema class over that
 scan), `GitConfig.ts` (the lossless document
