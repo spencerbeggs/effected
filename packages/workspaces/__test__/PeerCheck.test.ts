@@ -17,8 +17,9 @@ import { PeerDependencyRules } from "@effected/pnpm";
 import { Effect } from "effect";
 import type { UnsatisfiedPeer } from "../src/PeerCheck.js";
 import { PeerCheck } from "../src/PeerCheck.js";
+import { PublishConfig } from "../src/PublishConfig.js";
 import { CatalogSet } from "../src/WorkspaceCatalogs.js";
-import { PublishConfig, WorkspacePackage } from "../src/WorkspacePackage.js";
+import { WorkspacePackage } from "../src/WorkspacePackage.js";
 
 const fixture = (relative: string): string => readFileSync(join(import.meta.dirname, "fixtures", relative), "utf8");
 

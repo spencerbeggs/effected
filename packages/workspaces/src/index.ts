@@ -79,6 +79,7 @@ export {
 	type UnverifiedReason,
 } from "./PeerCheck.js";
 export { PublishTarget, PublishabilityDetector, type PublishabilityDetectorShape } from "./Publishability.js";
+export { PublishConfig } from "./PublishConfig.js";
 export {
 	ReleaseTag,
 	type TagClassification,
@@ -115,7 +116,7 @@ export {
 	WorkspacePatternError,
 } from "./WorkspaceDiscovery.js";
 export { WORKSPACE_MARKERS, WorkspaceMarker, WorkspaceRootMatch } from "./WorkspaceMarker.js";
-export { type DependencyDiff, PublishConfig, WorkspaceManifestError, WorkspacePackage } from "./WorkspacePackage.js";
+export { type DependencyDiff, WorkspaceManifestError, WorkspacePackage } from "./WorkspacePackage.js";
 export {
 	type FindWorkspaceRootOptions,
 	WorkspaceRoot,

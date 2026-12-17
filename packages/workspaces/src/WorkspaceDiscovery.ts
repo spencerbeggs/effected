@@ -10,6 +10,7 @@
 import { DependencyResolutionError, WorkspaceResolver } from "@effected/npm";
 import { PackageJsonFormat } from "@effected/package-json";
 import { Context, Duration, Effect, Exit, FileSystem, Layer, Option, Path, Schema } from "effect";
+import { WORKSPACE_DISCOVERY_KEY } from "./internal/discoveryKey.js";
 import type { EnumerationFailureKind } from "./internal/enumerate.js";
 import { enumerate } from "./internal/enumerate.js";
 import { isStringRecord } from "./internal/guards.js";
@@ -322,7 +323,7 @@ export interface WorkspaceDiscoveryShape {
  * @public
  */
 export class WorkspaceDiscovery extends Context.Service<WorkspaceDiscovery, WorkspaceDiscoveryShape>()(
-	"@effected/workspaces/WorkspaceDiscovery",
+	WORKSPACE_DISCOVERY_KEY,
 ) {
 	/**
 	 * Builds the service. Root resolution is one explicit concern: `cwd` is an

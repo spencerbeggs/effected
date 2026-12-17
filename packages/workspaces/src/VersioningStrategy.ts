@@ -7,12 +7,17 @@
 // only effectful members settles it. The one genuinely effectful
 // entry point, `detect`, is a static over two services that already exist and
 // already have their own test doubles.
+//
+// The workerd-safe `./schema` entry serves this class, so this module loads no
+// filesystem-backed module: `detect` reaches `WorkspaceDiscovery` through its
+// key (`internal/discoveryKey.ts`), never through `WorkspaceDiscovery.ts`, and
+// `Publishability.ts` and `ReleaseTag.ts` import `effect` alone.
 
 import { Effect, Schema } from "effect";
+import { WorkspaceDiscoveryKey } from "./internal/discoveryKey.js";
 import { PublishabilityDetector } from "./Publishability.js";
 import type { TagFormatOptions, TagStyle } from "./ReleaseTag.js";
 import { ReleaseTag } from "./ReleaseTag.js";
-import { WorkspaceDiscovery } from "./WorkspaceDiscovery.js";
 
 /**
  * How a workspace assigns versions across its publishable packages.
@@ -168,7 +173,7 @@ export class VersioningStrategy extends Schema.Class<VersioningStrategy>("Versio
 	static readonly detect = Effect.fn("effected.workspaces.VersioningStrategy.detect")(function* (
 		options?: VersioningDetectOptions,
 	) {
-		const discovery = yield* WorkspaceDiscovery;
+		const discovery = yield* WorkspaceDiscoveryKey;
 		const publishability = yield* PublishabilityDetector;
 
 		const packages = yield* discovery.listPackages();

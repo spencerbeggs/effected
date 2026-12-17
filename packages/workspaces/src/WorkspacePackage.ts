@@ -12,6 +12,7 @@ import { WorkspaceManifest } from "@effected/lockfiles";
 import { Package, PackageJsonFormat } from "@effected/package-json";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Schema } from "effect";
+import { PublishConfig } from "./PublishConfig.js";
 
 const EMPTY: Record<string, string> = Object.freeze(Object.create(null) as Record<string, string>);
 
@@ -19,42 +20,6 @@ const EMPTY: Record<string, string> = Object.freeze(Object.create(null) as Recor
 // default: construction sites and serialized values without the field decode to
 // `{}` rather than failing or carrying `undefined`.
 const EMPTY_MANIFEST: Record<string, unknown> = Object.freeze(Object.create(null) as Record<string, unknown>);
-
-/**
- * The `publishConfig` fields workspace tooling reads.
- *
- * @remarks
- * Deliberately narrow. `@effected/package-json` models `publishConfig` as an
- * open `Record<string, unknown>` for round-trip fidelity, which preserves every
- * key but types none of them; this is the typed projection of the handful that
- * decide *where, whether and as what* a package publishes. Unknown keys are
- * ignored, not rejected.
- *
- * @public
- */
-export class PublishConfig extends Schema.Class<PublishConfig>("PublishConfig")({
-	/** Scoped-package visibility. Its presence overrides `private`. */
-	access: Schema.optionalKey(Schema.Literals(["public", "restricted"])),
-	/** The registry to publish to. */
-	registry: Schema.optionalKey(Schema.String),
-	/** A subdirectory to publish instead of the package root. */
-	directory: Schema.optionalKey(Schema.String),
-	/**
-	 * Whether workspace links point into `directory` during local development —
-	 * pnpm symlinks the publish directory instead of the package root, so
-	 * siblings resolve the built artifact they would install from the registry.
-	 * Meaningful only alongside `directory`.
-	 */
-	linkDirectory: Schema.optionalKey(Schema.Boolean),
-	/** The dist-tag to publish under. */
-	tag: Schema.optionalKey(Schema.String),
-	/**
-	 * The name the package publishes under when it differs from its manifest
-	 * `name`. An empty string is no rename, as pnpm's `published_name` reads it,
-	 * so a reader of the registry name takes `name` only when it is non-empty.
-	 */
-	name: Schema.optionalKey(Schema.String),
-}) {}
 
 const DependencyMap = Schema.Record(Schema.String, Schema.String).pipe(
 	Schema.withDecodingDefaultKey(Effect.succeed(EMPTY)),

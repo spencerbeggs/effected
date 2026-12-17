@@ -6,6 +6,8 @@
 * Updated The effected build commands: package build, action build and action init
 * Updated effected.toml: the build config's tables, defaults and discovery
 * Updated git
+* Updated @effected/plugin
+* Updated @effected/workspaces: monorepo tooling
 
 ## 2026-12-15
 

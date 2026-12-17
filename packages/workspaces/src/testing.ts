@@ -53,6 +53,7 @@ export {
 	PackedInstallResult,
 	type RunBinOptions,
 } from "./PackedInstall.js";
+export { PublishConfig } from "./PublishConfig.js";
 export {
 	type BoundaryFixture,
 	type BoundaryRule,
@@ -81,7 +82,7 @@ export {
 } from "./WorkspaceDiscovery.js";
 export { LayerEdge, type LayeringGraph, LayeringReport, WorkspaceLayering } from "./WorkspaceLayering.js";
 export { WorkspaceMarker, WorkspaceRootMatch } from "./WorkspaceMarker.js";
-export { type DependencyDiff, PublishConfig, WorkspaceManifestError, WorkspacePackage } from "./WorkspacePackage.js";
+export { type DependencyDiff, WorkspaceManifestError, WorkspacePackage } from "./WorkspacePackage.js";
 export {
 	type FindWorkspaceRootOptions,
 	WorkspaceRoot,

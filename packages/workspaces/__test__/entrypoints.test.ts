@@ -39,6 +39,11 @@ describe("entrypoint boundary", () => {
 		assert.deepStrictEqual(offenders, []);
 	});
 
+	it("nothing reachable from `.` is ./schema: the root exports each schema from its own module", () => {
+		const offenders = [...reachableFrom(resolve(SRC, "index.ts"))].filter((file) => /src\/schema\.ts$/.test(file));
+		assert.deepStrictEqual(offenders, []);
+	});
+
 	it("positive control: ./testing DOES reach its modules", () => {
 		const reachable = [...reachableFrom(resolve(SRC, "testing.ts"))];
 		assert.isAbove(reachable.length, 1, "the walker must actually resolve imports");

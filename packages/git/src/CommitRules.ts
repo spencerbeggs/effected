@@ -25,9 +25,8 @@ export type CommitSeverity = typeof CommitSeverity.Type;
  * rule's name and severity.
  *
  * @remarks
- * `line` and `suggestion` are optional keys, so under `exactOptionalPropertyTypes` they take no explicit
- * `undefined`: `{ line: message.body?.line }` does not compile. Narrow first, or leave the key out to point at the
- * header.
+ * `line` and `suggestion` accept an explicit `undefined`, so a rule can pass an optional value straight through:
+ * `{ line: message.body?.line }` points at the body when there is one and at the header otherwise.
  *
  * @example
  * ```ts
@@ -37,10 +36,8 @@ export type CommitSeverity = typeof CommitSeverity.Type;
  * 	name: "body-required",
  * 	severity: "warning",
  * 	*check(message) {
- * 		if (message.body === undefined) {
- * 			yield { message: "explain the change in a body" };
- * 		} else if (message.body.text.length < 20) {
- * 			yield { message: "body is too short", line: message.body.line };
+ * 		if ((message.body?.text.length ?? 0) < 20) {
+ * 			yield { message: "explain the change in a body of at least 20 characters", line: message.body?.line };
  * 		}
  * 	},
  * };
@@ -51,10 +48,10 @@ export type CommitSeverity = typeof CommitSeverity.Type;
 export interface CommitRuleReport {
 	/** One line saying what is wrong, such as `subject may not end with full stop`. */
 	readonly message: string;
-	/** The 1-based raw line number. Left out, the finding points at the header's line. */
-	readonly line?: number;
-	/** What to write instead, such as a corrected header. */
-	readonly suggestion?: string;
+	/** The 1-based raw line number. Left out or `undefined`, the finding points at the header's line. */
+	readonly line?: number | undefined;
+	/** What to write instead, such as a corrected header. Left out or `undefined`, there is none. */
+	readonly suggestion?: string | undefined;
 }
 
 /**

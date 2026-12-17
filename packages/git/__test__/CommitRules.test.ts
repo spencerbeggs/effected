@@ -190,6 +190,21 @@ describe("CommitRules.run", () => {
 		if (first === undefined) assert.fail("expected a finding");
 		else assert.isFalse("suggestion" in first);
 	});
+
+	it("takes an explicit undefined line and suggestion, pointing at the header and leaving the key out", () => {
+		const bodyRequired: CommitRule = {
+			name: "body-required",
+			severity: "warning",
+			*check(message) {
+				yield { message: "explain the change", line: message.body?.line, suggestion: undefined };
+			},
+		};
+		assert.deepStrictEqual(findings(bodyRequired, "# c\nfix: x"), ["body-required|warning|2|explain the change"]);
+		assert.deepStrictEqual(findings(bodyRequired, "fix: x\n\nwhy"), ["body-required|warning|3|explain the change"]);
+		const [finding] = CommitRules.run([bodyRequired], "fix: x").findings;
+		if (finding === undefined) assert.fail("expected a finding");
+		else assert.isFalse("suggestion" in finding);
+	});
 });
 
 describe("CommitRules.configure", () => {
