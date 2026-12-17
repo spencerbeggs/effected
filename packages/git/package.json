@@ -23,6 +23,7 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
+		"./commit": "./src/commit.ts",
 		"./conflict-marker": "./src/conflict-marker.ts",
 		"./testing": "./src/testing.ts",
 		"./package.json": "./package.json"
@@ -33,7 +34,8 @@
 		"types:check:src": "effect-tsgo tsc --noEmit -p tsconfig.src.json"
 	},
 	"dependencies": {
-		"@effected/files": "workspace:^"
+		"@effected/files": "workspace:^",
+		"@effected/source": "workspace:^"
 	},
 	"devDependencies": {
 		"@changesets/git": "4.0.2",

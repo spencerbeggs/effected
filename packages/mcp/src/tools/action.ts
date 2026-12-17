@@ -153,6 +153,10 @@ const refusalOf = (error: ActionFailure, root: string): ToolRefusal => {
 					`Point [action.persistLocal] path in effected.toml outside the package at ${error.packageDir ?? "the named directory"} and call the tool again.`,
 				);
 			return refuse(`Fix [action.persistLocal] path in effected.toml (${error.reason}) and call the tool again.`);
+		case "ManifestPathError":
+			return refuse(
+				`Point [action] manifest in effected.toml at a file inside the workspace root ${root} (${error.reason}) and call the tool again.`,
+			);
 		case "CheckUnavailable":
 			return refuse("Persisting is disabled for this action, so there is nothing to check; enable persistLocal.");
 		case "NoOutput":

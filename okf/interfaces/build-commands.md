@@ -40,10 +40,10 @@ sources:
     resource: ../../packages/cli/src/render/issues.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-12T14:35:21Z
+  at: 2026-12-17T17:24:22Z
 x-okfit-integrity:
   generated:
-    body: 538825f93a077315
+    body: 2685347f5c314e3b
 ---
 
 # The effected build commands: package build, action build and action init
@@ -140,7 +140,7 @@ Under `--format=json`, stdout holds exactly one `BuildRunResult`: `package`, `ve
 An absent `[action]` table means the directory is a library, not an action, and the command refuses it.[^action-run]
 
 - **Exit 1** is `ActionBuildFailedError`: validation stopped the build, an entry failed to bundle or to load, or `--check` found drift. In strict mode a warning fails like an error. `[action.validation] strict` sets that mode, and when it is absent CI turns it on.[^action-builder]
-- **Exit 2** is `ActionConfigError`: an `effected.toml` that will not load, no `[action]` table, a directory with no readable `package.json`, or a `[action.persistLocal]` path that is refused (see [the table](effected-toml.md#action)).
+- **Exit 2** is `ActionConfigError`: an `effected.toml` that will not load, no `[action]` table, a directory with no readable `package.json`, a `[action.persistLocal]` path that is refused (see [the table](effected-toml.md#action)), or an `[action] manifest` outside the workspace root (`ManifestPathError`, see [the manifest](effected-toml.md#the-action-manifest)).
 - **Exit 3** is `ActionRunError`: an entry that is missing with validation off, or a file that could not be read, cleaned, written or copied.
 - **Exit 64** is a usage error: `--check` with `--watch`, `--check` with `--no-persist`, `--check` when persisting is disabled, or `--no-persist` when `dist = false` leaves the build no output.
 
@@ -154,7 +154,7 @@ Under `--format=json`, stdout holds one `ActionRunResult`: `verdict` and `result
 
 **The persisted directory follows `[action.persistLocal]`.** Under `base = "workspace"` it is `.github/actions/<package directory basename>` at the workspace root, and with `dist = false` the bundles are staged in `<package>/.action-staging`, which is removed after every build, so the package keeps no `dist/`.
 
-**`--check` compares and persists nothing.** It stages a build in the package's `.action-staging` (so it needs write access to the package, and removes the staging directory after), then compares `action.yml` and `dist/**` byte for byte against the persisted directory, and against the package `dist/` when the package keeps one. The `check` row says `matches the committed build` or how many files differ. With drift, a `check` block lists each difference as target, kind and path, where the kind is `changed`, `missing` or `extra`, followed by `rebuild and commit: effected action build`. Any drift is exit 1 and a match is exit 0. A check still shows the size change against the last recorded build when the journal exists, and records nothing itself. Under `--format=json` the drift is `result.drift`. A check always compares against the persisted build, so it does not combine with `--no-persist`.
+**`--check` compares and persists nothing.** It stages a build in the package's `.action-staging` (so it needs write access to the package, and removes the staging directory after), then compares `action.yml` (as the persist would write it: a manifest outside the package with its `runs` paths rewritten) and `dist/**` byte for byte against the persisted directory, and against the package `dist/` when the package keeps one. The `check` row says `matches the committed build` or how many files differ. With drift, a `check` block lists each difference as target, kind and path, where the kind is `changed`, `missing` or `extra`, followed by `rebuild and commit: effected action build`. Any drift is exit 1 and a match is exit 0. A check still shows the size change against the last recorded build when the journal exists, and records nothing itself. Under `--format=json` the drift is `result.drift`. A check always compares against the persisted build, so it does not combine with `--no-persist`.
 
 **A raw control byte in a bundle is a warning.** After bundling, each bundle is read back, and a C0 control byte other than tab, newline and CR, or a DEL, is reported as `BUNDLE_CONTROL_BYTES`: one warning per bundle naming its file, the byte offset, line and column of the first ten such bytes, and the text around the first three with each control shown as an escape. A NUL makes git treat the committed bundle as binary and hide its diff, and a text lint refuses any of them; rolldown 1.5.0 minifying writes a template's `\0` as one. It is a warning and not an error, like an oversized bundle: the bundle loads and runs, and the cause may be a dependency's source. So it stops the build only in strict mode, which CI turns on, and `--no-validate` skips it. No rolldown option prevents it: `output.charset: "ascii"` escapes only non-ASCII characters.[^action-builder]
 

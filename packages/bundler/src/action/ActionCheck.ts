@@ -36,6 +36,11 @@ export interface ActionCheckCompareOptions {
 	readonly target: "dist" | "persisted";
 	/** Whether `action.yml` is part of the comparison. */
 	readonly includeActionYml: boolean;
+	/**
+	 * The bytes the persisted `action.yml` should hold, compared in place of the file at `stagedActionYml` when that is
+	 * `Some`: a manifest outside the package persists with its `runs` paths rewritten, so a check compares the rewrite.
+	 */
+	readonly stagedActionYmlBytes?: Uint8Array | undefined;
 }
 
 const slash = (value: string): string => value.split("\\").join("/");
@@ -67,10 +72,16 @@ export class ActionCheck {
 			const note = (file: string, kind: DriftEntry["kind"]) =>
 				drift.push(DriftEntry.make({ target, path: slash(file), kind }));
 
-			const compareFile = Effect.fnUntraced(function* (built: string, committed: string, label: string) {
+			const compareBytes = Effect.fnUntraced(function* (
+				built: Effect.Effect<Uint8Array, PlatformError.PlatformError>,
+				committed: string,
+				label: string,
+			) {
 				if (!(yield* fs.exists(committed))) return note(label, "missing");
-				if (!sameBytes(yield* fs.readFile(built), yield* fs.readFile(committed))) note(label, "changed");
+				if (!sameBytes(yield* built, yield* fs.readFile(committed))) note(label, "changed");
 			});
+			const compareFile = (built: string, committed: string, label: string) =>
+				compareBytes(fs.readFile(built), committed, label);
 
 			const distTarget = target === "persisted" ? path.join(targetDir, "dist") : targetDir;
 			const prefix = target === "persisted" ? "dist/" : "";
@@ -86,7 +97,12 @@ export class ActionCheck {
 			if (options.includeActionYml) {
 				const committed = path.join(targetDir, "action.yml");
 				if (options.stagedActionYml._tag === "Some") {
-					yield* compareFile(options.stagedActionYml.value, committed, "action.yml");
+					const expected = options.stagedActionYmlBytes;
+					yield* compareBytes(
+						expected === undefined ? fs.readFile(options.stagedActionYml.value) : Effect.succeed(expected),
+						committed,
+						"action.yml",
+					);
 				} else if (yield* fs.exists(committed)) {
 					note("action.yml", "extra");
 				}

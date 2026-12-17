@@ -33,11 +33,13 @@ export {
 	BundleFailed,
 	CheckUnavailable,
 	CleanError,
+	ManifestPathError,
 	NoOutput,
 	PersistLocalError,
 	PersistPathError,
 	WriteError,
 } from "./action/ActionErrors.js";
+export { ActionManifestPath } from "./action/ActionManifestPath.js";
 export type { ActionValidationRunOptions } from "./action/ActionValidation.js";
 export { ActionValidation, ValidationIssue, ValidationResult } from "./action/ActionValidation.js";
 export {
@@ -49,6 +51,7 @@ export {
 	ActionYmlOutput,
 	ActionYmlRuns,
 } from "./action/ActionYml.js";
+export type { PersistLocalOptions } from "./action/PersistLocal.js";
 export { PersistLocal, PersistLocalResult } from "./action/PersistLocal.js";
 export { PersistTarget, ResolvedPersist } from "./action/PersistTarget.js";
 export type { ActionProgress, ActionStep } from "./action/progress.js";

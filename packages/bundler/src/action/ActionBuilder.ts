@@ -8,15 +8,18 @@ import type {
 	ActionYmlPathError,
 	BundleFailed,
 	CleanError,
+	ManifestPathError,
 	PersistLocalError,
 	PersistPathError,
 	WriteError,
 } from "./ActionErrors.js";
 import { CheckUnavailable, NoOutput } from "./ActionErrors.js";
+import { ActionManifestPath, persistedManifest } from "./ActionManifestPath.js";
 import { ActionValidation, ValidationResult } from "./ActionValidation.js";
 import { PersistLocal } from "./PersistLocal.js";
 import { PersistTarget } from "./PersistTarget.js";
 import type { ActionProgress } from "./progress.js";
+import { realOrResolved } from "./tree.js";
 
 /**
  * Validation stopped an action build, before bundling or on a bundle's size afterwards.
@@ -84,6 +87,7 @@ export type ActionBuilderError =
 	| WriteError
 	| PersistLocalError
 	| PersistPathError
+	| ManifestPathError
 	| ActionYmlPathError
 	| PlatformError.PlatformError;
 
@@ -144,14 +148,6 @@ export class ActionBuildResult extends Schema.Class<ActionBuildResult>("ActionBu
 	files: Schema.optionalKey(Schema.Array(Schema.String)),
 }) {}
 
-const realCwd = (cwd: string) =>
-	Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		const resolved = path.resolve(cwd);
-		return yield* fs.realPath(resolved).pipe(Effect.orElseSucceed(() => resolved));
-	});
-
 const failValidation = (validation: ValidationResult, build?: BuildResult): ValidationFailed =>
 	new ValidationFailed({
 		errorCount: validation.errors.length,
@@ -181,6 +177,11 @@ export class ActionBuilder {
 	 * run. `build.importCheck` and a worker's own `importCheck` alone decide whether each bundle is imported to prove it
 	 * loads, per {@link ActionBundle.build}.
 	 *
+	 * The `action.yml` it validates, checks and persists is the one `[action] manifest` names
+	 * ({@link ActionManifestPath.resolve}), which fails {@link ManifestPathError} before anything runs when it leaves the
+	 * workspace root. A set manifest's `runs` paths are checked after bundling, from the manifest's own directory, and
+	 * one naming no built file fails {@link ActionYmlPathError}.
+	 *
 	 * Validation and persisting go through the provided `FileSystem`, while bundling always works on the real disk,
 	 * because rolldown does. A memory filesystem therefore suits {@link ActionValidation} and {@link PersistLocal} tests,
 	 * not this method.
@@ -194,6 +195,7 @@ export class ActionBuilder {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const target = yield* PersistTarget.resolve(config, { cwd, root: options.root });
+		const manifest = yield* ActionManifestPath.resolve(config, { cwd, root: options.root });
 		const strict = ActionValidation.isStrict(config, options);
 		const check = options.check;
 		if (check && (!options.persist || !target.enabled)) {
@@ -212,13 +214,13 @@ export class ActionBuilder {
 		});
 		if (options.validate) yield* emit({ _tag: "StepStarted", step: "validate" });
 		const before = options.validate
-			? yield* ActionValidation.validate(config, cwd, { ci: options.ci, base: target.base })
+			? yield* ActionValidation.validate(config, cwd, { ci: options.ci, base: target.base, root: options.root })
 			: ActionValidation.resultOf([], [], false);
 		if (options.validate) yield* emit({ _tag: "StepDone", step: "validate", ok: before.valid });
 		if (!before.valid) return yield* failValidation(before);
 
 		const stage = !target.keepDist || check;
-		const outDir = stage ? target.stagingDir : path.join(yield* realCwd(cwd), "dist");
+		const outDir = stage ? target.stagingDir : path.join(yield* realOrResolved(cwd), "dist");
 		const bundleAndPersist = Effect.gen(function* () {
 			const build = yield* ActionBundle.build(config, { cwd, clean: true, outDir, onProgress: options.onProgress });
 			// The bundle step writes one flat directory: each bundle, its map, and the ESM package.json.
@@ -255,14 +257,18 @@ export class ActionBuilder {
 				strict && options.validate,
 			);
 			if (!validation.valid) return yield* failValidation(validation, build);
+			// A manifest outside the package is checked where it is, against the bundles as they were written. One in the
+			// package keeps its check on the persisted copy alone, as it always had.
+			if (config.manifest !== undefined) yield* ActionManifestPath.checkRuns(manifest, { cwd, distDir: outDir });
 
 			if (check) {
 				yield* emit({ _tag: "StepStarted", step: "check" });
-				const actionYml = path.join(cwd, "action.yml");
-				const stagedActionYml = (yield* fs.exists(actionYml)) ? Option.some(actionYml) : Option.none<string>();
+				const present = yield* fs.exists(manifest);
+				const stagedActionYml = present ? Option.some(manifest) : Option.none<string>();
 				const drift = [
 					...(yield* ActionCheck.compare({
 						stagedActionYml,
+						...(present ? { stagedActionYmlBytes: yield* persistedManifest(manifest, cwd) } : {}),
 						stagedDist: outDir,
 						targetDir: target.outputPath,
 						target: "persisted",
@@ -272,7 +278,7 @@ export class ActionBuilder {
 						? yield* ActionCheck.compare({
 								stagedActionYml: Option.none(),
 								stagedDist: outDir,
-								targetDir: path.join(yield* realCwd(cwd), "dist"),
+								targetDir: path.join(yield* realOrResolved(cwd), "dist"),
 								target: "dist",
 								includeActionYml: false,
 							})
@@ -293,10 +299,10 @@ export class ActionBuilder {
 			const persisted = options.persist && config.persistLocal.enabled;
 			if (persisted) {
 				yield* emit({ _tag: "StepStarted", step: "persist" });
-				yield* PersistLocal.persist(target, { cwd, distDir: outDir }).pipe(
+				yield* PersistLocal.persist(target, { cwd, distDir: outDir, manifest }).pipe(
 					Effect.tapError(() => emit({ _tag: "StepDone", step: "persist", ok: false })),
 				);
-				const persistedTo = path.relative(yield* realCwd(cwd), target.outputPath);
+				const persistedTo = path.relative(yield* realOrResolved(cwd), target.outputPath);
 				yield* emit({ _tag: "StepDone", step: "persist", ok: true, detail: persistedTo });
 				return ActionBuildResult.make({ validation, build, persisted, persistedTo, ...reported });
 			}

@@ -1,5 +1,12 @@
 # Log
 
+## 2026-12-17
+
+* Updated @effected/bundler
+* Updated The effected build commands: package build, action build and action init
+* Updated effected.toml: the build config's tables, defaults and discovery
+* Updated git
+
 ## 2026-12-15
 
 * Updated @effected/testing

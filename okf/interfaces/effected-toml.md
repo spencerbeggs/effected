@@ -31,10 +31,10 @@ sources:
     resource: ../../packages/bundler/lib/configs/schemastore.config.ts
 generated:
   by: "claude-code/sonnet-5.5"
-  at: 2026-12-15T19:41:46Z
+  at: 2026-12-17T17:24:22Z
 x-okfit-integrity:
   generated:
-    body: 3d098e9ae2602aed
+    body: cd8b036485c10a4a
 ---
 
 # effected.toml: the build config's tables, defaults and discovery
@@ -225,6 +225,7 @@ The config tier of the emitted `bundle.json`, ranked over the package's and the 
 
 | Table | Key | Default | Meaning |
 | --- | --- | --- | --- |
+| `[action]` | `manifest` | absent (`action.yml` in the package) | The action's manifest, relative to the package; see [the manifest](#the-action-manifest) |
 | `[action.entries]` | `main` | `src/main.ts` | The main entry's source |
 | | `pre`, `post` | absent | Named sources must exist; absent, the conventional `src/pre.ts` and `src/post.ts` build when they exist |
 | | `workers` | `{}` | A name to a source, or to a table of its own, each emitted as `dist/<name>.js` |
@@ -243,6 +244,22 @@ The config tier of the emitted `bundle.json`, ranked over the package's and the 
 | | `actTemplate` | `true` under `"package"`, `false` under `"workspace"` | Generates `.actrc` and `act-test.yml` when they do not exist; under `"workspace"` they are written at the workspace root |
 
 A `path` that falls outside the workspace, inside the package under `base = "workspace"`, inside the package's `dist/` or `.action-staging/` under `base = "package"`, equal to or containing the package, or at or inside another package (a directory below the root holding a `package.json`) is refused as a config error (exit 2), as is `dist = false` with `enabled = false`, since the build would have no output. Under `base = "workspace"` a non-empty `[action.build] externals` warns, and is an error in strict mode or under CI, because the committed action has no `node_modules`. Two packages with the same directory basename, such as `actions/one` and `tools/one`, both default to `.github/actions/one` under `base = "workspace"` and nothing refuses it, so set `path` explicitly for each.
+
+### The action manifest
+
+**`manifest` lets `action.yml` live outside the action's package,** for a repository whose root is the published action (`uses: owner/repo@ref`) while the package is `action/`:
+
+```toml
+[action]
+manifest = "../action.yml"   # its runs.main is action/dist/main.js
+```
+
+- **Absent, nothing changes:** the manifest is `action.yml` in the package, resolved lexically, and the persisted copy is byte for byte.
+- **A set path is resolved against the package and confined to the workspace root** by `@effected/walker`'s `confineReal`, links followed. One that leaves the root, cannot be resolved (a dangling link) or names the root itself fails `ManifestPathError` before anything runs, which the CLI reports as a config error (exit 2) and `action_build` as a refusal. `ActionValidation.validate` reports the same refusal as the error `ACTION_YML_PATH_REFUSED`, against `options.root` (the package itself when absent).
+- **Validation reads that file**, and its `runs.main`, `runs.pre` and `runs.post` are relative to the manifest's own directory. After bundling, each one is checked to name a built file: a path in the package's `dist/` is looked up where the bundles were written (the staging directory under `--check` or `dist = false`), and one that names nothing fails `ActionYmlPathError` with the path as the manifest writes it. This check runs with or without a persist.
+- **The persisted `action.yml` has its `runs` paths rewritten** to the persisted layout: each one that resolves inside the package becomes package-relative, so `action/dist/main.js` becomes `dist/main.js` beside the copy. The rewrite is `@effected/yaml`'s `YamlFormat.modifyToStringResult`, so comments and quoting survive. A path that leaves the package is kept as written, and the persisted `runs` check then names it.
+- **`--check` compares the rewritten bytes**, so a persist and then a check is clean, and an edit to the source manifest after the persist is `changed` drift on `action.yml`.
+- **`--watch` does not watch a manifest outside the package**; an edit there is picked up on the next change inside it.[^action-config]
 
 There is no key for keeping a package's dynamic imports native, and writing one fails like any unknown key.
 

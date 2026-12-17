@@ -947,6 +947,11 @@
 		"ActionConfig": {
 			"type": "object",
 			"properties": {
+				"manifest": {
+					"type": "string",
+					"description": "The action's manifest (action.yml), relative to the package; it must stay inside the workspace root. Its runs paths are relative to its own directory, and the persisted copy has them rewritten to the dist/ beside it. Absent: action.yml in the package.",
+					"examples": ["../action.yml"]
+				},
 				"entries": {
 					"$ref": "#/$defs/ActionEntries"
 				},

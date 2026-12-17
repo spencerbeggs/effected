@@ -78,6 +78,8 @@ const runOnce = Effect.fn("effected.cli.ActionExecute.runOnce", { level: "Debug"
 			PersistLocalError: stopped,
 			// A persist path that cannot be used is a config that will not load.
 			PersistPathError: refused,
+			// So is a manifest path that leaves the workspace.
+			ManifestPathError: refused,
 			CheckUnavailable: (error) => usage(error.message),
 			NoOutput: (error) => usage(`${error.message}: drop --no-persist, or keep dist`),
 			ActionYmlPathError: stopped,

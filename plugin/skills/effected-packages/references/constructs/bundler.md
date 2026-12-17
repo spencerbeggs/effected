@@ -16,6 +16,7 @@
 | `ActionCheckCompareOptions` | Interface | What `ActionCheck.compare` takes. | |
 | `ActionConfig` | Class | A GitHub Action's build settings, the `[action]` table of `effected.toml`. | configure a github action build, the action table of effected.toml |
 | `ActionEntries` | Class | The bundles a GitHub Action ships, the `[action.entries]` table. | declare lifecycle entry points and worker bundles for an action |
+| `ActionManifestPath` | Class | Where an action's manifest, its `action.yml`, lives, from the `[action] manifest` key. | locate an action's action.yml outside its package, confine the manifest to the workspace root, check runs paths from the manifest's directory |
 | `ActionPersistLocalOptions` | Class | The local copy of an action's build for testing with nektos/act, the `[action.persistLocal]` table. | copy an action build locally for nektos act testing |
 | `ActionProgress` | TypeAlias | Progress through one action build, as it happens. | |
 | `ActionStep` | TypeAlias | A step of an action build that is not an entry's bundle. | |
@@ -119,6 +120,7 @@
 | `META_GROUP` | Variable | The group the meta pass reports under: it runs once for every group and belongs to none. | group id the meta pass reports progress under |
 | `ManifestConfig` | Class | What the build changes in the emitted `package.json`. | change the emitted package.json, drop fields from a published manifest |
 | `ManifestLike` | Interface | Minimal shape of a `package.json` manifest needed to resolve catalog and workspace specifiers. | |
+| `ManifestPathError` | Class | The `[action] manifest` path cannot be used: it does not stay inside the workspace root. | action manifest path rejected, outside workspace root, dangling link |
 | `ManifestRepository` | Interface | The `repository` field of the emitted `package.json`, as far as the manifest composer reads it. | |
 | `ManifestTarget` | Interface | A `targets.json` target as the manifest composer sees it: the human label and the registry endpoint. | |
 | `MetaConfig` | Class | API model generation settings, the `[package.build.meta]` table. | api model generation settings, the build meta table |
@@ -146,6 +148,7 @@
 | `PassTracking` | Interface | What the passes tell the build as they run, which the orchestrator turns into progress. | |
 | `PersistLocal` | Class | Copies an action's build to a local action directory, for testing with nektos/act. | copy an action build for local nektos act testing, generate the act template |
 | `PersistLocalError` | Class | A file could not be copied to the local action directory. | copying an action build to its local directory failed |
+| `PersistLocalOptions` | Interface | What `PersistLocal.persist` takes beside its target. | |
 | `PersistLocalResult` | Class | What a persist did. | files copied and skipped by a local action persist |
 | `PersistPathError` | Class | The persisted action path cannot be used. | persist path rejected, outside workspace, inside or containing package, dist without persist |
 | `PersistTarget` | Class | Resolves `[action.persistLocal]` against a package and its workspace root. | resolve action persist directory, workspace root or package relative, staging dir, act root |

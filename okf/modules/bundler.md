@@ -27,10 +27,10 @@ sources:
     title: "The source-sibling spike, run with EFFECTED_SPIKE=1"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-11T20:11:29Z
+  at: 2026-12-17T17:24:22Z
 x-okfit-integrity:
   generated:
-    body: 45b46ececc3bdef6
+    body: 66aabe20e7872cd6
 ---
 
 # @effected/bundler
@@ -65,7 +65,7 @@ Module-per-concept under `src/` groups, with `Bundler.ts` the orchestrator over 
 | `report/` | the issue collector, `issues.json`, and `progress.ts`: `BundlerProgress`, the internal `PassTracker` that emits it, and `PassTracking`, the part of it a `buildTargetGroups` seam is handed |
 | `journal/` | the two `.cache/effected/*.jsonl` journals, the `build` and `action` events, and `BuildJournal.previous` |
 | `changesets/` | optimistic next versions through `@effected/changesets` |
-| `action/` | GitHub Action builds on rolldown, and `progress.ts`: `ActionProgress` |
+| `action/` | GitHub Action builds on rolldown, and `progress.ts`: `ActionProgress`. `ActionManifestPath.ts` resolves the `[action] manifest` key (confined to the workspace root by `@effected/walker`'s `confineReal`, failing `ManifestPathError`), checks its `runs` paths from its own directory, and writes the persisted copy with those paths rewritten through `@effected/yaml`'s `YamlFormat` ([the manifest](../interfaces/effected-toml.md#the-action-manifest)) |
 
 ## Progress and the report's numbers
 

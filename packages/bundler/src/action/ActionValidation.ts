@@ -3,6 +3,7 @@ import { Yaml } from "@effected/yaml";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
 import type { ActionConfig } from "../config/ActionConfig.js";
+import { ActionManifestPath } from "./ActionManifestPath.js";
 import { ActionYml } from "./ActionYml.js";
 import { invalidWorkerName, workerSource } from "./entries.js";
 
@@ -46,6 +47,11 @@ export interface ActionValidationRunOptions {
 	readonly ci: boolean;
 	/** What the persist path is relative to: under `"workspace"` the committed action carries no `node_modules`. */
 	readonly base: "package" | "workspace";
+	/**
+	 * The workspace root a configured `[action] manifest` must stay inside. Absent, the action's directory, so a
+	 * manifest outside the package is refused unless the caller names the root.
+	 */
+	readonly root?: string | undefined;
 }
 
 const UNIT_BYTES: Readonly<Record<string, number>> = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3 };
@@ -172,17 +178,29 @@ const recommendations = (content: Readonly<Record<string, unknown>>, file: strin
 	return warnings;
 };
 
-const checkActionYml = Effect.fnUntraced(function* (config: ActionConfig, cwd: string) {
+const checkActionYml = Effect.fnUntraced(function* (config: ActionConfig, cwd: string, root: string) {
 	const errors: Array<ValidationIssue> = [];
 	const warnings: Array<ValidationIssue> = [];
 	if (!config.validation.requireActionYml) return { errors, warnings };
 
 	const fs = yield* FileSystem.FileSystem;
-	const path = yield* Path.Path;
-	const file = path.resolve(cwd, "action.yml");
+	const resolved = yield* Effect.result(ActionManifestPath.resolve(config, { cwd, root }));
+	if (Result.isFailure(resolved)) {
+		errors.push(
+			issue(
+				"ACTION_YML_PATH_REFUSED",
+				resolved.failure.message,
+				resolved.failure.path,
+				"Point [action] manifest in effected.toml at a file inside the workspace root",
+			),
+		);
+		return { errors, warnings };
+	}
+	const file = resolved.success;
+	const name = config.manifest ?? ActionManifestPath.DEFAULT;
 	if (!(yield* fs.exists(file))) {
 		warnings.push(
-			issue("ACTION_YML_MISSING", "action.yml not found", file, "Create action.yml to define your action metadata"),
+			issue("ACTION_YML_MISSING", `${name} not found`, file, `Create ${name} to define your action metadata`),
 		);
 		return { errors, warnings };
 	}
@@ -286,7 +304,8 @@ export class ActionValidation {
 	 * Every finding comes back in the result, whatever its severity: the effect fails only when a file cannot be
 	 * read. A missing `main`, a `pre`, `post` or worker the config names with no file, a bad worker name, an unreadable `maxBundleSize` and a broken
 	 * `action.yml` are errors. A missing `action.yml` and missing recommended fields are warnings, and `valid` turns
-	 * false on them in strict mode.
+	 * false on them in strict mode. The `action.yml` read is the one `[action] manifest` names, by
+	 * {@link ActionManifestPath.resolve} against `options.root`; a manifest it refuses is the error `ACTION_YML_PATH_REFUSED`.
 	 *
 	 * @param cwd - The action's directory.
 	 * @param options - `ci` says whether this run is under CI. Answer it once at `main`, with {@link ActionValidation.isCI}.
@@ -311,7 +330,7 @@ export class ActionValidation {
 						),
 					]
 				: [];
-		const actionYml = yield* checkActionYml(config, cwd);
+		const actionYml = yield* checkActionYml(config, cwd, options.root ?? cwd);
 		const errors = [...entryErrors, ...sizeErrors, ...actionYml.errors];
 		// An external that `build.ignore` also names is stubbed into the bundle, so nothing imports it at runtime.
 		const ignored = new Set(config.build.ignore);
