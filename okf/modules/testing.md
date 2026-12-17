@@ -53,10 +53,10 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-15T19:40:12Z
+  at: 2026-12-17T18:30:15Z
 x-okfit-integrity:
   generated:
-    body: 49dfd57388b9cba3
+    body: 267c42ced36feefc
 ---
 
 # @effected/testing
@@ -345,7 +345,11 @@ events, the flattened attributes of the `resource` it was exported under
 for `0`, a missing kind or an undefined number), `startTimeUnixNano` and
 `endTimeUnixNano` as `bigint` (`0n` when unreadable), and `raw`, the span's
 object exactly as the decoded payload carried it, for a field the shape does
-not read (#1691).
+not read (#1691). `raw` is typed `OtlpRawSpan`: the OTLP/JSON span fields
+(`traceId`, `traceState`, `parentSpanId`, `flags`, `links`, `events`,
+`status`, the dropped counts) all optional, with `OtlpKeyValue` and
+`OtlpAnyValue` for attributes and an index signature for anything else; it
+is read, never validated (#1731).
 
 `OtlpCollector.refusingEndpoint(server)` answers an endpoint URL that refuses
 connections, for a test of an exporter that cannot reach its collector. It
@@ -355,6 +359,15 @@ port, and closes the server's scope before it answers. When it succeeds
 nothing listens on the port, so a connection is refused at once on every
 platform; the port is free again, so a test uses the URL at once and asserts
 that the export failed, never which error code.
+
+`OtlpCollector.rejectingEndpoint` is the context form (#1730): it serves on
+the `HttpServer` in `R`, the server `with` and `make` read, for the life of
+the scope, and answers every request `404`, a status an OTLP exporter does
+not retry, so the export fails on its first attempt. The connection is
+accepted, so it is not an unreachable collector; a test that needs a refused
+connection keeps `refusingEndpoint(server)`. `HttpServer` exposes only
+`serve` and `address`, so a context form cannot open and close a server of
+its own.
 
 `NodeHttpServer.layerTest` declares `FileSystem`, `Path` and an
 `HttpClient` but no `ChildProcessSpawner`, so a test whose child the test
@@ -383,6 +396,16 @@ walk), `dynamic: false` (drop `import()`), `typeImports: false` (drop
 for `ModuleGraph.files(record)`, the in-memory reader a mutation control
 walks. A module it cannot read throws, so a broken link never reads as
 clean. `ModuleGraph.specifiers(text)` answers one module's specifiers.
+
+`packages` is the reachable closure a dependency check reads ("does the
+root entry reach `yaml`?"); walk with `typeImports: false` for what loads at
+run time alone. `ModuleGraph.nodeImports(graph)` answers each `node:`
+specifier the walk reached as `<module>: <specifier>`, modules sorted, so a
+workerd entry's guard asserts `[]` and a failure names the offending module;
+`@effected/git`'s `commit-entry` and `@effected/workspaces`' `schema-entry`
+tests read it in place of their own copies (#1723). The published
+counterpart, for a consumer's own suite, is `@effected/workspaces/testing`'s
+`ImportGraph.reachability` and its `specifiers` and `packages`.
 
 It replaced the hand-copied walkers in the `app`, `changesets`, `cli-kit`,
 `commands`, `config-file`, `crypto`, `http`, `jsonl`, `jwt`, `kit`, `lsp`,
@@ -548,9 +571,9 @@ here.
 [^metric-snapshot-ts]: `packages/testing/src/MetricSnapshot.ts` —
     `isolated`, `series` and `histogram`.
 [^otlp-capture-ts]: `packages/testing/src/OtlpCapture.ts` — `make`,
-    `OtlpExportedSpan`, `OtlpSpanKind`, `OtlpRequest` and `OtlpExportedLog`.
+    `OtlpExportedSpan`, `OtlpRawSpan`, `OtlpKeyValue`, `OtlpAnyValue`, `OtlpSpanKind`, `OtlpRequest` and `OtlpExportedLog`.
 [^otlp-collector-ts]: `packages/testing/src/OtlpCollector.ts` — `make`,
-    `with`, `refusingEndpoint`, `spansUntil`, `logsUntil`, `ancestors` and
+    `with`, `refusingEndpoint`, `rejectingEndpoint`, `spansUntil`, `logsUntil`, `ancestors` and
     `ancestorNames`.
 [^spawn-faults-ts]: `packages/testing/src/SpawnFaults.ts` —
     `dyingFinalizer`.

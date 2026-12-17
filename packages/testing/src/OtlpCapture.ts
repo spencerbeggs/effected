@@ -20,6 +20,83 @@ export type OtlpAttributes = Readonly<Record<string, unknown>>;
 export type OtlpSpanKind = "unspecified" | "internal" | "server" | "client" | "producer" | "consumer";
 
 /**
+ * One attribute value in its OTLP/JSON `AnyValue` form, as an exporter sends it: one field is set. A 64-bit
+ * `intValue` is a decimal string (a lenient exporter may send a number), and `bytesValue` is base64. Imported from
+ * `@effected/plugin/testing`.
+ *
+ * @public
+ */
+export interface OtlpAnyValue {
+	readonly stringValue?: string;
+	readonly boolValue?: boolean;
+	readonly intValue?: string | number;
+	readonly doubleValue?: number;
+	readonly arrayValue?: { readonly values?: ReadonlyArray<OtlpAnyValue> };
+	readonly kvlistValue?: { readonly values?: ReadonlyArray<OtlpKeyValue> };
+	readonly bytesValue?: string;
+}
+
+/**
+ * One attribute in its OTLP/JSON form: a key and its {@link OtlpAnyValue}. Imported from `@effected/plugin/testing`.
+ *
+ * @public
+ */
+export interface OtlpKeyValue {
+	readonly key: string;
+	readonly value: OtlpAnyValue;
+}
+
+/**
+ * A span object exactly as an OTLP/JSON trace payload carried it, with the field names of the OTLP/JSON encoding:
+ * what {@link OtlpExportedSpan.raw} holds. Imported from `@effected/plugin/testing`.
+ *
+ * @remarks
+ * Every field is optional, because an exporter leaves out a field at its default value (an empty `parentSpanId`, a
+ * `0` `flags`, an empty list), and another field an exporter adds is kept under its own key. The shape is read, never
+ * validated: a payload that breaks the encoding arrives as it was sent. Ids are hex strings, and the `*UnixNano`
+ * times are decimal strings (a number from a lenient exporter).
+ *
+ * @public
+ */
+export interface OtlpRawSpan {
+	readonly traceId?: string;
+	readonly spanId?: string;
+	/** The W3C `tracestate` of the span's context. */
+	readonly traceState?: string;
+	/** The parent span's id; absent or `""` for a root span. */
+	readonly parentSpanId?: string;
+	/** The W3C trace flags in the low 8 bits, with the remote-parent bits above them. */
+	readonly flags?: number;
+	readonly name?: string;
+	/** `0` unspecified, `1` internal, `2` server, `3` client, `4` producer, `5` consumer. */
+	readonly kind?: number;
+	readonly startTimeUnixNano?: string | number;
+	readonly endTimeUnixNano?: string | number;
+	readonly attributes?: ReadonlyArray<OtlpKeyValue>;
+	readonly droppedAttributesCount?: number;
+	readonly events?: ReadonlyArray<{
+		readonly timeUnixNano?: string | number;
+		readonly name?: string;
+		readonly attributes?: ReadonlyArray<OtlpKeyValue>;
+		readonly droppedAttributesCount?: number;
+	}>;
+	readonly droppedEventsCount?: number;
+	/** The spans this one links to, each by its trace and span id. */
+	readonly links?: ReadonlyArray<{
+		readonly traceId?: string;
+		readonly spanId?: string;
+		readonly traceState?: string;
+		readonly attributes?: ReadonlyArray<OtlpKeyValue>;
+		readonly droppedAttributesCount?: number;
+		readonly flags?: number;
+	}>;
+	readonly droppedLinksCount?: number;
+	/** `code` is `0` unset, `1` ok or `2` error. */
+	readonly status?: { readonly message?: string; readonly code?: number };
+	readonly [field: string]: unknown;
+}
+
+/**
  * One span as the OTLP JSON payload exported it: what `OtlpCollector` reads back. Imported from
  * `@effected/plugin/testing`.
  *
@@ -41,9 +118,9 @@ export interface OtlpExportedSpan {
 	readonly endTimeUnixNano: bigint;
 	/**
 	 * The span's object exactly as the decoded payload carried it, for a field this shape does not read: `traceId`,
-	 * `links`, `flags`, or an attribute value in its OTLP `AnyValue` form.
+	 * `traceState`, `links`, `flags`, or an attribute value in its OTLP `AnyValue` form.
 	 */
-	readonly raw: unknown;
+	readonly raw: OtlpRawSpan;
 	/** The parent span's id, `undefined` for a root span. */
 	readonly parentSpanId: string | undefined;
 	/** The span's status code (`0` unset, `2` error) and its message, `undefined` when the payload has none. */
@@ -64,15 +141,10 @@ export interface OtlpExportedLog {
 	readonly attributes: OtlpAttributes;
 }
 
-interface KeyValue {
-	readonly key: string;
-	readonly value: Record<string, unknown>;
-}
-
-const attributeValue = (value: Record<string, unknown>): unknown =>
+const attributeValue = (value: OtlpAnyValue): unknown =>
 	value.stringValue ?? value.intValue ?? value.doubleValue ?? value.boolValue ?? value;
 
-const flatten = (attributes: ReadonlyArray<KeyValue> | undefined): OtlpAttributes =>
+const flatten = (attributes: ReadonlyArray<OtlpKeyValue> | undefined): OtlpAttributes =>
 	Object.fromEntries((attributes ?? []).map((kv) => [kv.key, attributeValue(kv.value)]));
 
 /**
@@ -131,7 +203,7 @@ export const exportedSpans = (requests: ReadonlyArray<OtlpRequest>): ReadonlyArr
 						parentSpanId: span.parentSpanId === "" ? undefined : span.parentSpanId,
 						status: { code: span.status?.code ?? 0, message: span.status?.message },
 						attributes: flatten(span.attributes),
-						events: (span.events ?? []).map((event: { name: string; attributes?: ReadonlyArray<KeyValue> }) => ({
+						events: (span.events ?? []).map((event: { name: string; attributes?: ReadonlyArray<OtlpKeyValue> }) => ({
 							name: event.name,
 							attributes: flatten(event.attributes),
 						})),

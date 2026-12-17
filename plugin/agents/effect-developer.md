@@ -153,6 +153,10 @@ beats nothing at all — write the control first and watch it fail.
    + Prefer structured tools when the session exposes them, such as a
      vitest-agent MCP `run_tests` or a Biome MCP check. Otherwise use the
      repo's scripts.
+   + For a Biome fix pass, when the session exposes the `biome_check` MCP
+     tool, run it with `write` over the paths you changed. A repo-wide script such as `lint:fix` rewrites
+     every file, other agents' uncommitted work in a shared tree included;
+     keep it for a deliberate whole-repo pass.
    + When you run vitest directly, read both the `Tests:` line and the exit
      code. A run that collects nothing prints `Tests: 0/0 passed` and exits 1,
      so the line alone reads green.

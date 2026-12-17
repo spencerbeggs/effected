@@ -176,6 +176,10 @@ holds. Not for writing feature code from scratch — that is the developer.
    and the exit code: a run that collects nothing prints `Tests: 0/0 passed`
    and exits 1, so the line alone reads green. Report evidence, not
    impressions.
+   For a Biome fix pass, when the session exposes the `biome_check` MCP tool,
+   run it with `write` over the paths under review. A repo-wide script such as `lint:fix` rewrites every
+   file, other agents' uncommitted work in a shared tree included; keep it for
+   a deliberate whole-repo pass.
 7. **Run the simplifier pass below over the diff under review**, every
    review, and re-run the gates of step 6 over any change it made. Report each
    finding like any other, with its file:line; **a simplification that changes

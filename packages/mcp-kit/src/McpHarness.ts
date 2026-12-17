@@ -194,7 +194,11 @@ interface HarnessParts {
 export class McpHarness {
 	/** The revision this client speaks. */
 	readonly protocol: McpProtocol.ProtocolAdapter;
-	/** `initialize` then `notifications/initialized`; `server/discover` on a stateless revision. Call it first on a stateful revision. */
+	/**
+	 * `initialize`, then `notifications/initialized` only when the response carries no error; `server/discover` on a
+	 * stateless revision. Call it first on a stateful revision. Returns the whole response, so a refused `initialize`
+	 * is data: assert its JSON-RPC `error`.
+	 */
 	readonly initialize: Effect.Effect<JsonRpcMessage, McpTestFailure>;
 	/**
 	 * `initialize` asking for `protocolVersion` instead of the harness's own
@@ -508,19 +512,14 @@ export class McpHarness {
 				Effect.flatMap(startRequest(method, params), (started) => started.response);
 			const notify = (method: string, params?: unknown) => sendRaw(frame(protocol, clientInfo, method, params));
 			const discover = request("server/discover", {});
-			const initialize = isStateless(protocol)
-				? discover
-				: Effect.gen(function* () {
-						const response = yield* request("initialize", initializeParams(protocol, clientInfo));
-						yield* notify("notifications/initialized");
-						return response;
-					});
+			// No notifications/initialized after a refused initialize, as McpProcess.handshake.
 			const initializeWith = (protocolVersion: string) =>
 				Effect.gen(function* () {
 					const response = yield* request("initialize", { ...initializeParams(protocol, clientInfo), protocolVersion });
 					if (response.error === undefined) yield* notify("notifications/initialized");
 					return response;
 				});
+			const initialize = isStateless(protocol) ? discover : initializeWith(protocol.protocolVersion);
 			const listTools = Effect.flatMap(request("tools/list"), (response) =>
 				response.error === undefined
 					? Effect.succeed((response.result as { readonly tools: ReadonlyArray<ServedTool> }).tools)

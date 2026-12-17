@@ -13,14 +13,18 @@ sources:
     resource: ../../packages/spdx/src/SpdxExpression.ts
   - id: package-json-funding
     resource: ../../packages/package-json/src/Funding.ts
+  - id: commit-message
+    resource: ../../packages/git/src/CommitMessage.ts
+  - id: git-remote
+    resource: ../../packages/git/src/GitRemote.ts
   - id: package-json-person
     resource: ../../packages/package-json/src/Person.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-25T14:20:24Z
+  at: 2026-12-17T18:30:15Z
 x-okfit-integrity:
   generated:
-    body: b3c5fb017d9a0c87
+    body: 5136007f2b8b5aef
 ---
 
 # Schema standards
@@ -38,6 +42,19 @@ x-okfit-integrity:
   constructor. `@effected/spdx`'s `SpdxExpression` is the worked example —
   `make` builds a node from fields, `parseResult` parses the wire
   string.[^spdx-expression]
+- Two parsers fall outside the `parse`/`parseResult` pair, and both are
+  sync:
+  - **A total parser returns the value.** When every input string parses
+    and what the input gets wrong is reported elsewhere (a rule, a lint),
+    there is no failure to carry, so a sync `parse` returns the model
+    itself, with no `Effect` and no `Result`. `CommitMessage.parse` in
+    `@effected/git/commit` is the example: every message parses, and a
+    malformed header becomes absent fields for a commit rule to
+    report.[^commit-message]
+  - **A recognizer returns `Option`.** When an input either is or is not
+    the shape, with no reason worth reporting, `parse` returns `Option`
+    per [lookups return Option](lookups-return-option.md).
+    `GitRemote.parse` is the example.[^git-remote]
 - Copy a class instance with a patch by spreading it into the factory,
   `X.make({ ...x, field: next })`, never by listing its fields by hand.
   A complete-looking literal type-checks while silently dropping any
@@ -123,3 +140,7 @@ Two rules follow, and every provenance model in the kit depends on both:
     beside each `Funding` instance.
 [^package-json-person]: `packages/package-json/src/Person.ts` — the same
     pattern for `Person`'s wire form.
+[^commit-message]: `packages/git/src/CommitMessage.ts` — `CommitMessage.parse`,
+    whose TSDoc says "Total: every string parses".
+[^git-remote]: `packages/git/src/GitRemote.ts` — `GitRemote.parse`, which
+    returns `Option<GitRemoteForm>`.

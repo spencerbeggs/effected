@@ -8,7 +8,6 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
-import type { ModuleGraphResult } from "@effected/testing";
 import { ModuleGraph } from "@effected/testing";
 import { Effect, Schema } from "effect";
 import * as Root from "../src/index.js";
@@ -39,11 +38,6 @@ const pkg = (name: string) =>
 		relativePath: `packages/${name}`,
 		workspaceRoot: "/repo",
 	});
-
-const nodeImports = (graph: ModuleGraphResult): ReadonlyArray<string> =>
-	[...graph.imports].flatMap(([file, specifiers]) =>
-		specifiers.filter((specifier) => specifier.startsWith("node:")).map((specifier) => `${file}: ${specifier}`),
-	);
 
 describe("the ./schema entry", () => {
 	it("exports the schema surface, each the root's own object rather than a copy", () => {
@@ -78,7 +72,7 @@ describe("the ./schema entry", () => {
 			].sort(),
 		);
 		assert.deepStrictEqual(graph.packages, ["effect"]);
-		assert.deepStrictEqual(nodeImports(graph), []);
+		assert.deepStrictEqual(ModuleGraph.nodeImports(graph), []);
 	});
 
 	it("its built graph reaches effect only", () => {
@@ -92,7 +86,7 @@ describe("the ./schema entry", () => {
 			),
 		);
 		assert.deepStrictEqual(graph.packages, ["effect"]);
-		assert.deepStrictEqual(nodeImports(graph), []);
+		assert.deepStrictEqual(ModuleGraph.nodeImports(graph), []);
 	});
 
 	it("mutation control: a runtime edge into a node-reaching module is found, a type-only one is not", () => {
@@ -103,7 +97,7 @@ describe("the ./schema entry", () => {
 			"/p/WorkspaceDiscovery.js": 'import { readFileSync } from "node:fs";\nexport const d = readFileSync;',
 		});
 		const graph = ModuleGraph.walk("/p/schema.js", { read, typeImports: false });
-		assert.deepStrictEqual(nodeImports(graph), ["/p/ConfigDependencyHooks.js: node:url"]);
+		assert.deepStrictEqual(ModuleGraph.nodeImports(graph), ["/p/ConfigDependencyHooks.js: node:url"]);
 		assert.isFalse(graph.modules.includes("/p/WorkspaceDiscovery.js"));
 	});
 

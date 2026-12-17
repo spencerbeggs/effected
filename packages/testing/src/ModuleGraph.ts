@@ -38,7 +38,12 @@ export interface ModuleGraphOptions {
 export interface ModuleGraphResult {
 	/** Every module the walk read, the entry included, as absolute paths, sorted. */
 	readonly modules: ReadonlyArray<string>;
-	/** Every bare specifier a reached module loads (`effect`, `effect/Schema`, `node:fs`), as written, sorted. */
+	/**
+	 * Every bare specifier a reached module loads (`effect`, `effect/Schema`, `node:fs`), as written, sorted: the
+	 * reachable closure a dependency check reads ("does the root entry reach `yaml`?"). Walk with
+	 * `typeImports: false` for what loads at run time alone; {@link ModuleGraph.nodeImports} names the module each
+	 * `node:` one sits in.
+	 */
 	readonly packages: ReadonlyArray<string>;
 	/** Each reached module's own specifiers, as written, in source order: for naming the file an offender sits in. */
 	readonly imports: ReadonlyMap<string, ReadonlyArray<string>>;
@@ -258,6 +263,25 @@ export class ModuleGraph {
 		}
 		return { modules: [...imports.keys()].sort(), packages: [...packages].sort(), imports };
 	};
+
+	/**
+	 * Every `node:` specifier a walk reached, as `<module>: <specifier>`, modules in sorted order and each one's
+	 * specifiers in source order: `[]` is the proof a platform-free entry (a workerd one) loads no Node built-in, and
+	 * a failure names the module the offender sits in. Walk with `typeImports: false` first when only what runs counts.
+	 *
+	 * @example
+	 * ```ts
+	 * const graph = ModuleGraph.walk(resolve(SRC, "schema.ts"), { extension: ".ts", typeImports: false });
+	 * assert.deepStrictEqual(graph.packages, ["effect"]);
+	 * assert.deepStrictEqual(ModuleGraph.nodeImports(graph), []);
+	 * ```
+	 */
+	static readonly nodeImports = (graph: ModuleGraphResult): ReadonlyArray<string> =>
+		graph.modules.flatMap((file) =>
+			(graph.imports.get(file) ?? [])
+				.filter((specifier) => specifier.startsWith("node:"))
+				.map((specifier) => `${file}: ${specifier}`),
+		);
 
 	/** Every specifier one module's text loads, as written, in source order: the edges {@link ModuleGraph.walk} reads. */
 	static readonly specifiers = (

@@ -272,6 +272,29 @@ export class OtlpCollector {
 		);
 
 	/**
+	 * An OTLP endpoint URL on the `HttpServer` in `R` that rejects every export, for a test of a program whose exporter
+	 * cannot deliver, under the same provided server layer as {@link OtlpCollector.with}.
+	 *
+	 * @remarks
+	 * It serves on the server for the life of the current scope and answers every request `404` with no body, a status
+	 * an OTLP exporter does not retry, so the export fails on its first attempt. The connection itself is accepted: an
+	 * exporter fails on the response, not on the connect. When the test needs a connection that is refused, use
+	 * {@link OtlpCollector.refusingEndpoint} instead.
+	 *
+	 * The server holds one handler, so a test does not make a collector on the same server.
+	 *
+	 * Dies when the server listens on a Unix socket, as {@link OtlpCollector.make} does.
+	 */
+	static readonly rejectingEndpoint: Effect.Effect<string, never, HttpServer.HttpServer | Scope.Scope> = Effect.gen(
+		function* () {
+			const server = yield* HttpServer.HttpServer;
+			const endpoint = yield* endpointOf(server, "OtlpCollector.rejectingEndpoint");
+			yield* server.serve(Effect.succeed(HttpServerResponse.empty({ status: 404 })));
+			return endpoint;
+		},
+	);
+
+	/**
 	 * Run `use` with a fresh collector, which stops serving when `use` ends.
 	 *
 	 * @remarks

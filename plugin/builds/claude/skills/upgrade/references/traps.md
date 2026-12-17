@@ -22,3 +22,7 @@ Things the upgrade process has hit in real repositories, each with what it looks
 ## Found this round
 
 <!-- upgrade: traps found since the last ledger reset go below this line -->
+
+| Looks like | Actually |
+| --- | --- |
+| Every Vitest suite, even a trivial one, fails to start with `Cannot read properties of undefined (reading 'config')`, often under a custom pool such as Cloudflare's workerd pool | Two copies of `vitest` loaded. The upgrade runs in a worktree nested inside the main checkout (`.claude/worktrees/…`), the worktree's root declares no `vitest` (a catalog plugin stopped hoisting it), and Node's lookup climbed into the parent checkout's `node_modules`. The stack trace shows module paths under the parent checkout. Run the upgrade in a worktree outside the main checkout, or declare every test runner the repository uses in its root `package.json`. |

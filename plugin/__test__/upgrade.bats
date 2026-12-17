@@ -499,3 +499,34 @@ STALE_FIXTURES="$PLUGIN_ROOT/__test__/fixtures/stale-edges"
 		[[ "$output" == *'"@vitest-agent/plugin>@effected/npm": "0.34.0"'* ]]
 	done
 }
+
+# ── outdated-direct.mjs ──────────────────────────────────────────────────────
+
+@test "outdated-direct: crossesMajor reads the caret boundary, 0.x minors included" {
+	run node --input-type=module -e '
+		import { crossesMajor } from "'"$SCRIPTS"'/outdated-direct.mjs";
+		const cases = [["6.3.4", "7.0.6"], ["6.3.4", "6.9.0"], ["0.3.1", "0.4.0"], ["0.3.1", "0.3.9"], ["0.0.3", "0.0.4"], ["1.0.0-rc.1", "1.0.0"], ["latest", "2.0.0"]];
+		console.log(cases.map(([a, b]) => crossesMajor(a, b)).join(" "));'
+	[ "$status" -eq 0 ]
+	[ "$output" = "true false true false true false false" ]
+}
+
+@test "outdated-direct: a cross-major line carries [major], a catalog or workspace specifier is skipped" {
+	mkdir -p "$PROJECT/stub-bin" "$PROJECT/pkg"
+	printf '{"name":"pkg","devDependencies":{"@vitest-agent/plugin":"^6.3.4","left-pad":"^1.1.0","via-catalog":"catalog:","sibling":"workspace:*"}}\n' >"$PROJECT/pkg/package.json"
+	cat >"$PROJECT/stub-bin/pnpm" <<STUB
+#!/usr/bin/env bash
+case "\$1" in
+outdated)
+	printf '%s' '{"@vitest-agent/plugin":{"current":"6.3.4","latest":"7.0.6","dependencyType":"devDependencies","dependentPackages":[{"name":"pkg","location":"$PROJECT/pkg"}]},"left-pad":{"current":"1.1.0","latest":"1.3.0","dependencyType":"devDependencies","dependentPackages":[{"name":"pkg","location":"$PROJECT/pkg"}]},"via-catalog":{"current":"1.0.0","latest":"2.0.0","dependencyType":"devDependencies","dependentPackages":[{"name":"pkg","location":"$PROJECT/pkg"}]}}'
+	exit 1 ;;
+ls) printf '%s' '[{"name":"pkg","path":"$PROJECT/pkg"}]' ;;
+esac
+STUB
+	chmod +x "$PROJECT/stub-bin/pnpm"
+	run env -u NODE_OPTIONS PATH="$PROJECT/stub-bin:$PATH" node "$SCRIPTS/outdated-direct.mjs"
+	[ "$status" -eq 0 ]
+	[ "${lines[0]}" = "@vitest-agent/plugin 6.3.4 -> 7.0.6 [major]  [devDependencies] in pkg (^6.3.4)" ]
+	[ "${lines[1]}" = "left-pad 1.1.0 -> 1.3.0  [devDependencies] in pkg (^1.1.0)" ]
+	[ "${#lines[@]}" -eq 2 ]
+}

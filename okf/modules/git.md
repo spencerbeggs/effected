@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-17T17:24:22Z
+  at: 2026-12-17T18:30:15Z
 x-okfit-integrity:
   generated:
-    body: 560a65c0ff752168
+    body: 286aed5d25523ca2
 ---
 
 # git
@@ -663,7 +663,7 @@ linked one and `.git/modules/<name>` in a submodule. It takes the same
 terminating newline, and fails an empty or multi-line answer as a
 `GitCommandError`.
 
-**`stamp(cwd)`** (#1696) is a cheap cache key for "has `HEAD` or the
+**`stamp(cwd, options?)`** (#1696) is a cheap cache key for "has `HEAD` or the
 index moved": one `rev-parse --path-format=absolute --git-path index
 --revs-only HEAD --symbolic-full-name HEAD` (`GitCommand.stamp()`, kind
 `"refFree"`) answers the checkout's own index path (a linked worktree's,
@@ -680,7 +680,14 @@ spuriously; the index part is stat data, so a same-size rewrite in the same
 millisecond on a reused inode reads unchanged (git's racy case). Read-only:
 not in `MUTATING_MEMBERS`. `integration/GitStamp.int.test.ts` holds it to
 real git (commit, staging, same-commit branch switch, detached, unborn,
-linked worktree, outside a repository).
+linked worktree, outside a repository). It takes the same
+`GitLocateOptions` as the locating reads (#1729), and both of its
+processes, the unborn branch's `symbolic-ref` included, run with the
+repository variables removed under `ignoreRepositoryEnv`, so a caller that
+located a repository with the option stamps that same repository rather
+than the one an inherited `GIT_DIR` names (and reads the checkout's own
+index, not `GIT_INDEX_FILE`'s). `GitCommand.stamp()` takes no option: the
+removal travels as `runFor`'s `unset`, never on the invocation.
 
 **`treeIdentity(cwd)`** answers both in one spawn
 (`GitCommand.treeIdentity()`: `rev-parse --show-toplevel
@@ -697,7 +704,8 @@ output only with git output, never with a path the caller spelled. The
 answer must be exactly two non-empty lines, so an older git that echoes the
 flag fails as a `GitCommandError`.
 
-**Inside a git hook the three locating reads and `diffFile` take `{ ignoreRepositoryEnv:
+**Inside a git hook the locating reads (`repoRoot`, `commonDir`, `gitDir`,
+`treeIdentity`), `stamp` and `diffFile` take `{ ignoreRepositoryEnv:
 true }`** (`GitLocateOptions`). git exports `GIT_DIR`, `GIT_INDEX_FILE` and
 `GIT_PREFIX` to a hook, and a child git that inherits `GIT_DIR` with no
 `GIT_WORK_TREE` takes its `cwd` as the top of the working tree: probed in a

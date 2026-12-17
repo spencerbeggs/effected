@@ -2,7 +2,7 @@ import { join } from "node:path";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Fiber, Layer } from "effect";
+import { Effect, Fiber, Layer, Ref } from "effect";
 import { FetchHttpClient, HttpBody, HttpClient, HttpServer } from "effect/http";
 import { NetAddress } from "effect/net";
 import { Otlp } from "effect/observability";
@@ -83,9 +83,13 @@ describe("OtlpCollector", () => {
 			assert.isTrue(child.startTimeUnixNano > 1_600_000_000_000_000_000n, "a real epoch time, in nanoseconds");
 			assert.isTrue(child.endTimeUnixNano >= child.startTimeUnixNano);
 			assert.isTrue(parent.startTimeUnixNano <= child.startTimeUnixNano, "the parent started first");
-			const raw = child.raw as { readonly traceId?: unknown; readonly name?: unknown };
-			assert.strictEqual(raw.name, "gzip.child");
-			assert.strictEqual(raw.traceId, (parent.raw as { readonly traceId?: unknown }).traceId);
+			// raw is typed with the OTLP/JSON field names, so a field the flattened shape does not read needs no cast.
+			assert.strictEqual(child.raw.name, "gzip.child");
+			assert.isString(child.raw.traceId);
+			assert.strictEqual(child.raw.traceId, parent.raw.traceId);
+			assert.strictEqual(child.raw.parentSpanId, parent.spanId);
+			assert.deepStrictEqual(child.raw.links, []);
+			assert.strictEqual(child.raw.kind, 3);
 			const requests = yield* collector.requests;
 			assert.isTrue(requests.some((request) => request.url === "/v1/traces" && request.path === "/v1/traces"));
 		}).pipe(Effect.scoped, Effect.provide(Live)),
@@ -204,6 +208,43 @@ describe("OtlpCollector", () => {
 				// Control: the same POST to the live collector is answered.
 				assert.strictEqual((yield* post(collector.endpoint)).status, 200);
 				yield* Effect.flip(post(endpoint));
+			}).pipe(Effect.scoped, Effect.provide(Live)),
+		);
+	});
+
+	describe("rejectingEndpoint", () => {
+		it.live("serves on the provided HttpServer and rejects every export with a status no exporter retries", () =>
+			Effect.gen(function* () {
+				const endpoint = yield* OtlpCollector.rejectingEndpoint;
+				assert.match(endpoint, /^http:\/\/127\.0\.0\.1:\d+$/);
+				// The test client reaches the provided server, the one the endpoint names.
+				const traces = yield* HttpClient.post("/v1/traces", { body: HttpBody.jsonUnsafe(tracePayload("rejected")) });
+				assert.strictEqual(traces.status, 404);
+				assert.strictEqual((yield* HttpClient.get("/v1/logs")).status, 404);
+			}).pipe(Effect.scoped, Effect.provide(Live)),
+		);
+
+		it.live("fails an in-process exporter's flush at once, with no retry to wait through", () =>
+			Effect.gen(function* () {
+				const endpoint = yield* OtlpCollector.rejectingEndpoint;
+				const posts = yield* Ref.make<ReadonlyArray<string>>([]);
+				const counting = Layer.effect(
+					HttpClient.HttpClient,
+					Effect.map(HttpClient.HttpClient, (client) =>
+						HttpClient.tapRequest(client, (request) =>
+							Ref.update(posts, (sofar) => [...sofar, new URL(request.url).pathname]),
+						),
+					),
+				).pipe(Layer.provide(FetchHttpClient.layer));
+				yield* Effect.void.pipe(
+					Effect.withSpan("rejected.span"),
+					Effect.provide(
+						Otlp.layerJson({ baseUrl: endpoint, resource: { serviceName: "rejected" } }).pipe(Layer.provide(counting)),
+					),
+				);
+				// layerJson also exports metrics on release; the trace export is posted once, never retried.
+				const traces = (yield* Ref.get(posts)).filter((path) => path === "/v1/traces");
+				assert.deepStrictEqual(traces, ["/v1/traces"]);
 			}).pipe(Effect.scoped, Effect.provide(Live)),
 		);
 	});

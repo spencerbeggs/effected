@@ -111,10 +111,34 @@ export class ReachabilityScan extends Schema.Class<ReachabilityScan>("Reachabili
 	unresolved: Schema.Array(UnresolvedImport),
 	/** Every forbidden import the walk reached, sorted by file, then line, then column. */
 	offences: Schema.Array(ReachOffence),
+	/**
+	 * Every non-relative specifier a reached file imports (`effect/Schema`,
+	 * `node:fs`, `#internal`), as written, once each, sorted: the reachable
+	 * closure a dependency check reads, such as "does the root entry reach
+	 * `yaml`?" or "which peers does this subpath need?". Conservative like
+	 * the walk, so a type-only import counts. With `followPackage`, a followed
+	 * specifier is listed and so is everything the files it led to import.
+	 */
+	specifiers: Schema.Array(Schema.String),
 }) {
 	/** One `file:line:column specifier via chain` label per offence: `[]` means the entries reach nothing forbidden. */
 	get violations(): ReadonlyArray<string> {
 		return this.offences.map((offence) => offence.label);
+	}
+
+	/**
+	 * The package names `specifiers` reach (`effect`
+	 * for `effect/Schema`, `@org/pkg` for `@org/pkg/x`), once each, sorted. A
+	 * `node:`, URL-scheme, `#`-subpath or absolute specifier names no package
+	 * and is left out; read `specifiers` for those.
+	 */
+	get packages(): ReadonlyArray<string> {
+		const names = new Set<string>();
+		for (const specifier of this.specifiers) {
+			const name = packageNameOf(specifier);
+			if (name !== undefined) names.add(name);
+		}
+		return [...names].sort(byCodeUnit);
 	}
 }
 
@@ -430,7 +454,10 @@ export class ImportGraph {
 	 * `SourceBoundary.check` uses — but only walked into when `followPackage`
 	 * names a file for it. A relative specifier that resolves to no file is
 	 * reported in `unresolved`, never dropped: the part of the graph behind it
-	 * is unproven.
+	 * is unproven. Every non-relative specifier a reached file imports lands in
+	 * `specifiers`, and the package names they spell in `packages`, so the
+	 * same walk answers a dependency-closure check (pass `forbid: []` when
+	 * that is the only question).
 	 */
 	static readonly reachability = Effect.fn("effected.workspaces.ImportGraph.reachability")(function* (
 		options: ReachabilityOptions,
@@ -468,6 +495,7 @@ export class ImportGraph {
 			path.isAbsolute(given) ? given : path.join(options.root, ...given.split("/"));
 
 		const files: Array<string> = [];
+		const specifiers = new Set<string>();
 		const offences: Array<ReachOffence> = [];
 		const unresolved: Array<UnresolvedImport> = [];
 		const reportedUnresolved = new Set<string>();
@@ -510,6 +538,7 @@ export class ImportGraph {
 				);
 			}
 			for (const specifier of SourceBoundary.importSpecifiers(text)) {
+				if (!specifier.startsWith(".")) specifiers.add(specifier);
 				let target: string | undefined;
 				if (specifier.startsWith(".")) {
 					target = path.resolve(path.dirname(current.full), specifier);
@@ -534,6 +563,7 @@ export class ImportGraph {
 			files: files.sort(byCodeUnit),
 			unresolved: unresolved.sort((a, b) => byCodeUnit(a.file, b.file) || byCodeUnit(a.specifier, b.specifier)),
 			offences: offences.sort(byPosition),
+			specifiers: [...specifiers].sort(byCodeUnit),
 		});
 	});
 

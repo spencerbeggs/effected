@@ -8,6 +8,11 @@
 * Updated git
 * Updated @effected/plugin
 * Updated @effected/workspaces: monorepo tooling
+* Updated @effected/mcp-kit
+* Updated @effected/testing
+* Updated @effected/workspaces/testing: the repo-shape checks
+* Updated Never hand-edit the construct index — regenerate it
+* Updated Schema standards
 
 ## 2026-12-15
 

@@ -118,6 +118,23 @@ run: `cmp -s` against a copy saved before the edit must report a difference,
 or a `grep -c` of the mutated text must count it. This is the per-file read
 above, applied to the apply step as well as the revert.
 
+#### Inside a generator, parenthesize a mutant's `yield*`
+
+`yield*` takes a whole assignment expression, so a mutant written
+`const ok = yield* check(x) || true` parses as `yield* (check(x) || true)`.
+The `|| true` applies to the effect value, which is always truthy, so it never
+runs. The effect is yielded exactly as before, the mutant is the original code,
+and its green run reads as a test that cannot see the change. Wrap the yield
+before you apply an operator to its result:
+
+```ts
+const ok = (yield* check(x)) || true  // the mutant you meant
+```
+
+The same holds for `&&`, `??`, a comparison or a ternary written after a
+`yield*` in an `Effect.gen` body. Read the mutated line back and check the
+parentheses before you run it.
+
 #### In zsh, a `$VAR` holding several names is ONE word
 
 zsh does not word-split an unquoted parameter expansion, while bash does. A

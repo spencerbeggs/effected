@@ -327,6 +327,57 @@ describe("McpHarness", () => {
 		}),
 	);
 
+	describe("a server that refuses initialize", () => {
+		/**
+		 * `fixtures/fake-server.mjs --fail-initialize`, in process: every `initialize` is answered with a -32602 error,
+		 * any other request with `{}`, and a notification is not answered.
+		 */
+		const refusingServer = Layer.effectDiscard(
+			Effect.gen(function* () {
+				const stdio = yield* Stdio.Stdio;
+				yield* stdio.stdin.pipe(
+					Stream.decodeText(),
+					Stream.splitLines,
+					Stream.map((line) => JSON.parse(line) as { readonly id?: unknown; readonly method?: string }),
+					Stream.filter((message) => message.id !== undefined),
+					Stream.map(
+						(message) =>
+							`${JSON.stringify(
+								message.method === "initialize"
+									? { jsonrpc: "2.0", id: message.id, error: { code: -32602, message: "unsupported protocol version" } }
+									: { jsonrpc: "2.0", id: message.id, result: {} },
+							)}\n`,
+					),
+					Stream.run(stdio.stdout()),
+					Effect.forkScoped,
+				);
+			}),
+		);
+		const methods = (harness: McpHarness) =>
+			Effect.map(harness.sentSoFar, (sent) => sent.map((frame) => (frame as { readonly method?: string }).method));
+
+		it.effect("initialize returns the refusal and sends no notifications/initialized after it", () =>
+			Effect.gen(function* () {
+				const harness = yield* McpHarness.make(refusingServer);
+				const response = yield* harness.initialize;
+				assert.strictEqual((response.error as { readonly code: number }).code, -32602);
+				// A round trip after the refusal: a notification sent behind the response would be recorded by now.
+				yield* harness.request("ping");
+				assert.deepStrictEqual(yield* methods(harness), ["initialize", "ping"]);
+			}),
+		);
+
+		it.effect("initializeWith returns the refusal and sends no notifications/initialized after it", () =>
+			Effect.gen(function* () {
+				const harness = yield* McpHarness.make(refusingServer);
+				const response = yield* harness.initializeWith("2025-06-18");
+				assert.strictEqual((response.error as { readonly code: number }).code, -32602);
+				yield* harness.request("ping");
+				assert.deepStrictEqual(yield* methods(harness), ["initialize", "ping"]);
+			}),
+		);
+	});
+
 	it.effect("sentSoFar records sendRaw values and requests in order", () =>
 		Effect.gen(function* () {
 			const harness = yield* McpHarness.make(fixtureServer());

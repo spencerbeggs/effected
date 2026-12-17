@@ -1307,6 +1307,23 @@ describe("Git surface — locating a repository from inside a git hook (#1123)",
 		),
 	);
 
+	it.effect("stamp honours ignoreRepositoryEnv, stamping the repository the cwd is in rather than the hook's", () =>
+		inHook(
+			Effect.gen(function* () {
+				const git = yield* Git;
+				// The control: the inherited GIT_DIR names the linked worktree, whose HEAD is the born `side` branch.
+				const inherited = yield* git.stamp(other);
+				assert.strictEqual(inherited.ref, "refs/heads/side");
+				assert.isString(inherited.head);
+				// With the option, `other` answers for itself: an unborn `main`, so no commit, through both processes.
+				const located = yield* git.stamp(other, { ignoreRepositoryEnv: true });
+				assert.strictEqual(located.ref, "refs/heads/main");
+				assert.isUndefined(located.head);
+				assert.isUndefined(located.index);
+			}),
+		),
+	);
+
 	it.effect("the removed variables are exactly the installed git's --local-env-vars", () =>
 		run(
 			Effect.gen(function* () {
