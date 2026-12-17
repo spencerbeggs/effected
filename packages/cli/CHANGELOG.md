@@ -1,5 +1,26 @@
 # @effected/cli
 
+## 0.38.9
+
+### Features
+
+- `effected action build` reports a bad `[action] manifest` path as a config error and exits 2, like any other `effected.toml` that will not load [#1739][#1739]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli-kit | dependency | updated | 0.42.0 | 0.42.0 |
+| @effected/engine | dependency | updated | 0.26.2 | 0.27.0 |
+| @effected/env | dependency | updated | 0.15.1 | 0.15.1 |
+| @effected/kit | dependency | updated | 0.24.0 | 0.24.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1739]: https://github.com/spencerbeggs/effected/pull/1739
+
 ## 0.38.8
 
 ### Dependencies

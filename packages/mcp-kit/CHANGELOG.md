@@ -1,5 +1,23 @@
 # @effected/mcp
 
+## 0.25.1
+
+### Bug Fixes
+
+- `McpHarness.initialize` no longer sends `notifications/initialized` after the server refuses the `initialize` request, matching `initializeWith` [#1739][#1739]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/kit | dependency | updated | 0.24.0 | 0.24.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1739]: https://github.com/spencerbeggs/effected/pull/1739
+
 ## 0.25.0
 
 ### Features

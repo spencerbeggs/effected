@@ -1,5 +1,48 @@
 # @effected/workspaces
 
+## 0.53.0
+
+### Features
+
+#### `ImportGraph` reports the specifiers a walk reached
+
+- `ReachabilityScan` gains two fields, so the same walk that proves a forbidden import is unreachable also answers a dependency-closure question:
+
+- `specifiers` lists every non-relative specifier a reached file imports (`effect/Schema`, `node:fs`, `#internal`), as written, once each and sorted. A type-only import counts, as it does for the walk itself. With `followPackage`, a followed specifier is listed along with everything the files it led to import
+
+- `packages` is a getter over `specifiers` that returns the package names they spell (`effect` for `effect/Schema`, `@org/pkg` for `@org/pkg/x`), once each and sorted. A `node:`, URL-scheme, `#`-subpath or absolute specifier names no package and is left out of it
+
+- Pass `forbid: []` when the closure is the only question. [#1739][#1739]
+
+#### `@effected/workspaces/schema`, the release schemas with no IO
+
+- A new subpath for reading a workspace's publish and versioning shape in a Cloudflare Worker or any other runtime without Node. Its JavaScript reaches `effect` alone: no `node:` module and no other kit package.
+
+- Exports `PublishConfig`, `PublishTarget`, `VersioningStrategy`, `VersioningStrategyType`, `ReleaseTag`, `TrackingTag`, `TagStyle` and `classifyTag`
+
+- Each is the same object the root entry exports, so a value decoded through `./schema` is an instance of the root's class
+
+- `PublishConfig` now lives in its own module, and `VersioningStrategy.detect` reaches `WorkspaceDiscovery` through its service key, so neither pulls the discovery, glob or lockfile modules into the entry [#1739][#1739]
+
+```ts
+import { PublishConfig } from "@effected/workspaces/schema";
+import { Schema } from "effect";
+
+const config = Schema.decodeUnknownSync(PublishConfig)({ access: "public" });
+```
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/git | dependency | updated | 0.48.0 | 0.49.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1739]: https://github.com/spencerbeggs/effected/pull/1739
+
 ## 0.52.6
 
 ### Dependencies

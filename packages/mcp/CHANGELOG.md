@@ -1,5 +1,25 @@
 # @effected/mcp
 
+## 0.21.14
+
+### Features
+
+- The `action_build` refusal for an `[action] manifest` that leaves the workspace root names the key to fix and the workspace root it must stay inside [#1739][#1739]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/engine | dependency | updated | 0.26.2 | 0.27.0 |
+| @effected/kit | dependency | updated | 0.24.0 | 0.24.0 |
+| @effected/mcp-kit | dependency | updated | 0.25.0 | 0.25.1 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1739]: https://github.com/spencerbeggs/effected/pull/1739
+
 ## 0.21.13
 
 ### Dependencies

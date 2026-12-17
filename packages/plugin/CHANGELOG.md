@@ -1,5 +1,51 @@
 # @effected/plugin
 
+## 0.13.0
+
+### Features
+
+#### `OtlpCollector.refusingEndpoint()` reads the server from context
+
+- `@effected/plugin/testing` gains `OtlpCollector.layerServer(serverLayer)` and the service it provides, `OtlpCollectorServer`. The layer provides everything `serverLayer` provides, so `OtlpCollector.with` and `OtlpCollector.make` work under it unchanged, and beside that it keeps `serverLayer` itself. `OtlpCollector.refusingEndpoint()`, called with no argument, reads that layer from context, builds a server from it, reads its port and closes it, and answers the URL: a connection to it is refused, as with the argument form. A test that provides `OtlpCollector.layerServer(NodeHttpServer.layerTest)` no longer names the server a second time for its unreachable-collector case.
+
+- `OtlpCollector.refusingEndpoint(server)` is unchanged.
+
+#### `OtlpExportedSpan.raw` is typed
+
+- `OtlpExportedSpan.raw` was `unknown` and is now `OtlpRawSpan`, a span object with the OTLP/JSON field names, every field optional. Its attributes are `OtlpKeyValue` values holding an `OtlpAnyValue`. All three types are exported from `@effected/plugin/testing`, so a test reads `span.raw.status?.code` or `span.raw.traceState` with no cast. [#1739][#1739]
+
+#### `[action] manifest` in `effected.toml`
+
+- An action whose `action.yml` lives outside its package, such as a repository-root manifest for a package in `action/`, can now be built:
+
+```toml
+[action]
+manifest = "../action.yml"
+```
+
+- The path is confined to the workspace root. `runs.*` in that manifest resolve from its own directory, the persisted copy has them rewritten to the `dist/` beside it, and `--check` compares the rewritten copy. A path that leaves the workspace root exits 2 from `effected action build` and is refused by the `action_build` MCP tool, which names the key to fix. The published `schemas/1.0/config.json` accepts the new key. [#1739][#1739]
+
+### Bug Fixes
+
+#### `effected schema validate` keeps `$schema` for a union document
+
+- The bundled `effected schema validate` and the `schema_validate` MCP tool no longer strip a payload's `$schema` when the document's root is a union (`anyOf` or `oneOf`) whose branches declare it, so a valid payload against such a document passes. [#1741][#1741]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli | dependency | updated | 0.38.8 | 0.38.9 |
+| @effected/mcp | dependency | updated | 0.21.13 | 0.21.14 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1739]: https://github.com/spencerbeggs/effected/pull/1739
+
+[#1741]: https://github.com/spencerbeggs/effected/pull/1741
+
 ## 0.12.0
 
 ### Breaking Changes
