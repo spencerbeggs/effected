@@ -1,5 +1,13 @@
 # @effected/github-actions
 
+## 0.46.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/git | dependency | updated | 0.48.0 | 0.49.0 |
+
 ## 0.46.0
 
 ### Features

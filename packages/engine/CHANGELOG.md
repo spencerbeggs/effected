@@ -1,5 +1,37 @@
 # @effected/engine
 
+## 0.27.0
+
+### Breaking Changes
+
+#### `ActionRun.run` can fail with `ManifestPathError`
+
+- The error union of `ActionRun.run` gains `ManifestPathError`, raised when `[action] manifest` in `effected.toml` points outside the workspace root. A handler that matches the union exhaustively must handle it.
+
+- **Migration:** add a `ManifestPathError` branch. Treat it as a config error, the way `PersistPathError` is treated. [#1739][#1739]
+
+### Bug Fixes
+
+#### `effected schema validate` keeps `$schema` for a union document
+
+- A document whose root is a `Schema.Union`, emitted as a root `anyOf` of `$ref`s whose branches each declare and require `$schema`, no longer has the payload's `$schema` stripped before validation. The check for a declared `$schema` now follows `anyOf` and `oneOf` members as well as `$ref` and `allOf`, so a valid payload is no longer reported as missing `$schema` in every branch. [#1741][#1741]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bundler | dependency | updated | 0.13.2 | 0.14.0 |
+| @effected/kit | dependency | updated | 0.24.0 | 0.24.0 |
+| @effected/workspaces | dependency | updated | 0.52.6 | 0.53.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1739]: https://github.com/spencerbeggs/effected/pull/1739
+
+[#1741]: https://github.com/spencerbeggs/effected/pull/1741
+
 ## 0.26.2
 
 ### Dependencies

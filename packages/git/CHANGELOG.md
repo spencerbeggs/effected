@@ -1,5 +1,62 @@
 # @effected/git
 
+## 0.49.0
+
+### Features
+
+#### `@effected/git/commit`, commit-message linting with no IO
+
+- A new subpath for validating a commit message in a hook, a CLI or a Cloudflare Worker. It reaches `effect` and `@effected/source` and no `node:` module, so it loads on workerd.
+
+- `CommitMessage.parse` cleans a raw message the way `git commit` does (comments, the scissors cut, blank lines), then reads a Conventional Commits header, a body and git's trailer block, keeping raw line numbers
+
+- `CommitRules.run` runs a ruleset of plain `CommitRule` values over a message or raw text and returns a `CommitReport`
+
+- `CommitRules.conventional()` ports `@commitlint/config-conventional`'s rules at its severities, with an opt-in `signed-off-by` rule through `{ signedOffBy: true }`. `CommitRules.configure` re-grades or drops a rule by name
+
+- `CommitReport.format()` renders findings as plain text, or with colour through `CommitReport.ansi`. Findings quote an untrusted message, so control and bidirectional characters are written as escapes [#1739][#1739]
+
+```ts
+import { CommitRules } from "@effected/git/commit";
+
+const report = CommitRules.run(
+	CommitRules.conventional({ signedOffBy: true }),
+	"feat: add a thing\n\nSigned-off-by: Ada <ada@example.com>\n",
+);
+report.valid; // true
+console.log(report.format());
+```
+
+#### `Git.stamp` takes locate options
+
+- `Git.stamp(cwd, options?)` now accepts the same `GitLocateOptions` that `Git.gitDir` and `Git.treeIdentity` take, so a stamp reads the repository you located.
+
+- Under `{ ignoreRepositoryEnv: true }` both git processes the stamp spawns run with the repository environment removed, `GIT_INDEX_FILE` included. An inherited `GIT_DIR` (a git hook's) no longer chooses the repository and `GIT_INDEX_FILE` no longer chooses the index: the checkout found from `cwd` answers with its own index. Without the option nothing changes. [#1739][#1739]
+
+```ts
+import { Git } from "@effected/git";
+import { Effect } from "effect";
+
+const program = Effect.gen(function* () {
+	const git = yield* Git;
+	return yield* git.stamp(process.cwd(), { ignoreRepositoryEnv: true });
+});
+```
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/source | dependency | added | — | 0.5.1 |
+
+[#1739][#1739]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1739]: https://github.com/spencerbeggs/effected/pull/1739
+
 ## 0.48.0
 
 ### Features
