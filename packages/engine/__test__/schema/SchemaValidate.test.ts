@@ -157,6 +157,61 @@ describe("SchemaValidate.run", () => {
 		);
 	});
 
+	it.effect("a Schema.Union root whose branches declare $schema validates verbatim", () => {
+		class Envelope extends Schema.Class<Envelope>("Envelope")({
+			$schema: Schema.Literal(BASIC_ID),
+			event: Schema.String,
+		}) {}
+		class Outcome extends Schema.Class<Outcome>("Outcome")({
+			$schema: Schema.Literal(BASIC_ID),
+			planId: Schema.String,
+			conclusion: Schema.String,
+		}) {}
+		const document = emitted(Schema.Union([Envelope, Outcome]), BASIC_ID);
+		return Effect.gen(function* () {
+			assert.property(JSON.parse(document), "anyOf");
+			const report = yield* SchemaValidate.run(input(), deps(basicConfig()));
+			assert.deepStrictEqual(report.findings, []);
+			assert.isTrue(report.valid);
+		}).pipe(
+			Effect.provide(
+				volume({
+					...configSeed({ $schema: BASIC_ID, planId: "p", conclusion: "success" }),
+					[BASIC_PATH]: document,
+				}),
+			),
+		);
+	});
+
+	it.effect("a oneOf root with a branch declaring $schema validates verbatim", () =>
+		Effect.gen(function* () {
+			const report = yield* SchemaValidate.run(viaFile, deps());
+			assert.isTrue(report.valid);
+		}).pipe(
+			Effect.provide(
+				volume(
+					located(
+						{
+							oneOf: [
+								{ $ref: "#/$defs/A" },
+								{ type: "object", properties: { other: { type: "number" } }, required: ["other"] },
+							],
+							$defs: {
+								A: {
+									type: "object",
+									properties: { $schema: { type: "string" }, name: { type: "string" } },
+									required: ["$schema", "name"],
+									additionalProperties: false,
+								},
+							},
+						},
+						`{"$schema":"${BASIC_ID}","name":"x"}`,
+					),
+				),
+			),
+		),
+	);
+
 	it.effect("a closed $ref-rooted document without a declared $schema still strips the pointer", () => {
 		const Plain = Schema.Struct({ name: Schema.String }).annotate({ identifier: "Plain" });
 		return Effect.gen(function* () {

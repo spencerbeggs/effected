@@ -248,8 +248,11 @@ const defsTarget = (document: Record<string, unknown>, ref: string): Record<stri
 // lists it in `properties` and `required`. The declaring properties are not
 // always on the literal root: a `Schema.Class` source emits a bare `$ref` root,
 // an `identifier`-annotated struct emits `#/$defs/<Name>`, and a shared entry
-// under `rootAnnotations` emits `allOf: [{ $ref }]`. Follow local `$defs`
-// pointers and `allOf` members through a visited set.
+// under `rootAnnotations` emits `allOf: [{ $ref }]`, and a `Schema.Union` source
+// emits a root `anyOf` of `$ref`s whose branches each declare it. Follow local
+// `$defs` pointers and `allOf`, `anyOf` and `oneOf` members through a visited
+// set: when any branch declares `$schema`, the payload keeps it, since a branch
+// that does not declare it cannot be the one a `$schema`-carrying payload meets.
 const declaresSchemaProperty = (document: Record<string, unknown>): boolean => {
 	const declares = (node: Record<string, unknown>): boolean => {
 		const properties = node.properties;
@@ -268,10 +271,12 @@ const declaresSchemaProperty = (document: Record<string, unknown>): boolean => {
 				queue.push(target);
 			}
 		}
-		if (Array.isArray(node.allOf)) {
-			for (const member of node.allOf) {
-				if (Predicate.isObject(member)) {
-					queue.push(member);
+		for (const members of [node.allOf, node.anyOf, node.oneOf]) {
+			if (Array.isArray(members)) {
+				for (const member of members) {
+					if (Predicate.isObject(member)) {
+						queue.push(member);
+					}
 				}
 			}
 		}
