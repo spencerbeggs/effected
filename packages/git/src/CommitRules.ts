@@ -24,6 +24,28 @@ export type CommitSeverity = typeof CommitSeverity.Type;
  * What a rule's `check` reports: what is wrong, where, and optionally what to write instead. The runner adds the
  * rule's name and severity.
  *
+ * @remarks
+ * `line` and `suggestion` are optional keys, so under `exactOptionalPropertyTypes` they take no explicit
+ * `undefined`: `{ line: message.body?.line }` does not compile. Narrow first, or leave the key out to point at the
+ * header.
+ *
+ * @example
+ * ```ts
+ * import type { CommitRule } from "@effected/git/commit";
+ *
+ * const bodyRequired: CommitRule = {
+ * 	name: "body-required",
+ * 	severity: "warning",
+ * 	*check(message) {
+ * 		if (message.body === undefined) {
+ * 			yield { message: "explain the change in a body" };
+ * 		} else if (message.body.text.length < 20) {
+ * 			yield { message: "body is too short", line: message.body.line };
+ * 		}
+ * 	},
+ * };
+ * ```
+ *
  * @public
  */
 export interface CommitRuleReport {
