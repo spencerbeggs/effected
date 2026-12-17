@@ -97,6 +97,36 @@ const collect = (requests: SubscriptionRef.SubscriptionRef<ReadonlyArray<OtlpReq
 		return HttpServerResponse.jsonUnsafe({});
 	});
 
+/** Build `server` in a memo map of its own, read its endpoint, and close it, so nothing listens there any more. */
+const refused = <E, R>(
+	server: Layer.Layer<HttpServer.HttpServer, E, R>,
+): Effect.Effect<string, E, Exclude<R, Scope.Scope>> =>
+	Effect.scoped(
+		Effect.gen(function* () {
+			const scope = yield* Scope.Scope;
+			const context = yield* Layer.buildWithMemoMap(server, Layer.makeMemoMapUnsafe(), scope);
+			return yield* endpointOf(Context.get(context, HttpServer.HttpServer), "OtlpCollector.refusingEndpoint");
+		}),
+	);
+
+/**
+ * The server layer an {@link OtlpCollector} test provides, kept so `OtlpCollector.refusingEndpoint()` can build a
+ * server of its own from it. Imported from `@effected/plugin/testing`.
+ *
+ * @remarks
+ * Provide it through {@link OtlpCollector.layerServer}, which provides the `HttpServer` beside it, rather than by
+ * hand. `layer` needs nothing in `R`: the services the server layer required were supplied when it was provided.
+ *
+ * @public
+ */
+export class OtlpCollectorServer extends Context.Service<
+	OtlpCollectorServer,
+	{
+		/** The server layer, its requirements already supplied; its build failure is typed `unknown`. */
+		readonly layer: Layer.Layer<HttpServer.HttpServer, unknown>;
+	}
+>()("@effected/testing/OtlpCollectorServer") {}
+
 /**
  * A real OTLP/HTTP JSON collector on a loopback port, for a test whose program exports from another process: a CLI,
  * an MCP server or a language server started as a child, pointed at {@link OtlpCollector.endpoint} through
@@ -105,7 +135,9 @@ const collect = (requests: SubscriptionRef.SubscriptionRef<ReadonlyArray<OtlpReq
  * @remarks
  * {@link OtlpCollector.make} serves on the `HttpServer` in `R`, so the test provides the platform's server.
  * `NodeHttpServer.layerTest` from `@effect/platform-node` listens on `127.0.0.1` on a port the system picks, which is
- * the form to use. The collector holds the server's one handler, so give each collector its own server.
+ * the form to use. The collector holds the server's one handler, so give each collector its own server. Provide it
+ * as `OtlpCollector.layerServer(NodeHttpServer.layerTest)` when the same test also needs an endpoint that refuses
+ * connections: {@link OtlpCollector.(refusingEndpoint:1)} then reads the server layer from context too.
  *
  * `NodeHttpServer.layerTest` also provides `FileSystem`, `Path` and an `HttpClient`, but its type declares no
  * `ChildProcessSpawner`, so a test that spawns its child merges `NodeServices.layer` beside it:
@@ -246,6 +278,46 @@ export class OtlpCollector {
 	);
 
 	/**
+	 * Provide the `HttpServer` built from `server` together with {@link OtlpCollectorServer}, which holds `server` itself,
+	 * so {@link OtlpCollector.with}, {@link OtlpCollector.make} and the no-argument
+	 * {@link OtlpCollector.(refusingEndpoint:1)} all work under the one provided layer.
+	 *
+	 * @remarks
+	 * Pass `NodeHttpServer.layerTest`. This layer provides everything `server` provides (for `layerTest`, its test
+	 * `HttpClient`, `FileSystem` and `Path` too), built once, as `server` alone would be.
+	 * The {@link OtlpCollectorServer} it provides keeps `server` with the services it required already supplied, so
+	 * `refusingEndpoint()` can build another server from it later and needs nothing more in `R`.
+	 *
+	 * Bind the result to a `const` once: a layer is memoized by reference.
+	 */
+	static readonly layerServer = <ROut, E, R>(
+		server: Layer.Layer<ROut | HttpServer.HttpServer, E, R>,
+	): Layer.Layer<ROut | HttpServer.HttpServer | OtlpCollectorServer, E, R> =>
+		Layer.merge(
+			server,
+			Layer.effect(
+				OtlpCollectorServer,
+				Effect.map(Effect.context<R>(), (context) =>
+					OtlpCollectorServer.of({ layer: Layer.provide(server, Layer.succeedContext(context)) }),
+				),
+			),
+		);
+
+	/**
+	 * An OTLP endpoint URL that refuses connections, for a test of a program whose exporter cannot reach its collector,
+	 * built from the server layer that {@link OtlpCollector.layerServer} provided.
+	 *
+	 * @remarks
+	 * It reads {@link OtlpCollectorServer} from `R` and then does what {@link OtlpCollector.(refusingEndpoint:2)} does
+	 * with that layer: builds a server of its own, reads its port and closes it before it answers the URL. So a test
+	 * that provides `OtlpCollector.layerServer(NodeHttpServer.layerTest)` for {@link OtlpCollector.with} gets a refused
+	 * endpoint under the same layer, without naming the server again. Each call opens and closes a server of its own.
+	 *
+	 * The test built the same layer once already when it provided it, so a failure to build it again is a defect, not a
+	 * typed error. Dies when the server listens on a Unix socket, as {@link OtlpCollector.make} does.
+	 */
+	static refusingEndpoint(): Effect.Effect<string, never, OtlpCollectorServer>;
+	/**
 	 * An OTLP endpoint URL that refuses connections, for a test of a program whose exporter cannot reach its collector.
 	 *
 	 * @remarks
@@ -260,39 +332,19 @@ export class OtlpCollector {
 	 *
 	 * Dies when `server` listens on a Unix socket, as {@link OtlpCollector.make} does.
 	 */
-	static readonly refusingEndpoint = <E, R>(
+	static refusingEndpoint<E, R>(
 		server: Layer.Layer<HttpServer.HttpServer, E, R>,
-	): Effect.Effect<string, E, Exclude<R, Scope.Scope>> =>
-		Effect.scoped(
-			Effect.gen(function* () {
-				const scope = yield* Scope.Scope;
-				const context = yield* Layer.buildWithMemoMap(server, Layer.makeMemoMapUnsafe(), scope);
-				return yield* endpointOf(Context.get(context, HttpServer.HttpServer), "OtlpCollector.refusingEndpoint");
-			}),
-		);
-
-	/**
-	 * An OTLP endpoint URL on the `HttpServer` in `R` that rejects every export, for a test of a program whose exporter
-	 * cannot deliver, under the same provided server layer as {@link OtlpCollector.with}.
-	 *
-	 * @remarks
-	 * It serves on the server for the life of the current scope and answers every request `404` with no body, a status
-	 * an OTLP exporter does not retry, so the export fails on its first attempt. The connection itself is accepted: an
-	 * exporter fails on the response, not on the connect. When the test needs a connection that is refused, use
-	 * {@link OtlpCollector.refusingEndpoint} instead.
-	 *
-	 * The server holds one handler, so a test does not make a collector on the same server.
-	 *
-	 * Dies when the server listens on a Unix socket, as {@link OtlpCollector.make} does.
-	 */
-	static readonly rejectingEndpoint: Effect.Effect<string, never, HttpServer.HttpServer | Scope.Scope> = Effect.gen(
-		function* () {
-			const server = yield* HttpServer.HttpServer;
-			const endpoint = yield* endpointOf(server, "OtlpCollector.rejectingEndpoint");
-			yield* server.serve(Effect.succeed(HttpServerResponse.empty({ status: 404 })));
-			return endpoint;
-		},
-	);
+	): Effect.Effect<string, E, Exclude<R, Scope.Scope>>;
+	static refusingEndpoint<E, R>(
+		server?: Layer.Layer<HttpServer.HttpServer, E, R>,
+	): Effect.Effect<string, unknown, unknown> {
+		return server === undefined
+			? Effect.gen(function* () {
+					const { layer } = yield* OtlpCollectorServer;
+					return yield* Effect.orDie(refused(layer));
+				})
+			: refused(server);
+	}
 
 	/**
 	 * Run `use` with a fresh collector, which stops serving when `use` ends.

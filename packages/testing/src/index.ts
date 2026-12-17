@@ -26,7 +26,7 @@ export type {
 } from "./OtlpCapture.js";
 export { OtlpCapture } from "./OtlpCapture.js";
 export type { OtlpCollectorUntilOptions } from "./OtlpCollector.js";
-export { OtlpCollector, OtlpCollectorTimeout } from "./OtlpCollector.js";
+export { OtlpCollector, OtlpCollectorServer, OtlpCollectorTimeout } from "./OtlpCollector.js";
 export type { SourceProcessOptions, SourceProcessResult } from "./SourceProcess.js";
 export { SourceProcess } from "./SourceProcess.js";
 export type { CapturedSpan, SpanAncestorsOptions, SpanCaptureShape, SpanOutcome } from "./SpanCapture.js";

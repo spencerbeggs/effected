@@ -53,10 +53,10 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-17T18:30:15Z
+  at: 2026-12-17T18:47:38Z
 x-okfit-integrity:
   generated:
-    body: 267c42ced36feefc
+    body: 574250345ada96ca
 ---
 
 # @effected/testing
@@ -360,14 +360,17 @@ nothing listens on the port, so a connection is refused at once on every
 platform; the port is free again, so a test uses the URL at once and asserts
 that the export failed, never which error code.
 
-`OtlpCollector.rejectingEndpoint` is the context form (#1730): it serves on
-the `HttpServer` in `R`, the server `with` and `make` read, for the life of
-the scope, and answers every request `404`, a status an OTLP exporter does
-not retry, so the export fails on its first attempt. The connection is
-accepted, so it is not an unreachable collector; a test that needs a refused
-connection keeps `refusingEndpoint(server)`. `HttpServer` exposes only
-`serve` and `address`, so a context form cannot open and close a server of
-its own.
+`OtlpCollector.refusingEndpoint()` is the context form (#1730), so one
+provided layer serves `with`, `make` and the refused endpoint. Core's
+`HttpServer` exposes only `serve` and `address`, so a context `HttpServer`
+cannot open and close a server of its own; the context form therefore reads
+the server LAYER instead. `OtlpCollector.layerServer(serverLayer)` provides
+everything `serverLayer` provides (built once) plus `OtlpCollectorServer`, a
+service holding `serverLayer` with the requirements it had at provide time
+already supplied (`Layer.succeedContext` of the captured context), typed
+`Layer<HttpServer, unknown>`. The no-argument form builds that layer exactly
+as the argument form does and turns its build failure into a defect: the
+same layer built once already when the test provided it.
 
 `NodeHttpServer.layerTest` declares `FileSystem`, `Path` and an
 `HttpClient` but no `ChildProcessSpawner`, so a test whose child the test
@@ -573,8 +576,8 @@ here.
 [^otlp-capture-ts]: `packages/testing/src/OtlpCapture.ts` — `make`,
     `OtlpExportedSpan`, `OtlpRawSpan`, `OtlpKeyValue`, `OtlpAnyValue`, `OtlpSpanKind`, `OtlpRequest` and `OtlpExportedLog`.
 [^otlp-collector-ts]: `packages/testing/src/OtlpCollector.ts` — `make`,
-    `with`, `refusingEndpoint`, `rejectingEndpoint`, `spansUntil`, `logsUntil`, `ancestors` and
-    `ancestorNames`.
+    `with`, `layerServer`, `refusingEndpoint` (both forms), `OtlpCollectorServer`, `spansUntil`,
+    `logsUntil`, `ancestors` and `ancestorNames`.
 [^spawn-faults-ts]: `packages/testing/src/SpawnFaults.ts` —
     `dyingFinalizer`.
 [^module-graph-ts]: `packages/testing/src/ModuleGraph.ts` — `walk`,

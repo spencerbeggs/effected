@@ -20,6 +20,7 @@ export {
 	type OtlpAnyValue,
 	type OtlpAttributes,
 	OtlpCollector,
+	OtlpCollectorServer,
 	OtlpCollectorTimeout,
 	type OtlpCollectorUntilOptions,
 	type OtlpExportedLog,
