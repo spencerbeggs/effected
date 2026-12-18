@@ -318,11 +318,19 @@ const keepPieces = (
 	if (!controls && !spaces) return kept === "" ? [] : [{ text: kept }];
 	const pattern = controls && spaces ? CONTROL_OR_SPACE_LOOKALIKE : controls ? EVERY_CONTROL : SPACE_LOOKALIKE;
 	const pieces: Array<UntrustedTextSpan> = [];
+	// One marker span per distinct code point, shared by its repeats. A hostile run is one character many times over,
+	// and a span and a marker string apiece made the collector's work grow faster than the text.
+	const markers = new Map<number, UntrustedTextSpan>();
 	let from = 0;
 	for (const match of kept.matchAll(pattern)) {
 		if (match.index > from) pieces.push({ text: kept.slice(from, match.index) });
 		const codePoint = match[0].codePointAt(0) as number;
-		pieces.push({ text: UntrustedText.marker(codePoint), codePoint });
+		let marker = markers.get(codePoint);
+		if (marker === undefined) {
+			marker = { text: UntrustedText.marker(codePoint), codePoint };
+			markers.set(codePoint, marker);
+		}
+		pieces.push(marker);
 		from = match.index + match[0].length;
 	}
 	if (from < kept.length) pieces.push({ text: kept.slice(from) });
