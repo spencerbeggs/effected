@@ -189,7 +189,7 @@ describe("the line index", () => {
 		// `LineIndex` (default LSP line breaks) while its line loop runs over
 		// `preprocessLines`. The two must agree about every line start, plus
 		// the one line the preprocessor omits: the phantom empty line after a
-		// trailing `\n`, where the root's end point sits. Every string of up
+		// trailing line ending, where the root's end point sits. Every string of up
 		// to five characters over a terminator-heavy alphabet.
 		const alphabet = ["a", "\n", "\r", " ", "\u2028"];
 		let frontier = [""];
@@ -201,7 +201,7 @@ describe("the line index", () => {
 		assert.strictEqual(corpus.length, 3906, "the corpus walk must enumerate every string");
 		for (const source of corpus) {
 			const expected = preprocessLines(source).map((line) => line.start);
-			if (source.endsWith("\n")) expected.push(source.length);
+			if (/[\n\r]$/.test(source)) expected.push(source.length);
 			const index = LineIndex.make(source);
 			const actual = Array.from({ length: index.lineCount }, (_, line) => index.lineStart(line));
 			assert.deepStrictEqual(actual, expected, `line starts disagree for ${JSON.stringify(source)}`);

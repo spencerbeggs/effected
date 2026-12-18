@@ -44,6 +44,16 @@ export const isHtmlBlockEnd = (block: BlockNode, rest: string): boolean => {
 	return reHtmlBlockClose[type]?.test(rest) ?? false;
 };
 
+/**
+ * Whether a root-level HTML block's source still waits for its closing
+ * pattern. Such a block runs to the end of the document and takes in anything
+ * appended after it; types 6 and 7 end at a blank line instead.
+ */
+export const isHtmlBlockUnclosed = (source: string): boolean => {
+	const type = reHtmlBlockOpen.findIndex((open, index) => index > 0 && open.test(source.split(/[\r\n]/, 1)[0] ?? ""));
+	return type >= 1 && type <= 5 && !(reHtmlBlockClose[type]?.test(source) ?? false);
+};
+
 /** HTML block: absorbs lines verbatim, contains nothing. */
 export const htmlBlockConstruct: BlockConstruct = {
 	type: "html",

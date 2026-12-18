@@ -32,6 +32,9 @@ export const setextHeadingStart: BlockStart = {
 		// definition plus a thematic break, not a heading.
 		extractDefinitions(container);
 		if (container.stringContent.length === 0) {
+			// The definitions took every earlier line, so when the underline is
+			// `=` it is the paragraph's first line.
+			container.startOffset = scanner.lineStart + scanner.nextNonspace;
 			return 0;
 		}
 

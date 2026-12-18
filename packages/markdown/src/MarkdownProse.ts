@@ -1,0 +1,397 @@
+// A document read as prose: its blocks of running text, the sentences in each,
+// and the way back from an offset in the extracted text to the source.
+
+import { imageDescriptionOf } from "./internal/imageDescriptions.js";
+import type { SentenceHints } from "./internal/sentences.js";
+import { sentenceBounds } from "./internal/sentences.js";
+import type { CharacterSource } from "./internal/textSources.js";
+import { characterSource } from "./internal/textSources.js";
+import type { MarkdownDocument } from "./MarkdownDocument.js";
+import { MarkdownRange } from "./MarkdownEdit.js";
+import type { MarkdownRangeLike } from "./MarkdownFormat.js";
+import type { Heading, MarkdownNode, Paragraph, PhrasingContent, TableCell } from "./MarkdownNode.js";
+
+/**
+ * A kind of content {@link MarkdownProse.of} can leave out.
+ *
+ * - `"blockquote"`, `"footnoteDefinition"`, `"heading"`, `"list"`, `"table"`:
+ *   the block and everything in it.
+ * - `"inlineCode"`: code spans.
+ * - `"image"`: the text between an image's brackets.
+ *
+ * @public
+ */
+export type ProseSkip = "blockquote" | "footnoteDefinition" | "heading" | "image" | "inlineCode" | "list" | "table";
+
+/**
+ * A block that holds a {@link ProseParagraph}.
+ *
+ * @public
+ */
+export type ProseContainer = "blockquote" | "footnoteDefinition" | "orderedListItem" | "unorderedListItem";
+
+/**
+ * What a {@link ProseParagraph} came from. A paragraph inside a container has
+ * the kind of the nearest one; one at the top level is a `"paragraph"`.
+ *
+ * @public
+ */
+export type ProseKind = ProseContainer | "heading" | "paragraph" | "tableCell";
+
+/**
+ * Options for {@link MarkdownProse.of}.
+ *
+ * @public
+ */
+export interface MarkdownProseOptions {
+	/** The kinds to leave out. Defaults to none. */
+	readonly skip?: ReadonlyArray<ProseSkip>;
+	/**
+	 * Names written in lower case that may open a sentence, such as `"npm"`.
+	 * Without its name here, a sentence that opens with one joins the sentence
+	 * before it. Each is matched as a whole word, case included.
+	 */
+	readonly names?: ReadonlyArray<string>;
+}
+
+/**
+ * One sentence of a {@link ProseParagraph}.
+ *
+ * @public
+ */
+export interface ProseSentence {
+	/** The sentence's plain text, with no surrounding space. */
+	readonly text: string;
+	/** Where the sentence starts in {@link ProseParagraph.text}. */
+	readonly start: number;
+	/** The sentence's source range, inner markup included. */
+	readonly range: MarkdownRange;
+}
+
+/** A stretch of a paragraph's text with one way back to the source. */
+interface Piece {
+	readonly at: number;
+	readonly source: (index: number) => CharacterSource;
+}
+
+interface ParagraphInput {
+	readonly kind: ProseKind;
+	readonly within: ReadonlyArray<ProseContainer>;
+	readonly node: Heading | Paragraph | TableCell;
+	readonly text: string;
+	readonly pieces: ReadonlyArray<Piece>;
+	readonly hints: SentenceHints;
+}
+
+// Assigned in the class body, which alone can reach the private constructor.
+let makeParagraph: (input: ParagraphInput) => ProseParagraph;
+
+/**
+ * One block of running text: a paragraph, a heading or a table cell.
+ *
+ * Instances come from {@link MarkdownProse.of}.
+ *
+ * @public
+ */
+export class ProseParagraph {
+	readonly kind: ProseKind;
+	/** Every container the text sits in, outermost first. */
+	readonly within: ReadonlyArray<ProseContainer>;
+	/** The node the text came from. */
+	readonly node: Heading | Paragraph | TableCell;
+	/**
+	 * The plain text. A line ending in the source is a space here, as a hard
+	 * break is.
+	 */
+	readonly text: string;
+	/** The node's source range. */
+	readonly range: MarkdownRange;
+	readonly sentences: ReadonlyArray<ProseSentence>;
+
+	readonly #pieces: ReadonlyArray<Piece>;
+
+	static {
+		makeParagraph = (input) => new ProseParagraph(input);
+	}
+
+	private constructor(options: ParagraphInput) {
+		this.kind = options.kind;
+		this.within = options.within;
+		this.node = options.node;
+		this.text = options.text;
+		this.#pieces = options.pieces;
+		const { start, end } = options.node.position;
+		this.range = MarkdownRange.make({ offset: start.offset, length: end.offset - start.offset });
+		this.sentences = sentenceBounds(options.text, options.hints).map((bounds) => ({
+			text: options.text.slice(bounds.start, bounds.end),
+			start: bounds.start,
+			range: this.sourceRange({ offset: bounds.start, length: bounds.end - bounds.start }),
+		}));
+	}
+
+	/**
+	 * The source offset of the character at `offset` in {@link ProseParagraph.text}.
+	 *
+	 * @remarks
+	 * Never decreases as `offset` grows. A character written as an escape or a
+	 * character reference gives the offset where that starts. The text's length
+	 * gives the offset just past its last character. For the end of a match use
+	 * {@link ProseParagraph.sourceRange}: the offset after a match's last
+	 * character can lie past a closing `**` or a link's URL.
+	 *
+	 * @param offset - An offset into the text, clamped to it.
+	 * @returns The offset into the document's source.
+	 */
+	toSource(offset: number): number {
+		if (this.text.length === 0) return this.range.offset;
+		const index = Math.max(0, Math.trunc(offset) || 0);
+		return index >= this.text.length ? this.#sourceOf(this.text.length - 1).end : this.#sourceOf(index).start;
+	}
+
+	/**
+	 * The source range of a span of {@link ProseParagraph.text}: from its first
+	 * character to just past its last.
+	 *
+	 * @remarks
+	 * The range covers whatever markup lies between the two, and none outside
+	 * them, so a match inside a link's text stays inside it. For a match in a
+	 * sentence, add {@link ProseSentence.start} to the offset.
+	 *
+	 * @param span - An `offset` and `length` in the text, clamped to it.
+	 * @returns The range in the document's source.
+	 */
+	sourceRange(span: MarkdownRangeLike): MarkdownRange {
+		const from = Math.min(Math.max(0, span.offset), this.text.length);
+		const to = Math.min(Math.max(from, span.offset + span.length), this.text.length);
+		const start = this.toSource(from);
+		const end = to > from ? this.#sourceOf(to - 1).end : start;
+		return MarkdownRange.make({ offset: start, length: Math.max(0, end - start) });
+	}
+
+	#sourceOf(index: number): CharacterSource {
+		const pieces = this.#pieces;
+		let low = 0;
+		let high = pieces.length - 1;
+		while (low < high) {
+			const middle = (low + high + 1) >>> 1;
+			if ((pieces[middle]?.at ?? 0) <= index) low = middle;
+			else high = middle - 1;
+		}
+		const piece = pieces[low];
+		return piece === undefined ? { start: this.range.offset, end: this.range.offset } : piece.source(index - piece.at);
+	}
+}
+
+const rangeOfNode = (node: MarkdownNode): CharacterSource => ({
+	start: node.position.start.offset,
+	end: node.position.end.offset,
+});
+
+/** What a document, a container or a list item holds. */
+type Block = MarkdownDocument["root"]["children"][number];
+
+/** Accumulates one paragraph's text with its way back to the source. */
+class TextBuilder {
+	text = "";
+	readonly pieces: Array<Piece> = [];
+	readonly code = { opens: new Set<number>(), spans: new Map<number, number>() };
+	/** Something was left out since the last text. */
+	private seam = false;
+	/** The last thing left out was code. */
+	private skippedCode = false;
+
+	constructor(private readonly skip: ReadonlySet<ProseSkip>) {}
+
+	private push(value: string, source: (index: number) => CharacterSource): void {
+		// One space at a seam: a skipped span between two spaces would leave both.
+		const doubled = this.seam && value.startsWith(" ") && (this.text === "" || this.text.endsWith(" "));
+		const from = doubled ? 1 : 0;
+		if (value.length > from) {
+			if (this.skippedCode) this.code.opens.add(this.text.length + (value[from] === " " ? 1 : 0));
+			this.pieces.push({ at: this.text.length, source: from === 0 ? source : (index) => source(index + from) });
+			this.text += value.slice(from);
+			this.seam = false;
+			this.skippedCode = false;
+		}
+	}
+
+	/** Iterative: an image's description nests past the depth the parser caps the tree at. */
+	add(content: ReadonlyArray<PhrasingContent>): void {
+		const pending = [...content].reverse();
+		const enter = (nodes: ReadonlyArray<PhrasingContent>): void => {
+			for (let index = nodes.length - 1; index >= 0; index -= 1) pending.push(nodes[index] as PhrasingContent);
+		};
+		for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+			this.addNode(node, enter);
+		}
+	}
+
+	private addNode(node: PhrasingContent, enter: (nodes: ReadonlyArray<PhrasingContent>) => void): void {
+		switch (node.type) {
+			case "text":
+				this.push(node.value.replace(/\n/g, " "), (index) => characterSource(node, index));
+				break;
+			case "inlineCode":
+				if (this.skip.has("inlineCode")) {
+					this.seam = true;
+					this.skippedCode = true;
+					break;
+				}
+				this.code.opens.add(this.text.length);
+				this.code.spans.set(this.text.length, this.text.length + node.value.length);
+				this.push(node.value, (index) => characterSource(node, index));
+				break;
+			case "break":
+				this.push(" ", () => rangeOfNode(node));
+				break;
+			case "html":
+				if (/^<br\s*\/?>$/i.test(node.value)) this.push(" ", () => rangeOfNode(node));
+				else this.seam = true;
+				break;
+			case "image":
+			case "imageReference": {
+				if (this.skip.has("image")) {
+					this.seam = true;
+					break;
+				}
+				const description = imageDescriptionOf(node);
+				if (description === undefined) this.push(node.alt ?? "", () => rangeOfNode(node));
+				else enter(description);
+				break;
+			}
+			case "footnoteReference":
+			case "mdxTextExpression":
+				this.seam = true;
+				break;
+			default:
+				enter(node.children);
+				break;
+		}
+	}
+}
+
+/**
+ * A document read as prose: its paragraphs, headings, list items and table
+ * cells as plain text, split into sentences, each with its source range.
+ *
+ * @remarks
+ * Code blocks, HTML, frontmatter, link definitions and MDX expressions hold no
+ * prose and never appear. `skip` leaves out more. A skipped code span or image
+ * does not split its sentence: the text closes over it, with one space where
+ * there was one on each side. A block with no text left is left out.
+ *
+ * Sentences are split by rules for English:
+ *
+ * - A sentence ends at `.`, `!`, `?` or an ellipsis, with any closing quotes or
+ *   brackets, when a space or the end of the block follows.
+ * - It goes on when the next word starts in lower case, unless that word is
+ *   code, follows skipped code or is one of the `names` passed.
+ * - It goes on after common abbreviations (`e.g.`, `Dr.`, `Fig. 2`), an initial
+ *   (`J. Smith`), a dotted acronym (`U.S.`) and a leading number (`1. Install`).
+ *   So a sentence that ends in one of these joins the next.
+ * - Decimals, versions and file names have no space after the period and split
+ *   nothing.
+ * - Nothing spans two blocks, and a line break ends no sentence.
+ *
+ * Other languages are not handled. Text in one that ends sentences with other
+ * marks comes back as a single sentence per block.
+ *
+ * @example
+ * ```ts
+ * import { MarkdownDocument, MarkdownProse } from "@effected/markdown";
+ * import { Result } from "effect";
+ *
+ * const source = "Use the [build *tool*](./tool.md), e.g. `pnpm`. It is fast.\n";
+ * const prose = MarkdownProse.of(Result.getOrThrow(MarkdownDocument.parseResult(source)));
+ * const [paragraph] = prose.paragraphs;
+ * console.log(paragraph?.sentences.map((sentence) => sentence.text));
+ * // => ["Use the build tool, e.g. pnpm.", "It is fast."]
+ *
+ * const at = paragraph?.text.indexOf("tool") ?? -1;
+ * const range = paragraph?.sourceRange({ offset: at, length: 4 });
+ * console.log(source.slice(range?.offset, (range?.offset ?? 0) + (range?.length ?? 0))); // => tool
+ * ```
+ *
+ * @public
+ */
+export class MarkdownProse {
+	/** The blocks of running text, in document order. */
+	readonly paragraphs: ReadonlyArray<ProseParagraph>;
+
+	private constructor(paragraphs: ReadonlyArray<ProseParagraph>) {
+		this.paragraphs = paragraphs;
+	}
+
+	/**
+	 * Read a parsed document as prose. Pure and synchronous.
+	 *
+	 * @param document - The document to read.
+	 * @param options - What to leave out.
+	 * @returns The prose view.
+	 */
+	static of(document: MarkdownDocument, options?: MarkdownProseOptions): MarkdownProse {
+		const skip = new Set(options?.skip);
+		const paragraphs: Array<ProseParagraph> = [];
+
+		const names = new Set(options?.names);
+
+		const read = (
+			node: Heading | Paragraph | TableCell,
+			within: ReadonlyArray<ProseContainer>,
+			kind: ProseKind,
+		): void => {
+			const builder = new TextBuilder(skip);
+			builder.add(node.children);
+			if (builder.text.trim() === "") return;
+			const { text, pieces, code } = builder;
+			paragraphs.push(makeParagraph({ kind, within, node, text, pieces, hints: { ...code, names } }));
+		};
+
+		interface Pending {
+			readonly node: Block;
+			readonly within: ReadonlyArray<ProseContainer>;
+		}
+		const pending: Array<Pending> = [];
+		const enter = (nodes: ReadonlyArray<Block>, within: ReadonlyArray<ProseContainer>): void => {
+			for (let index = nodes.length - 1; index >= 0; index -= 1) {
+				pending.push({ node: nodes[index] as Block, within });
+			}
+		};
+		enter(document.root.children, []);
+		for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+			const { node, within } = next;
+			switch (node.type) {
+				case "paragraph":
+					read(node, within, within[within.length - 1] ?? "paragraph");
+					break;
+				case "heading":
+					if (!skip.has("heading")) read(node, within, "heading");
+					break;
+				case "blockquote":
+				case "footnoteDefinition":
+					if (!skip.has(node.type)) enter(node.children, [...within, node.type]);
+					break;
+				case "list": {
+					if (skip.has("list")) break;
+					const inside = [...within, node.ordered === true ? "orderedListItem" : "unorderedListItem"] as const;
+					for (let index = node.children.length - 1; index >= 0; index -= 1) {
+						enter(node.children[index]?.children ?? [], inside);
+					}
+					break;
+				}
+				case "table":
+					if (skip.has("table")) break;
+					for (const row of node.children) {
+						for (const cell of row.children) read(cell, within, "tableCell");
+					}
+					break;
+				case "mdxJsxFlowElement":
+					enter(node.children, within);
+					break;
+				default:
+					break;
+			}
+		}
+		return new MarkdownProse(paragraphs);
+	}
+}
