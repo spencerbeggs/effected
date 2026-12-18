@@ -123,6 +123,19 @@ describe("the Effect language service profile", () => {
 		for (const pattern of patterns) assert.isTrue(pattern.startsWith("/**/"), pattern);
 	});
 
+	// `**` does not enter a directory whose name starts with a dot, so a checkout under one (a git worktree
+	// in `.claude/worktrees`) loses every override unless the pattern names the dot directory itself.
+	it("repeats every override pattern for a checkout inside a dot directory", () => {
+		for (const { include } of plugins[0]?.overrides ?? []) {
+			const plain = include.filter((pattern) => !pattern.startsWith("/**/.*/"));
+			assert.isAbove(plain.length, 0);
+			assert.deepStrictEqual(
+				include.filter((pattern) => pattern.startsWith("/**/.*/")),
+				plain.map((pattern) => `/**/.*${pattern}`),
+			);
+		}
+	});
+
 	it("is shipped, and stock tsc follows it after the base preset and ignores the plugin", () => {
 		assert.isTrue(existsSync(join(BUILT, "tsconfig/effect.json")), "effect.json");
 		const consumer = join(scratch, "effect-consumer");
