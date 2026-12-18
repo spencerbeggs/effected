@@ -7,6 +7,9 @@
 * Updated workspace
 * Updated The effected build commands: package build, action build and action init
 * Updated @effected/markdown
+* Added @effected/facts
+* Added The fact graph is a contract over effect/reactivity, not an engine of its own
+* Updated effected
 
 ## 2026-12-17
 

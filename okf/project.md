@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T18:27:13Z
+  at: 2026-12-18T23:43:54Z
 x-okfit-integrity:
   generated:
-    body: d9d10011dcffcf8f
+    body: 8cecd0658dccd20a
 ---
 
 # effected
@@ -65,6 +65,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `github-references` | pure | extraction from `github`; the issue-reference grammar as pure functions |
 | `github-commands` | pure | extraction from `github-actions`; the workflow-command grammar (`WorkflowCommand`, and `CommandNeutralizer`, the runner's two-parser rule) as pure functions; a regular dependency of `github-actions` and `cli-kit` |
 | `source` | pure | extraction of the line/character conversion `jsonc`, `yaml`, `toml` and `markdown` each hand-rolled; `LineIndex` (offset to LSP-style zero-based `{ line, character }` and back) and the structural `SourcePosition`/`SourceRange`/`SourceSpan`/`SourceLocation`/`SourceDiagnostic` shapes, no dependency at all; a regular dependency for its adopters |
+| `facts` | pure | port of okfit's fact graph; a memoized derivation graph (`FactGraph`: sources, facts, keyed families, one-batch commits with early cutoff, failures and cycles as values) as a contract over core's unstable `effect/reactivity`, which no public type names; `effect` is its only peer and it has no dependency at all |
 | `github-actions` | integrated | port-with-redesign of the same package's Actions half |
 | `sbom` | integrated | port-with-redesign of the same package's `Attest` knot |
 | `schemastore` | boundary (integrated 2026-08-04 → 2026-09-15) | invention; SchemaStore-shaped JSON Schema documents from Effect Schema sources; its commands are `effected schema` in the tool |
@@ -86,7 +87,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `mcp` | tool — no tier | invention; the `effected-mcp` stdio server with the `identity` tool and the `package_build`, `action_build`, `action_init`, `schema_build`, `schema_check` and `schema_validate` tools over `effect/ai`, `mcp-kit` and `engine` |
 | `engine` | tool — no tier | invention; the tool's shared logic that both front ends report through: `Identity.report`, and the `./schema` subpath (config loader, runner, report classes, version check, the two shipped ajv engines), and the `./build` subpath (`BuildRun`, `ActionRun` and their result classes), built on `kit`, `schemastore` and `bundler` |
 
-The roster is **56 packages**: 51 libraries, one companion (`pnpm-plugin-effected`) and the four packages of the `effected` tool (`plugin`, `cli`, `mcp`, `engine`), which are an application and carry no library tier. `cli-kit`, `mcp-kit`, `kit`, `plugin`, `changesets`, `bundler`, `manifest`, `shell`, `s3`, `markdown-lint`, `pnpm` and `bun` are new npm names, not yet published. `cli`, `mcp` and `engine` published before as the old kit libraries, and their next release is the tool package under the same name. `pnpm-plugin-effected` is already published.
+The roster is **57 packages**: 52 libraries, one companion (`pnpm-plugin-effected`) and the four packages of the `effected` tool (`plugin`, `cli`, `mcp`, `engine`), which are an application and carry no library tier. `cli-kit`, `mcp-kit`, `kit`, `plugin`, `changesets`, `bundler`, `manifest`, `shell`, `s3`, `markdown-lint`, `pnpm`, `bun` and `facts` are new npm names, not yet published. `cli`, `mcp` and `engine` published before as the old kit libraries, and their next release is the tool package under the same name. `pnpm-plugin-effected` is already published.
 
 ### Consumers
 
