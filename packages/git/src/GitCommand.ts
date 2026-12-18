@@ -246,10 +246,12 @@ const stashRef = (index: number): string => `stash@{${index}}`;
  * owns the actual spawn, timeout, and error classification.
  *
  * **Redaction policy.** A constructor whose argv carries a sensitive
- * positional — a config value (`configSet`), or a URL that may embed
- * userinfo (the remote of `fetch`, `fetchUnshallow`, `lsRemote`, `push` and
- * `pull`, and the url of `submoduleAdd`, `submoduleSetUrl`, `remoteAdd` and
- * `remoteSetUrl`) —
+ * positional — a config value (`configSet`, `configAdd`), or an argument that
+ * may be a URL embedding userinfo (the remote of `fetch`, `fetchRefspecs`,
+ * `fetchUnshallow`, `fetchDeepen`, `lfsFetch`, `lsRemote`, `lsRemoteSymref`,
+ * `remotePushUrls`, `push` and `pull`, the url of `clone`, `submoduleAdd`,
+ * `submoduleSetUrl`, `remoteAdd` and `remoteSetUrl`, and every argument of
+ * `raw` past the subcommand) —
  * masks it in {@link GitInvocation.redactedArgs}: a config value becomes
  * `<redacted>` wholesale, a URL keeps everything but its `userinfo@`
  * component. The `Git` service persists only the redacted argv in error

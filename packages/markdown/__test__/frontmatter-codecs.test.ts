@@ -49,6 +49,62 @@ const parsedCapture = (source: string) =>
 		return head;
 	});
 
+describe("FrontmatterDecodeError.diagnostics", () => {
+	const decodeFailure = (codec: FrontmatterCodec, value: string): FrontmatterDecodeError => {
+		const result = codec.decodeResult(capture(codec.format, value));
+		if (Result.isSuccess(result) || result.failure._tag !== "FrontmatterDecodeError") {
+			return assert.fail("expected a FrontmatterDecodeError");
+		}
+		return result.failure;
+	};
+
+	it("answers the engine's own diagnostics for yaml and toml", () => {
+		const yaml = decodeFailure(YamlFrontmatter, "ok: 1\na: [1\n");
+		assert.instanceOf(yaml.cause, YamlParseError);
+		assert.isAbove(yaml.diagnostics.length, 0);
+		assert.deepStrictEqual(
+			yaml.diagnostics,
+			(yaml.cause as YamlParseError).diagnostics.map((entry) => ({ ...entry })),
+		);
+
+		const toml = decodeFailure(TomlFrontmatter, "ok = 1\na = \n");
+		assert.instanceOf(toml.cause, TomlParseError);
+		assert.isAbove(toml.diagnostics.length, 0);
+		assert.deepStrictEqual(
+			toml.diagnostics,
+			(toml.cause as TomlParseError).diagnostics.map((entry) => ({ ...entry })),
+		);
+	});
+
+	it("gives a json entry its code as the message, since the jsonc engine records none", () => {
+		const json = decodeFailure(JsonFrontmatter, '{"a": }');
+		assert.instanceOf(json.cause, JsoncParseError);
+		const [expected] = (json.cause as JsoncParseError).errors;
+		assert.isDefined(expected);
+		assert.deepStrictEqual(json.diagnostics[0], { ...expected, message: expected?.code });
+	});
+
+	it.effect("an offset plus the node's valueStart is the offset in the file", () =>
+		Effect.gen(function* () {
+			const source = "---\nok: 1\na: [1\n---\n\n# Body\n";
+			const node = yield* parsedCapture(source);
+			const error = yield* Effect.flip(YamlFrontmatter.decode(node));
+			if (error._tag !== "FrontmatterDecodeError") return assert.fail("expected a FrontmatterDecodeError");
+			const [first] = error.diagnostics;
+			assert.isDefined(first);
+			const offset = first?.offset ?? Number.NaN;
+			const at = (node.valueStart ?? Number.NaN) + offset;
+			assert.strictEqual(source.slice(at), node.value.slice(offset) + source.slice(4 + node.value.length));
+		}),
+	);
+
+	it("is empty when the cause carries no positions", () => {
+		for (const cause of [new Error("boom"), "boom", undefined, { diagnostics: [{ code: "X" }, null] }]) {
+			assert.deepStrictEqual(new FrontmatterDecodeError({ format: "yaml", cause }).diagnostics, []);
+		}
+	});
+});
+
 describe("frontmatter codecs", () => {
 	describe("YamlFrontmatter", () => {
 		it.effect("decodes a valid yaml capture to data", () =>

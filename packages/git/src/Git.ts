@@ -678,8 +678,8 @@ export class MergeConflictError extends Schema.TaggedError<MergeConflictError>()
  * @remarks
  * The typed "commit or stash first" signal. Unlike {@link MergeConflictError}
  * the working tree is UNTOUCHED — git aborted before changing anything.
- * Only the merge-shaped methods (`pull`, `stashPop`, `stashApply`) can fail
- * with this error.
+ * Only the merge-shaped members (`mergeFastForward`, `pull`, `stashPop`,
+ * `stashApply`) can fail with this error.
  *
  * @public
  */
@@ -12895,11 +12895,10 @@ const isRepositoryScope = (scope: GitConfigScope | undefined): scope is "local" 
  * not exited (`GitRunOptions.forceKillAfter` replaces the grace), so a `git`
  * that ignores `SIGTERM` cannot hold the call open.
  *
- * That ceiling is per run, not per member call. The network-touching members
- * (`clone`, `lsRemote`, `remoteHead`, `fetch`, `fetchRefspecs`, `fetchUnshallow`, `push`, `pull`,
- * `submoduleAdd`, `submoduleUpdate`, `lfsFetch`, and `commitsThatAdd` for each deepen round)
- * first resolve their ssh command with up to two concurrent local `git config` reads, each
- * bounded separately, so their worst case is 60 s (`commitsThatAdd` 60 s per deepen round);
+ * That ceiling is per run, not per member call. A member that contacts a remote (`raw` with
+ * `network: true` included, and `commitsThatAdd` for each deepen round)
+ * first resolves its ssh command with up to two concurrent local `git config` reads, each
+ * bounded separately, so its worst case is 60 s (`commitsThatAdd` 60 s per deepen round);
  * `fetchAny`, which runs `fetch` twice, is 120 s. A consumer merely
  * duplicating a 30 s layer buys nothing but two ceilings racing each other;
  * one whose budget is tighter than the figures above still needs its own.
@@ -13125,8 +13124,9 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 	 * member's `R` is `never`.
 	 *
 	 * @remarks
-	 * The members that read or write a file (`workTreeState`, `submoduleState`, `mergeFastForward`,
-	 * `infoExcludeList`, `infoExcludeAdd`) use the `FileSystem` and `Path` this layer was built with. Provide one
+	 * The members that read or write a file themselves (`checkoutExpecting`, `workTreeState`, `operationInProgress`,
+	 * `submoduleState`, `mergeFastForward`, `infoExcludeList`, `infoExcludeAdd`, `stamp`, `workTreePatch`,
+	 * `workTreePatchEntries`, `wouldOverwrite`, `hashFile`) use the `FileSystem` and `Path` this layer was built with. Provide one
 	 * platform layer at the edge (`NodeServices.layer` from `@effect/platform-node` provides all three) and never
 	 * provide either service to a member call: see {@link Git.withRunOptions} for what re-providing a captured
 	 * context does to a scope's run options.

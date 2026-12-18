@@ -1,7 +1,7 @@
 import { InstanceFinding, InstanceValidator, InstanceValidatorError } from "@effected/schemastore";
 import type { ErrorObject } from "ajv";
 import { Effect, Layer } from "effect";
-import { makeAjv } from "./internal/ajv.js";
+import { makeInstanceAjv } from "./internal/ajv.js";
 
 // `InstanceFinding` carries the same structure `ValidationFinding` does, but
 // its pointer addresses the INSTANCE — keep the mapping its own function so
@@ -18,8 +18,8 @@ const findingFromAjvError = (error: ErrorObject): InstanceFinding =>
 /**
  * The shipped `InstanceValidator` implementation: the same ajv strict-mode
  * setup `AjvValidator` gates documents with — the declared `KeywordFamilies`
- * keywords and the standard `ajv-formats` vocabulary registered, through the
- * one shared `makeAjv` — pointed at a payload instance instead of the
+ * keywords and the standard `ajv-formats` vocabulary registered, through one
+ * shared setup — pointed at a payload instance instead of the
  * meta-schema.
  *
  * @remarks
@@ -36,12 +36,16 @@ const findingFromAjvError = (error: ErrorObject): InstanceFinding =>
  * structured `instancePath` pointer and `keyword` preserved, `allErrors`
  * on, so one run reports every problem, not just the first. A document the
  * engine cannot compile (a meta-schema failure, a strict-mode rejection, a
+ * `$schema` naming a draft other than Draft-07 or 2020-12, a
  * declared keyword whose NAME ajv's grammar refuses) fails
  * `InstanceValidatorError`: unlike `AjvValidator`, whose subject IS the
  * document, this contract's subject is the instance, and a document that
  * yields no verdict is the engine failing to run as a mechanism. The
  * document's own gate is `SchemaValidator`'s job — `effected schema check` runs
  * it before a document is ever published.
+ *
+ * The document's `$schema` picks the draft: Draft-07, also used when it names
+ * none, or 2020-12, which `Schema.toJsonSchemaDocument` in `effect` describes.
  *
  * `strict` defaults to `true` — SchemaStore's gate. Each call builds its own
  * ajv instance, so documents sharing an `$id` never collide.
@@ -71,7 +75,7 @@ export class AjvInstanceValidator {
 		validate: (document, instance, options) =>
 			Effect.try({
 				try: () => {
-					const ajv = makeAjv(document, options?.strict ?? true);
+					const ajv = makeInstanceAjv(document, options?.strict ?? true);
 					const validate = ajv.compile(document);
 					if (validate(instance)) {
 						return [];

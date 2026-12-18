@@ -81,7 +81,9 @@ export interface ProvisionOptions {
 ```
 
 `appId` and `privateKey` carry no `?` — `provision` cannot discover
-credentials on its own, so a caller must already hold both.
+credentials on its own, so a caller must already hold both. `appId` takes
+the app's client id or its numeric app id; GitHub accepts either as the JWT
+issuer.
 
 **The scope-verification field is named `required`, not `permissions`.**
 `permissions` is the name of the field on the *minted token*

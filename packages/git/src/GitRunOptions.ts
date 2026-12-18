@@ -21,8 +21,8 @@ import { Context } from "effect";
  *   rest of the repository environment, so `config` is dropped for those
  *   reads by design; the `untrusted` overrides still reach them.
  * - The members that take a remote address from their caller (`clone`,
- *   `submoduleAdd`, `submoduleUpdate`, `remoteAdd`, `lsRemote`, `remoteHead`
- *   and the fetch members) pin `protocol.ext.allow=never` and
+ *   `submoduleAdd`, `submoduleUpdate`, `remoteAdd`, `lsRemote`, `remoteHead`,
+ *   `raw` and the fetch members) pin `protocol.ext.allow=never` and
  *   `protocol.fd.allow=never` by default, mode or not, as `GIT_CONFIG_COUNT`
  *   entries placed BEFORE `config`'s. Opt back in by passing either key in
  *   `config` (`{ "protocol.ext.allow": "always" }`): a later entry wins.
@@ -148,8 +148,8 @@ export interface GitRunOptions {
 	 *   none, so the fetch only stops using the alternate's objects as a
 	 *   starting point;
 	 * - `--no-recurse-submodules` on a `fetch` or `pull` spawn that carries no
-	 *   recursion flag of its own (`fetch`, `fetchAny`, `fetchRefspecs`,
-	 *   `fetchUnshallow`, `pull` and `commitsThatAdd`'s deepen rounds): a
+	 *   recursion flag of its own (the deepen rounds of `commitsThatAdd`
+	 *   included): a
 	 *   recursing fetch runs git inside each submodule under that submodule's
 	 *   own configuration, which the mode does not read. Pass
 	 *   `recurseSubmodules` to `fetch`, `fetchAny` or `pull` (or
@@ -214,7 +214,7 @@ export interface GitRunOptions {
 	 * network reads (`lsRemote`, `remoteHead`); the write set every mutating
 	 * member. Two vectors need no override for the reads: git starts a pager
 	 * only when stdout is a terminal, and every spawn's stdout is a pipe; and
-	 * the patch members, `diffFile` and `workTreePatch`, already pass `--no-ext-diff --no-textconv`,
+	 * the patch members, `diffFile`, `workTreePatch` and `workTreePatchEntries`, already pass `--no-ext-diff --no-textconv`,
 	 * while the other diff and log members print no patch, so `diff.external`
 	 * and a diff driver's `textconv` or `command` never run.
 	 *
@@ -411,8 +411,8 @@ export interface GitRunOptions {
 	 *   `fetch.bundleURI` and `bundle.<id>.uri` (probed: a fetch with a helper
 	 *   bundle URI in the repository's config runs nothing), `core.pager`
 	 *   and `pager.<cmd>` (stdout is a pipe), `diff.external` and a diff driver's
-	 *   `command` and `textconv` (the patch members, `diffFile` and
-	 *   `workTreePatch`, pass `--no-ext-diff --no-textconv`; the rest print no
+	 *   `command` and `textconv` (the patch members named under "What it
+	 *   covers" pass `--no-ext-diff --no-textconv`; the rest print no
 	 *   patch), `alias.*`, `interactive.diffFilter`, `trailer.<key>.cmd`,
 	 *   `difftool.*`, `mergetool.*`, `man.*`, `browser.*`, `guitool.*`, and
 	 *   `uploadpack.packObjectsHook` (git honours it from protected config only).

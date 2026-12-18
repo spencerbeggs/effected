@@ -14,6 +14,7 @@ import { Effect, FileSystem, JsonPointer, Option, Path, Predicate, Result, Schem
 import { AjvInstanceValidator } from "./AjvInstanceValidator.js";
 import type { ConfigLoadError, ConfigNotFoundError } from "./ConfigLoader.js";
 import { ConfigLoader } from "./ConfigLoader.js";
+import { unsupportedDraft } from "./internal/ajv.js";
 import type { SchemaRunDeps } from "./SchemaRun.js";
 import { VersionCheck, VersionMismatch, VersionMismatchError } from "./VersionCheck.js";
 
@@ -50,7 +51,8 @@ export class MissingSchemaRefError extends Schema.TaggedError<MissingSchemaRefEr
  * The schema reference resolved to no readable document: it is neither an
  * existing file nor an identity any config schema derives (`$id`, a frozen
  * `$id`/`url`, a catalog `url`), or the document it names could not be read or
- * parsed.
+ * parsed, or declares a JSON Schema draft the shipped validator does not read
+ * (it reads Draft-07 and 2020-12; a supplied validator sets its own limits).
  *
  * @public
  */
@@ -250,7 +252,8 @@ const defsTarget = (document: Record<string, unknown>, ref: string): Record<stri
 // an `identifier`-annotated struct emits `#/$defs/<Name>`, and a shared entry
 // under `rootAnnotations` emits `allOf: [{ $ref }]`, and a `Schema.Union` source
 // emits a root `anyOf` of `$ref`s whose branches each declare it. Follow local
-// `$defs` pointers and `allOf`, `anyOf` and `oneOf` members through a visited
+// `$defs` pointers, `allOf`, `anyOf` and `oneOf` members, and the `then`, `else`
+// and `dependentSchemas` branches, which apply to the same object, through a visited
 // set: when any branch declares `$schema`, the payload keeps it, since a branch
 // that does not declare it cannot be the one a `$schema`-carrying payload meets.
 const declaresSchemaProperty = (document: Record<string, unknown>): boolean => {
@@ -278,6 +281,12 @@ const declaresSchemaProperty = (document: Record<string, unknown>): boolean => {
 						queue.push(member);
 					}
 				}
+			}
+		}
+		const dependent = Predicate.isObject(node.dependentSchemas) ? Object.values(node.dependentSchemas) : [];
+		for (const branch of [node.then, node.else, ...dependent]) {
+			if (Predicate.isObject(branch)) {
+				queue.push(branch);
 			}
 		}
 	}
@@ -346,6 +355,7 @@ const locator = (file: string, text: string): ((pointer: string) => SourcePoint 
  * the config loads, carrying the mismatch, so a warn that is followed by a failure
  * can still be shown. A top-level string `$schema` on the payload is stripped
  * before validating unless the document declares it, and the rest goes verbatim.
+ * The document may be Draft-07 (also when it declares no `$schema`) or 2020-12.
  * Findings that do not conform are `valid: false`, never a failure. A leading BOM
  * is ignored, and `column` counts UTF-16 code units.
  *
@@ -428,6 +438,11 @@ export class SchemaValidate {
 			return yield* unresolved(`${source} is not a JSON object`);
 		}
 		const document = parsed as Record<string, unknown>;
+		// The shipped engine's limit, so a validator the caller supplies is not held to it.
+		const unsupported = deps.instanceValidator === undefined ? unsupportedDraft(document) : undefined;
+		if (unsupported !== undefined) {
+			return yield* unresolved(`${source} cannot be validated against: ${unsupported}`);
+		}
 		const found = yield* Effect.gen(function* () {
 			const validator = yield* InstanceValidator;
 			return yield* validator.validate(document, withoutSchemaRef(payload, document));

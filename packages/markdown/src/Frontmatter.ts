@@ -13,8 +13,9 @@
 // yaml and toml engines into their bundle (the config-file tree-shaking
 // rule, applied verbatim).
 
+import type { SourceDiagnostic } from "@effected/source";
 import type { Result } from "effect";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Predicate, Schema } from "effect";
 import type { MarkdownDocument } from "./MarkdownDocument.js";
 import { MarkdownEdit } from "./MarkdownEdit.js";
 import type { Frontmatter as FrontmatterNode } from "./MarkdownNode.js";
@@ -45,15 +46,30 @@ export class FrontmatterFormatMismatchError extends Schema.TaggedError<Frontmatt
 	}
 }
 
+// One entry of a format engine's failure, read by shape: naming the engines'
+// error classes here would put every engine in the root entry point's graph.
+const toDiagnostic = (entry: unknown): ReadonlyArray<SourceDiagnostic> => {
+	if (!Predicate.isObject(entry)) return [];
+	const { code, message, offset, length, line, character } = entry;
+	return typeof code === "string" &&
+		typeof offset === "number" &&
+		typeof length === "number" &&
+		typeof line === "number" &&
+		typeof character === "number"
+		? [{ code, message: typeof message === "string" ? message : code, offset, length, line, character }]
+		: [];
+};
+
 /**
  * Indicates that a frontmatter capture's content failed to parse in its
  * declared format.
  *
  * @remarks
  * The underlying format package's failure is preserved structurally in
- * `cause` — never stringified — so a consumer can reach the positioned
- * diagnostics the format engines carry. Route on the
- * `"FrontmatterDecodeError"` tag with `Effect.catchTag`.
+ * `cause` — never stringified. Read where the content went wrong from
+ * {@link FrontmatterDecodeError.diagnostics}, which needs no import of the
+ * format package. Route on the `"FrontmatterDecodeError"` tag with
+ * `Effect.catchTag`.
  *
  * @public
  */
@@ -65,6 +81,41 @@ export class FrontmatterDecodeError extends Schema.TaggedError<FrontmatterDecode
 }) {
 	override get message(): string {
 		return `frontmatter ${this.format} content failed to parse`;
+	}
+
+	/**
+	 * Where the content failed to parse: the format engine's positioned
+	 * diagnostics, the same shape for yaml, toml and json.
+	 *
+	 * @remarks
+	 * Every position is relative to the capture's `value`, not to the file. Add
+	 * the `Frontmatter` node's `valueStart` to `offset` for the offset in the
+	 * whole file. The json engine records no message, so a json diagnostic's
+	 * `message` is its `code`. Empty when `cause` carries no positions, as when a
+	 * codec written outside the kit fails with a cause of its own.
+	 *
+	 * @example
+	 * ```ts
+	 * import type { Frontmatter } from "@effected/markdown";
+	 * import { YamlFrontmatter } from "@effected/markdown/yaml";
+	 * import { Result } from "effect";
+	 *
+	 * // The file offset of the first YAML parse failure, for an editor diagnostic.
+	 * const firstFailure = (node: Frontmatter): number | undefined => {
+	 *   const decoded = YamlFrontmatter.decodeResult(node);
+	 *   if (Result.isSuccess(decoded) || decoded.failure._tag !== "FrontmatterDecodeError") return undefined;
+	 *   const [first] = decoded.failure.diagnostics;
+	 *   // A node the parser did not build has no `valueStart`, so its place in a file is unknown.
+	 *   return first === undefined || node.valueStart === undefined ? undefined : node.valueStart + first.offset;
+	 * };
+	 * ```
+	 */
+	get diagnostics(): ReadonlyArray<SourceDiagnostic> {
+		const cause: unknown = this.cause;
+		if (!Predicate.isObject(cause)) return [];
+		// yaml and toml failures list `diagnostics`; the jsonc failure lists `errors`.
+		const entries = Array.isArray(cause.diagnostics) ? cause.diagnostics : cause.errors;
+		return Array.isArray(entries) ? entries.flatMap(toDiagnostic) : [];
 	}
 }
 

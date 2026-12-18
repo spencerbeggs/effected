@@ -259,6 +259,97 @@ describe("SchemaValidate.run", () => {
 		}).pipe(Effect.provide(volume({ [LOCAL_DOC]: "[{}]", [PAYLOAD_PATH]: "{}" }))),
 	);
 
+	// The document of #1742: a 2020-12 union whose branches declare `$schema`, and 2020-12's own `prefixItems`.
+	const modern = {
+		$schema: "https://json-schema.org/draft/2020-12/schema",
+		anyOf: [{ $ref: "#/$defs/A" }, { $ref: "#/$defs/B" }],
+		$defs: {
+			A: {
+				type: "object",
+				properties: { $schema: { type: "string" }, event: { type: "string" } },
+				required: ["$schema", "event"],
+				additionalProperties: false,
+			},
+			B: {
+				type: "object",
+				properties: {
+					$schema: { type: "string" },
+					planId: { type: "string" },
+					pair: { type: "array", prefixItems: [{ type: "string" }, { type: "number" }], minItems: 2, items: false },
+				},
+				required: ["$schema", "planId"],
+				additionalProperties: false,
+			},
+		},
+	};
+
+	it.effect("a draft 2020-12 document validates a conforming payload", () =>
+		Effect.gen(function* () {
+			const report = yield* SchemaValidate.run(viaFile, deps());
+			assert.isTrue(report.valid);
+		}).pipe(
+			Effect.provide(volume(located(modern, '{"$schema":"https://example.com/x.json","planId":"p","pair":["a",1]}'))),
+		),
+	);
+
+	it.effect("a draft 2020-12 document reports findings, read by 2020-12's rules", () =>
+		Effect.gen(function* () {
+			const report = yield* SchemaValidate.run(viaFile, deps());
+			assert.isFalse(report.valid);
+			assert.isDefined(report.findings.find((finding) => finding.path === "/pair/1" && finding.keyword === "type"));
+		}).pipe(
+			Effect.provide(volume(located(modern, '{"$schema":"https://example.com/x.json","planId":"p","pair":["a","b"]}'))),
+		),
+	);
+
+	// As text: an object literal with a `then` property is a lint error, since it reads as a thenable.
+	const declaring = '{"type":"object","properties":{"$schema":{"type":"string"}},"required":["$schema"]}';
+	for (const [where, applicator] of [
+		["dependentSchemas", `"dependentSchemas":{"mode":${declaring}}`],
+		["then", `"if":{"type":"object","properties":{"mode":{"type":"string"}},"required":["mode"]},"then":${declaring}`],
+		[
+			"else",
+			`"if":{"type":"object","properties":{"absent":{"type":"string"}},"required":["absent"]},"else":${declaring}`,
+		],
+	] as const) {
+		const document = `{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"mode":{"type":"string"}},${applicator}}`;
+		it.effect(`a document that declares $schema under ${where} sees the payload's $schema`, () =>
+			Effect.gen(function* () {
+				const report = yield* SchemaValidate.run(viaFile, deps());
+				assert.deepStrictEqual(report.findings, []);
+				assert.isTrue(report.valid);
+			}).pipe(
+				Effect.provide(
+					volume({ [LOCAL_DOC]: document, [PAYLOAD_PATH]: '{"$schema":"https://example.com/x.json","mode":"a"}' }),
+				),
+			),
+		);
+	}
+
+	it.effect("a document of an unsupported draft fails SchemaResolutionError naming the draft", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(SchemaValidate.run(viaFile, deps()));
+			assert.instanceOf(error, SchemaResolutionError);
+			assert.include(error.message, "http://json-schema.org/draft-04/schema");
+			assert.include(error.message, "2020-12");
+		}).pipe(
+			Effect.provide(volume(located({ $schema: "http://json-schema.org/draft-04/schema#", type: "object" }, "{}"))),
+		),
+	);
+
+	it.effect("an unsupported draft is the shipped engine's limit, not a supplied validator's", () =>
+		Effect.gen(function* () {
+			const instanceValidator = Layer.succeed(
+				InstanceValidator,
+				InstanceValidator.makeTest({ validate: () => Effect.succeed([]) }),
+			);
+			const report = yield* SchemaValidate.run(viaFile, deps(undefined, { instanceValidator }));
+			assert.isTrue(report.valid);
+		}).pipe(
+			Effect.provide(volume(located({ $schema: "http://json-schema.org/draft-04/schema#", type: "object" }, "{}"))),
+		),
+	);
+
 	it.effect("an unresolvable $schema fails SchemaResolutionError", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(SchemaValidate.run(input(), deps(basicConfig())));

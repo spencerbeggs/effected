@@ -4,6 +4,7 @@ import { Cause, Context, DateTime, Effect, Layer, Option, PubSub, Schema } from 
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import { bytesToUtf8, utf8ToBytes } from "./Bytes.js";
+import { errorTypeOf } from "./internal/errorType.js";
 import { recordLookup } from "./internal/metrics.js";
 import type { MigratorMigration } from "./internal/migrator.js";
 import { ensureLedger, failureCause, runPending } from "./internal/migrator.js";
@@ -792,15 +793,8 @@ const propagateInterrupt = <A, E>(cause: Cause.Cause<E>): Layer.Layer<A> => {
 const makeDegraded = (cause: Cause.Cause<unknown>): Effect.Effect<CacheShape> =>
 	Effect.gen(function* () {
 		// The cause is the logged value, so the app's logger renders it; the annotation carries only the failure's type.
-		const failure = Cause.squash(cause);
-		const errorType =
-			typeof failure === "object" && failure !== null && "_tag" in failure && typeof failure._tag === "string"
-				? failure._tag
-				: failure instanceof Error
-					? failure.name
-					: "unknown";
 		yield* Effect.logWarning("Cache construction failed; degrading to a no-op cache", cause).pipe(
-			Effect.annotateLogs("error.type", errorType),
+			Effect.annotateLogs("error.type", errorTypeOf(cause) ?? "_OTHER"),
 		);
 		const pubsub = yield* PubSub.unbounded<CacheEvent>();
 		const nothingRemoved: CacheRemovalResult = { count: 0, keys: [] };

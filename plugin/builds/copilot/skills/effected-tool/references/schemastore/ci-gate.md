@@ -139,7 +139,9 @@ published document (`--schema` names it by path, `$id` or URL; omitted, the
 payload's own `$schema` decides). Each finding carries
 `location: { file, line, column }`, one-based, pointing at the offending value
 in the payload; `location` is present whenever the payload parses. A payload
-that does not conform exits `1`.
+that does not conform exits `1`. The document may be Draft-07, also assumed when
+it declares no `$schema`, or 2020-12; any other draft exits `2` with a message
+naming it.
 
 ## When the tool and the library disagree
 

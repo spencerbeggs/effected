@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-18
+
+* Updated The effected schema commands: build, check and validate
+
 ## 2026-12-17
 
 * Updated @effected/bundler
