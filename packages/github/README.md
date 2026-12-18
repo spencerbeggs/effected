@@ -227,17 +227,23 @@ const isPublic = Effect.gen(function* () {
 `GitHubApp.clientLayer` builds a `GitHubClient` authenticated as an app installation. The token is minted on build, re-minted a minute before it expires, and revoked on release — best effort — so a workflow does not leave live credentials behind:
 
 ```ts
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { GitHubApp } from "@effected/github";
-import { Redacted } from "effect";
+import { Layer, Redacted } from "effect";
+import { FetchHttpClient } from "effect/http";
 
 // bind once — layers memoize by reference
 const AppClient = GitHubApp.clientLayer({
-  appId: "123456",
+  appId: "Iv23liExample", // the client id, or the numeric app id as a string
   privateKey: Redacted.make(process.env.GITHUB_APP_PRIVATE_KEY as string),
   owner: "effect-ts",
-});
+}).pipe(Layer.provide(Layer.mergeAll(NodeCrypto.layerSignature, FetchHttpClient.layer)));
 // Layer<GitHubClient, GitHubAppError> — provide it wherever a GitHubClient is needed
 ```
+
+App auth requires two services: an `HttpClient`, and the `Signature` service from `effect/crypto` that signs the App JWT. An HTTP layer such as `NodeHttpClient.layerUndici` does not supply `Signature`. On Cloudflare Workers, or any runtime with WebCrypto, replace `NodeCrypto.layerSignature` with `Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto))`, both from `effect/crypto`.
+
+`appId` takes the app's client id or its numeric app id. GitHub accepts both as the JWT issuer and recommends the client id.
 
 Only `GitHubApp` and its statics import the JWT signer — a consumer authenticating with a plain token never reaches it.
 

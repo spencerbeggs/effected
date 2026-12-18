@@ -29,6 +29,7 @@ import type { RepositoryPatch, RestParams } from "@effected/github";
 Single entrypoint; no subpaths. Nothing here needs a platform package —
 authentication is a `Redacted<string>` token or App credentials, and the
 transport is the application's `HttpClient` (`FetchHttpClient.layer` at the edge).
+App credentials also need a `Signature` layer (see `GitHubApp` below).
 
 ## Feature surface
 
@@ -146,10 +147,26 @@ tempted to reach for `as`.
   is `{ appId, privateKey: Redacted } & { installationId?, owner? }`;
   `InstallationToken` carries `permissions`, `isExpired(nowMillis, skew?)` and
   `botIdentity()`. `GitHubApp.layer` / `layerWith` and the App client layers
-  below require core's `Signature` and the application's `HttpClient` in `R`:
-  provide `Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto))`
-  from `effect/crypto` and `FetchHttpClient.layer` once at the edge (the
-  methods themselves need nothing).
+  below require core's `Signature` and the application's `HttpClient` in `R`
+  (the methods themselves need nothing). No HTTP layer supplies `Signature`, so
+  a missing-`Signature` type error means the first half of this edge is absent:
+
+  ```ts
+  // Node: "@effect/platform-node/NodeCrypto" and "@effect/platform-node/NodeHttpClient"
+  const NodeEdge = Layer.mergeAll(NodeCrypto.layerSignature, NodeHttpClient.layerUndici);
+
+  // Workers, or any runtime with WebCrypto: "effect/crypto" and "effect/http"
+  const WebEdge = Layer.mergeAll(
+    Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
+    FetchHttpClient.layer,
+  );
+
+  const AppLive = GitHubApp.layer.pipe(Layer.provide(NodeEdge));
+  ```
+
+  `appId` takes the client id (`Iv…`, which GitHub recommends) or the numeric
+  app id as a string; it is sent as the JWT's `iss`, and there is no `clientId`
+  field.
   Three client layers:
   - **`GitHubApp.clientLayer(request, options?)`** — authenticated as an
     installation; mints on build, re-mints a minute before expiry, revokes on

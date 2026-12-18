@@ -63,13 +63,14 @@ export class GitHubAppError extends Schema.TaggedError<GitHubAppError>()("GitHub
  * The credentials that identify a GitHub App.
  *
  * @remarks
- * `appId` accepts either the numeric app id or the newer client id — GitHub
- * accepts both as the JWT issuer, and this package does not care which you use.
+ * `appId` accepts either the client id or the numeric app id: GitHub accepts
+ * both as the JWT issuer and recommends the client id. A program that holds
+ * only a client id passes it here; there is no separate field.
  *
  * @public
  */
 export interface AppCredentials {
-	/** The app id or client id. */
+	/** The client id (`Iv…`) or the numeric app id, as a string. Sent as the App JWT's issuer. */
 	readonly appId: string;
 	/**
 	 * The app's private key, in PEM.
@@ -413,10 +414,17 @@ export interface GitHubAppOptions {
  * The JWT signer is `@effected/jwt` — WebCrypto RS256 with no runtime
  * dependencies, so App auth runs on any runtime that has `crypto.subtle`.
  *
+ * **App auth requires two services from the application**: an `HttpClient`, and
+ * the `Signature` service from `effect/crypto` that signs the App JWT. A
+ * platform's HTTP layer does not supply `Signature`, so provide both, once, at
+ * the edge. The examples show Node and Workers.
+ *
  * @example
  * ```ts
+ * import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
  * import { GitHubApp, GitHubClient } from "@effected/github";
- * import { Effect, Redacted } from "effect";
+ * import { Effect, Layer, Redacted } from "effect";
+ * import { FetchHttpClient } from "effect/http";
  *
  * const program = Effect.gen(function* () {
  *   const client = yield* GitHubClient;
@@ -424,15 +432,34 @@ export interface GitHubAppOptions {
  *   return accessible.total_count;
  * });
  *
+ * // The two services App auth requires, on Node.
+ * const Edge = Layer.mergeAll(NodeCrypto.layerSignature, FetchHttpClient.layer);
+ *
  * // Mints an installation token on build, re-mints before expiry, revokes on release.
  * const layer = GitHubApp.clientLayer({
- *   appId: "12345",
+ *   appId: "Iv23liExample", // the client id, or the numeric app id as a string
  *   privateKey: Redacted.make("-----BEGIN PRIVATE KEY-----\n..."),
  *   owner: "my-org",
- * });
+ * }).pipe(Layer.provide(Edge));
  *
- * // `Signature` and an `HttpClient` come from the edge: NodeCrypto.layerSignature, FetchHttpClient.layer.
  * Effect.runPromise(Effect.provide(program, layer));
+ * ```
+ *
+ * @example
+ * On Cloudflare Workers, or any runtime with WebCrypto, `effect` alone supplies both services:
+ *
+ * ```ts
+ * import { GitHubApp } from "@effected/github";
+ * import { Layer } from "effect";
+ * import { SecureRandom, Signature } from "effect/crypto";
+ * import { FetchHttpClient } from "effect/http";
+ *
+ * const Edge = Layer.mergeAll(
+ *   Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
+ *   FetchHttpClient.layer,
+ * );
+ *
+ * const AppLive = GitHubApp.layer.pipe(Layer.provide(Edge));
  * ```
  *
  * @public
@@ -445,7 +472,9 @@ export class GitHubApp extends Context.Service<GitHubApp, GitHubAppShape>()("@ef
 	 * Requires the application's `HttpClient`, read once when the layer builds,
 	 * on the same terms as `GitHubClient.layerFromToken`: a plain client with no
 	 * base URL, no credential of its own and no retries. `Signature` signs the
-	 * App JWT.
+	 * App JWT: provide `NodeCrypto.layerSignature` from `@effect/platform-node`,
+	 * or `Signature.layerWebCrypto` over `SecureRandom.layerWebCrypto` from
+	 * `effect/crypto` on any runtime with WebCrypto.
 	 */
 	static readonly layer: Layer.Layer<GitHubApp, never, Signature.Signature | HttpClient.HttpClient> = Layer.effect(
 		this,
@@ -460,7 +489,8 @@ export class GitHubApp extends Context.Service<GitHubApp, GitHubAppShape>()("@ef
 	 * this at two provide sites builds two instances, because layers are
 	 * memoized by reference.
 	 *
-	 * Requires the application's `HttpClient`, as {@link GitHubApp.layer} does.
+	 * Requires the application's `HttpClient` and `Signature`, as
+	 * {@link GitHubApp.layer} does.
 	 */
 	static readonly layerWith = (
 		options: GitHubAppOptions,
@@ -536,8 +566,10 @@ export class GitHubApp extends Context.Service<GitHubApp, GitHubAppShape>()("@ef
 	 *
 	 * @example
 	 * ```ts
+	 * import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 	 * import { GitHubApp, GitHubClient } from "@effected/github";
-	 * import { Effect, Redacted } from "effect";
+	 * import { Effect, Layer, Redacted } from "effect";
+	 * import { FetchHttpClient } from "effect/http";
 	 *
 	 * const sweep = Effect.gen(function* () {
 	 *   const client = yield* GitHubClient;
@@ -555,9 +587,8 @@ export class GitHubApp extends Context.Service<GitHubApp, GitHubAppShape>()("@ef
 	 * const layer = GitHubApp.appClientLayer({
 	 *   appId: "12345",
 	 *   privateKey: Redacted.make("-----BEGIN RSA PRIVATE KEY-----\n..."),
-	 * });
+	 * }).pipe(Layer.provide(Layer.mergeAll(NodeCrypto.layerSignature, FetchHttpClient.layer)));
 	 *
-	 * // `Signature` and an `HttpClient` come from the edge: NodeCrypto.layerSignature, FetchHttpClient.layer.
 	 * Effect.runPromise(Effect.provide(sweep, layer));
 	 * ```
 	 */
@@ -641,6 +672,8 @@ export class GitHubApp extends Context.Service<GitHubApp, GitHubAppShape>()("@ef
 	 * ```ts
 	 * import { GitHubApp, GitHubClient, InstallationTokenStore } from "@effected/github";
 	 * import { Effect, Layer, Redacted } from "effect";
+	 * import { SecureRandom, Signature } from "effect/crypto";
+	 * import { FetchHttpClient } from "effect/http";
 	 *
 	 * const handle = (installationId: number) =>
 	 *   Effect.flatMap(GitHubClient, (client) =>
@@ -655,8 +688,14 @@ export class GitHubApp extends Context.Service<GitHubApp, GitHubAppShape>()("@ef
 	 *     ),
 	 *   );
 	 *
-	 * // Once, at the edge, over `Signature` and an `HttpClient`. On GitHub Enterprise, use GitHubApp.layerWith({ baseUrl }).
-	 * const Live = Layer.mergeAll(GitHubApp.layer, InstallationTokenStore.layerMemory);
+	 * const Edge = Layer.mergeAll(
+	 *   Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
+	 *   FetchHttpClient.layer,
+	 * );
+	 *
+	 * // Once, at the edge. On GitHub Enterprise, use GitHubApp.layerWith({ baseUrl }).
+	 * // provideMerge, because the cached client sends through the same HttpClient.
+	 * const Live = Layer.mergeAll(GitHubApp.layer, InstallationTokenStore.layerMemory).pipe(Layer.provideMerge(Edge));
 	 *
 	 * Effect.runPromise(Effect.provide(handle(42), Live));
 	 * ```
