@@ -1,5 +1,17 @@
 # @effected/engine
 
+## 0.24.1
+
+### Performance
+
+- `UntrustedText.block` and `UntrustedText.revealed` with `invisible: "keep"` take less time and memory on text holding many revealed controls or space look-alikes. Repeats of one character share a single marker span [#1744][#1744]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1744]: https://github.com/spencerbeggs/effected/pull/1744
+
 ## 0.24.0
 
 ### Features

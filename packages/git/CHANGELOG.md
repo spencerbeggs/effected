@@ -1,5 +1,17 @@
 # @effected/git
 
+## 0.49.1
+
+### Documentation
+
+- Corrects member lists in the TSDoc that had fallen behind the service. `DirtyWorktreeError` can also come from `mergeFastForward`, `workTreePatchEntries` is a patch member, `raw` pins the `ext::` and `fd::` transports off, and the redaction policy and the members that use the layer's `FileSystem` are listed in full [#1744][#1744]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1744]: https://github.com/spencerbeggs/effected/pull/1744
+
 ## 0.49.0
 
 ### Features

@@ -1,5 +1,13 @@
 # @effected/app
 
+## 0.48.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/store | dependency | updated | 0.27.1 | 0.27.2 |
+
 ## 0.48.0
 
 ### Breaking Changes

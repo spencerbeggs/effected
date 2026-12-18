@@ -1,5 +1,17 @@
 # @effected/store
 
+## 0.27.2
+
+### Bug Fixes
+
+- The warning `Cache.degrading` logs takes its `error.type` annotation from the rule the rest of the kit uses: the failure's `_tag`, else its class name, else `_OTHER`. A failure that names no type was annotated `unknown` before [#1744][#1744]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1744]: https://github.com/spencerbeggs/effected/pull/1744
+
 ## 0.27.1
 
 ### Bug Fixes
