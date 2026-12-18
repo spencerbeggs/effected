@@ -1,5 +1,18 @@
 # @effected/github
 
+## 0.40.1
+
+### Documentation
+
+- The `GitHubApp` examples and the README show the full set of layers App auth requires: an `HttpClient`, and the `Signature` service from `effect/crypto` that signs the App JWT. There is one form for Node (`NodeCrypto.layerSignature`) and one for Cloudflare Workers or any runtime with WebCrypto
+- `appId` is documented and shown taking the app's client id, which GitHub recommends as the JWT issuer, as well as the numeric app id [#1744][#1744]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1744]: https://github.com/spencerbeggs/effected/pull/1744
+
 ## 0.40.0
 
 ### Features

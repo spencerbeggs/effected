@@ -1,5 +1,14 @@
 # @effected/cli
 
+## 0.42.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/env | dependency | updated | 0.15.1 | 0.15.1 |
+| @effected/kit | dependency | updated | 0.24.0 | 0.24.1 |
+
 ## 0.42.0
 
 ### Features

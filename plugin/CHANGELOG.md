@@ -1,5 +1,19 @@
 # @effected/ai-plugins
 
+## 0.59.1
+
+### Documentation
+
+- The `@effected/github` reference shows the layers `GitHubApp` requires on Node and on Workers, and says `appId` takes a client id or a numeric app id
+- The `@effected/markdown` reference covers `FrontmatterDecodeError.diagnostics`, and the `upgrade` skill's ledger gains entry 0126 for adopting it
+- The `effected schema validate` page names the JSON Schema drafts a document may use [#1744][#1744]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1744]: https://github.com/spencerbeggs/effected/pull/1744
+
 ## 0.59.0
 
 ### Features

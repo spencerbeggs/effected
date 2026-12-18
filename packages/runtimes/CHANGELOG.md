@@ -1,5 +1,17 @@
 # @effected/runtimes
 
+## 0.25.1
+
+### Maintenance
+
+- Refreshed the bundled Node.js, Bun and Deno version defaults from the upstream release feeds [#1746][#1746]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/apps/spencerbeggs) for their contributions!
+
+[#1746]: https://github.com/spencerbeggs/effected/pull/1746
+
 ## 0.25.0
 
 ### Features

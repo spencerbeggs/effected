@@ -1,5 +1,16 @@
 # @effected/bundler
 
+## 0.14.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.21.1 | 0.22.0 |
+| @effected/env | dependency | updated | 0.15.1 | 0.15.1 |
+| @effected/images | dependency | updated | 0.13.1 | 0.13.1 |
+| @effected/workspaces | dependency | updated | 0.53.0 | 0.53.1 |
+
 ## 0.14.0
 
 ### Breaking Changes
