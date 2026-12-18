@@ -105,7 +105,8 @@ export class FrontmatterDecodeError extends Schema.TaggedError<FrontmatterDecode
 	 *   const decoded = YamlFrontmatter.decodeResult(node);
 	 *   if (Result.isSuccess(decoded) || decoded.failure._tag !== "FrontmatterDecodeError") return undefined;
 	 *   const [first] = decoded.failure.diagnostics;
-	 *   return first === undefined ? undefined : (node.valueStart ?? 0) + first.offset;
+	 *   // A node the parser did not build has no `valueStart`, so its place in a file is unknown.
+	 *   return first === undefined || node.valueStart === undefined ? undefined : node.valueStart + first.offset;
 	 * };
 	 * ```
 	 */

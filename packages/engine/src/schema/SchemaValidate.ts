@@ -51,7 +51,8 @@ export class MissingSchemaRefError extends Schema.TaggedError<MissingSchemaRefEr
  * The schema reference resolved to no readable document: it is neither an
  * existing file nor an identity any config schema derives (`$id`, a frozen
  * `$id`/`url`, a catalog `url`), or the document it names could not be read or
- * parsed, or declares a JSON Schema draft other than Draft-07 or 2020-12.
+ * parsed, or declares a JSON Schema draft the shipped validator does not read
+ * (it reads Draft-07 and 2020-12; a supplied validator sets its own limits).
  *
  * @public
  */
@@ -251,7 +252,8 @@ const defsTarget = (document: Record<string, unknown>, ref: string): Record<stri
 // an `identifier`-annotated struct emits `#/$defs/<Name>`, and a shared entry
 // under `rootAnnotations` emits `allOf: [{ $ref }]`, and a `Schema.Union` source
 // emits a root `anyOf` of `$ref`s whose branches each declare it. Follow local
-// `$defs` pointers and `allOf`, `anyOf` and `oneOf` members through a visited
+// `$defs` pointers, `allOf`, `anyOf` and `oneOf` members, and the `then`, `else`
+// and `dependentSchemas` branches, which apply to the same object, through a visited
 // set: when any branch declares `$schema`, the payload keeps it, since a branch
 // that does not declare it cannot be the one a `$schema`-carrying payload meets.
 const declaresSchemaProperty = (document: Record<string, unknown>): boolean => {
@@ -279,6 +281,12 @@ const declaresSchemaProperty = (document: Record<string, unknown>): boolean => {
 						queue.push(member);
 					}
 				}
+			}
+		}
+		const dependent = Predicate.isObject(node.dependentSchemas) ? Object.values(node.dependentSchemas) : [];
+		for (const branch of [node.then, node.else, ...dependent]) {
+			if (Predicate.isObject(branch)) {
+				queue.push(branch);
 			}
 		}
 	}

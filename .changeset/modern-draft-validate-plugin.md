@@ -9,3 +9,4 @@
 ## Bug Fixes
 
 * A document of any other draft is refused with a message that names the draft (`SchemaResolutionError`, exit `2`), instead of the generic `Instance validation engine failed` (exit `3`)
+* A payload keeps its `$schema` when the document declares that property under `then`, `else` or `dependentSchemas`. It was stripped before, so a branch that required it failed

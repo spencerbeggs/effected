@@ -302,6 +302,30 @@ describe("SchemaValidate.run", () => {
 		),
 	);
 
+	// As text: an object literal with a `then` property is a lint error, since it reads as a thenable.
+	const declaring = '{"type":"object","properties":{"$schema":{"type":"string"}},"required":["$schema"]}';
+	for (const [where, applicator] of [
+		["dependentSchemas", `"dependentSchemas":{"mode":${declaring}}`],
+		["then", `"if":{"type":"object","properties":{"mode":{"type":"string"}},"required":["mode"]},"then":${declaring}`],
+		[
+			"else",
+			`"if":{"type":"object","properties":{"absent":{"type":"string"}},"required":["absent"]},"else":${declaring}`,
+		],
+	] as const) {
+		const document = `{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"mode":{"type":"string"}},${applicator}}`;
+		it.effect(`a document that declares $schema under ${where} sees the payload's $schema`, () =>
+			Effect.gen(function* () {
+				const report = yield* SchemaValidate.run(viaFile, deps());
+				assert.deepStrictEqual(report.findings, []);
+				assert.isTrue(report.valid);
+			}).pipe(
+				Effect.provide(
+					volume({ [LOCAL_DOC]: document, [PAYLOAD_PATH]: '{"$schema":"https://example.com/x.json","mode":"a"}' }),
+				),
+			),
+		);
+	}
+
 	it.effect("a document of an unsupported draft fails SchemaResolutionError naming the draft", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(SchemaValidate.run(viaFile, deps()));
