@@ -70,11 +70,14 @@
 | `MarkdownNode` | Variable + TypeAlias | A schema matching any node in the tree. | union of every node type this package produces, mdast node type union |
 | `MarkdownNodeOfType` | TypeAlias | The node class whose `type` tag is `T` — how a type-string selector narrows its result (`MarkdownNodeOfType<"heading">` is `Heading`). | |
 | `MarkdownNodeType` | TypeAlias | The union of every node `type` tag this package produces — the selector vocabulary of `MarkdownDocument.find`/`findAll`. | |
+| `MarkdownOutline` | Class | The structure of one parsed document: its heading tree, what each section holds, and where a missing section would go. | check that a document has its required sections, heading tree with what each section holds, compare document structure across edits, insert a missing section |
 | `MarkdownParseError` | Class | Parse failure: the `MarkdownDiagnostic` describing why the document was rejected. | handle a rejected markdown parse, typed parse failure with diagnostic |
 | `MarkdownParseErrorCode` | Variable + TypeAlias | Error codes `Markdown.parse`/`MarkdownDocument.parse` can fail with. Currently exactly one, `"NestingDepthExceeded"`, the hardening-guard trip; the union may widen as new fatal conditions are identified. | parse failure reason codes |
 | `MarkdownParseOptions` | Class | Options controlling parse behavior: `dialect` (omitted, `"gfm"`), `frontmatter` (omitted, `false` — capture is opt-in) and `bom` (omitted, `"keep"`). | options controlling markdown parse, dialect and frontmatter capture toggle |
 | `MarkdownPath` | TypeAlias | An ordered sequence of `MarkdownSegment` values describing a location within a markdown document tree. | |
 | `MarkdownPhrasingOnlyType` | TypeAlias | The node `type` tags whose handler may change the node's type — the phrasing-only types, i.e. every member of `PhrasingContent` that is not also flow content. | |
+| `MarkdownProse` | Class | A document read as prose: its paragraphs, headings, list items and table cells as plain text, split into sentences, each with its source range. | extract prose from markdown, split markdown into sentences, readability or style checker over a document, plain text without code blocks |
+| `MarkdownProseOptions` | Interface | Options for `MarkdownProse.of`. | |
 | `MarkdownRange` | Class | A range within a markdown document, expressed as a zero-based character `offset` and a `length` in UTF-16 code units. Pass to `MarkdownFormat.format` to restrict formatting to a region. | offset and length span for restricting formatting to a region |
 | `MarkdownRangeLike` | TypeAlias | A range accepted at the `format`/`formatToString` call sites: either a `MarkdownRange` instance or a plain `{ offset, length }` literal (the two are structurally interchangeable — only `offset`/`length` are read). | |
 | `MarkdownSegment` | TypeAlias | A single path segment: a `number` for child indices in the node tree, or a `string` for named addressing (reserved, e.g. for definition identifiers). | |
@@ -101,10 +104,25 @@
 | `MdxJsxTextElement` | Class | MdxJsxTextElement — a JSX element in text (phrasing) position (`a <b>c</b> d`). `name` is `null` for a fragment; children are phrasing content. Refuses attributes on a fragment and an empty-string name, on the same terms as `MdxJsxFlowElement`. | build an mdx jsx text element node, construct an inline jsx component or fragment |
 | `MdxTextExpression` | Class | MdxTextExpression — an expression in text (phrasing) position (`a {b} c`); `value` holds the expression source text between the braces. | build an mdx text expression node, construct mdx inline expression for stringify |
 | `MdxjsEsm` | Class | MdxjsEsm — an MDX ESM block (`import`/`export` statements); `value` holds the statement source verbatim. | build an mdx esm node, construct import or export statement block for stringify |
+| `OutlineContent` | Interface | What a section holds, as flags: each is `true` when at least one such node sits in the section's own content. | |
+| `OutlineCounts` | Interface | How many of each `OutlineContent` node a section's own content holds. | |
+| `OutlineInsertion` | Interface | The section `MarkdownOutline.insertSection` inserts. | |
+| `OutlineInsertionError` | Class | Fails `MarkdownOutline.insertSection` when the section has no place. | handle a section that cannot be inserted into a markdown document, why a missing section has no safe place |
+| `OutlineInsertionReason` | Variable + TypeAlias | Why `MarkdownOutline.insertSection` has no edit. | branch on why a section insertion failed: unknown slug, would adopt sections, unclosed html block |
+| `OutlinePlace` | TypeAlias | Where `MarkdownOutline.insertSection` puts a section: after the section with a slug, before it, or at the end of the document. | |
+| `OutlinePreamble` | Interface | What precedes the first root-level heading, after any frontmatter. | |
+| `OutlineSection` | Interface | One section of a `MarkdownOutline`: a root-level heading, what its own content holds and its subsections. | |
+| `OutlineSectionShape` | Interface | One section of an `OutlineShape`: an `OutlineSection` without its ranges and counts. | |
+| `OutlineShape` | Interface | A document's structure with nothing in it that moves when only prose changes: plain data, compared with `Equal.equals`. | |
 | `Paragraph` | Class | Paragraph — a run of phrasing content. | build a paragraph node, construct a run of phrasing content for stringify |
 | `PhrasingContent` | Variable + TypeAlias | The union of every node that may appear where mdast expects **phrasing** content — the text of a document and its markup. | inline-level node type union, phrasing content member types |
 | `Point` | Class | A single point in a source document: 1-based `line` and `column`, 0-based `offset`. | a single source position, line column and offset coordinate |
 | `Position` | Class | The source span of a node: `start` inclusive, `end` exclusive. | a node's source span, start and end point pair |
+| `ProseContainer` | TypeAlias | A block that holds a `ProseParagraph`. | |
+| `ProseKind` | TypeAlias | What a `ProseParagraph` came from. A paragraph inside a container has the kind of the nearest one; one at the top level is a `"paragraph"`. | |
+| `ProseParagraph` | Class | One block of running text: a paragraph, a heading or a table cell. | map an offset in extracted text back to the markdown source, source range of a match in a sentence, sentences of a paragraph or list item |
+| `ProseSentence` | Interface | One sentence of a `ProseParagraph`. | |
+| `ProseSkip` | TypeAlias | A kind of content `MarkdownProse.of` can leave out. | |
 | `ReferenceType` | Variable + TypeAlias | The explicitness of a reference, per mdast's `referenceType` enum. | link or image reference type literals, shortcut collapsed full |
 | `Root` | Class | Root — a whole document, and the only node that is never a child. | build the whole-document root node, construct a tree root for stringify |
 | `RowContent` | Variable + TypeAlias | The union of every node that may appear where mdast expects **row** content — the cells in a `TableRow`. A one-member union, kept because mdast names the category. | table row content node type union, table cell member types |

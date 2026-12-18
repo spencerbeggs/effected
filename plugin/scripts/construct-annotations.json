@@ -850,6 +850,12 @@
 		"transformSecurityAndAnalysis": "translate a security_and_analysis block into the shape the repository patch endpoint expects",
 		"versionFromTag": "extract a version string out of a tag name, the default tag-to-semver convention"
 	},
+	"facts": {
+		"FactGraph": "memoize derived values and recompute only what a change reaches, incremental computation, dependency graph of derived values, invalidate cached results when an input changes, early cutoff when a result is unchanged, per-document analysis in a language server, configure effect reactivity Atom and AtomRegistry as a derivation graph, keyed family of memoized values",
+		"FactFailure": "handle a derived value whose compute function threw, find which fact failed first behind a failed read",
+		"FactCycle": "tell that memoized values read each other in a loop, circular dependency between derived values",
+		"FactGraphUsageError": "handle misuse of a fact graph, read outside a compute function, duplicate node name, source still in use, use after dispose"
+	},
 	"files": {
 		"AtomicDirectory": "replace a directory atomically, stage in a sibling then rename into place, write a file set without a half-written tree",
 		"AtomicDirectoryError": "handle an atomic directory write failure, validate clear stage write or promote step failed",
@@ -1046,9 +1052,11 @@
 		"MarkdownModificationError": "handle a failed modify call, node not in document, unsupported target or unrenderable fragment",
 		"MarkdownModificationErrorCode": "modification failure reason codes",
 		"MarkdownNode": "union of every node type this package produces, mdast node type union",
+		"MarkdownOutline": "check that a document has its required sections, heading tree with what each section holds, compare document structure across edits, insert a missing section",
 		"MarkdownParseError": "handle a rejected markdown parse, typed parse failure with diagnostic",
 		"MarkdownParseErrorCode": "parse failure reason codes",
 		"MarkdownParseOptions": "options controlling markdown parse, dialect and frontmatter capture toggle",
+		"MarkdownProse": "extract prose from markdown, split markdown into sentences, readability or style checker over a document, plain text without code blocks",
 		"MarkdownRange": "offset and length span for restricting formatting to a region",
 		"MarkdownStringifyError": "handle a refused tree during stringify, typed stringify failure with diagnostic",
 		"MarkdownTransform": "map or rewrite a markdown tree with typed node handlers, replace links with link references, canonicalize a tree by clearing fidelity fields, shift or demote heading levels, find sections by child index after a transform",
@@ -1065,10 +1073,13 @@
 		"MdxJsxTextElement": "build an mdx jsx text element node, construct an inline jsx component or fragment",
 		"MdxTextExpression": "build an mdx text expression node, construct mdx inline expression for stringify",
 		"MdxjsEsm": "build an mdx esm node, construct import or export statement block for stringify",
+		"OutlineInsertionError": "handle a section that cannot be inserted into a markdown document, why a missing section has no safe place",
+		"OutlineInsertionReason": "branch on why a section insertion failed: unknown slug, would adopt sections, unclosed html block",
 		"Paragraph": "build a paragraph node, construct a run of phrasing content for stringify",
 		"PhrasingContent": "inline-level node type union, phrasing content member types",
 		"Point": "a single source position, line column and offset coordinate",
 		"Position": "a node's source span, start and end point pair",
+		"ProseParagraph": "map an offset in extracted text back to the markdown source, source range of a match in a sentence, sentences of a paragraph or list item",
 		"ReferenceType": "link or image reference type literals, shortcut collapsed full",
 		"Root": "build the whole-document root node, construct a tree root for stringify",
 		"RowContent": "table row content node type union, table cell member types",
