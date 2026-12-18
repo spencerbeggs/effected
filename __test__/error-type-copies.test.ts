@@ -7,9 +7,9 @@ import { assert, describe, it } from "vitest";
 /**
  * The `error.type` span attribute of a failed effect is one rule (the failure's `_tag`, else its class name, else
  * `_OTHER`, never its message), and the packages that open spans over a failure may not depend on one another for it:
- * `@effected/lsp` may take no `@effected/*` dependency at all, and `@effected/cli-kit` is its front-end sibling. Each
- * carries the rule at `src/internal/errorType.ts`, and every copy must stay byte-identical, so a third span-opening
- * package copies the file rather than writing the rule again.
+ * `@effected/lsp` may take no `@effected/*` dependency at all, and `@effected/cli-kit` is its front-end sibling.
+ * `@effected/store` names the failure in a log instead. Each carries the rule at `src/internal/errorType.ts`, and every
+ * copy must stay byte-identical, so another package copies the file rather than writing the rule again.
  */
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -34,6 +34,7 @@ describe("the error.type rule's copies", () => {
 	it("finds the copies it guards", () => {
 		// The control: should this list shrink, a package dropped its copy, which needs a reason.
 		assert.include(copies(), "packages/lsp/src/internal/errorType.ts");
+		assert.include(copies(), "packages/store/src/internal/errorType.ts");
 	});
 
 	it("names the type and never the message", async () => {

@@ -16,8 +16,8 @@ const property = (value: unknown, key: string): unknown => {
  * Die. `undefined` for an interrupt alone, so a cancelled effect records none.
  *
  * @remarks
- * Copied byte for byte into every package that opens spans over a failure and may take no `@effected/*` dependency
- * for it (`@effected/cli-kit` and `@effected/lsp`), at `src/internal/errorType.ts`. The root
+ * Copied byte for byte into every package that names a failure in a span or a log and may take no `@effected/*`
+ * dependency for it (`@effected/cli-kit`, `@effected/lsp` and `@effected/store`), at `src/internal/errorType.ts`. The root
  * `__test__/error-type-copies.test.ts` holds the copies identical: change them all together.
  *
  * @internal

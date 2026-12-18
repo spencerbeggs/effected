@@ -273,6 +273,16 @@ describe("the degraded cache log", () => {
 			assert.isUndefined(degraded?.annotations.cause);
 		}),
 	);
+
+	it.effect("names a failure that carries no type _OTHER, the kit's shared rule", () =>
+		Effect.gen(function* () {
+			const { records } = yield* captureLogs(
+				Effect.provide(Effect.void, Cache.degrading(Layer.effect(Cache, Effect.die("token=hunter2")))),
+			);
+			const degraded = records.find((record) => record.message.startsWith("Cache construction failed"));
+			assert.strictEqual(degraded?.annotations["error.type"], "_OTHER");
+		}),
+	);
 });
 
 describe("onConnect", () => {
