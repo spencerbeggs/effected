@@ -1,24 +1,31 @@
-// Extracts the pnpm 12 settings inventory from the vendored pnpm source at
-// .repos/pnpm (pinned to v12.24.0, the whole docs/ tree vendored) into
-// __test__/fixtures/pnpm-12.24.0-settings.json. Never shipped: it exists so the
-// fixture the coverage test reads can be re-derived after a re-pin. Run from the
-// package directory: `node scripts/extract-pnpm-settings.mts` (`--check` exits 1
-// when the committed fixture differs from a fresh extraction).
+// Extracts a pnpm major's settings inventory from pnpm source into
+// __test__/fixtures/pnpm-<major>-settings.json. Never shipped: it exists so the
+// fixtures the coverage tests read can be re-derived. From the package directory:
 //
-// The method, and why each source answers what it answers, is in
-// __test__/fixtures/pnpm-12.24.0-settings.README.md.
+//   node scripts/extract-pnpm-settings.mts                     pnpm 12, from .repos/pnpm
+//   node scripts/extract-pnpm-settings.mts --source <checkout>  the major that checkout is
+//
+// `--check` writes nothing and exits 1 when the committed fixture differs from a
+// fresh extraction. The method, and why each source answers what it answers, is in
+// __test__/fixtures/pnpm-settings.README.md.
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
 const PACKAGE = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const PNPM = resolve(PACKAGE, "../../.repos/pnpm/pnpm");
+const { values: flags } = parseArgs({ options: { check: { type: "boolean" }, source: { type: "string" } } });
+const PNPM = join(resolve(flags.source ?? resolve(PACKAGE, "../../.repos/pnpm")), "pnpm");
 const CONFIG = join(PNPM, "crates/config/src");
 const DOCS = join(PNPM, "docs/settings");
-const FIXTURE = join(PACKAGE, "__test__/fixtures/pnpm-12.24.0-settings.json");
 
 const read = (path: string): string => readFileSync(path, "utf8");
+
+/** The version the source declares, so a fixture cannot name one it was not extracted from. */
+const VERSION = (JSON.parse(read(join(PNPM, "npm/pnpm/package.json"))) as { readonly version: string }).version;
+const MAJOR = VERSION.split(".")[0] ?? "";
+const FIXTURE = join(PACKAGE, `__test__/fixtures/pnpm-${MAJOR}-settings.json`);
 
 const camel = (snake: string): string => snake.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
 const kebabToCamel = (kebab: string): string => kebab.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
@@ -37,14 +44,30 @@ interface Field {
 	readonly triState: boolean;
 }
 
+/** A struct body's lines, with a field type that wraps over several lines joined onto the line that opens it. */
+const unwrapped = (body: string): ReadonlyArray<string> => {
+	const lines: Array<string> = [];
+	let open: string | undefined;
+	for (const line of body.split("\n")) {
+		const joined: string = open === undefined ? line : `${open}${open.endsWith("<") ? "" : " "}${line.trim()}`;
+		const depth = joined.split("<").length - joined.split(">").length;
+		if (/^\s*pub \w+:/.test(joined) && (depth !== 0 || !joined.trimEnd().endsWith(","))) {
+			open = joined.trimEnd();
+			continue;
+		}
+		open = undefined;
+		lines.push(joined.replace(/,\s*>/g, ">"));
+	}
+	return lines;
+};
+
 /** The serde-visible fields of a struct: `pub <snake>: <type>,`, honouring `rename` and `skip`. */
 const fieldsOf = (body: string): ReadonlyArray<Field> => {
 	const fields: Array<Field> = [];
 	let rename: string | undefined;
 	let skip = false;
 	let triState = false;
-	// A long field type wraps onto the next line (`pub permissions:\n        Option<...>,`).
-	for (const line of body.replace(/^(\s*pub \w+:)\s*\n\s*/gm, "$1 ").split("\n")) {
+	for (const line of unwrapped(body)) {
 		const attribute = line.match(/^\s*#\[serde\((.*)\)\]/);
 		if (attribute !== null) {
 			const args = attribute[1] ?? "";
@@ -146,10 +169,13 @@ const setFormat = (field: string, format: EnvFormat): void => {
 	if (known !== undefined && known !== format) throw new Error(`${name}: env format ${known} and ${format}`);
 	envFormats.set(name, format);
 };
-for (const match of envSources.matchAll(/(\w+)!\(\s*settings,\s*reader,\s*(\w+),\s*"\w+"/g)) {
-	const format = MACRO_FORMATS[match[1] ?? ""];
-	if (format === undefined) throw new Error(`unknown env macro ${match[1]}`);
-	setFormat(match[2] ?? "", format);
+for (const match of envSources.matchAll(/(\w+)!\(\s*(\w+),\s*reader,\s*(\w+),\s*"\w+"/g)) {
+	const [, macro = "", target = "", field = ""] = match;
+	const format = MACRO_FORMATS[macro];
+	if (format === undefined) throw new Error(`unknown env macro ${macro}`);
+	// A macro over a section (`json_field!(skills, reader, dirs, "SKILLS_DIRS")`) reads one of its keys.
+	if (target === "settings") setFormat(field, format);
+	else setFormat(target, "subkeys");
 }
 // The fields read outside the macros, by direct assignment from a `reader.value*` call.
 for (const match of envSources.matchAll(/settings\.(\w+)\s*=\s*([^;]+);/g)) {
@@ -169,6 +195,34 @@ for (const match of networkKeys.matchAll(/"([a-z-]+)"(?: \| "([a-z-]+)")? =>/g))
 
 const knownRs = read(join(CONFIG, "known_settings.rs"));
 const inert = [...stringList(knownRs, "UNTYPED_WORKSPACE_SETTING_KEYS")].sort();
+
+/**
+ * The settings pnpm reports with advice: `DEPRECATED_SETTINGS`, still read, on
+ * a major that deprecates them, or `REMOVED_SETTINGS`, no longer read, on the
+ * one that dropped them. An advice is a string, a raw string, or a constant.
+ */
+const advised = (name: string): ReadonlyArray<{ readonly name: string; readonly advice: string }> => {
+	const start = knownRs.indexOf(`const ${name}:`);
+	if (start === -1) return [];
+	const body = knownRs.slice(start, knownRs.indexOf("\n];", start));
+	const list = [...body.matchAll(/\(\s*"(\w+)",\s*(?:r#"([\s\S]*?)"#|"([^"]*)"|([A-Z_]+)),?\s*\)/g)].map((match) => {
+		const constant = match[4];
+		const advice =
+			constant === undefined
+				? (match[2] ?? match[3])
+				: knownRs.match(new RegExp(`const ${constant}: &str =\\s*r#"([\\s\\S]*?)"#;`))?.[1];
+		if (advice === undefined) throw new Error(`${name}: no advice for ${match[1]}`);
+		return { name: match[1] ?? "", advice };
+	});
+	// Every tuple opens with a quoted name: a form the pattern above misses must fail, not vanish.
+	const tuples = [...body.matchAll(/\(\s*"\w+",/g)].length;
+	if (list.length !== tuples || tuples === 0) throw new Error(`${name}: read ${list.length} of ${tuples}`);
+	return list;
+};
+const deprecated = advised("DEPRECATED_SETTINGS");
+const removed = advised("REMOVED_SETTINGS");
+if (deprecated.length + removed.length === 0) throw new Error("neither DEPRECATED_SETTINGS nor REMOVED_SETTINGS found");
+
 const otherVersions = [...knownRs.matchAll(/\("(\w+)", "(pnpm v\d+)"\)/g)].map((match) => ({
 	name: match[1] ?? "",
 	version: match[2] ?? "",
@@ -229,6 +283,8 @@ for (const file of docPages.sort()) {
 			.replace(/^\[no-\]/, "")
 			.replace(/\{#[^}]+\}$/, "")
 			.trim();
+		// A heading with a space in it (`Named registries`) titles a section, not a setting.
+		if (/\s/.test(name)) continue;
 		const top = name.split(".")[0] ?? name;
 		const defaultText = section.match(/^\* Default: (.+)$/m)?.[1]?.trim();
 		const typeText = section.match(/^\* Type: (.+)$/m)?.[1]?.trim();
@@ -439,11 +495,13 @@ for (const [name, anchor] of Object.entries(DEFINED_UNDER)) {
 }
 
 const fixture = {
-	pnpm: "12.24.0",
-	tag: "v12.24.0",
+	pnpm: VERSION,
+	tag: `v${VERSION}`,
 	settings: [...settings.values()].sort((a, b) => a.name.localeCompare(b.name)),
 	inert,
 	otherVersions,
+	deprecated,
+	removed,
 };
 
 const text = `${JSON.stringify(fixture, null, "\t")}\n`;

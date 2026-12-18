@@ -1,5 +1,6 @@
 import { PnpmPackageMap } from "@effected/pnpm";
 import { Schema } from "effect";
+import { closed } from "../../internal/sections.js";
 import { Bool, Str, StringArray, StringRecord, UnknownRecord, Unsigned, entry } from "./schemas.js";
 
 const AuditLevel = Schema.Literals(["info", "low", "moderate", "high", "critical"]);
@@ -10,6 +11,33 @@ const PackageExtension = Schema.Struct({
 	peerDependencies: Schema.optionalKey(StringRecord),
 	peerDependenciesMeta: Schema.optionalKey(
 		Schema.Record(Schema.String, Schema.Struct({ optional: Schema.optionalKey(Bool) })),
+	),
+});
+
+const ReleaseToolFiles = Schema.Array(closed({ name: Str, src: Schema.optionalKey(Str) }));
+
+/** The fields a `ghReleaseTools` entry and each of its per-platform overrides share, spelled as aqua spells them. */
+const releaseToolAsset = {
+	asset: Schema.optionalKey(Str),
+	format: Schema.optionalKey(Str),
+	append_ext: Schema.optionalKey(Bool),
+	complete_windows_ext: Schema.optionalKey(Bool),
+	files: Schema.optionalKey(ReleaseToolFiles),
+	replacements: Schema.optionalKey(StringRecord),
+};
+
+const ReleaseTool = closed({
+	...releaseToolAsset,
+	version_prefix: Schema.optionalKey(Str),
+	supported_envs: Schema.optionalKey(StringArray),
+	overrides: Schema.optionalKey(
+		Schema.Array(
+			closed({
+				...releaseToolAsset,
+				goos: Schema.optionalKey(Schema.Literals(["linux", "darwin", "windows"])),
+				goarch: Schema.optionalKey(Schema.Literals(["amd64", "arm64"])),
+			}),
+		),
 	),
 });
 
@@ -87,6 +115,16 @@ export const dependencyResolution = {
 		default: false,
 		anchor: "settings/dependency-resolution#forceignoresplatform",
 	}),
+	ghReleaseTools: entry("ghReleaseTools", {
+		schema: Schema.Record(Schema.String, ReleaseTool),
+		kind: "unknownRecord",
+		description:
+			"Describes the releases of a repository that a `gh-release:` tool is installed from, keyed by `<owner>/<repository>`. Use it when pnpm picks the wrong asset or command, or cannot pick one. The fields are those of an aqua registry entry.",
+		summary: "Describes the GitHub releases that tools are installed from, keyed by repository.",
+		locations: ["workspace", "env"],
+		envFormat: "json",
+		anchor: "settings/dependency-resolution#ghreleasetools",
+	}),
 	ignoredOptionalDependencies: entry("ignoredOptionalDependencies", {
 		schema: StringArray,
 		kind: "stringArray",
@@ -124,7 +162,8 @@ export const dependencyResolution = {
 		description:
 			"When set to `true`, `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` prune the entries of `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` that the freshly written lockfile no longer resolves: a version that is gone is dropped (an entry is removed once none of its versions remain), and an entry for a package that is no longer in the lockfile is removed too.",
 		summary: "Removes minimum release age exclusions that the lockfile no longer resolves.",
-		locations: ["workspace"],
+		locations: ["workspace", "env"],
+		envFormat: "json",
 		default: false,
 		anchor: "settings/dependency-resolution#minimumreleaseageexcludeprune",
 	}),
@@ -285,7 +324,8 @@ export const dependencyResolution = {
 		description:
 			"When set to `true`, `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` prune the entries of `trustPolicyExclude` in `pnpm-workspace.yaml` that the freshly written lockfile no longer resolves: a version that is gone is dropped (an entry is removed once none of its versions remain), and an entry for a package that is no longer in the lockfile is removed too.",
 		summary: "Removes trust policy exclusions that the lockfile no longer resolves.",
-		locations: ["workspace"],
+		locations: ["workspace", "env"],
+		envFormat: "json",
 		default: false,
 		anchor: "settings/dependency-resolution#trustpolicyexcludeprune",
 	}),

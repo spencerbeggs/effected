@@ -3,6 +3,8 @@
 ## 2026-12-18
 
 * Updated The effected schema commands: build, check and validate
+* Updated pnpm
+* Updated workspace
 
 ## 2026-12-17
 

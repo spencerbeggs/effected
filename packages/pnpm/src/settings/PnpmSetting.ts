@@ -62,11 +62,121 @@ export type PnpmSettingKind =
 export type PnpmSettingEnvFormat = "json" | "text" | "jsonOrText" | "flag" | "subkeys";
 
 /**
- * One pnpm 12 setting: what it accepts and where pnpm reads it, as plain data.
+ * A pnpm major the settings catalog describes.
+ *
+ * @public
+ */
+export type PnpmMajor = 12 | 13;
+
+/**
+ * How a deprecated setting's successor compares with it.
+ *
+ * @remarks
+ * - `"same"`: the successor does the same thing, so the value can move.
+ * - `"different"`: pnpm names a successor, but moving the value changes what
+ *   pnpm does.
+ * - `"unverified"`: pnpm's docs call the successor a replacement, and nothing
+ *   here established that every value behaves the same.
+ * - `"none"`: there is no successor; pnpm says to remove the setting.
+ *
+ * @public
+ */
+export type PnpmSettingSuccessorBehavior = "same" | "different" | "unverified" | "none";
+
+/**
+ * What pnpm says about a setting it deprecated or removed.
+ *
+ * @public
+ */
+export interface PnpmSettingDeprecation {
+	/**
+	 * pnpm's own advice, word for word, for each major that reports the setting.
+	 * pnpm 12 reports a setting it still reads, pnpm 13 one it no longer reads;
+	 * a major with no key says nothing about the setting.
+	 */
+	readonly advice: { readonly [Major in PnpmMajor]?: string };
+	/** The setting, or the key inside one (`audit.level`), that replaces it. */
+	readonly successor: Option.Option<string>;
+	/** Whether the successor does the same thing. */
+	readonly successorBehavior: PnpmSettingSuccessorBehavior;
+	/** Values pnpm 12 reads without reporting the setting as deprecated. */
+	readonly unreportedValues: ReadonlyArray<unknown>;
+}
+
+/**
+ * What an `updateConfig` hook receives for a setting that no source sets.
+ *
+ * @remarks
+ * pnpm hands a hook its resolved configuration, so most defaults arrive as
+ * values and look like values somebody chose.
+ *
+ * - `"absent"`: the hook's input has no such key. A key that is there was set,
+ *   directly or through a setting in `derivedFrom`.
+ * - `"fixed"`: always `value`. Treat an object as unordered.
+ * - `"computed"`: worked out from the machine, the project or the command;
+ *   `detail` says how.
+ *
+ * `derivedFrom` names the other settings that change what arrives here while
+ * this one is unset: with `hoist: false` a hook receives no `hoistPattern`.
+ *
+ * A received value equal to `value` is not proof that nothing set it: a
+ * project may write the default out, and pnpm does not tell a hook which
+ * settings were set. `PnpmSettings.origin`, over the workspace file in the
+ * input's `workspaceDir`, the `config.yaml` in its `configDir` and the
+ * environment, does.
+ *
+ * @public
+ */
+export type PnpmSettingUnset =
+	| { readonly kind: "absent"; readonly derivedFrom: ReadonlyArray<string> }
+	| { readonly kind: "fixed"; readonly value: unknown; readonly derivedFrom: ReadonlyArray<string> }
+	| {
+			readonly kind: "computed";
+			readonly from: "machine" | "project" | "command";
+			readonly detail: string;
+			readonly derivedFrom: ReadonlyArray<string>;
+	  };
+
+/**
+ * What an `updateConfig` hook receives for a setting, and what pnpm does with
+ * it when the hook returns it.
+ *
+ * @remarks
+ * pnpm compares what the hooks return with what they were given and applies
+ * the keys that changed. `read` says whether a changed value reaches pnpm's
+ * configuration; it does not say that pnpm repeats work it did before the hook
+ * ran. A key set on the command line keeps its command-line value.
+ *
+ * @public
+ */
+export interface PnpmSettingHook {
+	/**
+	 * `"value"`: the returned value is applied. `"options"`: only the options
+	 * beside the section's package map are applied, and the map is ignored.
+	 * `"never"`: the returned value is ignored.
+	 */
+	readonly read: "value" | "options" | "never";
+	/**
+	 * Decodes the shape a hook may return; `None` when `read` is `"never"`. A
+	 * value outside it fails the command.
+	 */
+	readonly schema: Option.Option<Schema.Codec<unknown, unknown>>;
+	/** What the value does differently when a hook returns it, when anything. */
+	readonly note: Option.Option<string>;
+	/** What the hook receives when no source sets the setting. */
+	readonly unset: PnpmSettingUnset;
+}
+
+/**
+ * One pnpm setting: what it accepts and where pnpm reads it, as plain data.
  *
  * @remarks
  * The entry carries facts about pnpm only. Merge strategy and enforcement are
  * a consumer's policy over the catalog, not part of an entry.
+ *
+ * An entry of `PnpmSettingsCatalog.entries` describes pnpm 12. The same
+ * setting in `PnpmSettingsCatalog.byMajor[13]` describes pnpm 13, where its
+ * schema, sources, default or hook handling may differ.
  *
  * The schema decodes a value as it reaches pnpm from a YAML file (a boolean
  * also from the words pnpm 12 coerces, a number also from canonical digits),
@@ -98,7 +208,11 @@ export interface PnpmSetting<A> {
 	readonly locations: ReadonlyArray<PnpmSettingLocation>;
 	/** How pnpm parses the setting's environment variable; absent when pnpm reads none. */
 	readonly envFormat?: PnpmSettingEnvFormat;
-	/** pnpm's default, when it is one fixed value; `None` when it is computed or absent. */
+	/**
+	 * pnpm's default as its docs give it, when it is one fixed value. `None` when
+	 * it is computed, absent or not recorded here; `hook.unset` holds what pnpm
+	 * itself resolves an unset setting to.
+	 */
 	readonly default: Option.Option<unknown>;
 	/**
 	 * Where pnpm's docs describe the setting, as `<page>#<heading id>` relative
@@ -109,4 +223,10 @@ export interface PnpmSetting<A> {
 	 * flag.
 	 */
 	readonly anchor: Option.Option<string>;
+	/** The pnpm majors that read the setting from any source; empty when none does. */
+	readonly majors: ReadonlyArray<PnpmMajor>;
+	/** What pnpm says about the setting, when a major deprecated or removed it. */
+	readonly deprecation: Option.Option<PnpmSettingDeprecation>;
+	/** What pnpm does with the setting when an `updateConfig` hook returns it. */
+	readonly hook: PnpmSettingHook;
 }

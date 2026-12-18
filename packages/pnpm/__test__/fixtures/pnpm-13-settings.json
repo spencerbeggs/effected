@@ -1,6 +1,6 @@
 {
-	"pnpm": "12.24.0",
-	"tag": "v12.24.0",
+	"pnpm": "13.0.0-alpha.0",
+	"tag": "v13.0.0-alpha.0",
 	"settings": [
 		{
 			"name": "_auth",
@@ -36,7 +36,7 @@
 			"envFormat": "json",
 			"documented": true,
 			"anchor": "settings/peer-dependencies#addmissingpeertypes",
-			"docsDefault": "**false**",
+			"docsDefault": "**true**",
 			"docsType": "**Boolean**"
 		},
 		{
@@ -92,34 +92,12 @@
 			"source": "WorkspaceSettings",
 			"rustType": "Option<AuditSettings>",
 			"locations": [
-				"workspace"
+				"workspace",
+				"env"
 			],
+			"envFormat": "subkeys",
 			"documented": true,
 			"anchor": "cli/audit#auditlevel"
-		},
-		{
-			"name": "auditConfig",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<AuditConfig>",
-			"locations": [
-				"workspace",
-				"env"
-			],
-			"envFormat": "json",
-			"documented": false,
-			"anchor": ""
-		},
-		{
-			"name": "auditLevel",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<AuditLevel>",
-			"locations": [
-				"workspace",
-				"env"
-			],
-			"envFormat": "jsonOrText",
-			"documented": false,
-			"anchor": ""
 		},
 		{
 			"name": "autoDedupe",
@@ -132,7 +110,7 @@
 			"envFormat": "json",
 			"documented": true,
 			"anchor": "settings/dependency-resolution#autodedupe",
-			"docsDefault": "**false**",
+			"docsDefault": "**true**",
 			"docsType": "**Boolean**"
 		},
 		{
@@ -250,21 +228,9 @@
 			"docsType": "**manual**, **strict**, **prefer**"
 		},
 		{
-			"name": "catalogPrune",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<bool>",
-			"locations": [
-				"workspace"
-			],
-			"documented": true,
-			"anchor": "settings/other#catalogprune",
-			"docsDefault": "**false**",
-			"docsType": "**Boolean**"
-		},
-		{
 			"name": "catalogs",
 			"source": "WorkspaceSettings",
-			"rustType": "Option<IndexMap<String, IndexMap<String, String>>>",
+			"rustType": "Option<IndexMap<String, pnpm_workspace::map_settings::NamedCatalog<IndexMap<String, String>>>>",
 			"locations": [
 				"workspace"
 			],
@@ -311,16 +277,6 @@
 			"anchor": "settings/other#ci",
 			"docsDefault": "**true** (when the environment is detected as CI)",
 			"docsType": "**Boolean**"
-		},
-		{
-			"name": "cleanupUnusedCatalogs",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<bool>",
-			"locations": [
-				"workspace"
-			],
-			"documented": false,
-			"anchor": ""
 		},
 		{
 			"name": "color",
@@ -402,34 +358,6 @@
 			"anchor": "workspaces#dedupeinjecteddeps"
 		},
 		{
-			"name": "dedupePeerDependents",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<bool>",
-			"locations": [
-				"workspace",
-				"env"
-			],
-			"envFormat": "json",
-			"documented": true,
-			"anchor": "settings/peer-dependencies#dedupepeerdependents",
-			"docsDefault": "**true**",
-			"docsType": "**Boolean**"
-		},
-		{
-			"name": "dedupePeers",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<bool>",
-			"locations": [
-				"workspace",
-				"env"
-			],
-			"envFormat": "json",
-			"documented": true,
-			"anchor": "settings/peer-dependencies#dedupepeers",
-			"docsDefault": "**false**",
-			"docsType": "**Boolean**"
-		},
-		{
 			"name": "deployAllFiles",
 			"source": "WorkspaceSettings",
 			"rustType": "Option<bool>",
@@ -494,21 +422,6 @@
 			"envFormat": "json",
 			"documented": true,
 			"anchor": "settings/other#embedreadme",
-			"docsDefault": "**false**",
-			"docsType": "**Boolean**"
-		},
-		{
-			"name": "enableGlobalVirtualStore",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<bool>",
-			"locations": [
-				"workspace",
-				"global",
-				"env"
-			],
-			"envFormat": "json",
-			"documented": true,
-			"anchor": "settings/node-modules#enableglobalvirtualstore",
 			"docsDefault": "**false**",
 			"docsType": "**Boolean**"
 		},
@@ -773,6 +686,20 @@
 			"docsType": "**Boolean**"
 		},
 		{
+			"name": "ghReleaseTools",
+			"source": "WorkspaceSettings",
+			"rustType": "Option<BTreeMap<String, ReleaseToolEntry>>",
+			"locations": [
+				"workspace",
+				"env"
+			],
+			"envFormat": "json",
+			"documented": true,
+			"anchor": "settings/dependency-resolution#ghreleasetools",
+			"docsDefault": "**undefined**",
+			"docsType": "**Object**"
+		},
+		{
 			"name": "gitBranchLockfile",
 			"source": "WorkspaceSettings",
 			"rustType": "Option<bool>",
@@ -931,7 +858,7 @@
 			"documented": true,
 			"anchor": "settings/node-modules#hoistinglimits",
 			"docsDefault": "**none**",
-			"docsType": "**none**, **workspaces**, **dependencies**"
+			"docsType": "**none**, **projects**, **dependencies**"
 		},
 		{
 			"name": "hoistPattern",
@@ -1007,18 +934,6 @@
 			"anchor": "settings/other#ignorecompatibilitydb",
 			"docsDefault": "**false**",
 			"docsType": "**Boolean**"
-		},
-		{
-			"name": "ignoredOptionalDependencies",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<Vec<String>>",
-			"locations": [
-				"workspace",
-				"env"
-			],
-			"envFormat": "json",
-			"documented": true,
-			"anchor": "settings/dependency-resolution#ignoredoptionaldependencies"
 		},
 		{
 			"name": "ignorePnpmfile",
@@ -1411,8 +1326,10 @@
 			"source": "WorkspaceSettings",
 			"rustType": "Option<bool>",
 			"locations": [
-				"workspace"
+				"workspace",
+				"env"
 			],
+			"envFormat": "json",
 			"documented": true,
 			"anchor": "settings/dependency-resolution#minimumreleaseageexcludeprune",
 			"docsDefault": "**false**",
@@ -1478,19 +1395,6 @@
 			"docsType": "**path**"
 		},
 		{
-			"name": "namedRegistries",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<BTreeMap<String, String>>",
-			"locations": [
-				"workspace",
-				"global"
-			],
-			"documented": true,
-			"anchor": "settings/dependency-resolution#namedregistries",
-			"docsDefault": "**undefined**",
-			"docsType": "**Record&lt;string, string&gt;**"
-		},
-		{
 			"name": "networkConcurrency",
 			"source": "WorkspaceSettings",
 			"rustType": "Option<usize>",
@@ -1519,19 +1423,6 @@
 			"anchor": "settings/cli#nodedownloadmirrors",
 			"docsDefault": "**undefined**",
 			"docsType": "**Record&lt;string, string&gt;**"
-		},
-		{
-			"name": "nodeExperimentalPackageMap",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<bool>",
-			"locations": [
-				"workspace",
-				"global",
-				"env"
-			],
-			"envFormat": "json",
-			"documented": true,
-			"anchor": "settings/node-modules#nodeexperimentalpackagemap"
 		},
 		{
 			"name": "nodeLinker",
@@ -1577,19 +1468,6 @@
 			"anchor": "settings/node-modules#nodepackagemapmode"
 		},
 		{
-			"name": "nodePackageMapType",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<NodePackageMapType>",
-			"locations": [
-				"workspace",
-				"global",
-				"env"
-			],
-			"envFormat": "jsonOrText",
-			"documented": true,
-			"anchor": "settings/node-modules#nodepackagemaptype-1"
-		},
-		{
 			"name": "nodeVersion",
 			"source": "WorkspaceSettings",
 			"rustType": "Option<String>",
@@ -1633,14 +1511,6 @@
 			"anchor": "settings/network#noproxy",
 			"docsDefault": "**null**",
 			"docsType": "**String**"
-		},
-		{
-			"name": "npmPath",
-			"source": "docs",
-			"locations": [],
-			"documented": true,
-			"anchor": "settings/cli#npmpath",
-			"docsType": "**path**"
 		},
 		{
 			"name": "npmrcAuthFile",
@@ -1791,18 +1661,6 @@
 			"envFormat": "text",
 			"documented": false,
 			"anchor": ""
-		},
-		{
-			"name": "peerDependencyRules",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<PeerDependencyRules>",
-			"locations": [
-				"workspace",
-				"env"
-			],
-			"envFormat": "json",
-			"documented": true,
-			"anchor": "settings/peer-dependencies#peerdependencyrules"
 		},
 		{
 			"name": "peersSuffixMaxLength",
@@ -1974,20 +1832,6 @@
 			"docsType": "**Boolean**"
 		},
 		{
-			"name": "projectScopedOptionalPeers",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<bool>",
-			"locations": [
-				"workspace",
-				"env"
-			],
-			"envFormat": "json",
-			"documented": true,
-			"anchor": "settings/peer-dependencies#projectscopedoptionalpeers",
-			"docsDefault": "**false**",
-			"docsType": "**Boolean**"
-		},
-		{
 			"name": "provenance",
 			"source": "WorkspaceSettings",
 			"rustType": "Option<bool>",
@@ -2118,21 +1962,6 @@
 			"envFormat": "text",
 			"documented": false,
 			"anchor": ""
-		},
-		{
-			"name": "registrySupportsTimeField",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<bool>",
-			"locations": [
-				"workspace",
-				"global",
-				"env"
-			],
-			"envFormat": "json",
-			"documented": true,
-			"anchor": "settings/other#registrysupportstimefield",
-			"docsDefault": "**false**",
-			"docsType": "**Boolean**"
 		},
 		{
 			"name": "remoteCache",
@@ -2328,7 +2157,7 @@
 			"envFormat": "json",
 			"documented": true,
 			"anchor": "settings/other#savetypes",
-			"docsDefault": "**false**",
+			"docsDefault": "**true** if the project or the workspace root has a `tsconfig.json`, **false** otherwise",
 			"docsType": "**Boolean**"
 		},
 		{
@@ -2426,21 +2255,6 @@
 			"anchor": "settings/build#sideeffectscache",
 			"docsDefault": "**true**",
 			"docsType": "**Boolean or Object**"
-		},
-		{
-			"name": "sideEffectsCacheReadonly",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<bool>",
-			"locations": [
-				"workspace",
-				"global",
-				"env"
-			],
-			"envFormat": "json",
-			"documented": true,
-			"anchor": "settings/build#sideeffectscachereadonly",
-			"docsDefault": "**false**",
-			"docsType": "**Boolean**"
 		},
 		{
 			"name": "skills",
@@ -2755,8 +2569,10 @@
 			"source": "WorkspaceSettings",
 			"rustType": "Option<bool>",
 			"locations": [
-				"workspace"
+				"workspace",
+				"env"
 			],
+			"envFormat": "json",
 			"documented": true,
 			"anchor": "settings/dependency-resolution#trustpolicyexcludeprune",
 			"docsDefault": "**false**",
@@ -2778,21 +2594,6 @@
 			"docsType": "**number (minutes)**"
 		},
 		{
-			"name": "unsafePerm",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<bool>",
-			"locations": [
-				"workspace",
-				"global",
-				"env"
-			],
-			"envFormat": "json",
-			"documented": true,
-			"anchor": "settings/build#unsafeperm",
-			"docsDefault": "**false** IF running as root, ELSE **true**",
-			"docsType": "**Boolean**"
-		},
-		{
 			"name": "update",
 			"source": "WorkspaceSettings",
 			"rustType": "Option<UpdateSettings>",
@@ -2801,18 +2602,6 @@
 			],
 			"documented": true,
 			"anchor": "settings/dependency-resolution#update"
-		},
-		{
-			"name": "updateConfig",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<UpdateConfig>",
-			"locations": [
-				"workspace",
-				"env"
-			],
-			"envFormat": "json",
-			"documented": false,
-			"anchor": ""
 		},
 		{
 			"name": "updateNotifier",
@@ -2827,21 +2616,6 @@
 			"documented": true,
 			"anchor": "settings/other#updatenotifier",
 			"docsDefault": "**true**",
-			"docsType": "**Boolean**"
-		},
-		{
-			"name": "useBetaCli",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<bool>",
-			"locations": [
-				"workspace",
-				"global",
-				"env"
-			],
-			"envFormat": "json",
-			"documented": true,
-			"anchor": "settings/cli#usebetacli",
-			"docsDefault": "**false**",
 			"docsType": "**Boolean**"
 		},
 		{
@@ -2925,8 +2699,7 @@
 			],
 			"envFormat": "text",
 			"documented": true,
-			"anchor": "settings/node-modules#virtualstoredir",
-			"docsDefault": "**node_modules/.pnpm**"
+			"anchor": "settings/node-modules#virtualstoredir"
 		},
 		{
 			"name": "virtualStoreDirMaxLength",
@@ -2967,23 +2740,8 @@
 			"envFormat": "jsonOrText",
 			"documented": true,
 			"anchor": "settings/node-modules#virtualstoretype",
-			"docsDefault": "**project**",
+			"docsDefault": "**global**",
 			"docsType": "**project**, **global**"
-		},
-		{
-			"name": "warnUnusedOverrides",
-			"source": "WorkspaceSettings",
-			"rustType": "Option<bool>",
-			"locations": [
-				"workspace",
-				"global",
-				"env"
-			],
-			"envFormat": "json",
-			"documented": true,
-			"anchor": "settings/dependency-resolution#warnunusedoverrides",
-			"docsDefault": "**true**",
-			"docsType": "**Boolean**"
 		},
 		{
 			"name": "workspaceConcurrency",
@@ -2999,16 +2757,99 @@
 		}
 	],
 	"inert": [
-		"executionEnv",
-		"ignoredBuiltDependencies",
-		"neverBuiltDependencies",
-		"onlyBuiltDependencies",
-		"onlyBuiltDependenciesFile"
+		"executionEnv"
 	],
 	"otherVersions": [
 		{
 			"name": "confirmModulesPurge",
 			"version": "pnpm v11"
+		},
+		{
+			"name": "projectScopedOptionalPeers",
+			"version": "pnpm v12"
+		}
+	],
+	"deprecated": [],
+	"removed": [
+		{
+			"name": "auditConfig",
+			"advice": "move its \"ignoreGhsas\" to \"audit.ignore\""
+		},
+		{
+			"name": "auditLevel",
+			"advice": "use \"audit.level\""
+		},
+		{
+			"name": "catalogPrune",
+			"advice": "set \"unused: prune\" in each catalog to prune, with the catalog's packages under \"entries\""
+		},
+		{
+			"name": "cleanupUnusedCatalogs",
+			"advice": "set \"unused: prune\" in each catalog to prune, with the catalog's packages under \"entries\""
+		},
+		{
+			"name": "dedupePeerDependents",
+			"advice": "remove it"
+		},
+		{
+			"name": "dedupePeers",
+			"advice": "remove it"
+		},
+		{
+			"name": "enableGlobalVirtualStore",
+			"advice": "use \"virtualStoreType\""
+		},
+		{
+			"name": "enablePnp",
+			"advice": "remove it"
+		},
+		{
+			"name": "ignoredOptionalDependencies",
+			"advice": "use \"overrides\" with \":optional\""
+		},
+		{
+			"name": "namedRegistries",
+			"advice": "use \"prefix\" in \"registries\""
+		},
+		{
+			"name": "nodeExperimentalPackageMap",
+			"advice": "use \"nodePackageMap.mode\""
+		},
+		{
+			"name": "nodePackageMapType",
+			"advice": "use \"nodePackageMap.type\""
+		},
+		{
+			"name": "npmPath",
+			"advice": "remove it"
+		},
+		{
+			"name": "peerDependencyRules",
+			"advice": "use \"overrides\" with \":peer\""
+		},
+		{
+			"name": "registrySupportsTimeField",
+			"advice": "use \"supportsTimeField\" in \"registries\""
+		},
+		{
+			"name": "sideEffectsCacheReadonly",
+			"advice": "remove it, and set \"sideEffectsCache.write: false\" if it is true"
+		},
+		{
+			"name": "unsafePerm",
+			"advice": "remove it"
+		},
+		{
+			"name": "updateConfig",
+			"advice": "use \"update\" and rename \"ignoreDependencies\" to \"ignoreDeps\""
+		},
+		{
+			"name": "useBetaCli",
+			"advice": "remove it"
+		},
+		{
+			"name": "warnUnusedOverrides",
+			"advice": "use \"overrides.unused\" (\"warn\" for true, \"ignore\" for false) and move the selectors under \"overrides.rules\""
 		}
 	]
 }

@@ -2,6 +2,7 @@ import type { PeerDependencyRules, PnpmSettings, PnpmSettingsError, VersioningCo
 import type { Option, Result } from "effect";
 import { build } from "./internal/build.js";
 import { cli } from "./internal/cli.js";
+import { convertDeprecated } from "./internal/convert.js";
 import { dependencyResolution } from "./internal/dependency-resolution.js";
 import { ecosystems } from "./internal/ecosystems.js";
 import { init } from "./internal/init.js";
@@ -9,13 +10,15 @@ import { network } from "./internal/network.js";
 import { nodeModules } from "./internal/node-modules.js";
 import { other } from "./internal/other.js";
 import { peerDependencies } from "./internal/peer-dependencies.js";
+import { entriesOn13 } from "./internal/pnpm13.js";
 import { publish } from "./internal/publish.js";
 import { readThrough } from "./internal/read.js";
 import { store } from "./internal/store.js";
 import { tasks } from "./internal/tasks.js";
 import { versioning } from "./internal/versioning.js";
 import { workspace } from "./internal/workspace.js";
-import type { PnpmSetting } from "./PnpmSetting.js";
+import type { PnpmMajor, PnpmSetting } from "./PnpmSetting.js";
+import type { PnpmSettingsConversion } from "./PnpmSettingsConversion.js";
 
 /**
  * Every setting pnpm 12 reads, as data, and a typed read of one setting from
@@ -75,6 +78,41 @@ export class PnpmSettingsCatalog {
 	});
 
 	/**
+	 * The settings of each pnpm major, keyed by the major: `12` is
+	 * {@link PnpmSettingsCatalog.entries}, and `13` holds the settings pnpm 13
+	 * reads, described as pnpm 13 reads them.
+	 *
+	 * @remarks
+	 * pnpm 13 is in prerelease and its entries follow 13.0.0-alpha.0, so they
+	 * change as pnpm 13 does. A setting pnpm 13 removed has no entry under `13`:
+	 * its entry under `12` carries pnpm 13's advice in `deprecation`.
+	 *
+	 * Where pnpm 12 took a change after that prerelease was cut
+	 * (`patchedDependencies` with its `rules` section, `skills.gitignore`), the
+	 * pnpm 13 entry describes the pnpm 12 form, which 13.0.0-alpha.0 itself does
+	 * not read yet.
+	 *
+	 * @example
+	 * ```ts
+	 * import { PnpmSettingsCatalog } from "@effected/pnpm/settings";
+	 * import { Schema } from "effect";
+	 *
+	 * const catalogs = { react: { entries: { react: "^19.0.0" }, unused: "prune" } };
+	 * const accepts = (major: 12 | 13) =>
+	 *   Schema.is(PnpmSettingsCatalog.byMajor[major].catalogs.schema)(catalogs);
+	 * console.log(accepts(12), accepts(13));
+	 * // => false true
+	 * ```
+	 */
+	static readonly byMajor: {
+		readonly 12: typeof PnpmSettingsCatalog.entries;
+		readonly 13: Pnpm13SettingEntries;
+	} = Object.freeze({
+		12: PnpmSettingsCatalog.entries,
+		13: entriesOn13(PnpmSettingsCatalog.entries) as Pnpm13SettingEntries,
+	});
+
+	/**
 	 * The settings pnpm 12 reads from `pnpm-workspace.yaml`: every entry whose
 	 * `locations` holds `"workspace"`, derived from them.
 	 *
@@ -118,6 +156,53 @@ export class PnpmSettingsCatalog {
 	 */
 	static isWorkspaceFileSetting(name: string): name is PnpmSettingName {
 		return (PnpmSettingsCatalog.workspaceFileSettings as ReadonlySet<string>).has(name);
+	}
+
+	/**
+	 * Rewrite the deprecated settings of one settings document to their
+	 * successors, wherever that keeps what pnpm does, and report the rest.
+	 *
+	 * @remarks
+	 * Pure and total: `settings` is the parsed document (`pnpm-workspace.yaml`
+	 * or a hook's return) and is not changed. A deprecated setting is moved to
+	 * its successor, left out when the document's own successor already wins
+	 * over it, or left out when its value says what pnpm does anyway
+	 * (`dedupePeers: false`). Anything else stays in the result and is listed in
+	 * `unconverted`: `peerDependencyRules`, for one, is never converted, because
+	 * a `:peer` override replaces the range a package declares and `"-"` removes
+	 * the peer, where a rule only silences a report.
+	 *
+	 * `major` is the pnpm that will read the result. It matters for
+	 * `catalogPrune`: pnpm 12 prunes every catalog by `catalog.unused`, while
+	 * pnpm 13 prunes each catalog by its own `unused`, a form pnpm 12 refuses. The
+	 * result for every other setting reads the same on both.
+	 *
+	 * The document is converted on its own. A value left out because it is
+	 * pnpm's default no longer overrides the same deprecated setting in a lower
+	 * source, such as the global `config.yaml`.
+	 *
+	 * Values are checked only as far as a move needs. Decode the result with the
+	 * entries' schemas to hold it to pnpm's rules.
+	 *
+	 * @example
+	 * ```ts
+	 * import { PnpmSettingsCatalog } from "@effected/pnpm/settings";
+	 *
+	 * const result = PnpmSettingsCatalog.convertDeprecated(
+	 *   { auditLevel: "high", peerDependencyRules: { ignoreMissing: ["react"] } },
+	 *   13,
+	 * );
+	 * console.log(result.settings.audit);
+	 * // => { level: "high" }
+	 * console.log(result.unconverted.map((entry) => `${entry.setting}: ${entry.reason}`));
+	 * // => [ "peerDependencyRules: BehaviorDiffers" ]
+	 * ```
+	 *
+	 * @param settings - One parsed settings document.
+	 * @param major - The pnpm major that will read the result.
+	 */
+	static convertDeprecated(settings: Readonly<Record<string, unknown>>, major: PnpmMajor): PnpmSettingsConversion {
+		return convertDeprecated(settings, major);
 	}
 
 	/**
@@ -184,3 +269,56 @@ export type PnpmSettingName = keyof typeof PnpmSettingsCatalog.entries;
  * @public
  */
 export type PnpmSettingType<K extends PnpmSettingName> = (typeof PnpmSettingsCatalog.entries)[K]["schema"]["Type"];
+
+/**
+ * The name of a setting pnpm 13 reads, in `PnpmSettingsCatalog.byMajor[13]`.
+ *
+ * @public
+ */
+export type Pnpm13SettingName = Exclude<
+	PnpmSettingName,
+	| "auditConfig"
+	| "auditLevel"
+	| "catalogPrune"
+	| "cleanupUnusedCatalogs"
+	| "dedupePeerDependents"
+	| "dedupePeers"
+	| "enableGlobalVirtualStore"
+	| "ignoredOptionalDependencies"
+	| "namedRegistries"
+	| "nodeExperimentalPackageMap"
+	| "nodePackageMapType"
+	| "npmPath"
+	| "peerDependencyRules"
+	| "projectScopedOptionalPeers"
+	| "registrySupportsTimeField"
+	| "sideEffectsCacheReadonly"
+	| "unsafePerm"
+	| "updateConfig"
+	| "useBetaCli"
+	| "warnUnusedOverrides"
+>;
+
+/**
+ * A named catalog as pnpm 13 reads it: the map of dependency names to version
+ * ranges, or a section holding it under `entries` beside its own `unused`.
+ *
+ * @public
+ */
+export type Pnpm13Catalog =
+	| { readonly [dependency: string]: string }
+	| {
+			readonly entries: { readonly [dependency: string]: string };
+			readonly unused?: "ignore" | "prune";
+	  };
+
+/**
+ * The entries of `PnpmSettingsCatalog.byMajor[13]`.
+ *
+ * @public
+ */
+export type Pnpm13SettingEntries = {
+	readonly [K in Pnpm13SettingName]: K extends "catalogs"
+		? PnpmSetting<{ readonly [name: string]: Pnpm13Catalog }>
+		: (typeof PnpmSettingsCatalog.entries)[K];
+};
