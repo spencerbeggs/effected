@@ -32,10 +32,10 @@ sources:
     resource: ../../packages/cli/src/render/Lines.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T18:34:21Z
+  at: 2026-12-18T19:18:40Z
 x-okfit-integrity:
   generated:
-    body: b9a693bf6c00efd5
+    body: e2c74c2af0ddc7ed
 ---
 
 # The effected schema commands: build, check and validate
@@ -252,6 +252,10 @@ unpublished and wrote it. A config that wants the old behaviour says
   JSON pointer into the instance, the keyword, and, when the pointer resolves,
   the payload's `file`, `line` and `column`; an unresolvable pointer points at the
   nearest existing parent.
+- The document `validate` reads may be Draft-07, also assumed when it declares no
+  `$schema`, or 2020-12. Any other draft is refused as a `SchemaResolutionError`
+  that names it. Only `validate` reads 2020-12: `check` and `build` hold a
+  published document to Draft-07, the draft the kit emits.
 - A bare `effected schema` or `--help` prints help and exits `0`.
 
 ### Exit codes
@@ -260,7 +264,7 @@ unpublished and wrote it. A config that wants the old behaviour says
 | ------ | -------------------------------------------------------------------------- |
 | 0 | success, including drift under `onDrift: warn` |
 | 1 | drift under `onDrift: error`, a gate failure, a missing frozen version (`FrozenVersionMissingError`), a frozen file without its derived `$id` (`FrozenVersionIdMismatchError`), a blocked merged catalog (`CatalogMergeError`), for `check` any document `build` would write (a catalog slice or the merged catalog included), an orphaned slice or merged catalog, or an orphaned document, or for `validate` a payload that does not conform (`ValidationFailedError`, one finding per problem) |
-| 2 | the run could not start: config not found (`NoConfigError`) or failed to load or validate (`ConfigLoadError`), a `catalogDir` that is a file or cannot be listed (`CatalogDirError`), a version mismatch the run refused (`VersionMismatchError`), or for `validate` a payload that cannot be read or parsed (`PayloadError`) or a schema reference that resolves to no readable document (`SchemaResolutionError`) |
+| 2 | the run could not start: config not found (`NoConfigError`) or failed to load or validate (`ConfigLoadError`), a `catalogDir` that is a file or cannot be listed (`CatalogDirError`), a version mismatch the run refused (`VersionMismatchError`), or for `validate` a payload that cannot be read or parsed (`PayloadError`) or a schema reference that resolves to no readable document, or to one of an unsupported JSON Schema draft (`SchemaResolutionError`) |
 | 3 | infrastructure failure (`CliRuntime.main`'s `exitCode` fallback; for `validate`, an engine mechanism failure such as a document the instance engine cannot compile flows here unmarked) |
 | 64 | usage error: `ShowHelp` carrying parse errors, `--quiet` with `--verbose` (`ConflictingLevelError`), `--force` with an explicit non-`open` `--drift` (`ConflictingFlagsError`), a `validate` payload naming no `$schema` with no `--schema` given (`MissingSchemaRefError`), or `--wizard` on a run that is not interactive |
 

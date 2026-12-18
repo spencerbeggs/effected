@@ -125,6 +125,21 @@ describe("AjvInstanceValidator.layer — the shipped ajv instance engine", () =>
 		assert.include(String(error.cause), "nonsenseKeyword");
 	});
 
+	it("fails with the draft's name for a document of an unsupported draft", () => {
+		const error = Effect.runSync(
+			Effect.flip(
+				Effect.provide(
+					Effect.flatMap(InstanceValidator, (validator) =>
+						validator.validate({ $schema: "https://json-schema.org/draft/2019-09/schema" }, {}),
+					),
+					AjvInstanceValidator.layer,
+				),
+			),
+		);
+		assert.instanceOf(error, InstanceValidatorError);
+		assert.include(String(error.cause), "draft/2019-09");
+	});
+
 	it("strict: false accepts a document strict mode refuses", () => {
 		assert.deepStrictEqual(validate({ type: "object", nonsenseKeyword: true }, {}, { strict: false }), []);
 	});

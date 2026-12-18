@@ -985,6 +985,20 @@ describe("effected schema", () => {
 				}),
 		);
 
+		it.effect("a document of an unsupported draft exits 2 and names the draft", () =>
+			Effect.gen(function* () {
+				const { code, err } = yield* runCli(schema("validate", "payload.json", "--schema", "old.json"), {
+					deps,
+					seed: {
+						[PAYLOAD_PATH]: "{}",
+						"/repo/old.json": JSON.stringify({ $schema: "http://json-schema.org/draft-04/schema#" }),
+					},
+				});
+				assert.strictEqual(code, 2);
+				assert.include(report(err), "draft-04");
+			}),
+		);
+
 		it.effect("--format json writes the report to stdout and the human lines to stderr", () =>
 			Effect.gen(function* () {
 				const { code, stdoutCalls, err } = yield* runCli(schema("validate", "payload.json", "--format", "json"), {

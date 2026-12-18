@@ -6,9 +6,10 @@
 // `effected schema check` just passed.
 
 import { KeywordFamilies } from "@effected/schemastore";
-import type { Ajv as AjvType } from "ajv";
 import { Ajv } from "ajv";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import ajvFormats from "ajv-formats";
+import { Predicate } from "effect";
 
 // `ajv-formats` does `module.exports = exports = formatsPlugin` but declares
 // `export default` in its `.d.ts`, so TypeScript models the default import as
@@ -55,6 +56,47 @@ const collectDeclaredKeywords = (node: unknown, into: Set<string>, depth: number
 	}
 };
 
+// What each ajv class accepts as a document's `$schema`, without the empty
+// fragment ajv ignores. `http://json-schema.org/schema` is ajv's own alias.
+const DRAFT_07 = new Set(["http://json-schema.org/draft-07/schema", "http://json-schema.org/schema"]);
+const DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema";
+
+const declaredDraft = (document: unknown): string | undefined =>
+	Predicate.isObject(document) && typeof document.$schema === "string"
+		? document.$schema.replace(/#\/?$/, "")
+		: undefined;
+
+/**
+ * Why the instance engine cannot read `document`'s draft, or `undefined` when
+ * it can: it reads Draft-07 (also the default for a document that declares no
+ * `$schema`) and 2020-12.
+ */
+export const unsupportedDraft = (document: unknown): string | undefined => {
+	const draft = declaredDraft(document);
+	return draft === undefined || draft === DRAFT_2020_12 || DRAFT_07.has(draft)
+		? undefined
+		: `its $schema is "${draft}", and only JSON Schema Draft-07 and 2020-12 documents are supported`;
+};
+
+/**
+ * {@link makeAjv} for the draft `document` declares, for the instance engine
+ * alone: `effected schema validate` takes any local document, 2020-12
+ * included. The document gate stays on Draft-07, the draft the kit publishes,
+ * so every document it admits still compiles here through the same class.
+ */
+export const makeInstanceAjv = (document: unknown, strict: boolean): Ajv | Ajv2020 => {
+	const unsupported = unsupportedDraft(document);
+	if (unsupported !== undefined) {
+		throw new Error(`Cannot compile the document: ${unsupported}`);
+	}
+	return configure(
+		declaredDraft(document) === DRAFT_2020_12
+			? new Ajv2020({ strict, allErrors: true })
+			: new Ajv({ strict, allErrors: true }),
+		document,
+	);
+};
+
 /**
  * Build the shared strict-mode ajv instance over a document: the standard
  * `ajv-formats` vocabulary registered (`keywords: false` is load-bearing —
@@ -71,8 +113,11 @@ const collectDeclaredKeywords = (node: unknown, into: Set<string>, depth: number
  * `AjvInstanceValidator` (there the subject is the instance, and a document
  * that will not compile yields no verdict about it).
  */
-export const makeAjv = (document: unknown, strict: boolean): AjvType => {
-	const ajv = new Ajv({ strict, allErrors: true });
+export const makeAjv = (document: unknown, strict: boolean): Ajv =>
+	configure(new Ajv({ strict, allErrors: true }), document);
+
+// The setup both classes share.
+function configure<A extends Ajv | Ajv2020>(ajv: A, document: unknown): A {
 	// Without the standard format vocabulary, strict mode rejects every
 	// document using `format` as an unknown format, so a consumer cannot say
 	// "this string is an ISO-8601 instant" — only a `pattern` fallback. An
@@ -88,4 +133,4 @@ export const makeAjv = (document: unknown, strict: boolean): AjvType => {
 		ajv.addKeyword({ keyword });
 	}
 	return ajv;
-};
+}
