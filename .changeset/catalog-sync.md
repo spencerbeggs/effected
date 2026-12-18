@@ -4,7 +4,7 @@
 
 ## Maintenance
 
-### Updates 17 catalog:effected versions
+### Updates 18 catalog:effected versions
 
 - `@effected/app` ^0.48.0 -> ^0.48.1 (peer ^0.48.0)
 - `@effected/bundler` ^0.14.0 -> ^0.14.1 (peer ^0.14.0)
@@ -21,5 +21,6 @@
 - `@effected/mcp` ^0.21.14 -> ^0.21.15 (peer ^0.21.0)
 - `@effected/mcp-kit` ^0.25.1 -> ^0.25.2 (peer ^0.25.0)
 - `@effected/plugin` ^0.13.0 -> ^0.14.0 (peer ^0.14.0)
+- `@effected/runtimes` ^0.25.0 -> ^0.25.1 (peer ^0.25.0)
 - `@effected/store` ^0.27.1 -> ^0.27.2 (peer ^0.27.0)
 - `@effected/workspaces` ^0.53.0 -> ^0.53.1 (peer ^0.53.0)
