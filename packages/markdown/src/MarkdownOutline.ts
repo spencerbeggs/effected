@@ -434,9 +434,10 @@ export class MarkdownOutline {
 	 *   it moves past the sections that would otherwise become its children.
 	 * - `{ before: slug }` puts it before that section's heading. With a
 	 *   shallower `depth` it goes before the nearest earlier section of that
-	 *   depth: in `# A`, `## B`, `### C`, an h2 before `c` goes before `## B`.
-	 *   With none there under the same parent, as in `# A`, `### C`, it fails
-	 *   `"takes-over-section"`.
+	 *   depth, which is the section's parent or another one it sits in: in
+	 *   `# A`, `## B`, `### C`, an h2 before `c` goes before `## B` and an h1
+	 *   before `# A`. With none of that depth there, as for an h2 before `c` in
+	 *   `# A`, `### C`, it fails `"takes-over-section"`.
 	 * - `"end"` puts it at the end of the document.
 	 *
 	 * The edit uses the document's line endings and surrounds the section with

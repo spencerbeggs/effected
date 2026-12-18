@@ -191,6 +191,55 @@ describe("MarkdownProse.of — sentences", () => {
 			"okfit's rule holds, e.g. okfit here. okfitter goes on.",
 		]);
 	});
+
+	it("reads a listed name up to a path or version mark, and not up to a hyphen", () => {
+		const names = ["npm"];
+		assert.lengthOf(sentencesOf("One. npm/cli is two. npm, three. npm's four.\n", { names }), 4);
+		assert.lengthOf(sentencesOf("One. npm-check is not.\n", { names }), 1);
+	});
+
+	it("asks a function about the whole word that opens a sentence", () => {
+		const asked: Array<string> = [];
+		const names = (word: string): boolean => {
+			asked.push(word);
+			return /[-/#\d]/.test(word);
+		};
+		assert.deepStrictEqual(
+			sentencesOf("Done. savvy-web/systems#657 carries it. sha256, then. okfit's goes on. (reactive-vscode) ends.\n", {
+				names,
+			}),
+			["Done.", "savvy-web/systems#657 carries it.", "sha256, then. okfit's goes on.", "(reactive-vscode) ends."],
+		);
+		assert.deepStrictEqual(asked, ["savvy-web/systems#657", "sha256", "okfit", "reactive-vscode"]);
+	});
+
+	it("leaves out a sentence with no letter or digit", () => {
+		const [paragraph, ...rest] = proseOf("`a`, `b`. Then `c`. ... 7.\n", { skip: ["inlineCode"] }).paragraphs;
+		assert.deepStrictEqual(rest, []);
+		assert.deepStrictEqual(
+			paragraph?.sentences.map(({ text }) => text),
+			["Then .", "7."],
+		);
+		assert.deepStrictEqual(proseOf("| a |\n| - |\n| — |\n").paragraphs[1]?.sentences, []);
+	});
+});
+
+describe("ProseParagraph.codeSpans", () => {
+	const spansOf = (source: string, options?: MarkdownProseOptions): ReadonlyArray<string> =>
+		proseOf(source, options).paragraphs.flatMap(({ text, codeSpans }) =>
+			codeSpans.map(({ offset, length }) => text.slice(offset, offset + length)),
+		);
+
+	it("gives each code span's place in the text, and none when code is skipped", () => {
+		const source = "Run `npm ci` and *then `b`*.\n\n- `c`\n";
+		assert.deepStrictEqual(spansOf(source), ["npm ci", "b", "c"]);
+		assert.deepStrictEqual(spansOf(source, { skip: ["inlineCode"] }), []);
+	});
+
+	it("stays exact when a space is dropped after something left out", () => {
+		assert.deepStrictEqual(spansOf("a <b>` c`d. E\n"), ["c"]);
+		assert.deepStrictEqual(sentencesOf("a <b>` c`. E\n"), ["a c.", "E"]);
+	});
 });
 
 describe("MarkdownProse.of — nesting", () => {

@@ -47,11 +47,19 @@ export interface MarkdownProseOptions {
 	/** The kinds to leave out. Defaults to none. */
 	readonly skip?: ReadonlyArray<ProseSkip>;
 	/**
-	 * Names written in lower case that may open a sentence, such as `"npm"`.
-	 * Without its name here, a sentence that opens with one joins the sentence
-	 * before it. Each is matched as a whole word, case included.
+	 * Which words written in lower case may open a sentence, such as `"npm"`. A
+	 * sentence that opens with any other joins the sentence before it.
+	 *
+	 * @remarks
+	 * A list is matched case included, against the whole word or the part of it
+	 * before a `/`, `#`, `@`, `.`, `:` or `+`: `"npm"` covers `npm's` and
+	 * `npm/cli`, not `npm-check`.
+	 *
+	 * A function gets the whole word, such as `savvy-web/systems#657`, without
+	 * the punctuation that ends it. Use one for a rule rather than a list:
+	 * `(word) => /[\d/#]/.test(word)`.
 	 */
-	readonly names?: ReadonlyArray<string>;
+	readonly names?: ReadonlyArray<string> | ((word: string) => boolean);
 }
 
 /**
@@ -64,7 +72,15 @@ export interface ProseSentence {
 	readonly text: string;
 	/** Where the sentence starts in {@link ProseParagraph.text}. */
 	readonly start: number;
-	/** The sentence's source range, inner markup included. */
+	/**
+	 * The sentence's source range: from its first character of text to just past
+	 * its last, with the markup between them.
+	 *
+	 * @remarks
+	 * Markup that opens before the first character is outside it: the range of
+	 * `**Bold** start.` begins at `Bold`. It fits a diagnostic. An edit that
+	 * replaces it would leave the opening `**` behind.
+	 */
 	readonly range: MarkdownRange;
 }
 
@@ -80,6 +96,7 @@ interface ParagraphInput {
 	readonly node: Heading | Paragraph | TableCell;
 	readonly text: string;
 	readonly pieces: ReadonlyArray<Piece>;
+	readonly codeSpans: ReadonlyArray<MarkdownRangeLike>;
 	readonly hints: SentenceHints;
 }
 
@@ -106,6 +123,16 @@ export class ProseParagraph {
 	readonly text: string;
 	/** The node's source range. */
 	readonly range: MarkdownRange;
+	/**
+	 * The code spans in {@link ProseParagraph.text}, in order: offsets into the
+	 * text, not the source. Empty when `skip` leaves code out.
+	 *
+	 * @remarks
+	 * With them one view serves a rule that counts words, which needs the code,
+	 * and a rule that bans words, which has to ignore it.
+	 */
+	readonly codeSpans: ReadonlyArray<MarkdownRangeLike>;
+	/** The sentences with at least one letter or digit, in order. */
 	readonly sentences: ReadonlyArray<ProseSentence>;
 
 	readonly #pieces: ReadonlyArray<Piece>;
@@ -119,6 +146,7 @@ export class ProseParagraph {
 		this.within = options.within;
 		this.node = options.node;
 		this.text = options.text;
+		this.codeSpans = options.codeSpans;
 		this.#pieces = options.pieces;
 		const { start, end } = options.node.position;
 		this.range = MarkdownRange.make({ offset: start.offset, length: end.offset - start.offset });
@@ -231,16 +259,19 @@ class TextBuilder {
 			case "text":
 				this.push(node.value.replace(/\n/g, " "), (index) => characterSource(node, index));
 				break;
-			case "inlineCode":
+			case "inlineCode": {
 				if (this.skip.has("inlineCode")) {
 					this.seam = true;
 					this.skippedCode = true;
 					break;
 				}
-				this.code.opens.add(this.text.length);
-				this.code.spans.set(this.text.length, this.text.length + node.value.length);
+				const start = this.text.length;
+				this.code.opens.add(start);
 				this.push(node.value, (index) => characterSource(node, index));
+				// After the push, which can drop a space at a seam.
+				this.code.spans.set(start, this.text.length);
 				break;
+			}
 			case "break":
 				this.push(" ", () => rangeOfNode(node));
 				break;
@@ -285,13 +316,15 @@ class TextBuilder {
  * - A sentence ends at `.`, `!`, `?` or an ellipsis, with any closing quotes or
  *   brackets, when a space or the end of the block follows.
  * - It goes on when the next word starts in lower case, unless that word is
- *   code, follows skipped code or is one of the `names` passed.
+ *   code, follows skipped code or is one that `names` allows.
  * - It goes on after common abbreviations (`e.g.`, `Dr.`, `Fig. 2`), an initial
  *   (`J. Smith`), a dotted acronym (`U.S.`) and a leading number (`1. Install`).
  *   So a sentence that ends in one of these joins the next.
  * - Decimals, versions and file names have no space after the period and split
  *   nothing.
  * - Nothing spans two blocks, and a line break ends no sentence.
+ * - A sentence with no letter or digit is left out, such as the `, .` that
+ *   skipped code can leave.
  *
  * Other languages are not handled. Text in one that ends sentences with other
  * marks comes back as a single sentence per block.
@@ -333,7 +366,12 @@ export class MarkdownProse {
 		const skip = new Set(options?.skip);
 		const paragraphs: Array<ProseParagraph> = [];
 
-		const names = new Set(options?.names);
+		const { names } = options ?? {};
+		const listed = new Set(typeof names === "function" ? [] : names);
+		const mayOpen =
+			typeof names === "function"
+				? names
+				: (word: string): boolean => listed.has(word) || listed.has(/^[^/#@.:+]*/.exec(word)?.[0] ?? "");
 
 		const read = (
 			node: Heading | Paragraph | TableCell,
@@ -344,7 +382,8 @@ export class MarkdownProse {
 			builder.add(node.children);
 			if (builder.text.trim() === "") return;
 			const { text, pieces, code } = builder;
-			paragraphs.push(makeParagraph({ kind, within, node, text, pieces, hints: { ...code, names } }));
+			const codeSpans = Array.from(code.spans, ([offset, end]) => ({ offset, length: end - offset }));
+			paragraphs.push(makeParagraph({ kind, within, node, text, pieces, codeSpans, hints: { ...code, mayOpen } }));
 		};
 
 		interface Pending {

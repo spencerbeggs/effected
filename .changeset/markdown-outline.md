@@ -34,7 +34,8 @@ for (const paragraph of prose.paragraphs) {
 ```
 
 * The range stays exact across links, emphasis, escapes, character references and block quote prefixes.
-* `names` lists lower-case names that may open a sentence, such as `"npm"`.
+* `names` says which lower-case words may open a sentence: a list such as `["npm"]`, or a function.
+* `paragraph.codeSpans` gives the places in the text that are code, so one view serves a rule that counts code and a rule that ignores it.
 
 ## Bug Fixes
 

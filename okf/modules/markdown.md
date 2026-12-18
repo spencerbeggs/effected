@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-18T23:43:04Z
+  at: 2026-12-18T23:52:27Z
 x-okfit-integrity:
   generated:
-    body: 81a35e3ab542abec
+    body: 32ac1838e1288e55
 ---
 
 # `@effected/markdown`
@@ -512,7 +512,8 @@ source range. Two parts carry it:
 - **Sentence rules** (`internal/sentences.ts`), fixed and English only.
   `Intl.Segmenter` was not used: it breaks after `e.g.` and `Dr.`, and its
   rules move with the platform's ICU version. The rules err toward joining two
-  sentences, so `names` exists for a project whose own name is lower case.
+  sentences, so `names` exists for a project whose own name is lower case: a
+  list, or a function for a rule no list can hold (`savvy-web/systems#657`).
 
 Both walks are iterative. Block depth and inline depth are capped separately by
 the parser, and an image's description nests outside both caps, so one

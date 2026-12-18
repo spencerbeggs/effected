@@ -299,9 +299,9 @@ console.log(range?.offset, range?.length);
 // 30 5
 ```
 
-Code blocks, HTML, frontmatter and link definitions hold no prose. `skip` also leaves out `blockquote`, `footnoteDefinition`, `heading`, `image`, `inlineCode`, `list` or `table`. Each paragraph carries its `kind` and `within`, the containers it sits in.
+Code blocks, HTML, frontmatter and link definitions hold no prose. `skip` also leaves out `blockquote`, `footnoteDefinition`, `heading`, `image`, `inlineCode`, `list` or `table`. Each paragraph carries its `kind`, `within` (the containers it sits in) and `codeSpans`, the places in its text that are code, so one view can serve a rule that counts code and a rule that ignores it.
 
-A sentence that opens in lower case joins the one before it, unless it opens with code. Pass names that are written that way, as in `{ names: ["npm"] }`. The TSDoc on `MarkdownProse` lists every splitting rule. Only English is handled.
+A sentence that opens in lower case joins the one before it, unless it opens with code. Pass names that are written that way, as in `{ names: ["npm"] }`, or a function that tells which words may open one. The TSDoc on `MarkdownProse` lists every splitting rule. Only English is handled.
 
 ### Footnote markers and tree queries
 

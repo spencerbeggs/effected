@@ -23,6 +23,12 @@ const spells = (found: string, char: string): boolean =>
 	/^&[^;\s]+;$/.test(found);
 
 /** Checks every paragraph and returns how many characters it read. */
+/** The values of the code spans under `node`, read from the tree. An image's are in its description, not the tree. */
+const codeValues = (node: unknown): ReadonlyArray<string> => {
+	const { type, value, children } = node as { type: string; value?: string; children?: ReadonlyArray<unknown> };
+	return type === "inlineCode" ? [(value ?? "").trim()] : (children ?? []).flatMap(codeValues);
+};
+
 const check = (source: string, skip: ReadonlyArray<"inlineCode">): number => {
 	const document = Result.getOrThrow(MarkdownDocument.parseResult(source));
 	let read = 0;
@@ -44,13 +50,19 @@ const check = (source: string, skip: ReadonlyArray<"inlineCode">): number => {
 		let covered = 0;
 		let sourceEnd = range.offset;
 		for (const sentence of sentences) {
-			assert.strictEqual(text.slice(covered, sentence.start).trim(), "", `${context}: no text between sentences`);
+			assert.notMatch(text.slice(covered, sentence.start), /[\p{L}\p{N}]/u, `${context}: no word between sentences`);
+			assert.match(sentence.text, /[\p{L}\p{N}]/u, `${context}: a sentence holds a word`);
 			assert.strictEqual(text.slice(sentence.start, sentence.start + sentence.text.length), sentence.text, context);
 			assert.isAtLeast(sentence.range.offset, sourceEnd, `${context}: sentences do not overlap`);
 			covered = sentence.start + sentence.text.length;
 			sourceEnd = sentence.range.offset + sentence.range.length;
 		}
-		assert.strictEqual(text.slice(covered).trim(), "", context);
+		assert.notMatch(text.slice(covered), /[\p{L}\p{N}]/u, context);
+		assert.deepStrictEqual(
+			paragraph.codeSpans.map(({ offset, length }) => text.slice(offset, offset + length).trim()),
+			skip.length > 0 ? [] : codeValues(paragraph.node),
+			`${context}: code spans`,
+		);
 		assert.isAtMost(sourceEnd, end, context);
 	}
 	return read;
