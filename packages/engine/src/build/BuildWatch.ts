@@ -249,6 +249,19 @@ export class BuildWatch {
 				const toRelative = (absolute: string) => path.relative(cwd, absolute).split(path.sep).join("/");
 				// A node watcher reports paths relative to the watched directory; memfs reports them absolute.
 				const absoluteIn = (dir: string, eventPath: string) => path.resolve(dir, eventPath);
+				// On macOS node reports a change to the watched directory itself under that directory's own name, so a build
+				// creating `.github` arrives as `.github/.github`, which no exclusion names. Such a path that does not exist
+				// is the directory; one that does is a real file sharing its name.
+				const absoluteOf = (dir: string, eventPath: string): Effect.Effect<string> => {
+					const absolute = absoluteIn(dir, eventPath);
+					if (path.dirname(absolute) !== dir || path.basename(absolute) !== path.basename(dir)) {
+						return Effect.succeed(absolute);
+					}
+					return fs.exists(absolute).pipe(
+						Effect.orElseSucceed(() => true),
+						Effect.map((exists) => (exists ? absolute : dir)),
+					);
+				};
 				const inPackage = (absolute: string) => {
 					const relative = toRelative(absolute);
 					return relative === "" || relative === ".." || relative.startsWith("../") ? undefined : relative;
@@ -319,7 +332,9 @@ export class BuildWatch {
 								},
 							})
 							.pipe(
-								Stream.runForEach((event) => offer(accept(absoluteIn(dir, event.path)))),
+								Stream.runForEach((event) =>
+									Effect.flatMap(absoluteOf(dir, event.path), (absolute) => offer(accept(absolute))),
+								),
 								Effect.matchEffect({ onFailure: unlessGone, onSuccess: () => unlessGone(stopped(dir)) }),
 							);
 					}).pipe(Effect.ensuring(Effect.sync(() => Deferred.doneUnsafe(ready, Effect.void))));
@@ -393,7 +408,15 @@ export class BuildWatch {
 								},
 							})
 							.pipe(
-								Stream.map((event) => ({ target, absolute: absoluteIn(target.dir, event.path) })),
+								Stream.mapEffect((event) =>
+									Effect.map(
+										// A removed file that shared the package directory's name is a change, not the directory itself.
+										event._tag === "Remove"
+											? Effect.succeed(absoluteIn(target.dir, event.path))
+											: absoluteOf(target.dir, event.path),
+										(absolute) => ({ target, absolute }),
+									),
+								),
 								Stream.concat(Stream.fail(stopped(target.dir))),
 							),
 					),

@@ -5,6 +5,7 @@
 * Updated The effected schema commands: build, check and validate
 * Updated pnpm
 * Updated workspace
+* Updated The effected build commands: package build, action build and action init
 
 ## 2026-12-17
 
