@@ -171,7 +171,7 @@ Each stage fails typed and separately: no capture is a `FrontmatterMissingError`
 
 "There is no frontmatter" has three meanings, and `FrontmatterMissingError.reason` tells them apart: `"absent"` when the source genuinely has no block, `"captureDisabled"` when it opens with one but was parsed with the toggle off — where the fix is a parse option, not a document edit — and `"unclosed"` when it opens with a fence that no closing fence follows. An unclosed fence is not frontmatter (the grammar's rule, and remark-frontmatter's), so nothing is captured, but the author almost certainly meant a block. `MarkdownDocument.hasFrontmatterBlock` and `MarkdownDocument.frontmatterFence` (`"absent"`, `"unclosed"` or `"closed"`) answer the same questions directly from the source, so the accessors and the error can never disagree.
 
-To report a YAML, TOML or JSON diagnostic against the whole file, add the parsed `Frontmatter` node's `valueStart` — the offset where its value begins, after the opening fence line and its terminator, whatever they were — to the offset the format parser reports inside the value. No fence arithmetic of your own:
+`FrontmatterDecodeError.diagnostics` lists where the content failed to parse, in one shape for all three formats, so no import of the format package is needed to read it. To report a YAML, TOML or JSON diagnostic against the whole file, add the parsed `Frontmatter` node's `valueStart` — the offset where its value begins, after the opening fence line and its terminator, whatever they were — to the offset the format parser reports inside the value. No fence arithmetic of your own:
 
 ```ts
 import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
