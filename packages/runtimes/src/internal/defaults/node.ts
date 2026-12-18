@@ -8,11 +8,13 @@ import type { RawNodeRelease, RawSchedule } from "../types.js";
  * @internal
  */
 export const nodeDefaults: ReadonlyArray<RawNodeRelease> = [
+	{ version: "27.0.0-alpha.0.4.0", npm: "12.2.3", date: "2026-12-17" },
 	{ version: "27.0.0-alpha.0.3.0", npm: "12.2.3", date: "2026-12-09" },
 	{ version: "27.0.0-alpha.0.2.0", npm: "12.2.3", date: "2026-11-25" },
 	{ version: "27.0.0-alpha.0.1.1", npm: "12.2.2", date: "2026-11-16" },
 	{ version: "27.0.0-alpha.0.1.0", npm: "12.2.2", date: "2026-11-12" },
 	{ version: "27.0.0-alpha.0.0.0", npm: "12.1.0", date: "2026-10-29" },
+	{ version: "26.15.1", npm: "11.21.3", date: "2026-12-17" },
 	{ version: "26.15.0", npm: "11.21.3", date: "2026-12-07" },
 	{ version: "26.14.0", npm: "11.21.3", date: "2026-11-30" },
 	{ version: "26.13.1", npm: "11.20.0", date: "2026-11-10" },
