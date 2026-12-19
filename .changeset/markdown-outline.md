@@ -36,6 +36,12 @@ for (const paragraph of prose.paragraphs) {
 * The range stays exact across links, emphasis, escapes, character references and block quote prefixes.
 * `names` says which lower-case words may open a sentence: a list such as `["npm"]`, or a function.
 * `paragraph.codeSpans` gives the places in the text that are code, so one view serves a rule that counts code and a rule that ignores it.
+* `paragraph.words()` gives each word's place in the text, with a code span as one word.
+* `paragraph.isVerbatim(span)` says whether a fix may replace a match: `false` when markup, an escape or a line ending lies inside it, or when a link depends on its text.
+
+### `MarkdownDocument.headingSlugs`
+
+The slugs are computed once for a document instead of on every read.
 
 ## Bug Fixes
 

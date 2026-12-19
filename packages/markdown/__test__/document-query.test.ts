@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import { assertSame } from "@effected/testing";
-import { Effect, Option, Result, Stream } from "effect";
+import { Effect, Equal, Option, Result, Schema, Stream } from "effect";
 import { MAX_NESTING_DEPTH } from "../src/internal/limits.js";
 import { MarkdownDocument } from "../src/MarkdownDocument.js";
 import { MarkdownFormat } from "../src/MarkdownFormat.js";
@@ -198,6 +198,26 @@ describe("heading slugs", () => {
 		}
 		const dup = parseDoc("# dup\n\n# dup\n\n# dup-1\n\n# dup\n");
 		assert.deepStrictEqual(dup.headingSlugs, ["dup", "dup-1", "dup-1-1", "dup-2"]);
+	});
+
+	it("slug makes each space a hyphen, and drops every other kind of space", () => {
+		assert.strictEqual(MarkdownDocument.slug("a  b & c "), "a--b--c-");
+		for (const code of [0x09, 0x0a, 0xa0, 0x2003, 0x3000]) {
+			assert.strictEqual(MarkdownDocument.slug(`a${String.fromCodePoint(code)}b`), "ab", code.toString(16));
+		}
+		assert.deepStrictEqual(parseDoc("# a&nbsp;b\n\none\ntwo\n===\n").headingSlugs, ["ab", "onetwo"]);
+	});
+
+	it("headingSlugs is computed once for a document, and is no part of its equality or encoded form", () => {
+		const source = "# One\n\n# One\n";
+		const read = parseDoc(source);
+		const unread = parseDoc(source);
+		const encode = Schema.encodeSync(MarkdownDocument);
+		assert.strictEqual(read.headingSlugs, read.headingSlugs);
+		assert.deepStrictEqual(read.headingSlugs, ["one", "one-1"]);
+		assert.isTrue(Equal.equals(read, unread));
+		assert.deepStrictEqual(encode(read), encode(unread));
+		assert.notStrictEqual(read.headingSlugs, unread.headingSlugs);
 	});
 
 	it("is parallel to headings and includes nested headings", () => {

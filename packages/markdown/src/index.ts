@@ -174,6 +174,7 @@ export type {
 	ProseKind,
 	ProseSentence,
 	ProseSkip,
+	ProseWord,
 } from "./MarkdownProse.js";
 export { MarkdownProse, ProseParagraph } from "./MarkdownProse.js";
 export type { MarkdownStringifyOptions } from "./MarkdownStringify.js";

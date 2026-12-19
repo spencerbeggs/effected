@@ -33,10 +33,10 @@ sources:
     resource: ../decisions/facts-over-effect-reactivity.md
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-18T23:43:54Z
+  at: 2026-12-19T03:21:08Z
 x-okfit-integrity:
   generated:
-    body: 885344e27fcbcdf5
+    body: dca0f475331317ee
 ---
 
 # @effected/facts
@@ -148,7 +148,15 @@ that kept the handle gets it rebuilt on its next read.[^release]
 **`removeSource` releases a set or nothing.** The set is every family member
 reachable from the source whose reads all end inside the set, found from the
 largest candidate down so that members that read each other go together. Any
-reader outside it refuses the call as `source-in-use`.
+reader outside it refuses the call as `source-in-use`. A member that reads the
+source and another node is such a reader, so it leaves its family first, after a
+commit has made the plain facts stop reading it. The README gives the order and
+`readme.test.ts` runs it.
+
+**What loop detection costs is not observable.** `makeGraph` returns `walkStats`
+for this package's tests. The public surface has no accessor for it: the number
+follows the registry's edges, so a consumer's assertion on it would pin an
+implementation detail.
 
 ## Known edges
 

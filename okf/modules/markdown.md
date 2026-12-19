@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-18T23:52:27Z
+  at: 2026-12-19T03:21:08Z
 x-okfit-integrity:
   generated:
-    body: 32ac1838e1288e55
+    body: b9258755f0059c14
 ---
 
 # `@effected/markdown`
@@ -463,9 +463,9 @@ reserves `*Sync` for blocking-IO facades. `@effected/markdown-lint`'s rules
 are its first consumer[^visitor-traverse-tests]. Navigation
 accessors are
 derived getters using a plain sync walk whose depth guard is a thrown
-defect, since getters have no error channel, and every one of them
-recomputes per access — a caller checking repeatedly binds the result
-once. `find`/`findAll` take a node-type tag (narrowing the result through
+defect, since getters have no error channel. `headingSlugs` is computed once per
+document, in a `WeakMap` as the line index is; the others recompute per access,
+so a caller checking repeatedly binds the result once. `find`/`findAll` take a node-type tag (narrowing the result through
 `MarkdownNodeOfType`, so `find("heading")` is `Option<Heading>`), a
 type-guard, or a plain predicate; they walk in pre-order — the same order
 the visitor enters nodes, starting at the root — and return matches by
@@ -514,6 +514,20 @@ source range. Two parts carry it:
   rules move with the platform's ICU version. The rules err toward joining two
   sentences, so `names` exists for a project whose own name is lower case: a
   list, or a function for a rule no list can hold (`savvy-web/systems#657`).
+- **What a word is** (`internal/words.ts`), shared by `ProseParagraph.words`, the
+  sentence rules' `names` lookup and the test that a sentence says anything. The
+  TSDoc on `words` is the definition. `Intl.Segmenter` was not used here either:
+  it splits `well-known` and `npm/cli`, which the sentence rules and a word count
+  both read as one, its dictionaries for Chinese, Japanese and Thai move with
+  ICU, and it took several times as long. The price is that an unbroken run of those
+  scripts is one word. Abbreviations keep their own short look-back, since
+  `and/e.g.` must still end in `e.g`.
+
+`ProseParagraph.isVerbatim` says whether a fix may replace a span. Equal source
+and text are not enough: the text of an autolink, `[label]` or `[label][]` is
+also the link's target, so new text there breaks the link, and it answers
+`false`. The property test replaces every verbatim word of the corpus and
+requires that the reparsed text changes in that word only.
 
 Both walks are iterative. Block depth and inline depth are capped separately by
 the parser, and an image's description nests outside both caps, so one

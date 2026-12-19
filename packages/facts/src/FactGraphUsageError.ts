@@ -12,7 +12,8 @@ import { Data } from "effect";
  * - `"foreign-node"`: the handle was not issued by this graph, or is the wrong kind of node.
  * - `"disposed"`: the graph was disposed.
  * - `"removed"`: the source was removed, or the fact was released with the source it read.
- * - `"source-in-use"`: the source cannot be removed while a fact that stays still reads it.
+ * - `"source-in-use"`: the source cannot be removed while a fact that stays still reads it: a plain fact, or a family
+ *   member that reads another node too. Remove that member from its family first.
  *
  * @public
  */

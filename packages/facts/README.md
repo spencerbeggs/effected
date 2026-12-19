@@ -65,6 +65,8 @@ pnpm add @effected/facts effect
 
 Requires Node.js >=24.11.0. `effect` is a peer dependency. ESM-only: import it from an ES module. There is no `node:` import.
 
+The peer range covers one minor of `effect`, because the module underneath can change in the next. A peer warning after you move to a newer minor means this pair is untested: update `@effected/facts` with it.
+
 ## What it adds to `effect/reactivity`
 
 `Atom` and `AtomRegistry` already track reads and cut off equal values, but only in one configuration. Outside it the memo or the cutoff is lost, and nothing reports it. This package fixes that configuration and adds the rest of the contract:
@@ -84,6 +86,8 @@ Requires Node.js >=24.11.0. `effect` is a peer dependency. ESM-only: import it f
 | `graph.fact(name, compute, options?)` | A derived value. `compute` gets a `read` function and records what it reads. |
 | `graph.sourceFamily(name, initial, options?)` | One source per string key, starting at `initial(key)`. |
 | `graph.family(name, build, options?)` | One fact per string key, computed by `build(key)`. |
+
+`FactGraph` is two things under one name: the value with `make` and `set`, and the type of the graph that `make` returns. `import { FactGraph }` gives both. `import type { FactGraph }` gives the type alone, so a file that also calls `FactGraph.set` needs the plain import.
 
 Names are unique in a graph. `options.equals` replaces `Equal.equals` for that node.
 
@@ -126,11 +130,24 @@ A misuse of the graph is a defect instead. It throws `FactGraphUsageError`, whos
 - `graph.takeLog()` returns and clears the log of facts computed outside a commit. The log grows until you take it.
 - `graph.dispose()` releases everything.
 
+A member that reads the source and something else, such as a fact over your config, does not go with the source, and neither does a plain fact. Either one makes `removeSource`, and `remove` on a source family, throw `source-in-use`. Its message names the fact that still reads the source. Release the readers first:
+
+```ts
+// `report` is a plain fact that reads `paths`, then title.get(path) and problems.get(path) for each.
+// `title` reads the file only. `problems` reads the file and the config.
+graph.commit([FactGraph.set(paths, ["b.md"])]); // 1. plain facts stop reading the members of "a.md"
+problems.remove("a.md"); // 2. each member that reads another node too
+files.remove("a.md"); // 3. the source, and with it title's member
+```
+
+A refusal removes nothing, so you can make the missing step and call again. `remove` on a family of facts never throws `source-in-use`.
+
 ## Limits
 
 - **A fact can run more than once in one commit**, and an early run can see some inputs before they are brought up to date. Its last run sees them all. Keep compute functions free of side effects.
 - **Read a long chain from its near end.** A fact that reads the far end of a chain first runs about once for each link.
 - **A first read nests one call per fact.** A chain of about 1,000 facts that nothing has computed yet can overflow the stack. The fact then holds a `FactFailure` whose `cause` is a `RangeError`.
+- **Finding cycles has a cost you cannot read.** A commit that makes a fact read another for the first time can walk that other fact's dependencies. No call reports how often, and no option turns it off. `recomputed` and `takeLog` count the compute functions that ran, which is the number to assert on.
 - **Treat values as immutable.** The graph cannot see a value changed in place.
 - **Do not call `commit` inside an `Atom.batch` of your own.** The recompute waits for that batch to end, and reads until then can be stale.
 

@@ -6,6 +6,7 @@ import type { SentenceHints } from "./internal/sentences.js";
 import { sentenceBounds } from "./internal/sentences.js";
 import type { CharacterSource } from "./internal/textSources.js";
 import { characterSource } from "./internal/textSources.js";
+import { wordBounds } from "./internal/words.js";
 import type { MarkdownDocument } from "./MarkdownDocument.js";
 import { MarkdownRange } from "./MarkdownEdit.js";
 import type { MarkdownRangeLike } from "./MarkdownFormat.js";
@@ -84,13 +85,32 @@ export interface ProseSentence {
 	readonly range: MarkdownRange;
 }
 
+/**
+ * One word of a {@link ProseParagraph}. It is a span of the text, so it can be
+ * passed to {@link ProseParagraph.sourceRange} and
+ * {@link ProseParagraph.isVerbatim}.
+ *
+ * @public
+ */
+export interface ProseWord {
+	/** Where the word starts in {@link ProseParagraph.text}. */
+	readonly offset: number;
+	/** The word's length in the text. */
+	readonly length: number;
+	/** Whether the word is a code span, or has one in it. */
+	readonly code: boolean;
+}
+
 /** A stretch of a paragraph's text with one way back to the source. */
 interface Piece {
 	readonly at: number;
 	readonly source: (index: number) => CharacterSource;
+	/** Its text is also what its link points to: `[label]`, `[label][]` or an autolink. */
+	readonly target: boolean;
 }
 
 interface ParagraphInput {
+	readonly source: string;
 	readonly kind: ProseKind;
 	readonly within: ReadonlyArray<ProseContainer>;
 	readonly node: Heading | Paragraph | TableCell;
@@ -136,6 +156,7 @@ export class ProseParagraph {
 	readonly sentences: ReadonlyArray<ProseSentence>;
 
 	readonly #pieces: ReadonlyArray<Piece>;
+	readonly #source: string;
 
 	static {
 		makeParagraph = (input) => new ProseParagraph(input);
@@ -148,6 +169,7 @@ export class ProseParagraph {
 		this.text = options.text;
 		this.codeSpans = options.codeSpans;
 		this.#pieces = options.pieces;
+		this.#source = options.source;
 		const { start, end } = options.node.position;
 		this.range = MarkdownRange.make({ offset: start.offset, length: end.offset - start.offset });
 		this.sentences = sentenceBounds(options.text, options.hints).map((bounds) => ({
@@ -196,7 +218,83 @@ export class ProseParagraph {
 		return MarkdownRange.make({ offset: start, length: Math.max(0, end - start) });
 	}
 
-	#sourceOf(index: number): CharacterSource {
+	/**
+	 * Whether the source spells a span of {@link ProseParagraph.text} exactly as
+	 * the text does, and nothing else depends on it. An edit that replaces the
+	 * span's {@link ProseParagraph.sourceRange} then removes the span's text and
+	 * no markup.
+	 *
+	 * @remarks
+	 * It is `false` for a span that
+	 *
+	 * - has markup between its characters, or an escape or a character reference
+	 *   for one of them;
+	 * - crosses a line ending, which is a space in the text, with any `>` or
+	 *   indentation that follows it;
+	 * - crosses something left out, such as HTML or skipped code;
+	 * - touches text that is also the target of its link: an autolink, or the
+	 *   label of `[label]` or `[label][]`. New text there breaks the link;
+	 * - is empty, or is not wholly inside the text. Unlike `sourceRange` this
+	 *   method clamps nothing.
+	 *
+	 * Text inside a code span can be verbatim. {@link ProseParagraph.codeSpans}
+	 * and {@link ProseParagraph.words} tell which text is code. The answer is
+	 * about the text that goes, not the text that comes: a replacement with a `*`
+	 * in it can be markup of its own.
+	 *
+	 * @param span - An `offset` and `length` in the text.
+	 * @returns Whether the span can be replaced as plain text.
+	 */
+	isVerbatim(span: MarkdownRangeLike): boolean {
+		const { offset, length } = span;
+		const end = offset + length;
+		if (!Number.isInteger(offset) || !Number.isInteger(length)) return false;
+		if (offset < 0 || length <= 0 || end > this.text.length) return false;
+		const range = this.sourceRange(span);
+		if (range.length !== length || !this.#source.startsWith(this.text.slice(offset, end), range.offset)) return false;
+		for (let index = this.#pieceAt(offset); (this.#pieces[index]?.at ?? end) < end; index += 1) {
+			if (this.#pieces[index]?.target) return false;
+		}
+		return true;
+	}
+
+	/**
+	 * The words of {@link ProseParagraph.text}, in order, read afresh on each
+	 * call.
+	 *
+	 * @remarks
+	 * A word is a run of letters, combining marks, digits and underscores with at
+	 * least one letter or digit.
+	 *
+	 * - One mark between two such runs joins them: an apostrophe (`don't`,
+	 *   `npm's`), a hyphen (`well-known`) or any of `. / # @ : + &`
+	 *   (`3.5`, `foo.md`, `and/or`, `savvy-web/systems#657`, `R&D`). A comma joins
+	 *   digits only (`1,000`), and a soft hyphen or a zero-width joiner or
+	 *   non-joiner joins as well.
+	 * - Any other mark, or two in a row, separates: `a--b` and `1–3` are two words
+	 *   each.
+	 * - Punctuation at either end is outside the word: `(e.g.)` gives `e.g`,
+	 *   `50%` gives `50` and `C++` gives `C`.
+	 * - A URL with a `://` is one word, to its last letter, digit or underscore.
+	 * - A code span counts as letters, whatever is in it. It is one word together
+	 *   with what is joined to it, with `code` set: the code `Foo` followed by `s`
+	 *   is one word, and so is `non-` followed by the code `null`.
+	 * - A dash, a symbol or an emoji on its own is no word.
+	 *
+	 * The rules hold for any script that puts spaces between words. An unbroken
+	 * run of Chinese, Japanese, Thai or another script that does not is one word.
+	 *
+	 * For the words of one sentence, take those from {@link ProseSentence.start}
+	 * up to its end. A word with a letter or digit never spans two sentences.
+	 *
+	 * @returns Each word's offset and length in the text.
+	 */
+	words(): ReadonlyArray<ProseWord> {
+		return wordBounds(this.text, this.codeSpans);
+	}
+
+	/** The index of the piece that holds the character at `index`. */
+	#pieceAt(index: number): number {
 		const pieces = this.#pieces;
 		let low = 0;
 		let high = pieces.length - 1;
@@ -205,7 +303,11 @@ export class ProseParagraph {
 			if ((pieces[middle]?.at ?? 0) <= index) low = middle;
 			else high = middle - 1;
 		}
-		const piece = pieces[low];
+		return low;
+	}
+
+	#sourceOf(index: number): CharacterSource {
+		const piece = this.#pieces[this.#pieceAt(index)];
 		return piece === undefined ? { start: this.range.offset, end: this.range.offset } : piece.source(index - piece.at);
 	}
 }
@@ -227,8 +329,14 @@ class TextBuilder {
 	private seam = false;
 	/** The last thing left out was code. */
 	private skippedCode = false;
+	/** The end of the last node whose text is also its target. Nodes are added in source order. */
+	private targetEnd = 0;
+	private inTarget = false;
 
-	constructor(private readonly skip: ReadonlySet<ProseSkip>) {}
+	constructor(
+		private readonly source: string,
+		private readonly skip: ReadonlySet<ProseSkip>,
+	) {}
 
 	private push(value: string, source: (index: number) => CharacterSource): void {
 		// One space at a seam: a skipped span between two spaces would leave both.
@@ -236,7 +344,11 @@ class TextBuilder {
 		const from = doubled ? 1 : 0;
 		if (value.length > from) {
 			if (this.skippedCode) this.code.opens.add(this.text.length + (value[from] === " " ? 1 : 0));
-			this.pieces.push({ at: this.text.length, source: from === 0 ? source : (index) => source(index + from) });
+			this.pieces.push({
+				at: this.text.length,
+				source: from === 0 ? source : (index) => source(index + from),
+				target: this.inTarget,
+			});
 			this.text += value.slice(from);
 			this.seam = false;
 			this.skippedCode = false;
@@ -254,7 +366,16 @@ class TextBuilder {
 		}
 	}
 
+	/** Whether new text in `node` would change what it points to: `[label]`, `[label][]`, `<url>`, a bare URL. */
+	private isTarget(node: PhrasingContent): boolean {
+		if (node.type === "link") return this.source[node.position.start.offset] !== "[";
+		return (node.type === "linkReference" || node.type === "imageReference") && node.referenceType !== "full";
+	}
+
 	private addNode(node: PhrasingContent, enter: (nodes: ReadonlyArray<PhrasingContent>) => void): void {
+		const { start, end } = node.position;
+		if (this.isTarget(node)) this.targetEnd = Math.max(this.targetEnd, end.offset);
+		this.inTarget = start.offset < this.targetEnd;
 		switch (node.type) {
 			case "text":
 				this.push(node.value.replace(/\n/g, " "), (index) => characterSource(node, index));
@@ -378,12 +499,23 @@ export class MarkdownProse {
 			within: ReadonlyArray<ProseContainer>,
 			kind: ProseKind,
 		): void => {
-			const builder = new TextBuilder(skip);
+			const builder = new TextBuilder(document.source, skip);
 			builder.add(node.children);
 			if (builder.text.trim() === "") return;
 			const { text, pieces, code } = builder;
 			const codeSpans = Array.from(code.spans, ([offset, end]) => ({ offset, length: end - offset }));
-			paragraphs.push(makeParagraph({ kind, within, node, text, pieces, codeSpans, hints: { ...code, mayOpen } }));
+			paragraphs.push(
+				makeParagraph({
+					source: document.source,
+					kind,
+					within,
+					node,
+					text,
+					pieces,
+					codeSpans,
+					hints: { ...code, mayOpen },
+				}),
+			);
 		};
 
 		interface Pending {

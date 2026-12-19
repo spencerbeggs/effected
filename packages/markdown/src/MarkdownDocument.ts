@@ -259,6 +259,9 @@ const selectorPredicate = (
  */
 const lineIndexes = new WeakMap<MarkdownDocument, SourceIndex>();
 
+/** Each document's heading slugs, computed at most once. A side table, as the line index is. */
+const headingSlugs = new WeakMap<MarkdownDocument, ReadonlyArray<string>>();
+
 /**
  * Each document's unresolved footnote markers, recorded by the parse (or
  * derived once, for a document built with `make`). A side table for the
@@ -584,9 +587,15 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * extracted. Parity is with `github-slugger`, not with GitHub itself, whose
 	 * algorithm is not public; how GitHub treats image alt in a heading is not
 	 * verified.
+	 *
+	 * Computed on the first read and kept with the document.
 	 */
 	get headingSlugs(): ReadonlyArray<string> {
-		return dedupeSlugs(this.headings.map((heading) => heading.text));
+		const cached = headingSlugs.get(this);
+		if (cached !== undefined) return cached;
+		const slugs = dedupeSlugs(this.headings.map((heading) => heading.text));
+		headingSlugs.set(this, slugs);
+		return slugs;
 	}
 
 	/**
@@ -786,7 +795,12 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * @remarks
 	 * Lowercases, drops every character `github-slugger` drops, then turns each
 	 * space into one hyphen — no trimming, no collapsing — so `a & b` is
-	 * `a--b`. Repeated calls with the same text give the same slug; use
+	 * `a--b`. Only the plain space counts. Every other kind is dropped, so a
+	 * no-break space, a tab or a line ending joins the words on its two sides:
+	 * `a&nbsp;b` is `ab`. To match headings however they are spaced, normalize
+	 * the spaces in both texts before the call.
+	 *
+	 * Repeated calls with the same text give the same slug; use
 	 * {@link MarkdownDocument.headingSlugs} for the document's unique anchors.
 	 * Parity is with `github-slugger`, not with GitHub itself.
 	 *

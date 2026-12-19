@@ -22,13 +22,69 @@ const spells = (found: string, char: string): boolean =>
 	found === `\\${char}` ||
 	/^&[^;\s]+;$/.test(found);
 
-/** Checks every paragraph and returns how many characters it read. */
+const proseOf = (source: string, skip: ReadonlyArray<"inlineCode">): MarkdownProse =>
+	MarkdownProse.of(Result.getOrThrow(MarkdownDocument.parseResult(source)), { skip });
+
 /** The values of the code spans under `node`, read from the tree. An image's are in its description, not the tree. */
 const codeValues = (node: unknown): ReadonlyArray<string> => {
 	const { type, value, children } = node as { type: string; value?: string; children?: ReadonlyArray<unknown> };
 	return type === "inlineCode" ? [(value ?? "").trim()] : (children ?? []).flatMap(codeValues);
 };
 
+/** Checks the words of a paragraph, and that swapping a verbatim one changes that word and nothing else. */
+const checkWords = (source: string, index: number, skip: ReadonlyArray<"inlineCode">, swap: boolean): number => {
+	const paragraph = proseOf(source, skip).paragraphs[index] ?? assert.fail("no paragraph");
+	const { text, sentences } = paragraph;
+	const codeSpans = paragraph.codeSpans.flatMap(({ offset, length }) => {
+		const value = text.slice(offset, offset + length);
+		const trimmed = { offset: offset + value.length - value.trimStart().length, length: value.trim().length };
+		return trimmed.length === 0 ? [] : [trimmed];
+	});
+	const context = JSON.stringify({ source, text });
+	let covered = 0;
+	let swapped = 0;
+	for (const word of paragraph.words()) {
+		const { offset, length, code } = word;
+		const end = offset + length;
+		assert.notMatch(
+			text.slice(covered, offset),
+			/[\p{L}\p{N}]/u,
+			`${context} at ${offset}: nothing left between words`,
+		);
+		assert.isAbove(length, 0, context);
+		covered = end;
+		const inside = codeSpans.filter((span) => span.offset < end && span.offset + span.length > offset);
+		assert.strictEqual(code, inside.length > 0, `${context} at ${offset}: code`);
+		for (const span of inside) {
+			assert.isTrue(
+				span.offset >= offset && span.offset + span.length <= end,
+				`${context}: a code span is in one word`,
+			);
+		}
+		if (!code) assert.notMatch(text.slice(offset, end), /\s/, `${context} at ${offset}: no space in a word`);
+		if (/[\p{L}\p{N}]/u.test(text.slice(offset, end))) {
+			const holders = sentences.filter(({ start, text }) => start <= offset && start + text.length >= end);
+			assert.lengthOf(holders, 1, `${context} at ${offset}: a word is in one sentence`);
+		}
+
+		const range = paragraph.sourceRange(word);
+		const found = source.slice(range.offset, range.offset + range.length);
+		if (!paragraph.isVerbatim(word)) continue;
+		assert.strictEqual(found, text.slice(offset, end), `${context} at ${offset}: verbatim`);
+		if (!swap || code || !/^\p{L}+$/u.test(found)) continue;
+		const filler = "q".repeat(length);
+		const edited = source.slice(0, range.offset) + filler + source.slice(range.offset + range.length);
+		const after = proseOf(edited, skip).paragraphs.map((entry) => entry.text);
+		const expected = proseOf(source, skip).paragraphs.map((entry) => entry.text);
+		expected[index] = text.slice(0, offset) + filler + text.slice(end);
+		assert.deepStrictEqual(after, expected, `${context} at ${offset}: only the word changed`);
+		swapped += 1;
+	}
+	assert.notMatch(text.slice(covered), /[\p{L}\p{N}]/u, context);
+	return swapped;
+};
+
+/** Checks every paragraph and returns how many characters it read. */
 const check = (source: string, skip: ReadonlyArray<"inlineCode">): number => {
 	const document = Result.getOrThrow(MarkdownDocument.parseResult(source));
 	let read = 0;
@@ -78,6 +134,18 @@ describe("MarkdownProse — property", () => {
 		assert.isAbove(read, 5_000);
 	});
 
+	it("finds every word of every corpus example once, and can swap a verbatim one", () => {
+		let swapped = 0;
+		for (const source of corpus) {
+			for (const skip of [[], ["inlineCode"]] as const) {
+				proseOf(source, skip).paragraphs.forEach((_, index) => {
+					swapped += checkWords(source, index, skip, true);
+				});
+			}
+		}
+		assert.isAbove(swapped, 1_000);
+	});
+
 	const Index = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: corpus.length - 1 }));
 	const joins = Arbitrary.schema(
 		Schema.Tuple([
@@ -99,7 +167,11 @@ describe("MarkdownProse — property", () => {
 				.split("\n")
 				.map((line) => prefix + line)
 				.join(lineEnding);
-			check(text, skipCode ? ["inlineCode"] : []);
+			const skip = skipCode ? (["inlineCode"] as const) : [];
+			check(text, skip);
+			proseOf(text, skip).paragraphs.forEach((_, index) => {
+				checkWords(text, index, skip, false);
+			});
 			return true;
 		},
 		{ arbitrary: { runs: Depth.pick({ sample: 300, full: 5_000 }) }, timeout: 300_000 },

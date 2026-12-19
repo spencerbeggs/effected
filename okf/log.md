@@ -5,6 +5,8 @@
 * Updated pnpm
 * Updated @effected/kit
 * Updated @effected/mcp-kit
+* Updated @effected/facts
+* Updated @effected/markdown
 
 ## 2026-12-18
 

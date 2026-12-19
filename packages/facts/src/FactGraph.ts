@@ -126,6 +126,10 @@ export interface Family<A> {
 	/**
 	 * Drops the fact for `key`, and answers `false` when there was none. Refused inside a compute function
 	 * (`nested-commit`). A fact that still reads the dropped one keeps it until that fact next recomputes without it.
+	 *
+	 * @remarks
+	 * It never throws `source-in-use`. A member that reads a source and another node has to be removed here before that
+	 * source can be.
 	 */
 	readonly remove: (key: string) => boolean;
 	/**
@@ -197,6 +201,9 @@ export interface SnapshotNode {
  * Every call is synchronous and every value is held in memory. Treat a value as immutable once the graph holds it: the
  * graph compares values and cannot see one changed in place.
  *
+ * `FactGraph` is also a value, with `make` and `set`. `import { FactGraph }` gives both, and `import type` this type
+ * alone.
+ *
  * Names are unique across the sources, facts and families of one graph.
  *
  * The compute stack and the commit flag are shared by every graph in the process, because the batch underneath is. A
@@ -232,6 +239,9 @@ export interface FactGraph {
 	 * that are already memoized read each other. A later commit that breaks the loop recovers every fact on it. A fact
 	 * that closed a loop is computed again once the rest has settled, so it can be listed two or three times in
 	 * `recomputed`.
+	 *
+	 * A commit that makes a fact read another for the first time can walk that fact's dependencies to look for a loop.
+	 * That cost is internal: nothing reports it, and no option turns it off.
 	 *
 	 * Facts are recomputed in the order the changes reach them. A fact that reads nodes at different distances from one
 	 * changed source can therefore run more than once. One that reads a long chain from its far end runs about once per
@@ -284,7 +294,9 @@ export interface FactGraph {
 	 * The source's name is free to declare again at once. The nodes leave memory on the next scheduler turn.
 	 *
 	 * A fact that is not a family member, or that reads another node besides, cannot go with the source. That refuses the
-	 * call (`source-in-use`) and removes nothing. The call is also refused (`nested-commit`) inside a compute function
+	 * call (`source-in-use`), with a message that names the reader, and removes nothing. So release the readers first:
+	 * commit the change that makes plain facts stop reading the members, then `remove` each member that reads another
+	 * node too from its family, then remove the source. The call is also refused (`nested-commit`) inside a compute function
 	 * and a running commit.
 	 *
 	 * Any later use of the source, or of a member released with it, throws a `removed` `FactGraphUsageError` that names
