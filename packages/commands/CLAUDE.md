@@ -83,6 +83,9 @@ Rules that bite while editing:
   aliases, `prefixes` hands out the canonical table only.
 - **`nodeRunSync` captures to files, not pipes** (no `ENOBUFS`) — keep it
   that way. `src/internal/anchor.ts` is the one `createRequire` call.
+- **`ModuleLoadError` never carries the module's text on `message` or
+  `cause`.** It is on `underlying`, as `Redacted`, because default renderers
+  print `cause`.
 - **`src/node-bounded.ts` imports `node:` built-ins and nothing else**,
   not even another module of this package: `__test__/entrypoints.test.ts`
   fails on any other import in the built entry. Its test children end

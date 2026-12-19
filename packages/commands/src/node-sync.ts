@@ -47,7 +47,7 @@ import type { ProcessLivenessShape, RunOnceCommandHost, RunOnceFileSystem, SyncR
 import type { SyncSpawn } from "./ToolDiscoverySync.js";
 
 export type { ModuleLoadOptions, ModuleResolveOptions } from "./ModuleResolution.js";
-export { ModuleResolution } from "./ModuleResolution.js";
+export { ModuleLoadError, ModuleLoadReason, ModuleResolution } from "./ModuleResolution.js";
 export type { PrebuiltHost, PrebuiltTarget } from "./PrebuiltBinary.js";
 export type {
 	ProcessLivenessShape,

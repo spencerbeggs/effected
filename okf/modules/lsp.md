@@ -9,10 +9,10 @@ x-okfit-layer: boundary
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-11T20:11:29Z
+  at: 2026-12-19T04:10:05Z
 x-okfit-integrity:
   generated:
-    body: 9759050285618a24
+    body: 59682301151e92bc
 ---
 
 # @effected/lsp
@@ -85,6 +85,9 @@ separately.
 | `LspUriOptions` / `LspUriPlatform` | `{ platform?: "posix" \| "win32" }`, default `"posix"`. |
 | `LspEdit.replacement` | `(before: string, after: string, options?: LspEditOptions) => Option<LspTextEdit>`. The one minimal edit turning `before` into `after`, its range over `before`; `Option.none()` for identical texts. See "Text edits" below. |
 | `LspEdit.workspace` | `(uri: string, version: number \| null, edits: ReadonlyArray<LspTextEdit>) => LspWorkspaceEdit`. One `documentChanges` entry, a `TextDocumentEdit` whose `textDocument` is `{ uri, version }` (LSP 3.17's `OptionalVersionedTextDocumentIdentifier`; `null` for a document not open); `edits` is copied. |
+| `LspWatchedFiles.registration` | `(capabilities: LspWatchedFilesCapabilities, options: { id: string; watchers: ReadonlyArray<LspFileWatcher> }) => Result<LspWatchedFilesRegistration, LspWatchedFilesUnsupported>`. The register and unregister requests of one dynamic `workspace/didChangeWatchedFiles` registration, or the capability the client lacks. See "Watched files" below. |
+| `LspWatchedFilesUnsupported` | `Schema.TaggedError`: `capability` is `"dynamicRegistration"` or `"relativePatternSupport"`. |
+| `LspFileWatcher` / `LspRelativePattern` / `LspWatchedFilesCapabilities` / `LspWatchedFilesRegistration` | The wire shapes it reads and builds (types only), assignable to and from `vscode-languageserver-protocol`'s. |
 | `LspEditOptions` / `LspPositionEncoding` | `{ encoding?: "utf-8" \| "utf-16" \| "utf-32" }`, LSP's `PositionEncodingKind`, default `"utf-16"`. |
 | `LspPositionIndex.make` | `(text: string, encoding?: LspPositionEncoding) => LspPositionIndex`. One `O(n)` scan; instances carry `text`, `encoding`, `lineCount`, `positionAt(offset): LspPosition` and `offsetAt(position): number`, each `O(log n)`. Offsets are UTF-16 code-unit indexes. See "Positions" below. |
 | `LspPosition` / `LspRange` / `LspTextEdit` / `LspTextDocumentEdit` / `LspWorkspaceEdit` | The LSP 3.17 wire shapes, as plain interfaces (types only). The two arrays (`edits`, `documentChanges`) are mutable `Array`s so a value assigns to `vscode-languageserver-types`' own types. |
@@ -404,6 +407,31 @@ ranges through it. The rulings:
   constructor parameter property (`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`); the
   index declares its fields instead. Every `LspStdio` real-process test
   fails at load if one creeps in.
+
+## Watched files (`LspWatchedFiles`)
+
+okfit needs changes to a shared profile or a mounted bundle that lies
+outside the files its clients were configured to watch. The protocol's only
+way for a server to choose is to register
+`workspace/didChangeWatchedFiles` dynamically. The rulings:
+
+- **It builds the requests and sends nothing**, because the kit owns no
+  message loop. Each is a `{ method, params }` value. `unregister` carries
+  the specification's misspelled `unregisterations`, the one name a client
+  reads.
+- **Only a literal `true` declares a capability.** The capabilities come off
+  the wire unchecked, so a `null` or a string reads as undeclared.
+- **The registration is refused whole.** With one relative watcher and no
+  `relativePatternSupport`, registering only the string globs would leave a
+  caller that believes the relative one is live. The refusal names the
+  capability, so the caller can retry with string globs.
+- **A relative pattern is never rewritten as an absolute string glob.** LSP
+  3.17 matches a string glob against the workspace, so a client may accept
+  the registration and never report a file outside it.
+- **The failure is a tagged error in a `Result`**, not an `Option`: which
+  capability is missing decides what the caller does next.
+
+`__test__/LspWatchedFiles.test.ts` pins them.
 
 ## See also
 

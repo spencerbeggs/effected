@@ -35,10 +35,10 @@ sources:
     resource: ../../packages/commands/src/internal/veil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-15T20:27:40Z
+  at: 2026-12-19T04:10:05Z
 x-okfit-integrity:
   generated:
-    body: 221d0e8317d8ecf9
+    body: e591ee223de7df3a
 ---
 
 # @effected/commands
@@ -196,10 +196,11 @@ Module-per-concept, no barrels; `src/index.ts` re-exports only. See
 | `RunOnce.ts` | `RunOnce` (`runSync`, `commandSync`, the `Effect` `run`), its options, outcome and host ports, and the `ProcessLiveness` contract |
 | `internal/runOnceMachine.ts` | the run-once protocol as one generator yielding IO requests; every rule lives here and the drivers only answer it; not exported |
 | `PrebuiltBinary.ts` | `PrebuiltBinary` (`candidates`, `resolveSync`), `ResolvedPrebuilt`, `PrebuiltBinaryError`, `PrebuiltBinaryReason`, and the `PrebuiltHost` / `PrebuiltTarget` / `PrebuiltBinarySpec` shapes |
-| `ModuleResolution.ts` | `./node-sync` only: anchored `resolve`, `isStale` and `load` |
+| `ModuleResolution.ts` | `./node-sync` only: anchored `resolve`, `isStale`, `load` and `loadOptional`, with `ModuleLoadError` and `ModuleLoadReason` |
 | `node-sync.ts` | the `./node-sync` entry: `nodeSpawnSync`, `nodePrebuiltHost`, `nodeProcessLiveness`, `nodeRunOnceFileSystem`, `nodeRunSync`, `nodeRunOnceHost`, and the `ModuleResolution` re-export |
 | `node-bounded.ts` | the `./node-bounded` entry, one self-contained module: `runBounded`, `BoundedOptions`, `BoundedHost` and the `BoundedResult` variants |
 | `internal/anchor.ts` | `./node-sync` only: anchored CommonJS resolution, the one `createRequire` call; not exported |
+| `internal/installed.ts` | whether a package is installed, over a `require.resolve`-shaped function, shared by `PrebuiltBinary` and `ModuleResolution`; platform-free; not exported |
 | `internal/nodeRunSync.ts` | `nodeRunSync` over injected Node operations, so its cleanup paths are testable; not exported |
 | `internal/toolResolution.ts` | the pure resolution core both discovery surfaces share: name refusal, probe args, the presence rule, version reading, the copy decision; not exported |
 | `ScriptedSpawner.ts` | the public scripted `ChildProcessSpawner` double |
@@ -899,6 +900,35 @@ copy is reinstalled underneath it.[^module-resolution-ts]
   with `pathToFileURL`), a `file:` URL or a specifier, returning
   `unknown`; `importer` is the test seam, since a computed `import()`
   defeats `vi.mock`.
+- `loadOptional(specifier, { from, esm?, realPath?, importer? })`:
+  `Effect<Option<unknown>, ModuleLoadError>`, for an optional dependency
+  the program works without. okfit asked for it, to load a native secrets
+  scanner whose plain `Error`s name install paths.
+
+The rulings behind `loadOptional`:
+
+- **Not installed is `Option.none()`, never an error**, per the
+  [lookup convention](../conventions/lookups-return-option.md). Resolution
+  decides it, before any import, with the rule `PrebuiltBinary` uses
+  (`internal/installed.ts`). So an `ERR_MODULE_NOT_FOUND` for a module the
+  package itself imports is a load failure, with no reading of message
+  text. An `esm` answer whose file does not exist is a miss, because
+  `import.meta.resolve` never looks for the file.
+- **`ModuleLoadError.reason` is `"unresolvable"` or `"loadFailed"`.** There
+  is no reason for an unsupported platform: package managers skip a package
+  whose `os` or `cpu` does not match (absent, so `none`), the generated
+  loaders of native packages throw a plain `Error`, and
+  `ERR_DLOPEN_FAILED` covers a missing shared library and an ABI mismatch
+  as well as a wrong platform. `code` hands that signal on instead, and
+  only when it is an upper-case constant, since a module may put anything
+  in `code`.
+- **The module's own text is in no default rendering.** `message` holds the
+  specifier and the code. What was thrown is on `underlying`, a `Redacted`
+  value, and not on `cause`, which `Cause.pretty` and `util.inspect` both
+  print. `Redacted.value(error.underlying)` reads it, and encoding the error
+  to JSON fails rather than carry it.
+- **The namespace is `unknown`**, as for `load`: a type parameter would be
+  a cast the call site does not show.
 
 `@effected/cli-kit`'s `./ui` is the in-kit consumer: its Ink loader imports
 `@effected/commands/node-sync` lazily to resolve Ink's own chalk
@@ -1162,7 +1192,8 @@ in backticks.
 [^prebuilt-binary-ts]: `packages/commands/src/PrebuiltBinary.ts` —
     `PrebuiltBinary.resolveSync` and `PrebuiltBinaryError`.
 [^module-resolution-ts]: `packages/commands/src/ModuleResolution.ts` —
-    `ModuleResolution.resolve`, `isStale`, `load`.
+    `ModuleResolution.resolve`, `isStale`, `load`,
+    `loadOptional`.
 [^local-exec-ts]: `packages/commands/src/LocalExec.ts` — `LocalExec.parse`
     and the alias table.
 [^veil-ts]: `packages/commands/src/internal/veil.ts` — `veil`, `unveil` and

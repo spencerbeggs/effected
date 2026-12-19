@@ -12,6 +12,7 @@
 import { Result, Schema } from "effect";
 import { ChildProcess } from "effect/process";
 import { errorCode } from "./internal/errorCode.js";
+import { isInstalled } from "./internal/installed.js";
 
 /**
  * The host a prebuilt binary must match.
@@ -145,24 +146,6 @@ export class ResolvedPrebuilt extends Schema.Class<ResolvedPrebuilt>("ResolvedPr
 }
 
 /**
- * Whether `packageName` is installed at all, judged by resolving its manifest
- * and then its root: any answer other than `MODULE_NOT_FOUND` — success, or
- * `ERR_PACKAGE_PATH_NOT_EXPORTED` from an `exports` map — means the package
- * directory was found.
- */
-const isInstalled = (host: PrebuiltHost, packageName: string): boolean => {
-	for (const specifier of [`${packageName}/package.json`, packageName]) {
-		try {
-			host.resolve(specifier);
-			return true;
-		} catch (error) {
-			if (errorCode(error) !== "MODULE_NOT_FOUND") return true;
-		}
-	}
-	return false;
-};
-
-/**
  * Resolution of the platform-specific binary an `optionalDependencies` fan-out ships.
  *
  * @public
@@ -227,7 +210,7 @@ export class PrebuiltBinary {
 				const reason =
 					errorCode(cause) !== "MODULE_NOT_FOUND"
 						? "unresolvable"
-						: isInstalled(host, packageName)
+						: isInstalled((each) => host.resolve(each), packageName)
 							? "binaryMissing"
 							: "notInstalled";
 				failures.push(new PrebuiltBinaryError({ reason, candidates, packageName, cause }));

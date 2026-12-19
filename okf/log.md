@@ -13,6 +13,8 @@
 * Updated @effected/memfs
 * Updated @effected/plugin
 * Updated @effected/schemastore
+* Updated @effected/commands
+* Updated @effected/lsp
 
 ## 2026-12-18
 
