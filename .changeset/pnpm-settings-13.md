@@ -29,6 +29,8 @@ const { settings, unconverted } = PnpmSettingsCatalog.convertDeprecated({ auditL
 // settings: { audit: { level: "high" } }
 ```
 
+Under `12` the result is for a current pnpm 12. pnpm before 12.24.0 refuses `overrides` with `rules` and `catalog` with `entries`.
+
 ### pnpm 12.30.1
 
 The catalog is reconciled with pnpm 12.30.1:

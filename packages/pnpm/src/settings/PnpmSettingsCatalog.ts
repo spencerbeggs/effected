@@ -177,6 +177,12 @@ export class PnpmSettingsCatalog {
 	 * pnpm 13 prunes each catalog by its own `unused`, a form pnpm 12 refuses. The
 	 * result for every other setting reads the same on both.
 	 *
+	 * Under `12` the result is for a current pnpm 12; an older one may refuse it.
+	 * pnpm 12.23.0 fails with `ERR_PNPM_INVALID_SETTING` on `overrides` with
+	 * `rules` and on `catalog` with `entries`, which 12.24.0 reads, and 12.0.0
+	 * fails on `sideEffectsCache` as a mapping, which 12.1.0 reads. Check the
+	 * version that will read the file before you write it.
+	 *
 	 * The document is converted on its own. A value left out because it is
 	 * pnpm's default no longer overrides the same deprecated setting in a lower
 	 * source, such as the global `config.yaml`.
