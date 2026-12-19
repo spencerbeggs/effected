@@ -171,6 +171,8 @@ describe("the built effected bin", () => {
 		assert.isFalse(existsSync(join(persisted, ".actrc")));
 		assert.isFalse(existsSync(join(persisted, ".github")));
 
+		// macOS can deliver the events for these writes after the watch has started, when its event service is behind.
+		await new Promise((wake) => setTimeout(wake, SETTLE_MS));
 		const run = watch(["action", "build", "--watch", "--format", "json"], persisted);
 		const context = () => `stdout:\n${run.stdoutLines().join("\n")}\nstderr:\n${run.stderr()}`;
 		await until(() => run.stdoutLines().length >= 1, 120_000, context);
