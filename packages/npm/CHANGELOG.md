@@ -1,5 +1,13 @@
 # @effected/npm
 
+## 0.40.3
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/commands | dependency | updated | 0.28.0 | 0.29.0 |
+
 ## 0.40.2
 
 ### Dependencies

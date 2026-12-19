@@ -1,5 +1,26 @@
 # @effected/cli
 
+## 0.42.2
+
+### Bug Fixes
+
+- The default failure report indents each line of a defect's message after the first by two spaces and does not wrap it. A line break in a value the message quotes can no longer start a line that looks like the program's own output. A typed failure's message prints as written, as before. [#1750][#1750]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/commands | dependency | updated | 0.28.0 | 0.29.0 |
+| @effected/env | dependency | updated | 0.15.1 | 0.15.1 |
+| @effected/kit | dependency | updated | 0.24.1 | 0.25.0 |
+| @effected/walker | dependency | updated | 0.38.0 | 0.38.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1750]: https://github.com/spencerbeggs/effected/pull/1750
+
 ## 0.42.1
 
 ### Dependencies

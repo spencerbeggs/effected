@@ -1,5 +1,18 @@
 # @effected/github-actions
 
+## 0.46.3
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/git | dependency | updated | 0.49.1 | 0.49.2 |
+| @effected/markdown | dependency | updated | 0.42.0 | 0.43.0 |
+| @effected/npm | dependency | updated | 0.40.2 | 0.40.3 |
+| @effected/sbom | dependency | updated | 0.24.1 | 0.24.2 |
+| @effected/templates | dependency | updated | 0.24.1 | 0.24.2 |
+| @effected/yaml | dependency | updated | 0.34.1 | 0.34.2 |
+
 ## 0.46.2
 
 ### Dependencies

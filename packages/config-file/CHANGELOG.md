@@ -1,5 +1,36 @@
 # @effected/config-file
 
+## 0.43.0
+
+### Features
+
+#### Read one file's part of an overlay load with `ConfigMerge.contributionOf`
+
+- `ConfigMerge.contributionOf(documents, index, decoded)` returns the part of the merged, decoded value that one file supplied. It follows the rules of `ConfigMerge.originOf`: tables are read key by key, every other value is kept whole, and a key no file wrote is left out.
+
+- Pass `sourcePath` when the decode moves keys or computes them, such as a list of the keys it ignored. It maps a path in the decoded value to the raw path it came from, so the entry goes to the file that wrote the key: [#1750][#1750]
+
+```ts
+const local = ConfigMerge.contributionOf(documents, 0, decoded, {
+  sourcePath: (path) =>
+    path[0] !== "ignored" ? path : path.length === 1 ? undefined : ["lint", ...path.slice(1)],
+});
+```
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.13.0 | 0.14.0 |
+| @effected/walker | dependency | updated | 0.38.0 | 0.38.0 |
+| @effected/yaml | dependency | updated | 0.34.1 | 0.34.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1750]: https://github.com/spencerbeggs/effected/pull/1750
+
 ## 0.42.0
 
 ### Breaking Changes

@@ -1,5 +1,30 @@
 # @effected/changesets
 
+## 0.23.0
+
+### Breaking Changes
+
+- Requires `@effected/markdown` 0.43.0 (`peerDependencies`: `^0.43.0`), a breaking release from 0.42.0. A consumer still on 0.42.0 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/markdown` to 0.43.0 in the same install as this release. [#1750][#1750]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/markdown | dependency | updated | 0.42.0 | 0.43.0 |
+| @effected/markdown-lint | dependency | updated | 0.5.6 | 0.5.7 |
+| @effected/npm | dependency | updated | 0.40.2 | 0.40.3 |
+| @effected/pnpm | dependency | updated | 0.7.2 | 0.8.0 |
+| @effected/workspaces | dependency | updated | 0.53.1 | 0.53.2 |
+| @effected/yaml | dependency | updated | 0.34.1 | 0.34.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1750]: https://github.com/spencerbeggs/effected/pull/1750
+
 ## 0.22.0
 
 ### Breaking Changes

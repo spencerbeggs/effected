@@ -1,5 +1,31 @@
 # @effected/plugin
 
+## 0.15.0
+
+### Features
+
+- `SpanCapture` from `@effected/plugin/testing` reports `timesEnded` on every captured span, so a test can assert that a span ended by hand ends exactly once. A `CapturedSpan` a test builds itself needs the field too [#1750][#1750]
+
+* `@effected/plugin/testing/schema` validates a value against a JSON Schema document inside a test, with the engine `effected schema validate` runs. Provide `AjvInstanceValidator.layer` and call `InstanceValidator.validate`, in place of starting the `effected` command in a child process [#1750][#1750]
+
+### Bug Fixes
+
+- `@effected/plugin/tsconfig/effect.json` applies its `src` and test overrides when the checkout sits inside a directory whose name starts with a dot, such as a git worktree under `.claude/worktrees`. Test files there no longer fail on rules the preset relaxes for tests. [#1750][#1750]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli | dependency | updated | 0.38.10 | 0.38.11 |
+| @effected/mcp | dependency | updated | 0.21.15 | 0.21.16 |
+| @effected/schemastore | dependency | updated | 0.37.4 | 0.38.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1750]: https://github.com/spencerbeggs/effected/pull/1750
+
 ## 0.14.0
 
 ### Features

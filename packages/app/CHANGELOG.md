@@ -1,5 +1,32 @@
 # @effected/app
 
+## 0.49.0
+
+### Breaking Changes
+
+- Requires `@effected/config-file` 0.43.0 (`peerDependencies`: `^0.43.0`), a breaking release from 0.42.0. A consumer still on 0.42.0 cannot install this version beside it, so this release leaves its own version line too.
+
+- Requires `@effected/memfs` 0.36.0 (`peerDependencies`: `^0.36.0`), a breaking release from 0.35.0. A consumer still on 0.35.0 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/config-file` to 0.43.0, `@effected/memfs` to 0.36.0 in the same install as this release. [#1750][#1750]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | dependency | updated | 0.42.0 | 0.43.0 |
+| @effected/memfs | dependency | updated | 0.35.0 | 0.36.0 |
+| @effected/store | dependency | updated | 0.27.2 | 0.27.2 |
+| @effected/walker | dependency | updated | 0.38.0 | 0.38.0 |
+| @effected/xdg | dependency | updated | 0.35.0 | 0.36.0 |
+| @effected/yaml | dependency | updated | 0.34.1 | 0.34.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1750]: https://github.com/spencerbeggs/effected/pull/1750
+
 ## 0.48.1
 
 ### Dependencies
