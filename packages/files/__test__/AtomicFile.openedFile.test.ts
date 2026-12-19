@@ -7,7 +7,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaultsFactory } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { FileSystem, Path } from "effect";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import type {
 	AtomicFileBytesError,
 	AtomicFileCreateError,
@@ -72,6 +72,7 @@ describe("a confined read checks the file it opened", () => {
 				const error = yield* Effect.flip(read);
 				assert.strictEqual(state.raced, 1);
 				assert.strictEqual(error.operation, "confine");
+				assert.deepStrictEqual(error.refusalReason, Option.some("opened-outside"));
 				assert.isTrue(error.isConfinementRefusal);
 				assert.match(error.cause.reason.description ?? "", REFUSED);
 			}).pipe(Effect.provide(onLinux(seed, faults)));
@@ -147,6 +148,7 @@ describe("a confined write checks the temp it opened", () => {
 				assert.strictEqual(state.raced, 1);
 				assert.strictEqual(error.operation, "confine");
 				assert.isTrue(error.isConfinementRefusal);
+				assert.deepStrictEqual(error.refusalReason, Option.some("opened-outside"));
 				const volume = yield* MemoryFileSystem.Volume;
 				// The directory was put back, so the removal by path finds nothing: what is left outside is empty.
 				const left = volume.paths().filter((path) => path.startsWith("/outside/.effected-"));

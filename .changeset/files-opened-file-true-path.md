@@ -19,6 +19,13 @@ A confined `readText` opens the file where it called `readFile` before. A test t
 
 `OpenFile.descriptor(file)` is the descriptor of an open `FileSystem.File` as an `Option`, in place of a probe of the undeclared `fd` property. `OpenFile.truePath(file)` is the path Linux has on record for it, whatever links led there, and `None` on every other platform.
 
+### Read which confinement rule refused with `refusalReason`
+
+`error.refusalReason` on every step error, and `AtomicFile.refusalReason(platformError)` for a bare `PlatformError`, answer the rule as an `Option<AtomicFileConfinementReason>`, with no second look at the disk. The reasons are those of `checkReadable` and two that only a running call meets:
+
+* `"opened-outside"`: the opened file is outside the root
+* `"changed"`: under `links: "resolve"`, the target resolved elsewhere after the read, which is worth a retry
+
 ## Bug Fixes
 
 * On Windows, a confined `AtomicFile.readBytes` without `links` always failed, and so did `AtomicFile.withLock` when a lock file was already there: both opened the file in a way Effect's Node file system refuses on that platform.

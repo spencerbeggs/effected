@@ -35,6 +35,7 @@ export {
 	AtomicFileChangedError,
 	type AtomicFileConfineOptions,
 	type AtomicFileConfinement,
+	type AtomicFileConfinementReason,
 	AtomicFileCreateError,
 	type AtomicFileCreateOptions,
 	type AtomicFileCreateStep,
