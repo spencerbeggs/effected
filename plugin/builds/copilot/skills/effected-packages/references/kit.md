@@ -164,7 +164,8 @@ re-exports it.
     text its `limit` cuts are not reported, and neither is a joiner or
     selector that does its work, so Persian spelling and an emoji sequence
     pass. Leave out `bidi-mark`, `joiner` and `variation-selector` to allow
-    every mark honest prose holds; to refuse even a working joiner, as in a
+    every mark honest prose holds, and `private-use` too where icon-font
+    glyphs are welcome; to refuse even a working joiner, as in a
     file name, scan with `isJoiner` and `isPresentationSelector` too. Never
     copy the character ranges into your own table.
   - `UntrustedText.marked(text, select?)` — the text with its hazards as

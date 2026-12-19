@@ -20,7 +20,7 @@ import type { Change, CommitResult, Compute, Fact, Family, NodeOptions, Read, Re
 - **`sourceFamily(name, (key) => initial)`** and **`family(name, (key) => (read) => value)`**: one node per string key. `get(key)` creates on first use, `peek(key)` is an `Option` and never creates, `keys()` lists, `remove(key)` releases. A member handle of either has the family's `name` and its `key`; `commit(...).changed` lists a source member as `name[key]`.
 - **`commit([FactGraph.set(source, value), …])`**: one batch, answering `{ changed, recomputed }`. It never throws because a compute or an `equals` did.
 - **`get(fact)`**: `Result<A, FactFailure>`. **`current(source)`**: its value. **`revision(node)`**: when it last changed, from one graph-wide counter.
-- **`takeLog()`**: what ran outside a commit. **`snapshot()`**: the live nodes as a core `Graph`, ready for `Graph.toMermaid`.
+- **`takeLog()`**: what ran outside a commit. **`snapshot()`**: the live nodes as a core `Graph`, ready for `Graph.toMermaid`. **`FactGraph.label(node)`**: a handle, a snapshot node or a `recomputed` entry as `name` or `name[key]`, as `changed` and messages write it.
 - **`removeSource(source)`**: releases a source with every family member that reads only it. **`dispose()`**: releases everything.
 
 ## Usage

@@ -443,7 +443,8 @@ it.effect("a link swapped in after the check is what gets read", () => {
 Assert `ran`. A path spelled another way, or code that reads through `open`
 where you faulted `readFile`, never meets the change, and a test that expects
 success then passes with no race in it. `when: () => armed` keeps it off until
-the setup is done. Over a real directory, hang it on the node adapter, and let
+the setup is done, and `nth: 2` starts at the second matching call, for code
+that opens the same path more than once. Over a real directory, hang it on the node adapter, and let
 `run` use the host's own `fs` if that is simpler:
 `MemoryFileSystem.layerFaulty({ rename: swap }).pipe(Layer.provide(NodeFileSystem.layer))`.
 
