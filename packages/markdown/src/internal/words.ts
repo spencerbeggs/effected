@@ -5,14 +5,29 @@
 const LETTERS = /[\p{L}\p{M}\p{N}_]+/uy;
 /** One mark between two runs of letters: an apostrophe, a hyphen, a path or version mark, or an invisible joiner. */
 const JOINER = /(?:['’./#@:+&\u2010\u2011\u00AD\p{Join_Control}-]|(?<=\d),(?=\d))(?=[\p{L}\p{M}\p{N}_])/uy;
-/** The rest of a URL after its scheme, to the last letter. */
-const ADDRESS = /:\/\/\S*[\p{L}\p{M}\p{N}_]/uy;
+/** What stands between two runs of letters in a URL: anything but white space. */
+const MARKS = /[^\s\p{L}\p{M}\p{N}_]*/uy;
 const FIRST_LETTER = /[\p{L}\p{M}\p{N}_]/gu;
 
 /** Where `pattern` stops matching when it starts at `at`, or `at` when it does not match there. */
 const after = (pattern: RegExp, text: string, at: number): number => {
 	pattern.lastIndex = at;
 	return pattern.test(text) ? pattern.lastIndex : at;
+};
+
+/**
+ * The end of a URL whose scheme ends at `at`, its last letter before white space, or `at` when no `://` follows. A walk
+ * from run to run, so no character is read twice.
+ */
+const addressEnd = (text: string, at: number): number => {
+	if (!text.startsWith("://", at)) return at;
+	let end = at;
+	for (let from = at + 3; ; from = end) {
+		const marks = after(MARKS, text, from);
+		const letters = after(LETTERS, text, marks);
+		if (letters === marks) return end;
+		end = letters;
+	}
 };
 
 /**
@@ -26,7 +41,7 @@ export const wordEnd = (text: string, start: number): number => {
 	for (let next = after(JOINER, text, end); next > end; next = after(JOINER, text, end)) {
 		end = after(LETTERS, text, next);
 	}
-	return after(ADDRESS, text, end);
+	return addressEnd(text, end);
 };
 
 /** Whether `text` says anything: a lone `, , .` left by skipped code does not. */

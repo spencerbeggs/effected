@@ -34,6 +34,7 @@ const words: ReadonlyArray<readonly [string, (size: number) => string]> = [
 	["unfinished joins", (size) => "a+-".repeat(size)],
 	["unfinished URLs", (size) => "a://".repeat(size)],
 	["URLs that end in punctuation", (size) => `${"a://b)) ".repeat(size)}a://${")".repeat(size)}`],
+	["one URL of many parts", (size) => `a://${"b/?".repeat(size)}`],
 	["underscores", (size) => "_://".repeat(size)],
 ];
 
