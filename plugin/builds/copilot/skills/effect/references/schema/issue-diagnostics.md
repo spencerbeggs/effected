@@ -1,7 +1,13 @@
 # A `SchemaIssue` as `{ code, path, message }` diagnostics
 
-`SchemaIssue.makeFormatterStandardSchemaV1()` returns `{ message, path }` per
-failure and no code. For a diagnostic-code surface, walk the issue tree
+**For `{ path, message }` pairs, write no walker.**
+`SchemaIssue.makeFormatterStandardSchemaV1()(error.issue).issues` is that list,
+one entry per failure, with `error` the `SchemaError` a decode fails with. Decode
+with `{ errors: "all" }`, or the list holds the first failure only. Its options
+and hooks are in
+[error handling and formatting](./13-error-handling-and-formatting.md).
+
+The formatter gives no code. For a diagnostic-code surface, walk the issue tree
 (`Issue` is `Leaf | Filter | Encoding | Pointer | Composite | AnyOf`,
 `SchemaIssue.ts:147`), accumulate `Pointer` paths, and take the node's `_tag` as
 the code, with `makeFormatterDefault()` for the message:

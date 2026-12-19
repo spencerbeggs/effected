@@ -17,7 +17,7 @@ import type { Change, CommitResult, Compute, Fact, Family, NodeOptions, Read, Re
 
 - **`FactGraph.make()`**: an empty graph. Nothing in it is an Effect; every call is synchronous.
 - **`source(name, initial, { equals? })`** and **`fact(name, (read) => value, { equals? })`**: an input and a derived value. The default equality is `Equal.equals`, so a fresh but structurally equal object is "unchanged".
-- **`sourceFamily(name, (key) => initial)`** and **`family(name, (key) => (read) => value)`**: one node per string key. `get(key)` creates on first use, `peek(key)` is an `Option` and never creates, `keys()` lists, `remove(key)` releases.
+- **`sourceFamily(name, (key) => initial)`** and **`family(name, (key) => (read) => value)`**: one node per string key. `get(key)` creates on first use, `peek(key)` is an `Option` and never creates, `keys()` lists, `remove(key)` releases. A member handle of either has the family's `name` and its `key`; `commit(...).changed` lists a source member as `name[key]`.
 - **`commit([FactGraph.set(source, value), …])`**: one batch, answering `{ changed, recomputed }`. It never throws because a compute or an `equals` did.
 - **`get(fact)`**: `Result<A, FactFailure>`. **`current(source)`**: its value. **`revision(node)`**: when it last changed, from one graph-wide counter.
 - **`takeLog()`**: what ran outside a commit. **`snapshot()`**: the live nodes as a core `Graph`, ready for `Graph.toMermaid`.

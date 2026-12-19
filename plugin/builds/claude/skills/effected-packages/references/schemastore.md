@@ -67,7 +67,8 @@ import { SchemaPipeline, SchemaTarget, SchemaFile, SchemaValidator, StoreDocumen
 
 ## Assembly, lint, catalog, versioning
 
-- **`StoreDocument`** — `fromSchema`/`fromSchemaResult` run core's 2020-12 generation, the Draft-07 lowering, the `#/definitions` → `#/$defs` `$ref` rewrite, and the declared-family gate. **Generated objects are CLOSED by default** — `fromSchema` spreads `onExcessProperty: "error"` beneath the caller's `jsonSchema`, so every object node carries `additionalProperties: false`, where core's own `Schema.toJsonSchemaDocument` defaults to `"ignore"` (open); a published document is a contract and the package does not follow it. `jsonSchema: { onExcessProperty: "ignore" }` on a `SchemaTarget` or a `defineConfig` entry reopens that ONE document, and `SchemaPipeline` forwards each target's `jsonSchema`, so pipeline output is closed or open per target, never per pipeline. `fromSchema` passes the option through unchanged, and `SchemaPipeline` passes only `$id` to it, so a **pipeline** document is open with no target-level knob to close it — a consumer that needs a closed contract builds through `StoreDocument.fromSchema` directly today. `toJson()` is the flat publication shape; `serializeResult` routes through `CanonicalJson`. **`draft07({ $id, root, defs? })`** fills `$schema` for hand-built values — `$schema` stays a real field because it declares the dialect. `StoreDocumentOptions` (`$id`, `jsonSchema?`, and **`rootAnnotations?`** — annotations merged onto the emitted root after assembly, gated up front to the standard annotation keywords plus the declared families; placed on an inline root directly, on the `$defs` entry a bare `$ref` root names when nothing else references it, or as `{ ...annotations, allOf: [{ $ref }] }` when that entry is shared, e.g. a recursive class), `SchemaConversionError`, `UndeclaredAnnotationKeyError`, `DRAFT_07_META_SCHEMA` (keeps the trailing `#`, unlike core's constant).
+- **`StoreDocument`** — `fromSchema`/`fromSchemaResult` run core's 2020-12 generation, the Draft-07 lowering, the `#/definitions` → `#/$defs` `$ref` rewrite, and the declared-family gate. **Generated objects are CLOSED by default** — `fromSchema` spreads `onExcessProperty: "error"` beneath the caller's `jsonSchema`, so every object node carries `additionalProperties: false`, where core's own `Schema.toJsonSchemaDocument` defaults to `"ignore"` (open); a published document is a contract and the package does not follow it. `jsonSchema: { onExcessProperty: "ignore" }` on a `SchemaTarget` or a `defineConfig` entry reopens that ONE document, and `SchemaPipeline` forwards each target's `jsonSchema`, so pipeline output is closed or open per target, never per pipeline. `toJson()` is the flat publication shape; `serializeResult` routes through `CanonicalJson`. **`draft07({ $id, root, defs? })`** fills `$schema` for hand-built values — `$schema` stays a real field because it declares the dialect. `StoreDocumentOptions` (`$id`, `jsonSchema?`, and **`rootAnnotations?`** — annotations merged onto the emitted root after assembly, gated up front to the standard annotation keywords plus the declared families; placed on an inline root directly, on the `$defs` entry a bare `$ref` root names when nothing else references it, or as `{ ...annotations, allOf: [{ $ref }] }` when that entry is shared, e.g. a recursive class), `SchemaConversionError`, `UndeclaredAnnotationKeyError`, `DRAFT_07_META_SCHEMA` (keeps the trailing `#`, unlike core's constant).
+- **`StructWithAdditional(struct, additional)`** — a struct whose undeclared keys have a schema of their own: "these keys, plus any other key that holds a table". A declared key is judged by its own schema only, any other key by `additional` only, so a misspelt declared key fails at its own path. The document gets `properties` plus `additionalProperties: <additional>`, with no `allOf` and no negative-lookahead pattern. `Schema.StructWithRest` with a `Record(String, …)` judges the declared keys by the record too. See [a struct plus any other key](#a-struct-plus-any-other-key).
 - **Annotation carrying is core's, not the package's.** **The Draft-07 lowering copies unknown and custom keywords through as opaque values**, in place, including across the tuple coordinate move (`prefixItems[i]` → `items[i]`, trailing `items` → `additionalItems`). There is no re-graft step and no `AnnotationCarriers` module — do not go looking for it. What the package still owes a declared-family value is that the `#/definitions` → `#/$defs` `$ref` rewrite does **not** descend into it: the payload is opaque advice to a language server, so a `$ref`-shaped string inside one survives verbatim. **Annotate at the definition site** — a usage-site annotation on a hoisted schema carries nothing. **A `Schema.Class` root is annotated on the `Struct` it wraps, not on the class.** Annotations passed as `Schema.Class`'s second argument (or `.annotate()` on the class) sit on the *class* node, while the `$defs` entry is generated from the encoded fields `Struct` — Effect-TS/effect#8084 was closed upstream as **by design**, so this is the rule, not an open bug (effected#606 resolves the same way). Write `class X extends Schema.Class<X>("X")(Schema.Struct({ … }).annotate({ title, description, "x-taplo": { … } })) {}` and `title`/`description`/the declared families all land in the `$defs/XEncoded` entry; a class annotated the other way emits a bare `{ type, properties, required, additionalProperties }` and carries nothing (probed). **An undeclared custom key annotated on a node is silently dropped** — the package answers core's annotation filter with the declared families only, so the build passes and the key is simply absent (probed); `UndeclaredAnnotationKeyError` fires only when `includeAnnotationKey` or `rootAnnotations` admits a key outside the families.
 - **`KeywordFamilies.isDeclared`** — the ONE registry of the declared non-standard families, in two groups: upstream language-server families mirrored from SchemaStore's CONTRIBUTING (the vscode five by name; the `x-taplo`, `x-tombi-`, `x-intellij-` prefixes), and the house machine-annotation family `x-ai-` (WITH the trailing dash — bare `x-ai` and a look-alike like `x-aida-foo` are NOT declared), owned by this package rather than mirrored. `x-ai-` is a namespace, not an enumerated vocabulary; the one recommended, non-binding key is `x-ai-hint` (a string). Two constraints a consumer hits: after the prefix a key may use only `[A-Za-z0-9_$:-]` (ajv holds a keyword name to `/^[a-z_$][a-z0-9_$:-]*$/i`), so a dot, space, slash, `@`, `+` or non-ASCII character makes the engine gate reject the document as a finding; and the value must not contain an `$id` — or a repeated `$anchor` — at ANY depth, since ajv's reference collection walks unknown keywords for them (an empty-string `$id` resolves to the root id and collides too). Consumed by the lint, the `fromSchema` gate and the CLI's engines (`AjvValidator`, `AjvInstanceValidator` — through one shared ajv setup) so none can drift.
 - **`DocumentLint.lint(document)`** → `DocumentLintFinding[]`, never an error. Checks: `UnresolvedRef`, `UnknownKeyword`, `DescriptionWithoutUrl` (advisory), `DepthExceeded`.
@@ -76,6 +77,30 @@ import { SchemaPipeline, SchemaTarget, SchemaFile, SchemaValidator, StoreDocumen
 - **`SchemaTarget.make`** — `{ schema, $id, path, name?, version?, changes? }`; `changes` is a `DriftTolerance` resolved into the target's `ChangeRules` (default `"semantic"`). **`name` is optional** (only catalog naming reads it) and **required when `version` is present**, enforced by an overload pair, so a versioned target without a name is a compile error.
 - **`CanonicalJson`** — the deterministic serializer: insertion-order keys (assembly owns ordering, nothing is sorted), tab indent by default (`CanonicalJsonOptions.indent`), LF, single trailing newline. Fails typed where `JSON.stringify` silently drops or rewrites: `NonJsonValueError` (with a JSON pointer) and `JsonDepthExceededError` (also catches cycles). `CanonicalJsonError` is the union. **`equals(left, right)`** — content equality under the same semantics: object key order ignored, arrays positional, non-plain objects by reference, total (a cyclic value equals itself; two distinct cyclic values report `false`).
 - **`HostedSchema`** — a schema's derived public identity (`github`, `schemastore`, `custom`). The getters `$id`, `url`, `fileName` answer for the current document and `idFor(v)` / `urlFor(v)` / `fileNameFor(v)` for any advertised label. **`resolvedCurrent` is an `Option<SchemaVersion>`** — `Option.none()` for an unversioned schema — while the `idFor` family keeps an optional `version` argument, so `Option.getOrUndefined(hosted.resolvedCurrent)` feeds it directly. The parsed version list is **`resolvedVersions`** (empty when unversioned); `versions` is the option as given, unparsed labels or absent.
+
+## A struct plus any other key
+
+```ts
+import { StructWithAdditional } from "@effected/schemastore";
+import { Schema } from "effect";
+
+const Level = Schema.Literals(["off", "warn"]);
+
+const Lint = StructWithAdditional(
+  Schema.Struct({ broken_links: Schema.optionalKey(Level) }),
+  Schema.Record(Schema.String, Level),
+).annotate({ title: "Lint severities" });
+
+// { broken_links: "off", recipes: { missing_photo: "warn" } } decodes.
+// { brokn_links: "off" } fails at ["brokn_links"]: Expected object
+```
+
+- **A misspelt declared key is an undeclared one.** It is reported because its value does not fit `additional`. When a declared value and an additional one have the same shape, nothing can tell the two apart.
+- **It has no excess keys of its own,** because `additional` judges whatever the struct does not declare. Nested structs keep theirs: decode with `{ onExcessProperty: "error", errors: "all" }` to report an unknown key inside them.
+- **The index signature covers the declared keys in the type.** `value.broken_links` reads as its own type. An undeclared key reads as the union of every declared type and the additional one, so narrow it.
+- **Annotate the result.** The struct's checks are kept and its annotations are not, as with `Schema.StructWithRest`.
+- **`Schema.toJsonSchemaDocument` writes the same rule as one long `patternProperties` key.** Only `StoreDocument` and the commands built on it write `additionalProperties`.
+- **For undeclared keys that share a prefix, use core:** `Schema.StructWithRest(struct, [Schema.Record(Schema.TemplateLiteral(["x-", Schema.String]), V)])` rejects every other key under `onExcessProperty: "error"`.
 
 ## Usage
 
@@ -133,6 +158,35 @@ const layers = Layer.mergeAll(SchemaFile.layer.pipe(Layer.provide(ReadOnlyVolume
 ```
 
 `MemoryFileSystem.die` is a defect, not a typed failure, so a caller's `Effect.catch` cannot absorb the write and turn the proof green.
+
+### Validate an instance against a document in a test
+
+To assert what an editor will accept, run the real engine in the test: `InstanceValidator` with `AjvInstanceValidator.layer`. It takes any JSON Schema document as a plain object, Draft-07 or the 2020-12 that `Schema.toJsonSchemaDocument` describes, so a committed document read from disk works the same way.
+
+```ts
+import { assert, layer } from "@effect/vitest";
+import { AjvInstanceValidator, InstanceValidator } from "@effected/plugin/testing/schema";
+import { StoreDocument } from "@effected/schemastore";
+import { Effect, Schema } from "effect";
+
+const Config = Schema.Struct({ port: Schema.Number });
+
+layer(AjvInstanceValidator.layer)("the published config document", (it) => {
+  it.effect("flags a misspelt key", () =>
+    Effect.gen(function* () {
+      const document = yield* StoreDocument.fromSchema(Config, { $id: "https://example.com/config.json" });
+      const validator = yield* InstanceValidator;
+      assert.deepStrictEqual(yield* validator.validate(document.toJson(), { port: 1 }), []);
+      const findings = yield* validator.validate(document.toJson(), { port: 1, prot: 2 });
+      assert.deepStrictEqual(findings.map(({ message }) => message), ['must NOT have additional properties: "prot"']);
+    }),
+  );
+});
+```
+
+- **An instance the document rejects is a list of findings, not a failure.** Assert on the list. `InstanceValidatorError` means the document itself did not compile.
+- **`additionalProperties` points at the object that holds the key,** not at the key. The message names the key.
+- **The engine comes with `@effected/plugin`,** which a schema author already installs. The entry runs on the project's own `effect`, as `@effected/plugin/testing` does, and is apart from it because it carries `ajv`. Outside a test, run `effected schema validate`.
 
 ## Scope fence
 

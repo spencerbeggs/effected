@@ -80,6 +80,9 @@ Consuming `@effected/plugin` from the registry runs a built bin and needs none o
 - **`@effected/plugin/testing`** — `SpanCapture` and `MetricSnapshot`, the test helpers for
   a program's spans and metrics, `OtlpCollector` for what a spawned child exports (below), and `assertSame` / `assertNotSame`, which pin
   a type exactly ([the effect-testing house conventions](../../effect-testing/references/house-conventions.md)).
+- **`@effected/plugin/testing/schema`** — `AjvInstanceValidator` and `InstanceValidator`, to validate a
+  value against a JSON Schema document inside a test instead of starting `effected schema validate`
+  ([recipe](./schemastore.md#validate-an-instance-against-a-document-in-a-test)).
 
 Nothing else belongs here; shared logic lives in `@effected/engine`.
 

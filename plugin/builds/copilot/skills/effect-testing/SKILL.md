@@ -32,6 +32,7 @@ index:
 | --- | --- | --- |
 | `FileSystem` | `MemoryFileSystem.layerWith(seed)`, never `FileSystem.layerNoop` or a `node:fs` stub | `@effected/memfs` ([memfs](./references/memfs.md)) |
 | a program that must touch no file; one call held until the test releases it, or counted per path | `MemoryFileSystem.layerDying`; `MemoryFileSystem.gate({ path })` as a fault, with its `calls`, `callsTo(path)`, `peak` and `arrivedWhileHolding` | `@effected/memfs` ([doubles](./references/doubles.md), [memfs](./references/memfs.md)) |
+| a path that becomes a link, or changes, between two filesystem calls | `MemoryFileSystem.interleave(run, { path })` as a fault, over a memory volume or a real directory. Assert its `ran` | `@effected/memfs` ([memfs](./references/memfs.md)) |
 | `Path` | `Path.layer` (POSIX) | `effect` |
 | `ChildProcessSpawner` | `ScriptedSpawner.make(script)`: `{ layer, spawns }` | `@effected/commands`, from its root and no other package: add it as a devDependency to use it, even where it reaches you through another dependency |
 | real `git`, or the processes git starts itself | `GitFixture.layer` or `GitFixture.layerIsolated` (file transport only, none of the machine's git config), `GitFixture.layerIsolatedWith(options)` when the same layer also needs run options of your own, and `GitFixture.recordSpawns` | `@effected/git/testing` |

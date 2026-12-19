@@ -38,7 +38,7 @@ const AppConfigLive = ConfigFile.layer(AppConfig, {
 });
 ```
 
-- **`ConfigMerge.originOf(documents, path)`** → `Option<number>` — which file's value took effect at `path` (`ReadonlyArray<string | number>`) in the overlay merge, as an index into `documents`. Pass every source's `document` **highest priority first**, the order `discover`, `ConfigFile.readAll` and a resolver chain report sources in — the reverse of `deep`'s `(base, override)` order. It is the function that fills `ConfigValidationError.origins`, so it replays the merge rather than looking a key up in each file: a key a higher file's scalar or array shadows (at any level, the root included) is `none`; a path below an atomic value names the file whose value won (`["tags", 0]` names the file whose `tags` array won); an own `__proto__`/`constructor`/`prototype` key is traced like any other, since the merge keeps it. Keys are read as own properties only, so untrusted input never resolves to an inherited member; a symbol in `path` is `none`. There is no "which paths did file n contribute" twin — the documents say what each file wrote; ask `originOf` for each key you care about.
+- **`ConfigMerge.originOf(documents, path)`** → `Option<number>` — which file's value took effect at `path` (`ReadonlyArray<string | number>`) in the overlay merge, as an index into `documents`. Pass every source's `document` **highest priority first**, the order `discover`, `ConfigFile.readAll` and a resolver chain report sources in — the reverse of `deep`'s `(base, override)` order. It is the function that fills `ConfigValidationError.origins`, so it replays the merge rather than looking a key up in each file: a key a higher file's scalar or array shadows (at any level, the root included) is `none`; a path below an atomic value names the file whose value won (`["tags", 0]` names the file whose `tags` array won); an own `__proto__`/`constructor`/`prototype` key is traced like any other, since the merge keeps it. Keys are read as own properties only, so untrusted input never resolves to an inherited member; a symbol in `path` is `none`. For every key at once, use `contributionOf`.
 - **`ConfigFile.readAll(paths, { schema, codec, strategy, parseOptions? })`** (`ConfigReadAllOptions`) → `Effect<ConfigReadAllResult<A>, ConfigLoadError<CE>, FileSystem | Path>` — the one-shot read of an ordered list of KNOWN paths, highest priority first, combined under a strategy with no service, layer or tag (a committed `app.toml` and its git-ignored `app.local.toml`). It runs the service's own pipeline over `explicitPath` resolvers, so under `overlay` the documents merge before one decode, a decode failure names its file (`origins`), and each source carries its `document`. Answers `{ value, sources }` (`sources` non-empty, every `resolver` `"explicit"`). A missing path is skipped; an existing one that cannot be read fails `ConfigFileReadError`; none existing (or empty `paths`) fails `ConfigFileNotFoundError` with the paths as `candidates`. The codec is explicit, never inferred from an extension; no events, no `validate` hook. Needs `Path` beside `FileSystem`.
 
 ```ts
@@ -59,6 +59,20 @@ const program = Effect.gen(function* () {
  return Object.keys(value.checkouts).map((name) =>
   Option.map(ConfigMerge.originOf(documents, ["checkouts", name, "repo"]), (i) => sources[i]?.path),
  );
+});
+```
+
+- **`ConfigMerge.contributionOf(documents, index, decoded, { sourcePath? }?)`** → `Record<string, unknown>` — the part of the merged, decoded value that the file at `index` supplied, for a caller that layers the files itself after one merged decode. It takes the same `documents` as `originOf` and returns decoded values as fresh plain objects, not a value of the schema's type. Tables are read key by key, an array, date or nested class instance is kept whole when the file's won, and a key no file wrote (a decode default) is left out. When the decode **moves or computes** keys, pass `sourcePath`: it gets a path in the decoded value and returns the raw path it came from, or `undefined` for none. Without it, a report such as "these keys were ignored" is in no document, so it is dropped:
+
+```ts
+import { ConfigMerge } from "@effected/config-file";
+
+declare const documents: ReadonlyArray<unknown>; // sources.map((source) => source.document)
+declare const decoded: { readonly lint: object; readonly ignored: Readonly<Record<string, true>> };
+
+// `ignored.<key>` in the decoded value speaks about `lint.<key>` in a file.
+export const local = ConfigMerge.contributionOf(documents, 0, decoded, {
+  sourcePath: (path) => (path[0] !== "ignored" ? path : path.length === 1 ? undefined : ["lint", ...path.slice(1)]),
 });
 ```
 

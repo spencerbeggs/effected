@@ -19,5 +19,5 @@
 | `Recomputed` | Interface | One run of a compute function, named by the fact and its family key. | |
 | `SnapshotNode` | Interface | One node of a graph's snapshot. | |
 | `Source` | Interface | A named input of a `(FactGraph:interface)`. An opaque handle: pass it to the graph that issued it. | |
-| `SourceFamily` | Interface | Sources of one shape, one per key, each created on first use and removed explicitly. A member is a source named `name[key]`. | |
+| `SourceFamily` | Interface | Sources of one shape, one per key, each created on first use and removed explicitly. A member takes the name `name[key]` in its graph. | |
 | `UsageReason` | TypeAlias | Why a caller broke the fact graph's contract. | |

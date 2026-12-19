@@ -23,6 +23,14 @@ this file is for what `SourceBoundary` does not cover — an arbitrary
 import-reachability or export-by-name assertion, say — not a substitute for
 it on the checks it already does.
 
+`SourceBoundary.scan` reads through `FileSystem` and `Path`, so it needs both
+provided. Give it the node adapter to scan the real sources, which is the
+boundary check itself. To test your own rule, its options or a failure message,
+write the offending and the clean source into a memory volume:
+`MemoryFileSystem.layerWithPath({ "/repo/src/a.ts": "…" })` from
+`@effected/memfs`, with `/repo/src` as the root. Never plant an offending file
+in the real tree: a run that dies early leaves it there.
+
 Working examples in this repo: `packages/github/__test__/reachability.test.ts`,
 `packages/github-actions/__test__/reachability.test.ts`,
 `packages/npm/__test__/reachability.test.ts`,

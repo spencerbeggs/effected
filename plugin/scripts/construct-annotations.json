@@ -354,7 +354,9 @@
 		"nodeSpawnSync": "node child_process binding for synchronous tool probes",
 		"runBounded": "run a child process on a deadline without the Effect runtime, plain node, timeout then SIGTERM then SIGKILL, cap captured stdout, kill child on parent signal",
 		"ExecKind": "classify a launcher argv as npx, pnpm dlx, bunx or a local exec",
-		"ModuleResolution": "resolve a package from the project's own install, detect a stale install, load it lazily",
+		"ModuleResolution": "resolve a package from the project's own install, detect a stale install, load it lazily, load an optional dependency or native sdk where not installed is none",
+		"ModuleLoadError": "an optional module is installed but does not resolve or fails to load",
+		"ModuleLoadReason": "why an installed optional module did not load, unresolvable or loadFailed",
 		"PrebuiltBinary": "find the platform-specific binary an optionalDependencies fan-out installed",
 		"PrebuiltBinaryError": "no usable prebuilt binary for this platform, missing package or deleted binary",
 		"PrebuiltBinaryReason": "why prebuilt binary resolution failed, branch on the reason",
@@ -389,7 +391,7 @@
 		"JsonCodec": "parse and stringify config as plain json, no parsing engine dependency",
 		"JsoncCodec": "parse and stringify config as jsonc, comments and trailing commas allowed",
 		"MergeStrategy": "combine config sources: first match, deep merge, or overlay partial local override files",
-		"ConfigMerge": "deep merge two config values synchronously, override wins, prototype-pollution safe, which file a merged value came from, overlay provenance",
+		"ConfigMerge": "deep merge two config values synchronously, override wins, prototype-pollution safe, which file a merged value came from, overlay provenance, the part of a merged config one file supplied",
 		"TomlCodec": "parse and stringify config as toml",
 		"VersionAccess": "read and write the version field used by config migrations",
 		"YamlCodec": "parse and stringify config as yaml",
@@ -402,7 +404,7 @@
 		"IdentityReport": "what the effected tool reports about itself, tool name, version, carrier distribution, effect version",
 		"BuildLockHolder": "who holds a package's build lock, pid, start time and package directory",
 		"BuildLockTimeoutError": "another build of the same package held its build lock for the whole wait, naming the holder",
-		"AjvInstanceValidator": "the shipped ajv strict-mode InstanceValidator engine layer, the one real implementation effected schema validate composes, provide it to validate payloads yourself",
+		"AjvInstanceValidator": "the shipped ajv strict-mode InstanceValidator engine layer, the one real implementation effected schema validate composes, provide it to validate payloads yourself or a sample config in a test",
 		"AjvValidator": "the shipped ajv strict-mode SchemaValidator engine layer, the one real implementation effected schema build composes, provide it to drive SchemaPipeline yourself",
 		"ConfigLoader": "find and load schemastore.config.ts, walk upward discovery, jiti import, explicit config path",
 		"ConfigLoadError": "schemastore config exists but could not be loaded, import threw, bad default export",
@@ -858,6 +860,7 @@
 	},
 	"files": {
 		"AtomicDirectory": "replace a directory atomically, stage in a sibling then rename into place, write a file set without a half-written tree",
+		"OpenFile": "the descriptor of an open file, the real path of an open file, /proc/self/fd",
 		"AtomicDirectoryError": "handle an atomic directory write failure, validate clear stage write or promote step failed",
 		"AtomicFile": "write a file atomically, temp then rename, keep or replace a symlink, keep permissions, read text keeping a BOM for a round trip, locked read-modify-write update without lost edits, create a file only if absent exclusively, hold a lock file with stale takeover by age or dead pid, read capped bytes of a regular file inside a root, read a file that may not exist with not found as Option",
 		"AtomicFileBytesError": "which bounded read step failed, confine stat open or read, file absent, confined byte read refused",
@@ -995,7 +998,9 @@
 		"LspStdio": "launch an effect language server over stdio, keep runMain's failure report off stdout, exit 1 on exit without shutdown, end the process on exit when stdin stays open",
 		"LspTrace": "open a span per language server request or notification, wrap a handler in a server span naming the lsp method, trace a handler without recording its params",
 		"LspTestFailure": "lsp probe or process failure, stream ended, invalid frame, not json-rpc, timeout",
-		"LspUri": "convert a file uri to a path and back, textDocument uri to fsPath, windows drive and unc paths, without node:url"
+		"LspUri": "convert a file uri to a path and back, textDocument uri to fsPath, windows drive and unc paths, without node:url",
+		"LspWatchedFiles": "ask the editor to watch files, client/registerCapability for workspace/didChangeWatchedFiles, dynamic registration and relative patterns",
+		"LspWatchedFilesUnsupported": "the editor cannot watch the files asked for, which client capability is missing"
 	},
 	"markdown": {
 		"Blockquote": "build a blockquote node, construct quoted content, mdast blockquote",
@@ -1180,7 +1185,7 @@
 		"main": "run the effected-mcp server over stdio, the effected-mcp bin entry, a carrier bin shim passes its distribution"
 	},
 	"memfs": {
-		"MemoryFileSystem": "in-memory FileSystem test double, seed files, inject faults, inspect writes, spy on or record calls, hold a call at a gate, filesystem that must not be touched, case-insensitive volume, read-only directory refuses unlink or create (directoryWritePermission)",
+		"MemoryFileSystem": "in-memory FileSystem test double, seed files, inject faults, inspect writes, spy on or record calls, hold a call at a gate, filesystem that must not be touched, case-insensitive volume, read-only directory refuses unlink or create (directoryWritePermission), run something just before or after a call to stage a race",
 		"MemoryFileSystemErrnoError": "node-shaped thrown error, fail a port fault like node:fs",
 		"MemoryFileSystemHandle": "one volume every view, assert after the run, sync setup mutators, fault the ports, emit watch events, count watchers",
 		"MemoryFileSystemGate": "hold one filesystem call at a latch, stage an interleaving, arrived and release deferreds",
@@ -1293,6 +1298,10 @@
 		"Oidc": "verify an openid connect id token against its issuer's discovered jwks, decode a trusted token's claims unverified"
 	},
 	"plugin": {
+		"AjvInstanceValidator": "validate a sample config against a json schema document inside a test, the ajv engine layer, instead of spawning effected schema validate",
+		"InstanceValidator": "validate a value against a json schema document in a test, answer the findings, provide the ajv layer",
+		"InstanceValidatorError": "the json schema document itself did not compile, so a test got no verdict",
+		"InstanceFinding": "one problem a json schema document has with a value, a json pointer path, a message and the keyword",
 		"CatalogEntry": "build a schemastore catalog.json entry, assemble unversioned or versioned schema urls",
 		"CatalogLintFinding": "catalog fileMatch hygiene warning, generic pattern or complex glob rejection",
 		"DriftPolicy": "decide write bump or refuse for a schema change under its drift rules, open semantic strict presets, resolve and override rules",
@@ -1530,7 +1539,7 @@
 		"HostedSchema": "a schema's hosted identity, derive the $schema url an application writes and the $id defineConfig emits from one value, github schemastore or custom host constructors",
 		"DriftPolicy": "decide write bump or refuse for a schema change under its drift rules, open semantic strict presets, resolve and override rules",
 		"InstanceFinding": "one engine-reported problem in a payload instance, a json pointer value never an error",
-		"InstanceValidator": "validate a json payload against a published schema document with a real engine, the contract the schemastore validate command composes",
+		"InstanceValidator": "validate a json payload against a published schema document with a real engine, the contract the effected schema validate command composes, validate a sample config in a test",
 		"InstanceValidatorError": "handle the instance validation engine failing as a mechanism rather than a rejection",
 		"InvalidSchemaVersionError": "handle a version label outside 1-3 numeric parts, optional prerelease, no build metadata",
 		"JsonDepthExceededError": "handle json value nesting past the hardening cap during canonical serialize",
@@ -1554,6 +1563,7 @@
 		"SchemaVersion": "branded schema version label, one to three components with optional prerelease for catalog file naming",
 		"SchemaVersioning": "compute versioned or unversioned catalog urls, order schema version labels, derive schema file names",
 		"StoreDocument": "assemble a schemastore-shaped draft-07 document from an effect schema, publish a json schema",
+		"StructWithAdditional": "a struct plus any other key with its own schema, additionalProperties as a schema, declared keys and a table for the rest",
 		"ValidationFinding": "one ajv validation problem in a document, a value never an error",
 		"UndeclaredAnnotationKeyError": "refuse an annotation key outside the declared language-server families, fail a schemastore document build naming every offending key, gate includeAnnotationKey",
 		"defineConfig": "validate and assemble a schemastore.config.ts value, resolve per-schema drift rules, derive catalog versions, reject published key",
