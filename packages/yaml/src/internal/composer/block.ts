@@ -1149,7 +1149,7 @@ interface ConsumedValue {
 	nextIdx: number;
 	/** Comments on the value-sep's line, before the value. */
 	sameLineComments: string[];
-	/** Own-line comments between the value-sep and the value. */
+	/** Own-line comments between the value-sep and the value; an empty entry is a blank line after the first of them. */
 	leadingComments: string[];
 }
 
@@ -1195,6 +1195,7 @@ function consumeValueNode(
 				sameLineComments.push(cText);
 			} else {
 				if (firstOwnLineIdx < 0) firstOwnLineIdx = i;
+				else if (item.offset !== undefined && hasBlankLineAbove(text, item.offset)) leadingComments.push("");
 				leadingComments.push(cText);
 			}
 			i++;
@@ -1207,6 +1208,9 @@ function consumeValueNode(
 			// what lets both source shapes round-trip — a key-line comment and a
 			// comment on its own line above the value are different bytes and
 			// must stay different fields.
+			if (leadingComments.length > 0 && item.node !== undefined && hasBlankLineAbove(text, item.node.offset)) {
+				leadingComments.push("");
+			}
 			return { node: item.node ?? null, nextIdx: i + 1, sameLineComments, leadingComments };
 		}
 		break;

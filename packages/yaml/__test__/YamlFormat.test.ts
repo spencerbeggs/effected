@@ -985,4 +985,32 @@ describe("YamlFormat", () => {
 			}),
 		);
 	});
+
+	describe("blank lines in the comment above a nested value", () => {
+		for (const [name, text] of [
+			["under a list's heading", "l:\n# head\n\n- a\n- b\n"],
+			["under a map's heading", "m:\n  # head\n\n  a: 1\n  b: 2\n"],
+			["between two comments", "m:\n  # head\n\n  # about a\n  a: 1\n"],
+			["none", "m:\n  # head\n  # more\n  a: 1\n"],
+			["above a scalar on its own line", "k:\n  # c\n\n  v\n"],
+		] as const) {
+			it(`survive a format pass: ${name}`, () => {
+				const once = YamlFormat.formatToString(text);
+				assert.strictEqual(once, text);
+			});
+		}
+
+		it("survive in an indented list", () => {
+			const text = "l:\n  # head\n\n  - a\n";
+			const options = YamlFormattingOptions.make({ indentSequences: true });
+			assert.strictEqual(YamlFormat.formatToString(text, undefined, options), text);
+		});
+
+		it("stay when the first entry is removed", () => {
+			const remove = (text: string, path: ReadonlyArray<string | number>) =>
+				Result.getOrThrow(YamlFormat.modifyToStringResult(text, path, undefined));
+			assert.strictEqual(remove("l:\n# head\n\n- a\n- b\n", ["l", 0]), "l:\n# head\n\n- b\n");
+			assert.strictEqual(remove("m:\n  # head\n\n  a: 1\n  b: 2\n", ["m", "a"]), "m:\n  # head\n\n  b: 2\n");
+		});
+	});
 });

@@ -47,11 +47,21 @@ const generate = (seed: number): Generated => {
 		return held;
 	};
 	const value: Record<string, unknown> = {};
-	for (const setting of ["zeta", "overrides", "catalogs", "alpha"]) {
+	for (const setting of ["zeta", "overrides", "auditConfig", "catalogs", "alpha"]) {
 		if (next() < 0.5) lines.push(note());
 		if (setting === "overrides") {
 			lines.push("overrides:");
 			value.overrides = map("  ");
+		} else if (setting === "auditConfig") {
+			lines.push("auditConfig:");
+			if (next() < 0.5) lines.push(`  ${note()}`);
+			lines.push("  ignoreGhsas:");
+			const ids = Array.from({ length: 1 + Math.floor(next() * 4) }, (_, i) => `GHSA-${i}`);
+			for (const id of ids) {
+				if (next() < 0.5) lines.push(`    ${note()}`);
+				lines.push(`    - ${id}${next() < 0.5 ? ` ${note()}` : ""}`);
+			}
+			value.auditConfig = { ignoreGhsas: ids };
 		} else if (setting === "catalogs") {
 			lines.push("catalogs:");
 			value.catalogs = Object.fromEntries(
@@ -78,18 +88,26 @@ describe("PnpmWorkspaceFile#write over moved maps", () => {
 				const file = Result.getOrThrow(PnpmWorkspaceFile.parseResult(source));
 				assert.deepStrictEqual(file.value, value, `seed ${seed}`);
 				const { default: main, x } = value.catalogs as Record<"default" | "x", Entries>;
+				const { auditConfig, ...others } = value;
+				const ids = (auditConfig as Record<"ignoreGhsas", ReadonlyArray<string>>).ignoreGhsas;
+				// Moved, and changed in the same write for two seeds of three.
+				const ignore = [[...ids], ["GHSA-new", ...ids], [...ids, "GHSA-new"]][seed % 3];
 				const target = {
-					...value,
+					...others,
+					audit: { ignore },
 					overrides: { rules: value.overrides, unused: "ignore" },
 					catalog: { entries: main, unused: "prune" },
 					catalogs: { x: { entries: x, unused: "prune" } },
 				};
 				const out = file.write(target);
 				const at = `seed ${seed}\n${source}---\n${out}`;
-				assert.deepStrictEqual(Result.getOrThrow(PnpmWorkspaceFile.parseResult(out)).value, target, at);
+				// An item added to a list goes last, wherever the new value has it.
+				const added = seed % 3 === 0 ? [] : ["GHSA-new"];
+				const expected = { ...target, audit: { ignore: [...ids, ...added] } };
+				assert.deepStrictEqual(Result.getOrThrow(PnpmWorkspaceFile.parseResult(out)).value, expected, at);
 				for (let i = 0; i < comments; i++) assert.lengthOf(out.split(`# n${i}.`), 2, at);
 				const order = [...out.matchAll(/^(\w+):/gm)].map(([, key]) => key).filter((key) => key !== "catalog");
-				assert.deepStrictEqual(order, ["zeta", "overrides", "catalogs", "alpha"], at);
+				assert.deepStrictEqual(order, ["zeta", "overrides", "audit", "catalogs", "alpha"], at);
 				assert.strictEqual(Result.getOrThrow(PnpmWorkspaceFile.parseResult(out)).write(target), out, at);
 			}
 		},

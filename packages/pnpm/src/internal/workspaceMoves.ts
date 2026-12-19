@@ -27,6 +27,11 @@ const renamed = (pair: YamlPair, key: string, above?: string): YamlScalar => {
 	});
 };
 const withItems = (node: YamlMap, items: ReadonlyArray<YamlPair>): YamlMap => YamlMap.make({ ...node, items });
+/** `node` with `items` and without the comment above it. */
+const uncommented = (node: YamlMap, items: ReadonlyArray<YamlPair>): YamlMap => {
+	const { commentBefore: _left, ...fields } = node;
+	return YamlMap.make({ ...fields, items });
+};
 const mapOf = (pair: YamlPair, style: YamlMap["style"]): YamlMap =>
 	YamlMap.make({ items: [pair], style, offset: 0, length: 0 });
 
@@ -90,14 +95,25 @@ const sectionsOnlyIn = (from: Mapping, without: Mapping): Array<readonly [Place,
 	return [...outer, ...inner];
 };
 
-/** How much of `gone` is in `fresh`: a list counts only whole, a map only when most of its entries are there unchanged. */
+/**
+ * How much of `gone` is in `fresh`, or `0` when it is another map or list: a map is the same one when most of its
+ * entries are there unchanged, a list when at least half of its items are. What was added does not matter.
+ */
 const likeness = (gone: unknown, fresh: unknown, same: Same): number => {
-	if (Array.isArray(gone)) return same(gone, fresh) ? 1 : 0;
-	if (!isMapping(gone) || !isMapping(fresh)) return 0;
-	const entries = Object.entries(gone);
-	const kept = entries.filter(([key, value]) => Object.hasOwn(fresh, key) && same(value, fresh[key])).length;
+	let kept: number;
+	let enough: boolean;
+	if (Array.isArray(gone)) {
+		if (!Array.isArray(fresh)) return 0;
+		kept = gone.filter((item) => fresh.some((other) => same(item, other))).length;
+		enough = kept > 0 && kept * 2 >= gone.length;
+	} else {
+		if (!isMapping(gone) || !isMapping(fresh)) return 0;
+		const entries = Object.entries(gone);
+		kept = entries.filter(([key, value]) => Object.hasOwn(fresh, key) && same(value, fresh[key])).length;
+		enough = kept * 2 > entries.length;
+	}
 	// Of two that hold as much, the one holding nothing else is the better match.
-	return kept * 2 > entries.length ? kept + (same(gone, fresh) ? 0.5 : 0) : 0;
+	return enough ? kept + (same(gone, fresh) ? 0.5 : 0) : 0;
 };
 
 /** Take the pair at `from` out of `root` and put it at `to`; a setting left empty gives its place to the new one. */
@@ -112,14 +128,13 @@ const relocate = (root: YamlMap, from: Place, to: Place, next: Mapping): YamlMap
 	// The comment above a map's first entry is the map's own; it belongs to the entry that leaves.
 	const first = section !== undefined && section.items[0] === pair;
 	const above = first ? section.commentBefore : undefined;
-	const { commentBefore: _left, ...bare } = section ?? {};
 	const rest = section?.items.filter((p) => p !== pair) ?? [];
 	const vacated = rest.length === 0 && !Object.hasOwn(next, from[0]);
 	const left = vacated
 		? []
 		: section === undefined
 			? [top]
-			: [YamlPair.make({ key: top.key, value: withItems(first ? YamlMap.make(bare as YamlMap) : section, rest) })];
+			: [YamlPair.make({ key: top.key, value: first ? uncommented(section, rest) : withItems(section, rest) })];
 
 	const existing = root.items.find((p) => keyOf(p) === to[0]);
 	if (existing !== undefined) {

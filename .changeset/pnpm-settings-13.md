@@ -40,6 +40,7 @@ The catalog is reconciled with pnpm 12.30.1:
 
 ## Bug Fixes
 
-* `PnpmWorkspaceFile.write` keeps comments and key order when a map moves: a flat `overrides` or catalog into its section, and `catalogs.default` to `catalog.entries`. It re-rendered the whole file before, so writing back what `convertDeprecated` returns lost every comment
+* `PnpmWorkspaceFile.write` keeps comments and key order when a map or list moves: a flat `overrides` or catalog into its section, `catalogs.default` to `catalog.entries`, or a list such as `auditConfig.ignoreGhsas` to `audit.ignore`, with items added or removed in the same write. It re-rendered the whole file before, so writing back what `convertDeprecated` returns lost every comment
 * `PnpmWorkspaceFile.write` replaces a map that shares no key with its successor in place, where it could re-render the whole file
+* `PnpmWorkspaceFile.write` removes the comment above a list's first item with that item when the other items have comments of their own. It was left above the next item before
 * `hoistingLimits` accepts `projects`, pnpm's current name for `workspaces`

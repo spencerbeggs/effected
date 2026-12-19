@@ -325,6 +325,46 @@ describe("PnpmWorkspaceFile#write: a map that moves keeps its comments", () => {
 		);
 	});
 
+	const ignoring =
+		"# top\nauditConfig:\n  ignoreGhsas:\n    # why x\n    - GHSA-x # until 2027\n    # why y\n    - GHSA-y\nzeta: 1\n";
+	const X = "    # why x\n    - GHSA-x # until 2027\n";
+	const Y = "    # why y\n    - GHSA-y\n";
+	const M = "    - GHSA-m\n";
+	for (const [change, ignore, items] of [
+		["nothing", ["GHSA-x", "GHSA-y"], X + Y],
+		["an item added at the end", ["GHSA-x", "GHSA-y", "GHSA-m"], X + Y + M],
+		["an item added at the start", ["GHSA-m", "GHSA-x", "GHSA-y"], X + Y + M],
+		["an item added between", ["GHSA-x", "GHSA-m", "GHSA-y"], X + Y + M],
+		["the last item removed", ["GHSA-x"], X],
+		["the first item removed", ["GHSA-y"], Y],
+	] as const) {
+		it(`moves a list and changes it in one write: ${change}`, () => {
+			assert.strictEqual(
+				write(ignoring, { audit: { ignore: [...ignore] }, zeta: 1 }),
+				`# top\naudit:\n  ignore:\n${items}zeta: 1\n`,
+			);
+		});
+	}
+
+	for (const [name, above, left] of [
+		["is dropped where the items have their own", "  # why a\n  - a # t\n  # why b\n  - b\n", "  # why b\n  - b\n"],
+		["stays where no other item has one", "  # the list\n  - a\n  - b\n", "  # the list\n  - b\n"],
+		[
+			"is dropped up to a blank line",
+			"  # the list\n\n  # why a\n  # more\n  - a\n  # why b\n  - b\n",
+			"  # the list\n\n  # why b\n  - b\n",
+		],
+	] as const) {
+		it(`the comment above a removed first item ${name}`, () => {
+			assert.strictEqual(write(`l: # t\n${above}z: 1\n`, { l: ["b"], z: 1 }), `l: # t\n${left}z: 1\n`);
+		});
+	}
+
+	it("does not take a list that shares too little for the one that left", () => {
+		const source = "old:\n  - a # a\n  - b\n  - c\nz: 1\n";
+		assert.strictEqual(write(source, { z: 1, fresh: ["a", "d"] }), "z: 1\nfresh:\n  - a\n  - d\n");
+	});
+
 	it("tells a package named like the section key from the section", () => {
 		const source = "overrides:\n  rules: 1.0.0 # a package\n";
 		assert.strictEqual(
