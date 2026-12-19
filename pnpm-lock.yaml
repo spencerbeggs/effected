@@ -964,6 +964,9 @@ importers:
 
   packages/files:
     devDependencies:
+      '@effect/platform-node':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(redis@6.4.0)
       '@effect/vitest':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
@@ -1760,6 +1763,9 @@ importers:
       '@effected/commands':
         specifier: workspace:*
         version: link:../commands
+      '@effected/engine':
+        specifier: workspace:*
+        version: link:../engine
       '@effected/kit':
         specifier: workspace:*
         version: link:../kit

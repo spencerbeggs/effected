@@ -1,6 +1,7 @@
 import { Effect, JsonPointer, JsonSchema, Predicate, Result, Schema } from "effect";
 import type { CanonicalJsonError, CanonicalJsonOptions } from "./CanonicalJson.js";
 import { CanonicalJson } from "./CanonicalJson.js";
+import { undeclaredKeysPattern } from "./internal/additionalKeys.js";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 import { KeywordFamilies } from "./KeywordFamilies.js";
 
@@ -347,7 +348,34 @@ const SCHEMA_MAP_KEYWORDS: ReadonlySet<string> = new Set([
 	"dependencies",
 ]);
 
-const collapseSchemaMap = (node: unknown, depth: number): unknown => {
+// Core's generator has one spelling for "a schema for the keys `properties`
+// does not declare": a `patternProperties` key that excludes every declared
+// name, the one `StructWithAdditional` gives it. Draft-07's own spelling is
+// `additionalProperties`, so this writes that. The pattern is recomputed from
+// the node's own `properties`, which makes the match exact: it is the node's
+// only pattern, it covers every undeclared key, and whatever
+// `additionalProperties` held could therefore never apply. An empty schema
+// means an open object, which core writes by omitting the keyword.
+const liftAdditionalKeys = (node: Record<string, unknown>): void => {
+	const { patternProperties, properties } = node;
+	if (!Predicate.isObject(patternProperties) || !Predicate.isObject(properties)) {
+		return;
+	}
+	const patterns = Object.keys(patternProperties);
+	const pattern = undeclaredKeysPattern(Object.keys(properties));
+	if (patterns.length !== 1 || patterns[0] !== pattern) {
+		return;
+	}
+	const additional = patternProperties[pattern];
+	delete node.patternProperties;
+	if (Predicate.isObject(additional) && Object.keys(additional).length === 0) {
+		delete node.additionalProperties;
+	} else {
+		node.additionalProperties = additional;
+	}
+};
+
+const normalizeSchemaMap = (node: unknown, depth: number): unknown => {
 	if (!Predicate.isObject(node)) {
 		return node;
 	}
@@ -356,12 +384,12 @@ const collapseSchemaMap = (node: unknown, depth: number): unknown => {
 	const out: Record<string, unknown> = Object.create(null);
 	for (const [key, value] of Object.entries(node)) {
 		// `dependencies` values may be property-name arrays; only a schema is walked.
-		out[key] = Predicate.isObject(value) ? collapseUniformTuples(value, depth + 1) : value;
+		out[key] = Predicate.isObject(value) ? normalizeSchema(value, depth + 1) : value;
 	}
 	return out;
 };
 
-const collapseUniformTuples = (node: unknown, depth: number): unknown => {
+const normalizeSchema = (node: unknown, depth: number): unknown => {
 	if (depth >= MAX_NESTING_DEPTH) {
 		throw new RewriteDepthExceeded();
 	}
@@ -372,12 +400,12 @@ const collapseUniformTuples = (node: unknown, depth: number): unknown => {
 	for (const [key, value] of Object.entries(node)) {
 		if (SCHEMA_KEYWORDS.has(key)) {
 			out[key] = Array.isArray(value)
-				? value.map((item) => collapseUniformTuples(item, depth + 1))
-				: collapseUniformTuples(value, depth + 1);
+				? value.map((item) => normalizeSchema(item, depth + 1))
+				: normalizeSchema(value, depth + 1);
 		} else if (SCHEMA_ARRAY_KEYWORDS.has(key) && Array.isArray(value)) {
-			out[key] = value.map((item) => collapseUniformTuples(item, depth + 1));
+			out[key] = value.map((item) => normalizeSchema(item, depth + 1));
 		} else if (SCHEMA_MAP_KEYWORDS.has(key)) {
-			out[key] = collapseSchemaMap(value, depth + 1);
+			out[key] = normalizeSchemaMap(value, depth + 1);
 		} else {
 			out[key] = value;
 		}
@@ -397,6 +425,7 @@ const collapseUniformTuples = (node: unknown, depth: number): unknown => {
 		out.items = rest;
 		delete out.additionalItems;
 	}
+	liftAdditionalKeys(out);
 	return out;
 };
 
@@ -422,12 +451,14 @@ const collapseUniformTuples = (node: unknown, depth: number): unknown => {
  * (2020-12 `prefixItems[i]` → Draft-07 `items[i]`, trailing `items` →
  * `additionalItems`). This package therefore does no re-grafting of its
  * own; it only declines to rewrite `$ref`-shaped strings *inside* those
- * opaque payloads. The one structural normalization it does own is the
+ * opaque payloads. It owns two structural normalizations. The first is the
  * uniform-tuple collapse: when every tuple element is content-equal to the
  * open rest schema — always true for `NonEmptyArray` — the tuple is
  * rewritten to a single-schema `items` with core's `minItems` untouched,
  * the shape ajv's strictTuples rule accepts; a heterogeneous head keeps the
- * tuple form.
+ * tuple form. The second writes the undeclared keys of a
+ * {@link (StructWithAdditional:function)} as `additionalProperties`, in place
+ * of the pattern core's generator spells them with.
  *
  * @public
  */
@@ -523,12 +554,12 @@ export class StoreDocument extends Schema.Class<StoreDocument>("StoreDocument")(
 				return Result.fail(UndeclaredAnnotationKeyError.make({ $id: options.$id, keys: [...undeclared].sort() }));
 			}
 			const lowered = JsonSchema.toDocumentDraft07(document);
-			const root = collapseUniformTuples(restoreDefsRefs(lowered.schema, 0), 0) as Record<string, unknown>;
+			const root = normalizeSchema(restoreDefsRefs(lowered.schema, 0), 0) as Record<string, unknown>;
 			// Null-prototype for the same `__proto__` hardening as the rewrite
 			// walk: a definition named `__proto__` must land as an own key.
 			const defs: Record<string, unknown> = Object.create(null);
 			for (const [name, definition] of Object.entries(lowered.definitions)) {
-				defs[name] = collapseUniformTuples(restoreDefsRefs(definition, 1), 1);
+				defs[name] = normalizeSchema(restoreDefsRefs(definition, 1), 1);
 			}
 			if (options.rootAnnotations !== undefined) {
 				applyRootAnnotations(root, defs, options.rootAnnotations);

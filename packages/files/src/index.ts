@@ -70,3 +70,4 @@ export {
 	AtomicFileWriteError,
 	type AtomicFileWriteStep,
 } from "./AtomicFile.js";
+export { OpenFile } from "./OpenFile.js";

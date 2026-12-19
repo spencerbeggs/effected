@@ -8,7 +8,7 @@ import type { Deferred, PlatformError } from "effect";
 import { Context, Effect, FileSystem, Layer, Path } from "effect";
 import { dyingFileSystem } from "./internal/dying.js";
 import { ErrnoException, errnoError, nodeErrno } from "./internal/errno.js";
-import { makeGate, wrapFaulty, wrapFile } from "./internal/faults.js";
+import { makeGate, makeInterleave, wrapFaulty, wrapFile } from "./internal/faults.js";
 import { directoryWriteFaults } from "./internal/permissions.js";
 import {
 	makePromisesFileSystem,
@@ -1096,11 +1096,68 @@ export interface MemoryFileSystemGateOptions {
 }
 
 /**
+ * An interleaved change: a fault value that never fails or replaces a call, but
+ * changes the filesystem right before or right after it, as another process
+ * could between two calls of the code under test. Built by
+ * {@link MemoryFileSystem.interleave}.
+ *
+ * @public
+ */
+export interface MemoryFileSystemInterleave {
+	readonly _tag: "MemoryFileSystemInterleave";
+	/** The change, given the unfaulted filesystem beneath the faults. */
+	readonly run: (fs: FileSystem.FileSystem) => Effect.Effect<unknown, unknown>;
+	/** Which side of the call the change runs on. */
+	readonly at: "before" | "after";
+	/** Only a call with this path among its path arguments is matched; every call when absent. */
+	readonly path: string | undefined;
+	/** Only a call this predicate accepts is matched; every call when absent. */
+	readonly when: ((paths: ReadonlyArray<string>, args: ReadonlyArray<unknown>) => boolean) | undefined;
+	/** How many matching calls the change runs beside, per build. */
+	readonly times: number;
+	/**
+	 * How many times the change has completed, over every build the value is
+	 * registered on. Assert it: a change whose call never came leaves the race
+	 * unstaged, and the test would pass without it.
+	 */
+	readonly ran: number;
+}
+
+/**
+ * Options for {@link MemoryFileSystem.interleave}. The change runs beside a
+ * call that matches every option given.
+ *
+ * @public
+ */
+export interface MemoryFileSystemInterleaveOptions {
+	/**
+	 * Match only a call naming this path among its path arguments, compared
+	 * verbatim as the caller spelled it: the `paths` a
+	 * {@link MemoryFileSystemCall} records.
+	 */
+	readonly path?: string | undefined;
+	/**
+	 * Match only a call this predicate accepts. It receives the call's path
+	 * arguments and its raw arguments, at each execution, so it can read a flag
+	 * the test flips to arm the change after its setup has run.
+	 */
+	readonly when?: ((paths: ReadonlyArray<string>, args: ReadonlyArray<unknown>) => boolean) | undefined;
+	/**
+	 * `"before"` (the default) runs the change first, so the call itself meets
+	 * it. `"after"` runs it once the call has answered, so the call's answer is
+	 * already out of date; it runs after a typed failure too.
+	 */
+	readonly at?: "before" | "after" | undefined;
+	/** Run beside at most this many matching calls per build. Defaults to `1`. */
+	readonly times?: number | undefined;
+}
+
+/**
  * The fault registration map for {@link MemoryFileSystem.makeFaulty} and
  * {@link MemoryFileSystem.layerFaulty}: per intercepted method, either a
  * {@link MemoryFileSystemFaultHandler} or — on the `Effect`-returning methods
- * — a {@link MemoryFileSystemTransientFault} or a
- * {@link MemoryFileSystemGate}. Methods absent from the map are never
+ * — a {@link MemoryFileSystemTransientFault}, a
+ * {@link MemoryFileSystemGate} or a {@link MemoryFileSystemInterleave}. Methods absent from the map are never
  * intercepted.
  *
  * @public
@@ -1109,13 +1166,14 @@ export type MemoryFileSystemFaults = {
 	readonly [Method in MemoryFileSystemFaultMethod]?:
 		| MemoryFileSystemFaultHandler<Method>
 		| (Effect.Effect<never, PlatformError.PlatformError> extends ReturnType<FileSystem.FileSystem[Method]>
-				? MemoryFileSystemTransientFault | MemoryFileSystemGate
+				? MemoryFileSystemTransientFault | MemoryFileSystemGate | MemoryFileSystemInterleave
 				: never);
 };
 
 /**
  * A fault map of handlers only: per intercepted method, a
- * {@link MemoryFileSystemFaultHandler}, never a transient fault or a gate.
+ * {@link MemoryFileSystemFaultHandler}, never a transient fault, a gate or an
+ * interleave.
  * Assignable to {@link MemoryFileSystemFaults}, so it is accepted wherever a
  * fault map is.
  *
@@ -1123,7 +1181,7 @@ export type MemoryFileSystemFaults = {
  * Each member is a function, so code that holds such a map can call a member
  * directly and fall back to it from a fault of its own: "my fault for this
  * path, otherwise the rule". A member of a {@link MemoryFileSystemFaults} map
- * cannot be called that way, because it may be a transient fault or a gate.
+ * cannot be called that way, because it may be one of the other fault values.
  * {@link MemoryFileSystem.directoryWritePermission} answers this type.
  *
  * @public
@@ -1688,6 +1746,9 @@ export class MemoryFileSystem {
 	 * file from an `open` fault, using the factory form so the handler reaches
 	 * the unfaulted `open`; the derived `stream` and `sink` then see it too.
 	 *
+	 * The descriptor an implementation carries as `fd`, which core's `File` does
+	 * not declare, is forwarded when the wrapped file has one.
+	 *
 	 * An unknown override key throws `RangeError` at the call.
 	 *
 	 * @example
@@ -1860,6 +1921,68 @@ export class MemoryFileSystem {
 	 * @param options - Which calls to hold; see {@link MemoryFileSystemGateOptions}.
 	 */
 	static readonly gate = (options?: MemoryFileSystemGateOptions): MemoryFileSystemGate => makeGate(options);
+
+	/**
+	 * A change that lands between two filesystem calls: the double for "this
+	 * path became a link after it was checked and before it was opened".
+	 *
+	 * @remarks
+	 * Register it as the fault of the member the change must land beside, in any
+	 * fault map: `options.faults` on a memory volume, or
+	 * {@link MemoryFileSystem.layerFaulty} and {@link MemoryFileSystem.makeFaulty}
+	 * over any other `FileSystem`, the node adapter over a real directory
+	 * included. The intercepted call always runs for real. `run` gets the
+	 * unfaulted filesystem beneath the faults, so nothing it calls is
+	 * intercepted; over a real directory it can use that or the host's own `fs`.
+	 *
+	 * It runs once unless `times` says otherwise, and it needs no second fiber.
+	 * Reach for {@link MemoryFileSystem.gate} instead when the code under test
+	 * runs concurrently with itself and the test must hold a call open.
+	 *
+	 * Assert `ran` at the end. Without it, a test whose path or member never
+	 * matched passes having staged nothing. A change that fails is a defect, for
+	 * the same reason.
+	 *
+	 * One member takes one fault. To change the filesystem on both sides of a
+	 * single call, wrap twice with {@link MemoryFileSystem.makeFaulty}.
+	 *
+	 * Only the `Effect`-returning members take one. On `stream`, `sink` or
+	 * `watch` it is rejected at the type level and with a `RangeError` at
+	 * construction; `stream` and `sink` run through `open`. Throws a `RangeError`
+	 * when `times` is negative or not an integer.
+	 *
+	 * @example
+	 * ```ts
+	 * import { assert, it } from "@effect/vitest";
+	 * import { MemoryFileSystem } from "@effected/memfs";
+	 * import { Effect, FileSystem } from "effect";
+	 *
+	 * it.effect("a link swapped in after the check is what gets read", () => {
+	 *   const swap = MemoryFileSystem.interleave(
+	 *     (fs) => fs.remove("/root/a.md").pipe(Effect.andThen(fs.symlink("/outside/a.md", "/root/a.md"))),
+	 *     { path: "/root/a.md" },
+	 *   );
+	 *   return Effect.gen(function* () {
+	 *     const fs = yield* FileSystem.FileSystem;
+	 *     assert.strictEqual((yield* fs.lstat("/root/a.md")).type, "File");
+	 *     assert.strictEqual(yield* fs.readFileString("/root/a.md"), "OUTSIDE");
+	 *     assert.strictEqual(swap.ran, 1);
+	 *   }).pipe(
+	 *     Effect.provide(
+	 *       MemoryFileSystem.layerWith({ "/root/a.md": "a", "/outside/a.md": "OUTSIDE" }, { faults: { readFile: swap } }),
+	 *     ),
+	 *   );
+	 * });
+	 * ```
+	 *
+	 * @param run - The change to make.
+	 * @param options - Which call it runs beside, and on which side; see
+	 *   {@link MemoryFileSystemInterleaveOptions}.
+	 */
+	static readonly interleave = (
+		run: (fs: FileSystem.FileSystem) => Effect.Effect<unknown, unknown>,
+		options?: MemoryFileSystemInterleaveOptions,
+	): MemoryFileSystemInterleave => makeInterleave(run, options);
 
 	/**
 	 * A fault handler that fails its member as a DEFECT (`Effect.die`) rather

@@ -26,12 +26,14 @@ sources:
     resource: ../../packages/schemastore/src/HostedSchema.ts
   - id: store-document
     resource: ../../packages/schemastore/src/StoreDocument.ts
+  - id: struct-with-additional
+    resource: ../../packages/schemastore/__test__/struct-with-additional.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T02:24:02Z
+  at: 2026-12-19T04:09:44Z
 x-okfit-integrity:
   generated:
-    body: ceac0c6dda7e7371
+    body: 2c0a3691dced0e71
 ---
 
 # @effected/schemastore
@@ -57,6 +59,11 @@ This package stays the narrow publication, catalog, versioning and lint
 layer, and must not grow into a general JSON Schema package: schema
 construction, `$ref` resolution beyond the document's own `$defs` pool,
 and dialect conversion all belong to core's `JsonSchema`, never here.
+[`StructWithAdditional`](#structs-with-a-schema-for-undeclared-keys) is an
+Effect Schema constructor, not a JSON Schema one, and it is here for its
+emitted form alone: core has no schema whose document is `properties` plus
+`additionalProperties: <schema>`. A constructor that emits correctly through
+core has no place here.
 This is an explicit non-goal, not a deferral, and the tool's `ajv`
 dependency does not widen it — ajv is the validation gate the command
 runs, not a construction or conversion surface. Also out of scope: generating positive and negative
@@ -122,6 +129,9 @@ entrypoint.[^entrypoint] The load-bearing division:
   [closed by default](#generated-objects-are-closed-by-default)), and
   the publication shape itself. The package owns assembly, not a JSON
   Schema engine.
+- **`StructWithAdditional`** — a struct whose undeclared keys have a schema
+  of their own; see
+  [structs with a schema for undeclared keys](#structs-with-a-schema-for-undeclared-keys).
 - **`SchemaTarget`** — the target manifest vocabulary: schema, identity,
   destination path, optional name and version, and two optional
   generation options the pipeline forwards to `StoreDocument.fromSchema`
@@ -309,6 +319,32 @@ option lives on the target rather than on the pipeline so the document
 stays self-describing (#688). The change was breaking for any consumer
 that relied on the open default — see
 [closed objects by default](../decisions/schemastore-closed-objects-by-default.md).
+
+## Structs with a schema for undeclared keys
+
+`StructWithAdditional(struct, additional)` is "these keys, plus any other key
+that holds an `additional`", the meaning Draft-07 gives
+`additionalProperties`. Core's `Schema.StructWithRest` with a
+`Record(String, …)` means something else: the record judges every key, the
+declared ones included, at decode and in the `allOf` member the document
+gets.[^struct-with-additional]
+
+- **Decode and encode are core's.** The value is a `StructWithRest` whose
+  record key is checked against the declared names, so core never hands a
+  declared key to the record.
+- **Emission has two steps.** Core's generator can state "every key but
+  these" only as a pattern, so the key check declares a negative-lookahead
+  one. `StoreDocument` recomputes that pattern from each node's own
+  `properties` and, when it is the node's only pattern, writes
+  `additionalProperties` instead. Both sides call one internal function. A
+  document core generates alone keeps the pattern, which is long but says the
+  same.
+- **The pattern, not a marker, is what is recognized.** The check needs no
+  annotation that could leak into a document, and a miss leaves a correct
+  document behind.
+- **The type is wider than the value.** A TypeScript index signature covers
+  the declared keys, so an undeclared key reads as the union of the additional
+  type and every declared one.
 
 ## Versioning: SchemaStore's file convention, SemVer's label grammar
 
@@ -740,3 +776,5 @@ the statics-only justification recorded in
 [^store-document]: `packages/schemastore/src/StoreDocument.ts` — the
     `onExcessProperty: "error"` spread ahead of `options.jsonSchema` in
     `fromSchemaResult`.
+[^struct-with-additional]: `packages/schemastore/__test__/struct-with-additional.test.ts`
+    pins both readings, and the document each generator writes.

@@ -376,6 +376,23 @@ assert.notInclude(recorder.paths("stat", "lstat", "readFile", "readDirectory"), 
 
 `calls` is a copy, `paths(...methods)` filters by member, and `clear()` forgets. Paths are recorded as the caller spelled them, never resolved (on macOS a temp directory's `/var/...` is not its `/private/var/...`). A derived member records itself and then the core member it runs through (`readFileString`, then `readFile`), as above.
 
+### Changing a path between two calls
+
+`MemoryFileSystem.interleave(run, options)` is a fault value that changes the filesystem right before one real call, or right after it with `at: "after"`, as another process could. It stages a file that becomes a link after it was checked:
+
+```ts
+const swap = MemoryFileSystem.interleave(
+  (fs) => fs.remove("/root/a.md").pipe(Effect.andThen(fs.symlink("/outside/a.md", "/root/a.md"))),
+  { path: "/root/a.md" },
+);
+const Volume = MemoryFileSystem.layerWith(
+  { "/root/a.md": "a", "/outside/a.md": "OUTSIDE" },
+  { faults: { readFile: swap } },
+);
+```
+
+`run` gets the unfaulted filesystem. It runs once unless `times` says otherwise, and `swap.ran` counts it: assert it, so a race that was never staged cannot pass. Through `layerFaulty` it works over a real directory.
+
 ### Decorating opened files
 
 A `File` that `open` returns is a class instance, so spreading it copies none of its members. `MemoryFileSystem.wrapFile(file, overrides)` forwards every member and lets a handler replace one, on the same terms as a fault: it receives the real arguments and returns a replacement `Effect` or `undefined` to delegate, and `failTimes` works on every member. Return the wrapped file from an `open` fault, in the factory form so the handler reaches the unfaulted `open`, to decorate every handle the filesystem opens — the derived `stream` and `sink` then write through it too:

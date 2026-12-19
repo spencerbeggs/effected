@@ -121,6 +121,12 @@ const scan = Effect.gen(function* () {
 });
 ```
 
+## What confinement closes on each platform
+
+`confineTo` refuses a link that is there when the call starts, or that appears while it runs and is still there at the next check. One race needs the platform's help: a directory above the target swapped for a link just before the file is opened, and swapped back just after. On Linux, where `/proc` is mounted, each confined call asks the file it opened where it is and refuses one outside the root, so a read returns no outside content and a write puts none outside. macOS, Windows and a container without `/proc` cannot answer, and there the race stays open.
+
+`OpenFile.truePath(file)` is that answer as an `Option`, and `OpenFile.descriptor(file)` the descriptor of an open `FileSystem.File`, which core's interface does not declare.
+
 ## Following or replacing a symlinked target
 
 `AtomicFile.write(target, content, options?)` takes `links`, which decides what a symbolic link at `target` itself means:

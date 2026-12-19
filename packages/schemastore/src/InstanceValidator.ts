@@ -7,7 +7,7 @@ import { Context, Effect, Layer, Schema } from "effect";
  * By convention the error channel is reserved for exactly that: an instance
  * that fails the document is an {@link InstanceFinding} list (a value),
  * never an error. A document the engine cannot compile also lands here —
- * unlike {@link SchemaValidatorError}, whose subject IS the document, this
+ * unlike `SchemaValidatorError`, whose subject IS the document, this
  * contract's subject is the instance, so a document that yields no verdict
  * means the engine could not run against that instance. Raised by
  * implementations of {@link InstanceValidatorShape.validate}.
@@ -26,7 +26,7 @@ export class InstanceValidatorError extends Schema.TaggedError<InstanceValidator
 /**
  * One problem a validation engine found with an instance: a value in a
  * report, never an error channel — the consumer decides what a finding
- * gates. Structurally the same report {@link ValidationFinding} is for a
+ * gates. Structurally the same report `ValidationFinding` is for a
  * schema document, but its pointer addresses the INSTANCE, so the two stay
  * separate types: a caller that mixes them up is a compile error, not a
  * silently misread pointer.
@@ -88,20 +88,20 @@ const notStubbed = (method: string) => () =>
 
 /**
  * The payload-against-document validation contract — the question
- * {@link SchemaValidator} does not answer: not "is this document valid JSON
+ * `SchemaValidator` does not answer: not "is this document valid JSON
  * Schema", but "does this instance conform to the published document it
  * names in `$schema`". Decoding with the source Effect Schema is not a
  * substitute: that proves the instance matches the CODE, not the committed
  * document consumers actually fetch, and the two can drift.
  *
- * Like {@link SchemaValidator}, this package ships the contract and its
+ * Like `SchemaValidator`, this package ships the contract and its
  * doubles only: skip validation with {@link InstanceValidator.noop}, stub it
  * with {@link InstanceValidator.layerTest}. The one real implementation is
  * `@effected/engine/schema`'s `AjvInstanceValidator.layer` — the same ajv
  * strict-mode setup `AjvValidator` gates documents with, pointed at an
- * instance — which the `schemastore validate` command composes for you and
- * which that package also exports for a program that drives the contract
- * itself. Keeping the engine there keeps `ajv` out of every application
+ * instance — which the `effected schema validate` command composes for you and
+ * which that package also exports for a test or a program that drives the
+ * contract itself. Keeping the engine there keeps `ajv` out of every application
  * that imports this package at runtime.
  *
  * @example

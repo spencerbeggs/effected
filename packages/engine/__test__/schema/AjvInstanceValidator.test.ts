@@ -54,7 +54,21 @@ describe("AjvInstanceValidator.layer — the shipped ajv instance engine", () =>
 		assert.strictEqual(count?.keyword, "type");
 		const extra = findings.find((finding) => finding.path === "" && finding.keyword === "additionalProperties");
 		assert.isDefined(extra, "additionalProperties: false must be enforced against the instance");
+		assert.strictEqual(extra?.message, 'must NOT have additional properties: "extra"');
 		assert.strictEqual(findings.length, 3);
+	});
+
+	it("names each key that unevaluatedProperties refuses", () => {
+		const closed = {
+			$schema: "https://json-schema.org/draft/2020-12/schema",
+			type: "object",
+			properties: { a: { type: "string" } },
+			unevaluatedProperties: false,
+		};
+		assert.deepStrictEqual(
+			validate(closed, { b: 1, c: 2 }).map((finding) => finding.message),
+			['must NOT have unevaluated properties: "b"', 'must NOT have unevaluated properties: "c"'],
+		);
 	});
 
 	it("points at the instance root with an empty path for a wrong top-level type", () => {

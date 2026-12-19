@@ -17,8 +17,9 @@
  * and `AjvInstanceValidator` in `@effected/engine/schema`, so this
  * package installs no engine), the
  * hosted identity an application derives its `$schema` from and
- * `defineConfig` derives `$id` from (`HostedSchema`), and the emit pipeline
- * over all of it (`SchemaPipeline`).
+ * `defineConfig` derives `$id` from (`HostedSchema`), the struct whose
+ * undeclared keys have a schema (`StructWithAdditional`), and the emit
+ * pipeline over all of it (`SchemaPipeline`).
  *
  * @example
  * ```ts
@@ -144,3 +145,4 @@ export {
 	type StoreDocumentOptions,
 	UndeclaredAnnotationKeyError,
 } from "./StoreDocument.js";
+export { StructWithAdditional, type WithAdditional } from "./StructWithAdditional.js";

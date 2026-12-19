@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-08T17:07:16Z
+  at: 2026-12-19T04:09:44Z
 x-okfit-integrity:
   generated:
-    body: 6198d41713a017dd
+    body: e235cf69c12f881c
 ---
 
 # `@effected/files`
@@ -218,9 +218,22 @@ The `FileSystem` call order is in its TSDoc and pinned in `__test__/AtomicFile.c
 - **Over the cap is an answer.** The read asks for one byte past `maxBytes` and answers `{ bytes, truncated, size }`. okfit's readers treat an oversized file as unreadable, which is `truncated === true`; a scanner that needs only a prefix uses the bytes. An error would serve the first caller and fail the second.
 - **Only a regular file is opened.** The entry is examined with `stat`, or `lstat` when confined without `links`, and anything but a `File` fails `AtomicFileNotRegularError { path, entry }` unopened, so a FIFO cannot block the read. The open handle is then asked the same question before a byte is read.
 - **The window that stays open** is a FIFO swapped in between the check and the `open`: core `FileSystem.open` has no non-blocking flag.
-- **Confinement is `readText`'s code.** `planConfined` runs before and after the read, or `planResolved` and a re-resolve under `links: "resolve"`. Confined without `links`, the `open` passes `noFollow`.
+- **Confinement is `readText`'s code.** `planConfined` runs before and after the read, or `planResolved` and a re-resolve under `links: "resolve"`. Confined without `links`, the `open` passes `noFollow`. Windows has no such flag and Effect's Node file system answers `BadArgument` there, so the read opens plainly and asks `lstat` for the name again. `withLock`'s read of a lock file takes the same path.
 - **Its error has its own step set** (`confine`, `stat`, `open`, `read`), so `AtomicFileReadStep` does not widen. An absent target is `stat` with `NotFound`.
 - **Bytes are not decoded.** A caller that wants lenient text decodes them itself.
+
+## The open file's true path
+
+`OpenFile.descriptor(file): Option<number>` and `OpenFile.truePath(file): Effect<Option<string>, never, FileSystem>` (`src/OpenFile.ts`) replaced okfit's `Reflect.get(file, "fd")` probe, and every confined call that opens a file uses the same internals (`src/internal/openFile.ts`) to refuse one the platform says is outside the root.
+
+- **The gap it closes.** A directory above the target is a link for the length of the `open` and a real directory again after it. Every check by path then answers "inside", before and after.
+- **Linux only, and the docs say so on each member.** `truePath` is `readLink("/proc/self/fd/<fd>")`. macOS, Windows and a Linux container without `/proc` answer nothing, and the call proceeds as if unasked. There is no platform test: the failed `readLink` is the test, so a memory volume can play Linux by answering that path.
+- **Where the descriptor comes from.** Effect 4.2.1's `FileSystem.File` declares none. The node adapter's file, and memfs's, carry a public `fd` field, read here by a property check and validated as a non-negative integer. `integration/opened-file.int.test.ts` fails if the adapter stops carrying it, which would otherwise turn the check off in silence.
+- **The rule is "under the real root", not "equal to the planned path".** The kernel names a file another writer replaced since the `open` as `<path> (deleted)`, and `AtomicFile.write` replaces files, so equality would refuse honest concurrency. An answer that is no absolute path is refused.
+- **A confined `readText` reads through `open`.** It used `readFile`, which leaves no open file to ask. Unconfined it is still `readFile(target)`.
+- **The write asks before it writes.** The temp is refused while empty, so no content leaves the root on Linux.
+- **Declined: an `O_NOFOLLOW` walk, or a write through `/proc/self/fd/<dirfd>/<name>`.** Node has no `openat`, so either works on Linux alone, where the check above already closes the read. For the write it would close the last window, a swap between the final check and the `rename`. That swap moves nothing unless the temp's random name exists at the link's destination, so only somebody who moved the whole directory gets a rename there. A second write path through procfs was not worth that.
+- **Known false refusal.** The comparison uses the kernel's spelling, so a root given in another case than on disk can be refused on a case-insensitive Linux mount.
 
 ## The choreography
 
@@ -250,7 +263,7 @@ The mode, the `access` check and the temp then follow the `"replace"` choreograp
 
 What stays open: core `FileSystem` names everything by path and has no directory handle (`openat`/`renameat`), so each path call resolves its parents afresh. Two windows of a few system calls each remain:
 
-- A parent swapped for a link between the pre-open check and the `open` makes the `open` create the temp, with the full content, at the link's destination, outside the root. The next check refuses, and the removal by the same path reaches that temp, so the content does not stay there.
+- A parent swapped for a link between the pre-open check and the `open` makes the `open` create the temp at the link's destination, outside the root. On Linux the temp is refused there while still empty ([the open file's true path](#the-open-files-true-path)); elsewhere it receives the full content. Then the next check refuses, and the removal by the same path reaches that temp unless the link was swapped back.
 - A link swapped in between the last check and the `rename` call still redirects the rename.
 
 When a parent is moved aside after the `open`, the removal path leads through the new link and finds nothing, so a `.effected-*.tmp` remains in the moved directory, still inside the root. A hard link at the target is not a symbolic link and is replaced as usual.
@@ -294,4 +307,4 @@ Each forwarding writer is pinned on memfs in both modes.
 
 ## Layout
 
-Two static classes, `AtomicFile` (its writes, `checkConfined`, `checkReadable`, `makeParents`, `readText`, `readBytes`, `create`, `withLock` and `update`, with `AtomicFileWriteError`, `AtomicFileReadError`, the five update errors, and the create, bytes and lock errors) in `src/AtomicFile.ts` and `AtomicDirectory` (with `AtomicDirectoryError`) in `src/AtomicDirectory.ts`, re-exported from `src/index.ts`, following the [module-per-concept layout](../conventions/module-per-concept-layout.md). `src/internal/causeMessage.ts` serves the directory error's and the three `AtomicFile` step errors' messages. Each write and read step has a fault-injected case in `__test__/AtomicFile.errors.test.ts`.
+Three static classes, `OpenFile` in `src/OpenFile.ts`, `AtomicFile` (its writes, `checkConfined`, `checkReadable`, `makeParents`, `readText`, `readBytes`, `create`, `withLock` and `update`, with `AtomicFileWriteError`, `AtomicFileReadError`, the five update errors, and the create, bytes and lock errors) in `src/AtomicFile.ts` and `AtomicDirectory` (with `AtomicDirectoryError`) in `src/AtomicDirectory.ts`, re-exported from `src/index.ts`, following the [module-per-concept layout](../conventions/module-per-concept-layout.md). `src/internal/causeMessage.ts` serves the directory error's and the three `AtomicFile` step errors' messages. Each write and read step has a fault-injected case in `__test__/AtomicFile.errors.test.ts`.

@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-15T19:40:43Z
+  at: 2026-12-19T04:09:44Z
 x-okfit-integrity:
   generated:
-    body: 721eb6b583b22093
+    body: 8b098c536a47c616
 ---
 
 # @effected/memfs
@@ -179,7 +179,7 @@ service. Consumers that compose two memory layers with `Layer.merge` get
 two `Volume`s and the last wins — as `FileSystem` already behaves.
 
 Helpers: `file`, `directory`, `symlink` (seed entries), `failTimes`,
-`die`, `directoryWritePermission`, `wrapFile(file, overrides)`, `errno(code, syscall, path?)` and the
+`die`, `gate`, `interleave`, `directoryWritePermission`, `wrapFile(file, overrides)`, `errno(code, syscall, path?)` and the
 `Volume` key.
 
 `watchEvents: "manual"` stops the volume's own mutations from publishing
@@ -271,6 +271,16 @@ arbitrary base:
   `arrivedWhileHolding` means it ran before the release. `callsTo(path)`
   is the same count for one path, as the call spelled it; read it before
   and after an event for that event's share.
+- `interleave(run, { path?, when?, at?, times? })` — a fault value that runs a
+  change of the test's own right before or right after a matching call, which
+  itself always runs for real: the double for a path that becomes a link
+  between a check and the use. `run` gets the unfaulted base, so it never
+  triggers a fault, and through `layerFaulty` it works over the node adapter
+  on a real directory. It needs no second fiber, which is what separates it
+  from `gate`; the two share one selection (`path`, `when`, `times` counted
+  per build), but `times` defaults to 1 here. A `run` that fails is a defect
+  and `ran` counts completed runs, because a race that was never staged must
+  not pass. `at: "after"` runs after a typed failure too.
 - `MemoryFileSystemFaultsFactory` — `(base) => faults`, where `base` is
   the **unfaulted** filesystem, so a handler can rewrite arguments and
   delegate without re-entering its own fault.
@@ -340,7 +350,9 @@ Design decisions worth keeping:
   own `write` — and the usual home is an `open` fault in factory form,
   which also reaches the derived `stream` and `sink`. A `faults.file` hook
   was rejected: a key that names no `FileSystem` member would break the
-  unknown-key check every other fault key relies on.
+  unknown-key check every other fault key relies on. It also forwards `fd`,
+  the descriptor the node adapter and memfs carry outside core's `File`, so
+  `@effected/files`' `OpenFile` finds it on a wrapped file.
 - **Fault both spellings of a write.** `writeFile` and `open` are separate
   members, neither derived from the other, so a fault on `writeFile` does
   not reach a write made through `open` (and its `sink`), nor the reverse. A

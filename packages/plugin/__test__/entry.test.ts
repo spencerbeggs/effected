@@ -295,4 +295,36 @@ console.log(JSON.stringify([spans.map((span) => [span.name, span.outcome]), seri
 			}
 		}
 	});
+
+	// The instance validator for a consumer's tests: on the importer's effect like ./testing, and apart from it, because
+	// it carries ajv.
+	describe("the ./testing/schema entry", () => {
+		const ENTRY_SCHEMA = join(PKG, "testing-schema.js");
+
+		it("imports effect alone, and its declarations do too", () => {
+			const foreign = (file: string) =>
+				importsOf(file).filter((from) => from !== "effect" && !from?.startsWith("node:"));
+			assert.deepStrictEqual(foreign(ENTRY_SCHEMA), []);
+			assert.deepStrictEqual(importsOf(join(PKG, "testing-schema.d.ts")), ["effect"]);
+		});
+
+		it("validates a value in process, naming the key a document does not allow", () => {
+			const script = `import { AjvInstanceValidator, InstanceValidator } from ${JSON.stringify(pathToFileURL(ENTRY_SCHEMA).href)};
+import { Effect } from ${JSON.stringify(import.meta.resolve("effect"))};
+const document = { type: "object", properties: { at: { type: "string", format: "date" } }, additionalProperties: false };
+const run = (value) => Effect.runSync(Effect.provide(Effect.flatMap(InstanceValidator, (v) => v.validate(document, value)), AjvInstanceValidator.layer));
+console.log(JSON.stringify([run({ at: "2026-01-02" }), run({ extra: 1 })]));`;
+			const child = spawnSync(process.execPath, ["--input-type=module", "--eval", script], {
+				cwd: PLUGIN,
+				encoding: "utf8",
+				env: { PATH: process.env.PATH ?? "" },
+				timeout: 60_000,
+			});
+			assert.strictEqual(child.status, 0, child.stderr);
+			assert.deepStrictEqual(JSON.parse(child.stdout), [
+				[],
+				[{ path: "", message: 'must NOT have additional properties: "extra"', keyword: "additionalProperties" }],
+			]);
+		});
+	});
 });
