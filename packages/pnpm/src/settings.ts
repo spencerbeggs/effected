@@ -12,9 +12,26 @@
  */
 
 export type {
+	PnpmMajor,
 	PnpmSetting,
+	PnpmSettingDeprecation,
 	PnpmSettingEnvFormat,
+	PnpmSettingHook,
 	PnpmSettingKind,
 	PnpmSettingLocation,
+	PnpmSettingSuccessorBehavior,
+	PnpmSettingUnset,
 } from "./settings/PnpmSetting.js";
-export { type PnpmSettingName, type PnpmSettingType, PnpmSettingsCatalog } from "./settings/PnpmSettingsCatalog.js";
+export {
+	type Pnpm13Catalog,
+	type Pnpm13SettingEntries,
+	type Pnpm13SettingName,
+	type PnpmSettingName,
+	type PnpmSettingType,
+	PnpmSettingsCatalog,
+} from "./settings/PnpmSettingsCatalog.js";
+export type {
+	PnpmSettingConversion,
+	PnpmSettingConversionFailure,
+	PnpmSettingsConversion,
+} from "./settings/PnpmSettingsConversion.js";

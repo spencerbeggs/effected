@@ -2,6 +2,8 @@
 
 `effect/reactivity`'s `Atom` and `AtomRegistry` are a memoized derivation graph: values derived from other values, recomputed only where a change reaches, with early cutoff when a recompute yields an equal value. Nothing in them needs a UI. Reach for them before you hand-roll a dependency graph, an invalidation pass or a memo table over derived facts (a language server's per-document analysis, a build planner, a fact graph over a repository).
 
+**On the kit, reach for `@effected/facts` first.** It is a contract over this module for exactly this job: it fixes the configuration below, returns failures and cycles as values, releases keyed members when you say, and logs what it recomputed. Its compute functions are synchronous. Use the module directly for state bound to a UI, for an atom that runs an Effect, or where you cannot add the package. The package's page is `facts.md` in the `effected-packages` skill.
+
 The module is `@stability unstable`: confirm every name below in the installed `effect/src/reactivity/` before you call it.
 
 ## The one configuration that works

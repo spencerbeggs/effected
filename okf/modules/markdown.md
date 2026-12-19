@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-15T19:40:43Z
+  at: 2026-12-19T03:21:08Z
 x-okfit-integrity:
   generated:
-    body: b23c533d0f3f6165
+    body: b9258755f0059c14
 ---
 
 # `@effected/markdown`
@@ -463,9 +463,9 @@ reserves `*Sync` for blocking-IO facades. `@effected/markdown-lint`'s rules
 are its first consumer[^visitor-traverse-tests]. Navigation
 accessors are
 derived getters using a plain sync walk whose depth guard is a thrown
-defect, since getters have no error channel, and every one of them
-recomputes per access — a caller checking repeatedly binds the result
-once. `find`/`findAll` take a node-type tag (narrowing the result through
+defect, since getters have no error channel. `headingSlugs` is computed once per
+document, in a `WeakMap` as the line index is; the others recompute per access,
+so a caller checking repeatedly binds the result once. `find`/`findAll` take a node-type tag (narrowing the result through
 `MarkdownNodeOfType`, so `find("heading")` is `Option<Heading>`), a
 type-guard, or a plain predicate; they walk in pre-order — the same order
 the visitor enters nodes, starting at the root — and return matches by
@@ -475,6 +475,63 @@ spanning their subsections so the edit layer can splice whole sections;
 links pass URL strings through unmodified, with reference forms resolved
 through the definition index and an unresolvable foreign reference leaving
 the URL genuinely absent.
+
+`MarkdownOutline.of(document)` (`src/MarkdownOutline.ts`) is the structure as a
+value: the tree of root-level sections, each with its ranges and a summary of
+its own content (the blocks before the next root-level heading). It adds no
+section rule: boundaries come from `rootHeadingBounds` and slugs from
+`headingSlugs`. It holds two values on purpose. `sections` carries ranges and
+counts, for diagnostics. `shape` carries neither, so `Equal.equals` on two
+shapes holds across an edit that changes only prose or offsets. Counts are
+left out of the shape because a second link in a paragraph is a prose edit; a
+rule on a count has to read `sections`. `insertSection` returns the
+`MarkdownEdit` for a missing section at a place where it takes over no
+existing section and stays under the target's parent, or an
+`OutlineInsertionError` with the reason. A `before` whose only place is outside
+that parent is refused: a fix that misfiles a section is worse than none. Appending needs one repair: an unclosed
+fence at the end of the document would swallow the new heading, so the edit
+closes it, while an unclosed HTML block of types 1 to 5 has no place after it.
+`outline.property.test.ts` inserts at every place of every corpus example and
+of random joins of them, and asserts that every other block is unchanged.
+
+`MarkdownDocument.plainText` exports the derivation behind heading and section
+text.
+
+`MarkdownProse.of(document)` (`src/MarkdownProse.ts`) is the document as running
+text: paragraphs, headings and table cells, each split into sentences with a
+source range. Two parts carry it:
+
+- **The way back to the source** (`internal/textSources.ts`). A text node's
+  position covers its span, and its value can be shorter than that span: an
+  escape, a character reference, a container prefix on a later line. Only the
+  inline pass knows the exact mapping, before it merges its runs, so it records
+  the nodes whose value is not their source verbatim in a side table keyed by
+  node. Any pass that rewrites text nodes must keep one node per source piece;
+  the email autolink pass does. `prose.property.test.ts` checks every character
+  of every corpus example and of random joins under container prefixes.
+- **Sentence rules** (`internal/sentences.ts`), fixed and English only.
+  `Intl.Segmenter` was not used: it breaks after `e.g.` and `Dr.`, and its
+  rules move with the platform's ICU version. The rules err toward joining two
+  sentences, so `names` exists for a project whose own name is lower case: a
+  list, or a function for a rule no list can hold (`savvy-web/systems#657`).
+- **What a word is** (`internal/words.ts`), shared by `ProseParagraph.words`, the
+  sentence rules' `names` lookup and the test that a sentence says anything. The
+  TSDoc on `words` is the definition. `Intl.Segmenter` was not used here either:
+  it splits `well-known` and `npm/cli`, which the sentence rules and a word count
+  both read as one, its dictionaries for Chinese, Japanese and Thai move with
+  ICU, and it took several times as long. The price is that an unbroken run of those
+  scripts is one word. Abbreviations keep their own short look-back, since
+  `and/e.g.` must still end in `e.g`.
+
+`ProseParagraph.isVerbatim` says whether a fix may replace a span. Equal source
+and text are not enough: the text of an autolink, `[label]` or `[label][]` is
+also the link's target, so new text there breaks the link, and it answers
+`false`. The property test replaces every verbatim word of the corpus and
+requires that the reparsed text changes in that word only.
+
+Both walks are iterative. Block depth and inline depth are capped separately by
+the parser, and an image's description nests outside both caps, so one
+recursive walk over all three could refuse a document that parses.
 
 `unresolvedFootnoteReferences` lists the GFM `[^label]` markers with no
 matching definition — label, case-folded identifier, position. Reference

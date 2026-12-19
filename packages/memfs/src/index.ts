@@ -49,6 +49,8 @@ export {
 	type MemoryFileSystemGate,
 	type MemoryFileSystemGateOptions,
 	type MemoryFileSystemHandle,
+	type MemoryFileSystemInterleave,
+	type MemoryFileSystemInterleaveOptions,
 	type MemoryFileSystemOnCall,
 	type MemoryFileSystemOptions,
 	type MemoryFileSystemPortOptions,

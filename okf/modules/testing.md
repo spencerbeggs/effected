@@ -53,10 +53,10 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-17T18:47:38Z
+  at: 2026-12-19T03:21:35Z
 x-okfit-integrity:
   generated:
-    body: 574250345ada96ca
+    body: 51a8d040a692a0ac
 ---
 
 # @effected/testing
@@ -214,7 +214,8 @@ another, such as `"server"`), `sampled`
 (core's decision, so it reflects
 `Tracer.MinimumTraceLevel`), `attributes` and `outcome`: `"success"`,
 `"failure"`, `"defect"`, `"interrupt"`, or `"unended"` for a span nothing
-has ended.
+has ended. `timesEnded` counts the ends: core's span ignores every end after
+the first, so a second one shows nowhere else.
 
 `SpanCapture.ancestors(spans, span, options?)` answers the ancestors of
 `span` among one read of a capture, nearest first and root last, and
@@ -227,7 +228,7 @@ the last span answered), or at a span it has already passed. It never fails
 and never includes `span` itself. Spans are matched by id, never by name.
 
 - **It reads, and patches nothing.** The tracer hands core a `NativeSpan`
-  and keeps it; a read maps each kept span's `status` and attributes. That
+  that counts its ends, and keeps it; a read maps each kept span's `status` and attributes. That
   is what makes an unended span observable.
 - **`run` does not go through `layer`.** Each call builds its own capture,
   so two runs in one test cannot share spans through layer memoization.

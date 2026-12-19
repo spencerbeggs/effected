@@ -74,6 +74,7 @@ export const workspace = {
 		locations: ["workspace", "env"],
 		envFormat: "json",
 		anchor: "workspaces#failifnomatch",
+		default: false,
 	}),
 	ignoreWorkspace: entry("ignoreWorkspace", {
 		schema: Bool,

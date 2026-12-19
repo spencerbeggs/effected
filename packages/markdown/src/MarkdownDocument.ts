@@ -13,6 +13,8 @@ import type { FrontmatterFenceState } from "./FrontmatterSource.js";
 import { scanFrontmatter, scanRawFence } from "./internal/blocks/frontmatter.js";
 import { imageDescriptionOf } from "./internal/imageDescriptions.js";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
+import type { NavigationNode } from "./internal/navigation.js";
+import { phrasingText, walkTree } from "./internal/navigation.js";
 import { contentStart, preprocessLines } from "./internal/preprocess.js";
 import { normalizeLabelText } from "./internal/references.js";
 import { rootHeadingBounds } from "./internal/sectionBounds.js";
@@ -219,24 +221,6 @@ export interface UnresolvedFootnoteReference {
 	readonly position: Position;
 }
 
-// The accessor walks recurse over the tree, so they share the engine's depth
-// cap. A getter has no typed error channel, so — like `applyAll`'s overlap
-// guard — an over-deep tree (reachable only via a hand-built or foreign
-// decoded tree; the parser refuses deeper input) is a thrown defect.
-type NavigationNode = Frontmatter | MarkdownNode;
-
-const walkTree = (node: NavigationNode, depth: number, visit: (node: NavigationNode) => void): void => {
-	if (depth > MAX_NESTING_DEPTH) {
-		throw new Error(`NestingDepthExceeded: limit ${MAX_NESTING_DEPTH} exceeded while walking the document tree`);
-	}
-	visit(node);
-	if ("children" in node) {
-		for (const child of node.children) {
-			walkTree(child, depth + 1, visit);
-		}
-	}
-};
-
 // Depth-guarded pre-order search with early exit — `walkTree`'s visit callback
 // cannot stop the walk, and `find` should not pay for the rest of the tree
 // once it has its match.
@@ -268,50 +252,15 @@ const selectorPredicate = (
 ): ((node: MarkdownNode) => boolean) =>
 	typeof selector === "string" ? (node: MarkdownNode): boolean => node.type === selector : selector;
 
-// The plain-text projection of phrasing content, for DocumentHeading.text and
-// DocumentSection.text. MDX policy: a JSX text wrapper is transparent — its
-// children's text comes through, so `<span>Title</span>` reads "Title" — while
-// a text EXPRESSION contributes nothing: its value is code, not prose, and no
-// rendering of it is faithful plain text.
-const phrasingText = (nodes: ReadonlyArray<PhrasingContent>): string => {
-	let out = "";
-	for (const node of nodes) {
-		switch (node.type) {
-			case "text":
-			case "inlineCode":
-				out += node.value;
-				break;
-			case "break":
-				out += " ";
-				break;
-			case "image":
-			case "imageReference":
-				out += node.alt ?? "";
-				break;
-			case "emphasis":
-			case "strong":
-			case "delete":
-			case "link":
-			case "linkReference":
-			case "mdxJsxTextElement":
-				out += phrasingText(node.children);
-				break;
-			case "mdxTextExpression":
-				// Deliberately no text — see the policy note above.
-				break;
-			default:
-				break;
-		}
-	}
-	return out;
-};
-
 /**
  * Each document's line index, built at most once. A side table rather than a
  * field: the index is derived from `source`, so it is no part of the
  * document's schema, its equality or its encoded form.
  */
 const lineIndexes = new WeakMap<MarkdownDocument, SourceIndex>();
+
+/** Each document's heading slugs, computed at most once. A side table, as the line index is. */
+const headingSlugs = new WeakMap<MarkdownDocument, ReadonlyArray<string>>();
 
 /**
  * Each document's unresolved footnote markers, recorded by the parse (or
@@ -638,9 +587,15 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * extracted. Parity is with `github-slugger`, not with GitHub itself, whose
 	 * algorithm is not public; how GitHub treats image alt in a heading is not
 	 * verified.
+	 *
+	 * Computed on the first read and kept with the document.
 	 */
 	get headingSlugs(): ReadonlyArray<string> {
-		return dedupeSlugs(this.headings.map((heading) => heading.text));
+		const cached = headingSlugs.get(this);
+		if (cached !== undefined) return cached;
+		const slugs = dedupeSlugs(this.headings.map((heading) => heading.text));
+		headingSlugs.set(this, slugs);
+		return slugs;
 	}
 
 	/**
@@ -840,7 +795,12 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * @remarks
 	 * Lowercases, drops every character `github-slugger` drops, then turns each
 	 * space into one hyphen — no trimming, no collapsing — so `a & b` is
-	 * `a--b`. Repeated calls with the same text give the same slug; use
+	 * `a--b`. Only the plain space counts. Every other kind is dropped, so a
+	 * no-break space, a tab or a line ending joins the words on its two sides:
+	 * `a&nbsp;b` is `ab`. To match headings however they are spaced, normalize
+	 * the spaces in both texts before the call.
+	 *
+	 * Repeated calls with the same text give the same slug; use
 	 * {@link MarkdownDocument.headingSlugs} for the document's unique anchors.
 	 * Parity is with `github-slugger`, not with GitHub itself.
 	 *
@@ -849,6 +809,23 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 */
 	static slug(text: string): string {
 		return slugify(text);
+	}
+
+	/**
+	 * The plain text of inline content: the derivation behind
+	 * {@link DocumentHeading.text} and {@link DocumentSection.text}.
+	 *
+	 * @remarks
+	 * Concatenates text and inline-code values, uses image `alt` text where
+	 * present, renders a hard break as one space and contributes nothing for raw
+	 * HTML, footnote references or MDX expressions. `Mdast.toText` follows
+	 * `mdast-util-to-string` instead, which differs on breaks and raw HTML.
+	 *
+	 * @param nodes - Inline content, such as a heading's or a paragraph's `children`.
+	 * @returns The text.
+	 */
+	static plainText(nodes: ReadonlyArray<PhrasingContent>): string {
+		return phrasingText(nodes);
 	}
 
 	/**

@@ -23,7 +23,10 @@
  * projection to plain mdast JSON and checked decoding back;
  * {@link MarkdownVisitor} walks a tree as events or through skip-aware callbacks; {@link MarkdownTransform}
  * maps, re-levels and sections trees without source text; and the document's navigation
- * accessors (headings, sections, links) serve outline and link extraction.
+ * accessors (headings, sections, links) serve navigation and link extraction.
+ * {@link MarkdownOutline} is a document's heading tree with what each section
+ * holds, comparable across prose edits, and the edit for a missing section.
+ * {@link MarkdownProse} reads a document as sentences that map back to the source.
  *
  * {@link MarkdownDocument.lineIndex} converts offsets to zero-based
  * `{ line, character }` and back with the rules every position in the package
@@ -154,6 +157,26 @@ export {
 	ThematicBreak,
 	ThematicBreakChar,
 } from "./MarkdownNode.js";
+export type {
+	OutlineContent,
+	OutlineCounts,
+	OutlineInsertion,
+	OutlinePlace,
+	OutlinePreamble,
+	OutlineSection,
+	OutlineSectionShape,
+	OutlineShape,
+} from "./MarkdownOutline.js";
+export { MarkdownOutline, OutlineInsertionError, OutlineInsertionReason } from "./MarkdownOutline.js";
+export type {
+	MarkdownProseOptions,
+	ProseContainer,
+	ProseKind,
+	ProseSentence,
+	ProseSkip,
+	ProseWord,
+} from "./MarkdownProse.js";
+export { MarkdownProse, ProseParagraph } from "./MarkdownProse.js";
 export type { MarkdownStringifyOptions } from "./MarkdownStringify.js";
 export { MarkdownStringifyError, stringify, stringifyResult } from "./MarkdownStringify.js";
 export type {

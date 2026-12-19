@@ -472,57 +472,53 @@ const linkifyRun = (pieces: ReadonlyArray<RunPiece>): void => {
 		return;
 	}
 
-	/**
-	 * The local content index a merged-run index came from.
-	 *
-	 * Exact whenever the contributing node's value is its source characters,
-	 * which is every node the text fallback produced. A node whose value was
-	 * DECODED — an entity, a backslash escape — is shorter than the source it
-	 * spans, so an index inside it clamps to that node's own range rather than
-	 * running past its end, and the boundary right after it is its source end.
-	 * An email address holds neither, so this is a bound, not a rounding.
-	 */
 	// The calls come in increasing index order, so the walk resumes from the last piece it stopped at: linear over
 	// the run, where restarting from the first piece cost O(pieces) per call.
 	let walk = 0;
-	const localAt = (index: number): number => {
-		if (index < (pieces[Math.min(walk, pieces.length - 1)]?.valueStart ?? 0)) walk = 0;
+
+	/**
+	 * The text of `[from, to)`, still one node per contributing piece: a piece
+	 * decoded from an entity or an escape is shorter than its source, and a
+	 * merged node could not say where its characters sit. A decoded piece keeps
+	 * its whole source range. Materialization merges the nodes.
+	 */
+	const textOf = (from: number, to: number): ReadonlyArray<InlineNode> => {
+		const nodes: InlineNode[] = [];
 		for (; walk < pieces.length; walk += 1) {
-			const piece = pieces[walk] as RunPiece;
-			const within = index - piece.valueStart;
-			// The boundary past a node is its source end, which a decoded node's value length falls short of.
-			if (within === piece.node.value.length) {
-				return piece.node.end;
+			const { node, valueStart } = pieces[walk] as RunPiece;
+			const valueEnd = valueStart + node.value.length;
+			const first = Math.max(from, valueStart);
+			const last = Math.min(to, valueEnd);
+			if (last > first) {
+				const verbatim = node.end - node.start === node.value.length;
+				nodes.push(
+					makeInlineNode(
+						"text",
+						verbatim ? node.start + (first - valueStart) : node.start,
+						verbatim ? node.start + (last - valueStart) : node.end,
+						merged.slice(first, last),
+					),
+				);
 			}
-			if (within < piece.node.value.length) {
-				return piece.node.start + Math.min(within, piece.node.end - piece.node.start);
-			}
+			// The next range may start inside this piece.
+			if (valueEnd > to) break;
 		}
-		const last = pieces[pieces.length - 1];
-		return last === undefined ? 0 : last.node.end;
+		return nodes;
 	};
 
 	const replacements: InlineNode[] = [];
 	let cursor = 0;
 
-	const pushText = (from: number, to: number): void => {
-		if (to <= from) {
-			return;
-		}
-		replacements.push(makeInlineNode("text", localAt(from), localAt(to), merged.slice(from, to)));
-	};
-
 	for (const match of matches) {
-		pushText(cursor, match.from);
-		const start = localAt(match.from);
-		const end = localAt(match.to);
-		const link = makeInlineNode("link", start, end);
+		for (const node of textOf(cursor, match.from)) replacements.push(node);
+		const text = textOf(match.from, match.to);
+		const link = makeInlineNode("link", text[0]?.start ?? 0, text[text.length - 1]?.end ?? 0);
 		link.data.url = match.url;
-		appendChild(link, makeInlineNode("text", start, end, merged.slice(match.from, match.to)));
+		for (const node of text) appendChild(link, node);
 		replacements.push(link);
 		cursor = match.to;
 	}
-	pushText(cursor, merged.length);
+	for (const node of textOf(cursor, merged.length)) replacements.push(node);
 
 	// Splice after the run's last node, then drop the originals — the list has
 	// no insert-before, and appending keeps the order without needing one.

@@ -4,13 +4,38 @@
 // handler replace one, delegate-by-default like the fault map.
 
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Option, Stream } from "effect";
+import { Effect, FileSystem, Option, Predicate, Stream } from "effect";
 import { MemoryFileSystem } from "../src/index.js";
 import { denied } from "./helpers.js";
 
 const encoder = new TextEncoder();
 
 describe("MemoryFileSystem.wrapFile", () => {
+	it.effect("forwards the descriptor a file carries beside core's members, and adds none", () =>
+		Effect.scoped(
+			Effect.gen(function* () {
+				const fs = yield* MemoryFileSystem.makeWith({ "/f.txt": "x" });
+				const file = yield* fs.open("/f.txt");
+				const wrapped = MemoryFileSystem.wrapFile(file, {});
+				assert.isTrue(Predicate.hasProperty(file, "fd") && Predicate.hasProperty(wrapped, "fd"));
+				assert.strictEqual(Reflect.get(wrapped, "fd"), Reflect.get(file, "fd"));
+				const { stat, sync, seek, read, readAlloc, truncate, write, writeAll } = wrapped;
+				const bare: FileSystem.File = {
+					[FileSystem.FileTypeId]: FileSystem.FileTypeId,
+					stat,
+					sync,
+					seek,
+					read,
+					readAlloc,
+					truncate,
+					write,
+					writeAll,
+				};
+				assert.isFalse("fd" in MemoryFileSystem.wrapFile(bare, {}));
+			}),
+		),
+	);
+
 	it.effect("an empty override map forwards every member to the wrapped file", () =>
 		Effect.scoped(
 			Effect.gen(function* () {

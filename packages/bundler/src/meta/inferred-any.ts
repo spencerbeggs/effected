@@ -193,7 +193,8 @@ export const findInferredAnyExports: (
 	const root = path.resolve(declarationsDir);
 	if (!(yield* fs.exists(root))) return [];
 	const files = yield* descend(DECLARATIONS, { cwd: root, prune: [], followSymlinks: true, onUnreadable: "skip" });
-	const found: InferredAnyExport[] = [];
+	// Partitions that share a module each hold a declaration of it, and one source position is one finding.
+	const found = new Map<string, InferredAnyExport>();
 	for (const rel of [...files].sort()) {
 		const dtsPath = path.join(root, rel);
 		const exports = anyTypedExports(yield* fs.readFileString(dtsPath), dtsPath);
@@ -224,14 +225,14 @@ export const findInferredAnyExports: (
 			) {
 				continue;
 			}
-			found.push(
+			const at: InferredAnyExport =
 				sourceFile !== undefined && sourceText !== undefined && original !== undefined
 					? { name: entry.name, file: sourceFile, line: original.line + 1, column: original.column + 1 }
-					: { name: entry.name, file: dtsPath, line: entry.line + 1, column: entry.column + 1 },
-			);
+					: { name: entry.name, file: dtsPath, line: entry.line + 1, column: entry.column + 1 };
+			found.set(JSON.stringify([at.name, at.file, at.line, at.column]), at);
 		}
 	}
-	return found;
+	return [...found.values()];
 });
 
 /**

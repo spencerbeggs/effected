@@ -21,3 +21,11 @@ entries = ["./testing"]
 bundleNodeModules = true
 bundle = ["@effected/cli", "@effected/mcp", "@effected/schemastore"]
 bundledPackages = ["@effected/testing"]
+
+# The ./testing/schema entry is the engine's instance validator on the consumer's effect. A partition of its own, so
+# ./testing never loads ajv.
+[[package.build.overrides]]
+entries = ["./testing/schema"]
+bundleNodeModules = true
+bundle = ["@effected/cli", "@effected/mcp", "@effected/schemastore"]
+bundledPackages = ["@effected/engine", "@effected/schemastore"]

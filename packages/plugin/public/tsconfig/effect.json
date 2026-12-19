@@ -13,7 +13,7 @@
 				"name": "@effect/language-service",
 				"overrides": [
 					{
-						"include": ["/**/src/**/*.ts", "/**/src/**/*.tsx"],
+						"include": ["/**/src/**/*.ts", "/**/src/**/*.tsx", "/**/.*/**/src/**/*.ts", "/**/.*/**/src/**/*.tsx"],
 						"options": {
 							"diagnosticSeverity": {
 								"floatingEffect": "error"
@@ -21,7 +21,16 @@
 						}
 					},
 					{
-						"include": ["/**/__test__/**/*.ts", "/**/__test__/**/*.tsx", "/**/*.test.ts", "/**/*.test.tsx"],
+						"include": [
+							"/**/__test__/**/*.ts",
+							"/**/__test__/**/*.tsx",
+							"/**/*.test.ts",
+							"/**/*.test.tsx",
+							"/**/.*/**/__test__/**/*.ts",
+							"/**/.*/**/__test__/**/*.tsx",
+							"/**/.*/**/*.test.ts",
+							"/**/.*/**/*.test.tsx"
+						],
 						"options": {
 							"diagnosticSeverity": {
 								"floatingEffect": "off",

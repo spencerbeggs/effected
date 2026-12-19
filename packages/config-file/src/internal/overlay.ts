@@ -1,6 +1,6 @@
 import type { SchemaIssue } from "effect";
 import { Equal } from "effect";
-import { MAX_MERGE_DEPTH, canMerge, deepMerge, isPlainObject } from "./deepMerge.js";
+import { MAX_MERGE_DEPTH, canMerge, deepMerge, isPlainObject, isRecordLike } from "./deepMerge.js";
 
 /**
  * The pure engine behind `MergeStrategy.overlay`: merging raw documents,
@@ -119,6 +119,44 @@ export const originOf = (
  */
 const hasKey = (value: object, name: string, merging: boolean): boolean =>
 	merging ? Object.prototype.propertyIsEnumerable.call(value, name) : Object.hasOwn(value, name);
+
+/**
+ * The part of `decoded` that document `index` supplied, as fresh plain objects.
+ *
+ * @remarks
+ * `sourcePath` names the raw path a decoded path came from, `undefined` for one no document has. A table recurses: one
+ * whose source is this document is kept even when nothing is left in it, so an empty table the file wrote survives;
+ * any other is kept only for the keys in it that are this document's. Every other value is atomic, and is kept when
+ * its source is this document. The root may be a class instance, as it may for the merge. Recursion stops at the
+ * merge's own depth cap, where a value is judged whole.
+ *
+ * @internal
+ */
+export const contributionOf = (
+	documents: ReadonlyArray<unknown>,
+	index: number,
+	decoded: unknown,
+	sourcePath: (path: ReadonlyArray<string>) => ReadonlyArray<string | number> | undefined,
+): Record<string, unknown> => {
+	const visit = (table: Record<string, unknown>, at: ReadonlyArray<string>): Record<string, unknown> => {
+		const out: Record<string, unknown> = {};
+		for (const key of Object.keys(table)) {
+			const value = table[key];
+			const path = [...at, key];
+			const source = sourcePath(path);
+			const origin = source === undefined ? MISSING : originOf(documents, source);
+			const own = !origin.missing && origin.index === index;
+			if (!isPlainObject(value) || path.length >= MAX_MERGE_DEPTH) {
+				if (own) define(out, key, value);
+				continue;
+			}
+			const inner = visit(value, path);
+			if (own || Object.keys(inner).length > 0) define(out, key, inner);
+		}
+		return out;
+	};
+	return isRecordLike(decoded) ? visit(decoded, []) : {};
+};
 
 /**
  * Every path a schema issue tree reports, in tree order: one per entry core's

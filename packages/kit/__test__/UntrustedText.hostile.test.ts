@@ -1,5 +1,5 @@
 // @module-tag hostile
-// How UntrustedText.line and UntrustedText.verbatim grow on long hostile runs. `UntrustedText.test.ts` holds what
+// How the forms of UntrustedText grow on long hostile runs. `UntrustedText.test.ts` holds what
 // they answer.
 
 import { describe, it } from "@effect/vitest";
@@ -150,6 +150,36 @@ describe("UntrustedText with escapes and spaces revealed on long hostile runs", 
 		["revealed, removing", (text) => UntrustedText.revealed(text, { ...all, invisible: "remove" }).length],
 		["revealed, keeping", (text) => UntrustedText.revealed(text, { ...all, invisible: "keep" }).length],
 		["line", (text) => UntrustedText.line(text, { ...all, limit: Number.POSITIVE_INFINITY }).length],
+	];
+	for (const [name, shape] of [...SHAPES, ...EXTRA]) {
+		for (const [form, run] of forms) {
+			it(`${form} stays linear in ${name}`, () => {
+				Growth.assertOrder(
+					(count) => {
+						const inputs = [shape(count), `x${shape(count)}`];
+						let turn = 0;
+						return () => {
+							turn += 1;
+							return run(inputs[turn & 1] as string);
+						};
+					},
+					{ from: 20_000, order: 1 },
+				);
+			});
+		}
+	}
+});
+
+// An entry per hazard, with its offset in the original text: the passes move every kept character once each.
+describe("UntrustedText.hazards, marked and cutAt on long hostile runs", () => {
+	const forms: ReadonlyArray<readonly [string, (text: string) => number]> = [
+		["hazards", (text) => UntrustedText.hazards(text).length],
+		["marked", (text) => UntrustedText.marked(text).length],
+		["cutAt", (text) => UntrustedText.cutAt(text, text.length - 1)],
+	];
+	const EXTRA: ReadonlyArray<readonly [string, (count: number) => string]> = [
+		["a hazard between every pair of letters", (count) => `a${c(0x200b)}`.repeat(count)],
+		["a run of marker openings", (count) => "<U+".repeat(count)],
 	];
 	for (const [name, shape] of [...SHAPES, ...EXTRA]) {
 		for (const [form, run] of forms) {

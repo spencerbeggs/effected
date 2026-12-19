@@ -16,6 +16,7 @@
 | `AtomicFileChangedError` | Class | `AtomicFile.(update:1)` found the target's bytes changed between its read and its rename. | another writer changed or created the file while an update transformed it, nothing written, retry the update |
 | `AtomicFileConfineOptions` | Interface | Options for `AtomicFile.checkConfined`: the confinement half of `AtomicFileOptions`. | |
 | `AtomicFileConfinement` | TypeAlias | The answer of `AtomicFile.checkConfined` and `AtomicFile.checkReadable`: the write or read would act on `path`, or it would be refused. `checkReadable` under `links: "resolve"` has a third answer for an absent target, `AtomicFileAbsent`. | |
+| `AtomicFileConfinementReason` | TypeAlias | Which confinement rule an operation failed on: what the `refusalReason` of a step error and `AtomicFile.refusalReason` answer. | |
 | `AtomicFileCreateError` | Class | `AtomicFile.create` failed for a reason other than the target existing: `operation` names the step, `path` the target as passed, and `cause` is the `PlatformError` the step failed with, unchanged. | which exclusive create step failed, missing parent directory, no hard links, confinement refusal |
 | `AtomicFileCreateOptions` | Interface | Options for `AtomicFile.create`. | |
 | `AtomicFileCreateStep` | TypeAlias | The step of `AtomicFile.create` a failure happened in, as `AtomicFileCreateError` names it. | |
@@ -50,3 +51,4 @@
 | `AtomicFileWithLockOptions` | Interface | Options for `AtomicFile.withLock`. | |
 | `AtomicFileWriteError` | Class | `AtomicFile.write` failed: `operation` names the step, `path` the target as passed, and `cause` is the `PlatformError` the step failed with, unchanged. | which atomic write step failed, missing parent directory, permission refused, rename lost, confinement refusal |
 | `AtomicFileWriteStep` | TypeAlias | The step of `AtomicFile.write` a failure happened in, as `AtomicFileWriteError` names it. | |
+| `OpenFile` | Class | What an open `FileSystem.File` can say about itself beyond core's interface: its descriptor, and where the operating system says it is. | the descriptor of an open file, the real path of an open file, /proc/self/fd |

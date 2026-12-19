@@ -7,6 +7,7 @@
 | --- | --- | --- | --- |
 | `ConfigCodec` | Namespace + Interface | A pluggable configuration file codec: how to turn file content into a value and back. | |
 | `ConfigCodecError` | Class | Indicates that a codec failed to parse or stringify configuration content. | handle malformed config content, typed parse or stringify failure, parse error position and diagnostic range over the source |
+| `ConfigContributionOptions` | Interface | Options for `ConfigMerge.contributionOf`. | |
 | `ConfigDefaultPathMissingError` | Class | Indicates that `ConfigFileShape.save` or `ConfigFileShape.update` was called on a service configured without a `defaultPath`. | handle save called without a configured default path |
 | `ConfigEncodeError` | TypeAlias | The failure modes of `ConfigFileShape.encode`: everything on the write path except the write itself. | |
 | `ConfigEncodeOptions` | Interface | Options shared by `ConfigFileShape.encode` and `ConfigFileShape.write`. | |
@@ -26,7 +27,7 @@
 | `ConfigIssueOrigin` | Class | Where one decode issue's value came from, under a strategy that merges raw documents before decoding them. | which config file a bad value came from, merged overlay validation issue |
 | `ConfigLoadError` | TypeAlias | The failure modes of the full discovery-and-load path. | |
 | `ConfigMatch` | Interface | How a resolver found a config file, not merely where. | |
-| `ConfigMerge` | Class | Pure, synchronous merging of config values: the merge `MergeStrategy.layeredMerge` runs, without `ConfigSource` wrappers or an `Effect`. | deep merge two config values synchronously, override wins, prototype-pollution safe, which file a merged value came from, overlay provenance |
+| `ConfigMerge` | Class | Pure, synchronous merging of config values: the merge `MergeStrategy.layeredMerge` runs, without `ConfigSource` wrappers or an `Effect`. | deep merge two config values synchronously, override wins, prototype-pollution safe, which file a merged value came from, overlay provenance, the part of a merged config one file supplied |
 | `ConfigMigration` | Class | Versioned migration support for config codecs. | upgrade an old config file schema to the latest version on load |
 | `ConfigMigrationError` | Class | Indicates that a versioned config migration failed. | handle a versioned config migration step failing to read, apply or write |
 | `ConfigMigrationOptions` | Interface | Options for `ConfigMigration.make`. | |

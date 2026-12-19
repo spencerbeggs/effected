@@ -2,7 +2,7 @@
 // `makeFaulty`, `layerFaulty` and `options.faults`: handlers run first, and a
 // handler answering `undefined` delegates to the wrapped filesystem.
 
-import { Deferred, Effect, FileSystem } from "effect";
+import { Deferred, Effect, FileSystem, Predicate } from "effect";
 import type {
 	MemoryFileSystemCall,
 	MemoryFileSystemFaultMethod,
@@ -11,6 +11,8 @@ import type {
 	MemoryFileSystemFileFaults,
 	MemoryFileSystemGate,
 	MemoryFileSystemGateOptions,
+	MemoryFileSystemInterleave,
+	MemoryFileSystemInterleaveOptions,
 	MemoryFileSystemSpies,
 	MemoryFileSystemTransientFault,
 } from "../MemoryFileSystem.js";
@@ -62,6 +64,15 @@ type ArmedGate = (method: MemoryFileSystemFaultMethod, args: ReadonlyArray<unkno
 const isGate = (fault: unknown): fault is MemoryFileSystemGate =>
 	typeof fault === "object" && fault !== null && (fault as { _tag?: unknown })._tag === "MemoryFileSystemGate";
 
+const isInterleave = (fault: unknown): fault is MemoryFileSystemInterleave =>
+	typeof fault === "object" && fault !== null && (fault as { _tag?: unknown })._tag === "MemoryFileSystemInterleave";
+
+const assertTimes = (subject: string, times: number | undefined): void => {
+	if (times !== undefined && (!Number.isInteger(times) || times < 0)) {
+		throw new RangeError(`${subject}: times must be a non-negative integer, got ${String(times)}`);
+	}
+};
+
 // What a gate observes, shared by every build that registers it, like its
 // Deferreds: the calls in flight through it and their peak, the calls parked
 // at it now, and each call that arrived while one was parked.
@@ -89,9 +100,7 @@ const trackerOf = (gate: MemoryFileSystemGate): GateTracker => {
 /** The gate `MemoryFileSystem.gate` returns; throws on an invalid `times`. */
 export const makeGate = (options?: MemoryFileSystemGateOptions): MemoryFileSystemGate => {
 	const times = options?.times;
-	if (times !== undefined && (!Number.isInteger(times) || times < 0)) {
-		throw new RangeError(`gate: times must be a non-negative integer, got ${String(times)}`);
-	}
+	assertTimes("gate", times);
 	const gate: MemoryFileSystemGate = {
 		_tag: "MemoryFileSystemGate",
 		arrived: Deferred.makeUnsafe<void>(),
@@ -113,13 +122,64 @@ export const makeGate = (options?: MemoryFileSystemGateOptions): MemoryFileSyste
 	return gate;
 };
 
-const armGate = (gate: MemoryFileSystemGate): ArmedGate => {
+// KIT EXTENSION (interleaved changes). An interleave never replaces a call: it
+// runs a change of the test's own right before or after the member it
+// intercepts, as another process could between two calls. Its budget is counted
+// per build, like a gate's; `ran` belongs to the value and is shared.
+const interleaveRuns = new WeakMap<MemoryFileSystemInterleave, { count: number }>();
+
+const runsOf = (interleave: MemoryFileSystemInterleave): { count: number } => {
+	let runs = interleaveRuns.get(interleave);
+	if (runs === undefined) {
+		runs = { count: 0 };
+		interleaveRuns.set(interleave, runs);
+	}
+	return runs;
+};
+
+/** The change `MemoryFileSystem.interleave` returns; throws on an invalid `times`. */
+export const makeInterleave = (
+	run: MemoryFileSystemInterleave["run"],
+	options?: MemoryFileSystemInterleaveOptions,
+): MemoryFileSystemInterleave => {
+	assertTimes("interleave", options?.times);
+	const nth = options?.nth ?? 1;
+	if (!Number.isInteger(nth) || nth < 1) {
+		throw new RangeError(`interleave: nth must be a positive integer, got ${String(nth)}`);
+	}
+	const interleave: MemoryFileSystemInterleave = {
+		_tag: "MemoryFileSystemInterleave",
+		run,
+		at: options?.at ?? "before",
+		path: options?.path,
+		when: options?.when,
+		nth,
+		times: options?.times ?? 1,
+		get ran() {
+			return runsOf(interleave).count;
+		},
+	};
+	return interleave;
+};
+
+/**
+ * Which calls a gate holds, or an interleave runs beside: at most `times` of those naming `path` that `when` accepts,
+ * from the `nth` of them on.
+ */
+const armSelection = (
+	gate: Pick<MemoryFileSystemGate, "path" | "when" | "times"> & { readonly nth?: number },
+): ArmedGate => {
+	let passing = (gate.nth ?? 1) - 1;
 	let remaining = gate.times ?? Number.POSITIVE_INFINITY;
 	return (method, args) => {
 		if (remaining <= 0) return false;
 		const paths = callPaths(method, args);
 		if (gate.path !== undefined && !paths.includes(gate.path)) return false;
 		if (gate.when !== undefined && !gate.when(paths, args)) return false;
+		if (passing > 0) {
+			passing -= 1;
+			return false;
+		}
 		remaining -= 1;
 		return true;
 	};
@@ -141,15 +201,25 @@ export const wrapFaulty = (
 		MemoryFileSystemFaultMethod,
 		{ readonly gate: MemoryFileSystemGate; readonly holds: ArmedGate; readonly tracker: GateTracker }
 	>();
+	const interleaves = new Map<
+		MemoryFileSystemFaultMethod,
+		{ readonly interleave: MemoryFileSystemInterleave; readonly matches: ArmedGate }
+	>();
+	const assertEffectful = (method: MemoryFileSystemFaultMethod, what: string): void => {
+		if (method === "stream" || method === "sink" || method === "watch") {
+			throw new RangeError(
+				`MemoryFileSystem faults: ${what} an Effect-returning member, and "${method}" is not one (stream and sink run through "open", which takes one)`,
+			);
+		}
+	};
 	for (const method of Object.keys(faults) as Array<MemoryFileSystemFaultMethod>) {
 		const fault = faults[method];
-		if (isGate(fault)) {
-			if (method === "stream" || method === "sink" || method === "watch") {
-				throw new RangeError(
-					`MemoryFileSystem faults: a gate holds an Effect-returning member, and "${method}" is not one (stream and sink run through "open", which a gate can hold)`,
-				);
-			}
-			gates.set(method, { gate: fault, holds: armGate(fault), tracker: trackerOf(fault) });
+		if (isInterleave(fault)) {
+			assertEffectful(method, "an interleave runs beside");
+			interleaves.set(method, { interleave: fault, matches: armSelection(fault) });
+		} else if (isGate(fault)) {
+			assertEffectful(method, "a gate holds");
+			gates.set(method, { gate: fault, holds: armSelection(fault), tracker: trackerOf(fault) });
 		} else if (fault !== undefined) {
 			armed.set(method, armFault(fault as ArmedHandler | MemoryFileSystemTransientFault));
 		}
@@ -176,12 +246,32 @@ export const wrapFaulty = (
 	): FileSystem.FileSystem[Method] => {
 		const handler = armed.get(method);
 		const gated = gates.get(method);
-		if (handler === undefined && gated === undefined) {
+		const interleaved = interleaves.get(method);
+		if (handler === undefined && gated === undefined && interleaved === undefined) {
 			return target;
 		}
 		const delegate = target as (...args: ReadonlyArray<unknown>) => Effect.Effect<unknown, unknown, unknown>;
 		// A gate holds the real call; a spy beside it (in `handler`) runs first.
 		const proceed = (args: ReadonlyArray<unknown>): Effect.Effect<unknown, unknown, unknown> => {
+			if (interleaved !== undefined) {
+				const { interleave, matches } = interleaved;
+				if (!matches(method, args)) return delegate(...args);
+				// A change that fails never staged the race, so it is a defect, not an answer of the filesystem.
+				const change = Effect.suspend(() => interleave.run(base)).pipe(
+					Effect.orDie,
+					Effect.andThen(
+						Effect.sync(() => {
+							runsOf(interleave).count += 1;
+						}),
+					),
+				);
+				return interleave.at === "before"
+					? Effect.andThen(change, () => delegate(...args))
+					: Effect.result(delegate(...args)).pipe(
+							Effect.tap(() => change),
+							Effect.flatMap(Effect.fromResult),
+						);
+			}
 			if (gated === undefined) return delegate(...args);
 			const { gate, holds, tracker } = gated;
 			// Every call reaching the gate counts toward `peak` from its arrival to
@@ -345,6 +435,9 @@ export const wrapFile = (file: FileSystem.File, overrides: MemoryFileSystemFileF
 	const stat = property("stat");
 	const sync = property("sync");
 	return {
+		// Not a member of core's `File`, but the node adapter and memfs both carry the descriptor as `fd`, and code that
+		// looks for it there would otherwise find none on a wrapped file.
+		...(Predicate.hasProperty(file, "fd") ? { fd: file.fd } : undefined),
 		[FileSystem.FileTypeId]: FileSystem.FileTypeId,
 		get stat() {
 			return stat() as FileSystem.File["stat"];

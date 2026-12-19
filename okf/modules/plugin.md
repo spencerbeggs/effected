@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-17T17:47:37Z
+  at: 2026-12-19T04:09:44Z
 x-okfit-integrity:
   generated:
-    body: ce090d7295dd37ce
+    body: d8ed362d14d026e8
 ---
 
 # @effected/plugin
@@ -27,6 +27,7 @@ x-okfit-integrity:
 - `./tsconfig/*`: the presets a consumer's tsconfig extends, `@effected/plugin/tsconfig/ecma.json`, `action.json`, `root.json` and `effect.json`, from `public/tsconfig/`, because the build copies only `public/` into the package. `ecma.json` is for a library or tool package (`nodenext`, incremental, a `dist/.tsbuildinfo.lib`); `action.json` is for a GitHub Action, a drop-in for `@savvy-web/github-action-builder/tsconfig/action.json` (`ESNext`/`bundler`, `noEmit`, no incremental state, so a typecheck writes nothing into the committed `dist/`). `effected action init` scaffolds an `action.json` extends. `effect.json` is the Effect language service's rule profile and holds one `compilerOptions.plugins` entry and nothing else, so it is added after a base preset through array `extends`; its override patterns are rooted (`/**/src/**`) because an override resolves from the directory of the file that declares it ([types:check is effect-tsgo tsc](../decisions/effect-language-service.md)). The package peers `@effect/tsgo` beside `typescript`, because a consumer's `types:check` runs `effect-tsgo tsc`.
 - `./env`: a types-only ambient declaration, `@effected/plugin/env`, for `process.env.__PACKAGE_VERSION__` (`readonly __PACKAGE_VERSION__?: string` on `NodeJS.ProcessEnv`). A consumer writes `/// <reference types="@effected/plugin/env" />` where it once referenced the savvy bundler's env types. It lives in `public/env.d.ts`, not `src/`: under `src/` it joins this package's own program, where `ProcessEnv` stops being a pure index signature and `bundler/src/meta/config.ts` fails a weak-type check. A test compiles a consumer under `noPropertyAccessFromIndexSignature` with a control that fails without the reference.
 - `./testing`: `SpanCapture`, `MetricSnapshot`, `OtlpCollector`, `OtlpCollectorTimeout`, `assertSame`, `assertNotSame` and the types `CapturedSpan`, `SpanAncestorsOptions`, `SpanCaptureShape`, `SpanOutcome`, `MetricSeries`, `OtlpAttributes`, `OtlpCollectorUntilOptions`, `OtlpExportedSpan`, `OtlpExportedLog`, `TypesDiffer` and `TypesMatch`, re-exported from the private [`@effected/testing`](testing.md), which holds the one implementation. A consumer's tests assert the spans and metrics a program emits with them, a span's place under another through `SpanCapture.ancestors` and `ancestorNames` (matched by `CapturedSpan`'s `spanId` and `parentSpanId`), what a program exporting from a child process actually posted through `OtlpCollector`, a loopback OTLP/HTTP JSON collector that serves on the `HttpServer` the test provides (`NodeHttpServer.layerTest`), and a type exactly through `assertSame` and `assertNotSame`, which the typecheck enforces and which do nothing at run time. It is the only entry that runs on the consumer's `effect` (see the boundary below).
+- `./testing/schema`: `AjvInstanceValidator` from [`@effected/engine`](engine.md), with `InstanceValidator`, `InstanceValidatorError`, `InstanceFinding` and their types from [`@effected/schemastore`](schemastore.md). A consumer's test validates a value against a JSON Schema document in process, where it used to start `effected schema validate`. Like `./testing` it runs on the consumer's `effect`. It is a partition of its own so that `./testing` never loads `ajv`.
 - `PLUGIN_VERSION`, replaced at build. No logic belongs here.
 
 ## Boundaries

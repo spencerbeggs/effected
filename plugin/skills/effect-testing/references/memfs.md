@@ -18,6 +18,7 @@ assertion runs, how to fault it, and the traps that make a memfs test lie.
 | A failure mid-run | `options.faults` on any seeded constructor; `handle.withFaults` for the ports |
 | Count or record calls without changing them | `options.spies` — void observers that always delegate |
 | Fail writes (or reads) on an opened handle | an `open` fault in factory form returning `MemoryFileSystem.wrapFile(file, overrides)` |
+| A path that changes between two calls, such as a file that becomes a link | `MemoryFileSystem.interleave(run, { path })` as the fault of the call it must land beside |
 | Drive watch events yourself | `watchEvents: "manual"` on `makeHandle`/`makeSync`, then `handle.emit(path, event)`; `handle.watcherCount()` |
 | A port driven by a win32 path implementation | `syncFileSystem(volume, { pathStyle: "win32" })` (or `promisesFileSystem`); seed under `/C:/…` |
 | The code also needs `Path` | `MemoryFileSystem.layerWithPath(seed, options)` — `layerWith` plus core's `Path.layer` |
@@ -245,7 +246,8 @@ const Spied = MemoryFileSystem.layerWith({ "/a.txt": "a" }, { spies: { readFile:
 ```
 
 To fault an **opened file**, wrap the handle `open` returns. A memfs `File` is
-a class instance, so a spread copies none of its members;
+a class instance, so `{ ...file }` copies none of its members and a `Proxy` is
+not needed;
 `MemoryFileSystem.wrapFile(file, overrides)` forwards them all and takes
 delegate-by-default handlers (or `failTimes`) per member. Use the factory form
 so the `open` fault reaches the unfaulted `open`; core's derived `sink` writes
@@ -407,6 +409,44 @@ no `Fiber.poll`. It answers the fiber's `Exit`, or `undefined` while it runs
 notes map `Fiber.poll` to it). Wrap it in `Effect.sync` when the read must be
 sequenced as an effect. For work you did not fork yourself, complete a
 `Deferred` where it ends and read `Deferred.isDone`.
+
+**Change a path between two calls with `MemoryFileSystem.interleave`**, for
+code that checks a path and then uses it. It is a fault value too: register it
+under the call the change must land beside. `at: "before"` (the default) lands
+it after everything the code did earlier, so the call itself meets the change,
+and `at: "after"` lands it once the call has answered. The call always runs for
+real, and the change needs no second fiber.
+
+```ts
+import { assert, it } from "@effect/vitest";
+import { MemoryFileSystem } from "@effected/memfs";
+import { Effect, FileSystem } from "effect";
+
+it.effect("a link swapped in after the check is what gets read", () => {
+  const swap = MemoryFileSystem.interleave(
+    (fs) => fs.remove("/root/a.md").pipe(Effect.andThen(fs.symlink("/outside/a.md", "/root/a.md"))),
+    { path: "/root/a.md" },
+  );
+  return Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    assert.strictEqual((yield* fs.lstat("/root/a.md")).type, "File"); // the check passes
+    assert.strictEqual(yield* fs.readFileString("/root/a.md"), "OUTSIDE");
+    assert.strictEqual(swap.ran, 1); // the race was staged
+  }).pipe(
+    Effect.provide(
+      MemoryFileSystem.layerWith({ "/root/a.md": "a", "/outside/a.md": "OUTSIDE" }, { faults: { readFile: swap } }),
+    ),
+  );
+});
+```
+
+Assert `ran`. A path spelled another way, or code that reads through `open`
+where you faulted `readFile`, never meets the change, and a test that expects
+success then passes with no race in it. `when: () => armed` keeps it off until
+the setup is done, and `nth: 2` starts at the second matching call, for code
+that opens the same path more than once. Over a real directory, hang it on the node adapter, and let
+`run` use the host's own `fs` if that is simpler:
+`MemoryFileSystem.layerFaulty({ rename: swap }).pipe(Layer.provide(NodeFileSystem.layer))`.
 
 **Prove a program touches no file with `MemoryFileSystem.layerDying`.** Every
 member, the derived ones and `watch` included, dies with a defect naming the

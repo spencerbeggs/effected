@@ -30,6 +30,8 @@ export { TraceLevel, type TraceLevelReading } from "./TraceLevel.js";
 export {
 	UntrustedText,
 	type UntrustedTextBlockOptions,
+	type UntrustedTextHazard,
+	type UntrustedTextHazardKind,
 	type UntrustedTextLineOptions,
 	type UntrustedTextSpan,
 } from "./UntrustedText.js";

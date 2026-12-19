@@ -41,8 +41,11 @@ const MEMBERS: ReadonlyArray<MemoryFileSystemFaultMethod> = [
 	"writeFile",
 ];
 
-/** The random temp name, so a recorded call reads the same on every run. */
-const stable = (value: unknown) => String(value).replace(/\.effected-[0-9a-z]+\.tmp$/, "TEMP");
+/** The random temp name and the descriptor number, so a recorded call reads the same on every run. */
+const stable = (value: unknown) =>
+	String(value)
+		.replace(/\.effected-[0-9a-z]+\.tmp$/, "TEMP")
+		.replace(/^\/proc\/self\/fd\/\d+$/, "OPENED");
 
 /**
  * A layer over `seed` that records each FileSystem call as `member path` (`rename from to`, `link from to`), and each `writeAll` and
@@ -87,6 +90,8 @@ const TARGET = "/work/config.json";
 const TEMP = "/work/TEMP";
 const ROOT = "/root";
 const NESTED = "/root/sub/config.json";
+/** Where the file a confined call opened is, asked of the platform before it is read or written. */
+const LOCATED = "readLink OPENED";
 
 /** The confined write's check for NESTED: every directory below the root, the directory's realPath, the target. */
 const check = ["lstat /root/sub", "realPath /root/sub", `lstat ${NESTED}`];
@@ -160,6 +165,7 @@ describe("AtomicFile.write call order", () => {
 				`access ${NESTED}`,
 				...check,
 				"open /root/sub/TEMP",
+				LOCATED,
 				"writeAll",
 				"sync",
 				...check,
@@ -182,6 +188,7 @@ describe("AtomicFile.write call order", () => {
 				`access ${NESTED}`,
 				...short,
 				"open /root/sub/TEMP",
+				LOCATED,
 				"writeAll",
 				"sync",
 				...short,
@@ -380,29 +387,33 @@ describe("AtomicFile.readText call order", () => {
 		}).pipe(Effect.provide(layer));
 	});
 
-	it.effect("confined: the check, readFile of the real target, the check again", () => {
+	it.effect("confined: the check, open of the real target, where it is, the check again", () => {
 		const { calls, layer } = recording({ [NESTED]: "text" });
 		return Effect.gen(function* () {
 			yield* AtomicFile.readText(NESTED, { confineTo: ROOT });
-			assert.deepStrictEqual(calls, [`realPath ${ROOT}`, ...check, `readFile ${NESTED}`, ...check]);
+			assert.deepStrictEqual(calls, [`realPath ${ROOT}`, ...check, `open ${NESTED}`, LOCATED, ...check]);
 		}).pipe(Effect.provide(layer));
 	});
 
-	it.effect('links: "resolve": realPath of the root and the target, readFile of the real path, realPath again', () => {
-		const { calls, layer } = recording({
-			"/root/a/one.md": "one",
-			"/root/alias.md": MemoryFileSystem.symlink("a/one.md"),
-		});
-		return Effect.gen(function* () {
-			yield* AtomicFile.readText("/root/alias.md", { confineTo: ROOT, links: "resolve" });
-			assert.deepStrictEqual(calls, [
-				`realPath ${ROOT}`,
-				"realPath /root/alias.md",
-				"readFile /root/a/one.md",
-				"realPath /root/alias.md",
-			]);
-		}).pipe(Effect.provide(layer));
-	});
+	it.effect(
+		'links: "resolve": realPath of the root and the target, open of the real path, where it is, realPath again',
+		() => {
+			const { calls, layer } = recording({
+				"/root/a/one.md": "one",
+				"/root/alias.md": MemoryFileSystem.symlink("a/one.md"),
+			});
+			return Effect.gen(function* () {
+				yield* AtomicFile.readText("/root/alias.md", { confineTo: ROOT, links: "resolve" });
+				assert.deepStrictEqual(calls, [
+					`realPath ${ROOT}`,
+					"realPath /root/alias.md",
+					"open /root/a/one.md",
+					LOCATED,
+					"realPath /root/alias.md",
+				]);
+			}).pipe(Effect.provide(layer));
+		},
+	);
 });
 
 describe("AtomicFile.update call order", () => {
@@ -438,7 +449,8 @@ describe("AtomicFile.update call order", () => {
 				`writeFile ${NESTED}.lock`,
 				`realPath ${ROOT}`,
 				...check,
-				`readFile ${NESTED}`,
+				`open ${NESTED}`,
+				LOCATED,
 				...check,
 				`realPath ${ROOT}`,
 				...check,
@@ -446,6 +458,7 @@ describe("AtomicFile.update call order", () => {
 				`access ${NESTED}`,
 				...check,
 				"open /root/sub/TEMP",
+				LOCATED,
 				"writeAll",
 				"sync",
 				...check,
@@ -500,6 +513,7 @@ describe("AtomicFile.create call order", () => {
 				`realPath ${ROOT}`,
 				...check,
 				"open /root/sub/TEMP",
+				LOCATED,
 				"writeAll",
 				"sync",
 				...check,
@@ -534,7 +548,14 @@ describe("AtomicFile.readBytes call order", () => {
 		const { calls, layer } = recording({ [NESTED]: "old" });
 		return Effect.gen(function* () {
 			yield* AtomicFile.readBytes(NESTED, { maxBytes: 10, confineTo: ROOT });
-			assert.deepStrictEqual(calls, [`realPath ${ROOT}`, ...check, `lstat ${NESTED}`, `open ${NESTED}`, ...check]);
+			assert.deepStrictEqual(calls, [
+				`realPath ${ROOT}`,
+				...check,
+				`lstat ${NESTED}`,
+				`open ${NESTED}`,
+				LOCATED,
+				...check,
+			]);
 		}).pipe(Effect.provide(layer));
 	});
 
@@ -552,6 +573,7 @@ describe("AtomicFile.readBytes call order", () => {
 					"realPath /root/alias",
 					`stat ${NESTED}`,
 					`open ${NESTED}`,
+					LOCATED,
 					"realPath /root/alias",
 				]);
 			}).pipe(Effect.provide(layer));

@@ -37,9 +37,10 @@ export interface SourceLine {
  * per the spec's security note; the replacement is length-preserving so
  * offsets stay aligned with the original source.
  *
- * A single trailing `\n` does not produce a final empty line (upstream's
- * rule — the document "foo\n" is one line, not two). A trailing bare `\r`
- * does, which is also upstream's behavior: the extra blank line is inert.
+ * A trailing line ending does not produce a final empty line: the document
+ * "foo\n" is one line, not two. Upstream applies that to `\n` alone, which
+ * gives an unclosed code fence an extra blank line when the text ends with a
+ * bare `\r`.
  *
  * `from` is where the scan begins: `1` past a skipped leading byte order
  * mark, else `0`. The first line then starts at `from`, so every `start`
@@ -65,11 +66,9 @@ export const preprocessLines = (text: string, from = 0): ReadonlyArray<SourceLin
 		}
 	}
 
-	// The trailing segment: either the last line of a text that does not end
-	// with a terminator, or the empty remainder after one that does. Upstream
-	// drops that remainder only for `\n` (`input.charCodeAt(len - 1) === 10`),
-	// so a bare-`\r`-terminated text keeps a final blank line.
-	if (start < text.length || !text.endsWith("\n")) {
+	// The last line of a text that does not end with a line ending. An empty
+	// text is one empty line.
+	if (start < text.length || lines.length === 0) {
 		lines.push({ text: replaceNul(text.slice(start)), start });
 	}
 

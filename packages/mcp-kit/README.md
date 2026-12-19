@@ -72,7 +72,7 @@ console.log(ToolFailure.message("Config missing.", { hint: "Run init." }));
 // => Config missing. Run init.
 ```
 
-`ToolFailure.truncate` caps a caller-supplied value at `ToolFailure.ECHO_LIMIT` (200 UTF-16 code units) before it is echoed into a message, backing off one unit rather than splitting a surrogate pair. A value the engine itself produced — a path, a diagnostic — can take the larger `ToolFailure.ENGINE_ECHO_LIMIT` (2000):
+`ToolFailure.truncate` caps a caller-supplied value at `ToolFailure.ECHO_LIMIT` (200 UTF-16 code units) before it is echoed into a message, backing off rather than splitting a surrogate pair or a `<U+202E>` marker. A value the engine itself produced — a path, a diagnostic — can take the larger `ToolFailure.ENGINE_ECHO_LIMIT` (2000):
 
 ```ts
 import { ToolFailure } from "@effected/mcp-kit";

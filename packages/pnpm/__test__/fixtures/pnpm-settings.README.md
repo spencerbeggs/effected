@@ -1,22 +1,56 @@
-# pnpm 12.24.0 settings inventory
+# pnpm settings inventories
 
-`pnpm-12.24.0-settings.json` lists every setting pnpm 12.24.0 reads from a
-settings source, extracted from the pnpm source vendored at `.repos/pnpm`,
-pinned to tag `v12.24.0`. The coverage tests in `__test__/settings/` hold the
-`@effected/pnpm/settings` catalog to it: same names, same locations, same
-documentation anchors.
+Each file lists every setting one pnpm reads from a settings source, extracted
+from that pnpm's source. The coverage tests in `__test__/settings/` hold the
+`@effected/pnpm/settings` catalog to both.
+
+| File | pnpm | Source |
+| --- | --- | --- |
+| `pnpm-12-settings.json` | 12.30.1 | `.repos/pnpm`, pinned to tag `v12.30.1` |
+| `pnpm-13-settings.json` | 13.0.0-alpha.0 | A checkout of tag `v13.0.0-alpha.0`, not vendored |
+
+The method below cites pnpm 12's paths; pnpm 13 keeps them.
+
+## Hook input
+
+`pnpm-12-hook-input.json` and `pnpm-13-hook-input.json` hold what each pnpm
+handed an `updateConfig` hook during `pnpm install` in a project with an empty
+`pnpm-workspace.yaml`, no global config and a bare environment. `<root>` stands
+for the temporary directory. They were captured on macOS, so the values pnpm
+computes from the machine are that machine's; the tests check only that those
+are present. To capture again, with any pnpm binary:
+
+```sh
+node scripts/capture-hook-input.mts --pnpm <path to a pnpm binary>
+```
 
 ## Regenerating
 
 From `packages/pnpm`:
 
 ```sh
-node scripts/extract-pnpm-settings.mts          # rewrite the fixture
-node scripts/extract-pnpm-settings.mts --check  # exit 1 if the fixture is stale
+node scripts/extract-pnpm-settings.mts          # rewrite the pnpm 12 fixture
+node scripts/extract-pnpm-settings.mts --check  # exit 1 if it is stale
 ```
 
-Re-run after re-pinning `.repos/pnpm`, then reconcile the catalog with
-whatever the coverage tests report.
+For pnpm 13, check out its tag somewhere outside the repository and name it. The
+major, and so the fixture written, comes from the checkout's own version:
+
+```sh
+git clone --depth 1 --branch v13.0.0-alpha.0 https://github.com/pnpm/pnpm /tmp/pnpm-13
+node scripts/extract-pnpm-settings.mts --source /tmp/pnpm-13
+```
+
+Re-run after re-pinning `.repos/pnpm` or after a pnpm 13 prerelease, then
+reconcile the catalog with whatever the coverage tests report. The inventory
+holds top-level settings: a key added inside a section (`skills.gitignore`)
+changes nothing here, so read the diff of
+`pnpm/crates/config/src/workspace_yaml/` between the two tags as well.
+
+13.0.0-alpha.0 was cut before pnpm 12.30, so its `patchedDependencies` and
+`skills` are the older forms. That is timing, not a removal: the catalog keeps
+the pnpm 12 form for pnpm 13, and the coverage test names the two. Drop them
+from its list once a pnpm 13 prerelease carries them.
 
 ## What counts as a setting
 
@@ -38,6 +72,10 @@ Excluded, and listed separately:
   `WorkspaceSettings` fields only so `pnpm config get` can show them.
 - `otherVersions`: `SETTINGS_OF_OTHER_PNPM_VERSIONS` in the same file
   (`confirmModulesPurge`, a pnpm 11 setting pnpm 12 does not read).
+- `deprecated`: `DEPRECATED_SETTINGS`, the settings pnpm 12 reads and reports,
+  each with pnpm's advice.
+- `removed`: `REMOVED_SETTINGS`, the same list in pnpm 13, which no longer reads
+  them.
 - `include`, the top-level key that delegates settings to other files
   (`crates/workspace/src/include.rs`), is document structure rather than a
   setting, and is not a `WorkspaceSettings` field.
@@ -81,7 +119,8 @@ macro or assignment that reads it: `json` (`json_field!`, `tri_array_field!`:
 direct string assignments), `jsonOrText` (`enum_field!`:
 `parse_json_or_string`), `flag` (`verifyDepsBeforeRun`, whose unrecognized
 value reads as `true`) and `subkeys` (`nodePackageMap`, `macosBackup`, read
-through `get_or_insert_default` from one variable per key). The extractor fails
+through `get_or_insert_default` from one variable per key, and `skills`, read by
+a macro over the section). The extractor fails
 on an unknown macro or a setting read two ways. The `json` boolean reading was
 confirmed against the pnpm 12 binary: `PNPM_CONFIG_ENABLE_GLOBAL_VIRTUAL_STORE`
 set to `yes`, `TRUE` or `"true"` reads as unset, `true` as `true`.

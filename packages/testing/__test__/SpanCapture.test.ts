@@ -296,6 +296,7 @@ describe("SpanCapture.ancestors", () => {
 			sampled: true,
 			attributes: new Map(),
 			outcome: "success",
+			timesEnded: 1,
 		});
 		const a = span("a", "1", "2");
 		const b = span("b", "2", "3");
@@ -305,4 +306,28 @@ describe("SpanCapture.ancestors", () => {
 		const self = span("self", "9", "9");
 		assert.deepStrictEqual(SpanCapture.ancestors([self], self), []);
 	});
+});
+
+describe("SpanCapture timesEnded", () => {
+	it.effect("counts every end, and a span ended twice has the first outcome", () =>
+		Effect.gen(function* () {
+			const { spans } = yield* SpanCapture.run(
+				Effect.gen(function* () {
+					yield* Effect.makeSpan("open");
+					yield* Effect.void.pipe(Effect.withSpan("once"));
+					const twice = yield* Effect.makeSpan("twice");
+					twice.end(1n, Exit.void);
+					twice.end(2n, Exit.fail("late"));
+				}),
+			);
+			assert.deepStrictEqual(
+				spans.map((span) => [span.name, span.timesEnded, span.outcome]),
+				[
+					["open", 0, "unended"],
+					["once", 1, "success"],
+					["twice", 2, "success"],
+				],
+			);
+		}),
+	);
 });

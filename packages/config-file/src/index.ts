@@ -39,6 +39,7 @@ export {
 	ConfigIssueOrigin,
 	ConfigValidationError,
 } from "./ConfigFile.js";
+export type { ConfigContributionOptions } from "./ConfigMerge.js";
 export { ConfigMerge } from "./ConfigMerge.js";
 export type { ConfigFileMigration, ConfigMigrationOptions } from "./ConfigMigration.js";
 export { ConfigMigration, ConfigMigrationError, ConfigVersionError, VersionAccess } from "./ConfigMigration.js";

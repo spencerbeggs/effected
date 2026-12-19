@@ -71,7 +71,38 @@ const SideEffectsCacheSettings = Schema.Struct({
 	write: Schema.optionalKey(Bool),
 	remote: Schema.optionalKey(RemoteSideEffectsCache),
 	exclude: Schema.optionalKey(StringArray),
+	key: Schema.optionalKey(
+		closed({ env: Schema.optionalKey(StringArray), excludeNodeVersion: Schema.optionalKey(Bool) }),
+	),
 });
+
+const UNUSED_PATCH_POLICIES = ["error", "warn", "ignore"] as const;
+const UnusedPatchPolicy = Schema.Literals(UNUSED_PATCH_POLICIES);
+
+/** One patch: its file, or the file with its own policy and the advisories it fixes. */
+const PatchedDependency = Schema.Union([
+	Str,
+	closed({
+		path: Str,
+		unused: Schema.optionalKey(UnusedPatchPolicy),
+		fixes: Schema.optionalKey(StringArray),
+	}),
+]);
+
+const PatchedDependencyMap = Schema.Record(Schema.String, PatchedDependency);
+
+/** `patchedDependencies`: the map, or a section holding it under `rules` beside `unused`. */
+const PatchedDependencies = Schema.Union([
+	closed({ rules: PatchedDependencyMap, unused: Schema.optionalKey(UnusedPatchPolicy) }),
+	PatchedDependencyMap.check(
+		Schema.makeFilter((map) => {
+			if (Schema.is(PatchedDependencyMap)(map.rules)) return "Package entries cannot sit beside `rules`";
+			return UNUSED_PATCH_POLICIES.some((policy) => policy === map.unused)
+				? "`unused` needs the patches under `rules`"
+				: true;
+		}),
+	),
+]);
 
 /** The build, scripts and patch settings (`docs/settings/build.md`). */
 export const build = {
@@ -156,10 +187,10 @@ export const build = {
 		anchor: "settings/build#nodeoptions",
 	}),
 	patchedDependencies: entry("patchedDependencies", {
-		schema: StringRecord,
-		kind: "stringRecord",
+		schema: PatchedDependencies,
+		kind: "union",
 		description:
-			"Patches to apply to dependencies: keys are `name` or `name@version`, values are patch file paths, relative to the workspace root or absolute.",
+			"Patches to apply to dependencies: keys are `name` or `name@version`, values are patch file paths, relative to the workspace root or absolute, or `{ path, unused, fixes }`. Either the map itself, or a section holding it under `rules` beside `unused` (`error`, `warn` or `ignore`), which decides what an install does about a patch that matched no dependency; a patch's own `unused` wins.",
 		summary: "Patch files to apply to dependencies, keyed by package name or name and version.",
 		locations: ["workspace", "env"],
 		envFormat: "json",
@@ -221,7 +252,7 @@ export const build = {
 		schema: Schema.Union([Bool, SideEffectsCacheSettings]),
 		kind: "union",
 		description:
-			"Use and cache the results of (pre/post)install hooks. A boolean sets reading and writing together; the object form sets `read`, `write`, a `remote` cache and the packages to `exclude`.",
+			"Use and cache the results of (pre/post)install hooks. A boolean sets reading and writing together; the object form sets `read`, `write`, a `remote` cache, the packages to `exclude`, and what goes into the cache `key`.",
 		summary: "Caches the results of dependency install scripts, or configures that cache in the object form.",
 		locations: ["workspace", "global", "env"],
 		envFormat: "json",
@@ -239,11 +270,13 @@ export const build = {
 		anchor: "settings/build#sideeffectscachereadonly",
 	}),
 	skills: entry("skills", {
-		schema: Schema.Struct({ dirs: Schema.optionalKey(StringArray) }),
+		schema: Schema.Struct({ dirs: Schema.optionalKey(StringArray), gitignore: Schema.optionalKey(Bool) }),
 		kind: "object",
-		description: "The directories, relative to the workspace root, that pnpm links approved agent skills into.",
-		summary: "The directories pnpm links approved agent skills into.",
-		locations: ["workspace"],
+		description:
+			"The directories, relative to the workspace root, that pnpm links approved agent skills into (`dirs`), and whether pnpm lists those links in each directory's `.gitignore` (`gitignore`). A project's `pnpm-workspace.yaml` may set `dirs` only to an empty list, which turns agent skills off; pnpm ignores a list of directories there.",
+		summary: "The directories pnpm links approved agent skills into, and whether it gitignores the links.",
+		locations: ["workspace", "global", "env"],
+		envFormat: "subkeys",
 		anchor: "settings/build#skillsdirs",
 	}),
 	strictDepBuilds: entry("strictDepBuilds", {

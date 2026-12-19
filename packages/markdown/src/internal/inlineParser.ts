@@ -71,6 +71,8 @@ import type {
 import { MAX_NESTING_DEPTH } from "./limits.js";
 import { globalOf, stickyOf } from "./patterns.js";
 import { sourceOffsetAt } from "./segments.js";
+import type { TextRun } from "./textSources.js";
+import { registerTextSource } from "./textSources.js";
 
 const C_UNDERSCORE = 0x5f;
 const C_ASTERISK = 0x2a;
@@ -157,15 +159,20 @@ class InlineMaterializer {
 
 		const children: PhrasingContent[] = [];
 		let pendingText: InlineNode | undefined;
+		let runs: TextRun[] = [];
 
 		const flushText = (): void => {
 			if (pendingText === undefined) {
 				return;
 			}
 			if (pendingText.value.length > 0) {
-				children.push(
-					Text.make({ value: pendingText.value, position: this.position(pendingText.start, pendingText.end) }),
-				);
+				const position = this.position(pendingText.start, pendingText.end);
+				const text = Text.make({ value: pendingText.value, position });
+				// No run is longer than its source, so equal lengths mean a verbatim value.
+				if (position.end.offset - position.start.offset !== text.value.length) {
+					registerTextSource(text, runs, (index) => this.offsetAt(index));
+				}
+				children.push(text);
 			}
 			pendingText = undefined;
 		};
@@ -176,7 +183,9 @@ class InlineMaterializer {
 				// text nodes side by side are one mdast text node.
 				if (pendingText === undefined) {
 					pendingText = makeInlineNode("text", node.start, node.end, node.value);
+					runs = [this.runOf(node, 0)];
 				} else {
+					runs.push(this.runOf(node, pendingText.value.length));
 					pendingText.value += node.value;
 					pendingText.end = node.end;
 				}
@@ -192,6 +201,22 @@ class InlineMaterializer {
 
 		flushText();
 		return children;
+	}
+
+	private runOf(node: InlineNode, at: number): TextRun {
+		const { start, end, value } = node;
+		return { at, start, end, verbatim: end - start === value.length };
+	}
+
+	/** A code span, with its mapping recorded when a line of it lost a container prefix. */
+	private codeSpan(node: InlineNode, position: Position): InlineCode {
+		const code = InlineCode.make({ value: node.value, position });
+		if (position.end.offset - position.start.offset !== node.end - node.start) {
+			const start = node.start + (node.end - node.start - node.value.length) / 2;
+			const run = { at: 0, start, end: start + node.value.length, verbatim: true };
+			registerTextSource(code, [run], (index) => this.offsetAt(index));
+		}
+		return code;
 	}
 
 	/**
@@ -220,7 +245,7 @@ class InlineMaterializer {
 
 		switch (node.type) {
 			case "inlineCode":
-				return InlineCode.make({ value: node.value, position });
+				return this.codeSpan(node, position);
 			case "html":
 				return Html.make({ value: node.value, position });
 			case "break":

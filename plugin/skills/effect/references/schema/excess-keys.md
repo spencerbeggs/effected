@@ -27,25 +27,67 @@ Pair it with **`errors: "all"`**. The default reports the first issue only, so a
 file with three typos surfaces one per run — fix, re-run, discover the next. The
 extra work only happens on a document that is already failing.
 
-**A rest does not make a struct stricter — it switches excess checking off.**
-This is the opposite of what the shape suggests, and it is worth probing rather
-than reasoning about:
+**A rest takes the keys it matches out of excess checking, and it judges the
+declared keys too.** Both are the opposite of what the shape suggests:
 
-| Spelling | `{ a: "x", b: 1 }` under `onExcessProperty: "error"` |
+| Spelling, with `a: String` | `{ a: "x", b: 1 }` under `onExcessProperty: "error"` |
 | --- | --- |
-| `Schema.Struct({ a })` | **rejected** — the strict path |
+| `Schema.Struct({ a })` | **rejected** at `["b"]`, the strict path |
 | `Schema.StructWithRest(Struct({ a }), [Record(String, Unknown)])` | **accepted**, and `b` is *preserved* |
-| `Schema.Struct({ a }, { rest: Never })` | accepted, `b` dropped — v4's `Struct` takes only `fields`, so a `rest` option is an ignored extra argument |
-| `Schema.StructWithRest(Struct({ a }), [Record(String, Never)])` | rejected — but so is the valid `{ a: "x" }`, because the index signature covers `a` too |
+| `Schema.StructWithRest(Struct({ a }), [Record(String, Number)])` | rejected at `["a"]`: the record judges every key it matches, `a` included |
+| `Schema.StructWithRest(Struct({ a }), [Record(String, Never)])` | rejected, but so is the valid `{ a: "x" }`, for the same reason |
+| `Schema.StructWithRest(Struct({ a }), [Record(TemplateLiteral(["x-", String]), Number)])` | **rejected** at `["b"]`: no rest matches it. `{ a: "x", "x-b": 1 }` is accepted |
+| `Schema.Struct({ a }, { rest: Never })` | rejected at `["b"]`, because `Struct` takes only `fields` and ignores the extra argument |
 
-`SchemaAST.ts` runs the excess pass only when the struct has no index signature,
-so **owning a rest disables it for that struct entirely**, not merely for the
-keys the rest covers. A schema that deliberately admits a pass-through section
-therefore keeps working under `"error"` — but it is permissive about *every*
-key at that level, and siblings without a rest stay strict independently.
+So a rest keyed by a plain `Schema.String` leaves nothing to be excess at its
+level, and a rest keyed by a pattern leaves every key the pattern does not match.
+Structs nested under either stay strict on their own: an unknown key inside one
+is still reported at its path.
 
-So a rest cannot express "these keys and no others" in either direction, and
-`onExcessProperty: "error"` is the only strict path.
+**For "these keys, plus any other key that holds a `V`", use
+`StructWithAdditional(struct, V)` from `@effected/schemastore`.** It judges a
+declared key by its own schema only and any other key by `V` only. A misspelt
+declared key therefore fails at its own path unless its value is a `V` as well,
+and a published document says `additionalProperties: V` ([schemastore reference](../../../effected-packages/references/schemastore.md#a-struct-plus-any-other-key)).
+
+## Accept a document and still name the keys it ignored
+
+To warn about a typo without rejecting the file, decode twice: leniently for the
+value, strictly for the paths. Collect the `UnexpectedKey` issues of the strict
+decode and ignore the rest of it:
+
+```ts
+import { Result, Schema, SchemaIssue } from "effect";
+
+type Path = ReadonlyArray<PropertyKey>;
+
+const unexpectedKeys = (issue: SchemaIssue.Issue, path: Path = []): ReadonlyArray<Path> => {
+  switch (issue._tag) {
+    case "UnexpectedKey":
+      return [path];
+    case "Pointer":
+      return unexpectedKeys(issue.issue, [...path, ...issue.path]);
+    case "Encoding":
+      return unexpectedKeys(issue.issue, path);
+    case "Composite":
+    case "AnyOf":
+      return issue.issues.flatMap((child) => unexpectedKeys(child, path));
+    default:
+      return [];
+  }
+};
+
+const Config = Schema.Struct({ lint: Schema.Struct({ level: Schema.optionalKey(Schema.String) }) });
+const input = { lint: { levle: "off" }, top: 1 };
+
+const value = Schema.decodeUnknownResult(Config)(input); // Success({ lint: {} })
+const strict = Schema.decodeUnknownResult(Config)(input, { onExcessProperty: "error", errors: "all" });
+const ignored = Result.isFailure(strict) ? unexpectedKeys(strict.failure.issue) : [];
+// [["top"], ["lint", "levle"]]
+```
+
+Below a `Schema.Union` the list is not reliable: each member the input fails
+reports its own unexpected keys, a key another member declares included.
 
 ## A refined `Record` key filters, it does not reject
 

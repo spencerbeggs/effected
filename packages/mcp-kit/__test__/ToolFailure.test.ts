@@ -92,6 +92,26 @@ describe("ToolFailure.truncate", () => {
 		// 199 ASCII chars then an emoji (two code units) straddling index 199-200.
 		assert.strictEqual(ToolFailure.truncate(`${"a".repeat(199)}😀b`), `${"a".repeat(199)}…`);
 	});
+
+	it("never cuts a <U+XXXX> marker in half, whichever of its characters the limit falls on", () => {
+		for (const codePoint of [0x0b, 0x202e, 0xe0041]) {
+			const marker = UntrustedText.marker(codePoint);
+			const value = `ab${marker}cd`;
+			for (let limit = 2; limit < 2 + marker.length; limit++) {
+				assert.strictEqual(ToolFailure.truncate(value, limit), "ab…", `limit ${limit}`);
+			}
+			assert.strictEqual(ToolFailure.truncate(value, 2 + marker.length), `ab${marker}…`);
+		}
+	});
+
+	it("cuts at the limit in text that only opens like a marker", () => {
+		assert.strictEqual(ToolFailure.truncate("a<U+20zz>bcdef", 5), "a<U+2…");
+	});
+
+	it("is the ellipsis alone at a limit below one", () => {
+		assert.strictEqual(ToolFailure.truncate("abc", 0), "…");
+		assert.strictEqual(ToolFailure.truncate("abc", -1), "…");
+	});
 });
 
 describe("ToolFailure.fields", () => {

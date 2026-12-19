@@ -298,10 +298,16 @@ export const outDirFor = (cwd: string, group: TargetGroupId): string =>
  * API Extractor's diagnostics-run input so locations resolve to per-file source. Kept (not stripped)
  * as a cacheable, inspectable build artifact (issue #162).
  *
+ * Each `overrides` partition that writes beside the base has a directory of its own inside it, named by `partition`,
+ * its 1-based position in the list. The per-module pass trims a module to what its own entries use, so two partitions
+ * that share a module, their own or an inlined one, would otherwise overwrite each other's copy of it.
+ *
  * @public
  */
-export const declarationsDirFor = (cwd: string, group: TargetGroupId): string =>
-	join(cwd, "dist/prod", group, "declarations");
+export const declarationsDirFor = (cwd: string, group: TargetGroupId, partition = 0): string =>
+	partition === 0
+		? join(cwd, "dist/prod", group, "declarations")
+		: join(cwd, "dist/prod", group, "declarations", `.partition-${partition}`);
 
 /**
  * Derive the JS-pass tsdown options for one TargetGroup (per-module JS, no dts).

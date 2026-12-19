@@ -25,6 +25,7 @@
 		"./env": "./public/env.d.ts",
 		"./package.json": "./package.json",
 		"./testing": "./src/testing.ts",
+		"./testing/schema": "./src/testing-schema.ts",
 		"./tsconfig/*": "./public/tsconfig/*"
 	},
 	"bin": {
@@ -56,6 +57,7 @@
 		"@effect/tsgo": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
 		"@effected/commands": "workspace:*",
+		"@effected/engine": "workspace:*",
 		"@effected/kit": "workspace:*",
 		"@effected/mcp-kit": "workspace:*",
 		"@effected/testing": "workspace:*",

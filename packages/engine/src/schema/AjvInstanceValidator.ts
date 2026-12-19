@@ -6,12 +6,19 @@ import { makeInstanceAjv } from "./internal/ajv.js";
 // `InstanceFinding` carries the same structure `ValidationFinding` does, but
 // its pointer addresses the INSTANCE — keep the mapping its own function so
 // the two report types never cross.
+/** ajv points an undeclared key's error at the object that holds it, so the message has to name the key. */
+const messageOf = (error: ErrorObject): string => {
+	const message = error.message ?? "instance is not valid";
+	const key: unknown = error.params.additionalProperty ?? error.params.unevaluatedProperty;
+	return typeof key === "string" ? `${message}: ${JSON.stringify(key)}` : message;
+};
+
 const findingFromAjvError = (error: ErrorObject): InstanceFinding =>
 	InstanceFinding.make({
 		// ajv's `instancePath` is already a JSON pointer into the value it
 		// validated — here, the payload instance itself.
 		path: error.instancePath,
-		message: error.message ?? "instance is not valid",
+		message: messageOf(error),
 		keyword: error.keyword,
 	});
 
@@ -34,7 +41,9 @@ const findingFromAjvError = (error: ErrorObject): InstanceFinding =>
  * `validate` compiles the document and runs the instance against it. An
  * instance the document rejects answers `InstanceFinding` values — ajv's
  * structured `instancePath` pointer and `keyword` preserved, `allErrors`
- * on, so one run reports every problem, not just the first. A document the
+ * on, so one run reports every problem, not just the first. A finding for a
+ * key the document does not allow points at the object that holds the key and
+ * names the key in its message. A document the
  * engine cannot compile (a meta-schema failure, a strict-mode rejection, a
  * `$schema` naming a draft other than Draft-07 or 2020-12, a
  * declared keyword whose NAME ajv's grammar refuses) fails

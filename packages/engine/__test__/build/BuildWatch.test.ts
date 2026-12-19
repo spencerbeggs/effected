@@ -185,6 +185,29 @@ describe("BuildWatch.run", () => {
 		}),
 	);
 
+	// macOS reports a change to a watched directory itself under its own name, as a path inside it that does not exist.
+	it.effect("reads a watched directory's own name as the directory, and a real file of that name as the file", () =>
+		Effect.gen(function* () {
+			const { handle, triggers, fiber } = yield* start({
+				seed: { ...SEED, [`${CWD}/.github/workflows/ci.yml`]: "", [`${CWD}/lib/lib`]: "" },
+				watchers: WATCHERS + 2,
+			});
+			yield* burst(handle, [
+				[`${CWD}/.github/.github`, "Update"],
+				[`${CWD}/a`, "Update"],
+			]);
+			assert.deepStrictEqual(yield* triggers, [{ _tag: "Initial" }]);
+
+			yield* burst(handle, [
+				[`${CWD}/lib/lib`, "Update"],
+				[`${CWD}/src/src`, "Update"],
+				[`${CWD}/a`, "Remove"],
+			]);
+			assert.deepStrictEqual(yield* triggers, [{ _tag: "Initial" }, changed("a", "lib/lib", "src")]);
+			yield* Fiber.interrupt(fiber);
+		}),
+	);
+
 	it.effect("ignores the temp files an atomic write of an excluded file leaves beside it", () =>
 		Effect.gen(function* () {
 			const { handle, triggers, fiber } = yield* start({

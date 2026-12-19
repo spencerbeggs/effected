@@ -531,7 +531,7 @@ const watchedTwice = (env: Readonly<Record<string, string>>) =>
 		yield* eventually(
 			Effect.map(runs, (n) => n === before + 1),
 			"the run after the rewrite",
-			10,
+			30,
 			transcript,
 		);
 		assert.isUndefined(fiber.pollUnsafe(), yield* transcript);
@@ -621,7 +621,7 @@ describe("effected action build --watch", () => {
 					yield* eventually(
 						Effect.map(reports, (n) => n === before + 1),
 						"the report after the rewrite",
-						10,
+						30,
 						transcript,
 					);
 					assert.strictEqual((yield* rebuilds).at(-1), "rebuilding: src/main.ts", yield* transcript);

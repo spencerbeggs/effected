@@ -50,6 +50,11 @@ export interface GenerateMetaOptions {
 	 * run over `dtsDir` produces both model and diagnostics (legacy behavior).
 	 */
 	readonly aeInputDir?: string | undefined;
+	/**
+	 * The directory holding an entry's per-module declarations, for each entry whose own is not `aeInputDir`: one that an
+	 * `overrides` partition built. Each lies under `aeInputDir`.
+	 */
+	readonly aeEntryDirs?: Readonly<Record<string, string>> | undefined;
 	/** Map of entry name to the .d.ts basename (without extension) inside dtsDir. */
 	readonly entries: Record<string, string>;
 	/** Map of entry name to its export path (".", "./sub"). */
@@ -140,6 +145,8 @@ export const generateMeta: (
 	} = options;
 	const aeInputDir = options.aeInputDir ?? dtsDir;
 	const splitDiagnostics = aeInputDir !== dtsDir;
+	/** The per-module declarations file of one entry. */
+	const aeEntryDts = (name: string): string => join(options.aeEntryDirs?.[name] ?? aeInputDir, `${entries[name]}.d.ts`);
 	const tsdocConfigPath = yield* writeTsdocConfig(cwd, tsdoc);
 	const packageJsonPath = join(cwd, "package.json");
 
@@ -181,7 +188,7 @@ export const generateMeta: (
 		for (const name of entryNames) {
 			const exportPath = exportPathFor(name);
 			const specifier = exportPath === "." ? packageName : packageName + exportPath.slice(1);
-			selfReferencePaths[specifier] = [join(aeInputDir, `${entries[name]}.d.ts`)];
+			selfReferencePaths[specifier] = [aeEntryDts(name)];
 		}
 	}
 	// API Extractor reads the `.d.ts.map` beside every input it analyzes and crashes (EISDIR) on a
@@ -300,7 +307,7 @@ export const generateMeta: (
 				runApiExtractor({
 					cwd,
 					packageJsonPath,
-					entryDtsPath: join(aeInputDir, `${entries[entryName]}.d.ts`),
+					entryDtsPath: aeEntryDts(entryName),
 					tsconfigPath,
 					tsdocConfigPath,
 					apiJsonPath: perEntryApiJson,

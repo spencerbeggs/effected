@@ -3,7 +3,7 @@
 // byte-identical, where core readFileString drops the mark.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
+import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { PlatformError } from "effect";
 import { Effect, Exit, FileSystem } from "effect";
@@ -25,15 +25,11 @@ const roundTrip = Effect.gen(function* () {
 
 const seeded = (content: Uint8Array) => MemoryFileSystem.layerWithPath({ [TARGET]: content });
 
-/** Runs `swap` against the unfaulted filesystem just before `read` is read: after the check or resolve before it. */
-const swapBeforeRead =
-	(
-		read: string,
-		swap: (fs: FileSystem.FileSystem) => Effect.Effect<void, PlatformError.PlatformError>,
-	): MemoryFileSystemFaultsFactory =>
-	(base) => ({
-		readFile: (path) => (path === read ? Effect.andThen(swap(base), base.readFile(path)) : undefined),
-	});
+/** Runs `swap` just before a confined read opens `read`: after the check or resolve before it. */
+const swapBeforeRead = (
+	read: string,
+	swap: (fs: FileSystem.FileSystem) => Effect.Effect<void, PlatformError.PlatformError>,
+): MemoryFileSystemFaults => ({ open: MemoryFileSystem.interleave(swap, { path: read }) });
 
 describe("AtomicFile.readText", () => {
 	it.effect("keeps a leading BOM in the text and a rewrite is byte-identical", () => {

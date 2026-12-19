@@ -4,7 +4,8 @@ import { Bool, Str, StringArray, Unsigned, entry } from "./schemas.js";
 
 const NodePackageMapType = Schema.Literals(["standard", "loose"]);
 
-const HoistingLimits = Schema.Literals(["none", "workspaces", "dependencies"]);
+/** `workspaces` is the former name of `projects`, which pnpm still reads. */
+const HoistingLimits = Schema.Literals(["none", "projects", "workspaces", "dependencies"]);
 
 /**
  * `nodeLinker` as pnpm 12's `NodeLinkerSetting` reads it: a linker name, or a

@@ -9,10 +9,10 @@ x-okfit-layer: pure
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-15T19:40:43Z
+  at: 2026-12-19T03:20:40Z
 x-okfit-integrity:
   generated:
-    body: fa036c2e7cfa93a8
+    body: d88c69da62bbee7d
 ---
 
 # @effected/kit
@@ -78,6 +78,9 @@ object, which loses TSDoc on its members in the built `.d.ts`.
 | `UntrustedText.marker(codePoint)` | static function | `(codePoint: number) => string`: `<U+` and the number in upper-case hexadecimal, at least four digits, `>`. ASCII, ten code units at most, as wide as it is long, and holds nothing a second pass would mark. Not escaped against the text around it. |
 | `UntrustedTextBlockOptions`, `UntrustedTextSpan` | interfaces | The options of `block` and one piece of `revealed`. `UntrustedTextLineOptions` takes `escapes` and `spaces` too, and its `invisible` is `"remove"` or `"reveal"`: `line` marks what it removes (private-use code points and the braille blank included), still folds line breaks and tabs to a space, counts markers in `limit` and never cuts inside one. |
 | `UntrustedText.verbatim(text)` | static function | `(text: string) => string`: a path, a name or an id that is passed back. Removes only C0 and C1 controls, U+2028, U+2029, the bidi controls (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) and the TAG block, to nothing. No collapsing, trimming or cut, and joiners, selectors, fillers, private-use code points and lone surrogates stay, so an unusual real file name still matches the file. Idempotent. |
+| `UntrustedText.hazards(text)` | static function | `(text: string) => ReadonlyArray<UntrustedTextHazard>`, each `{ offset, length, codePoint, kind, verbatim }`: every code point `line` with its default options removes or replaces, in order, located in the text as given by UTF-16 offset. `kind` (`UntrustedTextHazardKind`) is one of `control`, `line-break`, `bidi`, `bidi-mark`, `tag`, `joiner`, `variation-selector`, `filler`, `private-use`, `noncharacter`, `lone-surrogate`, `invisible`, so a consumer allows the orthographic kinds (`bidi-mark`, `joiner`, `variation-selector`) by filtering. `verbatim` is whether `verbatim` removes it too. It runs the same pass list as `line`, so the two cannot disagree, and a joiner or selector `line` keeps is no entry. White space `line` only folds and text its `limit` cuts are not reported. Linear. |
+| `UntrustedText.marked(text, select?)` | static function | `(text: string, select?: (hazard: UntrustedTextHazard) => boolean) => string`: the text with each selected hazard (all by default) written as a marker and the rest as given, nothing folded or cut. `(hazard) => hazard.verbatim` marks exactly what `verbatim` removes. A function of the hazards and not an option of `verbatim`, because a second parameter on `verbatim` breaks `names.map(UntrustedText.verbatim)` at compile time. |
+| `UntrustedText.cutAt(text, limit)` | static function | `(text: string, limit: number) => number`: the offset to cut at so that at most `limit` code units are kept and no surrogate pair or marker is split. `@effected/mcp-kit`'s `ToolFailure.truncate` is built on it. |
 | `UntrustedText.isControl` / `isLineBreak` / `isBidiControl` / `isTag` / `isInvisible` / `isBlankFiller` / `isJoiner` / `isPresentationSelector` | static predicates | `(codePoint: number) => boolean`: the classes the forms are built from. `isInvisible` is what `line` removes wherever it stands, read from the runtime's Unicode tables; the rest are range checks. `UntrustedText.test.ts` pins the predicates to both forms over every code point, and `@effected/cli-kit`'s `Fmt.sanitize.classes.test.ts` pins what `Fmt.sanitize` gives every code point to these predicates. |
 | `ProcessScope.chdir(host, directory)` | static function | `Effect<void, ProcessScopeError, Scope>`. Enters `directory` and returns to the previous working directory when the scope closes. When the previous one cannot be read (deleted, so `cwd()` throws), the change still happens and nothing is restored; a restore that throws is ignored for the same reason. |
 | `ProcessScope.env(env, patch)` | static function | `Effect<void, never, Scope>`. Applies `patch` to an env record and restores every patched key on close. An `undefined` value deletes the key, and a key absent before is deleted again on restore: nothing ever assigns `undefined`, which Node's `process.env` would store as the string `"undefined"`. |
@@ -360,6 +363,15 @@ target directly.
   selectors, white space, invisible characters, combining marks and lone
   surrogates; its white-space check was watched failing at 16x against a
   trim anchored at the end.
+- `UntrustedText.hazards`, `marked` and `cutAt`: one entry per class, the
+  contextual joiner and selector rules, a grid over every code point against
+  `line` and `verbatim`, and every cut inside a marker
+  (`UntrustedText.hazards.test.ts`). `UntrustedText.hazards.property.test.ts`
+  pins the agreement over generated strings and a fixed corpus of
+  three-piece strings: replacing exactly the reported spans and folding
+  white space is `line`, and removing the ones flagged `verbatim` is
+  `verbatim` (control: a locator that judges a joiner before the invisible
+  characters are removed). Growth is bounded in the hostile file.
 - `UntrustedText`'s classes against the two tables of
   `@effected/github-commands`' `CommandNeutralizer` (what the runner ignores,
   what `quote` escapes): the root `__test__/invisible-character-tables.test.ts`

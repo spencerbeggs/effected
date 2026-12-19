@@ -1629,7 +1629,7 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 			if (valLeading !== undefined) {
 				// The sequence's own leading comment sits at the items' indent.
 				for (const cl of commentBlockLines(valLeading)) {
-					lines.push(ctx.indentSequences ? `${pad}${cl}` : cl);
+					lines.push(ctx.indentSequences && cl !== "" ? `${pad}${cl}` : cl);
 				}
 			}
 			for (let i = startIdx; i < valLines.length; i++) {
@@ -1647,7 +1647,7 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 			lines.push(mapMeta ? `${keyStr}${sep} ${mapMeta}` : `${keyStr}${sep}`);
 			appendTrailing(lines.length - 1, entryTrailing(pair, ctx));
 			if (valLeading !== undefined) {
-				for (const cl of commentBlockLines(valLeading)) lines.push(`${pad}${cl}`);
+				for (const cl of commentBlockLines(valLeading)) lines.push(cl === "" ? "" : `${pad}${cl}`);
 			}
 			for (let i = startIdx; i < valLines.length; i++) {
 				lines.push(valLines[i] === "" ? "" : `${pad}${valLines[i]}`);
@@ -1666,7 +1666,7 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 			lines.push(`${keyStr}${sep}`);
 			appendTrailing(lines.length - 1, keyOwnComment);
 			if (valLeading !== undefined) {
-				for (const cl of commentBlockLines(valLeading)) lines.push(`${pad}${cl}`);
+				for (const cl of commentBlockLines(valLeading)) lines.push(cl === "" ? "" : `${pad}${cl}`);
 			}
 			lines.push(valLines[0] === "" ? "" : `${pad}${valLines[0]}`);
 			appendTrailing(lines.length - 1, valueOwnComment);
@@ -1745,7 +1745,7 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 					lines.push(`${keyStr}${sep}`);
 					appendTrailing(lines.length - 1, entryTrailing(pair, ctx));
 					if (valLeading !== undefined) {
-						for (const cl of commentBlockLines(valLeading)) lines.push(`${pad}${cl}`);
+						for (const cl of commentBlockLines(valLeading)) lines.push(cl === "" ? "" : `${pad}${cl}`);
 					}
 					for (const vl of valLines) {
 						lines.push(vl === "" ? "" : `${pad}${vl}`);

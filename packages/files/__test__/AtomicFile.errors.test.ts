@@ -6,8 +6,13 @@ import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaults, MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { FileSystem, Path } from "effect";
-import { Effect, PlatformError } from "effect";
-import type { AtomicFileReadStep, AtomicFileWriteStep } from "../src/index.js";
+import { Effect, Option, PlatformError } from "effect";
+import type {
+	AtomicFileBytesError,
+	AtomicFileNotRegularError,
+	AtomicFileReadStep,
+	AtomicFileWriteStep,
+} from "../src/index.js";
 import { AtomicFile, AtomicFileReadError, AtomicFileWriteError } from "../src/index.js";
 
 const DIR = "/work";
@@ -422,6 +427,95 @@ describe("isConfinementRefusal tells a refusal from every other failure", () => 
 			const updated = yield* Effect.flip(AtomicFile.update("/work/gone/config.json", (text) => Effect.succeed(text)));
 			assert.strictEqual(updated._tag, "AtomicFileStepError");
 			if (updated._tag === "AtomicFileStepError") assert.isFalse(updated.isConfinementRefusal);
+		}).pipe(provided()),
+	);
+});
+
+describe("refusalReason says which confinement rule refused", () => {
+	const confine = { confineTo: "/work" };
+	const resolve = { confineTo: "/work", links: "resolve" } as const;
+	const seed: MemoryFileSystemSeed = {
+		"/work/a.md": "a",
+		"/work/b.md": "b",
+		"/elsewhere/a.md": "theirs",
+		"/work/away.md": MemoryFileSystem.symlink("/elsewhere/a.md"),
+		"/work/linked": MemoryFileSystem.symlink("/elsewhere"),
+	};
+	const provided = (faults?: MemoryFileSystemFaults) =>
+		Effect.provide(MemoryFileSystem.layerWithPath(seed, faults === undefined ? {} : { faults }));
+
+	it.effect("readBytes, by every rule of the check", () =>
+		Effect.gen(function* () {
+			const reasonOf = (target: string, options: { readonly confineTo: string; readonly links?: "resolve" }) =>
+				AtomicFile.readBytes(target, { maxBytes: 8, ...options }).pipe(
+					Effect.catchTag("AtomicFileNotRegularError", Effect.die),
+					Effect.flip,
+					Effect.map((error) => Option.getOrUndefined(error.refusalReason)),
+				);
+			assert.strictEqual(yield* reasonOf("/elsewhere/a.md", confine), "outside");
+			assert.strictEqual(yield* reasonOf("/work/linked/a.md", confine), "linked-directory");
+			assert.strictEqual(yield* reasonOf("/work/away.md", confine), "linked-target");
+			assert.strictEqual(yield* reasonOf("/work/away.md", resolve), "resolves-outside");
+		}).pipe(provided()),
+	);
+
+	it.effect("every other entry point, and makeParents through the static", () =>
+		Effect.gen(function* () {
+			const target = "/work/linked/new.md";
+			const expected = Option.some("linked-directory" as const);
+			assert.deepStrictEqual((yield* Effect.flip(AtomicFile.write(target, "x", confine))).refusalReason, expected);
+			assert.deepStrictEqual((yield* Effect.flip(AtomicFile.readText(target, confine))).refusalReason, expected);
+			const created = yield* Effect.flip(AtomicFile.create(target, "x", confine));
+			assert.isTrue(created._tag === "AtomicFileCreateError" && Option.isSome(created.refusalReason));
+			const locked = yield* Effect.flip(AtomicFile.withLock(target, Effect.void, confine));
+			assert.isTrue(locked._tag === "AtomicFileLockError" && Option.isSome(locked.refusalReason));
+			const updated = yield* Effect.flip(AtomicFile.update(target, (text) => Effect.succeed(text), confine));
+			assert.strictEqual(updated._tag, "AtomicFileStepError");
+			if (updated._tag === "AtomicFileStepError") assert.deepStrictEqual(updated.refusalReason, expected);
+			const parents = yield* Effect.flip(AtomicFile.makeParents("/work/linked/x/new.md", confine));
+			assert.deepStrictEqual(AtomicFile.refusalReason(parents), expected);
+		}).pipe(provided()),
+	);
+
+	for (const method of ["readText", "readBytes"] as const) {
+		it.effect(`${method}: a target that resolves elsewhere after the read is changed`, () => {
+			let resolves = 0;
+			const read: Effect.Effect<
+				unknown,
+				AtomicFileReadError | AtomicFileBytesError | AtomicFileNotRegularError,
+				FileSystem.FileSystem | Path.Path
+			> =
+				method === "readText"
+					? AtomicFile.readText("/work/a.md", resolve)
+					: AtomicFile.readBytes("/work/a.md", { maxBytes: 8, ...resolve });
+			return Effect.gen(function* () {
+				const error = yield* Effect.flip(read);
+				assert.notStrictEqual(error._tag, "AtomicFileNotRegularError");
+				if (error._tag === "AtomicFileNotRegularError") return;
+				assert.deepStrictEqual(error.refusalReason, Option.some("changed"));
+			}).pipe(
+				provided({
+					realPath: (path) => {
+						if (path !== "/work/a.md") return undefined;
+						resolves += 1;
+						return resolves === 1 ? undefined : Effect.succeed("/work/b.md");
+					},
+				}),
+			);
+		});
+	}
+
+	it.effect("is none for a failure that is not a refusal, and for another module's PermissionDenied", () =>
+		Effect.gen(function* () {
+			const absent = yield* Effect.flip(AtomicFile.readText("/work/absent.md", confine));
+			assert.isTrue(Option.isNone(absent.refusalReason));
+			const denied = PlatformError.systemError({
+				_tag: "PermissionDenied",
+				module: "FileSystem",
+				method: "open",
+				cause: { refusal: "outside" },
+			});
+			assert.isTrue(Option.isNone(AtomicFile.refusalReason(denied)));
 		}).pipe(provided()),
 	);
 });

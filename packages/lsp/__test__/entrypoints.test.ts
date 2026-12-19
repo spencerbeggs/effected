@@ -41,6 +41,8 @@ describe("entrypoint boundary", () => {
 			"LspStdio",
 			"LspTrace",
 			"LspUri",
+			"LspWatchedFiles",
+			"LspWatchedFilesUnsupported",
 		]);
 		assert.deepStrictEqual(Object.keys(Testing).sort(), ["LspProbe", "LspProcess", "LspTestFailure"]);
 	});

@@ -259,6 +259,176 @@ describe("PnpmWorkspaceFile#write (workspace-style.test.ts)", () => {
 	});
 });
 
+describe("PnpmWorkspaceFile#write: a map that moves keeps its comments", () => {
+	it("opens a section around a flat map", () => {
+		const source =
+			"# top\npackages: [] # p\nzeta: 1\n# block\noverrides:\n  # CVE pin\n  a: 1.0.0 # why\nauditLevel: low\n";
+		const next = { packages: [], zeta: 1, overrides: { rules: { a: "1.0.0" }, unused: "ignore" }, auditLevel: "low" };
+		assert.strictEqual(
+			write(source, next),
+			"# top\npackages: [] # p\nzeta: 1\n# block\noverrides:\n  rules:\n    # CVE pin\n    a: 1.0.0 # why\n  unused: ignore\nauditLevel: low\n",
+		);
+	});
+
+	it("edits the moved map in the same write", () => {
+		const source = "overrides:\n  # one\n  a: 1.0.0 # a\n  b: 1.0.0 # b\n  c: 1.0.0 # c\n";
+		assert.strictEqual(
+			write(source, { overrides: { rules: { a: "1.0.0", b: "2.0.0", d: "1.0.0" }, unused: "warn" } }),
+			"overrides:\n  rules:\n    # one\n    a: 1.0.0 # a\n    b: 2.0.0 # b\n    d: 1.0.0\n  unused: warn\n",
+		);
+	});
+
+	it("opens a section inside a named catalog and leaves the others alone", () => {
+		const source = "catalogs:\n  x:\n    a: ^1.0.0 # a\n  # y\n  y:\n    # b\n    b: ^1.0.0\n# z\nz: 1\n";
+		const next = {
+			catalogs: { x: { a: "^1.0.0" }, y: { entries: { b: "^1.0.0" }, unused: "prune" } },
+			z: 1,
+		};
+		assert.strictEqual(
+			write(source, next),
+			"catalogs:\n  x:\n    a: ^1.0.0 # a\n  # y\n  y:\n    entries:\n      # b\n      b: ^1.0.0\n    unused: prune\n# z\nz: 1\n",
+		);
+	});
+
+	it("moves catalogs.default to catalog.entries, beside the named catalogs", () => {
+		const source =
+			"# top\ncatalogs: # t\n  # d\n  default:\n    # r\n    react: ^19.0.0 # why\n  # y\n  y:\n    b: ^1.0.0 # b\n# z\nz: 1\n";
+		const next = {
+			catalog: { entries: { react: "^19.0.0" }, unused: "prune" },
+			catalogs: { y: { b: "^1.0.0" } },
+			z: 1,
+		};
+		assert.strictEqual(
+			write(source, next),
+			"# top\ncatalogs: # t\n  # y\n  y:\n    b: ^1.0.0 # b\ncatalog:\n  # d\n  entries:\n    # r\n    react: ^19.0.0 # why\n  unused: prune\n# z\nz: 1\n",
+		);
+	});
+
+	it("puts catalog where a catalogs holding only the default was", () => {
+		const source = "# cats\ncatalogs:\n  default:\n    react: ^19.0.0 # why\nz: 1 # z\n";
+		assert.strictEqual(
+			write(source, { catalog: { entries: { react: "^19.0.0" }, unused: "prune" }, z: 1 }),
+			"# cats\ncatalog:\n  entries:\n    react: ^19.0.0 # why\n  unused: prune\nz: 1 # z\n",
+		);
+		assert.strictEqual(
+			write(source, { catalog: { react: "^19.0.0" }, z: 1 }),
+			"# cats\ncatalog:\n  react: ^19.0.0 # why\nz: 1 # z\n",
+		);
+	});
+
+	it("moves a list into a section that is there already", () => {
+		const source =
+			"# ac\nauditConfig:\n  # ig\n  ignoreGhsas:\n    - GHSA-1 # because\naudit:\n  level: low # l\nz: 1\n";
+		assert.strictEqual(
+			write(source, { audit: { level: "low", ignore: ["GHSA-1"] }, z: 1 }),
+			"audit:\n  level: low # l\n  # ac\n  # ig\n  ignore:\n    - GHSA-1 # because\nz: 1\n",
+		);
+	});
+
+	const ignoring =
+		"# top\nauditConfig:\n  ignoreGhsas:\n    # why x\n    - GHSA-x # until 2027\n    # why y\n    - GHSA-y\nzeta: 1\n";
+	const X = "    # why x\n    - GHSA-x # until 2027\n";
+	const Y = "    # why y\n    - GHSA-y\n";
+	const M = "    - GHSA-m\n";
+	for (const [change, ignore, items] of [
+		["nothing", ["GHSA-x", "GHSA-y"], X + Y],
+		["an item added at the end", ["GHSA-x", "GHSA-y", "GHSA-m"], X + Y + M],
+		["an item added at the start", ["GHSA-m", "GHSA-x", "GHSA-y"], X + Y + M],
+		["an item added between", ["GHSA-x", "GHSA-m", "GHSA-y"], X + Y + M],
+		["the last item removed", ["GHSA-x"], X],
+		["the first item removed", ["GHSA-y"], Y],
+	] as const) {
+		it(`moves a list and changes it in one write: ${change}`, () => {
+			assert.strictEqual(
+				write(ignoring, { audit: { ignore: [...ignore] }, zeta: 1 }),
+				`# top\naudit:\n  ignore:\n${items}zeta: 1\n`,
+			);
+		});
+	}
+
+	for (const [name, above, left] of [
+		["is dropped where the items have their own", "  # why a\n  - a # t\n  # why b\n  - b\n", "  # why b\n  - b\n"],
+		["stays where no other item has one", "  # the list\n  - a\n  - b\n", "  # the list\n  - b\n"],
+		[
+			"is dropped up to a blank line",
+			"  # the list\n\n  # why a\n  # more\n  - a\n  # why b\n  - b\n",
+			"  # the list\n\n  # why b\n  - b\n",
+		],
+	] as const) {
+		it(`the comment above a removed first item ${name}`, () => {
+			assert.strictEqual(write(`l: # t\n${above}z: 1\n`, { l: ["b"], z: 1 }), `l: # t\n${left}z: 1\n`);
+		});
+	}
+
+	it("does not take a list that shares too little for the one that left", () => {
+		const source = "old:\n  - a # a\n  - b\n  - c\nz: 1\n";
+		assert.strictEqual(write(source, { z: 1, fresh: ["a", "d"] }), "z: 1\nfresh:\n  - a\n  - d\n");
+	});
+
+	it("tells a package named like the section key from the section", () => {
+		const source = "overrides:\n  rules: 1.0.0 # a package\n";
+		assert.strictEqual(
+			write(source, { overrides: { rules: { rules: "1.0.0" }, unused: "warn" } }),
+			"overrides:\n  rules:\n    rules: 1.0.0 # a package\n  unused: warn\n",
+		);
+	});
+
+	it("keeps a flow map as it is under its new key", () => {
+		assert.strictEqual(
+			write("overrides: {a: 1.0.0} # c\nz: 1\n", { overrides: { rules: { a: "1.0.0" }, unused: "warn" }, z: 1 }),
+			"overrides:\n  rules: {a: 1.0.0} # c\n  unused: warn\nz: 1\n",
+		);
+	});
+
+	it("does not move a map into a section another map just went under", () => {
+		const source = "overrides:\n  a: 1.0.0 # o\n  b: 1.0.0\ncatalogs:\n  default:\n    a: 1.0.0 # c\n";
+		const next = { overrides: { rules: { a: "1.0.0", b: "1.0.0" } }, catalog: { entries: { a: "1.0.0" } } };
+		assert.strictEqual(
+			write(source, next),
+			"overrides:\n  rules:\n    a: 1.0.0 # o\n    b: 1.0.0\ncatalog:\n  entries:\n    a: 1.0.0 # c\n",
+		);
+	});
+
+	it("does not take a setting that shares a key for one that moved", () => {
+		const source = "x:\n  enabled: true # about x\nz: 1\n";
+		const out = write(source, { y: { enabled: false, other: 1 }, z: 1 });
+		assert.notInclude(out, "# about x");
+		assert.deepStrictEqual(valueOfText(out), { y: { enabled: false, other: 1 }, z: 1 });
+	});
+
+	it("keeps everything outside a map it replaces whole", () => {
+		const source = "# top\nzeta: 1 # z\n# block\noverrides:\n  # gone\n  a: 1.0.0\nalpha: 1 # a\n";
+		assert.strictEqual(
+			write(source, { zeta: 1, overrides: { b: "2.0.0" }, alpha: 1 }),
+			"# top\nzeta: 1 # z\n# block\noverrides:\n  b: 2.0.0\nalpha: 1 # a\n",
+		);
+		assert.strictEqual(
+			write(source, { zeta: 1, overrides: {}, alpha: 1 }),
+			"# top\nzeta: 1 # z\n# block\noverrides: {}\nalpha: 1 # a\n",
+		);
+	});
+
+	it("writes a block when every key of the file is replaced", () => {
+		assert.strictEqual(write("a: 1\n", { b: 1 }), "b: 1\n");
+	});
+
+	it("keeps CRLF, a byte order mark and an anchor another setting reads", () => {
+		const next = { overrides: { rules: { a: 1 }, unused: "warn" } };
+		assert.strictEqual(
+			write("overrides:\r\n  a: 1 # c\r\n", next),
+			"overrides:\r\n  rules:\r\n    a: 1 # c\r\n  unused: warn\r\n",
+		);
+		assert.strictEqual(
+			write("\uFEFFoverrides:\n  a: 1 # c\n", next),
+			"\uFEFFoverrides:\n  rules:\n    a: 1 # c\n  unused: warn\n",
+		);
+		assert.strictEqual(
+			write("overrides: &o\n  a: 1 # c\nother: *o\n", { ...next, other: { a: 1 } }),
+			"overrides:\n  rules: &o\n    a: 1 # c\n  unused: warn\nother: *o\n",
+		);
+	});
+});
+
 describe("PnpmWorkspaceFile.parse failures and hostile input", () => {
 	it.effect("fails malformed YAML through the typed channel, in both forms", () =>
 		Effect.gen(function* () {

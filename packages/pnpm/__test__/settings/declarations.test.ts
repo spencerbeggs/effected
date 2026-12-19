@@ -41,13 +41,24 @@ describe("the built ./settings declarations", () => {
 
 	it("declare only the exported settings surface", () => {
 		assert.deepStrictEqual(declarationsOf(dts), [
+			["Pnpm13Catalog", true],
+			["Pnpm13SettingEntries", true],
+			["Pnpm13SettingName", true],
+			["PnpmMajor", true],
 			["PnpmSetting", true],
+			["PnpmSettingConversion", true],
+			["PnpmSettingConversionFailure", true],
+			["PnpmSettingDeprecation", true],
 			["PnpmSettingEnvFormat", true],
+			["PnpmSettingHook", true],
 			["PnpmSettingKind", true],
 			["PnpmSettingLocation", true],
 			["PnpmSettingName", true],
 			["PnpmSettingsCatalog", true],
+			["PnpmSettingsConversion", true],
+			["PnpmSettingSuccessorBehavior", true],
 			["PnpmSettingType", true],
+			["PnpmSettingUnset", true],
 		]);
 	});
 

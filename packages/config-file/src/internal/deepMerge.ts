@@ -22,8 +22,10 @@ export const isPlainObject = (value: unknown): value is Record<string, unknown> 
  * objects and class instances (a decoded `Schema.Class` document), but not
  * `Date` / `Map` / `Set` / `RegExp` / arrays, whose behaviour lives in internal
  * slots that a field-wise merge would destroy.
+ *
+ * @internal
  */
-const isRecordLike = (value: unknown): value is Record<string, unknown> =>
+export const isRecordLike = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && Object.prototype.toString.call(value) === "[object Object]";
 
 /**

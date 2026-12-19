@@ -8,6 +8,7 @@
 | `LspEdit` | Class | Build LSP text edits from a document's text, without a server framework. | minimal lsp TextEdit from a document's before and after text, quick fix or code action edit, versioned WorkspaceEdit with documentChanges, utf-8 utf-16 utf-32 position encoding, crlf and surrogate safe |
 | `LspEditOptions` | Interface | Options for `LspEdit.replacement`. | |
 | `LspExitHost` | Interface | What `LspStdio.teardown` needs from the host: a way to end the process with a code. Node's `process` satisfies it. | |
+| `LspFileWatcher` | Interface | The files one watcher reports: an LSP `FileSystemWatcher`. | |
 | `LspFrame` | Class | The LSP base protocol's framing: a `Content-Length` header block, a blank line, and a UTF-8 JSON body of exactly that many bytes. | encode an lsp message with a byte-counted content-length header, decode lsp frames from chunked bytes or a stream |
 | `LspFrameDecoded` | Interface | What `LspFrame.decodeResult` decoded from one buffer. | |
 | `LspFrameError` | Class | A byte stream that is not a sequence of LSP base-protocol frames. | malformed or truncated lsp frame, missing or bad content-length, stray stdout log line |
@@ -23,6 +24,7 @@
 | `LspProcess` | Class | A spawned Language Server bin a test writes `Content-Length` frames to while it runs — the LSP twin of `@effected/mcp-kit/testing`'s `McpProcess`. | from `@effected/lsp/testing` — drive a spawned language server bin from a test, send content-length frames, read until a response, wait for a stderr report, assert stdout carried only lsp frames |
 | `LspProcessStderrUntilOptions` | Interface | Options for `LspProcess.stderrUntil`. | from `@effected/lsp/testing` |
 | `LspRange` | Interface | A range in a text document, `end` exclusive: an LSP `Range`. | |
+| `LspRelativePattern` | Interface | A glob matched under a base URI: an LSP `RelativePattern`. The base may lie outside every workspace folder. | |
 | `LspSessionEnd` | Interface | How a Language Server session ended, as the server's own message loop observed it. `LspStdio.exitCode` maps it to the exit code the LSP specification requires. | |
 | `LspStdio` | Class | Run an Effect Language Server over stdio without ever writing a log line or a failure report onto stdout, which is the LSP wire, and exit with the code the LSP specification requires. | launch an effect language server over stdio, keep runMain's failure report off stdout, exit 1 on exit without shutdown, end the process on exit when stdin stays open |
 | `LspTestFailure` | Class | Why `LspProbe.initialize` could not prove a Language Server boots, or why an `LspProcess` read failed. | from `@effected/lsp/testing` — lsp probe or process failure, stream ended, invalid frame, not json-rpc, timeout |
@@ -32,5 +34,9 @@
 | `LspUri` | Class | Conversion between `file:` URIs and absolute file-system paths, the two spellings every Language Server juggles: LSP names documents by URI (`textDocument.uri`, `rootUri`, `workspaceFolders`), the file system by path. Pure, with no `node:url` and no `process` read, so it runs in a worker or a browser. Not instantiable. | convert a file uri to a path and back, textDocument uri to fsPath, windows drive and unc paths, without node:url |
 | `LspUriOptions` | Interface | Options for `LspUri.toPath` and `LspUri.fromPath`. | |
 | `LspUriPlatform` | TypeAlias | Which path syntax `LspUri` reads and writes: `"posix"` (`/home/a`) or `"win32"` (`C:\\Users\\a`, `\\\\server\\share\\a`). | |
+| `LspWatchedFiles` | Class | Ask the client to watch files for the server: the dynamic registration of `workspace/didChangeWatchedFiles`, the only way the protocol lets a server choose what is watched. Not instantiable. | ask the editor to watch files, client/registerCapability for workspace/didChangeWatchedFiles, dynamic registration and relative patterns |
+| `LspWatchedFilesCapabilities` | Interface | The part of a client's `ClientCapabilities` that `LspWatchedFiles` reads; the whole `initialize` `params.capabilities` is assignable. | |
+| `LspWatchedFilesRegistration` | Interface | The two requests of one dynamic registration, each a `method` and `params` to send as they are. | |
+| `LspWatchedFilesUnsupported` | Class | The client cannot take the registration. | the editor cannot watch the files asked for, which client capability is missing |
 | `LspWorkspaceEdit` | Interface | A change to the workspace carried as `documentChanges`: an LSP `WorkspaceEdit`, as a `workspace/applyEdit` request or a code action sends it. | |
 | `LspWorkspaceFolder` | Interface | One workspace folder of `initialize`'s `workspaceFolders`: the LSP specification's `WorkspaceFolder`. | from `@effected/lsp/testing` |

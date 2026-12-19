@@ -1,8 +1,34 @@
 # Log
 
+## 2026-12-19
+
+* Updated pnpm
+* Updated @effected/kit
+* Updated @effected/mcp-kit
+* Updated @effected/facts
+* Updated @effected/markdown
+* Updated @effected/testing
+* Updated @effected/bundler
+* Updated @effected/files
+* Updated @effected/memfs
+* Updated @effected/plugin
+* Updated @effected/schemastore
+* Updated @effected/commands
+* Updated @effected/lsp
+* Updated @effected/cli-kit
+* Updated config-file
+* Updated The effected build commands: package build, action build and action init
+
 ## 2026-12-18
 
 * Updated The effected schema commands: build, check and validate
+* Updated pnpm
+* Updated workspace
+* Updated The effected build commands: package build, action build and action init
+* Updated @effected/markdown
+* Added @effected/facts
+* Added The fact graph is a contract over effect/reactivity, not an engine of its own
+* Updated effected
 
 ## 2026-12-17
 

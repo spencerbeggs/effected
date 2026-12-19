@@ -1,5 +1,5 @@
 // The shapes pnpm 12 corrected relative to the older descriptors, each held to
-// what pnpm 12.24.0's config crate deserializes. Every check decodes a value
+// what pnpm 12.30.1's config crate deserializes. Every check decodes a value
 // pnpm accepts AND one it refuses, so a schema that accepted everything fails.
 
 import { assert, describe, it } from "@effect/vitest";
@@ -7,7 +7,7 @@ import { Equal, Option, Schema } from "effect";
 import { PeerDependencyRules, VersioningConfig } from "../../src/index.js";
 import type { PnpmSettingName } from "../../src/settings.js";
 import { PnpmSettingsCatalog } from "../../src/settings.js";
-import inventory from "../fixtures/pnpm-12.24.0-settings.json" with { type: "json" };
+import inventory from "../fixtures/pnpm-12-settings.json" with { type: "json" };
 
 const accepts = (schema: Schema.Codec<unknown, unknown>, value: unknown): boolean =>
 	Schema.decodeUnknownResult(schema)(value)._tag === "Success";
@@ -61,6 +61,48 @@ describe("the pnpm 12 shapes", () => {
 			{ react: 18 },
 		])
 			assert.isFalse(accepts(schema, value), JSON.stringify(value));
+	});
+
+	it("patchedDependencies accepts the map and the rules section, as pnpm tells them apart", () => {
+		const { schema } = PnpmSettingsCatalog.entries.patchedDependencies;
+		for (const value of [
+			{ "is-odd": "p.patch" },
+			{ "is-odd": { path: "p.patch", unused: "warn", fixes: ["GHSA-aaaa-bbbb-cccc"] } },
+			{ rules: { "is-odd": "p.patch" }, unused: "ignore" },
+			{ rules: { "is-odd": { path: "p.patch" } } },
+			// Packages named for the section's keys.
+			{ rules: "p.patch", unused: "q.patch" },
+		])
+			assert.isTrue(accepts(schema, value), JSON.stringify(value));
+		for (const value of [
+			{ unused: "warn" },
+			{ rules: { "is-odd": "p.patch" }, "is-even": "q.patch" },
+			{ rules: { "is-odd": "p.patch" }, unused: "never" },
+			{ "is-odd": { unused: "warn" } },
+			{ "is-odd": { path: "p.patch", extra: true } },
+		])
+			assert.isFalse(accepts(schema, value), JSON.stringify(value));
+	});
+
+	it("ghReleaseTools takes aqua's field names and refuses any other", () => {
+		const { schema } = PnpmSettingsCatalog.entries.ghReleaseTools;
+		const tool = { asset: "w-{{.OS}}", append_ext: false, files: [{ name: "w" }], overrides: [{ goos: "windows" }] };
+		assert.isTrue(accepts(schema, { "acme/widget": tool }));
+		assert.isFalse(accepts(schema, { "acme/widget": { appendExt: false } }));
+		assert.isFalse(accepts(schema, { "acme/widget": { overrides: [{ goos: "plan9" }] } }));
+	});
+
+	it("the pnpm 12.26 to 12.30 keys of older sections are read", () => {
+		const { sideEffectsCache, skills, versioning, hoistingLimits } = PnpmSettingsCatalog.entries;
+		assert.isTrue(accepts(sideEffectsCache.schema, { key: { env: ["CC"], excludeNodeVersion: true } }));
+		assert.isFalse(accepts(sideEffectsCache.schema, { key: { nope: 1 } }));
+		assert.isFalse(accepts(skills.schema, { gitignore: "perhaps" }));
+		assert.deepStrictEqual(
+			Schema.decodeUnknownSync(versioning.schema)({ publishedPrivatePackages: ["a"] }).publishedPrivatePackages,
+			["a"],
+		);
+		for (const limit of ["none", "projects", "workspaces", "dependencies"])
+			assert.isTrue(accepts(hoistingLimits.schema, limit), limit);
 	});
 
 	it("overrides accepts the map and the rules section, its keys OverrideKey selectors either way", () => {

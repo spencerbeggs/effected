@@ -35,6 +35,7 @@ export {
 	AtomicFileChangedError,
 	type AtomicFileConfineOptions,
 	type AtomicFileConfinement,
+	type AtomicFileConfinementReason,
 	AtomicFileCreateError,
 	type AtomicFileCreateOptions,
 	type AtomicFileCreateStep,
@@ -70,3 +71,4 @@ export {
 	AtomicFileWriteError,
 	type AtomicFileWriteStep,
 } from "./AtomicFile.js";
+export { OpenFile } from "./OpenFile.js";

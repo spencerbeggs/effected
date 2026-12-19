@@ -10,10 +10,14 @@
 | `OverrideKeyError` | Class | Why an `OverrideKey` could not be parsed. | unparseable pnpm overrides selector, empty segment, invalid package name |
 | `PartialReleaseAgeGate` | Variable + TypeAlias | A source's partial contribution to a `ReleaseAgeGate`: the effective gate is assembled from more than one place (inline `pnpm-workspace.yaml` keys, replayed `updateConfig` hooks, `pnpm config get` output), and each source may set the age, the exclude list, both, or neither. Absent fields contribute nothing to the combination. | one config source's contribution to a pnpm minimumReleaseAge gate before merging |
 | `PeerDependencyRules` | Class | pnpm's `peerDependencyRules` block: the suppression policy pnpm applies after computing peer violations. | pnpm peerDependencyRules block, ignoreMissing allowAny allowedVersions, match peer name against suppression lists |
+| `Pnpm13Catalog` | TypeAlias | A named catalog as pnpm 13 reads it: the map of dependency names to version ranges, or a section holding it under `entries` beside its own `unused`. | from `@effected/pnpm/settings` |
+| `Pnpm13SettingEntries` | TypeAlias | The entries of `PnpmSettingsCatalog.byMajor[13]`. | from `@effected/pnpm/settings` |
+| `Pnpm13SettingName` | TypeAlias | The name of a setting pnpm 13 reads, in `PnpmSettingsCatalog.byMajor[13]`. | from `@effected/pnpm/settings` |
 | `PnpmCatalogs` | TypeAlias | The pnpm `catalogs:` record shape as it appears in `pnpm-lock.yaml`: catalog name → package name → pinned version string or `{ specifier, version }` pair. | |
 | `PnpmEnvDocument` | Class | The env ("preamble") document of a `pnpm-lock.yaml`, as pnpm writes it on disk ahead of the lockfile document when a workspace declares `devEngines.packageManager` or `configDependencies`. | read the env preamble document of a pnpm-lock.yaml, configDependencies and packageManagerDependencies as written |
 | `PnpmExtension` | Class | Extension data specific to pnpm lockfiles, attached to `Lockfile.extension` when the format is `"pnpm"`. | pnpm lockfile extension data, catalogs, overrides and settings from the lockfile header |
 | `PnpmLockDocument` | Class | The lockfile document of a `pnpm-lock.yaml`, as pnpm writes it on disk, `lockfileVersion` 9 and newer: the header (`settings`, `overrides`, `catalogs`), `importers`, the per-version `packages:` section and the per-instance `snapshots:` section. | read a pnpm-lock.yaml as written, decode pnpm's native lockfile document, importers, snapshots |
+| `PnpmMajor` | TypeAlias | A pnpm major the settings catalog describes. | from `@effected/pnpm/settings` |
 | `PnpmMatcher` | Class | pnpm's package-name pattern lists, compiled to predicates. | match peerDependencyRules ignoreMissing or allowAny lists, compile pnpm name patterns with negation |
 | `PnpmNpmConfig` | Class | pnpm 12's registry, proxy and TLS configuration, as an `@effected/npm` `NpmConfig`: what `pnpm view` connects with. | registry and proxy pnpm view uses, pnpm-workspace.yaml registry, httpsProxy, behind a proxy |
 | `PnpmNpmConfigSources` | Interface | The inputs `PnpmNpmConfig.fromSourcesResult` merges: the three npmrc files pnpm 12 reads, pnpm's settings, and the environment. | |
@@ -21,20 +25,27 @@
 | `PnpmPackageMapError` | Class | Why pnpm 12 refuses a map-or-section setting's section. | unknown or invalid pnpm catalog or overrides section option |
 | `PnpmPackageMapRead` | Interface | What `PnpmPackageMap.read` finds in a map-or-section value. | |
 | `PnpmPackageMapSetting` | TypeAlias | A pnpm 12 setting that takes a package map or a section holding it: `"catalog"` (the default catalog, the map under `entries`) or `"overrides"` (the map under `rules`). | |
-| `PnpmSetting` | Interface | One pnpm 12 setting: what it accepts and where pnpm reads it, as plain data. | from `@effected/pnpm/settings` |
+| `PnpmSetting` | Interface | One pnpm setting: what it accepts and where pnpm reads it, as plain data. | from `@effected/pnpm/settings` |
+| `PnpmSettingConversion` | Interface | A deprecated setting `PnpmSettingsCatalog.convertDeprecated` took out of the document. | from `@effected/pnpm/settings` |
+| `PnpmSettingConversionFailure` | Interface | A deprecated setting `PnpmSettingsCatalog.convertDeprecated` left in the document. | from `@effected/pnpm/settings` |
+| `PnpmSettingDeprecation` | Interface | What pnpm says about a setting it deprecated or removed. | from `@effected/pnpm/settings` |
 | `PnpmSettingEnvFormat` | TypeAlias | How pnpm 12 reads a setting's `PNPM_CONFIG_*` variable. | from `@effected/pnpm/settings` |
+| `PnpmSettingHook` | Interface | What an `updateConfig` hook receives for a setting, and what pnpm does with it when the hook returns it. | from `@effected/pnpm/settings` |
 | `PnpmSettingKind` | TypeAlias | The broad shape of a setting's value, for rendering documentation and synthesizing samples: the descriptor kinds `rolldown-pnpm-config` uses, plus `"stringRecordRecord"` for the one shape they had no kind for. | from `@effected/pnpm/settings` |
 | `PnpmSettingLocation` | TypeAlias | A source pnpm 12 reads a setting from: the project's `pnpm-workspace.yaml` (`"workspace"`), an `.npmrc` file (`"npmrc"`), pnpm's global `config.yaml` (`"global"`), or a `PNPM_CONFIG_*` environment variable (`"env"`). | from `@effected/pnpm/settings` |
 | `PnpmSettingName` | TypeAlias | The name of a setting in `PnpmSettingsCatalog.entries`. | from `@effected/pnpm/settings` |
 | `PnpmSettingOrigin` | TypeAlias | Where a setting's value came from, highest precedence first: a `pnpm_config_*` / `PNPM_CONFIG_*` environment variable, the workspace's `pnpm-workspace.yaml`, or pnpm's global `config.yaml`. | |
+| `PnpmSettingSuccessorBehavior` | TypeAlias | How a deprecated setting's successor compares with it. | from `@effected/pnpm/settings` |
 | `PnpmSettingType` | TypeAlias | The decoded type of a setting in `PnpmSettingsCatalog.entries`. | from `@effected/pnpm/settings` |
+| `PnpmSettingUnset` | TypeAlias | What an `updateConfig` hook receives for a setting that no source sets. | from `@effected/pnpm/settings` |
 | `PnpmSettings` | Class | pnpm's effective settings: the values `pnpm config get <key>` reports for a pnpm setting, merged from the sources pnpm reads with pnpm's precedence. | read pnpm effective settings, pnpm config get precedence, minimumReleaseAge, which source set a value |
 | `PnpmSettingsCatalog` | Class | Every setting pnpm 12 reads, as data, and a typed read of one setting from `PnpmSettings`. | from `@effected/pnpm/settings` — every pnpm 12 setting, schema, docs link, plain summary, workspace-file keys, typed read |
+| `PnpmSettingsConversion` | Interface | What `PnpmSettingsCatalog.convertDeprecated` returns. | from `@effected/pnpm/settings` |
 | `PnpmSettingsError` | Class | A pnpm settings file could not be used. | unreadable, non-yaml or non-mapping pnpm settings file |
 | `PnpmSettingsLoadOptions` | Interface | Options for `PnpmSettings.load`. | where to read pnpm settings from: cwd, environment, platform, home, global config dir |
 | `PnpmSettingsSource` | Interface | One YAML settings file for `PnpmSettings.fromSourcesResult`: its text and, for errors and `PnpmSettings.files`, where it came from. | |
 | `PnpmSettingsSources` | Interface | The inputs `PnpmSettings.fromSourcesResult` merges. | |
-| `PnpmWorkspaceFile` | Class | A `pnpm-workspace.yaml` as text plus the mapping it holds, with an editor that writes a new mapping over the text as targeted edits. | edit pnpm-workspace.yaml keeping comments and style, write catalogs or settings as targeted edits, canonical key order |
+| `PnpmWorkspaceFile` | Class | A `pnpm-workspace.yaml` as text plus the mapping it holds, with an editor that writes a new mapping over the text as targeted edits. | edit pnpm-workspace.yaml keeping comments and style, write catalogs or settings as targeted edits, move a map into a section with its comments, canonical key order |
 | `PnpmWorkspaceFileError` | Class | Why a `pnpm-workspace.yaml` could not be read. | malformed pnpm-workspace.yaml, invalid YAML in workspace file |
 | `ReleaseAgeGate` | Class | pnpm's publish-time release-age gate: the number of minutes a published version must age before it is eligible, and the set of package-name patterns exempt from the gate. Mirrors pnpm's `minimumReleaseAge` / `minimumReleaseAgeExclude` config so a resolver can drop too-young candidate versions before picking, avoiding `ERR_PNPM_NO_MATURE_MATCHING_VERSION`. | enforce pnpm minimumReleaseAge, filter candidate versions younger than the cutoff, match exclude patterns |
 | `VersioningConfig` | Class | The `versioning` block of `pnpm-workspace.yaml`: pnpm's native workspace release management. | decode pnpm-workspace.yaml versioning block, release lanes, fixed groups, ignore, maxBump, changelog storage, epics |

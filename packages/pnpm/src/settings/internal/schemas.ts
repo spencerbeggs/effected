@@ -5,6 +5,9 @@
 import { Effect, Option, Schema, SchemaIssue, SchemaTransformation } from "effect";
 import { booleanFromValue, integerFromValue, unsignedFromValue } from "../../internal/coerce.js";
 import type { PnpmSetting, PnpmSettingEnvFormat, PnpmSettingKind, PnpmSettingLocation } from "../PnpmSetting.js";
+import { deprecationOf } from "./deprecations.js";
+import { hookOf } from "./hooks.js";
+import { majorsOf } from "./majors.js";
 
 /**
  * A boolean, or a word pnpm 12 coerces to one in a settings file:
@@ -75,14 +78,20 @@ interface EntryInput<A> {
 }
 
 /** Build one catalog entry. */
-export const entry = <A>(name: string, input: EntryInput<A>): PnpmSetting<A> => ({
-	name,
-	schema: input.schema,
-	kind: input.kind,
-	description: input.description,
-	summary: input.summary,
-	locations: input.locations,
-	...(input.envFormat === undefined ? {} : { envFormat: input.envFormat }),
-	default: Object.hasOwn(input, "default") ? Option.some(input.default) : Option.none(),
-	anchor: Option.fromUndefinedOr(input.anchor),
-});
+export const entry = <A>(name: string, input: EntryInput<A>): PnpmSetting<A> => {
+	const fallback = Object.hasOwn(input, "default") ? Option.some(input.default) : Option.none();
+	return {
+		name,
+		schema: input.schema,
+		kind: input.kind,
+		description: input.description,
+		summary: input.summary,
+		locations: input.locations,
+		...(input.envFormat === undefined ? {} : { envFormat: input.envFormat }),
+		default: fallback,
+		anchor: Option.fromUndefinedOr(input.anchor),
+		majors: majorsOf(name),
+		deprecation: deprecationOf(name),
+		hook: hookOf(name, input.schema, fallback, 12),
+	};
+};

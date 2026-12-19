@@ -33,6 +33,7 @@
 		[
 			"@effected/commands",
 			"@effected/env",
+			"@effected/facts",
 			"@effected/git",
 			"@effected/github-commands",
 			"@effected/github-references",

@@ -21,6 +21,7 @@
 		"@effected/crypto": "workspace:*",
 		"@effected/engine": "workspace:*",
 		"@effected/env": "workspace:*",
+		"@effected/facts": "workspace:*",
 		"@effected/files": "workspace:*",
 		"@effected/git": "workspace:*",
 		"@effected/github": "workspace:*",

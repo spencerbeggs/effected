@@ -77,6 +77,12 @@ export class VersioningConfig extends Schema.Class<VersioningConfig>("Versioning
 	 * lanes still include them. Absent means `true`.
 	 */
 	includePrivatePackages: Schema.optionalKey(Schema.Boolean),
+	/**
+	 * Private packages that are published by other means, such as a wrapper
+	 * generator: they keep the configured changelog storage and are checked
+	 * against the registry like public packages.
+	 */
+	publishedPrivatePackages: Schema.optionalKey(Schema.Array(Schema.String)),
 	/** The largest bump a release from this checkout may apply. */
 	maxBump: Schema.optionalKey(Schema.Literals(["patch", "minor", "major"])),
 	/** Per-package release lanes: package to lane name. */

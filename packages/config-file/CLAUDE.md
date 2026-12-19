@@ -36,8 +36,9 @@ re-exporting one codec (`JsoncCodec`, `YamlCodec`, `TomlCodec`).
   `UpwardWalkOptions`, `LocalOverlayOptions` (`infix` or `localPath`, exclusive)
 - `src/MergeStrategy.ts` — `MergeStrategy` (`firstMatch`, `layeredMerge`, `overlay`),
   `ConfigSource`, `NonEmptySources`
-- `src/ConfigMerge.ts` — `ConfigMerge` (`deep`, `originOf`), the pure, synchronous merge
-  `layeredMerge` folds with and the overlay provenance over it; its own module, reaching no codec
+- `src/ConfigMerge.ts` — `ConfigMerge` (`deep`, `originOf`, `contributionOf`) and
+  `ConfigContributionOptions`, the pure, synchronous merge `layeredMerge` folds with and the overlay
+  provenance over it; its own module, reaching no codec
 - `src/ConfigFile.ts` — `ConfigFile` (`Service`, `layer`, `testLayer`, `read`, `readAll`),
   `ConfigFileShape` (whose members include `encode` and `write`),
   `ConfigFileOptions`, `ConfigFileTestOptions`, `ConfigReadOptions`,

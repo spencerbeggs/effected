@@ -16,6 +16,13 @@ the concept a task needs:
   commonmark.js/mdast, hardening (`MAX_NESTING_DEPTH`, the paren cap, the
   pathological suite), navigation and section finders, the edit/format/modify
   layer, testing corpora and the differential oracle, or the build.
+- `src/MarkdownOutline.ts` is a reading of the parsed tree (heading tree,
+  content summaries, `shape`, `insertSection`). It owns no section rule:
+  boundaries come from `internal/sectionBounds.ts`, slugs from `headingSlugs`.
+- `src/MarkdownProse.ts` reads the document as sentences that map back to the
+  source. The splitting rules are `internal/sentences.ts`. The mapping is
+  `internal/textSources.ts`, filled by the inline pass: a pass that rewrites
+  text nodes must keep one node per source piece, or the mapping is lost.
 - `okf/conventions/markdown-canonical-form-is-a-published-commitment.md` —
   Load when: changing anything `Markdown.stringify` emits; a canonical row that
   moves is a breaking change and three copies of the table move together.

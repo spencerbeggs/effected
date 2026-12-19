@@ -21,18 +21,28 @@ Tests run on core's `Path.layer` + `@effected/memfs`; `__test__/fixtures.ts` bui
 Outside `index.ts`, modules import explicitly — no barrels.
 
 The settings catalog ships from the `@effected/pnpm/settings` subpath
-(`src/settings.ts`: the `PnpmSettingsCatalog` facade with `entries`, `read`, and `workspaceFileSettings`/`isWorkspaceFileSetting` derived from `locations`, and `PnpmSetting`; the per-area entries live in `src/settings/internal/`, one file per docs page, plus `init.ts` and `ecosystems.ts` for the settings pnpm documents elsewhere. Every entry carries a plain-text `summary` beside pnpm's markdown `description`, held to its rules by `__test__/settings/presentation.test.ts`) and
+(`src/settings.ts`: the `PnpmSettingsCatalog` facade with `entries` (pnpm 12), `byMajor` (12 and 13), `read`, `convertDeprecated`, and `workspaceFileSettings`/`isWorkspaceFileSetting` derived from `locations`, and `PnpmSetting`; the per-area entries live in `src/settings/internal/`, one file per docs page, plus `init.ts` and `ecosystems.ts` for the settings pnpm documents elsewhere. Every entry carries a plain-text `summary` beside pnpm's markdown `description`, held to its rules by `__test__/settings/presentation.test.ts`) and
 the root must never reach it — `entrypoints.test.ts` walks the source graph to
 pin that, over source and the built `index.js`, counting any `@effected/pnpm/*` self-import. The subpath imports root types through `@effected/pnpm` itself;
 `effected.toml` keeps that import external in the declarations with an
 `ae-forgotten-export` suppression scoped to `settings.d.ts`, made safe by
 `__test__/settings/declarations.test.ts` over the built declarations.
 
-The catalog is held to `__test__/fixtures/pnpm-12.24.0-settings.json`, which
-`scripts/extract-pnpm-settings.mts` extracts from `.repos/pnpm` (method in the
-fixture README; `node scripts/extract-pnpm-settings.mts --check` from this
-directory reports staleness). After re-pinning `.repos/pnpm`, regenerate it and
-reconcile `src/settings/internal/*.ts` with what the coverage tests report. A
+The catalog is held to two inventories, `__test__/fixtures/pnpm-12-settings.json`
+and `pnpm-13-settings.json`, which `scripts/extract-pnpm-settings.mts` extracts
+from pnpm's source (method in the fixture README). pnpm 12 comes from
+`.repos/pnpm`, and `--check` reports staleness; pnpm 13 is in prerelease and not
+vendored, so pass a checkout with `--source <dir>`. After either moves,
+regenerate it and reconcile with what the coverage tests report: an entry in its
+area file, what pnpm 13 changes in `internal/pnpm13.ts`, the removed names in
+`internal/majors.ts`, pnpm's advice in `internal/deprecations.ts`. The inventory
+sees top-level settings only: a new key inside a section shows up in no test, so
+diff `crates/config/src/workspace_yaml` between the two tags. What a hook return
+does (`internal/hooks.ts`) was observed by running both majors; run them again
+rather than infer it. What a hook receives for an unset setting
+(`internal/unset.ts`) is held to a capture:
+`node scripts/capture-hook-input.mts --pnpm <binary>` rewrites it for that
+binary's major. A
 catalog entry carries facts about pnpm only — never strictness, merge strategy
 or enforcement. Scalar coercions live once in `src/internal/coerce.ts`, shared
 by `PnpmSettings` and the catalog codecs.

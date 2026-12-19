@@ -48,6 +48,17 @@ describe("preprocess", () => {
 			);
 		});
 
+		it("reads every line ending the same way at the end of the text", () => {
+			for (const ending of ["\n", "\r\n", "\r"]) {
+				assert.deepStrictEqual(
+					preprocessLines(`foo${ending}`).map((line) => line.text),
+					["foo"],
+				);
+				const [code] = parseBlocks(`\`\`\`${ending}foo${ending}`).root.children;
+				assert.strictEqual(code?.type === "code" ? code.value : undefined, "foo\n", JSON.stringify(ending));
+			}
+		});
+
 		it("replaces U+0000 with U+FFFD without moving any offset", () => {
 			const source = "a\u0000b\nc";
 			const lines = preprocessLines(source);
@@ -586,6 +597,15 @@ describe("link reference definitions", () => {
 			const { refmap } = parseBlocks("[foo]: /first\n[foo]: /second\n");
 			assert.strictEqual(refmap.size, 1);
 			assert.strictEqual(refmap.get("FOO")?.url, "/first");
+		});
+
+		it("starts the paragraph after a definition at its own first line, an `===` line included", () => {
+			for (const source of ["[foo]: /url\nbar\n", "[foo]: /url\n===\n[foo]\n", "[foo]: /url\r\n  ===\r\n"]) {
+				const paragraph = parseBlocks(source).root.children[1];
+				assert.strictEqual(paragraph?.type, "paragraph");
+				assert.strictEqual(paragraph?.position.start.offset, source.search(/bar|===/), JSON.stringify(source));
+				assert.strictEqual(paragraph?.position.start.line, 2);
+			}
 		});
 
 		it("collects definitions from inside containers", () => {

@@ -1,18 +1,18 @@
 # @effected/files
 
-`AtomicFile.write` refuses a target the caller may not write, then replaces one file through a temp file beside it, a sync and a rename, so a crash leaves the old content or the new content and never a truncated file. A symlinked target is followed by default or replaced on request; when following, a link `realPath` cannot follow is the one exception: it is written through directly. `FileSystem` and `Path` are in `R`, and every member but `update` fails with plain `PlatformError`, so an adopter keeps its existing `mapError`. `AtomicFile.update` is the locked read-modify-write over `readText` and `write`, with three tagged errors of its own.
+`AtomicFile.write` refuses a target the caller may not write, then replaces one file through a temp file beside it, a sync and a rename, so a crash leaves the old content or the new content and never a truncated file. A symlinked target is followed by default or replaced on request; when following, a link `realPath` cannot follow is the one exception: it is written through directly. `FileSystem` and `Path` are in `R`, and a failure is a tagged error naming the step, its `cause` the filesystem's own `PlatformError`. `AtomicFile.update` is the locked read-modify-write over `readText` and `write`, with three tagged errors of its own.
 
 ## Import
 
 ```ts
-import { AtomicDirectory, AtomicFile, AtomicFileChangedError, AtomicFileGoneError, AtomicFileLockedError } from "@effected/files";
+import { AtomicDirectory, AtomicFile, AtomicFileChangedError, AtomicFileGoneError, AtomicFileLockedError, OpenFile } from "@effected/files";
 import type { AtomicFileAbsent, AtomicFileConfinement, AtomicFileOptions, AtomicFileReadRefusalReason, AtomicFileUpdateError, AtomicFileUpdateOptions } from "@effected/files";
 ```
 
 ## Core API
 
 - **`AtomicDirectory.write(root, files)`** → `Effect<void, AtomicDirectoryError, FileSystem | Path>`: replace a directory atomically (a cache's per-package tree, a generated output dir) instead of hand-rolling the staging dance. Stages in the sibling `.<name>.staging` (same parent, so the `rename` is same-filesystem atomic), clears leftover staging first, creates staging even for an empty set, writes files with parents, then removes live and renames staging in. `files` is any iterable of `[relativePath, string | Uint8Array]`; an empty, absolute or escaping path fails `operation: "validate"` before any IO. A brief window exists where `root` is ABSENT (never half-written): treat absence as a miss. One writer per `root` (fixed staging name). Needs no SQLite.
-- **`AtomicFile.write(target, content, options?)`**: `content` is a string, written as UTF-8, or a `Uint8Array`, written verbatim. Returns `Effect<void, PlatformError, FileSystem.FileSystem | Path.Path>`. `AtomicFileOptions.links` decides what a symbolic link at `target` itself means, and any other value is a defect:
+- **`AtomicFile.write(target, content, options?)`**: `content` is a string, written as UTF-8, or a `Uint8Array`, written verbatim. Returns `Effect<void, AtomicFileWriteError, FileSystem.FileSystem | Path.Path>`. `AtomicFileOptions.links` decides what a symbolic link at `target` itself means, and any other value is a defect:
 
 | `target` is | `links: "follow"` (default) | `links: "replace"` |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ const ignoreDist = AtomicFile.update(
 
 ## Confinement: `confineTo`, the checks and the read
 
-- **`AtomicFile.write(target, content, { confineTo, links? })`** refuses a target outside the root, under a linked directory, whose directory resolves elsewhere, or that is a link (unless `links: "replace"`; `"follow"` with `confineTo` is a defect), re-checking before the temp's `open`, the `chmod` and the `rename`. A refusal is a `PlatformError` tagged `PermissionDenied` with `module: "AtomicFile"`, carried as the step error's `cause`. Ask `error.isConfinementRefusal` on any step error (`AtomicFileWriteError`, `AtomicFileReadError`, `AtomicFileCreateError`, `AtomicFileBytesError`, `AtomicFileLockError`, `AtomicFileStepError`), or `AtomicFile.isConfinementRefusal(platformError)` on a bare `PlatformError` such as `makeParents`' or an unwrapped `cause`. Never match `operation === "confine"`: that step also names a failed call inside the check, such as a root that does not exist, and `update` reports a refused lock as `operation: "lock"`. **`AtomicFile.makeParents(target, { confineTo })`** creates the missing directories one level at a time under the same rule.
+- **`AtomicFile.write(target, content, { confineTo, links? })`** refuses a target outside the root, under a linked directory, whose directory resolves elsewhere, or that is a link (unless `links: "replace"`; `"follow"` with `confineTo` is a defect), re-checking before the temp's `open`, the `chmod` and the `rename`. A refusal is a `PlatformError` tagged `PermissionDenied` with `module: "AtomicFile"`, carried as the step error's `cause`. Ask `error.isConfinementRefusal` on any step error (`AtomicFileWriteError`, `AtomicFileReadError`, `AtomicFileCreateError`, `AtomicFileBytesError`, `AtomicFileLockError`, `AtomicFileStepError`), or `AtomicFile.isConfinementRefusal(platformError)` on a bare `PlatformError` such as `makeParents`' or an unwrapped `cause`. `error.refusalReason`, and `AtomicFile.refusalReason(platformError)`, say which rule refused as an `Option<AtomicFileConfinementReason>`: the reasons of `checkReadable`, plus `"opened-outside"` (Linux says the opened file is outside the root) and `"changed"` (under `links: "resolve"`, the target resolved elsewhere after the read, which is worth a retry and is not proof of an escape). Never match `operation === "confine"`: that step also names a failed call inside the check, such as a root that does not exist, and `update` reports a refused lock as `operation: "lock"`. **`AtomicFile.makeParents(target, { confineTo })`** creates the missing directories one level at a time under the same rule.
 - **`AtomicFile.checkConfined(target, { confineTo, links? })`** → `Effect<AtomicFileConfinement>`: the write's rule as data, writing nothing. `Confined { path, root, wouldResolve? }` or `Refused { reason, description, path, root, target?, resolved?, wouldResolve?, danglingLink? }`, where `reason` is an `AtomicFileRefusalReason` (`"outside" | "linked-directory" | "resolved-elsewhere" | "linked-target"`) and `description` equals the write's error text. `root` is the root's real path (`confineTo` after `realPath`) on every answer, so take `path` relative to it, never to your own spelling of the root (a macOS `/var/...` root reads back `/private/var/...`).
 - **`AtomicFile.readFileStringOption(path, encoding?)`** → `Effect<Option<string>, PlatformError, FileSystem>` is core `readFileString` with "not found" as a value: `none` for a `PlatformError` whose reason is tagged `NotFound` (an absent file, an absent parent, a dangling link) and nothing else, so `PermissionDenied` or reading a directory still fails. Reach for it instead of `Effect.result` plus a hand-matched `error.reason._tag === "NotFound"`. Text as `readFileString` decodes it (BOM dropped, replacement decoding); for text you will write back, use `readText`. Its span is at `Debug`: recorded at core's default level, `All`, and unsampled once an application sets `Tracer.MinimumTraceLevel` to `Info` or above.
 - **`AtomicFile.readText(target, { confineTo?, links? })`** → `Effect<AtomicFileText>` (`{ text, bom }`), decoded as fatal UTF-8 that keeps a leading BOM as `U+FEFF`; invalid UTF-8 fails `InvalidData`. Under `confineTo` a link at the target is refused (a read has no link to replace) and the check runs again after the read. `links: "resolve"` (only with `confineTo`) judges by real paths instead: links are followed, and the real target must be strictly inside the real root, checked again after the read.
@@ -84,6 +84,23 @@ Under `links: "resolve"` a missing target that would land outside the root — a
 **`danglingLink` names the dangling link in the way.** On `Absent` and `Refused` it is present exactly when `wouldResolve` is and the walk to it followed a link `realPath` could not resolve, at the target or any directory above it, wherever that link points: the link's own entry (its nearest resolving ancestor's real path joined with its name, so under `root` for a link inside the root), never its text. A link that resolves is never named, and a chain of dangling links names its first link only. A caller that treats any dangling link as an escape — nothing proves where a later write through it would land — reads this field instead of asking `checkConfined` again.
 
 Every answer is a snapshot: a write still refuses or follows by its own rule.
+
+### What a race can still do, by platform
+
+Core `FileSystem` names files by path and has no `openat`, so a directory above the target can be swapped for a link just before the `open` and swapped back just after it. Every check by path then passes. Only the open file's own true path tells, and only Linux gives it, through `/proc/self/fd`. Under `confineTo` each call asks the file it opened:
+
+| That race, under `confineTo` | Linux with `/proc` | macOS, Windows, a container without `/proc`, a file with no descriptor |
+| --- | --- | --- |
+| `readText`, `readBytes`, `update`'s read | refused before a byte is read | the outside file's content is returned |
+| `write`, `create`, `update`'s write | refused while the temp is empty, so no content leaves the root; an empty temp can stay outside | the temp holds the content outside the root until it is removed |
+| a swap between the last check and the `rename` or `link` | open | open |
+
+Nothing reports which column a run is in. A caller that must know asks `OpenFile.truePath`, where `None` means "not known", never "inside". The check compares the kernel's spelling with the root's real path, so a root given in the wrong case on a case-insensitive Linux mount can be refused.
+
+## `OpenFile`: the descriptor, and where an open file is
+
+- **`OpenFile.descriptor(file)`** → `Option<number>`: the descriptor of an open `FileSystem.File`. Core's `File` declares none. Effect's Node file system and `@effected/memfs` carry one, and a hand-written `File` gives `None`. Use it instead of `Reflect.get(file, "fd")`. The number belongs to the file system that opened the file: never hand one from a memory volume to `node:fs`.
+- **`OpenFile.truePath(file)`** → `Effect<Option<string>, never, FileSystem>`: the path Linux has on record for the open file, whatever links led to it, and `None` on every other platform. It is the kernel's text, not a path to open: a file replaced since the `open` ends in `(deleted)`.
 
 ## Usage
 
@@ -119,4 +136,4 @@ const save = (file: string, text: string) =>
 
 ## Testing
 
-Provide `MemoryFileSystem.layerWithPath` from `@effected/memfs`. Fault `rename` to fail the swap, and wrap the file from an `open` fault with `MemoryFileSystem.wrapFile` to fail `writeAll` or `sync`. `writeFile` faults reach only the write-through path, because the atomic path writes through `open`. A hand-built `AtomicFileConfinement` (a stubbed check in a consumer's test double) must carry `root` on `Confined` as on `Refused` and `Absent`.
+Provide `MemoryFileSystem.layerWithPath` from `@effected/memfs`. Fault `rename` to fail the swap, and wrap the file from an `open` fault with `MemoryFileSystem.wrapFile` to fail `writeAll` or `sync`. `writeFile` faults reach only the write-through path, because the atomic path writes through `open`. Under `confineTo`, `readText` and `readBytes` read through `open` too, so place a race there, and an unconfined `readText` reads through `readFile`. To take the Linux answer on a memory volume, fault `readLink` for paths under `/proc/self/fd/`. A hand-built `AtomicFileConfinement` (a stubbed check in a consumer's test double) must carry `root` on `Confined` as on `Refused` and `Absent`.

@@ -216,7 +216,7 @@ Effect.runPromise(program).then(console.log);
 // [ "./CHANGELOG.md", "https://example.com/docs" ]
 ```
 
-`headings` lists every heading wherever it sits, including inside blockquotes and list items. `headingSlugs` is parallel to it: GitHub-style anchors, deduplicated the way `github-slugger` does (`dup, dup, dup-1, dup` gives `dup, dup-1, dup-1-1, dup-2`), and `MarkdownDocument.slug(text)` is the undeduplicated primitive. Parity is with `github-slugger`, not with GitHub itself. `sections` are delimited by root-level headings only, and each section's range spans its subsections, so the edit layer can splice a whole section out in one edit. `firstSection` and `sectionByHeading` find one `DocumentSection` without scanning `sections` yourself — the second matches on an exact trimmed heading string, a `RegExp`, or a predicate, and both accept `{ depth }` to restrict to one heading level. Both return an `Option`, as every lookup in the kit does (the `frontmatter` accessor and `find` too):
+`headings` lists every heading wherever it sits, including inside blockquotes and list items. `headingSlugs` is parallel to it: GitHub-style anchors, deduplicated the way `github-slugger` does (`dup, dup, dup-1, dup` gives `dup, dup-1, dup-1-1, dup-2`), and `MarkdownDocument.slug(text)` is the undeduplicated primitive. Each space becomes one hyphen and runs are kept, so `a & b` is `a--b`. A no-break space is dropped, not turned into a hyphen. Parity is with `github-slugger`, not with GitHub itself. `sections` are delimited by root-level headings only, and each section's range spans its subsections, so the edit layer can splice a whole section out in one edit. `firstSection` and `sectionByHeading` find one `DocumentSection` without scanning `sections` yourself — the second matches on an exact trimmed heading string, a `RegExp`, or a predicate, and both accept `{ depth }` to restrict to one heading level. Both return an `Option`, as every lookup in the kit does (the `frontmatter` accessor and `find` too):
 
 ```ts
 import { MarkdownDocument } from "@effected/markdown";
@@ -246,6 +246,87 @@ Effect.runPromise(program).then(console.log);
 ```
 
 `DocumentSection.body` is the section without its heading, and it is deliberately untrimmed — exactly the bytes `bodyRange` describes — so callers write `.body.trim()` when they want the tidy form.
+
+### Outline
+
+`MarkdownOutline.of(doc)` describes a document's structure: the tree of sections, what each one's own content holds, and where a missing section would go.
+
+```ts
+import { MarkdownDocument, MarkdownEdit, MarkdownOutline } from "@effected/markdown";
+import { Equal, Result } from "effect";
+
+const outlineOf = (text: string) => MarkdownOutline.of(Result.getOrThrow(MarkdownDocument.parseResult(text)));
+
+const source = "# Deploy\n\n## Steps\n\n1. Build\n";
+const outline = outlineOf(source);
+console.log(outline.sections[0]?.children[0]?.content.orderedList);
+// true
+
+// Prose changed, structure did not.
+console.log(Equal.equals(outline.shape, outlineOf(source.replace("Build", "Build the image")).shape));
+// true
+
+const edit = outline.insertSection({ heading: "Trigger", depth: 2, at: { before: "steps" } });
+console.log(Result.getOrThrow(edit).content);
+// "## Trigger\n\n"
+console.log(MarkdownEdit.applyAll(source, [Result.getOrThrow(edit)]));
+// "# Deploy\n\n## Trigger\n\n## Steps\n\n1. Build\n"
+```
+
+Like `sections`, the outline follows root-level headings only. `sections` carries source ranges and counts (`counts.links`), for reporting. `shape` carries neither, so two shapes are equal unless the structure changed. A rule about a count must read `sections`.
+
+`insertSection` never takes over a section that is already there: a heading shallower than its target moves past the sections that would become its children. When there is no place, it fails with an `OutlineInsertionError` whose `reason` is `section-not-found`, `takes-over-section` or `unclosed-html-block`. Call it on the outline of the current text: an outline kept because its shape compared equal points into the old text.
+
+### Prose
+
+`MarkdownProse.of(doc)` reads a document as running text: each paragraph, heading, list item and table cell as plain text, split into English sentences, with the way back to the source.
+
+```ts
+import { MarkdownDocument, MarkdownProse } from "@effected/markdown";
+import { Result } from "effect";
+
+const source = "Run `npm ci` first. See [the *setup* guide](./setup.md).\n";
+const doc = Result.getOrThrow(MarkdownDocument.parseResult(source));
+const prose = MarkdownProse.of(doc, { skip: ["inlineCode"] });
+
+const paragraph = prose.paragraphs[0];
+console.log(paragraph?.sentences.map((sentence) => sentence.text));
+// ["Run first.", "See the setup guide."]
+
+const offset = paragraph?.text.indexOf("setup") ?? 0;
+const range = paragraph?.sourceRange({ offset, length: 5 });
+console.log(range?.offset, range?.length);
+// 30 5
+```
+
+Code blocks, HTML, frontmatter and link definitions hold no prose. `skip` also leaves out `blockquote`, `footnoteDefinition`, `heading`, `image`, `inlineCode`, `list` or `table`. Each paragraph carries its `kind`, `within` (the containers it sits in) and `codeSpans`, the places in its text that are code, so one view can serve a rule that counts code and a rule that ignores it.
+
+`paragraph.words()` gives each word's `offset`, `length` and `code` flag. `don't`, `well-known`, `3.5`, `npm/cli` and a URL are one word each. A code span is one word with whatever is joined to it, as in `` `Foo`s ``.
+
+Before you offer a fix that replaces a match, ask `paragraph.isVerbatim({ offset, length })`. It is `true` when the source spells the match exactly as the text does, so the edit removes no markup. It is `false` across markup, an escape, a line ending or skipped content, and in an autolink or a `[label]` that its link depends on:
+
+```ts
+import { MarkdownDocument, MarkdownEdit, MarkdownProse } from "@effected/markdown";
+import { Result } from "effect";
+
+const source = "Utilize the [utilize] guide, and `utilize`.\n\n[utilize]: ./u.md\n";
+const doc = Result.getOrThrow(MarkdownDocument.parseResult(source));
+const edits = MarkdownProse.of(doc).paragraphs.flatMap((paragraph) =>
+  paragraph
+    .words()
+    .filter((word) => !word.code && paragraph.isVerbatim(word))
+    .filter(({ offset, length }) => /^utilize$/i.test(paragraph.text.slice(offset, offset + length)))
+    .map((word) => MarkdownEdit.make({ ...paragraph.sourceRange(word), content: "Use" })),
+);
+console.log(MarkdownEdit.applyAll(source, edits));
+// Use the [utilize] guide, and `utilize`.
+//
+// [utilize]: ./u.md
+```
+
+A sentence that opens in lower case joins the one before it, unless it opens with code. Pass names that are written that way, as in `{ names: ["npm"] }`, or a function that tells which words may open one. The TSDoc on `MarkdownProse` lists every splitting rule. Only English is handled.
+
+### Footnote markers and tree queries
 
 `unresolvedFootnoteReferences` lists every GFM footnote marker — `[^label]` — that has no matching definition, with its raw `label`, its case-folded `identifier` and its `position`. A reference only forms when its definition exists, so an undefined marker stays literal text, merged with its neighbours, and `findAll("footnoteReference")` cannot see it; the parse records each one at the moment it rejects it. Markers the parser never reads — in code spans and code blocks, autolinks, HTML, behind a backslash, or inside a bracket pair that formed a link — are not reported, and the node tree is unchanged:
 
@@ -445,6 +526,8 @@ The bytes are exactly `Markdown.stringify`'s — those statics delegate to these
 - `Markdown` — `parse`/`stringify` as `Effect`s with typed `MarkdownParseError`/`MarkdownStringifyError` channels, the pure `parseResult`/`stringifyResult` twins for synchronous callers, and the `MarkdownFromString` two-way codec.
 - `stringify`/`stringifyResult` — the serializer as free functions, on the root entry and on the parser-free `@effected/markdown/stringify` entry point beside the node classes.
 - `Markdown.parsePhrasing`/`parsePhrasingResult` — parse a prose fragment as a single paragraph's inline content, without a full document parse and a paragraph splice: blank lines stay inline, references never form (no reference context), and positions are correct relative to the input string.
+- `MarkdownOutline` — the heading tree with a summary of each section's own content, a `shape` comparable with `Equal.equals` across prose edits, and `insertSection` for a missing section.
+- `MarkdownProse` — the document as plain-text paragraphs and English sentences, each with its source range, `words()`, and `sourceRange` / `toSource` / `isVerbatim` for a match inside one.
 - `MarkdownDocument` — source, tree, diagnostics and the link-definition index, plus the derived `headings`, `headingSlugs`, `sections` and `links` accessors, the `firstSection`/`sectionByHeading` finders over a `DocumentSection` (heading, depth, range, body), the `find`/`findAll` tree queries over type-narrowed selectors, `unresolvedFootnoteReferences` for `[^label]` markers with no definition, and the `frontmatter` capture with `hasFrontmatterBlock` and `frontmatterFence` to tell an absent block from an uncaptured or unclosed one.
 - The mdast-shaped node classes — the CommonMark types plus GFM's `delete`, `table`, `tableRow`, `tableCell`, `footnoteDefinition`, `footnoteReference` and task-list `checked`, each carrying unist positions with byte offsets and this package's fidelity fields. `position` defaults to the zero-width synthetic sentinel, so a replacement fragment constructs in one line — `Text.make({ value: "shipped" })`.
 - The MDX node vocabulary — `MdxJsxFlowElement`/`MdxJsxTextElement` with their attribute carriers, `MdxFlowExpression`/`MdxTextExpression` and `MdxjsEsm`, shaped to the `mdast-util-mdx` contracts for construction and serialization (the parser reads no MDX syntax).

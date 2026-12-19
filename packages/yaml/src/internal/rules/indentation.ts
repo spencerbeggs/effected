@@ -68,7 +68,10 @@ const flowDepthAtLineStarts = (ctx: LintContext): ReadonlyArray<number> => {
 const contentLines = (ctx: LintContext): ReadonlyArray<ContentLine> => {
 	const flowDepths = flowDepthAtLineStarts(ctx);
 	const content: Array<ContentLine> = [];
-	for (const line of ctx.lines) {
+	for (const source of ctx.lines) {
+		// `trimStart` counts a byte order mark as white space, and it is no indent.
+		const bom = source.offset === 0 && source.text.startsWith("\uFEFF");
+		const line = bom ? { ...source, text: source.text.slice(1), offset: 1 } : source;
 		const indent = line.text.length - line.text.trimStart().length;
 		const firstChar = line.text[indent];
 		if (firstChar === undefined) continue; // blank

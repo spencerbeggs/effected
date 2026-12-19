@@ -12,6 +12,7 @@
 				"../cli/package.json",
 				"../commands/package.json",
 				"../config-file/package.json",
+				"../facts/package.json",
 				"../files/package.json",
 				"../git/package.json",
 				"../github-actions/package.json",

@@ -40,11 +40,13 @@ guard is `@effected/kit`'s business.
 dispatcher to run each handler under; the kit still owns no loop), `LspUri`
 (`toPath`, `fromPath`), `LspEdit` (`replacement`, `workspace`),
 `LspPositionIndex` (`make`; instances carry `text`, `encoding`,
-`lineCount`, `positionAt`, `offsetAt`), plus the
+`lineCount`, `positionAt`, `offsetAt`), `LspWatchedFiles` (`registration`),
+`LspWatchedFilesUnsupported`, plus the
 `LspFrameDecoded`, `LspMessage`, `LspSessionEnd`, `LspExitHost`,
 `LspUriOptions`, `LspUriPlatform`, `LspEditOptions`, `LspPositionEncoding`,
-`LspPosition`, `LspRange`, `LspTextEdit`, `LspTextDocumentEdit` and
-`LspWorkspaceEdit` types.
+`LspPosition`, `LspRange`, `LspTextEdit`, `LspTextDocumentEdit`,
+`LspWorkspaceEdit`, `LspFileWatcher`, `LspRelativePattern`,
+`LspWatchedFilesCapabilities` and `LspWatchedFilesRegistration` types.
 
 `@effected/lsp/testing` (`src/testing.ts`): `LspProbe` (`initialize`),
 `LspProcess` (`spawn`; instances carry `send`, `sendRaw`, `nextMessage`,
@@ -136,6 +138,9 @@ each `initialize` id, so a hand-sent one counts too; `LspProbe` builds its reque
   the specification prescribes (no `Option`), never answers inside a `\r\n`
   or a code point. No static one-shot duplicates the instance methods.
   Rulings in `okf/modules/lsp.md` ("Positions").
+- **`LspWatchedFiles` refuses a registration whole** and never rewrites a
+  relative pattern as a string glob; it builds requests and sends nothing.
+  Rulings in `okf/modules/lsp.md` ("Watched files").
 - **`src/` is erasable TypeScript only.** `fixtures/lsp-main.ts` runs it
   under Node's strip-only mode: no parameter properties, enums or
   namespaces, or every `LspStdio` real-process test dies at load.
