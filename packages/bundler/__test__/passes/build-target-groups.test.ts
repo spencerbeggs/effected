@@ -1322,6 +1322,25 @@ describe("buildTargetGroups", () => {
 		assert.deepStrictEqual((decl?.deps as { neverBundle?: unknown } | undefined)?.neverBundle, ["effect"]);
 	});
 
+	it("gives each override partition a declarations directory of its own, so no partition overwrites another's", async () => {
+		const outDirs: string[] = [];
+		await runBuildTargetGroups({
+			cwd: "/repo/pkg",
+			version: "1.0.0",
+			entry: { index: "/repo/pkg/src/index.ts" },
+			tsconfigPath: "/tmp/tsconfig.json",
+			groups: [{ id: "npm", name: "pkg" }],
+			devManifest: "preserve",
+			emitDeclarations: true,
+			overrides: [{ entry: { a: "/repo/pkg/src/a.ts" } }, { entry: { b: "/repo/pkg/src/b.ts" } }],
+			build: async (cfg: Record<string, unknown>) => {
+				if (String(cfg.outDir).includes("/declarations")) outDirs.push(String(cfg.outDir));
+			},
+		});
+		const base = "/repo/pkg/dist/prod/npm/declarations";
+		assert.deepStrictEqual(outDirs, [base, `${base}/.partition-1`, `${base}/.partition-2`]);
+	});
+
 	it("declarations pass is best-effort: a failure does not abort the build and is recorded", async () => {
 		const collector = new BuildCollector();
 		const build = async (cfg: Record<string, unknown>) => {

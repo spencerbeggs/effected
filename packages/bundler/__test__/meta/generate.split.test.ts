@@ -562,6 +562,23 @@ describe("generateMeta — two-input split wiring", () => {
 			for (const b of runB) assert.deepStrictEqual(b.selfReferencePaths, expected);
 		});
 
+		it("reads a partition's entry from the partition's own declarations directory", async () => {
+			const { cwd, dtsDir, aeInputDir } = scaffold();
+			writeFileSync(join(dtsDir, "sub.d.ts"), "export interface S { s: 1 }\n");
+			const aeEntryDirs = { sub: join(aeInputDir, ".partition-1") };
+			await runGenerateMeta({ ...base(cwd, dtsDir, aeInputDir), entries: { index: "index", sub: "sub" }, aeEntryDirs });
+			const runB = mockRunApiExtractor.mock.calls
+				.map((c) => c[0] as Record<string, unknown>)
+				.filter((c) => c.emitDocModel === false);
+			const sub = join(aeInputDir, ".partition-1", "sub.d.ts");
+			assert.deepStrictEqual(
+				runB.map((b) => b.entryDtsPath),
+				[join(aeInputDir, "index.d.ts"), sub],
+			);
+			const paths = runB[0]?.selfReferencePaths as Record<string, unknown> | undefined;
+			assert.deepStrictEqual(paths?.["@scope/fixture/sub"], [sub]);
+		});
+
 		it("does not pass selfReferencePaths in the non-split single run", async () => {
 			const { cwd, dtsDir } = scaffold();
 			writeFileSync(join(dtsDir, "sub.d.ts"), "export interface S { s: 1 }\n");

@@ -27,6 +27,7 @@ import { stampVersions } from "./stamp-versions.js";
 import { copyAmbientDts, copyPublicDir } from "./sync-public.js";
 import type { BuildFormat, BuildGroupSpec, BuildPlatform } from "./target-groups.js";
 import {
+	declarationsDirFor,
 	deriveDeclarationsPassOptions,
 	deriveDtsPassOptions,
 	deriveTargetGroupOptions,
@@ -677,7 +678,10 @@ export const buildTargetGroups: (
 			// meta diagnostics run that reads it) only exists for prod targets. Gate on `js.isProd` so a
 			// caller that sets the flag alongside a dev group cannot emit a dev `declarations/` tree.
 			if (js.isProd && options.emitDeclarations === true && Object.keys(decl.entry).length > 0) {
-				const partDeclDir = part.outSubdir !== undefined ? join(decl.outDir, part.outSubdir) : decl.outDir;
+				const partDeclDir =
+					part.outSubdir !== undefined
+						? join(decl.outDir, part.outSubdir)
+						: declarationsDirFor(options.cwd, group.id, p);
 				yield* Effect.promise(async () => {
 					try {
 						await build({

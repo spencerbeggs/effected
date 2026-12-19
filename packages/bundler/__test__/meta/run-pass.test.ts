@@ -93,6 +93,30 @@ describe("runMetaPass", () => {
 		}),
 	);
 
+	it.effect("points an override partition's entries at that partition's declarations", () =>
+		Effect.gen(function* () {
+			const seen: Array<Readonly<Record<string, string>> | undefined> = [];
+			yield* run({
+				cwd: "/pkg",
+				packageName: "@scope/pkg",
+				tsconfigPath: "/pkg/tsconfig.json",
+				groups: [{ id: "npm", name: "@scope/pkg" }],
+				entries: { index: "./src/index.ts", runtime: "./src/runtime/index.ts", "test-kit": "./src/kit.ts" },
+				exportsMap: { ".": "./src/index.ts", "./runtime": "./src/runtime/index.ts", "./test/kit": "./src/kit.ts" },
+				overrides: [{ entries: ["./runtime"], outSubdir: "runtime" }, { entries: ["./test/kit"] }],
+				meta: {},
+				collector: new BuildCollector(),
+				ci: false,
+				generateMeta: async (opts) => {
+					seen.push(opts.aeEntryDirs);
+					return { apiJsonPath: "/x", apiJsonFilename: "pkg.api.json" };
+				},
+			});
+			// The outSubdir partition already writes apart from the base, under the name its basename carries.
+			assert.deepStrictEqual(seen, [{ "test-kit": "/pkg/dist/prod/npm/declarations/.partition-2" }]);
+		}),
+	);
+
 	const localPathsByGroup = (groups: ReadonlyArray<{ id: string; name: string }>) => {
 		const seen: Record<string, ReadonlyArray<string>> = {};
 		return Effect.as(

@@ -82,6 +82,18 @@ export const runMetaPass: (o: RunMetaPassOptions) => Effect.Effect<void, unknown
 		}
 		const exportPaths = deriveExportPaths(nonBinEntries, o.exportsMap);
 		applySubdirMetaEntries(o.overrides, dtsBasenames, exportPaths);
+		/** Where each entry an override partition built has its per-module declarations, for one group. */
+		const entryDirsFor = (group: string): Readonly<Record<string, string>> =>
+			Object.fromEntries(
+				(o.overrides ?? []).flatMap((ov, index) =>
+					ov.outSubdir !== undefined
+						? []
+						: ov.entries.map(
+								(exportPath) =>
+									[createEntryName(exportPath, false), declarationsDirFor(o.cwd, group, index + 1)] as const,
+							),
+				),
+			);
 
 		const resolveNext = o.resolveNextVersions;
 		const nextVersions = norm.optimistic
@@ -151,6 +163,7 @@ export const runMetaPass: (o: RunMetaPassOptions) => Effect.Effect<void, unknown
 				tsconfigPath: o.tsconfigPath,
 				dtsDir: join(o.cwd, "dist", "prod", g.id, "pkg"),
 				aeInputDir: declarationsDirFor(o.cwd, g.id),
+				aeEntryDirs: entryDirsFor(g.id),
 				entries: dtsBasenames,
 				exportPaths,
 				outMetaDir: join(o.cwd, "dist", "prod", g.id, "meta"),

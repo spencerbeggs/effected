@@ -27,10 +27,10 @@ sources:
     title: "The source-sibling spike, run with EFFECTED_SPIKE=1"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-17T17:24:22Z
+  at: 2026-12-19T04:09:00Z
 x-okfit-integrity:
   generated:
-    body: 66aabe20e7872cd6
+    body: ccff6314e042ccc1
 ---
 
 # @effected/bundler
@@ -158,6 +158,7 @@ The edge this leaves: **a sibling's public function whose return type its entry 
 
 **When tsgo cannot name an export's inferred type, it declares the export `any` and reports nothing to the build** (TS2883 appears only in a typecheck with `declaration` on). `@effected/cli` once published `export declare const makeRootCommand: any;` from a clean build this way. Issue 1593 added the check, `meta/inferred-any.ts`, which the meta pass runs once per group after its API Extractor runs:
 
+- **Each `overrides` partition has its own per-module declarations.** The base writes `dist/prod/<group>/declarations`, the partition at position N writes `.partition-N` inside it, and an `outSubdir` partition writes its subdirectory. The pass trims a module to what its own entries use, so in one shared directory the later of two partitions that reach the same module, their own or an inlined one, replaced the earlier one's copy, and API Extractor then failed with `diagnostics-harvest-failed`.
 - **It reads the per-module declarations, not the rollup.** Each `.d.ts` under `dist/prod/<group>/declarations` is parsed for a top-level export typed exactly `any`: an exported `const`, `let` or `var` declared `: any`, an exported function returning `any`, or a local declared that way that an `export { … }` clause or `export default` names. API Extractor sees only a well-formed `any`, which is why the check is not an API Extractor message.
 - **The source decides.** The `.d.ts.map` beside the file leads to the source file and line. An export the source annotates `: any`, initializes with an `as any` or `<any>` assertion, or (for a function) annotates as returning `any` is skipped. An export with no map back to a source is reported at its declaration.
 - **Code `inferred-any-export`, source `meta`, naming the export and its source file and line.** Locally it is a warning tagged `ciFatal`. Under `ci: true` it is an error and the build fails with `MetaGenerationError` once every entry has recorded its diagnostics, the same shape as `ae-forgotten-export`. A `suppressWarnings` rule with `messageId = "inferred-any-export"` suppresses it into the `suppressed` bucket. A scan that cannot read the declarations warns `inferred-any-check-failed` and fails nothing.

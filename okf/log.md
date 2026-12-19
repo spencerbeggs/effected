@@ -8,6 +8,7 @@
 * Updated @effected/facts
 * Updated @effected/markdown
 * Updated @effected/testing
+* Updated @effected/bundler
 
 ## 2026-12-18
 
