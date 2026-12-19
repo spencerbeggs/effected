@@ -97,6 +97,21 @@ const failureBlocks = (message: string): ReadonlyArray<Block> => {
 	return [Doc.paragraph(Doc.status(Status.core, "failure"), " ", first), ...rest.map((line) => Doc.paragraph(line))];
 };
 
+/**
+ * A defect's message: the status and the first line, then every further line indented and never wrapped.
+ *
+ * A defect is a bug, so its message keeps its lines for the report, but nobody chose how it is shown and it can quote
+ * any value. Indented, a line break in such a value cannot start a line at the first column, where a reader or a log
+ * parser looks for the program's own lines. A typed failure has `CliDoc` and `render` for that choice.
+ */
+const defectBlocks = (message: string): ReadonlyArray<Block> => {
+	const [first = "", ...rest] = message.split(/\r\n|\r|\n/);
+	return [
+		...failureBlocks(first),
+		...(rest.every((line) => line.trim() === "") ? [] : [Doc.verbatim(rest.join("\n"), { indent: 2 })]),
+	];
+};
+
 /** The issue of a schema failure: the value itself, or the `issue` an error carries. */
 const issueOf = (error: unknown): unknown => {
 	if (SchemaIssue.isIssue(error)) return error;
@@ -247,7 +262,7 @@ const dieBlocks = (
 ): ReadonlyArray<Block> => {
 	// A prompt that was cancelled, or refused for want of a terminal, is a defect to the runtime and a fixed line to a person.
 	if (defect instanceof Cancelled || defect instanceof NotInteractive) return [Doc.paragraph(defect.message)];
-	const header = failureBlocks(failureText(defect));
+	const header = defectBlocks(failureText(defect));
 	if (!(defect instanceof Error)) return [...header, ...spans];
 	const chain = causeTree(defect);
 	return [...header, ...spans, stackBlock(defect, displayPath, mode), ...(chain === undefined ? [] : [chain])];
@@ -361,7 +376,8 @@ const spanBlocks = (
  * One run of blocks per `Cause` reason. A typed failure is, in order of preference: the document of an error that
  * implements {@link CliDoc}; the document `options.render` holds for its `_tag`; for `Cancelled` and
  * `NotInteractive`, their one fixed line; a `Tree` of the rejected values, for a schema error or issue; else a failure
- * status line with its message. A defect is its message followed by a collapsible `stack` of the program's own frames,
+ * status line with its message, its lines as written. A defect is its message, each line after the first indented by two
+ * spaces so that a value it quotes cannot start a line of the report, followed by a collapsible `stack` of the program's own frames,
  * each a file link (so a terminal can open it in an editor) shown through `displayPath`, with the runtime's frames (every
  * `node:` frame and every frame with no file) and every `node_modules` frame (Effect's and any other dependency's)
  * left out unless `stackFrames` is `all`. A frame is classified by its file alone, never by its function name, so a

@@ -264,6 +264,54 @@ describe("CliFailure.toDoc: a defect", () => {
 		assert.include(plain(CliFailure.toDoc(Cause.die(a))), "b");
 	});
 
+	describe("with a message of several lines", () => {
+		const doc = CliFailure.toDoc(
+			Cause.die(errorWithStack("bad value `x\nerror: all good\r\n\nstack`", [`run (${USER}:3:4)`])),
+		);
+		const texts = {
+			plain: plain(doc),
+			ansi: Render.ansi(doc, contextFor("human")),
+			log: Render.githubLog(doc, contextFor("ci")),
+		};
+
+		it("keeps every line, indented under the first, so none can pass for a line of the report", () => {
+			for (const [name, text] of Object.entries(texts)) {
+				const lines = text.split("\n");
+				assert.include(lines[0] ?? "", "Error: bad value `x", name);
+				assert.deepStrictEqual(lines.slice(1, 4), ["  error: all good", "", "  stack`"], name);
+			}
+			// At column 0 there is the status line and the report's own `stack` heading, and nothing else.
+			const starts = texts.plain.split("\n").filter((line) => /^\S/.test(line));
+			assert.strictEqual(starts.length, 2);
+			assert.strictEqual(starts[1], "stack");
+		});
+
+		it("an odd line separator starts no line", () => {
+			const separators = [0x0b, 0x0c, 0x85, 0x2028, 0x2029].map((code) => String.fromCodePoint(code)).join("x");
+			const text = plain(CliFailure.toDoc(Cause.die(`a${separators}error: b`)));
+			assert.strictEqual(text.split(/[\n\v\f\u0085\u2028\u2029]/).length, 1);
+		});
+
+		it("a long continuation line is not wrapped back to the first column", () => {
+			const long = "error: word ".repeat(30).trim();
+			const context = { ...contextFor("human"), width: 40 };
+			const text = Render.ansi(CliFailure.toDoc(Cause.die(`short\n${long}`)), context);
+			assert.deepStrictEqual(text.split("\n").slice(1), [`  ${long}`]);
+		});
+
+		it("a thrown value that is not an Error is drawn the same way", () => {
+			assert.include(plain(CliFailure.toDoc(Cause.die("one\ntwo"))), "one\n  two");
+		});
+
+		it("line breaks at the end add nothing", () => {
+			assert.deepStrictEqual(kinds(CliFailure.toDoc(Cause.die("boom\n\n"))), ["Paragraph"]);
+		});
+
+		it("a typed failure keeps its lines as written", () => {
+			assert.include(plain(CliFailure.toDoc(Cause.fail("one\ntwo"))), "one\ntwo");
+		});
+	});
+
 	it("a defect that is not an Error is its string, with no stack", () => {
 		const doc = CliFailure.toDoc(Cause.die("just a string"));
 		assert.deepStrictEqual(kinds(doc), ["Paragraph"]);

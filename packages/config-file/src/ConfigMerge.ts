@@ -1,6 +1,24 @@
 import { Option } from "effect";
 import { deepMerge } from "./internal/deepMerge.js";
-import { originOf } from "./internal/overlay.js";
+import { contributionOf, originOf } from "./internal/overlay.js";
+
+/**
+ * Options for {@link ConfigMerge.contributionOf}.
+ *
+ * @public
+ */
+export interface ConfigContributionOptions {
+	/**
+	 * Where in the raw documents the value at a decoded path came from; the same path by default.
+	 *
+	 * @remarks
+	 * For a schema whose decode moves keys or computes them. Return the raw path of a key the decode moved, or of the
+	 * key a computed entry speaks about, and the entry is attributed to the file that key came from. Return `undefined`
+	 * for a path that no file wrote: a table there is kept for those of its keys that have a source, and any other value
+	 * is left out. It is called once for each key, with the path in the decoded value.
+	 */
+	readonly sourcePath?: ((path: ReadonlyArray<string>) => ReadonlyArray<string | number> | undefined) | undefined;
+}
 
 /**
  * Pure, synchronous merging of config values: the merge
@@ -106,10 +124,8 @@ export class ConfigMerge {
 	 * `__proto__` and `prototype` included, is traced like any other, because
 	 * the merge keeps it. A symbol in `path` is `none`.
 	 *
-	 * There is no "which paths did file n contribute" twin: the documents
-	 * themselves answer what each file wrote, and asking this function for
-	 * each key a caller cares about (the entries of a decoded table, say)
-	 * answers which of those writes took effect.
+	 * {@link ConfigMerge.contributionOf} asks it of every key at once, for the
+	 * part of the merged value one file supplied.
 	 *
 	 * @example
 	 * ```ts
@@ -130,5 +146,66 @@ export class ConfigMerge {
 	static originOf(documents: ReadonlyArray<unknown>, path: ReadonlyArray<string | number>): Option.Option<number> {
 		const origin = originOf(documents, path);
 		return origin.missing ? Option.none() : Option.some(origin.index);
+	}
+
+	/**
+	 * The part of `decoded`, the merged and decoded value, that the document at
+	 * `index` supplied: what one file contributes to an overlay load.
+	 *
+	 * @remarks
+	 * Pass the `documents` {@link ConfigMerge.originOf} takes, every source's
+	 * `ConfigSource.document` highest priority first, and the value the load
+	 * returned. Each key is kept when its value came from that document, by the
+	 * rules of `originOf`, so a value a higher file shadows is not part of the
+	 * lower file's contribution.
+	 *
+	 * - **Tables** (plain objects) are read key by key. One both files declare
+	 *   keeps only this file's keys, and an empty table this file wrote stays.
+	 * - **Every other value is atomic**: an array, a date or a nested class
+	 *   instance is kept whole, the same reference, when this file's won. The
+	 *   root may be a class instance, as it may for {@link ConfigMerge.deep}.
+	 * - **A key no document has**, such as a default the decode filled in, is
+	 *   left out.
+	 * - **The result is fresh plain objects**, not a decoded value of the
+	 *   schema's type: required keys another file supplied are missing from it.
+	 *   A `decoded` that is not an object of keys gives `{}`.
+	 *
+	 * A decode may also move keys, or compute them from keys it drops: unknown
+	 * keys collected under one field, or a list of the keys it ignored. Those
+	 * decoded paths are in no document, so name the raw path each came from with
+	 * `sourcePath`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ConfigMerge } from "@effected/config-file";
+	 *
+	 * const local = { lint: { brokn: "off" }, theme: "dark" };
+	 * const committed = { lint: { links: "warn" }, theme: "light" };
+	 *
+	 * // What a schema that records the `lint` keys it ignores decodes the merge to.
+	 * const decoded = { lint: { links: "warn" }, theme: "dark", ignored: { brokn: true } };
+	 *
+	 * const part = ConfigMerge.contributionOf([local, committed], 0, decoded, {
+	 *   sourcePath: (path) => {
+	 *     if (path[0] !== "ignored") return path;
+	 *     return path.length === 1 ? undefined : ["lint", ...path.slice(1)];
+	 *   },
+	 * });
+	 * console.log(part);
+	 * // => { lint: {}, theme: 'dark', ignored: { brokn: true } }
+	 * ```
+	 *
+	 * @param documents - every source's raw document, highest priority first
+	 * @param index - which document to report on
+	 * @param decoded - the merged value after its decode
+	 * @param options - `sourcePath`, for keys the decode moved or computed
+	 */
+	static contributionOf(
+		documents: ReadonlyArray<unknown>,
+		index: number,
+		decoded: object,
+		options?: ConfigContributionOptions,
+	): Record<string, unknown> {
+		return contributionOf(documents, index, decoded, options?.sourcePath ?? ((path) => path));
 	}
 }

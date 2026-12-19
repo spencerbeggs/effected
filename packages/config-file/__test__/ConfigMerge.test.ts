@@ -5,6 +5,10 @@ import { MergeStrategy } from "../src/MergeStrategy.js";
 
 type Rec = Record<string, unknown>;
 
+/** The merge an overlay load decodes: the documents, highest priority first. */
+const mergeAll = (documents: ReadonlyArray<Rec>): Rec =>
+	documents.reduceRight((merged, document) => ConfigMerge.deep(merged, document));
+
 describe("ConfigMerge.deep", () => {
 	it("merges nested plain objects, override winning on conflict", () => {
 		const merged = ConfigMerge.deep<Rec>(
@@ -241,4 +245,107 @@ describe("ConfigMerge.deep and MergeStrategy.layeredMerge", () => {
 			assert.deepStrictEqual(viaStrategy, viaDeep);
 		}),
 	);
+});
+
+describe("ConfigMerge.contributionOf", () => {
+	const local = { checkouts: { shared: { access: "read" }, mine: { repo: "e/f" } }, tags: ["local"], empty: {} };
+	const committed = {
+		checkouts: { shared: { repo: "a/b", access: "write" }, other: { repo: "c/d" } },
+		tags: ["a", "b"],
+		name: "app",
+	};
+	const documents = [local, committed];
+	const merged = mergeAll(documents);
+
+	it("keeps each value the file supplied, and nothing another file did", () => {
+		assert.deepStrictEqual(ConfigMerge.contributionOf(documents, 0, merged), local);
+		// The committed file's shadowed values (`shared.access`, `tags`) did not take effect.
+		assert.deepStrictEqual(ConfigMerge.contributionOf(documents, 1, merged), {
+			checkouts: { shared: { repo: "a/b" }, other: { repo: "c/d" } },
+			name: "app",
+		});
+	});
+
+	it("merging the contributions back gives the merged value", () => {
+		const parts = documents.map((_, index) => ConfigMerge.contributionOf(documents, index, merged));
+		assert.deepStrictEqual(mergeAll(parts), merged);
+	});
+
+	it("takes the decoded value, not the file's own, and leaves out a key no file wrote", () => {
+		const decoded = { port: 8080, host: "localhost" };
+		assert.deepStrictEqual(ConfigMerge.contributionOf([{ port: "8080" }, {}], 0, decoded), { port: 8080 });
+	});
+
+	it("answers with nothing for an index out of range, no documents, or a value with no keys", () => {
+		assert.deepStrictEqual(ConfigMerge.contributionOf(documents, 2, merged), {});
+		assert.deepStrictEqual(ConfigMerge.contributionOf([], 0, merged), {});
+		assert.deepStrictEqual(ConfigMerge.contributionOf([["a"]], 0, ["a"]), {});
+	});
+
+	it("reads a class instance at the root by its fields, and takes a nested one whole", () => {
+		class Inner extends Schema.Class<Inner>("Inner")({ a: Schema.Number }) {}
+		class Doc extends Schema.Class<Doc>("Doc")({ inner: Inner, name: Schema.String }) {}
+		const value = Doc.make({ inner: Inner.make({ a: 1 }), name: "n" });
+		const part = ConfigMerge.contributionOf([{ inner: { a: 1 } }, { name: "n" }], 0, value);
+		assert.strictEqual(Object.getPrototypeOf(part), Object.prototype);
+		assert.deepStrictEqual(Object.keys(part), ["inner"]);
+		assert.strictEqual(part.inner, value.inner);
+	});
+
+	it("keeps prototype-named keys as own data properties, and pollutes nothing", () => {
+		const hostile = JSON.parse('{"__proto__":{"polluted":true},"constructor":{"a":1}}') as Rec;
+		const part = ConfigMerge.contributionOf([hostile, {}], 0, hostile);
+		assert.deepStrictEqual(Object.keys(part).sort(), ["__proto__", "constructor"]);
+		assert.strictEqual(Object.getPrototypeOf(part), Object.prototype);
+		assert.isUndefined((part as { polluted?: unknown }).polluted);
+	});
+
+	it("judges a value whole below the merge's depth cap, without overflowing", () => {
+		let deep: Rec = { leaf: 1 };
+		for (let i = 0; i < 3000; i++) deep = { k: deep };
+		let part = ConfigMerge.contributionOf([deep, {}], 0, deep);
+		for (let i = 0; i < 3000; i++) part = part.k as Rec;
+		assert.deepStrictEqual(part, { leaf: 1 });
+	});
+
+	describe("with sourcePath, for keys the decode moved or computed", () => {
+		// The shape of a wire that keeps unknown top-level keys under `extensions`, and records under `ignored` each
+		// `lint` key it dropped.
+		const overlay = { lint: { brokn: "off", stale: "info" }, custom: { x: 1 } };
+		const project = { lint: { typo: "off", links: "warn" }, custom: { y: 2 }, other: 1 };
+		const decoded = {
+			lint: { stale: "info", links: "warn" },
+			extensions: { custom: { x: 1, y: 2 }, other: 1 },
+			ignored: { "lint.brokn": true, "lint.typo": true },
+			total: 2,
+		};
+		const sourcePath = (path: ReadonlyArray<string>): ReadonlyArray<string> | undefined => {
+			const [head, key, ...rest] = path;
+			if (head === "total") return undefined;
+			if (head === "extensions") return key === undefined ? undefined : [key, ...rest];
+			if (head === "ignored") return key === undefined ? undefined : key.split(".");
+			return path;
+		};
+
+		it("attributes a moved or computed key to the file whose key it came from", () => {
+			assert.deepStrictEqual(ConfigMerge.contributionOf([overlay, project], 0, decoded, { sourcePath }), {
+				lint: { stale: "info" },
+				extensions: { custom: { x: 1 } },
+				ignored: { "lint.brokn": true },
+			});
+			assert.deepStrictEqual(ConfigMerge.contributionOf([overlay, project], 1, decoded, { sourcePath }), {
+				lint: { links: "warn" },
+				extensions: { custom: { y: 2 }, other: 1 },
+				ignored: { "lint.typo": true },
+			});
+		});
+
+		it("without it, those keys have no source and are left out", () => {
+			assert.deepStrictEqual(ConfigMerge.contributionOf([overlay, project], 0, decoded), { lint: { stale: "info" } });
+		});
+
+		it("leaves out a table with no source when none of its keys are the file's", () => {
+			assert.deepStrictEqual(ConfigMerge.contributionOf([{}, project], 0, decoded, { sourcePath }), {});
+		});
+	});
 });

@@ -15,6 +15,8 @@
 * Updated @effected/schemastore
 * Updated @effected/commands
 * Updated @effected/lsp
+* Updated @effected/cli-kit
+* Updated config-file
 
 ## 2026-12-18
 

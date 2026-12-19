@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { Effect, Exit, Layer, Option, Path, Schema } from "effect";
+import { Effect, Exit, Layer, Option, Path, Schema, SchemaTransformation } from "effect";
 import type { ConfigValidationError } from "../src/ConfigFile.js";
 import { ConfigFile } from "../src/ConfigFile.js";
 import { ConfigMerge } from "../src/ConfigMerge.js";
@@ -330,4 +330,54 @@ describe("ConfigResolver.localOverlay with localPath", () => {
 		ConfigResolver.localOverlay(project, { infix: "dev" });
 		ConfigResolver.localOverlay(project, { localPath: (p) => p });
 	});
+});
+
+describe("ConfigMerge.contributionOf over a load", () => {
+	// okfit's wire: it drops a `[lint]` key it does not know and records it under `ignored`.
+	const Lint = Schema.Record(Schema.String, Schema.String);
+	const Config = Schema.Struct({ lint: Schema.optionalKey(Lint) }).pipe(
+		Schema.decodeTo(
+			Schema.Struct({ lint: Lint, ignored: Schema.Record(Schema.String, Schema.Literal(true)) }),
+			SchemaTransformation.transform({
+				decode: ({ lint = {} }) => {
+					const known = Object.entries(lint).filter(([key]) => key === "links" || key === "stale");
+					const ignored = Object.keys(lint).filter((key) => key !== "links" && key !== "stale");
+					return {
+						lint: Object.fromEntries(known),
+						ignored: Object.fromEntries(ignored.map((key) => [key, true as const])),
+					};
+				},
+				encode: ({ lint }) => ({ lint }),
+			}),
+		),
+	);
+
+	it.effect("keeps the report of an ignored key with the file that wrote it", () =>
+		Effect.gen(function* () {
+			const { value, sources } = yield* ConfigFile.readAll([LOCAL, BASE], {
+				schema: Config,
+				codec: TomlCodec,
+				strategy: MergeStrategy.overlay<typeof Config.Type>(),
+			}).pipe(
+				Effect.provide(
+					platform({
+						[BASE]: '[lint]\nlinks = "warn"\nzeta = "off"\n',
+						[LOCAL]: '[lint]\nstale = "info"\nalpha = "off"\n',
+					}),
+				),
+			);
+			assert.deepStrictEqual<unknown>(value.ignored, { alpha: true, zeta: true });
+			const documents = sources.map((source) => source.document);
+			const sourcePath = (path: ReadonlyArray<string>) =>
+				path[0] !== "ignored" ? path : path.length === 1 ? undefined : ["lint", ...path.slice(1)];
+			assert.deepStrictEqual(ConfigMerge.contributionOf(documents, 0, value, { sourcePath }), {
+				lint: { stale: "info" },
+				ignored: { alpha: true },
+			});
+			assert.deepStrictEqual(ConfigMerge.contributionOf(documents, 1, value, { sourcePath }), {
+				lint: { links: "warn" },
+				ignored: { zeta: true },
+			});
+		}),
+	);
 });
