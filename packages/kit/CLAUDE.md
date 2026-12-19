@@ -112,6 +112,18 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   sequence reads `<U+001B>[31m`), and `spaces: "reveal"` marks the `Zs` code
   points other than U+0020. Under `keep`, `revealed` scans for markers
   directly instead of bracketing: kept text can hold U+FDD0/U+FDD1.
+  `hazards(text)` locates what `line` changes, in the text as given
+  (`UntrustedTextHazard`: `offset`, `length`, `codePoint`, `kind`,
+  `verbatim`). **`line` and `hazards` run the one `LINE_PASSES` list**, so add
+  or reorder a pass there and nowhere else; `hazards` carries each kept code
+  unit's original offset through the passes. A pattern in the list matches
+  one code point and replaces it with nothing or one code unit.
+  `marked(text, select?)` writes the selected hazards as markers, and
+  `cutAt(text, limit)` is the cut that splits no surrogate pair and no marker
+  (it shares `markerStart` with `line`'s cut; `mcp-kit`'s
+  `ToolFailure.truncate` is built on it).
+  `__test__/UntrustedText.hazards.property.test.ts` pins the agreement with
+  `line` and `verbatim`.
 - `src/LaunchContext.ts` — `LaunchContext` (`usable`, `resolve`,
   `projectDir`, `isUnsubstituted`), `ProjectDirInput` and `ResolveInput`:
   resolves launch-supplied locations from caller-supplied `argv`/`env`/`cwd`

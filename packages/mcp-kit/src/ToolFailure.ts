@@ -1,8 +1,6 @@
 import { Remediation, UntrustedText } from "@effected/kit";
 import { Schema } from "effect";
 
-const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdbff;
-
 /** Terminal punctuation, then any closing quotes or brackets: the part already ends a sentence. */
 const SENTENCE_END = /[.!?…]["'”’)\]}»]*$/u;
 /** The clause separators left dangling at the end of a part, replaced by the period. */
@@ -112,21 +110,22 @@ export class ToolFailure {
 	};
 
 	/**
-	 * `value` cut to `limit` code units with a trailing ellipsis, backing off one
-	 * unit rather than splitting a surrogate pair. A hostile multi-megabyte
-	 * argument is otherwise echoed into the agent's context whole.
+	 * `value` cut to `limit` code units with a trailing ellipsis, backing off
+	 * rather than splitting a surrogate pair or a `<U+202E>` marker. A hostile
+	 * multi-megabyte argument is otherwise echoed into the agent's context whole.
 	 *
 	 * @remarks
+	 * The cut is `UntrustedText.cutAt` from `@effected/kit`, so text marked with
+	 * `UntrustedText.marked`, or revealed by another of its forms, never ends in
+	 * a broken marker.
+	 *
 	 * It caps length and removes nothing: line breaks, bidi controls and TAG
 	 * characters in `value` reach the agent. That is right for a value the
 	 * calling agent typed, which it has already seen. For text a third party
 	 * wrote, use {@link ToolFailure.line}.
 	 */
-	static readonly truncate = (value: string, limit: number = ToolFailure.ECHO_LIMIT): string => {
-		if (value.length <= limit) return value;
-		const end = limit > 0 && isHighSurrogate(value.charCodeAt(limit - 1)) ? limit - 1 : limit;
-		return `${value.slice(0, end)}…`;
-	};
+	static readonly truncate = (value: string, limit: number = ToolFailure.ECHO_LIMIT): string =>
+		value.length <= limit ? value : `${value.slice(0, UntrustedText.cutAt(value, limit))}…`;
 
 	/**
 	 * Text a third party wrote, as one plain line for a message or an

@@ -95,6 +95,56 @@ export interface UntrustedTextLineOptions {
 	readonly whitespace?: "collapse" | "preserve" | undefined;
 }
 
+/**
+ * Which class of character an {@link UntrustedTextHazard} is, one per code point.
+ *
+ * - `"control"`: a C0 or C1 control that ends no line, the tab included.
+ * - `"line-break"`: LF, VT, FF, CR, U+0085, U+2028 or U+2029.
+ * - `"bidi"`: a bidi embedding, override or isolate (U+202A to U+202E, U+2066 to U+2069), which reorders a whole run.
+ * - `"bidi-mark"`: U+200E, U+200F or U+061C, which moves only the neutral characters beside it and is ordinary in
+ *   right-to-left prose.
+ * - `"tag"`: a TAG character, U+E0000 to U+E007F.
+ * - `"joiner"`: U+200C or U+200D where it joins nothing.
+ * - `"variation-selector"`: U+FE0E or U+FE0F where it selects nothing, and any other variation selector anywhere.
+ * - `"filler"`: a character that draws an empty cell, {@link UntrustedText.isBlankFiller}.
+ * - `"private-use"`, `"noncharacter"`, `"lone-surrogate"`: what Unicode calls by those names.
+ * - `"invisible"`: every other code point of {@link UntrustedText.isInvisible}, such as the zero-width space, U+FEFF,
+ *   the soft hyphen and U+FFFC.
+ *
+ * @public
+ */
+export type UntrustedTextHazardKind =
+	| "control"
+	| "line-break"
+	| "bidi"
+	| "bidi-mark"
+	| "tag"
+	| "joiner"
+	| "variation-selector"
+	| "filler"
+	| "private-use"
+	| "noncharacter"
+	| "lone-surrogate"
+	| "invisible";
+
+/**
+ * One code point of a text that {@link UntrustedText.line} removes or replaces, and where it stands.
+ *
+ * @public
+ */
+export interface UntrustedTextHazard {
+	/** Where the code point starts in the text as given, in UTF-16 code units. */
+	readonly offset: number;
+	/** How many UTF-16 code units it takes: `2` outside the BMP, `1` otherwise. */
+	readonly length: number;
+	/** The code point, or a lone surrogate's own value. */
+	readonly codePoint: number;
+	/** Its class. */
+	readonly kind: UntrustedTextHazardKind;
+	/** Whether {@link UntrustedText.verbatim} removes it too. */
+	readonly verbatim: boolean;
+}
+
 /** What a cut line ends with. One code unit, counted in the limit, and left alone by a second pass. */
 const ELLIPSIS = "…";
 
@@ -128,8 +178,8 @@ const INVISIBLE_ONE = `(?![${VISIBLE_FORMAT}${CONTEXTUAL}${BLANK_FILLER}])[\\p{C
 const INVISIBLE = new RegExp(INVISIBLE_ONE, "gu");
 const IS_INVISIBLE = new RegExp(`^${INVISIBLE_ONE}$`, "u");
 
-/** One C0 or C1 control, or one blank filler: each becomes a space, one for one, before white space collapses. */
-const TO_SPACE = new RegExp(`[\\p{Cc}${BLANK_FILLER}]`, "gu");
+/** One control, line break or blank filler: each becomes a space, one for one, before white space collapses. */
+const TO_SPACE = new RegExp(`[\\p{Cc}\\u2028\\u2029${BLANK_FILLER}]`, "gu");
 
 /** A presentation selector that does not directly follow a character with an emoji form. */
 const STRAY_SELECTOR = /(?<!\p{Emoji})[\uFE0E\uFE0F]/gu;
@@ -146,6 +196,19 @@ const STRAY_JOINER = new RegExp(
 	"gu",
 );
 
+/**
+ * What `line` does to a text before it folds white space, in the order that keeps it idempotent: each pattern matches
+ * one code point, which is removed or replaced by one code unit. `line` and `hazards` both run this list, so what the
+ * one changes is what the other reports.
+ */
+const LINE_PASSES: ReadonlyArray<{ readonly pattern: RegExp; readonly otherwise: "" | " " | "\uFFFD" }> = [
+	{ pattern: LONE_SURROGATE, otherwise: "\uFFFD" },
+	{ pattern: INVISIBLE, otherwise: "" },
+	{ pattern: TO_SPACE, otherwise: " " },
+	{ pattern: STRAY_SELECTOR, otherwise: "" },
+	{ pattern: STRAY_JOINER, otherwise: "" },
+];
+
 const WHITE_SPACE = /\s+/gu;
 
 /** One white-space character that is not U+0020. By the time it runs the controls are spaces already. */
@@ -153,6 +216,7 @@ const WHITE_SPACE_NOT_SPACE = /[^\S ]/gu;
 
 /** What {@link UntrustedText.verbatim} removes: controls, line and paragraph separators, bidi controls, TAGs. */
 const UNSAFE = /[\p{Cc}\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\u{E0000}-\u{E007F}]/gu;
+const IS_UNSAFE = new RegExp(UNSAFE.source, "u");
 
 /** The three bidi marks: zero-width, and able to move only the neutral characters beside them. */
 const BIDI_MARK = "\\u061C\\u200E\\u200F";
@@ -200,6 +264,9 @@ const CONTROL_OR_SPACE_LOOKALIKE = new RegExp(`${EVERY_CONTROL.source}|${SPACE_L
 
 /** Text `block` returns as given without a pass: printable ASCII, tab, line feed and a CR LF line end. */
 const PLAIN = /^(?:[\t\n -~]|\r\n)*$/;
+
+/** Text `hazards` finds nothing in without a pass: printable ASCII. */
+const PRINTABLE = /^[ -~]*$/;
 
 const HAS_BIDI_MARK = new RegExp(`[${BIDI_MARK}]`);
 const BIDI_MARKS = new RegExp(`[${BIDI_MARK}]`, "g");
@@ -346,11 +413,70 @@ const OPEN = String.fromCodePoint(0xfdd0);
 const CLOSE = String.fromCodePoint(0xfdd1);
 const BRACKETED = new RegExp(`${OPEN}<U\\+([0-9A-F]+)>${CLOSE}`, "g");
 
-/** A line break or a tab among the controls: what `line` folds to a space even when it reveals. */
-const isFolded = (char: string): boolean => {
-	const unit = char.charCodeAt(0);
-	return (unit >= 0x09 && unit <= 0x0d) || unit === 0x85;
+/** A line break or a tab: what `line` folds to a space even when it reveals. */
+const isFolded = (char: string): boolean => char === "\t" || UntrustedText.isLineBreak(char.charCodeAt(0));
+
+const PRIVATE_USE = /\p{Co}/u;
+const NONCHARACTER = /\p{Noncharacter_Code_Point}/u;
+const VARIATION_SELECTOR = /\p{Variation_Selector}/u;
+
+/** The class of a code point one of {@link LINE_PASSES} matched. */
+const hazardKind = (codePoint: number, char: string): UntrustedTextHazardKind => {
+	if (UntrustedText.isLineBreak(codePoint)) return "line-break";
+	if (UntrustedText.isControl(codePoint)) return "control";
+	if (codePoint >= 0xd800 && codePoint <= 0xdfff) return "lone-surrogate";
+	if (HAS_BIDI_MARK.test(char)) return "bidi-mark";
+	if (UntrustedText.isBidiControl(codePoint)) return "bidi";
+	if (UntrustedText.isTag(codePoint)) return "tag";
+	if (UntrustedText.isJoiner(codePoint)) return "joiner";
+	if (UntrustedText.isBlankFiller(codePoint)) return "filler";
+	if (VARIATION_SELECTOR.test(char)) return "variation-selector";
+	if (PRIVATE_USE.test(char)) return "private-use";
+	return NONCHARACTER.test(char) ? "noncharacter" : "invisible";
 };
+
+/**
+ * A `1` at the offset in `text` of every code point {@link LINE_PASSES} changes. A pass reads what the passes before
+ * it left, so each code unit that is left carries its offset in `text` along.
+ */
+const changedOffsets = (text: string): Uint8Array => {
+	const changed = new Uint8Array(text.length);
+	const origin = Uint32Array.from({ length: text.length }, (_, index) => index);
+	let clean = text;
+	for (const { pattern, otherwise } of LINE_PASSES) {
+		const end = clean.length;
+		let kept = 0;
+		let from = 0;
+		clean = clean.replace(pattern, (char: string, index: number) => {
+			changed[origin[index] as number] = 1;
+			if (otherwise === "") {
+				origin.copyWithin(kept, from, index);
+				kept += index - from;
+				from = index + char.length;
+			}
+			return otherwise;
+		});
+		if (from > 0) origin.copyWithin(kept, from, end);
+	}
+	return changed;
+};
+
+/**
+ * `end`, or the start of the marker it falls inside. A marker is at most ten code units, so only a `<` that close
+ * before the cut can open one.
+ */
+const markerStart = (text: string, end: number): number => {
+	const from = Math.max(0, end - MARKER_MAX + 1);
+	const open = text.slice(from, end).lastIndexOf("<");
+	if (open === -1) return end;
+	const start = from + open;
+	const marker = MARKER_AT.exec(text.slice(start, start + MARKER_MAX));
+	return marker !== null && start + marker[0].length > end ? start : end;
+};
+
+/** `end` moved back off the second half of a surrogate pair. */
+const pairStart = (text: string, end: number): number =>
+	end > 0 && isHighSurrogate(text.charCodeAt(end - 1)) ? end - 1 : end;
 
 /**
  * `text`, already one clean line, cut to `limit` code units with the ellipsis as its last one. `keepSpaces` leaves
@@ -358,19 +484,10 @@ const isFolded = (char: string): boolean => {
  */
 const capped = (text: string, limit: number, keepSpaces: boolean, markers: boolean): string => {
 	if (text.length <= limit) return text;
-	let end = limit - ELLIPSIS.length;
-	if (end > 0 && isHighSurrogate(text.charCodeAt(end - 1))) end -= 1;
-	end = graphemeStart(text, end);
-	if (markers) {
-		// After the grapheme step, which can move the cut back into a marker when a combining mark follows its `>`. A
-		// marker is at most ten code units, so only a `<` that close before the cut can open one, and `<` starts a
-		// grapheme, so the cut stays on a boundary.
-		const open = text.lastIndexOf("<", end - 1);
-		if (open !== -1 && end - open < MARKER_MAX) {
-			const marker = MARKER_AT.exec(text.slice(open, open + MARKER_MAX));
-			if (marker !== null && open + marker[0].length > end) end = open;
-		}
-	}
+	let end = graphemeStart(text, pairStart(text, limit - ELLIPSIS.length));
+	// After the grapheme step, which can move the cut back into a marker when a combining mark follows its `>`. `<`
+	// starts a grapheme, so the cut stays on a boundary.
+	if (markers) end = markerStart(text, end);
 	// A backward scan, never a pattern anchored at the end, which retries from every character of a long run. What
 	// is left must not end in a space, unless spaces are kept, or in a joiner, which with the ellipsis after it would
 	// no longer be kept. A kept joiner stands between two letters, marks or pictographs, so no space is next to one.
@@ -391,9 +508,9 @@ const capped = (text: string, limit: number, keepSpaces: boolean, markers: boole
  * checkout) into output a model or another program reads. `JSON.stringify` escapes neither a bidi control nor a TAG
  * character, so such text otherwise reaches its reader with instructions a person reviewing it cannot see.
  *
- * Three forms. {@link UntrustedText.line} is for prose: one clean, capped line. {@link UntrustedText.block} is for
- * text shown as several lines: it removes what cannot be seen or reorders what is seen and keeps the layout. Both
- * can write such a character as a visible marker instead of removing it (`invisible: "reveal"`), and can mark
+ * Three forms clean a text. {@link UntrustedText.line} is for prose: one clean, capped line.
+ * {@link UntrustedText.block} is for text shown as several lines: it removes what cannot be seen or reorders what is seen
+ * and keeps the layout. Both can write such a character as a visible marker instead of removing it (`invisible: "reveal"`), and can mark
  * control characters and space look-alikes on their own (`escapes`, `spaces`).
  * {@link UntrustedText.verbatim} is for a path or an id the reader passes back: it removes only what is never part
  * of a usable name, so an unusual real file name still matches the file.
@@ -402,6 +519,10 @@ const capped = (text: string, limit: number, keepSpaces: boolean, markers: boole
  * removes no ANSI sequence as a unit (an escape sequence loses its ESC and keeps its visible text, `[31m`); for a
  * terminal, `Fmt.sanitize` in `@effected/cli-kit` removes the sequences and then applies `block`. All are pure,
  * synchronous, never throw, and take time linear in the text.
+ *
+ * Two more are for text that is refused or shown rather than cleaned. {@link UntrustedText.hazards} locates what
+ * `line` would change in the text as given, with the class of each character, and {@link UntrustedText.marked} writes
+ * the ones a caller selects as markers.
  *
  * The predicates are the character classes the forms are built from, one code point at a time, for code that
  * needs the same classes in its own scan.
@@ -490,18 +611,15 @@ export class UntrustedText {
 		const mark: Mark = options?.invisible === "reveal" ? markerOf : undefined;
 		const controls = mark !== undefined || options?.escapes === "reveal";
 		const spaces = options?.spaces === "reveal";
-		let clean = swap(text, LONE_SURROGATE, mark, "\uFFFD");
-		if (spaces) clean = clean.replace(SPACE_LOOKALIKE, markerOf);
-		clean = swap(clean, INVISIBLE, mark, "");
 		// A filler is revealed with the invisible characters; a control with them or on its own. With neither
 		// revealed, the common case, there is no callback.
-		clean = controls
-			? clean.replace(TO_SPACE, (char) =>
-					isFolded(char) || (char.charCodeAt(0) > 0x9f && mark === undefined) ? " " : markerOf(char),
-				)
-			: clean.replace(TO_SPACE, " ");
-		clean = swap(clean, STRAY_SELECTOR, mark, "");
-		clean = swap(clean, STRAY_JOINER, mark, "");
+		const spaced: Mark = controls
+			? (char) => (isFolded(char) || (char.charCodeAt(0) > 0x9f && mark === undefined) ? " " : markerOf(char))
+			: undefined;
+		let clean = spaces ? text.replace(SPACE_LOOKALIKE, markerOf) : text;
+		for (const { pattern, otherwise } of LINE_PASSES) {
+			clean = swap(clean, pattern, pattern === TO_SPACE ? spaced : mark, otherwise);
+		}
 		const line = preserve ? clean.replace(WHITE_SPACE_NOT_SPACE, " ") : clean.replace(WHITE_SPACE, " ").trim();
 		return capped(line, cap, preserve, controls || spaces);
 	}
@@ -680,6 +798,122 @@ export class UntrustedText {
 	 */
 	static verbatim(text: string): string {
 		return text.replace(UNSAFE, "");
+	}
+
+	/**
+	 * Each code point of `text` that {@link UntrustedText.line} removes or replaces with another character, in order:
+	 * where it stands in `text` as given, how long it is and what it is. For a check that refuses or points at such
+	 * text instead of cleaning it.
+	 *
+	 * @remarks
+	 * The entries are relative to `line` with its default options, and come from the same passes. `line` replaces a
+	 * `"control"`, a `"line-break"` and a `"filler"` with a space and a `"lone-surrogate"` with U+FFFD, and removes
+	 * every other kind; doing that to exactly the reported spans, and then folding white space and cutting, gives what
+	 * `line` gives. What `verbatim` removes is exactly the entries whose `verbatim` is `true`.
+	 *
+	 * Not reported, because it is layout and not a hidden character: white space that `line` only folds (a run of
+	 * spaces, the ends it trims, a no-break or wide space it writes as a plain one) and the text its `limit` cuts off.
+	 * A tab and a line feed are reported, since `line` replaces each; filter on `codePoint` or `kind` where they are
+	 * allowed.
+	 *
+	 * A joiner or a presentation selector that does its work is kept by `line` and is no entry, so a Persian word with
+	 * a U+200C and an emoji sequence have none. Each is judged beside the characters that are left once the invisible
+	 * ones are removed, as `line` judges it. To refuse even those, as in a file name, scan with
+	 * {@link UntrustedText.isJoiner} and {@link UntrustedText.isPresentationSelector}; to allow more, leave out a kind:
+	 * `"bidi-mark"`, `"joiner"` and `"variation-selector"` are the ones honest prose holds.
+	 *
+	 * {@link UntrustedText.block} keeps some of what is reported here, such as line feeds, private-use glyphs and a
+	 * bidi mark in right-to-left prose; {@link UntrustedText.revealed} shows what it changes.
+	 *
+	 * @param text - the text to examine
+	 *
+	 * @example
+	 * ```ts
+	 * import { UntrustedText } from "@effected/kit";
+	 *
+	 * UntrustedText.hazards("ab\u202Ec");
+	 * // [{ offset: 2, length: 1, codePoint: 0x202e, kind: "bidi", verbatim: true }]
+	 *
+	 * const ORTHOGRAPHIC = new Set(["bidi-mark", "joiner", "variation-selector"]);
+	 * const refused = UntrustedText.hazards(title).filter((hazard) => !ORTHOGRAPHIC.has(hazard.kind));
+	 * ```
+	 */
+	static hazards(text: string): ReadonlyArray<UntrustedTextHazard> {
+		if (PRINTABLE.test(text)) return [];
+		const changed = changedOffsets(text);
+		const hazards: Array<UntrustedTextHazard> = [];
+		for (let offset = changed.indexOf(1); offset !== -1; offset = changed.indexOf(1, offset + 1)) {
+			const codePoint = text.codePointAt(offset) as number;
+			const char = String.fromCodePoint(codePoint);
+			hazards.push({
+				offset,
+				length: char.length,
+				codePoint,
+				kind: hazardKind(codePoint, char),
+				verbatim: IS_UNSAFE.test(char),
+			});
+		}
+		return hazards;
+	}
+
+	/**
+	 * `text` with each of its {@link UntrustedText.hazards} written as a marker, `<U+202E>`, and everything else
+	 * exactly as given. For quoting a refused value so that a reader sees what is in it.
+	 *
+	 * @remarks
+	 * `select` chooses which hazards are marked; every one by default. `(hazard) => hazard.verbatim` marks exactly what
+	 * {@link UntrustedText.verbatim} removes, so two names that differ only by a bidi mark read differently. A hazard
+	 * that is not selected stays in the text as it is.
+	 *
+	 * Nothing is folded, trimmed or cut. A line break is a hazard and is marked too, so the result of the default or of
+	 * the `verbatim` selection is one line. A `<U+202E>` already typed in the text reads like a marker; the offsets of
+	 * `hazards` tell them apart. Cap the result with {@link UntrustedText.cutAt}, which splits no marker.
+	 *
+	 * @param text - the text to mark
+	 * @param select - whether to mark a hazard; all of them when it is not given
+	 *
+	 * @example
+	 * ```ts
+	 * import { UntrustedText } from "@effected/kit";
+	 *
+	 * UntrustedText.marked("key\u200E", (hazard) => hazard.verbatim); // "key<U+200E>"
+	 * ```
+	 */
+	static marked(text: string, select?: (hazard: UntrustedTextHazard) => boolean): string {
+		let out = "";
+		let from = 0;
+		for (const hazard of UntrustedText.hazards(text)) {
+			if (select !== undefined && !select(hazard)) continue;
+			out += text.slice(from, hazard.offset) + UntrustedText.marker(hazard.codePoint);
+			from = hazard.offset + hazard.length;
+		}
+		return out + text.slice(from);
+	}
+
+	/**
+	 * Where to cut `text` so that at most `limit` UTF-16 code units are kept and neither a surrogate pair nor a marker
+	 * is split: `limit`, or the start of the pair or the marker it falls inside, or the length of a text within it.
+	 *
+	 * @remarks
+	 * For a caller with a cap and an ellipsis of its own; {@link UntrustedText.line} cuts for itself. It changes no
+	 * text and does not look at graphemes. Anything written like a marker counts as one, a `<U+202E>` typed in the text
+	 * included. A fraction is rounded down, and a negative limit or `NaN` is `0`.
+	 *
+	 * @param text - the text to cut
+	 * @param limit - the most code units to keep
+	 *
+	 * @example
+	 * ```ts
+	 * import { UntrustedText } from "@effected/kit";
+	 *
+	 * const marked = "ab<U+202E>cd";
+	 * marked.slice(0, UntrustedText.cutAt(marked, 6)); // "ab"
+	 * ```
+	 */
+	static cutAt(text: string, limit: number): number {
+		if (text.length <= limit) return text.length;
+		const end = Number.isNaN(limit) ? 0 : Math.max(0, Math.floor(limit));
+		return markerStart(text, pairStart(text, end));
 	}
 
 	/**

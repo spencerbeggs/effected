@@ -3,6 +3,8 @@
 ## 2026-12-19
 
 * Updated pnpm
+* Updated @effected/kit
+* Updated @effected/mcp-kit
 
 ## 2026-12-18
 
