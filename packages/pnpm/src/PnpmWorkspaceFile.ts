@@ -5,6 +5,7 @@
 import type { YamlNode, YamlPath, YamlScalar } from "@effected/yaml";
 import { Yaml, YamlDocument, YamlFormat, YamlLint, YamlLintConfig, YamlStringifyOptions } from "@effected/yaml";
 import { Effect, Option, Order, Predicate, Result, Schema } from "effect";
+import { carryMoves } from "./internal/workspaceMoves.js";
 
 // lineWidth 0 disables wrapping.
 const STRINGIFY_OPTIONS = YamlStringifyOptions.make({ indent: 2, lineWidth: 0 });
@@ -195,9 +196,9 @@ function workspaceChanges(
 	prefix: YamlPath = [],
 ): Change[] {
 	const changes: Change[] = [];
-	for (const key of Object.keys(before)) {
-		if (!Object.hasOwn(after, key)) changes.push({ path: [...prefix, key], value: undefined });
-	}
+	const removed = Object.keys(before)
+		.filter((key) => !Object.hasOwn(after, key))
+		.map((key): Change => ({ path: [...prefix, key], value: undefined }));
 	for (const [key, next] of Object.entries(after)) {
 		const path = [...prefix, key];
 		if (!Object.hasOwn(before, key)) {
@@ -206,8 +207,10 @@ function workspaceChanges(
 		}
 		const prev = before[key];
 		if (sameValue(prev, next)) continue;
-		if (isMapping(prev) && isMapping(next)) changes.push(...workspaceChanges(prev, next, path));
-		else if (
+		// With no key in common the mapping is replaced whole: emptied key by key, it would pass through `{}`.
+		if (isMapping(prev) && isMapping(next) && Object.keys(prev).some((k) => Object.hasOwn(next, k))) {
+			changes.push(...workspaceChanges(prev, next, path));
+		} else if (
 			Array.isArray(prev) &&
 			Array.isArray(next) &&
 			next.length > 0 &&
@@ -217,7 +220,8 @@ function workspaceChanges(
 			changes.push(...sequenceChanges(path, prev, next));
 		} else changes.push({ path, value: canonicalize(next) });
 	}
-	return changes;
+	// Removals go first, except where they would empty the file: the keys replacing the last one go in beside it.
+	return removed.length === Object.keys(before).length ? [...changes, ...removed] : [...removed, ...changes];
 }
 
 /** Where a scalar sits: a mapping key, a mapping value, or a sequence item. */
@@ -400,8 +404,17 @@ const writeWorkspace = (
 		const style = inferStyle(source);
 		const crlf = source.includes("\r\n");
 		const base = Option.getOrUndefined(parsed);
-		const edited = isMapping(base) ? applyChanges(source, workspaceChanges(base, next), style) : Option.none<string>();
-		const text = Option.isSome(edited) && faithful(edited.value, next) ? edited.value : renderWorkspace(next, style);
+		const edit = (from: string, before: unknown): Option.Option<string> =>
+			Option.filter(
+				isMapping(before) ? applyChanges(from, workspaceChanges(before, next), style) : Option.none(),
+				(edited) => faithful(edited, next),
+			);
+		const carried = isMapping(base) ? carryMoves(source, base, next, style, sameValue) : undefined;
+		const moved = carried === undefined ? undefined : Result.getOrUndefined(Yaml.parseResult(carried));
+		const text = (carried === undefined ? Option.none<string>() : edit(carried, moved)).pipe(
+			Option.orElse(() => edit(source, base)),
+			Option.getOrElse(() => renderWorkspace(next, style)),
+		);
 		return crlf ? text.replace(/\r?\n/g, "\r\n") : text;
 	});
 
@@ -464,6 +477,16 @@ export class PnpmWorkspaceFileError extends Schema.TaggedError<PnpmWorkspaceFile
  * list that changed, appends new keys to their mapping, and gives inserted
  * content the style the file already follows (indent width, indented
  * sequences, quote character, quoting by choice). A CRLF file stays CRLF.
+ *
+ * A map that moves takes its comments and key order with it: one whose entries
+ * went under a new key of the same setting (`overrides` to `overrides.rules`,
+ * a catalog to its `entries`), and a section, or a map or list directly inside
+ * one, that left its place for another (`catalogs.default` to
+ * `catalog.entries`). What counts as the same section is most of its entries
+ * being there unchanged, or for a list all of them. A map replaced by one with
+ * no key in common is rewritten whole, its inner comments with it, and nothing
+ * around it changes.
+ *
  * Canonical order (keys alphabetical by code unit, primitive lists sorted)
  * applies to content written from scratch and to inserted lists, never to what
  * the file already says: an author's key order stands. A source with no

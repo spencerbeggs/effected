@@ -106,8 +106,9 @@ describe("hook.unset", () => {
 		it(`derives only from settings pnpm ${major} reads`, () => {
 			for (const { name, hook } of Object.values(entries))
 				for (const other of hook.unset.derivedFrom) {
-					assert.isTrue(Object.hasOwn(entries, other), `${name} from ${other}`);
-					assert.notStrictEqual(other, name);
+					const setting = other.split(".", 1)[0] as string;
+					assert.isTrue(Object.hasOwn(entries, setting), `${name} from ${other}`);
+					assert.notStrictEqual(setting, name);
 				}
 		});
 	}
@@ -118,6 +119,31 @@ describe("hook.unset", () => {
 		assert.deepStrictEqual(on13.autoDedupe.hook.unset, { kind: "fixed", value: true, derivedFrom: [] });
 		assert.strictEqual(on12.virtualStoreType.hook.unset.kind, "absent");
 		assert.strictEqual(on13.virtualStoreType.hook.unset.kind, "fixed");
-		assert.deepStrictEqual(on12.catalogPrune.hook.unset.derivedFrom, ["catalog", "cleanupUnusedCatalogs"]);
+		assert.deepStrictEqual(on12.catalogPrune.hook.unset.derivedFrom, ["catalog.unused", "cleanupUnusedCatalogs"]);
+	});
+
+	it("names the key of a section that has the effect, and one the section holds", () => {
+		const entries: Readonly<Record<string, PnpmSetting<unknown>>> = PnpmSettingsCatalog.byMajor[12];
+		const paths = new Set(
+			Object.values(entries).flatMap(({ hook }) => hook.unset.derivedFrom.filter((from) => from.includes("."))),
+		);
+		// One value for each path, which pnpm 12.30.1 was seen to carry into the setting derived from it.
+		const samples: Readonly<Record<string, unknown>> = {
+			"auditConfig.ignoreGhsas": { ignoreGhsas: ["GHSA-aaaa-bbbb-cccc"] },
+			"catalog.defaultSaveTarget": { entries: {}, defaultSaveTarget: "x" },
+			"catalog.mode": { entries: {}, mode: "strict" },
+			"catalog.unused": { entries: {}, unused: "prune" },
+			"nodePackageMap.mode": { mode: "load" },
+			"nodePackageMap.type": { type: "loose" },
+			"overrides.unused": { rules: {}, unused: "ignore" },
+			"patchedDependencies.unused": { rules: {}, unused: "ignore" },
+			"registries.default": { default: "https://registry.example.com/" },
+		};
+		assert.deepStrictEqual([...paths].sort(), Object.keys(samples).sort());
+		for (const [path, value] of Object.entries(samples)) {
+			const [setting = "", key = ""] = path.split(".");
+			assert.isTrue(Object.hasOwn(value as object, key), path);
+			assert.isTrue(Schema.is(Schema.toType(entries[setting]?.schema as Schema.Top))(value), path);
+		}
 	});
 });

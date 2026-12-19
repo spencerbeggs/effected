@@ -37,7 +37,7 @@ import {
 	stripNodeComments,
 } from "./internal/stringifier.js";
 import { YamlStringifyOptions, stringifyDefectToError } from "./Yaml.js";
-import { YamlDiagnostic } from "./YamlDiagnostic.js";
+import { YamlDiagnostic, lazyLineIndex } from "./YamlDiagnostic.js";
 import type { YamlPath, YamlSegment } from "./YamlEdit.js";
 import { YamlEdit, YamlRange } from "./YamlEdit.js";
 import type { YamlNode } from "./YamlNode.js";
@@ -953,7 +953,8 @@ export class YamlFormat {
 		}
 		const fatal = doc.errors.filter((e) => isFatalCode(e.code));
 		if (fatal.length > 0) {
-			return fail(fatal.map((e) => YamlDiagnostic.fromRaw(e, text)));
+			const index = lazyLineIndex(text);
+			return fail(fatal.map((e) => YamlDiagnostic.fromRaw(e, index())));
 		}
 		if (doc.directives.length > 0) {
 			return fail([

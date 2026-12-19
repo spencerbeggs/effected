@@ -16,7 +16,7 @@
 
 `hook` on an entry says whether pnpm reads the setting from a hook's return, and in which shape. That shape is not always the file's: a returned `catalog` has its entries ignored, and `catalogs` takes flat maps only.
 
-`hook.unset` says what a hook receives for a setting nobody set. pnpm fills most defaults in, so a value in the input is not proof that the project chose it.
+`hook.unset` says what a hook receives for a setting nobody set. pnpm fills most defaults in, so a value in the input is not proof that the project chose it. `derivedFrom` names what else changes it: a setting, or the one key of a setting that does, such as `catalog.mode`.
 
 ### Convert deprecated settings
 
@@ -40,4 +40,6 @@ The catalog is reconciled with pnpm 12.30.1:
 
 ## Bug Fixes
 
+* `PnpmWorkspaceFile.write` keeps comments and key order when a map moves: a flat `overrides` or catalog into its section, and `catalogs.default` to `catalog.entries`. It re-rendered the whole file before, so writing back what `convertDeprecated` returns lost every comment
+* `PnpmWorkspaceFile.write` replaces a map that shares no key with its successor in place, where it could re-render the whole file
 * `hoistingLimits` accepts `projects`, pnpm's current name for `workspaces`

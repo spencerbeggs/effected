@@ -111,27 +111,30 @@ const FIXED: Readonly<Record<string, unknown>> = {
 	versioning: {},
 };
 
-/** The other settings that change what a hook sees for this one, while it is unset itself. */
+/**
+ * What changes the value a hook sees for this setting while it is unset
+ * itself: another setting, or the one key of it that does (`catalog.mode`).
+ */
 const DERIVED_FROM: Readonly<Record<string, ReadonlyArray<string>>> = {
 	allowBuilds: ["permissions"],
-	allowUnusedPatches: ["patchedDependencies"],
-	audit: ["auditConfig", "auditLevel"],
-	catalogMode: ["catalog"],
-	catalogPrune: ["catalog", "cleanupUnusedCatalogs"],
+	allowUnusedPatches: ["patchedDependencies.unused"],
+	audit: ["auditConfig.ignoreGhsas", "auditLevel"],
+	catalogMode: ["catalog.mode"],
+	catalogPrune: ["catalog.unused", "cleanupUnusedCatalogs"],
 	catalogs: ["catalog"],
 	enableGlobalVirtualStore: ["nodeLinker", "virtualStoreType"],
 	hoist: ["nodeLinker"],
 	hoistPattern: ["hoist", "nodeLinker", "virtualStoreOnly"],
 	hoistingLimits: ["nodeLinker"],
-	nodeExperimentalPackageMap: ["nodePackageMap"],
+	nodeExperimentalPackageMap: ["nodePackageMap.mode"],
 	nodePackageMap: ["nodeExperimentalPackageMap", "nodePackageMapType"],
-	nodePackageMapType: ["nodePackageMap"],
+	nodePackageMapType: ["nodePackageMap.type"],
 	publicHoistPattern: ["nodeLinker", "shamefullyHoist"],
-	registry: ["registries"],
-	saveCatalogName: ["catalog"],
+	registry: ["registries.default"],
+	saveCatalogName: ["catalog.defaultSaveTarget"],
 	sideEffectsCache: ["sideEffectsCacheReadonly"],
 	update: ["updateConfig"],
-	warnUnusedOverrides: ["overrides"],
+	warnUnusedOverrides: ["overrides.unused"],
 };
 
 /** What a hook receives for `name` on pnpm `major` when nothing sets it; `fallback` is the entry's default. */
@@ -141,7 +144,9 @@ export const unsetOf = (
 	major: PnpmMajor,
 	readOn: (setting: string) => boolean,
 ): PnpmSettingUnset => {
-	const derivedFrom = (Object.hasOwn(DERIVED_FROM, name) ? (DERIVED_FROM[name] ?? []) : []).filter(readOn);
+	const derivedFrom = (Object.hasOwn(DERIVED_FROM, name) ? (DERIVED_FROM[name] ?? []) : []).filter((path) =>
+		readOn(path.split(".", 1)[0] as string),
+	);
 	if (Object.hasOwn(COMPUTED, name)) return { kind: "computed", ...(COMPUTED[name] as Computed), derivedFrom };
 	if (Object.hasOwn(FIXED, name)) return { kind: "fixed", value: FIXED[name], derivedFrom };
 	// pnpm 12 reports `virtualStoreType` only under its deprecated spelling, `enableGlobalVirtualStore`.

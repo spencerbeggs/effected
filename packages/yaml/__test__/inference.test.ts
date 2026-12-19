@@ -150,6 +150,14 @@ describe("YamlLint.resolveStrict", () => {
 		assert.include(resolved.failure.message, '"single" (1×, first at 1:4)');
 	});
 
+	it("a leading byte order mark is no indentation", () => {
+		const text = "\uFEFFa:\n  b: 1\nc:\n  - x\n";
+		const indentationOf = (source: string) =>
+			YamlLint.resolveLenient(YamlLint.observe(source, YamlLint.builtins)).rules.indentation;
+		assert.deepInclude(indentationOf(text) as object, { spaces: 2, indentSequences: true });
+		assert.deepStrictEqual(indentationOf(text), indentationOf(text.slice(1)));
+	});
+
 	it("an explicit base 'off' outranks inference", () => {
 		const base = YamlLintConfig.make({ rules: { "quoted-strings": "off" } });
 		const resolved = YamlLint.inferStrict("a: 'x'\n", YamlLint.builtins, base);

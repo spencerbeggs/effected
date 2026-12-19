@@ -111,13 +111,16 @@ export interface PnpmSettingDeprecation {
  * values and look like values somebody chose.
  *
  * - `"absent"`: the hook's input has no such key. A key that is there was set,
- *   directly or through a setting in `derivedFrom`.
+ *   directly or through something in `derivedFrom`.
  * - `"fixed"`: always `value`. Treat an object as unordered.
  * - `"computed"`: worked out from the machine, the project or the command;
  *   `detail` says how.
  *
- * `derivedFrom` names the other settings that change what arrives here while
- * this one is unset: with `hoist: false` a hook receives no `hoistPattern`.
+ * `derivedFrom` names what else changes the value that arrives here while this
+ * setting is unset: with `hoist: false` a hook receives no `hoistPattern`. Each
+ * is a setting, or the one key of a setting that has the effect, as a path:
+ * `allowUnusedPatches` follows `patchedDependencies.unused` and not the patches
+ * themselves. `permissions` stands for the `build` of any package in it.
  *
  * A received value equal to `value` is not proof that nothing set it: a
  * project may write the default out, and pnpm does not tell a hook which
