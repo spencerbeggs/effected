@@ -99,10 +99,13 @@ const notStubbed = (method: string) => () =>
  * with {@link InstanceValidator.layerTest}. The one real implementation is
  * `@effected/engine/schema`'s `AjvInstanceValidator.layer` — the same ajv
  * strict-mode setup `AjvValidator` gates documents with, pointed at an
- * instance — which the `effected schema validate` command composes for you and
- * which that package also exports for a test or a program that drives the
- * contract itself. Keeping the engine there keeps `ajv` out of every application
- * that imports this package at runtime.
+ * instance — which the `effected schema validate` command composes for you. A
+ * test takes the engine and this contract from
+ * `@effected/plugin/testing/schema`, which needs no dependency beyond the
+ * `@effected/plugin` a schema author already installs; a program that drives
+ * the contract itself takes it from `@effected/engine/schema`. Keeping the
+ * engine there keeps `ajv` out of every application that imports this package
+ * at runtime.
  *
  * @example
  * ```ts
@@ -115,7 +118,8 @@ const notStubbed = (method: string) => () =>
  * });
  *
  * // Provide the engine at the edge — the CLI does this for you:
- * //   Effect.provide(program, AjvInstanceValidator.layer)   (from @effected/engine/schema)
+ * //   Effect.provide(program, AjvInstanceValidator.layer)
+ * // In a test, import both from @effected/plugin/testing/schema.
  * Effect.runPromise(Effect.provide(program, InstanceValidator.noop));
  * // => []
  * ```
@@ -129,8 +133,8 @@ export class InstanceValidator extends Context.Service<InstanceValidator, Instan
 	 * No-op: `validate` always succeeds with no findings, never consulting an
 	 * engine. A pure `Layer.succeed`, bound to a const so the layer memoizes
 	 * by reference. Use it to switch validation off deliberately — for the
-	 * real engine, provide `AjvInstanceValidator.layer` from
-	 * `@effected/engine/schema`.
+	 * real engine, provide `AjvInstanceValidator.layer`, from
+	 * `@effected/plugin/testing/schema` in a test.
 	 */
 	static readonly noop: Layer.Layer<InstanceValidator> = Layer.succeed(InstanceValidator, {
 		validate: () => Effect.succeed([]),

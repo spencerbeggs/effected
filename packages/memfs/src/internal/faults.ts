@@ -143,12 +143,17 @@ export const makeInterleave = (
 	options?: MemoryFileSystemInterleaveOptions,
 ): MemoryFileSystemInterleave => {
 	assertTimes("interleave", options?.times);
+	const nth = options?.nth ?? 1;
+	if (!Number.isInteger(nth) || nth < 1) {
+		throw new RangeError(`interleave: nth must be a positive integer, got ${String(nth)}`);
+	}
 	const interleave: MemoryFileSystemInterleave = {
 		_tag: "MemoryFileSystemInterleave",
 		run,
 		at: options?.at ?? "before",
 		path: options?.path,
 		when: options?.when,
+		nth,
 		times: options?.times ?? 1,
 		get ran() {
 			return runsOf(interleave).count;
@@ -157,14 +162,24 @@ export const makeInterleave = (
 	return interleave;
 };
 
-/** Which calls a gate holds, or an interleave runs beside: at most `times` of those naming `path` that `when` accepts. */
-const armSelection = (gate: Pick<MemoryFileSystemGate, "path" | "when" | "times">): ArmedGate => {
+/**
+ * Which calls a gate holds, or an interleave runs beside: at most `times` of those naming `path` that `when` accepts,
+ * from the `nth` of them on.
+ */
+const armSelection = (
+	gate: Pick<MemoryFileSystemGate, "path" | "when" | "times"> & { readonly nth?: number },
+): ArmedGate => {
+	let passing = (gate.nth ?? 1) - 1;
 	let remaining = gate.times ?? Number.POSITIVE_INFINITY;
 	return (method, args) => {
 		if (remaining <= 0) return false;
 		const paths = callPaths(method, args);
 		if (gate.path !== undefined && !paths.includes(gate.path)) return false;
 		if (gate.when !== undefined && !gate.when(paths, args)) return false;
+		if (passing > 0) {
+			passing -= 1;
+			return false;
+		}
 		remaining -= 1;
 		return true;
 	};

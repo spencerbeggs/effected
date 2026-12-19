@@ -50,8 +50,12 @@ export interface StructWithAdditional<
  *   with `{ errors: "all" }` to get every path at once.
  * - **Excess keys.** This struct has none, because `additional` judges what the struct does not declare. Nested structs
  *   keep their own: `onExcessProperty: "error"` reports an unknown key inside them.
+ *   An undeclared key whose value does not fit `additional` is a type issue at that key's path, not an excess key, so
+ *   a walk over the excess keys does not list it.
  * - **The emitted document.** {@link StoreDocument.fromSchema} writes `properties` and `additionalProperties`. Core's own
- *   `Schema.toJsonSchemaDocument` writes the same rule as a `patternProperties` key that no declared key matches.
+ *   `Schema.toJsonSchemaDocument` writes the same rule as a `patternProperties` key that no declared key matches. The
+ *   `effected schema` command writes the document with the copy of this package inside `@effected/plugin`, so move the
+ *   two together: an older plugin still writes the pattern form.
  *
  * As with `Schema.StructWithRest`, the struct's checks are kept and its annotations are not: annotate the result. For
  * undeclared keys that share a prefix, `Schema.StructWithRest` with a template literal key says more, and rejects the

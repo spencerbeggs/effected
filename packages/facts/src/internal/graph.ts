@@ -77,8 +77,8 @@ interface FactRecord {
 /** Sets a source to a value, for a commit. */
 export const set = <A>(source: Source<A>, value: A): Change => ({ source, value }) as ValuedChange;
 
-/** How a fact is named in a cycle path: its name, and its family key in brackets when it has one. */
-const labelOf = ({ name, key }: { readonly name: string; readonly key: string | undefined }): string =>
+/** `FactGraph.label`: a node's name, and its family key in brackets when it has one. */
+export const labelOf = ({ name, key }: { readonly name: string; readonly key: string | undefined }): string =>
 	key === undefined ? name : `${name}[${key}]`;
 
 const defaultEquals: Equals = (previous, next) => Equal.equals(previous, next);

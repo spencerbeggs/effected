@@ -22,7 +22,7 @@ graph.commit([FactGraph.set(text, "# Title\nA body.")]).recomputed;
 * `family` and `sourceFamily` hold one fact or source per key: `get` creates on first use, `peek` answers an `Option` without creating, `remove` releases
 * `get` returns a `Result`. A compute function that throws, a failed dependency and a cycle are all a `FactFailure`, and a commit never throws because of one
 * Cycles are found however they form, and recover when a commit breaks them
-* `revision`, `takeLog` and `snapshot` say when a node changed, what ran, and what the graph looks like
+* `revision`, `takeLog` and `snapshot` say when a node changed, what ran, and what the graph looks like, and `FactGraph.label` writes a node as `name` or `name[key]`
 * `removeSource` releases a source with every family member that reads only it
 
 Compute functions are synchronous and nothing is persisted. The package rests on `effect/reactivity`, which Effect marks unstable.

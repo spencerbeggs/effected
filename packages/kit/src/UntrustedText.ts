@@ -109,7 +109,7 @@ export interface UntrustedTextLineOptions {
  * - `"filler"`: a character that draws an empty cell, {@link UntrustedText.isBlankFiller}.
  * - `"private-use"`, `"noncharacter"`, `"lone-surrogate"`: what Unicode calls by those names.
  * - `"invisible"`: every other code point of {@link UntrustedText.isInvisible}, such as the zero-width space, U+FEFF,
- *   the soft hyphen and U+FFFC.
+ *   the soft hyphen, U+FFFC and the Mongolian vowel separator U+180E.
  *
  * @public
  */
@@ -820,7 +820,8 @@ export class UntrustedText {
 	 * a U+200C and an emoji sequence have none. Each is judged beside the characters that are left once the invisible
 	 * ones are removed, as `line` judges it. To refuse even those, as in a file name, scan with
 	 * {@link UntrustedText.isJoiner} and {@link UntrustedText.isPresentationSelector}; to allow more, leave out a kind:
-	 * `"bidi-mark"`, `"joiner"` and `"variation-selector"` are the ones honest prose holds.
+	 * `"bidi-mark"`, `"joiner"` and `"variation-selector"` are the ones honest prose holds. Leave out `"private-use"`
+	 * too where a glyph of an icon font is welcome, as `block` keeps it: the kind covers more than 137,000 code points.
 	 *
 	 * {@link UntrustedText.block} keeps some of what is reported here, such as line feeds, private-use glyphs and a
 	 * bidi mark in right-to-left prose; {@link UntrustedText.revealed} shows what it changes.

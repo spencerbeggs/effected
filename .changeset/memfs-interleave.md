@@ -16,7 +16,7 @@ const swap = MemoryFileSystem.interleave(
 const Volume = MemoryFileSystem.layerWith(seed, { faults: { readFile: swap } });
 ```
 
-`at` picks the side of the call, `when` arms it, and `times` raises the one run it makes by default. Assert `swap.ran`, so a race that was never staged cannot pass. With `layerFaulty` it works over a real directory too.
+`at` picks the side of the call, `when` arms it, `nth` starts at a later matching call, and `times` raises the one run it makes by default. Assert `swap.ran`, so a race that was never staged cannot pass. With `layerFaulty` it works over a real directory too.
 
 ### `wrapFile` keeps the descriptor
 

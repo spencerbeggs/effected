@@ -1113,6 +1113,8 @@ export interface MemoryFileSystemInterleave {
 	readonly path: string | undefined;
 	/** Only a call this predicate accepts is matched; every call when absent. */
 	readonly when: ((paths: ReadonlyArray<string>, args: ReadonlyArray<unknown>) => boolean) | undefined;
+	/** Which matching call is the first the change runs beside, per build: `1` for the first. */
+	readonly nth: number;
 	/** How many matching calls the change runs beside, per build. */
 	readonly times: number;
 	/**
@@ -1148,7 +1150,13 @@ export interface MemoryFileSystemInterleaveOptions {
 	 * already out of date; it runs after a typed failure too.
 	 */
 	readonly at?: "before" | "after" | undefined;
-	/** Run beside at most this many matching calls per build. Defaults to `1`. */
+	/**
+	 * Start at this matching call, counted from `1` (the default) and afresh for
+	 * each build. Use it when the code under test makes the same call more than
+	 * once and the change belongs beside a later one.
+	 */
+	readonly nth?: number | undefined;
+	/** Run beside at most this many matching calls per build, from `nth` on. Defaults to `1`. */
 	readonly times?: number | undefined;
 }
 
@@ -1949,7 +1957,8 @@ export class MemoryFileSystem {
 	 * Only the `Effect`-returning members take one. On `stream`, `sink` or
 	 * `watch` it is rejected at the type level and with a `RangeError` at
 	 * construction; `stream` and `sink` run through `open`. Throws a `RangeError`
-	 * when `times` is negative or not an integer.
+	 * when `times` is negative or not an integer, or `nth` is not a positive
+	 * integer.
 	 *
 	 * @example
 	 * ```ts

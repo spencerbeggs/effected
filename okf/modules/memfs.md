@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-19T04:09:44Z
+  at: 2026-12-19T05:43:36Z
 x-okfit-integrity:
   generated:
-    body: 8b098c536a47c616
+    body: 5f67e7ea69f5d5ce
 ---
 
 # @effected/memfs
@@ -271,14 +271,15 @@ arbitrary base:
   `arrivedWhileHolding` means it ran before the release. `callsTo(path)`
   is the same count for one path, as the call spelled it; read it before
   and after an event for that event's share.
-- `interleave(run, { path?, when?, at?, times? })` — a fault value that runs a
+- `interleave(run, { path?, when?, at?, nth?, times? })` — a fault value that runs a
   change of the test's own right before or right after a matching call, which
   itself always runs for real: the double for a path that becomes a link
   between a check and the use. `run` gets the unfaulted base, so it never
   triggers a fault, and through `layerFaulty` it works over the node adapter
   on a real directory. It needs no second fiber, which is what separates it
   from `gate`; the two share one selection (`path`, `when`, `times` counted
-  per build), but `times` defaults to 1 here. A `run` that fails is a defect
+  per build), but `times` defaults to 1 here, and `nth` starts at a later
+  matching call, counted per build too. A `run` that fails is a defect
   and `ran` counts completed runs, because a race that was never staged must
   not pass. `at: "after"` runs after a typed failure too.
 - `MemoryFileSystemFaultsFactory` — `(base) => faults`, where `base` is

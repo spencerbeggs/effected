@@ -15,7 +15,7 @@ const ORTHOGRAPHIC = new Set(["bidi-mark", "joiner", "variation-selector"]);
 const refused = UntrustedText.hazards(title).filter((hazard) => !ORTHOGRAPHIC.has(hazard.kind));
 ```
 
-A joiner inside a Persian word or an emoji sequence is never reported. White space that `line` only folds, and text its `limit` cuts off, are not reported either.
+A joiner inside a Persian word or an emoji sequence is never reported. Leave out `private-use` too where icon-font glyphs are welcome. White space that `line` only folds, and text its `limit` cuts off, are not reported either.
 
 ### Quote a refused value with `UntrustedText.marked`
 

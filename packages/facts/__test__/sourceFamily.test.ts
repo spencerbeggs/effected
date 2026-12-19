@@ -196,4 +196,21 @@ describe("FactGraph.sourceFamily", () => {
 		);
 		g.dispose();
 	});
+
+	it("label writes a handle, a snapshot node and a recomputed entry as the graph writes them", () => {
+		const g = FactGraph.make();
+		const plain = g.source("config", 1);
+		const docs = g.sourceFamily("docs", (key) => key);
+		const titles = g.family("titles", (key) => (read) => read(docs.get(key)).toUpperCase());
+		const member = docs.get("a.md");
+		const title = titles.get("a.md");
+		g.get(title);
+		assert.deepStrictEqual([plain, member, title].map(FactGraph.label), ["config", "docs[a.md]", "titles[a.md]"]);
+		const { changed, recomputed } = g.commit([FactGraph.set(member, "b")]);
+		assert.deepStrictEqual(changed, [FactGraph.label(member)]);
+		assert.deepStrictEqual(recomputed.map(FactGraph.label), [FactGraph.label(title)]);
+		const nodes = Array.from(g.snapshot(), ([, node]) => FactGraph.label(node));
+		assert.include(nodes, "titles[a.md]");
+		g.dispose();
+	});
 });

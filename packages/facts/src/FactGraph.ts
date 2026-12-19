@@ -1,6 +1,6 @@
 import type { Graph, Option, Result } from "effect";
 import type { FactFailure } from "./FactFailure.js";
-import { makeGraph, set } from "./internal/graph.js";
+import { labelOf, makeGraph, set } from "./internal/graph.js";
 
 /**
  * A named input of a {@link (FactGraph:interface)}. An opaque handle: pass it to the graph that issued it.
@@ -313,7 +313,7 @@ export interface FactGraph {
 }
 
 /**
- * Makes fact graphs, and the changes they commit.
+ * Makes fact graphs and the changes they commit, and labels their nodes.
  *
  * @example
  * ```ts
@@ -340,7 +340,17 @@ export const FactGraph: {
 	readonly make: () => FactGraph;
 	/** Sets a source to a value, for `commit`. */
 	readonly set: <A>(source: Source<A>, value: A) => Change;
+	/**
+	 * How the graph writes a node in `changed`, in messages and in cycle paths: its name, followed by its key in brackets
+	 * for a family member (`title[a.md]`).
+	 *
+	 * @remarks
+	 * Takes a handle, a {@link SnapshotNode} or a {@link Recomputed}. The label is text for a person or a test. It is not
+	 * an identity: a plain node may be named `title[a.md]` too.
+	 */
+	readonly label: (node: { readonly name: string; readonly key: string | undefined }) => string;
 } = {
 	make: () => makeGraph().graph,
 	set,
+	label: labelOf,
 };

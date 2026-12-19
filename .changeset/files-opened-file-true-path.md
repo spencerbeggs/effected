@@ -13,7 +13,7 @@ A directory above the target can be swapped for a link just before a file is ope
 
 Only Linux with `/proc` mounted can answer that question. On macOS, on Windows and in a container without `/proc` the race stays open, as the documentation of each member says. Calls without `confineTo` are unchanged.
 
-A confined `readText` opens the file where it called `readFile` before. A test that places a fault or a race on `readFile` for a confined read moves it to `open`. A failed open or read is still `operation: "read"`.
+A confined `readText` opens the file where it called `readFile` before. A test that places a fault or a race on `readFile` for a confined read moves it to `open`, and a test that counts `readFile` calls counts `open`. A failed open or read is still `operation: "read"`.
 
 ### Ask an open file for its descriptor with `OpenFile`
 

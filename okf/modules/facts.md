@@ -33,10 +33,10 @@ sources:
     resource: ../decisions/facts-over-effect-reactivity.md
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-19T04:10:39Z
+  at: 2026-12-19T05:43:36Z
 x-okfit-integrity:
   generated:
-    body: c9b0d346b8ecf3aa
+    body: 42763177e8e5c21b
 ---
 
 # @effected/facts
@@ -71,6 +71,7 @@ for the graph `make` returns.[^contract]
 | `current`, `revision` | A source's value; when a node last changed, from one graph-wide counter. |
 | `takeLog` | The runs made outside a commit since the last call. |
 | `snapshot` | A core `Graph` of the live nodes. |
+| `FactGraph.label(node)` | `name`, or `name[key]` for a family member: the text `changed`, messages and cycle paths use. Not an identity. |
 | `removeSource`, `dispose` | Release a source with the members that read only it; release everything. |
 
 `FactFailure` carries the root fact, its key and the thrown value. `FactCycle` is

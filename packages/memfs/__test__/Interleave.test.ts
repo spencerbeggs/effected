@@ -4,7 +4,7 @@
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NodeFileSystem } from "@effect/platform-node";
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, FileSystem, Layer } from "effect";
 import type { MemoryFileSystemFaults } from "../src/index.js";
@@ -87,6 +87,26 @@ describe("MemoryFileSystem.interleave", () => {
 		}).pipe(Effect.provide(MemoryFileSystem.layerWith(seed, { faults: { readFile: swap } })));
 	});
 
+	it.effect("nth starts at a later matching call, counted afresh for each build", () => {
+		const swap = MemoryFileSystem.interleave(
+			(fs) => fs.remove("/root/a.md").pipe(Effect.andThen(fs.symlink("/outside/a.md", "/root/a.md"))),
+			{ path: "/root/a.md", nth: 2 },
+		);
+		const run = Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			yield* fs.readFile("/outside/a.md");
+			const before = swap.ran;
+			const inside = yield* read;
+			assert.strictEqual(swap.ran, before);
+			assert.notStrictEqual(yield* read, inside);
+			assert.strictEqual(swap.ran, before + 1);
+			yield* read;
+			assert.strictEqual(swap.ran, before + 1);
+		});
+		const provided = () => Effect.provide(run, MemoryFileSystem.layerWith(seed, { faults: { readFile: swap } }));
+		return Effect.andThen(provided(), () => provided());
+	});
+
 	it.effect("a change that fails is a defect: the race was never staged", () => {
 		const broken = MemoryFileSystem.interleave((fs) => fs.remove("/missing"));
 		return Effect.gen(function* () {
@@ -130,6 +150,9 @@ describe("MemoryFileSystem.interleave", () => {
 
 	it("refuses invalid options, and a member that answers no Effect", () => {
 		assert.throws(() => MemoryFileSystem.interleave(() => Effect.void, { times: -1 }), RangeError, "interleave: times");
+		for (const nth of [0, -1, 1.5]) {
+			assert.throws(() => MemoryFileSystem.interleave(() => Effect.void, { nth }), RangeError, "interleave: nth");
+		}
 		const swap = MemoryFileSystem.interleave(() => Effect.void);
 		// @ts-expect-error a Stream-returning member takes no interleave
 		const faults: MemoryFileSystemFaults = { watch: swap };
