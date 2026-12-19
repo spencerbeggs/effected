@@ -142,7 +142,8 @@ const pruneCatalogs = (setting: string) =>
 		}
 		// What pnpm 12 pruned by: `catalog.unused` over the deprecated setting, for every catalog.
 		const own = catalog === undefined ? undefined : withUnused(catalog as Settings, "entries", unused);
-		const policy = catalog !== undefined && own === undefined ? ownValue(catalog as Settings, "unused") : unused;
+		const overruled = catalog !== undefined && own === undefined;
+		const policy = overruled ? ownValue(catalog as Settings, "unused") : unused;
 		const to: Array<string> = own === undefined ? [] : ["catalog.unused"];
 		const next: Array<readonly [string, unknown]> = [];
 		for (const [name, held] of named) {
@@ -151,13 +152,18 @@ const pruneCatalogs = (setting: string) =>
 			if (section !== undefined) to.push(`catalogs.${name}.unused`);
 			next.push([name, section ?? held]);
 		}
+		if (overruled) {
+			// The deprecated value goes nowhere: what the named catalogs get is the default catalog's own policy.
+			return {
+				sets: to.length === 0 ? {} : { catalogs: Object.fromEntries(next) },
+				outcome: "superseded",
+				to: ["catalog.unused"],
+			};
+		}
 		return to.length === 0
-			? catalog === undefined && named.length === 0
+			? named.length === 0
 				? dropped
-				: superseded(
-						...(catalog === undefined ? [] : ["catalog.unused"]),
-						...named.map(([name]) => `catalogs.${name}.unused`),
-					)
+				: superseded(...named.map(([name]) => `catalogs.${name}.unused`))
 			: moved(
 					{
 						...(own === undefined ? {} : { catalog: own }),

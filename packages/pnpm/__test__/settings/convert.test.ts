@@ -120,6 +120,19 @@ describe("convertDeprecated", () => {
 				13,
 			);
 			assert.deepStrictEqual(result.settings.catalogs, { x: { entries: catalogs.x, unused: "ignore" } });
+			// The deprecated value is nowhere in the result, so it did not move.
+			assert.deepStrictEqual(result.converted, [
+				{ setting: "catalogPrune", outcome: "superseded", to: ["catalog.unused"] },
+			]);
+		});
+
+		it("a policy on every named catalog and none on the default one is superseded by those", () => {
+			const settings = { catalogs: { x: { entries: catalogs.x, unused: "ignore" } } };
+			const result = convertValid({ catalogPrune: true, ...settings }, 13);
+			assert.deepStrictEqual(result.settings, settings);
+			assert.deepStrictEqual(result.converted, [
+				{ setting: "catalogPrune", outcome: "superseded", to: ["catalogs.x.unused"] },
+			]);
 		});
 
 		it("the current name wins over the former one", () => {

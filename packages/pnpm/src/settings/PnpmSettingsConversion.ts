@@ -9,11 +9,14 @@ export interface PnpmSettingConversion {
 	readonly setting: string;
 	/**
 	 * `"moved"`: its value is now at `to`. `"superseded"`: the document's own
-	 * value at `to` already won over it, so pnpm ignored it. `"dropped"`: its
+	 * value at `to` already won over it, so pnpm ignored it. For pnpm 13 a
+	 * superseded `catalogPrune` still writes `catalog.unused`, which won for
+	 * every catalog in pnpm 12, to each named catalog with no policy of its
+	 * own. `"dropped"`: its
 	 * value is what pnpm does without it.
 	 */
 	readonly outcome: "moved" | "superseded" | "dropped";
-	/** The settings, or keys inside them (`audit.level`), that hold the value now; empty for `"dropped"`. */
+	/** The settings, or keys inside them (`audit.level`), that hold the value now, or that won; empty for `"dropped"`. */
 	readonly to: ReadonlyArray<string>;
 }
 
