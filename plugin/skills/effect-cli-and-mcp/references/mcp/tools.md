@@ -296,7 +296,7 @@ and the remediation only reached the agent because `ToolFailure.message`
 folded it into the text at construction. `ToolFailure.fields` (`{ message,
 remediation }`) spreads into the `Schema.TaggedError`; `ToolFailure.truncate`
 is `truncate(value, limit?)`: it caps at `ECHO_LIMIT` (200 UTF-16 code
-units) by default, never splitting a UTF-16 surrogate pair. Pass
+units) by default, never splitting a UTF-16 surrogate pair or a `<U+202E>` marker. Pass
 `ENGINE_ECHO_LIMIT` (2000) explicitly as `limit` for a value the engine
 itself produced, such as a path — the wider cap is not automatic, and a call
 that omits it gets `ECHO_LIMIT` regardless of where the value came from.

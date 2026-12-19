@@ -11,7 +11,7 @@ import { FactCycle, FactFailure, FactGraph, FactGraphUsageError } from "@effecte
 import type { Change, CommitResult, Compute, Fact, Family, NodeOptions, Read, Recomputed, SnapshotNode, Source, SourceFamily, UsageReason } from "@effected/facts";
 ```
 
-`FactGraph` is both the value (`make`, `set`) and the type of a graph.
+`FactGraph` is both the value (`make`, `set`) and the type of a graph. `import { FactGraph }` gives both, `import type` the type alone.
 
 ## Core API
 
@@ -51,7 +51,8 @@ graph.commit([FactGraph.set(files.get("a.md"), "Alpha\nedited")]).recomputed; //
 - **A compute that throws is a value, not an exception.** `FactFailure.fact` and `.key` name the fact that threw, not the one you asked for, and `.cause` is what was thrown. Catching a failed dependency inside a compute does not save the fact.
 - **A cycle is a `FactFailure` with a `FactCycle` cause**, and a commit that breaks it recovers. Its `path` is for people: do not branch on it.
 - **A fact can run more than once in a commit**, and an early run can see inputs not yet up to date. Keep computes pure, and read a long chain from its near end.
-- **`removeSource` refuses with `source-in-use`** while a plain fact, or a member that reads another node too, reads the source. Remove that member first.
+- **`removeSource` refuses with `source-in-use`** while a plain fact, or a member that reads another node too, reads the source. It removes nothing, and its message names the reader. Release in this order: commit the key list without the key, so plain facts stop reading the members; `family.remove(key)` for each member that reads another node too; then the source. Members that read only the source go with it.
+- **The cost of loop detection is internal.** No call reports it. Assert on `recomputed` and `takeLog`, which count compute runs.
 - **`takeLog` grows until it is called.**
 - **Never mutate a value the graph holds**, and never call `commit` inside your own `Atom.batch`.
 - **It rests on an unstable Effect module.** Take it and `effect` from the same catalog.

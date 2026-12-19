@@ -7,6 +7,7 @@
 * Updated @effected/mcp-kit
 * Updated @effected/facts
 * Updated @effected/markdown
+* Updated @effected/testing
 
 ## 2026-12-18
 

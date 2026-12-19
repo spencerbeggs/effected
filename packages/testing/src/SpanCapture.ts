@@ -41,8 +41,13 @@ export interface CapturedSpan {
 	readonly sampled: boolean;
 	/** The span's attributes at the time of the read. */
 	readonly attributes: ReadonlyMap<string, unknown>;
-	/** How the span ended, or `"unended"` when it has not. */
+	/** How the span ended, or `"unended"` when it has not. A span ended more than once has its first outcome. */
 	readonly outcome: SpanOutcome;
+	/**
+	 * How many times the span was ended. A higher count than `1` is code that ends a span by hand more than it should:
+	 * core's own span ignores every end after the first, and another tracer's may export the span again.
+	 */
+	readonly timesEnded: number;
 }
 
 /**
@@ -79,7 +84,16 @@ const outcomeOf = (span: Tracer.NativeSpan): SpanOutcome => {
 	return "interrupt";
 };
 
-const snapshot = (span: Tracer.NativeSpan): CapturedSpan => ({
+/** Core's span, counting how often it is ended. */
+class CountedSpan extends Tracer.NativeSpan {
+	timesEnded = 0;
+	override end(endTime: bigint, exit: Exit.Exit<unknown, unknown>): void {
+		this.timesEnded++;
+		super.end(endTime, exit);
+	}
+}
+
+const snapshot = (span: CountedSpan): CapturedSpan => ({
 	name: span.name,
 	spanId: span.spanId,
 	parent: Option.flatMap(span.parent, (parent) => (parent._tag === "Span" ? Option.some(parent.name) : Option.none())),
@@ -88,15 +102,16 @@ const snapshot = (span: Tracer.NativeSpan): CapturedSpan => ({
 	sampled: span.sampled,
 	attributes: new Map(span.attributes),
 	outcome: outcomeOf(span),
+	timesEnded: span.timesEnded,
 });
 
 /** One capture: a tracer that keeps every span it is asked for, and the service that reads them. */
 const makeCapture = (): { readonly tracer: Tracer.Tracer; readonly shape: SpanCaptureShape } => {
-	const started: Array<Tracer.NativeSpan> = [];
+	const started: Array<CountedSpan> = [];
 	const tracer = Tracer.make({
 		span: (options) => {
 			// `sampled` arrives already decided by core, and the native span carries it through.
-			const span = new Tracer.NativeSpan(options);
+			const span = new CountedSpan(options);
 			started.push(span);
 			return span;
 		},

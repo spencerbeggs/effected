@@ -153,6 +153,27 @@ re-exports it.
     TAG characters removed, to nothing. No collapsing, trimming or cut, so
     an unusual real file name still matches. Never put a path through
     `line`.
+  - `UntrustedText.hazards(text)` — for a check that refuses or points at
+    such text instead of cleaning it: every code point `line` (default
+    options) removes or replaces, as `{ offset, length, codePoint, kind,
+    verbatim }`, located in the text as given by UTF-16 offset. `kind` is
+    `control` (tab included), `line-break`, `bidi`, `bidi-mark`, `tag`,
+    `joiner`, `variation-selector`, `filler`, `private-use`,
+    `noncharacter`, `lone-surrogate` or `invisible`. `verbatim` says
+    whether `verbatim` removes it too. White space `line` only folds and
+    text its `limit` cuts are not reported, and neither is a joiner or
+    selector that does its work, so Persian spelling and an emoji sequence
+    pass. Leave out `bidi-mark`, `joiner` and `variation-selector` to allow
+    every mark honest prose holds; to refuse even a working joiner, as in a
+    file name, scan with `isJoiner` and `isPresentationSelector` too. Never
+    copy the character ranges into your own table.
+  - `UntrustedText.marked(text, select?)` — the text with its hazards as
+    markers and all else as given, for quoting a refused value.
+    `marked(key, (hazard) => hazard.verbatim)` marks exactly what
+    `verbatim` removes, where `revealed` keeps line breaks, tabs and some
+    bidi marks raw.
+  - `UntrustedText.cutAt(text, limit)` — the offset to slice at so that no
+    surrogate pair and no marker is split, for a cap of your own.
   - Predicates over a code point, for your own scan: `isControl`,
     `isLineBreak`, `isBidiControl`, `isTag`, `isInvisible`,
     `isBlankFiller`, `isJoiner`, `isPresentationSelector`.

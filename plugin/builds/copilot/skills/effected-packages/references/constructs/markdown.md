@@ -120,9 +120,10 @@
 | `Position` | Class | The source span of a node: `start` inclusive, `end` exclusive. | a node's source span, start and end point pair |
 | `ProseContainer` | TypeAlias | A block that holds a `ProseParagraph`. | |
 | `ProseKind` | TypeAlias | What a `ProseParagraph` came from. A paragraph inside a container has the kind of the nearest one; one at the top level is a `"paragraph"`. | |
-| `ProseParagraph` | Class | One block of running text: a paragraph, a heading or a table cell. | map an offset in extracted text back to the markdown source, source range of a match in a sentence, sentences of a paragraph or list item |
+| `ProseParagraph` | Class | One block of running text: a paragraph, a heading or a table cell. | map an offset in extracted text back to the markdown source, source range of a match in a sentence, sentences of a paragraph or list item, count or check the words of a paragraph, whether a replacement in prose is safe from markup |
 | `ProseSentence` | Interface | One sentence of a `ProseParagraph`. | |
 | `ProseSkip` | TypeAlias | A kind of content `MarkdownProse.of` can leave out. | |
+| `ProseWord` | Interface | One word of a `ProseParagraph`. It is a span of the text, so it can be passed to `ProseParagraph.sourceRange` and `ProseParagraph.isVerbatim`. | |
 | `ReferenceType` | Variable + TypeAlias | The explicitness of a reference, per mdast's `referenceType` enum. | link or image reference type literals, shortcut collapsed full |
 | `Root` | Class | Root — a whole document, and the only node that is never a child. | build the whole-document root node, construct a tree root for stringify |
 | `RowContent` | Variable + TypeAlias | The union of every node that may appear where mdast expects **row** content — the cells in a `TableRow`. A one-member union, kept because mdast names the category. | table row content node type union, table cell member types |
