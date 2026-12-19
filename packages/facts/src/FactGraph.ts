@@ -10,8 +10,10 @@ import { makeGraph, set } from "./internal/graph.js";
 export interface Source<A> {
 	/** Tells a source from a {@link Fact}. */
 	readonly kind: "source";
-	/** The name the source was declared under. */
+	/** The name the source was declared under; for a family member, the family's name. */
 	readonly name: string;
+	/** The key of a family member, or `undefined` for a plain source. */
+	readonly key: string | undefined;
 	/** Never set; keeps `A` in the type. */
 	readonly phantom?: A;
 }
@@ -96,7 +98,7 @@ export interface Recomputed {
  * @public
  */
 export interface CommitResult {
-	/** Names of the sources whose revision moved, in the order given. */
+	/** The sources whose revision moved, in the order given: each its name, or `name[key]` for a family member. */
 	readonly changed: ReadonlyArray<string>;
 	/** Every compute function the commit ran, in order. A fact that ran twice is listed twice. */
 	readonly recomputed: ReadonlyArray<Recomputed>;
@@ -140,8 +142,8 @@ export interface Family<A> {
 }
 
 /**
- * Sources of one shape, one per key, each created on first use and removed explicitly. A member is a source named
- * `name[key]`.
+ * Sources of one shape, one per key, each created on first use and removed explicitly. A member takes the name
+ * `name[key]` in its graph.
  *
  * @public
  */
@@ -185,9 +187,9 @@ export interface SourceFamily<A> {
 export interface SnapshotNode {
 	/** Whether the node is a source or a fact. */
 	readonly kind: "source" | "fact";
-	/** The node's name; for a fact-family member, the family's name. */
+	/** The node's name; for a family member, the family's name. */
 	readonly name: string;
-	/** The key of a fact-family member, or `undefined` for a source and a plain fact. */
+	/** The key of a family member, or `undefined` for a plain source and a plain fact. */
 	readonly key: string | undefined;
 	/** The node's revision, as `revision` gives it. */
 	readonly revision: number;

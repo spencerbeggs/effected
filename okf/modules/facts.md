@@ -33,10 +33,10 @@ sources:
     resource: ../decisions/facts-over-effect-reactivity.md
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-19T03:21:08Z
+  at: 2026-12-19T04:10:39Z
 x-okfit-integrity:
   generated:
-    body: dca0f475331317ee
+    body: c9b0d346b8ecf3aa
 ---
 
 # @effected/facts
@@ -65,7 +65,7 @@ for the graph `make` returns.[^contract]
 | Member | Contract |
 | --- | --- |
 | `source`, `fact` | Declare a named input and a named derived value. |
-| `family`, `sourceFamily` | One fact or one source per string key: `get` creates on first use, `peek` answers an `Option` and never creates, `keys` lists, `remove` releases. |
+| `family`, `sourceFamily` | One fact or one source per string key: `get` creates on first use, `peek` answers an `Option` and never creates, `keys` lists, `remove` releases. A member's handle and snapshot node carry the family's `name` and the `key`; `changed` and messages use `name[key]`. |
 | `commit(changes)` | One batch; answers `{ changed, recomputed }`. Never throws for a compute or an `equals` that did. |
 | `get(fact)` | `Result<A, FactFailure>`. |
 | `current`, `revision` | A source's value; when a node last changed, from one graph-wide counter. |

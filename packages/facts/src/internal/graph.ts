@@ -36,6 +36,7 @@ export interface WalkStats {
 interface SourceRecord {
 	readonly kind: "source";
 	readonly name: string;
+	readonly key: string | undefined;
 	readonly atom: Atom.Writable<unknown, unknown>;
 	readonly equals: Equals;
 	revision: number;
@@ -77,8 +78,8 @@ interface FactRecord {
 export const set = <A>(source: Source<A>, value: A): Change => ({ source, value }) as ValuedChange;
 
 /** How a fact is named in a cycle path: its name, and its family key in brackets when it has one. */
-const labelOf = (record: SourceRecord | FactRecord): string =>
-	record.kind === "fact" && record.key !== undefined ? `${record.name}[${record.key}]` : record.name;
+const labelOf = ({ name, key }: { readonly name: string; readonly key: string | undefined }): string =>
+	key === undefined ? name : `${name}[${key}]`;
 
 const defaultEquals: Equals = (previous, next) => Equal.equals(previous, next);
 
@@ -251,8 +252,14 @@ export const makeGraph = (
 		return record;
 	};
 
-	const source = <A>(name: string, initial: A, options?: NodeOptions<A>): Source<A> => {
-		claim(name);
+	/** Builds one source: a plain one (no key) or one member of a family, which claims its label, `name[key]`. */
+	const buildSource = <A>(
+		name: string,
+		key: string | undefined,
+		initial: A,
+		options: NodeOptions<A> | undefined,
+	): Source<A> => {
+		claim(labelOf({ name, key }));
 		const equals = equalsOf(options);
 		// Not Atom.make: it reads a function value as a read function and an Effect as asynchronous.
 		const atom = Atom.withEquality(equals)(
@@ -263,11 +270,14 @@ export const makeGraph = (
 		);
 		// Held by a mount, not `keepAlive`: a kept-alive node can never leave the registry, and `removeSource` ends this hold.
 		const release = registry.mount(atom);
-		const handle: Source<A> = { kind: "source", name };
-		const record: SourceRecord = { kind: "source", name, atom, equals, revision: 0, release, removed: false };
+		const handle: Source<A> = { kind: "source", name, key };
+		const record: SourceRecord = { kind: "source", name, key, atom, equals, revision: 0, release, removed: false };
 		register(handle, record);
 		return handle;
 	};
+
+	const source = <A>(name: string, initial: A, options?: NodeOptions<A>): Source<A> =>
+		buildSource(name, undefined, initial, options);
 
 	/** Whether anything reads `record` now: a fact nothing reads cannot close a loop. */
 	const hasDependents = (record: FactRecord): boolean => (registry.getNodes().get(record.atom)?.children.size ?? 0) > 0;
@@ -602,7 +612,7 @@ export const makeGraph = (
 					);
 				}
 				// `initial` runs before the name is claimed, so a throw leaves nothing behind.
-				const handle = source(`${name}[${key}]`, initial(key), options);
+				const handle = buildSource(name, key, initial(key), options);
 				sourceOf(handle).drop = () => {
 					if (members.get(key) === handle) members.delete(key);
 				};
@@ -654,7 +664,7 @@ export const makeGraph = (
 						if (record.equals(registry.get(record.atom), value)) continue;
 						registry.set(record.atom, value);
 						record.revision = ++revisionClock;
-						changed.push(record.name);
+						changed.push(labelOf(record));
 					}
 				});
 				settle();
@@ -671,7 +681,7 @@ export const makeGraph = (
 		live();
 		if (computing.length > 0) usage("get-inside-compute", "get was called inside a fact's compute function; use read");
 		const record = recordOf(node);
-		if (record.kind !== "fact") usage("foreign-node", `"${record.name}" is not a fact`);
+		if (record.kind !== "fact") usage("foreign-node", `"${labelOf(record)}" is not a fact`);
 		return call(() => {
 			revive(record);
 			registry.get(record.atom);
@@ -686,9 +696,7 @@ export const makeGraph = (
 		return buildSnapshot(registry.getNodes().values(), (atom) => {
 			const record = byAtom.get(atom);
 			if (record === undefined) return undefined;
-			return record.kind === "source"
-				? { kind: "source", name: record.name, key: undefined, revision: record.revision }
-				: { kind: "fact", name: record.name, key: record.key, revision: record.revision };
+			return { kind: record.kind, name: record.name, key: record.key, revision: record.revision };
 		});
 	};
 
@@ -738,7 +746,7 @@ export const makeGraph = (
 				const found = byAtom.get(child.atom);
 				usage(
 					"source-in-use",
-					`"${record.name}" cannot be removed: ${found === undefined ? "a node" : `"${labelOf(found)}"`} outside the family members that read only it still reads it`,
+					`"${labelOf(record)}" cannot be removed: ${found === undefined ? "a node" : `"${labelOf(found)}"`} outside the family members that read only it still reads it`,
 				);
 			}
 		}
@@ -749,7 +757,7 @@ export const makeGraph = (
 		}
 		record.removed = true;
 		record.release();
-		names.delete(record.name);
+		names.delete(labelOf(record));
 		record.drop?.();
 	};
 

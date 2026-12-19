@@ -40,10 +40,10 @@ sources:
     resource: ../../packages/cli/src/render/issues.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-18T23:42:36Z
+  at: 2026-12-19T04:10:39Z
 x-okfit-integrity:
   generated:
-    body: 2a56148ebcd17ffc
+    body: 54e7a49f895275f1
 ---
 
 # The effected build commands: package build, action build and action init
@@ -172,6 +172,7 @@ Under `--format=json`, stdout holds one `ActionRunResult`: `verdict` and `result
 - **What is excluded.** These paths are package-relative and matched on `/` boundaries: `dist`, `node_modules`, `.turbo`, `.git`, `.cache`, `tsdoc.json`, `.actrc`, `.github/workflows/act-test.yml`, `.github/actions/local` and `.action-staging`. A `.effected-<random>.tmp` file at any depth, the temp an atomic write renames into place, never triggers either. An exclusion covers the path, everything under it, and the directories it lives in.
   - A path that only shares a prefix with an exclusion still triggers: `distribution/x.ts` does, and so does `.github/actions/local-notes.md`.
   - A file beside an excluded path also triggers, such as `.github/workflows/ci.yml`. A bare `.github` or `.github/workflows` directory event does not, because those are the directories a first action build creates on its way to its own outputs. macOS names such an event after the watched directory, as `.github/.github`; a path like that which does not exist is read as the directory.
+  - macOS delivers events late when its event service (`fseventsd`) is behind: seconds late, and then including files written before the watch started. A rebuild then starts late, or a watch started right after a save builds twice. Such an event carries nothing that tells it from an edit, and dropping it by file time would miss a file moved in with an old one, so it triggers. To tell the service from the watcher, time a bare `fs.watch` in a temporary directory.
   - An action watch also excludes its persisted directory, resolved from `persistLocal` with the same `base` rule as the build and re-read from `effected.toml` before each batch. An edit that moves the path or turns persist off is honoured. Under `--no-persist` the build writes nothing there, so the path stays watched. The default `.github/actions/local` is always excluded, so a config that will not load cannot start a loop.
   - A package watch also excludes each `[package.build.meta] localPaths` directory inside the package, re-read from `effected.toml` before each batch, because every build copies the API model into each one. A `localPaths` entry outside the package needs no exclusion: nothing outside the package is watched.
 - **Debounce and queueing.** Events collect until the tree has been quiet for 100 ms, then run as one batch, so a branch switch or a format-on-save is one rebuild. Changes made during a build are kept, not dropped, and become exactly one follow-up run. Builds never overlap.

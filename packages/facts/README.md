@@ -84,7 +84,7 @@ The peer range covers one minor of `effect`, because the module underneath can c
 | --- | --- |
 | `graph.source(name, initial, options?)` | An input. Change it with `graph.commit([FactGraph.set(source, value)])`. |
 | `graph.fact(name, compute, options?)` | A derived value. `compute` gets a `read` function and records what it reads. |
-| `graph.sourceFamily(name, initial, options?)` | One source per string key, starting at `initial(key)`. |
+| `graph.sourceFamily(name, initial, options?)` | One source per string key, starting at `initial(key)`. A member has the family's `name` and its `key`, as a fact member does. |
 | `graph.family(name, build, options?)` | One fact per string key, computed by `build(key)`. |
 
 `FactGraph` is two things under one name: the value with `make` and `set`, and the type of the graph that `make` returns. `import { FactGraph }` gives both. `import type { FactGraph }` gives the type alone, so a file that also calls `FactGraph.set` needs the plain import.

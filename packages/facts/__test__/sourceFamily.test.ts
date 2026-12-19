@@ -26,7 +26,8 @@ describe("FactGraph.sourceFamily", () => {
 		assert.strictEqual(docs.get("a"), a);
 		assert.notStrictEqual(docs.get("b"), a);
 		assert.strictEqual(a.kind, "source");
-		assert.strictEqual(a.name, "docs[a]");
+		assert.strictEqual(a.name, "docs");
+		assert.strictEqual(a.key, "a");
 		assert.strictEqual(docs.name, "docs");
 		assert.strictEqual(g.current(a), "title a");
 		assert.strictEqual(g.revision(a), 0);
@@ -183,7 +184,7 @@ describe("FactGraph.sourceFamily", () => {
 		});
 		assert.throws(() => docs.get("bad"), "boom");
 		assert.deepStrictEqual(docs.keys(), []);
-		assert.strictEqual(docs.get("ok").name, "docs[ok]");
+		assert.strictEqual(docs.get("ok").key, "ok");
 		g.dispose();
 	});
 

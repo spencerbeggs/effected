@@ -17,6 +17,7 @@
 * Updated @effected/lsp
 * Updated @effected/cli-kit
 * Updated config-file
+* Updated The effected build commands: package build, action build and action init
 
 ## 2026-12-18
 
