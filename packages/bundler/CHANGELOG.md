@@ -1,5 +1,34 @@
 # @effected/bundler
 
+## 0.14.2
+
+### Bug Fixes
+
+- A package whose `[[package.build.overrides]]` partitions share a module no longer warns `diagnostics-harvest-failed` and loses the source locations of its TSDoc findings. The last partition built replaced the others' copy of the shared declarations, and each now keeps its own [#1750][#1750]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.22.0 | 0.23.0 |
+| @effected/config-file | dependency | updated | 0.42.0 | 0.43.0 |
+| @effected/env | dependency | updated | 0.15.1 | 0.15.1 |
+| @effected/files | dependency | updated | 0.13.0 | 0.14.0 |
+| @effected/images | dependency | updated | 0.13.1 | 0.13.1 |
+| @effected/jsonl | dependency | updated | 0.22.0 | 0.22.0 |
+| @effected/npm | dependency | updated | 0.40.2 | 0.40.3 |
+| @effected/package-json | dependency | updated | 0.35.8 | 0.35.9 |
+| @effected/tsconfig-json | dependency | updated | 0.31.0 | 0.31.0 |
+| @effected/walker | dependency | updated | 0.38.0 | 0.38.0 |
+| @effected/workspaces | dependency | updated | 0.53.1 | 0.53.2 |
+| @effected/yaml | dependency | updated | 0.34.1 | 0.34.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1750]: https://github.com/spencerbeggs/effected/pull/1750
+
 ## 0.14.1
 
 ### Dependencies

@@ -1,5 +1,25 @@
 # @effected/ai-plugins
 
+## 0.60.0
+
+### Features
+
+- The `effected-packages` skill covers `@effected/facts`, for derived values that should be memoized and recomputed only when an input changes. The `effect` skill points to it from its `effect/reactivity` pages.
+- The markdown reference covers `MarkdownOutline`, for checking a document's structure, and `MarkdownProse`, for style checks over its sentences. [#1750][#1750]
+
+* The schemastore reference covers `StructWithAdditional`, for a struct plus any other key that holds a given shape, and has a recipe for validating an instance against a JSON Schema document in a test.
+* The `effect` skill's excess-keys page has a recipe that accepts a document and still names the keys it ignored, and the issue-diagnostics page opens with the core formatter for path and message pairs.
+
+### Bug Fixes
+
+- The excess-keys page no longer says that any rest on a struct switches excess checking off. A rest keyed by a pattern still rejects every key the pattern does not match, and a nested struct stays strict on its own. [#1750][#1750]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1750]: https://github.com/spencerbeggs/effected/pull/1750
+
 ## 0.59.1
 
 ### Documentation

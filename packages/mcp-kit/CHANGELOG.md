@@ -1,5 +1,30 @@
 # @effected/mcp
 
+## 0.26.0
+
+### Breaking Changes
+
+- Requires `@effected/kit` 0.25.0 (`peerDependencies`: `^0.25.0`), a breaking release from 0.24.1. A consumer still on 0.24.1 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/kit` to 0.25.0 in the same install as this release. [#1750][#1750]
+
+### Bug Fixes
+
+- `ToolFailure.truncate` no longer cuts a `<U+202E>` marker in half. It drops a marker that does not fit whole.
+- `ToolFailure.truncate` with a negative limit returns the ellipsis alone instead of most of the value. [#1750][#1750]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/kit | dependency | updated | 0.24.1 | 0.25.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1750]: https://github.com/spencerbeggs/effected/pull/1750
+
 ## 0.25.2
 
 ### Dependencies
