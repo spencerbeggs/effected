@@ -33,10 +33,10 @@ sources:
     resource: ../decisions/facts-over-effect-reactivity.md
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-19T05:43:36Z
+  at: 2026-12-20T01:05:24Z
 x-okfit-integrity:
   generated:
-    body: 42763177e8e5c21b
+    body: 428417b2f61e56ac
 ---
 
 # @effected/facts
@@ -65,13 +65,16 @@ for the graph `make` returns.[^contract]
 | Member | Contract |
 | --- | --- |
 | `source`, `fact` | Declare a named input and a named derived value. |
-| `family`, `sourceFamily` | One fact or one source per string key: `get` creates on first use, `peek` answers an `Option` and never creates, `keys` lists, `remove` releases. A member's handle and snapshot node carry the family's `name` and the `key`; `changed` and messages use `name[key]`. |
+| `family`, `sourceFamily` | One fact or one source per string key: `get` creates on first use, `peek` answers an `Option` and never creates, `keys` lists, `remove` releases. A source family's `current(key)` answers an `Option` of the held member's value. A member's handle and snapshot node carry the family's `name` and the `key`; `changed` and messages use `name[key]`. |
 | `commit(changes)` | One batch; answers `{ changed, recomputed }`. Never throws for a compute or an `equals` that did. |
 | `get(fact)` | `Result<A, FactFailure>`. |
+| `getOrThrow(fact)` | The value, with the fact's `FactFailure` thrown: for a caller to whom a failed fact is a defect. |
 | `current`, `revision` | A source's value; when a node last changed, from one graph-wide counter. |
 | `takeLog` | The runs made outside a commit since the last call. |
+| `watch` | A handle whose `take` gives, once each and in the order noted, the ids of the nodes whose revision moved or that were released since the last take; `close` ends it. Each watch has its own list. Refused inside a compute. |
 | `snapshot` | A core `Graph` of the live nodes. |
 | `FactGraph.label(node)` | `name`, or `name[key]` for a family member: the text `changed`, messages and cycle paths use. Not an identity. |
+| `FactGraph.nodeId(node)` | The id a watch tells a node by: a source's label, a plain fact's name, and `name`, a NUL and `key` for a family's fact, whose label a plain fact may share. |
 | `removeSource`, `dispose` | Release a source with the members that read only it; release everything. |
 
 `FactFailure` carries the root fact, its key and the thrown value. `FactCycle` is

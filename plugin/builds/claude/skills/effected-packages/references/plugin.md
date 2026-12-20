@@ -113,7 +113,21 @@ holds, which `SpanCapture` does not keep
   name in `parent`), `kind` (the span's `Tracer.SpanKind`, `"internal"` unless
   it was started with another, such as `"server"`), `sampled` (core's decision, so it
   reflects `Tracer.MinimumTraceLevel` and the span's `level`), `attributes` (a
-  `ReadonlyMap`) and `outcome`.
+  `ReadonlyMap`), `outcome` and `timesEnded` (how many times the span was ended;
+  core's span ignores every end after the first, so "ended exactly once" is
+  `timesEnded === 1`).
+- **`SpanCapture.run(effect, { onEnd })`** and **`SpanCapture.layerWith({ onEnd })`**
+  — `onEnd` (`SpanCaptureOptions`) is a synchronous callback the capture runs
+  inside every span's `end`, a second end included, before it records that end.
+  It gets the `CapturedSpan` as it stood just before: `timesEnded` is the count
+  before this end and `outcome` is `"unended"` on a first one. Use it to land an
+  interruption at the instant a span ends: fork the program inside `run`'s
+  effect, keep the fiber, and call `fiber.interruptUnsafe()` from `onEnd` when
+  `span.name` is the one you want; never hand-write a counting `Tracer.make`
+  for this. When `onEnd` throws, the end is recorded all the same and the error
+  is thrown on from `end`, so the program dies with it. `layerWith` makes a new
+  layer per call: one capture is shared by the effects under one
+  `Effect.provide` of it, and two provides capture apart.
 - **`SpanCapture.ancestors(spans, span, options?)`** — the ancestors of `span`
   among one read of `spans`, nearest first and root last, matched by span id, so
   two spans of one name are never confused. The walk ends at a root, at a parent

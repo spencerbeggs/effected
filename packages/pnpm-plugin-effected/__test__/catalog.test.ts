@@ -336,13 +336,14 @@ describe("effected catalog: the build chain", () => {
 	});
 });
 
-/** The selector's target package: the last `>` segment, its version selector stripped. */
+/** The selector's target package: the last `>` segment, its `:prod`-style scope and version selector stripped. */
 function targetOf(selector: string): string {
 	return (
 		selector
 			.split(">")
 			.at(-1)
-			?.replace(/(.)@.*$/, "$1") ?? ""
+			?.replace(/:[a-z]+$/, "")
+			.replace(/(.)@.*$/, "$1") ?? ""
 	);
 }
 
@@ -365,8 +366,9 @@ async function updateConfig(config: Record<string, unknown>): Promise<Record<str
 
 describe("overrides", () => {
 	/**
-	 * The overrides a family generates: one `"<owner>><member>": "<version>"` per owner
-	 * glob and member, at the member's exact version. Derived here from the literal's
+	 * The overrides a family generates: one `"<owner>><member>:prod": "<version>"` per owner
+	 * glob and member, at the member's exact version. `:prod` scopes the pin to an owner's
+	 * regular dependencies: its peer range, and a member it lists as optional or dev, are left alone. Derived here from the literal's
 	 * `families` block the same way, so the test moves with the catalog and only a
 	 * disagreement between the literal and the built hook can fail it. A family with no
 	 * owners (tsgo) generates none.
@@ -376,11 +378,11 @@ describe("overrides", () => {
 		for (const family of families()) {
 			for (const owner of family.owners) {
 				for (const member of membersOf(family)) {
-					pins[`${owner}>${member}`] = dependencyOf(effectedEntries().get(member) ?? "");
+					pins[`${owner}>${member}:prod`] = dependencyOf(effectedEntries().get(member) ?? "");
 				}
 			}
 		}
-		assert.strictEqual(pins["@effected/*>effect"], effectVersion());
+		assert.strictEqual(pins["@effected/*>effect:prod"], effectVersion());
 		return pins;
 	}
 	const PINS = familyPins();
@@ -448,8 +450,16 @@ describe("overrides", () => {
 	});
 
 	it("lets a consumer's value for the same selector win", async () => {
+		const { overrides } = await updateConfig({ overrides: { "@effected/*>effect:prod": "4.1.1" } });
+		assert.deepStrictEqual(overrides, { ...PINS, "@effected/*>effect:prod": "4.1.1" });
+	});
+
+	// A consumer's override written without the scope names the same owner and member, so it
+	// takes the generated one's place: both left standing would be two pins for one edge.
+	it("lets a consumer's unscoped override replace the generated one", async () => {
 		const { overrides } = await updateConfig({ overrides: { "@effected/*>effect": "4.1.1" } });
-		assert.deepStrictEqual(overrides, { ...PINS, "@effected/*>effect": "4.1.1" });
+		const { "@effected/*>effect:prod": _generated, ...rest } = PINS;
+		assert.deepStrictEqual(overrides, { ...rest, "@effected/*>effect": "4.1.1" });
 	});
 });
 
@@ -533,10 +543,10 @@ describe("the consumer's catalog", () => {
 		for (const name of members) {
 			const literal = dependencyOf(effectedEntries().get(name) ?? "");
 			assert.strictEqual(effected[name], literal, `${name} is served at its exact literal version`);
-			const override = overrides[`@effected/*>${name}`];
+			const override = overrides[`@effected/*>${name}:prod`];
 			if (override !== undefined) assert.strictEqual(override, literal, `${name}'s override agrees`);
 		}
-		assert.strictEqual(effected.effect, overrides["@effected/*>effect"]);
+		assert.strictEqual(effected.effect, overrides["@effected/*>effect:prod"]);
 	});
 
 	// The package's one export, built: it names the catalog and its peers twin, nothing more.

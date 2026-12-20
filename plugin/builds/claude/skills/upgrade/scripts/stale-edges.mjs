@@ -19,18 +19,34 @@
 // child is a regular dependency had its range deduped down onto the older
 // copy, and nothing else covers it, so it gets its own `"<parent>><child>"`
 // line. An importer edge is this repository's own range: raise it instead.
+//
+// A kit parent counts as current only when its version is on the range the
+// installed catalog plugin assigns it, read from the public `catalogs` export
+// of `node_modules/.pnpm-config/@effected/pnpm-plugin-effected` beside the
+// lockfile. A parent off that range is a tool-closure copy: an old kit release
+// that a published tool pinned. It gets no line, and the report follows it up
+// the graph to the tools whose closure holds it. With no catalog plugin
+// installed, every kit parent at one version counts as current. Reading the
+// catalog imports that module, which runs its code as pnpm does on every
+// command in that directory, so pass only a lockfile whose installation you
+// trust.
 // Each of the lockfile's documents is its own graph and is read separately.
 //
 // Exit codes: 0 nothing split, 1 the lockfile could not be read, 2 a split was
 // found (the report and any override lines are printed), 64 a usage error.
 // Dependency-free: it runs from an installed plugin.
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { compareVersions, parseVersion } from "./applicable.mjs";
 
 const KIT = "@effected/";
-const USAGE = "usage: node stale-edges.mjs [path/to/pnpm-lock.yaml] [--json]";
+const USAGE = [
+	"usage: node stale-edges.mjs [path/to/pnpm-lock.yaml] [--json]",
+	"It imports node_modules/.pnpm-config/@effected/pnpm-plugin-effected/index.js beside the lockfile",
+	"to read its catalog, which runs that module as every pnpm command there does:",
+	"pass only a lockfile whose installation you trust.",
+].join("\n");
 
 const unquote = (s) => s.trim().replace(/^(['"])(.*)\1$/, "$2");
 
@@ -112,8 +128,52 @@ function readDocument(lines) {
 	return { versions, edges };
 }
 
+/**
+ * Whether `version` is on a catalog `spec`: `^X.Y.Z`, `~X.Y.Z` or an exact
+ * `X.Y.Z`. A spec of any other shape cannot be read, so it counts as on.
+ */
+export function onCatalog(version, spec) {
+	const m = /^([~^]?)(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(String(spec ?? "").trim());
+	if (!m || !parseVersion(version)) return true;
+	const [op, floor] = [m[1], m[2]];
+	if (op === "") return compareVersions(version, floor) === 0;
+	if (compareVersions(version, floor) < 0) return false;
+	const a = parseVersion(version).core;
+	const b = parseVersion(floor).core;
+	const fixed = op === "~" ? 2 : b[0] !== 0 ? 1 : b[1] !== 0 ? 2 : 3;
+	return a.slice(0, fixed).every((n, i) => n === b[i]);
+}
+
+/** The `effected` catalog the installed catalog plugin assigns, or undefined when none is installed. */
+export async function installedCatalog(root) {
+	const file = join(root, "node_modules", ".pnpm-config", "@effected", "pnpm-plugin-effected", "index.js");
+	if (!existsSync(file)) return undefined;
+	const { catalogs } = await import(pathToFileURL(file).href);
+	const effected = catalogs?.get?.("effected");
+	return effected instanceof Map ? effected : undefined;
+}
+
+/** The non-kit packages (tools) and importers whose closure holds `name@version`, found by walking up its parents. */
+function owners(edges, name, version) {
+	const found = new Set();
+	const seen = new Set();
+	const queue = [`${name}@${version}`];
+	while (queue.length > 0) {
+		const at = queue.shift();
+		if (seen.has(at)) continue;
+		seen.add(at);
+		for (const e of edges) {
+			if (`${e.child}@${e.version}` !== at) continue;
+			if (e.kind === "importer") found.add("this repository");
+			else if (!e.parent.startsWith(KIT)) found.add(e.parent);
+			else queue.push(`${e.parent}@${e.parentVersion}`);
+		}
+	}
+	return [...found].sort();
+}
+
 /** The split kit packages, their stale edges, and the override lines that bridge them. */
-export function staleEdges(text) {
+export function staleEdges(text, catalog) {
 	const documents = text
 		.split(/^---\s*$/m)
 		.map((doc) => readDocument(doc.split(/\r?\n/)))
@@ -150,17 +210,37 @@ export function staleEdges(text) {
 			const id = `${edge.parent}@${edge.parentVersion}>${edge.child}@${edge.version}`;
 			if (seen.has(id)) continue;
 			seen.add(id);
+			const spec = catalog?.get(edge.parent);
+			const offCatalog = kind === "kit-deduped" && spec !== undefined && !onCatalog(edge.parentVersion, spec);
 			edges.push({
 				parent: edge.parent,
 				parentVersion: edge.parentVersion,
 				child: edge.child,
 				version: edge.version,
-				kind,
+				kind: offCatalog ? "kit-closure" : kind,
+				...(offCatalog ? { catalog: spec, owners: owners(doc.edges, edge.parent, edge.parentVersion) } : {}),
 			});
+			if (offCatalog) continue;
 			if (kind === "tool" || kind === "kit-deduped") overrides[`${edge.parent}>${edge.child}`] = hit.newest;
 		}
 	}
 	return { kit: kit.size, split, edges, overrides };
+}
+
+/**
+ * The note on a tool-closure copy: whose closure holds it, and no override
+ * advice. When this repository's own range reaches it, its code loads the old
+ * copy too, so the note says to raise that range whether or not a tool holds it.
+ */
+function closureNote(e) {
+	const off = `tool-closure copy, off the catalog's ${e.catalog}`;
+	const tools = e.owners.filter((o) => o !== "this repository");
+	const whose = tools.length === 0 ? "a tool's closure" : `${tools.map((t) => `${t}'s`).join(" and ")} closure`;
+	if (e.owners.includes("this repository")) {
+		const raise = `${off}; this repository's own range pulls it: raise it`;
+		return tools.length === 0 ? raise : `${raise}; it is also inside ${whose}`;
+	}
+	return `${off}; inside ${whose}; harmless unless the tool fails to load`;
 }
 
 function render(report) {
@@ -181,9 +261,11 @@ function render(report) {
 					? "  (current kit parent: its range deduped down onto the stale copy; override it)"
 					: e.kind === "kit-stale"
 						? "  (stale kit parent: bridging the edge that pulls it removes it)"
-						: e.kind === "importer"
-							? "  (raise this repository's range)"
-							: "";
+						: e.kind === "kit-closure"
+							? `  (${closureNote(e)})`
+							: e.kind === "importer"
+								? "  (raise this repository's range)"
+								: "";
 		out.push(`  ${from} -> ${e.child}@${e.version}${note}`);
 	}
 	const lines = Object.entries(report.overrides);
@@ -195,7 +277,7 @@ function render(report) {
 	return out.join("\n");
 }
 
-function main(argv) {
+async function main(argv) {
 	let json = false;
 	let file = null;
 	for (const arg of argv) {
@@ -219,11 +301,17 @@ function main(argv) {
 		process.stderr.write(`stale-edges: cannot read ${file}: ${err.message}\n`);
 		return 1;
 	}
-	const report = staleEdges(text);
+	let catalog;
+	try {
+		catalog = await installedCatalog(dirname(resolve(file)));
+	} catch (err) {
+		process.stderr.write(`stale-edges: cannot read the installed catalog plugin: ${err.message}\n`);
+	}
+	const report = staleEdges(text, catalog);
 	process.stdout.write(`${json ? JSON.stringify(report, null, 2) : render(report)}\n`);
 	return report.split.length === 0 ? 0 : 2;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-	process.exitCode = main(process.argv.slice(2));
+	process.exitCode = await main(process.argv.slice(2));
 }

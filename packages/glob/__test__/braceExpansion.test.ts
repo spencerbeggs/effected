@@ -291,6 +291,58 @@ describe("brace-expansion 5.1.3 and 5.1.4", () => {
 	});
 });
 
+describe("brace-expansion 5.1.5 and 5.1.6", () => {
+	const oracle = fromMinimatch("brace-expansion") as { readonly expand: (str: string) => Array<string> };
+	const parity = (shape: string, want: ReadonlyArray<string>): void => {
+		assert.deepStrictEqual(expand(shape), want, shape);
+		assert.deepStrictEqual(oracle.expand(shape), want, `oracle: ${shape}`);
+	};
+
+	it("expands a sequence nested in a group that does not expand, keeping its braces", () => {
+		parity("{a{1..2}}", ["{a1}", "{a2}"]);
+		parity("x{a{1..2}b}y{c,d}", ["x{a1b}yc", "x{a1b}yd", "x{a2b}yc", "x{a2b}yd"]);
+		parity("{a{b{1..3}}}", ["{a{b1}}", "{a{b2}}", "{a{b3}}"]);
+		parity("{a{1..2}{c..d}}", ["{a1c}", "{a1d}", "{a2c}", "{a2d}"]);
+		parity("{a}{b{1..2}}", ["{a}{b1}", "{a}{b2}"]);
+		parity("{a{1..2}..}", ["{a1..}", "{a2..}"]);
+	});
+
+	it("keeps literal a nested sequence under a top-level `..`, after a `$`, or that is no sequence", () => {
+		parity("{{1..2}..3}", ["{{1..2}..3}"]);
+		parity("{a" + "$" + "{1..2}}", ["{a" + "$" + "{1..2}}"]);
+		parity("{a{b..}}", ["{a{b..}}"]);
+	});
+
+	it("reads a `+` on a sequence endpoint or increment", () => {
+		parity("{+1..3}", ["1", "2", "3"]);
+		parity("{1..+5..+2}", ["1", "3", "5"]);
+	});
+
+	it("bounds a result by its length once unescaped, not by its sentinels", () => {
+		// Each escaped comma is one character of output but a sentinel of about 25
+		// in the escaped string: 5,000,000 escaped characters, 200,002 unescaped.
+		const escapedCommas = "\\,".repeat(100_000);
+		const results = expand(`${escapedCommas}{a,b}`);
+		assert.deepStrictEqual(results, oracle.expand(`${escapedCommas}{a,b}`));
+		assert.lengthOf(results, 2);
+		assert.strictEqual(results[0], `${",".repeat(100_000)}a`);
+		// The same through a comma set's alternatives: one alternative alone is
+		// 5,000,000 escaped characters.
+		const longerCommas = "\\,".repeat(200_000);
+		const alternatives = expand(`{${longerCommas}a,b}`);
+		assert.deepStrictEqual(alternatives, oracle.expand(`{${longerCommas}a,b}`));
+		assert.deepStrictEqual(alternatives, [`${",".repeat(200_000)}a`, "b"]);
+	});
+
+	it("fails typed on a nested sequence past the nesting guard, where upstream expands it", () => {
+		const depth = 300;
+		assert.strictEqual(
+			reasonOf(() => expand(`${"{a".repeat(depth)}{1..2}${"}".repeat(depth)}`)),
+			"NestingDepthExceeded",
+		);
+	});
+});
+
 describe("the escape sentinels", () => {
 	// A C0 control or DEL, the characters a bundler may print raw into its output.
 	const controls = (text: string): Array<number> =>

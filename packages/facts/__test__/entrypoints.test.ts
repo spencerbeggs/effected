@@ -17,7 +17,7 @@ const allowed = (specifier: string): boolean => /^effect(?:\/|$)/.test(specifier
 describe("the package entry", () => {
 	it("exports these runtime values and no others", () => {
 		assert.deepStrictEqual(Object.keys(root).sort(), ["FactCycle", "FactFailure", "FactGraph", "FactGraphUsageError"]);
-		assert.deepStrictEqual(Object.keys(root.FactGraph).sort(), ["label", "make", "set"]);
+		assert.deepStrictEqual(Object.keys(root.FactGraph).sort(), ["label", "make", "nodeId", "set"]);
 	});
 
 	it("imports only effect, its subpaths and its own files", () => {

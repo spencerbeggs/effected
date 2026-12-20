@@ -489,13 +489,14 @@ describe("AtomicFile.checkReadable", () => {
 		);
 	}
 
-	for (const [label, target, real] of [
-		["a file link leaving the root", "/root/linked.json", ESCAPE],
-		["a directory link leaving the root", "/root/escape/secret.json", ESCAPE],
-		["a link under an in-root link leaving the root", "/root/d1/sub/config.json", "/outside/config.json"],
-		["a .. escape", "/root/../outside/secret.json", ESCAPE],
-		["a sibling sharing the root's prefix", "/rootling/secret.json", "/rootling/secret.json"],
-		["the root itself", ROOT, ROOT],
+	// linkLeads: only a link can take a target inside the root as passed out of it; one outside it already is no link's.
+	for (const [label, target, real, linked] of [
+		["a file link leaving the root", "/root/linked.json", ESCAPE, true],
+		["a directory link leaving the root", "/root/escape/secret.json", ESCAPE, true],
+		["a link under an in-root link leaving the root", "/root/d1/sub/config.json", "/outside/config.json", true],
+		["a .. escape", "/root/../outside/secret.json", ESCAPE, false],
+		["a sibling sharing the root's prefix", "/rootling/secret.json", "/rootling/secret.json", false],
+		["the root itself", ROOT, ROOT, false],
 	] as const) {
 		it.effect(`links: "resolve", ${label}: resolves-outside, as the read refuses`, () =>
 			Effect.gen(function* () {
@@ -509,6 +510,7 @@ describe("AtomicFile.checkReadable", () => {
 					root: ROOT,
 					target: real,
 					resolved: real,
+					...(linked ? { linkLeads: "outside" } : {}),
 				});
 				assert.strictEqual(yield* readRefusal(target, options), description);
 			}).pipe(Effect.provide(layer)),
@@ -661,16 +663,23 @@ describe("AtomicFile checks place an absent target (wouldResolve)", () => {
 		);
 	}
 
-	for (const [label, target, wouldResolve, danglingLink] of [
-		["an absent file under a directory linking out", "/root/escape/new.json", "/outside/new.json", undefined],
-		["an absent deep tail under a directory linking out", "/root/escape/a/b.json", "/outside/a/b.json", undefined],
+	for (const [label, target, wouldResolve, danglingLink, linked] of [
+		["an absent file under a directory linking out", "/root/escape/new.json", "/outside/new.json", undefined, true],
+		[
+			"an absent deep tail under a directory linking out",
+			"/root/escape/a/b.json",
+			"/outside/a/b.json",
+			undefined,
+			true,
+		],
 		[
 			"a dangling link pointing outside the root",
 			"/root/out-dangling.json",
 			"/outside/later.json",
 			"/root/out-dangling.json",
+			true,
 		],
-		["an absent file outside the root", "/elsewhere/new.json", "/elsewhere/new.json", undefined],
+		["an absent file outside the root", "/elsewhere/new.json", "/elsewhere/new.json", undefined, false],
 	] as const) {
 		it.effect(`links: "resolve", ${label}: resolves-outside carrying wouldResolve, as the read refuses`, () =>
 			Effect.gen(function* () {
@@ -684,6 +693,7 @@ describe("AtomicFile checks place an absent target (wouldResolve)", () => {
 					target: wouldResolve,
 					wouldResolve,
 					...(danglingLink === undefined ? {} : { danglingLink }),
+					...(linked ? { linkLeads: "outside" } : {}),
 				});
 				assert.strictEqual(yield* readOutcome(target), description);
 			}).pipe(Effect.provide(layer)),

@@ -98,6 +98,12 @@ Both families have the same four methods:
 - `keys()` lists the members held now.
 - `remove(key)` releases one.
 
+A source family also has `current(key)`: an `Option` of the held member's value, which never creates a member.
+
+`graph.get(fact)` answers a `Result`. Where a failed fact is a bug in your program, `graph.getOrThrow(fact)` gives the value and throws the fact's `FactFailure`.
+
+A fact family's `get` works inside a compute function, with one exception: when `build(key)` calls a source family's `get` for a member that does not exist yet, that call is refused (`get-inside-compute`), because a source cannot be created while a compute runs. The fact whose compute asked fails with that error, and the new member holds it too until `remove(key)` drops it. Create the source members first, as the first example does when it commits to `files.get("a.md")` before anything reads `contents`.
+
 `peek` and `keys` throw inside a compute function. They record no dependency, so a fact that used one would keep a stale answer. Commit the list of keys to a source and read that, as `paths` does above.
 
 ## Failures
@@ -129,6 +135,21 @@ A misuse of the graph is a defect instead. It throws `FactGraphUsageError`, whos
 - `family.remove(key)` releases one member.
 - `graph.takeLog()` returns and clears the log of facts computed outside a commit. The log grows until you take it.
 - `graph.dispose()` releases everything.
+
+## Watching what moved
+
+`graph.watch()` opens a handle that notes every node whose revision moves and every node that is released. `take()` returns the ids noted since the last take, each once and in the order first noted, and clears the list. A consumer that keeps something per node, such as a result per document, can redo only what `take()` names.
+
+```ts
+const watch = graph.watch();
+graph.commit([FactGraph.set(json, '{"a":1,"b":2}')]);
+for (const id of watch.take()) {
+  // id === FactGraph.nodeId(node) for each node that moved or was released
+}
+watch.close();
+```
+
+A fact is noted at its first result and then only when a new result is unequal to the old one, so an early cutoff is not noted. `FactGraph.nodeId(node)` gives the id of a handle or a snapshot node: a source's label, a plain fact's name, and the name and key around a NUL character for a family's fact. Each watch keeps its own list, which grows until it is taken, so close one you no longer read.
 
 A member that reads the source and something else, such as a fact over your config, does not go with the source, and neither does a plain fact. Either one makes `removeSource`, and `remove` on a source family, throw `source-in-use`. Its message names the fact that still reads the source. Release the readers first:
 

@@ -64,6 +64,7 @@
 | `SchemastoreVersion` | Class | Which copy of `@effected/schemastore` produced a value. | read the tool's schemastore version, diagnose a config value from a mismatched copy |
 | `SpanAncestorsOptions` | Interface | Where `SpanCapture.ancestors` stops. | from `@effected/plugin/testing` |
 | `SpanCapture` | Class | Captures the spans a program emits, so a test can assert on their names, kinds, attributes, parents and outcomes. Imported from `@effected/plugin/testing`. | from `@effected/plugin/testing` — capture the spans a program emits in a test, assert span names, attributes, kind, parent and outcome, tell failure from defect from interrupt, see an unended span, capturing tracer as a layer or a one-call run, walk a span's ancestor chain to its root, assert a span is under another span, assert a span ends exactly once |
+| `SpanCaptureOptions` | Interface | How a `SpanCapture` capture is made. | from `@effected/plugin/testing` |
 | `SpanCaptureShape` | Interface | What a `SpanCapture` answers. | from `@effected/plugin/testing` |
 | `SpanOutcome` | TypeAlias | How a captured span ended, or `"unended"` while it is still open. | from `@effected/plugin/testing` |
 | `TypesDiffer` | Interface | The constraint `assertSame` puts on its type arguments when they differ, so the compiler's error names both: `Type 'string' does not satisfy the constraint 'TypesDiffer<string, number>'`. | from `@effected/plugin/testing` |

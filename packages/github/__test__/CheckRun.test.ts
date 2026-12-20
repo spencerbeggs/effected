@@ -511,6 +511,31 @@ describe("CheckRun.updateIfOpen", () => {
 		}),
 	);
 
+	it.effect("answers a reopened run when the completion landed between the read and the PATCH", () =>
+		Effect.gen(function* () {
+			// What GitHub was seen to answer on 2026-12-18: the status applied, the conclusion kept.
+			const { value } = yield* drive(
+				[
+					{ status: 200, body: wireRun({ status: "in_progress", conclusion: null }) },
+					{ status: 200, body: wireRun({ status: "in_progress", conclusion: "success" }) },
+				],
+				(check) => check.updateIfOpen(4, output, { status: "in_progress" }),
+			);
+			assert.isTrue(value.updated);
+			assert.isTrue(value.run.reopened);
+		}),
+	);
+
+	it("reopened is true only for an open run that carries a conclusion", () => {
+		const run = (status: "queued" | "in_progress" | "completed", conclusion?: "success" | null) =>
+			CheckRunRef.make({ id: 1, name: "n", url: "", status, ...(conclusion === undefined ? {} : { conclusion }) });
+		assert.isTrue(run("in_progress", "success").reopened);
+		assert.isTrue(run("queued", "success").reopened);
+		assert.isFalse(run("completed", "success").reopened);
+		assert.isFalse(run("in_progress", null).reopened);
+		assert.isFalse(run("in_progress").reopened);
+	});
+
 	it.effect("retries a 404 on the read, as the PATCH does", () =>
 		Effect.gen(function* () {
 			const fiber = yield* Effect.forkChild(

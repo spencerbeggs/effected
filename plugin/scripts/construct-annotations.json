@@ -868,7 +868,7 @@
 		"AtomicFileExistsError": "exclusive create lost, file or symlink already there, second creator loses the race",
 		"AtomicFileLockBusyError": "lock file held by another running process, who holds it, pid host and time, not stale",
 		"AtomicFileLockError": "which lock step failed, confine create inspect or takeover, the platform error behind a lock failure",
-		"AtomicFileNotRegularError": "refuse to read a fifo, device, socket or directory, not a regular file, never opened",
+		"AtomicFileNotRegularError": "refuse to read a fifo, device, socket or directory, not a regular file, no byte read",
 		"AtomicFileChangedError": "another writer changed or created the file while an update transformed it, nothing written, retry the update",
 		"AtomicFileGoneError": "update target absent without mayCreate, or removed before the rename, a deleted file is never recreated",
 		"AtomicFileLockConflictError": "lock path holds a directory, symlink or fifo instead of a lock file, update refused, cannot take the lock",

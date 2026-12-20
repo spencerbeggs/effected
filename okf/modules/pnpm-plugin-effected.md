@@ -23,10 +23,10 @@ sources:
     title: "Membership, the exact Effect-family entries and families, the owner-scoped pins, the build chain, the one authored peer rule and the one consumer catalog"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T04:42:29Z
+  at: 2026-12-20T01:36:02Z
 x-okfit-integrity:
   generated:
-    body: ed00bd0814297135
+    body: 72993c80cb8a7fb4
 ---
 
 # pnpm-plugin-effected
@@ -94,7 +94,7 @@ This repository does not install the plugin as a config dependency. `pnpm pnpm:e
 
 The plugin publishes a pnpm `overrides` block, which a consumer's install applies. A consumer's own value for the same selector wins.
 
-None of it is authored. The `effect` family's `owners: ["@effected/*"]` makes `rolldown-pnpm-config` emit one `"@effected/*><member>": "<version>"` entry per member at build time, `effect` and every satellite at the one exact version. Each pins the kit's own regular dependency edges on the family, never the consumer's whole graph: an unrelated package's own `effect` copy is left alone, and the `tsgo` family, having no owners, emits none. The member globs do not cross the scope `/`, so no `@effected/*` entry joins a family and the kit is never an override's target, which `__test__/catalog.test.ts` asserts, together with the served `overrides` being these pins and nothing else.[^catalog-test] Why this shape, and what consumers lost with the graph-wide pins: [the Effect family is a locked family](../decisions/effect-family-lock.md).
+None of it is authored. The `effect` family's `owners: ["@effected/*"]` makes `rolldown-pnpm-config` emit one `"@effected/*><member>:prod": "<version>"` entry per member at build time, `effect` and every satellite at the one exact version. Each pins the kit's own regular dependency edges on the family, never the consumer's whole graph: an unrelated package's own `effect` copy is left alone, and the `tsgo` family, having no owners, emits none. The member globs do not cross the scope `/`, so no `@effected/*` entry joins a family and the kit is never an override's target, which `__test__/catalog.test.ts` asserts, together with the served `overrides` being these pins and nothing else.[^catalog-test] Why this shape, and what consumers lost with the graph-wide pins: [the Effect family is a locked family](../decisions/effect-family-lock.md).
 
 The plugin once also authored two parent-scoped `@effect/platform-node@4.0.0-rc.11x>@effect/platform-node-shared` entries for tools built on an Effect release candidate. They were removed; a consumer still running such a tool writes the pairing override itself, in the `overrides` bridge shape from [one resolved effect copy](../conventions/one-resolved-effect-copy.md).
 

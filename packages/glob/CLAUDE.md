@@ -16,7 +16,7 @@ changing the public API, the dialect, the error set, or the hardening story.
 ## Engine/facade split
 
 `src/internal/` is a **vendored engine** ported with attribution: minimatch
-(BlueOak-1.0.0, Isaac Z. Schlueter), brace-expansion 5.1.4 and balanced-match
+(BlueOak-1.0.0, Isaac Z. Schlueter), brace-expansion 5.1.6 and balanced-match
 4.0.4 (MIT, Julian Gruber). brace-expansion 5.1.0 differs from 5.0.13 only by a
 default export, so the notes here name 5.0.13, where each part was taken from;
 5.1.2 adds endpoint-only zero-padding (`{1..10..02}` pads nothing) and a
@@ -25,9 +25,19 @@ no-backslash fast path, both taken; 5.1.3 a no-unescape fast path, taken; and
 after it still expand (`{a}{1..3}` is `{a}1 {a}2 {a}3`, where it used to stay
 whole), closes a group at a later `}` after a top-level `,` or `..`
 (`runsPast`, charged to the step budget) or at its own `}` when its body has a
-top-level `..` (`hasTopLevelSeq`), and remembers a failed tail check for the
+top-level `..` (`hasTopLevelSeq`, now `scanLiteralBody`), and remembers a failed tail check for the
 rest of the scan (`noCommaSet`, `noRunsPast`), which keeps a chain of such
-groups linear (`glob.hostile.test.ts` pins it). The minimatch files keep 10.2.5's regexp-and-`AST`
+groups linear (`glob.hostile.test.ts` pins it). 5.1.5 and 5.1.6, all
+taken: `EXPANSION_MAX_LENGTH` counts a result's length once unescaped
+(`unescapedLength`, with `combine` carrying output lengths beside `acc`), a
+sequence endpoint or increment may carry a `+` (`{+1..3}`), and a group that
+is neither a set nor a sequence expands the sequences nested in it, keeping
+its braces (`{a{1..2}}` is `{a1} {a2}`; `scanLiteralBody`, charged to the step
+budget, replaces `hasTopLevelSeq`), while a body with a top-level `..` stays
+literal (`{{1..2}..3}`). A nested sequence is followed to upstream's depth of
+1,000 (`UPSTREAM_MAX_DEPTH`), so past 256 guard 1 throws where upstream
+expands. 5.1.6's `\x01` sentinel close is not taken: the sentinels stay
+MARK-delimited. The minimatch files keep 10.2.5's regexp-and-`AST`
 shape and take minimatch 11's behaviour up to 11.0.9 (listed below), so their headers
 still say 10.2.5 and their port notes name each change taken; brace-expansion's
 `expand_` follows 5.0.13's iterative scan (one loop over a string's groups,

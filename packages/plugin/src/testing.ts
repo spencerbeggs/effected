@@ -31,6 +31,7 @@ export {
 	type OtlpSpanKind,
 	type SpanAncestorsOptions,
 	SpanCapture,
+	type SpanCaptureOptions,
 	type SpanCaptureShape,
 	type SpanOutcome,
 	type TypesDiffer,

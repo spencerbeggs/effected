@@ -19,8 +19,9 @@ import type { Change, CommitResult, Compute, Fact, Family, NodeOptions, Read, Re
 - **`source(name, initial, { equals? })`** and **`fact(name, (read) => value, { equals? })`**: an input and a derived value. The default equality is `Equal.equals`, so a fresh but structurally equal object is "unchanged".
 - **`sourceFamily(name, (key) => initial)`** and **`family(name, (key) => (read) => value)`**: one node per string key. `get(key)` creates on first use, `peek(key)` is an `Option` and never creates, `keys()` lists, `remove(key)` releases. A member handle of either has the family's `name` and its `key`; `commit(...).changed` lists a source member as `name[key]`.
 - **`commit([FactGraph.set(source, value), …])`**: one batch, answering `{ changed, recomputed }`. It never throws because a compute or an `equals` did.
-- **`get(fact)`**: `Result<A, FactFailure>`. **`current(source)`**: its value. **`revision(node)`**: when it last changed, from one graph-wide counter.
+- **`get(fact)`**: `Result<A, FactFailure>`. **`getOrThrow(fact)`**: the value, throwing the `FactFailure`, where a failed fact is a defect. **`sourceFamily.current(key)`**: an `Option` of a held member's value, creating nothing. **`current(source)`**: its value. **`revision(node)`**: when it last changed, from one graph-wide counter.
 - **`takeLog()`**: what ran outside a commit. **`snapshot()`**: the live nodes as a core `Graph`, ready for `Graph.toMermaid`. **`FactGraph.label(node)`**: a handle, a snapshot node or a `recomputed` entry as `name` or `name[key]`, as `changed` and messages write it.
+- **`watch()`**: a handle whose `take()` gives the ids of the nodes whose revision moved, or that were released, since the last take, each once and in order; `close()` ends it. **`FactGraph.nodeId(node)`** is the id of a handle or snapshot node: a source's label, a plain fact's name, `name\0key` for a family's fact. Use it to redo only what a change reached, in place of scanning every stored result.
 - **`removeSource(source)`**: releases a source with every family member that reads only it. **`dispose()`**: releases everything.
 
 ## Usage

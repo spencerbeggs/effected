@@ -9,17 +9,17 @@ tags:
   - release
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T01:21:51Z
+  at: 2026-12-20T01:36:02Z
 x-okfit-integrity:
   generated:
-    body: 660c025bf9c6a83b
+    body: d8e4c8a0f3a81bfa
 ---
 
 # Advance the effect pin
 
 ## Trigger
 
-A new `4.x` the kit should build on has published — `effect` core and every satellite, not the satellites alone. **Every Effect move, patch or minor, comes through this runbook and nowhere else**: the catalog's Effect entries are a locked family of exact versions ([the Effect family is a locked family](../decisions/effect-family-lock.md)), so neither the release PR's sync nor `upgrade --yes` moves them, and crossing a minor without porting the kit is how [the catalog crossed an Effect minor](../incidents/catalog-crossed-effect-minor.md). The family's owner-scoped overrides (`@effected/*>effect`) and the `allowedVersions` rules are generated from the family's versions, so moving the family moves them by construction; there is no override block to move by hand. Only a human runs this procedure's catalog-mutating steps — agents surface the commands and let the user run them.
+A new `4.x` the kit should build on has published — `effect` core and every satellite, not the satellites alone. **Every Effect move, patch or minor, comes through this runbook and nowhere else**: the catalog's Effect entries are a locked family of exact versions ([the Effect family is a locked family](../decisions/effect-family-lock.md)), so neither the release PR's sync nor `upgrade --yes` moves them, and crossing a minor without porting the kit is how [the catalog crossed an Effect minor](../incidents/catalog-crossed-effect-minor.md). The family's owner-scoped overrides (`@effected/*>effect:prod`) and the `allowedVersions` rules are generated from the family's versions, so moving the family moves them by construction; there is no override block to move by hand. Only a human runs this procedure's catalog-mutating steps — agents surface the commands and let the user run them.
 
 ## Steps
 

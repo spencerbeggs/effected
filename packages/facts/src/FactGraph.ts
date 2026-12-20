@@ -1,6 +1,6 @@
 import type { Graph, Option, Result } from "effect";
 import type { FactFailure } from "./FactFailure.js";
-import { labelOf, makeGraph, set } from "./internal/graph.js";
+import { labelOf, makeGraph, nodeIdOf, set } from "./internal/graph.js";
 
 /**
  * A named input of a {@link (FactGraph:interface)}. An opaque handle: pass it to the graph that issued it.
@@ -168,6 +168,12 @@ export interface SourceFamily<A> {
 	 */
 	readonly peek: (key: string) => Option.Option<Source<A>>;
 	/**
+	 * The current value of the source for `key` when the family holds one: `peek`, then the graph's `current`, in one
+	 * call. It creates nothing and does not call `initial`. Refused inside a compute function (`get-inside-compute`), for
+	 * the same reason as `peek`.
+	 */
+	readonly current: (key: string) => Option.Option<A>;
+	/**
 	 * Releases the source for `key` the way `removeSource` does, with the same refusals. Answers `false` when there was no
 	 * member.
 	 */
@@ -193,6 +199,21 @@ export interface SnapshotNode {
 	readonly key: string | undefined;
 	/** The node's revision, as `revision` gives it. */
 	readonly revision: number;
+}
+
+/**
+ * What a graph's `watch` noted since it was last taken.
+ *
+ * @public
+ */
+export interface Watch {
+	/**
+	 * The ids noted since the last `take`, or since the watch opened: each once, in the order first noted. Clears the
+	 * list. Refused inside a compute function (`get-inside-compute`).
+	 */
+	readonly take: () => ReadonlyArray<string>;
+	/** Stops the watch noting anything and clears its list. A second call does nothing. */
+	readonly close: () => void;
 }
 
 /**
@@ -262,6 +283,20 @@ export interface FactGraph {
 	 * use `read` there.
 	 */
 	readonly get: <A>(fact: Fact<A>) => Result.Result<A, FactFailure>;
+	/**
+	 * The fact's value, computed on first use, for a caller that treats a failed fact as a defect.
+	 *
+	 * @remarks
+	 * `get`, with the failure thrown: the `FactFailure` itself, unwrapped, so its `fact`, `key` and `cause` are there to
+	 * read. Refused inside a compute function (`get-inside-compute`): use `read` there, which already fails the fact that
+	 * reads a failed one.
+	 *
+	 * The throw comes after the computes have run, so their entries are already in the log `takeLog` gives. A caller
+	 * that drains the log after each read takes it in a `finally`, or the failed read's entries stay for the next one.
+	 *
+	 * @throws The fact's `FactFailure`, when the fact holds one.
+	 */
+	readonly getOrThrow: <A>(fact: Fact<A>) => A;
 	/** The source's current value. Refused inside a compute function (`get-inside-compute`): use `read` there. */
 	readonly current: <A>(source: Source<A>) => A;
 	/**
@@ -281,6 +316,23 @@ export interface FactGraph {
 	 * members should take it from time to time. Refused inside a compute function (`get-inside-compute`).
 	 */
 	readonly takeLog: () => ReadonlyArray<Recomputed>;
+	/**
+	 * Opens a watch: from now on it notes every node whose revision moves, and every node that is released.
+	 *
+	 * @remarks
+	 * A revision moves when a source is set to a different value, when a fact gets its first result, and when a fact is
+	 * computed to a result unequal to the one before, a failure included. A recompute that gives an equal result is not
+	 * noted, and neither is declaring a source. A release is a family's `remove`, `removeSource` and each member that goes
+	 * with the source, so a consumer can drop what it kept for the node.
+	 *
+	 * A node is told by its {@link (FactGraph:variable)} `nodeId`. A member released and built again under the same key
+	 * has the same id, and is noted again at its first result.
+	 *
+	 * Each watch has its own list and sees only what happens after it opened. The list grows until it is taken, so close
+	 * a watch that is no longer read. A graph with no open watch pays nothing for this. Refused inside a compute function
+	 * (`get-inside-compute`).
+	 */
+	readonly watch: () => Watch;
 	/**
 	 * A copy of the live graph as an Effect `Graph`, for inspection and Mermaid output.
 	 *
@@ -348,9 +400,27 @@ export const FactGraph: {
 	 * Takes a handle, a {@link SnapshotNode} or a {@link Recomputed}. The label is text for a person or a test. It is not
 	 * an identity: a plain node may be named `title[a.md]` too.
 	 */
-	readonly label: (node: { readonly name: string; readonly key: string | undefined }) => string;
+	readonly label: (node: { readonly name: string; readonly key?: string | undefined }) => string;
+	/**
+	 * The id a {@link Watch} tells a node by. Takes a handle or a {@link SnapshotNode}.
+	 *
+	 * @remarks
+	 * A source's id is its label: its name, or `name[key]` for a source family's member, which no other node of the graph
+	 * can be named. A plain fact's id is its name. A family's fact is `name`, a NUL character (`\0`) and `key`, because its
+	 * label can be a plain fact's name too. Two nodes of one graph share an id only when a name, or a source family's key,
+	 * itself holds a NUL.
+	 *
+	 * An id names a name and a key, not one handle. A family member that was removed and asked for again has its first
+	 * handle's id, so a caller that keeps results by id replaces what it held for that key.
+	 */
+	readonly nodeId: (node: {
+		readonly kind: "source" | "fact";
+		readonly name: string;
+		readonly key?: string | undefined;
+	}) => string;
 } = {
 	make: () => makeGraph().graph,
 	set,
 	label: labelOf,
+	nodeId: nodeIdOf,
 };

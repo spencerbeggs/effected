@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: The Effect family is a locked family of exact versions with overrides scoped to the kit
-description: "The effected catalog declares effect and every @effect/* satellite as one rolldown-pnpm-config family of exact versions, owned by @effected/*, plus a one-member tsgo family; the plugin serves those exact versions and pins them only on the kit's own edges (@effected/*>effect), never graph-wide, peers stay floored to the minor under lock-minor, and the family moves only through the user's upgrade --family, never on the release PR's sync."
+description: "The effected catalog declares effect and every @effect/* satellite as one rolldown-pnpm-config family of exact versions, owned by @effected/*, plus a one-member tsgo family; the plugin serves those exact versions and pins them only on the kit's own regular-dependency edges (@effected/*>effect:prod), never graph-wide, peers stay floored to the minor under lock-minor, and the family moves only through the user's upgrade --family, never on the release PR's sync."
 status: draft
 x-okfit-supersedes: effect-overrides-derived-from-catalog.md
 tags:
@@ -30,10 +30,10 @@ sources:
     title: "The Effect family describe, the overrides describe and the one served allowed-versions rule"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T02:02:17Z
+  at: 2026-12-20T01:36:02Z
 x-okfit-integrity:
   generated:
-    body: 6b3e7081c9dff002
+    body: 990e9adf97e63013
 ---
 
 # The Effect family is a locked family of exact versions with overrides scoped to the kit
@@ -53,7 +53,7 @@ The `effected` catalog declares two families.[^savvy-build]
 
 Every member keeps its peer `{ value: "~4.<minor>.0", strategy: "lock-minor" }` (tsgo `^0.<minor>.0`), so the kit's published `effect` peer still admits every patch of the minor it was built on.
 
-**The overrides are owner-scoped.** The `effect` family generates one `"@effected/*><member>": "<version>"` override per member, which pins the kit's own regular dependency edges on the Effect family. Nothing is pinned graph-wide: an unrelated package's own `effect` copy is left alone, and tsgo gets no override at all. The plugin authors no `overrides` of its own: the two release-candidate `platform-node-shared` pairings it once carried were dropped with this change, on the owner's ruling that they had become noise.[^owner-ruling]
+**The overrides are owner-scoped.** The `effect` family generates one `"@effected/*><member>:prod": "<version>"` override per member, which pins the kit's own regular dependency edges on the Effect family. Nothing is pinned graph-wide: an unrelated package's own `effect` copy is left alone, and tsgo gets no override at all. The plugin authors no `overrides` of its own: the two release-candidate `platform-node-shared` pairings it once carried were dropped with this change, on the owner's ruling that they had become noise.[^owner-ruling]
 
 **The served catalog is exact by construction.** The literal now names the version the plugin serves, so there is no freeze step between the two. `effected:exact` still derives from `exact: true`, and agrees with the family by construction.
 

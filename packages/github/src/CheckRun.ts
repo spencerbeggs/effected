@@ -231,7 +231,24 @@ export class CheckRunRef extends Schema.Class<CheckRunRef>("CheckRunRef")({
 	checkSuiteId: Schema.optionalKey(Schema.NullOr(Schema.Int)),
 	/** The run's title, summary and annotation count. */
 	output: Schema.optionalKey(ReportedCheckRunOutput),
-}) {}
+}) {
+	/**
+	 * Whether the run was completed and then moved back to an open status: it
+	 * is not `"completed"` and still carries a conclusion.
+	 *
+	 * @remarks
+	 * Only a completion sets a conclusion, so an open run that has one was
+	 * completed first. GitHub can leave a run this way, for good, when a PATCH
+	 * that carries a status lands just after the completion (see
+	 * {@link UpdateCheckRunOptions.status}). Complete the run again from the
+	 * verdict you hold: nothing else closes it.
+	 *
+	 * `false` for a run built without a `conclusion`, such as a test double.
+	 */
+	get reopened(): boolean {
+		return this.status !== "completed" && this.conclusion !== undefined && this.conclusion !== null;
+	}
+}
 
 /**
  * Options for {@link CheckRunShape.create}.
@@ -276,18 +293,27 @@ export interface UpdateCheckRunOptions {
 	 * conclusion.
 	 *
 	 * @remarks
-	 * **On a run that has already completed, the status is ignored.** GitHub's
-	 * "Update a check run" reference does not say so; it lists the statuses
-	 * with no restriction by the run's current state and documents only a 200.
-	 * Observed: GitHub answers 200 and the run stays `"completed"`, its
-	 * conclusion, `started_at` and `completed_at` unchanged. A completed run is
-	 * never reopened, and the write is not refused.
+	 * **On a run that has already completed, the status is usually ignored,
+	 * and sometimes reopens the run.** GitHub's "Update a check run" reference
+	 * covers neither; it lists the statuses with no restriction by the run's
+	 * current state and documents only a 200. Both have been observed, and the
+	 * write is never refused:
+	 *
+	 * - On a run completed some time before, GitHub answers 200 and the run
+	 *   stays `"completed"`, its conclusion, `started_at` and `completed_at`
+	 *   unchanged.
+	 * - On a run completed about a second before, GitHub applied
+	 *   `"in_progress"`. The run then read `status: "in_progress"` with its
+	 *   conclusion still set and a `started_at` later than its `completed_at`,
+	 *   and stayed that way. {@link CheckRunRef.reopened} tests for that shape.
+	 *
+	 * So do not rely on a completed run staying completed. A caller that
+	 * holds the verdict completes the run again when the answer is reopened.
 	 *
 	 * **Everything else in the same PATCH is applied.** An `output` sent with
-	 * the ignored status overwrites the completed run's title and summary, so
-	 * a late "started" write replaces a run's final report with its opening
-	 * one. {@link CheckRunShape.updateIfOpen} skips the write on a completed
-	 * run.
+	 * the status overwrites the completed run's title and summary, so a late
+	 * "started" write replaces a run's final report with its opening one.
+	 * {@link CheckRunShape.updateIfOpen} skips the write on a completed run.
 	 */
 	readonly status?: "queued" | "in_progress" | undefined;
 	/** Where the integrator's full details live (wire `details_url`). */
@@ -409,10 +435,11 @@ export interface CheckRunShape {
 	 * A 404 is retried three times over 1.75s, as for `complete`: GitHub can
 	 * answer 404 for a run created moments earlier.
 	 *
-	 * **On a completed run.** The status is ignored, so the run stays
-	 * completed, but an `output` is still written over its final one (see
-	 * {@link UpdateCheckRunOptions.status}). This member does not check; use
-	 * {@link CheckRunShape.updateIfOpen} to leave a finished run alone.
+	 * **On a completed run.** The status is usually ignored, and can reopen a
+	 * run completed a moment before; an `output` is written over the final one
+	 * either way (see {@link UpdateCheckRunOptions.status}). This member does
+	 * not check; use {@link CheckRunShape.updateIfOpen} to leave a finished run
+	 * alone.
 	 */
 	readonly update: (
 		id: number,
@@ -431,9 +458,11 @@ export interface CheckRunShape {
 	 * compiling.
 	 *
 	 * Like `update`, it does not check whether the run has already completed:
-	 * on a completed run GitHub ignores the status but still writes the
-	 * `output` over the final one, and the answer is the still-completed run.
-	 * {@link CheckRunShape.updateIfOpen} is the guarded form.
+	 * on a completed run GitHub usually ignores the status but still writes
+	 * the `output` over the final one. The answer is then the still-completed
+	 * run, or a reopened one ({@link CheckRunRef.reopened}) when the completion
+	 * was a moment before. {@link CheckRunShape.updateIfOpen} is the guarded
+	 * form.
 	 */
 	readonly updateRef: (
 		id: number,
@@ -451,16 +480,23 @@ export interface CheckRunShape {
 	 * wrote, or the completed run the read found when it skipped.
 	 *
 	 * It protects a completed run's final output from a late write. GitHub
-	 * never reopens a completed run, but it does write an `output` sent with
-	 * the ignored status (see {@link UpdateCheckRunOptions.status}), so a late
-	 * "started" event arriving after the completion would replace the run's
-	 * verdict text with its opening text.
+	 * writes an `output` sent with a status it ignores (see
+	 * {@link UpdateCheckRunOptions.status}), so a late "started" event arriving
+	 * after the completion would replace the run's verdict text with its
+	 * opening text.
 	 *
 	 * **The guard narrows the race; it cannot close it.** A read then a write is
 	 * two requests and GitHub offers no conditional update for check runs, so a
 	 * completion landing between the read and the PATCH is still overwritten
 	 * by it. Treat `updated: true` as "the run was open when read", not as
 	 * proof nothing completed it since.
+	 *
+	 * **That race can reopen the run.** When the completion lands between the
+	 * read and a PATCH that carries a status, GitHub can apply the status: the
+	 * answer is then an open run that still has its conclusion, and the run
+	 * stays in progress for good. Test the answer with
+	 * {@link CheckRunRef.reopened}, and complete the run again from the verdict
+	 * you hold when it is `true`.
 	 *
 	 * Both requests retry a 404 three times over 1.75s, as `update` does, for a
 	 * run created moments earlier. Costs one request more than `updateRef`.
