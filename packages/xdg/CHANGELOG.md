@@ -1,5 +1,13 @@
 # @effected/xdg
 
+## 0.36.2
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | dependency | updated | 0.43.1 | 0.43.2 |
+
 ## 0.36.1
 
 ### Dependencies

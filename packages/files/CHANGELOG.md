@@ -1,5 +1,18 @@
 # @effected/files
 
+## 0.15.1
+
+### Documentation
+
+- `AtomicFile.linkLeads` says it reports which side of the root a link leads to, not where, and points at `resolved` (or `wouldResolve`) on the `Refused` answer of `checkReadable` and `checkConfined` for the real path.
+- `AtomicFile.readBytes` says it reads through the handle's `readAlloc`, up to `maxBytes + 1` bytes, where `readPrefix` reads through `read` and never asks past the cap, so a test that counts bytes wraps the method the call under test uses. [#1767][#1767]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1767]: https://github.com/spencerbeggs/effected/pull/1767
+
 ## 0.15.0
 
 ### Features
