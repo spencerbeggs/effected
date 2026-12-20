@@ -15,3 +15,5 @@
 - The `actions` skill's build reference and capabilities page cover the bundler's `[action.validation.allow]` table, and its GitHub API page and the `github` reference cover `WorkflowDispatch.rerun`, `RerunOptions` and the new `WorkflowRunStatus` fields. The `cli` reference describes the table and says an allowed warning prints with its reason.
 - The `effected-tool` workspace-wiring page says a change to the tool is dogfooded by linking `@effected/plugin`.
 - The effect-testing memfs page says `interleave` hooks `FileSystem` methods, not handle methods.
+- The `effected-tool` schema authoring page says a `Schema.isPattern` check reaches the published document as `pattern` only when its regex carries the `u` flag.
+- The `actions` GitHub API page lists `WorkflowDispatch.list`.
