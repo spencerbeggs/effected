@@ -1,6 +1,7 @@
 import { TomlCodec } from "@effected/config-file/toml";
 import { WorkspaceDiscovery } from "@effected/workspaces";
 import { Effect, FileSystem, Path, Predicate, Schema, SchemaIssue } from "effect";
+import { VALIDATION_WARNINGS } from "../action/validation-codes.js";
 import { causeMessage } from "../internal/causeMessage.js";
 import { EffectedConfig, PackageConfig } from "./BuildConfig.js";
 import { merge } from "./merge.js";
@@ -125,7 +126,10 @@ const dotted = (segments: ReadonlyArray<PropertyKey>): string => segments.map(St
  */
 const RENAMED_TABLES: Readonly<Record<string, string>> = { "package.tsdoctor": "[package.bundle]" };
 
-/** An issue's reason, with a rename hint when the key is a renamed table. */
+/** The dotted path every key of `[action.validation.allow]` starts with. */
+const ALLOW_TABLE = "action.validation.allow.";
+
+/** An issue's reason, with a hint when the key is a renamed table or an `allow` key that is no warning code. */
 const reasonOf = ({
 	keys,
 	message,
@@ -135,7 +139,12 @@ const reasonOf = ({
 }): string => {
 	const at = dotted(keys);
 	const renamed = RENAMED_TABLES[at];
-	return renamed !== undefined ? `${at}: ${message} (renamed to ${renamed})` : `${at}: ${message}`;
+	if (renamed !== undefined) return `${at}: ${message} (renamed to ${renamed})`;
+	// The decode refuses a code that is no warning as an unknown key, which alone does not say what a key may be.
+	const code = at.startsWith(ALLOW_TABLE) ? at.slice(ALLOW_TABLE.length) : undefined;
+	return code !== undefined && !Object.hasOwn(VALIDATION_WARNINGS, code)
+		? `${at}: ${message} (${code} is not the code of a validation warning, and only a warning can be allowed)`
+		: `${at}: ${message}`;
 };
 
 /** Every issue under a schema failure, as its property keys and message. */

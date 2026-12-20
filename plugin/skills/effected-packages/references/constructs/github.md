@@ -178,6 +178,7 @@
 | `RequiredSignaturesRule` | Class | `required_signatures`: commits pushed to a matching ref must carry verified signatures. | branch ruleset rule requiring signed commits, verified signatures |
 | `RequiredStatusCheck` | Class | One status check a `required_status_checks` rule requires. | one required status check context and the app it must come from |
 | `RequiredStatusChecksRule` | Class | `required_status_checks`: the named checks must pass before a matching ref is updated. | branch ruleset required status checks rule, check contexts and strict policy |
+| `RerunOptions` | Interface | What `WorkflowDispatchShape.rerun` may be told about the run. | |
 | `RestData` | TypeAlias | The `data` payload `Route` returns. | |
 | `RestExtras` | Interface | Transport knobs any route accepts, narrowed to the two this package allows. | |
 | `RestItem` | TypeAlias | One element of a paginating route's collection. | |
@@ -211,10 +212,10 @@
 | `UserAuthRevokeRequest` | Interface | A user's grant to revoke. | |
 | `VariableInfo` | Interface | A variable's name and value, as listing returns it. | |
 | `VersionFromTag` | TypeAlias | Read a version out of a tag name. | |
-| `WorkflowDispatch` | Class | Dispatch workflows, wait for the run they start, and list the repository's workflows. | trigger a workflow dispatch event and get back the run it created, poll a dispatched run until it finishes, cancel a run |
-| `WorkflowDispatchShape` | Interface | Dispatch workflows, wait for the run they start, and list the repository's workflows. | |
+| `WorkflowDispatch` | Class | Dispatch workflows, wait for the run they start, re-run or cancel a run, and list the repository's workflows. | trigger a workflow dispatch event and get back the run it created, poll a dispatched run until it finishes, cancel a run, rerun a failed workflow run as a new attempt |
+| `WorkflowDispatchShape` | Interface | Dispatch workflows, wait for the run they start, re-run or cancel a run, and list the repository's workflows. | |
 | `WorkflowInfo` | Interface | One workflow defined in the repository. | |
-| `WorkflowRunStatus` | Class | Where a workflow run has got to. | a workflow run's id status and conclusion, whether a dispatched run has finished |
+| `WorkflowRunStatus` | Class | Where a workflow run has got to. | a workflow run's id status conclusion run attempt and triggering actor, whether a dispatched run has finished |
 | `paginateConnection` | Function | Collect every node of a GraphQL connection. | page through a graphql connection by cursor, collect every node, pageInfo endCursor, graphql pagination |
 | `paginateConnectionStream` | Function | Walk a GraphQL connection page by page, as a stream of its nodes. | stream a graphql connection page by page by cursor, graphql pagination with maxPages |
 | `repositoryPatch` | Function | A `RepositoryPatch` from a draft, dropping every explicitly-`undefined` field, plus any settings octokit's types do not know yet. | build a repository settings patch from a draft, drop unset fields |

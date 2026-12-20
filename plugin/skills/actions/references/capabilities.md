@@ -49,6 +49,7 @@ errors, masking and test doubles the kit ships.
 | change repository settings | `GitHubRepository.updateSettings` (the typed PATCH) or `applySettings` (an open map routed across REST **and** the GraphQL mutation, returning the fields it actually sent) | [GitHub API](github-api.md) |
 | ask whether a repository owner is a user or an org | `GitHubRepository.ownerType` | [GitHub API](github-api.md) |
 | ask whether a repository has **workflows** | `WorkflowDispatch.list` — repository *languages* come from linguist and can never report `actions`, which GitHub validates against workflow files | [GitHub API](github-api.md) |
+| **re-run** or cancel a workflow run | `WorkflowDispatch.rerun` (`"rerun"` or `"refused"`, with a lost reply settled by reading the run) and `WorkflowDispatch.cancelRun` | [GitHub API](github-api.md) |
 | render a DCO sign-off trailer on a bot commit | `BotIdentity.signoff` | [GitHub API](github-api.md) |
 | authenticate as a GitHub App | `GitHubApp`, `GitHubApp.clientLayer` | [GitHub App tokens](github-app-tokens.md) |
 | mint a token in `pre` and revoke it in `post` | `GitHubToken` provision → read → dispose | [GitHub App tokens](github-app-tokens.md) |

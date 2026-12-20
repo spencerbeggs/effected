@@ -1,6 +1,7 @@
 // Ported from @savvy-web/github-action-builder __test__/schemas/config.test.ts, minus nativeDynamicImports and defineConfig.
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema, SchemaIssue } from "effect";
+import { VALIDATION_WARNINGS } from "../../src/action/validation-codes.js";
 import {
 	ActionBuildOptions,
 	ActionConfig,
@@ -164,6 +165,61 @@ describe("ActionValidationOptions", () => {
 		Effect.gen(function* () {
 			const decoded = yield* validation({ strict: false });
 			assert.strictEqual(decoded.strict, false);
+		}),
+	);
+
+	const allowFailures = (allow: unknown) =>
+		validation({ allow }).pipe(
+			Effect.flip,
+			Effect.map((error) => SchemaIssue.makeFormatterStandardSchemaV1()(error.issue).issues),
+		);
+
+	it.effect("allows nothing by default, and takes a warning's code with its reason", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual((yield* validation({})).allow, {});
+			const decoded = yield* validation({ allow: { BUNDLE_CONTROL_BYTES: "waiting on the rolldown fix" } });
+			assert.deepStrictEqual(decoded.allow, { BUNDLE_CONTROL_BYTES: "waiting on the rolldown fix" });
+		}),
+	);
+
+	it.effect("takes every warning the validation raises as a key", () =>
+		Effect.gen(function* () {
+			const allow = Object.fromEntries(Object.keys(VALIDATION_WARNINGS).map((code) => [code, "known"]));
+			assert.isAbove(Object.keys(allow).length, 0);
+			assert.deepStrictEqual((yield* validation({ allow })).allow, allow);
+		}),
+	);
+
+	it.effect("refuses a code that does not exist, naming it", () =>
+		Effect.gen(function* () {
+			const issues = yield* allowFailures({ BUNDLE_CONTROL_BYTE: "a typo" });
+			assert.deepStrictEqual(
+				issues.map((issue) => issue.path),
+				[["allow", "BUNDLE_CONTROL_BYTE"]],
+			);
+		}),
+	);
+
+	it.effect("refuses an error's code: only a warning can be allowed", () =>
+		Effect.gen(function* () {
+			const issues = yield* allowFailures({ MAIN_ENTRY_MISSING: "there is no main" });
+			assert.deepStrictEqual(
+				issues.map((issue) => issue.path),
+				[["allow", "MAIN_ENTRY_MISSING"]],
+			);
+		}),
+	);
+
+	it.effect("refuses an empty reason, a blank one and one that is not a string", () =>
+		Effect.gen(function* () {
+			for (const reason of ["", "  \t", true]) {
+				const issues = yield* allowFailures({ BUNDLE_CONTROL_BYTES: reason });
+				assert.deepStrictEqual(
+					issues.map((issue) => issue.path),
+					[["allow", "BUNDLE_CONTROL_BYTES"]],
+					`reason ${JSON.stringify(reason)}`,
+				);
+			}
 		}),
 	);
 });

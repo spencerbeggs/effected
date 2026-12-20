@@ -24,6 +24,11 @@
 // `--offline`, or when the fetch fails, a warning on stderr says the shipped
 // ledger may be older than the installed release.
 //
+// Under the count, the report names each ledger it read with its entry count,
+// then every Effect and kit package whose resolved version differs between the
+// two lockfiles, so a count of 0 shows what it was measured against. `--json`
+// carries the same as `ledgers` and `moved`.
+//
 // `--check` validates every entry and the baseline, and prints each problem.
 //
 // Exit codes: 0 done, 1 a failure (unreadable lockfile, bad entry, fetch
@@ -369,6 +374,30 @@ export function crossings(entry, before, after) {
 }
 
 /**
+ * Whether a move of `name` belongs in the report: `effect`, the `@effect/*`
+ * and `@effected/*` scopes, and any other package a ledger entry or a
+ * baseline floor names.
+ */
+const reportsMove = (name, named) =>
+	name === "effect" || name.startsWith("@effect/") || name.startsWith("@effected/") || named.has(name);
+
+/**
+ * The packages whose resolved version differs between the two lockfiles, read
+ * the way {@link crossings} reads them: the lowest version before, the highest
+ * after. `named` holds the package names the ledger rounds mention.
+ */
+export function movedPackages(before, after, named = new Set()) {
+	const out = [];
+	for (const pkg of [...after.keys()].sort()) {
+		if (!reportsMove(pkg, named)) continue;
+		const from = lowest(before.get(pkg));
+		const to = highest(after.get(pkg));
+		if (from && to && compareVersions(from, to) !== 0) out.push({ pkg, from, to });
+	}
+	return out;
+}
+
+/**
  * `before` with each renamed package also visible under its new name. A
  * republished package continues its old version line, so a repository that
  * resolved only the old name before the upgrade crosses the new name's
@@ -551,6 +580,8 @@ function main() {
 	const rounds = [];
 	const notices = [];
 	let dir = ledgerDir;
+	// What the report calls the ledger a round was read from.
+	let source = opts.ledger ? `the ledger at ${ledgerDir}` : "the shipped ledger";
 	// A rename the shipped ledger records counts as a move of the catalog plugin:
 	// the before lockfile may resolve only its old name.
 	const release = catalogReleaseTag(foldRenames(before, roundRenames(readLedger(ledgerDir))), after);
@@ -562,6 +593,7 @@ function main() {
 		} else {
 			try {
 				dir = fetchRound({ repo: readLedger(ledgerDir).baseline.repo, path: LEDGER_PATH }, release);
+				source = `the ledger at ${release}`;
 			} catch (err) {
 				throw new Error(
 					`cannot fetch the ledger at ${release} (${err.message.split("\n")[0]}); ${stale}, or rerun with --offline to use it as it is`,
@@ -571,7 +603,7 @@ function main() {
 	}
 	for (let depth = 0; depth < MAX_CHAIN; depth++) {
 		const ledger = readLedger(dir);
-		rounds.push({ dir, ...ledger });
+		rounds.push({ dir, source, ...ledger });
 		if (!olderThanBaseline(ledger.baseline, before)) break;
 		const tag = ledger.baseline.previous;
 		if (tag === "none") {
@@ -588,6 +620,7 @@ function main() {
 			break;
 		}
 		dir = fetchRound(ledger.baseline, tag);
+		source = `the ledger at ${tag}`;
 	}
 
 	const renamed = foldRenames(before, Object.assign({}, ...rounds.map(roundRenames)));
@@ -609,12 +642,27 @@ function main() {
 			String(a.file).localeCompare(String(b.file)),
 	);
 
+	const named = new Set();
+	for (const round of rounds) {
+		for (const pkg of Object.keys(round.baseline.floor ?? {})) named.add(pkg);
+		for (const entry of round.entries) for (const pkg of Object.keys(entry.applies ?? {})) named.add(pkg);
+	}
+	const moved = movedPackages(renamed, after, named);
+	const ledgers = rounds.map((round) => ({ source: round.source, dir: round.dir, entries: round.entries.length }));
+
 	if (opts.json) {
-		process.stdout.write(`${JSON.stringify({ total, notices, entries: applied }, null, 2)}\n`);
+		process.stdout.write(`${JSON.stringify({ total, notices, ledgers, moved, entries: applied }, null, 2)}\n`);
 		return 0;
 	}
 	const out = [`applicable: ${applied.length} of ${total} ledger entries apply`];
 	for (const notice of notices) out.push(`notice: ${notice}`);
+	for (const ledger of ledgers) out.push(`ledger: ${ledger.entries} entries from ${ledger.source}`);
+	out.push(
+		moved.length === 0
+			? "moved: no Effect or kit package changed version between the two lockfiles; check the base with --base <ref>"
+			: `moved: ${moved.length} Effect and kit packages changed version between the two lockfiles`,
+	);
+	for (const m of moved) out.push(`  ${m.pkg} ${m.from} -> ${m.to}`);
 	for (const e of applied) {
 		out.push("", `${e.kind} (${e.shows}) ${e.id} ${e.title}`);
 		for (const c of e.crossed) out.push(`  crossed: ${c.pkg} ${c.from} -> ${c.to} (>=${c.threshold})`);

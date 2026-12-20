@@ -244,10 +244,16 @@ mechanics) see [action reporting](../reporting.md)'s reference.
 | `dispatch` | `(workflow, ref, inputs?) => Effect<void>` | GitHub answers 204, no run id; use `dispatchWithRun` when the id is needed |
 | `dispatchWithRun` | `(workflow, ref, inputs?) => Effect<Option<DispatchedRun>>` | Under the pinned api-version every dispatch answers 200 with the run, which is `Some({runId, runUrl, htmlUrl})`; a 204 (an older api-version) is `None`, not a failure; a client pinned before `2026-03-10` sends `return_run_details: true`, which that version removed; a 200 that does not decode fails `kind: "decode"`. Stub the 204 under `layerFixture` with `null` |
 | `runStatus` | `(runId) => Effect<WorkflowRunStatus>` | |
+| `cancelRun` | `(runId) => Effect<"cancelled" \| "alreadyCompleted">` | 202 is `"cancelled"`; GitHub's 409 for a finished run is `"alreadyCompleted"`, not a failure |
+| `rerun` | `(runId, options?: {fromAttempt?}) => Effect<"rerun" \| "refused">` | Re-runs every job as a new attempt under the same run id. 201 is `"rerun"`. On a 409, a 422 or a 403 that is not a rate limit it reads the run once, because a refusal can be the echo of a re-run whose reply was lost: with `fromAttempt`, `"rerun"` when `runAttempt > fromAttempt`; without it, when `runAttempt > 1` or the status is not `completed` (this looser rule reports a run re-run earlier and refused now as `"rerun"`); otherwise `"refused"`. Pass the `runAttempt` you last read. A rate limit, a 5xx or a transport failure fails retryably and is never `"refused"`; a failed read of the run fails the call |
+| `list` | `Effect<ReadonlyArray<WorkflowInfo>>` | The repository's workflows, each `{id, name, path, state}`; a repository with none answers an empty array, not a failure |
 | `dispatchAndWait` | `(workflow, ref, options?: {inputs?, poll?: PollOptions}) => Effect<WorkflowRunStatus>` | Dispatches with run details and polls exactly the reported run; only on a 204 does it fall back to finding the run by creation time, where concurrent dispatches of one workflow on one ref can be confused; `PollOptions = {interval? = 10s, timeout? = 5m}`. The wait is `Effect.repeat` with a `while` predicate over the success value, not a sentinel error for "not done yet" — a genuine timeout fails `kind: "rejected"`, status 408 |
 
-`WorkflowRunStatus = {id, status, conclusion?, url}`, `.isDone` true once
-`status === "completed"`.
+`WorkflowRunStatus = {id, status, conclusion?, url, runAttempt?, triggeringActor?}`,
+`.isDone` true once `status === "completed"`. `runAttempt` is 1 on the first
+attempt and one more for each re-run; `triggeringActor` is the login of the
+user who started that attempt. Both are absent when the server does not
+report them.
 
 ## `Attestation`
 

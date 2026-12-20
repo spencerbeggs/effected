@@ -29,12 +29,14 @@ sources:
     resource: ../../packages/bundler/__test__/e2e/bundled-closure.e2e.test.ts
   - id: schema-config
     resource: ../../packages/bundler/lib/configs/schemastore.config.ts
+  - id: validation-codes
+    resource: ../../packages/bundler/src/action/validation-codes.ts
 generated:
   by: "claude-code/sonnet-5.5"
-  at: 2026-12-17T17:24:22Z
+  at: 2026-12-20T23:17:58Z
 x-okfit-integrity:
   generated:
-    body: cd8b036485c10a4a
+    body: a63add9ca9529225
 ---
 
 # effected.toml: the build config's tables, defaults and discovery
@@ -237,6 +239,7 @@ The config tier of the emitted `bundle.json`, ranked over the package's and the 
 | `[action.validation]` | `requireActionYml` | `true` | `action.yml` must exist and be valid |
 | | `maxBundleSize` | absent | The size past which a bundle is reported, such as `"5mb"` |
 | | `strict` | absent | Whether a warning is an error; absent, it is under CI and is not locally |
+| | `allow` | `{}` | A warning's code to the reason it is allowed; see [allowed warnings](#allowed-warnings) |
 | `[action.persistLocal]` | `enabled` | `true` | Copies the build locally |
 | | `base` | `"package"` | What `path` resolves against: `"package"`, or `"workspace"` for the workspace root |
 | | `path` | `.github/actions/local` under `"package"`; `.github/actions/<package directory basename>` under `"workspace"` | The persisted action directory, relative to `base` |
@@ -244,6 +247,23 @@ The config tier of the emitted `bundle.json`, ranked over the package's and the 
 | | `actTemplate` | `true` under `"package"`, `false` under `"workspace"` | Generates `.actrc` and `act-test.yml` when they do not exist; under `"workspace"` they are written at the workspace root |
 
 A `path` that falls outside the workspace, inside the package under `base = "workspace"`, inside the package's `dist/` or `.action-staging/` under `base = "package"`, equal to or containing the package, or at or inside another package (a directory below the root holding a `package.json`) is refused as a config error (exit 2), as is `dist = false` with `enabled = false`, since the build would have no output. Under `base = "workspace"` a non-empty `[action.build] externals` warns, and is an error in strict mode or under CI, because the committed action has no `node_modules`. Two packages with the same directory basename, such as `actions/one` and `tools/one`, both default to `.github/actions/one` under `base = "workspace"` and nothing refuses it, so set `path` explicitly for each.
+
+### Allowed warnings
+
+**`[action.validation.allow]` lets a strict build pass one named warning and keeps every other warning fatal.** Each key is a warning's code and each value is the reason the action ships with it:
+
+```toml
+[action.validation.allow]
+BUNDLE_CONTROL_BYTES = "a dependency's template literal, fixed upstream in its next release"
+```
+
+- **An allowed warning is still reported.** It stays in `validation.warnings` with the reason as its `allowed` field, and where the report prints the warning, its text ends `(allowed: <reason>)`. It does not fail the build, in strict mode or out of it. Outside strict mode the table changes nothing but that field.
+- **A key is the code of a warning, and nothing else.** The keys are `ACTION_YML_MISSING`, `ACTION_YML_NO_BRANDING`, `ACTION_YML_NO_BRANDING_ICON`, `ACTION_YML_NO_BRANDING_COLOR`, `ACTION_YML_INPUT_NO_DESCRIPTION`, `ACTION_YML_OUTPUT_NO_DESCRIPTION`, `EXTERNALS_NOT_COMMITTED`, `MAX_BUNDLE_SIZE_EXCEEDED` and `BUNDLE_CONTROL_BYTES`. An error's code, such as `MAIN_ENTRY_MISSING`, or a code that does not exist fails the decode as an unknown key (exit 2), with a reason saying that only a warning can be allowed. A misspelt code therefore never passes for an allowance.
+- **A reason is required.** A value that is empty, only whitespace or not a string fails the decode.
+- **An allowance covers every warning with its code,** so `ACTION_YML_INPUT_NO_DESCRIPTION` allows each input that has no description.
+- **The table merges per key across the two tiers,** like any table: a root file's allowances reach every action, and a package adds its own or replaces one reason.
+
+The keys come from the one list the validation raises its warnings through, so the table, the published schema and the checks cannot name different codes.[^validation-codes]
 
 ### The action manifest
 
@@ -291,6 +311,7 @@ drop = ["dependencies"]
 
 [^build-config]: `packages/bundler/src/config/BuildConfig.ts`: every `[package]` key and default.
 [^action-config]: `packages/bundler/src/config/ActionConfig.ts`: every `[action]` key and default.
+[^validation-codes]: `packages/bundler/src/action/validation-codes.ts`: every warning's code, and the error codes no table can allow.
 [^config-file]: `packages/bundler/src/config/EffectedConfigFile.ts`: the candidates, the tiers, the strict decode and the blame.
 [^merge]: `packages/bundler/src/config/merge.ts`: `ConfigMerge.deep` over the raw documents.
 [^plugins]: `packages/bundler/src/config/plugins.ts`: the module contract and `PluginLoadError`.

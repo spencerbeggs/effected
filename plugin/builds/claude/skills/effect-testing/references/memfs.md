@@ -450,6 +450,12 @@ that opens the same path more than once. Over a real directory, hang it on the n
 `run` use the host's own `fs` if that is simpler:
 `MemoryFileSystem.layerFaulty({ rename: swap }).pipe(Layer.provide(NodeFileSystem.layer))`.
 
+An interleave runs beside a `FileSystem` call, never beside a member of an open
+`File`: one registered under `stat` or `readFile` does not see `file.stat` or
+`file.read`, and `at: "after"` on `open` lands before the handle's own `stat`.
+To change a file between a handle's `stat` and its first `read`, wrap the
+handle as above and make the change in the `read` override before it delegates.
+
 **Prove a program touches no file with `MemoryFileSystem.layerDying`.** Every
 member, the derived ones and `watch` included, dies with a defect naming the
 member and its paths (`FileSystem.readFileString was called with "/a.txt"`),

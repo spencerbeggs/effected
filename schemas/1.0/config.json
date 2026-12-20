@@ -21,16 +21,29 @@
 				"format": {
 					"type": "array",
 					"description": "Output module formats. ESM-only by default; add \"cjs\" for a dual-format build.",
-					"default": ["esm"],
-					"examples": [["esm", "cjs"]],
+					"default": [
+						"esm"
+					],
+					"examples": [
+						[
+							"esm",
+							"cjs"
+						]
+					],
 					"items": {
 						"type": "string",
-						"enum": ["esm", "cjs"],
+						"enum": [
+							"esm",
+							"cjs"
+						],
 						"title": "Module format",
 						"description": "A module format the build emits: esm or cjs.",
 						"x-taplo": {
 							"docs": {
-								"enumValues": ["ECMAScript modules.", "CommonJS modules."]
+								"enumValues": [
+									"ECMAScript modules.",
+									"CommonJS modules."
+								]
 							}
 						}
 					}
@@ -113,7 +126,14 @@
 							"entries": {
 								"type": "array",
 								"description": "Export paths pinned to this partition, or \".\" for the root.",
-								"examples": [["./changesets/markdownlint"], ["."]],
+								"examples": [
+									[
+										"./changesets/markdownlint"
+									],
+									[
+										"."
+									]
+								],
 								"items": {
 									"type": "string"
 								}
@@ -123,12 +143,18 @@
 								"description": "Output module formats for this partition.",
 								"items": {
 									"type": "string",
-									"enum": ["esm", "cjs"],
+									"enum": [
+										"esm",
+										"cjs"
+									],
 									"title": "Module format",
 									"description": "A module format the build emits: esm or cjs.",
 									"x-taplo": {
 										"docs": {
-											"enumValues": ["ECMAScript modules.", "CommonJS modules."]
+											"enumValues": [
+												"ECMAScript modules.",
+												"CommonJS modules."
+											]
 										}
 									}
 								}
@@ -167,7 +193,11 @@
 							},
 							"platform": {
 								"type": "string",
-								"enum": ["node", "browser", "neutral"],
+								"enum": [
+									"node",
+									"browser",
+									"neutral"
+								],
 								"title": "Platform",
 								"description": "The platform the JS pass targets.",
 								"x-taplo": {
@@ -186,10 +216,14 @@
 							"outSubdir": {
 								"type": "string",
 								"description": "Builds this partition as an isolated sub-package in pkg/<outSubdir>/, so the export's built path becomes ./<outSubdir>/index.js. Pin exactly one export path.",
-								"examples": ["browser"]
+								"examples": [
+									"browser"
+								]
 							}
 						},
-						"required": ["entries"],
+						"required": [
+							"entries"
+						],
 						"additionalProperties": false,
 						"title": "Entry override",
 						"description": "Format and bundling settings pinned to some export paths, layered onto the base build. Every setting but entries is absent unless written, and absent means the base build's value."
@@ -208,21 +242,31 @@
 									"source": {
 										"type": "string",
 										"description": "The source module bundled into the file.",
-										"examples": ["src/hook.ts"]
+										"examples": [
+											"src/hook.ts"
+										]
 									},
 									"format": {
 										"type": "string",
-										"enum": ["esm", "cjs"],
+										"enum": [
+											"esm",
+											"cjs"
+										],
 										"title": "Module format",
 										"description": "A module format the build emits: esm or cjs.",
 										"x-taplo": {
 											"docs": {
-												"enumValues": ["ECMAScript modules.", "CommonJS modules."]
+												"enumValues": [
+													"ECMAScript modules.",
+													"CommonJS modules."
+												]
 											}
 										}
 									}
 								},
-								"required": ["source"],
+								"required": [
+									"source"
+								],
 								"additionalProperties": false,
 								"title": "Loose file",
 								"description": "One standalone output file's source and format. The format is inferred from an .mjs or .cjs key and required only for a .js key."
@@ -242,7 +286,11 @@
 					"type": "array",
 					"description": "Non-module assets copied into each group's pkg/ directory. A directory keeps its basename. public/ is copied with no config.",
 					"default": [],
-					"examples": [["../../schemas"]],
+					"examples": [
+						[
+							"../../schemas"
+						]
+					],
 					"items": {
 						"anyOf": [
 							{
@@ -264,7 +312,13 @@
 											}
 										],
 										"description": "Source paths or globs, relative to the package. A directory keeps its own basename under to, so from = \"../../schemas\" with to = \"schemas\" emits pkg/schemas/schemas/.",
-										"examples": ["assets/**/*.json", ["LICENSE", "NOTICE"]]
+										"examples": [
+											"assets/**/*.json",
+											[
+												"LICENSE",
+												"NOTICE"
+											]
+										]
 									},
 									"to": {
 										"type": "string",
@@ -275,7 +329,9 @@
 										"description": "Whether to drop each source's directory structure. tsdown defaults this to true."
 									}
 								},
-								"required": ["from"],
+								"required": [
+									"from"
+								],
 								"additionalProperties": false,
 								"title": "Copy entry",
 								"description": "A non-module asset copied into each group's pkg/ directory, in the shape of tsdown's copy option."
@@ -289,7 +345,10 @@
 					"properties": {
 						"runtime": {
 							"type": "string",
-							"enum": ["automatic", "classic"],
+							"enum": [
+								"automatic",
+								"classic"
+							],
 							"description": "The JSX runtime.",
 							"x-taplo": {
 								"docs": {
@@ -303,7 +362,10 @@
 						"importSource": {
 							"type": "string",
 							"description": "The JSX import source for the automatic runtime.",
-							"examples": ["react", "preact"]
+							"examples": [
+								"react",
+								"preact"
+							]
 						}
 					},
 					"additionalProperties": false,
@@ -343,7 +405,9 @@
 					"anyOf": [
 						{
 							"type": "boolean",
-							"enum": [false]
+							"enum": [
+								false
+							]
 						},
 						{
 							"type": "object",
@@ -360,7 +424,9 @@
 									"anyOf": [
 										{
 											"type": "string",
-											"enum": ["auto"]
+											"enum": [
+												"auto"
+											]
 										},
 										{
 											"type": "boolean"
@@ -387,7 +453,9 @@
 													"messageId": {
 														"type": "string",
 														"description": "The exact API Extractor message id.",
-														"examples": ["ae-forgotten-export"]
+														"examples": [
+															"ae-forgotten-export"
+														]
 													},
 													"pattern": {
 														"type": "string",
@@ -409,11 +477,17 @@
 													"tagName": {
 														"type": "string",
 														"description": "The tag's name, with its leading @.",
-														"examples": ["@since"]
+														"examples": [
+															"@since"
+														]
 													},
 													"syntaxKind": {
 														"type": "string",
-														"enum": ["block", "inline", "modifier"],
+														"enum": [
+															"block",
+															"inline",
+															"modifier"
+														],
 														"description": "The tag's syntax.",
 														"x-taplo": {
 															"docs": {
@@ -430,7 +504,10 @@
 														"description": "Whether a declaration may carry the tag more than once."
 													}
 												},
-												"required": ["tagName", "syntaxKind"],
+												"required": [
+													"tagName",
+													"syntaxKind"
+												],
 												"additionalProperties": false,
 												"title": "TSDoc tag",
 												"description": "A custom TSDoc tag definition, as API Extractor's TSDoc config takes it."
@@ -457,12 +534,16 @@
 								"fileName": {
 									"type": "string",
 									"description": "The output binary's basename, with no extension or suffix.",
-									"examples": ["effected"]
+									"examples": [
+										"effected"
+									]
 								},
 								"entry": {
 									"type": "string",
 									"description": "The bin entry. ./src/bin.ts when absent.",
-									"examples": ["./src/bin.ts"]
+									"examples": [
+										"./src/bin.ts"
+									]
 								},
 								"nodeVersion": {
 									"type": "string",
@@ -496,33 +577,52 @@
 										"properties": {
 											"platform": {
 												"type": "string",
-												"enum": ["darwin", "linux", "win"],
+												"enum": [
+													"darwin",
+													"linux",
+													"win"
+												],
 												"description": "The platform, using tsdown's win token rather than win32.",
 												"x-taplo": {
 													"docs": {
-														"enumValues": ["macOS.", "Linux.", "Windows."]
+														"enumValues": [
+															"macOS.",
+															"Linux.",
+															"Windows."
+														]
 													}
 												}
 											},
 											"arch": {
 												"type": "string",
-												"enum": ["arm64", "x64"],
+												"enum": [
+													"arm64",
+													"x64"
+												],
 												"description": "The CPU architecture.",
 												"x-taplo": {
 													"docs": {
-														"enumValues": ["64-bit ARM.", "64-bit x86."]
+														"enumValues": [
+															"64-bit ARM.",
+															"64-bit x86."
+														]
 													}
 												}
 											}
 										},
-										"required": ["platform", "arch"],
+										"required": [
+											"platform",
+											"arch"
+										],
 										"additionalProperties": false,
 										"title": "Executable target",
 										"description": "A single-executable target platform and architecture."
 									}
 								}
 							},
-							"required": ["fileName"],
+							"required": [
+								"fileName"
+							],
 							"additionalProperties": false,
 							"title": "Executable",
 							"description": "One single-executable (SEA) binary to compile."
@@ -535,12 +635,16 @@
 									"fileName": {
 										"type": "string",
 										"description": "The output binary's basename, with no extension or suffix.",
-										"examples": ["effected"]
+										"examples": [
+											"effected"
+										]
 									},
 									"entry": {
 										"type": "string",
 										"description": "The bin entry. ./src/bin.ts when absent.",
-										"examples": ["./src/bin.ts"]
+										"examples": [
+											"./src/bin.ts"
+										]
 									},
 									"nodeVersion": {
 										"type": "string",
@@ -574,33 +678,52 @@
 											"properties": {
 												"platform": {
 													"type": "string",
-													"enum": ["darwin", "linux", "win"],
+													"enum": [
+														"darwin",
+														"linux",
+														"win"
+													],
 													"description": "The platform, using tsdown's win token rather than win32.",
 													"x-taplo": {
 														"docs": {
-															"enumValues": ["macOS.", "Linux.", "Windows."]
+															"enumValues": [
+																"macOS.",
+																"Linux.",
+																"Windows."
+															]
 														}
 													}
 												},
 												"arch": {
 													"type": "string",
-													"enum": ["arm64", "x64"],
+													"enum": [
+														"arm64",
+														"x64"
+													],
 													"description": "The CPU architecture.",
 													"x-taplo": {
 														"docs": {
-															"enumValues": ["64-bit ARM.", "64-bit x86."]
+															"enumValues": [
+																"64-bit ARM.",
+																"64-bit x86."
+															]
 														}
 													}
 												}
 											},
-											"required": ["platform", "arch"],
+											"required": [
+												"platform",
+												"arch"
+											],
 											"additionalProperties": false,
 											"title": "Executable target",
 											"description": "A single-executable target platform and architecture."
 										}
 									}
 								},
-								"required": ["fileName"],
+								"required": [
+									"fileName"
+								],
 								"additionalProperties": false,
 								"title": "Executable",
 								"description": "One single-executable (SEA) binary to compile."
@@ -628,7 +751,9 @@
 				"type": {
 					"type": "string",
 					"description": "The MIME type. Inferred from the extension when absent.",
-					"examples": ["image/png"]
+					"examples": [
+						"image/png"
+					]
 				},
 				"width": {
 					"type": "integer",
@@ -660,7 +785,9 @@
 									"description": "The image is a bundle-relative asset."
 								}
 							},
-							"required": ["path"]
+							"required": [
+								"path"
+							]
 						},
 						{
 							"title": "By url",
@@ -669,7 +796,9 @@
 									"description": "The image is an absolute external URL."
 								}
 							},
-							"required": ["url"]
+							"required": [
+								"url"
+							]
 						}
 					],
 					"title": "openGraph image source"
@@ -689,15 +818,21 @@
 				"themeColor": {
 					"type": "string",
 					"description": "The embed accent color, a CSS color string.",
-					"examples": ["#3178c6"]
+					"examples": [
+						"#3178c6"
+					]
 				},
 				"generate": {
 					"type": "string",
-					"enum": ["satori"],
+					"enum": [
+						"satori"
+					],
 					"description": "Renders an image at build time, listed first.",
 					"x-taplo": {
 						"docs": {
-							"enumValues": ["Renders the card with satori, the only renderer."]
+							"enumValues": [
+								"Renders the card with satori, the only renderer."
+							]
 						}
 					}
 				},
@@ -708,7 +843,9 @@
 						},
 						{
 							"type": "boolean",
-							"enum": [false]
+							"enum": [
+								false
+							]
 						}
 					],
 					"description": "The generated image cache's salt: change it when the renderer's output changes. false always regenerates; absent uses the renderer's own salt."
@@ -724,19 +861,28 @@
 				"type": {
 					"type": "string",
 					"description": "The protocol family. Unknown values are accepted.",
-					"examples": ["npm", "jsr"]
+					"examples": [
+						"npm",
+						"jsr"
+					]
 				},
 				"name": {
 					"type": "string",
 					"description": "The registry instance's human label.",
-					"examples": ["npm"]
+					"examples": [
+						"npm"
+					]
 				},
 				"url": {
 					"type": "string",
 					"description": "The package's URL on that registry instance."
 				}
 			},
-			"required": ["type", "name", "url"],
+			"required": [
+				"type",
+				"name",
+				"url"
+			],
 			"additionalProperties": false,
 			"title": "Registry",
 			"description": "One registry the documented package is published to."
@@ -769,7 +915,9 @@
 						},
 						{
 							"type": "boolean",
-							"enum": [false]
+							"enum": [
+								false
+							]
 						}
 					],
 					"description": "The registries the package is published to. false disables the default derived from targets.json."
@@ -822,7 +970,9 @@
 									"source": {
 										"type": "string",
 										"description": "The worker's source, relative to the package.",
-										"examples": ["src/worker.ts"]
+										"examples": [
+											"src/worker.ts"
+										]
 									},
 									"importCheck": {
 										"type": "boolean",
@@ -830,7 +980,9 @@
 										"default": true
 									}
 								},
-								"required": ["source"],
+								"required": [
+									"source"
+								],
 								"additionalProperties": false,
 								"title": "Action worker",
 								"description": "A worker written as a table, for a worker that needs more than its source. A plain string is the source with every setting at its default."
@@ -901,11 +1053,73 @@
 				"maxBundleSize": {
 					"type": "string",
 					"description": "The size past which a bundle is reported.",
-					"examples": ["5mb", "500kb"]
+					"examples": [
+						"5mb",
+						"500kb"
+					]
 				},
 				"strict": {
 					"type": "boolean",
 					"description": "Whether a warning is an error. Absent, it is under CI and is not locally."
+				},
+				"allow": {
+					"type": "object",
+					"properties": {
+						"ACTION_YML_MISSING": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. The action's manifest, action.yml, does not exist."
+						},
+						"ACTION_YML_NO_BRANDING": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. action.yml has no branding table."
+						},
+						"ACTION_YML_NO_BRANDING_ICON": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. action.yml's branding names no icon."
+						},
+						"ACTION_YML_NO_BRANDING_COLOR": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. action.yml's branding names no color."
+						},
+						"ACTION_YML_INPUT_NO_DESCRIPTION": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. An input in action.yml has no description."
+						},
+						"ACTION_YML_OUTPUT_NO_DESCRIPTION": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. An output in action.yml has no description."
+						},
+						"EXTERNALS_NOT_COMMITTED": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. build.externals names a package imported at runtime, while the action is persisted under the workspace, where it has no node_modules."
+						},
+						"MAX_BUNDLE_SIZE_EXCEEDED": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. A bundle is larger than validation.maxBundleSize."
+						},
+						"BUNDLE_CONTROL_BYTES": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. A bundle holds a raw C0 control byte other than tab, newline and CR, or a DEL."
+						}
+					},
+					"additionalProperties": false,
+					"title": "Allowed warnings",
+					"description": "The warnings this action ships with knowingly: a warning's code to the reason it is allowed. An allowed warning is still reported, with its reason, and does not fail a strict build. Only a warning's code is a key, and a reason cannot be empty.",
+					"default": {},
+					"examples": [
+						{
+							"BUNDLE_CONTROL_BYTES": "a dependency's template literal, fixed upstream in its next release"
+						}
+					]
 				}
 			},
 			"additionalProperties": false,
@@ -922,7 +1136,10 @@
 				},
 				"base": {
 					"type": "string",
-					"enum": ["package", "workspace"],
+					"enum": [
+						"package",
+						"workspace"
+					],
 					"description": "What the persist path is relative to: \"package\" (the package directory) or \"workspace\" (the workspace root).",
 					"default": "package"
 				},
@@ -950,7 +1167,9 @@
 				"manifest": {
 					"type": "string",
 					"description": "The action's manifest (action.yml), relative to the package; it must stay inside the workspace root. Its runs paths are relative to its own directory, and the persisted copy has them rewritten to the dist/ beside it. Absent: action.yml in the package.",
-					"examples": ["../action.yml"]
+					"examples": [
+						"../action.yml"
+					]
 				},
 				"entries": {
 					"$ref": "#/$defs/ActionEntries"

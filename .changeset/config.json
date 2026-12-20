@@ -6,7 +6,7 @@
 	"access": "restricted",
 	"baseBranch": "main",
 	"changelog": [
-		"@savvy-web/changelog",
+		"@savvy-web/silk/changelog",
 		{
 			"packages": {
 				"@effected/ai-plugins": {

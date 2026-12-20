@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-20T01:05:24Z
+  at: 2026-12-20T23:17:58Z
 x-okfit-integrity:
   generated:
-    body: 70d6fc69fea988d4
+    body: 2af571c4879c9af5
 ---
 
 # @effected/github resource services
@@ -314,6 +314,23 @@ a fleet — a different kind of surface from the read-and-report services.
   necessarily before the call returns) and `"alreadyCompleted"` on the 409
   GitHub sends for a run that already finished, mapped by status alone;
   every other failure stays a `GitHubError`.
+- **A refused re-run is checked against the run before it is reported.**
+  `WorkflowDispatch.rerun(runId, { fromAttempt? })` answers `"rerun"` on
+  GitHub's 201. A 409, a 422 or a 403 that is not a rate limit (the error's
+  own `retryable` decides, so no status is classified twice) may be the echo
+  of a re-run that landed and lost its reply, since the client's retry or
+  the caller's then meets a run that is already running again. So the
+  method reads the run once and lets it decide: with `fromAttempt`,
+  `"rerun"` exactly when `runAttempt > fromAttempt`; without it, when
+  `runAttempt > 1` or the status is not `completed`, a looser rule that
+  reports a run re-run earlier and refused now as `"rerun"`. Otherwise
+  `"refused"`. Neither rule can tell this call's re-run from one somebody
+  else made in between. A rate limit, a 5xx and a transport failure stay
+  retryable `GitHubError`s and never read the run, and a failure of the
+  read is the method's failure rather than a `"refused"` nobody verified.
+  `WorkflowRunStatus` carries `runAttempt` and `triggeringActor` as
+  optional keys, absent when the server does not report them, so a caller
+  can pass back the attempt it saw.
 
 ## The check-run bracket concludes on every exit
 

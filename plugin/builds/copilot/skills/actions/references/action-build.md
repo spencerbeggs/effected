@@ -83,3 +83,22 @@ template are printed as written, and are safe. The rule and its reason are in th
 **`BUNDLE_CONTROL_BYTES` is the check that catches a slip.** The build reads each bundle it writes and warns on any
 C0 control byte other than tab, newline and CR, and on DEL. The warning names the bundle, the byte offsets, and the text
 around the first few. A strict build, which CI runs, fails on it. Fix the source the bytes came from, never the bundle.
+
+**Allow one warning by its code when the action must ship with it. Never turn strict mode off for it.**
+`validation.strict = false` drops every warning check in CI, the oversized-bundle check included. An allowance keeps
+the rest fatal:
+
+```toml
+[action.validation.allow]
+BUNDLE_CONTROL_BYTES = "a dependency's template literal, fixed upstream in its next release"
+```
+
+- **The value is the reason, and it is required.** An empty one fails the config (exit 2).
+- **A key is a warning's code.** They are `ACTION_YML_MISSING`, `ACTION_YML_NO_BRANDING`,
+  `ACTION_YML_NO_BRANDING_ICON`, `ACTION_YML_NO_BRANDING_COLOR`, `ACTION_YML_INPUT_NO_DESCRIPTION`,
+  `ACTION_YML_OUTPUT_NO_DESCRIPTION`, `EXTERNALS_NOT_COMMITTED`, `MAX_BUNDLE_SIZE_EXCEEDED` and
+  `BUNDLE_CONTROL_BYTES`. An error's code or a misspelt code fails the config (exit 2), so a typo never passes for an
+  allowance.
+- **An allowed warning is still reported.** Where the report prints it, its text ends `(allowed: <reason>)`, and
+  the `--format json` document carries the reason as that warning's `allowed`. Remove the entry when its cause is
+  fixed.

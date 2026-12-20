@@ -6,6 +6,8 @@ A workspace on the kit has no dev build. Workspace links resolve through `export
 
 `@effected/plugin` is a root devDependency through `catalog:effected`. It brings `effected` and `effected-mcp`, and peers `typescript` at `7.1.0-beta || 7.1.1-rc || >=7.1.0 <8`. In a monorepo it belongs at the root, not in each package. The tsconfig presets ship with it: a package extends `@effected/plugin/tsconfig/ecma.json`. It extends `@effected/plugin/tsconfig/effect.json` after it, the rule profile for the Effect language service, which `types:check` runs as `effect-tsgo tsc`; [the language service page](../../../effect/references/language-service.md) has the setup.
 
+The published `@effected/plugin` inlines `@effected/bundler`, `@effected/engine`, `@effected/cli` and `@effected/mcp`, and its manifest declares no `@effected/*` dependency. A change to one of the four reaches the `effected` bin only in a release of `@effected/plugin`, and a repository that links an unreleased build to try one links a rebuilt `@effected/plugin`: an override on a tool package changes nothing the bin runs.
+
 ## Scripts and turbo tasks
 
 ```jsonc

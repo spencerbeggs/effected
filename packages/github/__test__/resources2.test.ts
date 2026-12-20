@@ -1796,6 +1796,208 @@ describe("WorkflowDispatch.cancelRun", () => {
 	);
 });
 
+describe("WorkflowDispatch.rerun", () => {
+	const RERUN = "POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun";
+	const RUN = "GET /repos/{owner}/{repo}/actions/runs/{run_id}";
+
+	const runAt = (attempt: number | undefined, status: string) => ({
+		id: 42,
+		status,
+		html_url: "https://x/42",
+		...(status === "completed" ? { conclusion: "failure" } : {}),
+		...(attempt !== undefined ? { run_attempt: attempt } : {}),
+	});
+
+	const refusal = (status: number) =>
+		GitHubFixtures.failure({ status, body: { message: "This workflow run cannot be re-run" } });
+
+	const rerun = (
+		request: Record<string, unknown>,
+		options?: { readonly fromAttempt?: number },
+	): Effect.Effect<{ value: "rerun" | "refused"; requested: Array<RecordedCall> }, GitHubError> =>
+		viaFixtures({ request }, WorkflowDispatch, WorkflowDispatch, (w) => w.rerun(42, options)).pipe(
+			// The harness parses a constant slug; that it parses is not under test.
+			Effect.catchTag("InvalidRepoRefError", Effect.die),
+		);
+
+	it.effect("is rerun on a 201, without reading the run", () =>
+		Effect.gen(function* () {
+			const { value, requested } = yield* rerun({ [RERUN]: {} });
+			assert.strictEqual(value, "rerun");
+			assert.deepStrictEqual(
+				requested.map((call) => call.route),
+				[RERUN],
+			);
+			assert.strictEqual(requested[0]?.params.run_id, 42);
+		}),
+	);
+
+	it.effect("is refused on a 409, a 422 and a 403 that is no rate limit, when the run was not re-run", () =>
+		Effect.gen(function* () {
+			for (const status of [409, 422, 403]) {
+				const { value, requested } = yield* rerun({ [RERUN]: refusal(status), [RUN]: runAt(1, "completed") });
+				assert.strictEqual(value, "refused", String(status));
+				assert.deepStrictEqual(
+					requested.map((call) => call.route),
+					[RERUN, RUN],
+					String(status),
+				);
+				assert.strictEqual(requested[1]?.params.run_id, 42);
+			}
+		}),
+	);
+
+	it.effect("is rerun on a refusal when the run shows a later attempt", () =>
+		Effect.gen(function* () {
+			for (const status of [409, 422, 403]) {
+				const { value } = yield* rerun({ [RERUN]: refusal(status), [RUN]: runAt(2, "completed") });
+				assert.strictEqual(value, "rerun", String(status));
+			}
+		}),
+	);
+
+	it.effect("is rerun on a refusal when the run has not finished", () =>
+		Effect.gen(function* () {
+			const { value } = yield* rerun({ [RERUN]: refusal(409), [RUN]: runAt(1, "in_progress") });
+			assert.strictEqual(value, "rerun");
+		}),
+	);
+
+	it.effect("with fromAttempt, compares the run's attempt with it and nothing else", () =>
+		Effect.gen(function* () {
+			for (const [attempt, status, fromAttempt, expected] of [
+				// Re-run earlier, refused now: the default rule would say "rerun".
+				[2, "completed", 2, "refused"],
+				[3, "completed", 2, "rerun"],
+				[3, "in_progress", 2, "rerun"],
+				// Still running the attempt the caller saw: nothing new started.
+				[1, "in_progress", 1, "refused"],
+				[2, "queued", 1, "rerun"],
+				// No attempt reported: never later.
+				[undefined, "in_progress", 1, "refused"],
+			] as const) {
+				const { value } = yield* rerun({ [RERUN]: refusal(409), [RUN]: runAt(attempt, status) }, { fromAttempt });
+				assert.strictEqual(value, expected, `attempt ${attempt} ${status} from ${fromAttempt}`);
+			}
+		}),
+	);
+
+	it.effect("fails retryably on a rate-limited 403 and a 429, without reading the run", () =>
+		Effect.gen(function* () {
+			for (const failure of [
+				GitHubFixtures.failure({ status: 403, headers: { "retry-after": "30" }, body: { message: "slow down" } }),
+				GitHubFixtures.failure({ status: 429, body: { message: "slow down" } }),
+			]) {
+				const requested: Array<RecordedCall> = [];
+				const error = yield* Effect.flip(
+					Effect.provide(
+						Effect.flatMap(WorkflowDispatch, (w) => w.rerun(42)),
+						Layer.mergeAll(
+							WorkflowDispatch.layer.pipe(
+								Layer.provide(
+									GitHubClient.layerFixture({
+										request: { [RERUN]: failure, [RUN]: runAt(2, "completed") },
+										requested,
+									}),
+								),
+							),
+							Repo.layer(REPO),
+						),
+					),
+				);
+				assert.strictEqual(error.kind, "rateLimited");
+				assert.isTrue(error.retryable);
+				assert.deepStrictEqual(
+					requested.map((call) => call.route),
+					[RERUN],
+				);
+			}
+		}),
+	);
+
+	it.effect("fails retryably on a 500, and a 404 stays notFound", () =>
+		Effect.gen(function* () {
+			for (const [status, kind, retryable] of [
+				[500, "transport", true],
+				[404, "notFound", false],
+				[401, "unauthorized", false],
+			] as const) {
+				const error = yield* Effect.flip(
+					rerun({
+						[RERUN]: GitHubFixtures.failure({ status, body: { message: "nope" } }),
+						[RUN]: runAt(2, "completed"),
+					}),
+				);
+				assert.strictEqual(error.kind, kind, String(status));
+				assert.strictEqual(error.retryable, retryable, String(status));
+				assert.strictEqual(error.operation, RERUN);
+			}
+		}),
+	);
+
+	it.effect("fails with the read's error when the run cannot be read after a refusal", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				rerun({ [RERUN]: refusal(409), [RUN]: GitHubFixtures.failure({ status: 500, body: { message: "down" } }) }),
+			);
+			assert.strictEqual(error.kind, "transport");
+			assert.strictEqual(error.operation, RUN);
+		}),
+	);
+
+	it.effect("makeTest names rerun when it is unstubbed", () =>
+		Effect.gen(function* () {
+			const exit = yield* Effect.exit(Effect.provide(WorkflowDispatch.makeTest().rerun(1), Repo.layer(REPO)));
+			assert.match(defectMessage(exit) ?? "", /rerun\(\) was called but not stubbed/);
+		}),
+	);
+});
+
+describe("WorkflowDispatch.runStatus", () => {
+	const RUN = "GET /repos/{owner}/{repo}/actions/runs/{run_id}";
+
+	it.effect("decodes runAttempt and triggeringActor from the run", () =>
+		Effect.gen(function* () {
+			const { value } = yield* viaFixtures(
+				{
+					request: {
+						[RUN]: {
+							id: 42,
+							status: "completed",
+							conclusion: "failure",
+							html_url: "https://x/42",
+							run_attempt: 2,
+							triggering_actor: { login: "acme-app[bot]", id: 9 },
+						},
+					},
+				},
+				WorkflowDispatch,
+				WorkflowDispatch,
+				(w) => w.runStatus(42),
+			);
+			assert.strictEqual(value.runAttempt, 2);
+			assert.strictEqual(value.triggeringActor, "acme-app[bot]");
+			assert.strictEqual(value.conclusion, "failure");
+		}),
+	);
+
+	it.effect("leaves both absent when the run carries neither", () =>
+		Effect.gen(function* () {
+			for (const extra of [{}, { triggering_actor: null }]) {
+				const { value } = yield* viaFixtures(
+					{ request: { [RUN]: { id: 42, status: "queued", html_url: "https://x/42", ...extra } } },
+					WorkflowDispatch,
+					WorkflowDispatch,
+					(w) => w.runStatus(42),
+				);
+				assert.strictEqual(value.id, 42);
+				assert.isFalse("runAttempt" in value);
+				assert.isFalse("triggeringActor" in value);
+			}
+		}),
+	);
+});
+
 describe("WorkflowDispatch.dispatchWithRun", () => {
 	const ROUTE = "POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches";
 	const DETAILS = {

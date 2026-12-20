@@ -293,6 +293,105 @@ EOF
 	grep -qx '  tool: 1.0.0' "$PROJECT/pnpm-workspace.yaml"
 }
 
+@test "bump-config-deps: --only bumps the named dependency, by old or new name, and looks up no other" {
+	mkdir -p "$BATS_TEST_TMPDIR/bin"
+	cat >"$BATS_TEST_TMPDIR/bin/pnpm" <<EOF
+#!/usr/bin/env bash
+echo "\$2" >>"$BATS_TEST_TMPDIR/pnpm.log"
+case "\$2" in
+	@effected/pnpm-plugin-effected@latest) echo '"0.21.0"' ;;
+	@savvy-web/pnpm-plugin-silk@latest) echo '"1.0.0"' ;;
+	tool@latest) echo '"2.0.0"' ;;
+esac
+EOF
+	chmod +x "$BATS_TEST_TMPDIR/bin/pnpm"
+	printf -- '---\nid: "0001"\ntitle: Renamed\nkind: tooling\nshows: none\napplies:\n  effect: ">=4.1.0"\nrenames:\n  "@effected/pnpm-plugin-effect": "@effected/pnpm-plugin-effected"\n---\n\nBody.\n' >"$LEDGER_FIX/0001-renamed.md"
+	local ws="$PROJECT/pnpm-workspace.yaml"
+	local seed='configDependencies:\n  "@effected/pnpm-plugin-effect": 0.19.0\n  "@savvy-web/pnpm-plugin-silk": 0.51.3\n  tool: 1.0.0+sha512-abc\npackages:\n  - packages/*\n'
+	printf "$seed" >"$ws"
+	# Named by the name the ledger renames it to.
+	PATH="$BATS_TEST_TMPDIR/bin:$PATH" run node "$SCRIPTS/bump-config-deps.mjs" "$ws" --only @effected/pnpm-plugin-effected --ledger "$LEDGER_FIX"
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"@effected/pnpm-plugin-effect 0.19.0 -> @effected/pnpm-plugin-effected 0.21.0 (renamed)"* ]]
+	[[ "$output" == *"@savvy-web/pnpm-plugin-silk 0.51.3 (not selected)"* ]]
+	[[ "$output" == *"tool 1.0.0 (not selected)"* ]]
+	grep -qx '  "@effected/pnpm-plugin-effected": 0.21.0' "$ws"
+	grep -qx '  "@savvy-web/pnpm-plugin-silk": 0.51.3' "$ws"
+	grep -qx '  tool: 1.0.0+sha512-abc' "$ws"
+	# A pin left alone costs no registry lookup.
+	[ "$(cat "$BATS_TEST_TMPDIR/pnpm.log")" = "@effected/pnpm-plugin-effected@latest" ]
+	# Named by its current name; --only repeats, and the path may follow it.
+	printf "$seed" >"$ws"
+	PATH="$BATS_TEST_TMPDIR/bin:$PATH" run node "$SCRIPTS/bump-config-deps.mjs" --only @effected/pnpm-plugin-effect --only tool "$ws" --ledger "$LEDGER_FIX"
+	[ "$status" -eq 0 ]
+	grep -qx '  "@effected/pnpm-plugin-effected": 0.21.0' "$ws"
+	grep -qx '  "@savvy-web/pnpm-plugin-silk": 0.51.3' "$ws"
+	grep -qx '  tool: 2.0.0' "$ws"
+}
+
+@test "bump-config-deps: an --only name that matches nothing exits 1 and writes nothing, a bare --only exits 64" {
+	mkdir -p "$BATS_TEST_TMPDIR/bin"
+	printf '#!/usr/bin/env bash\necho "\\"2.0.0\\""\n' >"$BATS_TEST_TMPDIR/bin/pnpm"
+	chmod +x "$BATS_TEST_TMPDIR/bin/pnpm"
+	printf 'configDependencies:\n  tool: 1.0.0\n' >"$PROJECT/pnpm-workspace.yaml"
+	PATH="$BATS_TEST_TMPDIR/bin:$PATH" run node "$SCRIPTS/bump-config-deps.mjs" "$PROJECT/pnpm-workspace.yaml" --only tool --only typo --ledger "$LEDGER_FIX"
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"--only typo matched no config dependency"* ]]
+	grep -qx '  tool: 1.0.0' "$PROJECT/pnpm-workspace.yaml"
+	PATH="$BATS_TEST_TMPDIR/bin:$PATH" run node "$SCRIPTS/bump-config-deps.mjs" "$PROJECT/pnpm-workspace.yaml" --only
+	[ "$status" -eq 64 ]
+}
+
+@test "the report names the ledger it read and each Effect and kit package that moved" {
+	_entry "$LEDGER_FIX" 0001 breaking typed effect 4.0.5 'Crypto\\.'
+	_applicable
+	[ "$status" -eq 0 ]
+	[ "${lines[0]}" = "applicable: 0 of 1 ledger entries apply" ]
+	[[ "$output" == *"ledger: 1 entries from the ledger at $LEDGER_FIX"* ]]
+	[[ "$output" == *"moved: 2 Effect and kit packages changed version between the two lockfiles"* ]]
+	[[ "$output" == *"  @effected/crypto 0.3.2 -> 0.4.0"* ]]
+	[[ "$output" == *"  effect 4.0.7 -> 4.1.1"* ]]
+	# The catalog plugin resolved the same version on both sides, so it is not listed.
+	[[ "$output" != *"pnpm-plugin-effected 0.20.0 ->"* ]]
+	_applicable --json
+	run node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(d.ledgers[0].entries, d.moved.map(m => `${m.pkg}:${m.from}>${m.to}`).join(" "))' <<<"$output"
+	[ "$output" = "1 @effected/crypto:0.3.2>0.4.0 effect:4.0.7>4.1.1" ]
+}
+
+@test "identical lockfiles say that nothing moved and point at --base" {
+	_entry "$LEDGER_FIX" 0001 breaking typed effect 4.1.0 'Crypto\\.'
+	run node "$SCRIPTS/applicable.mjs" --root "$PROJECT" --ledger "$LEDGER_FIX" \
+		--before "$BATS_TEST_TMPDIR/after.yaml" --after "$BATS_TEST_TMPDIR/after.yaml"
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"applicable: 0 of 1 ledger entries apply"* ]]
+	[[ "$output" == *"moved: no Effect or kit package changed version between the two lockfiles; check the base with --base <ref>"* ]]
+}
+
+@test "a ledger fetched at the catalog plugin's release is named as the one read, with its own count" {
+	_entry "$LEDGER_FIX" 0001 adopt none effect 4.1.0
+	local tagged="$BATS_TEST_TMPDIR/tagged"
+	mkdir -p "$tagged" "$BATS_TEST_TMPDIR/bin"
+	_baseline "$tagged" none
+	_entry "$tagged" 0001 adopt none effect 4.1.0
+	_entry "$tagged" 0002 adopt none effect 4.2.0
+	cat >"$BATS_TEST_TMPDIR/bin/gh" <<EOF
+#!/usr/bin/env bash
+case "\$2" in
+	*ledger\?ref=*) printf '[{"type":"file","name":"BASELINE.md","path":"p/BASELINE.md"},{"type":"file","name":"0001-entry.md","path":"p/0001-entry.md"},{"type":"file","name":"0002-entry.md","path":"p/0002-entry.md"}]' ;;
+	*BASELINE.md*) base64 <"$tagged/BASELINE.md" ;;
+	*0001-entry.md*) base64 <"$tagged/0001-entry.md" ;;
+	*0002-entry.md*) base64 <"$tagged/0002-entry.md" ;;
+esac
+EOF
+	chmod +x "$BATS_TEST_TMPDIR/bin/gh"
+	sed -i.bak 's/0\.20\.0/0.21.0/g' "$BATS_TEST_TMPDIR/after.yaml"
+	PATH="$BATS_TEST_TMPDIR/bin:$PATH" XDG_STATE_HOME="$BATS_TEST_TMPDIR/state" _applicable
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"applicable: 1 of 2 ledger entries apply"* ]]
+	[[ "$output" == *"ledger: 2 entries from the ledger at @effected/pnpm-plugin-effected@0.21.0"* ]]
+	[[ "$output" == *"  @effected/pnpm-plugin-effected 0.20.0 -> 0.21.0"* ]]
+}
+
 @test "repo: the shipped ledger is valid" {
 	run node "$SCRIPTS/applicable.mjs" --check
 	[ "$status" -eq 0 ]

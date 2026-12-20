@@ -1,7 +1,7 @@
 ---
 type: DataModel
 title: The effected catalog literal
-description: "The inline PnpmConfigPlugin call in lib/build/pnpm-config.plugin.ts declaring the one effected catalog, holding the Effect family and the kit, that the catalogs, the derived family pins and the allowed-versions table are generated from."
+description: "The inline PnpmConfigPlugin call in lib/build/pnpm-config.plugin.ts declaring the one effected catalog, holding the Effect family and the kit, that the catalogs and the derived family pins are generated from."
 status: stable
 resource: ../../packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts
 tags:
@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T02:02:17Z
+  at: 2026-12-20T22:48:41Z
 x-okfit-integrity:
   generated:
-    body: 5333d7e206fe8288
+    body: f8dfbcac98a60a3b
 ---
 
 # The effected catalog literal
@@ -50,14 +50,13 @@ The `effect` family's owners generate the only overrides, one
 edges and never graph-wide; the literal authors no `overrides` block. See
 [the family overrides](../modules/pnpm-plugin-effected.md#the-family-overrides).
 
-Beside `catalogs`, `peerDependencyRules.allowedVersions` holds one
-authored rule, `tsdown>typescript`; no rule is derived from the catalog.
+The literal declares no `peerDependencyRules`: no rule is authored and
+none is derived from the catalog.
 
 ## What derives from it
 
 `rolldown-pnpm-config export` reads this literal and writes the root
-`pnpm-workspace.yaml`'s `effected` and `effected:peers` catalogs and the derived
-`peerDependencyRules.allowedVersions` table. `rolldown-pnpm-config
+`pnpm-workspace.yaml`'s `effected` and `effected:peers` catalogs. `rolldown-pnpm-config
 upgrade` (the CLI behind [`catalog:sync` /
 `catalog:check`](../interfaces/catalog-sync-cli.md)) reads and rewrites
 the kit's entries in place, resolving each `source:
@@ -83,8 +82,7 @@ built for, which dies at import; `__test__/catalog.test.ts` fails when any
 4.x entry differs from `effect`, and the derived family pins hold every
 consumer graph to that one version — see [the effect family is pinned by
 overrides derived from the catalog](../decisions/effect-overrides-derived-from-catalog.md).
-A non-exact `range` also changes the allowed-versions table: the
-generator emits a rule only for an exact entry. A kit package missing
+A kit package missing
 from the catalog entirely is invisible to `rolldown-pnpm-config
 upgrade`, which walks the literal and can only report on packages it
 already names — see [the catalog:sync / catalog:check

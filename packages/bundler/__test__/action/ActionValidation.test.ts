@@ -2,7 +2,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, PlatformError, Schema } from "effect";
-import { ActionConfig, ActionValidation, ValidationResult } from "../../src/index.js";
+import { ActionConfig, ActionValidation, ValidationIssue, ValidationResult } from "../../src/index.js";
 
 const CWD = "/action";
 
@@ -238,6 +238,33 @@ describe("ActionValidation.validate", () => {
 		}),
 	);
 
+	it.effect("keeps an allowed warning in the result with its reason, and valid in strict mode", () =>
+		Effect.gen(function* () {
+			const seed = { [`${CWD}/src/main.ts`]: "" };
+			const allow = { ACTION_YML_MISSING: "the manifest is generated at release" };
+			const strict = yield* validate(seed, { validation: { strict: true, allow } });
+			assert.isTrue(strict.valid);
+			assert.deepStrictEqual(codes(strict.warnings), ["ACTION_YML_MISSING"]);
+			assert.strictEqual(strict.warnings[0]?.allowed, "the manifest is generated at release");
+
+			const relaxed = yield* validate(seed, { validation: { strict: false, allow } });
+			assert.isTrue(relaxed.valid);
+			assert.strictEqual(relaxed.warnings[0]?.allowed, "the manifest is generated at release");
+		}),
+	);
+
+	it.effect("still fails a strict build on a warning the config does not allow", () =>
+		Effect.gen(function* () {
+			const seed = { [`${CWD}/src/main.ts`]: "", [`${CWD}/action.yml`]: GOOD_YML.replace("  color: blue\n", "") };
+			const result = yield* validate(seed, {
+				validation: { strict: true, allow: { BUNDLE_CONTROL_BYTES: "known" } },
+			});
+			assert.isFalse(result.valid);
+			assert.deepStrictEqual(codes(result.warnings), ["ACTION_YML_NO_BRANDING_COLOR"]);
+			assert.notProperty(result.warnings[0], "allowed");
+		}),
+	);
+
 	it.effect("fails with the PlatformError when action.yml cannot be read", () =>
 		Effect.gen(function* () {
 			const error = yield* ActionValidation.validate(configOf(), CWD, { ci: false, base: "package" }).pipe(
@@ -263,6 +290,43 @@ describe("ActionValidation.validate", () => {
 			assert.strictEqual(error._tag, "PlatformError");
 		}),
 	);
+});
+
+describe("ActionValidation.resultOf", () => {
+	const finding = (code: string) => ValidationIssue.make({ code, message: code });
+
+	it("marks only the warnings allow names, and is valid in strict mode when every warning is allowed", () => {
+		const result = ActionValidation.resultOf([], [finding("A"), finding("B")], true, { A: "why a", B: "why b" });
+		assert.isTrue(result.valid);
+		assert.deepStrictEqual(
+			result.warnings.map((warning) => warning.allowed),
+			["why a", "why b"],
+		);
+
+		const partial = ActionValidation.resultOf([], [finding("A"), finding("B")], true, { A: "why a" });
+		assert.isFalse(partial.valid, "one warning that is not allowed still fails");
+		assert.strictEqual(partial.warnings[0]?.allowed, "why a");
+		assert.notProperty(partial.warnings[1], "allowed");
+		assert.isTrue(ActionValidation.resultOf([], [finding("A"), finding("B")], false, { A: "why a" }).valid);
+	});
+
+	it("allows nothing without an allow table, and never an error", () => {
+		assert.isFalse(ActionValidation.resultOf([], [finding("A")], true).valid);
+		const result = ActionValidation.resultOf([finding("A")], [], true, { A: "why a" });
+		assert.isFalse(result.valid);
+		assert.notProperty(result.errors[0], "allowed");
+	});
+
+	it("reads allow by its own keys, and keeps a reason a warning already carries", () => {
+		const inherited = ActionValidation.resultOf([], [finding("constructor"), finding("toString")], true, {});
+		assert.isFalse(inherited.valid);
+		assert.notProperty(inherited.warnings[0], "allowed");
+
+		const first = ActionValidation.resultOf([], [finding("A")], true, { A: "first" });
+		const again = ActionValidation.resultOf([], first.warnings, true, { A: "second" });
+		assert.strictEqual(again.warnings[0]?.allowed, "first");
+		assert.isTrue(ActionValidation.resultOf([], first.warnings, true).valid);
+	});
 });
 
 describe("ActionValidation.checkBundleSizes", () => {

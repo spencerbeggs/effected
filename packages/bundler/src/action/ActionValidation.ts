@@ -6,6 +6,7 @@ import type { ActionConfig } from "../config/ActionConfig.js";
 import { ActionManifestPath } from "./ActionManifestPath.js";
 import { ActionYml } from "./ActionYml.js";
 import { invalidWorkerName, workerSource } from "./entries.js";
+import type { ValidationErrorCode, ValidationWarningCode } from "./validation-codes.js";
 
 /**
  * One problem a validation found.
@@ -21,6 +22,11 @@ export class ValidationIssue extends Schema.Class<ValidationIssue>("ValidationIs
 	file: Schema.optionalKey(Schema.String),
 	/** How to fix it. */
 	suggestion: Schema.optionalKey(Schema.String),
+	/**
+	 * Why this warning is allowed: the reason `[action.validation] allow` gives for its code. Present only on an
+	 * allowed warning, which is reported like any other and does not fail a strict build.
+	 */
+	allowed: Schema.optionalKey(Schema.String),
 }) {}
 
 /**
@@ -29,11 +35,11 @@ export class ValidationIssue extends Schema.Class<ValidationIssue>("ValidationIs
  * @public
  */
 export class ValidationResult extends Schema.Class<ValidationResult>("ValidationResult")({
-	/** Whether the build may go ahead: no errors, and in strict mode no warnings either. */
+	/** Whether the build may go ahead: no errors, and in strict mode no warning that is not allowed either. */
 	valid: Schema.Boolean,
 	/** Problems that always stop a build. */
 	errors: Schema.Array(ValidationIssue),
-	/** Problems that stop a build only in strict mode. */
+	/** Problems that stop a build only in strict mode, and not then when `allowed`. */
 	warnings: Schema.Array(ValidationIssue),
 }) {}
 
@@ -106,7 +112,13 @@ const excerpt = (bytes: Uint8Array, offset: number): string => {
 	return visible(new TextDecoder().decode(bytes.subarray(start, end)));
 };
 
-const issue = (code: string, message: string, file?: string, suggestion?: string): ValidationIssue =>
+/** A finding under a code `validation-codes.ts` lists, which is what keeps `validation.allow`'s keys complete. */
+const issue = (
+	code: ValidationErrorCode | ValidationWarningCode,
+	message: string,
+	file?: string,
+	suggestion?: string,
+): ValidationIssue =>
 	ValidationIssue.make({
 		code,
 		message,
@@ -304,7 +316,7 @@ export class ActionValidation {
 	 * Every finding comes back in the result, whatever its severity: the effect fails only when a file cannot be
 	 * read. A missing `main`, a `pre`, `post` or worker the config names with no file, a bad worker name, an unreadable `maxBundleSize` and a broken
 	 * `action.yml` are errors. A missing `action.yml` and missing recommended fields are warnings, and `valid` turns
-	 * false on them in strict mode. The `action.yml` read is the one `[action] manifest` names, by
+	 * false on them in strict mode, unless `validation.allow` names the warning's code. The `action.yml` read is the one `[action] manifest` names, by
 	 * {@link ActionManifestPath.resolve} against `options.root`; a manifest it refuses is the error `ACTION_YML_PATH_REFUSED`.
 	 *
 	 * @param cwd - The action's directory.
@@ -350,6 +362,7 @@ export class ActionValidation {
 			errors,
 			[...actionYml.warnings, ...externalsWarnings],
 			ActionValidation.isStrict(config, options),
+			config.validation.allow,
 		);
 	});
 
@@ -421,16 +434,32 @@ export class ActionValidation {
 		});
 	}
 
-	/** A result from its findings: valid with no errors, and in strict mode no warnings either. */
+	/**
+	 * A result from its findings: valid with no errors, and in strict mode no warning that is not allowed either.
+	 *
+	 * @remarks
+	 * A warning whose code is a key of `allow` comes back with that reason as its `allowed`, in strict mode and out of
+	 * it, and one that already carries a reason keeps it. Errors are never allowed.
+	 *
+	 * @param allow - `validation.allow`: a warning's code to the reason it is allowed. Absent, nothing is.
+	 */
 	static resultOf(
 		errors: ReadonlyArray<ValidationIssue>,
 		warnings: ReadonlyArray<ValidationIssue>,
 		strict: boolean,
+		allow: Readonly<Record<string, string | undefined>> = {},
 	): ValidationResult {
+		const marked = warnings.map((warning) => {
+			// An own key only: a code is a string, and `allow` may be any record a caller built.
+			const reason = Object.hasOwn(allow, warning.code) ? allow[warning.code] : undefined;
+			return warning.allowed !== undefined || reason === undefined
+				? warning
+				: ValidationIssue.make({ ...warning, allowed: reason });
+		});
 		return ValidationResult.make({
-			valid: errors.length === 0 && (!strict || warnings.length === 0),
+			valid: errors.length === 0 && (!strict || marked.every((warning) => warning.allowed !== undefined)),
 			errors,
-			warnings,
+			warnings: marked,
 		});
 	}
 }

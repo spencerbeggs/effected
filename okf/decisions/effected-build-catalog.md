@@ -28,10 +28,10 @@ sources:
     resource: "@savvy-web/pnpm-plugin-silk 0.52.0 pnpmfile.mjs, the build catalog and the tsdown>rolldown-plugin-dts override"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T04:42:29Z
+  at: 2026-12-20T22:48:41Z
 x-okfit-integrity:
   generated:
-    body: ccdd00b191ee56c3
+    body: 2848c7c35f86f9c6
 ---
 
 # The plugin declares a second consumer-visible catalog, effected:build, for the kit's build chain
@@ -66,6 +66,8 @@ Each range, peer and strategy was copied from silk's `build` catalog as installe
 - **`publicHoistPattern`** hoists `typescript`, `@effect/tsgo`, `tsx`, `@types/node`, `@types/react` and `@types/react-dom` beside the carrier. A consumer then gets the toolchain installed and reachable from every workspace package through the plugin, as silk provided it, without declaring each one, and dropping silk loses none of them. The kit's own build doesn't need the hoist: the bundler resolves `typescript` from its peer link. The consumer-side reach is the reason, and it is the owner's ruling.
 - **`allowBuilds: { esbuild: true }`**, because tsx's esbuild runs a postinstall and `strictDepBuilds` fails an install on an unlisted one. It is the only install script in the closure. `core-js` is only an optional peer of `@rsbuild/core`, so it stays with silk.
 - **`peerDependencyRules.allowedVersions`** keeps only `tsdown>typescript`. The other seven silk rules admit the prerelease under twoslash, vue, commitlint and cosmiconfig, which are silk's docs and lint packages.
+
+The `tsdown>typescript` rule was deleted on 2026-12-20, when the catalog reached the stable TypeScript 7.1.2 that tsdown's own peer admits; the plugin has declared no `peerDependencyRules` since ([the build chain is folded into the effected catalog](build-chain-catalog-fold.md#since-2026-12-20-no-peer-rule-is-served)).
 
 Lists merge by union and maps let the child win, warning only when the values differ, so two plugins declaring the same entry produce one entry and no warning. The test pins that against a silk-shaped config, and pins a divergent value's warning as its control.[^catalog-test]
 

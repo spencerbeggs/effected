@@ -3,15 +3,6 @@ import { PnpmConfigPlugin } from "rolldown-pnpm-config";
 // The annotation names the return type, which inference would have to reach through rolldown, not a dependency here.
 const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 	name: "@effected/pnpm-plugin-effected",
-	peerDependencyRules: {
-		// tsdown peers `typescript: ^5.0.0 || ^6.0.0 || ^7.0.0`, which no 7.1 prerelease satisfies,
-		// while the `effected` catalog holds TypeScript at 7.1.0-beta. The value is the one
-		// @savvy-web/pnpm-plugin-silk declares for the same key, so a consumer running both
-		// plugins merges two equal rules rather than two divergent ones.
-		allowedVersions: {
-			"tsdown>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
-		},
-	},
 	catalogs: {
 		/**
 		 * The one catalog: the Effect family (`effect`, `@effect/*`), the kit's own version surface
@@ -168,8 +159,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					peer: { value: "~4.2.0", strategy: "lock-minor" },
 				},
 				"@effect/tsgo": {
-					dependency: "0.74.1",
-					peer: { value: "^0.74.0", strategy: "lock-minor" },
+					dependency: "0.79.0",
+					peer: { value: "^0.79.0", strategy: "lock-minor" },
 				},
 				effect: {
 					dependency: "4.2.1",
@@ -461,12 +452,12 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 				// entries in no family: `upgrade` moves them through the user-run `pnpm:up`, the sync never
 				// does, and no override is generated for them.
 				"@microsoft/api-extractor": {
-					dependency: "^7.60.2",
-					peer: { value: "^7.60.2", strategy: "lock" },
+					dependency: "^7.61.1",
+					peer: { value: "^7.61.1", strategy: "lock" },
 				},
 				"@microsoft/api-extractor-model": {
-					dependency: "^7.33.17",
-					peer: { value: "^7.33.17", strategy: "lock" },
+					dependency: "^7.33.19",
+					peer: { value: "^7.33.19", strategy: "lock" },
 				},
 				// 0.17.0 dropped the line break before an inline node (microsoft/tsdoc#493); 0.17.1
 				// carries the fix, so the floor stays at 0.17.1 even though api-extractor accepts ~0.17.0.
@@ -479,19 +470,19 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					peer: { value: "~0.18.3", strategy: "lock" },
 				},
 				"@rsbuild/core": {
-					dependency: "^2.3.6",
+					dependency: "^2.3.10",
 					peer: { value: "^2.3.0", strategy: "lock-minor" },
 				},
 				"@tsdown/exe": {
-					dependency: "^0.23.7",
+					dependency: "^0.23.11",
 					peer: { value: "^0.23.0", strategy: "lock-minor" },
 				},
 				"@types/node": {
-					dependency: "^26.6.11",
+					dependency: "^26.6.12",
 					peer: { value: "^26.6.0", strategy: "lock-minor" },
 				},
 				"@types/react": {
-					dependency: "^19.3.3",
+					dependency: "^19.3.4",
 					peer: { value: "^19.3.0", strategy: "lock-minor" },
 				},
 				"@types/react-dom": {
@@ -514,27 +505,27 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					peer: { value: "^19.3.0", strategy: "lock-minor" },
 				},
 				rolldown: {
-					dependency: "^1.3.4",
-					peer: { value: "^1.3.0", strategy: "lock-minor" },
+					dependency: "^1.5.1",
+					peer: { value: "^1.5.0", strategy: "lock-minor" },
 				},
-				// The declaration pass tsdown runs. tsdown asks for ^0.30.0 itself; the entry is here so a
+				// The declaration pass tsdown runs. tsdown asks for this line itself; the entry is here so a
 				// consumer sees the version the bundler's declarations are built with, and so no override
 				// is needed to hold it there.
 				"rolldown-plugin-dts": {
-					dependency: "^0.30.2",
-					peer: { value: "^0.30.0", strategy: "lock-minor" },
+					dependency: "^0.31.3",
+					peer: { value: "^0.31.0", strategy: "lock-minor" },
 				},
 				tsdown: {
-					dependency: "^0.23.7",
+					dependency: "^0.23.11",
 					peer: { value: "^0.23.0", strategy: "lock-minor" },
 				},
 				tsx: {
-					dependency: "^4.23.15",
-					peer: { value: "^4.23.15", strategy: "lock" },
+					dependency: "^4.23.16",
+					peer: { value: "^4.23.16", strategy: "lock" },
 				},
 				typescript: {
-					dependency: "7.1.0-beta",
-					peer: { value: "7.1.0-beta", strategy: "lock" },
+					dependency: "7.1.2",
+					peer: { value: "7.1.2", strategy: "lock" },
 				},
 			},
 		},

@@ -27,13 +27,13 @@ sources:
     title: "The effected catalog's families block and the exact Effect-family entries"
   - id: catalog-test
     resource: ../../packages/pnpm-plugin-effected/__test__/catalog.test.ts
-    title: "The Effect family describe, the overrides describe and the one served allowed-versions rule"
+    title: "The Effect family describe, the overrides describe and the allowed-versions describe, which asserts no rule is served"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-20T01:36:02Z
+  at: 2026-12-20T22:48:41Z
 x-okfit-integrity:
   generated:
-    body: 990e9adf97e63013
+    body: 9e4bf9b16030f00a
 ---
 
 # The Effect family is a locked family of exact versions with overrides scoped to the kit
@@ -57,11 +57,11 @@ Every member keeps its peer `{ value: "~4.<minor>.0", strategy: "lock-minor" }` 
 
 **The served catalog is exact by construction.** The literal now names the version the plugin serves, so there is no freeze step between the two. `effected:exact` still derives from `exact: true`, and agrees with the family by construction.
 
-**`allowedVersionsFromCatalogs` is removed.** The family serves every satellite at `effect`'s own version, which is what the directive's per-satellite rules existed to accept, so the plugin serves only the authored `tsdown>typescript` rule ([the build chain is folded into the effected catalog](build-chain-catalog-fold.md)).
+**`allowedVersionsFromCatalogs` is removed.** The family serves every satellite at `effect`'s own version, which is what the directive's per-satellite rules existed to accept, so the plugin served only the authored `tsdown>typescript` rule ([the build chain is folded into the effected catalog](build-chain-catalog-fold.md)). That rule went on 2026-12-20 with the stable TypeScript 7.1.2, so the plugin now serves [no peer rule at all](build-chain-catalog-fold.md#since-2026-12-20-no-peer-rule-is-served).
 
 **The family moves only on request.** `sync` moves only `source: "workspace"` entries, and `upgrade --yes` and `--check` skip family members. A member moves through `rolldown-pnpm-config upgrade --family effect` (or `--family tsgo`), or a version picked in the interactive table. That is the user's `pnpm:up`, run through [advance the effect pin](../runbooks/advance-the-effect-pin.md).
 
-`__test__/catalog.test.ts` reads the families off the literal and asserts each member exact at `effect`'s version with its floored peer, tsgo exact on its own line, the built pnpmfile's `overrides` equal to the owner-scoped pins and nothing else, and `allowedVersions` equal to the one authored rule.[^catalog-test]
+`__test__/catalog.test.ts` reads the families off the literal and asserts each member exact at `effect`'s version with its floored peer, tsgo exact on its own line, the built pnpmfile's `overrides` equal to the owner-scoped pins and nothing else, and no `allowedVersions` rule served.[^catalog-test]
 
 ## Alternatives rejected
 

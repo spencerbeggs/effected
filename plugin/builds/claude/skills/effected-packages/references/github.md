@@ -377,6 +377,12 @@ tempted to reach for `as`.
   a 204 from an older api-version), `runStatus`,
   `cancelRun(runId)` → `"cancelled" | "alreadyCompleted"` (GitHub's 409 for a
   finished run is not a failure),
+  `rerun(runId, { fromAttempt? })` → `"rerun" | "refused"` (a 409, a 422 or a
+  403 that is not a rate limit is settled by one read of the run, so a re-run
+  whose reply was lost still answers `"rerun"`; pass the `runAttempt` you last
+  read as `fromAttempt` for the exact test; a rate limit or a 5xx fails
+  retryably and is never `"refused"`). `WorkflowRunStatus` is
+  `{ id, status, conclusion?, url, runAttempt?, triggeringActor? }`.
   `list`, `dispatchAndWait(workflow, ref, { inputs?, poll? })` with
   `PollOptions { interval?, timeout? }` (polls the reported run; the
   creation-time search is only the 204 fallback). `list` reports GitHub's state string

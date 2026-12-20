@@ -411,7 +411,9 @@ export const FactGraph: {
 	 * itself holds a NUL.
 	 *
 	 * An id names a name and a key, not one handle. A family member that was removed and asked for again has its first
-	 * handle's id, so a caller that keeps results by id replaces what it held for that key.
+	 * handle's id, so a caller that keeps results by id replaces what it held for that key. Its `revision` does not
+	 * start over: the counter is one for the whole graph, so the member built again has a revision larger than any the
+	 * removed one had, and a caller that keys by id and judges staleness by revision is safe.
 	 */
 	readonly nodeId: (node: {
 		readonly kind: "source" | "fact";

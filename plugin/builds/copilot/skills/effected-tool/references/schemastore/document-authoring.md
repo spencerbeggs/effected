@@ -136,6 +136,11 @@ advice to a reader — human or machine — is an **annotation**.
 
 Consequences:
 
+- A `Schema.isPattern` check reaches the document as `pattern` only when its
+  regex carries `u` and no other flag but `d`, `g` or `y`, so `i`, `m`, `s`
+  and `v` each block it. `Schema.isPattern(/\S/)`
+  still validates on decode but emits a bare `{"type":"string"}`, so the
+  published contract is looser than the code; write `/\S/u`.
 - Adopting `x-ai-*` on an already-published, versioned document rewrites
   that file in place under `semantic` — correct, because an annotation is
   transparently replaceable. Under `strict` it is drift.
