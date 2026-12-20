@@ -1,5 +1,14 @@
 # @effected/github-actions
 
+## 0.46.5
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/npm | dependency | updated | 0.40.4 | 0.41.0 |
+| @effected/sbom | dependency | updated | 0.24.3 | 0.24.4 |
+
 ## 0.46.4
 
 ### Dependencies
