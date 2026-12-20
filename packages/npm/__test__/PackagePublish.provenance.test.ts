@@ -258,6 +258,9 @@ describe("PackagePublish.publishWithProvenance", () => {
 			});
 			const error = yield* failWith(h);
 			assert.strictEqual(error.kind, "publish");
+			// pnpm ran, so the message a release log shows must not send a reader to npm.
+			assert.strictEqual(error.tool, "pnpm");
+			assert.match(error.message, /^pnpm publish failed/);
 			assert.strictEqual(error.exitCode, 1);
 			assert.include(error.output ?? "", "ERR_PNPM_PROVENANCE_IDENTITY_TOKEN");
 			assert.strictEqual(h.spawns.filter((s) => isPublish(argsOf(s))).length, 1, "exactly one publish");

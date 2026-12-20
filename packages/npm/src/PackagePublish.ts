@@ -513,6 +513,7 @@ const veiled = OutputVeil.veil((error) => {
 	if (error.output === undefined && cause === error.cause) return error;
 	return new PublishError({
 		kind: error.kind,
+		...(error.tool === undefined ? {} : { tool: error.tool }),
 		...(error.subject === undefined ? {} : { subject: error.subject }),
 		...(error.registry === undefined ? {} : { registry: error.registry }),
 		...(error.exitCode === undefined ? {} : { exitCode: error.exitCode }),
@@ -794,6 +795,7 @@ const make = Effect.fnUntraced(function* () {
 			) =>
 				new PublishError({
 					kind,
+					tool: "pnpm",
 					subject: tarballPath,
 					...(kind === "manifest" ? {} : { registry }),
 					...fields,
