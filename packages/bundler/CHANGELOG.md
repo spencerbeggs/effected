@@ -1,5 +1,17 @@
 # @effected/bundler
 
+## 0.14.5
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.24.0 | 0.24.1 |
+| @effected/env | dependency | updated | 0.15.1 | 0.15.1 |
+| @effected/npm | dependency | updated | 0.41.0 | 0.41.1 |
+| @effected/package-json | dependency | updated | 0.35.11 | 0.35.12 |
+| @effected/workspaces | dependency | updated | 0.53.4 | 0.53.5 |
+
 ## 0.14.4
 
 ### Dependencies

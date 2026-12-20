@@ -1,5 +1,13 @@
 # @effected/bun
 
+## 0.3.10
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/npm | dependency | updated | 0.41.0 | 0.41.1 |
+
 ## 0.3.9
 
 ### Dependencies
