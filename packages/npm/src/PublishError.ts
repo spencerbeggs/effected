@@ -38,6 +38,11 @@ export class PublishError extends Schema.TaggedError<PublishError>()("PublishErr
 		"registry-override",
 		"pnpm-version",
 	]),
+	/**
+	 * The tool the step ran, when it was not npm: `"pnpm"` on every error `publishWithProvenance` raises. Absent means
+	 * npm. The message names it, so a failed signed publish reads `pnpm publish failed`.
+	 */
+	tool: Schema.optionalKey(Schema.Literals(["npm", "pnpm"])),
 	/** The package directory or tarball the step was working on. */
 	subject: Schema.optionalKey(Schema.String),
 	/**
@@ -62,11 +67,11 @@ export class PublishError extends Schema.TaggedError<PublishError>()("PublishErr
 		const tail = this.output === undefined || this.output.trim() === "" ? "" : `:\n${this.output.trim()}`;
 		switch (this.kind) {
 			case "auth":
-				return `Could not write npm auth for ${this.registry ?? "the registry"}${tail}`;
+				return `Could not write ${this.tool ?? "npm"} auth for ${this.registry ?? "the registry"}${tail}`;
 			case "pack":
 				return `npm pack failed${where}${code}${tail}`;
 			case "publish":
-				return `npm publish failed${where}${code}${tail}`;
+				return `${this.tool ?? "npm"} publish failed${where}${code}${tail}`;
 			case "output":
 				return `npm produced unreadable output${where}${tail}`;
 			case "digest":
