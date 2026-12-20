@@ -137,7 +137,8 @@ advice to a reader — human or machine — is an **annotation**.
 Consequences:
 
 - A `Schema.isPattern` check reaches the document as `pattern` only when its
-  regex carries the `u` flag (and no `i`, `m` or `v`). `Schema.isPattern(/\S/)`
+  regex carries `u` and no other flag but `d`, `g` or `y`, so `i`, `m`, `s`
+  and `v` each block it. `Schema.isPattern(/\S/)`
   still validates on decode but emits a bare `{"type":"string"}`, so the
   published contract is looser than the code; write `/\S/u`.
 - Adopting `x-ai-*` on an already-published, versioned document rewrites
