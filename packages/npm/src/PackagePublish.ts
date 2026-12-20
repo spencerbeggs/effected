@@ -833,6 +833,16 @@ const make = Effect.fnUntraced(function* () {
 					const pnpm = (args: ReadonlyArray<string>, kind: "pnpm-version" | "publish") =>
 						discharge(
 							launch("pnpm", options.pnpmSpec, args).pipe(
+								// The shared launcher builds its errors with no tool, for npm's sake.
+								Effect.mapError(
+									(error) =>
+										new PublishError({
+											kind: error.kind,
+											tool: "pnpm",
+											subject: tarballPath,
+											...(error.cause === undefined ? {} : { cause: error.cause }),
+										}),
+								),
 								Effect.flatMap((command) =>
 									Run.collect(Run.extendEnv(ChildProcess.setCwd(command, dir), env), { redact: [secret] }).pipe(
 										Effect.catch((cause) => Effect.fail(failure(kind, { cause }))),

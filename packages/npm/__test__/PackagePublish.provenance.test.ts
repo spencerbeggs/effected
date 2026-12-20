@@ -381,6 +381,7 @@ describe("PackagePublish.publishWithProvenance", () => {
 			const h = harness(yield* tarballOf(manifest()));
 			const error = yield* failWith(h, { pnpmSpec: "pnpm@12.30.1" });
 			assert.strictEqual(error.kind, "executor");
+			assert.strictEqual(error.tool, "pnpm");
 			assert.lengthOf(h.spawns, 0);
 			assert.deepStrictEqual(leftovers(h), []);
 		}),
