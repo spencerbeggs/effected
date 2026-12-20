@@ -15,6 +15,7 @@ import type {
 	SnapshotNode,
 	Source,
 	SourceFamily,
+	Watch,
 } from "../FactGraph.js";
 import type { UsageReason } from "../FactGraphUsageError.js";
 import { FactGraphUsageError } from "../FactGraphUsageError.js";
@@ -78,8 +79,18 @@ interface FactRecord {
 export const set = <A>(source: Source<A>, value: A): Change => ({ source, value }) as ValuedChange;
 
 /** `FactGraph.label`: a node's name, and its family key in brackets when it has one. */
-export const labelOf = ({ name, key }: { readonly name: string; readonly key: string | undefined }): string =>
+export const labelOf = ({ name, key }: { readonly name: string; readonly key?: string | undefined }): string =>
 	key === undefined ? name : `${name}[${key}]`;
+
+/**
+ * `FactGraph.nodeId`: what a watch tells a node by. A source is its label, which the graph keeps unique among names. A
+ * family's fact is its name and key around a NUL, because its label can be a plain node's name too.
+ */
+export const nodeIdOf = (node: {
+	readonly kind: "source" | "fact";
+	readonly name: string;
+	readonly key?: string | undefined;
+}): string => (node.kind === "source" || node.key === undefined ? labelOf(node) : `${node.name}\0${node.key}`);
 
 const defaultEquals: Equals = (previous, next) => Equal.equals(previous, next);
 
@@ -169,6 +180,14 @@ export const makeGraph = (
 		byAtom.set(record.atom, record);
 	};
 	let buffer: Array<Recomputed> = [];
+	/** The open watches, each with the ids it has not given out yet. A `Set` keeps them once each, in the order noted. */
+	const watches = new Set<Set<string>>();
+	/** Notes on every open watch that a node's revision moved, or that the node was released. */
+	const moved = (record: SourceRecord | FactRecord): void => {
+		if (watches.size === 0) return;
+		const id = nodeIdOf(record);
+		for (const pending of watches) pending.add(id);
+	};
 	/**
 	 * The one counter every revision is drawn from. A node's revision is the value of this clock at its last change, so
 	 * a number is never repeated across the graph: a member released and built afresh cannot reproduce a revision its
@@ -446,7 +465,10 @@ export const makeGraph = (
 					// Computed again through a handle kept after the member left its family: its node is back.
 					if (record.dropped) lingering.add(record);
 					// The registry's own cutoff test, so the revision moves exactly when dependents are told.
-					if (record.last === undefined || !same(record.last, result)) record.revision = ++revisionClock;
+					if (record.last === undefined || !same(record.last, result)) {
+						record.revision = ++revisionClock;
+						moved(record);
+					}
 					record.last = result;
 					return result;
 				};
@@ -558,6 +580,7 @@ export const makeGraph = (
 					// must not drop a member built afresh for the key since.
 					drop: () => {
 						if (members.get(key) === entry) members.delete(key);
+						if (!record.dropped) moved(record);
 						record.dropped = true;
 						lingering.add(record);
 						entry.release();
@@ -624,6 +647,11 @@ export const makeGraph = (
 				outsideCompute("peek", "membership a fact needs must come from a source");
 				return Option.fromUndefinedOr(members.get(key));
 			},
+			current: (key) => {
+				live();
+				outsideCompute("current", "membership a fact needs must come from a source");
+				return Option.map(Option.fromUndefinedOr(members.get(key)), (held) => registry.get(sourceOf(held).atom) as A);
+			},
 			remove: (key) => {
 				live();
 				const held = members.get(key);
@@ -664,6 +692,7 @@ export const makeGraph = (
 						if (record.equals(registry.get(record.atom), value)) continue;
 						registry.set(record.atom, value);
 						record.revision = ++revisionClock;
+						moved(record);
 						changed.push(labelOf(record));
 					}
 				});
@@ -756,6 +785,7 @@ export const makeGraph = (
 			member.drop?.();
 		}
 		record.removed = true;
+		moved(record);
 		record.release();
 		names.delete(labelOf(record));
 		record.drop?.();
@@ -768,6 +798,11 @@ export const makeGraph = (
 		sourceFamily,
 		commit,
 		get,
+		getOrThrow: <A>(node: Fact<A>): A => {
+			const result = get(node);
+			if (result._tag === "Failure") throw result.failure;
+			return result.success;
+		},
 		current: <A>(node: Source<A>): A => {
 			live();
 			outsideCompute("current", "read the source through read");
@@ -787,11 +822,31 @@ export const makeGraph = (
 			buffer = [];
 			return out;
 		},
+		watch: (): Watch => {
+			live();
+			outsideCompute("watch", "what a watch notes is not a dependency");
+			const pending = new Set<string>();
+			watches.add(pending);
+			return {
+				take: () => {
+					outsideCompute("take", "what a watch notes is not a dependency");
+					const out = [...pending];
+					pending.clear();
+					return out;
+				},
+				close: () => {
+					watches.delete(pending);
+					pending.clear();
+				},
+			};
+		},
 		dispose: () => {
 			if (disposed) return;
 			if (committing) usage("nested-commit", "dispose was called while a commit was running");
 			notInCompute("dispose");
 			disposed = true;
+			// The lists stay with their watches, which can still take them; nothing notes a disposed graph.
+			watches.clear();
 			registry.dispose();
 		},
 	};

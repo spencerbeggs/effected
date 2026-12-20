@@ -29,7 +29,13 @@ export type { OtlpCollectorUntilOptions } from "./OtlpCollector.js";
 export { OtlpCollector, OtlpCollectorServer, OtlpCollectorTimeout } from "./OtlpCollector.js";
 export type { SourceProcessOptions, SourceProcessResult } from "./SourceProcess.js";
 export { SourceProcess } from "./SourceProcess.js";
-export type { CapturedSpan, SpanAncestorsOptions, SpanCaptureShape, SpanOutcome } from "./SpanCapture.js";
+export type {
+	CapturedSpan,
+	SpanAncestorsOptions,
+	SpanCaptureOptions,
+	SpanCaptureShape,
+	SpanOutcome,
+} from "./SpanCapture.js";
 export { SpanCapture } from "./SpanCapture.js";
 export { SpawnFaults } from "./SpawnFaults.js";
 export type { TypesDiffer, TypesMatch } from "./TypeEquality.js";

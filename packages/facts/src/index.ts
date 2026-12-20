@@ -25,5 +25,6 @@ export {
 	type SnapshotNode,
 	type Source,
 	type SourceFamily,
+	type Watch,
 } from "./FactGraph.js";
 export { FactGraphUsageError, type UsageReason } from "./FactGraphUsageError.js";

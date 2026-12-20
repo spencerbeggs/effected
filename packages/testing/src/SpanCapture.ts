@@ -75,6 +75,26 @@ export interface SpanAncestorsOptions {
 	readonly until?: string;
 }
 
+/**
+ * How a {@link SpanCapture} capture is made.
+ *
+ * @public
+ */
+export interface SpanCaptureOptions {
+	/**
+	 * Runs inside every captured span's `end`, before the capture records that end, so a test can land something, such
+	 * as an interruption, at the instant a span ends.
+	 *
+	 * @remarks
+	 * It is given the span as it stood just before this end: `timesEnded` is the count before it, so `0` on a first
+	 * end, and `outcome` is `"unended"` there. It runs on every call to `end`, a second one included, which then sees
+	 * `timesEnded` `1` and the first end's outcome. It runs synchronously in the fiber that ends the span. When it
+	 * throws, the end is recorded all the same, the count and the outcome as if it had returned, and the error is
+	 * thrown on from `end`; under core's own span ending, the program whose span it was then dies with it.
+	 */
+	readonly onEnd?: (span: CapturedSpan) => void;
+}
+
 const outcomeOf = (span: Tracer.NativeSpan): SpanOutcome => {
 	if (span.status._tag !== "Ended") return "unended";
 	const exit = span.status.exit;
@@ -84,12 +104,17 @@ const outcomeOf = (span: Tracer.NativeSpan): SpanOutcome => {
 	return "interrupt";
 };
 
-/** Core's span, counting how often it is ended. */
+/** Core's span, counting how often it is ended, and running `onEnd` before each end is recorded. */
 class CountedSpan extends Tracer.NativeSpan {
 	timesEnded = 0;
+	onEnd: ((span: CapturedSpan) => void) | undefined;
 	override end(endTime: bigint, exit: Exit.Exit<unknown, unknown>): void {
-		this.timesEnded++;
-		super.end(endTime, exit);
+		try {
+			this.onEnd?.(snapshot(this));
+		} finally {
+			this.timesEnded++;
+			super.end(endTime, exit);
+		}
 	}
 }
 
@@ -106,12 +131,16 @@ const snapshot = (span: CountedSpan): CapturedSpan => ({
 });
 
 /** One capture: a tracer that keeps every span it is asked for, and the service that reads them. */
-const makeCapture = (): { readonly tracer: Tracer.Tracer; readonly shape: SpanCaptureShape } => {
+const makeCapture = (
+	options: SpanCaptureOptions | undefined,
+): { readonly tracer: Tracer.Tracer; readonly shape: SpanCaptureShape } => {
 	const started: Array<CountedSpan> = [];
+	const onEnd = options?.onEnd;
 	const tracer = Tracer.make({
-		span: (options) => {
+		span: (spanOptions) => {
 			// `sampled` arrives already decided by core, and the native span carries it through.
-			const span = new CountedSpan(options);
+			const span = new CountedSpan(spanOptions);
+			span.onEnd = onEnd;
 			started.push(span);
 			return span;
 		},
@@ -180,12 +209,38 @@ export class SpanCapture extends Context.Service<SpanCapture, SpanCaptureShape>(
 	 * Never fails: the effect's own failure, defect or interruption is the `exit`. The spans are read once the effect
 	 * has finished, so a span reads `"unended"` only when nothing ended it, such as one made with `Effect.makeSpan`
 	 * and never closed. Each call captures on its own, so two runs in one test never see each other's spans.
+	 *
+	 * `options.onEnd` runs inside each span's `end`, before the end is recorded ({@link SpanCaptureOptions}). A fiber
+	 * the effect forks inherits the capture, so a test that must interrupt a fiber as one of its spans ends forks it
+	 * inside `effect` and interrupts it from `onEnd`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { assert, it } from "@effect/vitest";
+	 * import { SpanCapture } from "@effected/plugin/testing";
+	 * import { Effect, Fiber } from "effect";
+	 *
+	 * it.effect("ends the step once when its fiber is interrupted while it ends", () =>
+	 *   Effect.gen(function* () {
+	 *     let fiber: Fiber.Fiber<unknown, unknown> | undefined;
+	 *     const { spans } = yield* SpanCapture.run(
+	 *       Effect.gen(function* () {
+	 *         fiber = yield* Effect.forkChild(Effect.void.pipe(Effect.withSpan("Jobs.step"), Effect.withSpan("Jobs.run")));
+	 *         return yield* Fiber.await(fiber);
+	 *       }),
+	 *       { onEnd: (span) => (span.name === "Jobs.step" ? fiber?.interruptUnsafe() : undefined) },
+	 *     );
+	 *     assert.strictEqual(spans.find((span) => span.name === "Jobs.step")?.timesEnded, 1);
+	 *   }),
+	 * );
+	 * ```
 	 */
 	static readonly run = <A, E, R>(
 		effect: Effect.Effect<A, E, R>,
+		options?: SpanCaptureOptions,
 	): Effect.Effect<{ readonly exit: Exit.Exit<A, E>; readonly spans: ReadonlyArray<CapturedSpan> }, never, R> =>
 		Effect.suspend(() => {
-			const { tracer, shape } = makeCapture();
+			const { tracer, shape } = makeCapture(options);
 			return Effect.exit(effect).pipe(
 				Effect.withTracer(tracer),
 				Effect.flatMap((exit) => Effect.map(shape.spans, (spans) => ({ exit, spans }))),
@@ -239,6 +294,22 @@ export class SpanCapture extends Context.Service<SpanCapture, SpanCaptureShape>(
 	): ReadonlyArray<string> => SpanCapture.ancestors(spans, span, options).map((ancestor) => ancestor.name);
 
 	/**
+	 * {@link SpanCapture.layer} with options: `onEnd` runs inside each captured span's `end`, before the end is
+	 * recorded ({@link SpanCaptureOptions}).
+	 *
+	 * @remarks
+	 * Each call makes a new layer, and layers are shared by reference, so bind the result to a `const` when more than
+	 * one provide must see one capture.
+	 */
+	static readonly layerWith = (options: SpanCaptureOptions): Layer.Layer<SpanCapture> =>
+		Layer.effectContext(
+			Effect.sync(() => {
+				const { tracer, shape } = makeCapture(options);
+				return Context.make(SpanCapture, shape).pipe(Context.add(Tracer.Tracer, tracer));
+			}),
+		);
+
+	/**
 	 * Installs a capturing tracer and provides the `SpanCapture` service that reads it.
 	 *
 	 * @remarks
@@ -265,10 +336,5 @@ export class SpanCapture extends Context.Service<SpanCapture, SpanCaptureShape>(
 	 * );
 	 * ```
 	 */
-	static readonly layer: Layer.Layer<SpanCapture> = Layer.effectContext(
-		Effect.sync(() => {
-			const { tracer, shape } = makeCapture();
-			return Context.make(SpanCapture, shape).pipe(Context.add(Tracer.Tracer, tracer));
-		}),
-	);
+	static readonly layer: Layer.Layer<SpanCapture> = SpanCapture.layerWith({});
 }

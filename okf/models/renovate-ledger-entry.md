@@ -23,10 +23,10 @@ sources:
     resource: applicable.mjs fixture probe of floor membership on 2026-11-05
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T02:24:02Z
+  at: 2026-12-20T01:05:24Z
 x-okfit-integrity:
   generated:
-    body: be1a9666a8a798d8
+    body: 59c33f2a29d2ac20
 ---
 
 # An upgrade-ledger entry is one change, selected by the versions a consumer's upgrade crosses
@@ -195,6 +195,15 @@ round at `previous`:
   that tag with `gh api repos/<repo>/contents/<path>?ref=<tag>`, and then
   repeats the check against the fetched round's own baseline. The chain
   is capped at 10 rounds, the current one included.
+
+The chain also has to start late enough. The ledger a consumer has
+installed can be older than the release it is upgrading to, and would
+then report no entries for that release. So when the upgrade moved
+`@effected/pnpm-plugin-effected` to version `V`, the script starts from
+the ledger at the tag `@effected/pnpm-plugin-effected@V`, fetched the same
+way from `plugin/skills/upgrade/references/ledger`, in place of the
+shipped one. A failed fetch exits 1 and names the tag. Under `--offline`
+the shipped ledger is used with a warning that it may predate the release.
 
 Each `gh` call runs with `GH_HOST` and `GH_REPO` removed from its
 environment, an empty `GH_TOKEN` removed and `GH_PAGER=cat`. A consumer

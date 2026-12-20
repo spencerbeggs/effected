@@ -74,6 +74,24 @@ const save = (target: string, text: string) =>
 
 `readText`'s steps are `confine`, `read` (an absent file is `NotFound` here, confined or not) and `decode` (bytes that are not UTF-8, `InvalidData`).
 
+A confinement refusal is asked about on the error itself, never by matching `operation`. `error.isConfinementRefusal` says whether `confineTo` refused, `error.refusalReason` names the rule (`linked-target`, `linked-directory`, `changed`, ...), and `error.linkLeads` says where the link behind it leads, `Option.some("inside")` or `Option.some("outside")` against the root's real path. A link that stays inside the root is something a user can fix by pointing at the real file. A link that leaves it is an escape. The answer comes from the refusal, so it takes no second look at the disk. `AtomicFile.isConfinementRefusal`, `AtomicFile.refusalReason` and `AtomicFile.linkLeads` answer the same questions for a bare `PlatformError`.
+
+```ts
+import { AtomicFile } from "@effected/files";
+import { Effect, Option } from "effect";
+
+const read = (target: string) =>
+  AtomicFile.readText(target, { confineTo: "/work/repo" }).pipe(
+    Effect.catchTag("AtomicFileReadError", (error) =>
+      Option.contains(error.linkLeads, "inside")
+        ? Effect.succeed(undefined) // a link inside the repo: skip it and say where it points
+        : Effect.fail(error),
+    ),
+  );
+```
+
+`linkLeads` is judged on the target's whole real path, with every link followed. A dangling link counts as `"outside"` wherever its text points. For `changed`, it describes what stands at the path now: `None` when nothing there is a link. A target that is outside the root without any link (`reason: "outside"`) answers `None`.
+
 ## Creating a file only if it is absent
 
 `AtomicFile.create(target, content, options?)` writes the content to a temp file beside the target and publishes it with a hard link, so the file appears whole or not at all and of concurrent creators exactly one succeeds. An existing entry, a symbolic link included, fails `AtomicFileExistsError`; any other failure is `AtomicFileCreateError` with the step in `operation`.
@@ -119,6 +137,18 @@ const scan = Effect.gen(function* () {
   if (read.truncated) return undefined; // too large to judge
   return new TextDecoder().decode(read.bytes);
 });
+```
+
+`AtomicFile.readPrefix(target, { maxBytes, confineTo?, links? })` is the same read for a caller that keeps a capped prefix and must still report how large the file is. It answers `{ bytes, size }`: `size` comes from the open file's `stat`, and the read never asks for more than `Math.min(size, maxBytes)` bytes, in pieces of at most 64 KiB, so it never holds more than the cap. `bytes.length < size` means the file holds more. A file that grows during the read is answered at the size it had when it was opened. Its errors, refusals and `refusalReason` are `readBytes`' own.
+
+```ts
+import { AtomicFile } from "@effected/files";
+import { Effect } from "effect";
+
+const index = Effect.map(
+  AtomicFile.readPrefix("docs/big.md", { maxBytes: 2_000_000, confineTo: "/work/repo" }),
+  ({ bytes, size }) => ({ text: new TextDecoder().decode(bytes), size }),
+);
 ```
 
 ## What confinement closes on each platform

@@ -156,10 +156,9 @@ ${VENDOR_NOTE}
 ${TSX_NOTE}
 
 <user_invoked_skills>
-Two skills run only when the user invokes them, so the skill listing does not
-show them: /effected:upgrade moves a repository onto a new kit release, and
-/effected:bootstrapping-an-action turns the action template into a planned
-action.
+One skill runs only when the user invokes it, so the skill listing does not
+show it: /effected:bootstrapping-an-action turns the action template into a
+planned action.
 </user_invoked_skills>
 
 <agents>

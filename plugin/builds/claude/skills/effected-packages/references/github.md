@@ -345,7 +345,12 @@ tempted to reach for `as`.
   detailsUrl? }?)` (completing stays on `complete`),
   `complete(id, conclusion, output?)`, `updateRef` / `completeRef` (the same
   PATCH, answering the decoded `CheckRunRef`; `update` and `complete` discard
-  the response), `list(ref, { checkName?, appId?, status?, filter?, page? }?)`
+  the response), `updateIfOpen(id, output?, options?)` → `{ updated, run }`
+  (reads the run and skips the PATCH when it has completed; the read and the
+  write are two requests, so a completion landing between them is still
+  overwritten, and GitHub can then leave the run open with its conclusion
+  set: test the answer with `run.reopened` and complete the run again),
+  `list(ref, { checkName?, appId?, status?, filter?, page? }?)`
   → `CheckRunRef[]` (GitHub's default `filter` is `latest`, newest per name),
   `findByExternalId(headSha, name,
   externalId)` → `Option<CheckRunRef>` (every run of the commit by name,

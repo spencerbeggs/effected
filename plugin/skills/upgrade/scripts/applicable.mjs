@@ -17,6 +17,13 @@
 // earlier rounds are fetched from the plugin's previous release tags with `gh`
 // (skipped under `--offline`, which prints the command to run instead).
 //
+// When the upgrade moved the catalog plugin (`@effected/pnpm-plugin-effected`)
+// to a release, the ledger at that release's tag replaces the shipped one as
+// the newest round, fetched the same way: the plugin installed here may predate
+// the release, and its ledger would miss that release's entries. Under
+// `--offline`, or when the fetch fails, a warning on stderr says the shipped
+// ledger may be older than the installed release.
+//
 // `--check` validates every entry and the baseline, and prints each problem.
 //
 // Exit codes: 0 done, 1 a failure (unreadable lockfile, bad entry, fetch
@@ -33,6 +40,9 @@ const KINDS = ["security", "breaking", "behaviour", "tooling", "adopt"];
 const SHOWS = ["typed", "behavioural", "none"];
 const MAX_CHAIN = 10;
 const MAX_HITS = 20;
+const CATALOG_PLUGIN = "@effected/pnpm-plugin-effected";
+// Where the ledger lives in the repository at a catalog plugin release tag.
+const LEDGER_PATH = "plugin/skills/upgrade/references/ledger";
 
 // ── arguments ──────────────────────────────────────────────────────────────
 
@@ -379,6 +389,13 @@ export function olderThanBaseline(baseline, before) {
 	return false;
 }
 
+/** The catalog plugin's release tag when the upgrade moved it, else null. */
+export function catalogReleaseTag(before, after) {
+	const from = lowest(before.get(CATALOG_PLUGIN));
+	const to = highest(after.get(CATALOG_PLUGIN));
+	return from && to && compareVersions(from, to) < 0 ? `${CATALOG_PLUGIN}@${to}` : null;
+}
+
 // ── git and gh ─────────────────────────────────────────────────────────────
 
 function git(root, args) {
@@ -498,6 +515,22 @@ function main() {
 	const rounds = [];
 	const notices = [];
 	let dir = ledgerDir;
+	const release = catalogReleaseTag(before, after);
+	if (release) {
+		const stale = `the shipped ledger may predate ${release}, which the lockfile resolves, and miss its entries; update the effected agent plugin`;
+		if (opts.offline) {
+			notices.push(`${stale}, or rerun without --offline to fetch the ledger at ${release}`);
+			process.stderr.write(`applicable: warning: ${notices.at(-1)}\n`);
+		} else {
+			try {
+				dir = fetchRound({ repo: readLedger(ledgerDir).baseline.repo, path: LEDGER_PATH }, release);
+			} catch (err) {
+				throw new Error(
+					`cannot fetch the ledger at ${release} (${err.message.split("\n")[0]}); ${stale}, or rerun with --offline to use it as it is`,
+				);
+			}
+		}
+	}
 	for (let depth = 0; depth < MAX_CHAIN; depth++) {
 		const ledger = readLedger(dir);
 		rounds.push({ dir, ...ledger });

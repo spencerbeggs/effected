@@ -331,3 +331,100 @@ describe("SpanCapture timesEnded", () => {
 		}),
 	);
 });
+
+describe("SpanCapture onEnd", () => {
+	it.effect("runs inside each end, before the end is recorded, with the span's name", () =>
+		Effect.gen(function* () {
+			const seen: Array<[string, number, string]> = [];
+			const { spans } = yield* SpanCapture.run(Effect.void.pipe(Effect.withSpan("inner"), Effect.withSpan("outer")), {
+				onEnd: (span) => seen.push([span.name, span.timesEnded, span.outcome]),
+			});
+			// Inside the callback each span still reads as not yet ended; the read after the run shows the end recorded.
+			assert.deepStrictEqual(seen, [
+				["inner", 0, "unended"],
+				["outer", 0, "unended"],
+			]);
+			assert.deepStrictEqual(
+				spans.map((span) => [span.name, span.timesEnded, span.outcome]),
+				[
+					["outer", 1, "success"],
+					["inner", 1, "success"],
+				],
+			);
+		}),
+	);
+
+	it.effect("runs for every end, a second one included, which sees the first", () =>
+		Effect.gen(function* () {
+			const seen: Array<[string, number, string]> = [];
+			yield* SpanCapture.run(
+				Effect.gen(function* () {
+					const twice = yield* Effect.makeSpan("twice");
+					twice.end(1n, Exit.void);
+					twice.end(2n, Exit.fail("late"));
+				}),
+				{ onEnd: (span) => seen.push([span.name, span.timesEnded, span.outcome]) },
+			);
+			assert.deepStrictEqual(seen, [
+				["twice", 0, "unended"],
+				["twice", 1, "success"],
+			]);
+		}),
+	);
+
+	it.effect("records the end when the callback throws, and the program dies with the error", () =>
+		Effect.gen(function* () {
+			const boom = new Error("boom");
+			const { exit, spans } = yield* SpanCapture.run(Effect.succeed(1).pipe(Effect.withSpan("throws")), {
+				onEnd: () => {
+					throw boom;
+				},
+			});
+			assert.deepStrictEqual(
+				spans.map((span) => [span.name, span.timesEnded, span.outcome]),
+				[["throws", 1, "success"]],
+			);
+			if (exit._tag !== "Failure") return assert.fail("the program did not die");
+			assert.isTrue(exit.cause.reasons.some((reason) => reason._tag === "Die" && reason.defect === boom));
+		}),
+	);
+
+	it.effect("an interruption landed inside a span's end ends it exactly once", () =>
+		Effect.gen(function* () {
+			let fiber: Fiber.Fiber<unknown, unknown> | undefined;
+			const { spans } = yield* SpanCapture.run(
+				Effect.gen(function* () {
+					fiber = yield* Effect.forkChild(Effect.void.pipe(Effect.withSpan("Jobs.step"), Effect.withSpan("Jobs.run")));
+					return yield* Fiber.await(fiber);
+				}),
+				{ onEnd: (span) => (span.name === "Jobs.step" ? fiber?.interruptUnsafe() : undefined) },
+			);
+			if (fiber === undefined) return assert.fail("the run forked no fiber");
+			const exit = yield* Fiber.await(fiber);
+			// The control: the interruption did land, so the forked run did not succeed.
+			assert.isTrue(exit._tag === "Failure" && exit.cause.reasons.some((reason) => reason._tag === "Interrupt"));
+			assert.deepStrictEqual(
+				spans.map((span) => [span.name, span.timesEnded, span.outcome]),
+				[
+					["Jobs.run", 1, "interrupt"],
+					["Jobs.step", 1, "success"],
+				],
+			);
+		}),
+	);
+
+	it.effect("runs under the layer form too", () =>
+		Effect.gen(function* () {
+			const seen: Array<string> = [];
+			yield* Effect.gen(function* () {
+				const capture = yield* SpanCapture;
+				yield* Effect.void.pipe(Effect.withSpan("layered"));
+				assert.deepStrictEqual(
+					Option.map(yield* capture.find("layered"), (span) => span.timesEnded),
+					Option.some(1),
+				);
+			}).pipe(Effect.provide(SpanCapture.layerWith({ onEnd: (span) => seen.push(span.name) })));
+			assert.deepStrictEqual(seen, ["layered"]);
+		}),
+	);
+});

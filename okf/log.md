@@ -1,5 +1,16 @@
 # Log
 
+## 2026-12-20
+
+* Updated @effected/facts
+* Updated @effected/files
+* Updated @effected/github
+* Updated @effected/github resource services
+* Updated @effected/testing
+* Updated An upgrade-ledger entry is one change, selected by the versions a consumer's upgrade crosses
+* Updated GitHub ignores a status sent to a completed check run but applies its output and conclusion
+* Updated Testing standards
+
 ## 2026-12-19
 
 * Updated pnpm

@@ -53,10 +53,10 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-19T03:21:35Z
+  at: 2026-12-20T01:05:24Z
 x-okfit-integrity:
   generated:
-    body: 51a8d040a692a0ac
+    body: 178f564d1883bf17
 ---
 
 # @effected/testing
@@ -216,6 +216,18 @@ another, such as `"server"`), `sampled`
 `"failure"`, `"defect"`, `"interrupt"`, or `"unended"` for a span nothing
 has ended. `timesEnded` counts the ends: core's span ignores every end after
 the first, so a second one shows nowhere else.
+
+`SpanCapture.run(effect, options?)` and `SpanCapture.layerWith(options)`
+take `SpanCaptureOptions`, whose `onEnd` is a synchronous callback run inside
+every captured span's `end`, a second end included, before the capture records
+that end (`SpanCapture.layer` is `layerWith({})`). It is given the span's
+`CapturedSpan` as it stood just before: `timesEnded` is the count before this
+end and `outcome` is `"unended"` on a first one. A throw from it leaves the
+capture whole: the end is recorded in a `finally`, then the error is thrown on
+from `end`, and under core's own span ending the program dies with it. It is
+how a test lands an interruption inside a span's end (okfit's A30, which
+retired its `makeEndCounter` helper): fork the program inside `run`'s effect
+and call `fiber.interruptUnsafe()` from `onEnd`.
 
 `SpanCapture.ancestors(spans, span, options?)` answers the ancestors of
 `span` among one read of a capture, nearest first and root last, and

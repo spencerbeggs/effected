@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-15T20:27:40Z
+  at: 2026-12-20T01:05:24Z
 x-okfit-integrity:
   generated:
-    body: 9d8635c37dfee5ef
+    body: 70d6fc69fea988d4
 ---
 
 # @effected/github resource services
@@ -389,7 +389,10 @@ Outside the bracket, the run's surface is additive over the original
   answers `{ updated, run }`, either the PATCH's run or the completed run it
   read. A read then a write is two requests and GitHub offers no
   conditional check-run update, so the guard narrows the race with a
-  concurrent completion but cannot close it. It is a separate member, not
+  concurrent completion but cannot close it. When the completion lands in
+  that gap, GitHub can apply the status and leave the run open with its
+  conclusion still set; `CheckRunRef.reopened` tests an answer for that
+  shape, and the caller completes the run again from the verdict it holds. It is a separate member, not
   an option on `updateRef`. A return type that changed with an option would
   break every double that stubs `update` or `updateRef` with a plain effect.
   Its read retries a 404 as the PATCH routes do.

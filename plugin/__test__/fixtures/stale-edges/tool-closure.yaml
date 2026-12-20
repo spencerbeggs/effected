@@ -1,0 +1,62 @@
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    devDependencies:
+      '@effected/glob':
+        specifier: ^0.27.0
+        version: 0.27.0(effect@4.2.1)
+      '@savvy-web/silk':
+        specifier: ^5.1.22
+        version: 5.1.22(effect@4.2.1)
+      '@effected/bun':
+        specifier: ^0.3.1
+        version: 0.3.1(effect@4.2.1)
+
+packages:
+
+  '@effected/bun@0.3.1':
+    resolution: {integrity: sha512-x}
+
+  '@effected/changesets@0.18.0':
+    resolution: {integrity: sha512-x}
+
+  '@effected/glob@0.26.1':
+    resolution: {integrity: sha512-x}
+
+  '@effected/glob@0.27.0':
+    resolution: {integrity: sha512-x}
+
+  '@savvy-web/silk@5.1.22':
+    resolution: {integrity: sha512-x}
+
+  effect@4.2.1:
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  '@effected/bun@0.3.1(effect@4.2.1)':
+    dependencies:
+      '@effected/glob': 0.26.1(effect@4.2.1)
+      effect: 4.2.1
+
+  '@effected/changesets@0.18.0(effect@4.2.1)':
+    dependencies:
+      '@effected/glob': 0.26.1(effect@4.2.1)
+      effect: 4.2.1
+
+  '@effected/glob@0.26.1(effect@4.2.1)':
+    dependencies:
+      effect: 4.2.1
+
+  '@effected/glob@0.27.0(effect@4.2.1)':
+    dependencies:
+      effect: 4.2.1
+
+  '@savvy-web/silk@5.1.22(effect@4.2.1)':
+    dependencies:
+      '@effected/changesets': 0.18.0(effect@4.2.1)
+      effect: 4.2.1
+
+  effect@4.2.1: {}

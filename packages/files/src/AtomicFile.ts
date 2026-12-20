@@ -209,6 +209,40 @@ export type AtomicFileReadRefusalReason = AtomicFileRefusalReason | "resolves-ou
 export type AtomicFileConfinementReason = AtomicFileReadRefusalReason | "opened-outside" | "changed";
 
 /**
+ * Where the link behind a confinement refusal leads, judged against the
+ * root's real path: what the `linkLeads` of a step error,
+ * {@link AtomicFile.linkLeads} and the `Refused` answer's `linkLeads` say.
+ *
+ * @remarks
+ * `"inside"` when the target's whole real path, every link on the way
+ * followed, lies strictly below the root's real path; `"outside"` otherwise,
+ * the root itself included. A target that does not resolve is judged where it
+ * would land, by the walk behind `wouldResolve`: a missing file under a
+ * directory link that stays inside is `"inside"`. A dangling link anywhere on
+ * the way is `"outside"`, wherever its text points, and so is a target whose
+ * landing cannot be found (a link cycle): nothing proves where a later write
+ * through it would land.
+ *
+ * Which refusals carry it, by {@link AtomicFileConfinementReason}:
+ *
+ * - `"linked-target"`, `"linked-directory"`, `"resolved-elsewhere"`: always,
+ *   by the rule above.
+ * - `"resolves-outside"`: `"outside"` when the target as passed lies inside
+ *   the root, so only a link can have taken it out; absent for a target that
+ *   is outside the root as passed, which no link took there.
+ * - `"changed"`: what stands at the path now, from the second resolve the
+ *   read already made. Absent when the target now resolves to its own path
+ *   under the root's real path, so no link is in the way; otherwise where the
+ *   link now there leads.
+ * - `"opened-outside"`: always `"outside"`, the file the platform says was
+ *   opened.
+ * - `"outside"`: never; no link is involved.
+ *
+ * @public
+ */
+export type AtomicFileLinkLeads = "inside" | "outside";
+
+/**
  * The answer of {@link AtomicFile.checkConfined} and
  * {@link AtomicFile.checkReadable}: the write or read would act on `path`, or
  * it would be refused. `checkReadable` under `links: "resolve"` has a third
@@ -354,6 +388,17 @@ export type AtomicFileConfinement<Reason extends string = AtomicFileRefusalReaso
 			 * links names its first link only.
 			 */
 			readonly danglingLink?: string;
+			/**
+			 * Where the link behind the refusal leads, by {@link AtomicFileLinkLeads}'
+			 * rule, which says for which `reason` it is present.
+			 *
+			 * @remarks
+			 * The check derives it from `resolved`, `wouldResolve` and `danglingLink`,
+			 * so it costs no filesystem call of its own. It equals the `linkLeads` a
+			 * running operation's refusal carries for the same path, unless the path
+			 * changed between the two.
+			 */
+			readonly linkLeads?: AtomicFileLinkLeads;
 	  };
 
 /**
@@ -590,13 +635,25 @@ const CONFINEMENT_REASONS: Readonly<Record<AtomicFileConfinementReason, true>> =
 	changed: true,
 };
 
-/** The rule a refusal carries as its `cause`, where `refuse` put it. */
+/** What a refusal carries as its `cause`, where `refuse` put it; `undefined` for anything else. */
+const carriedBy = (error: PlatformError.PlatformError): unknown => (refused(error) ? error.reason.cause : undefined);
+
+/** The rule a refusal carries. */
 const reasonOf = (error: PlatformError.PlatformError): Option.Option<AtomicFileConfinementReason> => {
-	const carried: unknown = refused(error) ? error.reason.cause : undefined;
+	const carried = carriedBy(error);
 	return Predicate.hasProperty(carried, "refusal") &&
 		typeof carried.refusal === "string" &&
 		Object.hasOwn(CONFINEMENT_REASONS, carried.refusal)
 		? Option.some(carried.refusal as AtomicFileConfinementReason)
+		: Option.none();
+};
+
+/** Where the link behind a refusal leads, carried beside the rule. */
+const linkLeadsOf = (error: PlatformError.PlatformError): Option.Option<AtomicFileLinkLeads> => {
+	const carried = carriedBy(error);
+	return Predicate.hasProperty(carried, "linkLeads") &&
+		(carried.linkLeads === "inside" || carried.linkLeads === "outside")
+		? Option.some(carried.linkLeads)
 		: Option.none();
 };
 
@@ -754,6 +811,16 @@ export class AtomicFileStepError extends Schema.TaggedError<AtomicFileStepError>
 	get refusalReason(): Option.Option<AtomicFileConfinementReason> {
 		return reasonOf(this.cause);
 	}
+
+	/**
+	 * Where the link behind the refusal leads, or `None` when this failure is not a refusal or no link caused it.
+	 *
+	 * @remarks
+	 * The answer is {@link AtomicFile.linkLeads} of `cause`; {@link AtomicFileLinkLeads} says which refusals carry it.
+	 */
+	get linkLeads(): Option.Option<AtomicFileLinkLeads> {
+		return linkLeadsOf(this.cause);
+	}
 }
 
 /**
@@ -904,6 +971,16 @@ export class AtomicFileWriteError extends Schema.TaggedError<AtomicFileWriteErro
 	get refusalReason(): Option.Option<AtomicFileConfinementReason> {
 		return reasonOf(this.cause);
 	}
+
+	/**
+	 * Where the link behind the refusal leads, or `None` when this failure is not a refusal or no link caused it.
+	 *
+	 * @remarks
+	 * The answer is {@link AtomicFile.linkLeads} of `cause`; {@link AtomicFileLinkLeads} says which refusals carry it.
+	 */
+	get linkLeads(): Option.Option<AtomicFileLinkLeads> {
+		return linkLeadsOf(this.cause);
+	}
 }
 
 /**
@@ -968,6 +1045,16 @@ export class AtomicFileReadError extends Schema.TaggedError<AtomicFileReadError>
 	 */
 	get refusalReason(): Option.Option<AtomicFileConfinementReason> {
 		return reasonOf(this.cause);
+	}
+
+	/**
+	 * Where the link behind the refusal leads, or `None` when this failure is not a refusal or no link caused it.
+	 *
+	 * @remarks
+	 * The answer is {@link AtomicFile.linkLeads} of `cause`; {@link AtomicFileLinkLeads} says which refusals carry it.
+	 */
+	get linkLeads(): Option.Option<AtomicFileLinkLeads> {
+		return linkLeadsOf(this.cause);
 	}
 }
 
@@ -1057,6 +1144,16 @@ export class AtomicFileCreateError extends Schema.TaggedError<AtomicFileCreateEr
 	get refusalReason(): Option.Option<AtomicFileConfinementReason> {
 		return reasonOf(this.cause);
 	}
+
+	/**
+	 * Where the link behind the refusal leads, or `None` when this failure is not a refusal or no link caused it.
+	 *
+	 * @remarks
+	 * The answer is {@link AtomicFile.linkLeads} of `cause`; {@link AtomicFileLinkLeads} says which refusals carry it.
+	 */
+	get linkLeads(): Option.Option<AtomicFileLinkLeads> {
+		return linkLeadsOf(this.cause);
+	}
 }
 
 /**
@@ -1079,7 +1176,7 @@ export class AtomicFileExistsError extends Schema.TaggedError<AtomicFileExistsEr
 }
 
 /**
- * Options for {@link AtomicFile.readBytes}.
+ * Options for {@link AtomicFile.readBytes} and {@link AtomicFile.readPrefix}.
  *
  * @public
  */
@@ -1089,7 +1186,7 @@ export interface AtomicFileReadBytesOptions {
 	 *
 	 * @remarks
 	 * A value that is not a non-negative safe integer is a defect. `0` reads nothing and still answers whether the
-	 * file has content.
+	 * file has content (`readBytes`' `truncated`, `readPrefix`'s `size`).
 	 */
 	readonly maxBytes: number;
 	/**
@@ -1123,7 +1220,35 @@ export interface AtomicFileBytes {
 }
 
 /**
- * The step of {@link AtomicFile.readBytes} a failure happened in, as {@link AtomicFileBytesError} names it.
+ * The answer of {@link AtomicFile.readPrefix}: at most `maxBytes` of a regular file, undecoded, and the size the open
+ * file reported.
+ *
+ * @public
+ */
+export interface AtomicFilePrefix {
+	/**
+	 * The file's first bytes, exactly as on disk: at most `maxBytes` of them, and never more than `size`. Nothing is
+	 * decoded or validated.
+	 */
+	readonly bytes: Uint8Array;
+	/**
+	 * The file's whole size in bytes, as its open handle's `stat` reported it before the first byte was read.
+	 *
+	 * @remarks
+	 * The read never goes past it, so `bytes` is exactly the first `Math.min(size, maxBytes)` bytes of the file as it
+	 * was when its size was taken, unless it shrank during the read: `bytes.length` is then smaller. A file that grows
+	 * during the read is answered at the size it had; the bytes added after are not read and `size` does not count
+	 * them. A file shorter than the cap reads whole, with `size === bytes.length`.
+	 *
+	 * A regular file whose size the platform reports as `0` although it has content (a Linux `/proc` file) reads as
+	 * empty; read such a file with {@link AtomicFile.readBytes}, which reads to the cap whatever the reported size.
+	 */
+	readonly size: number;
+}
+
+/**
+ * The step of {@link AtomicFile.readBytes} or {@link AtomicFile.readPrefix} a failure happened in, as
+ * {@link AtomicFileBytesError} names it.
  *
  * @remarks
  * - `"confine"`: under `confineTo`, the same calls and refusals as {@link AtomicFileReadStep}'s `"confine"`.
@@ -1137,12 +1262,13 @@ export interface AtomicFileBytes {
 export type AtomicFileBytesStep = "confine" | "stat" | "open" | "read";
 
 /**
- * {@link AtomicFile.readBytes} failed: `operation` names the step, `path` the target as passed, and `cause` is the
- * `PlatformError` the step failed with, unchanged.
+ * {@link AtomicFile.readBytes} or {@link AtomicFile.readPrefix} failed: `operation` names the step, `path` the target
+ * as passed, and `cause` is the `PlatformError` the step failed with, unchanged.
  *
  * @remarks
  * An absent file is `operation: "stat"` with a `NotFound` cause. A confinement refusal is `"confine"` with a
- * `PermissionDenied` cause whose `module` is `"AtomicFile"` and `method` is `"readBytes"`, by the rule and with the
+ * `PermissionDenied` cause whose `module` is `"AtomicFile"` and `method` is `"readBytes"` or `"readPrefix"`, by the
+ * rule and with the
  * descriptions {@link AtomicFile.checkReadable} answers as data. An entry that is not a regular file is not this
  * error: it is {@link AtomicFileNotRegularError}.
  *
@@ -1180,10 +1306,20 @@ export class AtomicFileBytesError extends Schema.TaggedError<AtomicFileBytesErro
 	get refusalReason(): Option.Option<AtomicFileConfinementReason> {
 		return reasonOf(this.cause);
 	}
+
+	/**
+	 * Where the link behind the refusal leads, or `None` when this failure is not a refusal or no link caused it.
+	 *
+	 * @remarks
+	 * The answer is {@link AtomicFile.linkLeads} of `cause`; {@link AtomicFileLinkLeads} says which refusals carry it.
+	 */
+	get linkLeads(): Option.Option<AtomicFileLinkLeads> {
+		return linkLeadsOf(this.cause);
+	}
 }
 
 /**
- * {@link AtomicFile.readBytes} found something other than a regular file at the target: a directory, a FIFO, a
+ * {@link AtomicFile.readBytes} or {@link AtomicFile.readPrefix} found something other than a regular file at the target: a directory, a FIFO, a
  * socket, a device or, where links are not followed, a symbolic link.
  *
  * @remarks
@@ -1406,6 +1542,16 @@ export class AtomicFileLockError extends Schema.TaggedError<AtomicFileLockError>
 	get refusalReason(): Option.Option<AtomicFileConfinementReason> {
 		return reasonOf(this.cause);
 	}
+
+	/**
+	 * Where the link behind the refusal leads, or `None` when this failure is not a refusal or no link caused it.
+	 *
+	 * @remarks
+	 * The answer is {@link AtomicFile.linkLeads} of `cause`; {@link AtomicFileLinkLeads} says which refusals carry it.
+	 */
+	get linkLeads(): Option.Option<AtomicFileLinkLeads> {
+		return linkLeadsOf(this.cause);
+	}
 }
 
 /**
@@ -1474,6 +1620,40 @@ export class AtomicFile {
 	 */
 	static readonly refusalReason = (error: PlatformError.PlatformError): Option.Option<AtomicFileConfinementReason> =>
 		reasonOf(error);
+
+	/**
+	 * Where the link behind a confinement refusal leads, inside the root or out of it, or `None` when the error is not
+	 * a refusal or no link caused it.
+	 *
+	 * @remarks
+	 * {@link AtomicFileLinkLeads} gives the rule and which refusals carry it. The answer rides on the refusal itself,
+	 * beside {@link AtomicFile.refusalReason}'s, so a caller wording a refusal ("a link to a file inside the root" or
+	 * "a link out of it") makes no second look at the filesystem. Pass it the same errors as
+	 * {@link AtomicFile.isConfinementRefusal}; each step error answers it for its own `cause` as `linkLeads`.
+	 *
+	 * Learning it costs a refusal one `realPath` of the target, made after the verdict and never on the way to a
+	 * success, for `"linked-target"`, `"linked-directory"` and `"resolved-elsewhere"`; when that `realPath` fails, the
+	 * walk {@link AtomicFile.checkReadable} documents for `wouldResolve` places the target. Every other refusal carries
+	 * what the operation already resolved. Like every answer about a path it is a snapshot.
+	 *
+	 * @example
+	 * ```ts
+	 * import { AtomicFile } from "@effected/files";
+	 * import { Effect, Option } from "effect";
+	 *
+	 * // Tell a link the user can resolve inside the bundle from one that escapes it.
+	 * const program = AtomicFile.readText("/srv/docs/a.md", { confineTo: "/srv/docs" }).pipe(
+	 *   Effect.catchTag("AtomicFileReadError", (error) =>
+	 *     Option.contains(error.linkLeads, "inside") ? Effect.succeed({ skipped: "symlinked" }) : Effect.fail(error),
+	 *   ),
+	 * );
+	 * ```
+	 *
+	 * @param error - The `PlatformError` to read.
+	 * @returns `"inside"` or `"outside"`, or `None`.
+	 */
+	static readonly linkLeads = (error: PlatformError.PlatformError): Option.Option<AtomicFileLinkLeads> =>
+		linkLeadsOf(error);
 
 	/**
 	 * Replace `target` with `content` so that a crash leaves the old content or
@@ -1922,7 +2102,8 @@ export class AtomicFile {
 		const fs = yield* FileSystem.FileSystem;
 		const at = <A, R>(operation: AtomicFileReadStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
 			Effect.mapError(effect, (cause) => AtomicFileReadError.make({ operation, path: target, cause }));
-		const refuseRead = (refusal: Refused) => at("confine", Effect.fail(refuse(target, refusal, "readText")));
+		const refuseRead = (path: Path.Path, realRoot: string, refusal: Refused) =>
+			at("confine", refusing(fs, path, realRoot, target, refusal, "readText"));
 		// A confined read holds the file open, so the platform can be asked where the bytes really come from.
 		const readOpened = (file: string, realRoot: string, path: Path.Path, root: string) =>
 			Effect.scoped(
@@ -1939,19 +2120,23 @@ export class AtomicFile {
 		if (typeof confineTo === "string" && links === "resolve") {
 			const path = yield* Path.Path;
 			const plan = yield* at("confine", planResolved(fs, path, target, confineTo));
-			if (plan.refusal !== undefined) return yield* refuseRead(plan.refusal);
+			if (plan.refusal !== undefined) return yield* refuseRead(path, plan.realRoot, plan.refusal);
 			// An absent target that would resolve inside the root: the read fails as the resolve did.
 			if (plan.real === undefined) return yield* at("read", Effect.fail(plan.notFound));
 			bytes = yield* readOpened(plan.real, plan.realRoot, path, confineTo);
 			// A link swapped in between the resolve and the read could have redirected it: resolve again before answering.
 			const again = yield* at("confine", fs.realPath(plan.absolute));
-			if (again !== plan.real) return yield* refuseRead(resolvedAgain(plan.real, again));
+			if (again !== plan.real) {
+				return yield* refuseRead(path, plan.realRoot, resolvedAgain(path, confineTo, plan, plan.real, again));
+			}
 		} else if (typeof confineTo === "string") {
 			const path = yield* Path.Path;
 			// A read never replaces a link, so a link at the target is refused, as on a confined write with links unset.
 			const plan = yield* at("confine", planConfined(fs, path, target, confineTo, false));
 			const enforce = at("confine", plan.check).pipe(
-				Effect.flatMap(({ refusal }) => (refusal === undefined ? Effect.void : refuseRead(refusal))),
+				Effect.flatMap(({ refusal }) =>
+					refusal === undefined ? Effect.void : refuseRead(path, plan.realRoot, refusal),
+				),
 			);
 			yield* enforce;
 			bytes = yield* readOpened(plan.final, plan.realRoot, path, confineTo);
@@ -2130,50 +2315,63 @@ export class AtomicFile {
 		AtomicFileBytesError | AtomicFileNotRegularError,
 		FileSystem.FileSystem | Path.Path
 	> = Effect.fn("effected.files.AtomicFile.readBytes")(function* (target: string, options: AtomicFileReadBytesOptions) {
-		const confineTo: unknown = options?.confineTo;
-		const links: unknown = options?.links;
-		const maxBytes: unknown = options?.maxBytes;
-		yield* validateRead("AtomicFile.readBytes", confineTo, links);
-		if (typeof maxBytes !== "number" || !Number.isSafeInteger(maxBytes) || maxBytes < 0) {
-			return yield* Effect.die(
-				new Error(
-					`AtomicFile.readBytes: maxBytes must be a non-negative safe integer, received ${JSON.stringify(maxBytes)}`,
-				),
-			);
-		}
-		const fs = yield* FileSystem.FileSystem;
-		const at = <A, R>(operation: AtomicFileBytesStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
-			Effect.mapError(effect, (cause) => AtomicFileBytesError.make({ operation, path: target, cause }));
-		const refuseRead = (refusal: Refused) => at("confine", Effect.fail(refuse(target, refusal, "readBytes")));
-		const opened = (path: Path.Path, realRoot: string, root: string) => (handle: FileSystem.File) =>
-			at("confine", checkOpened(fs, path, handle, realRoot, { target, confineTo: root, method: "readBytes" }));
-		let read: Capped;
-		if (typeof confineTo === "string" && links === "resolve") {
-			const path = yield* Path.Path;
-			const plan = yield* at("confine", planResolved(fs, path, target, confineTo));
-			if (plan.refusal !== undefined) return yield* refuseRead(plan.refusal);
-			if (plan.real === undefined) return yield* at("stat", Effect.fail(plan.notFound));
-			read = yield* readCapped(fs, plan.real, maxBytes, true, at, opened(path, plan.realRoot, confineTo));
-			// A link swapped in between the resolve and the read could have redirected it: resolve again before answering.
-			const again = yield* at("confine", fs.realPath(plan.absolute));
-			if (again !== plan.real) return yield* refuseRead(resolvedAgain(plan.real, again));
-		} else if (typeof confineTo === "string") {
-			const path = yield* Path.Path;
-			const plan = yield* at("confine", planConfined(fs, path, target, confineTo, false));
-			const enforce = at("confine", plan.check).pipe(
-				Effect.flatMap(({ refusal }) => (refusal === undefined ? Effect.void : refuseRead(refusal))),
-			);
-			yield* enforce;
-			read = yield* readCapped(fs, plan.final, maxBytes, false, at, opened(path, plan.realRoot, confineTo));
-			// A link swapped in between the check and the read could have redirected it: check again before answering.
-			yield* enforce;
-		} else {
-			read = yield* readCapped(fs, target, maxBytes, true, at);
-		}
-		if (read._tag === "NotRegular") {
-			return yield* AtomicFileNotRegularError.make({ path: target, entry: read.entry });
-		}
+		const read = yield* readBounded("readBytes", target, options);
 		return { bytes: read.bytes, truncated: read.truncated, size: read.size };
+	});
+
+	/**
+	 * Read at most `maxBytes` of `target` as bytes, and only if it is a regular file, answering the file's whole size
+	 * beside them: the read for a caller that shows or indexes a capped prefix and must still report how large the
+	 * file is.
+	 *
+	 * @remarks
+	 * It is {@link AtomicFile.readBytes} in every rule but how far it reads: the same options, the same examination
+	 * before and after the `open`, so a directory, FIFO, socket or device fails {@link AtomicFileNotRegularError}
+	 * without being opened, the same confinement by the same code, and the same {@link AtomicFileBytesError} steps. A
+	 * refusal carries `method: "readPrefix"`, the same `refusalReason` and `linkLeads` as `readBytes` for the same
+	 * path, and the description {@link AtomicFile.checkReadable} answers. An absent target fails `operation: "stat"`
+	 * with a `NotFound` cause. Invalid options are a defect.
+	 *
+	 * **It never asks the file for more than `maxBytes`.** The file is opened once, its `size` is taken from the open
+	 * handle's `stat`, and it is read into one buffer of `Math.min(size, maxBytes)` bytes in pieces of at most 64 KiB,
+	 * so no more than `maxBytes` of it is ever held. Where `readBytes` asks one byte past the cap to answer
+	 * `truncated`, this read compares `bytes.length` with `size` instead: `bytes.length < size` means the file holds
+	 * more. {@link AtomicFilePrefix.size} says what `size` means for a file that changes during the read: the read
+	 * never goes past it.
+	 *
+	 * The `FileSystem` calls are {@link AtomicFile.readBytes}' in each mode; the read is the handle's `read` into
+	 * the buffer, never `readAlloc`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { AtomicFile } from "@effected/files";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.map(
+	 *   AtomicFile.readPrefix("/srv/docs/big.md", { confineTo: "/srv/docs", maxBytes: 2_000_000 }),
+	 *   ({ bytes, size }) => ({ text: new TextDecoder().decode(bytes), size, partial: bytes.length < size }),
+	 * );
+	 * ```
+	 *
+	 * @param target - The file to read.
+	 * @param options - The byte cap, and the root a confined read must stay inside.
+	 * @returns An `Effect` of at most `maxBytes` of the file and its size, or fails with
+	 * {@link AtomicFileNotRegularError} for anything but a regular file, or an {@link AtomicFileBytesError} naming
+	 * the step that failed.
+	 */
+	static readonly readPrefix: (
+		target: string,
+		options: AtomicFileReadBytesOptions,
+	) => Effect.Effect<
+		AtomicFilePrefix,
+		AtomicFileBytesError | AtomicFileNotRegularError,
+		FileSystem.FileSystem | Path.Path
+	> = Effect.fn("effected.files.AtomicFile.readPrefix")(function* (
+		target: string,
+		options: AtomicFileReadBytesOptions,
+	) {
+		const read = yield* readBounded("readPrefix", target, options, true);
+		return { bytes: read.bytes, size: read.size };
 	});
 
 	/**
@@ -2407,7 +2605,8 @@ const writeWith = <E = never>(
 		/** Name the step a filesystem failure came from. */
 		const at = <A, R>(operation: AtomicFileWriteStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
 			Effect.mapError(effect, (cause) => AtomicFileWriteError.make({ operation, path: target, cause }));
-		const refuseWrite = (refusal: Refused) => at("confine", Effect.fail(refuse(target, refusal)));
+		const refuseWrite = (realRoot: string, refusal: Refused) =>
+			at("confine", refusing(fs, path, realRoot, target, refusal, "write"));
 
 		const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
 
@@ -2419,12 +2618,12 @@ const writeWith = <E = never>(
 		if (confineTo !== undefined) {
 			const plan = yield* at("confine", planConfined(fs, path, target, confineTo, links === "replace"));
 			const { refusal } = yield* at("confine", plan.check);
-			if (refusal !== undefined) return yield* refuseWrite(refusal);
+			if (refusal !== undefined) return yield* refuseWrite(plan.realRoot, refusal);
 			final = plan.final;
 			checked = (handle) =>
 				at("confine", checkOpened(fs, path, handle, plan.realRoot, { target, confineTo, method: "write" }));
 			verify = at("confine", plan.check).pipe(
-				Effect.flatMap(({ refusal: again }) => (again === undefined ? Effect.void : refuseWrite(again))),
+				Effect.flatMap(({ refusal: again }) => (again === undefined ? Effect.void : refuseWrite(plan.realRoot, again))),
 			);
 		} else if (links === "follow") {
 			// The rename must land on the file behind any symlinks, so the link survives. A link realPath cannot follow is
@@ -2675,11 +2874,97 @@ const drain = <E>(
 	});
 
 /**
+ * The one body of {@link AtomicFile.readBytes} and {@link AtomicFile.readPrefix}: the options checked, the confinement
+ * of `readText` (`planConfined` around the read, or `planResolved` and the re-resolve), and `readCapped`. `method` names
+ * the entry point in a defect and in a refusal; `prefix` is `readCapped`'s, so the two differ only in how far they read.
+ */
+const readBounded = (
+	method: "readBytes" | "readPrefix",
+	target: string,
+	options: AtomicFileReadBytesOptions,
+	prefix = false,
+): Effect.Effect<
+	Extract<Capped, { readonly _tag: "Bytes" }>,
+	AtomicFileBytesError | AtomicFileNotRegularError,
+	FileSystem.FileSystem | Path.Path
+> =>
+	Effect.gen(function* () {
+		const confineTo: unknown = options?.confineTo;
+		const links: unknown = options?.links;
+		const maxBytes: unknown = options?.maxBytes;
+		yield* validateRead(`AtomicFile.${method}`, confineTo, links);
+		if (typeof maxBytes !== "number" || !Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+			return yield* Effect.die(
+				new Error(
+					`AtomicFile.${method}: maxBytes must be a non-negative safe integer, received ${JSON.stringify(maxBytes)}`,
+				),
+			);
+		}
+		const fs = yield* FileSystem.FileSystem;
+		const at = <A, R>(operation: AtomicFileBytesStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
+			Effect.mapError(effect, (cause) => AtomicFileBytesError.make({ operation, path: target, cause }));
+		const refuseRead = (path: Path.Path, realRoot: string, refusal: Refused) =>
+			at("confine", refusing(fs, path, realRoot, target, refusal, method));
+		const opened = (path: Path.Path, realRoot: string, root: string) => (handle: FileSystem.File) =>
+			at("confine", checkOpened(fs, path, handle, realRoot, { target, confineTo: root, method }));
+		let read: Capped;
+		if (typeof confineTo === "string" && links === "resolve") {
+			const path = yield* Path.Path;
+			const plan = yield* at("confine", planResolved(fs, path, target, confineTo));
+			if (plan.refusal !== undefined) return yield* refuseRead(path, plan.realRoot, plan.refusal);
+			if (plan.real === undefined) return yield* at("stat", Effect.fail(plan.notFound));
+			read = yield* readCapped(fs, plan.real, maxBytes, true, at, opened(path, plan.realRoot, confineTo), prefix);
+			// A link swapped in between the resolve and the read could have redirected it: resolve again before answering.
+			const again = yield* at("confine", fs.realPath(plan.absolute));
+			if (again !== plan.real) {
+				return yield* refuseRead(path, plan.realRoot, resolvedAgain(path, confineTo, plan, plan.real, again));
+			}
+		} else if (typeof confineTo === "string") {
+			const path = yield* Path.Path;
+			const plan = yield* at("confine", planConfined(fs, path, target, confineTo, false));
+			const enforce = at("confine", plan.check).pipe(
+				Effect.flatMap(({ refusal }) =>
+					refusal === undefined ? Effect.void : refuseRead(path, plan.realRoot, refusal),
+				),
+			);
+			yield* enforce;
+			read = yield* readCapped(fs, plan.final, maxBytes, false, at, opened(path, plan.realRoot, confineTo), prefix);
+			// A link swapped in between the check and the read could have redirected it: check again before answering.
+			yield* enforce;
+		} else {
+			read = yield* readCapped(fs, target, maxBytes, true, at, undefined, prefix);
+		}
+		if (read._tag === "NotRegular") {
+			return yield* AtomicFileNotRegularError.make({ path: target, entry: read.entry });
+		}
+		return read;
+	});
+
+/**
+ * Reads exactly `length` bytes of an open file from its cursor into one buffer of that length, `READ_CHUNK` at a time,
+ * stopping early only where the file ends: the bytes held are never more than `length`, and nothing past it is asked
+ * for. A file that ended early answers the bytes it gave.
+ */
+const fill = <E>(read: (into: Uint8Array) => Effect.Effect<number, E>, length: number): Effect.Effect<Uint8Array, E> =>
+	Effect.gen(function* () {
+		const buffer = new Uint8Array(length);
+		let filled = 0;
+		while (filled < length) {
+			const count = yield* read(buffer.subarray(filled, Math.min(length, filled + READ_CHUNK)));
+			if (count === 0) break;
+			filled += count;
+		}
+		return filled === length ? buffer : buffer.slice(0, filled);
+	});
+
+/**
  * Reads at most `maxBytes` of `file`, and only if it is a regular file: `readBytes`' read, and the read of a lock
  * file. The entry is examined before it is opened (`stat` when `follow`, else `lstat` and an `open` that refuses a
  * link at the last component), so a FIFO or a device is never opened, and the open handle is examined again before a
  * byte is read. One byte past the cap is asked for, which is how `truncated` is known without trusting the reported
  * size. `at` names the step a filesystem failure came from, and `checked` may refuse the open handle before it is read.
+ * Under `prefix` (`readPrefix`'s read) nothing past the cap or the reported size is asked for, and `truncated` says
+ * only that fewer bytes came back than the size reported.
  */
 const readCapped = <E>(
 	fs: FileSystem.FileSystem,
@@ -2691,6 +2976,7 @@ const readCapped = <E>(
 		effect: Effect.Effect<A, PlatformError.PlatformError, R>,
 	) => Effect.Effect<A, E, R>,
 	checked: (handle: FileSystem.File) => Effect.Effect<void, E> = () => Effect.void,
+	prefix = false,
 ): Effect.Effect<Capped, E> =>
 	Effect.gen(function* () {
 		const before = yield* at("stat", follow ? fs.stat(file) : fs.lstat(file));
@@ -2720,6 +3006,10 @@ const readCapped = <E>(
 				const info = yield* at("stat", handle.stat);
 				if (info.type !== "File") return { _tag: "NotRegular", entry: info.type } as const;
 				const size = Number(info.size);
+				if (prefix) {
+					const bytes = yield* fill((into) => at("read", handle.read(into)), Math.min(size, maxBytes));
+					return { _tag: "Bytes", bytes, truncated: bytes.length < size, size, mtime: info.mtime } as const;
+				}
 				const { bytes, total } = yield* drain((ask) => at("read", handle.readAlloc(ask)), maxBytes, size);
 				return { _tag: "Bytes", bytes, truncated: total > maxBytes, size, mtime: info.mtime } as const;
 			}),
@@ -2765,7 +3055,7 @@ const createWith = (
 				Effect.flatMap(({ refusal }): Effect.Effect<void, AtomicFileCreateError | AtomicFileExistsError> => {
 					if (refusal === undefined) return Effect.void;
 					if (refusal.reason === "linked-target") return Effect.fail(exists);
-					return at("confine", Effect.fail(refuse(target, refusal, method)));
+					return at("confine", refusing(fs, path, plan.realRoot, target, refusal, method));
 				}),
 			);
 		}
@@ -2920,7 +3210,7 @@ const withLockWith = <A, E, R>(
 				if (refusal.reason === "linked-target") {
 					return yield* AtomicFileLockConflictError.make({ path: lock, lock, entry: "SymbolicLink" });
 				}
-				return yield* inLock("confine", Effect.fail(refuse(lock, refusal, "withLock")));
+				return yield* inLock("confine", refusing(fs, path, plan.realRoot, lock, refusal, "withLock"));
 			}
 			file = plan.final;
 		}
@@ -3113,6 +3403,8 @@ interface Refusal<Reason extends AtomicFileReadRefusalReason = AtomicFileRefusal
 	readonly resolved?: string;
 	/** Where an absent target would land, when the check already walked it (`resolves-outside` of an absent target). */
 	readonly landed?: Landing;
+	/** Where the link behind the refusal leads, when the check already knows (`resolves-outside`). */
+	readonly linkLeads?: AtomicFileLinkLeads;
 }
 
 /**
@@ -3128,6 +3420,7 @@ interface Verdict {
 interface Refused {
 	readonly reason: AtomicFileConfinementReason;
 	readonly description: string;
+	readonly linkLeads?: AtomicFileLinkLeads | undefined;
 }
 
 /** A confinement refusal: a `PermissionDenied` `PlatformError` from `AtomicFile` itself. */
@@ -3138,8 +3431,80 @@ const refuse = (target: string, refusal: Refused, method = "write"): PlatformErr
 		method,
 		pathOrDescriptor: target,
 		description: refusal.description,
-		cause: { refusal: refusal.reason },
+		cause:
+			refusal.linkLeads === undefined
+				? { refusal: refusal.reason }
+				: { refusal: refusal.reason, linkLeads: refusal.linkLeads },
 	});
+
+/** The refusals whose link is judged by where the whole target leads, which the check that raised them never resolved. */
+const LINKED: ReadonlySet<AtomicFileConfinementReason> = new Set([
+	"linked-target",
+	"linked-directory",
+	"resolved-elsewhere",
+]);
+
+/**
+ * {@link AtomicFileLinkLeads}' rule over a target already placed: its real path (`resolved`), else where it would land
+ * (`landed`), which a dangling link on the way, or no landing at all, makes `"outside"`.
+ */
+const leadsOf = (
+	path: Path.Path,
+	realRoot: string,
+	resolved: string | undefined,
+	landed: Landing | undefined,
+): AtomicFileLinkLeads => {
+	const location = resolved ?? (landed?.danglingLink === undefined ? landed?.path : undefined);
+	return location !== undefined && inside(path, realRoot, location) !== undefined ? "inside" : "outside";
+};
+
+/** `realPath` of `entry`, or `undefined` when it fails: the reporting steps never fail on a lookup they only add. */
+const realOrUndefined = (fs: FileSystem.FileSystem, path: Path.Path, entry: string) =>
+	Effect.map(Effect.result(fs.realPath(path.resolve(entry))), (result) =>
+		Result.isSuccess(result) ? result.success : undefined,
+	);
+
+/** `landing` of `target`, or `undefined` when the walk fails. */
+const landingOrUndefined = (fs: FileSystem.FileSystem, path: Path.Path, target: string) =>
+	Effect.map(Effect.result(landing(fs, path, path.resolve(target))), (result) =>
+		Result.isSuccess(result) ? result.success : undefined,
+	);
+
+/**
+ * The refusal a running operation fails with: `refuse`, after a `LINKED` refusal learns where its link leads. That is
+ * one `realPath` of the target, and `landing` only when it fails, made here on the way to the failure and never in the
+ * check the operation repeats. Every other refusal already carries what it knows, and costs nothing.
+ */
+const refusing = (
+	fs: FileSystem.FileSystem,
+	path: Path.Path,
+	realRoot: string,
+	target: string,
+	refusal: Refused,
+	method: string,
+): Effect.Effect<never, PlatformError.PlatformError> =>
+	Effect.gen(function* () {
+		if (refusal.linkLeads !== undefined || !LINKED.has(refusal.reason))
+			return yield* Effect.fail(refuse(target, refusal, method));
+		const resolved = yield* realOrUndefined(fs, path, target);
+		const landed = resolved === undefined ? yield* landingOrUndefined(fs, path, target) : undefined;
+		return yield* Effect.fail(
+			refuse(target, { ...refusal, linkLeads: leadsOf(path, realRoot, resolved, landed) }, method),
+		);
+	});
+
+/**
+ * `target` as it lies below the root, rebuilt under the root's real path: where it resolves when no link is in the
+ * way. `undefined` when it is not inside the root as passed (as given or real; the root itself is not inside).
+ */
+const lexicalUnder = (path: Path.Path, confineTo: string, realRoot: string, absolute: string): string | undefined => {
+	const relative = relativeUnder(path, confineTo, realRoot, absolute);
+	return relative === undefined ? undefined : path.join(realRoot, relative);
+};
+
+/** `absolute` relative to the root as given or as real, the one rule for "inside the root as passed". */
+const relativeUnder = (path: Path.Path, confineTo: string, realRoot: string, absolute: string): string | undefined =>
+	inside(path, path.resolve(confineTo), absolute) ?? inside(path, realRoot, absolute);
 
 // The refusals, built in one place so the write, checkConfined and makeParents word each the same way.
 const outside = (target: string, confineTo: string): Refusal => ({
@@ -3159,23 +3524,52 @@ const resolvedElsewhere = (real: string, directory: string): Refusal => ({
 	target: real,
 });
 // The links: "resolve" read's refusals: the real target is outside the real root, or moved between the read's resolves.
-const resolvesOutside = (target: string, real: string, confineTo: string): Refusal<"resolves-outside"> => ({
+// A target inside the root as passed can only be taken out by a link, so `placed` decides `linkLeads` there.
+const resolvesOutside = (
+	target: string,
+	real: string,
+	confineTo: string,
+	placed: boolean,
+): Refusal<"resolves-outside"> => ({
 	reason: "resolves-outside",
 	description: `the target resolves to ${real}, outside confineTo (${confineTo})`,
 	path: target,
 	target: real,
 	resolved: real,
+	...(placed ? { linkLeads: "outside" } : {}),
 });
-const wouldResolveOutside = (target: string, would: Landing, confineTo: string): Refusal<"resolves-outside"> => ({
+const wouldResolveOutside = (
+	target: string,
+	would: Landing,
+	confineTo: string,
+	placed: boolean,
+): Refusal<"resolves-outside"> => ({
 	reason: "resolves-outside",
 	description: `the target does not exist and would resolve to ${would.path}, outside confineTo (${confineTo})`,
 	path: target,
 	target: would.path,
 	landed: would,
+	...(placed ? { linkLeads: "outside" } : {}),
 });
-const resolvedAgain = (real: string, again: string): Refused => ({
+/**
+ * The target resolved to `again` after the read, not to `real`. What stands at the path now is a link unless
+ * `again` is the target's own place under the root's real path (or, outside the root as passed, its own path).
+ */
+const resolvedAgain = (
+	path: Path.Path,
+	confineTo: string,
+	plan: { readonly realRoot: string; readonly absolute: string },
+	real: string,
+	again: string,
+): Refused => ({
 	reason: "changed",
 	description: `the target resolved to ${real} for the read and to ${again} after it`,
+	linkLeads:
+		again === (lexicalUnder(path, confineTo, plan.realRoot, plan.absolute) ?? plan.absolute)
+			? undefined
+			: inside(path, plan.realRoot, again) === undefined
+				? "outside"
+				: "inside",
 });
 
 /** `absolute` relative to `base` when strictly inside it (never `base` itself), else `undefined`. */
@@ -3208,6 +3602,7 @@ const checkOpened = (
 						{
 							reason: "opened-outside",
 							description: `the open file is ${answer.value}, outside confineTo (${named.confineTo})`,
+							linkLeads: "outside",
 						},
 						named.method,
 					),
@@ -3225,10 +3620,8 @@ const locate = Effect.fnUntraced(function* (
 	target: string,
 	confineTo: string,
 ) {
-	const root = path.resolve(confineTo);
-	const realRoot = yield* fs.realPath(root);
-	const absolute = path.resolve(target);
-	const relative = inside(path, root, absolute) ?? inside(path, realRoot, absolute);
+	const realRoot = yield* fs.realPath(path.resolve(confineTo));
+	const relative = relativeUnder(path, confineTo, realRoot, path.resolve(target));
 	if (relative === undefined) return { realRoot, placed: undefined } as const;
 	const segments = relative.split(path.sep);
 	const placed = {
@@ -3330,16 +3723,20 @@ const planResolved = Effect.fnUntraced(function* (
 ) {
 	const realRoot = yield* fs.realPath(path.resolve(confineTo));
 	const absolute = path.resolve(target);
+	const placed = lexicalUnder(path, confineTo, realRoot, absolute) !== undefined;
 	const resolved = yield* Effect.result(fs.realPath(absolute));
 	if (Result.isSuccess(resolved)) {
 		const real = resolved.success;
-		const refusal = inside(path, realRoot, real) === undefined ? resolvesOutside(target, real, confineTo) : undefined;
+		const refusal =
+			inside(path, realRoot, real) === undefined ? resolvesOutside(target, real, confineTo, placed) : undefined;
 		return { realRoot, absolute, real, refusal } as const;
 	}
 	if (resolved.failure.reason._tag !== "NotFound") return yield* Effect.fail(resolved.failure);
 	const landed = yield* landing(fs, path, absolute);
 	const refusal =
-		inside(path, realRoot, landed.path) === undefined ? wouldResolveOutside(target, landed, confineTo) : undefined;
+		inside(path, realRoot, landed.path) === undefined
+			? wouldResolveOutside(target, landed, confineTo, placed)
+			: undefined;
 	return { realRoot, absolute, real: undefined, notFound: resolved.failure, landed, refusal } as const;
 });
 
@@ -3409,10 +3806,7 @@ const reportRefusal = <Reason extends AtomicFileReadRefusalReason>(
 	refusal: Refusal<Reason>,
 ): Effect.Effect<AtomicFileConfinement<Reason>> =>
 	Effect.gen(function* () {
-		const real = (entry: string) =>
-			Effect.map(Effect.result(fs.realPath(path.resolve(entry))), (result) =>
-				Result.isSuccess(result) ? result.success : undefined,
-			);
+		const real = (entry: string) => realOrUndefined(fs, path, entry);
 		const leads = refusal.reason === "outside" ? undefined : (refusal.target ?? (yield* real(refusal.path)));
 		// A linked target's entry is the target itself, so the one realPath answers both. A refusal that already walked
 		// an absent target knows it does not resolve.
@@ -3422,15 +3816,12 @@ const reportRefusal = <Reason extends AtomicFileReadRefusalReason>(
 				: refusal.reason === "linked-target"
 					? leads
 					: (refusal.resolved ?? (yield* real(target)));
-		const landed =
-			refusal.landed ??
-			(resolved === undefined
-				? yield* Effect.map(Effect.result(landing(fs, path, path.resolve(target))), (result) =>
-						Result.isSuccess(result) ? result.success : undefined,
-					)
-				: undefined);
+		const landed = refusal.landed ?? (resolved === undefined ? yield* landingOrUndefined(fs, path, target) : undefined);
 		const wouldResolve = landed?.path;
 		const danglingLink = landed?.danglingLink;
+		// Derived from what this answer already resolved, so it costs no call of its own.
+		const linkLeads =
+			refusal.linkLeads ?? (LINKED.has(refusal.reason) ? leadsOf(path, root, resolved, landed) : undefined);
 		return {
 			_tag: "Refused",
 			reason: refusal.reason,
@@ -3441,6 +3832,7 @@ const reportRefusal = <Reason extends AtomicFileReadRefusalReason>(
 			...(resolved === undefined ? {} : { resolved }),
 			...(wouldResolve === undefined ? {} : { wouldResolve }),
 			...(danglingLink === undefined ? {} : { danglingLink }),
+			...(linkLeads === undefined ? {} : { linkLeads }),
 		} as const;
 	});
 
@@ -3456,8 +3848,8 @@ const makeParentsConfined = Effect.fnUntraced(function* (
 	target: string,
 	confineTo: string,
 ) {
-	const fail = (refusal: Refusal) => Effect.fail(refuse(target, refusal, "makeParents"));
-	const { placed: located } = yield* locate(fs, path, target, confineTo);
+	const { realRoot, placed: located } = yield* locate(fs, path, target, confineTo);
+	const fail = (refusal: Refusal) => refusing(fs, path, realRoot, target, refusal, "makeParents");
 	if (located === undefined) return yield* fail(outside(target, confineTo));
 	for (const entry of located.directories) {
 		const before = yield* Effect.result(fs.lstat(entry));

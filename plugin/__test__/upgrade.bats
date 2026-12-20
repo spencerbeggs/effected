@@ -8,6 +8,7 @@
 # Run `pnpm build --filter @effected/ai-plugins` first for those.
 
 load "$BATS_TEST_DIRNAME/../node_modules/pluginfinity/bats/pluginfinity.bash"
+bats_require_minimum_version 1.5.0
 
 PLUGIN_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
 REPO_ROOT="$(cd "$PLUGIN_ROOT/.." && pwd)"
@@ -356,7 +357,7 @@ EOF
 
 @test "skill: SKILL.md runs unattended and holds an adoption back only for a serious issue" {
 	local skill="$PLUGIN_ROOT/skills/upgrade/SKILL.md"
-	grep -q '^\*\*Invoking this skill is consent to every repository-local step below\.\*\*' "$skill"
+	grep -q "^\*\*The user's request to upgrade is consent to every repository-local step below\.\*\*" "$skill"
 	grep -q '^\*\*Apply every `adopt` entry step 5 listed\*\*' "$skill"
 	grep -q '^\*\*Hold back an adoption or a fix only for a serious issue\*\*' "$skill"
 	run grep -niE 'do not apply them unasked|ask when unsure|stop and ask' "$skill"
@@ -529,4 +530,138 @@ STUB
 	[ "${lines[0]}" = "@vitest-agent/plugin 6.3.4 -> 7.0.6 [major]  [devDependencies] in pkg (^6.3.4)" ]
 	[ "${lines[1]}" = "left-pad 1.1.0 -> 1.3.0  [devDependencies] in pkg (^1.1.0)" ]
 	[ "${#lines[@]}" -eq 2 ]
+}
+
+@test "outdated-direct: nothing pinned directly prints one summary line on stderr, stdout empty" {
+	mkdir -p "$PROJECT/stub-bin" "$PROJECT/pkg"
+	printf '{"name":"pkg","devDependencies":{"via-catalog":"catalog:","sibling":"workspace:*"}}\n' >"$PROJECT/pkg/package.json"
+	cat >"$PROJECT/stub-bin/pnpm" <<STUB
+#!/usr/bin/env bash
+case "\$1" in
+outdated)
+	printf '%s' '{"via-catalog":{"current":"1.0.0","latest":"2.0.0","dependencyType":"devDependencies","dependentPackages":[{"name":"pkg","location":"$PROJECT/pkg"}]}}'
+	exit 1 ;;
+ls) printf '%s' '[{"name":"pkg","path":"$PROJECT/pkg"}]' ;;
+esac
+STUB
+	chmod +x "$PROJECT/stub-bin/pnpm"
+	run --separate-stderr env -u NODE_OPTIONS PATH="$PROJECT/stub-bin:$PATH" node "$SCRIPTS/outdated-direct.mjs"
+	[ "$status" -eq 0 ]
+	[ "$output" = "" ]
+	[ "$stderr" = "outdated-direct: 1 outdated, 0 pinned directly (all through catalog: or workspace:)" ]
+}
+
+@test "outdated-direct: a pnpm failure exits 1 with pnpm's stderr, not an empty report" {
+	mkdir -p "$PROJECT/stub-bin"
+	cat >"$PROJECT/stub-bin/pnpm" <<'STUB'
+#!/usr/bin/env bash
+case "$1" in
+outdated) echo "ERR_PNPM_META_FETCH_FAIL GET https://registry.npmjs.org/x: offline" >&2; exit 1 ;;
+ls) printf '%s' '[]' ;;
+esac
+STUB
+	chmod +x "$PROJECT/stub-bin/pnpm"
+	run --separate-stderr env -u NODE_OPTIONS PATH="$PROJECT/stub-bin:$PATH" node "$SCRIPTS/outdated-direct.mjs"
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *"ERR_PNPM_META_FETCH_FAIL"* ]]
+	# Any exit other than 0 or 1 fails too, even with a JSON report.
+	printf '#!/usr/bin/env bash\necho "{}"; echo boom >&2; exit 2\n' >"$PROJECT/stub-bin/pnpm"
+	run --separate-stderr env -u NODE_OPTIONS PATH="$PROJECT/stub-bin:$PATH" node "$SCRIPTS/outdated-direct.mjs"
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *"failed (2)"*"boom"* ]]
+}
+
+# _catalog_plugin <root> — a stand-in for the installed catalog plugin's public
+# `catalogs` export, beside <root>/pnpm-lock.yaml.
+_catalog_plugin() {
+	local dir="$1/node_modules/.pnpm-config/@effected/pnpm-plugin-effected"
+	mkdir -p "$dir"
+	cat >"$dir/index.js" <<'JS'
+export const catalogs = new Map([["effected", new Map([
+	["@effected/bun", "^0.3.0"],
+	["@effected/changesets", "^0.23.0"],
+	["@effected/glob", "^0.27.0"],
+	["effect", "4.2.1"],
+])]]);
+JS
+}
+
+@test "stale-edges: a kit parent off the catalog's range is a tool-closure copy, followed to its tool, with no override" {
+	local root="$BATS_TEST_TMPDIR/closure"
+	mkdir -p "$root"
+	cp "$STALE_FIXTURES/tool-closure.yaml" "$root/pnpm-lock.yaml"
+	_catalog_plugin "$root"
+	run node "$SCRIPTS/stale-edges.mjs" "$root/pnpm-lock.yaml"
+	[ "$status" -eq 2 ]
+	[[ "$output" == *"@effected/changesets@0.18.0 -> @effected/glob@0.26.1  (tool-closure copy, off the catalog's ^0.23.0; inside @savvy-web/silk's closure; harmless unless the tool fails to load)"* ]]
+	# A parent on the catalog's range keeps the deduped label and its line.
+	[[ "$output" == *"@effected/bun@0.3.1 -> @effected/glob@0.26.1  (current kit parent: its range deduped down onto the stale copy; override it)"* ]]
+	local overrides
+	overrides="$(sed -n '/^overrides:$/,$p' <<<"$output")"
+	[ "$overrides" = "$(printf 'overrides:\n  "@effected/bun>@effected/glob": "0.27.0"')" ]
+	# With no catalog plugin installed, the old rule stands: one version is current.
+	rm -rf "$root/node_modules"
+	run node "$SCRIPTS/stale-edges.mjs" "$root/pnpm-lock.yaml"
+	[[ "$output" == *'"@effected/changesets>@effected/glob": "0.27.0"'* ]]
+}
+
+@test "stale-edges: onCatalog reads caret, tilde and exact specs" {
+	run node --input-type=module -e '
+		import { onCatalog as o } from "'"$SCRIPTS"'/stale-edges.mjs";
+		console.log([o("0.18.0","^0.23.0"), o("0.23.4","^0.23.0"), o("0.24.0","^0.23.0"), o("1.9.0","^1.2.0"), o("4.2.3","~4.2.0"), o("4.3.0","~4.2.0"), o("4.2.1","4.2.1"), o("0.0.3","^0.0.2"), o("1.0.0","catalog:")].join(" "));'
+	[ "$status" -eq 0 ]
+	[ "$output" = "false true false true true false true false true" ]
+}
+
+# _catalog_moved — the after lockfile resolves the catalog plugin at 0.21.0, so
+# the upgrade crossed a catalog plugin release.
+_catalog_moved() {
+	sed -i.bak 's/0\.20\.0/0.21.0/g' "$BATS_TEST_TMPDIR/after.yaml"
+}
+
+@test "a moved catalog plugin starts from the ledger at its release tag, which carries entries the shipped one lacks" {
+	_entry "$LEDGER_FIX" 0001 adopt none effect 4.1.0
+	local tagged="$BATS_TEST_TMPDIR/tagged"
+	mkdir -p "$tagged" "$BATS_TEST_TMPDIR/bin"
+	_baseline "$tagged" none
+	_entry "$tagged" 0001 adopt none effect 4.1.0
+	_entry "$tagged" 0002 behaviour behavioural "@effected/crypto" 0.4.0 'Crypto'
+	cat >"$BATS_TEST_TMPDIR/bin/gh" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >>"$BATS_TEST_TMPDIR/gh.log"
+case "\$2" in
+	*ledger\?ref=*) printf '[{"type":"file","name":"BASELINE.md","path":"p/BASELINE.md"},{"type":"file","name":"0001-entry.md","path":"p/0001-entry.md"},{"type":"file","name":"0002-entry.md","path":"p/0002-entry.md"}]' ;;
+	*BASELINE.md*) base64 <"$tagged/BASELINE.md" ;;
+	*0001-entry.md*) base64 <"$tagged/0001-entry.md" ;;
+	*0002-entry.md*) base64 <"$tagged/0002-entry.md" ;;
+esac
+EOF
+	chmod +x "$BATS_TEST_TMPDIR/bin/gh"
+	_catalog_moved
+	PATH="$BATS_TEST_TMPDIR/bin:$PATH" XDG_STATE_HOME="$BATS_TEST_TMPDIR/state" _applicable
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"applicable: 2 of 2 ledger entries apply"* ]]
+	[[ "$output" == *"behaviour (behavioural) 0002 Entry 0002"* ]]
+	grep -q 'api repos/owner/repo/contents/plugin/skills/upgrade/references/ledger?ref=%40effected%2Fpnpm-plugin-effected%400.21.0' "$BATS_TEST_TMPDIR/gh.log"
+}
+
+@test "a moved catalog plugin under --offline warns on stderr that the shipped ledger may be older" {
+	_entry "$LEDGER_FIX" 0001 adopt none effect 4.1.0
+	_catalog_moved
+	run --separate-stderr node "$SCRIPTS/applicable.mjs" --root "$PROJECT" --ledger "$LEDGER_FIX" \
+		--before "$BATS_TEST_TMPDIR/before.yaml" --after "$BATS_TEST_TMPDIR/after.yaml" --offline
+	[ "$status" -eq 0 ]
+	[[ "$stderr" == *"warning: the shipped ledger may predate @effected/pnpm-plugin-effected@0.21.0"*"update the effected agent plugin"* ]]
+	[[ "$output" == *"notice: the shipped ledger may predate"* ]]
+}
+
+@test "a moved catalog plugin whose ledger cannot be fetched fails instead of reporting from the shipped ledger" {
+	_entry "$LEDGER_FIX" 0001 adopt none effect 4.1.0
+	mkdir -p "$BATS_TEST_TMPDIR/bin"
+	printf '#!/usr/bin/env bash\necho "HTTP 404: Not Found" >&2\nexit 1\n' >"$BATS_TEST_TMPDIR/bin/gh"
+	chmod +x "$BATS_TEST_TMPDIR/bin/gh"
+	_catalog_moved
+	PATH="$BATS_TEST_TMPDIR/bin:$PATH" XDG_STATE_HOME="$BATS_TEST_TMPDIR/state" _applicable
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"cannot fetch the ledger at @effected/pnpm-plugin-effected@0.21.0"*"update the effected agent plugin"* ]]
 }

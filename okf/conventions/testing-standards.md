@@ -31,10 +31,10 @@ sources:
     resource: ../../packages/npm/__test__/RegistryKind.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-20T01:05:24Z
 x-okfit-integrity:
   generated:
-    body: 484777258313c6d8
+    body: cf8599faca26a0c4
 ---
 
 # Testing standards
@@ -55,7 +55,8 @@ x-okfit-integrity:
   suites are the sanctioned example. The per-test `Effect.ensuring`
   pattern remains the default for cheap per-test fixtures.
 - `TestClock.adjust` for time control with forked fibers.
-- Property-based tests use `it.effect.prop` with FastCheck arbitraries;
+- Property-based tests use `it.effect.prop` with arbitraries from core's
+  native `Arbitrary` engine (there is no `FastCheck` module);
   Schema inputs go through `Schema.toArbitrary`, since top-level `it.prop`
   does not support Schema inputs.[^semver-comparator-test]
 - `assert.*` for uniform, explicit checks — **never `expect`**.

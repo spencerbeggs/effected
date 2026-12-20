@@ -4,7 +4,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Effect, Exit, Fiber, FileSystem, Latch, Path, PlatformError, Random } from "effect";
+import { Effect, Exit, Fiber, FileSystem, Latch, Option, Path, PlatformError, Random } from "effect";
 import type { AtomicFileWriteError } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 
@@ -1371,11 +1371,13 @@ describe("AtomicFile.checkConfined", () => {
 		}).pipe(Effect.provide(MemoryFileSystem.layerWithPath({ ...seed, "/alias": MemoryFileSystem.symlink(ROOT) }))),
 	);
 
-	it.effect("the write's repeated check makes no realPath call for target or resolved", () => {
+	it.effect("a refused write resolves only the target, once, for linkLeads: never target or resolved", () => {
 		const resolved: Array<string> = [];
 		return Effect.gen(function* () {
-			yield* Effect.flip(AtomicFile.write("/root/alias/real.json", "new", { confineTo: ROOT }));
-			assert.deepStrictEqual(resolved, [ROOT]);
+			const error = yield* Effect.flip(AtomicFile.write("/root/alias/real.json", "new", { confineTo: ROOT }));
+			// The check itself resolves no entry; the one realPath of the target is linkLeads', made after the verdict.
+			assert.deepStrictEqual(resolved, [ROOT, "/root/alias/real.json"]);
+			assert.deepStrictEqual(error.linkLeads, Option.some("inside"));
 			resolved.length = 0;
 			yield* AtomicFile.checkConfined("/root/alias/real.json", { confineTo: ROOT });
 			assert.deepStrictEqual(resolved, [ROOT, "/root/alias", "/root/alias/real.json"]);
