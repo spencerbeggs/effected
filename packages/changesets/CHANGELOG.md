@@ -1,5 +1,27 @@
 # @effected/changesets
 
+## 0.24.0
+
+### Breaking Changes
+
+- Requires `@effected/npm` 0.41.0 (`peerDependencies`: `^0.41.0`), a breaking release from 0.40.4. A consumer still on 0.40.4 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/npm` to 0.41.0 in the same install as this release. [#1761][#1761]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/npm | dependency | updated | 0.40.4 | 0.41.0 |
+| @effected/pnpm | dependency | updated | 0.8.1 | 0.9.0 |
+| @effected/workspaces | dependency | updated | 0.53.3 | 0.53.4 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1761]: https://github.com/spencerbeggs/effected/pull/1761
+
 ## 0.23.1
 
 ### Dependencies

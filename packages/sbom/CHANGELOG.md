@@ -1,5 +1,13 @@
 # @effected/sbom
 
+## 0.24.4
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/package-json | dependency | updated | 0.35.10 | 0.35.11 |
+
 ## 0.24.3
 
 ### Dependencies
