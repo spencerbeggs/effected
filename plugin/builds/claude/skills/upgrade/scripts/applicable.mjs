@@ -525,7 +525,9 @@ function main() {
 			try {
 				dir = fetchRound({ repo: readLedger(ledgerDir).baseline.repo, path: LEDGER_PATH }, release);
 			} catch (err) {
-				throw new Error(`cannot fetch the ledger at ${release} (${err.message.split("\n")[0]}); ${stale}, or rerun with --offline to use it as it is`);
+				throw new Error(
+					`cannot fetch the ledger at ${release} (${err.message.split("\n")[0]}); ${stale}, or rerun with --offline to use it as it is`,
+				);
 			}
 		}
 	}
