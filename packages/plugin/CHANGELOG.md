@@ -1,5 +1,14 @@
 # @effected/plugin
 
+## 0.16.2
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli | dependency | updated | 0.38.13 | 0.38.14 |
+| @effected/mcp | dependency | updated | 0.21.18 | 0.21.19 |
+
 ## 0.16.1
 
 ### Dependencies

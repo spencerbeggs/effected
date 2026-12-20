@@ -1,5 +1,21 @@
 # @effected/npm
 
+## 0.41.1
+
+### Bug Fixes
+
+#### A failed signed publish names pnpm
+
+- `PackagePublish.publishWithProvenance` runs pnpm, but its errors said npm: a failed publish read `npm publish failed for …`, and a failed private npmrc write read `Could not write npm auth for …`. Someone reading a release log looked at the wrong tool.
+
+- `PublishError` now carries an optional `tool`, which is `"pnpm"` on every error `publishWithProvenance` raises and absent otherwise, and the message names it: `pnpm publish failed for …`. The messages `publishTarball`, `pack` and `setupAuth` raise do not change. [#1763][#1763]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1763]: https://github.com/spencerbeggs/effected/pull/1763
+
 ## 0.41.0
 
 ### Breaking Changes

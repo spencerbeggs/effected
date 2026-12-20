@@ -1,5 +1,19 @@
 # @effected/ai-plugins
 
+## 0.62.1
+
+### Documentation
+
+#### The upgrade ledger records the new PublishError kinds
+
+- The `upgrade` skill's ledger gains an entry for `@effected/npm` 0.41.0: `PublishError.kind` takes `"manifest"`, `"registry-override"` and `"pnpm-version"`, so an exhaustive switch needs the new arms, a hand-built `PackagePublish` double needs `publishWithProvenance`, and a publish to a registry other than npmjs can call it for provenance. [#1763][#1763]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1763]: https://github.com/spencerbeggs/effected/pull/1763
+
 ## 0.62.0
 
 ### Features
