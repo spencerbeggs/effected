@@ -31,7 +31,7 @@ The `AtomicFileLinkLeads` type is exported from the root.
 
 ### `AtomicFile.readPrefix(target, options)`
 
-A confined read of at most `maxBytes` that also reports the file's whole size, for a caller that indexes or shows a capped prefix and must still say how large the file is. It answers `AtomicFilePrefix { bytes, size }`: `size` comes from the open file's `stat`, and the read never asks for more than `Math.min(size, maxBytes)` bytes, in pieces of at most 64 KiB, so `bytes.length < size` means the file holds more. The options, errors and refusal reasons are `readBytes`' own, and its span is `effected.files.AtomicFile.readPrefix`.
+A confined read of at most `maxBytes` that also reports the file's whole size, for a caller that indexes or shows a capped prefix and must still say how large the file is. It answers `AtomicFilePrefix { bytes, size }`: `size` comes from the open file's `stat`, and the read never asks for more than `Math.min(size, maxBytes)` bytes, in pieces of at most 64 KiB. `bytes.length < size` compares against the size reported at open, not the file's current content: it is also true at the end of a file that shrank during the read. The options, errors and refusal reasons are `readBytes`' own, and its span is `effected.files.AtomicFile.readPrefix`.
 
 ```ts
 const index = Effect.map(

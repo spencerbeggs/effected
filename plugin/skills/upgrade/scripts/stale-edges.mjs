@@ -26,7 +26,10 @@
 // lockfile. A parent off that range is a tool-closure copy: an old kit release
 // that a published tool pinned. It gets no line, and the report follows it up
 // the graph to the tools whose closure holds it. With no catalog plugin
-// installed, every kit parent at one version counts as current.
+// installed, every kit parent at one version counts as current. Reading the
+// catalog imports that module, which runs its code as pnpm does on every
+// command in that directory, so pass only a lockfile whose installation you
+// trust.
 // Each of the lockfile's documents is its own graph and is read separately.
 //
 // Exit codes: 0 nothing split, 1 the lockfile could not be read, 2 a split was
@@ -38,7 +41,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { compareVersions, parseVersion } from "./applicable.mjs";
 
 const KIT = "@effected/";
-const USAGE = "usage: node stale-edges.mjs [path/to/pnpm-lock.yaml] [--json]";
+const USAGE = [
+	"usage: node stale-edges.mjs [path/to/pnpm-lock.yaml] [--json]",
+	"It imports node_modules/.pnpm-config/@effected/pnpm-plugin-effected/index.js beside the lockfile",
+	"to read its catalog, which runs that module as every pnpm command there does:",
+	"pass only a lockfile whose installation you trust.",
+].join("\n");
 
 const unquote = (s) => s.trim().replace(/^(['"])(.*)\1$/, "$2");
 
@@ -219,12 +227,19 @@ export function staleEdges(text, catalog) {
 	return { kit: kit.size, split, edges, overrides };
 }
 
-/** The note on a tool-closure copy: whose closure holds it, and no override advice. */
+/**
+ * The note on a tool-closure copy: whose closure holds it, and no override
+ * advice. When this repository's own range reaches it, its code loads the old
+ * copy too, so the note says to raise that range whether or not a tool holds it.
+ */
 function closureNote(e) {
 	const off = `tool-closure copy, off the catalog's ${e.catalog}`;
 	const tools = e.owners.filter((o) => o !== "this repository");
-	if (tools.length === 0 && e.owners.length > 0) return `${off}; this repository's own range pulls it: raise it`;
 	const whose = tools.length === 0 ? "a tool's closure" : `${tools.map((t) => `${t}'s`).join(" and ")} closure`;
+	if (e.owners.includes("this repository")) {
+		const raise = `${off}; this repository's own range pulls it: raise it`;
+		return tools.length === 0 ? raise : `${raise}; it is also inside ${whose}`;
+	}
 	return `${off}; inside ${whose}; harmless unless the tool fails to load`;
 }
 

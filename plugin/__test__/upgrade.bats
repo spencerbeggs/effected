@@ -665,3 +665,97 @@ EOF
 	[ "$status" -eq 1 ]
 	[[ "$output" == *"cannot fetch the ledger at @effected/pnpm-plugin-effected@0.21.0"*"update the effected agent plugin"* ]]
 }
+
+# ── review fixes ─────────────────────────────────────────────────────────────
+
+@test "a catalog plugin renamed by the upgrade still starts from the ledger at the new name's release tag" {
+	_entry "$LEDGER_FIX" 0001 adopt none effect 4.1.0
+	printf -- '---\nrepo: owner/repo\npath: plugin/skills/upgrade/references/ledger\nprevious: none\nfloor:\n  effect: "4.0.7"\nrenames:\n  "@effected/pnpm-plugin-effect": "@effected/pnpm-plugin-effected"\n---\n\nBaseline.\n' >"$LEDGER_FIX/BASELINE.md"
+	# Before the upgrade the config dependency had only its old name.
+	sed -i.bak "s|'@effected/pnpm-plugin-effected':|'@effected/pnpm-plugin-effect':|; s/0\.20\.0/0.19.0/g" "$BATS_TEST_TMPDIR/before.yaml"
+	_catalog_moved
+	run --separate-stderr node "$SCRIPTS/applicable.mjs" --root "$PROJECT" --ledger "$LEDGER_FIX" \
+		--before "$BATS_TEST_TMPDIR/before.yaml" --after "$BATS_TEST_TMPDIR/after.yaml" --offline
+	[ "$status" -eq 0 ]
+	[[ "$stderr" == *"warning: the shipped ledger may predate @effected/pnpm-plugin-effected@0.21.0"* ]]
+	# A repository already on the new name keeps the plain comparison: no move, no warning.
+	sed -i.bak 's/0\.21\.0/0.19.0/g' "$BATS_TEST_TMPDIR/after.yaml"
+	run --separate-stderr node "$SCRIPTS/applicable.mjs" --root "$PROJECT" --ledger "$LEDGER_FIX" \
+		--before "$BATS_TEST_TMPDIR/after.yaml" --after "$BATS_TEST_TMPDIR/after.yaml" --offline
+	[ "$status" -eq 0 ]
+	[[ "$stderr" != *"may predate"* ]]
+}
+
+@test "a fetch interrupted after BASELINE.md leaves no round a later run accepts" {
+	_baseline "$LEDGER_FIX" "@effected/ai-plugins@0.40.0" 4.1.0
+	_entry "$LEDGER_FIX" 0001 breaking typed effect 4.1.0 'Crypto\\.'
+	local old="$BATS_TEST_TMPDIR/old"
+	mkdir -p "$old" "$BATS_TEST_TMPDIR/bin"
+	_baseline "$old" none 4.0.0
+	_entry "$old" 0001 behaviour behavioural effect 4.0.7 'Crypto'
+	# The listing names BASELINE.md first; the entry's fetch fails while FAIL is set.
+	cat >"$BATS_TEST_TMPDIR/bin/gh" <<EOF
+#!/usr/bin/env bash
+case "\$2" in
+	*ledger\?ref=*) printf '[{"type":"file","name":"BASELINE.md","path":"p/BASELINE.md"},{"type":"file","name":"0001-entry.md","path":"p/0001-entry.md"}]' ;;
+	*BASELINE.md*) base64 <"$old/BASELINE.md" ;;
+	*0001-entry.md*) [ -n "\${FAIL:-}" ] && { echo "HTTP 502" >&2; exit 1; }; base64 <"$old/0001-entry.md" ;;
+esac
+EOF
+	chmod +x "$BATS_TEST_TMPDIR/bin/gh"
+	_lockfile "$BATS_TEST_TMPDIR/before.yaml" 4.0.5 0.3.2
+	PATH="$BATS_TEST_TMPDIR/bin:$PATH" FAIL=1 XDG_STATE_HOME="$BATS_TEST_TMPDIR/state" _applicable
+	[ "$status" -eq 1 ]
+	PATH="$BATS_TEST_TMPDIR/bin:$PATH" XDG_STATE_HOME="$BATS_TEST_TMPDIR/state" _applicable
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"applicable: 2 of 2 ledger entries apply"* ]]
+	# A cache directory an older fetch left without its completion marker is fetched again.
+	local cached="$BATS_TEST_TMPDIR/state/effected/renovate/@effected_ai-plugins@0.40.0"
+	rm "$cached/0001-entry.md" "$cached/.complete"
+	PATH="$BATS_TEST_TMPDIR/bin:$PATH" XDG_STATE_HOME="$BATS_TEST_TMPDIR/state" _applicable
+	[[ "$output" == *"applicable: 2 of 2 ledger entries apply"* ]]
+}
+
+@test "outdated-direct: a pnpm error object on stdout with exit 1 is a failure, not an outdated package" {
+	mkdir -p "$PROJECT/stub-bin"
+	cat >"$PROJECT/stub-bin/pnpm" <<'STUB'
+#!/usr/bin/env bash
+case "$1" in
+outdated) printf '%s' '{"error":{"code":"ERR_PNPM_OUTDATED_REGISTRY_ERROR","message":"Failed to fetch metadata for \"left-pad\""}}'; exit 1 ;;
+ls) printf '%s' '[]' ;;
+esac
+STUB
+	chmod +x "$PROJECT/stub-bin/pnpm"
+	run --separate-stderr env -u NODE_OPTIONS PATH="$PROJECT/stub-bin:$PATH" node "$SCRIPTS/outdated-direct.mjs"
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *"ERR_PNPM_OUTDATED_REGISTRY_ERROR"*"Failed to fetch metadata"* ]]
+	[[ "$stderr" != *"0 pinned directly"* ]]
+}
+
+@test "stale-edges: a tool-closure copy this repository also imports tells it to raise its range" {
+	local root="$BATS_TEST_TMPDIR/both"
+	mkdir -p "$root"
+	awk '{ print } /^    devDependencies:$/ { print "      '"'"'@effected/changesets'"'"':\n        specifier: ^0.18.0\n        version: 0.18.0(effect@4.2.1)" }' \
+		"$STALE_FIXTURES/tool-closure.yaml" >"$root/pnpm-lock.yaml"
+	_catalog_plugin "$root"
+	run node "$SCRIPTS/stale-edges.mjs" "$root/pnpm-lock.yaml"
+	[ "$status" -eq 2 ]
+	[[ "$output" == *"@effected/changesets@0.18.0 -> @effected/glob@0.26.1  (tool-closure copy, off the catalog's ^0.23.0; this repository's own range pulls it: raise it; it is also inside @savvy-web/silk's closure)"* ]]
+	[[ "$output" != *"harmless"* ]]
+	[[ "$output" != *'"@effected/changesets>'* ]]
+}
+
+@test "stale-edges: --help states that it runs the catalog plugin installed beside the lockfile" {
+	run node "$SCRIPTS/stale-edges.mjs" --help
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"node_modules/.pnpm-config/@effected/pnpm-plugin-effected"* ]]
+	[[ "$output" == *"only a lockfile whose installation you trust"* ]]
+}
+
+@test "repo: the updateIfOpen ledger entry keeps a repair of a reopened check run" {
+	local entry
+	entry="$(ls "$LEDGER"/0118-*.md)"
+	run grep -nE 'never reopens|remove the repair' "$entry"
+	[ "$status" -eq 1 ] || { echo "0118 still says: $output" >&2; return 1; }
+	grep -q 'reopened' "$entry"
+}

@@ -4,7 +4,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Effect, Option } from "effect";
+import { Effect, Option, PlatformError } from "effect";
 import type { AtomicFileBytesError, AtomicFileLinkLeads, AtomicFileNotRegularError } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 import { onLinux } from "./openedFiles.js";
@@ -256,6 +256,99 @@ describe("linkLeads", () => {
 			assert.deepStrictEqual(AtomicFile.linkLeads(error), Option.some("outside"));
 		}).pipe(Effect.provide(seeded({ ...tree, "/root/out": MemoryFileSystem.symlink("/outside") }))),
 	);
+
+	describe("a dangling link whose text leads back to itself", () => {
+		// `alias -> missing/../alias` with `missing` absent: Node's realpath answers ENOENT, not ELOOP, and the link's
+		// text taken against its directory is the link again. memfs folds the `..` lexically and answers ELOOP, so the
+		// fault plays Node: every realPath at or below a looping link answers NotFound. Past CAP calls it dies, so a walk
+		// that revisits the same place fails the test instead of hanging it.
+		const CAP = 200;
+		const looping = (links: ReadonlyArray<string>) => {
+			const state = { calls: 0 };
+			const faults: MemoryFileSystemFaults = {
+				realPath: (path) => {
+					if (++state.calls > CAP) return Effect.die(new Error(`realPath called more than ${CAP} times`));
+					return links.some((link) => path === link || path.startsWith(`${link}/`))
+						? Effect.fail(
+								PlatformError.systemError({
+									_tag: "NotFound",
+									module: "FileSystem",
+									method: "realPath",
+									pathOrDescriptor: path,
+								}),
+							)
+						: undefined;
+				},
+			};
+			return { state, faults };
+		};
+
+		it.effect("a linked target: the read and the write refuse, leading outside", () => {
+			const { state, faults } = looping(["/root/alias"]);
+			return Effect.gen(function* () {
+				const { read, bytes, prefix, write } = yield* refusals("/root/alias");
+				for (const error of [read, bytes, prefix, write]) {
+					assert.deepStrictEqual(error.refusalReason, Option.some("linked-target"), error._tag);
+					assert.deepStrictEqual(error.linkLeads, Option.some("outside"), error._tag);
+				}
+				const confined = yield* AtomicFile.checkConfined("/root/alias", { confineTo: ROOT });
+				assert.strictEqual(confined._tag, "Refused");
+				if (confined._tag === "Refused") assert.strictEqual(confined.linkLeads, "outside");
+				assert.isAbove(state.calls, 0);
+			}).pipe(Effect.provide(seeded({ ...tree, "/root/alias": MemoryFileSystem.symlink("missing/../alias") }, faults)));
+		});
+
+		it.effect("a linked parent: every confined entry point refuses, leading outside", () => {
+			const { state, faults } = looping(["/root/dir"]);
+			const target = "/root/dir/file.md";
+			return Effect.gen(function* () {
+				const { read, bytes, prefix, write } = yield* refusals(target);
+				const create = yield* Effect.flip(AtomicFile.create(target, "x", { confineTo: ROOT }));
+				assert.strictEqual(create._tag, "AtomicFileCreateError");
+				if (create._tag !== "AtomicFileCreateError") return;
+				const lock = yield* Effect.flip(AtomicFile.withLock(target, Effect.void, { confineTo: ROOT }));
+				assert.strictEqual(lock._tag, "AtomicFileLockError");
+				if (lock._tag !== "AtomicFileLockError") return;
+				const parents = yield* Effect.flip(AtomicFile.makeParents(`${target}/deeper.md`, { confineTo: ROOT }));
+				for (const error of [read, bytes, prefix, write, create, lock]) {
+					assert.deepStrictEqual(error.refusalReason, Option.some("linked-directory"), error._tag);
+					assert.deepStrictEqual(error.linkLeads, Option.some("outside"), error._tag);
+				}
+				assert.deepStrictEqual(AtomicFile.refusalReason(parents), Option.some("linked-directory"));
+				assert.deepStrictEqual(AtomicFile.linkLeads(parents), Option.some("outside"));
+				const readable = yield* AtomicFile.checkReadable(target, { confineTo: ROOT });
+				assert.strictEqual(readable._tag, "Refused");
+				if (readable._tag === "Refused") assert.strictEqual(readable.linkLeads, "outside");
+				assert.isAbove(state.calls, 0);
+			}).pipe(Effect.provide(seeded({ ...tree, "/root/dir": MemoryFileSystem.symlink("missing/../dir") }, faults)));
+		});
+
+		it.effect("a link back to itself with a growing tail refuses too: the walk never meets the same path twice", () => {
+			const { state, faults } = looping(["/root/grow"]);
+			return Effect.gen(function* () {
+				const { write } = yield* refusals("/root/grow");
+				assert.deepStrictEqual(write.linkLeads, Option.some("outside"));
+				assert.isAbove(state.calls, 0);
+			}).pipe(Effect.provide(seeded({ ...tree, "/root/grow": MemoryFileSystem.symlink("missing/../grow/x") }, faults)));
+		});
+
+		it.effect('links: "resolve" fails with the NotFound that sent the walk back, never a refusal', () => {
+			const { state, faults } = looping(["/root/alias"]);
+			const options = { confineTo: ROOT, links: "resolve" } as const;
+			return Effect.gen(function* () {
+				const read = yield* Effect.flip(AtomicFile.readText("/root/alias", options));
+				const bytes = stepError(yield* Effect.flip(AtomicFile.readBytes("/root/alias", { ...options, maxBytes: 10 })));
+				const check = yield* Effect.flip(AtomicFile.checkReadable("/root/alias", options));
+				for (const error of [read, bytes]) {
+					assert.isFalse(error.isConfinementRefusal, error._tag);
+					assert.strictEqual(error.operation, "confine");
+					assert.strictEqual(error.cause.reason._tag, "NotFound");
+				}
+				assert.strictEqual(check.reason._tag, "NotFound");
+				assert.isAbove(state.calls, 0);
+			}).pipe(Effect.provide(seeded({ ...tree, "/root/alias": MemoryFileSystem.symlink("missing/../alias") }, faults)));
+		});
+	});
 
 	it.effect("update's refusal of a linked lock directory keeps linkLeads on its cause", () =>
 		Effect.gen(function* () {

@@ -126,7 +126,7 @@ Without `owner`, a dead holder's lock is held until it ages out. There is no hea
 
 ## Reading a file untrusted input names
 
-`AtomicFile.readBytes(target, { maxBytes, confineTo? })` reads at most `maxBytes` of a regular file and answers the bytes undecoded, with `truncated: true` when the file holds more. A directory, FIFO, socket or device fails `AtomicFileNotRegularError` without being opened, so a FIFO cannot block the read. `confineTo` and `links: "resolve"` confine it as they confine `readText`.
+`AtomicFile.readBytes(target, { maxBytes, confineTo? })` reads at most `maxBytes` of a regular file and answers the bytes undecoded, with `truncated: true` when the file holds more. A directory, FIFO, socket or device fails `AtomicFileNotRegularError` without being opened, so a FIFO cannot block the read. One swapped in between that examination and the `open` is opened, then refused by the open file's own `stat` before a byte is read. `confineTo` and `links: "resolve"` confine it as they confine `readText`.
 
 ```ts
 import { AtomicFile } from "@effected/files";
@@ -139,7 +139,7 @@ const scan = Effect.gen(function* () {
 });
 ```
 
-`AtomicFile.readPrefix(target, { maxBytes, confineTo?, links? })` is the same read for a caller that keeps a capped prefix and must still report how large the file is. It answers `{ bytes, size }`: `size` comes from the open file's `stat`, and the read never asks for more than `Math.min(size, maxBytes)` bytes, in pieces of at most 64 KiB, so it never holds more than the cap. `bytes.length < size` means the file holds more. A file that grows during the read is answered at the size it had when it was opened. Its errors, refusals and `refusalReason` are `readBytes`' own.
+`AtomicFile.readPrefix(target, { maxBytes, confineTo?, links? })` is the same read for a caller that keeps a capped prefix and must still report how large the file is. It answers `{ bytes, size }`: `size` comes from the open file's `stat`, and the read never asks for more than `Math.min(size, maxBytes)` bytes, in pieces of at most 64 KiB, so it never holds more than the cap. `bytes.length < size` compares against the size reported at open, not the file's current content: it is also true at the end of a file that shrank during the read, and a file that grew holds more than `size` even when the two are equal. A file that grows during the read is answered at the size it had when it was opened. Its errors, refusals and `refusalReason` are `readBytes`' own.
 
 ```ts
 import { AtomicFile } from "@effected/files";

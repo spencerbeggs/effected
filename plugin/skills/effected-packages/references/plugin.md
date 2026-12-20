@@ -126,7 +126,8 @@ holds, which `SpanCapture` does not keep
   `span.name` is the one you want; never hand-write a counting `Tracer.make`
   for this. When `onEnd` throws, the end is recorded all the same and the error
   is thrown on from `end`, so the program dies with it. `layerWith` makes a new
-  layer per call: bind it to a `const` to share one capture.
+  layer per call: one capture is shared by the effects under one
+  `Effect.provide` of it, and two provides capture apart.
 - **`SpanCapture.ancestors(spans, span, options?)`** — the ancestors of `span`
   among one read of `spans`, nearest first and root last, matched by span id, so
   two spans of one name are never confused. The walk ends at a root, at a parent

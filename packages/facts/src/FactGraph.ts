@@ -407,7 +407,11 @@ export const FactGraph: {
 	 * @remarks
 	 * A source's id is its label: its name, or `name[key]` for a source family's member, which no other node of the graph
 	 * can be named. A plain fact's id is its name. A family's fact is `name`, a NUL character (`\0`) and `key`, because its
-	 * label can be a plain fact's name too. Two nodes of one graph share an id only when a name itself holds a NUL.
+	 * label can be a plain fact's name too. Two nodes of one graph share an id only when a name, or a source family's key,
+	 * itself holds a NUL.
+	 *
+	 * An id names a name and a key, not one handle. A family member that was removed and asked for again has its first
+	 * handle's id, so a caller that keeps results by id replaces what it held for that key.
 	 */
 	readonly nodeId: (node: {
 		readonly kind: "source" | "fact";

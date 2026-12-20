@@ -31,7 +31,7 @@
 | `AtomicFileLockOwner` | Interface | Who a lock belongs to and how to ask whether another holder is still running, for `AtomicFile.withLock`. | |
 | `AtomicFileLockStep` | TypeAlias | The step of `AtomicFile.withLock` a filesystem failure happened in. | |
 | `AtomicFileLockedError` | Class | `AtomicFile.(update:1)` could not take its lock: another writer held it for the whole wait. | update lock held by another writer for the whole wait, lock file left by a dead process, stale lock |
-| `AtomicFileNotRegularError` | Class | `AtomicFile.readBytes` or `AtomicFile.readPrefix` found something other than a regular file at the target: a directory, a FIFO, a socket, a device or, where links are not followed, a symbolic link. | refuse to read a fifo, device, socket or directory, not a regular file, never opened |
+| `AtomicFileNotRegularError` | Class | `AtomicFile.readBytes` or `AtomicFile.readPrefix` found something other than a regular file at the target: a directory, a FIFO, a socket, a device or, where links are not followed, a symbolic link. | refuse to read a fifo, device, socket or directory, not a regular file, no byte read |
 | `AtomicFileOptions` | Interface | Options for `AtomicFile.write`. | replace a symlink atomically, follow or replace a symlinked target, untrusted checkout |
 | `AtomicFileParentsOptions` | Interface | Options for `AtomicFile.makeParents`. | |
 | `AtomicFilePrefix` | Interface | The answer of `AtomicFile.readPrefix`: at most `maxBytes` of a regular file, undecoded, and the size the open file reported. | |

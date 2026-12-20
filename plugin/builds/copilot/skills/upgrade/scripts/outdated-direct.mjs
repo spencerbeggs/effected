@@ -18,7 +18,8 @@
 //
 // Exit codes: 0 done, 1 a pnpm command failed (its stderr is passed through).
 // `pnpm outdated` exits 1 when something is outdated; that exit counts as
-// success only when its stdout is parseable JSON.
+// success only when its stdout is parseable JSON and not pnpm's error object
+// (`{"error": {"code", "message"}}`, printed when the registry fails).
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -68,13 +69,32 @@ const runJson = (argv, okExit = []) => {
 		status = err.status;
 		stderr = String(err.stderr ?? "").trim();
 	}
+	let report;
 	try {
 		// Exit 0 may print nothing; a non-zero exit counts only with a report.
-		return JSON.parse(stdout.trim() === "" && status === 0 ? "null" : stdout);
+		report = JSON.parse(stdout.trim() === "" && status === 0 ? "null" : stdout);
 	} catch {
 		const said = [stderr, stdout.trim().slice(0, 2000)].filter(Boolean).join("\n");
 		throw new PnpmFailed(`pnpm ${argv.join(" ")} exited ${status} with no JSON report${said ? `:\n${said}` : ""}`);
 	}
+	if (isPnpmError(report)) {
+		const { code, message } = report.error;
+		const said = [stderr, [code, message].filter(Boolean).join(": ")].filter(Boolean).join("\n");
+		throw new PnpmFailed(`pnpm ${argv.join(" ")} exited ${status} with an error${said ? `:\n${said}` : ""}`);
+	}
+	return report;
+};
+
+/**
+ * Whether a JSON report is pnpm's own error object, `{"error": {"code", "message"}}`,
+ * which `pnpm outdated --json` prints on stdout with exit 1 when the registry
+ * fails. An outdated package named `error` carries `current` and `latest`
+ * instead, so it is not mistaken for one.
+ */
+export const isPnpmError = (report) => {
+	const error = report?.error;
+	if (error === null || typeof error !== "object" || Array.isArray(error)) return false;
+	return ("code" in error || "message" in error) && !("current" in error) && !("latest" in error);
 };
 
 const main = () => {

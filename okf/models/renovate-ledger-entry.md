@@ -23,10 +23,10 @@ sources:
     resource: applicable.mjs fixture probe of floor membership on 2026-11-05
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-20T01:05:24Z
+  at: 2026-12-20T01:58:37Z
 x-okfit-integrity:
   generated:
-    body: 59c33f2a29d2ac20
+    body: 1551cc65700c8e50
 ---
 
 # An upgrade-ledger entry is one change, selected by the versions a consumer's upgrade crosses
@@ -202,7 +202,9 @@ then report no entries for that release. So when the upgrade moved
 `@effected/pnpm-plugin-effected` to version `V`, the script starts from
 the ledger at the tag `@effected/pnpm-plugin-effected@V`, fetched the same
 way from `plugin/skills/upgrade/references/ledger`, in place of the
-shipped one. A failed fetch exits 1 and names the tag. Under `--offline`
+shipped one. The before versions it compares have the shipped ledger's
+`renames` folded in first, so an upgrade from `@effected/pnpm-plugin-effect`
+counts as a move too. A failed fetch exits 1 and names the tag. Under `--offline`
 the shipped ledger is used with a warning that it may predate the release.
 
 Each `gh` call runs with `GH_HOST` and `GH_REPO` removed from its
@@ -211,9 +213,12 @@ shell pointed at another host or repository therefore cannot redirect the
 fetch, and the bats suite pins this.[^renovate-bats] A fetched round is
 cached under
 `${XDG_STATE_HOME:-~/.local/state}/effected/renovate/<tag>/`, where every
-character outside `[\w.@-]` in the tag becomes `_`. The cache is never
-refreshed once its `BASELINE.md` exists, because a release tag does not
-move. Every crossed entry from every round in the chain is selected
+character outside `[\w.@-]` in the tag becomes `_`. A fetch fills a
+temporary sibling directory, writes a `.complete` marker after every file
+and renames the directory into place. A cached round counts only with that
+marker, so an interrupted fetch is never read as a whole round, and a
+directory without it is fetched again. A complete round is never refreshed,
+because a release tag does not move. Every crossed entry from every round in the chain is selected
 together and sorted as one list.
 
 ## Renames

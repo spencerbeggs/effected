@@ -1235,10 +1235,11 @@ export interface AtomicFilePrefix {
 	 * The file's whole size in bytes, as its open handle's `stat` reported it before the first byte was read.
 	 *
 	 * @remarks
-	 * The read never goes past it, so `bytes` is exactly the first `Math.min(size, maxBytes)` bytes of the file as it
-	 * was when its size was taken, unless it shrank during the read: `bytes.length` is then smaller. A file that grows
-	 * during the read is answered at the size it had; the bytes added after are not read and `size` does not count
-	 * them. A file shorter than the cap reads whole, with `size === bytes.length`.
+	 * The read never asks past it: it asks for the first `Math.min(size, maxBytes)` bytes. It is no snapshot of the
+	 * content: each piece holds what the file holds when that piece is read, so a file rewritten during the read can
+	 * answer old and new bytes together, and one that shrank answers fewer bytes. A file that grows during the read is
+	 * answered at the size it had; the bytes added after are not read and `size` does not count them. A file shorter
+	 * than the cap and unchanged during the read reads whole, with `size === bytes.length`.
 	 *
 	 * A regular file whose size the platform reports as `0` although it has content (a Linux `/proc` file) reads as
 	 * empty; read such a file with {@link AtomicFile.readBytes}, which reads to the cap whatever the reported size.
@@ -1323,8 +1324,10 @@ export class AtomicFileBytesError extends Schema.TaggedError<AtomicFileBytesErro
  * socket, a device or, where links are not followed, a symbolic link.
  *
  * @remarks
- * The entry was not opened, so a FIFO did not block the read and a device was not read. `entry` says what was
- * found.
+ * No byte of the entry was read, and an entry found by the examination before the `open` was not opened, so a FIFO
+ * did not block the read. An entry swapped in after that examination is opened and then refused by the open
+ * handle's own `stat` before a byte is read; a FIFO swapped in at that instant can block the `open`. `entry` says
+ * what was found.
  *
  * @public
  */
@@ -2335,9 +2338,12 @@ export class AtomicFile {
 	 * **It never asks the file for more than `maxBytes`.** The file is opened once, its `size` is taken from the open
 	 * handle's `stat`, and it is read into one buffer of `Math.min(size, maxBytes)` bytes in pieces of at most 64 KiB,
 	 * so no more than `maxBytes` of it is ever held. Where `readBytes` asks one byte past the cap to answer
-	 * `truncated`, this read compares `bytes.length` with `size` instead: `bytes.length < size` means the file holds
-	 * more. {@link AtomicFilePrefix.size} says what `size` means for a file that changes during the read: the read
-	 * never goes past it.
+	 * `truncated`, this read leaves the caller to compare `bytes.length` with `size`. That compares against the size
+	 * the handle reported at open, not the file's current content: `bytes.length < size` means the read stopped short
+	 * of that size, at the cap or because the file shrank during the read, so it is true at the end of a file that
+	 * shrank; and a file that grew during the read holds more than `size` even when the two are equal.
+	 * {@link AtomicFilePrefix.size} says what `size` means for a file that changes during the read: the read never
+	 * goes past it.
 	 *
 	 * The `FileSystem` calls are {@link AtomicFile.readBytes}' in each mode; the read is the handle's `read` into
 	 * the buffer, never `readAlloc`.
@@ -2349,7 +2355,8 @@ export class AtomicFile {
 	 *
 	 * const program = Effect.map(
 	 *   AtomicFile.readPrefix("/srv/docs/big.md", { confineTo: "/srv/docs", maxBytes: 2_000_000 }),
-	 *   ({ bytes, size }) => ({ text: new TextDecoder().decode(bytes), size, partial: bytes.length < size }),
+	 *   // `shortOfSize`: fewer bytes than the size reported at open, not proof that more content remains.
+	 *   ({ bytes, size }) => ({ text: new TextDecoder().decode(bytes), size, shortOfSize: bytes.length < size }),
 	 * );
 	 * ```
 	 *
@@ -2960,8 +2967,8 @@ const fill = <E>(read: (into: Uint8Array) => Effect.Effect<number, E>, length: n
 /**
  * Reads at most `maxBytes` of `file`, and only if it is a regular file: `readBytes`' read, and the read of a lock
  * file. The entry is examined before it is opened (`stat` when `follow`, else `lstat` and an `open` that refuses a
- * link at the last component), so a FIFO or a device is never opened, and the open handle is examined again before a
- * byte is read. One byte past the cap is asked for, which is how `truncated` is known without trusting the reported
+ * link at the last component), so a FIFO or a device found there is not opened, and the open handle is examined again
+ * before a byte is read, which refuses one swapped in after the first examination once it is open. One byte past the cap is asked for, which is how `truncated` is known without trusting the reported
  * size. `at` names the step a filesystem failure came from, and `checked` may refuse the open handle before it is read.
  * Under `prefix` (`readPrefix`'s read) nothing past the cap or the reported size is asked for, and `truncated` says
  * only that fewer bytes came back than the size reported.
@@ -3747,8 +3754,11 @@ const planResolved = Effect.fnUntraced(function* (
  * there is dangling (else the ancestor walk would have resolved it): its text is read and taken against the real
  * ancestor, the remaining segments are appended, and that path is resolved, walking again when it too does not
  * resolve. Every step is the filesystem's own resolution; a cycle fails with its `ELOOP`, so there is no hop budget.
- * `danglingLink` is the first such link the walk followed, named by its entry (the real ancestor joined with its own
- * name), never by its text; a deeper link in the same chain is not reported, so the recursion's own is dropped.
+ * A cycle the filesystem does not see is the walk meeting a dangling link it already followed (`alias ->
+ * missing/../alias` with `missing` absent answers `NotFound`, and its text taken lexically is the link again): from
+ * there the walk can only repeat, so it fails with the `NotFound` that sent it back. `danglingLink` is the first such
+ * link the walk followed, named by its entry (the real ancestor joined with its own name), never by its text; a deeper
+ * link in the same chain is not reported.
  */
 const landing = (
 	fs: FileSystem.FileSystem,
@@ -3756,34 +3766,42 @@ const landing = (
 	absolute: string,
 ): Effect.Effect<Landing, PlatformError.PlatformError> =>
 	Effect.gen(function* () {
-		const rest: Array<string> = [];
-		let ancestor = absolute;
-		let real: string | undefined;
-		while (real === undefined) {
-			const parent = path.dirname(ancestor);
-			rest.unshift(path.basename(ancestor));
-			const result = yield* Effect.result(fs.realPath(parent));
-			if (Result.isSuccess(result)) real = result.success;
-			else if (result.failure.reason._tag !== "NotFound" || parent === path.dirname(parent)) {
-				return yield* Effect.fail(result.failure);
+		const followed = new Set<string>();
+		let target = absolute;
+		let danglingLink: string | undefined;
+		let notFound: PlatformError.PlatformError | undefined;
+		while (true) {
+			const rest: Array<string> = [];
+			let ancestor = target;
+			let real: string | undefined;
+			while (real === undefined) {
+				const parent = path.dirname(ancestor);
+				rest.unshift(path.basename(ancestor));
+				const result = yield* Effect.result(fs.realPath(parent));
+				if (Result.isSuccess(result)) real = result.success;
+				else if (result.failure.reason._tag !== "NotFound" || parent === path.dirname(parent)) {
+					return yield* Effect.fail(result.failure);
+				}
+				ancestor = parent;
 			}
-			ancestor = parent;
+			const [first = "", ...below] = rest;
+			const entry = path.join(real, first);
+			const info = yield* Effect.result(fs.lstat(entry));
+			if (Result.isFailure(info) && info.failure.reason._tag !== "NotFound") return yield* Effect.fail(info.failure);
+			if (Result.isFailure(info) || info.success.type !== "SymbolicLink") {
+				return { path: path.join(real, ...rest), danglingLink };
+			}
+			// Only a failed realPath of the previous target leads back here, so `notFound` is set whenever this fires.
+			if (notFound !== undefined && followed.has(entry)) return yield* Effect.fail(notFound);
+			followed.add(entry);
+			danglingLink ??= entry;
+			const next = path.join(path.resolve(real, yield* fs.readLink(entry)), ...below);
+			const resolved = yield* Effect.result(fs.realPath(next));
+			if (Result.isSuccess(resolved)) return { path: resolved.success, danglingLink };
+			if (resolved.failure.reason._tag !== "NotFound") return yield* Effect.fail(resolved.failure);
+			notFound = resolved.failure;
+			target = next;
 		}
-		const [first = "", ...below] = rest;
-		const entry = path.join(real, first);
-		const info = yield* Effect.result(fs.lstat(entry));
-		if (Result.isFailure(info)) {
-			if (info.failure.reason._tag !== "NotFound") return yield* Effect.fail(info.failure);
-			return { path: path.join(real, ...rest), danglingLink: undefined };
-		}
-		if (info.success.type !== "SymbolicLink") return { path: path.join(real, ...rest), danglingLink: undefined };
-		const next = path.join(path.resolve(real, yield* fs.readLink(entry)), ...below);
-		const resolved = yield* Effect.result(fs.realPath(next));
-		if (Result.isFailure(resolved) && resolved.failure.reason._tag !== "NotFound") {
-			return yield* Effect.fail(resolved.failure);
-		}
-		const landed = Result.isSuccess(resolved) ? resolved.success : (yield* landing(fs, path, next)).path;
-		return { path: landed, danglingLink: entry };
 	});
 
 /** Where `landing` places a target, and the first dangling link it followed to get there. */
