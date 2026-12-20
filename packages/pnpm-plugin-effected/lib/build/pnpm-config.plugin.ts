@@ -186,18 +186,18 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/bun": {
-					dependency: "^0.3.8",
+					dependency: "^0.3.9",
 					peer: { value: "^0.3.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/bundler": {
-					dependency: "^0.14.3",
+					dependency: "^0.14.4",
 					peer: { value: "^0.14.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/changesets": {
-					dependency: "^0.23.1",
-					peer: { value: "^0.23.0", strategy: "lock-minor" },
+					dependency: "^0.24.0",
+					peer: { value: "^0.24.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/markdown-lint": {
@@ -216,7 +216,7 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/cli": {
-					dependency: "^0.38.12",
+					dependency: "^0.38.13",
 					peer: { value: "^0.38.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
@@ -256,7 +256,7 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/engine": {
-					dependency: "^0.28.2",
+					dependency: "^0.28.3",
 					peer: { value: "^0.28.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
@@ -281,7 +281,7 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/github-actions": {
-					dependency: "^0.46.4",
+					dependency: "^0.46.5",
 					peer: { value: "^0.46.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
@@ -321,8 +321,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/lockfiles": {
-					dependency: "^0.36.1",
-					peer: { value: "^0.36.0", strategy: "lock-minor" },
+					dependency: "^0.37.0",
+					peer: { value: "^0.37.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/lsp": {
@@ -336,7 +336,7 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/mcp": {
-					dependency: "^0.21.17",
+					dependency: "^0.21.18",
 					peer: { value: "^0.21.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
@@ -351,8 +351,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/npm": {
-					dependency: "^0.40.4",
-					peer: { value: "^0.40.0", strategy: "lock-minor" },
+					dependency: "^0.41.0",
+					peer: { value: "^0.41.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/oidc": {
@@ -361,18 +361,18 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/package-json": {
-					dependency: "^0.35.10",
+					dependency: "^0.35.11",
 					peer: { value: "^0.35.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/plugin": {
-					dependency: "^0.16.0",
+					dependency: "^0.16.1",
 					peer: { value: "^0.16.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/pnpm": {
-					dependency: "^0.8.1",
-					peer: { value: "^0.8.0", strategy: "lock-minor" },
+					dependency: "^0.9.0",
+					peer: { value: "^0.9.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/runtimes": {
@@ -381,7 +381,7 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/sbom": {
-					dependency: "^0.24.3",
+					dependency: "^0.24.4",
 					peer: { value: "^0.24.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
@@ -441,7 +441,7 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/workspaces": {
-					dependency: "^0.53.3",
+					dependency: "^0.53.4",
 					peer: { value: "^0.53.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
