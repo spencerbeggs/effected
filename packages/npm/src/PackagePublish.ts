@@ -1,10 +1,14 @@
 import { LocalExec, OutputVeil, Run } from "@effected/commands";
 import { HttpRedaction } from "@effected/crypto";
-import { Context, Effect, FileSystem, Layer, Option, Redacted as Red, Schema } from "effect";
+import { SemVer } from "@effected/semver";
+import { Context, Effect, FileSystem, Layer, Option, Redacted as Red, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { IntegrityHash } from "./IntegrityHash.js";
+import { launch } from "./internal/launch.js";
 import { classifyPublishAuth, publishFailureOutput } from "./internal/npmLog.js";
+import { PNPM_PROVENANCE_FLOOR, PNPM_PROVENANCE_FLOOR_VERSION } from "./internal/pnpmFloor.js";
+import { MAX_ARCHIVE_BYTES, gunzip, tarEntryText } from "./internal/tarEntry.js";
 import { Attr } from "./internal/telemetry.js";
 import { NpmExecutor } from "./NpmExecutor.js";
 import { PublishError } from "./PublishError.js";
@@ -97,6 +101,65 @@ const replaceKey = (
 	}
 	return { text: out.join("\n"), replaced };
 };
+
+/**
+ * The environment a provenance publish runs under, so pnpm reads no config but the private npmrc.
+ *
+ * @remarks
+ * Each setting pnpm 12.30.1 was observed to read from the environment that moves the publish to another config:
+ * `userconfig` (the user npmrc, which replaces `~/.npmrc`), `npmrc_auth_file` (a second auth file) and
+ * `workspace_dir` (the project root whose `.npmrc` it reads), in all four spellings pnpm reads (`npm_config_`,
+ * `pnpm_config_`, and both upper case). Where two spellings are set, which wins differs per setting, so all four are
+ * set to the same value. `XDG_CONFIG_HOME` is pointed at the temporary directory because pnpm's global `auth.ini`
+ * lives under it (or under the platform's config directory when it is unset) and can name a scope registry.
+ */
+const isolatedConfigEnv = (dir: string, npmrc: string): Record<string, string> => {
+	const env: Record<string, string> = { XDG_CONFIG_HOME: dir };
+	const settings: ReadonlyArray<readonly [string, string]> = [
+		["userconfig", npmrc],
+		["npmrc_auth_file", npmrc],
+		["workspace_dir", dir],
+	];
+	for (const [name, value] of settings) {
+		for (const prefix of ["npm_config_", "pnpm_config_"]) {
+			env[`${prefix}${name}`] = value;
+			env[`${prefix}${name}`.toUpperCase()] = value;
+		}
+	}
+	return env;
+};
+
+/** The publish-relevant slice of a tarball's `package.json`. */
+const ManifestPublishConfig = Schema.fromJsonString(
+	Schema.Struct({ publishConfig: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)) }),
+);
+
+const decodeManifestPublishConfig = Schema.decodeUnknownEffect(ManifestPublishConfig);
+
+/**
+ * The first `publishConfig` key that names a registry: `registry` itself, or any `@scope:registry`.
+ *
+ * @remarks
+ * pnpm 12.30.1 publishes to either over `--registry`, so a provenance publish that passed one would land on a
+ * registry the caller never named. Described with the value only when it is a URL, through `HttpRedaction.url`.
+ */
+const registryOverrideOf = (publishConfig: Readonly<Record<string, unknown>> | undefined): string | undefined => {
+	if (publishConfig === undefined) return undefined;
+	const key = Object.keys(publishConfig).find((name) => name === "registry" || name.endsWith(":registry"));
+	if (key === undefined) return undefined;
+	const value = publishConfig[key];
+	return typeof value === "string" && URL.canParse(value)
+		? `publishConfig["${key}"] = ${HttpRedaction.url(value)}`
+		: `publishConfig["${key}"]`;
+};
+
+/** The version `pnpm --version` printed: its last non-empty line. */
+const printedVersion = (stdout: string): string =>
+	stdout
+		.split("\n")
+		.map((line) => line.trim())
+		.filter((line) => line !== "")
+		.at(-1) ?? "";
 
 /** What `npm pack --json` reports for one tarball. */
 const PackJsonEntry = Schema.Struct({
@@ -290,6 +353,43 @@ export interface PublishOptions extends PackOptions {
 }
 
 /**
+ * Options for {@link PackagePublishShape.publishWithProvenance}.
+ *
+ * @public
+ */
+export interface ProvenancePublishOptions {
+	/** The registry to publish to. Required: a defaulted registry is how packages land in the wrong place. */
+	readonly registry: string;
+	/**
+	 * The credential the publish authenticates with, written to a private npmrc under the same key
+	 * {@link PackagePublishShape.setupAuth} writes, never to argv.
+	 */
+	readonly credential: PublishCredential;
+	/** dist-tag to apply. */
+	readonly tag?: string | undefined;
+	/** Access level for a scoped package. */
+	readonly access?: "public" | "restricted" | undefined;
+	/**
+	 * The pnpm package spec to fetch and run (`"pnpm@12.30.1"`), through the project's launcher as
+	 * {@link NpmExecutor.dlx} does for npm. Absent runs the `pnpm` on `PATH`. A spec with no launcher fails
+	 * `PublishError` kind `"executor"` rather than running the `pnpm` on `PATH`.
+	 */
+	readonly pnpmSpec?: string | undefined;
+}
+
+/**
+ * What {@link PackagePublishShape.publishWithProvenance} produced.
+ *
+ * @public
+ */
+export interface ProvenancePublishOutcome {
+	/** The version of the pnpm that published, as `pnpm --version` printed it. */
+	readonly pnpmVersion: string;
+	/** A Sigstore transparency-log URL, when pnpm printed one. */
+	readonly provenanceUrl?: string | undefined;
+}
+
+/**
  * The {@link PackagePublish} service shape.
  *
  * @public
@@ -352,11 +452,57 @@ export interface PackagePublishShape {
 	) => Effect.Effect<PublishOutcome, PublishError>;
 	/** `npm pack --dry-run --json` — packability and sizing only. */
 	readonly dryRun: (packageDir: string, options?: PackOptions) => Effect.Effect<DryRunOutcome, PublishError>;
+	/**
+	 * `pnpm publish <tarball> --provenance` to any registry, isolated from every config but one private npmrc.
+	 *
+	 * @remarks
+	 * For a registry other than npmjs, where {@link PackagePublishShape.publishTarball} drops npm's `--provenance`.
+	 * In order:
+	 *
+	 * 1. Reads `package/package.json` out of the tarball (`"manifest"` when it cannot), and refuses, before running
+	 *    anything, a `publishConfig` holding `registry` or any key ending `:registry` (`"registry-override"`): pnpm
+	 *    publishes to such a registry in place of `--registry`.
+	 * 2. Makes an empty temporary directory holding a `pnpm-workspace.yaml` and an npmrc with exactly one line, this
+	 *    registry's credential under the key `setupAuth` writes. The directory is removed when the publish ends,
+	 *    fails or is interrupted.
+	 * 3. Runs `pnpm --version` there, under the same environment the publish gets, so it is the pnpm that will
+	 *    publish. Older than {@link PackagePublish.provenancePnpmFloor}, or unreadable, fails `"pnpm-version"` and
+	 *    nothing is published.
+	 * 4. Runs the publish there, once: no retry, and never a publish without `--provenance`. The command is
+	 *    `pnpm publish <tarball> --provenance --registry <registry> [--tag <tag>] [--access <access>] --no-git-checks`.
+	 *
+	 * pnpm reads registry settings from more places than the command line, and a scope registry in any of them
+	 * wins over `--registry`. The publish shuts each out:
+	 *
+	 * - The user npmrc (`~/.npmrc`): `userconfig` is pointed at the private npmrc.
+	 * - A second auth file: `npmrc_auth_file` is pointed at the private npmrc too.
+	 * - pnpm's global `auth.ini`, under `XDG_CONFIG_HOME` or the platform's config directory: `XDG_CONFIG_HOME` is
+	 *   pointed at the temporary directory.
+	 * - A project `.npmrc`: pnpm reads the one beside the nearest `package.json` or `pnpm-workspace.yaml` above its
+	 *   working directory, or at `workspace_dir`. The publish runs in the temporary directory, whose own
+	 *   `pnpm-workspace.yaml` stops that search, and `workspace_dir` is pointed there.
+	 *
+	 * Each of the three settings is set in all four spellings pnpm reads from the environment (`npm_config_`,
+	 * `pnpm_config_` and both upper case). Through a launcher, the outer pnpm runs under the same environment, so it
+	 * fetches the pinned pnpm with no config but the private npmrc as well. `HOME` is not changed, so the launcher
+	 * keeps its store and cache. `NPM_ID_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN`
+	 * are inherited as they are: provenance on GitHub Actions needs the token service. With them set, pnpm first
+	 * tries a token exchange with the registry; an exchange the registry refuses leaves the npmrc credential in
+	 * place, while a token service that cannot be reached fails the publish.
+	 *
+	 * The credential's literal value is redacted from what pnpm printed, so it reaches no `PublishError.output`; the
+	 * span records the registry, through `HttpRedaction.url`, and the credential's kind, never its value, the
+	 * tarball path or what pnpm printed.
+	 */
+	readonly publishWithProvenance: (
+		tarballPath: string,
+		options: ProvenancePublishOptions,
+	) => Effect.Effect<ProvenancePublishOutcome, PublishError>;
 }
 
 /**
- * The `PublishError` a `pack`, `publishTarball` or `dryRun` span ends with in place of `error`: the same kind, subject,
- * registry and exit code, without what npm printed. `output` goes, and a command error cause becomes its output-free
+ * The `PublishError` a `pack`, `publishTarball`, `dryRun` or `publishWithProvenance` span ends with in place of
+ * `error`: the same kind, subject, registry and exit code, without what npm or pnpm printed. `output` goes, and a command error cause becomes its output-free
  * stand-in. The caller still receives the whole error, and a span's success value is withheld the same way (see
  * `OutputVeil`). A command error that reaches the span on its own (a finalizer of the spawn died, so core elected it to
  * a defect and no `PublishError` was built around it) becomes its output-free stand-in too.
@@ -629,7 +775,117 @@ const make = Effect.fnUntraced(function* () {
 		}, veiled),
 	);
 
-	return { setupAuth, pack, publishTarball, dryRun } satisfies PackagePublishShape;
+	const publishWithProvenance = OutputVeil.unveiled(
+		Effect.fn("effected.npm.PackagePublish.publishWithProvenance")(function* (
+			tarballPath: string,
+			options: ProvenancePublishOptions,
+		) {
+			const registry = HttpRedaction.url(options.registry);
+			yield* Effect.annotateCurrentSpan({
+				[Attr.registry]: registry,
+				[Attr.credentialKind]: options.credential.kind,
+			});
+			if (options.credential.kind === "workload") {
+				yield* Effect.annotateCurrentSpan(Attr.audience, options.credential.audience);
+			}
+			const failure = (
+				kind: PublishError["kind"],
+				fields: { readonly exitCode?: number; readonly output?: string; readonly cause?: unknown } = {},
+			) =>
+				new PublishError({
+					kind,
+					subject: tarballPath,
+					...(kind === "manifest" ? {} : { registry }),
+					...fields,
+				});
+
+			// Resolved before the working directory moves to the temporary one.
+			const tarball = yield* fs
+				.realPath(tarballPath)
+				.pipe(Effect.catch((cause) => Effect.fail(failure("manifest", { cause }))));
+			const bytes = yield* fs
+				.readFile(tarball)
+				.pipe(Effect.catch((cause) => Effect.fail(failure("manifest", { cause }))));
+			const inflated = yield* Effect.promise((signal) => gunzip(bytes, MAX_ARCHIVE_BYTES, signal));
+			const entry = Result.flatMap(inflated, (tar) => tarEntryText(tar, "package/package.json"));
+			if (Result.isFailure(entry) || Option.isNone(entry.success)) return yield* Effect.fail(failure("manifest"));
+			const manifest = yield* decodeManifestPublishConfig(entry.success.value).pipe(
+				Effect.catch((cause) => Effect.fail(failure("manifest", { cause }))),
+			);
+			const override = registryOverrideOf(manifest.publishConfig);
+			if (override !== undefined) return yield* Effect.fail(failure("registry-override", { output: override }));
+
+			const secret = secretOf(options.credential);
+			return yield* Effect.scoped(
+				Effect.gen(function* () {
+					const dir = yield* fs
+						.makeTempDirectoryScoped({ prefix: "effected-provenance-" })
+						.pipe(Effect.catch((cause) => Effect.fail(failure("auth", { cause }))));
+					const npmrc = `${dir}/npmrc`;
+					const key = authKey(options.registry, keyNameOf(options.credential.kind));
+					yield* Effect.all([
+						fs.writeFileString(`${dir}/pnpm-workspace.yaml`, "packages: []\n"),
+						fs.writeFileString(npmrc, `${key}=${Red.value(secret)}\n`, { mode: 0o600 }),
+					]).pipe(Effect.catch((cause) => Effect.fail(failure("auth", { cause }))));
+					const env = isolatedConfigEnv(dir, npmrc);
+					const pnpm = (args: ReadonlyArray<string>, kind: "pnpm-version" | "publish") =>
+						discharge(
+							launch("pnpm", options.pnpmSpec, args).pipe(
+								Effect.flatMap((command) =>
+									Run.collect(Run.extendEnv(ChildProcess.setCwd(command, dir), env), { redact: [secret] }).pipe(
+										Effect.catch((cause) => Effect.fail(failure(kind, { cause }))),
+									),
+								),
+							),
+						);
+
+					const version = yield* pnpm(["--version"], "pnpm-version");
+					const printed = printedVersion(version.stdout);
+					if (!version.succeeded) {
+						return yield* Effect.fail(
+							failure("pnpm-version", {
+								exitCode: version.exitCode,
+								output: version.stderr === "" ? version.stdout : version.stderr,
+							}),
+						);
+					}
+					const parsed = SemVer.parseResult(printed);
+					if (Result.isFailure(parsed) || parsed.success.lt(PNPM_PROVENANCE_FLOOR_VERSION)) {
+						return yield* Effect.fail(failure("pnpm-version", { output: printed }));
+					}
+
+					const output = yield* pnpm(
+						[
+							"publish",
+							tarball,
+							"--provenance",
+							"--registry",
+							options.registry,
+							...(options.tag === undefined ? [] : ["--tag", options.tag]),
+							...(options.access === undefined ? [] : ["--access", options.access]),
+							"--no-git-checks",
+						],
+						"publish",
+					);
+					if (!output.succeeded) {
+						return yield* Effect.fail(
+							failure("publish", {
+								exitCode: output.exitCode,
+								output: output.stderr === "" ? output.stdout : output.stderr,
+							}),
+						);
+					}
+					const provenanceUrl = PROVENANCE_URL.exec(`${output.stdout}\n${output.stderr}`)?.[0];
+					return {
+						pnpmVersion: printed,
+						...(provenanceUrl === undefined ? {} : { provenanceUrl }),
+					} satisfies ProvenancePublishOutcome;
+				}),
+			);
+		}, veiled),
+	);
+
+	return { setupAuth, pack, publishTarball, dryRun, publishWithProvenance } satisfies PackagePublishShape;
 });
 
 /** The `integrity` field, present only when npm's value classifies. */
@@ -662,6 +918,32 @@ export interface RecordedSetupAuth {
 }
 
 /**
+ * One `publishWithProvenance` call a {@link PackagePublish.recording} double observed.
+ *
+ * @remarks
+ * The credential's kind and, for a workload credential, its audience — never its value, so a recorded call is safe to
+ * print in a failing assertion.
+ *
+ * @public
+ */
+export interface RecordedProvenancePublish {
+	/** The tarball that was to be published. */
+	readonly tarballPath: string;
+	/** The registry it was to be published to. */
+	readonly registry: string;
+	/** The dist-tag, when one was given. */
+	readonly tag?: string;
+	/** The access level, when one was given. */
+	readonly access?: "public" | "restricted";
+	/** The pnpm spec, when one was given. */
+	readonly pnpmSpec?: string;
+	/** Which credential arm it authenticates with. */
+	readonly kind: PublishCredential["kind"];
+	/** The audience, for a workload credential; absent otherwise. */
+	readonly audience?: string;
+}
+
+/**
  * What {@link PackagePublish.recording} returns: the layer to provide and the
  * calls it observed.
  *
@@ -672,6 +954,8 @@ export interface RecordingPackagePublish {
 	readonly layer: Layer.Layer<PackagePublish>;
 	/** A snapshot of the `setupAuth` calls so far, in order. */
 	readonly setupAuthCalls: () => ReadonlyArray<RecordedSetupAuth>;
+	/** A snapshot of the `publishWithProvenance` calls so far, in order, recorded whether or not the call succeeded. */
+	readonly provenancePublishCalls: () => ReadonlyArray<RecordedProvenancePublish>;
 }
 
 /** The default for an unstubbed {@link PackagePublish.makeTest} member. */
@@ -684,7 +968,8 @@ const notStubbed = (method: string) => () =>
 
 /**
  * Packs, dry-runs and publishes npm tarballs, and writes registry auth into an
- * npmrc, by running `npm` through `@effected/commands`.
+ * npmrc, by running `npm` through `@effected/commands`, or `pnpm` for a
+ * provenance publish to a registry other than npmjs.
  *
  * @remarks
  * Every invocation goes through `Run`, so a non-zero npm exit arrives as a
@@ -732,6 +1017,13 @@ export class PackagePublish extends Context.Service<PackagePublish, PackagePubli
 	> = Layer.effect(this, make());
 
 	/**
+	 * The oldest pnpm {@link PackagePublishShape.publishWithProvenance} publishes with: the only version its config
+	 * isolation was tested against. An older pnpm fails `PublishError` kind `"pnpm-version"` before anything is
+	 * published.
+	 */
+	static readonly provenancePnpmFloor: string = PNPM_PROVENANCE_FLOOR;
+
+	/**
 	 * An in-memory double: stub only what the test exercises; every other member
 	 * **dies** with a defect naming itself.
 	 */
@@ -740,6 +1032,7 @@ export class PackagePublish extends Context.Service<PackagePublish, PackagePubli
 		pack: notStubbed("pack"),
 		publishTarball: notStubbed("publishTarball"),
 		dryRun: notStubbed("dryRun"),
+		publishWithProvenance: notStubbed("publishWithProvenance"),
 		...overrides,
 	});
 
@@ -756,8 +1049,11 @@ export class PackagePublish extends Context.Service<PackagePublish, PackagePubli
 	/**
 	 * A recording double: `setupAuth` succeeds and records each call's
 	 * registry, npmrc path, credential kind and (for a workload credential)
-	 * audience; every other member behaves as in {@link PackagePublish.makeTest}
-	 * — overridden, or dying with a defect naming itself.
+	 * audience; `publishWithProvenance` records each call's tarball, registry,
+	 * tag, access, pnpm spec, credential kind and audience, then behaves as in
+	 * {@link PackagePublish.makeTest}; every other member behaves as in
+	 * {@link PackagePublish.makeTest} — overridden, or dying with a defect naming
+	 * itself.
 	 *
 	 * @remarks
 	 * A sibling of `layerTest` rather than a recording `layerTest`, because
@@ -788,10 +1084,25 @@ export class PackagePublish extends Context.Service<PackagePublish, PackagePubli
 		overrides: Partial<Omit<PackagePublishShape, "setupAuth">> = {},
 	): RecordingPackagePublish => {
 		const calls: Array<RecordedSetupAuth> = [];
+		const provenanceCalls: Array<RecordedProvenancePublish> = [];
+		const publishWithProvenance = overrides.publishWithProvenance ?? notStubbed("publishWithProvenance");
 		const layer = Layer.succeed(
 			PackagePublish,
 			PackagePublish.makeTest({
 				...overrides,
+				publishWithProvenance: (tarballPath, options) =>
+					Effect.suspend(() => {
+						provenanceCalls.push({
+							tarballPath,
+							registry: options.registry,
+							...(options.tag === undefined ? {} : { tag: options.tag }),
+							...(options.access === undefined ? {} : { access: options.access }),
+							...(options.pnpmSpec === undefined ? {} : { pnpmSpec: options.pnpmSpec }),
+							kind: options.credential.kind,
+							...(options.credential.kind === "workload" ? { audience: options.credential.audience } : {}),
+						});
+						return publishWithProvenance(tarballPath, options);
+					}),
 				setupAuth: (options) =>
 					Effect.sync(() => {
 						calls.push({
@@ -803,6 +1114,6 @@ export class PackagePublish extends Context.Service<PackagePublish, PackagePubli
 					}),
 			}),
 		);
-		return { layer, setupAuthCalls: () => calls.slice() };
+		return { layer, setupAuthCalls: () => calls.slice(), provenancePublishCalls: () => provenanceCalls.slice() };
 	};
 }

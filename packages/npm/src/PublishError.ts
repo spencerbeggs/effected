@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { PNPM_PROVENANCE_FLOOR } from "./internal/pnpmFloor.js";
 
 /**
  * A publish-workflow step failed.
@@ -8,8 +9,13 @@ import { Schema } from "effect";
  * `"auth"` (the npmrc could not be written), `"pack"` (`npm pack` failed),
  * `"publish"` (`npm publish` failed), `"output"` (npm ran but its `--json`
  * output was unreadable), `"digest"` (npm packed, but the tarball could not be
- * read back to hash it), `"executor"` (a pinned npm was requested with no
- * launcher to fetch it). There is deliberately no free-form `reason` string:
+ * read back to hash it), `"executor"` (a pinned npm or pnpm was requested with
+ * no launcher to fetch it), and three that `publishWithProvenance` raises
+ * before anything is uploaded: `"manifest"` (the tarball's `package.json`
+ * could not be read), `"registry-override"` (its `publishConfig` names a
+ * registry, which pnpm would publish to in place of the one requested) and
+ * `"pnpm-version"` (the pnpm that would publish is older than the floor, or
+ * its version could not be read). There is deliberately no free-form `reason` string:
  * branch on `kind`, never on substrings of the message.
  *
  * A resident of its own module because both {@link NpmExecutor} and
@@ -21,14 +27,31 @@ import { Schema } from "effect";
  */
 export class PublishError extends Schema.TaggedError<PublishError>()("PublishError", {
 	/** Which step failed. */
-	kind: Schema.Literals(["auth", "pack", "publish", "output", "digest", "executor"]),
+	kind: Schema.Literals([
+		"auth",
+		"pack",
+		"publish",
+		"output",
+		"digest",
+		"executor",
+		"manifest",
+		"registry-override",
+		"pnpm-version",
+	]),
 	/** The package directory or tarball the step was working on. */
 	subject: Schema.optionalKey(Schema.String),
-	/** The registry involved, for `"auth"` and `"publish"`, with any userinfo and credential query values redacted. */
+	/**
+	 * The registry involved, for `"auth"`, `"publish"`, `"registry-override"` and `"pnpm-version"`, with any userinfo
+	 * and credential query values redacted.
+	 */
 	registry: Schema.optionalKey(Schema.String),
-	/** npm's exit code, when npm ran and failed. */
+	/** The tool's exit code, when npm or pnpm ran and failed. */
 	exitCode: Schema.optionalKey(Schema.Number),
-	/** npm's output, already redacted by the runner. */
+	/**
+	 * What npm or pnpm printed, already redacted by the runner. For `"registry-override"`, the `publishConfig` key
+	 * that names a registry and, when its value is a URL, that URL with any userinfo and credential query values
+	 * redacted; for `"pnpm-version"`, the version text pnpm printed.
+	 */
 	output: Schema.optionalKey(Schema.String),
 	/** The underlying failure. */
 	cause: Schema.optionalKey(Schema.Defect()),
@@ -48,8 +71,14 @@ export class PublishError extends Schema.TaggedError<PublishError>()("PublishErr
 				return `npm produced unreadable output${where}${tail}`;
 			case "digest":
 				return `Packed tarball could not be read for hashing${where}${tail}`;
+			case "manifest":
+				return `The tarball's package.json could not be read${where}`;
+			case "registry-override":
+				return `The tarball's publishConfig names a registry, which pnpm would publish to in place of ${this.registry ?? "the requested registry"}${where}${tail}`;
+			case "pnpm-version":
+				return `pnpm ${PNPM_PROVENANCE_FLOOR} or later is required to publish with provenance${where}${code}${tail}`;
 			default:
-				return "A pinned npm was requested, but this project has no launcher to fetch it";
+				return "A pinned npm or pnpm was requested, but this project has no launcher to fetch it";
 		}
 	}
 }

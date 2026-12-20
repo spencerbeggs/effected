@@ -107,9 +107,12 @@ export {
 	PackagePublish,
 	type PackagePublishShape,
 	PackedTarball,
+	type ProvenancePublishOptions,
+	type ProvenancePublishOutcome,
 	type PublishAuthPath,
 	type PublishOptions,
 	type PublishOutcome,
+	type RecordedProvenancePublish,
 	type RecordedSetupAuth,
 	type RecordingPackagePublish,
 } from "./PackagePublish.js";

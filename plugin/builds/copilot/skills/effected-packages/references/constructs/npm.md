@@ -62,22 +62,25 @@
 | `PackageManagerLockfile` | Class | The lockfile filenames each supported package manager writes, a facts table with no IO. | which lockfile filenames a package manager writes, package-lock.json npm-shrinkwrap.json pnpm-lock.yaml bun.lock bun.lockb, hash lockfiles for a cache key, detect a lockfile by name |
 | `PackageManagerPin` | Class | A corepack package-manager pin: the `<name>@<version>[+<integrity>]` triple (e.g. `pnpm@11.17.0+sha512.abc…`), independent of any `package.json` field. | parse and print a corepack packageManager pin string, name@version+integrity, exact-version grammar for a pin's version (`VersionString`), decode an action input version before building a pin, keep the installed manager from switching to a project-pinned version (`keepInstalledEnvironment`, pnpm pmOnFail), install command arguments frozen lockfile or update with ignore-scripts (`installArguments`) |
 | `PackageManagerPinName` | Variable + TypeAlias | The three package managers a pin can name: npm, pnpm and bun. | the package managers a pin can name: npm, pnpm, bun |
-| `PackagePublish` | Class | Packs, dry-runs and publishes npm tarballs, and writes registry auth into an npmrc, by running `npm` through `@effected/commands`. | pack tarball, publish to registry, write npmrc auth token, recording test double |
+| `PackagePublish` | Class | Packs, dry-runs and publishes npm tarballs, and writes registry auth into an npmrc, by running `npm` through `@effected/commands`, or `pnpm` for a provenance publish to a registry other than npmjs. | pack tarball, publish to registry, publish with provenance to any registry through pnpm, write npmrc auth token, recording test double |
 | `PackagePublishShape` | Interface | The `PackagePublish` service shape. | |
 | `PackageTarball` | Class | Fetch, verify and extract a published tarball. | download, verify and extract a published tarball by integrity, private registry auth, read a published version's CHANGELOG.md |
 | `PackageTarballExtractOptions` | Interface | Options for `PackageTarballShape.extract`. | authenticate a private registry tarball download by its url |
 | `PackageTarballShape` | Interface | The `PackageTarball` service shape. | |
 | `PackedTarball` | Class | A packed tarball and the two digests that describe it. | the tarball path, digests and size npm pack produced |
+| `ProvenancePublishOptions` | Interface | Options for `PackagePublishShape.publishWithProvenance`. | |
+| `ProvenancePublishOutcome` | Interface | What `PackagePublishShape.publishWithProvenance` produced. | |
 | `ProxyForOptions` | Interface | Which package manager's rules `NpmConfig.proxyFor` and `NpmConfig.tlsFor` follow. | |
 | `PublishAuthPath` | TypeAlias | Which credential a successful publish authenticated with. | |
 | `PublishCredential` | TypeAlias | Every credential `PackagePublish.setupAuth` can write into an npmrc. | |
-| `PublishError` | Class | A publish-workflow step failed. | handle an npm publish step failure: auth, pack, publish, output parse, digest |
+| `PublishError` | Class | A publish-workflow step failed. | handle an npm or pnpm publish step failure: auth, pack, publish, output parse, digest, manifest, registry override, pnpm version |
 | `PublishOptions` | Interface | Options for uploading a tarball. | |
 | `PublishOutcome` | Interface | What one publish produced. | |
 | `PublishTime` | Class | When one version of a package was published. | when one package version was published, from the registry time map |
 | `PublishedVersion` | Class | One published version of one package, on one registry. | one package version's registry metadata: name, version, integrity, tarball url |
 | `RangeSpecifier` | Class | A plain semver range or exact version (e.g. `^1.2.3`, `1.x`, `>=1 <2`). | represent a plain semver range or exact version dependency specifier |
 | `RawSpecifier` | Class | The honest fallback for `file:` / `link:` / `portal:` / git / URL / `npm:` forms this concept does not further interpret. | fallback classification for file:/link:/portal:/git/url/npm: specifiers this package does not further interpret |
+| `RecordedProvenancePublish` | Interface | One `publishWithProvenance` call a `PackagePublish.recording` double observed. | |
 | `RecordedSetupAuth` | Interface | One `setupAuth` call a `PackagePublish.recording` double observed. | |
 | `RecordingPackagePublish` | Interface | What `PackagePublish.recording` returns: the layer to provide and the calls it observed. | |
 | `RegistryCredential` | TypeAlias | How to authenticate to a registry. | |

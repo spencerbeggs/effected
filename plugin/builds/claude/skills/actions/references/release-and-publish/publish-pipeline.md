@@ -113,7 +113,9 @@ registries: {} })` is the real, working double whose every lookup answers
 core's `FileSystem | Digest.Digest | ChildProcessSpawner` plus `@effected/commands`'
 `LocalExec`. Members: `setupAuth`, `pack(packageDir, options?: PackOptions)`,
 `publishTarball(tarballPath, options: PublishOptions)` (`PublishOptions`
-extends `PackOptions`), `dryRun(packageDir, options?: PackOptions)`.
+extends `PackOptions`), `dryRun(packageDir, options?: PackOptions)`, and
+`publishWithProvenance(tarballPath, options: ProvenancePublishOptions)` for
+provenance to a registry other than npmjs (below).
 
 **The credential goes to a caller-supplied npmrc path, never argv.**
 `setupAuth({ registry, credential, npmrcPath })` writes it in nerf-dart key
@@ -235,6 +237,27 @@ identity-token source) and both Actions token-service variables, reports
 `"configured-credential"`, and drops `--provenance`, which on GitHub Actions
 needs the token service it blanks.
 
+**Provenance to a registry other than npmjs is `publishWithProvenance`.**
+`publishTarball` drops npm's `--provenance` for any registry but npmjs; this
+method runs `pnpm publish <tarball> --provenance --registry <r> [--tag <t>]
+[--access <a>] --no-git-checks` instead, and takes the credential itself
+(`{ registry, credential, tag?, access?, pnpmSpec? }`, no `setupAuth` call).
+Pass `pnpmSpec: "pnpm@12.30.1"` to fetch the pnpm through the launcher;
+`PackagePublish.provenancePnpmFloor` is the oldest it runs, and an older or
+unreadable `pnpm --version` fails `"pnpm-version"` with nothing published.
+pnpm publishes to a scope registry named in `~/.npmrc`, its global `auth.ini`,
+a project `.npmrc`, or the tarball's own `publishConfig` in place of
+`--registry`, so the method refuses a `publishConfig` holding `registry` or
+any `…:registry` key (`"registry-override"`, before anything runs) and runs
+pnpm from an empty temporary directory whose npmrc holds only this
+registry's credential, with `userconfig`, `npmrc_auth_file`, `workspace_dir`
+and `XDG_CONFIG_HOME` pointed into it. `ACTIONS_ID_TOKEN_REQUEST_URL` and
+`ACTIONS_ID_TOKEN_REQUEST_TOKEN` are inherited, since provenance needs them;
+pnpm first tries a token exchange with the registry and keeps the npmrc
+credential when the registry refuses it. It publishes once: no retry, and
+never a publish without `--provenance`. The outcome is `{ pnpmVersion,
+provenanceUrl? }`.
+
 **A failed `dryRun` is a result, not an error** (`DryRunOutcome.ok:
 boolean`). `npm pack --dry-run` never contacts a registry, so `ok: true`
 means the package packs, **not** that a registry would accept it. The error
@@ -253,7 +276,9 @@ asked for a pinned one would reintroduce exactly the OIDC failure the pin
 exists to avoid, invisibly.
 
 `PublishError` routes on `kind: "auth" | "pack" | "publish" | "output" |
-"digest" | "executor"` — no `reason: string` to substring-match. `"digest"`
+"digest" | "executor" | "manifest" | "registry-override" | "pnpm-version"` —
+no `reason: string` to substring-match. The last three come only from
+`publishWithProvenance`, before anything is uploaded. `"digest"`
 exists specifically because npm succeeding at `pack` while the tarball
 can't be read back for hashing is not "npm pack failed." The SHA-256 itself
 comes from core `Digest`, which has no typed failure.

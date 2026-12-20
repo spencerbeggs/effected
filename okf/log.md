@@ -14,6 +14,7 @@
 * Updated The Effect family is a locked family of exact versions with overrides scoped to the kit
 * Updated glob
 * Updated pnpm-plugin-effected
+* Updated npm
 
 ## 2026-12-19
 
