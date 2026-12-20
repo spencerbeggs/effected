@@ -1,5 +1,16 @@
 # @effected/app
 
+## 0.49.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | dependency | updated | 0.43.0 | 0.43.1 |
+| @effected/glob | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/walker | dependency | updated | 0.38.0 | 0.38.1 |
+| @effected/xdg | dependency | updated | 0.36.0 | 0.36.1 |
+
 ## 0.49.0
 
 ### Breaking Changes

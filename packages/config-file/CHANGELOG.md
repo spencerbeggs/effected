@@ -1,5 +1,15 @@
 # @effected/config-file
 
+## 0.43.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.14.0 | 0.15.0 |
+| @effected/glob | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/walker | dependency | updated | 0.38.0 | 0.38.1 |
+
 ## 0.43.0
 
 ### Features
