@@ -1,4 +1,4 @@
-// Ported from brace-expansion@5.1.4 (https://github.com/juliangruber/brace-expansion)
+// Ported from brace-expansion@5.1.6 (https://github.com/juliangruber/brace-expansion)
 // Copyright (c) 2013 Julian Gruber <julian@juliangruber.com>
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy of
@@ -27,12 +27,21 @@
 // nothing and the {a},b} rewrite never ran (Budget.rewrote). 5.1.4 changes what a group that cannot expand does, all
 // taken: it no longer makes the rest of its string literal, but is carried as literal text (`pending`) onto the next
 // group's prefix, so `{a}{1..3}` is `{a}1 {a}2 {a}3`, as in Bash; a group whose body has a top-level `..` not directly
-// before its `}` closes there and skips the rewrite (hasTopLevelSeq); otherwise a group closes at a later `}` when a
+// before its `}` closes there and skips the rewrite (hasTopLevelSeq, now scanLiteralBody); otherwise a group closes at a later `}` when a
 // top-level `,` or `..` comes first, as in `{a}..{1..2}}` (runsPast, charged for what it scans as upstream charges
 // it, overdrawing to literal like every other scan); each of those two tail checks, once false, is remembered for the
 // rest of the scan (noCommaSet, noRunsPast), which keeps a chain of such groups linear; the rewrite's `}` is its own
 // sentinel (escRewrittenClose), told apart from an escaped `\}`; and the `$` test reads the group's own prefix, not
-// the carried text. expand_ follows 5.0.13's iterative scan: one loop consumes a
+// the carried text. 5.1.5 and 5.1.6, all taken: EXPANSION_MAX_LENGTH bounds the length a result will have once
+// unescaped, not its escaped length (unescapedLength; once a string can hold a sentinel, combine carries each result's
+// output length beside it in `lengths`, so `acc` is never measured twice); a sequence endpoint or increment may carry a
+// `+` (`{+1..3}`); and a group that is neither a set nor a sequence expands the valid sequences nested in it and keeps
+// its braces, `{a{1..2}}` is `{a1} {a2}` (scanLiteralBody, charged for the body it scans, in place of hasTopLevelSeq),
+// while a body with a top-level `..` stays literal along with what is nested in it, as `{{1..2}..3}` does. Upstream
+// follows a nested sequence only within its EXPANSION_MAX_DEPTH of 1,000 (UPSTREAM_MAX_DEPTH here), so past
+// MAX_NESTING_DEPTH guard 1 throws where upstream still expands, the divergence guard 1 already documents. 5.1.6 also
+// closes its sentinels with \x01 instead of NUL; the port's MARK sentinels (below) are unchanged by it.
+// expand_ follows 5.0.13's iterative scan: one loop consumes a
 // string's top-level groups left to right, so the {a},b} rewrite count
 // (EXPANSION_MAX_REWRITES, past which a group stays literal exactly as upstream
 // leaves it) and the choice to drop empty results are held once per scan, and
@@ -107,13 +116,20 @@ import {
 // scanning next to nothing (upstream's CALL_STEPS).
 const CALL_STEPS = 16;
 
+// Upstream's EXPANSION_MAX_DEPTH: how deep it follows a sequence nested in a
+// group that does not expand (scanLiteralBody). Kept at upstream's value so a
+// nested sequence the oracle expands is never left literal here: past
+// MAX_NESTING_DEPTH, guard 1 throws first.
+const UPSTREAM_MAX_DEPTH = 1_000;
+
 /**
  * The steps one `expand` call has left, shared by every level of it. Overdrawn when negative. `rewrote` records that
- * the `{a},b}` rewrite ran, so its sentinel may sit in a result.
+ * the `{a},b}` rewrite ran, and `escaped` that escaping put a sentinel in the input, so a sentinel may sit in a result.
  */
 interface Budget {
 	remaining: number;
 	rewrote: boolean;
+	readonly escaped: boolean;
 }
 
 // Every sentinel opens and closes with MARK, U+E000 from the Private Use Area,
@@ -178,6 +194,14 @@ const unescapeBraces = (str: string): string =>
 				.replace(escRewrittenClosePattern, "}")
 				.replace(escCommaPattern, ",")
 				.replace(escPeriodPattern, ".");
+
+// The length `str` will have once unescaped, which is what EXPANSION_MAX_LENGTH
+// bounds (brace-expansion 5.1.5). A sentinel stands for one character but is
+// about 25 long, so counting it as is refused escaped input far below the
+// limit. A string can hold a sentinel only if escaping or the rewrite put one
+// in; otherwise its length is taken as is.
+const unescapedLength = (str: string, budget: Budget): number =>
+	budget.escaped || budget.rewrote ? unescapeBraces(str).length : str.length;
 
 interface BudgetedMatch {
 	readonly end: number;
@@ -264,32 +288,92 @@ const commaSetFollows = (str: string, budget: Budget): boolean => {
 	return false;
 };
 
-// Whether `body` holds a top-level `..` not directly before its `}` (a `}` the
-// {a},b} rewrite took away included). In Bash's brace_gobbler such a group
-// closes at its own `}` rather than scanning on for a `,` or a later `}`. Not
-// charged: `body` lies inside the span the scan that found it already paid for.
-const hasTopLevelSeq = (body: string): boolean => {
+const numericSequencePattern = /^[-+]?\d+\.\.[-+]?\d+(?:\.\.[-+]?\d+)?$/;
+const alphaSequencePattern = /^[a-zA-Z]\.\.[a-zA-Z](?:\.\.[-+]?\d+)?$/;
+
+/** What {@link scanLiteralBody} finds in the body of a group that is neither a set nor a sequence. */
+type LiteralBody = "topLevelSeq" | "nestedSeq" | "none";
+
+interface ScanFrame {
+	readonly start: number;
+	readonly dollar: boolean;
+	hasChild: boolean;
+	hasSeqDots: boolean;
+	hasValid: boolean;
+}
+
+// Inspect the body of a group that is neither a sequence nor a comma set (so
+// `body` has balanced braces and no `,`), charged for the body when it holds a
+// `..` (brace-expansion 5.1.6):
+// - "topLevelSeq": a top-level `..` not directly before `}` (a `}` the {a},b}
+//   rewrite took away included). In Bash's brace_gobbler such a group closes at
+//   its own `}` and stays literal along with anything nested in it.
+// - "nestedSeq": no top-level `..`, and a nested valid sequence reachable
+//   within `maxInnerDepth` (not after a `$`, and not inside an enclosing group
+//   whose own body has a top-level `..`).
+// - "none": neither, so nothing inside the group can expand.
+// Answers "none" when charging the body overdraws the budget; the caller
+// checks `budget.remaining` first.
+const scanLiteralBody = (body: string, maxInnerDepth: number, budget: Budget): LiteralBody => {
 	if (!body.includes("..")) {
-		return false;
+		return "none";
 	}
-	let depth = 0;
+	budget.remaining -= body.length;
+	if (budget.remaining < 0) {
+		return "none";
+	}
+	const frames: Array<ScanFrame> = [];
+	let hasNested = false;
 	for (let i = 0; i < body.length; i++) {
 		const c = body.charCodeAt(i);
 		if (c === 0x7b) {
-			depth++;
+			const top = frames.at(-1);
+			if (top) {
+				top.hasChild = true;
+			}
+			frames.push({
+				start: i,
+				dollar: i > 0 && body.charCodeAt(i - 1) === 0x24,
+				hasChild: false,
+				hasSeqDots: false,
+				hasValid: false,
+			});
 		} else if (c === 0x7d) {
-			depth--;
-		} else if (
-			depth === 0 &&
-			c === 0x2e &&
-			body.charCodeAt(i + 1) === 0x2e &&
-			i + 2 < body.length &&
-			!body.startsWith(escRewrittenClose, i + 2)
-		) {
-			return true;
+			const frame = frames.pop();
+			// `body` has balanced braces, so a `}` always closes a frame.
+			if (!frame) {
+				continue;
+			}
+			const frameDepth = frames.length + 1;
+			let expands = false;
+			if (!frame.dollar) {
+				if (frame.hasChild) {
+					expands = !frame.hasSeqDots && frame.hasValid;
+				} else if (frame.hasSeqDots && frameDepth <= maxInnerDepth) {
+					const inner = body.slice(frame.start + 1, i);
+					expands = numericSequencePattern.test(inner) || alphaSequencePattern.test(inner);
+				}
+			}
+			if (expands) {
+				const parent = frames.at(-1);
+				if (parent) {
+					parent.hasValid = true;
+				} else {
+					hasNested = true;
+				}
+			}
+		} else if (c === 0x2e && body.charCodeAt(i + 1) === 0x2e) {
+			const top = frames.at(-1);
+			if (!top) {
+				if (i + 2 < body.length && !body.startsWith(escRewrittenClose, i + 2)) {
+					return "topLevelSeq";
+				}
+			} else if (body.charCodeAt(i + 2) !== 0x7d && !body.startsWith(escRewrittenClose, i + 2)) {
+				top.hasSeqDots = true;
+			}
 		}
 	}
-	return false;
+	return hasNested ? "nestedSeq" : "none";
 };
 
 // Bash closes a group at a later `}` when a top-level `,` or `..` (not directly
@@ -401,7 +485,7 @@ export const expand = (str: string, options: BraceExpansionOptions = {}): Array<
 	}
 
 	const escaped = escapeBraces(input);
-	const budget: Budget = { remaining: EXPANSION_MAX_STEPS, rewrote: false };
+	const budget: Budget = { remaining: EXPANSION_MAX_STEPS, rewrote: false, escaped: escaped !== input };
 	const out = expand_(escaped, max, true, 0, budget);
 	// A sentinel comes only from escaping or from the {a},b} rewrite (input
 	// cannot hold one: each has a random part), and every result is built from
@@ -428,36 +512,64 @@ const gte = (i: number, y: number): boolean => i >= y;
 // count, as upstream drops them: only an empty `acc[a] + pre` can make one, so
 // for those the set's empty values are skipped without being visited. Each
 // result built is a step, charged once the combination is built.
+//
+// EXPANSION_MAX_LENGTH bounds a result's length once unescaped (5.1.5). Once a
+// string can hold a sentinel, measuring `acc` again for every group would be
+// quadratic, so from then on each result's output length is pushed onto
+// `lengths`, and read back from `accLengths` when `acc` is combined in turn. A
+// string in `acc` with no length there was built before any sentinel could be
+// in it, so its own length is its output length.
 const combine = (
 	acc: ReadonlyArray<string>,
+	accLengths: ReadonlyArray<number>,
 	pre: string,
 	values: ReadonlyArray<string>,
 	max: number,
 	dropEmpties: boolean,
 	budget: Budget,
+	lengths: Array<number> = [],
 ): Array<string> => {
 	const out: Array<string> = [];
 	let length = 0;
 	let nonEmpty: ReadonlyArray<string> | undefined;
+	const measure = budget.escaped || budget.rewrote;
+	const preLength = unescapedLength(pre, budget);
+	// The output length of each value, measured the first time it is used rather
+	// than once for every prefix it is combined with.
+	const valueLengths: Array<number> = [];
+	const nonEmptyLengths: Array<number> = [];
 	for (let a = 0; a < acc.length; a++) {
-		const prefix = acc[a] + pre;
+		const head = acc[a] ?? "";
+		const prefix = head + pre;
+		const prefixLength = measure ? (accLengths[a] ?? head.length) + preLength : prefix.length;
 		let vs = values;
+		let vLengths = valueLengths;
 		if (dropEmpties && !prefix) {
 			nonEmpty ??= values.filter((v) => v);
 			vs = nonEmpty;
+			vLengths = nonEmptyLengths;
 		}
 		for (let v = 0; v < vs.length; v++) {
-			const expansion = prefix + vs[v];
 			if (out.length >= max) {
 				// A lower bound on the full expansion size: what is kept plus what
 				// remains of this combination.
 				throw new GuardExceeded("ExpansionBudgetExceeded", max, out.length + (acc.length - a) * values.length - v);
 			}
-			if (length + expansion.length > EXPANSION_MAX_LENGTH) {
-				throw new GuardExceeded("ExpansionBudgetExceeded", EXPANSION_MAX_LENGTH, length + expansion.length);
+			const value = vs[v] ?? "";
+			let valueLength = value.length;
+			if (measure) {
+				valueLength = vLengths[v] ?? unescapeBraces(value).length;
+				vLengths[v] = valueLength;
 			}
-			out.push(expansion);
-			length += expansion.length;
+			const expansionLength = prefixLength + valueLength;
+			if (length + expansionLength > EXPANSION_MAX_LENGTH) {
+				throw new GuardExceeded("ExpansionBudgetExceeded", EXPANSION_MAX_LENGTH, length + expansionLength);
+			}
+			out.push(prefix + value);
+			if (measure) {
+				lengths.push(expansionLength);
+			}
+			length += expansionLength;
 		}
 	}
 	budget.remaining -= out.length;
@@ -549,6 +661,9 @@ function expand_(str: string, max: number, isTopInput: boolean, depth: number, b
 	}
 
 	let acc: Array<string> = [""];
+	// The output length of each result in `acc`, once a result can hold a
+	// sentinel (see combine).
+	let accLengths: Array<number> = [];
 	let current = str;
 	// `current` with its unmatched `{` masked, once a scan has run into them
 	let masked = str;
@@ -573,7 +688,7 @@ function expand_(str: string, max: number, isTopInput: boolean, depth: number, b
 		// No brace set left, or no step budget left to look for one: the rest of
 		// the string is literal.
 		if (!m) {
-			return combine(acc, pending + current, [""], max, dropEmpties, budget);
+			return combine(acc, accLengths, pending + current, [""], max, dropEmpties, budget);
 		}
 		if (m.unmatched) {
 			masked = maskUnmatchedOpens(masked, budget);
@@ -587,12 +702,15 @@ function expand_(str: string, max: number, isTopInput: boolean, depth: number, b
 		// scan goes on, as 5.1.4 does). Once the budget is
 		// overdrawn every set still being expanded, at every level, stays literal
 		// like this, so no level above goes on combining what it could not pay for.
-		const literal = (): Array<string> => combine(acc, `${pre}{${m.body}}${m.post}`, [""], max, dropEmpties, budget);
+		const literal = (): Array<string> =>
+			combine(acc, accLengths, `${pre}{${m.body}}${m.post}`, [""], max, dropEmpties, budget);
 
 		// Test `m.pre`, not `pre`: `pre` carries every literal group so far.
 		if (/\$$/.test(m.pre)) {
 			pending = "";
-			acc = combine(acc, `${pre}{${m.body}}`, [""], max, dropEmpties && !m.post.length, budget);
+			const lengths: Array<number> = [];
+			acc = combine(acc, accLengths, `${pre}{${m.body}}`, [""], max, dropEmpties && !m.post.length, budget, lengths);
+			accLengths = lengths;
 			firstGroup = false;
 			if (!m.post.length) break;
 			current = m.post;
@@ -600,15 +718,19 @@ function expand_(str: string, max: number, isTopInput: boolean, depth: number, b
 			continue;
 		}
 
-		const isNumericSequence = /^-?\d+\.\.-?\d+(?:\.\.-?\d+)?$/.test(m.body);
-		const isAlphaSequence = /^[a-zA-Z]\.\.[a-zA-Z](?:\.\.-?\d+)?$/.test(m.body);
+		const isNumericSequence = numericSequencePattern.test(m.body);
+		const isAlphaSequence = alphaSequencePattern.test(m.body);
 		const isSequence = isNumericSequence || isAlphaSequence;
 		const isOptions = m.body.indexOf(",") >= 0;
 		if (!isSequence && !isOptions) {
+			const bodyInfo = scanLiteralBody(m.body, UPSTREAM_MAX_DEPTH - depth, budget);
+			if (budget.remaining < 0) {
+				return literal();
+			}
 			// {a},b}, and a group Bash would close later than this `}`. A body that
 			// already has a top-level `..` (not directly before `}`) closes at its
 			// own `}` in Bash, so it skips both checks.
-			if (m.post.length && !hasTopLevelSeq(m.body)) {
+			if (m.post.length && bodyInfo !== "topLevelSeq") {
 				if (!noCommaSet && rewrites < EXPANSION_MAX_REWRITES) {
 					if (commaSetFollows(m.post, budget)) {
 						rewrites++;
@@ -640,6 +762,41 @@ function expand_(str: string, max: number, isTopInput: boolean, depth: number, b
 					}
 					noRunsPast = true;
 				}
+			}
+			// The group is neither a set nor a sequence, but Bash still expands the
+			// valid sequences nested in it and keeps its braces: {a{1..2}} is {a1} {a2}
+			// (brace-expansion 5.1.6). A body with a top-level `..` stays literal, as
+			// {{1..2}..3} does. Recurse only when scanLiteralBody found a nested
+			// sequence to expand, so a deep nest with none is not rescanned per level.
+			if (bodyInfo === "nestedSeq") {
+				const inner = expand_(m.body, max, false, depth + 1, budget);
+				// The step budget ran out expanding the body.
+				if (budget.remaining < 0) {
+					return literal();
+				}
+				pending = "";
+				firstGroup = false;
+				const lengths: Array<number> = [];
+				const next = combine(
+					acc,
+					accLengths,
+					pre,
+					inner.map(embrace),
+					max,
+					dropEmpties && !m.post.length,
+					budget,
+					lengths,
+				);
+				// The step budget ran out combining the body's results in.
+				if (budget.remaining < 0) {
+					return literal();
+				}
+				acc = next;
+				accLengths = lengths;
+				if (!m.post.length) break;
+				current = m.post;
+				masked = masked.slice(m.end + 1);
+				continue;
 			}
 			// Nothing in this group expands, but the groups after it still can.
 			firstGroup = false;
@@ -678,11 +835,13 @@ function expand_(str: string, max: number, isTopInput: boolean, depth: number, b
 					return literal();
 				}
 				if (n.length === 1) {
-					const next = combine(acc, pre + n[0], [""], max, dropEmpties && !m.post.length, budget);
+					const lengths: Array<number> = [];
+					const next = combine(acc, accLengths, pre + n[0], [""], max, dropEmpties && !m.post.length, budget, lengths);
 					if (budget.remaining < 0) {
 						return literal();
 					}
 					acc = next;
+					accLengths = lengths;
 					if (!m.post.length) break;
 					current = m.post;
 					masked = masked.slice(m.end + 1);
@@ -709,21 +868,25 @@ function expand_(str: string, max: number, isTopInput: boolean, depth: number, b
 					if (values.length >= max) {
 						throw new GuardExceeded("ExpansionBudgetExceeded", max, values.length + 1);
 					}
-					if (valuesLength + v.length > EXPANSION_MAX_LENGTH) {
-						throw new GuardExceeded("ExpansionBudgetExceeded", EXPANSION_MAX_LENGTH, valuesLength + v.length);
+					// The length once unescaped, as combine measures it (5.1.5).
+					const vLength = unescapedLength(v, budget);
+					if (valuesLength + vLength > EXPANSION_MAX_LENGTH) {
+						throw new GuardExceeded("ExpansionBudgetExceeded", EXPANSION_MAX_LENGTH, valuesLength + vLength);
 					}
 					values.push(v);
-					valuesLength += v.length;
+					valuesLength += vLength;
 				}
 			}
 		}
 
-		const next = combine(acc, pre, values, max, dropEmpties && !m.post.length, budget);
+		const lengths: Array<number> = [];
+		const next = combine(acc, accLengths, pre, values, max, dropEmpties && !m.post.length, budget, lengths);
 		// The step budget ran out combining the set's values in.
 		if (budget.remaining < 0) {
 			return literal();
 		}
 		acc = next;
+		accLengths = lengths;
 		if (!m.post.length) break;
 		current = m.post;
 		masked = masked.slice(m.end + 1);

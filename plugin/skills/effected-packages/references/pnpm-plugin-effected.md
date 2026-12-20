@@ -31,7 +31,7 @@ The pnpmfile also applies, to every consumer:
 
 - **A public hoist of `@effected/plugin`**, so the `effected` and `effected-mcp` bins resolve from any workspace package, not only the root.
 
-- **Effect overrides scoped to the kit**, one per family member (`"@effected/*>effect": "<version>"`, `"@effected/*>@effect/<name>": "<version>"`), generated from the catalog so they move with it. They pin the kit's own regular edges on the Effect family and nothing else: an unrelated dependency that brings its own `effect` keeps it. When such a copy meets the kit at runtime, collapse it with your own `overrides` entry. `@effect/tsgo` gets no override. A consumer's own `overrides` are kept, and a consumer value for the same selector wins.
+- **Effect overrides scoped to the kit**, one per family member (`"@effected/*>effect:prod": "<version>"`, `"@effected/*>@effect/<name>:prod": "<version>"`), generated from the catalog so they move with it. They pin the kit's own regular edges on the Effect family and nothing else: an unrelated dependency that brings its own `effect` keeps it. When such a copy meets the kit at runtime, collapse it with your own `overrides` entry. `@effect/tsgo` gets no override. A consumer's own `overrides` are kept, and a consumer value for the same selector wins.
 - **One peer rule:** `peerDependencyRules.allowedVersions` admits a TypeScript 7.1 prerelease under `tsdown` (`tsdown>typescript`).
 - **Release-age exclusion:** `effect`, `@effect/*` and `@effect/tsgo-*` are exempt from `minimumReleaseAge`, so a pinned Effect release only hours old still installs.
 

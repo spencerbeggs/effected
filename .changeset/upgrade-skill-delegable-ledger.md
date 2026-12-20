@@ -23,6 +23,7 @@ Consent follows the user's request: `/effected:upgrade` typed by the user, their
 * The `lsp` reference describes `LspEdit` and `LspPositionIndex`
 * The `files` reference describes `linkLeads` and `AtomicFile.readPrefix`
 * The `plugin` reference describes `SpanCapture`'s `onEnd` option, `layerWith` and `timesEnded` on `CapturedSpan`
+* The `pnpm-plugin-effected` reference spells the family overrides with their `:prod` scope
 * The effect-testing memfs page notes that a mutation which swaps `open` for `readFile` dodges a staged interleave, so a test asserts `ran`
 
 Closes #1754, #1755, #1756 and #1757.

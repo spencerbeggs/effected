@@ -10,6 +10,10 @@
 * Updated An upgrade-ledger entry is one change, selected by the versions a consumer's upgrade crosses
 * Updated GitHub ignores a status sent to a completed check run but applies its output and conclusion
 * Updated Testing standards
+* Updated Advance the effect pin
+* Updated The Effect family is a locked family of exact versions with overrides scoped to the kit
+* Updated glob
+* Updated pnpm-plugin-effected
 
 ## 2026-12-19
 

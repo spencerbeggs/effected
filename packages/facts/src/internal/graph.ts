@@ -82,6 +82,9 @@ export const set = <A>(source: Source<A>, value: A): Change => ({ source, value 
 export const labelOf = ({ name, key }: { readonly name: string; readonly key?: string | undefined }): string =>
 	key === undefined ? name : `${name}[${key}]`;
 
+/** Built at run time: a bundler may print a spelled NUL in a template as a raw byte. */
+const NUL = String.fromCodePoint(0);
+
 /**
  * `FactGraph.nodeId`: what a watch tells a node by. A source is its label, which the graph keeps unique among names. A
  * family's fact is its name and key around a NUL, because its label can be a plain node's name too.
@@ -90,7 +93,7 @@ export const nodeIdOf = (node: {
 	readonly kind: "source" | "fact";
 	readonly name: string;
 	readonly key?: string | undefined;
-}): string => (node.kind === "source" || node.key === undefined ? labelOf(node) : `${node.name}\0${node.key}`);
+}): string => (node.kind === "source" || node.key === undefined ? labelOf(node) : `${node.name}${NUL}${node.key}`);
 
 const defaultEquals: Equals = (previous, next) => Equal.equals(previous, next);
 
