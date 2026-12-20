@@ -1,7 +1,9 @@
-import { LocalExec } from "@effected/commands";
-import { Effect, Option, Schema } from "effect";
-import { ChildProcess } from "effect/process";
-import { PublishError } from "./PublishError.js";
+import type { LocalExec } from "@effected/commands";
+import type { Effect } from "effect";
+import { Schema } from "effect";
+import type { ChildProcess } from "effect/process";
+import { launch } from "./internal/launch.js";
+import type { PublishError } from "./PublishError.js";
 
 /**
  * Which `npm` runs a publish command.
@@ -124,22 +126,6 @@ export class NpmExecutor extends Schema.Class<NpmExecutor>("NpmExecutor")({
 	 * invisibly.
 	 */
 	command(args: ReadonlyArray<string>): Effect.Effect<ChildProcess.StandardCommand, PublishError, LocalExec> {
-		const spec = this.spec;
-		const all = this.#allArgs(args);
-		if (spec === undefined) return Effect.succeed(ChildProcess.make("npm", all));
-		return Effect.gen(function* () {
-			const local = yield* LocalExec;
-			const context = yield* local.context.pipe(
-				Effect.catch((cause) => Effect.fail(new PublishError({ kind: "executor", cause }))),
-			);
-			if (Option.isNone(context)) {
-				return yield* Effect.fail(new PublishError({ kind: "executor" }));
-			}
-			const dlx = context.value.applyDlx(ChildProcess.make(spec, all));
-			if (!ChildProcess.isStandardCommand(dlx)) {
-				return yield* Effect.fail(new PublishError({ kind: "executor" }));
-			}
-			return dlx;
-		});
+		return launch("npm", this.spec, this.#allArgs(args));
 	}
 }
