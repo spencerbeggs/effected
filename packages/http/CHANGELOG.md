@@ -1,5 +1,15 @@
 # @effected/http
 
+## 0.1.1
+
+### Maintenance
+
+- Re-release with no code change, to publish through npm's OIDC trusted publishing and confirm the package's claim
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
 ## 0.1.0
 
 ### Features

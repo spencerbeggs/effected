@@ -1,5 +1,22 @@
 # @effected/github-actions
 
+## 0.46.4
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/git | dependency | updated | 0.49.2 | 0.49.3 |
+| @effected/github | dependency | updated | 0.40.1 | 0.41.0 |
+| @effected/glob | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/http | dependency | updated | 0.1.0 | 0.1.1 |
+| @effected/jwt | dependency | updated | 0.13.2 | 0.13.3 |
+| @effected/npm | dependency | updated | 0.40.3 | 0.40.4 |
+| @effected/oidc | dependency | updated | 0.7.2 | 0.7.3 |
+| @effected/sbom | dependency | updated | 0.24.2 | 0.24.3 |
+| @effected/templates | dependency | updated | 0.24.2 | 0.24.3 |
+| @effected/walker | dependency | updated | 0.38.0 | 0.38.1 |
+
 ## 0.46.3
 
 ### Dependencies

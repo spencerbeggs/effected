@@ -1,5 +1,13 @@
 # @effected/jwt
 
+## 0.13.3
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/http | dependency | updated | 0.1.0 | 0.1.1 |
+
 ## 0.13.2
 
 ### Dependencies

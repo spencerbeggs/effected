@@ -1,5 +1,13 @@
 # @effected/s3
 
+## 0.4.3
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/http | dependency | updated | 0.1.0 | 0.1.1 |
+
 ## 0.4.2
 
 ### Dependencies

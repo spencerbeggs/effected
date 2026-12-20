@@ -1,5 +1,14 @@
 # @effected/npm
 
+## 0.40.4
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/http | dependency | updated | 0.1.0 | 0.1.1 |
+
 ## 0.40.3
 
 ### Dependencies

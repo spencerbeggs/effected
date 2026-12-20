@@ -1,5 +1,41 @@
 # @effected/github
 
+## 0.41.0
+
+### Features
+
+#### `CheckRunRef.reopened`
+
+- A new getter that is `true` for a check run that is not `completed` yet still carries a conclusion. Only a completion sets a conclusion, so such a run was completed and then moved back to an open status: a status PATCH that lands just after a completion can do that, and the run stays open until it is completed again. It is `false` for a run built without a `conclusion`, such as a test double.
+
+```ts
+if (run.reopened) {
+  // complete it again from the verdict you hold
+}
+```
+
+### Documentation
+
+- `UpdateCheckRunOptions.status`, `update`, `updateRef` and `updateIfOpen` no longer say GitHub never reopens a completed run. On a run completed some time before, the status is ignored; on a run completed about a second before, GitHub applied `in_progress`. A caller that holds the verdict should complete the run again when the answer is `reopened`
+
+- `updateIfOpen` documents that its read-then-write guard can still lose that race and reopen the run
+
+- Closes #1747. [#1759][#1759]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/http | dependency | updated | 0.1.0 | 0.1.1 |
+| @effected/jwt | dependency | updated | 0.13.2 | 0.13.3 |
+| @effected/oidc | dependency | updated | 0.7.2 | 0.7.3 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1759]: https://github.com/spencerbeggs/effected/pull/1759
+
 ## 0.40.1
 
 ### Documentation
