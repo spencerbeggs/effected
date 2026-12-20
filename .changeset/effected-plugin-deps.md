@@ -1,5 +1,5 @@
 ---
-"@effected/plugin": patch
+"@effected/plugin": minor
 ---
 
 ## Dependencies

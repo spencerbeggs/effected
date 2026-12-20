@@ -29,7 +29,7 @@ import { realOrResolved } from "./tree.js";
 export class ValidationFailed extends Schema.TaggedError<ValidationFailed>()("ValidationFailed", {
 	/** How many errors it found. */
 	errorCount: Schema.Number,
-	/** How many warnings it found. */
+	/** How many warnings it found, the allowed ones included. */
 	warningCount: Schema.Number,
 	/** A summary. */
 	message: Schema.String,
@@ -171,7 +171,8 @@ export class ActionBuilder {
 	 * @remarks
 	 * It writes nothing to stdout; rendering belongs to the caller. A step that fails stops the ones after it, so an
 	 * invalid action leaves `dist` as it was, and a failed build or size check persists nothing. In strict mode, set
-	 * by `validation.strict` or else by running under CI, a warning fails like an error. A bundle past
+	 * by `validation.strict` or else by running under CI, a warning fails like an error, unless `validation.allow` names
+	 * its code: an allowed warning is reported with its reason and stops nothing. A bundle past
 	 * `validation.maxBundleSize`, or holding a raw C0 control byte other than tab, newline and CR, or a DEL, is a warning
 	 * ({@link ActionValidation.checkBundleBytes}). With `validate` false, neither validation nor those two bundle checks
 	 * run. `build.importCheck` and a worker's own `importCheck` alone decide whether each bundle is imported to prove it
@@ -255,6 +256,7 @@ export class ActionBuilder {
 				before.errors,
 				[...before.warnings, ...oversized, ...controlBytes],
 				strict && options.validate,
+				config.validation.allow,
 			);
 			if (!validation.valid) return yield* failValidation(validation, build);
 			// A manifest outside the package is checked where it is, against the bundles as they were written. One in the

@@ -19,6 +19,8 @@
 * Updated The effected catalog literal
 * Updated The plugin declares a second consumer-visible catalog, effected:build, for the kit's build chain
 * Updated types:check is effect-tsgo tsc, with the compiler pair pinned by the catalog
+* Updated The effected build commands: package build, action build and action init
+* Updated effected.toml: the build config's tables, defaults and discovery
 
 ## 2026-12-19
 

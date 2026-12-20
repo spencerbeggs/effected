@@ -257,6 +257,7 @@ export {
 export {
 	DispatchedRun,
 	type PollOptions,
+	type RerunOptions,
 	WorkflowDispatch,
 	type WorkflowDispatchShape,
 	type WorkflowInfo,

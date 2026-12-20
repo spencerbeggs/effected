@@ -160,6 +160,30 @@ describe("fromAction", () => {
 		assert.deepStrictEqual([view.verdict.tone, view.verdict.counts], ["warning", "0 errors, 2 warnings"]);
 	});
 
+	it("an allowed warning stays an issue and says why it is allowed", () => {
+		const view = fromAction(
+			answerOf({
+				validation: {
+					valid: true,
+					errors: [],
+					warnings: [
+						{ code: "BUNDLE_CONTROL_BYTES", message: "holds 1 raw control byte", allowed: "waiting on a fix" },
+						{ code: "MAX_BUNDLE_SIZE_EXCEEDED", message: "past the limit" },
+					],
+				},
+			}),
+			BUILD,
+		);
+		assert.deepStrictEqual(
+			view.issues.map((issue) => [issue.level, issue.code, issue.text]),
+			[
+				["warning", "BUNDLE_CONTROL_BYTES", "holds 1 raw control byte (allowed: waiting on a fix)"],
+				["warning", "MAX_BUNDLE_SIZE_EXCEEDED", "past the limit"],
+			],
+		);
+		assert.strictEqual(view.verdict.counts, "0 errors, 2 warnings");
+	});
+
 	it("a validation error fails the validate row, and nothing was built", () => {
 		const view = fromAction(
 			answerOf(

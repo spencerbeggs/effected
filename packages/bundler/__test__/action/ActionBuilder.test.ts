@@ -186,6 +186,48 @@ describe("ActionBuilder.build", () => {
 		),
 	);
 
+	it.live("builds and persists in strict mode past an allowed control byte, and reports it with its reason", () =>
+		withFiles({ ...ACTION, "src/main.ts": 'console.log("a\\u001eb");\n' }, (cwd) =>
+			Effect.gen(function* () {
+				const allow = { BUNDLE_CONTROL_BYTES: "waiting on the rolldown fix" };
+				const result = yield* ActionBuilder.build({
+					...options,
+					cwd,
+					root: cwd,
+					config: configOf({ validation: { strict: true, allow } }),
+				});
+				assert.isTrue(result.strict);
+				assert.isTrue(result.validation.valid);
+				assert.isTrue(result.persisted);
+				const found = result.validation.warnings.find((warning) => warning.code === "BUNDLE_CONTROL_BYTES");
+				assert.strictEqual(found?.allowed, "waiting on the rolldown fix");
+
+				// The allowance covers its own code only: an oversized bundle beside it still fails the strict build.
+				const error = yield* ActionBuilder.build({
+					...options,
+					cwd,
+					root: cwd,
+					config: configOf({
+						validation: { strict: true, allow, maxBundleSize: "1b" },
+						persistLocal: { path: ".strict" },
+					}),
+				}).pipe(Effect.flip);
+				assert.instanceOf(error, ValidationFailed);
+				if (error instanceof ValidationFailed) {
+					assert.strictEqual(error.message, "Warnings treated as errors in strict mode");
+					assert.deepStrictEqual(
+						error.validation.warnings.map((warning) => [warning.code, warning.allowed]),
+						[
+							["MAX_BUNDLE_SIZE_EXCEEDED", undefined],
+							["BUNDLE_CONTROL_BYTES", "waiting on the rolldown fix"],
+						],
+					);
+				}
+				assert.isFalse(existsSync(join(cwd, ".strict")), "a failed size check does not persist");
+			}).pipe(Effect.provide(Live)),
+		),
+	);
+
 	it.live("warns on a raw control byte in a bundle, and fails on it in strict mode", () =>
 		// rolldown prints a record separator in a string literal raw, the way 1.5.0 prints a template's `\0`.
 		withFiles({ ...ACTION, "src/main.ts": 'console.log("a\\u001eb");\n' }, (cwd) =>

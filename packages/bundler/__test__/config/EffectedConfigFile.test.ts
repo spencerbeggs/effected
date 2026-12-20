@@ -138,6 +138,46 @@ describe("EffectedConfigFile.load", () => {
 		}),
 	);
 
+	it.effect("fails a validation.allow key that is no warning code with its path", () =>
+		Effect.gen(function* () {
+			const error = yield* load({
+				[`${PKG}/effected.toml`]: '[action.validation.allow]\nBUNDLE_CONTROL_BYTE = "a typo"\n',
+			}).pipe(Effect.flip);
+			assert.instanceOf(error, EffectedConfigError);
+			assert.strictEqual(error.issuePath, "action.validation.allow.BUNDLE_CONTROL_BYTE");
+			assert.strictEqual(error.path, `${PKG}/effected.toml`);
+			assert.include(error.reason, "BUNDLE_CONTROL_BYTE is not the code of a validation warning");
+		}),
+	);
+
+	it.effect("says only a warning can be allowed when validation.allow names an error's code or an empty reason", () =>
+		Effect.gen(function* () {
+			const errorCode = yield* load({
+				[`${PKG}/effected.toml`]: '[action.validation.allow]\nMAIN_ENTRY_MISSING = "there is no main"\n',
+			}).pipe(Effect.flip);
+			assert.strictEqual(errorCode.issuePath, "action.validation.allow.MAIN_ENTRY_MISSING");
+			assert.include(errorCode.reason, "only a warning can be allowed");
+
+			const empty = yield* load({
+				[`${PKG}/effected.toml`]: '[action.validation.allow]\nBUNDLE_CONTROL_BYTES = ""\n',
+			}).pipe(Effect.flip);
+			assert.strictEqual(empty.issuePath, "action.validation.allow.BUNDLE_CONTROL_BYTES");
+			assert.include(empty.reason, "Expected a reason that is not empty");
+			assert.notInclude(empty.reason, "only a warning can be allowed");
+		}),
+	);
+
+	it.effect("reads a validation.allow table", () =>
+		Effect.gen(function* () {
+			const resolved = yield* load({
+				[`${PKG}/effected.toml`]: '[action.validation.allow]\nBUNDLE_CONTROL_BYTES = "waiting on the rolldown fix"\n',
+			});
+			assert.deepStrictEqual(resolved.config.action?.validation.allow, {
+				BUNDLE_CONTROL_BYTES: "waiting on the rolldown fix",
+			});
+		}),
+	);
+
 	it.effect("prefers the root .config file over the root file", () =>
 		Effect.gen(function* () {
 			const resolved = yield* load({

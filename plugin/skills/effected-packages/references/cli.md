@@ -136,7 +136,7 @@ effected action build [--no-validate] [--no-persist] [--check] [--format=human|j
 Bundles a GitHub Action on rolldown from the `[action]` tables of `effected.toml`:
 `entries` (`main` `src/main.ts`; `pre`, `post`, `workers` optional), `build`
 (`minify` true, `sourceMap` false, `externals`, `ignore`, `importCheck` true),
-`validation` (`requireActionYml` true, `maxBundleSize`, `strict`) and
+`validation` (`requireActionYml` true, `maxBundleSize`, `strict`, `allow`) and
 `persistLocal` (`enabled` true, `base` `"package"` or `"workspace"`, `path`
 `.github/actions/local` under `package` and `.github/actions/<package directory>`
 under `workspace`, `dist` true, `actTemplate` true under `package`, false under
@@ -152,7 +152,11 @@ bundle is then read back, and a raw C0 control byte other than tab, newline and
 CR, or a DEL, is the warning `BUNDLE_CONTROL_BYTES`, naming the file, the byte offsets and
 the text around them: a NUL makes git treat a committed bundle as binary. Like
 the size check it is a warning, fatal only in strict mode (on in CI), and
-`--no-validate` skips it. Exit `1` on validation errors, a failed entry or `--check` drift; a missing
+`--no-validate` skips it. `[action.validation.allow]` maps a warning's code to
+a required reason (`BUNDLE_CONTROL_BYTES = "<reason>"`): that warning is still
+reported, with the reason as its `allowed`, and does not fail a strict build,
+while every other warning does. An error's code or an unknown code there fails
+the config. Exit `1` on validation errors, a failed entry or `--check` drift; a missing
 `[action]` table, an unloadable config or a refused persist path is `2`; a
 usage error (`--check` with `--watch` or `--no-persist`, `--check` with persist
 off, `--no-persist` with `dist = false`) is `64`. `--check` stages a build and

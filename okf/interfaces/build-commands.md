@@ -40,10 +40,10 @@ sources:
     resource: ../../packages/cli/src/render/issues.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-19T04:10:39Z
+  at: 2026-12-20T23:17:58Z
 x-okfit-integrity:
   generated:
-    body: 54e7a49f895275f1
+    body: 0a9c5d9d35cb926d
 ---
 
 # The effected build commands: package build, action build and action init
@@ -139,14 +139,14 @@ Under `--format=json`, stdout holds exactly one `BuildRunResult`: `package`, `ve
 
 An absent `[action]` table means the directory is a library, not an action, and the command refuses it.[^action-run]
 
-- **Exit 1** is `ActionBuildFailedError`: validation stopped the build, an entry failed to bundle or to load, or `--check` found drift. In strict mode a warning fails like an error. `[action.validation] strict` sets that mode, and when it is absent CI turns it on.[^action-builder]
+- **Exit 1** is `ActionBuildFailedError`: validation stopped the build, an entry failed to bundle or to load, or `--check` found drift. In strict mode a warning fails like an error, unless `[action.validation.allow]` names its code (see [allowed warnings](effected-toml.md#allowed-warnings)): an allowed warning is reported with its reason and fails nothing. `[action.validation] strict` sets that mode, and when it is absent CI turns it on.[^action-builder]
 - **Exit 2** is `ActionConfigError`: an `effected.toml` that will not load, no `[action]` table, a directory with no readable `package.json`, a `[action.persistLocal]` path that is refused (see [the table](effected-toml.md#action)), or an `[action] manifest` outside the workspace root (`ManifestPathError`, see [the manifest](effected-toml.md#the-action-manifest)).
 - **Exit 3** is `ActionRunError`: an entry that is missing with validation off, or a file that could not be read, cleaned, written or copied.
 - **Exit 64** is a usage error: `--check` with `--watch`, `--check` with `--no-persist`, `--check` when persisting is disabled, or `--no-persist` when `dist = false` leaves the build no output.
 
 **The rows are the steps and the entries.** A `validate` row for `action.yml` (absent under `--no-validate`), then an `action` group with a row per entry (`main`, `pre`, `post` and each worker) showing its time, output path, bytes and gzip, and a `total` row with the size change, summed over the entries the last build also had. Then a `persist` row naming the directory the build was copied to, or under `--check` a `check` row. An entry's row covers its bundle and its load check; there is no separate row for the load check. A failed entry's row is named by position (`entry 2`), carries the first line of its error, and takes the group's total away. Validation errors and warnings, a bundle's rolldown warnings and each failed entry are the issues, annotated in a CI log. The verdict is `built <n> entries`, `failed`, `check passed` or `check failed`.
 
-Under `--format=json`, stdout holds one `ActionRunResult`: `verdict` and `result`, and the optional `package`, `at` (when the build started), `wallMs` and `previous`, each entry's size in the last successful recorded build. `result` carries `validation`, `build`, `persisted`, and `persistedTo` when it was persisted: the directory, relative to the package. Each built entry's `stats` carries `gzip`. When validation stops the build before bundling, `build` has no entries and `success: false`.[^action-execute]
+Under `--format=json`, stdout holds one `ActionRunResult`: `verdict` and `result`, and the optional `package`, `at` (when the build started), `wallMs` and `previous`, each entry's size in the last successful recorded build. `result` carries `validation`, `build`, `persisted`, and `persistedTo` when it was persisted: the directory, relative to the package. A warning that `[action.validation.allow]` allows carries the reason as `allowed`. Each built entry's `stats` carries `gzip`. When validation stops the build before bundling, `build` has no entries and `success: false`.[^action-execute]
 
 **The command persists by default.** Unless `--no-persist` or `[action.persistLocal] enabled = false` says otherwise, a successful build also writes `.github/actions/local`, and `.actrc` and `.github/workflows/act-test.yml` when those two do not exist. A failed build or size check persists nothing, and an invalid action leaves `dist` as it was.[^action-builder]
 
@@ -156,7 +156,7 @@ Under `--format=json`, stdout holds one `ActionRunResult`: `verdict` and `result
 
 **`--check` compares and persists nothing.** It stages a build in the package's `.action-staging` (so it needs write access to the package, and removes the staging directory after), then compares `action.yml` (as the persist would write it: a manifest outside the package with its `runs` paths rewritten) and `dist/**` byte for byte against the persisted directory, and against the package `dist/` when the package keeps one. The `check` row says `matches the committed build` or how many files differ. With drift, a `check` block lists each difference as target, kind and path, where the kind is `changed`, `missing` or `extra`, followed by `rebuild and commit: effected action build`. Any drift is exit 1 and a match is exit 0. A check still shows the size change against the last recorded build when the journal exists, and records nothing itself. Under `--format=json` the drift is `result.drift`. A check always compares against the persisted build, so it does not combine with `--no-persist`.
 
-**A raw control byte in a bundle is a warning.** After bundling, each bundle is read back, and a C0 control byte other than tab, newline and CR, or a DEL, is reported as `BUNDLE_CONTROL_BYTES`: one warning per bundle naming its file, the byte offset, line and column of the first ten such bytes, and the text around the first three with each control shown as an escape. A NUL makes git treat the committed bundle as binary and hide its diff, and a text lint refuses any of them; rolldown 1.5.0 minifying writes a template's `\0` as one. It is a warning and not an error, like an oversized bundle: the bundle loads and runs, and the cause may be a dependency's source. So it stops the build only in strict mode, which CI turns on, and `--no-validate` skips it. No rolldown option prevents it: `output.charset: "ascii"` escapes only non-ASCII characters.[^action-builder]
+**A raw control byte in a bundle is a warning.** After bundling, each bundle is read back, and a C0 control byte other than tab, newline and CR, or a DEL, is reported as `BUNDLE_CONTROL_BYTES`: one warning per bundle naming its file, the byte offset, line and column of the first ten such bytes, and the text around the first three with each control shown as an escape. A NUL makes git treat the committed bundle as binary and hide its diff, and a text lint refuses any of them; rolldown 1.5.0 minifying writes a template's `\0` as one. It is a warning and not an error, like an oversized bundle: the bundle loads and runs, and the cause may be a dependency's source. So it stops the build only in strict mode, which CI turns on, and `--no-validate` skips it. A package that ships such a byte knowingly allows the one code and keeps strict mode for the rest: `BUNDLE_CONTROL_BYTES = "<reason>"` under `[action.validation.allow]`. No rolldown option prevents it: `output.charset: "ascii"` escapes only non-ASCII characters.[^action-builder]
 
 **The load check runs what it built.** Unless `[action.build] importCheck = false`, each bundle is imported in a fresh Node to prove it loads, which runs an action with no `GITHUB_ACTIONS` guard around its program for real. A worker that refuses to start at import by design sets `importCheck = false` in its own `[action.entries.workers.<name>]` table, which skips that bundle alone.
 

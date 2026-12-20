@@ -182,7 +182,8 @@ export const fromAction = (answer: ActionRunResult, options: FromActionOptions):
 					level,
 					source: "action",
 					code: issue.code,
-					text: issue.message,
+					// An allowed warning stays in the report, saying why it does not fail a strict build.
+					text: issue.allowed !== undefined ? `${issue.message} (allowed: ${issue.allowed})` : issue.message,
 					...(issue.file !== undefined
 						? {
 								file: shown(cwd, issue.file),

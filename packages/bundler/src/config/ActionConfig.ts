@@ -1,4 +1,5 @@
-import { Effect, Schema } from "effect";
+import { Effect, Record, Schema } from "effect";
+import { VALIDATION_WARNINGS } from "../action/validation-codes.js";
 
 // Every `title`, `description`, `default` and `examples` below is editor
 // documentation for the published `effected.toml` JSON Schema; none of it
@@ -176,6 +177,32 @@ export class ActionValidationOptions extends Schema.Class<ActionValidationOption
 				description: "Whether a warning is an error. Absent, it is under CI and is not locally.",
 			}),
 		),
+		/**
+		 * The warnings this action ships with knowingly: a warning's code to the reason it is allowed.
+		 *
+		 * @remarks
+		 * An allowed warning is still reported, carrying its reason, and does not fail a strict build; every other
+		 * warning still does. Only a warning's code is a key: an error's code, or a code that does not exist, fails the
+		 * decode like any unknown key, so a misspelt code cannot pass for an allowance. A reason is required and holds at
+		 * least one character that is not whitespace.
+		 */
+		allow: Schema.Struct(
+			Record.map(VALIDATION_WARNINGS, (raised) =>
+				Schema.optionalKey(
+					Schema.String.check(Schema.isPattern(/\S/u, { message: "Expected a reason that is not empty" })).annotate({
+						description: `Why this warning is allowed. ${raised}`,
+					}),
+				),
+			),
+		)
+			.annotate({
+				title: "Allowed warnings",
+				description:
+					"The warnings this action ships with knowingly: a warning's code to the reason it is allowed. An allowed warning is still reported, with its reason, and does not fail a strict build. Only a warning's code is a key, and a reason cannot be empty.",
+				default: {},
+				examples: [{ BUNDLE_CONTROL_BYTES: "a dependency's template literal, fixed upstream in its next release" }],
+			})
+			.pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
 	}).annotate({
 		title: "Action validation",
 		description: "What an action build checks before it builds, the [action.validation] table.",

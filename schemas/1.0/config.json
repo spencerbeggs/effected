@@ -906,6 +906,65 @@
 				"strict": {
 					"type": "boolean",
 					"description": "Whether a warning is an error. Absent, it is under CI and is not locally."
+				},
+				"allow": {
+					"type": "object",
+					"properties": {
+						"ACTION_YML_MISSING": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. The action's manifest, action.yml, does not exist."
+						},
+						"ACTION_YML_NO_BRANDING": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. action.yml has no branding table."
+						},
+						"ACTION_YML_NO_BRANDING_ICON": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. action.yml's branding names no icon."
+						},
+						"ACTION_YML_NO_BRANDING_COLOR": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. action.yml's branding names no color."
+						},
+						"ACTION_YML_INPUT_NO_DESCRIPTION": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. An input in action.yml has no description."
+						},
+						"ACTION_YML_OUTPUT_NO_DESCRIPTION": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. An output in action.yml has no description."
+						},
+						"EXTERNALS_NOT_COMMITTED": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. build.externals names a package imported at runtime, while the action is persisted under the workspace, where it has no node_modules."
+						},
+						"MAX_BUNDLE_SIZE_EXCEEDED": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. A bundle is larger than validation.maxBundleSize."
+						},
+						"BUNDLE_CONTROL_BYTES": {
+							"type": "string",
+							"pattern": "\\S",
+							"description": "Why this warning is allowed. A bundle holds a raw C0 control byte other than tab, newline and CR, or a DEL."
+						}
+					},
+					"additionalProperties": false,
+					"title": "Allowed warnings",
+					"description": "The warnings this action ships with knowingly: a warning's code to the reason it is allowed. An allowed warning is still reported, with its reason, and does not fail a strict build. Only a warning's code is a key, and a reason cannot be empty.",
+					"default": {},
+					"examples": [
+						{
+							"BUNDLE_CONTROL_BYTES": "a dependency's template literal, fixed upstream in its next release"
+						}
+					]
 				}
 			},
 			"additionalProperties": false,

@@ -1639,6 +1639,10 @@ export class AtomicFile {
 	 * walk {@link AtomicFile.checkReadable} documents for `wouldResolve` places the target. Every other refusal carries
 	 * what the operation already resolved. Like every answer about a path it is a snapshot.
 	 *
+	 * It says which side of the root the link leads to, not where. For the real path itself, read `resolved` on the
+	 * `Refused` answer of {@link AtomicFile.checkReadable} or {@link AtomicFile.checkConfined}, or `wouldResolve`
+	 * there when the target does not resolve.
+	 *
 	 * @example
 	 * ```ts
 	 * import { AtomicFile } from "@effected/files";
@@ -2303,6 +2307,10 @@ export class AtomicFile {
 	 *   check again.
 	 * - Confined, `links: "resolve"`: `realPath(root)`, `realPath(target)`, `stat` of that real path, `open` of
 	 *   it, `located`, `realPath(target)` again.
+	 *
+	 * The read is the handle's `readAlloc`, asked for up to `maxBytes + 1` bytes in all; {@link AtomicFile.readPrefix}
+	 * reads through the handle's `read` and never asks past the cap. A test that counts bytes read wraps the method
+	 * the call under test uses.
 	 *
 	 * @param target - The file to read.
 	 * @param options - The byte cap, and the root a confined read must stay inside.

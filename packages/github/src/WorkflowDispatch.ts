@@ -21,6 +21,17 @@ export class WorkflowRunStatus extends Schema.Class<WorkflowRunStatus>("Workflow
 	conclusion: Schema.optionalKey(Schema.String),
 	/** The run's web URL. */
 	url: Schema.String,
+	/**
+	 * Which attempt of the run this is: 1 for the first, one more for each
+	 * re-run. Absent when the server does not report it.
+	 */
+	runAttempt: Schema.optionalKey(Schema.Int),
+	/**
+	 * The login of the user who started this attempt (GitHub's
+	 * `triggering_actor`), which is the user who re-ran the run when the attempt
+	 * is a re-run. Absent when the server does not report it.
+	 */
+	triggeringActor: Schema.optionalKey(Schema.String),
 }) {
 	/** Has the run finished, whatever the outcome? */
 	get isDone(): boolean {
@@ -33,8 +44,9 @@ export class WorkflowRunStatus extends Schema.Class<WorkflowRunStatus>("Workflow
  *
  * @remarks
  * Returned by {@link WorkflowDispatchShape.dispatchWithRun}. `runId` is usable
- * directly with {@link WorkflowDispatchShape.runStatus} and
- * {@link WorkflowDispatchShape.cancelRun}.
+ * directly with {@link WorkflowDispatchShape.runStatus},
+ * {@link WorkflowDispatchShape.cancelRun} and
+ * {@link WorkflowDispatchShape.rerun}.
  *
  * @public
  */
@@ -86,8 +98,25 @@ const DEFAULT_INTERVAL = Duration.seconds(10);
 const DEFAULT_TIMEOUT = Duration.minutes(5);
 
 /**
- * Dispatch workflows, wait for the run they start, and list the repository's
- * workflows.
+ * What {@link WorkflowDispatchShape.rerun} may be told about the run.
+ *
+ * @public
+ */
+export interface RerunOptions {
+	/**
+	 * The attempt the caller last saw the run on (`WorkflowRunStatus.runAttempt`).
+	 *
+	 * @remarks
+	 * Read only when GitHub refuses the re-run. Given, the refusal counts as a
+	 * re-run exactly when the run is then on a later attempt. Omitted, the
+	 * looser rule in {@link WorkflowDispatchShape.rerun}'s remarks applies.
+	 */
+	readonly fromAttempt?: number | undefined;
+}
+
+/**
+ * Dispatch workflows, wait for the run they start, re-run or cancel a run, and
+ * list the repository's workflows.
  *
  * @public
  */
@@ -148,6 +177,45 @@ export interface WorkflowDispatchShape {
 	 */
 	readonly cancelRun: (runId: number) => Effect.Effect<"cancelled" | "alreadyCompleted", GitHubError, Repo>;
 	/**
+	 * Re-run a workflow run: every job of it, as a new attempt under the same
+	 * run id.
+	 *
+	 * @remarks
+	 * `"rerun"` when GitHub accepted the request (201). `"refused"` when GitHub
+	 * will not re-run this run: a 409, a 422, or a 403 that is not a rate limit,
+	 * which is also what a token without permission to re-run gets.
+	 *
+	 * A rate limit (a 429, or a 403 carrying `retry-after` or an exhausted
+	 * rate-limit budget), a 5xx and a network failure are never `"refused"`.
+	 * Each fails with the retryable `GitHubError` the client classified, as does
+	 * every other failure, such as a 404 for an unknown run.
+	 *
+	 * **A refusal is checked against the run before it is reported.** A re-run
+	 * can land while its reply is lost, and the request that follows, whether
+	 * the client's own retry or the caller's, is then refused because the run
+	 * is already running again. So on a refusal this reads the run once
+	 * ({@link WorkflowDispatchShape.runStatus}) and answers by what it finds:
+	 *
+	 * - With `options.fromAttempt`: `"rerun"` when the run's `runAttempt` is
+	 *   greater than `fromAttempt`, otherwise `"refused"`. The run's status is
+	 *   not consulted. This is the exact form; pass the `runAttempt` of the
+	 *   status that made you decide to re-run.
+	 * - Without it: `"rerun"` when the run's `runAttempt` is greater than 1 or
+	 *   its status is not `completed`, otherwise `"refused"`. This form cannot
+	 *   tell a re-run made earlier from one made by this call, so a run that
+	 *   was already re-run once and is refused now answers `"rerun"`, and so
+	 *   does a run still on its first attempt that has not finished.
+	 *
+	 * Either way `"rerun"` after a refusal means "the run is on a later
+	 * attempt", not "this call started it": a re-run somebody else made in the
+	 * meantime answers the same. A server that reports no `run_attempt` never
+	 * counts as being on a later attempt.
+	 *
+	 * When that read itself fails, its `GitHubError` is the failure: the
+	 * refusal is not reported as `"refused"` on evidence that was never read.
+	 */
+	readonly rerun: (runId: number, options?: RerunOptions) => Effect.Effect<"rerun" | "refused", GitHubError, Repo>;
+	/**
 	 * Every workflow defined in the repository.
 	 *
 	 * @remarks
@@ -187,8 +255,8 @@ export interface WorkflowDispatchShape {
 }
 
 /**
- * Dispatch workflows, wait for the run they start, and list the repository's
- * workflows.
+ * Dispatch workflows, wait for the run they start, re-run or cancel a run, and
+ * list the repository's workflows.
  *
  * @remarks
  * Provide it with {@link WorkflowDispatch.layer}, which needs a `GitHubClient`;
@@ -227,6 +295,7 @@ export class WorkflowDispatch extends Context.Service<WorkflowDispatch, Workflow
 		dispatchWithRun: overrides.dispatchWithRun ?? (() => dies("dispatchWithRun")),
 		runStatus: overrides.runStatus ?? (() => dies("runStatus")),
 		cancelRun: overrides.cancelRun ?? (() => dies("cancelRun")),
+		rerun: overrides.rerun ?? (() => dies("rerun")),
 		// A value member: the double holds the dying effect itself, which fails
 		// only the tests that run `list`, not every test that provides the double.
 		list: overrides.list ?? unread("list"),
@@ -246,13 +315,21 @@ const statusOf = (raw: {
 	status?: string | null;
 	conclusion?: string | null;
 	html_url: string;
+	run_attempt?: number | undefined;
+	triggering_actor?: { login: string } | null | undefined;
 }): WorkflowRunStatus =>
 	WorkflowRunStatus.make({
 		id: numericId(raw.id),
 		status: raw.status ?? "unknown",
 		...(raw.conclusion != null ? { conclusion: raw.conclusion } : {}),
 		url: raw.html_url,
+		...(raw.run_attempt != null ? { runAttempt: raw.run_attempt } : {}),
+		...(raw.triggering_actor != null ? { triggeringActor: raw.triggering_actor.login } : {}),
 	});
+
+/** The statuses GitHub refuses a re-run with; a 403 among them only when it is not a rate limit. */
+const isRerunRefusal = (error: GitHubError): boolean =>
+	!error.retryable && (error.status === 403 || error.status === 409 || error.status === 422);
 
 /** GitHub's `workflow-dispatch-response`; the id is `number | bigint` in the generated types. */
 const DispatchResponse = Schema.Struct({
@@ -379,11 +456,32 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 			);
 	});
 
+	const rerun = Effect.fn("effected.github.WorkflowDispatch.rerun")(function* (runId: number, options?: RerunOptions) {
+		const { owner, repo } = yield* Repo;
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.runId]: runId });
+		return yield* client
+			.request("POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun", { owner, repo, run_id: runId })
+			.pipe(
+				Effect.as("rerun" as const),
+				// A refusal may be the echo of a re-run that landed and whose reply
+				// was lost, so the run decides, not the status code.
+				Effect.catchIf(isRerunRefusal, () =>
+					Effect.map(runStatus(runId), (run) => {
+						const attempt = run.runAttempt ?? 0;
+						const landed =
+							options?.fromAttempt !== undefined ? attempt > options.fromAttempt : attempt > 1 || !run.isDone;
+						return landed ? ("rerun" as const) : ("refused" as const);
+					}),
+				),
+			);
+	});
+
 	return {
 		dispatch,
 		dispatchWithRun,
 		runStatus,
 		cancelRun,
+		rerun,
 		list: list(),
 
 		dispatchAndWait: Effect.fn("effected.github.WorkflowDispatch.dispatchAndWait")(function* (
