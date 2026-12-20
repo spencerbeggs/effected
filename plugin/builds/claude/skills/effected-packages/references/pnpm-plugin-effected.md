@@ -32,7 +32,7 @@ The pnpmfile also applies, to every consumer:
 - **A public hoist of `@effected/plugin`**, so the `effected` and `effected-mcp` bins resolve from any workspace package, not only the root.
 
 - **Effect overrides scoped to the kit**, one per family member (`"@effected/*>effect:prod": "<version>"`, `"@effected/*>@effect/<name>:prod": "<version>"`), generated from the catalog so they move with it. They pin the kit's own regular edges on the Effect family and nothing else: an unrelated dependency that brings its own `effect` keeps it. When such a copy meets the kit at runtime, collapse it with your own `overrides` entry. `@effect/tsgo` gets no override. A consumer's own `overrides` are kept, and a consumer value for the same selector wins.
-- **One peer rule:** `peerDependencyRules.allowedVersions` admits a TypeScript 7.1 prerelease under `tsdown` (`tsdown>typescript`).
+- **No peer rules:** the plugin declares no `peerDependencyRules`. `tsdown`'s own `typescript` peer admits the TypeScript the catalog serves.
 - **Release-age exclusion:** `effect`, `@effect/*` and `@effect/tsgo-*` are exempt from `minimumReleaseAge`, so a pinned Effect release only hours old still installs.
 
 ## Usage (in a consuming workspace's package manifests)
@@ -79,7 +79,7 @@ One suite, `__test__/catalog.test.ts`:
 - **The `effected` declaration.** It reads the `PnpmConfigPlugin(...)` literal from its `effected.toml` plugin module (`lib/build/pnpm-config.plugin.ts`) the way the upgrade CLI does, without importing it, and asserts every publishable package except the plugin is a member.
 - **The Effect family.** The `effect` and `tsgo` families are read off the literal; every member is exact at `effect`'s own version with a peer floored to its minor under `lock-minor`.
 - **The overrides.** It imports the built `pnpmfile.mjs` and checks the served overrides are the owner-scoped family pins and nothing else, and that they merge with a consumer's own `overrides`, with a consumer value for the same selector winning.
-- **The build chain.** `effected` holds exactly the build chain beside the family and the kit; no family covers a build-chain entry and no override targets one, and the only `allowedVersions` rule is `tsdown>typescript`.
+- **The build chain.** `effected` holds exactly the build chain beside the family and the kit; no family covers a build-chain entry and no override targets one, and the plugin serves no `allowedVersions` rule.
 - **The consumer's catalog.** The hook serves exactly `effected` (the Effect family pinned exactly, the kit and the build chain), its floored `effected:peers` twin and `effected:exact`, and keeps a consumer's own catalogs.
 
 ## Gotchas

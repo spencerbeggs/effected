@@ -24,19 +24,21 @@ sources:
     resource: ../../packages/plugin/public/tsconfig/effect.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-20T22:46:36Z
 verified:
   - by: human:spencer
     at: 2026-12-03T04:40:51Z
   - by: human:spencer
     at: 2026-12-10T01:35:52Z
+  - by: human:spencer
+    at: 2026-12-20T22:46:36Z
 x-okfit-integrity:
   generated:
-    body: 6b276edd02b0aa14
+    body: 497c30a6e90a4152
   verified:
     by: human:spencer
-    at: 2026-12-10T01:35:52Z
-    content: 8a931af249173015
+    at: 2026-12-20T22:46:36Z
+    content: 7bb09f24d6932d0d
 ---
 
 # types:check is effect-tsgo tsc, with the compiler pair pinned by the catalog
@@ -59,7 +61,7 @@ One finding weighed against using `effect-tsgo tsc` as the typecheck: when the i
 6. **`pnpm lint:effect` stays as the backlog view.** It counts findings by rule across the kit and exits 0; turbo hides a passing task's warnings, so this is where they are read.
 7. **A plugin skill page documents the setup** and the language server (`effect-tsgo tsc --lsp --stdio`), naming no version, and an upgrade-ledger entry tells consumers to extend the profile and switch their typecheck in their next round. The entry does not tell them to change their language server: in a Claude Code session with silk enabled, silk's Biome server holds `.ts` and no second server for it is used, so the typecheck is the carrier until that is understood.
 8. **The tsconfig layout stays:** no composite projects, no references, links to `src`.
-9. **tsrs is not adopted.** It agreed with `tsc` on every diagnostic and is faster, but it is on a `7.1.0-beta.tsrsN` line. Look again when it has a stable release.
+9. **tsrs is not adopted.** It agreed with `tsc` on every diagnostic and is faster, but it is on a `7.1.0-beta.tsrsN` line. Look again when it has a stable release. As of 2026-12-20 tsrs has a stable 7.1.0 release and `@effect/tsgo` 0.79.0, the release the catalog now serves, supports it; the second look has not been taken, so tsrs is still not adopted.
 10. **Biome stays, and no replacement is proposed to silk.** Oxlint is the fastest carrier for the Effect rules across a whole repository and is the route to take if one compiler run per package ever proves too slow.
 
 ## Alternatives rejected

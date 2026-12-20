@@ -20,13 +20,13 @@ sources:
     title: "The exported catalogs map: effected and effected:peers"
   - id: catalog-test
     resource: ../../packages/pnpm-plugin-effected/__test__/catalog.test.ts
-    title: "Membership, the exact Effect-family entries and families, the owner-scoped pins, the build chain, the one authored peer rule and the one consumer catalog"
+    title: "Membership, the exact Effect-family entries and families, the owner-scoped pins, the build chain, the absence of any peer rule and the one consumer catalog"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-20T01:36:02Z
+  at: 2026-12-20T22:48:41Z
 x-okfit-integrity:
   generated:
-    body: 72993c80cb8a7fb4
+    body: 9b3eb744ffe29443
 ---
 
 # pnpm-plugin-effected
@@ -72,7 +72,7 @@ The build-chain entries follow the kit inside `effected`, in the same entry shap
 - **They derive no override.** No family covers them, so nothing generates one. The test asserts that no family names a build-chain entry and no override targets one.[^catalog-test]
 - **The catalog sync never moves it.** `rolldown-pnpm-config sync` moves only `source: "workspace"` entries, and the build chain has none. Build-chain entries move only through `pnpm:up`. See [the catalog:sync / catalog:check CLI](../interfaces/catalog-sync-cli.md).
 
-`rolldown-plugin-dts` sits at `^0.30.0`, the line tsdown asks for itself; the kit adds no `tsdown>rolldown-plugin-dts` override. The plugin also declares one hand-written `peerDependencyRules.allowedVersions` rule, `tsdown>typescript`, because tsdown's `typescript` peer admits no 7.1 prerelease and the catalog holds `typescript` at one. Its value is silk's for the same key, so the two plugins never disagree on it. It is the only `allowedVersions` rule the plugin serves. Why: [the build chain is folded into the effected catalog](../decisions/build-chain-catalog-fold.md).
+`rolldown-plugin-dts` sits at `^0.31.3` with a `^0.31.0` peer, the line tsdown asks for itself; the kit adds no `tsdown>rolldown-plugin-dts` override. The plugin declares no `peerDependencyRules` at all: the catalog holds `typescript` at the stable `7.1.2`, which tsdown's own `typescript` peer (`^5.0.0 || ^6.0.0 || ^7.0.0`) admits, so the one hand-written `allowedVersions` rule it used to serve, `tsdown>typescript`, is gone, and the test asserts that the hook serves no rule and the source names no `peerDependencyRules`.[^catalog-test] `@savvy-web/pnpm-plugin-silk` may still declare that rule for its own packages; that is silk's. `@microsoft/api-extractor` still bundles its own TypeScript 6, so the two-compiler arrangement is unchanged. Why the chain sits here: [the build chain is folded into the effected catalog](../decisions/build-chain-catalog-fold.md).
 
 The chain's install settings came with it from silk, each at silk's value for the same key:
 

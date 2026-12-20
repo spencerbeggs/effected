@@ -329,10 +329,10 @@ describe("effected catalog: the build chain", () => {
 		for (const name of BUILD_CHAIN) assert.notInclude(members, name, `${name} is in a family`);
 	});
 
-	// tsdown itself asks for ^0.30.0; an older declaration pass is the split the build
+	// tsdown itself asks for ^0.31.3; an older declaration pass is the split the build
 	// chain's entry exists to end (effected#1277), so the catalog never names one.
 	it("holds rolldown-plugin-dts at the line tsdown asks for", () => {
-		assert.match(dependencyOf(buildEntries().get("rolldown-plugin-dts") ?? ""), /^\^0\.30\./);
+		assert.match(dependencyOf(buildEntries().get("rolldown-plugin-dts") ?? ""), /^\^0\.31\./);
 	});
 });
 
@@ -464,13 +464,15 @@ describe("overrides", () => {
 });
 
 describe("the allowed-versions rules", () => {
-	// Only the one authored rule is served. `allowedVersionsFromCatalogs` is gone: the locked
-	// family serves every satellite at `effect`'s own version, so no satellite-to-effect rule is
-	// derived any more, and a rule naming an `@effect/*` satellite coming back fails here.
-	it("serves only the authored tsdown>typescript rule", async () => {
+	// No rule is served. `allowedVersionsFromCatalogs` is gone: the locked family serves every
+	// satellite at `effect`'s own version. The authored `tsdown>typescript` rule went with the
+	// TypeScript 7.1 prereleases: tsdown's own `^7.0.0` admits the stable release the catalog holds,
+	// and pnpm 13 does not read the setting (#1633).
+	it("serves no allowed-versions rule", async () => {
 		const { peerDependencyRules } = await updateConfig({});
-		const allowed = (peerDependencyRules as { allowedVersions?: Record<string, string> }).allowedVersions ?? {};
-		assert.deepStrictEqual(allowed, { "tsdown>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta" });
+		const allowed = (peerDependencyRules as { allowedVersions?: Record<string, string> } | undefined)?.allowedVersions;
+		assert.deepStrictEqual(allowed ?? {}, {});
+		assert.notInclude(SOURCE(), "peerDependencyRules");
 		assert.notInclude(SOURCE(), "allowedVersionsFromCatalogs");
 	});
 });
@@ -515,11 +517,10 @@ describe("the consumer's catalog", () => {
 		assert.isString(catalogs.effected?.tsdown, "the rest of the plugin's entries stay");
 	});
 
-	// tsdown's own typescript peer admits no 7.1 prerelease, which the build catalog holds.
-	it("allows a TypeScript 7.1 prerelease under tsdown", async () => {
-		const { peerDependencyRules } = await updateConfig({});
-		const allowed = (peerDependencyRules as { allowedVersions?: Record<string, string> }).allowedVersions;
-		assert.match(allowed?.["tsdown>typescript"] ?? "", /\^7\.1\.0-beta/);
+	// tsdown's own typescript peer admits the catalog's TypeScript, so no allowed-versions rule is needed.
+	it("holds a stable TypeScript that tsdown's own peer range admits", async () => {
+		const { effected } = await catalogsFor({});
+		assert.match(effected?.typescript ?? "", /^7\.\d+\.\d+$/);
 	});
 
 	it("carries the effect family and the kit in it", async () => {
@@ -631,7 +632,7 @@ describe("settings that came with the build chain", () => {
 		"tsdown",
 		"tsx",
 	];
-	// The value both plugins declare for `tsdown>typescript`; one changed alone makes them diverge.
+	// The value silk's plugin still declares for `tsdown>typescript`; this plugin declares none, so it passes through.
 	const TSDOWN_TYPESCRIPT = "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta";
 	/** What silk's plugin hands on for the keys the two plugins share, as of the port. */
 	const SILK = {
@@ -677,22 +678,12 @@ describe("settings that came with the build chain", () => {
 
 	it("merges silk's settings for the same keys silently", async () => {
 		const { out, warnings } = await withWarnings(SILK);
-		assert.deepStrictEqual(warnings, [], "two plugins declaring the same value must not diverge");
+		assert.deepStrictEqual(warnings, [], "silk's settings for the shared keys must merge without a warning");
 		assert.deepStrictEqual(out.allowBuilds, { esbuild: true, "better-sqlite3": true });
 		const rules = out.peerDependencyRules as { allowedVersions: Record<string, string> };
 		assert.strictEqual(rules.allowedVersions["tsdown>typescript"], TSDOWN_TYPESCRIPT);
 		const list = out.minimumReleaseAgeExclude as string[];
 		for (const pattern of [...EXCLUDED, "@pnpm/*"]) assert.strictEqual(list.filter((p) => p === pattern).length, 1);
-	});
-
-	// The control for the silent merge above: a divergent value for the same key does warn,
-	// so an empty warning list means the values agreed, not that nothing was checked.
-	it("warns when another plugin's tsdown rule diverges", async () => {
-		const { warnings } = await withWarnings({
-			peerDependencyRules: { allowedVersions: { "tsdown>typescript": "^5.0.0" } },
-		});
-		assert.isNotEmpty(warnings);
-		assert.match(warnings.join("\n"), /tsdown>typescript/);
 	});
 
 	// The carrier and the build catalog's toolchain are hoisted, as silk hoists them. Missing
@@ -709,7 +700,7 @@ describe("settings that came with the build chain", () => {
 			"@types/react-dom",
 			"tsx",
 		]);
-		const rules = out.peerDependencyRules as { ignoreMissing?: string[] };
-		assert.deepStrictEqual(rules.ignoreMissing ?? [], []);
+		const rules = out.peerDependencyRules as { ignoreMissing?: string[] } | undefined;
+		assert.deepStrictEqual(rules?.ignoreMissing ?? [], []);
 	});
 });
