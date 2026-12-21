@@ -1,5 +1,29 @@
 # @effected/plugin
 
+## 0.17.0
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli | dependency | updated | 0.38.14 | 0.39.0 |
+| @effected/mcp | dependency | updated | 0.21.19 | 0.21.20 |
+| @effected/schemastore | dependency | updated | 0.38.1 | 0.38.2 |
+| @microsoft/api-extractor | dependency | updated | ^7.60.2 | ^7.61.1 |
+| @tsdown/exe | dependency | updated | ^0.23.7 | ^0.23.11 |
+| rolldown | dependency | updated | ^1.3.4 | ^1.5.1 |
+| rolldown-plugin-dts | dependency | updated | ^0.30.2 | ^0.31.3 |
+| tsdown | dependency | updated | ^0.23.7 | ^0.23.11 |
+| @effect/tsgo | peerDependency | updated | ^0.74.0 | ^0.79.0 |
+
+[#1767][#1767]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1767]: https://github.com/spencerbeggs/effected/pull/1767
+
 ## 0.16.2
 
 ### Dependencies

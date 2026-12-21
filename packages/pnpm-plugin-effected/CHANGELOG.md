@@ -1,5 +1,65 @@
 # @effected/pnpm-plugin-effect
 
+## 0.31.3
+
+### Bug Fixes
+
+#### The plugin no longer triggers pnpm's `peerDependencyRules` deprecation warning
+
+- The plugin served one `peerDependencyRules.allowedVersions` rule, `tsdown>typescript`, so a TypeScript 7.1 prerelease could sit under `tsdown`. pnpm now warns that `peerDependencyRules` is deprecated, and the warning reached every consumer of the plugin. The rule is gone and the plugin serves no `peerDependencyRules` at all. `tsdown`'s own `typescript` peer admits the stable release the catalog now holds. [#1633][#1633]
+
+- A repository that pins its own TypeScript 7.1 prerelease under `tsdown` sees `tsdown`'s peer warning again. Move it to a stable 7.1 release or declare the rule in your own pnpm settings.
+
+### Maintenance
+
+#### Updates 19 catalog:effected versions
+
+- `@effected/app` ^0.49.1 -> ^0.49.2 (peer ^0.49.0)
+- `@effected/bundler` ^0.14.5 -> ^0.15.0 (peer ^0.15.0)
+- `@effected/changesets` ^0.24.1 -> ^0.24.2 (peer ^0.24.0)
+- `@effected/cli` ^0.38.14 -> ^0.39.0 (peer ^0.39.0)
+- `@effected/config-file` ^0.43.1 -> ^0.43.2 (peer ^0.43.0)
+- `@effected/engine` ^0.28.4 -> ^0.28.5 (peer ^0.28.0)
+- `@effected/facts` ^0.2.0 -> ^0.2.1 (peer ^0.2.0)
+- `@effected/files` ^0.15.0 -> ^0.15.1 (peer ^0.15.0)
+- `@effected/git` ^0.49.3 -> ^0.49.4 (peer ^0.49.0)
+- `@effected/github` ^0.41.0 -> ^0.42.0 (peer ^0.42.0)
+- `@effected/github-actions` ^0.46.6 -> ^0.46.7 (peer ^0.46.0)
+- `@effected/mcp` ^0.21.19 -> ^0.21.20 (peer ^0.21.0)
+- `@effected/package-json` ^0.35.12 -> ^0.35.13 (peer ^0.35.0)
+- `@effected/plugin` ^0.16.2 -> ^0.17.0 (peer ^0.17.0)
+- `@effected/sbom` ^0.24.5 -> ^0.24.6 (peer ^0.24.0)
+- `@effected/schemastore` ^0.38.1 -> ^0.38.2 (peer ^0.38.0)
+- `@effected/templates` ^0.24.3 -> ^0.24.4 (peer ^0.24.0)
+- `@effected/workspaces` ^0.53.5 -> ^0.53.6 (peer ^0.53.0)
+- `@effected/xdg` ^0.36.1 -> ^0.36.2 (peer ^0.36.0)
+
+#### The `effected` catalog moves the toolchain to stable TypeScript 7.1
+
+- `typescript` `7.1.0-beta` -> `7.1.2`
+
+- `@effect/tsgo` `0.74.1` -> `0.79.0` (peer `^0.74.0` -> `^0.79.0`)
+
+- `tsdown` and `@tsdown/exe` `^0.23.7` -> `^0.23.11`
+
+- `rolldown` `^1.3.4` -> `^1.5.1` (peer `^1.3.0` -> `^1.5.0`)
+
+- `rolldown-plugin-dts` `^0.30.2` -> `^0.31.3` (peer `^0.30.0` -> `^0.31.0`), the line `tsdown` asks for itself
+
+- `@microsoft/api-extractor` `^7.60.2` -> `^7.61.1` and `@microsoft/api-extractor-model` `^7.33.17` -> `^7.33.19`
+
+- `tsx` `^4.23.15` -> `^4.23.16`, `@rsbuild/core` `^2.3.10`, `@types/node` `^26.6.12` and `@types/react` `^19.3.4`
+
+- A package that publishes with `catalog:effected:peers` carries the raised `rolldown`, `rolldown-plugin-dts`, `@effect/tsgo` and `typescript` peer ranges on its next release. [#1767][#1767]
+
+[#1633]: https://github.com/spencerbeggs/effected/issues/1633
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) and [@spencerbeggs\[bot\]](<[@spencerbeggs[bot]](https://github.com/spencerbeggs%5Bbot%5D)>) for their contributions!
+
+[#1767]: https://github.com/spencerbeggs/effected/pull/1767
+
 ## 0.31.2
 
 ### Maintenance

@@ -1,5 +1,17 @@
 # @effected/facts
 
+## 0.2.1
+
+### Documentation
+
+- `FactGraph.nodeId` says the revision counter is graph-wide: a family member that is removed and built again has a revision larger than any the removed one had, so a caller that keys results by id and judges staleness by revision is safe. [#1767][#1767]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1767]: https://github.com/spencerbeggs/effected/pull/1767
+
 ## 0.2.0
 
 ### Features

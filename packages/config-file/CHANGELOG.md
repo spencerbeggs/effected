@@ -1,5 +1,13 @@
 # @effected/config-file
 
+## 0.43.2
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.15.0 | 0.15.1 |
+
 ## 0.43.1
 
 ### Dependencies
