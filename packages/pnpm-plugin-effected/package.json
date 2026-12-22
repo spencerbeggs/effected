@@ -36,7 +36,7 @@
 	},
 	"devDependencies": {
 		"@types/node": "catalog:effected",
-		"rolldown-pnpm-config": "^4.2.10",
+		"rolldown-pnpm-config": "^4.3.2",
 		"typescript": "catalog:effected"
 	},
 	"engines": {
