@@ -9035,9 +9035,7 @@ const make = (
 			const file = paths.resolve(cwd, path);
 			// Never through a link: the index records a link as a blob of its target text, not as the file it points at.
 			type Found =
-				| { readonly _tag: "absent" }
-				| { readonly _tag: "other" }
-				| { readonly _tag: "link"; readonly target: string };
+				{ readonly _tag: "absent" } | { readonly _tag: "other" } | { readonly _tag: "link"; readonly target: string };
 			const found = yield* fs.lstat(file).pipe(
 				Effect.flatMap(
 					(info): Effect.Effect<Found, PlatformError.PlatformError> =>

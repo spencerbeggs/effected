@@ -4,8 +4,7 @@ import { Option } from "effect";
 import type { Env } from "./types.js";
 
 type AgentRule =
-	| readonly [name: string, keys: ReadonlyArray<string>]
-	| readonly [name: string, test: (env: Env) => boolean];
+	readonly [name: string, keys: ReadonlyArray<string>] | readonly [name: string, test: (env: Env) => boolean];
 
 const matches = (value: string | undefined, pattern: RegExp): boolean => !!value && pattern.test(value);
 

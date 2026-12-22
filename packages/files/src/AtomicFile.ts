@@ -899,16 +899,7 @@ export type AtomicFileUpdateError =
  * @public
  */
 export type AtomicFileWriteStep =
-	| "confine"
-	| "resolve"
-	| "stat"
-	| "access"
-	| "open"
-	| "write"
-	| "sync"
-	| "chmod"
-	| "rename"
-	| "write-through";
+	"confine" | "resolve" | "stat" | "access" | "open" | "write" | "sync" | "chmod" | "rename" | "write-through";
 
 /**
  * {@link AtomicFile.write} failed: `operation` names the step, `path` the target as passed, and `cause` is the

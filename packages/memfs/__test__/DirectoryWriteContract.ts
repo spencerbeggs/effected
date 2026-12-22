@@ -19,8 +19,7 @@ import type * as PlatformError from "effect/PlatformError";
 type Path = (...segments: ReadonlyArray<string>) => string;
 
 type Outcome =
-	| "success"
-	| { readonly tag: PlatformError.SystemErrorTag; readonly method: string; readonly code: string };
+	"success" | { readonly tag: PlatformError.SystemErrorTag; readonly method: string; readonly code: string };
 
 interface Case {
 	readonly name: string;

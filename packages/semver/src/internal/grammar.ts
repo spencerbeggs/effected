@@ -23,8 +23,7 @@ import type { ComparatorOperator, ComparatorParts, VersionParts } from "./order.
 
 /** Outcome of a grammar entry point: parsed value or input + failure position. */
 export type ParseResult<A> =
-	| { readonly ok: true; readonly value: A }
-	| { readonly ok: false; readonly input: string; readonly position: number };
+	{ readonly ok: true; readonly value: A } | { readonly ok: false; readonly input: string; readonly position: number };
 
 interface ParserState {
 	readonly input: string;

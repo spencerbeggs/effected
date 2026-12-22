@@ -65,11 +65,7 @@ export const MAX_NESTING_DEPTH = 256;
 
 /** The reasons a compile-time guard can trip; mirrors GlobPatternError's reason union. */
 export type GuardReason =
-	| "PatternTooLong"
-	| "ExpansionBudgetExceeded"
-	| "NestingDepthExceeded"
-	| "InvalidRegExp"
-	| "CompileBudgetExceeded";
+	"PatternTooLong" | "ExpansionBudgetExceeded" | "NestingDepthExceeded" | "InvalidRegExp" | "CompileBudgetExceeded";
 
 /**
  * The work one compile may do: the regexps it builds and the matcher graphs.

@@ -204,10 +204,7 @@ export class ConfigValidationError extends Schema.TaggedError<ConfigValidationEr
  * @public
  */
 export type ConfigLoadError<CE = ConfigCodecError> =
-	| ConfigFileNotFoundError
-	| ConfigFileReadError
-	| CE
-	| ConfigValidationError;
+	ConfigFileNotFoundError | ConfigFileReadError | CE | ConfigValidationError;
 
 /**
  * The failure modes of reading one known path.
@@ -282,9 +279,7 @@ export interface ConfigEncodeOptions {
  * @public
  */
 export type ConfigSaveError<CE = ConfigCodecError> =
-	| ConfigWriteError<CE>
-	| ConfigDefaultPathMissingError
-	| ConfigFileReadError;
+	ConfigWriteError<CE> | ConfigDefaultPathMissingError | ConfigFileReadError;
 
 /**
  * The failure modes of {@link ConfigFileShape.update}, which loads and then
@@ -293,9 +288,7 @@ export type ConfigSaveError<CE = ConfigCodecError> =
  * @public
  */
 export type ConfigUpdateError<CE = ConfigCodecError> =
-	| ConfigLoadError<CE>
-	| ConfigFileWriteError
-	| ConfigDefaultPathMissingError;
+	ConfigLoadError<CE> | ConfigFileWriteError | ConfigDefaultPathMissingError;
 
 /**
  * The config file service, generic over the decoded config type `A` and the

@@ -104,11 +104,7 @@ export class DetachedOutputError extends Schema.TaggedError<DetachedOutputError>
  * @public
  */
 export type ActionOutputError =
-	| RunnerFileUnavailableError
-	| RunnerFileWriteError
-	| InvalidOutputNameError
-	| OutputEncodeError
-	| DetachedOutputError;
+	RunnerFileUnavailableError | RunnerFileWriteError | InvalidOutputNameError | OutputEncodeError | DetachedOutputError;
 
 /**
  * The runner file each member appends to — spelled once, so the real layer,

@@ -99,11 +99,7 @@ export class ChangeDetectionError extends Schema.TaggedError<ChangeDetectionErro
  * @public
  */
 export type ChangeDetectionFailure =
-	| ChangeDetectionError
-	| GitCommandError
-	| NotARepositoryError
-	| UnknownRefError
-	| WorkspaceDiscoveryFailure;
+	ChangeDetectionError | GitCommandError | NotARepositoryError | UnknownRefError | WorkspaceDiscoveryFailure;
 
 /**
  * The {@link ChangeDetector} service shape.

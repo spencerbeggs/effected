@@ -25,9 +25,7 @@ export type StatAnswer<S> = { readonly kind: "File" | "Directory" | "Other"; rea
  * walk follows it with a `Stat` when it needs to. `undefined` when nothing is there.
  */
 export type LstatAnswer<S> =
-	| { readonly kind: "File" | "Directory" | "Other"; readonly info: S }
-	| { readonly kind: "SymbolicLink" }
-	| undefined;
+	{ readonly kind: "File" | "Directory" | "Other"; readonly info: S } | { readonly kind: "SymbolicLink" } | undefined;
 
 /** A read that distinguishes the benign vanished-path race from a real failure. */
 export type ReadAnswer<T, C> =

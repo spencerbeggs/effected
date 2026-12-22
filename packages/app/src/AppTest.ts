@@ -60,13 +60,7 @@ const testPaths = (): XdgPaths =>
  * @public
  */
 export type AppTestServices =
-	| Xdg
-	| AppDirs
-	| Store
-	| Cache
-	| FileSystem.FileSystem
-	| Path.Path
-	| MemoryFileSystemVolume;
+	Xdg | AppDirs | Store | Cache | FileSystem.FileSystem | Path.Path | MemoryFileSystemVolume;
 
 /**
  * The hermetic application control plane for tests, from

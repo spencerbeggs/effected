@@ -34,9 +34,7 @@ export type UpwardRequest =
 
 /** A presence answer: something lives at the path, nothing does, or the probe failed. */
 export type PresentAnswer<C> =
-	| { readonly _tag: "Present" }
-	| { readonly _tag: "NotFound" }
-	| { readonly _tag: "Failed"; readonly cause: C };
+	{ readonly _tag: "Present" } | { readonly _tag: "NotFound" } | { readonly _tag: "Failed"; readonly cause: C };
 
 /**
  * A real-path answer. `NotFound` keeps the failure that reported it: a
@@ -56,8 +54,7 @@ export interface UpwardResponses<C> {
 
 /** How a machine ended: a value, or a wiring defect the driver dies (or throws) with. */
 export type UpwardResult<A> =
-	| { readonly _tag: "Done"; readonly value: A }
-	| { readonly _tag: "Defect"; readonly message: string };
+	{ readonly _tag: "Done"; readonly value: A } | { readonly _tag: "Defect"; readonly message: string };
 
 type Walk<A> = Generator<UpwardRequest, A, unknown>;
 
