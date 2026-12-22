@@ -45,7 +45,10 @@
 //   portions, and fails with the typed ExpansionBudgetExceeded signal where
 //   upstream throws a RangeError (a partial split would match some paths and
 //   not others); the dedupe is a keyed lookup in place of a pairwise compare,
-//   and partsMatch, which only that compare used, is gone.
+//   and partsMatch, which only that compare used, is gone. All three take
+//   11.0.19's level 2 fixes: a `*` row does not cover a `.` or `..` portion,
+//   even with dot; the `.` of a win32 //./ device path stays (#isDeviceDot);
+//   and in the path, though not in the pattern, a .. removes a `**`.
 // - Brace expansion takes minimatch 11.0.8's #expandBraces (expandMarked): a
 //   numeric range of 100 or more values is not expanded but marked, and its
 //   portion is answered by 11's matcher (rangePortion), so it is magic and no
@@ -548,6 +551,11 @@ export class Minimatch {
 		});
 	}
 
+	// On Windows, true for the `.` in a `//./` device path
+	#isDeviceDot(parts: ReadonlyArray<string>, i: number): boolean {
+		return this.isWindows && i === 2 && parts[i] === "." && parts[0] === "" && parts[1] === "";
+	}
+
 	levelTwoFileOptimize(partsInput: string | Array<string>) {
 		const parts = Array.isArray(partsInput) ? partsInput : this.slashSplit(partsInput);
 		let didSomething = false;
@@ -560,6 +568,9 @@ export class Minimatch {
 					const p = parts[i];
 					// don't squeeze out UNC patterns
 					if (i === 1 && p === "" && parts[0] === "") continue;
+					// keep the `.` of a Windows `//./` device path, so that it does
+					// not turn into a UNC `//host/share` root
+					if (this.#isDeviceDot(parts, i)) continue;
 					if (p === "." || p === "") {
 						didSomething = true;
 						parts.splice(i, 1);
@@ -574,11 +585,12 @@ export class Minimatch {
 
 			// <pre>/<p>/../<rest> -> <pre>/<rest>
 			// .. can not remove the root of a Windows path
+			// in a path, ** is a plain directory name, so .. removes it
 			const root = this.#rootIndex(parts) + 1;
 			let dd = parts.indexOf("..", root + 1);
 			while (dd !== -1) {
 				const p = parts[dd - 1];
-				if (p && p !== "." && p !== ".." && p !== "**") {
+				if (p && p !== "." && p !== "..") {
 					didSomething = true;
 					parts.splice(dd - 1, 2);
 					dd = Math.max(dd - 2, root);
@@ -668,6 +680,9 @@ export class Minimatch {
 						const p = parts[i];
 						// don't squeeze out UNC patterns
 						if (i === 1 && p === "" && parts[0] === "") continue;
+						// keep the `.` of a Windows `//./` device path, so that it
+						// does not turn into a UNC `//host/share` root
+						if (this.#isDeviceDot(parts, i)) continue;
 						if (p === "." || p === "") {
 							didSomething = true;
 							parts.splice(i, 1);
@@ -740,7 +755,8 @@ export class Minimatch {
 				for (const i of s) {
 					const p = parts[i] as string;
 					if (p === "*") continue;
-					if (!p || p === "**" || (!dot && p.startsWith("."))) {
+					// `*` never matches `.` or `..`, even with `dot`
+					if (!p || p === "**" || p === "." || p === ".." || (!dot && p.startsWith("."))) {
 						ok = false;
 						break;
 					}

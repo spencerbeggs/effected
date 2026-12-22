@@ -4,7 +4,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
-import { Minimatch } from "minimatch";
+import { Minimatch } from "minimatch/raw";
 import { GlobPattern, GlobPatternError, GlobPatternOptions } from "../src/index.js";
 
 describe("GlobPattern.compile", () => {

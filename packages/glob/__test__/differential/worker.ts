@@ -4,16 +4,10 @@
 // done, so when the parent's watchdog kills a worker stalled in the vendored
 // backtracking regexp it knows which triple, and which side, was running. Run by `run.ts`; not collected by vitest.
 
-import { Minimatch as OracleMinimatch } from "minimatch";
+import { Minimatch as OracleMinimatch } from "minimatch/raw";
 import { isGuardExceeded } from "../../src/internal/limits.js";
 import { Minimatch } from "../../src/internal/minimatch.js";
-import {
-	bracketsAcrossAlternatives,
-	oracleAnswer,
-	oracleOpts,
-	oracleRowMergeTooLong,
-	oracleTooManyExtglobs,
-} from "../support/oracle.js";
+import { bracketsAcrossAlternatives, oracleAnswer, oracleOpts, oracleTooManyExtglobs } from "../support/oracle.js";
 import type { Triple } from "./generate.js";
 
 export type Side = "oracle" | "engine";
@@ -65,7 +59,6 @@ const runEngine = (tr: Triple): Outcome => {
 
 const exceptionsFor = (tr: Triple): ReadonlyArray<string> => {
 	const out: Array<string> = [];
-	if (oracleRowMergeTooLong(tr.pattern, tr.options)) out.push("oracleRowMergeTooLong");
 	if (oracleTooManyExtglobs(tr.pattern, tr.options)) out.push("oracleTooManyExtglobs");
 	try {
 		if (bracketsAcrossAlternatives(new OracleMinimatch(tr.pattern, oracleOpts(tr.options)))) {

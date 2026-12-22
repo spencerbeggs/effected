@@ -3,7 +3,7 @@
 // platform deviation, and reachability of the new AST depth guards.
 
 import { assert, describe, it } from "@effect/vitest";
-import { Minimatch as OracleMinimatch, minimatch as oracle } from "minimatch";
+import { Minimatch as OracleMinimatch, minimatch as oracle } from "minimatch/raw";
 import { assertValidPattern } from "../src/internal/assertValidPattern.js";
 import { escape as escapePattern } from "../src/internal/escape.js";
 import { GuardExceeded } from "../src/internal/limits.js";
@@ -199,7 +199,12 @@ describe("optimizationLevel 2 dedupe", () => {
 });
 
 describe("portion rules from minimatch 11", () => {
-	type Case = readonly [pattern: string, path: string, expected: boolean, options?: { readonly dot?: boolean }];
+	type Case = readonly [
+		pattern: string,
+		path: string,
+		expected: boolean,
+		options?: { readonly dot?: boolean; readonly noext?: boolean },
+	];
 	const check = (cases: ReadonlyArray<Case>) => {
 		for (const [pattern, path, expected, options] of cases) {
 			assert.strictEqual(
@@ -417,28 +422,27 @@ describe("portion rules from minimatch 11", () => {
 		assert.isFalse(oracle("x", "!(*)!(*)", { platform: "linux", nonegate: true }));
 	});
 
-	it("reads a portion that is exactly an empty extglob with extglobs off", () => {
+	it("reads a portion that is exactly an empty extglob as literal text", () => {
 		checkBoth([
-			// ?() and *() are a ? or * and a literal ()
 			["?()", "?()", true],
-			["?()", "a()", true],
-			["*()", "abc()", true],
-			["x/*()", "x/{a,}*()", true],
-			["?()", ".()", false],
-			["*()", ".()", true, { dot: true }],
-			// +() and @() are literal text
+			["?()", "a()", false],
+			["*()", "*()", true],
+			["*()", "abc()", false],
+			["x/*()", "x/*()", true],
+			["x/*()", "x/a()", false],
+			["*()", ".()", false, { dot: true }],
 			["@()", "@()", true],
 			["+()", "a()", false],
+			// with extglobs off, the ? or * is a wildcard before a literal ()
+			["?()", "a()", true, { noext: true }],
+			["*()", "abc()", true, { noext: true }],
 			// any other empty-bodied extglob matches only the empty string
 			["+(|)", "+(|)", false],
 			["*(*())", "*(*())", false],
 		]);
-		assert.isTrue(new Minimatch("?()", { platform: "posix" }).hasMagic());
-		assert.isTrue(new Minimatch("*()", { platform: "posix" }).hasMagic());
-		assert.isFalse(new Minimatch("+()", { platform: "posix" }).hasMagic());
-		assert.isFalse(new Minimatch("@()", { platform: "posix" }).hasMagic());
 		for (const p of ["?()", "*()", "+()", "@()"]) {
-			assert.strictEqual(new Minimatch(p, { platform: "posix" }).hasMagic(), new OracleMinimatch(p).hasMagic(), p);
+			assert.isFalse(new Minimatch(p, { platform: "posix" }).hasMagic(), p);
+			assert.isFalse(new OracleMinimatch(p, { platform: "linux" }).hasMagic(), p);
 		}
 	});
 });

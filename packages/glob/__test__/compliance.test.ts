@@ -1,7 +1,7 @@
 // Task 4, the engine compliance gate (part 1): a deterministic behavioral
 // fixture table across every dialect feature category, where EVERY row asserts
 // both the expected boolean AND agreement with the real upstream minimatch
-// 11.0.9 (the exact-pinned oracle devDependency). The oracle property tests
+// 11.0.21 (the exact-pinned oracle devDependency). The oracle property tests
 // sampling the full dialect and option surface are in
 // `compliance.property.test.ts`.
 //
@@ -11,7 +11,7 @@
 // separately and excluded from oracle comparison.
 
 import { assert, describe, it } from "@effect/vitest";
-import { Minimatch as OracleMinimatch, minimatch as oracle } from "minimatch";
+import { Minimatch as OracleMinimatch, minimatch as oracle } from "minimatch/raw";
 import { GuardExceeded } from "../src/internal/limits.js";
 import type { EngineOptions } from "../src/internal/minimatch.js";
 import { Minimatch, escape as escapePattern, unescape as unescapePattern } from "../src/internal/minimatch.js";
@@ -208,13 +208,10 @@ describe("engine compliance: behavioral table", () => {
 
 	it("matches the union of brace alternatives, where the oracle's merge makes a class", () => {
 		const opts: EngineOptions = { platform: "posix" };
+		// an alternative with an unclosed bracket is no longer merged (11.0.13)
 		const pattern = "b**{Z..a}";
-		const merged = new OracleMinimatch(pattern, oracleOpts(opts));
-		assert.isTrue(bracketsAcrossAlternatives(merged));
 		assert.isTrue(new Minimatch(pattern, opts).match(pattern));
-		assert.isTrue(oracleAnswer(pattern, pattern, oracleOpts(opts)));
-		// If the oracle stops losing `b**` here, this exception can go.
-		assert.isFalse(merged.match(pattern));
+		assert.isTrue(new OracleMinimatch(pattern, oracleOpts(opts)).match(pattern));
 		// a brace set with no bracket in it, or only closed classes, is judged by
 		// the oracle as it is
 		assert.isFalse(bracketsAcrossAlternatives(new OracleMinimatch("b*{x,y}", oracleOpts(opts))));
@@ -227,7 +224,8 @@ describe("engine compliance: behavioral table", () => {
 		assert.isTrue(
 			new Minimatch("!(*)/../{Z..a}/a", { platform: "posix", partial: true, noext: true, dot: true }).match("/"),
 		);
-		// balanced alternatives can hit the defect too
+		// balanced alternatives still hit the defect. If the oracle matches
+		// here, this exception can go.
 		const balanced = "b[a-#{Z..a}[.]";
 		assert.isTrue(bracketsAcrossAlternatives(new OracleMinimatch(balanced, oracleOpts(opts))));
 		assert.isTrue(new Minimatch(balanced, opts).match("ba"));
@@ -238,7 +236,7 @@ describe("engine compliance: behavioral table", () => {
 		assert.isTrue(bracketsAcrossAlternatives(new OracleMinimatch(negated, oracleOpts(opts))));
 		assert.isFalse(new Minimatch(negated, opts).match(negated));
 		assert.isFalse(oracleAnswer(negated, negated, oracleOpts(opts)));
-		assert.isTrue(oracle(negated, negated, oracleOpts(opts)));
+		assert.isFalse(oracle(negated, negated, oracleOpts(opts)));
 	});
 
 	it("keeps a numeric range of 100 or more values one portion, as the oracle does", () => {
@@ -363,6 +361,81 @@ describe("engine compliance: behavioral table", () => {
 		// 1,000 values is within the budget, so that one still compiles
 		assert.isTrue(new Minimatch("+({0..999})", capped).match("55"));
 		assert.isTrue(oracle("55", "+({0..999})", oracleOpts(capped)));
+	});
+});
+
+describe("engine compliance: minimatch 11.0.10 to 11.0.21", () => {
+	const agree = (pattern: string, candidate: string, expected: boolean, options: EngineOptions = {}) => {
+		const opts: EngineOptions = { platform: "posix", ...options };
+		const label = `${pattern} vs ${candidate} ${JSON.stringify(options)}`;
+		assert.strictEqual(new Minimatch(pattern, opts).match(candidate), expected, label);
+		assert.strictEqual(oracle(candidate, pattern, oracleOpts(opts)), expected, `oracle: ${label}`);
+	};
+
+	it("keeps a . or .. row that a * row does not cover with dot", () => {
+		for (const optimizationLevel of [1, 2]) {
+			agree("{.,*}/a", "./a", true, { dot: true, optimizationLevel });
+			agree("{..,*}/a", "../a", true, { dot: true, optimizationLevel });
+			// a dotfile row is covered, and still matches through the `*`
+			agree("{.x,*}/a", ".x/a", true, { dot: true, optimizationLevel });
+			agree("*/a", "../a", false, { dot: true, optimizationLevel });
+		}
+	});
+
+	it("keeps the . of a win32 //./ device path at level 2", () => {
+		for (const optimizationLevel of [1, 2]) {
+			const win32: EngineOptions = { platform: "win32", optimizationLevel };
+			agree("//share/*", "//./share/x", false, win32);
+			agree("//./share/*", "//share/x", false, win32);
+			agree("//./share/*", "//./share/x", true, win32);
+			agree("//./share/*", "\\\\.\\share\\x", true, win32);
+		}
+		// it is no device path on posix, where level 2 drops the dot
+		agree("//./share/*", "/share/x", true, { optimizationLevel: 2 });
+	});
+
+	it("lets .. remove a directory named ** from a path at level 2, not from a pattern", () => {
+		const level2: EngineOptions = { optimizationLevel: 2 };
+		agree("a", "a/**/..", true, level2);
+		agree("a/b", "a/**/../b", true, level2);
+		agree("a/b", "a/x/../b", true, level2);
+		agree("a/**/../b", "a/b", false, level2);
+	});
+
+	it("unescapes adjacent brackets, brackets after an escape, and astral characters", () => {
+		for (const [escaped, literal] of [
+			["[*][?]", "*?"],
+			["[a][b][c]", "abc"],
+			["\\\\[a]", "\\a"],
+			["\n[*]", "\n*"],
+			["[\u{1f600}]", "\u{1f600}"],
+			["\\[a]", "[a]"],
+		] as const) {
+			assert.strictEqual(unescapePattern(escaped), literal, escaped);
+		}
+		for (const s of [
+			"[*][?]",
+			"\\\\[a]",
+			"\\[a]",
+			"\n[*]",
+			"[\u{1f600}]",
+			"[{][}]",
+			"a[\\]]",
+			"[[]]",
+			"[/][a]",
+			"\\",
+		]) {
+			for (const windowsPathsNoEscape of [false, true]) {
+				for (const magicalBraces of [false, true]) {
+					const options = { windowsPathsNoEscape, magicalBraces };
+					assert.strictEqual(
+						unescapePattern(s, options),
+						oracle.unescape(s, options),
+						`${s} ${JSON.stringify(options)}`,
+					);
+				}
+			}
+		}
 	});
 });
 

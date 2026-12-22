@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-20T01:05:24Z
+  at: 2026-12-22T20:29:44Z
 x-okfit-integrity:
   generated:
-    body: db1a1d5ee307620c
+    body: ed8f2d9dc942b7e5
 ---
 
 # @effected/github
@@ -91,10 +91,13 @@ package named for it.
 `__test__/endpoint.test.ts` against the real one over every route literal in
 `src/`; the request call and the `Link`-header walk are `src/internal/transport.ts`;
 the paginating-route map (`src/internal/paginatingRoutes.ts`) is generated from
-the paginate plugin's `.d.ts` by `lib/scripts/generate-paginating-routes.ts`
-and checked for drift by `__test__/paginatingRoutes.test.ts`. Re-run the
+`@octokit/openapi-types` by `lib/scripts/generate-paginating-routes.ts`
+and checked for drift by `__test__/paginatingRoutes.test.ts`, with the paginate
+plugin's own map as its oracle: the plugin can trail the description, so the
+test names the routes only one of them has. Re-run the
 generator (`pnpm exec tsx lib/scripts/generate-paginating-routes.ts` in the
-package) after bumping the plugin.
+package) after bumping `@octokit/openapi-types`, which moves together with
+`@octokit/types`.
 
 **The sealed box has no third-party dependency, and `node:crypto` is not an
 alternative.** A sealed box is `crypto_box` under an ephemeral keypair with a

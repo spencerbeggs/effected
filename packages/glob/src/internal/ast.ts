@@ -26,9 +26,9 @@
 //    Now that only regexp syntax is escaped (port note 9), its cause is a
 //    regexp too large for the runtime.
 // 7. Only a portion that is exactly an empty extglob (`?()`, `*()`, `+()`,
-//    `@()`) is read with extglobs off, so `*()` is a `*` and a literal `()`,
-//    from minimatch 11; 10 made such a portion literal text, and `+(|)` and
-//    the like too.
+//    `@()`) is literal text, as 10 and minimatch 11.0.19 have it (11.0.0 to
+//    11.0.18 read `*()` as a `*` and a literal `()`); 10 made `+(|)` and the
+//    like literal too, and 11 does not.
 // 8. An extglob opener that is never closed is literal text, and what follows
 //    it reads as at the enclosing level, from minimatch 11; 10 kept the rest
 //    as one string, so the `*` of an unclosed `*(` stayed a wildcard.
@@ -230,7 +230,7 @@ const classLength = (str: string, at: number, deadEnds: Set<number>): number => 
 	return consumed || 1;
 };
 
-// A portion that is exactly an empty extglob, read with extglobs off.
+// A portion that is exactly an empty extglob, which is literal text.
 const isExactEmptyExt = (glob: string): boolean => /^[?*+@]\(\)$/.test(glob);
 
 /**
@@ -849,8 +849,7 @@ export class AST {
 		// negations copied the rest of the portion into each one, doubling per
 		// negation; and 10's regexp for nested quantified extglobs
 		// (`*(*(a|b)*)`) backtracks exponentially. A portion that is exactly an
-		// empty extglob keeps its own rule (port note 7): `+()` and `@()` stay
-		// text.
+		// empty extglob keeps its own rule (port note 7): it stays text.
 		if (this.hasExtglob() && !isExactEmptyExt(this.#source)) {
 			const plan = this.#matcherPlan(budget);
 			const never = Object.assign(/(?!)/, { _src: "(?!)", _glob: glob });
@@ -960,21 +959,17 @@ export class AST {
 		const start = this.type === "!" ? "(?:(?!(?:" : "(?:";
 		let body = (this as AST & { type: ExtglobType }).#partsToRegExp(dot, depth);
 
-		// Port note 7, minimatch 11: a portion that is exactly an empty extglob is
-		// read with extglobs off. `+()` and `@()` are literal strings; `?()` and
-		// `*()` are a `?` or `*` and then a literal `()`. Any other extglob with
-		// an empty body (`+(|)`, `*(*())`) keeps its meaning: it matches only the
-		// empty string, which no path portion is.
+		// Port note 7, minimatch 11.0.19: a portion that is exactly an empty
+		// extglob is a literal string. Any other extglob with an empty body
+		// (`+(|)`, `*(*())`) keeps its meaning: it matches only the empty string,
+		// which no path portion is.
 		if (this.isStart() && this.isEnd() && !body && this.type !== "!" && isExactEmptyExt(this.#root.#source)) {
 			const s = this.toString();
 			const me = this as AST;
 			me.#parts = [s];
-			const magic = me.type === "?" || me.type === "*";
 			me.type = null;
-			me.#hasMagic = magic || undefined;
-			if (!magic) return [s, unescapePattern(s), false, false];
-			const [re, , , uflag] = AST.#parseGlob(s, true);
-			return [re, unescapePattern(s), true, uflag];
+			me.#hasMagic = undefined;
+			return [s, unescapePattern(s), false, false];
 		}
 
 		let bodyDotAllowed =

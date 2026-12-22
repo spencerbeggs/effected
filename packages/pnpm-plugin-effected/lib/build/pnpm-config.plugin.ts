@@ -452,12 +452,12 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 				// entries in no family: `upgrade` moves them through the user-run `pnpm:up`, the sync never
 				// does, and no override is generated for them.
 				"@microsoft/api-extractor": {
-					dependency: "^7.61.1",
-					peer: { value: "^7.61.1", strategy: "lock" },
+					dependency: "^7.61.2",
+					peer: { value: "^7.61.2", strategy: "lock" },
 				},
 				"@microsoft/api-extractor-model": {
-					dependency: "^7.33.19",
-					peer: { value: "^7.33.19", strategy: "lock" },
+					dependency: "^7.33.20",
+					peer: { value: "^7.33.20", strategy: "lock" },
 				},
 				// 0.17.0 dropped the line break before an inline node (microsoft/tsdoc#493); 0.17.1
 				// carries the fix, so the floor stays at 0.17.1 even though api-extractor accepts ~0.17.0.

@@ -6,8 +6,9 @@ Seventh migration. 14 `src/` files (11 engine + 3 facade), 9 test files.
 
 **Tier: pure.** Peer-depends on `effect` only. Zero runtime deps, no IO, no
 services. The `minimatch` devDependency is the **test oracle only** — pinned
-exactly to 11.0.9, the version whose behaviour the engine follows, and imported
-only under `__test__/`. Never add it to `dependencies`; never move it without
+exactly to 11.0.21, the version whose behaviour the engine follows, and imported
+only under `__test__/`, always as `minimatch/raw`: the main entry is a bundle with
+an older brace-expansion frozen into it, where `/raw` uses the installed one. Never add it to `dependencies`; never move it without
 reconciling the engine against the new version first.
 
 **Design doc:** `@./okf/modules/glob.md` — load when
@@ -38,7 +39,7 @@ literal (`{{1..2}..3}`). A nested sequence is followed to upstream's depth of
 1,000 (`UPSTREAM_MAX_DEPTH`), so past 256 guard 1 throws where upstream
 expands. 5.1.6's `\x01` sentinel close is not taken: the sentinels stay
 MARK-delimited. The minimatch files keep 10.2.5's regexp-and-`AST`
-shape and take minimatch 11's behaviour up to 11.0.9 (listed below), so their headers
+shape and take minimatch 11's behaviour up to 11.0.21 (listed below), so their headers
 still say 10.2.5 and their port notes name each change taken; brace-expansion's
 `expand_` follows 5.0.13's iterative scan (one loop over a string's groups,
 which also decides once whether empty results drop), and `parseCommaParts`
@@ -190,7 +191,7 @@ matches `packages/a/b` (glob-core's issue-#62 rewrite is not carried forward).
 
 ## What the engine takes from minimatch 11
 
-The engine answers as the 11.0.9 oracle does, except the divergences below:
+The engine answers as the 11.0.21 oracle does, except the divergences below:
 
 - **`**` matching** (`#matchGlobstar`, `#matchGlobStarBodySections`): a
   section's last start comes from the portions it and the later sections need;
@@ -203,7 +204,7 @@ The engine answers as the 11.0.9 oracle does, except the divergences below:
 - **Portions**: an empty path portion matches only an empty pattern portion
   (`a/b/` does not match `a/b/?(x)`); a class is a literal only when its body
   is one code point (`[a-a]` is magic, `[😀]` is not); and a portion that is exactly an empty
-  extglob is read with extglobs off (`*()` is a `*` and a literal `()`;
+  extglob is literal text (11.0.19: `*()` matches only `*()`;
   `+(|)` keeps its meaning and matches nothing); a `[` that never closes is a
   literal and parsing goes on (`[+(a)` matches `[a`; port note 10: `#parseAST`
   reads a class whole, as `parseClass` does, where 10 tracked an open class
@@ -224,7 +225,7 @@ The engine answers as the 11.0.9 oracle does, except the divergences below:
   (a never-matching placeholder carries its plan): filling a regexp's
   negations doubled per negation (`x` + 25 × `!(a)`, 101 bytes, ran out of
   memory). Any other magic portion still builds its regexp, as validation
-  only. Only a portion that is exactly `+()` or `@()` stays text.
+  only. Only a portion that is exactly `?()`, `*()`, `+()` or `@()` stays text.
 - **Escapes**: a character reaches the regexp escaped only if it is regexp
   syntax, 11's `reEscape` set `\ ^ $ . * + ? ( ) [ ] { } | /`, whether it was
   escaped in the glob, loose, or a one-character class (`#parseGlob`,
@@ -314,7 +315,11 @@ The engine answers as the 11.0.9 oracle does, except the divergences below:
   `hasMagic` is false for it. (Before this the port kept 10's win32 handling,
   which let `C:/a/../../x` match `x`.)
 - **`optimizationLevel` 2**: the `**/..` split bound and the keyed dedupe
-  (above), which also fixes `{**/x,x/y}`.
+  (above), which also fixes `{**/x,x/y}`; and 11.0.19's fixes: a `*` row does
+  not cover a `.` or `..` portion, even with `dot` (`{.,*}/a` matches `./a`);
+  the `.` of a win32 `//./` device path stays, in path and pattern
+  (`#isDeviceDot`); and in the path, not the pattern, a `..` removes a
+  directory named `**`.
 - **Backslashes through brace expansion** (11.0.8, `braceExpand`): each
   escaped `\\` pair is doubled before brace-expansion, which halves it, so an
   escaped backslash stays escaped and the parity of every run holds:
@@ -326,9 +331,12 @@ The engine answers as the 11.0.9 oracle does, except the divergences below:
   `\!`; under `windowsPathsNoEscape` `[#]` and `@(!)`, which matches only `!`
   and nothing under `noext`), so `GlobPattern.escape` never yields a comment
   or a negation; `unescape` reads a leading `@(!)` back as `!` under
-  `windowsPathsNoEscape`.
+  `windowsPathsNoEscape`, removes adjacent bracket escapes (`[a][b]` is `ab`,
+  11.0.10) and takes an astral character whole (11.0.21).
 
-Not taken from 11: the `normalize` option;
+Not taken from 11: the `normalize` option; `allowWindowsEscape` in
+`escape`/`unescape` (the port has no such option); a limit option that is not
+finite reading as unset (11.0.12; here it is a wiring defect);
 the `minimatch()`/`filter()` cache and its 11.0.6 inherited-options copy (no
 such surface; options are schema-decoded); the row merge and 11.0.8's linear
 merge keys (the engine answers the union of the alternatives); and 11.0.8's
@@ -359,20 +367,16 @@ range copied into thousands of alternatives, which 11 refuses as too long;
 or a `GlobSet` whose members together pass it, where each alone compiles. Those are
 typed failures, never wrong answers.
 
-- **The oracle's brace merge** (an 11 defect, still in 11.0.9). minimatch 11 joins a
-  pattern's brace alternatives into one Matcher with `|`, so a `[` in one
-  alternative and a `]` in a later one become a class, and the alternatives
-  between them are lost: `b**{Z..a}` (alternatives `b**[`, `b**`, `b**]`, …)
-  does not match its own text in 11, though `b**` does. The engine answers
-  the union of the alternatives. Balanced alternatives hit it too:
-  `b[a-#{Z..a}[.]` expands to alternatives that each match `ba` in 11, yet
-  11's merged matcher does not. `compliance.test.ts` names it
+- **The oracle's brace merge** (an 11 defect, still in 11.0.21). minimatch 11 joins a
+  pattern's brace alternatives into one Matcher with `|`, so a class can form
+  across alternatives, and the ones between are lost: `b[a-#{Z..a}[.]` expands
+  to alternatives that each match `ba` in 11, yet 11's merged matcher does
+  not. (11.0.13 stopped merging an alternative with a `[` that never closes,
+  so `b**{Z..a}` agrees now.) The engine answers the union of the
+  alternatives. `compliance.test.ts` names it
   `bracketsAcrossAlternatives` (any alternative with a `[` or `]`) and judges
   only those patterns by the union of 11's own per-alternative answers. 11
-  also throws `TypeError: pattern is too long` from its row merge on some
-  short brace patterns (one is 92 bytes), which the kit compiles
-  (`oracleRowMergeTooLong`; 11.0.8 skips a merge past 256 extglobs, so fewer
-  trip it), and 11.0.8 throws `pattern has too many extglobs` on a portion
+  also throws `pattern has too many extglobs` on a portion
   with more than 256 extglob openers, which the kit answers
   (`oracleTooManyExtglobs`).
 
@@ -432,8 +436,7 @@ so vitest never collects it, and runs triples in worker processes under a
 per-triple watchdog, because a stalled single process hides every later triple.
 It compares match, `hasMagic` and throw/typed failure against the oracle, applies
 the shared exceptions in `__test__/support/oracle.ts` (`bracketsAcrossAlternatives` for match
-divergences, `oracleRowMergeTooLong` for the oracle's row-merge `pattern is too long`
-and `oracleTooManyExtglobs` for its extglob limit, where the engine accepts; each
+divergences and `oracleTooManyExtglobs` for the oracle's extglob limit, where the engine accepts; each
 excuses only its own kind), reports `InvalidRegExp`-on-accepted
 (#1279) as its own bucket, and writes a divergence table to
 `.cache/differential/seed-N.md`. Exit 1 means divergences or watchdog kills.

@@ -1,5 +1,12 @@
 # Log
 
+## 2026-12-22
+
+* Updated @effected/github
+* Updated @effected/github REST client
+* Updated @effected/github owns its REST transport
+* Updated glob
+
 ## 2026-12-20
 
 * Updated @effected/facts

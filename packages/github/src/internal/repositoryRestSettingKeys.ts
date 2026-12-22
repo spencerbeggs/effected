@@ -2,7 +2,7 @@
 // Regenerate with: pnpm --filter @effected/github exec tsx lib/scripts/generate-rest-setting-keys.ts
 //
 // The top-level request-body keys of `PATCH /repos/{owner}/{repo}`, read at
-// build time from @octokit/openapi-types@29.0.1 (types.d.ts,
+// build time from @octokit/openapi-types@30.0.0 (types.d.ts,
 // operations["repos/update"].requestBody.content["application/json"]), and the
 // keys a later api-version removed, by the version that removed them.
 // Generated for the client's default api-version 2026-03-10.

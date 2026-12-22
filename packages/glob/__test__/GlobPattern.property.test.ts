@@ -5,7 +5,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Effect, Schema } from "effect";
-import { minimatch as oracle } from "minimatch";
+import { minimatch as oracle } from "minimatch/raw";
 import { GlobPattern } from "../src/index.js";
 
 describe("GlobPattern oracle (public seam)", () => {

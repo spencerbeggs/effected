@@ -4,7 +4,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
-import { minimatch } from "minimatch";
+import { minimatch } from "minimatch/raw";
 import { GlobPattern, GlobPatternError, GlobPatternOptions, GlobSet } from "../src/index.js";
 
 // `n` body sections between the first and last `**`, and a candidate that

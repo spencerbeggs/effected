@@ -7,7 +7,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
 import { Arbitrary, Effect, Result, Schema } from "effect";
-import * as oracle from "minimatch";
+import * as oracle from "minimatch/raw";
 import { GlobPattern, GlobPatternOptions, GlobSet } from "../src/index.js";
 import { compileBudget, markBudget, rewindBudget } from "../src/internal/ast.js";
 import { expand } from "../src/internal/braceExpansion.js";

@@ -37,7 +37,7 @@
 		"@effected/jwt": "workspace:^",
 		"@effected/oidc": "workspace:^",
 		"@effected/semver": "workspace:^",
-		"@octokit/types": "^18.0.0"
+		"@octokit/types": "^19.0.0"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",
@@ -45,13 +45,13 @@
 		"@effected/testing": "workspace:*",
 		"@octokit/core": "^7.0.6",
 		"@octokit/endpoint": "^11.0.6",
-		"@octokit/openapi-types": "^29.0.1",
+		"@octokit/openapi-types": "^30.0.0",
 		"@octokit/plugin-paginate-rest": "^16.0.0",
 		"@types/node": "catalog:effected",
 		"blakejs": "1.2.1",
 		"effect": "catalog:effected",
 		"libsodium-wrappers": "0.8.4",
-		"oxc-parser": "^0.160.0",
+		"oxc-parser": "^0.164.0",
 		"tsx": "catalog:effected",
 		"tweetnacl": "1.0.3",
 		"typescript": "catalog:effected"

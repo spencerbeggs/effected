@@ -1,43 +1,36 @@
-// Pins the differential runner's named exceptions for the oracle's refusals
-// (see `support/oracle.ts`): minimatch 11.0.8's row-merge `pattern is too long`
-// throw and its `pattern has too many extglobs` throw. Each must fire on the
-// patterns that trigger it and on nothing ordinary, and may excuse only the
-// divergence kind where the engine accepts what the oracle refuses.
+// Pins the differential runner's named exception for the oracle's refusal
+// (see `support/oracle.ts`): minimatch 11.0.8's `pattern has too many extglobs`
+// throw. It must fire on the patterns that trigger it and on nothing ordinary,
+// and may excuse only the divergence kind where the engine accepts what the
+// oracle refuses. Beside it, the large brace products whose row merge the
+// oracle skips, which it answers and is held to.
 
 import { assert, describe, it } from "@effect/vitest";
-import { Minimatch as OracleMinimatch, minimatch as oracle } from "minimatch";
+import { Minimatch as OracleMinimatch } from "minimatch/raw";
 import { Minimatch } from "../src/internal/minimatch.js";
-import { EXCEPTION_KINDS, oracleOpts, oracleRowMergeTooLong, oracleTooManyExtglobs } from "./support/oracle.js";
+import { EXCEPTION_KINDS, oracleOpts, oracleTooManyExtglobs } from "./support/oracle.js";
 
 const opts = { platform: "posix" } as const;
 
-describe("oracleRowMergeTooLong", () => {
-	it("fires on patterns the oracle refuses as too long while the engine compiles them", () => {
-		for (const pattern of ["{x,{0..120}}[a-c]{0..199}.hidden\\a"]) {
-			assert.isTrue(oracleRowMergeTooLong(pattern, opts), pattern);
-			assert.doesNotThrow(() => new Minimatch(pattern, opts).match("abc"));
+describe("brace products past the oracle's row merge", () => {
+	it("agrees with the oracle where a merged portion would be too long", () => {
+		// 11.0.9 threw `pattern is too long` from the merge; 11.0.19 skips it
+		const pattern = "{x,{0..120}}[a-c]{0..199}.hidden\\a";
+		const engine = new Minimatch(pattern, opts);
+		const merged = new OracleMinimatch(pattern, oracleOpts(opts));
+		for (const candidate of ["abc", "xa5.hiddena", "120c199.hiddena", "xd5.hiddena", "121a5.hiddena"]) {
+			assert.strictEqual(engine.match(candidate), merged.match(candidate), candidate);
 		}
+		assert.isTrue(engine.match("xa5.hiddena"));
 	});
 
 	// the oracle takes about 6 s on a CI runner to answer these, past the 5 s default
-	it("does not fire where 11.0.8 skips the merge, and there the engine agrees with the oracle", {
-		timeout: 30_000,
-	}, () => {
-		// 11.0.5 refused this one; 11.0.8 skips a merge of more than 256 extglobs
+	it("agrees with the oracle where a merged portion would hold too many extglobs", { timeout: 30_000 }, () => {
 		const pattern = "[!a]{x,{0..120}}?(a|b){0..199}//";
-		assert.isFalse(oracleRowMergeTooLong(pattern, opts));
+		const engine = new Minimatch(pattern, opts);
+		const merged = new OracleMinimatch(pattern, oracleOpts(opts));
 		for (const candidate of ["bx5//", "bxa5//", "b75b199//", "ax5//", "bx5", "b121a5//"]) {
-			assert.strictEqual(
-				new Minimatch(pattern, opts).match(candidate),
-				oracle(candidate, pattern, oracleOpts(opts)),
-				candidate,
-			);
-		}
-	});
-
-	it("does not fire on ordinary patterns", () => {
-		for (const pattern of ["*.ts", "a/{b,c}/**", "{0..199}", "b**{Z..a}", "[unclosed"]) {
-			assert.isFalse(oracleRowMergeTooLong(pattern, opts), pattern);
+			assert.strictEqual(engine.match(candidate), merged.match(candidate), candidate);
 		}
 	});
 });
@@ -63,7 +56,6 @@ describe("oracleTooManyExtglobs", () => {
 
 describe("EXCEPTION_KINDS", () => {
 	it("excuses only the divergence kind where the oracle throws and the engine accepts", () => {
-		assert.deepStrictEqual(EXCEPTION_KINDS.oracleRowMergeTooLong, ["oracle-throws-engine-accepts"]);
 		assert.deepStrictEqual(EXCEPTION_KINDS.oracleTooManyExtglobs, ["oracle-throws-engine-accepts"]);
 		assert.deepStrictEqual(EXCEPTION_KINDS.bracketsAcrossAlternatives, ["match"]);
 	});
