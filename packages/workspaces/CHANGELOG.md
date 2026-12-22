@@ -1,5 +1,21 @@
 # @effected/workspaces
 
+## 0.53.7
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bun | dependency | updated | 0.3.10 | 0.3.11 |
+| @effected/commands | dependency | updated | 0.29.0 | 0.30.0 |
+| @effected/git | dependency | updated | 0.49.4 | 0.50.0 |
+| @effected/glob | dependency | updated | 0.27.1 | 0.27.2 |
+| @effected/lockfiles | dependency | updated | 0.37.1 | 0.37.2 |
+| @effected/npm | dependency | updated | 0.41.1 | 0.41.2 |
+| @effected/package-json | dependency | updated | 0.35.13 | 0.36.0 |
+| @effected/pnpm | dependency | updated | 0.9.1 | 0.9.2 |
+| @effected/walker | dependency | updated | 0.38.1 | 0.39.0 |
+
 ## 0.53.6
 
 ### Dependencies

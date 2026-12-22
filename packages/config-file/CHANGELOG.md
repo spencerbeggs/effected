@@ -1,5 +1,27 @@
 # @effected/config-file
 
+## 0.44.0
+
+### Features
+
+- `ConfigResolver.upwardWalk` takes `stopAtMarker`, which stops the walk at the nearest directory that holds an entry such as `.git`, without running git
+- When no marker is met the walk still runs to the filesystem root. Set `requireMarker: true` to find nothing instead, and `acceptMarker` to refuse a marker you do not trust [#1787][#1787]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.15.1 | 0.16.0 |
+| @effected/glob | dependency | updated | 0.27.1 | 0.27.2 |
+| @effected/toml | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/walker | dependency | updated | 0.38.1 | 0.39.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1787]: https://github.com/spencerbeggs/effected/pull/1787
+
 ## 0.43.2
 
 ### Dependencies

@@ -1,5 +1,26 @@
 # @effected/cli
 
+## 0.43.0
+
+### Features
+
+- `CliFormat.print` and `CliFormat.printJson` take `escape: "invisible"`, which writes bidi controls, zero-width and tag characters, the byte order mark and U+2028/U+2029 as `\uXXXX` in JSON keys and values. Any JSON parser reads back the identical data [#1787][#1787]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/commands | dependency | updated | 0.29.0 | 0.30.0 |
+| @effected/env | dependency | updated | 0.15.1 | 0.15.1 |
+| @effected/glob | dependency | updated | 0.27.1 | 0.27.2 |
+| @effected/walker | dependency | updated | 0.38.1 | 0.39.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1787]: https://github.com/spencerbeggs/effected/pull/1787
+
 ## 0.42.3
 
 ### Dependencies

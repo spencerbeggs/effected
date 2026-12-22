@@ -1,5 +1,30 @@
 # @effected/plugin
 
+## 0.18.0
+
+### Features
+
+- `SpanCapture.runForked` in `@effected/plugin/testing` runs an effect on its own fiber and gives `onEnd` an `interrupt()`, so a test can interrupt the effect as a chosen span ends [#1789][#1789]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli | dependency | updated | 0.39.0 | 0.39.1 |
+| @effected/mcp | dependency | updated | 0.21.20 | 0.21.21 |
+| @effected/schemastore | dependency | updated | 0.38.2 | 0.38.3 |
+| @microsoft/api-extractor | dependency | updated | ^7.61.1 | ^7.61.2 |
+
+[#1787][#1787]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1787]: https://github.com/spencerbeggs/effected/pull/1787
+
+[#1789]: https://github.com/spencerbeggs/effected/pull/1789
+
 ## 0.17.0
 
 ### Dependencies
