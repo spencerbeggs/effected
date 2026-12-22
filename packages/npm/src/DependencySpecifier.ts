@@ -47,17 +47,7 @@ export class InvalidDependencySpecifierError extends Schema.TaggedError<InvalidD
  * @public
  */
 export type DependencyProtocol =
-	| "range"
-	| "tag"
-	| "git"
-	| "url"
-	| "npm"
-	| "file"
-	| "link"
-	| "portal"
-	| "catalog"
-	| "workspace"
-	| "unknown";
+	"range" | "tag" | "git" | "url" | "npm" | "file" | "link" | "portal" | "catalog" | "workspace" | "unknown";
 
 const CATALOG_PREFIX = "catalog:";
 const WORKSPACE_PREFIX = "workspace:";
@@ -259,11 +249,7 @@ export class RawSpecifier extends Schema.TaggedClass<RawSpecifier>()("raw", {
  * @public
  */
 export type ClassifiedSpecifier =
-	| CatalogSpecifier
-	| WorkspaceSpecifier
-	| RangeSpecifier
-	| DistTagSpecifier
-	| RawSpecifier;
+	CatalogSpecifier | WorkspaceSpecifier | RangeSpecifier | DistTagSpecifier | RawSpecifier;
 
 const Classified = Schema.Union([CatalogSpecifier, WorkspaceSpecifier, RangeSpecifier, DistTagSpecifier, RawSpecifier]);
 

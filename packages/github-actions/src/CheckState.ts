@@ -61,8 +61,7 @@ export type CheckRunConclusion = "success" | "failure" | "neutral" | "skipped" |
  * @public
  */
 export type CheckRunProjection =
-	| { readonly status: "in_progress" }
-	| { readonly status: "completed"; readonly conclusion: CheckRunConclusion };
+	{ readonly status: "in_progress" } | { readonly status: "completed"; readonly conclusion: CheckRunConclusion };
 
 /**
  * Project a kit check state onto GitHub's check-run wire vocabulary.

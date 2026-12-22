@@ -95,16 +95,7 @@ export type RepositoryPatchExtra = { readonly [key: string]: unknown } & {
  * @public
  */
 export type RepositoryPatchReservedKey =
-	| "method"
-	| "baseUrl"
-	| "url"
-	| "headers"
-	| "request"
-	| "mediaType"
-	| "data"
-	| "owner"
-	| "repo"
-	| "__proto__";
+	"method" | "baseUrl" | "url" | "headers" | "request" | "mediaType" | "data" | "owner" | "repo" | "__proto__";
 
 /**
  * Options for {@link repositoryPatch}.

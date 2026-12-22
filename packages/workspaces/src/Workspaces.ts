@@ -111,11 +111,7 @@ export interface WorkspacesGitOptions extends WorkspacesOptions, WorkspaceSnapsh
  * @public
  */
 export type WorkspacesServices =
-	| WorkspaceRoot
-	| PackageManagerDetector
-	| WorkspaceDiscovery
-	| LockfileReader
-	| WorkspaceCatalogs;
+	WorkspaceRoot | PackageManagerDetector | WorkspaceDiscovery | LockfileReader | WorkspaceCatalogs;
 
 // The subprocess composites' hooks layer: the shared default reference unless
 // the caller chose how the fetch rung spawns pnpm.

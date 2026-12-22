@@ -46,8 +46,7 @@ const isHelpOnly = (cause: Cause.Cause<unknown>): boolean => {
 
 /** The `telemetry` option's two forms: a layer, or an effect that answers one or `undefined` for none. */
 type TelemetryOption<R> =
-	| Layer.Layer<never, unknown, R>
-	| Effect.Effect<Layer.Layer<never, unknown, R> | undefined, unknown, R>;
+	Layer.Layer<never, unknown, R> | Effect.Effect<Layer.Layer<never, unknown, R> | undefined, unknown, R>;
 
 const isTelemetryLayer = <R>(telemetry: TelemetryOption<R>): telemetry is Layer.Layer<never, unknown, R> =>
 	Layer.isLayer(telemetry);

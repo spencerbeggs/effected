@@ -86,12 +86,7 @@ export interface JournalConfig {
  * @public
  */
 export type AppendError =
-	| JournalClosed
-	| JournalNotFound
-	| TerminalViolation
-	| InvalidData
-	| UnserializableData
-	| PlatformError.PlatformError;
+	JournalClosed | JournalNotFound | TerminalViolation | InvalidData | UnserializableData | PlatformError.PlatformError;
 
 /**
  * Why a historical read failed. A {@link DecodeError} only arrives when the

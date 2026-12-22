@@ -5,8 +5,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 /** One scripted outcome for a spawned command. */
 export type ScriptResult =
-	| { readonly stdout?: string; readonly stderr?: string; readonly exit?: number }
-	| PlatformError.PlatformError;
+	{ readonly stdout?: string; readonly stderr?: string; readonly exit?: number } | PlatformError.PlatformError;
 
 /**
  * A command-line word or env value as the spawner received it, with any

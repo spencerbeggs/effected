@@ -31,10 +31,7 @@ export interface ManifestLike {
  * @public
  */
 export type ResolveManifestError =
-	| ManifestDecodeError
-	| CatalogAssemblyError
-	| DependencyResolutionError
-	| UnresolvedDependencyError;
+	ManifestDecodeError | CatalogAssemblyError | DependencyResolutionError | UnresolvedDependencyError;
 
 /**
  * Resolve every `catalog:`/`workspace:` specifier in a manifest to a concrete spec,

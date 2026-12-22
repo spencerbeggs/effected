@@ -21,14 +21,7 @@ export interface ScanResult<T> {
 
 /** A classified TOML scalar. */
 export type ScalarValue =
-	| string
-	| number
-	| bigint
-	| boolean
-	| TomlOffsetDateTime
-	| TomlLocalDateTime
-	| TomlLocalDate
-	| TomlLocalTime;
+	string | number | bigint | boolean | TomlOffsetDateTime | TomlLocalDateTime | TomlLocalDate | TomlLocalTime;
 
 const NUL = 0x00;
 const TAB = 0x09;

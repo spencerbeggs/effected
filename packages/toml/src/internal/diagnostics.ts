@@ -60,10 +60,7 @@ export type TomlParseErrorCodeRaw = (typeof TOML_PARSE_ERROR_CODES)[number];
 export type TomlSemanticErrorCodeRaw = (typeof TOML_SEMANTIC_ERROR_CODES)[number];
 export type TomlStringifyErrorCodeRaw = (typeof TOML_STRINGIFY_ERROR_CODES)[number];
 export type TomlErrorCodeRaw =
-	| TomlLexErrorCodeRaw
-	| TomlParseErrorCodeRaw
-	| TomlSemanticErrorCodeRaw
-	| TomlStringifyErrorCodeRaw;
+	TomlLexErrorCodeRaw | TomlParseErrorCodeRaw | TomlSemanticErrorCodeRaw | TomlStringifyErrorCodeRaw;
 
 /** The engine's diagnostic record. Public modules derive line/character. */
 export interface RawDiagnostic {

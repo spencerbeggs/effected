@@ -12,8 +12,7 @@ import { renderRows } from "./ViewDoc.js";
 
 /** What the frame folds: a walk's progress, and its end, with the finished view when the walk answered. */
 export type LiveEvent<Event> =
-	| { readonly _tag: "Progress"; readonly event: Event }
-	| { readonly _tag: "Ended"; readonly view?: RunView };
+	{ readonly _tag: "Progress"; readonly event: Event } | { readonly _tag: "Ended"; readonly view?: RunView };
 
 /** The view so far, and whether the walk is over. @internal */
 export interface LiveState {

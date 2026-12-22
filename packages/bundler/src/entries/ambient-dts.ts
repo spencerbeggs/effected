@@ -12,9 +12,7 @@ export function declarationExt(p: string): ".d.ts" | ".d.cts" | ".d.mts" | undef
 
 /** Classification of a single export value for ambient-.d.ts handling. @public */
 export type DtsExportClass =
-	| { readonly kind: "ambient"; readonly source: string }
-	| { readonly kind: "mixed" }
-	| { readonly kind: "none" };
+	{ readonly kind: "ambient"; readonly source: string } | { readonly kind: "mixed" } | { readonly kind: "none" };
 
 /**
  * Classify an export value:

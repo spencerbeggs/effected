@@ -325,12 +325,7 @@ export type S3PutError =
  * @public
  */
 export type S3GetError =
-	| S3NotFound
-	| S3NotModified
-	| S3RequestFailed
-	| S3MalformedResponse
-	| S3TransportError
-	| S3InvalidRequest;
+	S3NotFound | S3NotModified | S3RequestFailed | S3MalformedResponse | S3TransportError | S3InvalidRequest;
 
 /**
  * What `head` can raise. No `S3NotModified`: a head sends no conditional header.

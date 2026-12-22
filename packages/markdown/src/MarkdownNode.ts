@@ -1141,14 +1141,7 @@ export class Root extends Schema.Class<Root>("Root")({
  * @public
  */
 export type MarkdownNode =
-	| Root
-	| FrontmatterContent
-	| FlowContent
-	| ListContent
-	| MdxjsEsm
-	| PhrasingContent
-	| RowContent
-	| TableContent;
+	Root | FrontmatterContent | FlowContent | ListContent | MdxjsEsm | PhrasingContent | RowContent | TableContent;
 
 /**
  * A schema matching any node in the tree.

@@ -84,10 +84,7 @@ const NUL = String.fromCodePoint(0);
  * @public
  */
 export type UnverifiedReason =
-	| "peerRulesNotApplied"
-	| "unresolvedEdge"
-	| "peerRangeUnresolved"
-	| "peerVersionUnresolved";
+	"peerRulesNotApplied" | "unresolvedEdge" | "peerRangeUnresolved" | "peerVersionUnresolved";
 
 /**
  * Options for {@link PeerCheck.run}.

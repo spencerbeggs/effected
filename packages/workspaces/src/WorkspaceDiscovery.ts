@@ -129,10 +129,7 @@ export class WorkspaceInfo extends Schema.Class<WorkspaceInfo>("WorkspaceInfo")(
  * @public
  */
 export type WorkspaceLookupFailure =
-	| WorkspaceRootNotFoundError
-	| WorkspaceDiscoveryError
-	| WorkspacePatternError
-	| PackageNotFoundError;
+	WorkspaceRootNotFoundError | WorkspaceDiscoveryError | WorkspacePatternError | PackageNotFoundError;
 
 /**
  * The error channel of the discovery methods that do not look a package up by

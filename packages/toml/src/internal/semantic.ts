@@ -32,13 +32,7 @@ export interface SemanticVisitor {
 
 /** How a defined name came to exist. */
 type Provenance =
-	| "value"
-	| "inline"
-	| "static-array"
-	| "table-explicit"
-	| "table-implicit"
-	| "table-dotted"
-	| "array-tables";
+	"value" | "inline" | "static-array" | "table-explicit" | "table-implicit" | "table-dotted" | "array-tables";
 
 /** One name in the provenance tree. `elements` is used by `array-tables` only; `sectionId` by `table-dotted` only. */
 interface SemNode {
