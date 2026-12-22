@@ -1,5 +1,13 @@
 # @effected/templates
 
+## 0.24.5
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.15.1 | 0.16.0 |
+
 ## 0.24.4
 
 ### Dependencies

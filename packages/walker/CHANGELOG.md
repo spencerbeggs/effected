@@ -1,5 +1,23 @@
 # @effected/walker
 
+## 0.39.0
+
+### Features
+
+- `Walker.ascendToMarker` and `Walker.ascendToMarkerSync` take an `accept` option that judges each marker found. The walk goes on past a refused marker, so a `.git` another user planted in a shared parent directory does not have to end it. In the Effect form the predicate's error and requirements appear in the walk's type [#1787][#1787]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.27.1 | 0.27.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1787]: https://github.com/spencerbeggs/effected/pull/1787
+
 ## 0.38.1
 
 ### Dependencies

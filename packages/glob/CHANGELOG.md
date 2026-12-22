@@ -1,5 +1,27 @@
 # @effected/glob
 
+## 0.27.2
+
+### Bug Fixes
+
+- Matching now follows minimatch 11.0.21.
+
+- A path portion that is exactly `?()` or `*()` is literal text, like `+()` and `@()`. `*()` no longer matches `abc()`, and `hasMagic` is `false` for it
+
+- `GlobPattern.unescape` removes every bracket escape in a run: `[*][?]` gives `*?`, not `*[?]`. It also unescapes a bracket after an escaped backslash or a line break, and one that holds an emoji or another astral character
+
+- With `optimizationLevel: 2` and `dot`, `{.,*}/a` matches `./a` and `{..,*}/a` matches `../a`
+
+- With `optimizationLevel: 2`, a `..` in the path removes a directory that is named `**`, so `a` matches `a/**/..`
+
+- With `optimizationLevel: 2` on `win32`, a `//./` device path is no longer read as a UNC path, so `//share/*` does not match `//./share/x` [#1787][#1787]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1787]: https://github.com/spencerbeggs/effected/pull/1787
+
 ## 0.27.1
 
 ### Bug Fixes

@@ -1,5 +1,37 @@
 # @effected/app
 
+## 0.50.0
+
+### Breaking Changes
+
+- Requires `@effected/config-file` 0.44.0 (`peerDependencies`: `^0.44.0`), a breaking release from 0.43.2. A consumer still on 0.43.2 cannot install this version beside it, so this release leaves its own version line too.
+
+- Requires `@effected/memfs` 0.37.0 (`peerDependencies`: `^0.37.0`), a breaking release from 0.36.0. A consumer still on 0.36.0 cannot install this version beside it, so this release leaves its own version line too.
+
+- Requires `@effected/toml` 0.25.0 (`peerDependencies`: `^0.25.0`), a breaking release from 0.24.0. A consumer still on 0.24.0 cannot install this version beside it, so this release leaves its own version line too.
+
+- Requires `@effected/walker` 0.39.0 (`peerDependencies`: `^0.39.0`), a breaking release from 0.38.1. A consumer still on 0.38.1 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/config-file` to 0.44.0, `@effected/memfs` to 0.37.0, `@effected/toml` to 0.25.0, `@effected/walker` to 0.39.0 in the same install as this release. [#1787][#1787]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | dependency | updated | 0.43.2 | 0.44.0 |
+| @effected/glob | dependency | updated | 0.27.1 | 0.27.2 |
+| @effected/memfs | dependency | updated | 0.36.0 | 0.37.0 |
+| @effected/store | dependency | updated | 0.27.2 | 0.27.2 |
+| @effected/toml | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/walker | dependency | updated | 0.38.1 | 0.39.0 |
+| @effected/xdg | dependency | updated | 0.36.2 | 0.37.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1787]: https://github.com/spencerbeggs/effected/pull/1787
+
 ## 0.49.2
 
 ### Dependencies

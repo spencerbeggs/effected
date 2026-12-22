@@ -1,5 +1,16 @@
 # @effected/lockfiles
 
+## 0.37.2
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bun | dependency | updated | 0.3.10 | 0.3.11 |
+| @effected/glob | dependency | updated | 0.27.1 | 0.27.2 |
+| @effected/npm | dependency | updated | 0.41.1 | 0.41.2 |
+| @effected/pnpm | dependency | updated | 0.9.1 | 0.9.2 |
+
 ## 0.37.1
 
 ### Dependencies

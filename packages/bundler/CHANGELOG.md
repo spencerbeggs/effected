@@ -1,5 +1,34 @@
 # @effected/bundler
 
+## 0.15.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.24.2 | 0.25.0 |
+| @effected/config-file | dependency | updated | 0.43.2 | 0.44.0 |
+| @effected/env | dependency | updated | 0.15.1 | 0.15.1 |
+| @effected/files | dependency | updated | 0.15.1 | 0.16.0 |
+| @effected/glob | dependency | updated | 0.27.1 | 0.27.2 |
+| @effected/images | dependency | updated | 0.13.1 | 0.13.1 |
+| @effected/jsonl | dependency | updated | 0.22.0 | 0.22.0 |
+| @effected/npm | dependency | updated | 0.41.1 | 0.41.2 |
+| @effected/package-json | dependency | updated | 0.35.13 | 0.36.0 |
+| @effected/toml | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/tsconfig-json | dependency | updated | 0.31.1 | 0.32.0 |
+| @effected/walker | dependency | updated | 0.38.1 | 0.39.0 |
+| @effected/workspaces | dependency | updated | 0.53.6 | 0.53.7 |
+| @microsoft/api-extractor | dependency | updated | ^7.61.1 | ^7.61.2 |
+
+[#1787][#1787]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1787]: https://github.com/spencerbeggs/effected/pull/1787
+
 ## 0.15.0
 
 ### Features

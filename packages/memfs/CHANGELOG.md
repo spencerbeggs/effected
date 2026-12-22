@@ -1,5 +1,22 @@
 # @effected/memfs
 
+## 0.37.0
+
+### Features
+
+- `MemoryFileSystem.marker` and `onEveryCall` run an `interleave` before the first call after a chosen point in the program, so a test can change a file between two steps without counting calls [#1789][#1789]
+
+* `MemoryFileSystem.file`, `directory` and `special` accept `uid` and `gid`, which `stat` reports, so a test can seed a file that belongs to another user. Ownership is recorded and never enforced
+* `NodeDirectorySeed.read` copies the owners of a real fixture with `owners: true` [#1787][#1787]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1787]: https://github.com/spencerbeggs/effected/pull/1787
+
+[#1789]: https://github.com/spencerbeggs/effected/pull/1789
+
 ## 0.36.0
 
 ### Features

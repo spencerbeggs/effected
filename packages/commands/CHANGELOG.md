@@ -1,5 +1,23 @@
 # @effected/commands
 
+## 0.30.0
+
+### Features
+
+#### `ExecutableLookup.find`
+
+- Finds which file `PATH` names for an executable without running anything, leaving out files inside directories you exclude. It lists each file it refused and why.
+
+#### `ModuleImport.versioned`
+
+- Imports a module file again when its digest changes, once per digest, and fails with `ModuleImportBudgetError` when the process already holds the allowed number of versions or modules. Imported versions are never unloaded, so reaching a cap needs a restart. [#1789][#1789]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1789]: https://github.com/spencerbeggs/effected/pull/1789
+
 ## 0.29.0
 
 ### Features

@@ -1,5 +1,17 @@
 # @effected/toml
 
+## 0.25.0
+
+### Features
+
+- `TomlParseError`, `TomlStringifyError`, `TomlModificationError` and `TomlDiagnostic` have a `describe` method. `error.describe({ content: false })` gives the code and position without quoting the file, so a failure in a file you did not choose can be reported safely [#1787][#1787]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1787]: https://github.com/spencerbeggs/effected/pull/1787
+
 ## 0.24.0
 
 ### Breaking Changes

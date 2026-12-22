@@ -1,5 +1,62 @@
 # @effected/github
 
+## 0.43.0
+
+### Breaking Changes
+
+#### The enterprise teams routes are gone from `RestRoute`
+
+- GitHub dropped the enterprise teams endpoints from its API description, so `RestRoute` no longer has the 17 routes under `/enterprises/{enterprise}/teams`. A call such as `client.request("GET /enterprises/{enterprise}/teams", …)` no longer compiles. No service in this package used them.
+
+- **Migration:** if your enterprise still serves one of these routes, call it through `client.requestDecoded`, which takes any route and a schema for the response.
+
+#### Retired routes no longer count as paginating
+
+- `RestPaginatingRoute` no longer has the three enterprise teams lists or the three GitHub Classroom lists (`GET /classrooms`, `GET /classrooms/{classroom_id}/assignments` and `GET /assignments/{assignment_id}/accepted_assignments`). GitHub now answers the Classroom routes with `410 Gone`.
+
+- **Migration:** delete the call. There is no replacement route.
+
+### Features
+
+#### Buttons on a check run
+
+- `CheckRun` can now give a check run up to three buttons, which GitHub shows once the run has completed. Pass `actions` in the options of `create`, `update`, `updateRef`, `updateIfOpen`, `complete` or `completeRef`, or as the third argument of `conclude` inside `withCheckRun`.
+
+```ts
+const rerun = CheckRunAction.make({
+  label: "Re-run this lane",
+  description: "Run this check again",
+  identifier: "rerun-lane",
+});
+
+yield* check.completeRef(id, "failure", output, { actions: [rerun] });
+```
+
+- `CheckRunAction` enforces GitHub's limits: 20 characters for the label, 40 for the description and 20 for the identifier
+- A fourth button is a compile error. Decode a list whose length is known only at run time with the `CheckRunActions` schema, which refuses more than three
+- A click sends your GitHub App a `check_run` webhook with the action `requested_action`, which the App handles itself
+- A call that passes no `actions` sends the same request as before [#1789][#1789]
+
+#### Routes and fields from GitHub's December 2026 API description
+
+- `RestRoute` gains the Actions policies, runner version deprecation, code scanning AI scan and app installation property routes, `GET /repos/{owner}/{repo}/actions/jobs/{job_id}/steps/{step_number}/logs`, `POST /repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers/rerequest`, the issue `relates_to` routes and `GET /repos/{owner}/{repo}/stargazers/history`
+- `client.paginate` accepts four of them: Actions policies for an organization and for a repository, an issue's `relates_to` list and the stargazer history
+- Response types carry the new fields, such as `archived_at` and `archived_by` on a label, and `issues/create` accepts `parent_issue_id` [#1787][#1787]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @octokit/types | dependency | updated | ^18.0.0 | ^19.0.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1787]: https://github.com/spencerbeggs/effected/pull/1787
+
+[#1789]: https://github.com/spencerbeggs/effected/pull/1789
+
 ## 0.42.0
 
 ### Features

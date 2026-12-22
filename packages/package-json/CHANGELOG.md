@@ -1,5 +1,24 @@
 # @effected/package-json
 
+## 0.36.0
+
+### Features
+
+- `PackageJsonFile.readField(path, ["okfit", "profile"], schema, options)` reads one field of a `package.json` nobody has vetted. It reads at most `maxBytes` (1 MiB by default), stays inside `confineTo` when that is given, and decodes only that field. An absent field is `Option.none()`, and no failure quotes the file's text [#1787][#1787]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.15.1 | 0.16.0 |
+| @effected/npm | dependency | updated | 0.41.1 | 0.41.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1787]: https://github.com/spencerbeggs/effected/pull/1787
+
 ## 0.35.13
 
 ### Dependencies
