@@ -31,10 +31,10 @@ sources:
     resource: ../../packages/npm/__test__/RegistryKind.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-20T01:05:24Z
+  at: 2026-12-22T22:36:43Z
 x-okfit-integrity:
   generated:
-    body: cf8599faca26a0c4
+    body: a9daa9382dc61efa
 ---
 
 # Testing standards
@@ -173,6 +173,10 @@ loaded runner. Assert how the work grows with its input instead:
   must be killed, a lock that must be taken over: state the limit as the
   test's `timeout` option or an `Effect.timeout`, and delete the elapsed
   assertion.
+- **How fast the code runs is the benchmark's question.** `pnpm benchmark`
+  compares the current build of the parser packages with their last npm
+  release, and a new timing is a case in `lib/benchmark/worker.mjs`, never a
+  test ([the workspace module](../modules/workspace.md)).
 
 Nothing under a package's `__test__/` reads a clock (`process.cpuUsage`,
 `process.hrtime`, `performance.now`, `Date.now`) except the files named in
