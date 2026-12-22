@@ -399,6 +399,9 @@ const shellScript = (
 		// A cluster: `-ec`, `-co pipefail`. Each `o` or `O` takes the next word.
 		let taken = 0;
 		for (let k = 1; k < value.length; k += 1) {
+			// zsh ends its options at a `b` or an inner `-`, and mksh's `-T` takes the next word.
+			if (value[k] === "-" || (value[k] === "b" && shell === "zsh")) return UNREAD;
+			if (value[k] === "T" && !nextWord) return UNREAD;
 			if (value[k] === "c") command = true;
 			if (value[k] === "i" && value[0] === "-") interactive = true;
 			if (value[k] !== "o" && value[k] !== "O") continue;
