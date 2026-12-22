@@ -87,7 +87,7 @@ jobs:
         run: |
           printf 'The weekly benchmark ended with the result %s at %s: %s\n\n%s\n' \
             "$RESULT" "$GITHUB_SHA" "$RUN" "$REPORT" > "$RUNNER_TEMP/body.md"
-          number=$(gh issue list --state open --author app/github-actions --limit 100 --json number,title \
+          number=$(gh issue list --state open --author 'github-actions[bot]' --limit 100 --json number,title \
             --jq "[.[] | select(.title == env.TITLE)][0].number // empty")
           if [ -n "$number" ]; then
             gh issue comment "$number" --body-file "$RUNNER_TEMP/body.md"

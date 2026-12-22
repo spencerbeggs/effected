@@ -55,7 +55,55 @@ describe("ShellScript.allCommands with commandStrings", () => {
 		assert.isTrue(result.truncated);
 	});
 
-	it.each(["bash build.sh", "bash", "bash --version", "git push"])("%s takes no command string", (input) => {
+	// Each runs `git push` in at least one of bash 5.2, dash, zsh 5.9, ksh93u+m
+	// and mksh, which read these options in different ways.
+	it.each([
+		"zsh -oerrexit -c 'git push'",
+		"ksh +oerrexit -c 'git push'",
+		"sh -oerrexit -c 'git push'",
+		"zsh -O -c 'git push'",
+		"zsh -cO 'git push'",
+		"ksh -o -c 'git push'",
+		"bash +c 'git push'",
+		"zsh -c +c 'git push'",
+		"bash + -c 'git push'",
+		"ksh -c + 'git push'",
+		"bash -login -c 'git push'",
+		"bash -norc -c 'git push'",
+		"bash -rcfile x -c 'git push'",
+		"bash --rcfile {/dev/null,-c,'git push'} -c 'echo ok'",
+		"bash --init-file $v -c 'echo ok'",
+		"zsh --emulate $v -c 'echo ok'",
+		"ksh 'git push'",
+		"ksh -- 'git push'",
+		"sh 'x;git push'",
+	])("leaves %s unread, since shells differ on it", (input) => {
+		const result = walk(input);
+		assert.lengthOf(result.unread, 1);
+		assert.isTrue(result.truncated);
+	});
+
+	it.each([
+		"zsh --emulate sh -c 'git push'",
+		"bash -oc errexit 'git push'",
+		"ksh -o errexit -c 'git push'",
+		"zsh -co errexit 'git push'",
+		"bash --rcfile \"$HOME/rc\" -c 'git push'",
+	])("reads the script of %s", (input) => {
+		const result = walk(input);
+		assert.strictEqual(names(result)[1], "git");
+		assert.isFalse(result.truncated);
+	});
+
+	it.each([
+		"ksh build.sh",
+		"sh ./a/build-1.sh x",
+		"bash 'my build.sh'",
+		"bash build.sh",
+		"bash",
+		"bash --version",
+		"git push",
+	])("%s takes no command string", (input) => {
 		assert.isFalse(walk(input).truncated);
 	});
 

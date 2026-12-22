@@ -2,6 +2,10 @@
 "@effected/shell": minor
 ---
 
+## Bug Fixes
+
+- `ShellCommand.commandString` no longer misses the script behind an option that bash, dash, zsh and ksh read differently, such as `zsh -oerrexit -c '…'`, `bash +c '…'` or `ksh '…'`. It answers `None` for one, and `allCommands({ commandStrings: true })` lists the command in `unread`
+
 ## Features
 
 - `ShellCommand` resolves `env -S`, `--split-string` and clusters such as `-iS` to the command inside the string, using `env`'s own splitting rules. A string it cannot split exactly still has no name

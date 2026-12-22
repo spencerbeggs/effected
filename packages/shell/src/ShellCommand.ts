@@ -310,8 +310,33 @@ const basename = (name: string): string => name.slice(name.lastIndexOf("/") + 1)
 /** The shells whose `-c` takes a command string, by their last path segment. */
 const SHELLS: ReadonlySet<string> = new Set(["bash", "sh", "dash", "zsh", "ksh"]);
 
-/** bash's long options that take the next word as their argument. */
-const LONG_OPTIONS_WITH_ARGUMENT: ReadonlySet<string> = new Set(["--rcfile", "--init-file"]);
+/** Long options that take the next word as their argument: bash's two, and zsh's. */
+const LONG_OPTIONS_WITH_ARGUMENT: ReadonlySet<string> = new Set(["--rcfile", "--init-file", "--emulate"]);
+
+/**
+ * bash's long options, which it also reads after a single dash, where every
+ * other shell reads a cluster of letters: `-norc` holds a `c` in one only.
+ */
+const BASH_LONG_OPTIONS: ReadonlySet<string> = new Set([
+	"debug",
+	"debugger",
+	"dump-po-strings",
+	"dump-strings",
+	"help",
+	"init-file",
+	"login",
+	"noediting",
+	"noprofile",
+	"norc",
+	"posix",
+	"pretty-print",
+	"protected",
+	"rcfile",
+	"restricted",
+	"verbose",
+	"version",
+	"wordexp",
+]);
 
 /**
  * What a command runs as a command string:
@@ -335,8 +360,21 @@ export type CommandString =
 const NO_STRING: CommandString = { kind: "none" };
 const UNREAD: CommandString = { kind: "unread" };
 
-/** A shell's `-c` script: the first word after its options, once `-c` is among them. */
-const shellScript = (args: ReadonlyArray<ShellWord>, vars: ReadonlyMap<string, string>): CommandString => {
+/** A file name no shell expands or splits. */
+const PLAIN_NAME = /^[\w./+:@%,=~-]+$/;
+
+/**
+ * A shell's `-c` script: the first word after its options, once `-c` is
+ * among them. The shells read the same options in different ways, so a
+ * spelling that hides the `-c` or the script in any of them is unread.
+ */
+const shellScript = (
+	shell: string,
+	args: ReadonlyArray<ShellWord>,
+	vars: ReadonlyMap<string, string>,
+): CommandString => {
+	// Only these two are sure to take an `o`'s argument from the next word, whatever follows the `o`.
+	const nextWord = shell === "bash" || shell === "dash";
 	let command = false;
 	let interactive = false;
 	let index = 0;
@@ -349,25 +387,40 @@ const shellScript = (args: ReadonlyArray<ShellWord>, vars: ReadonlyMap<string, s
 			break;
 		}
 		if (value.startsWith("--")) {
-			index += LONG_OPTIONS_WITH_ARGUMENT.has(value) ? 2 : 1;
+			const takesNext = LONG_OPTIONS_WITH_ARGUMENT.has(value);
+			if (takesNext && mayNotBeOneWord(args[index + 1])) return UNREAD;
+			index += takesNext ? 2 : 1;
 			continue;
 		}
-		if ((value[0] !== "-" && value[0] !== "+") || value.length < 2) break;
+		if (value[0] !== "-" && value[0] !== "+") break;
+		// A lone `+` is an option word in every shell, and `+c` is `-c` in most.
+		if (value === "+" || (value[0] === "+" && value.includes("c"))) return UNREAD;
+		if (value[0] === "-" && BASH_LONG_OPTIONS.has(value.slice(1))) return UNREAD;
 		// A cluster: `-ec`, `-co pipefail`. Each `o` or `O` takes the next word.
 		let taken = 0;
 		for (let k = 1; k < value.length; k += 1) {
-			if (value[k] === "c" && value[0] === "-") command = true;
+			if (value[k] === "c") command = true;
 			if (value[k] === "i" && value[0] === "-") interactive = true;
-			if (value[k] === "o" || value[k] === "O") taken += 1;
+			if (value[k] !== "o" && value[k] !== "O") continue;
+			// zsh and ksh read the rest of the word as the option's name, and `O` takes nothing in zsh.
+			if (!nextWord && (k < value.length - 1 || value[k] === "O")) return UNREAD;
+			taken += 1;
 		}
 		for (let k = 1; k <= taken; k += 1) {
 			const argument = args[index + k];
-			if (argument === undefined || Option.isNone(ShellWord.literalWith(argument, vars))) return UNREAD;
+			const name = argument && Option.getOrUndefined(ShellWord.literalWith(argument, vars));
+			// ksh takes no option word as a name: `ksh -o -c '…'` runs the script.
+			if (name === undefined || (!nextWord && /^[-+]/.test(name))) return UNREAD;
 		}
 		index += 1 + taken;
 	}
-	if (!command) return NO_STRING;
 	const word = args[index];
+	if (!command) {
+		// ksh93 expands a script's name as shell text, so `ksh 'git push'` runs it. `sh` is ksh93 on some systems.
+		if (word === undefined || (shell !== "ksh" && shell !== "sh")) return NO_STRING;
+		const name = Option.getOrUndefined(ShellWord.literalWith(word, vars));
+		return name !== undefined && PLAIN_NAME.test(name) ? NO_STRING : UNREAD;
+	}
 	const script = word === undefined ? undefined : Option.getOrUndefined(ShellWord.literalWith(word, vars));
 	return script === undefined ? UNREAD : { kind: "read", script, sameShell: false, interactive };
 };
@@ -394,7 +447,7 @@ export const readCommandString = (
 	if (Option.isNone(command.name)) return NO_STRING;
 	const base = basename(command.name.value);
 	if (base === "eval") return evalScript(command.args, vars);
-	return SHELLS.has(base) ? shellScript(command.args, vars) : NO_STRING;
+	return SHELLS.has(base) ? shellScript(base, command.args, vars) : NO_STRING;
 };
 
 /**
@@ -828,11 +881,19 @@ export class ShellCommand extends Schema.Class<ShellCommand>("ShellCommand")({
 	 * (`sudo bash -c '…'`). Its options are read as bash reads them: a
 	 * cluster such as `-ec`, `-lc` or `-cx` sets `-c` wherever the `c` sits,
 	 * each `o` or `O` in a cluster takes the next word (`-o pipefail`,
-	 * `-co pipefail`), `--rcfile` and `--init-file` take the next word, other
-	 * long options take none, and `--` or a lone `-` ends them. The script is
+	 * `-co pipefail`), `--rcfile`, `--init-file` and zsh's `--emulate` take the
+	 * next word, other long options take none, and `--` or a lone `-` ends them. The script is
 	 * the first word after the options, so `bash -c -e '…'` and
 	 * `bash -c -- '…'` read it too; the words after it are its `$0`, `$1`
 	 * and on. `eval` skips one leading `--`.
+	 *
+	 * The shells read some spellings differently, and one of them would hide
+	 * the script, so each of these is `None`: an `o` with more of the word
+	 * after it, or an `O`, outside bash and dash (`zsh -oerrexit -c '…'`), a
+	 * lone `+`, `+c`, a long option after one dash (`bash -login -c '…'`),
+	 * and, for `ksh` and `sh`, a script file whose name a shell would expand,
+	 * because ksh93 runs it as text (`ksh 'git push'`). A walk with
+	 * `commandStrings` lists the command in `unread`.
 	 *
 	 * Every word read on the way must have a value, through
 	 * `ShellWord.literalWith(word, vars)` (`ShellWord.literal` with no
