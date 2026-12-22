@@ -9,7 +9,8 @@ name: Full Tests
 # depth-aware tests. Ordinary pull requests run these files at sample depth in the Silk workflow.
 #
 # Every night it runs every package on `main`, so a full-depth failure is found before release day (#1476). A failed
-# night opens an issue, or comments on the open one, because no pull request is there to turn red. The night and a
+# night opens an issue, or comments on the open one, because no pull request is there to turn red. A job that runs past
+# its timeout ends `cancelled` and not `failure`, so any result but success is reported. The night and a
 # dispatch also run glob's randomized comparison against minimatch, seeded with the run id: the seed is in the log,
 # and `pnpm --filter @effected/glob differential -- --seed <id>` with the same flags repeats it.
 #
@@ -32,7 +33,8 @@ on:
         default: ""
 
 concurrency:
-  group: full-tests-${{ github.event.pull_request.number || github.sha }}
+  # The event is in the group so a dispatch on the same commit does not cancel the night.
+  group: full-tests-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -88,7 +90,7 @@ jobs:
   report:
     name: Report a failed night
     needs: full
-    if: always() && github.event_name == 'schedule' && needs.full.result == 'failure'
+    if: always() && github.event_name == 'schedule' && needs.full.result != 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -99,7 +101,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TITLE: "Nightly full-depth tests fail on main"
-          BODY: "The nightly full-depth run failed at ${{ github.sha }}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          BODY: "The nightly full-depth run ended with the result ${{ needs.full.result }} at ${{ github.sha }}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: |
           number=$(gh issue list --state open --author app/github-actions --limit 100 --json number,title \
             --jq "[.[] | select(.title == env.TITLE)][0].number // empty")

@@ -34,10 +34,10 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-22T21:31:03Z
+  at: 2026-12-22T22:00:03Z
 x-okfit-integrity:
   generated:
-    body: 897873b9aed2ceec
+    body: e8068a99ffc70a3e
   verified:
     by: human:spencer
     at: 2026-12-15T20:28:51Z
@@ -103,7 +103,7 @@ The tag reaches a file only because the file says so: each hostile file carries 
 
 `.github/workflows/full-tests.yml` runs the full tier. On a pull request to `main` its one job runs only when the head branch is `changeset-release/main` and the pull request comes from this repository. `lib/scripts/full-test-projects.ts` selects the packages: those the pull request changes, plus every package that depends on one through `dependencies`, `peerDependencies` or `optionalDependencies`, kept when they own a depth-aware test file.[^full-test-projects] The release pull request's diff is version bumps and changelogs, so a changed path under a package means the package is in the release, and a dependent is included because a release of a parser can break the parity of the linter built on it. On dispatch it runs the packages named, or every package with depth-aware tests when none is named; a name that is unknown or has no depth-aware tests fails the run. The tests are one job, so a required check named `Full Tests` reports skipped on an ordinary pull request.[^full-tests-yml] The workflow blocks a release only once `Full Tests` is a required check in the repository ruleset, which is a repository setting and not something the workflow sets.
 
-Every night the same workflow runs every package with depth-aware tests on `main`, so a full-depth failure is found before release day. No pull request is there to turn red, so a second job opens an issue for a failed night, or comments on the open one; that job alone may write issues. The night and a dispatch also run glob's randomized comparison with minimatch (`packages/glob/__test__/differential/run.ts`), seeded with the run id so the logged command repeats it (#1476).[^full-tests-yml]
+Every night the same workflow runs every package with depth-aware tests on `main`, so a full-depth failure is found before release day. No pull request is there to turn red, so a second job opens an issue for a night that did not succeed, one that timed out included, or comments on the open one; that job alone may write issues. The night and a dispatch also run glob's randomized comparison with minimatch (`packages/glob/__test__/differential/run.ts`), seeded with the run id so the logged command repeats it (#1476).[^full-tests-yml]
 
 ### What each tier builds
 
