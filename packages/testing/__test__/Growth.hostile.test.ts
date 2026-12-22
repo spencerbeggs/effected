@@ -38,6 +38,13 @@ describe("the hostile tag", () => {
 	plainIt("gives a test in a hostile file a one-minute timeout", ({ task }) => {
 		assert.strictEqual(task.timeout, 60_000);
 	});
+
+	// Without the first, V8 optimizes on another thread while the check times code that is not optimized yet; without
+	// the second, the collector's copying grows faster than the input. Either can put a linear workload over its
+	// bound. The root config sets both for the tier; this pins that they reach the worker.
+	it("runs with V8 optimizing on the main thread and a large young generation", () => {
+		assert.includeMembers(process.execArgv, ["--no-concurrent-recompilation", "--max-semi-space-size=128"]);
+	});
 });
 
 describe("Growth.assertOrder", () => {
@@ -151,10 +158,65 @@ describe("Growth.assertOrder", () => {
 				while (Growth.cpuNow() < until) linear(100);
 				return calls;
 			},
-			{ from: 1000, bound: 4 },
+			// A bound the settled ratio of one is under and a half-warm large size is not, so a large size first timed
+			// slow is timed again, as it is in a real check.
+			{ from: 1000, bound: 1.5 },
 		);
 		assert.isAbove(result.ratio, 0.6);
-		assert.isBelow(result.ratio, 1.7);
+		assert.isBelow(result.ratio, 1.5);
+	});
+
+	// A run can stay slow for longer than three rounds before the compiler has optimized it, and only the large size
+	// may be timed in that window. The rounds go on for two seconds of CPU, so it is timed again once it is fast.
+	it("keeps measuring a large size that takes longer than three rounds to warm up", { timeout: 60_000 }, () => {
+		let spent = 0;
+		const result = Growth.assertOrder(
+			(size) => () => {
+				// The large size costs twenty times the small one for its first 600 ms, then four times. Three rounds
+				// of it are fifteen samples of 10 ms or less, so they all fall inside the slow stretch.
+				const ms = size === 1000 ? 0.5 : spent < 600 ? 10 : 2;
+				if (size !== 1000) spent += ms;
+				const until = Growth.cpuNow() + ms;
+				while (Growth.cpuNow() < until) linear(100);
+			},
+			{ from: 1000, order: 1 },
+		);
+		assert.isBelow(result.ratio, 10);
+	});
+
+	// A synchronous call cannot be interrupted by vitest's timeout, so work that turned quadratic hung the whole run.
+	it("stops a run that never ends and fails, naming its size", { timeout: 60_000 }, () => {
+		const forever = (size: number) => () => {
+			while (size > 0) linear(1000);
+		};
+		assert.throws(
+			() => Growth.assertOrder(forever, { from: 1000, order: 1, runLimitMs: 200, label: "loop" }),
+			/^Growth: one run at size 1000 was stopped after 200 ms \[loop\]/,
+		);
+		// The large size alone runs away: the small one is measured first and does not hide it.
+		assert.throws(
+			() =>
+				Growth.assertOrder((size) => (size > 1000 ? forever(size) : () => linear(200_000)), {
+					from: 1000,
+					order: 1,
+					runLimitMs: 200,
+				}),
+			/^Growth: one run at size 4000 was stopped after 200 ms/,
+		);
+	});
+
+	it("passes an error the work throws through unchanged", () => {
+		const thrown = new RangeError("mine");
+		assert.throws(
+			() =>
+				Growth.assertOrder(
+					() => () => {
+						throw thrown;
+					},
+					{ from: 1000, order: 1 },
+				),
+			thrown,
+		);
 	});
 
 	// A larger input that costs less than a quarter of the smaller one is not a measurement of growth at all.

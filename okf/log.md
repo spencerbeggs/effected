@@ -14,6 +14,9 @@
 * Updated package-json
 * Updated toml
 * Updated walker
+* Updated @effected/testing
+* Updated The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
+* Updated workspace
 
 ## 2026-12-20
 

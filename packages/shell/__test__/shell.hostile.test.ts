@@ -23,7 +23,7 @@ const MEASURED = MEGABYTE / 16;
  * fails with: linear
  * is near 4, quadratic near 16. Each size is the fastest of five CPU-time samples, a sample shorter than 5 ms is a
  * batch of repeats, so a fast parse is measured on real work and not on timer noise, and a ratio of 10 or more is
- * measured again, up to three rounds, so one pause cannot fail a linear parse, while a quadratic one fails every
+ * measured again, over two seconds of CPU, so one pause cannot fail a linear parse, while a quadratic one fails every
  * round. `full.script` is the parse of the whole megabyte, for the units that read it.
  *
  * Growth is measured to 64 KiB, not to the megabyte the unit parses: a quadratic scan reads 16x at any size, and a

@@ -377,7 +377,7 @@ describe("hostility: internal cap wiring", () => {
 
 // The growth of an operation's time from size `from` to size `to`, as `Growth.measure` times it: each size is the
 // fastest of five CPU-time samples, a sample shorter than 5 ms is a batch of repeats, and a ratio at or over
-// `bound` is measured again, up to three rounds, so one pause can not fail linear work while superlinear work fails
+// `bound` is measured again, over two seconds of CPU, so one pause can not fail linear work while superlinear work fails
 // every round. No unit here bounds an elapsed time: a bound in milliseconds holds on one machine and fails on a
 // loaded runner, and a ratio holds on both (#1415).
 const growth = (make: (n: number) => () => unknown, from: number, to: number, bound: number): number =>

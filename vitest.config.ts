@@ -157,7 +157,14 @@ export default defineConfig({
 		],
 		pool: "forks",
 		// The hostile tier measures growth ratios: one file at a time, so no other file shares the runner (#1387).
-		...(tier === "hostile" ? { fileParallelism: false } : {}),
+		// And V8 optimizes on the main thread. On its own thread it leaves the check timing code that is not optimized
+		// yet, and its CPU time counts in the check's: linear parses read up to 16x at 4x the size on Linux, and under
+		// 8x without it, where quadratic work reads 16x either way (#1688). The larger young generation keeps the
+		// collector from copying the large size's live objects over and over, which costs a linear parse twice as much
+		// per character at the large size as at the small one.
+		...(tier === "hostile"
+			? { fileParallelism: false, execArgv: ["--no-concurrent-recompilation", "--max-semi-space-size=128"] }
+			: {}),
 		// Resolved against THIS file, not the cwd. A bare relative path here
 		// resolves against wherever vitest was invoked, so a run from inside a
 		// package that points `--config` here dies with

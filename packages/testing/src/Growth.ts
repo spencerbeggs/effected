@@ -1,5 +1,6 @@
 import { AssertionError } from "node:assert/strict";
 import { appendFileSync } from "node:fs";
+import { Script } from "node:vm";
 
 /** How a growth measurement is sized and bounded. */
 export interface GrowthOptions {
@@ -19,6 +20,11 @@ export interface GrowthOptions {
 	 * failure message and report line, so a unit that fails can be named when every unit shares one call site.
 	 */
 	readonly label?: string;
+	/**
+	 * The longest the first run at each size may take, in milliseconds of elapsed time, before it is stopped and the
+	 * check fails. Defaults to 20 seconds. It is a backstop against a hang, not a bound on the work.
+	 */
+	readonly runLimitMs?: number;
 }
 
 /** What a growth measurement found. */
@@ -37,8 +43,21 @@ export interface GrowthResult {
 const FLOOR_MS = 5;
 /** Samples per size, per round. The fastest is kept: noise only ever adds time. */
 const SAMPLES = 5;
-/** Rounds: a ratio at or over the bound is measured again, so one pause cannot fail fast work. */
+/** A ratio at or over the bound is measured again for at least this many rounds, so one pause cannot fail fast work. */
 const ROUNDS = 3;
+/**
+ * And until the rounds have spent this much CPU. A run is slow until the compiler has optimized it, and on a Linux
+ * runner that took longer than three rounds of a short run: one parse read 3.5 ms as the large size of a check and
+ * 0.65 ms as the small size of the next. Work that really grows too fast reads the same ratio however long it is
+ * measured, so this costs a failing check two seconds and changes no verdict on it.
+ */
+const RETRY_BUDGET_MS = 2000;
+/**
+ * The longest one run may take before it is stopped and fails the check, in milliseconds. Linear work at the sizes
+ * used here takes milliseconds, or a few seconds at megabytes. Work that turned quadratic can take minutes, and
+ * vitest cannot interrupt a synchronous test at its timeout, so without this it hangs the run.
+ */
+const RUN_LIMIT_MS = 20_000;
 /** A workload still under the floor after this many repetitions is not measurable. */
 const MAX_REPETITIONS = 200_000;
 /** Once a size has been sampled for this long, it is not sampled again in the round: a slow size is already clear. */
@@ -81,13 +100,55 @@ const batch = (run: () => unknown, repetitions: number): number => {
 	return elapsed;
 };
 
+const RUNAWAY = "__effectedGrowthRun";
+const runaway = new Script(`globalThis.${RUNAWAY}()`);
+
+/**
+ * Runs `work` once and stops it at `limitMs`. The `vm` watchdog is the one thing that ends a synchronous call from
+ * inside its own process. It is used for the first run at each size only: a later run costs what that one did.
+ */
+const limited = (work: () => void, limitMs: number, size: number, tag: string): void => {
+	const scope = globalThis as Record<string, unknown>;
+	const outer = scope[RUNAWAY];
+	scope[RUNAWAY] = work;
+	try {
+		runaway.runInThisContext({ timeout: limitMs });
+	} catch (error) {
+		if ((error as { readonly code?: unknown } | undefined)?.code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw error;
+		throw new AssertionError({
+			message:
+				`Growth: one run at size ${size} was stopped after ${limitMs} ms${tag}. The work grows too fast to measure ` +
+				"at this size, or the size is far larger than the check needs.",
+		});
+	} finally {
+		scope[RUNAWAY] = outer;
+	}
+};
+
 /** The repetition count at which one batch of `run` reaches the floor, and what the very first run cost. */
-const calibrate = (run: () => unknown, tag: string): { readonly repetitions: number; readonly firstMs: number } => {
+const calibrate = (
+	run: () => unknown,
+	size: number,
+	limitMs: number,
+	tag: string,
+): { readonly repetitions: number; readonly firstMs: number } => {
 	let repetitions = 1;
 	let firstMs = Number.NaN;
 	for (;;) {
-		const elapsed = batch(run, repetitions);
-		if (Number.isNaN(firstMs)) firstMs = elapsed;
+		let elapsed = 0;
+		if (Number.isNaN(firstMs)) {
+			limited(
+				() => {
+					elapsed = batch(run, 1);
+				},
+				limitMs,
+				size,
+				tag,
+			);
+			firstMs = elapsed;
+		} else {
+			elapsed = batch(run, repetitions);
+		}
 		if (elapsed >= FLOOR_MS) return { repetitions, firstMs };
 		if (repetitions >= MAX_REPETITIONS) throw new Error(unmeasured(tag));
 		const wanted = elapsed > 0 ? Math.ceil((repetitions * FLOOR_MS * 1.25) / elapsed) : repetitions * 16;
@@ -139,19 +200,29 @@ const measure = (
 	// One run on an input of its own, thrown away: whatever the first run of this work in the process pays once
 	// (modules, tables built on first use, a cold compiler) is paid here, so the first run of each measured input
 	// below is slower than its later runs only if that input caches its own answer.
-	kept[0] = make(options.from)();
+	const limitMs = options.runLimitMs ?? RUN_LIMIT_MS;
+	const warm = make(options.from);
+	limited(
+		() => {
+			kept[0] = warm();
+		},
+		limitMs,
+		options.from,
+		tag,
+	);
 	const small = make(options.from);
 	const large = make(options.from * factor);
 	// Calibration is also the warm-up: each thunk has run to its floor before any sample is kept.
-	const smallCalibration = calibrate(small, tag);
-	const largeCalibration = calibrate(large, tag);
+	const smallCalibration = calibrate(small, options.from, limitMs, tag);
+	const largeCalibration = calibrate(large, options.from * factor, limitMs, tag);
 	const smallRepetitions = smallCalibration.repetitions;
 	const largeRepetitions = largeCalibration.repetitions;
 	let smallMs = Number.POSITIVE_INFINITY;
 	let largeMs = Number.POSITIVE_INFINITY;
 	let ratio = Number.NaN;
 	let rounds = 0;
-	for (let round = 0; round < ROUNDS; round += 1) {
+	const started = cpuNow();
+	while (rounds < ROUNDS || cpuNow() - started < RETRY_BUDGET_MS) {
 		rounds += 1;
 		smallMs = Math.min(smallMs, fastest(small, smallRepetitions));
 		largeMs = Math.min(largeMs, fastest(large, largeRepetitions));
@@ -238,8 +309,9 @@ const assertOrder = (
  * A complexity guarantee is checked as a ratio, the time at `from * factor` against the time at `from`, because a
  * ratio holds on any runner where an elapsed-time ceiling does not. Time is CPU time of the process, user plus
  * system, which counts the collector's threads too. Each size is timed as the fastest of five samples, a sample
- * shorter than 5 ms is a batch of repetitions, and a ratio at or over the bound is measured again, up to three
- * rounds. A size that takes over a second is sampled once, and a ratio eight times its bound is not measured again,
+ * shorter than 5 ms is a batch of repetitions, and a ratio at or over the bound is measured again for at least three
+ * rounds and two seconds of CPU, which outlasts a compiler still warming up. The first run at each size is stopped
+ * after `runLimitMs` and fails the check, so work that turned quadratic cannot hang the run. A size that takes over a second is sampled once, and a ratio eight times its bound is not measured again,
  * so a regression to exponential work fails in about the time of two runs of it. A test file that reads this is
  * named `.hostile.test.ts`, which runs it one file at a time.
  *

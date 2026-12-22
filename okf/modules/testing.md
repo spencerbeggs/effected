@@ -53,10 +53,10 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-20T01:05:24Z
+  at: 2026-12-22T21:31:03Z
 x-okfit-integrity:
   generated:
-    body: 178f564d1883bf17
+    body: a5e2dedd8034144c
 ---
 
 # @effected/testing
@@ -493,11 +493,12 @@ The policy is fixed in the package, not chosen per call site:
 | Clock | CPU time of the process, user plus system, not wall time |
 | Samples per size | the fastest of five, per round |
 | Floor | a sample under 5 ms is a batch of repetitions |
-| Rounds | up to three, while the ratio is at or over the bound |
+| Rounds | while the ratio is at or over the bound, at least three and until they have spent two seconds of CPU |
+| Run limit | the first run at each size is stopped after 20 s of elapsed time (`runLimitMs`) and fails the check |
 | Bound, order 1 (linear reads about 4) | ratio under 10 |
 | Bound, order 2 (quadratic reads about 16) | ratio under 32 |
 
-Three properties of the measurement matter to a caller:
+These properties of the measurement matter to a caller:
 
 - **It stops early on a hopeless ratio.** A ratio at eight times its bound
   is not measured again, and a size that has been sampled for over a
@@ -506,6 +507,31 @@ Three properties of the measurement matter to a caller:
   where three rounds of five samples took minutes. The cost is that a
   first round that noisy fails without a retry; the control's quadratic
   (16 against 10) and cubic (64 against 32) sit well inside eight times.
+- **It outlasts the compiler.** A run is slow until V8 has optimized it. On
+  Linux one linear shell parse read 3.5 ms as the large size of a check and
+  0.65 ms as the small size of the next, so the ratio was over 10 with
+  nothing wrong. Two things answer that (#1688). An over-bound ratio is
+  measured again for two seconds of CPU, not three rounds alone. And the
+  hostile tier runs its workers with `--no-concurrent-recompilation`, which
+  `vitest.config.ts` sets and the control pins: with it V8 optimizes on the
+  main thread, so no sample is taken while another thread is still
+  compiling and none is charged that thread's CPU. Over 111 shell units
+  timed in one round on Linux, the worst ratio of a pass was 10.9 to 16.5
+  without the flag and 6.3 to 7.4 with it, and quadratic work read about 16
+  either way.
+- **It keeps the collector out of the ratio.** The tier also sets
+  `--max-semi-space-size=128`. A parse that holds more than the default
+  young generation has its live objects copied again and again, so
+  markdown's `[a](<b` cost 0.66 µs a unit at 5,000 units and 1.25 at
+  160,000, and a flat 0.6 to 0.7 with the larger one. Over the shell,
+  markdown, kit, commands and package-json checks on macOS, those reading
+  over 6 fell from 19 to 6 and the worst from 9.3 to 7.2.
+- **It cannot hang.** vitest's timeout cannot interrupt a synchronous call,
+  so work that turned quadratic at a large size used to run for minutes.
+  The first run at each size goes through a `node:vm` script with a
+  timeout, the one watchdog that ends a synchronous call from inside its
+  process. The limit is a backstop, never the bound a check passes or
+  fails on (#1722).
 - **It keeps each run's result.** Every run's return value is stored where
   the rest of the program could read it. A call whose result nothing reads
   is one the optimizer may drop once the loop is hot, and a dropped call
