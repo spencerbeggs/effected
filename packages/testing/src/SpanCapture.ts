@@ -1,4 +1,4 @@
-import { Context, Effect, Exit, Layer, Option, Tracer } from "effect";
+import { Context, Effect, Exit, Fiber, Layer, Option, Tracer } from "effect";
 import { walkAncestors } from "./internal/ancestors.js";
 
 /**
@@ -210,30 +210,8 @@ export class SpanCapture extends Context.Service<SpanCapture, SpanCaptureShape>(
 	 * has finished, so a span reads `"unended"` only when nothing ended it, such as one made with `Effect.makeSpan`
 	 * and never closed. Each call captures on its own, so two runs in one test never see each other's spans.
 	 *
-	 * `options.onEnd` runs inside each span's `end`, before the end is recorded ({@link SpanCaptureOptions}). A fiber
-	 * the effect forks inherits the capture, so a test that must interrupt a fiber as one of its spans ends forks it
-	 * inside `effect` and interrupts it from `onEnd`.
-	 *
-	 * @example
-	 * ```ts
-	 * import { assert, it } from "@effect/vitest";
-	 * import { SpanCapture } from "@effected/plugin/testing";
-	 * import { Effect, Fiber } from "effect";
-	 *
-	 * it.effect("ends the step once when its fiber is interrupted while it ends", () =>
-	 *   Effect.gen(function* () {
-	 *     let fiber: Fiber.Fiber<unknown, unknown> | undefined;
-	 *     const { spans } = yield* SpanCapture.run(
-	 *       Effect.gen(function* () {
-	 *         fiber = yield* Effect.forkChild(Effect.void.pipe(Effect.withSpan("Jobs.step"), Effect.withSpan("Jobs.run")));
-	 *         return yield* Fiber.await(fiber);
-	 *       }),
-	 *       { onEnd: (span) => (span.name === "Jobs.step" ? fiber?.interruptUnsafe() : undefined) },
-	 *     );
-	 *     assert.strictEqual(spans.find((span) => span.name === "Jobs.step")?.timesEnded, 1);
-	 *   }),
-	 * );
-	 * ```
+	 * `options.onEnd` runs inside each span's `end`, before the end is recorded ({@link SpanCaptureOptions}). To
+	 * interrupt the effect as one of its spans ends, use {@link SpanCapture.runForked}.
 	 */
 	static readonly run = <A, E, R>(
 		effect: Effect.Effect<A, E, R>,
@@ -244,6 +222,58 @@ export class SpanCapture extends Context.Service<SpanCapture, SpanCaptureShape>(
 			return Effect.exit(effect).pipe(
 				Effect.withTracer(tracer),
 				Effect.flatMap((exit) => Effect.map(shape.spans, (spans) => ({ exit, spans }))),
+			);
+		});
+
+	/**
+	 * {@link SpanCapture.run} with the effect on a fiber of its own, which `onEnd` can interrupt: for a test that lands
+	 * an interruption at the instant a span ends.
+	 *
+	 * @remarks
+	 * `onEnd` is {@link SpanCaptureOptions.onEnd} with a second argument, `interrupt`, which asks the forked fiber to
+	 * stop and returns at once. The `end` in progress completes and is recorded, and the fiber stops at its next
+	 * interruptible step, so an effect with no such step left can still succeed: assert on the `exit` to know the
+	 * interruption landed. Calling it after the fiber is done does nothing.
+	 *
+	 * The answer is `run`'s: `exit` is the forked fiber's own, and it is read once that fiber is done, its finalizers
+	 * included. Interrupting the caller interrupts the forked fiber too.
+	 *
+	 * @example
+	 * ```ts
+	 * import { assert, it } from "@effect/vitest";
+	 * import { SpanCapture } from "@effected/plugin/testing";
+	 * import { Effect, Exit } from "effect";
+	 *
+	 * it.effect("ends the step once when the job is interrupted while it ends", () =>
+	 *   Effect.gen(function* () {
+	 *     const { exit, spans } = yield* SpanCapture.runForked(
+	 *       Effect.void.pipe(Effect.withSpan("Jobs.step"), Effect.withSpan("Jobs.run")),
+	 *       { onEnd: (span, interrupt) => (span.name === "Jobs.step" ? interrupt() : undefined) },
+	 *     );
+	 *     assert.isTrue(Exit.hasInterrupts(exit));
+	 *     assert.strictEqual(spans.find((span) => span.name === "Jobs.step")?.timesEnded, 1);
+	 *   }),
+	 * );
+	 * ```
+	 *
+	 * @param effect - The effect to fork and capture.
+	 * @param options - `onEnd`, given each span as it ends and the `interrupt` of the forked fiber.
+	 */
+	static readonly runForked = <A, E, R>(
+		effect: Effect.Effect<A, E, R>,
+		options: { readonly onEnd: (span: CapturedSpan, interrupt: () => void) => void },
+	): Effect.Effect<{ readonly exit: Exit.Exit<A, E>; readonly spans: ReadonlyArray<CapturedSpan> }, never, R> =>
+		Effect.suspend(() => {
+			let interrupt = (): void => undefined;
+			// The fiber hands itself over before the effect's first span can start.
+			const forked = Effect.withFiber<A, E, R>((fiber) => {
+				interrupt = () => fiber.interruptUnsafe();
+				return effect;
+			});
+			return SpanCapture.run(
+				// A child fiber, so it ends with its caller.
+				Effect.flatMap(Effect.forkChild(forked), Fiber.join),
+				{ onEnd: (span) => options.onEnd(span, () => interrupt()) },
 			);
 		});
 

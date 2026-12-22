@@ -3,7 +3,8 @@
 Structured command running and CLI tool discovery over core's
 `ChildProcessSpawner`: **run a command and get a typed result** (`Run`), and
 **find out whether a tool is here and which copy to use** (`ToolDiscovery`),
-plus `RunOnce`, `PrebuiltBinary`, `LocalExec.parse`, behind `./node-sync`,
+plus `RunOnce`, `PrebuiltBinary`, `LocalExec.parse`, `ExecutableLookup`,
+`ModuleImport`, behind `./node-sync`,
 `ModuleResolution`, and behind `./node-bounded`, `runBounded` for a plain
 Node program that loads no Effect. Boundary tier; `effect` is the only peer.
 
@@ -55,6 +56,11 @@ at `okf/modules/commands.md` and load what the task needs:
   `okf/modules/commands.md` (prebuilt binaries and launcher argv; anchored
   module resolution) — Load when: touching those modules,
   `src/internal/anchor.ts`, or the `ALIASES` table.
+- `ExecutableLookup` (what counts as excluded, why a failed read refuses, why
+  walker's confinement is not used) and `ModuleImport` (why its table is on
+  `globalThis`, what uses budget) → `okf/modules/commands.md` (finding an
+  executable without running it; versioned module imports) — Load when:
+  touching `src/ExecutableLookup.ts`, `src/ModuleImport.ts` or their tests.
 - `runBounded` and the `./node-bounded` entry (the result union, the
   signal order, the process group, handing a parent signal back, the
   built-entry proof that it loads without `effect`) →
@@ -86,6 +92,8 @@ Rules that bite while editing:
 - **`ModuleLoadError` never carries the module's text on `message` or
   `cause`.** It is on `underlying`, as `Redacted`, because default renderers
   print `cause`.
+- **`ModuleImport`'s table shape is a contract between copies of the
+  package.** Change the shape and the `Symbol.for` key changes with it.
 - **`src/node-bounded.ts` imports `node:` built-ins and nothing else**,
   not even another module of this package: `__test__/entrypoints.test.ts`
   fails on any other import in the built entry. Its test children end

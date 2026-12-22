@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-22T21:03:18Z
+  at: 2026-12-22T22:37:36Z
 x-okfit-integrity:
   generated:
-    body: 020b02e5f731474f
+    body: 040ad085a1999202
 ---
 
 # @effected/memfs
@@ -179,7 +179,7 @@ service. Consumers that compose two memory layers with `Layer.merge` get
 two `Volume`s and the last wins — as `FileSystem` already behaves.
 
 Helpers: `file`, `directory`, `symlink` (seed entries), `failTimes`,
-`die`, `gate`, `interleave`, `directoryWritePermission`, `wrapFile(file, overrides)`, `errno(code, syscall, path?)` and the
+`die`, `gate`, `interleave`, `marker`, `onEveryCall`, `directoryWritePermission`, `wrapFile(file, overrides)`, `errno(code, syscall, path?)` and the
 `Volume` key.
 
 `watchEvents: "manual"` stops the volume's own mutations from publishing
@@ -278,7 +278,7 @@ arbitrary base:
   `arrivedWhileHolding` means it ran before the release. `callsTo(path)`
   is the same count for one path, as the call spelled it; read it before
   and after an event for that event's share.
-- `interleave(run, { path?, when?, at?, nth?, times? })` — a fault value that runs a
+- `interleave(run, { path?, when?, at?, nth?, times?, after? })` — a fault value that runs a
   change of the test's own right before or right after a matching call, which
   itself always runs for real: the double for a path that becomes a link
   between a check and the use. `run` gets the unfaulted base, so it never
@@ -289,6 +289,19 @@ arbitrary base:
   matching call, counted per build too. A `run` that fails is a defect
   and `ran` counts completed runs, because a race that was never staged must
   not pass. `at: "after"` runs after a typed failure too.
+- `marker()` and `onEveryCall(interleave)` — "before the first call after this
+  point" (okfit's F14, which counted a dry run's calls across every member and
+  swapped at the next one). `after: { marker, mark? }` matches only calls made
+  once the marker has that many marks. With it one selection serves every
+  member the value is registered on in a build, so `nth` and `times` count
+  across them; without it they count per member, as they always have. `mark()`
+  is synchronous, so a span-end callback can call it. `onEveryCall` lists every
+  member the recorder knows except the six derived ones, which are reached
+  through their own calls, and `watch`.
+- **Declined: an interleave on a `File` member**, for a change between a
+  handle's `stat` and its first `read`. `wrapFile` has no filesystem to give
+  `run`, and its `read` override that makes the change and then calls
+  `file.read` is already that in one line.
 - `MemoryFileSystemFaultsFactory` — `(base) => faults`, where `base` is
   the **unfaulted** filesystem, so a handler can rewrite arguments and
   delegate without re-entering its own fault.

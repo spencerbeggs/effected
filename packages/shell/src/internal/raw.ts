@@ -89,6 +89,7 @@ export const SHELL_DIAGNOSTIC_CODES = [
 	"QuotedCloserInExpansion",
 	"MissingRedirectionTarget",
 	"EmptyCommand",
+	"UnreadAlias",
 	"DiagnosticLimitReached",
 ] as const;
 

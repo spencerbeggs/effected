@@ -11,9 +11,9 @@
 | `ShellAssignmentBuiltin` | Class | The options and operands of an assignment builtin, `declare`, `typeset`, `local`, `export` or `readonly`, as bash reads them; `ShellCommand`'s `assignmentBuiltin`. | declare typeset local export readonly options and operands as bash reads them, which array keys are strings |
 | `ShellBarePart` | Class | Unquoted text with no expansion in it. | unquoted literal text in a shell word, backslash escapes removed |
 | `ShellBracePart` | Class | A span brace expansion would rewrite, such as `{commit,}` or `{1..3}`. | brace expansion span the shell would rewrite, fail closed on `git {commit,}` |
-| `ShellCommand` | Class | The command a segment runs, resolved from its words. | resolve a segment's command name and args, unwrap sudo env exec nohup time, bash -c and eval script string |
+| `ShellCommand` | Class | The command a segment runs, resolved from its words. | resolve a segment's command name and args, unwrap sudo env exec nohup time, bash -c and eval script string, env -S split string |
 | `ShellCommandSubstitutionPart` | Class | A command substitution: `$(…)` (`style` `"dollar"`) or a backtick pair (`style` `"backtick"`). | nested dollar-paren or backtick command text to parse and inspect |
-| `ShellCommandWalk` | Class | The result of `ShellScript.allCommands`: every script it parsed and every substitution it stopped at. | every command at every depth through substitutions, with truncations a guard must refuse |
+| `ShellCommandWalk` | Class | The result of `ShellScript.allCommands`: every script it parsed and everything it stopped at. | every command at every depth through substitutions, bash -c, eval and aliases, with truncations a guard must refuse |
 | `ShellComment` | Class | A comment, from an unquoted `#` at the start of a word to the end of its line. | read a shell comment's text and offsets |
 | `ShellDiagnostic` | Class | Something a parse could not finish or found malformed, with the span it concerns. | refuse input a parse could not finish, unterminated quote or substitution with offset |
 | `ShellDiagnosticCode` | Variable + TypeAlias | What a `ShellDiagnostic` reports. | route why a command string parse was odd, unterminated quote heredoc bad escape |
@@ -23,14 +23,14 @@
 | `ShellGlobPart` | Class | Unquoted pathname-expansion syntax: `*`, `?` or a bracket expression `[…]`. A run of adjacent glob syntax is one part. | unquoted pathname-expansion syntax in a shell word, star question-mark bracket |
 | `ShellGroup` | Class | One `( … )` group of a script: a subshell, so a `cd` inside it changes nothing after its `)`. | which parenthesized subshell a command runs in, so a cd inside it does not leak |
 | `ShellHeredoc` | Class | The body of a heredoc, attached as the target of the `<<` or `<<-` redirection that introduced it. | read a heredoc body and delimiter, commit message passed through a heredoc |
-| `ShellNestedScript` | Class | One script in a `ShellCommandWalk`: the top-level script, or the parsed body of a command or process substitution. | one parsed substitution body reached by a walk, its depth and parent |
+| `ShellNestedScript` | Class | One script in a `ShellCommandWalk`: the top-level script, the parsed body of a command or process substitution, or the parsed script of a `bash -c` or an `eval`. | one parsed substitution body reached by a walk, its depth and parent |
 | `ShellOpaquePart` | Class | Text the lexer could not classify: an unterminated quote or substitution running to the end of the input, an array value's `(…)` (in an assignment, or an assignment builtin's argument such as `declare -A h=([k]=1)`), the `[ … ]` subscript of a command-position word starting `NAME[` that is not an assignment (`a[1<<2]`, `a[$(cmd)]=1`), or the empty target of a redirection with nothing after it. | text a lexer could not finish, never literal, unterminated quote to end of input |
 | `ShellOperator` | Variable + TypeAlias | The control operators that join one segment to the next. | control operators joining commands, and-or, pipe, semicolon, background, newline |
 | `ShellProcessSubstitutionPart` | Class | A process substitution, `<(…)` or `>(…)`. | process substitution body to parse and inspect, input or output direction |
 | `ShellRedirection` | Class | One redirection of a simple command. | read a command's output or input redirections, file descriptor, operator and target |
 | `ShellRedirectionMode` | Variable + TypeAlias | How a redirection uses its target, from `ShellRedirection.mode`. | does a redirection write a file, output append read-write versus descriptor duplicate |
 | `ShellRedirectionOperator` | Variable + TypeAlias | The redirection operators. | redirection operator vocabulary, output, append, input, heredoc, descriptor duplication |
-| `ShellScript` | Class | The result of `ShellSyntax.parse`: a command string lexed and segmented, never evaluated. | list every command and substitution a command string would run, read diagnostics |
+| `ShellScript` | Class | The result of `ShellSyntax.parse`: a command string lexed and segmented, never evaluated. | list every command and substitution a command string would run, read diagnostics, expand known aliases, what does this line run |
 | `ShellSegment` | Class | One simple command of a script. | one simple command between control operators, words, assignments, redirections |
 | `ShellSegmentRole` | Variable + TypeAlias | What a segment is. | tell a command from a double-bracket test operand or a case pattern |
 | `ShellSingleQuotedPart` | Class | A single-quoted string, `'…'`. Everything inside is literal. | single-quoted literal text in a shell word |

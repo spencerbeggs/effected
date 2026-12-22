@@ -33,8 +33,18 @@
  * @packageDocumentation
  */
 
+export type { ExecutableLookupOptions } from "./ExecutableLookup.js";
+export {
+	ExecutableLookup,
+	ExecutableLookupError,
+	ExecutableSearch,
+	FoundExecutable,
+	RefusedExecutable,
+} from "./ExecutableLookup.js";
 export type { LauncherPrefixes, LocalExecShape, ParsedInvocation } from "./LocalExec.js";
 export { ExecContext, ExecKind, Launcher, LocalExec, LocalExecError } from "./LocalExec.js";
+export type { ModuleImportOptions } from "./ModuleImport.js";
+export { ModuleImport, ModuleImportBudgetError, ModuleImportError } from "./ModuleImport.js";
 export { OutputVeil } from "./OutputVeil.js";
 export type { PrebuiltBinarySpec, PrebuiltHost, PrebuiltTarget } from "./PrebuiltBinary.js";
 export { PrebuiltBinary, PrebuiltBinaryError, PrebuiltBinaryReason, ResolvedPrebuilt } from "./PrebuiltBinary.js";

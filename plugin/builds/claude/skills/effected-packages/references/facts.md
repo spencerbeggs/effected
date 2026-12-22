@@ -47,7 +47,7 @@ graph.commit([FactGraph.set(files.get("a.md"), "Alpha\nedited")]).recomputed; //
 ## Gotchas
 
 - **Membership is an input.** `peek`, `keys`, `current`, `revision`, `takeLog` and `get` fail inside a compute function (`get-inside-compute`), because they record no dependency. Commit the list of keys to a source and read that.
-- **A source-family member cannot be created inside a compute function.** Get it in the family's `build`, or before the commit that makes a fact read it. A fact-family member can be.
+- **A source-family member cannot be created inside a compute function.** Get it before anything reads the fact that needs it. Getting it in a fact family's `build` is not enough: when a compute calls that family's `get` for a new key, `build` runs inside the compute, the call is refused (`get-inside-compute`), and the new member keeps that failure until `remove(key)`. A fact-family member whose `build` creates no source can be created there.
 - **`read` works only while its own compute function runs.** After an `await`, or inside another fact's compute, it throws `read-outside-compute`.
 - **A compute that throws is a value, not an exception.** `FactFailure.fact` and `.key` name the fact that threw, not the one you asked for, and `.cause` is what was thrown. Catching a failed dependency inside a compute does not save the fact.
 - **A cycle is a `FactFailure` with a `FactCycle` cause**, and a commit that breaks it recovers. Its `path` is for people: do not branch on it.

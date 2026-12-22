@@ -9,7 +9,8 @@ import { existsSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { Effect, Option, Redacted, Schema } from "effect";
 import { requireFrom, requireResolve, toPath } from "./internal/anchor.js";
-import { errorCode } from "./internal/errorCode.js";
+import { errorCode, errorCodeField } from "./internal/errorCode.js";
+import { dynamicImport } from "./internal/importer.js";
 import { isInstalled } from "./internal/installed.js";
 
 /**
@@ -73,10 +74,6 @@ export interface ModuleLoadOptions {
 	readonly importer?: ((url: string) => Promise<unknown>) | undefined;
 }
 
-// Both comments keep a bundler from rewriting a target known only at run time: webpack would compile the computed
-// specifier into a context module, and Vite would warn about it.
-const defaultImporter = (url: string): Promise<unknown> => import(/* webpackIgnore: true */ /* @vite-ignore */ url);
-
 /**
  * Why an installed optional module could not be loaded.
  *
@@ -132,18 +129,8 @@ export class ModuleLoadError extends Schema.TaggedError<ModuleLoadError>()("Modu
 	}
 }
 
-/** An error-code constant (`ERR_DLOPEN_FAILED`): bounded and upper-case, so no path or prose a module sets passes. */
-const ERROR_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
-
-const loadError = (reason: ModuleLoadReason, specifier: string, thrown: unknown): ModuleLoadError => {
-	const code = errorCode(thrown);
-	return ModuleLoadError.make({
-		reason,
-		specifier,
-		...(typeof code === "string" && ERROR_CODE.test(code) ? { code } : {}),
-		underlying: Redacted.make(thrown),
-	});
-};
+const loadError = (reason: ModuleLoadReason, specifier: string, thrown: unknown): ModuleLoadError =>
+	ModuleLoadError.make({ reason, specifier, ...errorCodeField(thrown), underlying: Redacted.make(thrown) });
 
 /** The package a bare specifier names (`@acme/sdk/sub` is `@acme/sdk`); `undefined` for a path or a URL. */
 const packageOf = (specifier: string): string | undefined => /^(?:@[^/]+\/)?[^./@#][^/:]*(?=\/|$)/.exec(specifier)?.[0];
@@ -250,7 +237,7 @@ export class ModuleResolution {
 	static readonly load = (entry: string, options?: ModuleLoadOptions): Promise<unknown> => {
 		const path = entry.startsWith("file:") ? undefined : entryPath(entry);
 		const url = path === undefined ? entry : pathToFileURL(path).href;
-		return (options?.importer ?? defaultImporter)(url);
+		return (options?.importer ?? dynamicImport)(url);
 	};
 
 	/**

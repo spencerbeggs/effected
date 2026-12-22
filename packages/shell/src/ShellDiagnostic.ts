@@ -56,8 +56,12 @@ import { SHELL_DIAGNOSTIC_CODES } from "./internal/raw.js";
  * - `MissingRedirectionTarget`: a redirection operator with no word after it.
  * - `EmptyCommand`: a control operator with no command before it, as in
  *   `&& ls`, which bash rejects as a syntax error.
+ * - `UnreadAlias`: a word bash expands as an alias, or may, that the alias
+ *   expansion of `ShellScript.commands` and `ShellScript.allCommands` left as
+ *   written, so what it runs is not known. One per such word, in the expanded
+ *   script alone, after the parse's own; `ShellSyntax.parse` never records it.
  * - `DiagnosticLimitReached`: the parse recorded its limit of 1000
- *   diagnostics and dropped the rest. Always the last diagnostic when
+ *   diagnostics and dropped the rest. Always the parse's last diagnostic when
  *   present.
  *
  * @public
@@ -91,6 +95,7 @@ const MESSAGES: Readonly<Record<ShellDiagnosticCode, string>> = {
 	InvalidAnsiCEscape: "escape names a code point above U+10FFFF",
 	MissingRedirectionTarget: "redirection has no target",
 	EmptyCommand: "control operator has no command before it",
+	UnreadAlias: "alias use could not be expanded, so its command is not known",
 	DiagnosticLimitReached: "too many diagnostics; the rest were dropped",
 };
 

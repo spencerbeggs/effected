@@ -3,8 +3,11 @@
 // through every nested substitution that `allCommands` returns.
 
 import { Option, Schema } from "effect";
+import type { AliasTable } from "./aliases.js";
+import { aliasTable, expandAliases } from "./aliases.js";
 import { materialize } from "./materialize.js";
-import { ShellCommand } from "./ShellCommand.js";
+import type { CommandString } from "./ShellCommand.js";
+import { ShellCommand, readCommandString } from "./ShellCommand.js";
 import { ShellComment } from "./ShellComment.js";
 import { ShellDiagnostic } from "./ShellDiagnostic.js";
 import { ShellFunction } from "./ShellFunction.js";
@@ -46,7 +49,32 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 	 * One entry per segment, through `ShellCommand.fromSegment`: reserved
 	 * words skipped, wrappers unwrapped, the name read only when literal.
 	 * Commands inside command and process substitutions are not included;
-	 * {@link ShellScript.allCommands} reaches them at every depth.
+	 * {@link ShellScript.allCommands} reaches them at every depth, and the
+	 * script of a `bash -c` or an `eval`.
+	 *
+	 * With `options.aliases`, a map from alias name to body, the commands are
+	 * those of this script after bash's alias expansion, so with
+	 * `gc` as `git commit`, `gc -m wip` is `git` with `commit -m wip`. It is
+	 * bash's default mode, checked against bash 3.2 and 5.0 to 5.3: a name is
+	 * expanded only when written bare (`\gc` and `'gc'` are not) and in
+	 * command position, reserved words and assignments before it included, or
+	 * right after an alias whose body ends in a blank (`sudo` as `sudo `);
+	 * inside its own expansion an alias is not expanded again. The aliases are
+	 * taken as defined before the script starts: an `alias` or `unalias` in
+	 * the script changes nothing here.
+	 *
+	 * A use that cannot be expanded exactly gives a command with `name` `None`
+	 * and `args` from that word on, never the alias's own name: a body that is
+	 * more than simple commands joined by `&&`, `||`, `;`, `|`, `|&` or `&` (a
+	 * compound command, a group, a comment, a heredoc, a line break, an open
+	 * quote, a trailing operator, no text), an alias of a reserved word or of
+	 * a name being defined as a function, a use bash versions read differently
+	 * (after a redirection), aliases nested more than 32 deep, and expansion
+	 * past 16 times the text and the bodies together.
+	 *
+	 * The words of a script that used an alias, and each command's `segment`,
+	 * are of the expanded text, not of `source`.
+	 * `allCommands({ aliases }).scripts[0]` holds that text.
 	 *
 	 * @example
 	 * ```ts
@@ -58,10 +86,22 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 	 * // => [ [ 'git', [ 'add', '-A' ] ], [ 'git', [ 'commit', '-m', '"wip"' ] ] ]
 	 * ```
 	 *
+	 * @param options - `aliases`, the bodies of the aliases in effect, by name.
 	 * @returns The resolved commands.
 	 */
-	commands(): ReadonlyArray<ShellCommand> {
-		return this.segments.map((segment) => ShellCommand.fromSegment(segment));
+	commands(options?: { readonly aliases?: ReadonlyMap<string, string> }): ReadonlyArray<ShellCommand> {
+		if (options?.aliases !== undefined)
+			return expanded(this, aliasTable(options.aliases), ShellScript.walkCharacterLimit).commands();
+		const unread = new Set<number>();
+		for (const { code, offset } of this.diagnostics) if (code === "UnreadAlias") unread.add(offset);
+		return this.segments.map((segment) => {
+			const command = ShellCommand.fromSegment(segment);
+			if (unread.size === 0) return command;
+			const at = segment.words.findIndex((word) => unread.has(word.start));
+			if (at === -1) return command;
+			const { wrappers, evaluated } = command;
+			return ShellCommand.make({ segment, name: Option.none(), args: segment.words.slice(at), wrappers, evaluated });
+		});
 	}
 
 	/**
@@ -94,7 +134,8 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 	 *
 	 * @remarks
 	 * A body that would pass it is recorded as a {@link ShellTruncation} with
-	 * the reason `"budget"`, and the walk stops.
+	 * the reason `"budget"`, and the walk stops. It also bounds the text one
+	 * script's aliases may add.
 	 */
 	static readonly walkCharacterLimit: number = 67_108_864;
 
@@ -137,6 +178,32 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 	 * is the default. `Infinity` lifts the depth
 	 * cap but not the character and script limits.
 	 *
+	 * With `commandStrings: true` the walk also parses what a command would run
+	 * as a command string: the script of `bash -c` and the other shells
+	 * `ShellCommand.commandString` reads, and the words of an `eval`, through
+	 * any wrapper and at any depth, so the walk's `commands()` answers what
+	 * `sudo env -S 'bash -c "git push"'` runs. Each is a
+	 * {@link ShellNestedScript} one deeper than its command's script, with no
+	 * `substitution`, after that script's substitutions, and shares the depth
+	 * cap and the budget, of which command strings may take 16 times the
+	 * source length whatever `maxDepth`. The shell itself stays a command of its own script. A
+	 * string the walk did not read, because a word of it has no literal
+	 * (`bash -c "$cmd"`), an option before it is unknown, or it is past the cap
+	 * or the budget, puts its command in the walk's `unread`, which makes
+	 * `truncated` `true`. A shell with no `-c` (`bash build.sh`, `bash` reading
+	 * its input), and every other command that runs text it is given
+	 * (`source`, `xargs`, `ssh`, `fish -c`, `csh -c`, `pwsh`, `cmd`), is only
+	 * its own name.
+	 *
+	 * With `aliases`, each script is the text after alias expansion, as
+	 * {@link ShellScript.commands} describes, `scripts[0]` included, and the
+	 * offsets of its segments and of the substitutions found in it are into
+	 * that script's own `source`. A use that was not expanded is an
+	 * `UnreadAlias` diagnostic of its script. A substitution and an `eval` read
+	 * the aliases of the script they sit in. A shell's `-c` script reads none,
+	 * as a new non-interactive shell starts with none, unless the shell is
+	 * given `-i`. The aliases' text counts towards the budget.
+	 *
 	 * @example
 	 * ```ts
 	 * import { ShellSyntax } from "@effected/shell";
@@ -150,93 +217,160 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 	 * // => true [ [ 'depth', 2, 'git commit' ] ]
 	 * ```
 	 *
-	 * @param options - `maxDepth`, the deepest substitution body to parse.
-	 * @returns The walk: every script parsed and every substitution it stopped at.
+	 * @example
+	 * ```ts
+	 * import { ShellSyntax } from "@effected/shell";
+	 * import { Option } from "effect";
+	 *
+	 * const walk = ShellSyntax.parse("sudo env -S 'bash -c \"gp --force\"'").allCommands({ commandStrings: true });
+	 * console.log(walk.commands().map((c) => Option.getOrUndefined(c.name)), walk.truncated);
+	 * // => [ 'bash', 'gp' ] false
+	 * const aliased = ShellSyntax.parse("eval gp --force").allCommands({
+	 *   commandStrings: true,
+	 *   aliases: new Map([["gp", "git push"]]),
+	 * });
+	 * console.log(aliased.commands().map((c) => Option.getOrUndefined(c.name)));
+	 * // => [ 'eval', 'git' ]
+	 * console.log(ShellSyntax.parse('bash -c "$cmd"').allCommands({ commandStrings: true }).truncated);
+	 * // => true
+	 * ```
+	 *
+	 * @param options - `maxDepth`, the deepest body to parse; `commandStrings`,
+	 * whether to parse the scripts of `bash -c` and `eval`; `aliases`, the
+	 * bodies of the aliases in effect, by name.
+	 * @returns The walk: every script parsed and everything it stopped at.
 	 */
-	allCommands(options?: { readonly maxDepth?: number }): ShellCommandWalk {
+	allCommands(options?: {
+		readonly maxDepth?: number;
+		readonly commandStrings?: boolean;
+		readonly aliases?: ReadonlyMap<string, string>;
+	}): ShellCommandWalk {
 		const requested: unknown = options?.maxDepth ?? ShellScript.defaultMaxDepth;
 		// `|| 0` turns -0 into 0; every non-number and every negative is 0.
 		const maxDepth = typeof requested === "number" && requested >= 0 ? Math.floor(requested) || 0 : 0;
+		const table = options?.aliases === undefined ? undefined : aliasTable(options.aliases);
+		const root = table === undefined ? this : expanded(this, table, ShellScript.walkCharacterLimit);
 		// `|| 0` covers `Infinity * 0` for an empty source.
-		const budget = Math.min(maxDepth * this.source.length || 0, ShellScript.walkCharacterLimit);
+		const size = root.source.length + (table?.characters ?? 0);
+		const budget = Math.min(maxDepth * size || 0, ShellScript.walkCharacterLimit);
 		const scripts: Array<ShellNestedScript> = [
 			ShellNestedScript.make({
 				depth: 0,
-				script: this,
+				script: root,
 				substitution: Option.none(),
 				parent: Option.none(),
 				segment: Option.none(),
 			}),
 		];
 		// Where each script's source sits: an exact slice of a frame's text at
-		// `base`, or (a backtick body after escape removal) a frame of its own.
-		const frames: Array<{ readonly frame: number; readonly base: number }> = [{ frame: 0, base: 0 }];
+		// `base`, or (a backtick body after escape removal, a command string or a
+		// text aliases changed) a frame of its own. `aliased` is whether the
+		// aliases are in effect there.
+		const frames: Array<{ readonly frame: number; readonly base: number; readonly aliased: boolean }> = [
+			{ frame: 0, base: 0, aliased: table !== undefined },
+		];
 		let nextFrame = 1;
 		const truncations: Array<ShellTruncation> = [];
-		const queue: Array<{
-			readonly part: ShellSubstitutionPart;
-			readonly depth: number;
-			readonly parent: number;
-			readonly segment: number;
-		}> = [];
+		const unread: Array<ShellCommand> = [];
+		const queue: Array<PendingBody> = [];
 		// Substitutions already queued, by their span in their frame. The queue
 		// runs breadth first, so the first time a span is queued is its
 		// shallowest depth, and a later sighting is skipped.
 		const seen = new Set<string>();
-		// Each queued substitution becomes one record, so the queue never
-		// holds more than the record limit allows; the first one left out is
-		// the budget truncation the walk ends with.
-		let overflow: (typeof queue)[number] | undefined;
+		// Each queued body becomes one record, so the queue never holds more than
+		// the record limit allows; the first one left out is the budget record
+		// the walk ends with.
+		let overflow: PendingBody | undefined;
+		let stopped = false;
 		const enqueue = (index: number): void => {
 			const entry = scripts[index] as ShellNestedScript;
-			const { frame, base } = frames[index] as { readonly frame: number; readonly base: number };
+			const { frame, base } = frames[index] as (typeof frames)[number];
+			const depth = entry.depth + 1;
+			const push = (body: PendingBody): boolean => {
+				if (queue.length >= ShellScript.walkRecordLimit - 1) {
+					overflow ??= body;
+					return false;
+				}
+				queue.push(body);
+				return true;
+			};
 			for (const { part, segment } of located(entry.script)) {
 				const key = `${frame}:${base + part.start}:${base + part.end}`;
 				if (seen.has(key)) continue;
-				if (queue.length >= ShellScript.walkRecordLimit - 1) {
-					overflow ??= { part, depth: entry.depth + 1, parent: index, segment };
-					return;
-				}
+				if (!push({ kind: "substitution", part, text: part.body, depth, parent: index, segment })) return;
 				seen.add(key);
-				queue.push({ part, depth: entry.depth + 1, parent: index, segment });
+			}
+			if (options?.commandStrings !== true) return;
+			let segment = -1;
+			for (const command of entry.script.commands()) {
+				segment += 1;
+				const string = readCommandString(command);
+				if (string.kind === "unread") unread.push(command);
+				if (string.kind !== "read") continue;
+				if (!push({ kind: "string", command, string, text: string.script, depth, parent: index, segment })) return;
+			}
+		};
+		const skip = (body: PendingBody, reason: "depth" | "budget"): void => {
+			if (reason === "budget") stopped = true;
+			if (body.kind === "string") unread.push(body.command);
+			else {
+				const { part, depth, parent, segment } = body;
+				truncations.push(ShellTruncation.make({ reason, depth, substitution: part, parent, segment }));
 			}
 		};
 		enqueue(0);
 		let lexed = 0;
+		// Nested command strings hold a word per word at every level, where a
+		// nested substitution is one word, so their share stays linear in the
+		// input whatever the cap: `eval eval eval …` under `Infinity`.
+		const stringBudget = Math.min(budget, ShellScript.defaultMaxDepth * size);
+		let strings = 0;
 		for (let head = 0; head < queue.length; head += 1) {
-			const { part, depth, parent, segment } = queue[head] as (typeof queue)[number];
-			// Scripts and truncation records share one limit, so a mass of
-			// substitutions past the cap ends in one budget record too.
-			const full = scripts.length + truncations.length >= ShellScript.walkRecordLimit;
+			const body = queue[head] as PendingBody;
+			const { text, depth, parent, segment } = body;
+			// Scripts and the records of what was not read share one limit, so a
+			// mass of substitutions past the cap ends in one budget record too.
+			const full = scripts.length + truncations.length + unread.length >= ShellScript.walkRecordLimit;
 			if (depth > maxDepth && !full) {
-				truncations.push(ShellTruncation.make({ reason: "depth", depth, substitution: part, parent, segment }));
+				skip(body, "depth");
 				continue;
 			}
-			if (full || lexed + part.body.length > budget) {
-				truncations.push(ShellTruncation.make({ reason: "budget", depth, substitution: part, parent, segment }));
+			if (body.kind === "string") strings += text.length;
+			if (full || lexed + text.length > budget || strings > stringBudget) {
+				skip(body, "budget");
 				break;
 			}
-			lexed += part.body.length;
 			const holder = scripts[parent] as ShellNestedScript;
-			const at = frames[parent] as { readonly frame: number; readonly base: number };
-			const exact = holder.script.source.slice(part.bodyStart, part.bodyEnd) === part.body;
-			frames.push(exact ? { frame: at.frame, base: at.base + part.bodyStart } : { frame: nextFrame++, base: 0 });
+			const at = frames[parent] as (typeof frames)[number];
+			const aliased =
+				body.kind === "substitution" || body.string.sameShell
+					? at.aliased
+					: table !== undefined && body.string.interactive;
+			let script = ShellScript.make({ source: text, ...materialize(text) });
+			if (aliased && table !== undefined) script = expanded(script, table, budget - lexed - text.length);
+			lexed += script.source.length;
+			const exact =
+				body.kind === "substitution" &&
+				script.source === text &&
+				holder.script.source.slice(body.part.bodyStart, body.part.bodyEnd) === text;
+			frames.push(
+				exact
+					? { frame: at.frame, base: at.base + body.part.bodyStart, aliased }
+					: { frame: nextFrame++, base: 0, aliased },
+			);
 			scripts.push(
 				ShellNestedScript.make({
 					depth,
-					script: ShellScript.make({ source: part.body, ...materialize(part.body) }),
-					substitution: Option.some(part),
+					script,
+					substitution: body.kind === "substitution" ? Option.some(body.part) : Option.none(),
 					parent: Option.some(parent),
 					segment: Option.some(segment),
 				}),
 			);
 			enqueue(scripts.length - 1);
 		}
-		if (overflow !== undefined && !truncations.some((t) => t.reason === "budget")) {
-			const { part, depth, parent, segment } = overflow;
-			truncations.push(ShellTruncation.make({ reason: "budget", depth, substitution: part, parent, segment }));
-		}
-		return ShellCommandWalk.make({ maxDepth, scripts, truncations });
+		if (overflow !== undefined && !stopped) skip(overflow, "budget");
+		return ShellCommandWalk.make({ maxDepth, scripts, truncations, unread });
 	}
 
 	/**
@@ -258,6 +392,27 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 		return located(this).map((entry) => entry.part);
 	}
 }
+
+/** A body the walk has yet to parse, `text`, found in `segment` of the script at `parent`. */
+type PendingBody = {
+	readonly text: string;
+	readonly depth: number;
+	readonly parent: number;
+	readonly segment: number;
+} & (
+	| { readonly kind: "substitution"; readonly part: ShellSubstitutionPart }
+	| {
+			readonly kind: "string";
+			readonly command: ShellCommand;
+			readonly string: Extract<CommandString, { kind: "read" }>;
+	  }
+);
+
+/** `script` after alias expansion: itself when it uses no alias. */
+const expanded = (script: ShellScript, table: AliasTable, limit: number): ShellScript => {
+	const result = expandAliases(script.source, script, table, limit);
+	return result === undefined ? script : ShellScript.make({ source: result.source, ...result.script });
+};
 
 /** A substitution and the index of the segment that holds it. */
 interface LocatedSubstitution {
@@ -327,8 +482,9 @@ const located = (script: ShellScript): Array<LocatedSubstitution> => {
 };
 
 /**
- * One script in a {@link ShellCommandWalk}: the top-level script, or the
- * parsed body of a command or process substitution.
+ * One script in a {@link ShellCommandWalk}: the top-level script, the
+ * parsed body of a command or process substitution, or the parsed script of a
+ * `bash -c` or an `eval`.
  *
  * @remarks
  * `depth` is 0 for the top-level script and one more than its parent's for a
@@ -338,7 +494,9 @@ const located = (script: ShellScript): Array<LocatedSubstitution> => {
  * `segments` of the segment that holds it, so the working directory in
  * effect where a `$(…)` appears is a lookup. A substitution in a heredoc
  * body belongs to the segment whose `<<` introduced it. All three are
- * `None` for the top-level script.
+ * `None` for the top-level script. The script of a command string, which
+ * only a walk with `commandStrings` holds, has no `substitution`; its
+ * `segment` is the one that runs it.
  *
  * @public
  */
@@ -375,14 +533,16 @@ export class ShellTruncation extends Schema.Class<ShellTruncation>("ShellTruncat
 
 /**
  * The result of {@link ShellScript.allCommands}: every script it parsed and
- * every substitution it stopped at.
+ * everything it stopped at.
  *
  * @remarks
  * `scripts` starts with the top-level script and then holds each distinct
  * substitution body, breadth first. `truncations` lists the substitutions
  * the walk did not parse, past `maxDepth` or past its budget, in the order
- * it reached them; a guard must refuse when it is not empty, which
- * `truncated` tells.
+ * it reached them. `unread` lists the commands whose command string a walk
+ * with `commandStrings` did not parse, because it is not known, or is past
+ * `maxDepth` or the budget. A guard must refuse when either is not empty,
+ * which `truncated` tells.
  *
  * @public
  */
@@ -390,13 +550,14 @@ export class ShellCommandWalk extends Schema.Class<ShellCommandWalk>("ShellComma
 	maxDepth: Schema.Number,
 	scripts: Schema.Array(ShellNestedScript),
 	truncations: Schema.Array(ShellTruncation),
+	unread: Schema.Array(ShellCommand),
 }) {
 	/**
-	 * Whether the walk stopped at a substitution: `truncations` is not empty.
-	 * A guard must refuse a truncated walk.
+	 * Whether the walk left something unread: `truncations` or `unread` is not
+	 * empty. A guard must refuse a truncated walk.
 	 */
 	get truncated(): boolean {
-		return this.truncations.length > 0;
+		return this.truncations.length > 0 || this.unread.length > 0;
 	}
 
 	/**
@@ -404,7 +565,7 @@ export class ShellCommandWalk extends Schema.Class<ShellCommandWalk>("ShellComma
 	 *
 	 * @remarks
 	 * `ShellScript.commands` of each script, concatenated. It does not name
-	 * the commands of a truncated substitution, so read `truncated` too.
+	 * the commands of what the walk did not read, so read `truncated` too.
 	 *
 	 * @returns The commands.
 	 */

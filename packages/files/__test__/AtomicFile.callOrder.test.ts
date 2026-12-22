@@ -95,6 +95,8 @@ const LOCATED = "readLink OPENED";
 
 /** The confined write's check for NESTED: every directory below the root, the directory's realPath, the target. */
 const check = ["lstat /root/sub", "realPath /root/sub", `lstat ${NESTED}`];
+/** The opened temp compared with the entry at its own path, after another check and before anything is written. */
+const TEMP_AT_PATH = "lstat /root/sub/TEMP";
 
 describe("AtomicFile.write call order", () => {
 	it.effect('unconfined, "follow", an existing target', () => {
@@ -166,6 +168,8 @@ describe("AtomicFile.write call order", () => {
 				...check,
 				"open /root/sub/TEMP",
 				LOCATED,
+				...check,
+				TEMP_AT_PATH,
 				"writeAll",
 				"sync",
 				...check,
@@ -189,6 +193,8 @@ describe("AtomicFile.write call order", () => {
 				...short,
 				"open /root/sub/TEMP",
 				LOCATED,
+				...short,
+				TEMP_AT_PATH,
 				"writeAll",
 				"sync",
 				...short,
@@ -410,6 +416,7 @@ describe("AtomicFile.readText call order", () => {
 					"open /root/a/one.md",
 					LOCATED,
 					"realPath /root/alias.md",
+					"lstat /root/a/one.md",
 				]);
 			}).pipe(Effect.provide(layer));
 		},
@@ -459,6 +466,8 @@ describe("AtomicFile.update call order", () => {
 				...check,
 				"open /root/sub/TEMP",
 				LOCATED,
+				...check,
+				TEMP_AT_PATH,
 				"writeAll",
 				"sync",
 				...check,
@@ -514,6 +523,8 @@ describe("AtomicFile.create call order", () => {
 				...check,
 				"open /root/sub/TEMP",
 				LOCATED,
+				...check,
+				TEMP_AT_PATH,
 				"writeAll",
 				"sync",
 				...check,
@@ -575,6 +586,7 @@ describe("AtomicFile.readBytes call order", () => {
 					`open ${NESTED}`,
 					LOCATED,
 					"realPath /root/alias",
+					`lstat ${NESTED}`,
 				]);
 			}).pipe(Effect.provide(layer));
 		},

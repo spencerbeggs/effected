@@ -13,10 +13,11 @@ import type {
 	MemoryFileSystemGateOptions,
 	MemoryFileSystemInterleave,
 	MemoryFileSystemInterleaveOptions,
+	MemoryFileSystemMarker,
 	MemoryFileSystemSpies,
 	MemoryFileSystemTransientFault,
 } from "../MemoryFileSystem.js";
-import { callPaths } from "./recorder.js";
+import { callPaths, recordedMembers } from "./recorder.js";
 
 // The armed form of a fault: per-method parameter and return typing is erased
 // for storage in the method → handler map (a handler may return an Effect, a
@@ -143,6 +144,10 @@ export const makeInterleave = (
 	options?: MemoryFileSystemInterleaveOptions,
 ): MemoryFileSystemInterleave => {
 	assertTimes("interleave", options?.times);
+	const mark = options?.after?.mark ?? 1;
+	if (!Number.isInteger(mark) || mark < 1) {
+		throw new RangeError(`interleave: after.mark must be a positive integer, got ${String(mark)}`);
+	}
 	const nth = options?.nth ?? 1;
 	if (!Number.isInteger(nth) || nth < 1) {
 		throw new RangeError(`interleave: nth must be a positive integer, got ${String(nth)}`);
@@ -155,6 +160,7 @@ export const makeInterleave = (
 		when: options?.when,
 		nth,
 		times: options?.times ?? 1,
+		after: options?.after === undefined ? undefined : { marker: options.after.marker, mark },
 		get ran() {
 			return runsOf(interleave).count;
 		},
@@ -162,17 +168,40 @@ export const makeInterleave = (
 	return interleave;
 };
 
+/** The marker `MemoryFileSystem.marker` returns. */
+export const makeMarker = (): MemoryFileSystemMarker => {
+	let marks = 0;
+	return {
+		mark: () => {
+			marks += 1;
+		},
+		get marks() {
+			return marks;
+		},
+	};
+};
+
+/** One interleave as the fault of every member that answers an `Effect`, the derived ones left to the calls they make. */
+export const onEveryCall = (interleave: MemoryFileSystemInterleave): MemoryFileSystemFaults =>
+	Object.fromEntries(
+		recordedMembers
+			.filter((method) => !DERIVED.has(method) && method !== "watch")
+			.map((method) => [method, interleave]),
+	);
+
 /**
  * Which calls a gate holds, or an interleave runs beside: at most `times` of those naming `path` that `when` accepts,
- * from the `nth` of them on.
+ * from the `nth` of them on. A call made before its marker has reached its mark is not counted.
  */
 const armSelection = (
-	gate: Pick<MemoryFileSystemGate, "path" | "when" | "times"> & { readonly nth?: number },
+	gate: Pick<MemoryFileSystemGate, "path" | "when" | "times"> &
+		Partial<Pick<MemoryFileSystemInterleave, "nth" | "after">>,
 ): ArmedGate => {
 	let passing = (gate.nth ?? 1) - 1;
 	let remaining = gate.times ?? Number.POSITIVE_INFINITY;
 	return (method, args) => {
 		if (remaining <= 0) return false;
+		if (gate.after !== undefined && gate.after.marker.marks < gate.after.mark) return false;
 		const paths = callPaths(method, args);
 		if (gate.path !== undefined && !paths.includes(gate.path)) return false;
 		if (gate.when !== undefined && !gate.when(paths, args)) return false;
@@ -187,6 +216,15 @@ const armSelection = (
 
 // The members `FileSystem.make` derives from the core ones.
 export type DerivedMember = "exists" | "glob" | "readFileString" | "sink" | "stream" | "writeFileString";
+
+const DERIVED: ReadonlySet<string> = new Set<DerivedMember>([
+	"exists",
+	"glob",
+	"readFileString",
+	"sink",
+	"stream",
+	"writeFileString",
+]);
 
 export const wrapFaulty = (
 	base: FileSystem.FileSystem,
@@ -205,6 +243,13 @@ export const wrapFaulty = (
 		MemoryFileSystemFaultMethod,
 		{ readonly interleave: MemoryFileSystemInterleave; readonly matches: ArmedGate }
 	>();
+	// "The first call after the mark" is one call, whichever member it is, so one selection serves every member.
+	const marked = new Map<MemoryFileSystemInterleave, ArmedGate>();
+	const selectionOf = (interleave: MemoryFileSystemInterleave): ArmedGate => {
+		const matches = marked.get(interleave) ?? armSelection(interleave);
+		if (interleave.after !== undefined) marked.set(interleave, matches);
+		return matches;
+	};
 	const assertEffectful = (method: MemoryFileSystemFaultMethod, what: string): void => {
 		if (method === "stream" || method === "sink" || method === "watch") {
 			throw new RangeError(
@@ -216,7 +261,7 @@ export const wrapFaulty = (
 		const fault = faults[method];
 		if (isInterleave(fault)) {
 			assertEffectful(method, "an interleave runs beside");
-			interleaves.set(method, { interleave: fault, matches: armSelection(fault) });
+			interleaves.set(method, { interleave: fault, matches: selectionOf(fault) });
 		} else if (isGate(fault)) {
 			assertEffectful(method, "a gate holds");
 			gates.set(method, { gate: fault, holds: armSelection(fault), tracker: trackerOf(fault) });

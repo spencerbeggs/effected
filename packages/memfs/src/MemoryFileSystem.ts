@@ -8,7 +8,7 @@ import type { Deferred, PlatformError } from "effect";
 import { Context, Effect, FileSystem, Layer, Path } from "effect";
 import { dyingFileSystem } from "./internal/dying.js";
 import { ErrnoException, errnoError, nodeErrno } from "./internal/errno.js";
-import { makeGate, makeInterleave, wrapFaulty, wrapFile } from "./internal/faults.js";
+import { makeGate, makeInterleave, makeMarker, onEveryCall, wrapFaulty, wrapFile } from "./internal/faults.js";
 import { directoryWriteFaults } from "./internal/permissions.js";
 import {
 	makePromisesFileSystem,
@@ -1139,6 +1139,8 @@ export interface MemoryFileSystemInterleave {
 	readonly nth: number;
 	/** How many matching calls the change runs beside, per build. */
 	readonly times: number;
+	/** The mark that must have been made before a call is matched; none when absent. */
+	readonly after?: { readonly marker: MemoryFileSystemMarker; readonly mark: number } | undefined;
 	/**
 	 * How many times the change has completed, over every build the value is
 	 * registered on. Assert it: a change whose call never came leaves the race
@@ -1180,6 +1182,31 @@ export interface MemoryFileSystemInterleaveOptions {
 	readonly nth?: number | undefined;
 	/** Run beside at most this many matching calls per build, from `nth` on. Defaults to `1`. */
 	readonly times?: number | undefined;
+	/**
+	 * Match only a call made once `marker` has been marked `mark` times (`1` when
+	 * absent): "the first call after this point of the program".
+	 *
+	 * @remarks
+	 * With it, `nth` and `times` count over every member the value is registered
+	 * on together, not per member, so one value on several members still runs
+	 * once. {@link MemoryFileSystem.onEveryCall} registers it on them all.
+	 * Throws a `RangeError` when `mark` is not a positive integer.
+	 */
+	readonly after?: { readonly marker: MemoryFileSystemMarker; readonly mark?: number | undefined } | undefined;
+}
+
+/**
+ * A point in a program a test can name, to arm a
+ * {@link MemoryFileSystem.interleave} there. Built by
+ * {@link MemoryFileSystem.marker}.
+ *
+ * @public
+ */
+export interface MemoryFileSystemMarker {
+	/** Say that the program has reached the point. Synchronous, so a callback the code under test runs can call it. */
+	readonly mark: () => void;
+	/** How many times it has been marked. Nothing resets it, so make a fresh marker per test. */
+	readonly marks: number;
 }
 
 /**
@@ -2019,6 +2046,65 @@ export class MemoryFileSystem {
 		run: (fs: FileSystem.FileSystem) => Effect.Effect<unknown, unknown>,
 		options?: MemoryFileSystemInterleaveOptions,
 	): MemoryFileSystemInterleave => makeInterleave(run, options);
+
+	/**
+	 * A marker that arms an {@link MemoryFileSystem.interleave} from a point in the
+	 * program, for a change that belongs after a phase and not beside a call the
+	 * test can name.
+	 *
+	 * @remarks
+	 * Call `mark()` where the phase ends: in the test between two effects, in a
+	 * callback the code under test takes, or as a span of it ends (the `onEnd` of
+	 * `SpanCapture`, from `@effected/plugin/testing`). Pass the marker as the
+	 * interleave's `after`, and register the interleave on every member with
+	 * {@link MemoryFileSystem.onEveryCall}, so the test need not know which
+	 * call comes first after it. Assert the interleave's `ran`: it stays `0` when
+	 * the mark was never made or no call followed it.
+	 *
+	 * @example
+	 * ```ts
+	 * import { assert, it } from "@effect/vitest";
+	 * import { MemoryFileSystem } from "@effected/memfs";
+	 * import { Effect, FileSystem } from "effect";
+	 *
+	 * it.effect("a file removed right after the plan is not found by the first call that acts on it", () => {
+	 *   const planned = MemoryFileSystem.marker();
+	 *   const gone = MemoryFileSystem.interleave((fs) => fs.remove("/a.md"), { after: { marker: planned } });
+	 *   return Effect.gen(function* () {
+	 *     const fs = yield* FileSystem.FileSystem;
+	 *     assert.isTrue(yield* fs.exists("/a.md")); // the plan
+	 *     planned.mark();
+	 *     const error = yield* Effect.flip(fs.readFileString("/a.md"));
+	 *     assert.strictEqual(error.reason._tag, "NotFound");
+	 *     assert.strictEqual(gone.ran, 1);
+	 *   }).pipe(
+	 *     Effect.provide(
+	 *       MemoryFileSystem.layerWith({ "/a.md": "a" }, { faults: MemoryFileSystem.onEveryCall(gone) }),
+	 *     ),
+	 *   );
+	 * });
+	 * ```
+	 */
+	static readonly marker = (): MemoryFileSystemMarker => makeMarker();
+
+	/**
+	 * A fault map with one {@link MemoryFileSystem.interleave} on every member
+	 * that answers an `Effect`, for a change that must land beside the next call
+	 * whatever it is.
+	 *
+	 * @remarks
+	 * A derived member (`exists`, `readFileString`, `glob`, `stream` and the like)
+	 * is reached through the call it makes, so it is matched once. `watch` answers
+	 * a `Stream` and takes no interleave. The change runs on the side of the call
+	 * its own `at` says, which is before it by default.
+	 *
+	 * Give the interleave an `after`. Without one, `nth` and `times` count per
+	 * member, so the change runs once beside each member that is called.
+	 *
+	 * @param interleave - The change to register.
+	 */
+	static readonly onEveryCall = (interleave: MemoryFileSystemInterleave): MemoryFileSystemFaults =>
+		onEveryCall(interleave);
 
 	/**
 	 * A fault handler that fails its member as a DEFECT (`Effect.die`) rather

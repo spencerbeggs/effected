@@ -53,10 +53,10 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-22T21:31:03Z
+  at: 2026-12-22T22:37:36Z
 x-okfit-integrity:
   generated:
-    body: a5e2dedd8034144c
+    body: 39e82828e4fa02b7
 ---
 
 # @effected/testing
@@ -225,9 +225,17 @@ that end (`SpanCapture.layer` is `layerWith({})`). It is given the span's
 end and `outcome` is `"unended"` on a first one. A throw from it leaves the
 capture whole: the end is recorded in a `finally`, then the error is thrown on
 from `end`, and under core's own span ending the program dies with it. It is
-how a test lands an interruption inside a span's end (okfit's A30, which
-retired its `makeEndCounter` helper): fork the program inside `run`'s effect
-and call `fiber.interruptUnsafe()` from `onEnd`.
+how a test acts at the instant a span ends (okfit's A30, which retired its
+`makeEndCounter` helper).
+
+`SpanCapture.runForked(effect, { onEnd })` is `run` with the effect on a child
+fiber, and `onEnd` gets a second argument, `interrupt` (okfit's F12, whose
+`interruptedAt` helper forked by hand in each test). The fiber hands itself
+over through `Effect.withFiber` before its first span, so `interrupt` never
+meets an unset fiber. The `exit` is the fiber's own, by `Fiber.join`, so it is
+read after the finalizers. `onEnd`'s type is written inline and not exported,
+because the published door is `@effected/plugin/testing`, which must list every
+named type.
 
 `SpanCapture.ancestors(spans, span, options?)` answers the ancestors of
 `span` among one read of a capture, nearest first and root last, and

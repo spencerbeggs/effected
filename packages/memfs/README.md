@@ -393,6 +393,15 @@ const Volume = MemoryFileSystem.layerWith(
 
 `run` gets the unfaulted filesystem. It runs once unless `times` says otherwise, and `swap.ran` counts it: assert it, so a race that was never staged cannot pass. Through `layerFaulty` it works over a real directory.
 
+When the change belongs after a phase of the program and you cannot name the call that comes next, arm it with a marker. `onEveryCall` registers it on every member, and it still runs once:
+
+```ts
+const planned = MemoryFileSystem.marker();
+const swap = MemoryFileSystem.interleave(change, { after: { marker: planned } });
+const Volume = MemoryFileSystem.layerWith(seed, { faults: MemoryFileSystem.onEveryCall(swap) });
+// planned.mark() where the phase ends: the next call, whatever it is, meets the change.
+```
+
 ### Decorating opened files
 
 A `File` that `open` returns is a class instance, so spreading it copies none of its members. `MemoryFileSystem.wrapFile(file, overrides)` forwards every member and lets a handler replace one, on the same terms as a fault: it receives the real arguments and returns a replacement `Effect` or `undefined` to delegate, and `failTimes` works on every member. Return the wrapped file from an `open` fault, in the factory form so the handler reaches the unfaulted `open`, to decorate every handle the filesystem opens — the derived `stream` and `sink` then write through it too:

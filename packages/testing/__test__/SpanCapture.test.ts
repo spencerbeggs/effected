@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Exit, Fiber, Latch, Option, Tracer } from "effect";
+import { Deferred, Effect, Exit, Fiber, Latch, Option, Tracer } from "effect";
 import type { CapturedSpan } from "../src/SpanCapture.js";
 import { SpanCapture } from "../src/SpanCapture.js";
 
@@ -425,6 +425,82 @@ describe("SpanCapture onEnd", () => {
 				);
 			}).pipe(Effect.provide(SpanCapture.layerWith({ onEnd: (span) => seen.push(span.name) })));
 			assert.deepStrictEqual(seen, ["layered"]);
+		}),
+	);
+});
+
+describe("SpanCapture.runForked", () => {
+	const job = Effect.succeed(1).pipe(Effect.withSpan("Jobs.step"), Effect.withSpan("Jobs.run"));
+
+	it.effect("interrupt lands as the span ends: that end is recorded once, and the exit is the interruption", () =>
+		Effect.gen(function* () {
+			const { exit, spans } = yield* SpanCapture.runForked(job, {
+				onEnd: (span, interrupt) => (span.name === "Jobs.step" ? interrupt() : undefined),
+			});
+			assert.isTrue(Exit.hasInterrupts(exit));
+			assert.deepStrictEqual(
+				spans.map((span) => [span.name, span.timesEnded, span.outcome]),
+				[
+					["Jobs.run", 1, "interrupt"],
+					["Jobs.step", 1, "success"],
+				],
+			);
+		}),
+	);
+
+	it.effect("control: with interrupt never called it answers what run does", () =>
+		Effect.gen(function* () {
+			const seen: Array<string> = [];
+			const { exit, spans } = yield* SpanCapture.runForked(job, { onEnd: (span) => seen.push(span.name) });
+			assert.deepStrictEqual(exit, Exit.succeed(1));
+			assert.deepStrictEqual(seen, ["Jobs.step", "Jobs.run"]);
+			assert.deepStrictEqual(
+				spans.map((span) => span.outcome),
+				["success", "success"],
+			);
+			const failed = yield* SpanCapture.runForked(Effect.fail("boom"), { onEnd: () => undefined });
+			assert.deepStrictEqual(failed.exit, Exit.fail("boom"));
+		}),
+	);
+
+	it.effect("the exit is read after the interrupted fiber's finalizers", () =>
+		Effect.gen(function* () {
+			let released = false;
+			const slow = Effect.andThen(
+				Effect.yieldNow,
+				Effect.sync(() => {
+					released = true;
+				}),
+			);
+			const { spans } = yield* SpanCapture.runForked(
+				job.pipe(Effect.ensuring(slow.pipe(Effect.withSpan("Jobs.release")))),
+				{ onEnd: (span, interrupt) => (span.name === "Jobs.step" ? interrupt() : undefined) },
+			);
+			assert.isTrue(released);
+			assert.strictEqual(spans.find((span) => span.name === "Jobs.release")?.outcome, "success");
+		}),
+	);
+
+	it.effect("interrupting the caller interrupts the forked effect", () =>
+		Effect.gen(function* () {
+			let interrupted = false;
+			const started = yield* Deferred.make<void>();
+			const caller = yield* Effect.forkChild(
+				SpanCapture.runForked(
+					Deferred.succeed(started, undefined).pipe(
+						Effect.andThen(Effect.never),
+						Effect.onInterrupt(() =>
+							Effect.sync(() => {
+								interrupted = true;
+							}),
+						),
+					),
+					{ onEnd: () => undefined },
+				),
+			);
+			yield* Deferred.await(started);
+			yield* Fiber.interrupt(caller);
+			assert.isTrue(interrupted);
 		}),
 	);
 });

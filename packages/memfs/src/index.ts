@@ -51,6 +51,7 @@ export {
 	type MemoryFileSystemHandle,
 	type MemoryFileSystemInterleave,
 	type MemoryFileSystemInterleaveOptions,
+	type MemoryFileSystemMarker,
 	type MemoryFileSystemOnCall,
 	type MemoryFileSystemOptions,
 	type MemoryFileSystemPortOptions,

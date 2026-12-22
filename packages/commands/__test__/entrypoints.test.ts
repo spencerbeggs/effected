@@ -41,7 +41,13 @@ describe("entrypoint boundary", () => {
 	});
 
 	it("positive control: `.` reaches the new pure modules, and only ./node-sync reaches the Node-bound ones", () => {
-		for (const module of ["src/RunOnce.ts", "src/internal/runOnceMachine.ts", "src/PrebuiltBinary.ts"]) {
+		for (const module of [
+			"src/RunOnce.ts",
+			"src/internal/runOnceMachine.ts",
+			"src/PrebuiltBinary.ts",
+			"src/ExecutableLookup.ts",
+			"src/ModuleImport.ts",
+		]) {
 			assert.isTrue(
 				main.some((file) => file.endsWith(module)),
 				module,

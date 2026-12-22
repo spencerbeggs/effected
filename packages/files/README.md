@@ -74,6 +74,8 @@ const save = (target: string, text: string) =>
 
 `readText`'s steps are `confine`, `read` (an absent file is `NotFound` here, confined or not) and `decode` (bytes that are not UTF-8, `InvalidData`).
 
+A `NotFound` can also mean a link to nothing. A read with `confineTo` and `links: "resolve"` tells the two apart: `error.danglingLink` is the path of the dangling link on the way, and is absent when the file is only missing. `readBytes` and `readPrefix` set it too.
+
 A confinement refusal is asked about on the error itself, never by matching `operation`. `error.isConfinementRefusal` says whether `confineTo` refused, `error.refusalReason` names the rule (`linked-target`, `linked-directory`, `changed`, ...), and `error.linkLeads` says where the link behind it leads, `Option.some("inside")` or `Option.some("outside")` against the root's real path. A link that stays inside the root is something a user can fix by pointing at the real file. A link that leaves it is an escape. The answer comes from the refusal, so it takes no second look at the disk. `AtomicFile.isConfinementRefusal`, `AtomicFile.refusalReason` and `AtomicFile.linkLeads` answer the same questions for a bare `PlatformError`.
 
 ```ts
@@ -153,7 +155,17 @@ const index = Effect.map(
 
 ## What confinement closes on each platform
 
-`confineTo` refuses a link that is there when the call starts, or that appears while it runs and is still there at the next check. One race needs the platform's help: a directory above the target swapped for a link just before the file is opened, and swapped back just after. On Linux, where `/proc` is mounted, each confined call asks the file it opened where it is and refuses one outside the root, so a read returns no outside content and a write puts none outside. macOS, Windows and a container without `/proc` cannot answer, and there the race stays open.
+`confineTo` refuses a link that is there when the call starts, or that appears while it runs and is still there at the next check.
+
+An open file is compared with the entry at its path by device and inode number. A read does it after its second check, while the file is still open. A write does it to its temp, after a check of its own and before any content goes in. On a mismatch, or when nothing is at the path, a read starts again once, and a write is refused with the reason `changed`. So a directory that is a link only while the file is opened is caught on every platform.
+
+One race needs the platform's help: the directory is a link for the `open`, a directory again for the next check, and the same link again for the look at the path. On Linux, where `/proc` is mounted, each confined call asks the file it opened where it is and refuses one outside the root. macOS, Windows and a container without `/proc` cannot answer, and there that race stays open, on a read's second attempt too. A link swapped in between the last check and the `rename` stays open everywhere.
+
+Two consequences to plan for:
+
+- A file that another program replaces once during a confined read, by an atomic save for example, is read again from the first check, and the answer is the new content. `maxBytes` counts afresh. A file that keeps changing is refused as `changed`: there is one second attempt and no third. A file that was removed fails `NotFound`.
+- Only a replaced or removed file is read again. A link on the way, a target that resolves elsewhere and a file opened outside the root are refused at once, and a confined write never tries again.
+- A file system that gives no inode numbers cannot be compared, so every confined read and write there is refused at once as `changed`, with a description that says why.
 
 `OpenFile.truePath(file)` is that answer as an `Option`, and `OpenFile.descriptor(file)` the descriptor of an open `FileSystem.File`, which core's interface does not declare.
 
@@ -179,7 +191,7 @@ yield* AtomicFile.write("/repo/.config/tool.json", text, { links: "replace" });
 
 Under `"replace"` the temp file is created in the link's own directory, and the link's destination contributes no permission bits and no `access` check: the new file is a fresh file. `"follow"` is the default because keeping a link is right for a dotfile a user links in on purpose. Any other value of `links` is a defect.
 
-Either way only the last component of `target` is governed. A symlinked parent directory is traversed, as with any path, so `/repo/sub/config.json` with `sub` linked elsewhere lands elsewhere in both modes. When the parents are not trusted either, pass `confineTo` (a check ahead of the write is `AtomicFile.checkConfined`).
+Either way only the last component of `target` is governed. A symlinked parent directory is traversed, as with any path, so `/repo/sub/config.json` with `sub` linked elsewhere lands elsewhere in both modes. When the parents are not trusted either, pass `confineTo` (a check ahead of the write is `AtomicFile.checkConfined`; with `missingParents: true` it also judges a target whose directory you have not created yet).
 
 ## Symlinked targets and untrusted checkouts
 
