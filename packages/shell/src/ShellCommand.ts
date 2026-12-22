@@ -4,11 +4,13 @@
 // only when it is a literal.
 
 import { Option, Schema } from "effect";
+import { splitEnvString } from "./internal/envSplit.js";
 import { NO_VARS, SHELL_RESERVED_WORDS, removeContinuations } from "./internal/raw.js";
 import type { ShellAssignmentBuiltin } from "./ShellAssignmentBuiltin.js";
 import { readAssignmentBuiltin } from "./ShellAssignmentBuiltin.js";
 import { ShellSegment } from "./ShellSegment.js";
 import { ShellWord } from "./ShellWord.js";
+import { ShellOpaquePart, ShellSingleQuotedPart } from "./ShellWordPart.js";
 
 interface WrapperSpec {
 	/** Short options that take an argument, attached or as the next word. */
@@ -19,9 +21,9 @@ interface WrapperSpec {
 	readonly long: ReadonlySet<string>;
 	/** Long options that take none, or only an optional one written after `=`. */
 	readonly longFlags: ReadonlySet<string>;
-	/** Short options after which the command cannot be read statically. */
-	readonly stopShort: string;
-	readonly stopLong: ReadonlySet<string>;
+	/** Options whose argument the wrapper splits into words of its own argv: `env -S`. */
+	readonly splitShort: string;
+	readonly splitLong: ReadonlySet<string>;
 	/** Short options that make the wrapper itself the command (it runs nothing). */
 	readonly keepShort: string;
 	/**
@@ -101,8 +103,8 @@ const WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map<string, WrapperSpec>(
 				"version",
 				"validate",
 			]),
-			stopShort: "",
-			stopLong: none,
+			splitShort: "",
+			splitLong: none,
 			keepShort: "",
 			assignments: "sudo",
 			dashAlone: false,
@@ -127,8 +129,8 @@ const WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map<string, WrapperSpec>(
 				"help",
 				"version",
 			]),
-			stopShort: "S",
-			stopLong: new Set(["split-string"]),
+			splitShort: "S",
+			splitLong: new Set(["split-string"]),
 			keepShort: "",
 			assignments: "env",
 			dashAlone: true,
@@ -142,8 +144,8 @@ const WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map<string, WrapperSpec>(
 			flags: "p",
 			long: none,
 			longFlags: none,
-			stopShort: "",
-			stopLong: none,
+			splitShort: "",
+			splitLong: none,
 			keepShort: "vV",
 			assignments: "none",
 			dashAlone: false,
@@ -157,8 +159,8 @@ const WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map<string, WrapperSpec>(
 			flags: "cl",
 			long: none,
 			longFlags: none,
-			stopShort: "",
-			stopLong: none,
+			splitShort: "",
+			splitLong: none,
 			keepShort: "",
 			assignments: "none",
 			dashAlone: false,
@@ -172,8 +174,8 @@ const WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map<string, WrapperSpec>(
 			flags: "",
 			long: none,
 			longFlags: new Set(["help", "version"]),
-			stopShort: "",
-			stopLong: none,
+			splitShort: "",
+			splitLong: none,
 			keepShort: "",
 			assignments: "none",
 			dashAlone: false,
@@ -189,8 +191,8 @@ const WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map<string, WrapperSpec>(
 			flags: "ahlpqvV",
 			long: new Set(["format", "output"]),
 			longFlags: new Set(["append", "help", "portability", "quiet", "verbose", "version"]),
-			stopShort: "",
-			stopLong: none,
+			splitShort: "",
+			splitLong: none,
 			keepShort: "",
 			assignments: "shell",
 			dashAlone: false,
@@ -198,7 +200,7 @@ const WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map<string, WrapperSpec>(
 	],
 ]);
 
-type LongOption = "argument" | "flag" | "stop" | "unknown";
+type LongOption = "argument" | "flag" | "split" | "unknown";
 
 /**
  * A long option name as `getopt_long` resolves it: an exact match wins, then
@@ -208,10 +210,10 @@ type LongOption = "argument" | "flag" | "stop" | "unknown";
  */
 const longOption = (spec: WrapperSpec, name: string): LongOption => {
 	const kind = (option: string): LongOption =>
-		spec.stopLong.has(option) ? "stop" : spec.long.has(option) ? "argument" : "flag";
-	if (spec.stopLong.has(name) || spec.long.has(name) || spec.longFlags.has(name)) return kind(name);
+		spec.splitLong.has(option) ? "split" : spec.long.has(option) ? "argument" : "flag";
+	if (spec.splitLong.has(name) || spec.long.has(name) || spec.longFlags.has(name)) return kind(name);
 	let found: string | undefined;
-	for (const set of [spec.stopLong, spec.long, spec.longFlags]) {
+	for (const set of [spec.splitLong, spec.long, spec.longFlags]) {
 		for (const option of set) {
 			if (!option.startsWith(name)) continue;
 			if (found !== undefined) return "unknown";
@@ -230,7 +232,7 @@ const COMPOUND_HEADS: ReadonlySet<string> = new Set(["{", "if", "while", "until"
  * The word's text when it is one bare, unescaped part: the only form in
  * which the shell recognizes a reserved word.
  */
-const keyword = (word: ShellWord | undefined): string | undefined => {
+export const keyword = (word: ShellWord | undefined): string | undefined => {
 	if (word === undefined) return undefined;
 	const [only, ...rest] = word.parts;
 	if (only === undefined || rest.length > 0 || only.kind !== "bare" || removeContinuations(only.raw) !== only.value)
@@ -242,7 +244,7 @@ const keyword = (word: ShellWord | undefined): string | undefined => {
  * Whether an assignment or redirection starts in `[from, to)`, by binary
  * search over `prefixes`, their sorted start offsets.
  */
-const prefixedBetween = (prefixes: ReadonlyArray<number>, from: number, to: number): boolean => {
+export const prefixedBetween = (prefixes: ReadonlyArray<number>, from: number, to: number): boolean => {
 	let low = 0;
 	let high = prefixes.length;
 	while (low < high) {
@@ -254,7 +256,7 @@ const prefixedBetween = (prefixes: ReadonlyArray<number>, from: number, to: numb
 };
 
 /** The start offsets of a segment's assignments and redirections, sorted. */
-const prefixesOf = (segment: ShellSegment): ReadonlyArray<number> => {
+export const prefixesOf = (segment: ShellSegment): ReadonlyArray<number> => {
 	const starts: Array<number> = [];
 	for (const assignment of segment.assignments) starts.push(assignment.start);
 	for (const redirection of segment.redirections) starts.push(redirection.start);
@@ -281,9 +283,12 @@ const startsCompound = (word: ShellWord | undefined): boolean => {
  * lexer read outside command position (`time`'s GNU options, say): an unquoted
  * `NAME=` or `NAME[…]=`, once its backslash-newlines are gone. The lexer's own
  * command-position words reach `ShellSegment.assignments` and never come here.
+ * The first part must be bare: a word split out of an `env -S` string is text
+ * the shell never reads.
  */
 const SHELL_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=/;
-const isShellAssignment = (word: ShellWord): boolean => SHELL_ASSIGNMENT.test(removeContinuations(word.raw));
+export const isShellAssignment = (word: ShellWord): boolean =>
+	word.parts[0]?.kind === "bare" && SHELL_ASSIGNMENT.test(removeContinuations(word.raw));
 
 /**
  * The literal text a word starts with, after quote removal, up to its first
@@ -305,53 +310,147 @@ const basename = (name: string): string => name.slice(name.lastIndexOf("/") + 1)
 /** The shells whose `-c` takes a command string, by their last path segment. */
 const SHELLS: ReadonlySet<string> = new Set(["bash", "sh", "dash", "zsh", "ksh"]);
 
-/** bash's long options that take the next word as their argument. */
-const LONG_OPTIONS_WITH_ARGUMENT: ReadonlySet<string> = new Set(["--rcfile", "--init-file"]);
+/** Long options that take the next word as their argument: bash's two, and zsh's. */
+const LONG_OPTIONS_WITH_ARGUMENT: ReadonlySet<string> = new Set(["--rcfile", "--init-file", "--emulate"]);
 
-/** A shell's `-c` script: the first word after its options, once `-c` is among them. */
-const shellScript = (args: ReadonlyArray<ShellWord>, vars: ReadonlyMap<string, string>): Option.Option<string> => {
+/**
+ * bash's long options, which it also reads after a single dash, where every
+ * other shell reads a cluster of letters: `-norc` holds a `c` in one only.
+ */
+const BASH_LONG_OPTIONS: ReadonlySet<string> = new Set([
+	"debug",
+	"debugger",
+	"dump-po-strings",
+	"dump-strings",
+	"help",
+	"init-file",
+	"login",
+	"noediting",
+	"noprofile",
+	"norc",
+	"posix",
+	"pretty-print",
+	"protected",
+	"rcfile",
+	"restricted",
+	"verbose",
+	"version",
+	"wordexp",
+]);
+
+/**
+ * What a command runs as a command string:
+ *
+ * - `"none"`: it takes none (any other command, or a shell with no `-c`).
+ * - `"unread"`: it takes one, or may, that is not known.
+ * - `"read"`: `script`. `sameShell` for `eval`, which runs it in the shell
+ *   that reads it, aliases included, and `interactive` for a shell given `-i`,
+ *   which reads its startup file's aliases.
+ */
+export type CommandString =
+	| { readonly kind: "none" }
+	| { readonly kind: "unread" }
+	| {
+			readonly kind: "read";
+			readonly script: string;
+			readonly sameShell: boolean;
+			readonly interactive: boolean;
+	  };
+
+const NO_STRING: CommandString = { kind: "none" };
+const UNREAD: CommandString = { kind: "unread" };
+
+/** A file name no shell expands or splits. */
+const PLAIN_NAME = /^[\w./+:@%,=~-]+$/;
+
+/**
+ * A shell's `-c` script: the first word after its options, once `-c` is
+ * among them. The shells read the same options in different ways, so a
+ * spelling that hides the `-c` or the script in any of them is unread.
+ */
+const shellScript = (
+	shell: string,
+	args: ReadonlyArray<ShellWord>,
+	vars: ReadonlyMap<string, string>,
+): CommandString => {
+	// Only these two are sure to take an `o`'s argument from the next word, whatever follows the `o`.
+	const nextWord = shell === "bash" || shell === "dash";
 	let command = false;
+	let interactive = false;
 	let index = 0;
 	while (index < args.length) {
 		const value = Option.getOrUndefined(ShellWord.literalWith(args[index] as ShellWord, vars));
-		if (value === undefined) return Option.none();
+		// It may be, or hold, the `-c`.
+		if (value === undefined) return UNREAD;
 		if (value === "--" || value === "-") {
 			index += 1;
 			break;
 		}
 		if (value.startsWith("--")) {
-			index += LONG_OPTIONS_WITH_ARGUMENT.has(value) ? 2 : 1;
+			const takesNext = LONG_OPTIONS_WITH_ARGUMENT.has(value);
+			if (takesNext && mayNotBeOneWord(args[index + 1])) return UNREAD;
+			index += takesNext ? 2 : 1;
 			continue;
 		}
-		if ((value[0] !== "-" && value[0] !== "+") || value.length < 2) break;
+		if (value[0] !== "-" && value[0] !== "+") break;
+		// A lone `+` is an option word in every shell, and `+c` is `-c` in most.
+		if (value === "+" || (value[0] === "+" && value.includes("c"))) return UNREAD;
+		if (value[0] === "-" && BASH_LONG_OPTIONS.has(value.slice(1))) return UNREAD;
 		// A cluster: `-ec`, `-co pipefail`. Each `o` or `O` takes the next word.
 		let taken = 0;
 		for (let k = 1; k < value.length; k += 1) {
-			if (value[k] === "c" && value[0] === "-") command = true;
-			if (value[k] === "o" || value[k] === "O") taken += 1;
+			// zsh ends its options at a `b` or an inner `-`, and mksh's `-T` takes the next word.
+			if (value[k] === "-" || (value[k] === "b" && shell === "zsh")) return UNREAD;
+			if (value[k] === "T" && !nextWord) return UNREAD;
+			if (value[k] === "c") command = true;
+			if (value[k] === "i" && value[0] === "-") interactive = true;
+			if (value[k] !== "o" && value[k] !== "O") continue;
+			// zsh and ksh read the rest of the word as the option's name, and `O` takes nothing in zsh.
+			if (!nextWord && (k < value.length - 1 || value[k] === "O")) return UNREAD;
+			taken += 1;
 		}
 		for (let k = 1; k <= taken; k += 1) {
 			const argument = args[index + k];
-			if (argument === undefined || Option.isNone(ShellWord.literalWith(argument, vars))) return Option.none();
+			const name = argument && Option.getOrUndefined(ShellWord.literalWith(argument, vars));
+			// ksh takes no option word as a name: `ksh -o -c '…'` runs the script.
+			if (name === undefined || (!nextWord && /^[-+]/.test(name))) return UNREAD;
 		}
 		index += 1 + taken;
 	}
-	const script = args[index];
-	return command && script !== undefined ? ShellWord.literalWith(script, vars) : Option.none();
+	const word = args[index];
+	if (!command) {
+		// ksh93 expands a script's name as shell text, so `ksh 'git push'` runs it. `sh` is ksh93 on some systems.
+		if (word === undefined || (shell !== "ksh" && shell !== "sh")) return NO_STRING;
+		const name = Option.getOrUndefined(ShellWord.literalWith(word, vars));
+		return name !== undefined && PLAIN_NAME.test(name) ? NO_STRING : UNREAD;
+	}
+	const script = word === undefined ? undefined : Option.getOrUndefined(ShellWord.literalWith(word, vars));
+	return script === undefined ? UNREAD : { kind: "read", script, sameShell: false, interactive };
 };
 
 /** `eval`'s command string: its words joined by spaces, past a leading `--`. */
-const evalScript = (args: ReadonlyArray<ShellWord>, vars: ReadonlyMap<string, string>): Option.Option<string> => {
+const evalScript = (args: ReadonlyArray<ShellWord>, vars: ReadonlyMap<string, string>): CommandString => {
 	const words: Array<string> = [];
 	for (let index = 0; index < args.length; index += 1) {
 		const value = Option.getOrUndefined(ShellWord.literalWith(args[index] as ShellWord, vars));
-		if (value === undefined) return Option.none();
+		if (value === undefined) return UNREAD;
 		if (index === 0 && value === "--") continue;
 		// An option eval does not take: bash rejects it.
-		if (index === 0 && value.length > 1 && value[0] === "-") return Option.none();
+		if (index === 0 && value.length > 1 && value[0] === "-") return UNREAD;
 		words.push(value);
 	}
-	return Option.some(words.join(" "));
+	return { kind: "read", script: words.join(" "), sameShell: true, interactive: false };
+};
+
+/** The command string `command` runs, for `ShellCommand.commandString` and the walk. */
+export const readCommandString = (
+	command: ShellCommand,
+	vars: ReadonlyMap<string, string> = NO_VARS,
+): CommandString => {
+	if (Option.isNone(command.name)) return NO_STRING;
+	const base = basename(command.name.value);
+	if (base === "eval") return evalScript(command.args, vars);
+	return SHELLS.has(base) ? shellScript(base, command.args, vars) : NO_STRING;
 };
 
 /**
@@ -363,7 +462,7 @@ const evalScript = (args: ReadonlyArray<ShellWord>, vars: ReadonlyMap<string, st
  * directly by `then`, `do` or `{`, so `if [[ -n x ]] then git commit; fi`
  * is one segment whose command is `git`.
  */
-const skipPrefix = (
+export const skipPrefix = (
 	words: ReadonlyArray<ShellWord>,
 	from: number,
 	evaluated: Array<ShellWord>,
@@ -459,7 +558,26 @@ const endOfArgs = (word: ShellWord | undefined): "yes" | "no" | "maybe" => {
 type Step =
 	| { readonly kind: "next"; readonly index: number }
 	| { readonly kind: "unknown"; readonly index: number }
+	/** An `env -S` at `index`, whose string is the value `text` of `word`; the words after it start at `next`. */
+	| {
+			readonly kind: "split";
+			readonly index: number;
+			readonly word: ShellWord;
+			readonly text: string;
+			readonly next: number;
+	  }
 	| { readonly kind: "keep" };
+
+/**
+ * An option whose string the wrapper splits: `attached` when the string is
+ * written in the option word, else the next word's literal.
+ */
+const splitStep = (words: ReadonlyArray<ShellWord>, index: number, attached: string | undefined): Step => {
+	const word = words[attached === undefined ? index + 1 : index];
+	const text = attached ?? (word === undefined ? undefined : Option.getOrUndefined(word.literal));
+	if (word === undefined || text === undefined) return { kind: "unknown", index };
+	return { kind: "split", index, word, text, next: index + (attached === undefined ? 2 : 1) };
+};
 
 /** Skip a wrapper's options (and, for `sudo`/`env`, its assignments) from `index`. */
 const skipOptions = (words: ReadonlyArray<ShellWord>, from: number, spec: WrapperSpec): Step => {
@@ -512,7 +630,8 @@ const skipOptions = (words: ReadonlyArray<ShellWord>, from: number, spec: Wrappe
 			if (value.startsWith("--")) {
 				const equals = value.indexOf("=");
 				const resolved = longOption(spec, equals === -1 ? value.slice(2) : value.slice(2, equals));
-				if (resolved === "stop" || resolved === "unknown") return { kind: "unknown", index };
+				if (resolved === "unknown") return { kind: "unknown", index };
+				if (resolved === "split") return splitStep(words, index, equals === -1 ? undefined : value.slice(equals + 1));
 				if (equals === -1 && resolved === "argument") {
 					if (mayNotBeOneWord(words[index + 1])) return { kind: "unknown", index };
 					index += 2;
@@ -522,7 +641,8 @@ const skipOptions = (words: ReadonlyArray<ShellWord>, from: number, spec: Wrappe
 			let consumed = 1;
 			for (let k = 1; k < value.length; k += 1) {
 				const short = value[k] as string;
-				if (spec.stopShort.includes(short)) return { kind: "unknown", index };
+				if (spec.splitShort.includes(short))
+					return splitStep(words, index, k === value.length - 1 ? undefined : value.slice(k + 1));
 				if (spec.keepShort.includes(short)) return { kind: "keep" };
 				if (spec.short.includes(short)) {
 					if (k === value.length - 1) consumed = 2;
@@ -545,6 +665,36 @@ const skipOptions = (words: ReadonlyArray<ShellWord>, from: number, spec: Wrappe
 		return { kind: "next", index };
 	}
 	return { kind: "next", index };
+};
+
+/**
+ * The most `env -S` strings one segment's resolution splits. Each split copies
+ * the words after it and re-reads at most the string it came from, so the cap
+ * keeps `env -S-S-S…` and a run of `-S` options linear. Past it the command
+ * has no name.
+ */
+const MAX_SPLITS = 16;
+
+/**
+ * The words `env` reads in place of an `-S` option, or `undefined` when the
+ * string cannot be split exactly. Each has the span of the word its string was
+ * written in and a part no shell rule reads: single-quoted text, or an opaque
+ * part for an argument holding a `${NAME}`.
+ */
+const splitWords = (step: Extract<Step, { kind: "split" }>): ReadonlyArray<ShellWord> | undefined => {
+	const { start, end } = step.word;
+	return splitEnvString(step.text)?.map(({ raw, value }) =>
+		ShellWord.make({
+			start,
+			end,
+			raw,
+			parts: [
+				value === undefined
+					? ShellOpaquePart.make({ start, end, raw, substitutions: [] })
+					: ShellSingleQuotedPart.make({ start, end, raw, value }),
+			],
+		}),
+	);
 };
 
 /**
@@ -589,14 +739,23 @@ const skipOptions = (words: ReadonlyArray<ShellWord>, from: number, spec: Wrappe
  *   `ShellScript.substitutions`.
  * - **A command the analyzer cannot name**, with `args` the words from the
  *   one resolution stopped at, inclusive: a command word with no literal
- *   (`$GIT commit` gives the args `$GIT`, `commit`), an `env -S` string, or
- *   a wrapper option its table does not know (`env --i FOO git` gives the
- *   args `--i`, `FOO`, `git`).
+ *   (`$GIT commit` gives the args `$GIT`, `commit`), an `env -S` string that
+ *   cannot be split exactly (`env -S "$x"`), a wrapper option its table does
+ *   not know (`env --i FOO git` gives the args `--i`, `FOO`, `git`), or an
+ *   alias `ShellScript.commands` was given and could not expand.
  *
  * `name` is the word as written: `/usr/bin/git` stays `/usr/bin/git`, so
  * compare its last path segment. Wrappers are matched by that segment, so
  * `/usr/bin/env git` unwraps. Commands that take a command string
- * (`bash -c`, `eval`, `xargs`, `find -exec`) are reported as their own name.
+ * (`bash -c`, `eval`, `xargs`, `find -exec`) are reported as their own name:
+ * `ShellScript.allCommands` with `commandStrings` reads the first two.
+ *
+ * `args` are words of `segment`, except those split out of an `env -S`
+ * string: such a word has the span of the word that string was written in, a
+ * `raw` that is the argument as written in the string, and one part, a
+ * `singleQuoted` one holding its text or, for an argument that holds a
+ * `${NAME}` read from `env`'s environment, an `opaque` one, so its `literal`
+ * is `None`.
  *
  * @public
  */
@@ -644,9 +803,20 @@ export class ShellCommand extends Schema.Class<ShellCommand>("ShellCommand")({
 	 * A double-quoted `"$v"` is one word, so `env -u "$v" git` unwraps. A
 	 * wrapper is recognized by its last path segment, so `/usr/bin/env`
 	 * unwraps. `command -v` and `command -V` only look a name up, so they do
-	 * not unwrap: the command is `command`. `env -S` splits a string into a command line, which is not
-	 * modelled, so resolution stops with no name. Other wrappers (`nice`,
+	 * not unwrap: the command is `command`. Other wrappers (`nice`,
 	 * `xargs`, `timeout`, `stdbuf`) are reported as the command.
+	 *
+	 * `env -S STRING`, `--split-string=STRING` and a cluster such as `-iS`
+	 * split the string by `env`'s own rules, which are not the shell's, and
+	 * read the result as more of `env`'s arguments: blanks separate, `'…'` and
+	 * `"…"` quote, `\_` is a blank (a separator outside quotes), `\c` and a `#`
+	 * that would start an argument drop the rest, `\f`, `\n`, `\r`, `\t`, `\v`,
+	 * `\"`, `\#`, `\$`, `\'` and `\\` name a character, and `${NAME}` is
+	 * `env`'s own variable, never split. Those are the rules GNU coreutils and
+	 * the BSD `env` of macOS share. A string with no literal, one `env` rejects
+	 * (an unclosed quote, `$NAME`, an unknown escape), one only BSD accepts (a
+	 * backslash before a blank), a `${NAME}` before the command's name, and a
+	 * seventeenth `-S` in one segment all stop resolution with no name.
 	 */
 	static readonly wrapperNames: ReadonlyArray<string> = [...WRAPPERS.keys()];
 
@@ -714,11 +884,19 @@ export class ShellCommand extends Schema.Class<ShellCommand>("ShellCommand")({
 	 * (`sudo bash -c '…'`). Its options are read as bash reads them: a
 	 * cluster such as `-ec`, `-lc` or `-cx` sets `-c` wherever the `c` sits,
 	 * each `o` or `O` in a cluster takes the next word (`-o pipefail`,
-	 * `-co pipefail`), `--rcfile` and `--init-file` take the next word, other
-	 * long options take none, and `--` or a lone `-` ends them. The script is
+	 * `-co pipefail`), `--rcfile`, `--init-file` and zsh's `--emulate` take the
+	 * next word, other long options take none, and `--` or a lone `-` ends them. The script is
 	 * the first word after the options, so `bash -c -e '…'` and
 	 * `bash -c -- '…'` read it too; the words after it are its `$0`, `$1`
 	 * and on. `eval` skips one leading `--`.
+	 *
+	 * The shells read some spellings differently, and one of them would hide
+	 * the script, so each of these is `None`: an `o` with more of the word
+	 * after it, or an `O`, outside bash and dash (`zsh -oerrexit -c '…'`), a
+	 * lone `+`, `+c`, a long option after one dash (`bash -login -c '…'`),
+	 * and, for `ksh` and `sh`, a script file whose name a shell would expand,
+	 * because ksh93 runs it as text (`ksh 'git push'`). A walk with
+	 * `commandStrings` lists the command in `unread`.
 	 *
 	 * Every word read on the way must have a value, through
 	 * `ShellWord.literalWith(word, vars)` (`ShellWord.literal` with no
@@ -742,10 +920,8 @@ export class ShellCommand extends Schema.Class<ShellCommand>("ShellCommand")({
 	 * @returns The command string, or `None` when it is not known.
 	 */
 	static commandString(command: ShellCommand, vars: ReadonlyMap<string, string> = NO_VARS): Option.Option<string> {
-		if (Option.isNone(command.name)) return Option.none();
-		const base = basename(command.name.value);
-		if (base === "eval") return evalScript(command.args, vars);
-		return SHELLS.has(base) ? shellScript(command.args, vars) : Option.none();
+		const string = readCommandString(command, vars);
+		return string.kind === "read" ? Option.some(string.script) : Option.none();
 	}
 
 	/**
@@ -766,7 +942,8 @@ export class ShellCommand extends Schema.Class<ShellCommand>("ShellCommand")({
 	 * @returns The resolved command; pure and total.
 	 */
 	static fromSegment(segment: ShellSegment): ShellCommand {
-		const words = segment.words;
+		let words = segment.words;
+		let splits = 0;
 		const wrappers: Array<string> = [];
 		const evaluated: Array<ShellWord> = [];
 		const resolved = (name: Option.Option<string>, args: ReadonlyArray<ShellWord>): ShellCommand =>
@@ -799,7 +976,17 @@ export class ShellCommand extends Schema.Class<ShellCommand>("ShellCommand")({
 			if (Option.isNone(literal)) return resolved(Option.none(), words.slice(index));
 			const spec = WRAPPERS.get(basename(literal.value));
 			if (spec === undefined) return resolved(literal, words.slice(index + 1));
-			const step = skipOptions(words, index + 1, spec);
+			let step = skipOptions(words, index + 1, spec);
+			while (step.kind === "split") {
+				splits += 1;
+				const split = splits > MAX_SPLITS ? undefined : splitWords(step);
+				if (split === undefined) step = { kind: "unknown", index: step.index };
+				else {
+					// `env` reads its options again from the split words.
+					words = split.concat(words.slice(step.next));
+					step = skipOptions(words, 0, spec);
+				}
+			}
 			if (step.kind === "keep") return resolved(literal, words.slice(index + 1));
 			wrappers.push(literal.value);
 			if (step.kind === "unknown") return resolved(Option.none(), words.slice(step.index));

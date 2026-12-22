@@ -27,10 +27,10 @@ sources:
     title: "GNU Bash Reference Manual: shell syntax, quoting, expansions, redirections"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-03T03:04:04Z
+  at: 2026-12-22T23:07:31Z
 x-okfit-integrity:
   generated:
-    body: fff3e86f105e557c
+    body: a84484f45e4bd698
 ---
 
 # @effected/shell
@@ -119,7 +119,7 @@ this package takes no edge for it.
 | Module | Exports | Concept |
 | --- | --- | --- |
 | `ShellSyntax` | `ShellSyntax` | `parse(input): ShellScript`, total and synchronous; `parseEffect(input)`, the same behind the `ShellSyntax.parseEffect` span with no failure channel. |
-| `ShellScript` | `ShellScript`, `ShellCommandWalk`, `ShellNestedScript`, `ShellTruncation` | `source`, `segments`, `groups`, `comments`, `diagnostics`; `commands()` resolves each segment to a `ShellCommand`; `substitutions()` lists every command and process substitution at this level in source order; `allCommands({ maxDepth })` parses every distinct substitution body to `maxDepth` (default `ShellScript.defaultMaxDepth`, 16), within an enforced budget (`walkCharacterLimit`, `walkRecordLimit`), into a `ShellCommandWalk`: `scripts` (a `ShellNestedScript` per parsed script, breadth first, with `depth`, `script`, `substitution`, `parent` and `segment`, the index of the parent segment holding the substitution), `truncations` (a `ShellTruncation` per substitution not parsed, with `reason` `"depth"` or `"budget"`, `depth`, `substitution`, `parent` and `segment`), `truncated`, and `commands()` across every script. |
+| `ShellScript` | `ShellScript`, `ShellCommandWalk`, `ShellNestedScript`, `ShellTruncation` | `source`, `segments`, `groups`, `comments`, `diagnostics`; `commands()` resolves each segment to a `ShellCommand`; `substitutions()` lists every command and process substitution at this level in source order; `commands({ aliases })` and `allCommands({ commandStrings, aliases })` read more; `allCommands({ maxDepth })` parses every distinct substitution body to `maxDepth` (default `ShellScript.defaultMaxDepth`, 16), within an enforced budget (`walkCharacterLimit`, `walkRecordLimit`), into a `ShellCommandWalk`: `scripts` (a `ShellNestedScript` per parsed script, breadth first, with `depth`, `script`, `substitution`, `parent` and `segment`, the index of the parent segment holding the substitution), `truncations` (a `ShellTruncation` per substitution not parsed, with `reason` `"depth"` or `"budget"`, `depth`, `substitution`, `parent` and `segment`), `truncated`, and `commands()` across every script. |
 | `ShellSegment` | `ShellSegment`, `ShellOperator`, `ShellSegmentRole` | One simple command: `words`, `assignments` (leading `FOO=1` prefixes), `redirections`, `operator: Option<ShellOperator>` joining it to the next segment, `groupDepth` (parenthesis nesting), `group: Option<number>` (the innermost `( … )`, an index into `ShellScript.groups`), `role` (`"command"`, `"conditional"` for a `[[ … ]]`'s operands after a split, `"casePattern"`), `inPipeline`, `background`, `start`, `end`; a `heredocs` getter. |
 | `ShellGroup` | `ShellGroup` | One `( … )` subshell: `start`, `end`, `parent: Option<number>`, `closed`. Groups are numbered in opening order, so a parent precedes its children. |
 | `ShellWord` | `ShellWord` | `start`, `end`, `raw`, `parts`; the derived `joined` (`raw` without the backslash-newlines bash removes, kept only inside a top-level `'…'` or `$'…'` part) and `literal: Option<string>` with ANSI-C escapes decoded; the static `literalWith(word, vars, { context? })` substitutes known plain variables, `context` `"assignment"` (type `ShellWordContext`) reading an assignment's value, which bash neither splits nor globs. |
@@ -304,8 +304,8 @@ and `env "-i" git` unwrap; `time` is a reserved word, so only an unquoted
 assignment follows it. A wrapper is recognized by its last path segment
 (`/usr/bin/env`), while `name` stays as written. `command -v` and
 `command -V` only look a name up, so they stop unwrapping and report
-`command`. `env -S` splits a string into a command line this package does not
-model, so it stops with `name` `None`. When a word in command position, or a
+`command`. `env -S` is resolved through its string (see
+[below](#env--s-command-strings-and-aliases)). When a word in command position, or a
 wrapper option, has no literal, resolution stops: `name` is `None` and `args`
 are the words from that word on. A segment that runs no command (`fi`, `}`)
 also has `name` `None`, but with no `args`, which is how a guard tells the two
@@ -331,6 +331,42 @@ parses one. A backtick body is the text after bash's escape removal (`\$`,
 escaped backtick pair is a substitution of the nested parse. Each nested
 script keeps its own `diagnostics`, which a guard refuses on as it does the
 top-level ones.
+
+### env -S, command strings and aliases
+
+**`env -S`** (`--split-string`, any unique prefix of it, and clusters such as
+`-iS`) splits its string by `env`'s own rules and reads the result as more of
+`env`'s arguments, options included. The rules are the ones GNU coreutils
+(9.4, 9.7, 9.12) and the BSD `env` of macOS share: blanks separate, both
+quotes, `\_`, `\c`, a leading `#`, ten character escapes, and `${NAME}`, which
+is never split. They differ on a backslash before a blank or a newline, which
+only BSD accepts, on an empty `${NAME}` alone, which is an empty argument for
+GNU and none for BSD, and on `--split-string`, which BSD lacks. A string they
+do not agree on, or `env` rejects, has no name. An argument holding `${NAME}`
+is an `opaque` part, not a `variable`: `env` reads its own environment, so a
+caller's `vars` must not fill it in, and one that is unset may be no argument.
+A split word carries the span of the word its string was written in.
+
+**Command strings** are read by `allCommands({ commandStrings: true })`, not
+by a separate resolver: a string holds a script, not one argument list, so the
+answer is more scripts in the walk, under the same depth cap and budget. A
+string that is not known goes in the walk's `unread`, which makes it
+`truncated`. It is opt-in, since a caller that walks
+`ShellCommand.commandString` itself would read each script twice.
+
+**Aliases** are a caller's `ReadonlyMap` of name to body, and rewrite the text
+before one parse, as bash does while it tokenizes. That is sound only for a
+body that cannot change how the text after it reads, so any other body is
+unread. So is a use bash versions disagree on: after a redirection (3.2), and a
+trailing blank carried out of an inner alias (5.3 alone) or past an operator
+(all but 5.3). An unread use has no name and an `UnreadAlias` diagnostic, so it
+fails closed whether a guard reads commands or diagnostics. A new shell's `-c`
+reads no aliases without `-i`. An alias that reaches itself through a
+substitution (`a='X $(a)'`) never ends in bash, and is truncated at the depth
+cap here.
+
+fish, csh, PowerShell and `cmd` have other grammars and are not read: their
+command strings stay arguments of a command with their own name.
 
 ### The walk: cost model and cap
 
@@ -552,7 +588,14 @@ rather than hiding one. A heredoc delimiter written as `EOF)` inside `$(…)`,
 which bash accepts, is not recognized: the substitution comes out
 unterminated with diagnostics, so it fails closed. Commands that take a
 command string (`bash -c`, `eval`, `xargs`, `find -exec`, `ssh`) are reported
-as their own name; interpreting their arguments is the caller's.
+as their own name, and only the first two are read, by a walk with
+`commandStrings`. Which word is a shell's script was compared with bash 5.2,
+dash, zsh 5.9, ksh93u+m and mksh over 46,245 argument lists: every single-letter
+option and every pair of them, with and without an argument, and the long
+options. No script one of them ran was missed. A spelling they
+read differently is unread (`zsh -oerrexit -c '…'`, `bash +c '…'`,
+`bash -login -c '…'`), and so is `ksh 'git push'`, because ksh93 expands a
+script's name as shell text.
 
 This was checked against GNU bash 5.3 only, with the reviewed shapes, every position of a backslash-newline in them, and a random differential fuzz. That is evidence, not proof: dash and zsh were not tested, and POSIX-mode bash only for the quote rule above. A guard must not treat `commands()` as a complete gate until these are closed. Three parser modes hide a command with no diagnostic: under `shopt -s extglob` (or an inherited `BASHOPTS`), `echo @(<<E)` and `cat <<E@(x)` read a heredoc bash does not; under `shopt -s expand_aliases` an alias body is never read (`alias c='git commit'`, then `c`); and POSIX mode is otherwise unchecked, except that it expands aliases in a non-interactive shell (`BASH_ALIASES[1]=cmd`, then `1` on the next line). So refuse `shopt`, `alias`, `set -o posix` and any write to `POSIXLY_CORRECT`, assignment tokens or not (`: ${POSIXLY_CORRECT:=1}`, `for POSIXLY_CORRECT in 1`, `select POSIXLY_CORRECT in 1`, `declare {POSIXLY_CORRECT,y}=1` each turned it on), which are reported as command names and assignments, and control the environment (an inherited `POSIXLY_CORRECT`, `BASHOPTS`, `SHELLOPTS` or `PS4`). `hash -p /path/cmd ls`, `enable -n printf` and a write to `BASH_CMDS` or `BASH_ALIASES` with any key, letter-free ones included (`BASH_CMDS[1]=/path/cmd; 1`, `BASH_CMDS=([1]=…)`), make a name run something else, the `alias` class: refuse them too (the README guard refuses any mention of `PS4`, `POSIXLY_CORRECT`, `BASH_CMDS` or `BASH_ALIASES` once quotes and backslashes are removed). A guard matches `joined`, never `raw`: the parse joins `\⏎` (`[\⏎[` is `[[`) but `raw` keeps it, so `[\⏎[ x -eq 0 ]]`, `(\⏎( x ))` and `$\⏎{!x}` slip past a pattern over `raw`. Text handed to another parser is not read: `eval`, `bash -c`, `source`, `xargs`, `find -exec` and `ssh` are reported as their own name, and so are argv wrappers `ShellCommand` does not unwrap (`nice`, `timeout`, `stdbuf`, `setsid`, `doas`, `chroot`, `builtin`). Nor is text bash evaluates as arithmetic, a name or a prompt, where a quoted `'a[$(cmd)]'`, or a variable holding one, runs `cmd` (each checked under bash 5.3): `let`, `trap`, `read`, `declare -i` / `typeset -i` / `local -i` / `export -i` / `readonly -i`, a nameref (`declare -n`) and later assignments to an integer variable, a subscripted name given to `declare` / `typeset` / `local` with any options (`declare 'a[$(cmd)]=1'`, or a name a variable supplies, `declare "$x"`; `export` and `readonly` run nothing for it), `printf -v`, `[ -v` and `test -v`, `[[ … ]]` with an arithmetic test (`-eq -ne -lt -le -gt -ge`, bare names included) or `-v`, `(( … ))` / `$(( … ))` / `$[ … ]` / `for (( … ))` over a variable, a variable as a subscript, array-literal key, substring offset or length, or indirection (`${a[x]}`, `a[x]=2`, `a=([x]=1)`, `${a:x}`, `${@:x}`, `${a[@]:x}`, `${s: -x}`, `${!x}`, special parameters too: `${-:x}`, `${?:x}`, `${$:x}`, `${#:x}`), `${x@P}` and `PS4` under xtrace (`PS4='$(cmd)'; set -x; :`, also `set -o xtrace`, `shopt -so xtrace`, `bash -x`), and an indexed array's key over a name in an assignment builtin's array value (`declare -a x=([k]=1)`, `declare x=(…)`, `export x=(…)`, where the unquoted literal `declare -A h=([k]=1)` evaluates nothing, though an `-A` after the value does not count), and a quoted, escaped or expanded value the builtin re-reads as an array when its target is one, `local` included when the name is already a local array in the same function (`declare -a 'x=($(cmd))'`, `v='($(cmd))'; declare -a x="$v"`, `x=(); declare x='($(cmd))'`), which the parse cannot see because the text is quoted. A guard must refuse these by name, as the README guard does, reading `[[ … ]]` and `((…))` from `ShellCommand.evaluated`. The segmenter also splits a `[[ … ]]` on `&&`, `||` and `(`, so its operands surface as fake command names in later segments (`[[ 0 == 1 || 'a[$(cmd)]' -eq 0 ]]` names `a[$(cmd)]`): the README guard follows a `[[` to its unquoted `]]` across segments. An option a variable supplies (`[ "$op" x ]`) is read only at run time. A script with any diagnostic may hide a command (`x=$(echo a[ )` swallows the lines after it as one unterminated substitution), so treat every diagnostic as a refusal, as the README guard does.
 

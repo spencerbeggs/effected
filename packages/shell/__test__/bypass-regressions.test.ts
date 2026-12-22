@@ -844,9 +844,9 @@ describe("wrapper options are read as getopt_long reads them", () => {
 		assert.deepStrictEqual(resolve("env -i FOO git commit"), { name: "FOO", wrappers: ["env"] });
 	});
 
-	it("env --split stops with no name", () => {
-		assert.deepStrictEqual(resolve("env --split 'git commit'"), { name: null, wrappers: ["env"] });
-		assert.deepStrictEqual(resolve("env --sp='git commit'"), { name: null, wrappers: ["env"] });
+	it("env --split, by any unique prefix, runs the command in its string", () => {
+		assert.deepStrictEqual(resolve("env --split 'git commit'"), { name: "git", wrappers: ["env"] });
+		assert.deepStrictEqual(resolve("env --sp='git commit'"), { name: "git", wrappers: ["env"] });
 		// Control: without it the quoted string is the command name.
 		assert.deepStrictEqual(resolve("env 'git commit'"), { name: "git commit", wrappers: ["env"] });
 	});

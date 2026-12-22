@@ -32,7 +32,8 @@ The bracket, in shape:
 Effect.gen(function* () {
   const run = yield* create(name, headSha);
   const recorded = yield* Ref.make<RecordedConclusion | undefined>(undefined);
-  const conclude: ConcludeCheckRun = (conclusion, output) => Ref.set(recorded, { conclusion, output });
+  const conclude: ConcludeCheckRun = (conclusion, output, options) =>
+    Ref.set(recorded, { conclusion, output, options });
   return yield* use(run.id, conclude).pipe(
     Effect.onExit((exit) =>
       Effect.flatMap(Ref.get(recorded), (chosen) => concludeFor(name, run.id, exit, chosen, complete)),
@@ -67,6 +68,7 @@ answer:
 type ConcludeCheckRun = (
   conclusion: (typeof CheckConclusion.literals)[number],
   output?: CheckRunOutput,
+  options?: CompleteCheckRunOptions, // { detailsUrl?, actions? }
 ) => Effect.Effect<void>;
 ```
 

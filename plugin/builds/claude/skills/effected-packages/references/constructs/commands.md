@@ -23,12 +23,21 @@
 | `DEFAULT_MAX_OUTPUT_BYTES` | Variable | Default ceiling on captured bytes per stream (16 MiB). | the default 16 MiB per-stream captured output ceiling |
 | `ExecContext` | Class | How to run a project-local binary here. | how to run a project-local binary: launcher argv prefix, dlx prefix, script prefix, directory |
 | `ExecKind` | Variable + TypeAlias | Which of a launcher's three prefixes an invocation used: `prefix` (`"exec"`), `dlxPrefix` (`"dlx"`) or `scriptPrefix` (`"script"`). | classify a launcher argv as npx, pnpm dlx, bunx or a local exec |
+| `ExecutableLookup` | Class | Finds the executable `PATH` names, without running anything. | find an executable on PATH without spawning, which, where is node, exclude workspace directories, refuse an untrusted binary, absolute path to spawn |
+| `ExecutableLookupError` | Class | An `ExecutableLookup.find` call that names nothing it could look for. | the executable name is not a bare name, or an excluded directory is relative |
+| `ExecutableLookupOptions` | Interface | Options for `ExecutableLookup.find`. | |
+| `ExecutableSearch` | Class | What `ExecutableLookup.find` learned: the executable, or why there is none. | PATH lookup answer, the executable found, what was refused and why, skipped entries |
+| `FoundExecutable` | Class | The executable a lookup answered with. | absolute path to spawn and its real path |
 | `Launcher` | Variable + TypeAlias | The package managers whose project-local exec argv this package knows. | package managers with a local exec argv: npm, pnpm, bun |
 | `LauncherPrefixes` | Interface | The per-launcher argv prefix record: exec, dlx and script-runner. | |
 | `LocalExec` | Class | Contract: how to run a project-local binary in this project. | contract for the project-local way to run a binary here — implemented by `Workspaces` in `@effected/workspaces` |
 | `LocalExecError` | Class | The project-local execution context could not be determined. | handle failure determining the project-local execution context |
 | `LocalExecShape` | Interface | The `LocalExec` service shape. | |
 | `MismatchPolicy` | Variable + TypeAlias | What to do when the global and project-local copies report different versions. | what to do when global and project-local tool versions disagree: preferLocal, preferGlobal, fail |
+| `ModuleImport` | Class | Imports successive versions of a module file into one process, up to a cap. | re-import an edited module, versioned dynamic import, cache-busting import by digest, hot reload user code in a long-lived process, cap leaked module versions |
+| `ModuleImportBudgetError` | Class | A new version of a module that was not imported, because the process already holds as many as the caller allows. | too many module versions or modules imported in this process, restart needed |
+| `ModuleImportError` | Class | A versioned import that could not be made, or did not finish. | a versioned import failed or timed out, invalid path or digest, module threw |
+| `ModuleImportOptions` | Interface | Options for `ModuleImport.versioned`. | |
 | `ModuleLoadError` | Class | An optional module that is installed and still could not be loaded. | from `@effected/commands/node-sync` — an optional module is installed but does not resolve or fails to load |
 | `ModuleLoadOptions` | Interface | Options for `ModuleResolution.load`. | from `@effected/commands/node-sync` |
 | `ModuleLoadReason` | Variable + TypeAlias | Why an installed optional module could not be loaded. | from `@effected/commands/node-sync` — why an installed optional module did not load, unresolvable or loadFailed |
@@ -46,6 +55,7 @@
 | `ProcessLivenessShape` | Interface | The `ProcessLiveness` service shape: this process's identity and a liveness probe for another process on the same host. | |
 | `REDACTED` | Variable | The placeholder every redaction writes in place of a secret. | the placeholder string written in place of a redacted secret |
 | `Redaction` | Class | Secret scrubbing for command arguments and captured output. | scrub secret values and known secret-bearing flags out of command args and captured output |
+| `RefusedExecutable` | Class | A file `PATH` names for the executable that the lookup did not accept. | why a file on PATH was refused, excluded, not executable, unreadable |
 | `ResolvedPrebuilt` | Class | A resolved prebuilt binary. | the resolved binary path, package and version for this platform |
 | `ResolvedSource` | Variable + TypeAlias | Where a tool was resolved from. | which copy of a tool was resolved from: global or local |
 | `ResolvedTool` | Class | A tool that was found, with everything discovery learned about it. | a tool discovery found, with its resolved source, version and a runnable command builder |

@@ -311,6 +311,11 @@ node adapter included). To run code at each call rather than keep a trace,
 pass `MemoryFileSystem.spiesWith((method, paths, args) => …)` in the same
 place. Write no recording wrapper of your own.
 
+Read `recorder.calls` after the run, and never destructure it: it is a getter
+that answers a copy, so `const { calls, spies } = MemoryFileSystem.recorder()`
+keeps the empty list from before the first call, and an assertion that
+something was *not* called then passes whatever the code did.
+
 What one call leaves in the trace is pinned in memfs's own suite: a derived
 member records itself, then the core member it runs through, and a core member
 records itself alone, whatever the implementation does beneath it.
@@ -455,6 +460,23 @@ the setup is done, and `nth: 2` starts at the second matching call, for code
 that opens the same path more than once. Over a real directory, hang it on the node adapter, and let
 `run` use the host's own `fs` if that is simpler:
 `MemoryFileSystem.layerFaulty({ rename: swap }).pipe(Layer.provide(NodeFileSystem.layer))`.
+
+**Arm the change at a point in the program with `MemoryFileSystem.marker()`**
+when it belongs after a phase ("right after the plan") and the test cannot name
+the call that comes next. Never count calls across members with a `when`.
+
+```ts
+const planned = MemoryFileSystem.marker();
+const swap = MemoryFileSystem.interleave(change, { after: { marker: planned } });
+const layer = MemoryFileSystem.layerWith(seed, { faults: MemoryFileSystem.onEveryCall(swap) });
+```
+
+Call `planned.mark()` where the phase ends: between two effects of the test, in
+a callback of the code under test, or as its span ends, from the `onEnd` of
+`SpanCapture.run`. `swap` then runs once, before the first call after that
+mark, whichever member it is, because with `after` the `nth` and `times` count
+over all members together. `after: { marker, mark: 2 }` waits for the second
+mark. Without `after`, `onEveryCall` runs the change once beside each member.
 
 An interleave runs beside a `FileSystem` call, never beside a member of an open
 `File`: one registered under `stat` or `readFile` does not see `file.stat` or

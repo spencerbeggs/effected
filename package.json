@@ -19,6 +19,7 @@
 	},
 	"type": "module",
 	"scripts": {
+		"benchmark": "tsx lib/scripts/benchmark.ts",
 		"build": "turbo run build --filter=!docs --log-order=grouped --log-prefix=none",
 		"carrier:check": "tsx lib/scripts/carrier-freshness.ts",
 		"catalog:check": "pnpm --filter '@effected/pnpm-plugin-effected' run catalog:check",

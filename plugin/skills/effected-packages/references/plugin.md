@@ -120,14 +120,18 @@ holds, which `SpanCapture` does not keep
   — `onEnd` (`SpanCaptureOptions`) is a synchronous callback the capture runs
   inside every span's `end`, a second end included, before it records that end.
   It gets the `CapturedSpan` as it stood just before: `timesEnded` is the count
-  before this end and `outcome` is `"unended"` on a first one. Use it to land an
-  interruption at the instant a span ends: fork the program inside `run`'s
-  effect, keep the fiber, and call `fiber.interruptUnsafe()` from `onEnd` when
-  `span.name` is the one you want; never hand-write a counting `Tracer.make`
-  for this. When `onEnd` throws, the end is recorded all the same and the error
+  before this end and `outcome` is `"unended"` on a first one. Never
+  hand-write a counting `Tracer.make` for this. When `onEnd` throws, the end is recorded all the same and the error
   is thrown on from `end`, so the program dies with it. `layerWith` makes a new
   layer per call: one capture is shared by the effects under one
   `Effect.provide` of it, and two provides capture apart.
+- **`SpanCapture.runForked(effect, { onEnd })`** — `run` on a fiber of its own,
+  with `onEnd(span, interrupt)`. Call `interrupt()` when `span.name` is the one
+  you want, to land an interruption at the instant that span ends; never fork
+  by hand and keep the fiber for this. That end is recorded, and the fiber
+  stops at its next interruptible step. `exit` is the forked fiber's own, read
+  after its finalizers: assert `Exit.hasInterrupts(exit)`, because an effect
+  with no step left can still succeed.
 - **`SpanCapture.ancestors(spans, span, options?)`** — the ancestors of `span`
   among one read of `spans`, nearest first and root last, matched by span id, so
   two spans of one name are never confused. The walk ends at a root, at a parent

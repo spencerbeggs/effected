@@ -36,6 +36,37 @@ describe("the documented examples", () => {
 		graph.dispose();
 	});
 
+	it("README: a family's get inside a compute fails when its build creates a missing source member", () => {
+		const setup = () => {
+			const graph = FactGraph.make();
+			const files = graph.sourceFamily("file", () => "text");
+			const title = graph.family("title", (path) => {
+				const file = files.get(path);
+				return (read) => read(file).toUpperCase();
+			});
+			return { graph, files, title, all: graph.fact("all", (read) => read(title.get("a.md"))) };
+		};
+		// The control: the member is there first.
+		const seeded = setup();
+		seeded.files.get("a.md");
+		assert.strictEqual(Result.getOrThrow(seeded.graph.get(seeded.all)), "TEXT");
+		seeded.graph.dispose();
+
+		const { graph, files, title, all } = setup();
+		const reason = (result: Result.Result<string, { readonly cause: unknown }>) =>
+			Result.isFailure(result) && result.failure.cause instanceof FactGraphUsageError
+				? result.failure.cause.reason
+				: assert.fail("expected a usage failure");
+		assert.strictEqual(reason(graph.get(all)), "get-inside-compute");
+		assert.deepStrictEqual(files.keys(), []);
+		// The member keeps the failure once the source exists, until it is removed.
+		files.get("a.md");
+		assert.strictEqual(reason(graph.get(title.get("a.md"))), "get-inside-compute");
+		assert.isTrue(title.remove("a.md"));
+		assert.strictEqual(Result.getOrThrow(graph.get(title.get("a.md"))), "TEXT");
+		graph.dispose();
+	});
+
 	it("TSDoc: the title and its slug", () => {
 		const graph = FactGraph.make();
 		const text = graph.source("text", "# Title");

@@ -387,3 +387,109 @@ describe("hostile input", () => {
 		);
 	});
 });
+
+/** The growth ratio of `work` over `build(size)` to `MEASURED`, as `measure` times a parse. */
+const growth = (build: (length: number) => string, work: (script: ShellScript) => void, label: string) =>
+	Growth.measure(
+		(size) => {
+			const input = build(size);
+			return () => work(ShellSyntax.parse(input));
+		},
+		{ from: MEASURED / 4, bound: 10, label },
+	);
+
+describe("hostile env -S strings", () => {
+	// Each builds one segment. A string is read once per `-S` that holds it, and
+	// a run of `-S` options copies the words after each, so both stop at a cap.
+	const shapes: ReadonlyArray<readonly [string, (length: number) => string]> = [
+		["one string of words", (n) => `env -S '${repeatTo("a ", n)}'`],
+		["one string of quotes", (n) => `env -S 'X ${repeatTo('"a" ', n - (n % 4))}'`],
+		["one string of escapes", (n) => `env -S 'X ${repeatTo("\\_\\t", n - (n % 4))}'`],
+		["one string of variables", (n) => `env -S 'X ${repeatTo("${X}", n - (n % 4))}'`],
+		["one string of unclosed names", (n) => `env -S 'X ${repeatTo("${", n)}'`],
+		["one long unclosed name", (n) => `env -S 'X \${${repeatTo("a", n)}'`],
+		["a string in a string", (n) => `env ${repeatTo("-S", n)}`],
+		["a run of -S options", (n) => `env ${repeatTo("-S-i ", n)}git`],
+		["a run of empty strings", (n) => `env ${repeatTo("-S '' ", n)}git`],
+		["an env per string", (n) => repeatTo("env -S 'git push'; ", n)],
+	];
+	for (const [label, build] of shapes) {
+		it(`${label} resolves in linear time`, { timeout: 60_000 }, () => {
+			const { ratio, detail } = growth(build, (script) => script.commands(), label);
+			assert.isBelow(ratio, 10, detail);
+		});
+	}
+});
+
+describe("hostile alias uses", () => {
+	const aliases = new Map([
+		["c", "git commit"],
+		["s", "sudo "],
+		["n0", "n1"],
+		["n1", "n2; n2"],
+		["n2", "X"],
+		["q", "X 'open"],
+		// Every use doubles, forty times over: always at the growth bound.
+		...Array.from({ length: 40 }, (_, i) => [`d${i}`, `d${i + 1}; d${i + 1}`] as const),
+	]);
+	const units = [
+		"c;",
+		"c ",
+		"s ",
+		"s c;",
+		"n0;",
+		"q ",
+		"q;",
+		"d0;",
+		"A=1 ",
+		"s 'a' ",
+		"time ",
+		"! c;",
+		">f c;",
+		"$(c) ",
+		"x;",
+	];
+	for (const unit of units) {
+		it(`${JSON.stringify(unit)} expands in linear time`, { timeout: 60_000 }, () => {
+			const { ratio, detail } = growth(
+				(size) => repeatTo(unit, size),
+				(script) => script.commands({ aliases }),
+				JSON.stringify(unit),
+			);
+			assert.isBelow(ratio, 10, detail);
+		});
+	}
+
+	it("a walk over substitutions that reach their own alias stops at its budget", { timeout: 60_000 }, () => {
+		const { ratio, detail } = growth(
+			(size) => repeatTo("a;", size / 16),
+			(script) => {
+				const walk = script.allCommands({ aliases: new Map([["a", "X $(a) $(a)"]]) });
+				assert.isTrue(walk.truncated);
+				assert.isAtMost(walk.scripts.length, 10_000);
+			},
+			"a=X $(a) $(a)",
+		);
+		assert.isBelow(ratio, 10, detail);
+	});
+});
+
+describe("hostile command strings", () => {
+	const shapes: ReadonlyArray<readonly [string, (length: number) => string, number | undefined]> = [
+		["nested evals", (n) => `${repeatTo("eval ", n - (n % 5))}git`, undefined],
+		["nested evals with no depth cap", (n) => `${repeatTo("eval ", n - (n % 5))}git`, Number.POSITIVE_INFINITY],
+		["a bash -c per segment", (n) => repeatTo("bash -c 'git push';", n), undefined],
+		["a bash -c of substitutions", (n) => `bash -c '${repeatTo("$(eval a) ", n - (n % 10))}'`, undefined],
+		["an unread eval per segment", (n) => repeatTo('eval "$x";', n), undefined],
+	];
+	for (const [label, build, maxDepth] of shapes) {
+		it(`${label} walk in linear time`, { timeout: 60_000 }, () => {
+			const { ratio, detail } = growth(
+				build,
+				(script) => script.allCommands({ commandStrings: true, ...(maxDepth === undefined ? {} : { maxDepth }) }),
+				label,
+			);
+			assert.isBelow(ratio, 10, detail);
+		});
+	}
+});

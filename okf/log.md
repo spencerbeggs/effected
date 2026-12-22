@@ -17,6 +17,11 @@
 * Updated @effected/testing
 * Updated The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
 * Updated workspace
+* Updated Testing standards
+* Updated @effected/github resource services
+* Updated @effected/commands
+* Updated @effected/files
+* Updated @effected/shell
 
 ## 2026-12-20
 

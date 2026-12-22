@@ -69,19 +69,6 @@ describe("ShellCommand.fromSegment", () => {
 		assert.strictEqual(resolve("env B=$X git status").name, null);
 	});
 
-	it("stops with no name at env -S, which splits a string into a command line", () => {
-		assert.deepStrictEqual(resolve("env -S 'git push' x"), {
-			name: null,
-			args: ["-S", "'git push'", "x"],
-			wrappers: ["env"],
-		});
-		assert.deepStrictEqual(resolve("env --split-string='git push'"), {
-			name: null,
-			args: ["--split-string='git push'"],
-			wrappers: ["env"],
-		});
-	});
-
 	it("unwraps command -p but not command -v or -V", () => {
 		assert.deepStrictEqual(resolve("command -p git push"), { name: "git", args: ["push"], wrappers: ["command"] });
 		assert.deepStrictEqual(resolve("command -v git"), { name: "command", args: ["-v", "git"], wrappers: [] });

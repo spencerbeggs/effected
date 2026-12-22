@@ -7,7 +7,7 @@ import { join } from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, FileSystem, Layer } from "effect";
-import type { MemoryFileSystemFaults } from "../src/index.js";
+import type { MemoryFileSystemFaults, MemoryFileSystemInterleave } from "../src/index.js";
 import { MemoryFileSystem } from "../src/index.js";
 
 const seed = { "/root/a.md": "inside", "/outside/a.md": "OUTSIDE" };
@@ -157,5 +157,107 @@ describe("MemoryFileSystem.interleave", () => {
 		// @ts-expect-error a Stream-returning member takes no interleave
 		const faults: MemoryFileSystemFaults = { watch: swap };
 		assert.throws(() => Effect.runSync(MemoryFileSystem.makeWith({}, { faults })), RangeError, '"watch"');
+	});
+});
+
+describe("MemoryFileSystem.marker", () => {
+	const everywhere = (change: MemoryFileSystemInterleave) =>
+		MemoryFileSystem.layerWith(seed, { faults: MemoryFileSystem.onEveryCall(change) });
+
+	it.effect("the change runs once, before the first call after the mark, whatever member that is", () =>
+		Effect.gen(function* () {
+			// Each program makes different calls after the mark; the change always meets the first of them.
+			for (const [first, second] of [
+				[kind, read],
+				[read, kind],
+			] as const) {
+				const planned = MemoryFileSystem.marker();
+				const swap = MemoryFileSystem.interleave(linkOut, { after: { marker: planned } });
+				yield* Effect.gen(function* () {
+					assert.strictEqual(yield* kind, "File");
+					assert.strictEqual(yield* read, "inside");
+					assert.strictEqual(swap.ran, 0);
+					planned.mark();
+					assert.include(["SymbolicLink", "OUTSIDE"], yield* first);
+					assert.strictEqual(swap.ran, 1);
+					assert.include(["SymbolicLink", "OUTSIDE"], yield* second);
+					assert.strictEqual(swap.ran, 1);
+				}).pipe(Effect.provide(everywhere(swap)));
+			}
+		}),
+	);
+
+	it.effect("`mark` waits for a later mark, and a marker that is never marked arms nothing", () => {
+		const step = MemoryFileSystem.marker();
+		const never = MemoryFileSystem.marker();
+		const swap = MemoryFileSystem.interleave(linkOut, { after: { marker: step, mark: 2 } });
+		const idle = MemoryFileSystem.interleave(linkOut, { after: { marker: never } });
+		return Effect.gen(function* () {
+			step.mark();
+			assert.strictEqual(yield* kind, "File");
+			step.mark();
+			assert.strictEqual(step.marks, 2);
+			assert.strictEqual(yield* kind, "SymbolicLink");
+			assert.strictEqual(swap.ran, 1);
+			assert.strictEqual(idle.ran, 0);
+		}).pipe(Effect.provide(MemoryFileSystem.layerFaulty({ lstat: idle }).pipe(Layer.provide(everywhere(swap)))));
+	});
+
+	it.effect("path, nth and times count only calls after the mark, over every member together", () => {
+		const planned = MemoryFileSystem.marker();
+		const change = MemoryFileSystem.interleave(() => Effect.void, {
+			after: { marker: planned },
+			path: "/root/a.md",
+			nth: 2,
+			times: 2,
+		});
+		return Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			yield* kind;
+			yield* read;
+			planned.mark();
+			yield* fs.stat("/outside/a.md");
+			yield* kind;
+			assert.strictEqual(change.ran, 0);
+			yield* read;
+			assert.strictEqual(change.ran, 1);
+			yield* kind;
+			assert.strictEqual(change.ran, 2);
+			yield* fs.stat("/root/a.md");
+			assert.strictEqual(change.ran, 2);
+		}).pipe(Effect.provide(everywhere(change)));
+	});
+
+	it.effect("without a marker, a value on two members still runs once beside each", () => {
+		const change = MemoryFileSystem.interleave(() => Effect.void);
+		return Effect.gen(function* () {
+			yield* kind;
+			yield* kind;
+			yield* read;
+			assert.strictEqual(change.ran, 2);
+		}).pipe(Effect.provide(everywhere(change)));
+	});
+
+	it.effect("onEveryCall reaches every member that answers an Effect, a derived one through its own call", () => {
+		const change = MemoryFileSystem.interleave(() => Effect.void);
+		const { exists, glob, readFileString, sink, stream, writeFileString, watch, ...rest } =
+			MemoryFileSystem.recorder().spies;
+		for (const left of [exists, glob, readFileString, sink, stream, writeFileString, watch]) assert.isFunction(left);
+		assert.sameMembers(Object.keys(MemoryFileSystem.onEveryCall(change)), Object.keys(rest));
+		return Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			assert.isTrue(yield* fs.exists("/root/a.md"));
+			assert.strictEqual(change.ran, 1);
+		}).pipe(Effect.provide(everywhere(change)));
+	});
+
+	it("refuses a mark that is not a positive integer", () => {
+		for (const mark of [0, -1, 1.5]) {
+			assert.throws(
+				() => MemoryFileSystem.interleave(() => Effect.void, { after: { marker: MemoryFileSystem.marker(), mark } }),
+				RangeError,
+				"interleave: after.mark",
+			);
+		}
 	});
 });

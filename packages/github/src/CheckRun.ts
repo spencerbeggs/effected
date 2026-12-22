@@ -129,6 +129,52 @@ export class CheckRunOutput extends Schema.Class<CheckRunOutput>("CheckRunOutput
 	}
 }
 
+/**
+ * A button on a check run, shown in GitHub's UI once the run has completed.
+ *
+ * @remarks
+ * A click sends the App that owns the run a `check_run` webhook whose `action`
+ * is `"requested_action"`, with this `identifier` as
+ * `requested_action.identifier`. This package sends the button; receiving the
+ * webhook is the App's own work.
+ *
+ * GitHub limits each field's length, and `make` throws on a longer one. Length
+ * is counted in UTF-16 code units, as `string.length` does, so an emoji counts
+ * as two or more. The type is structural: a plain object of the same
+ * shape type-checks unmeasured, and GitHub refuses a long field in it with a
+ * 422. Build actions with `make`, or decode them.
+ *
+ * @public
+ */
+export class CheckRunAction extends Schema.Class<CheckRunAction>("CheckRunAction")({
+	/** The button's text, at most 20 characters. */
+	label: Schema.String.check(Schema.isMaxLength(20)),
+	/** What the button does, at most 40 characters. */
+	description: Schema.String.check(Schema.isMaxLength(40)),
+	/** Your own id for the button, sent back in the webhook; at most 20 characters. */
+	identifier: Schema.String.check(Schema.isMaxLength(20)),
+}) {}
+
+/**
+ * The buttons of one check run: at most three, which is GitHub's limit.
+ *
+ * @remarks
+ * A fourth element is a compile error, and so is an array whose length the
+ * compiler does not know. Decode such an array with this schema, which fails
+ * typed on more than three rather than dropping any.
+ *
+ * @public
+ */
+export const CheckRunActions = Schema.Union([
+	Schema.Tuple([]),
+	Schema.Tuple([CheckRunAction]),
+	Schema.Tuple([CheckRunAction, CheckRunAction]),
+	Schema.Tuple([CheckRunAction, CheckRunAction, CheckRunAction]),
+]);
+
+/** The buttons of one check run, at most three. @public */
+export type CheckRunActions = typeof CheckRunActions.Type;
+
 /** UTF-8 encoder for the byte arithmetic; portable, unlike Node's `Buffer`. */
 const utf8 = new TextEncoder();
 
@@ -278,6 +324,12 @@ export interface CreateCheckRunOptions {
 	 * first. Omitted, the run has no output until a later write gives it one.
 	 */
 	readonly output?: CheckRunOutput | undefined;
+	/**
+	 * The run's buttons (wire `actions`), at most three; GitHub shows them once
+	 * the run has completed. Omitted, the request carries no `actions` key; an
+	 * empty list is sent as given.
+	 */
+	readonly actions?: CheckRunActions | undefined;
 }
 
 /**
@@ -318,6 +370,12 @@ export interface UpdateCheckRunOptions {
 	readonly status?: "queued" | "in_progress" | undefined;
 	/** Where the integrator's full details live (wire `details_url`). */
 	readonly detailsUrl?: string | undefined;
+	/**
+	 * The run's buttons (wire `actions`), at most three; GitHub shows them once
+	 * the run has completed. Omitted, the request carries no `actions` key; an
+	 * empty list is sent as given.
+	 */
+	readonly actions?: CheckRunActions | undefined;
 }
 
 /**
@@ -375,6 +433,12 @@ export interface CompleteCheckRunOptions {
 	 * keeps whatever details URL it already had.
 	 */
 	readonly detailsUrl?: string | undefined;
+	/**
+	 * The run's buttons (wire `actions`), at most three; GitHub shows them once
+	 * the run has completed. Omitted, the request carries no `actions` key; an
+	 * empty list is sent as given.
+	 */
+	readonly actions?: CheckRunActions | undefined;
 }
 
 /**
@@ -392,13 +456,15 @@ export interface CompleteCheckRunOptions {
  * to do about it while already on the way out.
  *
  * Omit `output` to conclude without touching the run's rendered output —
- * whatever the last {@link CheckRunShape.update} wrote stays.
+ * whatever the last {@link CheckRunShape.update} wrote stays. `options` are
+ * {@link CheckRunShape.complete}'s: a details URL and the run's buttons.
  *
  * @public
  */
 export type ConcludeCheckRun = (
 	conclusion: (typeof CheckConclusion.literals)[number],
 	output?: CheckRunOutput,
+	options?: CompleteCheckRunOptions,
 ) => Effect.Effect<void>;
 
 /**
@@ -569,7 +635,7 @@ export interface CheckRunShape {
 	 * Omit `output` (pass `undefined`) to conclude without touching the run's
 	 * rendered output; a given output is cut to GitHub's byte limits first.
 	 * `options.detailsUrl` points the finished run somewhere, such as the
-	 * workflow run that produced it.
+	 * workflow run that produced it, and `options.actions` gives it buttons.
 	 *
 	 * A 404 is retried three times over 1.75s (on `Clock`) before it fails:
 	 * GitHub's checks API can answer 404 for a run created moments earlier.
@@ -715,10 +781,17 @@ const wireOutput = (output: CheckRunOutput) => {
 	};
 };
 
+/** The `actions` key of a request body, or no key at all when the caller gave none. */
+const wireActions = (actions: CheckRunActions | undefined) =>
+	actions === undefined
+		? {}
+		: { actions: actions.map(({ label, description, identifier }) => ({ label, description, identifier })) };
+
 /** A verdict `use` recorded through {@link ConcludeCheckRun}. */
 interface RecordedConclusion {
 	readonly conclusion: (typeof CheckConclusion.literals)[number];
 	readonly output: CheckRunOutput | undefined;
+	readonly options?: CompleteCheckRunOptions | undefined;
 }
 
 /**
@@ -775,7 +848,7 @@ const concludeFor = <A, E>(
 	complete: CheckRunShape["complete"],
 ): Effect.Effect<void, GitHubError, Repo> => {
 	const settled = recorded ?? defaultConclusion(name, exit);
-	const write = complete(id, settled.conclusion, settled.output);
+	const write = complete(id, settled.conclusion, settled.output, settled.options);
 	return Exit.isSuccess(exit) ? write : Effect.ignore(write);
 };
 
@@ -971,6 +1044,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			...(options?.externalId ? { external_id: options.externalId } : {}),
 			...(options?.detailsUrl !== undefined ? { details_url: options.detailsUrl } : {}),
 			...(options?.output !== undefined ? { output: wireOutput(options.output) } : {}),
+			...wireActions(options?.actions),
 		});
 		return yield* refOf("CheckRun.create", created);
 	});
@@ -1009,6 +1083,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 				completed_at: yield* isoNow,
 				...(output !== undefined ? { output: wireOutput(output) } : {}),
 				...(options?.detailsUrl !== undefined ? { details_url: options.detailsUrl } : {}),
+				...wireActions(options?.actions),
 			} as const;
 			return yield* retryStaleNotFound(client.request("PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}", body));
 		});
@@ -1045,6 +1120,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 				...(options?.status !== undefined ? { status: options.status } : {}),
 				...(options?.status === "in_progress" ? { started_at: yield* isoNow } : {}),
 				...(options?.detailsUrl !== undefined ? { details_url: options.detailsUrl } : {}),
+				...wireActions(options?.actions),
 			};
 			return yield* retryStaleNotFound(client.request("PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}", body));
 		});
@@ -1187,7 +1263,8 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			Effect.gen(function* () {
 				const run = yield* create(name, headSha);
 				const recorded = yield* Ref.make<RecordedConclusion | undefined>(undefined);
-				const conclude: ConcludeCheckRun = (conclusion, output) => Ref.set(recorded, { conclusion, output });
+				const conclude: ConcludeCheckRun = (conclusion, output, options) =>
+					Ref.set(recorded, { conclusion, output, options });
 				return yield* use(run.id, conclude).pipe(
 					Effect.onExit((exit) =>
 						Effect.flatMap(Ref.get(recorded), (chosen) => concludeFor(name, run.id, exit, chosen, complete)),

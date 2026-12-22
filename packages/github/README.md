@@ -101,6 +101,27 @@ const program = Effect.gen(function* () {
 });
 ```
 
+A finished run can carry up to three buttons. `CheckRunAction` enforces GitHub's length limits, and a fourth button is a compile error:
+
+```ts
+import { CheckRun, CheckRunAction } from "@effected/github";
+import { Effect } from "effect";
+
+const rerun = CheckRunAction.make({
+  label: "Re-run this lane",
+  description: "Run this check again",
+  identifier: "rerun-lane",
+});
+
+const finish = (id: number) =>
+  Effect.gen(function* () {
+    const check = yield* CheckRun;
+    return yield* check.completeRef(id, "failure", undefined, { actions: [rerun] });
+  });
+```
+
+A click sends your GitHub App a `check_run` webhook with the action `requested_action` and that `identifier`. Decode a list whose length is known only at run time with the `CheckRunActions` schema.
+
 `GitTag.latestSemver` walks tags and picks the newest version-shaped one in a single pass, over `@effected/semver`'s synchronous comparator — no round trip per candidate. `PullRequest.upsert` and `PullRequestComment.upsert` (a marker-tagged sticky comment) follow the same one-call-one-intent shape.
 
 ## Issues and closing references

@@ -1,0 +1,96 @@
+name: Benchmark
+
+# Times the parser packages on `main` against their last npm release, once a week (#1476). Both sides run in the same
+# job on the same inputs, so no stored result from another machine is compared: `lib/scripts/benchmark.ts` says how.
+#
+# It reports and gates nothing. A case at least 25% slower than the release opens an issue, or comments on the open one,
+# and so does a run that could not finish. The full table is in the job summary of every run.
+
+on:
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: Space-separated package names without the scope, such as "glob shell"; empty runs them all
+        required: false
+        default: ""
+
+concurrency:
+  group: benchmark-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  id-token: write # signs the job in to the hosted turbo cache
+jobs:
+  benchmark:
+    name: Benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      slower: ${{ steps.compare.outputs.slower }}
+      report: ${{ steps.report.outputs.report }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Runtime
+        uses: savvy-web/silk-runtime-action@v2
+        with:
+          turbo-api: https://cache.savvyweb.systems
+
+      - name: Build the packages
+        run: >-
+          pnpm build --filter @effected/glob --filter @effected/lockfiles --filter @effected/markdown --filter @effected/markdown-lint --filter @effected/shell --filter @effected/walker
+
+      - name: Compare with the last release
+        id: compare
+        env:
+          PACKAGES: ${{ inputs.packages }}
+          BENCHMARK_REPORT: ${{ runner.temp }}/benchmark.md
+        run: |
+          # Unquoted on purpose: one argument per name.
+          # shellcheck disable=SC2086
+          pnpm benchmark $PACKAGES
+
+      - name: Hand the table to the report job
+        id: report
+        if: always()
+        run: |
+          {
+            echo "report<<END_OF_BENCHMARK_REPORT"
+            cat "$RUNNER_TEMP/benchmark.md" 2>/dev/null || true
+            echo "END_OF_BENCHMARK_REPORT"
+          } >> "$GITHUB_OUTPUT"
+
+  report:
+    name: Report a slowdown
+    needs: benchmark
+    if: >-
+      always() && github.event_name == 'schedule' && (needs.benchmark.result != 'success' || needs.benchmark.outputs.slower == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: "Weekly benchmark: slower than the last release, or unfinished"
+          RESULT: ${{ needs.benchmark.result }}
+          REPORT: ${{ needs.benchmark.outputs.report }}
+          RUN: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          printf 'The weekly benchmark ended with the result %s at %s: %s\n\n%s\n' \
+            "$RESULT" "$GITHUB_SHA" "$RUN" "$REPORT" > "$RUNNER_TEMP/body.md"
+          number=$(gh issue list --state open --author 'github-actions[bot]' --limit 100 --json number,title \
+            --jq "[.[] | select(.title == env.TITLE)][0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"
+          fi

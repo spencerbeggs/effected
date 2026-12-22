@@ -95,15 +95,21 @@ export interface AtomicFileOptions {
 	 * with no directory handle (`openat`/`renameat`), so each path call resolves
 	 * its parents afresh. A parent swapped for a link in the instant between the
 	 * check and the temp's `open` makes the open create the temp at the link's
-	 * destination, outside the root, and the next check then refuses. Whether the
-	 * content goes there too depends on the platform:
+	 * destination, outside the root. Before anything is written to it the open
+	 * temp is asked where it is ({@link OpenFile.truePath}), the check runs again,
+	 * and the temp must be the entry at its own path, by device and inode number.
+	 * What is left depends on the platform:
 	 *
-	 * - **On Linux, where `/proc` is mounted, it does not.** The open temp is asked
-	 *   where it is ({@link OpenFile.truePath}) before anything is written to it,
-	 *   and one outside the root is refused while it is still empty.
+	 * - **On Linux, where `/proc` is mounted, nothing.** A temp opened outside the
+	 *   root is refused while it is still empty.
 	 * - **On macOS and Windows, in a Linux container without `/proc`, and on a
-	 *   file system whose files carry no descriptor, it does**, until the temp is
-	 *   removed.
+	 *   file system whose files carry no descriptor**, a parent that is a link for
+	 *   the `open`, a directory again for the check and the same link again for the
+	 *   look at the temp's path passes, and the content goes to the link's
+	 *   destination.
+	 *
+	 * On a file system that gives no inode numbers the temp cannot be compared,
+	 * and every confined write is refused with the reason `"changed"`.
 	 *
 	 * A swap in the instant between the last check and the `rename` still sends
 	 * the rename through the new link, on every platform. It moves nothing there
@@ -118,10 +124,11 @@ export interface AtomicFileOptions {
 	 * the link instead, the removal finds nothing there (the name is random and
 	 * was created exclusively), and a `.effected-*.tmp` file remains in the
 	 * directory that was moved, still inside the root. A link swapped back before
-	 * the removal leaves the temp outside in the same way, empty on Linux. A hard
-	 * link at the target is not a symbolic link and is replaced as usual. The
-	 * root itself is not re-resolved: a link swapped in above the root is caught
-	 * only because the directory's `realPath` stops matching.
+	 * the removal leaves the temp outside in the same way, still empty when it was
+	 * refused before the write. A hard link at the target is not a symbolic link
+	 * and is replaced as usual. The root itself is not re-resolved: a link swapped
+	 * in above the root is caught only because the directory's `realPath` stops
+	 * matching.
 	 */
 	readonly confineTo?: string;
 }
@@ -141,6 +148,24 @@ export interface AtomicFileConfineOptions {
 	 * refused. `"follow"` is a defect, as it is on a confined write.
 	 */
 	readonly links?: "replace";
+	/**
+	 * `true` accepts a target whose directory does not exist yet, judged by the
+	 * directories that do. Unset, a missing directory below the root fails
+	 * `NotFound`, as it does on the write.
+	 *
+	 * @remarks
+	 * The directories are walked from the root down by the same rule until one
+	 * is missing; everything below it is missing too, so no link can be there.
+	 * An existing directory that is a link, dangling or not, is refused as
+	 * always, and the nearest existing one must resolve to its place under the
+	 * root's real path. The answer is then `Confined` with `wouldResolve`. The
+	 * root itself must exist.
+	 *
+	 * It asks about the place, not about the write: `AtomicFile.write` still
+	 * fails until {@link AtomicFile.makeParents} has created the directories,
+	 * which checks each again as it goes.
+	 */
+	readonly missingParents?: boolean;
 }
 
 /**
@@ -198,11 +223,19 @@ export type AtomicFileReadRefusalReason = AtomicFileRefusalReason | "resolves-ou
  * reports them:
  *
  * - `"opened-outside"`: the platform says the file that was opened is outside
- *   the root, although every check by path passed. Only Linux with `/proc`
+ *   the root, whatever the checks by path say. Only Linux with `/proc`
  *   mounted answers that.
- * - `"changed"`: under `links: "resolve"`, the target resolved to one path for
- *   the read and to another after it. Something moved during the read; the
- *   new path may be inside the root, so this is not proof of an escape.
+ * - `"changed"`: something moved during the operation. The file that was opened
+ *   is not the one at its path, by device and inode number, or nothing is at
+ *   the path any more; or, under `links: "resolve"`, the target resolved to one
+ *   path for the read and to another after it. A confined read answers a file
+ *   that another program replaced or removed during it with one more attempt,
+ *   so this says it happened twice in a row; a target that resolves elsewhere
+ *   is refused at once. The new path may be inside the root, so this is not
+ *   proof of an escape, and running the operation again can succeed. It is
+ *   also the answer when the two files cannot be compared, because the file
+ *   system gives no inode number: the `description` says so, and then every
+ *   attempt is refused.
  *
  * @public
  */
@@ -230,10 +263,10 @@ export type AtomicFileConfinementReason = AtomicFileReadRefusalReason | "opened-
  * - `"resolves-outside"`: `"outside"` when the target as passed lies inside
  *   the root, so only a link can have taken it out; absent for a target that
  *   is outside the root as passed, which no link took there.
- * - `"changed"`: what stands at the path now, from the second resolve the
- *   read already made. Absent when the target now resolves to its own path
- *   under the root's real path, so no link is in the way; otherwise where the
- *   link now there leads.
+ * - `"changed"`: what stands at the path now, from the second look the
+ *   operation already made. Absent when the target now resolves to its own path
+ *   under the root's real path, so no link is in the way, or when nothing is
+ *   there; otherwise where the link now there leads.
  * - `"opened-outside"`: always `"outside"`, the file the platform says was
  *   opened.
  * - `"outside"`: never; no link is involved.
@@ -474,11 +507,10 @@ export interface AtomicFileReadOptions {
 	 * under a directory that links out) it is refused.
 	 *
 	 * After the read the target is resolved again and must still resolve to the
-	 * same real path, so content read through a link swapped in between the two
-	 * is refused, never returned.
-	 *
-	 * A directory above the target swapped for a link and back again around the
-	 * `open` is seen on Linux only; see {@link AtomicFile.readText}.
+	 * same real path, and the file there must be the one that was read, so
+	 * content read through a link swapped in between the two is refused, never
+	 * returned. {@link AtomicFile.readText} says which race that leaves open, on
+	 * every platform but Linux.
 	 *
 	 * Only valid with `confineTo`. Any other value, or `"resolve"` without
 	 * `confineTo`, is a defect. The write has no such mode: a confined write
@@ -570,7 +602,8 @@ export interface AtomicFileUpdateOptions {
 	 * @remarks
 	 * The read runs as `AtomicFile.readText(target, { confineTo })` and the write as
 	 * `AtomicFile.write(target, text, { confineTo })`, so a link at the target or below the root is refused. The lock
-	 * path is checked with `AtomicFile.checkConfined` before it is created. Every refusal is the same
+	 * path is checked with `AtomicFile.checkConfined` before it is created. The read tries once more when the file is
+	 * replaced during it; the write never does. Every refusal is the same
 	 * `PermissionDenied` `PlatformError` those entry points carry, here as {@link AtomicFileStepError}'s `cause`.
 	 */
 	readonly confineTo?: string;
@@ -655,6 +688,14 @@ const linkLeadsOf = (error: PlatformError.PlatformError): Option.Option<AtomicFi
 		(carried.linkLeads === "inside" || carried.linkLeads === "outside")
 		? Option.some(carried.linkLeads)
 		: Option.none();
+};
+
+/** The dangling link a refusal names, as a read error's optional field: `{}` when it names none, or is no refusal. */
+const danglingLinkOf = (error: PlatformError.PlatformError): { readonly danglingLink?: string } => {
+	const carried = carriedBy(error);
+	return Predicate.hasProperty(carried, "danglingLink") && typeof carried.danglingLink === "string"
+		? { danglingLink: carried.danglingLink }
+		: {};
 };
 
 /** A step error's message: its summary, then the cause's text when it has any. */
@@ -1011,6 +1052,17 @@ export class AtomicFileReadError extends Schema.TaggedError<AtomicFileReadError>
 	path: Schema.String,
 	/** The `PlatformError` the step failed with, unchanged. */
 	cause: Schema.instanceOf(PlatformError.PlatformError),
+	/**
+	 * The dangling symbolic link that kept a confined read's path from resolving: the link's own path, never its text.
+	 *
+	 * @remarks
+	 * It tells a file that is not there from a link to nothing. Under `links: "resolve"` a `NotFound` with it set met a
+	 * link, at the target or at a directory above it, whose destination does not exist and would be inside the root;
+	 * without it no link is in the way and the file is only missing. A refusal carries it too when its path does not
+	 * resolve for that reason. It is the first such link on the way, named as {@link AtomicFileAbsent.danglingLink}
+	 * names it. Never set by an unconfined read, which does not look.
+	 */
+	danglingLink: Schema.optionalKey(Schema.String),
 }) {
 	override get message(): string {
 		return withCause(`atomic file read failed at ${this.operation} for ${JSON.stringify(this.path)}`, this.cause);
@@ -1273,6 +1325,17 @@ export class AtomicFileBytesError extends Schema.TaggedError<AtomicFileBytesErro
 	path: Schema.String,
 	/** The `PlatformError` the step failed with, unchanged. */
 	cause: Schema.instanceOf(PlatformError.PlatformError),
+	/**
+	 * The dangling symbolic link that kept a confined read's path from resolving: the link's own path, never its text.
+	 *
+	 * @remarks
+	 * It tells a file that is not there from a link to nothing. Under `links: "resolve"` a `NotFound` with it set met a
+	 * link, at the target or at a directory above it, whose destination does not exist and would be inside the root;
+	 * without it no link is in the way and the file is only missing. A refusal carries it too when its path does not
+	 * resolve for that reason. It is the first such link on the way, named as {@link AtomicFileAbsent.danglingLink}
+	 * names it. Never set by an unconfined read, which does not look.
+	 */
+	danglingLink: Schema.optionalKey(Schema.String),
 }) {
 	override get message(): string {
 		return withCause(`bounded file read failed at ${this.operation} for ${JSON.stringify(this.path)}`, this.cause);
@@ -1603,7 +1666,8 @@ export class AtomicFile {
 	 * import { AtomicFile } from "@effected/files";
 	 * import { Effect, Option } from "effect";
 	 *
-	 * // Read again when something moved during the read, and fail on every other refusal.
+	 * // The read tries once more by itself when the file is replaced. Go on trying when something still moved, a link
+	 * // on the way included, and fail on every other refusal.
 	 * const program = AtomicFile.readText("/srv/docs/a.md", { confineTo: "/srv/docs", links: "resolve" }).pipe(
 	 *   Effect.retry({ times: 2, while: (error) => Option.contains(error.refusalReason, "changed") }),
 	 * );
@@ -1707,8 +1771,8 @@ export class AtomicFile {
 	 *
 	 * Pass `{ confineTo: root }` to keep the write inside `root`: a symbolic link
 	 * at the target, or at any directory between `root` and the target, is
-	 * refused, and the check runs again before the temp is opened and immediately
-	 * before the rename. See {@link AtomicFileOptions.confineTo} for what that
+	 * refused, and the check runs again before the temp is opened, before
+	 * anything is written to it and immediately before the rename. See {@link AtomicFileOptions.confineTo} for what that
 	 * does and does not close.
 	 *
 	 * The `FileSystem` calls, in order, so a test can place a race between two
@@ -1727,8 +1791,8 @@ export class AtomicFile {
 	 *   `sync`, `chmod`, `rename`.
 	 * - Confined: `realPath(root)`, `check`, `lstat` of the real target,
 	 *   `access`, `check`, `open`, `readLink` of `/proc/self/fd/<descriptor>`
-	 *   (its failure ignored), `writeAll`, `sync`, `check`, `chmod`, `check`,
-	 *   `rename`.
+	 *   (its failure ignored), `check`, `lstat` of the temp, `writeAll`, `sync`,
+	 *   `check`, `chmod`, `check`, `rename`.
 	 *
 	 * Any failure after `open` succeeded ends with `remove` of the temp.
 	 *
@@ -1819,7 +1883,7 @@ export class AtomicFile {
 		yield* validate("AtomicFile.checkConfined", confineTo, given);
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		return yield* answerConfined(fs, path, target, confineTo, given === "replace");
+		return yield* answerConfined(fs, path, target, confineTo, given === "replace", options.missingParents === true);
 	});
 
 	/**
@@ -2028,17 +2092,31 @@ export class AtomicFile {
 	 * symbolic link, and the target's directory must resolve to the path built
 	 * from the root's real path. A link at the target is always refused, since
 	 * a read has no link to replace. The check runs before the read and again
-	 * after it, so content read through a link swapped in between the two is
-	 * refused, never returned. A refusal fails `operation: "confine"` with a
+	 * after it, and that second time the file at the path must be the one that was
+	 * read, by device and inode number, so content read through a link swapped in
+	 * between the two is refused, never returned.
+	 *
+	 * A file that another program replaces or removes during the read, by an
+	 * atomic save for example, is read once more, from the first check on, and
+	 * nothing of the first attempt is returned. One that changes again during the
+	 * second attempt is refused with the reason `"changed"`; one that is gone by
+	 * then fails `NotFound`. No other refusal is tried again: not a link on the
+	 * way, not a target that resolves elsewhere, not a file opened outside the
+	 * root. On a file system that gives no inode number nothing can be compared,
+	 * and every confined read is refused at once with that reason and a
+	 * `description` that says so.
+	 *
+	 * A refusal fails `operation: "confine"` with a
 	 * `PlatformError` cause whose reason is a `SystemError` tagged
 	 * `PermissionDenied`, with `module: "AtomicFile"`,
 	 * `method: "readText"` and the `description`
 	 * {@link AtomicFile.checkConfined} reports for the same path. An absent
 	 * root or directory fails `NotFound`, as the write does.
 	 *
-	 * Every one of those checks is by path, so a directory above the target that
-	 * is swapped for a link before the file is opened, and swapped back before the
-	 * last check, passes them all. Whether the read still refuses depends on the
+	 * Every one of those checks looks the path up afresh. So one race passes them
+	 * all: a directory above the target that is a link when the file is opened, a
+	 * directory again for the second check, and the same link again when the file
+	 * at the path is looked up. Whether the read still refuses depends on the
 	 * platform, with and without `links`:
 	 *
 	 * - **On Linux, where `/proc` is mounted, it does.** The open file is asked
@@ -2048,7 +2126,8 @@ export class AtomicFile {
 	 *   case than it has on disk can be refused.
 	 * - **On macOS and Windows, in a Linux container without `/proc`, and on a
 	 *   file system whose files carry no descriptor, it does not**, and the
-	 *   content of the outside file is returned. Core `FileSystem` has no
+	 *   content of the outside file is returned. The second attempt after a
+	 *   replaced file meets the same race once more. Core `FileSystem` has no
 	 *   `openat`, so nothing in this package closes it there.
 	 *
 	 * Pass `links: "resolve"` with `confineTo` to judge by real paths instead,
@@ -2056,16 +2135,18 @@ export class AtomicFile {
 	 * the same `PermissionDenied` with `method: "readText"`. A target that does
 	 * not resolve is placed as {@link AtomicFile.checkReadable} places it: one
 	 * that would land inside the root fails `NotFound` (the resolve's own
-	 * failure), and one that would land outside it, behind a dangling link out
+	 * failure), the error's `danglingLink` naming the link to nothing on the way,
+	 * if there is one, and one that would land outside it, behind a dangling link out
 	 * or under a directory that links out, is refused.
 	 *
 	 * The error names the step, not the refusal's reason. To learn the reason
 	 * as data, ask
 	 * {@link AtomicFile.checkReadable} first, which runs the same rule with the
-	 * same descriptions. It cannot report the two refusals that come from a
-	 * race inside the read, which no earlier check can observe: under
-	 * `links: "resolve"` the target resolving differently after the read than
-	 * before it, and, on Linux, the open file being outside the root.
+	 * same descriptions. It cannot report the refusals that come from a race
+	 * inside the read, which no earlier check can observe: the file at the path
+	 * not being the one that was opened, under `links: "resolve"` the target
+	 * resolving differently after the read than before it, and, on Linux, the open
+	 * file being outside the root.
 	 *
 	 * The `FileSystem` calls, in order. `located` is `readLink` of
 	 * `/proc/self/fd/<descriptor>`, made on every platform for a file that
@@ -2077,10 +2158,12 @@ export class AtomicFile {
 	 *   `lstat` of the target), `open` of the real target, `located`, the read,
 	 *   the check again.
 	 * - Confined, `links: "resolve"`: `realPath(root)`, `realPath(target)`,
-	 *   `open` of that real path, `located`, the read, `realPath(target)` again.
-	 *   When the first
+	 *   `open` of that real path, `located`, the read, `realPath(target)` again,
+	 *   `lstat` of the real path. When the first
 	 *   `realPath(target)` fails `NotFound`, `checkReadable`'s walk follows it
 	 *   and nothing is read.
+	 *
+	 * A confined read whose file was replaced makes its calls a second time.
 	 *
 	 * @param target - The file to read.
 	 * @param options - The root a confined read must stay inside.
@@ -2099,11 +2182,22 @@ export class AtomicFile {
 		yield* validateRead("AtomicFile.readText", confineTo, links);
 		const fs = yield* FileSystem.FileSystem;
 		const at = <A, R>(operation: AtomicFileReadStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
-			Effect.mapError(effect, (cause) => AtomicFileReadError.make({ operation, path: target, cause }));
+			Effect.mapError(effect, (cause) =>
+				AtomicFileReadError.make({ operation, path: target, cause, ...danglingLinkOf(cause) }),
+			);
 		const refuseRead = (path: Path.Path, realRoot: string, refusal: Refused) =>
 			at("confine", refusing(fs, path, realRoot, target, refusal, "readText"));
 		// A confined read holds the file open, so the platform can be asked where the bytes really come from.
-		const readOpened = (file: string, realRoot: string, path: Path.Path, root: string) =>
+		// `settled` compares it with the one at its path while it is still open, so its inode cannot be given to another.
+		const readOpened = (
+			file: string,
+			realRoot: string,
+			path: Path.Path,
+			root: string,
+			settled: (
+				opened: FileSystem.File.Info,
+			) => Effect.Effect<void, AtomicFileReadError | Replaced<AtomicFileReadError>>,
+		) =>
 			Effect.scoped(
 				Effect.gen(function* () {
 					const handle = yield* at("read", fs.open(file, { flag: "r" }));
@@ -2111,38 +2205,42 @@ export class AtomicFile {
 						"confine",
 						checkOpened(fs, path, handle, realRoot, { target, confineTo: root, method: "readText" }),
 					);
-					return (yield* drain((ask) => at("read", handle.readAlloc(ask)), Number.POSITIVE_INFINITY, 0)).bytes;
+					const opened = yield* at("confine", handle.stat);
+					const read = yield* drain((ask) => at("read", handle.readAlloc(ask)), Number.POSITIVE_INFINITY, 0);
+					yield* settled(opened);
+					return read.bytes;
 				}),
 			);
-		let bytes: Uint8Array;
-		if (typeof confineTo === "string" && links === "resolve") {
+		const attempt = Effect.gen(function* () {
+			if (typeof confineTo !== "string") return yield* at("read", fs.readFile(target));
 			const path = yield* Path.Path;
-			const plan = yield* at("confine", planResolved(fs, path, target, confineTo));
-			if (plan.refusal !== undefined) return yield* refuseRead(path, plan.realRoot, plan.refusal);
-			// An absent target that would resolve inside the root: the read fails as the resolve did.
-			if (plan.real === undefined) return yield* at("read", Effect.fail(plan.notFound));
-			bytes = yield* readOpened(plan.real, plan.realRoot, path, confineTo);
-			// A link swapped in between the resolve and the read could have redirected it: resolve again before answering.
-			const again = yield* at("confine", fs.realPath(plan.absolute));
-			if (again !== plan.real) {
-				return yield* refuseRead(path, plan.realRoot, resolvedAgain(path, confineTo, plan, plan.real, again));
+			if (links === "resolve") {
+				const plan = yield* at("confine", planResolved(fs, path, target, confineTo));
+				if (plan.refusal !== undefined) return yield* refuseRead(path, plan.realRoot, plan.refusal);
+				// An absent target that would resolve inside the root: the read fails as the resolve did.
+				if (plan.real === undefined) {
+					return yield* AtomicFileReadError.make({ operation: "read", path: target, ...unresolved(plan) });
+				}
+				const resolved = { ...plan, real: plan.real };
+				return yield* readOpened(plan.real, plan.realRoot, path, confineTo, (opened) =>
+					Effect.flatMap(at("confine", movedSince(fs, path, confineTo, resolved, opened)), (moved) =>
+						settle(moved, (refusal) => refuseRead(path, plan.realRoot, refusal)),
+					),
+				);
 			}
-		} else if (typeof confineTo === "string") {
-			const path = yield* Path.Path;
 			// A read never replaces a link, so a link at the target is refused, as on a confined write with links unset.
 			const plan = yield* at("confine", planConfined(fs, path, target, confineTo, false));
-			const enforce = at("confine", plan.check).pipe(
-				Effect.flatMap(({ refusal }) =>
-					refusal === undefined ? Effect.void : refuseRead(path, plan.realRoot, refusal),
-				),
-			);
-			yield* enforce;
-			bytes = yield* readOpened(plan.final, plan.realRoot, path, confineTo);
+			const enforce = (opened?: FileSystem.File.Info) =>
+				Effect.flatMap(at("confine", plan.check), (verdict) =>
+					settle(verdict.refusal ?? (opened && replaced(opened, verdict.info)), (refusal) =>
+						refuseRead(path, plan.realRoot, refusal),
+					),
+				);
+			yield* enforce();
 			// A link swapped in between the check and the read could have redirected it: check again before answering.
-			yield* enforce;
-		} else {
-			bytes = yield* at("read", fs.readFile(target));
-		}
+			return yield* readOpened(plan.final, plan.realRoot, path, confineTo, enforce);
+		});
+		const bytes = yield* twiceIfReplaced(attempt);
 		const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
 		const text = yield* at(
 			"decode",
@@ -2240,7 +2338,8 @@ export class AtomicFile {
 	 *
 	 * - Unconfined: `open` of the temp, `writeAll`, `sync`, `chmod`, `link` of the temp to the target, `remove` of
 	 *   the temp.
-	 * - Confined: `realPath(root)`, `check`, `open`, `writeAll`, `sync`, `check`, `chmod`, `check`, `link`, `remove`.
+	 * - Confined: `realPath(root)`, `check`, `open`, `readLink` of `/proc/self/fd/<descriptor>` (its failure ignored),
+	 *   `check`, `lstat` of the temp, `writeAll`, `sync`, `check`, `chmod`, `check`, `link`, `remove`.
 	 *
 	 * @param target - The file to create.
 	 * @param content - The complete content.
@@ -2280,7 +2379,9 @@ export class AtomicFile {
 	 *
 	 * Confinement is {@link AtomicFile.readText}'s, by the same code: `{ confineTo }` refuses a symbolic link at the
 	 * target or at any directory below the root and checks again after the read, and `links: "resolve"` judges by
-	 * real paths instead, resolving the target again after the read. A refusal fails {@link AtomicFileBytesError}
+	 * real paths instead, resolving the target again after the read. Either way the file then at the path must be the
+	 * one that was read; a file replaced during the read is read once more, with `maxBytes` counted afresh, and refused
+	 * when it is replaced again. A refusal fails {@link AtomicFileBytesError}
 	 * with `operation: "confine"` and a `PermissionDenied` cause whose `module` is `"AtomicFile"` and `method` is
 	 * `"readBytes"`, with the description {@link AtomicFile.checkReadable} answers for the same path. Confined
 	 * without `links`, the file is opened without following a link at its last component; on Windows, which cannot open
@@ -2297,7 +2398,9 @@ export class AtomicFile {
 	 * - Confined: `realPath(root)`, the confinement check, `lstat` of the real target, `open` of it, `located`, the
 	 *   check again.
 	 * - Confined, `links: "resolve"`: `realPath(root)`, `realPath(target)`, `stat` of that real path, `open` of
-	 *   it, `located`, `realPath(target)` again.
+	 *   it, `located`, `realPath(target)` again, `lstat` of the real path.
+	 *
+	 * A confined read whose file was replaced makes its calls a second time.
 	 *
 	 * The read is the handle's `readAlloc`, asked for up to `maxBytes + 1` bytes in all; {@link AtomicFile.readPrefix}
 	 * reads through the handle's `read` and never asks past the cap. A test that counts bytes read wraps the method
@@ -2620,17 +2723,23 @@ const writeWith = <E = never>(
 		// Under confineTo, the check to repeat before each path call on the temp.
 		let verify: Effect.Effect<void, AtomicFileWriteError> | undefined;
 		// And the check of the temp itself once it is open, before any content goes into it.
-		let checked: (handle: FileSystem.File) => Effect.Effect<void, AtomicFileWriteError> = () => Effect.void;
+		let checked: (handle: FileSystem.File, temp: string) => Effect.Effect<void, AtomicFileWriteError> = () =>
+			Effect.void;
 		if (confineTo !== undefined) {
 			const plan = yield* at("confine", planConfined(fs, path, target, confineTo, links === "replace"));
 			const { refusal } = yield* at("confine", plan.check);
 			if (refusal !== undefined) return yield* refuseWrite(plan.realRoot, refusal);
 			final = plan.final;
-			checked = (handle) =>
-				at("confine", checkOpened(fs, path, handle, plan.realRoot, { target, confineTo, method: "write" }));
-			verify = at("confine", plan.check).pipe(
-				Effect.flatMap(({ refusal: again }) => (again === undefined ? Effect.void : refuseWrite(plan.realRoot, again))),
+			const again = at("confine", plan.check).pipe(
+				Effect.flatMap(({ refusal }) => (refusal === undefined ? Effect.void : refuseWrite(plan.realRoot, refusal))),
 			);
+			verify = again;
+			const named = { target, confineTo, method: "write" };
+			checked = (handle, temp) =>
+				at("confine", checkOpened(fs, path, handle, plan.realRoot, named)).pipe(
+					Effect.andThen(again),
+					Effect.andThen(at("confine", checkTemp(fs, handle, temp, named))),
+				);
 		} else if (links === "follow") {
 			// The rename must land on the file behind any symlinks, so the link survives. A link realPath cannot follow is
 			// written through, which leaves its resolution to the filesystem: Node's realpath applies link text lexically.
@@ -2684,7 +2793,7 @@ const writeWith = <E = never>(
 						),
 						Effect.uninterruptible,
 					);
-					yield* checked(file);
+					yield* checked(file, temp);
 					yield* at("write", file.writeAll(bytes));
 					yield* at("sync", file.sync);
 				}),
@@ -2881,7 +2990,8 @@ const drain = <E>(
 
 /**
  * The one body of {@link AtomicFile.readBytes} and {@link AtomicFile.readPrefix}: the options checked, the confinement
- * of `readText` (`planConfined` around the read, or `planResolved` and the re-resolve), and `readCapped`. `method` names
+ * of `readText` (`planConfined` around the read, or `planResolved` and the re-resolve, and one more attempt for a file
+ * replaced during the read), and `readCapped`. `method` names
  * the entry point in a defect and in a refusal; `prefix` is `readCapped`'s, so the two differ only in how far they read.
  */
 const readBounded = (
@@ -2895,6 +3005,7 @@ const readBounded = (
 	FileSystem.FileSystem | Path.Path
 > =>
 	Effect.gen(function* () {
+		type Refusable = AtomicFileBytesError | Replaced<AtomicFileBytesError>;
 		const confineTo: unknown = options?.confineTo;
 		const links: unknown = options?.links;
 		const maxBytes: unknown = options?.maxBytes;
@@ -2908,38 +3019,48 @@ const readBounded = (
 		}
 		const fs = yield* FileSystem.FileSystem;
 		const at = <A, R>(operation: AtomicFileBytesStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
-			Effect.mapError(effect, (cause) => AtomicFileBytesError.make({ operation, path: target, cause }));
+			Effect.mapError(effect, (cause) =>
+				AtomicFileBytesError.make({ operation, path: target, cause, ...danglingLinkOf(cause) }),
+			);
 		const refuseRead = (path: Path.Path, realRoot: string, refusal: Refused) =>
 			at("confine", refusing(fs, path, realRoot, target, refusal, method));
 		const opened = (path: Path.Path, realRoot: string, root: string) => (handle: FileSystem.File) =>
 			at("confine", checkOpened(fs, path, handle, realRoot, { target, confineTo: root, method }));
-		let read: Capped;
-		if (typeof confineTo === "string" && links === "resolve") {
+		const attempt = Effect.gen(function* () {
+			if (typeof confineTo !== "string") return yield* readCapped(fs, target, maxBytes, true, at, { prefix });
 			const path = yield* Path.Path;
-			const plan = yield* at("confine", planResolved(fs, path, target, confineTo));
-			if (plan.refusal !== undefined) return yield* refuseRead(path, plan.realRoot, plan.refusal);
-			if (plan.real === undefined) return yield* at("stat", Effect.fail(plan.notFound));
-			read = yield* readCapped(fs, plan.real, maxBytes, true, at, opened(path, plan.realRoot, confineTo), prefix);
-			// A link swapped in between the resolve and the read could have redirected it: resolve again before answering.
-			const again = yield* at("confine", fs.realPath(plan.absolute));
-			if (again !== plan.real) {
-				return yield* refuseRead(path, plan.realRoot, resolvedAgain(path, confineTo, plan, plan.real, again));
+			if (links === "resolve") {
+				const plan = yield* at("confine", planResolved(fs, path, target, confineTo));
+				if (plan.refusal !== undefined) return yield* refuseRead(path, plan.realRoot, plan.refusal);
+				if (plan.real === undefined) {
+					return yield* AtomicFileBytesError.make({ operation: "stat", path: target, ...unresolved(plan) });
+				}
+				const resolved = { ...plan, real: plan.real };
+				return yield* readCapped<Refusable>(fs, plan.real, maxBytes, true, at, {
+					checked: opened(path, plan.realRoot, confineTo),
+					settled: (info) =>
+						Effect.flatMap(at("confine", movedSince(fs, path, confineTo, resolved, info)), (moved) =>
+							settle(moved, (refusal) => refuseRead(path, plan.realRoot, refusal)),
+						),
+					prefix,
+				});
 			}
-		} else if (typeof confineTo === "string") {
-			const path = yield* Path.Path;
 			const plan = yield* at("confine", planConfined(fs, path, target, confineTo, false));
-			const enforce = at("confine", plan.check).pipe(
-				Effect.flatMap(({ refusal }) =>
-					refusal === undefined ? Effect.void : refuseRead(path, plan.realRoot, refusal),
-				),
-			);
-			yield* enforce;
-			read = yield* readCapped(fs, plan.final, maxBytes, false, at, opened(path, plan.realRoot, confineTo), prefix);
+			const enforce = (info?: FileSystem.File.Info) =>
+				Effect.flatMap(at("confine", plan.check), (verdict) =>
+					settle(verdict.refusal ?? (info && replaced(info, verdict.info)), (refusal) =>
+						refuseRead(path, plan.realRoot, refusal),
+					),
+				);
+			yield* enforce();
 			// A link swapped in between the check and the read could have redirected it: check again before answering.
-			yield* enforce;
-		} else {
-			read = yield* readCapped(fs, target, maxBytes, true, at, undefined, prefix);
-		}
+			return yield* readCapped<Refusable>(fs, plan.final, maxBytes, false, at, {
+				checked: opened(path, plan.realRoot, confineTo),
+				settled: enforce,
+				prefix,
+			});
+		});
+		const read = yield* twiceIfReplaced(attempt);
 		if (read._tag === "NotRegular") {
 			return yield* AtomicFileNotRegularError.make({ path: target, entry: read.entry });
 		}
@@ -2968,7 +3089,9 @@ const fill = <E>(read: (into: Uint8Array) => Effect.Effect<number, E>, length: n
  * file. The entry is examined before it is opened (`stat` when `follow`, else `lstat` and an `open` that refuses a
  * link at the last component), so a FIFO or a device found there is not opened, and the open handle is examined again
  * before a byte is read, which refuses one swapped in after the first examination once it is open. One byte past the cap is asked for, which is how `truncated` is known without trusting the reported
- * size. `at` names the step a filesystem failure came from, and `checked` may refuse the open handle before it is read.
+ * size. `at` names the step a filesystem failure came from, `checked` may refuse the open handle before it is read, and
+ * `settled` may refuse the answer after it: it runs once on every answer, while the file is still open, with what the
+ * handle's own `stat` said, or nothing when no handle was asked.
  * Under `prefix` (`readPrefix`'s read) nothing past the cap or the reported size is asked for, and `truncated` says
  * only that fewer bytes came back than the size reported.
  */
@@ -2981,12 +3104,21 @@ const readCapped = <E>(
 		operation: "stat" | "open" | "read",
 		effect: Effect.Effect<A, PlatformError.PlatformError, R>,
 	) => Effect.Effect<A, E, R>,
-	checked: (handle: FileSystem.File) => Effect.Effect<void, E> = () => Effect.void,
-	prefix = false,
+	{
+		checked = () => Effect.void,
+		settled = () => Effect.void,
+		prefix = false,
+	}: {
+		readonly checked?: (handle: FileSystem.File) => Effect.Effect<void, E>;
+		readonly settled?: (opened?: FileSystem.File.Info) => Effect.Effect<void, E>;
+		readonly prefix?: boolean;
+	} = {},
 ): Effect.Effect<Capped, E> =>
 	Effect.gen(function* () {
+		const notRegular = (entry: NonFile, opened?: FileSystem.File.Info) =>
+			Effect.as(settled(opened), { _tag: "NotRegular", entry } as const);
 		const before = yield* at("stat", follow ? fs.stat(file) : fs.lstat(file));
-		if (before.type !== "File") return { _tag: "NotRegular", entry: before.type } as const;
+		if (before.type !== "File") return yield* notRegular(before.type);
 		return yield* Effect.scoped(
 			Effect.gen(function* () {
 				const plain = fs.open(file, { flag: "r" });
@@ -3006,17 +3138,19 @@ const readCapped = <E>(
 				);
 				if (!flagged) {
 					const now = yield* at("stat", fs.lstat(file));
-					if (now.type !== "File") return { _tag: "NotRegular", entry: now.type } as const;
+					if (now.type !== "File") return yield* notRegular(now.type);
 				}
 				yield* checked(handle);
 				const info = yield* at("stat", handle.stat);
-				if (info.type !== "File") return { _tag: "NotRegular", entry: info.type } as const;
+				if (info.type !== "File") return yield* notRegular(info.type, info);
 				const size = Number(info.size);
 				if (prefix) {
 					const bytes = yield* fill((into) => at("read", handle.read(into)), Math.min(size, maxBytes));
+					yield* settled(info);
 					return { _tag: "Bytes", bytes, truncated: bytes.length < size, size, mtime: info.mtime } as const;
 				}
 				const { bytes, total } = yield* drain((ask) => at("read", handle.readAlloc(ask)), maxBytes, size);
+				yield* settled(info);
 				return { _tag: "Bytes", bytes, truncated: total > maxBytes, size, mtime: info.mtime } as const;
 			}),
 		);
@@ -3051,19 +3185,28 @@ const createWith = (
 
 		let final = target;
 		let confined: Effect.Effect<void, AtomicFileCreateError | AtomicFileExistsError> = Effect.void;
-		let checked: (handle: FileSystem.File) => Effect.Effect<void, AtomicFileCreateError> = () => Effect.void;
+		let checked: (
+			handle: FileSystem.File,
+			temp: string,
+		) => Effect.Effect<void, AtomicFileCreateError | AtomicFileExistsError> = () => Effect.void;
 		if (typeof confineTo === "string") {
 			const plan = yield* at("confine", planConfined(fs, path, target, confineTo, false));
 			final = plan.final;
-			checked = (handle) => at("confine", checkOpened(fs, path, handle, plan.realRoot, { target, confineTo, method }));
 			// A link at the target is an entry that exists, as it is unconfined, where the hard link refuses it.
-			confined = at("confine", plan.check).pipe(
+			const again = at("confine", plan.check).pipe(
 				Effect.flatMap(({ refusal }): Effect.Effect<void, AtomicFileCreateError | AtomicFileExistsError> => {
 					if (refusal === undefined) return Effect.void;
 					if (refusal.reason === "linked-target") return Effect.fail(exists);
 					return at("confine", refusing(fs, path, plan.realRoot, target, refusal, method));
 				}),
 			);
+			confined = again;
+			const named = { target, confineTo, method };
+			checked = (handle, temp) =>
+				at("confine", checkOpened(fs, path, handle, plan.realRoot, named)).pipe(
+					Effect.andThen(again),
+					Effect.andThen(at("confine", checkTemp(fs, handle, temp, named))),
+				);
 		}
 		const suffix = yield* Random.nextIntBetween(0, 0x7fffffff);
 		const temp = path.join(path.dirname(final), `.effected-${suffix.toString(36)}.tmp`);
@@ -3085,7 +3228,7 @@ const createWith = (
 						),
 						Effect.uninterruptible,
 					);
-					yield* checked(file);
+					yield* checked(file, temp);
 					yield* at("write", file.writeAll(bytes));
 					yield* at("sync", file.sync);
 				}),
@@ -3411,15 +3554,18 @@ interface Refusal<Reason extends AtomicFileReadRefusalReason = AtomicFileRefusal
 	readonly landed?: Landing;
 	/** Where the link behind the refusal leads, when the check already knows (`resolves-outside`). */
 	readonly linkLeads?: AtomicFileLinkLeads;
+	/** The dangling link that kept the target from resolving, when the check already walked it. */
+	readonly danglingLink?: string | undefined;
 }
 
 /**
- * One run of a confined check: the refusal, if any, and whether the check found no entry at the target (`undefined`
- * when it did not look, under `links: "replace"`).
+ * One run of a confined check: the refusal, if any, whether the check found no entry at the target (`undefined` when it
+ * did not look, under `links: "replace"`), and what the entry it found is.
  */
 interface Verdict {
 	readonly refusal: Refusal | undefined;
 	readonly absent: boolean | undefined;
+	readonly info?: FileSystem.File.Info;
 }
 
 /** What an error says about a refusal: the rule, and the sentence. */
@@ -3427,7 +3573,34 @@ interface Refused {
 	readonly reason: AtomicFileConfinementReason;
 	readonly description: string;
 	readonly linkLeads?: AtomicFileLinkLeads | undefined;
+	readonly danglingLink?: string | undefined;
+	/** The file was replaced or removed while it was open, and no link is involved: a read may try again. */
+	readonly replaced?: true;
 }
+
+/** A read's refusal that `twiceIfReplaced` may answer with another attempt. It never leaves this module. */
+class Replaced<E> {
+	constructor(readonly error: E) {}
+}
+
+/** Fails with a refusal, if there is one, marked `Replaced` when a read may try again. */
+const settle = <E>(
+	refusal: Refused | undefined,
+	fail: (refusal: Refused) => Effect.Effect<never, E>,
+): Effect.Effect<void, E | Replaced<E>> => {
+	if (refusal === undefined) return Effect.void;
+	return refusal.replaced ? Effect.mapError(fail(refusal), (error) => new Replaced(error)) : fail(refusal);
+};
+
+/**
+ * A confined read, run whole once more when its file was replaced during it. Nothing of the first attempt is kept: its
+ * handle is closed and its bytes were never answered. A second replacement is the refusal; any other failure is final.
+ */
+const twiceIfReplaced = <A, E, R>(attempt: Effect.Effect<A, E | Replaced<E>, R>): Effect.Effect<A, E, R> =>
+	attempt.pipe(
+		Effect.catch((error) => (error instanceof Replaced ? attempt : Effect.fail(error))),
+		Effect.mapError((error) => (error instanceof Replaced ? error.error : error)),
+	);
 
 /** A confinement refusal: a `PermissionDenied` `PlatformError` from `AtomicFile` itself. */
 const refuse = (target: string, refusal: Refused, method = "write"): PlatformError.PlatformError =>
@@ -3437,10 +3610,11 @@ const refuse = (target: string, refusal: Refused, method = "write"): PlatformErr
 		method,
 		pathOrDescriptor: target,
 		description: refusal.description,
-		cause:
-			refusal.linkLeads === undefined
-				? { refusal: refusal.reason }
-				: { refusal: refusal.reason, linkLeads: refusal.linkLeads },
+		cause: {
+			refusal: refusal.reason,
+			...(refusal.linkLeads === undefined ? {} : { linkLeads: refusal.linkLeads }),
+			...(refusal.danglingLink === undefined ? {} : { danglingLink: refusal.danglingLink }),
+		},
 	});
 
 /** The refusals whose link is judged by where the whole target leads, which the check that raised them never resolved. */
@@ -3495,7 +3669,11 @@ const refusing = (
 		const resolved = yield* realOrUndefined(fs, path, target);
 		const landed = resolved === undefined ? yield* landingOrUndefined(fs, path, target) : undefined;
 		return yield* Effect.fail(
-			refuse(target, { ...refusal, linkLeads: leadsOf(path, realRoot, resolved, landed) }, method),
+			refuse(
+				target,
+				{ ...refusal, linkLeads: leadsOf(path, realRoot, resolved, landed), danglingLink: landed?.danglingLink },
+				method,
+			),
 		);
 	});
 
@@ -3555,6 +3733,7 @@ const wouldResolveOutside = (
 	path: target,
 	target: would.path,
 	landed: would,
+	danglingLink: would.danglingLink,
 	...(placed ? { linkLeads: "outside" } : {}),
 });
 /**
@@ -3570,13 +3749,98 @@ const resolvedAgain = (
 ): Refused => ({
 	reason: "changed",
 	description: `the target resolved to ${real} for the read and to ${again} after it`,
-	linkLeads:
-		again === (lexicalUnder(path, confineTo, plan.realRoot, plan.absolute) ?? plan.absolute)
-			? undefined
-			: inside(path, plan.realRoot, again) === undefined
-				? "outside"
-				: "inside",
+	linkLeads: leadsNow(path, confineTo, plan, again),
 });
+
+/** `linkLeads` of a target that resolves to `now`: none when that is its own place, so no link is on the way. */
+const leadsNow = (
+	path: Path.Path,
+	confineTo: string,
+	plan: { readonly realRoot: string; readonly absolute: string },
+	now: string,
+): AtomicFileLinkLeads | undefined =>
+	now === (lexicalUnder(path, confineTo, plan.realRoot, plan.absolute) ?? plan.absolute)
+		? undefined
+		: inside(path, plan.realRoot, now) === undefined
+			? "outside"
+			: "inside";
+
+/** The refusal of a file replaced or removed while it was open, which a read answers with one more attempt. */
+const REPLACED: Refused = {
+	reason: "changed",
+	description: "the file that was opened is not the one at the path",
+	replaced: true,
+};
+
+/**
+ * The refusal when the entry at a path (`named`, `undefined` when nothing is there) is not the file that was opened, by
+ * device and inode number. An inode number that is absent, or `0`, which a file system without them reports, compares
+ * nothing: that is refused too, since "cannot tell" must never pass for "the same file". Only a mismatch is `replaced`,
+ * and not when a link stands there now.
+ */
+const replaced = (opened: FileSystem.File.Info, named: FileSystem.File.Info | undefined): Refused | undefined => {
+	if (named !== undefined) {
+		const numbered = (info: FileSystem.File.Info) => Option.exists(info.ino, (ino) => ino !== 0n);
+		if (!numbered(opened) || !numbered(named)) {
+			return {
+				reason: "changed",
+				description:
+					"the file that was opened cannot be compared with the one at the path: the file system gives no inode number",
+			};
+		}
+		if (opened.dev === named.dev && Option.getOrUndefined(opened.ino) === Option.getOrUndefined(named.ino)) {
+			return undefined;
+		}
+	}
+	return named?.type === "SymbolicLink" ? { reason: REPLACED.reason, description: REPLACED.description } : REPLACED;
+};
+
+/** `lstat` of `entry`, or `undefined` when nothing is there. */
+const lstatOrAbsent = (fs: FileSystem.FileSystem, entry: string) =>
+	Effect.map(absentAsNone(fs.lstat(entry)), Option.getOrUndefined);
+
+/**
+ * What moved under a `links: "resolve"` read, or `undefined`: the target must resolve to the same real path again, and
+ * the entry there must be the file that was opened (not asked when no handle was). A target that no longer resolves has
+ * nothing at its path, as when it is removed: `replaced`, so the next attempt says what is there. One that resolves to
+ * another path is not, whether or not it is inside the root: a link on the way was put there, moved or taken away.
+ */
+const movedSince = (
+	fs: FileSystem.FileSystem,
+	path: Path.Path,
+	confineTo: string,
+	plan: { readonly realRoot: string; readonly absolute: string; readonly real: string },
+	opened: FileSystem.File.Info | undefined,
+): Effect.Effect<Refused | undefined, PlatformError.PlatformError> =>
+	Effect.gen(function* () {
+		const again = Option.getOrUndefined(yield* absentAsNone(fs.realPath(plan.absolute)));
+		if (again === undefined) return REPLACED;
+		if (again !== plan.real) return resolvedAgain(path, confineTo, plan, plan.real, again);
+		if (opened === undefined) return undefined;
+		const refusal = replaced(opened, yield* lstatOrAbsent(fs, plan.real));
+		return refusal && { ...refusal, linkLeads: leadsNow(path, confineTo, plan, again) };
+	});
+
+/** What a read of a target that does not resolve fails with: the resolve's own failure, and the dangling link behind it. */
+const unresolved = (plan: { readonly notFound: PlatformError.PlatformError; readonly landed: Landing }) => ({
+	cause: plan.notFound,
+	...(plan.landed.danglingLink === undefined ? {} : { danglingLink: plan.landed.danglingLink }),
+});
+
+/**
+ * Refuses an open temp that is not the entry at its own path, before anything is written to it: the directory it was
+ * opened through is not the one that was checked.
+ */
+const checkTemp = (
+	fs: FileSystem.FileSystem,
+	handle: FileSystem.File,
+	temp: string,
+	named: { readonly target: string; readonly method: string },
+): Effect.Effect<void, PlatformError.PlatformError> =>
+	Effect.gen(function* () {
+		const refusal = replaced(yield* handle.stat, yield* lstatOrAbsent(fs, temp));
+		if (refusal !== undefined) return yield* Effect.fail(refuse(named.target, refusal, named.method));
+	});
 
 /** `absolute` relative to `base` when strictly inside it (never `base` itself), else `undefined`. */
 const inside = (path: Path.Path, base: string, absolute: string): string | undefined => {
@@ -3588,9 +3852,10 @@ const inside = (path: Path.Path, base: string, absolute: string): string | undef
 
 /**
  * Refuses an open file that the platform says is outside the root: the one check that sees a directory above the file
- * swapped for a link before the `open` and back after it, which every check by path misses. Only Linux answers, so
- * anywhere else it passes. The kernel marks a file replaced since the `open` ` (deleted)` at the end of its path, which
- * is still inside. An answer that is no absolute path is refused: nothing shows it to be inside.
+ * swapped for a link before the `open`, back for every check and again for the comparison with the entry at the path
+ * (`replaced`), which nothing else sees. Only Linux answers, so anywhere else it passes. The kernel marks a file
+ * replaced since the `open` ` (deleted)` at the end of its path, which is still inside. An answer that is no absolute
+ * path is refused: nothing shows it to be inside.
  */
 const checkOpened = (
 	fs: FileSystem.FileSystem,
@@ -3643,7 +3908,8 @@ const locate = Effect.fnUntraced(function* (
  * directory below the root is walked with `lstat` (never followed), and the directory's `realPath` must equal the path
  * built from the root's real path, which also catches a link swapped in above the root. A refusal is data (`Refusal`);
  * a filesystem failure is the error. The write and `checkConfined` both run exactly this, so the rule has one
- * implementation.
+ * implementation. `missingParents` (`checkConfined`'s alone) ends the walk at the first missing directory, and judges
+ * the one above it as the target's own would be: nothing below a missing directory can be a link.
  */
 const planConfined = Effect.fnUntraced(function* (
 	fs: FileSystem.FileSystem,
@@ -3651,6 +3917,7 @@ const planConfined = Effect.fnUntraced(function* (
 	target: string,
 	confineTo: string,
 	replaceLink: boolean,
+	missingParents = false,
 ) {
 	const { realRoot, placed } = yield* locate(fs, path, target, confineTo);
 	if (placed === undefined) {
@@ -3664,20 +3931,21 @@ const planConfined = Effect.fnUntraced(function* (
 
 	const refused = (refusal: Refusal): Verdict => ({ refusal, absent: undefined });
 	const check: Effect.Effect<Verdict, PlatformError.PlatformError> = Effect.gen(function* () {
+		let nearest = realRoot;
 		for (const entry of directories) {
-			const info = yield* fs.lstat(entry);
+			const info = yield* missingParents ? lstatOrAbsent(fs, entry) : fs.lstat(entry);
+			if (info === undefined) break;
 			if (info.type === "SymbolicLink") return refused(linkedDirectory(entry));
+			nearest = entry;
 		}
-		const real = yield* fs.realPath(directory);
-		if (real !== directory) return refused(resolvedElsewhere(real, directory));
+		const real = yield* fs.realPath(nearest);
+		if (real !== nearest) return refused(resolvedElsewhere(real, nearest));
+		if (nearest !== directory) return { refusal: undefined, absent: true };
 		if (replaceLink) return { refusal: undefined, absent: undefined };
-		const info = yield* Effect.result(fs.lstat(final));
-		if (Result.isSuccess(info)) {
-			if (info.success.type !== "SymbolicLink") return { refusal: undefined, absent: false };
-			return refused({ reason: "linked-target", description: "the target is a symbolic link", path: target });
-		}
-		if (info.failure.reason._tag !== "NotFound") return yield* Effect.fail(info.failure);
-		return { refusal: undefined, absent: true };
+		const info = yield* lstatOrAbsent(fs, final);
+		if (info === undefined) return { refusal: undefined, absent: true };
+		if (info.type !== "SymbolicLink") return { refusal: undefined, absent: false, info };
+		return refused({ reason: "linked-target", description: "the target is a symbolic link", path: target });
 	});
 	return { realRoot, final, check } as const;
 });
@@ -3692,23 +3960,14 @@ const answerConfined = Effect.fnUntraced(function* (
 	target: string,
 	confineTo: string,
 	replaceLink: boolean,
+	missingParents = false,
 ) {
-	const plan = yield* planConfined(fs, path, target, confineTo, replaceLink);
+	const plan = yield* planConfined(fs, path, target, confineTo, replaceLink, missingParents);
 	const { refusal, absent } = yield* plan.check;
 	if (refusal !== undefined) return yield* reportRefusal(fs, path, target, plan.realRoot, refusal);
 	// The check verified every directory down to the target's, so an absent target lands at plan.final: what landing
 	// would answer, without walking again. Under links: "replace" the check did not look, so the answer looks once.
-	const missing =
-		absent ??
-		(yield* Effect.result(fs.lstat(plan.final)).pipe(
-			Effect.flatMap((info) =>
-				Result.isSuccess(info)
-					? Effect.succeed(false)
-					: info.failure.reason._tag === "NotFound"
-						? Effect.succeed(true)
-						: Effect.fail(info.failure),
-			),
-		));
+	const missing = absent ?? (yield* lstatOrAbsent(fs, plan.final)) === undefined;
 	return missing
 		? ({ _tag: "Confined", path: plan.final, root: plan.realRoot, wouldResolve: plan.final } as const)
 		: ({ _tag: "Confined", path: plan.final, root: plan.realRoot } as const);

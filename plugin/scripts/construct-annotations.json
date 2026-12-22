@@ -367,7 +367,15 @@
 		"nodeProcessLiveness": "node binding for pid, hostname and a signal-0 liveness probe",
 		"nodeRunOnceFileSystem": "node fs binding for the run-once lock and done files",
 		"nodeRunOnceHost": "complete node host for synchronous run-once: fs, liveness, clock, sleep, nonce, spawn",
-		"nodeRunSync": "node child_process binding for a synchronous run-once command"
+		"nodeRunSync": "node child_process binding for a synchronous run-once command",
+		"ExecutableLookup": "find an executable on PATH without spawning, which, where is node, exclude workspace directories, refuse an untrusted binary, absolute path to spawn",
+		"ExecutableLookupError": "the executable name is not a bare name, or an excluded directory is relative",
+		"ExecutableSearch": "PATH lookup answer, the executable found, what was refused and why, skipped entries",
+		"FoundExecutable": "absolute path to spawn and its real path",
+		"ModuleImport": "re-import an edited module, versioned dynamic import, cache-busting import by digest, hot reload user code in a long-lived process, cap leaked module versions",
+		"ModuleImportBudgetError": "too many module versions or modules imported in this process, restart needed",
+		"ModuleImportError": "a versioned import failed or timed out, invalid path or digest, module threw",
+		"RefusedExecutable": "why a file on PATH was refused, excluded, not executable, unreadable"
 	},
 	"config-file": {
 		"ConfigCodecError": "handle malformed config content, typed parse or stringify failure, parse error position and diagnostic range over the source",
@@ -851,7 +859,9 @@
 		"paginateConnectionStream": "stream a graphql connection page by page by cursor, graphql pagination with maxPages",
 		"repositoryPatch": "build a repository settings patch from a draft, drop unset fields",
 		"transformSecurityAndAnalysis": "translate a security_and_analysis block into the shape the repository patch endpoint expects",
-		"versionFromTag": "extract a version string out of a tag name, the default tag-to-semver convention"
+		"versionFromTag": "extract a version string out of a tag name, the default tag-to-semver convention",
+		"CheckRunAction": "one button on a check run, label description and identifier sent back in the requested_action webhook",
+		"CheckRunActions": "up to three check run buttons"
 	},
 	"facts": {
 		"FactGraph": "memoize derived values and recompute only what a change reaches, incremental computation, dependency graph of derived values, invalidate cached results when an input changes, early cutoff when a result is unchanged, per-document analysis in a language server, configure effect reactivity Atom and AtomRegistry as a derivation graph, keyed family of memoized values",
@@ -1201,7 +1211,8 @@
 		"MemoryFileSystemPortOptions": "configure faults on a sync or promises port, win32 drive-letter path spelling",
 		"MemoryFileSystemSpies": "spy on filesystem calls, count reads or writes, observe without replacing, record call arguments",
 		"NodeDirectorySeed": "seed volume from real fixture directory, copy fixture tree byte-exact",
-		"NodeSyncFileSystem": "read real disk under Effect.runSync, synchronous read-only node filesystem"
+		"NodeSyncFileSystem": "read real disk under Effect.runSync, synchronous read-only node filesystem",
+		"MemoryFileSystemMarker": "a point in a program that a test marks, to arm an interleaved filesystem change there"
 	},
 	"mcp-kit": {
 		"McpGuard": "crash guards before the server graph loads, exit only before connect, startup failure exits 1, parse a crash-injection env value",
@@ -1598,9 +1609,9 @@
 		"ShellAssignmentBuiltin": "declare typeset local export readonly options and operands as bash reads them, which array keys are strings",
 		"ShellBarePart": "unquoted literal text in a shell word, backslash escapes removed",
 		"ShellBracePart": "brace expansion span the shell would rewrite, fail closed on `git {commit,}`",
-		"ShellCommand": "resolve a segment's command name and args, unwrap sudo env exec nohup time, bash -c and eval script string",
+		"ShellCommand": "resolve a segment's command name and args, unwrap sudo env exec nohup time, bash -c and eval script string, env -S split string",
 		"ShellCommandSubstitutionPart": "nested dollar-paren or backtick command text to parse and inspect",
-		"ShellCommandWalk": "every command at every depth through substitutions, with truncations a guard must refuse",
+		"ShellCommandWalk": "every command at every depth through substitutions, bash -c, eval and aliases, with truncations a guard must refuse",
 		"ShellComment": "read a shell comment's text and offsets",
 		"ShellDiagnostic": "refuse input a parse could not finish, unterminated quote or substitution with offset",
 		"ShellDiagnosticCode": "route why a command string parse was odd, unterminated quote heredoc bad escape",
@@ -1617,7 +1628,7 @@
 		"ShellRedirection": "read a command's output or input redirections, file descriptor, operator and target",
 		"ShellRedirectionMode": "does a redirection write a file, output append read-write versus descriptor duplicate",
 		"ShellRedirectionOperator": "redirection operator vocabulary, output, append, input, heredoc, descriptor duplication",
-		"ShellScript": "list every command and substitution a command string would run, read diagnostics",
+		"ShellScript": "list every command and substitution a command string would run, read diagnostics, expand known aliases, what does this line run",
 		"ShellSegment": "one simple command between control operators, words, assignments, redirections",
 		"ShellSegmentRole": "tell a command from a double-bracket test operand or a case pattern",
 		"ShellSingleQuotedPart": "single-quoted literal text in a shell word",

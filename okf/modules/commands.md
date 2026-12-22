@@ -29,16 +29,24 @@ sources:
     resource: ../../packages/commands/src/PrebuiltBinary.ts
   - id: module-resolution-ts
     resource: ../../packages/commands/src/ModuleResolution.ts
+  - id: executable-lookup-ts
+    resource: ../../packages/commands/src/ExecutableLookup.ts
+  - id: executable-lookup-test
+    resource: ../../packages/commands/__test__/ExecutableLookup.test.ts
+  - id: module-import-ts
+    resource: ../../packages/commands/src/ModuleImport.ts
+  - id: module-import-e2e
+    resource: ../../packages/commands/__test__/e2e/ModuleImport.e2e.test.ts
   - id: local-exec-ts
     resource: ../../packages/commands/src/LocalExec.ts
   - id: veil-ts
     resource: ../../packages/commands/src/internal/veil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-19T04:10:05Z
+  at: 2026-12-22T22:37:36Z
 x-okfit-integrity:
   generated:
-    body: e591ee223de7df3a
+    body: 96ee4488acb352b1
 ---
 
 # @effected/commands
@@ -57,11 +65,14 @@ re-invented:
   globally on `PATH` or project-locally through the package manager's
   exec, what version is each, and which copy should run?
 
-Around those two sit four smaller tools the same consumers kept
+Around those two sit six smaller tools the same consumers kept
 re-inventing, each on the same no-new-subprocess-vocabulary footing:
 `RunOnce` (do a piece of work once across concurrent processes),
 `PrebuiltBinary` (find the platform binary an `optionalDependencies`
-fan-out installed), `LocalExec.parse` (read a launcher argv back), and,
+fan-out installed), `LocalExec.parse` (read a launcher argv back),
+`ExecutableLookup` (which file does `PATH` name, leaving out files inside
+given directories), `ModuleImport` (import successive versions of a changing
+module, up to a cap), and,
 Node-only behind `./node-sync`, `ModuleResolution` (resolve and load
 someone else's copy of a package, and notice when it is reinstalled).
 
@@ -130,7 +141,8 @@ and [the commands-specific rationale](../decisions/commands-workspaces-edge-inve
   entry installs `effect` and never loads it (see
   [a bounded child without Effect](#a-bounded-child-without-effect)).
 - IO arrives through `R`: core's `ChildProcessSpawner` for every run,
-  core's `Stdio` for the teeing variant only.
+  core's `Stdio` for the teeing variant only, and core's `FileSystem` and
+  `Path` for `ExecutableLookup` and `ModuleImport`.
 - `@effect/platform-node` is a devDependency for the e2e suite only —
   never a dependency or peer.
 
@@ -197,6 +209,9 @@ Module-per-concept, no barrels; `src/index.ts` re-exports only. See
 | `internal/runOnceMachine.ts` | the run-once protocol as one generator yielding IO requests; every rule lives here and the drivers only answer it; not exported |
 | `PrebuiltBinary.ts` | `PrebuiltBinary` (`candidates`, `resolveSync`), `ResolvedPrebuilt`, `PrebuiltBinaryError`, `PrebuiltBinaryReason`, and the `PrebuiltHost` / `PrebuiltTarget` / `PrebuiltBinarySpec` shapes |
 | `ModuleResolution.ts` | `./node-sync` only: anchored `resolve`, `isStale`, `load` and `loadOptional`, with `ModuleLoadError` and `ModuleLoadReason` |
+| `ExecutableLookup.ts` | `ExecutableLookup.find`, its answer (`ExecutableSearch`, `FoundExecutable`, `RefusedExecutable`) and `ExecutableLookupError` |
+| `ModuleImport.ts` | `ModuleImport.versioned`, the process-wide import table, `ModuleImportError` and `ModuleImportBudgetError` |
+| `internal/importer.ts` | the one computed `import()`, shared by `ModuleResolution` and `ModuleImport`; platform-free; not exported |
 | `node-sync.ts` | the `./node-sync` entry: `nodeSpawnSync`, `nodePrebuiltHost`, `nodeProcessLiveness`, `nodeRunOnceFileSystem`, `nodeRunSync`, `nodeRunOnceHost`, and the `ModuleResolution` re-export |
 | `node-bounded.ts` | the `./node-bounded` entry, one self-contained module: `runBounded`, `BoundedOptions`, `BoundedHost` and the `BoundedResult` variants |
 | `internal/anchor.ts` | `./node-sync` only: anchored CommonJS resolution, the one `createRequire` call; not exported |
@@ -763,6 +778,54 @@ that cannot start reported through `error`; a throw also reads as absence).
   nor any `node:` import,[^entrypoints-test] per
   [the second-entrypoint decision](../decisions/second-published-entrypoint.md).
 
+## Finding an executable without running it
+
+`ExecutableLookup.find(name, { env, exclude? })` answers which file `PATH`
+names, reading core's `FileSystem` and `Path` and spawning
+nothing.[^executable-lookup-ts] It exists for a caller that must choose the
+file itself: okfit's editor extension must not start a `node` its workspace
+supplies, and a bare name handed to `spawn` is resolved by operating-system
+rules a workspace can shape. `ToolDiscovery` stays the answer to "does this
+tool work, and which version is it".
+
+The answer is an `ExecutableSearch`: `found` (an `Option` of `path`, to
+spawn, and `realPath`), `refused` (each path with a `reason`) and
+`skippedEntries`. The only failure is `ExecutableLookupError`, for a name that
+is not a bare name or an `exclude` that is not absolute.
+
+- **The platform is the `Path` service's.** A backslash separator means
+  Windows, so there is no `platform` option to disagree with it. `env` is an
+  argument, because the main entry reads no `process.env`.
+- **Entries.** Not absolute means skipped unread and counted. On Windows an
+  entry with no drive is skipped too, since the current drive completes it.
+  Windows entries may be quoted, and the `PATH` key matches in any case, the
+  first spelling in sort order winning as in Node's spawn.
+- **Windows names.** `.exe` is appended unless the name ends in `.exe` or
+  `.com`. `PATHEXT` is not read, and a `.cmd` or `.bat` shim is neither
+  answered nor reported: it runs only through `cmd.exe`, which parses the
+  arguments again, and Node refuses to spawn one without a shell.
+- **Executable** is a regular file with any execute bit; core's
+  `FileSystem.access` has no execute check. Windows has no bit to read.
+- **Exclusion compares three locations**, the path as spelled, its real path
+  and its directory's real path, with each excluded directory as spelled and
+  resolved. It then compares the device and inode of every directory above
+  them, because `realPath` keeps the letter case it was given on macOS: without
+  that step `/REPO/bin` passes an exclusion of `/repo`.
+- **A failed read is a refusal**, `unreadable`, or `excludeUnreadable` for
+  every match when an excluded directory could not be read. An excluded
+  directory that does not exist is not a failure.[^executable-lookup-test]
+- **What remains.** The file or a link to it can change between the lookup and
+  the spawn. A link chain that passes through an excluded directory and leaves
+  it again is judged by its ends. A hard link, or a network path to a local
+  directory, is not recognised.
+
+The containment test is this module's own. `@effected/walker`'s
+`relativeWithin` answers `None` both for "outside" and for "could not tell",
+which an exclusion must keep apart; `confineReal` does tell them apart but
+ignores the spelled path and opens a span per check, one for each location and
+root. The edge would also hand `glob`, walker's peer, to every consumer here.
+`@effected/files` has confinement for writes only.
+
 ## Run once across processes
 
 `RunOnce` runs a piece of work at most once among concurrent callers that
@@ -934,6 +997,48 @@ The rulings behind `loadOptional`:
 `@effected/commands/node-sync` lazily to resolve Ink's own chalk
 ([why](../decisions/ink-colour-via-inks-own-chalk.md)).
 
+## Versioned module imports
+
+`ModuleImport.versioned(path, { digest, maxVersions?, maxModules?, timeout?,
+importer? })` imports `path?version=<digest>` when the process has not imported
+that digest yet, for a long-lived process that runs code a user keeps
+editing.[^module-import-ts] It is on the main entry: it needs only core's
+`FileSystem` and `Path`, and `import()` is the language's.
+
+The runtime never unloads a module, so each version is kept until the process
+ends. That is why there is a cap, and why reaching it
+(`ModuleImportBudgetError`, `limit` `"versions"` or `"modules"`) asks for a
+restart.
+
+- **The table is on `globalThis`, under
+  `Symbol.for("@effected/commands/ModuleImport")`.** What it bounds belongs to
+  the JavaScript realm, so the count must too. A service would give each layer
+  build a budget of its own and module state would give each copy of the
+  package one, and both raise the cap without saying so. It holds only `Map`s
+  and plain promises, as
+  [`Store.migrateOnce`](../decisions/migrate-once-registry.md)'s registry does,
+  since a copy on another Effect instance reads it; a change of shape takes a
+  new key. A worker thread has its own modules and its own table.
+- **The caps are each call's ceiling on the shared count**, not a private
+  allowance: another caller's modules count against yours. Defaults are 64
+  versions of a module and 256 modules, and a process may hold their product.
+  A cap that is `NaN` refuses.
+- **A module is counted by its real path**, as Node keys it, so a link is not
+  a second module.
+- **One import per digest.** The table keeps the promise, and concurrent and
+  later calls share it. Interrupting a caller, or its timeout, stops that
+  caller's wait only.
+- **A failed import keeps its place**, because its source and whatever it ran
+  may stay in memory. Its promise is dropped, so asking again imports the same
+  URL at no further cost. Node remembers a module that threw and answers the
+  same failure; one whose dependency was missing loads once it is there.
+
+The limits its docs state are pinned against a real Node
+process:[^module-import-e2e] an imported file's own imports are not versioned,
+a CommonJS module answers its old exports under a new digest, and module code
+runs on after a timeout. The file is read by the runtime after the caller took
+the digest, so an edit in between loads under the older digest.
+
 ## A bounded child without Effect
 
 `runBounded(command, args, options)` from `@effected/commands/node-bounded`
@@ -1074,10 +1179,10 @@ and dying beats a silently wrong answer.
 - **No `PrebuiltBinary` version check.** A resolved binary's own version
   is not compared with anything; an `expectVersion` check was considered
   and not built.
-- **No package-manager detection, no PATH or `which` implementation.**
-  The first is inverted to `LocalExec`; the second is unnecessary, because
-  probing by spawn answers the only question asked without a filesystem
-  scan, `PATHEXT` handling or a `FileSystem` requirement.
+- **No package-manager detection, and no filesystem scan in
+  `ToolDiscovery`.** The first is inverted to `LocalExec`; the second is
+  unnecessary, because probing by spawn answers whether a tool is here.
+  `ExecutableLookup` reads `PATH` for the other question, which file it names.
 - **No process supervision, no readiness polling.** `detach` hands back a
   pid and stops. `runBounded` signals only the child it spawned itself,
   inside the one call that owns it. The reap half and the poll-until-predicate helper are
@@ -1102,7 +1207,9 @@ and
 ## Observability
 
 Named `Effect.fn` spans on every public fallible boundary, stable
-identifiers only in annotations — the executable name, argc, the resulting
+identifiers only in annotations — the executable name (`ExecutableLookup.find`
+records it once it is known to be a bare name; `ModuleImport.versioned` records
+nothing, its path being a location), argc, the resulting
 exit code, the tool name and resolved source — and never argv values and
 never captured output, since argv is where secrets appear; the span exits
 hold none either (see [Errors](#errors)). Keys are
@@ -1194,6 +1301,14 @@ in backticks.
 [^module-resolution-ts]: `packages/commands/src/ModuleResolution.ts` —
     `ModuleResolution.resolve`, `isStale`, `load`,
     `loadOptional`.
+[^executable-lookup-ts]: `packages/commands/src/ExecutableLookup.ts` —
+    `ExecutableLookup.find`, `isExcluded`.
+[^executable-lookup-test]: `packages/commands/__test__/ExecutableLookup.test.ts`
+    — the failed-read, Windows and real-disk cases.
+[^module-import-ts]: `packages/commands/src/ModuleImport.ts` —
+    `ModuleImport.versioned` and the `TABLE` key.
+[^module-import-e2e]: `packages/commands/__test__/e2e/ModuleImport.e2e.test.ts`
+    — each documented limit, over Node's own loader.
 [^local-exec-ts]: `packages/commands/src/LocalExec.ts` — `LocalExec.parse`
     and the alias table.
 [^veil-ts]: `packages/commands/src/internal/veil.ts` — `veil`, `unveil` and
