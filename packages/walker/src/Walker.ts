@@ -89,6 +89,51 @@ export interface AscendSyncOptions extends AscendOptions {
 export interface AscendWithinSyncOptions extends Pick<AscendOptions, "maxDepth">, WalkerSyncOps {}
 
 /**
+ * Options for {@link Walker.ascendToMarker}: the depth cap, and a predicate
+ * that judges each marker found.
+ *
+ * @public
+ */
+export interface AscendToMarkerOptions<E = never, R = never> extends Pick<AscendOptions, "maxDepth"> {
+	/**
+	 * Whether the `marker` that exists in `dir` may stop the walk. Answer
+	 * `false` for one the caller cannot trust, such as an entry another user
+	 * owns, and the walk goes on. Omit it to accept every marker.
+	 *
+	 * @remarks
+	 * Asked once per marker found, nearest directory first and in `markers`
+	 * order, and never again after the first `true`. A directory is refused
+	 * only when every marker it holds is, so an unacceptable `.git` does not
+	 * hide an acceptable `.hg` beside it.
+	 *
+	 * A failure is **not** absorbed, unlike a failed probe: it fails the walk
+	 * with the predicate's own error, because a judgement that could not be
+	 * made is neither a yes nor a no. Recover inside the predicate, with
+	 * `Effect.orElseSucceed(() => false)`, to refuse what cannot be judged.
+	 */
+	readonly accept?: (dir: string, marker: string) => Effect.Effect<boolean, E, R>;
+}
+
+/**
+ * Options for {@link Walker.ascendToMarkerSync}: every
+ * {@link AscendWithinSyncOptions} field, plus the predicate that judges each
+ * marker found.
+ *
+ * @public
+ */
+export interface AscendToMarkerSyncOptions extends AscendWithinSyncOptions {
+	/**
+	 * {@link AscendToMarkerOptions.accept}, synchronously: the same order, and
+	 * the same rule for several markers in one directory. A throw propagates.
+	 *
+	 * @remarks
+	 * `WalkerSyncStats` carries no owner, so a predicate that compares
+	 * one reads it with its own `lstatSync` from `node:fs`.
+	 */
+	readonly accept?: (dir: string, marker: string) => boolean;
+}
+
+/**
  * {@link Walker.findUpwardAll}'s answer: the nearest directory holding any
  * candidate, and every candidate that exists there.
  *
@@ -331,6 +376,26 @@ export class Walker {
 	 * same question two ways. To bound a marker walk by a ceiling as well,
 	 * take the shorter of the two chains.
 	 *
+	 * `options.accept` judges each marker found, and one it refuses does not
+	 * stop the walk: see {@link AscendToMarkerOptions.accept} for the order,
+	 * for several markers in one directory, and for a predicate that fails.
+	 * The chain stays contiguous. A directory whose marker was refused is
+	 * still in it, because refusing the marker only says the walk does not end
+	 * there. When every marker is refused the chain runs to the filesystem
+	 * root, exactly as when there is none, so the chain's last element is not
+	 * proof that a marker was accepted.
+	 *
+	 * To find the accepted directory itself, such as a repository root that
+	 * another user cannot plant and that needs no `git` process, give the same
+	 * predicate to {@link Walker.findRoot}, which answers `Option.none()` when
+	 * there is none. The second example does this. It reads owners with
+	 * `FileSystem.lstat`, which describes a link itself, where `stat` would
+	 * answer the owner of the link's target. It is a check of ownership, not
+	 * of the repository: it reads no git configuration, so it does not honour
+	 * `safe.directory`, and it climbs past a repository it refuses, where git
+	 * stops with an error. Windows has no `process.getuid` and no uid to
+	 * compare.
+	 *
 	 * @example
 	 * ```ts
 	 * import { Walker } from "@effected/walker";
@@ -342,15 +407,47 @@ export class Walker {
 	 * });
 	 * // Requires `FileSystem` and `Path` from the platform layer.
 	 * ```
+	 *
+	 * @example
+	 * An ownership-aware repository root that spawns nothing.
+	 *
+	 * ```ts
+	 * import { Walker } from "@effected/walker";
+	 * import { Effect, FileSystem, Option, Path } from "effect";
+	 *
+	 * // The directory and the marker entry are both `uid`'s, and the entry is no link.
+	 * const ownedBy = (uid: number) => (dir: string, marker: string) =>
+	 * 	Effect.gen(function* () {
+	 * 		const fs = yield* FileSystem.FileSystem;
+	 * 		const path = yield* Path.Path;
+	 * 		const directory = yield* fs.stat(dir);
+	 * 		const entry = yield* fs.lstat(path.join(dir, marker));
+	 * 		return entry.type !== "SymbolicLink" && [directory, entry].every((info) => Option.contains(info.uid, uid));
+	 * 	});
+	 *
+	 * // `uid` is `process.getuid()` at the application's edge.
+	 * const repositoryRoot = (start: string, uid: number) =>
+	 * 	Effect.gen(function* () {
+	 * 		const dirs = yield* Walker.ascend(start);
+	 * 		return yield* Walker.findRoot(dirs, (dir) => ownedBy(uid)(dir, ".git"));
+	 * 	});
+	 *
+	 * // The same predicate, bounding a chain.
+	 * const withinRepository = (start: string, uid: number) =>
+	 * 	Walker.ascendToMarker(start, [".git"], { accept: ownedBy(uid) });
+	 * ```
 	 */
-	static ascendToMarker(
+	static ascendToMarker<E = never, R = never>(
 		start: string,
 		markers: ReadonlyArray<string>,
-		options?: Pick<AscendOptions, "maxDepth">,
-	): Effect.Effect<ReadonlyArray<string>, never, FileSystem.FileSystem | Path.Path> {
+		options?: AscendToMarkerOptions<E, R>,
+	): Effect.Effect<ReadonlyArray<string>, E, FileSystem.FileSystem | Path.Path | R> {
 		return Effect.gen(function* () {
 			const path = yield* Path.Path;
-			return yield* runUpward(ascendToMarkerMachine("Walker.ascendToMarker", start, markers, options, path));
+			return yield* runUpward(
+				ascendToMarkerMachine("Walker.ascendToMarker", start, markers, options, path),
+				options?.accept,
+			);
 		});
 	}
 
@@ -454,7 +551,8 @@ export class Walker {
 	 * (links followed) answers for it; a `stat` that throws, for any reason,
 	 * is "no marker here", as the `Effect` form absorbs a failed probe. An
 	 * empty `markers` list, an empty marker name or an invalid `maxDepth`
-	 * throws.
+	 * throws. `options.accept` judges each marker found, as in the `Effect`
+	 * form, and a throw from it propagates.
 	 *
 	 * @example
 	 * ```ts
@@ -467,11 +565,12 @@ export class Walker {
 	static ascendToMarkerSync(
 		start: string,
 		markers: ReadonlyArray<string>,
-		options: AscendWithinSyncOptions,
+		options: AscendToMarkerSyncOptions,
 	): ReadonlyArray<string> {
 		return runUpwardSync(
 			ascendToMarkerMachine("Walker.ascendToMarkerSync", start, markers, options, options.path),
 			options.fileSystem,
+			options.accept,
 		);
 	}
 

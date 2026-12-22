@@ -99,10 +99,7 @@ export const SchemaDeclaration = Schema.Union([
  * @public
  */
 export type SchemaDeclaration =
-	| SchemaDeclarationByUrl
-	| SchemaDeclarationByPath
-	| SchemaDeclarationInline
-	| SchemaDeclarationByName;
+	SchemaDeclarationByUrl | SchemaDeclarationByPath | SchemaDeclarationInline | SchemaDeclarationByName;
 
 /**
  * Indicates that a `$schema` value does not classify: not a string or a
@@ -188,9 +185,7 @@ export class SchemaVersionUnresolvableError extends Schema.TaggedError<SchemaVer
  * @public
  */
 export type FrontmatterResolveError =
-	| SchemaDeclarationMissingError
-	| SchemaNameUnknownError
-	| SchemaVersionUnresolvableError;
+	SchemaDeclarationMissingError | SchemaNameUnknownError | SchemaVersionUnresolvableError;
 
 /**
  * The resolver seam: given a classified declaration **and** the whole decoded

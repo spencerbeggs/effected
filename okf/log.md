@@ -1,5 +1,23 @@
 # Log
 
+## 2026-12-22
+
+* Updated @effected/github
+* Updated @effected/github REST client
+* Updated @effected/github owns its REST transport
+* Updated glob
+* Updated @effected/cli-kit
+* Updated @effected/memfs
+* Updated Git failure classification happens once, in one private function
+* Updated config-file
+* Updated git
+* Updated package-json
+* Updated toml
+* Updated walker
+* Updated @effected/testing
+* Updated The vitest suite splits into a fast tier with coverage and slow, hostile and full tiers run beside it
+* Updated workspace
+
 ## 2026-12-20
 
 * Updated @effected/facts

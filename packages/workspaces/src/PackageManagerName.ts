@@ -176,9 +176,7 @@ const CHECKED = PackageManagerEvidence.literals;
  * @public
  */
 export type PackageManagerDetectionFailure =
-	| PackageManagerDetectionError
-	| UnsupportedPackageManagerError
-	| WorkspaceManifestError;
+	PackageManagerDetectionError | UnsupportedPackageManagerError | WorkspaceManifestError;
 
 /**
  * The detection result for a decided verdict: the detected manager, or the

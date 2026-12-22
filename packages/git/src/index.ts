@@ -15,6 +15,7 @@ export {
 	ApplyPathResult,
 	ApplyReport,
 	BranchEntry,
+	BranchUpstream,
 	type CheckoutExpectation,
 	CheckoutExpectationError,
 	CheckoutWouldOverwriteError,

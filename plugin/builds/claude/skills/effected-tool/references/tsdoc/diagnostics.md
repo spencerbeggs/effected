@@ -88,7 +88,7 @@ export interface RawState { /* ... */ }
 
 ## `ae-unresolved-link`
 
-An `{@link Target}` that does not resolve. The rule is that `{@link}` resolves only to a symbol the entry exports, under the name it exports it by; everything else is a backtick span. Selectors for merged value-and-type names (`{@link (Name:interface)}`), overload indexes (`{@link (fn:1)}`), namespace-object members, inherited and schema-declared members, cross-package symbols and second entry points are all in [class-factory bases and links](../api-extractor-bases.md). Never fix one by deleting a link that a selector would resolve.
+An `{@link Target}` that does not resolve. The rule is that `{@link}` resolves only to a symbol the entry exports, under the name it exports it by; everything else is a backtick span. That includes a symbol the entry does not export, and one tagged `@internal`: write `` `Name` ``, or export the target as `@public` when a reader needs it. Selectors for merged value-and-type names (`{@link (Name:interface)}`), overload indexes (`{@link (fn:1)}`), namespace-object members, inherited and schema-declared members, cross-package symbols and second entry points are all in [class-factory bases and links](../api-extractor-bases.md). Never fix one by deleting a link that a selector would resolve.
 
 ## `ae-wrong-input-file-type`
 

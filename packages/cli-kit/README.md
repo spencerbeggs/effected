@@ -37,7 +37,7 @@ npm install @effected/cli-kit @effected/env @effected/glob @effected/walker effe
 pnpm add @effected/cli-kit @effected/env @effected/glob @effected/walker effect
 ```
 
-Requires Node.js >=24.11.0. `effect` v4, `@effected/env` (the audience and terminal services), and `@effected/walker` with its `@effected/glob` peer (the project root for editor links) are peer dependencies. The one runtime dependency is `@effected/github-commands`. The package never imports a platform package, so it runs unchanged on Node, Bun and Deno.
+Requires Node.js >=24.11.0. `effect` v4, `@effected/env` (the audience and terminal services), and `@effected/walker` with its `@effected/glob` peer (the project root for editor links) are peer dependencies. The runtime dependencies are `@effected/commands`, `@effected/github-commands`, `@effected/kit` and `@effected/source`. The package never imports a platform package, so it runs unchanged on Node, Bun and Deno.
 
 Optional peers:
 
@@ -123,6 +123,7 @@ Colour follows Node's precedence, per stream: `FORCE_COLOR` decides first and be
 
 - **`CliMessage`**: `success`, `info`, `warning`, `failure` and `status(vocab, name, text)`. One themed line each, through `Console` rather than the logger, so no log level silences them. Warnings and failures go to stderr.
 - **`Doc` and `Render`**: a document IR (headings, paragraphs, lists, tables, trees, counts, count tables, collapsibles, callouts, code blocks, diffs, GitHub annotations) and pure `plain`, `ansi`, `markdown` and `githubLog` renderers. `Doc.print` picks the renderer for the audience, and lays out at the terminal's width only when the stream is a terminal: piped output (`tool | grep`) never wraps. `Doc.line(content, { wrap: false })` keeps one line whole at any width, glyph and colour included. `Render.contextOf` renders outside Effect, for example markdown for a step summary.
+- **`CliFormat`**: a `--format` flag and the one print that honours it. A document format goes to `Doc.print`, and `json` writes the command's data. `CliFormat.printJson(value)` is the JSON half alone. With `escape: "invisible"` JSON output writes bidi controls, zero-width and TAG characters, U+FEFF, U+2028 and U+2029 as `\uXXXX`, in keys and values, and any JSON parser reads back the identical data. Use it when the data holds text your program did not write.
 - **`CliTheme`, `Token`, `Status`, `Glyphs`**: semantic tokens (`success`, `failure`, `warning`, `info`, `error`, `muted`, `accent`, `emphasis`), an extendable status vocabulary with glyphs and ranks, and Unicode or ASCII glyph sets. Override tokens with `env.theme`.
 - **`CliLinks`**: file links that open in VS Code (`vscode://file/…`) or as `file://` URLs, as OSC 8 hyperlinks where the terminal renders them, never for an agent. A target `{ file, base }` links a file under a directory.
 - **`CliPath`**: a path as a report shows it (`shown`: relative under a directory, `.` for it, as given outside it), the forward-slash relative path as data (`relative`), and a path under a base (`resolve`), as plain synchronous functions.

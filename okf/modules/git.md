@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-17T18:30:15Z
+  at: 2026-12-22T21:03:18Z
 x-okfit-integrity:
   generated:
-    body: 286aed5d25523ca2
+    body: a084b75bea1d1cdb
 ---
 
 # git
@@ -73,9 +73,9 @@ members alone: `infoExcludeAdd` replaces the file through
 `AtomicFile.write` and both read it through `AtomicFile.readText`, which
 keeps a byte order mark and fails invalid UTF-8 rather than rewriting it.
 `Git.layer`'s `R` is `ChildProcessSpawner | FileSystem | Path`: the layer
-resolves all three once, at construction, and the five members that read or
-write a file (`workTreeState`, `submoduleState`, `mergeFastForward`,
-`infoExcludeList`, `infoExcludeAdd`) use those services through an internal
+resolves all three once, at construction, and the members that read or
+write a file (`Git.layer`'s TSDoc names them, held to the source by
+`__test__/docMemberLists.test.ts`) use those services through an internal
 `withPlatform` wrapper that provides exactly the two keys, so every member's
 `R` is `never`. A per-call `R` was the earlier shape, and it was a trap: a
 consumer discharged it with `Effect.provide(context)` of a context captured
@@ -213,7 +213,7 @@ reach over run-option `config`.
 
 **Transport defaults.** The members that take a remote address from their
 caller (`clone`, `submoduleAdd`, `submoduleUpdate`, `remoteAdd`, `lsRemote`,
-`remoteHead`, and the fetch family: `fetch`, `fetchAny` through it,
+`remoteHead`, `raw`, and the fetch family: `fetch`, `fetchAny` through it,
 `fetchRefspecs`, `fetchUnshallow`, the deepen rounds) pin
 `protocol.ext.allow=never` and `protocol.fd.allow=never` by default, mode or
 not. git's own default for both is already `never`; the pins close the gap a
@@ -523,6 +523,17 @@ spans veil the same way (see [Testing](#testing)). Pinned by
 `__test__/Git.leak.test.ts`, a recording tracer over the members' span
 exits, attributes and events, with a case at a Debug minimum level.
 
+**Member lists in the TSDoc are tested.** A TSDoc sentence that enumerates
+members is held to the surface, so a new member cannot be left off:
+`__test__/GitRunOptions.readMembers.test.ts` for untrusted mode's read set,
+`__test__/docMemberLists.test.ts` for the rest. A list that follows from a
+signature (an error class, an option) is compared with the members whose
+signature names it. A list that follows from behaviour
+(`GitCommandError.access`, the `ext::` and `fd::` pins) is compared with
+what each member does over a scripted spawner, called through the shared
+table in `__test__/memberCalls.ts`. Any other mention states a rule or an
+example, or points at a tested list (#1725).
+
 **Checkout's operations.** The members a repository checkout needs are
 typed here: `init` (with `objectFormat` and `initialBranch`), `version`
 (a `GitVersion` with `parse`, `compare` and `atLeast`), `configAdd` (the
@@ -631,6 +642,27 @@ configured upstream. **A deleted upstream is still reported**, with
 `gone: true` and both counts 0, where `rev-parse @{upstream}` would fail as
 an unknown revision. A tracking field the C locale does not write fails as
 a `GitCommandError` with `detail`.
+
+**`upstreamOf(cwd, branch)`** is the same answer for any local branch by
+short name, as `Option<BranchUpstream>` (`UpstreamBranch` extended with
+`remote` and `remoteRef`), in one spawn: `GitCommand.upstreamOf(branchRef)`
+adds `%(upstream:remotename)` and `%(upstream:remoteref)` to `upstream`'s
+format, and both members read the record through one `readUpstream`. git
+applies `branch.<name>.merge` and the remote's fetch refspec, so the kit
+assembles nothing from config. A remote whose refspec does not cover the
+configured branch reads `Option.none()`, as git itself says there is no
+upstream (a single-branch clone's other branches), and so does a branch
+that does not exist locally (#1772). `upstream` keeps its own class and
+format because a field added to `UpstreamBranch` would break a consumer
+that builds one in a test.
+
+**`isAncestor(cwd, a, b)`** is `merge-base --is-ancestor`. It runs on its
+own `"isAncestor"` classify kind rather than `"quiet"`: git documents exit
+1 as the negative answer and every other non-zero code as an error, and it
+can print a warning beside exit 1 (a branch and a tag of one name:
+`refname 'x' is ambiguous`), which `"quiet"` would read as a failure. An
+unknown ref is `UnknownRefError` with the `"a...b"` label, as for
+`mergeBase`.
 
 Two probes locate a repository, and both answer **physical** paths.
 `repoRoot` (`rev-parse --show-toplevel`) is git's symlink-resolved

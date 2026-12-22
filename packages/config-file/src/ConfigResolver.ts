@@ -178,9 +178,17 @@ const cwdOf = (given: string | undefined): string => given ?? globalThis.process
  * (`".config/app.toml"`), which is how a mixed convention is spelled without a
  * `subpaths` cross product.
  *
- * At most one of `stopAt` (a lexical ceiling) and `ceiling` (a physical
- * one) is given. Bound the walk by a path git answered — `Git.repoRoot` — with
- * `ceiling`; `stopAt` never matches a symlink-resolved spelling of the start.
+ * At most one of `stopAt` (a lexical ceiling), `ceiling` (a physical one) and
+ * `stopAtMarker` (the nearest directory holding a marker) is given. Bound the
+ * walk by a path git answered — `Git.repoRoot` — with `ceiling`; `stopAt` never
+ * matches a symlink-resolved spelling of the start. Bound it at the repository
+ * without running git with `stopAtMarker: [".git"]`.
+ *
+ * With none of the three, and with any of them when it matches nothing, the
+ * walk runs to the filesystem root, and a config file planted in a shared
+ * parent directory such as `/tmp` is found like any other. `stopAtMarker` with
+ * `requireMarker: true` finds nothing instead, and `acceptMarker` covers the
+ * marker planted beside that config file.
  *
  * @public
  */
@@ -213,6 +221,9 @@ export type UpwardWalkOptions = (
 				 */
 				readonly stopAt?: string;
 				readonly ceiling?: undefined;
+				readonly stopAtMarker?: undefined;
+				readonly acceptMarker?: undefined;
+				readonly requireMarker?: undefined;
 		  }
 		| {
 				/**
@@ -224,10 +235,63 @@ export type UpwardWalkOptions = (
 				 * For a ceiling that may be spelled differently from the walk's own
 				 * path, above all `Git.repoRoot`'s symlink-resolved answer. Omit it
 				 * to walk to the filesystem root. A relative ceiling is a defect.
-				 * Cannot be combined with `stopAt`.
+				 * Cannot be combined with `stopAt` or `stopAtMarker`.
 				 */
 				readonly ceiling?: string;
 				readonly stopAt?: undefined;
+				readonly stopAtMarker?: undefined;
+				readonly acceptMarker?: undefined;
+				readonly requireMarker?: undefined;
+		  }
+		| {
+				/**
+				 * Entry names, such as `[".git"]`: the walk stops at the nearest
+				 * directory holding any of them, inclusive (`Walker.ascendToMarker`).
+				 *
+				 * @remarks
+				 * An entry of any kind counts, so a worktree's `.git` file does. An
+				 * empty list, or an empty name, is a defect.
+				 *
+				 * **When no directory holds a marker, the walk runs to the filesystem
+				 * root**, as an unmatched `stopAt` or `ceiling` does. Outside a
+				 * repository `[".git"]` therefore bounds nothing, and a config file
+				 * planted in a shared parent directory is found. Set `requireMarker`
+				 * when that must not happen, and `acceptMarker` too when whoever
+				 * plants the file could plant a marker beside it.
+				 */
+				readonly stopAtMarker: ReadonlyArray<string>;
+				/**
+				 * Find nothing, and probe nothing, unless the walk met a marker
+				 * (one `acceptMarker` accepted, when it is given). Default `false`.
+				 *
+				 * @remarks
+				 * That includes the start directory: outside a repository, a config
+				 * file beside the user is not found either. Add a resolver such as
+				 * `staticDir` to the chain to look there on purpose.
+				 */
+				readonly requireMarker?: boolean;
+				/**
+				 * Whether the `marker` found in `dir` may stop the walk
+				 * (`Walker.ascendToMarker`'s `accept`). A refused marker counts as
+				 * absent and the walk goes on.
+				 *
+				 * @remarks
+				 * Use it for a marker another user may have planted; the
+				 * `Walker.ascendToMarker` documentation has an ownership predicate.
+				 * Refusing lengthens the walk: with every marker refused it runs to
+				 * the filesystem root unless `requireMarker` is set, and a refused
+				 * directory's own config files are still probed when a marker above
+				 * it is accepted.
+				 *
+				 * A resolver never fails, so neither may this: decide what a failed
+				 * read means with `Effect.orElseSucceed(() => false)`.
+				 */
+				readonly acceptMarker?: (
+					dir: string,
+					marker: string,
+				) => Effect.Effect<boolean, never, FileSystem.FileSystem | Path.Path>;
+				readonly stopAt?: undefined;
+				readonly ceiling?: undefined;
 		  }
 	) & {
 		/** Where the walk starts. Defaults to the process cwd. */
@@ -245,6 +309,26 @@ export type UpwardWalkOptions = (
 		 */
 		readonly name?: string;
 	};
+
+/** The directories `upwardWalk` probes, nearest first, under whichever bound its options carry. */
+const upwardDirs = Effect.fnUntraced(function* (options: UpwardWalkOptions) {
+	const cwd = cwdOf(options.cwd);
+	if (options.stopAtMarker !== undefined) {
+		const { acceptMarker, requireMarker } = options;
+		// The chain alone cannot say whether it ended at a marker or at the root, so the predicate records it.
+		let met = false;
+		const dirs = yield* Walker.ascendToMarker(cwd, options.stopAtMarker, {
+			accept: (dir, marker) =>
+				Effect.map(acceptMarker?.(dir, marker) ?? Effect.succeed(true), (accepted) => {
+					met = accepted;
+					return accepted;
+				}),
+		});
+		return requireMarker === true && !met ? [] : dirs;
+	}
+	if (options.ceiling !== undefined) return yield* Walker.ascendWithin(cwd, Option.some(options.ceiling));
+	return yield* Walker.ascend(cwd, { ...(options.stopAt !== undefined && { stopAt: options.stopAt }) });
+});
 
 /**
  * Ascend from `cwd` looking for the first directory where `isRoot` reports
@@ -479,8 +563,9 @@ export class ConfigResolver {
 		);
 
 	/**
-	 * Ascends from `cwd` (or the process cwd) toward `stopAt` or `ceiling`,
-	 * resolving the first `subpaths/filename` combination found at each level.
+	 * Ascends from `cwd` (or the process cwd) toward `stopAt`, `ceiling` or the
+	 * nearest `stopAtMarker`, resolving the first `subpaths/filename`
+	 * combination found at each level.
 	 *
 	 * @remarks
 	 * `filenames` replaces `filename` with a per-directory candidate list: every
@@ -492,6 +577,21 @@ export class ConfigResolver {
 	 * `name` overrides the reported `"walk"` so two walks in one chain are
 	 * distinguishable; `ConfigSource.match` identifies the matching candidate
 	 * more precisely still.
+	 *
+	 * @example
+	 * A project config looked for no higher than the repository's root. Outside
+	 * a repository it finds nothing, rather than a file in a parent directory
+	 * others can write to.
+	 *
+	 * ```ts
+	 * import { ConfigResolver } from "@effected/config-file";
+	 *
+	 * const project = ConfigResolver.upwardWalk({
+	 * 	filenames: [".app.toml", "app.toml"],
+	 * 	stopAtMarker: [".git"],
+	 * 	requireMarker: true,
+	 * });
+	 * ```
 	 */
 	static readonly upwardWalk = (options: UpwardWalkOptions): ConfigResolver<FileSystem.FileSystem | Path.Path> =>
 		fromProbe(
@@ -501,12 +601,7 @@ export class ConfigResolver {
 				const path = yield* Path.Path;
 				const subpaths = options.subpaths ?? ["."];
 				const filenames = options.filenames ?? [options.filename];
-				const dirs =
-					options.ceiling !== undefined
-						? yield* Walker.ascendWithin(cwdOf(options.cwd), Option.some(options.ceiling))
-						: yield* Walker.ascend(cwdOf(options.cwd), {
-								...(options.stopAt !== undefined && { stopAt: options.stopAt }),
-							});
+				const dirs = yield* upwardDirs(options);
 				// Directory-major, then subpath, then filename: every candidate at one
 				// ancestor is exhausted before the walk ascends. A parent's first
 				// candidate must never beat a child's second, which is exactly what

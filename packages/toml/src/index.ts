@@ -16,6 +16,7 @@
 export type { TomlBoundCodec } from "./Toml.js";
 export { Toml, TomlParseError, TomlStringifyError, TomlStringifyOptions } from "./Toml.js";
 export { TomlLocalDate, TomlLocalDateTime, TomlLocalTime, TomlOffsetDateTime } from "./TomlDateTime.js";
+export type { TomlDescribeOptions } from "./TomlDiagnostic.js";
 export {
 	TomlDiagnostic,
 	TomlErrorCode,

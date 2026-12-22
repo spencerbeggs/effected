@@ -514,8 +514,7 @@ export type RunCollectError = CommandFailedErrorOf<"spawn" | "signaled" | "timeo
  * @public
  */
 export type RunTextError =
-	| CommandFailedErrorOf<"nonZero" | "spawn" | "signaled" | "timeout">
-	| CommandOutputErrorOf<"tooLarge">;
+	CommandFailedErrorOf<"nonZero" | "spawn" | "signaled" | "timeout"> | CommandOutputErrorOf<"tooLarge">;
 
 /**
  * How {@link Run.json} can fail: {@link RunTextError}, and stdout that is not JSON (`"notJson"`) or does not decode
@@ -525,8 +524,7 @@ export type RunTextError =
  * @public
  */
 export type RunJsonError =
-	| CommandFailedErrorOf<CommandFailedError["kind"]>
-	| CommandOutputErrorOf<CommandOutputError["kind"]>;
+	CommandFailedErrorOf<CommandFailedError["kind"]> | CommandOutputErrorOf<CommandOutputError["kind"]>;
 
 /**
  * How {@link Run.jsonLine} can fail: {@link RunCollectError}, and no stdout line that is JSON (`"notJson"`) or
@@ -535,8 +533,7 @@ export type RunJsonError =
  * @public
  */
 export type RunJsonLineError =
-	| CommandFailedErrorOf<"spawn" | "signaled" | "timeout">
-	| CommandOutputErrorOf<CommandOutputError["kind"]>;
+	CommandFailedErrorOf<"spawn" | "signaled" | "timeout"> | CommandOutputErrorOf<CommandOutputError["kind"]>;
 
 /**
  * How {@link Run.stream} can fail, at the point the stream reaches it: the process never started or a stream could
@@ -547,8 +544,7 @@ export type RunJsonLineError =
  * @public
  */
 export type RunStreamError =
-	| CommandFailedErrorOf<"nonZero" | "spawn" | "signaled" | "timeout">
-	| CommandOutputErrorOf<"tooLarge">;
+	CommandFailedErrorOf<"nonZero" | "spawn" | "signaled" | "timeout"> | CommandOutputErrorOf<"tooLarge">;
 
 /**
  * How {@link Run.detach} can fail: the process could not be started (`"spawn"`).
@@ -835,10 +831,7 @@ const streamExitError = (
 
 /** The raw failure modes of one streamed run, before `classifier` maps them; the exit's own failures are public. */
 type StreamFailure =
-	| PlatformError.PlatformError
-	| OutputTooLarge
-	| DeadlineExceeded
-	| CommandFailedErrorOf<"nonZero" | "signaled">;
+	PlatformError.PlatformError | OutputTooLarge | DeadlineExceeded | CommandFailedErrorOf<"nonZero" | "signaled">;
 
 /**
  * Spawns `command` in the stream's scope and answers its lines, then its exit.

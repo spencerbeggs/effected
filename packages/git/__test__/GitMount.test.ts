@@ -514,6 +514,61 @@ describe("aheadBehind", () => {
 	);
 });
 
+describe("isAncestor", () => {
+	const ask = (result: ScriptResult) =>
+		run(
+			call((git) => git.isAncestor(cwd, "main", "origin/main")),
+			(args) => {
+				assert.deepStrictEqual(args, ["merge-base", "--is-ancestor", "main", "origin/main"]);
+				return result;
+			},
+		);
+
+	it.effect("exit 0 is true and exit 1 is false, a warning on stderr included", () =>
+		Effect.gen(function* () {
+			assert.isTrue(yield* ask({ exit: 0 }));
+			assert.isFalse(yield* ask({ exit: 1 }));
+			assert.isFalse(yield* ask({ exit: 1, stderr: "warning: refname 'main' is ambiguous.\n" }));
+		}),
+	);
+
+	it.effect("an unknown ref is an UnknownRefError with the range label", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(ask({ exit: 128, stderr: "fatal: Not a valid object name main\n" }));
+			assert.instanceOf(error, UnknownRefError);
+			assert.strictEqual(error.ref, "main...origin/main");
+		}),
+	);
+
+	it.effect("any other exit is a GitCommandError, never false", () =>
+		Effect.gen(function* () {
+			for (const exit of [2, 128, 129]) {
+				const error = yield* Effect.flip(ask({ exit, stderr: "fatal: something else\n" }));
+				assert.instanceOf(error, GitCommandError);
+				assert.strictEqual(error.exitCode, exit);
+			}
+		}),
+	);
+
+	it.effect("refuses an option-like ref on either side before spawning", () =>
+		Effect.gen(function* () {
+			for (const [a, b] of [
+				["--all", "main"],
+				["main", "--all"],
+			] as const) {
+				const error = yield* Effect.flip(
+					run(
+						call((git) => git.isAncestor(cwd, a, b)),
+						neverSpawn,
+					),
+				);
+				assert.instanceOf(error, GitCommandError);
+				assert.strictEqual(error.kind, "refused");
+			}
+		}),
+	);
+});
+
 describe("sparseCheckoutList", () => {
 	const listWith = (byArgs: (args: ReadonlyArray<string>) => ScriptResult) =>
 		run(

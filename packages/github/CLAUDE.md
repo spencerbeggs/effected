@@ -60,8 +60,10 @@ Durable knowledge lives in the bundle, not here. Start at
 - `@octokit/core`, `@octokit/endpoint` and `@octokit/plugin-paginate-rest`
   are `devDependencies`: `__test__/endpoint.test.ts` pins route expansion
   against `@octokit/endpoint` over every route literal in `src/`, and the
-  paginating-route map is generated from the plugin
-  (`lib/scripts/generate-paginating-routes.ts`; re-run it after a bump,
+  paginate plugin is the oracle for the paginating-route map, which is
+  generated from `@octokit/openapi-types`
+  (`lib/scripts/generate-paginating-routes.ts`; re-run it, and
+  `generate-rest-setting-keys.ts`, after bumping the types,
   `__test__/paginatingRoutes.test.ts` fails on drift). Never import them
   from `src/`.
 - Keep `internal/crypto.ts` and the copied primitives beside it

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, Option } from "effect";
-import { Git, GitCommandError, NotARepositoryError, TreeIdentity, UpstreamBranch } from "../src/Git.js";
+import { BranchUpstream, Git, GitCommandError, NotARepositoryError, TreeIdentity, UpstreamBranch } from "../src/Git.js";
 import { GitCommand } from "../src/GitCommand.js";
 import type { ScriptResult } from "./fixtures.js";
 import { GitOverMemory, scripted } from "./fixtures.js";
@@ -364,6 +364,102 @@ describe("GitCommandError stderr: exact-string masking of the argv's own secrets
 			assert.instanceOf(error, GitCommandError);
 			if (!(error instanceof GitCommandError)) return;
 			assert.strictEqual(error.stderr, "error: something went wrong on line 1\n");
+		}),
+	);
+});
+
+describe("Git.upstreamOf", () => {
+	const ask = (result: ScriptResult, branch = "topic") =>
+		run(
+			Effect.flatMap(Git, (git) => git.upstreamOf(cwd, branch)),
+			(args) => {
+				assert.deepStrictEqual(args, argsOf(GitCommand.upstreamOf(`refs/heads/${branch}`)));
+				return result;
+			},
+		);
+	const record = (...fields: ReadonlyArray<string>) => ({ stdout: `${fields.join("\0")}\n` });
+
+	it.effect("answers the remote, the tracking ref and the counts from one spawn", () =>
+		Effect.gen(function* () {
+			const result = yield* ask(
+				record(
+					"refs/heads/topic",
+					"refs/remotes/origin/main",
+					"origin/main",
+					"ahead 3, behind 12",
+					"origin",
+					"refs/heads/main",
+				),
+			);
+			assert.deepStrictEqual(
+				result,
+				Option.some(
+					BranchUpstream.make({
+						remote: "origin",
+						remoteRef: "refs/heads/main",
+						ref: "refs/remotes/origin/main",
+						name: "origin/main",
+						gone: false,
+						ahead: 3,
+						behind: 12,
+					}),
+				),
+			);
+			assert.instanceOf(Option.getOrThrow(result), UpstreamBranch);
+		}),
+	);
+
+	it.effect("reports a gone upstream with zero counts", () =>
+		Effect.gen(function* () {
+			const answer = Option.getOrThrow(
+				yield* ask(
+					record("refs/heads/topic", "refs/remotes/origin/topic", "origin/topic", "gone", "origin", "refs/heads/topic"),
+				),
+			);
+			assert.deepStrictEqual([answer.gone, answer.ahead, answer.behind], [true, 0, 0]);
+		}),
+	);
+
+	it.effect("is Option.none with no upstream, no such branch, and a record for another branch only", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* ask(record("refs/heads/topic", "", "", "", "", "")), Option.none());
+			assert.deepStrictEqual(yield* ask({ stdout: "" }), Option.none());
+			// A for-each-ref pattern matches refs below it and globs: only the exact record counts.
+			const other = record("refs/heads/topic/x", "refs/remotes/o/x", "o/x", "", "o", "refs/heads/x");
+			assert.deepStrictEqual(yield* ask(other), Option.none());
+			assert.deepStrictEqual(yield* ask(other, "top*"), Option.none());
+		}),
+	);
+
+	it.effect("fails GitCommandError on a tracking state or a record it cannot read", () =>
+		Effect.gen(function* () {
+			for (const answer of [
+				record("refs/heads/topic", "refs/remotes/o/t", "o/t", "devant 3", "o", "refs/heads/t"),
+				record("refs/heads/topic", "refs/remotes/o/t", "o/t", ""),
+			]) {
+				const error = yield* Effect.flip(ask(answer));
+				assert.instanceOf(error, GitCommandError);
+				assert.isDefined(error.detail);
+			}
+		}),
+	);
+
+	it.effect("fails NotARepositoryError outside a repository", () =>
+		Effect.gen(function* () {
+			assert.instanceOf(yield* Effect.flip(ask(NOT_A_REPO)), NotARepositoryError);
+		}),
+	);
+
+	it.effect("refuses an option-like branch before spawning", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				run(
+					Effect.flatMap(Git, (git) => git.upstreamOf(cwd, "--all")),
+					(args) => assert.fail(`spawned git ${args.join(" ")}`),
+				),
+			);
+			assert.instanceOf(error, GitCommandError);
+			assert.strictEqual(error.kind, "refused");
 		}),
 	);
 });

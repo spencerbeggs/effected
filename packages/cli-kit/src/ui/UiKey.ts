@@ -36,8 +36,7 @@ export type KeyName =
  * @public
  */
 export type UiKey =
-	| { readonly _tag: "Named"; readonly name: KeyName }
-	| { readonly _tag: "Char"; readonly char: string };
+	{ readonly _tag: "Named"; readonly name: KeyName } | { readonly _tag: "Char"; readonly char: string };
 
 const named = (name: KeyName): UiKey => ({ _tag: "Named", name });
 

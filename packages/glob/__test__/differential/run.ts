@@ -1,4 +1,4 @@
-// Differential runner: @effected/glob's engine against the installed minimatch.
+// Differential runner: @effected/glob's engine, or another copy of it, against the installed minimatch.
 //
 //   pnpm --filter @effected/glob differential -- --seed 1 --count 5000
 //
@@ -7,11 +7,18 @@
 // vendored backtracking regexp stalls one process on nested quantified
 // extglobs), compares match, hasMagic and throw/typed-failure with the oracle,
 // and writes a divergence table. It is not a vitest test: no `.test.ts` name,
-// so the default project never collects it, and CI never runs it.
+// so the default project never collects it. CI runs it every night, in
+// `.github/workflows/full-tests.yml`, with the run id as its seed.
+//
+// `--engine <src>` runs another copy of the engine, so a port gets its "before"
+// numbers without editing `src/`. `--allow-documented` lets a brace-heavy run
+// pass: a documented typed refusal is reported but does not fail the run, and a
+// watchdog kill is run again with ten times the time, so load or a heavy
+// compile passes and an engine that still does not answer fails.
 
 import type { ChildProcess } from "node:child_process";
 import { fork } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -40,6 +47,8 @@ const { values: flags } = parseArgs({
 		"max-tokens": { type: "string", default: "5" },
 		out: { type: "string", default: "" },
 		"max-rows": { type: "string", default: "60" },
+		engine: { type: "string", default: "" },
+		"allow-documented": { type: "boolean", default: false },
 		help: { type: "boolean", default: false },
 	},
 	allowPositionals: false,
@@ -49,6 +58,8 @@ if (flags.help) {
 	process.stdout.write(`flags: --seed N --count N --platform posix|win32|both --workers N --timeout MS
        --weights class=N,class=N (0 turns a class off) --alphabet file.json ({class:{tokens,weight}})
        --min-tokens N --max-tokens N --out file.md --max-rows N
+       --engine DIR (another copy of the package's src; the default is this one)
+       --allow-documented (report documented typed refusals and slow triples without failing)
 classes: ${Object.keys(DEFAULT_ALPHABET).join(", ")}\n`);
 	process.exit(0);
 }
@@ -81,6 +92,12 @@ for (const pair of flags.weights ? flags.weights.split(",") : []) {
 	alphabet = { ...alphabet, [name as string]: { ...cls, weight: Number(w) } };
 }
 
+const engineDir = flags.engine ? resolve(flags.engine) : resolve(here, "../../src");
+if (!existsSync(resolve(engineDir, "internal/minimatch.ts")) || !existsSync(resolve(engineDir, "internal/limits.ts"))) {
+	process.stderr.write(`--engine ${engineDir}: no internal/minimatch.ts and internal/limits.ts there\n`);
+	process.exit(2);
+}
+
 const cfg = {
 	seed,
 	alphabet,
@@ -104,7 +121,7 @@ let next = 0;
 let finished = 0;
 
 const spawnWorker = (): ChildProcess =>
-	fork(resolve(here, "worker.ts"), [], {
+	fork(resolve(here, "worker.ts"), [engineDir], {
 		// the session's own NODE_OPTIONS may carry a tsx import; the worker loads its own
 		env: { ...process.env, NODE_OPTIONS: "" },
 		execArgv: ["--import", "tsx", "--stack-size=1800"],
@@ -169,8 +186,46 @@ const done = new Promise<void>((resolveAll) => {
 	if (count === 0) resolveAll();
 });
 
+/** One triple in a fresh worker of its own: its result, or the side that did not answer in time. */
+const runAgain = (index: number, ms: number): Promise<Result | { readonly side: string }> =>
+	new Promise((settle) => {
+		const child = spawnWorker();
+		let side = "oracle";
+		const end = (answer: Result | { readonly side: string }): void => {
+			clearTimeout(timer);
+			child.removeAllListeners();
+			child.kill("SIGKILL");
+			settle(answer);
+		};
+		const timer = setTimeout(() => end({ side }), ms);
+		child.on("message", (m: ToParent) => {
+			if (m.t === "phase") side = m.side;
+			else end(m.result);
+		});
+		child.on("exit", (code) => end({ side: `crash(${code})` }));
+		child.send({ index, triple: generate(cfg, index) } satisfies ToWorker);
+	});
+
 const started = Date.now();
 await done;
+/** Killed once, then answered with more time: slow, not stuck. The answer is classified like any other. */
+let slow = 0;
+/** The oracle never answered, so there is nothing to hold the engine to. */
+let oracleStalled = 0;
+if (flags["allow-documented"]) {
+	const killed = timeouts.splice(0);
+	const retry = async (): Promise<void> => {
+		for (let kill = killed.shift(); kill !== undefined; kill = killed.shift()) {
+			const again = await runAgain(kill.index, timeoutMs * 10);
+			if ("index" in again) {
+				slow++;
+				results.push(again);
+			} else if (again.side === "oracle") oracleStalled++;
+			else timeouts.push({ index: kill.index, side: again.side });
+		}
+	};
+	await Promise.all(Array.from({ length: workerCount }, retry));
+}
 const elapsed = Date.now() - started;
 
 // ── classification ─────────────────────────────────────────────────────────
@@ -192,6 +247,17 @@ interface Row {
 	readonly engine: string;
 	readonly exceptions: string;
 }
+
+/**
+ * The refusals the package documents as divergences: the engine fails typed at
+ * compile where 11 goes on. `InvalidRegExp` is not one of them.
+ */
+const DOCUMENTED_REFUSALS: ReadonlySet<string> = new Set([
+	"ExpansionBudgetExceeded",
+	"CompileBudgetExceeded",
+	"NestingDepthExceeded",
+]);
+const documented = new Map<string, number>();
 
 const classify = (r: Result): string | undefined => {
 	const { oracle: o, engine: e } = r;
@@ -221,6 +287,15 @@ for (const r of results.sort((a, b) => a.index - b.index)) {
 	const excusing = r.exceptions.filter((name) => EXCEPTION_KINDS[name]?.includes(kind));
 	if (excusing.length > 0) {
 		for (const name of excusing) excepted.set(`${name} / ${kind}`, (excepted.get(`${name} / ${kind}`) ?? 0) + 1);
+		continue;
+	}
+	if (
+		flags["allow-documented"] &&
+		kind === "typed-failure-on-accepted" &&
+		r.engine.kind === "typed" &&
+		DOCUMENTED_REFUSALS.has(r.engine.reason)
+	) {
+		documented.set(r.engine.reason, (documented.get(r.engine.reason) ?? 0) + 1);
 		continue;
 	}
 	rows.push({
@@ -254,7 +329,7 @@ const out: Array<string> = [
 	`seed ${seed}, ${count} triples (${platforms.join("+")}), ${workerCount} workers, ${timeoutMs} ms watchdog, ${elapsed} ms`,
 	"",
 	"Each table cell is a JSON string literal: decode it with `JSON.parse` to get the exact pattern, path or value.",
-	`rerun: pnpm --filter @effected/glob differential -- --seed ${seed} --count ${count} --platform ${flags.platform}${flags.weights ? ` --weights ${flags.weights}` : ""}${flags.alphabet ? ` --alphabet ${flags.alphabet}` : ""} --min-tokens ${flags["min-tokens"]} --max-tokens ${flags["max-tokens"]}`,
+	`rerun: pnpm --filter @effected/glob differential -- --seed ${seed} --count ${count} --platform ${flags.platform}${flags.weights ? ` --weights ${flags.weights}` : ""}${flags.alphabet ? ` --alphabet ${flags.alphabet}` : ""} --min-tokens ${flags["min-tokens"]} --max-tokens ${flags["max-tokens"]}${flags.engine ? ` --engine ${flags.engine}` : ""}${flags["allow-documented"] ? " --allow-documented" : ""}`,
 	"",
 	"## Summary",
 	"",
@@ -263,6 +338,9 @@ const out: Array<string> = [
 	`| agreed | ${agreed} |`,
 	`| excepted (named) | ${[...excepted.values()].reduce((n, c) => n + c, 0)} |`,
 	`| watchdog kills / crashes | ${timeouts.length} |`,
+	...(slow > 0 ? [`| slow, answered with more time (allowed) | ${slow} |`] : []),
+	...(oracleStalled > 0 ? [`| the oracle never answered (allowed) | ${oracleStalled} |`] : []),
+	...[...documented].map(([reason, n]) => `| typed refusal: ${reason} (allowed) | ${n} |`),
 	...[...byKind].map(([k, v]) => `| ${k} | ${v.length} |`),
 	"",
 ];
@@ -301,5 +379,5 @@ const outFile = resolve(flags.out || resolve(here, "../../.cache/differential", 
 mkdirSync(dirname(outFile), { recursive: true });
 writeFileSync(outFile, `${out.join("\n")}\n`);
 
-process.stdout.write(`${out.slice(0, 20 + excepted.size).join("\n")}\n\ntable: ${outFile}\n`);
+process.stdout.write(`${out.slice(0, 20 + excepted.size + documented.size).join("\n")}\n\ntable: ${outFile}\n`);
 process.exit(rows.length > 0 || timeouts.length > 0 ? 1 : 0);

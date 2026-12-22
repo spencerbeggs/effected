@@ -84,8 +84,7 @@ export type Data<R extends Route> = [Endpoints[R]["response"]["data"]] extends [
  * @remarks
  * Handing a non-paginating route to a paginating call is a **compile** error.
  *
- * The set is generated from GitHub's OpenAPI description (through the route
- * map `@octokit/plugin-paginate-rest` publishes) into
+ * The set is generated from GitHub's OpenAPI description into
  * `RestPaginatingRouteNamespaces`, and intersected with `Rest.Route`, so a
  * route the installed `@octokit/types` no longer indexes cannot survive here.
  *

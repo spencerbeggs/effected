@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/walker/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T05:28:26Z
+  at: 2026-12-22T21:03:18Z
 x-okfit-integrity:
   generated:
-    body: f05c5a3de53ab5ee
+    body: a7f6229ff0684c9b
 ---
 
 # walker
@@ -135,6 +135,35 @@ consumer's `findRoot` over a full `ascend` statted `.git` to the root first.
 A failed probe is absorbed. An empty marker list (an unbounded walk asked
 for silently) and an empty marker name (every directory matches) are
 defects, on the line `maxDepth` and a relative `stopAt` already draw.
+
+`options.accept` judges each marker found, `(dir, marker) =>
+Effect<boolean, E, R>`, or a plain `boolean` in `ascendToMarkerSync`
+(#1774). Its rules:
+
+- **A refused marker is as good as an absent one.** The directory's next
+  marker is tried, then the next directory up. A directory is refused only
+  when every marker it holds is, so a planted `.git` does not hide the
+  caller's `.hg` beside it.
+- **The chain stays contiguous.** A refused directory is still in it, since
+  a refusal says only that the walk does not end there. All refused reads the
+  same as none found, a chain to the root, so the last element never proves
+  a marker was accepted.
+- **The predicate's failure is not absorbed.** `E` and `R` flow into the
+  walk's type, as `findUpwardWith`'s do, and both default to `never`, so a
+  call without `accept` keeps its type. A failed *probe* is still absorbed.
+
+It is an `Accept` request in the upward machine, which a driver with no
+predicate answers `true`, so the rules are written once for both forms.
+
+**A no-spawn, ownership-aware repository root is a composition, not an
+export**: `Walker.findRoot` over `ascend`, with a predicate that compares
+`FileSystem.stat(dir)`'s and `FileSystem.lstat(marker)`'s `uid` with the
+caller's and refuses a link. `lstat` answers the link's own owner, `stat`
+its target's. Walker ships no predicate because which owners to trust is
+policy: git also honours `safe.directory`, and it stops with an error at a
+repository it distrusts where this climbs past. The sync port's
+`WalkerSyncStats` has no `uid`, so a sync predicate brings its own
+`lstatSync`.
 
 `Walker.findUpwardAll(dirs, candidatesFor)` answers every existing
 candidate of the nearest directory with any, as `UpwardMatches { dir,

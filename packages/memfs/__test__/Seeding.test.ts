@@ -1,9 +1,10 @@
 // Seeding: makeWith and layerWith seeds, the tagged entries (files with modes
-// and mtimes, directories, symlinks) and the seed options (root).
+// and mtimes, directories, symlinks), their owners, and the seed options (root).
 
 import { assert, describe, it } from "@effect/vitest";
-import { Cause, Effect, Exit, FileSystem } from "effect";
+import { Cause, Effect, Exit, FileSystem, Option } from "effect";
 import { MemoryFileSystem } from "../src/index.js";
+import { thrown } from "./helpers.js";
 
 describe("MemoryFileSystem.makeWith", () => {
 	it.effect("seeds files and creates their parent directories recursively", () =>
@@ -148,6 +149,117 @@ describe("tagged seed entries — directories, symlinks and modes", () => {
 			),
 		),
 	);
+});
+
+/** The owner `stat` reports for `path`, as `[uid, gid]`. */
+const ownerOf = (fs: FileSystem.FileSystem, path: string) =>
+	Effect.map(fs.stat(path), (info) => [Option.getOrUndefined(info.uid), Option.getOrUndefined(info.gid)]);
+
+describe("seed owners: uid and gid", () => {
+	it("builds a tagged seed entry, owner only when given", () => {
+		assert.deepStrictEqual(MemoryFileSystem.file("x", { uid: 501, gid: 20 }), {
+			_tag: "MemoryFileSystemSeedFile",
+			content: "x",
+			uid: 501,
+			gid: 20,
+		});
+		assert.deepStrictEqual(MemoryFileSystem.directory({ uid: 0 }), { _tag: "MemoryFileSystemSeedDirectory", uid: 0 });
+		assert.deepStrictEqual(MemoryFileSystem.special("FIFO", { gid: 7 }), {
+			_tag: "MemoryFileSystemSeedSpecial",
+			type: "FIFO",
+			gid: 7,
+		});
+		assert.deepStrictEqual(MemoryFileSystem.file("x", { uid: undefined, gid: undefined }), {
+			_tag: "MemoryFileSystemSeedFile",
+			content: "x",
+		});
+	});
+
+	it.effect("stat reads back the seeded owner; an entry without one keeps 0/0", () =>
+		Effect.gen(function* () {
+			const fs = yield* MemoryFileSystem.makeWith({
+				"/file": MemoryFileSystem.file("x", { uid: 501, gid: 20 }),
+				"/dir": MemoryFileSystem.directory({ uid: 501, gid: 20 }),
+				"/dev/tty": MemoryFileSystem.special("CharacterDevice", { uid: 501, gid: 4 }),
+				"/max": MemoryFileSystem.file("x", { uid: 0xffff_ffff, gid: 0xffff_ffff }),
+				"/plain": "x",
+				"/tagged": MemoryFileSystem.file("x"),
+			});
+			assert.deepStrictEqual(yield* ownerOf(fs, "/file"), [501, 20]);
+			assert.deepStrictEqual(yield* ownerOf(fs, "/dir"), [501, 20]);
+			assert.deepStrictEqual(yield* ownerOf(fs, "/dev/tty"), [501, 4]);
+			assert.deepStrictEqual(yield* ownerOf(fs, "/max"), [0xffff_ffff, 0xffff_ffff]);
+			assert.deepStrictEqual(yield* ownerOf(fs, "/plain"), [0, 0]);
+			assert.deepStrictEqual(yield* ownerOf(fs, "/tagged"), [0, 0]);
+		}),
+	);
+
+	it.effect("one id alone leaves the other as it was", () =>
+		Effect.gen(function* () {
+			const fs = yield* MemoryFileSystem.makeWith({
+				"/uid": MemoryFileSystem.file("x", { uid: 501 }),
+				"/gid": MemoryFileSystem.file("x", { gid: 20 }),
+				// Two spellings of one directory: the second entry must not reset the first one's uid.
+				"/dir": MemoryFileSystem.directory({ uid: 501 }),
+				"/dir/.": MemoryFileSystem.directory({ gid: 20 }),
+			});
+			assert.deepStrictEqual(yield* ownerOf(fs, "/uid"), [501, 0]);
+			assert.deepStrictEqual(yield* ownerOf(fs, "/gid"), [0, 20]);
+			assert.deepStrictEqual(yield* ownerOf(fs, "/dir"), [501, 20]);
+		}),
+	);
+
+	it.effect("an owner sits beside mode and mtime, and applies to a directory an earlier entry created", () =>
+		Effect.gen(function* () {
+			const fs = yield* MemoryFileSystem.makeWith({
+				"/repo/a.txt": MemoryFileSystem.file("x", { mode: 0o600, mtime: 1_700_000_000_000, uid: 501, gid: 20 }),
+				"/repo": MemoryFileSystem.directory({ mode: 0o700, uid: 502 }),
+			});
+			const info = yield* fs.stat("/repo/a.txt");
+			assert.strictEqual(info.mode & 0o7777, 0o600);
+			assert.strictEqual(Option.getOrThrow(info.mtime).getTime(), 1_700_000_000_000);
+			assert.deepStrictEqual(yield* ownerOf(fs, "/repo/a.txt"), [501, 20]);
+			assert.strictEqual((yield* fs.stat("/repo")).mode & 0o7777, 0o700);
+			assert.deepStrictEqual(yield* ownerOf(fs, "/repo"), [502, 0]);
+		}),
+	);
+
+	it.effect("the owner is recorded, never enforced, and chown changes it", () =>
+		Effect.gen(function* () {
+			const fs = yield* MemoryFileSystem.makeWith({
+				"/theirs": MemoryFileSystem.file("x", { uid: 1234, gid: 5, mode: 0o000 }),
+			});
+			assert.strictEqual(yield* fs.readFileString("/theirs"), "x");
+			yield* fs.writeFileString("/theirs", "y");
+			assert.deepStrictEqual(yield* ownerOf(fs, "/theirs"), [1234, 5]);
+			yield* fs.chown("/theirs", 7, 8);
+			assert.deepStrictEqual(yield* ownerOf(fs, "/theirs"), [7, 8]);
+		}),
+	);
+
+	const invalid = [-1, 1.5, Number.NaN, 0x1_0000_0000];
+	it.effect("an invalid id fails typed on every entry kind, never a defect", () =>
+		Effect.gen(function* () {
+			for (const id of invalid) {
+				for (const entry of [
+					MemoryFileSystem.file("x", { uid: id }),
+					MemoryFileSystem.file("x", { gid: id }),
+					MemoryFileSystem.directory({ uid: id }),
+					MemoryFileSystem.directory({ gid: id }),
+					MemoryFileSystem.special("Socket", { uid: id }),
+				]) {
+					const error = yield* Effect.flip(MemoryFileSystem.makeWith({ "/bad": entry }));
+					assert.strictEqual(error.reason._tag, "BadArgument", `${entry._tag} ${id}`);
+				}
+			}
+		}),
+	);
+
+	it("makeSync throws node's error shape for an invalid id", () => {
+		const error = thrown(() => MemoryFileSystem.makeSync({ "/bad": MemoryFileSystem.file("x", { uid: -1 }) }));
+		assert.strictEqual(error.code, "EINVAL");
+		assert.strictEqual(error.syscall, "chown");
+	});
 });
 
 describe("seed options: root", () => {

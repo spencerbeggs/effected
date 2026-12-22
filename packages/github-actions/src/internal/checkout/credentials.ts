@@ -53,11 +53,7 @@ export class CredentialRecord extends Schema.Class<CredentialRecord>("Credential
 
 /** Anything a credential write can fail with. */
 type CredentialError =
-	| GitCommandError
-	| NotARepositoryError
-	| UnknownRefError
-	| PlatformError.PlatformError
-	| ActionEnvironmentError;
+	GitCommandError | NotARepositoryError | UnknownRefError | PlatformError.PlatformError | ActionEnvironmentError;
 
 const forward = (value: string): string => value.replace(/\\/g, "/");
 const basename = (value: string): string => forward(value).split("/").pop() ?? value;

@@ -7,6 +7,8 @@
 | --- | --- | --- | --- |
 | `AscendOptions` | Interface | Options for `Walker.ascend`. | |
 | `AscendSyncOptions` | Interface | Options for `Walker.ascendSync`: every `AscendOptions` field, plus the path implementation the chain is computed with. | |
+| `AscendToMarkerOptions` | Interface | Options for `Walker.ascendToMarker`: the depth cap, and a predicate that judges each marker found. | |
+| `AscendToMarkerSyncOptions` | Interface | Options for `Walker.ascendToMarkerSync`: every `AscendWithinSyncOptions` field, plus the predicate that judges each marker found. | |
 | `AscendWithinSyncOptions` | Interface | Options for the synchronous upward forms that touch the filesystem — `Walker.ascendWithinSync` and `Walker.ascendToMarkerSync`: the depth cap, plus the platform (spread `nodeWalkerSyncOps` from `@effected/walker/node-sync`). | |
 | `CompileAndExpandOptions` | Interface | Options for `compileAndExpand`: every `DescendOptions` field, plus the glob options the pattern compiles under. | |
 | `ConfineOptions` | Interface | Options for the confinement checks, shared by `confineRelativeResult`, `confineRelative`, `confineReal` and `confineRealSync`. | |

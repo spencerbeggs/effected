@@ -1,20 +1,32 @@
 // The `PackageJsonFile` service — the only IO module. It reads and writes
 // package.json over core `FileSystem` / `Path`, so the layer requires those
 // services and the consumer provides a platform implementation
-// (`@effect/platform-node`) at the edge. Resolution is not fused into `write`
+// (`@effect/platform-node`) at the edge. `readField` and `exportedFiles` are
+// statics over the same two services, needing no layer. Resolution is not fused into `write`
 // (compose `Package.resolve` explicitly).
 
 import { AtomicFile } from "@effected/files";
 import type { JsoncPath } from "@effected/jsonc";
-import type { PlatformError } from "effect";
-import { Context, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
+import {
+	Context,
+	Effect,
+	FileSystem,
+	Layer,
+	Option,
+	Path,
+	PlatformError,
+	Predicate,
+	Result,
+	Schema,
+	SchemaIssue,
+} from "effect";
 import { substituteEveryStar, substituteFirstStar } from "./internal/exports.js";
-import type { PackageDecodeError, PackageFormatOptions } from "./Package.js";
-import { Package } from "./Package.js";
+import type { PackageFormatOptions } from "./Package.js";
+import { Package, PackageDecodeError } from "./Package.js";
 import type { PackageExportsError, PackageExportsManifest, PackageExportsOptions } from "./PackageExports.js";
 import { ExportEntry, PackageExports } from "./PackageExports.js";
 import type { PackageJsonModifyError, PackageModifyOptions } from "./PackageJsonFormat.js";
-import { PackageJsonFormat } from "./PackageJsonFormat.js";
+import { PackageJsonFormat, PackageJsonSyntaxError } from "./PackageJsonFormat.js";
 import { PackageManifest } from "./PackageManifest.js";
 
 // ── Errors ────────────────────────────────────────────────────────────────────
@@ -62,7 +74,11 @@ export class PackageJsonNotFoundError extends Schema.TaggedError<PackageJsonNotF
 export class PackageJsonParseError extends Schema.TaggedError<PackageJsonParseError>()("PackageJsonParseError", {
 	/** The path whose contents failed to parse as JSON. */
 	path: Schema.String,
-	/** The underlying `SyntaxError`, preserved structurally. */
+	/**
+	 * The underlying failure, preserved structurally: `read` and `readManifest` carry the `SyntaxError`, `modify` and
+	 * `readField` a `PackageJsonSyntaxError` whose `reason` tells text that is not JSON from JSON that is not an object
+	 * (`readField` carries the decoder's `TypeError` for bytes that are not UTF-8).
+	 */
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {
@@ -150,6 +166,47 @@ export interface PackageJsonWriteOptions {
 	 * same check ahead of the write.
 	 */
 	readonly confineTo?: string;
+}
+
+/**
+ * Options for {@link PackageJsonFile.readField}.
+ *
+ * @public
+ */
+export interface PackageJsonReadFieldOptions {
+	/**
+	 * The most bytes the file may hold. Defaults to 1 MiB (1,048,576 bytes).
+	 *
+	 * @remarks
+	 * A larger file fails {@link PackageJsonReadError}, and never more than one
+	 * byte past the bound is read. There is no unbounded read: a value that is
+	 * not a non-negative safe integer, `Infinity` included, is a defect.
+	 */
+	readonly maxBytes?: number;
+	/**
+	 * A directory the read must stay inside, as `AtomicFileReadBytesOptions.confineTo`
+	 * on `AtomicFile.readBytes`. Unset, the read is not confined and links are
+	 * followed.
+	 *
+	 * @remarks
+	 * A path outside the root, or a symbolic link at the file or at any
+	 * directory between the root and the file, is refused with
+	 * {@link PackageJsonReadError}. The check runs again after the read, so
+	 * content reached through a link swapped in meanwhile is not returned;
+	 * `AtomicFile.readText` documents the one race that stays open off Linux.
+	 */
+	readonly confineTo?: string;
+	/**
+	 * `"resolve"` judges a confined read by real paths instead: a link that
+	 * stays inside the root is followed and one that leads out is refused. Only
+	 * valid with `confineTo`.
+	 *
+	 * @remarks
+	 * A package manager that links packages into `node_modules`, as pnpm does,
+	 * needs it when the root is the project and the path goes through
+	 * `node_modules/<name>`.
+	 */
+	readonly links?: "resolve";
 }
 
 /**
@@ -404,6 +461,141 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 	);
 
 	/**
+	 * Read one field of a package.json nobody has vetted: the file is read under
+	 * a size bound and, on request, inside a root, and only the value at `field`
+	 * is decoded.
+	 *
+	 * @remarks
+	 * `field` is a path of keys, as {@link PackageFieldEdit}'s `path` is:
+	 * `["okfit", "profile"]` is the `profile` key of the `okfit` object, a key
+	 * that contains a dot is one segment, and a number indexes an array. The
+	 * rest of the manifest is parsed as JSON and never decoded, so a file `read`
+	 * would reject still answers.
+	 *
+	 * - **An absent field is `Option.none()`**, whichever segment of the path is
+	 *   missing. A present `null` is a value, and `schema` decides on it.
+	 * - **Of duplicate keys the last is read**, as Node and npm read them.
+	 * - **Only own keys count.** A `"__proto__"` key is ordinary data, and
+	 *   `["constructor"]` is absent unless the file spells it.
+	 *
+	 * Each failure has one tag:
+	 *
+	 * - `PackageJsonNotFoundError`: nothing at `path`, or no such directory above
+	 *   it.
+	 * - `PackageJsonReadError`: the file is larger than `maxBytes` (`cause` is a
+	 *   `PlatformError` tagged `BadResource`), is not a regular file
+	 *   (`@effected/files`' `AtomicFileNotRegularError`), is refused by
+	 *   `confineTo`, or could not be read (both its `AtomicFileBytesError`, whose
+	 *   `isConfinementRefusal` tells them apart).
+	 * - `PackageJsonParseError`: the file is not UTF-8, not JSON, or not a JSON
+	 *   object; for the last two `cause` is a `PackageJsonSyntaxError` whose
+	 *   `reason` says which.
+	 * - `PackageDecodeError`: `schema` refuses the value, a key on the way holds
+	 *   something `field` cannot descend into, or the value nests more than 256
+	 *   levels deep. Its `cause` is a `SchemaError` located by its full path in
+	 *   the file.
+	 *
+	 * No failure carries the file's text: a parse failure drops the host's
+	 * `SyntaxError`, which quotes it. A decode failure names keys and expected
+	 * types, not values, unless `schema` itself puts the value in a message.
+	 *
+	 * A static on this class rather than a member of the service shape, because
+	 * it needs only `FileSystem` and `Path`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { PackageJsonFile } from "@effected/package-json";
+	 * import { Schema } from "effect";
+	 *
+	 * // Effect<Option<string>, ...>
+	 * const profile = PackageJsonFile.readField(
+	 *   "/project/node_modules/some-pkg/package.json",
+	 *   ["okfit", "profile"],
+	 *   Schema.String,
+	 *   { confineTo: "/project", links: "resolve" },
+	 * );
+	 * ```
+	 *
+	 * @param path - The package.json file.
+	 * @param field - The keys leading to the field, at least one. An empty path
+	 *   would be the whole manifest and is a defect.
+	 * @param schema - Decodes the field's value.
+	 * @param options - The size bound and the root to stay inside.
+	 */
+	static readonly readField = Effect.fn("effected.package_json.PackageJsonFile.readField")(function* <
+		S extends Schema.ConstraintDecoder<unknown, unknown>,
+	>(
+		path: string,
+		field: readonly [string | number, ...ReadonlyArray<string | number>],
+		schema: S,
+		options?: PackageJsonReadFieldOptions,
+	): Effect.fn.Return<
+		Option.Option<S["Type"]>,
+		PackageJsonReadError | PackageJsonNotFoundError | PackageJsonParseError | PackageDecodeError,
+		S["DecodingServices"] | FileSystem.FileSystem | Path.Path
+	> {
+		if (field.length === 0) {
+			return yield* Effect.die(new Error("PackageJsonFile.readField: field must name at least one key"));
+		}
+		const { maxBytes = DEFAULT_FIELD_MAX_BYTES, confineTo, links } = options ?? {};
+		const { bytes, truncated } = yield* AtomicFile.readBytes(path, {
+			maxBytes,
+			...(confineTo !== undefined && { confineTo }),
+			...(links !== undefined && { links }),
+		}).pipe(
+			Effect.mapError((cause) =>
+				cause._tag === "AtomicFileBytesError" && cause.cause.reason._tag === "NotFound"
+					? new PackageJsonNotFoundError({ path })
+					: new PackageJsonReadError({ path, cause }),
+			),
+		);
+		if (truncated) {
+			return yield* new PackageJsonReadError({
+				path,
+				cause: PlatformError.systemError({
+					_tag: "BadResource",
+					module: "PackageJsonFile",
+					method: "readField",
+					pathOrDescriptor: path,
+					description: `the file is larger than maxBytes (${maxBytes} bytes)`,
+				}),
+			});
+		}
+		const text = yield* Effect.try({
+			// Drops a leading byte order mark, as `read` does.
+			try: () => new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+			catch: (cause) => new PackageJsonParseError({ path, cause }),
+		});
+		const manifest = yield* Effect.fromResult(PackageJsonFormat.parseObjectResult(text)).pipe(
+			// The reason alone: the SyntaxError under it quotes the file.
+			Effect.mapError(
+				({ reason }) => new PackageJsonParseError({ path, cause: new PackageJsonSyntaxError({ reason }) }),
+			),
+		);
+
+		let value: unknown = manifest;
+		for (const [index, segment] of field.entries()) {
+			const holds = typeof segment === "number" ? Array.isArray(value) : Predicate.isObject(value);
+			if (!holds) {
+				const expected = typeof segment === "number" ? "an array" : "an object";
+				return yield* fieldError(field.slice(0, index), new SchemaIssue.InvalidValue({ expected }));
+			}
+			const container = value as Readonly<Record<string | number, unknown>>;
+			if (!Object.hasOwn(container, segment)) return Option.none();
+			value = container[segment];
+		}
+		if (nestsDeeperThan(value, MAX_NESTING_DEPTH)) {
+			const expected = `a value nested at most ${MAX_NESTING_DEPTH} levels deep`;
+			return yield* fieldError(field, new SchemaIssue.InvalidValue({ expected }));
+		}
+		return Option.some(
+			yield* Schema.decodeUnknownEffect(schema)(value).pipe(
+				Effect.catchTag("SchemaError", ({ issue }) => fieldError(field, issue)),
+			),
+		);
+	});
+
+	/**
 	 * Every file of the package at `directory` that one of its exported
 	 * subpaths reaches — the `exports` map enumerated and its patterns
 	 * expanded against the files on disk.
@@ -578,6 +770,26 @@ const encodeMatch = (match: string): string => {
 				: char;
 	}
 	return encoded;
+};
+
+/** {@link PackageJsonFile.readField}'s size bound when the caller names none: 1 MiB. */
+const DEFAULT_FIELD_MAX_BYTES = 1024 * 1024;
+
+/** The kit's shared nesting cap: a recursive schema over a deeper value could overflow the stack. */
+const MAX_NESTING_DEPTH = 256;
+
+/** `issue` as a decode failure at `field`, a path from the top of the file. */
+const fieldError = (field: ReadonlyArray<string | number>, issue: SchemaIssue.Issue): PackageDecodeError =>
+	new PackageDecodeError({ cause: new Schema.SchemaError(new SchemaIssue.Pointer(field, issue)) });
+
+/** Whether objects and arrays nest more than `limit` levels in a parsed JSON value. Level by level, so it never recurses. */
+const nestsDeeperThan = (value: unknown, limit: number): boolean => {
+	let level = [value].filter(Predicate.isObjectOrArray);
+	for (let depth = 0; level.length > 0; depth++) {
+		if (depth === limit) return true;
+		level = level.flatMap((container) => Object.values(container).filter(Predicate.isObjectOrArray));
+	}
+	return false;
 };
 
 /** How deep {@link PackageJsonFile.exportedFiles} descends below a pattern's base directory. */

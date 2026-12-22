@@ -8,7 +8,7 @@ resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T19:22:40Z
+  at: 2026-12-22T20:29:44Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: bc132df0cc2b4c06
+    body: 92c1ddd4adef527a
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -366,10 +366,15 @@ Four rules:
    operation-string-plus-callback surface could never express. The set of
    paginating routes, and the envelope key each one's items sit under, is
    `src/internal/paginatingRoutes.ts`, generated from
-   `@octokit/plugin-paginate-rest`'s own map (a devDependency) and exported
-   as the type `RestPaginatingRouteNamespaces`;
-   `__test__/paginatingRoutes.test.ts` fails on drift and checks the derived
-   `RestPaginatingRoute` and `RestItem` against the plugin's, route by route.
+   `@octokit/openapi-types` (a devDependency) and exported
+   as the type `RestPaginatingRouteNamespaces`. A `GET` paginates when it
+   takes `per_page` and answers a list, or answers a linked array and takes a
+   cursor; a route with several arrays in its envelope is named by hand in the
+   generator, which fails on one it does not know. A route GitHub has retired
+   declares no `200` and drops out.
+   `__test__/paginatingRoutes.test.ts` fails on drift, checks the envelope
+   keys against `@octokit/plugin-paginate-rest`'s own map, and checks that
+   every `RestPaginatingRoute` has a `RestItem`.
 
 The live page source is the transport's `Link`-header walk (`pageSource`
 in `src/internal/transport.ts`, over core's `Headers.parseLink`), a port of

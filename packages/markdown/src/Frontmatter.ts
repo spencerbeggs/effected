@@ -293,10 +293,7 @@ export class FrontmatterValidationError extends Schema.TaggedError<FrontmatterVa
  * @public
  */
 export type FrontmatterSchemaError =
-	| FrontmatterMissingError
-	| FrontmatterFormatMismatchError
-	| FrontmatterDecodeError
-	| FrontmatterValidationError;
+	FrontmatterMissingError | FrontmatterFormatMismatchError | FrontmatterDecodeError | FrontmatterValidationError;
 
 /**
  * The union of everything the frontmatter write seam can fail with.
@@ -309,9 +306,7 @@ export type FrontmatterSchemaError =
  * @public
  */
 export type FrontmatterWriteError =
-	| FrontmatterFormatMismatchError
-	| FrontmatterEncodeError
-	| FrontmatterValidationError;
+	FrontmatterFormatMismatchError | FrontmatterEncodeError | FrontmatterValidationError;
 
 /**
  * The opening and closing fence lines for a frontmatter format — the closed

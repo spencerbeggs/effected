@@ -2,42 +2,115 @@ import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import type { PaginatingEndpoints } from "@octokit/plugin-paginate-rest";
 import type { Types } from "effect";
-import { OUTPUT, extract, generate, render } from "../lib/scripts/generate-paginating-routes.js";
+import {
+	OUTPUT,
+	PLUGIN_SOURCE,
+	extract,
+	extractPlugin,
+	generate,
+	render,
+} from "../lib/scripts/generate-paginating-routes.js";
 import type { Item, PaginatingRoute, Route } from "../src/Rest.js";
 
 /**
  * The paginating-route map is generated, committed, and checked here: a bump of
- * `@octokit/plugin-paginate-rest` that moves the set fails this suite until the
- * generator is re-run, and the types derived from the map must equal the ones
- * the plugin's own `PaginatingEndpoints` gave, route by route.
+ * `@octokit/openapi-types` that moves the set fails this suite until the
+ * generator is re-run. `@octokit/plugin-paginate-rest` publishes its own map
+ * from the description it was built against, so it is the oracle for every
+ * route both describe.
  */
 
-/** How `Rest.Item` was defined over the plugin's map, before the package dropped the plugin. */
-type PluginItem<R extends keyof PaginatingEndpoints> =
-	PaginatingEndpoints[R]["response"]["data"] extends ReadonlyArray<infer T>
-		? T
-		: PaginatingEndpoints[R]["response"]["data"] extends { readonly items: ReadonlyArray<infer T> }
-			? T
-			: never;
+/**
+ * Routes the installed description paginates and the plugin does not list yet.
+ * A plugin release that lists one fails this suite: drop it here.
+ */
+const AHEAD_OF_PLUGIN = [
+	"GET /orgs/{org}/actions/policies",
+	"GET /repos/{owner}/{repo}/actions/policies",
+	"GET /repos/{owner}/{repo}/issues/{issue_number}/relates_to",
+	"GET /repos/{owner}/{repo}/stargazers/history",
+] as const;
 
-/** The routes whose derived element type differs from the plugin's. */
-type ItemMismatches = {
-	[R in PaginatingRoute]: Types.Equals<Item<R>, PluginItem<R>> extends true ? never : R;
-}[PaginatingRoute];
+/** Routes the plugin still lists that GitHub retired: GitHub Classroom and the enterprise teams. */
+const RETIRED = [
+	"GET /assignments/{assignment_id}/accepted_assignments",
+	"GET /classrooms",
+	"GET /classrooms/{classroom_id}/assignments",
+	"GET /enterprises/{enterprise}/teams",
+	"GET /enterprises/{enterprise}/teams/{enterprise-team}/memberships",
+	"GET /enterprises/{enterprise}/teams/{enterprise-team}/organizations",
+] as const;
 
-const sameRoutes: Types.Equals<PaginatingRoute, keyof PaginatingEndpoints & Route> = true;
-const sameItems: [ItemMismatches] extends [never] ? true : false = true;
+/** Paginating routes whose element type is lost: a wrong envelope key makes `Item` `never`. */
+type Elementless = { [R in PaginatingRoute]: [Item<R>] extends [never] ? R : never }[PaginatingRoute];
+
+const sameRoutes: Types.Equals<
+	PaginatingRoute,
+	Exclude<keyof PaginatingEndpoints & Route, (typeof RETIRED)[number]> | (typeof AHEAD_OF_PLUGIN)[number]
+> = true;
+const everyItemTyped: [Elementless] extends [never] ? true : false = true;
+
+/** A GET operation over the given query parameters and `200` response. */
+const get = (query: string, ok: string): string =>
+	`{ parameters: { query?: { ${query} } }; responses: { 200: ${ok} } }`;
+
+/** A paged GET answering an object with the given properties. */
+const envelope = (properties: string): string =>
+	get("per_page?: number;", `{ content: { "application/json": { total_count: number; ${properties} } } }`);
+
+/** A paged GET answering the array itself. */
+const A_LIST = get("per_page?: number;", '{ content: { "application/json": string[] } }');
+
+/** A declaration file in the shape `@octokit/openapi-types` publishes. */
+const description = (operations: Readonly<Record<string, string>>): string => `
+export interface paths {
+${Object.keys(operations)
+	.map((path) => `  "${path}": { get: operations["${path}"] };`)
+	.join("\n")}
+}
+export interface components {
+  schemas: { rows: string[] };
+  responses: { page: { content: { "application/json": { total_count: number; rows: components["schemas"]["rows"] } } } };
+}
+export interface operations {
+${Object.entries(operations)
+	.map(([path, operation]) => `  "${path}": ${operation};`)
+	.join("\n")}
+}
+`;
 
 describe("paginatingRoutes", () => {
-	it("the committed file is what the generator produces from the installed plugin", () => {
+	it("the committed file is what the generator produces from the installed description", () => {
 		assert.strictEqual(readFileSync(OUTPUT, "utf8"), generate());
 	});
 
-	it("the derived route set and element types equal the plugin's, route by route", () => {
+	it("the route set matches the plugin's, and every route has an element type", () => {
 		// Checked by the compiler: a mismatch makes the constants above fail to
 		// type-check, which fails the package's `types:check`.
 		assert.isTrue(sameRoutes);
-		assert.isTrue(sameItems);
+		assert.isTrue(everyItemTyped);
+	});
+
+	it("agrees with the plugin on the envelope key of every route both describe", () => {
+		const committed = new Map(
+			[...readFileSync(OUTPUT, "utf8").matchAll(/^\treadonly ("GET .+"): (.+);$/gm)].map(([, route, namespace]) => [
+				JSON.parse(route ?? "") as string,
+				JSON.parse(namespace ?? "") as string | null,
+			]),
+		);
+		const plugin = new Map(extractPlugin(readFileSync(PLUGIN_SOURCE, "utf8")));
+		for (const route of AHEAD_OF_PLUGIN) {
+			assert.isTrue(committed.has(route), route);
+			assert.isFalse(plugin.has(route), route);
+			committed.delete(route);
+		}
+		for (const route of RETIRED) {
+			assert.isTrue(plugin.has(route), route);
+			assert.isFalse(committed.has(route), route);
+			plugin.delete(route);
+		}
+		assert.isAbove(committed.size, 200);
+		assert.deepStrictEqual(committed, plugin);
 	});
 
 	it("reads both shapes, and refuses one it does not know", () => {
@@ -47,22 +120,35 @@ describe("paginatingRoutes", () => {
 		assert.include(source, '"GET /repos/{owner}/{repo}/pulls": null;');
 		assert.include(source, '"GET /search/issues": "items";');
 		assert.include(source, '"GET /installation/repositories": "repositories";');
-		const entries = extract(
-			[
-				'import type { Endpoints } from "@octokit/types";',
-				"export interface PaginatingEndpoints {",
-				'  "GET /a": { parameters: Endpoints["GET /a"]["parameters"]; response: Endpoints["GET /a"]["response"] };',
-				'  "GET /b": { parameters: Endpoints["GET /b"]["parameters"]; response: Endpoints["GET /b"]["response"] & { data: Endpoints["GET /b"]["response"]["data"]["things"] } };',
-				"}",
-			].join("\n"),
-		);
+		const entries = extract(description({ "/a": A_LIST, "/b": envelope("things: string[]") }));
 		assert.deepStrictEqual(entries, [
 			["GET /a", null],
 			["GET /b", "things"],
 		]);
 		assert.include(render(entries, "0.0.0"), '\treadonly "GET /b": "things";');
-		assert.throws(() =>
-			extract('export interface PaginatingEndpoints { "GET /c": { parameters: {}; response: { data: string[] } } }'),
+	});
+
+	it("takes a list with a page size, or a linked array with a cursor, and nothing else", () => {
+		const entries = extract(
+			description({
+				"/cursor": get("since?: number;", '{ headers: { Link: string }; content: { "application/json": string[] } }'),
+				"/linked": get("ref?: string;", '{ headers: { Link: string }; content: { "application/json": string[] } }'),
+				"/object": envelope("name: string"),
+				"/ref": get("per_page?: number;", 'components["responses"]["page"]'),
+				"/retired": "{ responses: { 410: { content: { } } } }",
+				"/unpaged": get("ref?: string;", '{ content: { "application/json": string[] } }'),
+			}),
+		);
+		assert.deepStrictEqual(entries, [
+			["GET /cursor", null],
+			["GET /ref", "rows"],
+		]);
+	});
+
+	it("refuses to guess between two arrays", () => {
+		assert.throws(
+			() => extract(description({ "/c": envelope("left: string[]; right: string[]") })),
+			/several arrays \(left, right\)/,
 		);
 	});
 });

@@ -3,7 +3,7 @@
 // edges that pull each stale copy, and the parent-scoped overrides that bridge
 // them onto the newest copy.
 //
-// Usage: node stale-edges.mjs [path/to/pnpm-lock.yaml] [--json]
+// Usage: node stale-edges.mjs [path/to/pnpm-lock.yaml] [--json] [--own]
 //
 // "Newest" is the highest version of an `@effected/*` package in the
 // lockfile's `packages:` section; every lower version is stale. Each snapshot
@@ -32,7 +32,12 @@
 // trust.
 // Each of the lockfile's documents is its own graph and is read separately.
 //
-// Exit codes: 0 nothing split, 1 the lockfile could not be read, 2 a split was
+// `--own` keeps only the edges this repository's own ranges reach: an importer
+// edge, or a kit parent an importer reaches through kit packages alone. A split
+// that lives wholly inside published tools is then counted, not listed, and
+// does not fail the run.
+//
+// Exit codes: 0 nothing split (with `--own`, nothing this repository reaches), 1 the lockfile could not be read, 2 a split was
 // found (the report and any override lines are printed), 64 a usage error.
 // Dependency-free: it runs from an installed plugin.
 import { existsSync, readFileSync } from "node:fs";
@@ -42,7 +47,8 @@ import { compareVersions, parseVersion } from "./applicable.mjs";
 
 const KIT = "@effected/";
 const USAGE = [
-	"usage: node stale-edges.mjs [path/to/pnpm-lock.yaml] [--json]",
+	"usage: node stale-edges.mjs [path/to/pnpm-lock.yaml] [--json] [--own]",
+	"--own reports only the splits this repository's own ranges reach, and exits 0 when there are none.",
 	"It imports node_modules/.pnpm-config/@effected/pnpm-plugin-effected/index.js beside the lockfile",
 	"to read its catalog, which runs that module as every pnpm command there does:",
 	"pass only a lockfile whose installation you trust.",
@@ -172,8 +178,14 @@ function owners(edges, name, version) {
 	return [...found].sort();
 }
 
+/** Whether this repository's own ranges reach an edge: it is an importer's, or its kit parent is held by an importer. */
+function reachedByRepository(edges, edge) {
+	if (edge.kind === "importer") return true;
+	return edge.parent.startsWith(KIT) && owners(edges, edge.parent, edge.parentVersion).includes("this repository");
+}
+
 /** The split kit packages, their stale edges, and the override lines that bridge them. */
-export function staleEdges(text, catalog) {
+export function staleEdges(text, catalog, { own = false } = {}) {
 	const documents = text
 		.split(/^---\s*$/m)
 		.map((doc) => readDocument(doc.split(/\r?\n/)))
@@ -210,6 +222,7 @@ export function staleEdges(text, catalog) {
 			const id = `${edge.parent}@${edge.parentVersion}>${edge.child}@${edge.version}`;
 			if (seen.has(id)) continue;
 			seen.add(id);
+			if (own && !reachedByRepository(doc.edges, edge)) continue;
 			const spec = catalog?.get(edge.parent);
 			const offCatalog = kind === "kit-deduped" && spec !== undefined && !onCatalog(edge.parentVersion, spec);
 			edges.push({
@@ -224,7 +237,15 @@ export function staleEdges(text, catalog) {
 			if (kind === "tool" || kind === "kit-deduped") overrides[`${edge.parent}>${edge.child}`] = hit.newest;
 		}
 	}
-	return { kit: kit.size, split, edges, overrides };
+	if (!own) return { kit: kit.size, split, edges, overrides };
+	const reached = new Set(edges.map((e) => e.child));
+	return {
+		kit: kit.size,
+		split: split.filter((s) => reached.has(s.name)),
+		edges,
+		overrides,
+		toolsOnly: [...new Set(split.filter((s) => !reached.has(s.name)).map((s) => s.name))].sort(),
+	};
 }
 
 /**
@@ -245,6 +266,15 @@ function closureNote(e) {
 
 function render(report) {
 	const out = [];
+	const toolsOnly = report.toolsOnly ?? [];
+	if (toolsOnly.length > 0)
+		out.push(
+			`stale-edges: ${toolsOnly.length} split only inside published tools' closures: ${toolsOnly.join(", ")} (harmless unless a tool fails to load; run without --own for their edges)`,
+		);
+	if (report.toolsOnly !== undefined && report.split.length === 0) {
+		out.push(`stale-edges: ${report.kit} kit packages, no split this repository's own ranges reach`);
+		return out.join("\n");
+	}
 	if (report.split.length === 0) {
 		out.push(`stale-edges: ${report.kit} kit packages, none at more than one version`);
 		return out.join("\n");
@@ -279,9 +309,11 @@ function render(report) {
 
 async function main(argv) {
 	let json = false;
+	let own = false;
 	let file = null;
 	for (const arg of argv) {
 		if (arg === "--json") json = true;
+		else if (arg === "--own") own = true;
 		else if (arg === "--help" || arg === "-h") {
 			process.stdout.write(`${USAGE}\n`);
 			return 0;
@@ -307,7 +339,7 @@ async function main(argv) {
 	} catch (err) {
 		process.stderr.write(`stale-edges: cannot read the installed catalog plugin: ${err.message}\n`);
 	}
-	const report = staleEdges(text, catalog);
+	const report = staleEdges(text, catalog, { own });
 	process.stdout.write(`${json ? JSON.stringify(report, null, 2) : render(report)}\n`);
 	return report.split.length === 0 ? 0 : 2;
 }

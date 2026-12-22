@@ -169,13 +169,7 @@ export const TomlValueNode: Schema.Codec<
  * @public
  */
 export type TomlValueNode =
-	| TomlString
-	| TomlInteger
-	| TomlFloat
-	| TomlBoolean
-	| TomlDateTimeLiteral
-	| TomlArray
-	| TomlInlineTable;
+	TomlString | TomlInteger | TomlFloat | TomlBoolean | TomlDateTimeLiteral | TomlArray | TomlInlineTable;
 
 /**
  * A `key = value` expression. The span starts at the first character of the

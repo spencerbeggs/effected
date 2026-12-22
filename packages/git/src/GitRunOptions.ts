@@ -20,9 +20,10 @@ import { Context } from "effect";
  *   opts into `ignoreRepositoryEnv` unsets `GIT_CONFIG_COUNT` along with the
  *   rest of the repository environment, so `config` is dropped for those
  *   reads by design; the `untrusted` overrides still reach them.
- * - The members that take a remote address from their caller (`clone`,
+ * - The members that may be handed a remote address from data (`clone`,
  *   `submoduleAdd`, `submoduleUpdate`, `remoteAdd`, `lsRemote`, `remoteHead`,
- *   `raw` and the fetch members) pin `protocol.ext.allow=never` and
+ *   `raw`, `fetch`, `fetchAny`, `fetchRefspecs`, `fetchUnshallow` and
+ *   `commitsThatAdd`, when it deepens) pin `protocol.ext.allow=never` and
  *   `protocol.fd.allow=never` by default, mode or not, as `GIT_CONFIG_COUNT`
  *   entries placed BEFORE `config`'s. Opt back in by passing either key in
  *   `config` (`{ "protocol.ext.allow": "always" }`): a later entry wins.
@@ -151,9 +152,9 @@ export interface GitRunOptions {
 	 *   recursion flag of its own (the deepen rounds of `commitsThatAdd`
 	 *   included): a
 	 *   recursing fetch runs git inside each submodule under that submodule's
-	 *   own configuration, which the mode does not read. Pass
-	 *   `recurseSubmodules` to `fetch`, `fetchAny` or `pull` (or
-	 *   `noRecurseSubmodules` to `fetchRefspecs`) and your choice stands;
+	 *   own configuration, which the mode does not read. The members that take
+	 *   `recurseSubmodules` (`fetch`, `fetchAny` and `pull`) let your choice
+	 *   stand;
 	 * - a `core.gitProxy` the repository sets: an empty `GIT_PROXY_COMMAND`,
 	 *   which makes git skip the key altogether (first match wins, read before
 	 *   the command line, so no `-c` can replace it). Yours is skipped too in
@@ -205,8 +206,8 @@ export interface GitRunOptions {
 	 * `unstagedChanges`, `stagedChanges`, `untrackedFiles`, `ignoredFiles`, `workingChanges`, `diffFile`, `changedFiles`,
 	 * `nameStatus`, `workTreePatch`, `workTreePatchEntries`, `wouldOverwrite`, `conflictMarkers`, `show`, `lsTree`,
 	 * `lsFiles`, `objectInfo`, `readObject`, `log`, `commitInfo`,
-	 * `revParse`, `refExists`, `mergeBase`, `mergeBaseOption`, `aheadBehind`,
-	 * `followState`, `currentBranch`, `upstream`, `repoRoot`, `commonDir`,
+	 * `revParse`, `refExists`, `mergeBase`, `mergeBaseOption`, `isAncestor`, `aheadBehind`,
+	 * `followState`, `currentBranch`, `upstream`, `upstreamOf`, `repoRoot`, `commonDir`,
 	 * `gitDir`, `stamp`, `treeIdentity`, `isShallow`, `submoduleStatus`, `submoduleState`, `submoduleUrlBase`,
 	 * `configGet`, `configGetAll`, `configList`, `configListWithScope`, `branchList`, `tagList`, `forEachRef`,
 	 * `revList`, `stashList`, `worktreeList`, `checkIgnore`, `infoExcludeList`,
@@ -424,8 +425,8 @@ export interface GitRunOptions {
 	 * members can still run a `core.sshCommand` the repository sets (in batch
 	 * mode; your `GIT_SSH_COMMAND` wins), and `add` of a gitlink path and the
 	 * writes that recurse into a submodule because you asked them to
-	 * (`submoduleUpdate`, `submoduleForeach`, a recursing `fetch` or `pull`)
-	 * run the nested repository's own filters and programs, whose config the
+	 * (`submoduleUpdate`, `submoduleForeach`, a member passed a recursing
+	 * `recurseSubmodules`) run the nested repository's own filters and programs, whose config the
 	 * mode never reads.
 	 *
 	 * The list below says why each is left alone.
@@ -444,24 +445,25 @@ export interface GitRunOptions {
 	 *   runs, in batch mode, on an ssh remote; a `GIT_SSH_COMMAND` you set wins
 	 *   over it);
 	 * - the configuration of a submodule a write recurses into because you
-	 *   asked it to (`submoduleUpdate`, `submoduleForeach`, and `fetch` or
-	 *   `pull` passed a recursing `recurseSubmodules`): the mode reads the
+	 *   asked it to (`submoduleUpdate`, `submoduleForeach`, and a member passed
+	 *   a recursing `recurseSubmodules`): the mode reads the
 	 *   superproject's config only, so a submodule's own filters, programs and
 	 *   remotes apply there (the fixed pins still reach it: they travel to every
 	 *   child git). No member recurses on the repository's say-so: the
 	 *   `submodule.recurse` pin and `--no-recurse-submodules` on a fetch close
 	 *   that;
 	 * - the programs of a submodule or nested repository a member descends
-	 *   into: in a repository that holds submodules or nested repositories,
-	 *   `workTreeState`, `unstagedChanges` and `add` run their programs (their
-	 *   `core.fsmonitor`, clean filters and `post-index-change` hook, under
-	 *   their own configuration); the mode on the superproject does not read
-	 *   that configuration. On the two reads the read-set pin
-	 *   `diff.ignoreSubmodules=dirty` keeps git out of the checkout (and their
-	 *   `ignoreSubmodules` option is raised to `"dirty"` under the mode, so a
-	 *   weaker choice cannot reopen it); on `add` of a gitlink path the fixed
-	 *   pins travel to the nested git, but its own filters still run. Outside
-	 *   the mode, `ignoreSubmodules: "all"` stops the descent on the reads, and
+	 *   into: in a repository that holds submodules or nested repositories, a
+	 *   read that asks git for the working tree's status or diff, and `add`,
+	 *   run their programs (their `core.fsmonitor`, clean filters and
+	 *   `post-index-change` hook, under their own configuration); the mode on
+	 *   the superproject does not read that configuration. On the reads the
+	 *   read-set pin `diff.ignoreSubmodules=dirty` keeps git out of the
+	 *   checkout, and the members that take `ignoreSubmodules`
+	 *   (`workTreeState` and `unstagedChanges`) raise it to `"dirty"` under the
+	 *   mode, so a weaker choice cannot reopen it; on `add` of a gitlink path
+	 *   the fixed pins travel to the nested git, but its own filters still run.
+	 *   Outside the mode, `ignoreSubmodules: "all"` stops the descent, and
 	 *   `operationInProgress` answers "is an operation in progress" with no
 	 *   status at all;
 	 * - the address `submoduleUpdate` with `init` clones a submodule from: git
@@ -471,8 +473,8 @@ export interface GitRunOptions {
 	 *   vet that address beyond the `ext::` and `fd::` pins, so a repository
 	 *   that planted one is cloned from it; compare it with `.gitmodules`
 	 *   (`configGet` against `Gitmodules`) before an update you do not trust;
-	 * - `submoduleForeach`'s command, which is yours, and `lfsInstall` /
-	 *   `lfsFetch`, which run git-lfs, a program of their own;
+	 * - `submoduleForeach`'s command, which is yours, and the members named
+	 *   `lfs*`, which run git-lfs, a program of their own;
 	 * - an inherited `GIT_ALLOW_PROTOCOL`, which git consults before any
 	 *   `protocol.<name>.allow`, and an inherited `GIT_CONFIG_PARAMETERS`,
 	 *   which beats `GIT_CONFIG_COUNT` (the `=`-named keys' route).

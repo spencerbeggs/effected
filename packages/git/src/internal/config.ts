@@ -21,12 +21,7 @@
 
 /** The diagnostic vocabulary the scanner can emit. */
 export type RawDiagnosticCode =
-	| "invalidSectionHeader"
-	| "invalidKey"
-	| "invalidLine"
-	| "unterminatedQuote"
-	| "invalidEscape"
-	| "unexpectedCharacter";
+	"invalidSectionHeader" | "invalidKey" | "invalidLine" | "unterminatedQuote" | "invalidEscape" | "unexpectedCharacter";
 
 /** One raw scanner diagnostic, positions in character offsets. */
 export interface RawDiagnostic {

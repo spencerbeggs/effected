@@ -3,8 +3,9 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import type { AudienceKind } from "@effected/env";
 import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
-import { Console, Effect, Exit, Layer, Option } from "effect";
+import { Console, Effect, Exit, Layer, Option, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
+import type { CliFormatPrintOptions } from "../src/index.js";
 import { CliFormat, CliLinks, CliTheme, Doc } from "../src/index.js";
 
 const capturing = () => {
@@ -151,6 +152,149 @@ describe("CliFormat.printJson", () => {
 				assert.deepStrictEqual(out, []);
 			}
 		}),
+	);
+});
+
+describe('escape: "invisible"', () => {
+	const c = (...codePoints: ReadonlyArray<number>): string => String.fromCodePoint(...codePoints);
+	/** What a value is written as, on one line; under GitHub Actions when `actions` is set. */
+	const written = (value: unknown, options?: CliFormatPrintOptions, actions = false) =>
+		Effect.gen(function* () {
+			const { double, out } = capturing();
+			yield* CliFormat.printJson(value, { indent: 0, ...options }).pipe(
+				actions ? Effect.provide(CurrentRuntimeEnv.layerTest({ ci: Option.some("github-actions") })) : (e) => e,
+				Effect.provideService(Console.Console, double),
+			);
+			return out.join("\n");
+		});
+	const ESCAPE = { escape: "invisible" } as const;
+	const units = (text: string): string =>
+		text
+			.split("")
+			.map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
+			.join("");
+
+	// Every class the option names, and each class of the kit's table a JSON string can hold raw.
+	const HIDDEN: Readonly<Record<string, ReadonlyArray<number>>> = {
+		"bidi controls": [0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069],
+		"zero-width characters and joiners": [0x200b, 0x200c, 0x200d, 0x2060, 0xfeff, 0x00ad],
+		"TAG characters": [0xe0000, 0xe0001, 0xe0041, 0xe007f],
+		"line and paragraph separators": [0x2028, 0x2029],
+		"variation selectors": [0xfe00, 0xfe0e, 0xfe0f, 0xe0100],
+		"blank fillers": [0x2800, 0x3164, 0x115f, 0x1160, 0xffa0],
+		"DEL and the C1 controls": [0x7f, 0x80, 0x85, 0x9b, 0x9f],
+	};
+
+	for (const [name, codePoints] of Object.entries(HIDDEN)) {
+		it.effect(`writes ${name} as escapes, in a value and in a key`, () =>
+			Effect.gen(function* () {
+				for (const codePoint of codePoints) {
+					const char = c(codePoint);
+					const value = { [`k${char}`]: `a${char}b` };
+					const text = yield* written(value, ESCAPE);
+					assert.strictEqual(text, `{"k${units(char)}":"a${units(char)}b"}`);
+					assert.deepStrictEqual(JSON.parse(text), value);
+					assert.include(yield* written(value), char, "control: written raw by default");
+				}
+			}),
+		);
+	}
+
+	it.effect("escapes a joiner and a selector doing their work too, and an astral character as its surrogate pair", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(yield* written(c(0xe0041), ESCAPE), '"\\udb40\\udc41"');
+			const family = c(0x1f468, 0x200d, 0x1f469);
+			assert.strictEqual(yield* written(family, ESCAPE), `"${c(0x1f468)}\\u200d${c(0x1f469)}"`);
+		}),
+	);
+
+	it.effect("leaves visible text and the layout alone", () =>
+		Effect.gen(function* () {
+			const value = {
+				"h\u00e9llo": ["\u65e5\u672c", c(0x1f600), "\u05d0\u05d1", 'quote " and \\ slash', "tab\t"],
+				n: [1, null],
+			};
+			for (const indent of [0, 2]) {
+				const text = yield* written(value, { ...ESCAPE, indent });
+				assert.strictEqual(text, JSON.stringify(value, null, indent));
+			}
+		}),
+	);
+
+	it.effect("default output is JSON.stringify's, byte for byte", () =>
+		Effect.gen(function* () {
+			const value = { [c(0x202e)]: c(0x200b, 0xe0041, 0x2028, 0xfeff, 0x9b) };
+			assert.strictEqual(yield* written(value), JSON.stringify(value));
+			assert.strictEqual(yield* written(value, { escape: undefined }), JSON.stringify(value));
+		}),
+	);
+
+	it.effect("a backslash before a hidden character stays an escaped backslash", () =>
+		Effect.gen(function* () {
+			const value = `\\${c(0x202e)}`;
+			const text = yield* written(value, ESCAPE);
+			assert.strictEqual(text, '"\\\\\\u202e"');
+			assert.strictEqual(JSON.parse(text), value);
+		}),
+	);
+
+	it.effect("combines with the ##[ escape under GitHub Actions", () =>
+		Effect.gen(function* () {
+			const value = { note: `##[error]${c(0x202e)}`, split: `##${c(0x200b)}[error]` };
+			const text = yield* written(value, ESCAPE, true);
+			assert.strictEqual(text, '{"note":"#\\u0023[error]\\u202e","split":"##\\u200b[error]"}');
+			assert.deepStrictEqual(JSON.parse(text), value);
+		}),
+	);
+
+	it.effect("CliFormat.print's json takes it and writes what printJson writes", () =>
+		Effect.gen(function* () {
+			const value = { [`k${c(0x202e)}`]: c(0xfeff) };
+			const { double, out } = capturing();
+			yield* CliFormat.print("json", { doc: output.doc, json: () => value }, { ...ESCAPE, indent: 0 }).pipe(
+				Effect.provide(layers("human")),
+				Effect.provideService(Console.Console, double),
+			);
+			assert.deepStrictEqual(out, [yield* written(value, ESCAPE)]);
+			assert.deepStrictEqual(out, ['{"k\\u202e":"\\ufeff"}']);
+		}),
+	);
+
+	// Dense in hidden characters: an arbitrary string almost never holds one.
+	const Text = Schema.Array(
+		Schema.Union([
+			Schema.Literals([
+				...Object.values(HIDDEN)
+					.flat()
+					.map((codePoint) => c(codePoint)),
+				c(0xd83d),
+				"\\",
+				'"',
+				"##[",
+			]),
+			Schema.String,
+		]),
+	);
+	const hidden = new RegExp(
+		`[${Object.values(HIDDEN)
+			.flat()
+			.map((codePoint) => c(codePoint))
+			.join("")}]`,
+		"u",
+	);
+
+	it.effect.prop(
+		"any JSON value reads back identical, with no hidden character left in the output",
+		{ entries: Schema.Array(Schema.Struct({ key: Text, value: Text })), actions: Schema.Boolean },
+		({ entries, actions }) =>
+			Effect.gen(function* () {
+				const value = entries.map((entry) => ({ [entry.key.join("")]: entry.value.join("") }));
+				const text = yield* written(value, ESCAPE, actions);
+				assert.deepStrictEqual(JSON.parse(text), JSON.parse(JSON.stringify(value)));
+				assert.deepStrictEqual(JSON.parse(text), value);
+				assert.notMatch(text, hidden);
+			}),
+		{ arbitrary: { runs: 200 } },
 	);
 });
 

@@ -37,6 +37,11 @@ index with the router's command.
 | an action, the GitHub API, an SBOM signer | the doubles in [testing actions](../../actions/references/testing.md) | `@effected/github-actions`, `@effected/github` |
 | a monorepo's own layering and packed installs | the repo-shape checks | `@effected/workspaces/testing` |
 
+**Merge a double last, or leave the real service out.** When two merged layers provide the same service, the later one
+wins with no error: `Layer.mergeAll(double, real)` and `double.pipe(Layer.merge(real))` both run the real service. A
+shared test platform that already holds the real `Git` or `FileSystem` replaces a double merged before it, and the
+suite passes against the real thing. Assert something only the double would answer.
+
 **Declare the package that ships a double in the `package.json` of the package whose tests import it**, as a
 devDependency. In a workspace, a copy hoisted to the root resolves the import without one, so the suite passes locally
 and breaks for anyone who installs that package alone, or after the root drops the hoisted copy. `SpanCapture` and

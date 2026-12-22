@@ -2,8 +2,7 @@
 // Regenerate with: pnpm --filter @effected/github exec tsx lib/scripts/generate-paginating-routes.ts
 //
 // Every REST route that paginates, and the envelope key holding its items,
-// read at build time from @octokit/plugin-paginate-rest@16.0.0
-// (dist-types/generated/paginating-endpoints.d.ts, `PaginatingEndpoints`).
+// read at build time from @octokit/openapi-types@30.0.0 (types.d.ts).
 // __test__/paginatingRoutes.test.ts fails when this file drifts from it.
 
 /**
@@ -12,8 +11,7 @@
  * itself.
  *
  * @remarks
- * Generated from GitHub's OpenAPI description, through the route map
- * `@octokit/plugin-paginate-rest` publishes. A paginated read of a route
+ * Generated from GitHub's OpenAPI description. A paginated read of a route
  * with an envelope (`{ total_count, items }` and its kin) returns the inner
  * array's elements.
  *
@@ -26,16 +24,10 @@ export interface PaginatingRouteNamespaces {
 	readonly "GET /app/hook/deliveries": null;
 	readonly "GET /app/installation-requests": null;
 	readonly "GET /app/installations": null;
-	readonly "GET /assignments/{assignment_id}/accepted_assignments": null;
-	readonly "GET /classrooms": null;
-	readonly "GET /classrooms/{classroom_id}/assignments": null;
 	readonly "GET /enterprises/{enterprise}/code-security/configurations": null;
 	readonly "GET /enterprises/{enterprise}/code-security/configurations/{configuration_id}/repositories": null;
 	readonly "GET /enterprises/{enterprise}/dependabot/alerts": null;
 	readonly "GET /enterprises/{enterprise}/dependabot/repository-access": "accessible_repositories";
-	readonly "GET /enterprises/{enterprise}/teams": null;
-	readonly "GET /enterprises/{enterprise}/teams/{enterprise-team}/memberships": null;
-	readonly "GET /enterprises/{enterprise}/teams/{enterprise-team}/organizations": null;
 	readonly "GET /events": null;
 	readonly "GET /gists": null;
 	readonly "GET /gists/public": null;
@@ -58,6 +50,7 @@ export interface PaginatingRouteNamespaces {
 	readonly "GET /orgs/{org}/actions/hosted-runners": "runners";
 	readonly "GET /orgs/{org}/actions/permissions/repositories": "repositories";
 	readonly "GET /orgs/{org}/actions/permissions/self-hosted-runners/repositories": "repositories";
+	readonly "GET /orgs/{org}/actions/policies": "policies";
 	readonly "GET /orgs/{org}/actions/runner-groups": "runner_groups";
 	readonly "GET /orgs/{org}/actions/runner-groups/{runner_group_id}/hosted-runners": "runners";
 	readonly "GET /orgs/{org}/actions/runner-groups/{runner_group_id}/repositories": "repositories";
@@ -138,6 +131,7 @@ export interface PaginatingRouteNamespaces {
 	readonly "GET /repos/{owner}/{repo}/actions/concurrency_groups": "concurrency_groups";
 	readonly "GET /repos/{owner}/{repo}/actions/organization-secrets": "secrets";
 	readonly "GET /repos/{owner}/{repo}/actions/organization-variables": "variables";
+	readonly "GET /repos/{owner}/{repo}/actions/policies": "policies";
 	readonly "GET /repos/{owner}/{repo}/actions/runners": "runners";
 	readonly "GET /repos/{owner}/{repo}/actions/runs": "workflow_runs";
 	readonly "GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts": "artifacts";
@@ -203,6 +197,7 @@ export interface PaginatingRouteNamespaces {
 	readonly "GET /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values": null;
 	readonly "GET /repos/{owner}/{repo}/issues/{issue_number}/labels": null;
 	readonly "GET /repos/{owner}/{repo}/issues/{issue_number}/reactions": null;
+	readonly "GET /repos/{owner}/{repo}/issues/{issue_number}/relates_to": null;
 	readonly "GET /repos/{owner}/{repo}/issues/{issue_number}/sub_issues": null;
 	readonly "GET /repos/{owner}/{repo}/issues/{issue_number}/suggestions": null;
 	readonly "GET /repos/{owner}/{repo}/issues/{issue_number}/timeline": null;
@@ -233,6 +228,7 @@ export interface PaginatingRouteNamespaces {
 	readonly "GET /repos/{owner}/{repo}/security-advisories": null;
 	readonly "GET /repos/{owner}/{repo}/stacks": null;
 	readonly "GET /repos/{owner}/{repo}/stargazers": null;
+	readonly "GET /repos/{owner}/{repo}/stargazers/history": null;
 	readonly "GET /repos/{owner}/{repo}/subscribers": null;
 	readonly "GET /repos/{owner}/{repo}/tags": null;
 	readonly "GET /repos/{owner}/{repo}/teams": null;

@@ -55,11 +55,7 @@ const NUL = String.fromCodePoint(0);
  * @public
  */
 export type WorkspaceSnapshotAtFailure =
-	| GitCommandError
-	| NotARepositoryError
-	| UnknownRefError
-	| CatalogAssemblyError
-	| WorkspaceRootNotFoundError;
+	GitCommandError | NotARepositoryError | UnknownRefError | CatalogAssemblyError | WorkspaceRootNotFoundError;
 
 /**
  * Every failure `WorkspaceSnapshots.worktree` can surface: the discovery

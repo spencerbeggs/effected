@@ -107,10 +107,16 @@ the code under test expects text.
 ## Seeds
 
 A seed maps paths to entries: `string`/`Uint8Array` file contents, or the
-tagged `MemoryFileSystem.file(content, { mode, mtime })`,
-`MemoryFileSystem.directory()` (the only way to express an EMPTY directory)
+tagged `MemoryFileSystem.file(content, { mode, uid, gid, mtime })`,
+`MemoryFileSystem.directory({ mode, uid, gid })` (the only way to express an EMPTY directory)
 and `MemoryFileSystem.symlink(target)` (stored verbatim; may dangle). Parents
 are created for you.
+
+An entry's owner is recorded and never enforced: `stat` reports the seeded
+`uid` and `gid` (`0` when unset) and `chown` changes them. Test code that
+refuses a file owned by another user by seeding one,
+`MemoryFileSystem.file(text, { uid: 1234 })`, not through an injected
+ownership check.
 
 With `options.root`, keys are relative to it and `""` is the root itself; the
 root exists even for an empty seed. The root is a **join base, not a jail**:

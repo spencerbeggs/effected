@@ -1,7 +1,7 @@
 // KIT EXTENSION (seeding). The seed applier and the `root` option, kept out of
 // the facade so every seeded constructor shares one path.
 import type { FileSystem } from "effect";
-import { Effect, Result } from "effect";
+import { Effect, Option, Result } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 import { badArgument } from "effect/PlatformError";
 import type {
@@ -23,6 +23,22 @@ export type MakeSpecial = (
 
 const encoder = new TextEncoder();
 
+/** Records an entry's seeded owner. An id the entry leaves out stays what it is, since `chown` takes the pair. */
+const seedOwner = (
+	fs: FileSystem.FileSystem,
+	path: string,
+	owner: { readonly uid?: number; readonly gid?: number },
+): Effect.Effect<void, PlatformError> =>
+	owner.uid === undefined && owner.gid === undefined
+		? Effect.void
+		: Effect.flatMap(fs.stat(path), (info) =>
+				fs.chown(
+					path,
+					owner.uid ?? Option.getOrElse(info.uid, () => 0),
+					owner.gid ?? Option.getOrElse(info.gid, () => 0),
+				),
+			);
+
 export const seedVolume = (
 	fs: FileSystem.FileSystem,
 	seed: MemoryFileSystemSeed,
@@ -43,6 +59,7 @@ export const seedVolume = (
 				case "MemoryFileSystemSeedFile": {
 					const data = typeof entry.content === "string" ? encoder.encode(entry.content) : entry.content;
 					yield* fs.writeFile(path, data, entry.mode !== undefined ? { mode: entry.mode } : undefined);
+					yield* seedOwner(fs, path, entry);
 					// Applied after the write, which stamps the volume's clock. Both
 					// times are set together because `utimes` takes the pair; a seed
 					// that pins mtime without pinning atime would leave the two
@@ -66,6 +83,7 @@ export const seedVolume = (
 					if (entry.mode !== undefined) {
 						yield* fs.chmod(path, entry.mode);
 					}
+					yield* seedOwner(fs, path, entry);
 					break;
 				}
 				case "MemoryFileSystemSeedSymlink": {
@@ -74,6 +92,7 @@ export const seedVolume = (
 				}
 				case "MemoryFileSystemSeedSpecial": {
 					yield* makeSpecial(path, entry.type, entry.mode);
+					yield* seedOwner(fs, path, entry);
 					if (entry.mtime !== undefined) {
 						// A `Date`, for the same seconds-vs-milliseconds reason as a file's.
 						const stamp = new Date(entry.mtime);

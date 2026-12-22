@@ -1,12 +1,13 @@
 // @module-tag int
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, describe, layer } from "@effect/vitest";
-import { Effect, HashMap, Layer, Option } from "effect";
+import { Effect, HashMap, Layer, Option, Schema } from "effect";
 import { Package } from "../../src/Package.js";
+import type { PackageJsonReadFieldOptions } from "../../src/PackageJsonFile.js";
 import { PackageJsonFile } from "../../src/PackageJsonFile.js";
 
 const FIXTURES = resolve(import.meta.dirname, "fixtures");
@@ -317,6 +318,44 @@ describe("PackageJsonFile manifest and modify", () => {
 				const file = yield* PackageJsonFile;
 				const error = yield* Effect.flip(file.modify("/nonexistent/package.json", [{ path: ["a"], value: 1 }]));
 				assert.strictEqual(error._tag, "PackageJsonNotFoundError");
+			}),
+		);
+	});
+});
+
+// `readField` over the Node adapter: what the in-memory suite cannot prove is that the bound and the link refusal
+// hold on a real descriptor and a real link.
+describe("PackageJsonFile.readField on the real disk", () => {
+	layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
+		it.effect("holds the size bound, refuses a link out of the root and follows one inside it", () =>
+			Effect.gen(function* () {
+				const base = yield* Effect.acquireRelease(
+					Effect.sync(() => mkdtempSync(join(tmpdir(), "pkg-json-field-"))),
+					(dir) => Effect.sync(() => rmSync(dir, { recursive: true, force: true })),
+				);
+				const root = join(base, "project");
+				for (const dir of [join(root, "store", "pkg"), join(root, "node_modules"), join(base, "outside")]) {
+					mkdirSync(dir, { recursive: true });
+				}
+				const text = '{"okfit":{"profile":"p.toml"}}';
+				writeFileSync(join(root, "store", "pkg", "package.json"), text);
+				writeFileSync(join(base, "outside", "package.json"), text);
+				symlinkSync(join("..", "store", "pkg"), join(root, "node_modules", "inside"));
+				symlinkSync(join(base, "outside"), join(root, "node_modules", "outside"));
+
+				const read = (name: string, options?: PackageJsonReadFieldOptions) =>
+					PackageJsonFile.readField(
+						join(root, "node_modules", name, "package.json"),
+						["okfit", "profile"],
+						Schema.String,
+						{ confineTo: root, links: "resolve", ...options },
+					);
+				assert.deepStrictEqual(yield* read("inside", { maxBytes: text.length }), Option.some("p.toml"));
+				const large = yield* Effect.flip(read("inside", { maxBytes: text.length - 1 }));
+				assert.strictEqual(large._tag, "PackageJsonReadError");
+				const outside = yield* Effect.flip(read("outside"));
+				if (outside._tag !== "PackageJsonReadError") return assert.fail(outside._tag);
+				assert.isTrue((outside.cause as { readonly isConfinementRefusal?: boolean }).isConfinementRefusal);
 			}),
 		);
 	});

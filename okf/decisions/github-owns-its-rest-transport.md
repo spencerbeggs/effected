@@ -1,12 +1,12 @@
 ---
 type: Decision
 title: "@effected/github owns its REST transport"
-description: "@effected/github expands routes, sends requests and walks Link-header pages with its own code over the application's HttpClient; @octokit/core and @octokit/plugin-paginate-rest are test oracles and a generator input, @octokit/types stays for route-keyed typing only, and the reachability suite asserts no @octokit/* module is reachable at runtime."
+description: "@effected/github expands routes, sends requests and walks Link-header pages with its own code over the application's HttpClient; @octokit/core and @octokit/plugin-paginate-rest are test oracles, @octokit/types stays for route-keyed typing only, and the reachability suite asserts no @octokit/* module is reachable at runtime."
 status: draft
 x-okfit-supersedes: github-owns-octokit-runtime.md
 generated:
   by: okfit/claude-code
-  at: 2026-12-14T19:22:40Z
+  at: 2026-12-22T20:29:44Z
 tags:
   - architecture
   - bundle
@@ -25,7 +25,7 @@ sources:
     resource: ../../packages/github/__test__/reachability.test.ts
 x-okfit-integrity:
   generated:
-    body: e6a860835a8a78c8
+    body: d72cdbd80a28eae9
   verified:
     by: human:spencer
     at: 2026-12-14T19:26:42Z
@@ -75,9 +75,11 @@ The package owns the four jobs:
   in `Rest.ts`, and every followed `Link` is checked against the configured
   origin before the token is sent.
 - **The paginating-route map** is a generated, committed interface
-  (`internal/paginatingRoutes.ts`, from the plugin's own `.d.ts`, by
+  (`internal/paginatingRoutes.ts`, from `@octokit/openapi-types`, by
   `lib/scripts/generate-paginating-routes.ts`); `__test__/paginatingRoutes.test.ts`
-  fails on drift and checks the derived types against the plugin's map.
+  fails on drift and checks it against the plugin's map. It was generated from
+  the plugin at first; the plugin trails the description, so it missed new
+  routes and kept retired ones.
 
 `@octokit/types` stays a dependency: it is the route-keyed `Endpoints` map
 the typed surface turns on, and it ships no JavaScript. `@octokit/core`,

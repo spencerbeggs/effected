@@ -8,10 +8,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T06:56:46Z
+  at: 2026-12-22T21:03:18Z
 x-okfit-integrity:
   generated:
-    body: 2d1ea7de80947595
+    body: 2196324f001fb8fa
   verified:
     by: human:spencer
     at: 2026-12-10T01:35:52Z
@@ -83,6 +83,7 @@ it:
 | --- | --- | --- |
 | `"show"` | `show` | an absent-at-ref phrase degrades to `Option.none()` |
 | `"refExists"` | `refExists` | exit 1 is `false`, and so is `unknownRef` — the contract is "does this resolve", so an unrecognized ref syntax must not throw |
+| `"isAncestor"` | `isAncestor` | exit 1 is `false` whatever stderr holds: `merge-base --is-ancestor` documents 1 as "no" and every other non-zero code as an error, so an ambiguous-refname warning beside it is not a failure |
 | `"quiet"` | `defaultBranch`, `configGet`, `configGetAll`, `checkIgnore`, `mergeBaseOption` | a **silent** exit 1 is absence (`Option.none()` or `[]`); exit 1 with any stderr text stays a real failure |
 | `"noSuchRemote"` | `remoteUrl` | `"No such remote"` degrades to `Option.none()` |
 | `"push"` | `push` | `[rejected]` together with `non-fast-forward`, `fetch first` or `stale info` is `NonFastForwardError`; git 2.54's remote-moved wording is `fetch first`, not the classic phrase, and the `--force-with-lease` lease failure is `stale info` |
@@ -100,12 +101,12 @@ it:
 
 `upstream` makes two spawns on two kinds: `headRef` runs `"quiet"`, so a
 detached `HEAD`'s silent exit 1 is `Option.none()`, and the `for-each-ref`
-read runs `"generic"`. `mergeBase` deliberately stays `"generic"` while `mergeBaseOption` is
+read runs `"generic"`; `upstreamOf` makes only the second. `mergeBase` deliberately stays `"generic"` while `mergeBaseOption` is
 `"quiet"`: disjoint histories exit 1 silently, and the loud failure is the
 contract `mergeBase`'s existing consumers depend on, so the one argv backs
 both members. `"couldn't find remote ref"` sits in the unknown-ref
 patterns for every member, though only `fetch`, `submoduleUpdate` and
-`submoduleAdd` produce it. The two-ref members, `mergeBase` and
+`submoduleAdd` produce it. The two-ref members, `mergeBase`, `isAncestor` and
 `changedFiles`, report `UnknownRefError` with `ref` set to the `"a...b"`
 range label rather than either ref alone.
 

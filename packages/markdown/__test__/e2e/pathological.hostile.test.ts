@@ -91,8 +91,11 @@ const GUARD_REFUSED: ReadonlySet<string> = new Set([
 const LINEAR_BOUND = 10;
 
 /** 4x `from` of `make`'s unit against `from`: the growth ratio of the work `make` returns. */
-const scaling = (make: (count: number) => () => unknown, from: number): { ratio: number; detail: string } =>
-	Growth.measure(make, { from, bound: LINEAR_BOUND });
+const scaling = (
+	make: (count: number) => () => unknown,
+	from: number,
+	label: string,
+): { ratio: number; detail: string } => Growth.measure(make, { from, bound: LINEAR_BOUND, label });
 
 /** The deadline of a scaling guard: far above what one takes, so a guard fails on its ratio and not on this. */
 const GUARD_DEADLINE_MS = 120_000;
@@ -161,10 +164,14 @@ describe("pathological inputs", () => {
 	];
 	for (const [name, make, dialect] of shapes) {
 		it(`${name} scales linearly`, () => {
-			const { ratio, detail } = scaling((count) => {
-				const input = make(count);
-				return () => (dialect === "gfm" ? parseBlocks(input, "gfm") : parseBlocks(input));
-			}, 5_000);
+			const { ratio, detail } = scaling(
+				(count) => {
+					const input = make(count);
+					return () => (dialect === "gfm" ? parseBlocks(input, "gfm") : parseBlocks(input));
+				},
+				5_000,
+				name,
+			);
 			assert.isBelow(
 				ratio,
 				LINEAR_BOUND,
@@ -197,10 +204,14 @@ describe("pathological inputs", () => {
 	it(
 		"unclosed links B scales linearly",
 		() => {
-			const { ratio, detail } = scaling((count) => {
-				const input = "[a](b".repeat(count);
-				return () => parseBlocks(input);
-			}, 20_000);
+			const { ratio, detail } = scaling(
+				(count) => {
+					const input = "[a](b".repeat(count);
+					return () => parseBlocks(input);
+				},
+				20_000,
+				"unclosed links B scales linearly",
+			);
 			assert.isBelow(
 				ratio,
 				LINEAR_BOUND,
@@ -218,10 +229,14 @@ describe("pathological inputs", () => {
 	it(
 		"consecutive link reference definitions scale linearly",
 		() => {
-			const { ratio, detail } = scaling((count) => {
-				const input = Array.from({ length: count }, (_, index) => `[r${index}]: /u${index}\n`).join("");
-				return () => parseBlocks(input, "gfm");
-			}, 2_500);
+			const { ratio, detail } = scaling(
+				(count) => {
+					const input = Array.from({ length: count }, (_, index) => `[r${index}]: /u${index}\n`).join("");
+					return () => parseBlocks(input, "gfm");
+				},
+				2_500,
+				"consecutive link reference definitions scale linearly",
+			);
 			assert.isBelow(
 				ratio,
 				LINEAR_BOUND,
@@ -239,10 +254,14 @@ describe("pathological inputs", () => {
 	it(
 		"email literals in a run of many text nodes scale linearly",
 		() => {
-			const { ratio, detail } = scaling((count) => {
-				const input = "[a] b@c.de ".repeat(count);
-				return () => parseBlocks(input, "gfm");
-			}, 2_500);
+			const { ratio, detail } = scaling(
+				(count) => {
+					const input = "[a] b@c.de ".repeat(count);
+					return () => parseBlocks(input, "gfm");
+				},
+				2_500,
+				"email literals in a run of many text nodes scale linearly",
+			);
 			assert.isBelow(
 				ratio,
 				LINEAR_BOUND,
@@ -262,10 +281,14 @@ describe("pathological inputs", () => {
 	it(
 		"a long paragraph of inline nodes scales linearly",
 		() => {
-			const { ratio, detail } = scaling((count) => {
-				const input = "*a* [b](/u) c\n".repeat(count);
-				return () => Markdown.parseResult(input);
-			}, 4_000);
+			const { ratio, detail } = scaling(
+				(count) => {
+					const input = "*a* [b](/u) c\n".repeat(count);
+					return () => Markdown.parseResult(input);
+				},
+				4_000,
+				"a long paragraph of inline nodes scales linearly",
+			);
 			assert.isBelow(
 				ratio,
 				LINEAR_BOUND,

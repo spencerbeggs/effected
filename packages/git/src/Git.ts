@@ -336,8 +336,8 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
 	 * every `Git` spawn runs with prompts disabled), `"not-found"` (the remote
 	 * answered that the repository does not exist) or `"unreachable"` (the host
 	 * could not be resolved or connected to). Absent for every other failure,
-	 * and for every member but `clone`, the fetch members, `lsRemote`,
-	 * `submoduleAdd` and `submoduleUpdate`.
+	 * and for every member but `clone`, `fetch`, `fetchAny`, `fetchRefspecs`,
+	 * `fetchUnshallow`, `lsRemote`, `submoduleAdd` and `submoduleUpdate`.
 	 *
 	 * @remarks
 	 * A field rather than a new error class, so a `catchTag("GitCommandError")`
@@ -648,7 +648,7 @@ export class NonFastForwardError extends Schema.TaggedError<NonFastForwardError>
 }
 
 /**
- * A merge-shaped operation (`pull`, `stash pop`, `stash apply`) stopped with
+ * A merge-shaped member (`pull`, `stashPop`, `stashApply`) stopped with
  * conflict markers in the working tree.
  *
  * @remarks
@@ -855,8 +855,9 @@ export class PatchDoesNotApplyError extends Schema.TaggedError<PatchDoesNotApply
 }
 
 /**
- * `Git.workTreePatch` or `Git.checkoutExpecting` refused a checkout whose index holds unmerged entries: a merge,
- * rebase, cherry-pick, stash pop or three-way apply stopped with conflicts there, and `paths` are still unresolved.
+ * `Git.workTreePatch`, `Git.workTreePatchEntries` or `Git.checkoutExpecting` refused a checkout whose index holds
+ * unmerged entries: a merge, rebase, cherry-pick, stash pop or three-way apply stopped with conflicts there, and
+ * `paths` are still unresolved.
  *
  * @remarks
  * A conflicted file's working copy holds conflict markers, and a patch would carry them as ordinary lines into the
@@ -1357,7 +1358,8 @@ type Classified =
 /**
  * Which method-specific classification rows apply on top of the shared
  * taxonomy: `"show"` enables the absent-at-ref degrade, `"refExists"` enables
- * the exit-1-is-false degrade, `"quiet"` enables the silent-exit-1-is-absent
+ * the exit-1-is-false degrade, `"isAncestor"` reads exit 1 as absent whatever
+ * stderr holds, `"quiet"` enables the silent-exit-1-is-absent
  * degrade, `"noSuchRemote"` enables the no-such-remote degrade, `"push"`
  * enables the rejected-non-fast-forward row, `"merge"` enables the
  * dirty-worktree and merge-conflict rows, `"log"` enables the unborn-HEAD
@@ -1393,6 +1395,7 @@ type ClassifyKind =
 	| "exitTwoAbsent"
 	| "unsetAbsent"
 	| "refExists"
+	| "isAncestor"
 	| "quiet"
 	| "noSuchRemote"
 	| "push"
@@ -1934,6 +1937,11 @@ const classify = (
 		return { _tag: "absent" };
 	}
 	if (kind === "tree" && stderr.includes(NO_WORK_TREE_PATTERN)) {
+		return { _tag: "absent" };
+	}
+	if (kind === "isAncestor" && exitCode === 1) {
+		// `merge-base --is-ancestor` documents exit 1 as "no" and every other non-zero code as an error, so a warning
+		// beside it (`refname 'x' is ambiguous`) does not make the answer a failure.
 		return { _tag: "absent" };
 	}
 	if (kind === "quiet" && exitCode === 1 && stderr === "") {
@@ -4515,33 +4523,49 @@ export class UpstreamBranch extends Schema.Class<UpstreamBranch>("UpstreamBranch
 	behind: Schema.Number,
 }) {}
 
+/**
+ * A named branch's upstream, from `Git.upstreamOf`: an {@link UpstreamBranch}
+ * that also says which remote the branch tracks.
+ *
+ * @public
+ */
+export class BranchUpstream extends UpstreamBranch.extend<BranchUpstream>("BranchUpstream")({
+	/** The remote's name (`branch.<name>.remote`), or `.` when the branch tracks a local branch. */
+	remote: Schema.String,
+	/**
+	 * The ref on the remote (`branch.<name>.merge`), `refs/heads/main`. Its
+	 * branch name need not be the local branch's, nor the one in `ref`.
+	 */
+	remoteRef: Schema.String,
+}) {}
+
 // git's C-locale `%(upstream:track,nobracket)`: empty when in sync, else
 // `ahead N`, `behind N` or `ahead N, behind M` (`gone` is handled first).
 const TRACK = /^(?:ahead (\d+)(?:, behind (\d+))?|behind (\d+))?$/;
 
 /**
- * Parses the `for-each-ref` upstream record for exactly `branchRef`. Yields
- * `Option.none` when the branch has no record (unborn) or no upstream, and
- * `undefined` when the tracking field is not one git's C locale writes.
+ * Parses the `for-each-ref` upstream record for exactly `branchRef`: the
+ * tracking `state`, and the fields after it in `rest`. Yields `Option.none`
+ * when the branch has no record (unborn, or no such branch) or no upstream,
+ * and `undefined` when the tracking field is not one git's C locale writes.
  */
-const parseUpstream = (output: string, branchRef: string): Option.Option<UpstreamBranch> | undefined => {
+const parseUpstream = (output: string, branchRef: string) => {
 	const prefix = `${branchRef}${NUL}`;
 	const line = output.split("\n").find((record) => record.startsWith(prefix));
 	if (line === undefined) return Option.none();
-	const [, ref = "", name = "", track = ""] = line.split("\0");
+	const [, ref = "", name = "", track = "", ...rest] = line.split(NUL);
 	if (ref === "") return Option.none();
-	if (track === "gone") return Option.some(UpstreamBranch.make({ ref, name, gone: true, ahead: 0, behind: 0 }));
+	if (track === "gone") return Option.some({ state: { ref, name, gone: true, ahead: 0, behind: 0 }, rest });
 	const counts = TRACK.exec(track);
 	if (counts === null) return undefined;
-	return Option.some(
-		UpstreamBranch.make({
-			ref,
-			name,
-			gone: false,
-			ahead: Number(counts[1] ?? 0),
-			behind: Number(counts[2] ?? counts[3] ?? 0),
-		}),
-	);
+	const state = {
+		ref,
+		name,
+		gone: false,
+		ahead: Number(counts[1] ?? 0),
+		behind: Number(counts[2] ?? counts[3] ?? 0),
+	};
+	return Option.some({ state, rest });
 };
 
 /**
@@ -5579,10 +5603,8 @@ const make = (
 	 * `BASE_ENV` alone — a member that never invokes ssh has no business
 	 * pinning an ssh command, and would pay the config read for nothing.
 	 *
-	 * `access` turns on the access-refusal rows for a member that documents
-	 * `GitCommandError.access`: `clone`, the fetch members, `lsRemote`,
-	 * `submoduleAdd` and `submoduleUpdate`. `push`, `pull`, `lfsFetch`,
-	 * `remoteHead` and the deepen rounds leave it off.
+	 * `access` turns on the access-refusal rows, for a member that
+	 * `GitCommandError.access`'s TSDoc names.
 	 */
 	const runForNetwork = (
 		invocation: GitInvocation,
@@ -5756,6 +5778,22 @@ const make = (
 				default:
 					return yield* Effect.die(`Git.mergeBaseOption: unexpected classification "${classified._tag}"`);
 			}
+		}, veiled),
+	);
+
+	const isAncestor = unveiled(
+		Effect.fn("effected.git.Git.isAncestor")(function* (cwd: string, a: string, b: string) {
+			yield* Effect.annotateCurrentSpan({ [Attr.leftRef]: a, [Attr.rightRef]: b });
+			yield* rejectOptionLikeRefs(cwd, [a, b]);
+			return yield* runParsed(
+				"Git.isAncestor",
+				GitCommand.isAncestor(a, b),
+				cwd,
+				`${a}...${b}`,
+				"isAncestor",
+				() => true,
+				() => false,
+			);
 		}, veiled),
 	);
 
@@ -7576,25 +7614,9 @@ const make = (
 		}, veiled),
 	);
 
-	const upstream = unveiled(
-		Effect.fn("effected.git.Git.upstream")(function* (cwd: string) {
-			const head = yield* runFor(GitCommand.headRef(), cwd, "quiet");
-			let branchRef: string;
-			switch (head._tag) {
-				case "success":
-					branchRef = head.output.replace(/\r?\n$/, "");
-					break;
-				case "absent":
-					// A detached HEAD is on no branch, so it tracks nothing.
-					return Option.none<UpstreamBranch>();
-				case "notARepository":
-					return yield* Effect.fail(new NotARepositoryError({ cwd }));
-				case "failure":
-					return yield* Effect.fail(head.error);
-				default:
-					return yield* Effect.die(`Git.upstream: unexpected classification "${head._tag}"`);
-			}
-			const invocation = GitCommand.upstream(branchRef);
+	/** Runs a `for-each-ref` upstream listing and reads the record for exactly `branchRef`. */
+	const readUpstream = (method: string, invocation: GitInvocation, cwd: string, branchRef: string) =>
+		Effect.gen(function* () {
 			const classified = yield* runFor(invocation, cwd, "generic");
 			switch (classified._tag) {
 				case "success": {
@@ -7616,8 +7638,49 @@ const make = (
 				case "failure":
 					return yield* Effect.fail(classified.error);
 				default:
-					return yield* Effect.die(`Git.upstream: unexpected classification "${classified._tag}"`);
+					return yield* Effect.die(`${method}: unexpected classification "${classified._tag}"`);
 			}
+		});
+
+	const upstream = unveiled(
+		Effect.fn("effected.git.Git.upstream")(function* (cwd: string) {
+			const head = yield* runFor(GitCommand.headRef(), cwd, "quiet");
+			let branchRef: string;
+			switch (head._tag) {
+				case "success":
+					branchRef = head.output.replace(/\r?\n$/, "");
+					break;
+				case "absent":
+					// A detached HEAD is on no branch, so it tracks nothing.
+					return Option.none<UpstreamBranch>();
+				case "notARepository":
+					return yield* Effect.fail(new NotARepositoryError({ cwd }));
+				case "failure":
+					return yield* Effect.fail(head.error);
+				default:
+					return yield* Effect.die(`Git.upstream: unexpected classification "${head._tag}"`);
+			}
+			const record = yield* readUpstream("Git.upstream", GitCommand.upstream(branchRef), cwd, branchRef);
+			return Option.map(record, ({ state }) => UpstreamBranch.make(state));
+		}, veiled),
+	);
+
+	const upstreamOf = unveiled(
+		Effect.fn("effected.git.Git.upstreamOf")(function* (cwd: string, branch: string) {
+			yield* Effect.annotateCurrentSpan({ [Attr.branchName]: branch });
+			yield* rejectOptionLikeRefs(cwd, [branch]);
+			const branchRef = `refs/heads/${branch}`;
+			const invocation = GitCommand.upstreamOf(branchRef);
+			const record = yield* readUpstream("Git.upstreamOf", invocation, cwd, branchRef);
+			if (Option.isNone(record)) return Option.none<BranchUpstream>();
+			const { state, rest } = record.value;
+			const [remote, remoteRef] = rest;
+			if (remote === undefined || remoteRef === undefined) {
+				return yield* Effect.fail(
+					unparseableOutput(invocation, cwd, "an upstream record with no remote", "an upstream record with no remote"),
+				);
+			}
+			return Option.some(BranchUpstream.make({ ...state, remote, remoteRef }));
 		}, veiled),
 	);
 
@@ -9035,9 +9098,7 @@ const make = (
 			const file = paths.resolve(cwd, path);
 			// Never through a link: the index records a link as a blob of its target text, not as the file it points at.
 			type Found =
-				| { readonly _tag: "absent" }
-				| { readonly _tag: "other" }
-				| { readonly _tag: "link"; readonly target: string };
+				{ readonly _tag: "absent" } | { readonly _tag: "other" } | { readonly _tag: "link"; readonly target: string };
 			const found = yield* fs.lstat(file).pipe(
 				Effect.flatMap(
 					(info): Effect.Effect<Found, PlatformError.PlatformError> =>
@@ -9916,6 +9977,7 @@ const make = (
 		refExists,
 		mergeBase,
 		mergeBaseOption,
+		isAncestor,
 		changedFiles,
 		workingChanges,
 		revParse,
@@ -9976,6 +10038,7 @@ const make = (
 		stamp: withPlatform(stamp),
 		treeIdentity,
 		upstream,
+		upstreamOf,
 		configGet,
 		remoteUrl,
 		commitInfo,
@@ -10102,6 +10165,34 @@ export interface GitShape {
 		a: string,
 		b: string,
 	) => Effect.Effect<Option.Option<string>, GitCommandError | NotARepositoryError | UnknownRefError>;
+	/**
+	 * `git merge-base --is-ancestor <a> <b>` — whether commit `a` is reachable
+	 * from `b`, which is whether moving `a` to `b` is a fast-forward. A commit
+	 * is its own ancestor.
+	 *
+	 * @remarks
+	 * Only git's exit 1 is `false`. A ref that does not resolve fails as
+	 * `UnknownRefError` with `ref` set to the `"a...b"` range label, and a ref
+	 * beginning with `-` is refused typed before any spawn. In a shallow clone
+	 * git walks to the shallow boundary, so an ancestor cut off behind it
+	 * reads as `false`. For the counts, use {@link GitShape.aheadBehind}.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const git = yield* Git;
+	 *   return (yield* git.isAncestor("/repo", "main", "origin/main")) ? "current or behind" : "has its own commits";
+	 * });
+	 * ```
+	 */
+	readonly isAncestor: (
+		cwd: string,
+		a: string,
+		b: string,
+	) => Effect.Effect<boolean, GitCommandError | NotARepositoryError | UnknownRefError>;
 	/**
 	 * `git diff --name-only -z [--relative] [--no-renames | --find-renames] <base>...<head>` — the paths that
 	 * differ. Pass `relative: true` to report paths relative to `cwd` and
@@ -11096,8 +11187,8 @@ export interface GitShape {
 	 * it; `cwd` is anywhere inside the superproject. The registration is read
 	 * from the WORKING TREE's `.gitmodules` with the pure {@link Gitmodules}
 	 * model, because that is the file git's own submodule commands read and
-	 * the one `submoduleAdd`, `submoduleSetUrl` and `submoduleSetBranch` write
-	 * before anything is committed; a superproject whose working tree has no
+	 * the one a submodule write (`submoduleAdd`, say) changes before anything
+	 * is committed; a superproject whose working tree has no
 	 * `.gitmodules` registers nothing here (git itself would fall back to the
 	 * index, then `HEAD`). The recorded commit is the index's gitlink
 	 * (`git ls-files --stage`), the one `git submodule status` compares, and the
@@ -11658,11 +11749,51 @@ export interface GitShape {
 	 * upstream whose ref was deleted is still reported, with `gone: true`,
 	 * where `git rev-parse @{upstream}` would fail as an unknown revision.
 	 * `UpstreamBranch.name` is the same string
-	 * `git rev-parse --abbrev-ref @{upstream}` answers.
+	 * `git rev-parse --abbrev-ref @{upstream}` answers. For a branch that is
+	 * not checked out, use {@link GitShape.upstreamOf}.
 	 */
 	readonly upstream: (
 		cwd: string,
 	) => Effect.Effect<Option.Option<UpstreamBranch>, GitCommandError | NotARepositoryError>;
+	/**
+	 * The upstream of the local branch named `branch`, checked out or not, as
+	 * a {@link BranchUpstream}: the remote, the tracking ref, whether that ref
+	 * exists (`gone` is `false`) and how far the two have diverged.
+	 *
+	 * @remarks
+	 * One spawn, `git for-each-ref --format=… refs/heads/<branch>`, so git
+	 * itself applies `branch.<name>.remote`, `branch.<name>.merge` and the
+	 * remote's fetch refspec. Nothing is fetched: the counts are against the
+	 * tracking ref as last fetched. `branch` is a short name (`main`); a full
+	 * refname names no branch here.
+	 *
+	 * `Option.none` when no upstream is configured, when the remote's fetch
+	 * refspec does not cover the configured branch (a single-branch clone's
+	 * other branches), and when there is no such local branch, whatever the
+	 * remote holds: probe `refs/remotes/<remote>/<branch>` with `refExists`
+	 * then.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Git } from "@effected/git";
+	 * import { Effect, Option } from "effect";
+	 *
+	 * // The ref to diff against: the upstream when the local branch is only behind it, else the local branch.
+	 * const freshBase = (cwd: string, base: string) =>
+	 *   Effect.gen(function* () {
+	 *     const git = yield* Git;
+	 *     const upstream = yield* git.upstreamOf(cwd, base);
+	 *     return Option.match(upstream, {
+	 *       onNone: () => base,
+	 *       onSome: ({ ref, gone, ahead }) => (!gone && ahead === 0 ? ref : base),
+	 *     });
+	 *   });
+	 * ```
+	 */
+	readonly upstreamOf: (
+		cwd: string,
+		branch: string,
+	) => Effect.Effect<Option.Option<BranchUpstream>, GitCommandError | NotARepositoryError>;
 	/**
 	 * `git config [--<scope>] --get <key>` — the trimmed value, or `Option.none`
 	 * when the key is unset.
@@ -12873,11 +13004,10 @@ const isRepositoryScope = (scope: GitConfigScope | undefined): scope is "local" 
  * taxonomy exactly once, in this module's private `classify` step — a
  * spawn-level `PlatformError` and `Cause.TimeoutError` never escape a `Git`
  * method; every failure surfaces as {@link GitCommandError},
- * {@link NotARepositoryError}, {@link UnknownRefError}, or one of the three
- * consumer-branchable classifications ({@link NonFastForwardError} from
- * `push`; {@link MergeConflictError} and {@link DirtyWorktreeError} from the
- * merge-shaped `pull` / `stashPop` / `stashApply`), or degrades to the
- * documented non-error (`Option.none`, `false`, the empty array).
+ * {@link NotARepositoryError}, {@link UnknownRefError}, or an error class of
+ * its own where a caller branches on the case ({@link NonFastForwardError},
+ * say; each such class names the members that fail with it), or degrades to
+ * the documented non-error (`Option.none`, `false`, the empty array).
  *
  * Every method whose TSDoc opens "Mutating:" changes the working tree,
  * `HEAD`, the index, the repository config, the object database and
@@ -13237,6 +13367,7 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		refExists: notStubbed("refExists"),
 		mergeBase: notStubbed("mergeBase"),
 		mergeBaseOption: notStubbed("mergeBaseOption"),
+		isAncestor: notStubbed("isAncestor"),
 		changedFiles: notStubbed("changedFiles"),
 		workingChanges: notStubbed("workingChanges"),
 		revParse: notStubbed("revParse"),
@@ -13297,6 +13428,7 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		stamp: notStubbed("stamp"),
 		treeIdentity: notStubbed("treeIdentity"),
 		upstream: notStubbed("upstream"),
+		upstreamOf: notStubbed("upstreamOf"),
 		configGet: notStubbed("configGet"),
 		remoteUrl: notStubbed("remoteUrl"),
 		commitInfo: notStubbed("commitInfo"),
@@ -13383,10 +13515,9 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 	 *
 	 * - **Fails with {@link NotARepositoryError}** — every member that needs a repository and is not listed below,
 	 *   `repoRoot`, `commonDir`, `gitDir`, `status`, `revParse`, `log`, the fetch, push and pull members and the whole
-	 *   mutating tier included. That covers the diff reads (`changedFiles`, `nameStatus`, `unstagedChanges`,
-	 *   `stagedChanges` and `workingChanges`), the config writes `configSet`, `configAdd`, `configUnset`,
-	 *   `configRemoveSection` and `configRenameSection` with no `file`, and `configGet` or `configList` with `scope`
-	 *   `"local"` or `"worktree"`. `hashObject` with `write: true` fails the same way.
+	 *   mutating tier included. That covers the diff reads not listed below, every config write with no `file`, and
+	 *   `configGet` or `configList` with `scope` `"local"` or `"worktree"`. `hashObject` with `write: true` fails the
+	 *   same way.
 	 * - **Answers** — `treeIdentity` answers `Option.none()`.
 	 * - **Dies, naming the member,** where the live answer depends on something besides the directory: `version`
 	 *   (the installed git), `raw` (the arguments), `init` and `clone` (create a repository), `lsRemote` and
@@ -13394,7 +13525,8 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 	 *   `apply` and `applyReport` (git applies a patch to plain files), `diffFile` (git falls back to comparing the ref
 	 *   and the path as two files), `hashFile` (the file), `hashObject` without `write` (the content alone),
 	 *   `configGetAll`, `configListWithScope`, and `configGet` and `configList` at any other scope (the user's and the
-	 *   system's configuration), and the config writes given a `file` (that file).
+	 *   system's configuration), and the config writes (`configSet`, `configAdd`, `configUnset`, `configRemoveSection`
+	 *   and `configRenameSection`) given a `file` (that file).
 	 *
 	 * The double models a call that reaches git: a call the live layer refuses before spawning (an option-like ref,
 	 * an empty `fetchRefspecs` list) or answers without spawning (`conflictMarkers` with no paths, an empty patch)
@@ -13420,6 +13552,7 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		refExists: outsideRepository,
 		mergeBase: outsideRepository,
 		mergeBaseOption: outsideRepository,
+		isAncestor: outsideRepository,
 		changedFiles: outsideRepository,
 		workingChanges: outsideRepository,
 		revParse: outsideRepository,
@@ -13482,6 +13615,7 @@ export class Git extends Context.Service<Git, GitShape>()("@effected/git/Git") {
 		stamp: outsideRepository,
 		treeIdentity: () => Effect.succeed(Option.none()),
 		upstream: outsideRepository,
+		upstreamOf: outsideRepository,
 		configGet: (cwd, _key, options) =>
 			isRepositoryScope(options?.scope)
 				? outsideRepository(cwd)

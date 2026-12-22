@@ -4,17 +4,18 @@
 // done, so when the parent's watchdog kills a worker stalled in the vendored
 // backtracking regexp it knows which triple, and which side, was running. Run by `run.ts`; not collected by vitest.
 
-import { Minimatch as OracleMinimatch } from "minimatch";
-import { isGuardExceeded } from "../../src/internal/limits.js";
-import { Minimatch } from "../../src/internal/minimatch.js";
-import {
-	bracketsAcrossAlternatives,
-	oracleAnswer,
-	oracleOpts,
-	oracleRowMergeTooLong,
-	oracleTooManyExtglobs,
-} from "../support/oracle.js";
+import { resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { Minimatch as OracleMinimatch } from "minimatch/raw";
+import { bracketsAcrossAlternatives, oracleAnswer, oracleOpts, oracleTooManyExtglobs } from "../support/oracle.js";
 import type { Triple } from "./generate.js";
+
+// The engine comes from the directory `run.ts` names, this package's own `src` by default. Its limits come from the
+// same copy, because `isGuardExceeded` tests the class.
+const engineDir = process.argv[2] ?? fileURLToPath(new URL("../../src", import.meta.url));
+const load = <M>(file: string): Promise<M> => import(pathToFileURL(resolve(engineDir, file)).href) as Promise<M>;
+const { isGuardExceeded } = await load<typeof import("../../src/internal/limits.js")>("internal/limits.ts");
+const { Minimatch } = await load<typeof import("../../src/internal/minimatch.js")>("internal/minimatch.ts");
 
 export type Side = "oracle" | "engine";
 
@@ -65,7 +66,6 @@ const runEngine = (tr: Triple): Outcome => {
 
 const exceptionsFor = (tr: Triple): ReadonlyArray<string> => {
 	const out: Array<string> = [];
-	if (oracleRowMergeTooLong(tr.pattern, tr.options)) out.push("oracleRowMergeTooLong");
 	if (oracleTooManyExtglobs(tr.pattern, tr.options)) out.push("oracleTooManyExtglobs");
 	try {
 		if (bracketsAcrossAlternatives(new OracleMinimatch(tr.pattern, oracleOpts(tr.options)))) {

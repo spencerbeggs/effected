@@ -256,6 +256,9 @@ which no walk calls: it serves the caller's own reads beside a walk.
 
 - `ascendToMarker` stops at the nearest directory holding a marker ENTRY
   (any kind), probing nothing above it; empty markers / an empty name die.
+  `accept` judges each marker found (an `Accept` request, answered `true` by a
+  driver with no predicate). Refused = absent for the stop, but the directory
+  stays in the chain; its failure is NOT absorbed, unlike a probe's.
 - `findUpwardAll` probes the whole nearest hit directory, nothing above it.
 - `confineReal` resolves SEGMENT BY SEGMENT. Never replace that with one
   `realPath` of a `..`-bearing path: node's JS `fs.realpath` (the Node

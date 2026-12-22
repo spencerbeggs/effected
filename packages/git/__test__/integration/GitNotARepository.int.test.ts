@@ -24,6 +24,7 @@ const CASES: Readonly<Record<string, Call>> = {
 	refExists: (git, cwd) => git.refExists(cwd, "HEAD"),
 	mergeBase: (git, cwd) => git.mergeBase(cwd, "HEAD", "main"),
 	mergeBaseOption: (git, cwd) => git.mergeBaseOption(cwd, "HEAD", "main"),
+	isAncestor: (git, cwd) => git.isAncestor(cwd, "HEAD", "main"),
 	changedFiles: (git, cwd) => git.changedFiles(cwd, { base: "main", head: "HEAD" }),
 	"changedFiles relative renames": (git, cwd) =>
 		git.changedFiles(cwd, { base: "main", head: "HEAD", relative: true, renames: true }),
@@ -86,6 +87,7 @@ const CASES: Readonly<Record<string, Call>> = {
 	stamp: (git, cwd) => git.stamp(cwd),
 	treeIdentity: (git, cwd) => git.treeIdentity(cwd),
 	upstream: (git, cwd) => git.upstream(cwd),
+	upstreamOf: (git, cwd) => git.upstreamOf(cwd, "main"),
 	"configGet local": (git, cwd) => git.configGet(cwd, "a.b", { scope: "local" }),
 	"configGet worktree": (git, cwd) => git.configGet(cwd, "a.b", { scope: "worktree" }),
 	remoteUrl: (git, cwd) => git.remoteUrl(cwd),

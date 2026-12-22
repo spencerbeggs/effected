@@ -23,8 +23,7 @@ import { LintFixInfo } from "./LintDiagnostic.js";
  * @public
  */
 export type LintEditLike =
-	| MarkdownEdit
-	| { readonly offset: number; readonly length: number; readonly content: string };
+	MarkdownEdit | { readonly offset: number; readonly length: number; readonly content: string };
 
 /**
  * Translates kit source offsets into markdownlint's coordinates: 1-based line

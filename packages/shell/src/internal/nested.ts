@@ -262,12 +262,7 @@ export const posixReadingDiffers = (source: string, from: number, to: number): b
 
 /** @internal */
 export type NestedRoot =
-	| typeof SUBST
-	| typeof BRACE
-	| typeof BACKTICK
-	| typeof ARITH_SUBST
-	| typeof ARITH_GROUP
-	| typeof ARITH_BRACKET;
+	typeof SUBST | typeof BRACE | typeof BACKTICK | typeof ARITH_SUBST | typeof ARITH_GROUP | typeof ARITH_BRACKET;
 
 /** @internal */
 export interface NestedScan {

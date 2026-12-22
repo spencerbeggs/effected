@@ -418,7 +418,7 @@ export type MemoryFileSystemPromisesFaults = {
  * `mkdir` — recursive, like `mkdirSync(p, { recursive: true })` — over an
  * existing file fails `EEXIST`. A contradictory seed fails the same way,
  * with node's syscall for the failing step (`mkdir`, `open`, `symlink`,
- * `chmod`, `utime`).
+ * `chmod`, `chown`, `utime`).
  *
  * @public
  */
@@ -578,7 +578,7 @@ export interface MemoryFileSystemPortOptions<Faults> {
 
 /**
  * A seed entry describing a file, optionally carrying its initial permission
- * mode — built with `MemoryFileSystem.file`.
+ * mode, owner and modification time — built with `MemoryFileSystem.file`.
  *
  * @public
  */
@@ -588,6 +588,13 @@ export interface MemoryFileSystemSeedFile {
 	readonly content: string | Uint8Array;
 	/** Initial permission bits (defaults to the volume's `0o644`). */
 	readonly mode?: number;
+	/**
+	 * Owning user id, an unsigned 32-bit integer (defaults to `0`). Recorded and
+	 * readable through `stat`, never enforced.
+	 */
+	readonly uid?: number;
+	/** Owning group id, as `uid`. */
+	readonly gid?: number;
 	/**
 	 * Initial modification time as epoch milliseconds. Defaults to the volume's
 	 * clock at seed time, which makes every seeded entry effectively
@@ -600,7 +607,8 @@ export interface MemoryFileSystemSeedFile {
 /**
  * A seed entry describing a directory — built with
  * `MemoryFileSystem.directory`. The only way a seed can express an *empty*
- * directory, and the way a directory receives an initial permission mode.
+ * directory, and the way a directory receives an initial permission mode or
+ * owner.
  *
  * @public
  */
@@ -608,6 +616,13 @@ export interface MemoryFileSystemSeedDirectory {
 	readonly _tag: "MemoryFileSystemSeedDirectory";
 	/** Initial permission bits (defaults to the volume's `0o755`). */
 	readonly mode?: number;
+	/**
+	 * Owning user id, an unsigned 32-bit integer (defaults to `0`). Recorded and
+	 * readable through `stat`, never enforced.
+	 */
+	readonly uid?: number;
+	/** Owning group id, as `uid`. */
+	readonly gid?: number;
 }
 
 /**
@@ -647,6 +662,13 @@ export interface MemoryFileSystemSeedSpecial {
 	readonly type: MemoryFileSystemSpecialType;
 	/** Initial permission bits (defaults to `0o644`). */
 	readonly mode?: number;
+	/**
+	 * Owning user id, an unsigned 32-bit integer (defaults to `0`). Recorded and
+	 * readable through `stat`, never enforced.
+	 */
+	readonly uid?: number;
+	/** Owning group id, as `uid`. */
+	readonly gid?: number;
 	/** Modification time in epoch milliseconds (defaults to the volume's clock at seed time). */
 	readonly mtime?: number;
 }
@@ -1386,13 +1408,18 @@ const buildHandle = (
  * - **Permission modes are metadata, never enforced.** Modes set by seeding,
  *   `chmod`, `makeDirectory` or `writeFile` are recorded faithfully and
  *   readable via `stat`, but no operation checks them: the volume models no
- *   process identity (no uid/gid/umask), so no read, write, traversal or
- *   removal ever fails `PermissionDenied` on its own. Likewise `access`
+ *   process identity (no current user, no umask), so no read, write, traversal
+ *   or removal ever fails `PermissionDenied` on its own. Likewise `access`
  *   checks existence only, deliberately ignoring its
  *   `readable`/`writable`/`ok` options. To exercise a permission-failure code
  *   path, inject the failure with `options.faults` on
  *   {@link MemoryFileSystem.layerWith} instead (or
  *   {@link MemoryFileSystem.layerFaulty} over any other filesystem).
+ * - **Every entry has an owner, recorded and never enforced.** `stat` reports
+ *   its `uid` and `gid`, both `0` until something sets them: a seed entry's
+ *   `uid` and `gid`, or `chown`, which any caller may run. So code that
+ *   compares a file's owner with the current user is tested by seeding a file
+ *   that belongs to someone else.
  * - Relative paths resolve from the virtual root `/`: the `FileSystem`
  *   contract has no working-directory operation.
  * - Malformed input fails through the typed `PlatformError` channel, never as
@@ -1455,7 +1482,7 @@ export class MemoryFileSystem {
 	 * @remarks
 	 * Fails typed when the seed contradicts itself — for example a file seeded
 	 * at a path another entry needs as a directory, or a tagged entry carrying
-	 * an invalid mode. Everything absent from the seed stays absent: reads of
+	 * an invalid mode or owner id. Everything absent from the seed stays absent: reads of
 	 * unseeded paths fail `NotFound`.
 	 *
 	 * With `options.faults`, the returned filesystem is the faulted one; the
@@ -2123,40 +2150,57 @@ export class MemoryFileSystem {
 		directoryWriteFaults;
 
 	/**
-	 * A seed entry for a file, optionally carrying its initial permission mode.
+	 * A seed entry for a file, optionally carrying its initial permission mode,
+	 * owner and modification time.
 	 *
 	 * @remarks
 	 * `MemoryFileSystem.file(content)` is equivalent to seeding `content`
-	 * directly; the tagged form exists for the `mode` option. Modes are
+	 * directly; the tagged form exists for its options. Modes and owners are
 	 * recorded and readable via `stat`, never enforced (see the class notes).
 	 *
 	 * @param content - File contents; strings are UTF-8 encoded.
-	 * @param options - `mode`: initial permission bits (default `0o644`).
+	 * @param options - `mode`: initial permission bits (default `0o644`);
+	 *   `uid`, `gid`: owning user and group ids (default `0`); `mtime`:
+	 *   modification time in epoch milliseconds.
 	 */
 	static readonly file = (
 		content: string | Uint8Array,
-		options?: { readonly mode?: number | undefined; readonly mtime?: number | undefined },
+		options?: {
+			readonly mode?: number | undefined;
+			readonly uid?: number | undefined;
+			readonly gid?: number | undefined;
+			readonly mtime?: number | undefined;
+		},
 	): MemoryFileSystemSeedFile => ({
 		_tag: "MemoryFileSystemSeedFile",
 		content,
 		...(options?.mode !== undefined ? { mode: options.mode } : {}),
+		...(options?.uid !== undefined ? { uid: options.uid } : {}),
+		...(options?.gid !== undefined ? { gid: options.gid } : {}),
 		...(options?.mtime !== undefined ? { mtime: options.mtime } : {}),
 	});
 
 	/**
 	 * A seed entry for a directory — the way a seed expresses an *empty*
-	 * directory, or one with an initial permission mode.
+	 * directory, or one with an initial permission mode or owner.
 	 *
 	 * @remarks
-	 * The mode also applies when the directory already exists at seeding time
-	 * (for example, created implicitly as an earlier entry's parent). Modes are
-	 * recorded and readable via `stat`, never enforced (see the class notes).
+	 * The mode and owner also apply when the directory already exists at seeding
+	 * time (for example, created implicitly as an earlier entry's parent). Both
+	 * are recorded and readable via `stat`, never enforced (see the class notes).
 	 *
-	 * @param options - `mode`: initial permission bits (default `0o755`).
+	 * @param options - `mode`: initial permission bits (default `0o755`);
+	 *   `uid`, `gid`: owning user and group ids (default `0`).
 	 */
-	static readonly directory = (options?: { readonly mode?: number | undefined }): MemoryFileSystemSeedDirectory => ({
+	static readonly directory = (options?: {
+		readonly mode?: number | undefined;
+		readonly uid?: number | undefined;
+		readonly gid?: number | undefined;
+	}): MemoryFileSystemSeedDirectory => ({
 		_tag: "MemoryFileSystemSeedDirectory",
 		...(options?.mode !== undefined ? { mode: options.mode } : {}),
+		...(options?.uid !== undefined ? { uid: options.uid } : {}),
+		...(options?.gid !== undefined ? { gid: options.gid } : {}),
 	});
 
 	/**
@@ -2204,15 +2248,23 @@ export class MemoryFileSystem {
 	 *
 	 * @param type - Which special entry to create.
 	 * @param options - `mode`: initial permission bits (default `0o644`);
-	 *   `mtime`: modification time in epoch milliseconds.
+	 *   `uid`, `gid`: owning user and group ids (default `0`); `mtime`:
+	 *   modification time in epoch milliseconds.
 	 */
 	static readonly special = (
 		type: MemoryFileSystemSpecialType,
-		options?: { readonly mode?: number | undefined; readonly mtime?: number | undefined },
+		options?: {
+			readonly mode?: number | undefined;
+			readonly uid?: number | undefined;
+			readonly gid?: number | undefined;
+			readonly mtime?: number | undefined;
+		},
 	): MemoryFileSystemSeedSpecial => ({
 		_tag: "MemoryFileSystemSeedSpecial",
 		type,
 		...(options?.mode !== undefined ? { mode: options.mode } : {}),
+		...(options?.uid !== undefined ? { uid: options.uid } : {}),
+		...(options?.gid !== undefined ? { gid: options.gid } : {}),
 		...(options?.mtime !== undefined ? { mtime: options.mtime } : {}),
 	});
 

@@ -7,7 +7,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Effect, Schema } from "effect";
-import { Minimatch as OracleMinimatch, minimatch as oracle } from "minimatch";
+import { Minimatch as OracleMinimatch, minimatch as oracle } from "minimatch/raw";
 import type { EngineOptions } from "../src/internal/minimatch.js";
 import { Minimatch, escape as escapePattern } from "../src/internal/minimatch.js";
 import { oracleAnswer, oracleOpts } from "./support/oracle.js";
