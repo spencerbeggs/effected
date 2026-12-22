@@ -569,6 +569,23 @@ describe("GitCommand", () => {
 		]);
 	});
 
+	it("upstreamOf builds the upstream format with the remote's name and ref on the end", () => {
+		assertGitCommand(GitCommand.upstreamOf("refs/heads/main"), [
+			"for-each-ref",
+			"--format=%(refname)%00%(upstream)%00%(upstream:short)%00%(upstream:track,nobracket)%00%(upstream:remotename)%00%(upstream:remoteref)",
+			"refs/heads/main",
+		]);
+	});
+
+	it("isAncestor builds `git merge-base --is-ancestor <a> <b>`", () => {
+		assertGitCommand(GitCommand.isAncestor("main", "origin/main"), [
+			"merge-base",
+			"--is-ancestor",
+			"main",
+			"origin/main",
+		]);
+	});
+
 	it("commitInfo builds a NUL-separated single-commit log format", () => {
 		assertGitCommand(GitCommand.commitInfo(), ["log", "-1", "--format=%H%x00%G?%x00%B", "HEAD"]);
 		assertGitCommand(GitCommand.commitInfo("v1.0.0"), ["log", "-1", "--format=%H%x00%G?%x00%B", "v1.0.0"]);

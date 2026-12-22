@@ -1,4 +1,5 @@
 import { CurrentRuntimeEnv } from "@effected/env";
+import { UntrustedText } from "@effected/kit";
 import type { Fiber } from "effect";
 import { Context, Option } from "effect";
 import { sanitize } from "../Fmt.js";
@@ -47,3 +48,35 @@ export const sanitizeParts = (message: unknown): unknown => {
  * @internal
  */
 export const neutralizeJson = (line: string): string => line.replaceAll("##[", "#\\u0023[");
+
+/** Every character that is not printable ASCII or the line feed of an indented document. */
+const NOT_PLAIN = /[^\n -~]/gu;
+
+/**
+ * Whether a reader cannot see a character or it moves what a reader sees, wherever it stands: `@effected/kit`'s
+ * classes. The joiners and selectors are included even where they do their work, since an escape loses nothing.
+ */
+const isHidden = (codePoint: number): boolean =>
+	UntrustedText.isControl(codePoint) ||
+	UntrustedText.isLineBreak(codePoint) ||
+	UntrustedText.isJoiner(codePoint) ||
+	UntrustedText.isPresentationSelector(codePoint) ||
+	UntrustedText.isBlankFiller(codePoint) ||
+	UntrustedText.isInvisible(codePoint);
+
+/** One UTF-16 code unit as a JSON escape, in the lower-case hexadecimal `JSON.stringify` writes. */
+const jsonEscape = (unit: number): string => `\\u${unit.toString(16).padStart(4, "0")}`;
+
+/**
+ * Write every invisible or reordering character of a serialized JSON document as `\uXXXX`, one outside the BMP as its
+ * surrogate pair, so the document decodes to the identical value. Such a character can only sit in a string or a key
+ * there, and never right after an unfinished escape, so replacing it where it stands is always valid JSON.
+ *
+ * @internal
+ */
+export const escapeInvisibleJson = (json: string): string =>
+	json.replace(NOT_PLAIN, (char) => {
+		if (!isHidden(char.codePointAt(0) as number)) return char;
+		const high = jsonEscape(char.charCodeAt(0));
+		return char.length === 1 ? high : high + jsonEscape(char.charCodeAt(1));
+	});

@@ -109,7 +109,7 @@ Bridge either at the parent edge only, never with a global pin:
    node "<skill base directory>/scripts/stale-edges.mjs"          # --json for the same report as data
    ```
 
-   It reads `pnpm-lock.yaml` (or a path you pass). To read the catalog it imports the catalog plugin installed beside that lockfile, which runs the plugin's code as any pnpm command there does. Pass only the path of a lockfile whose installation you trust. It exits 0 when no kit package resolves at two versions, 2 when one does. The newest copy of each package is the target; every lower one is stale.
+   It reads `pnpm-lock.yaml` (or a path you pass). To read the catalog it imports the catalog plugin installed beside that lockfile, which runs the plugin's code as any pnpm command there does. Pass only the path of a lockfile whose installation you trust. It exits 0 when no kit package resolves at two versions, 2 when one does. Once every tool has run (its CLI, its test run), run it again with `--own`: it leaves out the splits that live wholly inside published tools and exits 0 when this repository's own ranges reach none, so a repository whose only splits are its tools' closures ends clean. The newest copy of each package is the target; every lower one is stale.
 2. Read the edges. A **tool** parent gets an override line. An `@effected/*` parent is one of three kinds, and the script labels each: a **current kit parent whose range deduped down** onto the stale copy gets its own `"<parent>><child>"` line, because nothing else covers it; a current kit parent whose stale child is its **peer** gets none, because the child resolved inside a tool and the tool's line covers it; a **stale kit parent** (itself an older copy) gets none, because bridging the edge that pulls it removes it. A kit parent counts as current only when its version is on the range the installed catalog plugin assigns it. One off that range is a **tool-closure copy**: an old kit release a published tool pinned. It gets no line, and the script names the tool whose closure holds it. Leave it alone unless that tool fails to load. When the script says this repository's own range pulls the copy too, raise that range: the repository's code loads the old copy. An importer edge is this repository's own range on the old release; raise the range instead of overriding it.
 3. Paste the override lines the tool edges need into `pnpm-workspace.yaml`'s `overrides`, leaving out any tool whose second copy is harmless.
 4. Drop the lockfile and reinstall, as in step 2. Changing `overrides` in place can report the lockfile up to date.
@@ -148,6 +148,8 @@ The target is the tag of the version step 2 resolved: `effect@<version>`, as in 
   ```
 
   If the submodule is not initialized, run `git submodule update --init --depth 1 <path>` first.
+
+**In a new git worktree the submodule directory is empty**, because `git worktree add` does not check submodules out. There, compare the recorded pin with the target instead of the checkout: the entry's `ref` in `.repos/config.json`, or the staged gitlink against the tag's commit with the commands below. If they already match, skip the checkout. If they do not, initialize the submodule and repin it as above.
 
 Then verify by commit, not by tag name. The first two commands must print the same SHA, and the third must show no leading `+` or `-`:
 
@@ -193,7 +195,7 @@ Then the behavioural entries: a test that fails here is often one of them, and a
 
 Loop: read the first error, fix it, re-run only what it affects, repeat.
 
-- **Verify every changed API against the installed source**, never memory: the package's `.d.ts`, its `CHANGELOG.md`, and the vendored source step 4 repinned. Kit releases ship as `0.x` minors, so "minor" does not mean compatible.
+- **Verify every changed API against the installed source**, never memory: the package's `.d.ts` and the vendored source step 4 repinned. A published kit package carries no `CHANGELOG.md`; its release notes are the GitHub release tagged `<package>@<version>` (`gh release view '@effected/files@<version>' --repo spencerbeggs/effected`). Kit releases ship as `0.x` minors, so "minor" does not mean compatible.
 - **Fix the call site** to match the new API. Never pin a dependency back, add `@ts-ignore` or `as any`, skip or delete a test, or loosen lint or `tsconfig` to get green. If a fix seems to need one of those, stop work on that failure only: leave it unfixed, finish every other step, and put the failure and the move it seems to need in the final report. This and the serious-issue rule above are the only reasons to stop.
 - **A failure that also fails on the default branch is not the upgrade's.** Say so in the report and move on.
 
@@ -211,7 +213,7 @@ When this repository publishes a tool built on the kit (a package with a `bin`, 
 
 ## Step 9: changesets
 
-When the repository versions with changesets: `pnpm savvy changeset deps regen` (or the repository's equivalent) once build and tests are green, so the dependency changesets describe the final manifests. Then one prose changeset for each published package whose own code changed, sized by what its consumers see: a call-site port that keeps the package's API is a patch.
+When the repository versions with changesets: `pnpm savvy changeset deps regen` (or the repository's equivalent) once build and tests are green, so the dependency changesets describe the final manifests. The regeneration rewrites only the files it names itself, so then read the other pending changesets: an older one with a `## Dependencies` table for the same package overlaps the new cumulative one. Drop its overlapping rows, and delete the file when no row or prose is left. Then one prose changeset for each published package whose own code changed, sized by what its consumers see: a call-site port that keeps the package's API is a patch.
 
 ## Finish
 

@@ -81,6 +81,7 @@ export {
 	PackageJsonNotFoundError,
 	PackageJsonParseError,
 	PackageJsonReadError,
+	type PackageJsonReadFieldOptions,
 	PackageJsonWriteError,
 	type PackageJsonWriteOptions,
 } from "./PackageJsonFile.js";

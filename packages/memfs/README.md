@@ -37,7 +37,7 @@ All `@effected/*` packages are ESM-only: the exports maps publish only `import` 
 
 ## Seeding
 
-A seed maps absolute paths to entries. Plain `string`/`Uint8Array` values are file contents; the tagged helpers let one literal describe a whole tree — empty directories, symlinks, and initial permission modes:
+A seed maps absolute paths to entries. Plain `string`/`Uint8Array` values are file contents; the tagged helpers let one literal describe a whole tree — empty directories, symlinks, initial permission modes and owners:
 
 ```ts
 import { MemoryFileSystem } from "@effected/memfs";
@@ -162,7 +162,7 @@ vol.sync.exists("/ws-1/repo/package.json");
 // true
 ```
 
-A contradictory seed throws synchronously with node's error shape, carrying the syscall of the failing seed step (`mkdir`, `open`, `symlink`, `chmod`, `utime`); an invalid `root` is `EINVAL` with syscall `seed`, since no node call corresponds to it. The mutators create a missing parent only when it is *absent*, so their failures match the single node call they stand in for: writing under a parent that is a file fails `ENOTDIR` (as `writeFileSync` does), while `mkdir` — recursive, like `mkdirSync(p, { recursive: true })` — over an existing file fails `EEXIST`. `makeSync` runs on the real clock, so its writes do not follow `TestClock`.
+A contradictory seed throws synchronously with node's error shape, carrying the syscall of the failing seed step (`mkdir`, `open`, `symlink`, `chmod`, `chown`, `utime`); an invalid `root` is `EINVAL` with syscall `seed`, since no node call corresponds to it. The mutators create a missing parent only when it is *absent*, so their failures match the single node call they stand in for: writing under a parent that is a file fails `ENOTDIR` (as `writeFileSync` does), while `mkdir` — recursive, like `mkdirSync(p, { recursive: true })` — over an existing file fails `EEXIST`. `makeSync` runs on the real clock, so its writes do not follow `TestClock`.
 
 ## Sharing a volume across tests
 
@@ -477,7 +477,18 @@ volume.readDirectory("/repo");
 
 ## Permission modes are metadata, never enforced
 
-Modes set by seeding, `chmod`, `makeDirectory` or `writeFile` are recorded faithfully and readable via `stat`, but no operation checks them: the volume models no process identity (no uid/gid/umask), so nothing ever fails `PermissionDenied` on its own — `access` checks existence only. To exercise a permission-failure code path, inject the failure with `options.faults` instead of arranging modes.
+Modes set by seeding, `chmod`, `makeDirectory` or `writeFile` are recorded faithfully and readable via `stat`, but no operation checks them: the volume models no process identity (no current user, no umask), so nothing ever fails `PermissionDenied` on its own — `access` checks existence only. To exercise a permission-failure code path, inject the failure with `options.faults` instead of arranging modes.
+
+Ownership works the same way: it is recorded and readable, and nothing enforces it. Every entry has a `uid` and a `gid`, both `0` until set, and `stat` reports them. Set them in the seed, on `file`, `directory` and `special` entries, or later with `chown`. That is enough to test code that refuses a file owned by someone else:
+
+```ts
+const Volume = MemoryFileSystem.layerWith({
+  "/home/me/.config/app.toml": MemoryFileSystem.file("grants = []", { uid: 1234, gid: 5 }),
+});
+// fs.stat("/home/me/.config/app.toml") reports uid Some(1234), gid Some(5); reads and writes still succeed
+```
+
+An id must be an unsigned 32-bit integer; anything else fails the seed with a `BadArgument`, as an invalid mode does. A symbolic link's own owner cannot be seeded, since `chown` follows links.
 
 ## Errors look like the Node adapter's
 

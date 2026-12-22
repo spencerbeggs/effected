@@ -6,7 +6,7 @@ import type { CliTheme } from "./CliTheme.js";
 import type { Document } from "./Doc.js";
 import { Doc } from "./Doc.js";
 import { underGithubActions } from "./internal/autoFormat.js";
-import { neutralizeJson } from "./internal/logSafety.js";
+import { escapeInvisibleJson, neutralizeJson } from "./internal/logSafety.js";
 
 /**
  * An output format a `--format` flag can offer: `auto` (the renderer the audience gets, as `Doc.print` picks it),
@@ -71,7 +71,7 @@ export interface CliFormatOutput {
 }
 
 /**
- * Options for {@link CliFormat.print}.
+ * Options for {@link CliFormat.print} and {@link CliFormat.printJson}.
  *
  * @public
  */
@@ -80,6 +80,21 @@ export interface CliFormatPrintOptions {
 	readonly stream?: "stdout" | "stderr" | undefined;
 	/** The JSON indent, in spaces; `2` by default, `0` for one line. */
 	readonly indent?: number | undefined;
+	/**
+	 * Which characters JSON output writes as `\uXXXX` beyond the ones JSON requires; none by default.
+	 *
+	 * @remarks
+	 * `"invisible"` is for data holding text the program did not write (a path, a title, a config value). It escapes
+	 * every character a reader cannot see or that reorders what a reader sees, in values and in object keys: bidi
+	 * controls, zero-width characters and joiners, TAG characters, variation selectors, U+FEFF, U+2028 and U+2029,
+	 * blank fillers, private-use characters, DEL and the C1 controls, by the classes of `UntrustedText` in
+	 * `@effected/kit`. A character outside the BMP is written as its surrogate pair. Any JSON parser reads back the
+	 * identical value, so nothing is lost. A joiner or a selector is escaped even inside an emoji or a word that needs
+	 * it, and every visible character stays as it is.
+	 *
+	 * It has no effect on the document formats, which remove such characters already.
+	 */
+	readonly escape?: "invisible" | undefined;
 }
 
 const BUILT_IN: ReadonlySet<string> = new Set<CliFormatName>([
@@ -180,7 +195,7 @@ export class CliFormat {
 	 *
 	 * @param format - the chosen format, usually the value of {@link CliFormat.flag}
 	 * @param output - the document and the data
-	 * @param options - the stream and the JSON indent
+	 * @param options - the stream, the JSON indent and what the JSON escapes
 	 */
 	static readonly print = (
 		format: CliFormatName,
@@ -208,6 +223,10 @@ export class CliFormat {
 	 * defect. It needs no theme, terminal or audience: whether this is GitHub Actions is read from `CurrentRuntimeEnv`
 	 * when the environment has it, and is "no" otherwise.
 	 *
+	 * `JSON.stringify` writes a bidi control or a zero-width character as itself, so a person reading the output can
+	 * see its text reordered or see nothing where something stands. Pass `escape: "invisible"` when the data holds
+	 * text the program did not write.
+	 *
 	 * ```ts
 	 * const status = Command.make("status", { json: Flag.Boolean("json").pipe(Flag.withDefault(false)) }, ({ json }) =>
 	 *   json ? CliFormat.printJson(results) : Doc.print(report(results)),
@@ -215,13 +234,14 @@ export class CliFormat {
 	 * ```
 	 *
 	 * @param value - the data to print
-	 * @param options - the stream and the JSON indent
+	 * @param options - the stream, the JSON indent and what the JSON escapes
 	 */
 	static readonly printJson = (value: unknown, options?: CliFormatPrintOptions): Effect.Effect<void> =>
 		Effect.gen(function* () {
 			const text = yield* Effect.sync(() => JSON.stringify(value, null, options?.indent ?? 2));
 			if (text === undefined) return yield* Effect.die(new Error("CliFormat.printJson: the value is not JSON"));
-			const safe = (yield* underGithubActions) ? neutralizeJson(text) : text;
+			const shown = options?.escape === "invisible" ? escapeInvisibleJson(text) : text;
+			const safe = (yield* underGithubActions) ? neutralizeJson(shown) : shown;
 			yield* (options?.stream ?? "stdout") === "stdout" ? Console.log(safe) : Console.error(safe);
 		});
 }

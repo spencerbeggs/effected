@@ -30,9 +30,9 @@
 | `MemoryFileSystemRecorder` | Interface | A call trace over a `FileSystem`, built by `MemoryFileSystem.recorder`: a spy on every member that appends one `MemoryFileSystemCall` per execution. | |
 | `MemoryFileSystemRecorderOptions` | Interface | Options for `MemoryFileSystem.recorder`. | |
 | `MemoryFileSystemSeed` | Interface | A volume seed: absolute POSIX paths mapped to seed entries. | |
-| `MemoryFileSystemSeedDirectory` | Interface | A seed entry describing a directory — built with `MemoryFileSystem.directory`. The only way a seed can express an *empty* directory, and the way a directory receives an initial permission mode. | |
+| `MemoryFileSystemSeedDirectory` | Interface | A seed entry describing a directory — built with `MemoryFileSystem.directory`. The only way a seed can express an *empty* directory, and the way a directory receives an initial permission mode or owner. | |
 | `MemoryFileSystemSeedEntry` | TypeAlias | One value in a `MemoryFileSystemSeed`: plain file contents (`string \| Uint8Array`, unchanged from the original seed shape), or a tagged entry describing a file with a mode, a directory, a symbolic link, or a special entry (device, FIFO, socket). | |
-| `MemoryFileSystemSeedFile` | Interface | A seed entry describing a file, optionally carrying its initial permission mode — built with `MemoryFileSystem.file`. | |
+| `MemoryFileSystemSeedFile` | Interface | A seed entry describing a file, optionally carrying its initial permission mode, owner and modification time — built with `MemoryFileSystem.file`. | |
 | `MemoryFileSystemSeedSpecial` | Interface | A seed entry describing a character device, block device, FIFO or socket — built with `MemoryFileSystem.special`. | |
 | `MemoryFileSystemSeedSymlink` | Interface | A seed entry describing a symbolic link — built with `MemoryFileSystem.symlink`. | |
 | `MemoryFileSystemSpecialType` | TypeAlias | The kind of a special (non-regular, non-directory, non-link) entry — the `FileSystem.File.Type` values `stat` reports for one. | |

@@ -79,6 +79,31 @@ const findGitRoot = Effect.gen(function* () {
 // Effect<Option<string>, never, FileSystem | Path> — the predicate's failures are absorbed per directory
 ```
 
+The same shape finds a repository root another user cannot have planted, without running git, by comparing owners. `FileSystem.lstat` describes a link itself, where `stat` would answer the owner of whatever it points at:
+
+```ts
+import { Walker } from "@effected/walker";
+import { Effect, FileSystem, Option, Path } from "effect";
+
+const ownedBy = (uid: number) => (dir: string, marker: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const directory = yield* fs.stat(dir);
+    const entry = yield* fs.lstat(path.join(dir, marker));
+    return entry.type !== "SymbolicLink" && [directory, entry].every((info) => Option.contains(info.uid, uid));
+  });
+
+// `uid` is `process.getuid()`, which Windows does not have.
+const findOwnRoot = (start: string, uid: number) =>
+  Effect.gen(function* () {
+    const dirs = yield* Walker.ascend(start);
+    return yield* Walker.findRoot(dirs, (dir) => ownedBy(uid)(dir, ".git"));
+  });
+```
+
+It checks ownership only: it reads no git configuration, so it does not honour `safe.directory`, and it climbs past a repository it refuses, where git stops with an error.
+
 The predicate can be expensive — reading and parsing a `package.json` to decide whether a directory is a workspace root, say — because the scan short-circuits at the first match and never probes the rest.
 
 ## Features
@@ -91,6 +116,7 @@ import { Walker, compileAndExpand, descend } from "@effected/walker";
 
 - `Walker.ascend(start, options?)` — the directory chain from `start` toward the filesystem root, nearest first. `stopAt` halts the ascent inclusively — it must be absolute, and is matched in normalized form, so a trailing separator or a `.`/`..` segment still stops where it names; a relative ceiling is a defect rather than being resolved against the working directory, exactly as an invalid `maxDepth` is. `maxDepth` (default 256) caps the chain. Lexical, not physical: `Path.dirname` does not resolve symlinks, so ascending out of a symlinked directory follows the path you were given.
 - `Walker.ascendWithin(start, ceiling, options?)` — `ascend` bounded by a physical ceiling, passed as an `Option<string>` so an unbounded walk is only ever asked for explicitly (`Option.none()` behaves exactly like `ascend(start)`, the answer outside any repository): it stops at the nearest directory whose real path is the ceiling's real path. Reach for it when the ceiling resolves symlinks — `Git.repoRoot` does — because `ascend`'s lexical `stopAt` never matches such a ceiling from a start reached through a symlink (every macOS tmpdir, any symlinked checkout), and the ascent runs to the filesystem root. The chain stays lexical; a ceiling the chain already spells costs no I/O, and an ancestor whose `realPath` fails is absorbed as "not the ceiling".
+- `Walker.ascendToMarker(start, markers, options?)` — `ascend` stopped at the nearest directory holding any of `markers` (entry names such as `.git`, of any kind), inclusive. With no marker anywhere the chain runs to the filesystem root. `options.accept` judges each marker found, `(dir, marker) => Effect<boolean, E, R>`: one it refuses does not stop the walk, the refused directory stays in the chain, and a directory counts as refused only when every marker it holds is. The predicate's own failure is not absorbed; it fails the walk. When every marker is refused the chain runs to the root too, so use `findRoot` with the same predicate to learn *which* directory was accepted. `Walker.ascendToMarkerSync` takes the same option with a plain `boolean` answer.
 - `Walker.firstMatch(candidates, predicate)` — the first candidate the predicate accepts. Absorbs each predicate failure individually and short-circuits at the first match.
 - `Walker.findUpward(dirs, candidatesFor)` — the first existing path, directory-major: every candidate in the nearest directory is tried before ascending.
 - `Walker.findRoot(dirs, isRoot)` — the nearest directory a marker predicate accepts. `firstMatch` where the candidate expansion is the identity.

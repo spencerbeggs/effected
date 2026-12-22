@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-19T05:43:36Z
+  at: 2026-12-22T21:03:18Z
 x-okfit-integrity:
   generated:
-    body: 5f67e7ea69f5d5ce
+    body: 020b02e5f731474f
 ---
 
 # @effected/memfs
@@ -191,8 +191,9 @@ watch events ([ledger entry 16](#adaptation-ledger)); the handle's
 
 A seed value is a `MemoryFileSystemSeedEntry`: plain `string |
 Uint8Array` contents, or one of four tagged entries built by statics —
-`file(content, { mode?, mtime? })`, `directory({ mode? })`,
-`symlink(target)`, and `special(type, { mode?, mtime? })` for a
+`file(content, { mode?, uid?, gid?, mtime? })`,
+`directory({ mode?, uid?, gid? })`, `symlink(target)`, and
+`special(type, { mode?, uid?, gid?, mtime? })` for a
 stat-only character device, block device, FIFO or socket whose every
 content operation fails `ENXIO` ([ledger entry 19](#adaptation-ledger)). One literal describes a whole tree: files (mode
 `0o644` default), empty directories (`0o755` default; `directory()` is
@@ -200,6 +201,12 @@ the only way a seed expresses one) and symbolic links whose target is
 stored verbatim and may dangle. A directory's mode is applied by a
 post-`makeDirectory` `chmod`, so it lands even when the directory was
 created implicitly as a parent.
+
+`uid` and `gid` record the entry's owner (#1776), applied by a `chown` after
+the entry exists, so they validate as `chown` does (an unsigned 32-bit
+integer, else `BadArgument`) and also land on a directory created as a
+parent. An id left out keeps its current value, `0` for a new entry. A
+symlink entry takes none: the only setter is `chown`, which follows links.
 
 `file`'s `mtime` pins a modification time in epoch milliseconds; without
 it every entry takes the volume's clock at seed time. Two unit traps sit
@@ -496,7 +503,7 @@ release), `NodeSyncFileSystem.layer`, and `NodeSyncFileSystem.layerWithPath`
 
 ### Seeding from a real directory
 
-`NodeDirectorySeed.read(directory, { mountAt?, modes?, maxFileBytes? })`
+`NodeDirectorySeed.read(directory, { mountAt?, modes?, owners?, maxFileBytes? })`
 is the second Node-only concept on `./node-sync`
 (`packages/memfs/src/NodeDirectorySeed.ts`, re-exported by the entry with
 the seed types its signature names). It turns a fixture tree checked into a
@@ -532,8 +539,10 @@ It is synchronous because its caller is a suite building a volume at
   pins) nor the JS `realpathSync` (it answers only where the whole path
   resolves, and folded link targets lexically before node 26.14.0) is
   enough.
-- **Modes, mtimes, size.** Modes are copied only with `modes: true`,
-  because a checkout's bits follow the host's umask; mtimes never are.
+- **Modes, owners, mtimes, size.** Modes are copied only with `modes: true`,
+  because a checkout's bits follow the host's umask, and owners only with
+  `owners: true`, because a checkout belongs to whoever made it; mtimes
+  never are.
   `maxFileBytes` (16 MiB by default) throws `EFBIG`. A FIFO, socket or
   device becomes a stat-only `special` entry, from the walk's `lstat`
   alone (never opened; ledger entry 19). The walk is an explicit stack,
@@ -626,7 +635,7 @@ re-exporting module.
 - **Modes are metadata, never enforced.** Modes set by seeding, `chmod`,
   `makeDirectory` or `writeFile` are recorded faithfully and readable
   via `stat`, but no operation checks them: the volume models no
-  process identity (no uid/gid/umask), so nothing ever fails
+  process identity (no current user, no umask), so nothing ever fails
   `PermissionDenied` on its own — a write to a `0o444` file succeeds.
   This is intended rather than a gap: modeling process identity is a
   large feature that fault injection replaces more cheaply, and
@@ -634,6 +643,10 @@ re-exporting module.
   permission-failure path. `directoryWritePermission` is that injection,
   ready-made for read-only directories. `access` ignoring its `readable`/`writable`/`ok`
   options is the same contract, not a separate quirk.
+- **Ownership is metadata too.** Every entry has a `uid` and `gid`, `0`
+  until a seed entry or `chown` sets them, and `stat` reports them; nothing
+  checks them. That is what lets a test seed a file owned by another user
+  (#1776).
 - **POSIX semantics** as the vendored engine defines them: bounded
   symlink traversal (40, exceeding → typed `BadResource`), root-clamped
   `..` (no escape), unlink-while-open keeps the inode until the last

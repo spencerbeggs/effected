@@ -42,6 +42,15 @@ export interface NodeDirectorySeedOptions {
 	 */
 	readonly modes?: boolean | undefined;
 	/**
+	 * Copy each file's, directory's and special file's owner (`uid` and `gid`).
+	 * Defaults to `false`, which leaves every entry at `0`.
+	 *
+	 * @remarks
+	 * Off by default because a checkout belongs to whoever made it. A symbolic
+	 * link's own owner is never copied: a seed link carries none.
+	 */
+	readonly owners?: boolean | undefined;
+	/**
 	 * The largest file read, in bytes. Defaults to 16 MiB. A larger file throws
 	 * `EFBIG` naming it, before its contents are read.
 	 */
@@ -312,8 +321,9 @@ const trimTrailingSlashes = (path: string): string => {
  *   host can, then read lexically; a chain that runs out of link hops without
  *   a cycle is refused. No link is followed to read content. The directory
  *   argument itself may be a link; it is resolved once.
- * - **Modes** are copied only with `modes: true`; mtimes never are (they
- *   differ per checkout, and a seed's times are the volume clock's).
+ * - **Modes** are copied only with `modes: true` and owners only with
+ *   `owners: true`; mtimes never are (they differ per checkout, and a seed's
+ *   times are the volume clock's).
  * - **A file over `maxFileBytes`** (16 MiB by default) throws `EFBIG`, checked
  *   against the open descriptor's size before the read, and the read is
  *   bounded by that size.
@@ -330,8 +340,8 @@ const trimTrailingSlashes = (path: string): string => {
  *   a fixture tree, not one an adversary rewrites while it is read.
  * - **A FIFO, socket or device** becomes a stat-only special entry (as
  *   `MemoryFileSystem.special` builds), decided from the walk's `lstat`
- *   alone: it is never opened, so a FIFO cannot block the read. Its mode is
- *   copied only with `modes: true`. Any other type throws
+ *   alone: it is never opened, so a FIFO cannot block the read. Its mode and
+ *   owner are copied as a file's are. Any other type throws
  *   `ERR_SEED_UNSUPPORTED_TYPE`.
  *
  * A read failure is node's own error, rethrown (`ENOENT` for a missing
@@ -375,6 +385,7 @@ export class NodeDirectorySeed {
 			);
 		}
 		const modes = options?.modes === true;
+		const owners = options?.owners === true;
 
 		const rootStat = NFS.statSync(directory);
 		if (!rootStat.isDirectory()) throw seedError("ENOTDIR", directory, "not a directory");
@@ -385,12 +396,17 @@ export class NodeDirectorySeed {
 			mount === undefined ? relative : relative === "" ? (mount === "" ? "/" : mount) : `${mount}/${relative}`;
 
 		const seed: Record<string, MemoryFileSystemSeedEntry> = {};
-		const directoryEntry = (mode: number): MemoryFileSystemSeedDirectory =>
-			modes
-				? { _tag: "MemoryFileSystemSeedDirectory", mode: mode & 0o7777 }
-				: { _tag: "MemoryFileSystemSeedDirectory" };
+		// The metadata the options ask for, for every entry kind that carries it.
+		const metadata = (stat: NFS.Stats) => ({
+			...(modes ? { mode: stat.mode & 0o7777 } : {}),
+			...(owners ? { uid: stat.uid, gid: stat.gid } : {}),
+		});
+		const directoryEntry = (stat: NFS.Stats): MemoryFileSystemSeedDirectory => ({
+			_tag: "MemoryFileSystemSeedDirectory",
+			...metadata(stat),
+		});
 
-		seed[keyFor("")] = directoryEntry(rootStat.mode);
+		seed[keyFor("")] = directoryEntry(rootStat);
 		// An explicit stack: a deep fixture must not overflow the call stack.
 		// Each directory carries the `lstat` the walk took of it (the root's
 		// `stat`, its argument resolved once), so it is re-checked when listed.
@@ -415,16 +431,18 @@ export class NodeDirectorySeed {
 					};
 					seed[keyFor(relative)] = entry;
 				} else if (stat.isDirectory()) {
-					seed[keyFor(relative)] = directoryEntry(stat.mode);
+					seed[keyFor(relative)] = directoryEntry(stat);
 					subdirectories.push({ relative, stat });
 				} else if (stat.isFile()) {
 					if (stat.size > maxFileBytes) {
 						throw seedError("EFBIG", realPath, `file is ${stat.size} bytes, over maxFileBytes ${maxFileBytes}`);
 					}
 					const content = readSeedFile(realPath, stat, maxFileBytes);
-					const entry: MemoryFileSystemSeedFile = modes
-						? { _tag: "MemoryFileSystemSeedFile", content, mode: stat.mode & 0o7777 }
-						: { _tag: "MemoryFileSystemSeedFile", content };
+					const entry: MemoryFileSystemSeedFile = {
+						_tag: "MemoryFileSystemSeedFile",
+						content,
+						...metadata(stat),
+					};
 					seed[keyFor(relative)] = entry;
 				} else {
 					// A FIFO, socket or device becomes a stat-only special entry,
@@ -447,9 +465,11 @@ export class NodeDirectorySeed {
 							"only files, directories, symlinks and special files can be seeded",
 						);
 					}
-					const entry: MemoryFileSystemSeedSpecial = modes
-						? { _tag: "MemoryFileSystemSeedSpecial", type, mode: stat.mode & 0o7777 }
-						: { _tag: "MemoryFileSystemSeedSpecial", type };
+					const entry: MemoryFileSystemSeedSpecial = {
+						_tag: "MemoryFileSystemSeedSpecial",
+						type,
+						...metadata(stat),
+					};
 					seed[keyFor(relative)] = entry;
 				}
 			}

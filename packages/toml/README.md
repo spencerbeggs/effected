@@ -76,6 +76,26 @@ Effect.runPromise(Toml.stringify({ title: "app", server: { port: 8080 } })).then
 // port = 8080
 ```
 
+## Reporting a failure without its content
+
+An error's `message` quotes the text it rejects, which is what you want for a file you own. When the path came from somewhere else, that text could be a secret. `describe({ content: false })` gives the same line with the code and the position only:
+
+```ts
+import { Toml } from "@effected/toml";
+import { Effect } from "effect";
+
+const program = Effect.flip(Toml.parse("API_TOKEN = sk-live-ABCDEF123456"));
+
+Effect.runPromise(program).then((error) => {
+  console.log(error.message);
+  // TOML parse failed with 1 error: InvalidValue at 1:13 sk-live-ABCDEF123456 is not a valid TOML value
+  console.log(error.describe({ content: false }));
+  // TOML parse failed with 1 error: InvalidValue at 1:13
+});
+```
+
+`TomlStringifyError`, `TomlModificationError` and `TomlDiagnostic` have the same method. Report the string it returns, not the error: the error object still holds the quoted text. `Toml.schema`, `Toml.bind` and `Toml.TomlFromString` fail with a `SchemaError` whose text includes the full message, so parse such a file with `Toml.parse` first and decode the value after.
+
 ## Editing without losing comments
 
 `TomlFormat.modify` computes a `TomlEdit` array against the parsed CST; `modifyToString` applies it in one step. Comments, blank lines and layout that an edit does not cover come through byte-identical:
@@ -130,7 +150,7 @@ Effect.runPromise(Effect.result(Toml.stringify({ a: null }))).then(console.log);
 - `TomlEdit` / `TomlRange` (with `applyAll`) — the non-mutating text-edit vocabulary shared by the formatter and the modifier, and identical in shape to `@effected/jsonc`'s and `@effected/yaml`'s.
 - `TomlFormat` — `format` and `formatToString` compute conservative, comment-preserving formatting edits; `modify` and `modifyToString` compute the edits to replace, delete or insert a value at a path.
 - `TomlVisitor` — walk a parsed document as a `Stream` of visitor events.
-- `TomlDiagnostic` — the structured diagnostic (`code`, `message`, `offset`, `length`, `line`, `character`) every typed error carries, across five staged error-code unions.
+- `TomlDiagnostic` — the structured diagnostic (`code`, `message`, `offset`, `length`, `line`, `character`) every typed error carries, across five staged error-code unions. `describe({ content: false })` renders one without quoting the source.
 - `TomlLocalDate` / `TomlLocalTime` / `TomlLocalDateTime` / `TomlOffsetDateTime` — TOML's date-time types as calendar-validated `Schema.Class` value objects.
 
 ## Conformance

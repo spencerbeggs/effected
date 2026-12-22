@@ -26,6 +26,7 @@ import { analyze } from "./internal/semantic.js";
 import { renderInlineValue, renderKey, stringifyTableSection } from "./internal/stringifyValue.js";
 import type { TomlParseError } from "./Toml.js";
 import { Toml } from "./Toml.js";
+import type { TomlDescribeOptions } from "./TomlDiagnostic.js";
 import { TomlDiagnostic } from "./TomlDiagnostic.js";
 import { TomlDocument } from "./TomlDocument.js";
 import type { TomlPath, TomlRange, TomlSegment } from "./TomlEdit.js";
@@ -99,7 +100,9 @@ export class TomlInsertTableOptions extends Schema.Class<TomlInsertTableOptions>
  * (it exists, a key of that name holds a value, its parent is an inline
  * table or another value, an array of tables is in the way) or cannot
  * render its entries. Carries one structured {@link TomlDiagnostic} — never
- * a collapsed `reason` string.
+ * a collapsed `reason` string. The `message` can quote a key of the document
+ * or of the new value; {@link TomlModificationError.describe} with
+ * `{ content: false }` leaves it out.
  *
  * @public
  */
@@ -107,7 +110,25 @@ export class TomlModificationError extends Schema.TaggedError<TomlModificationEr
 	diagnostic: TomlDiagnostic,
 }) {
 	override get message(): string {
-		return `TOML modification failed: ${this.diagnostic.code} ${this.diagnostic.message}`;
+		return this.describe();
+	}
+
+	/**
+	 * The failure as one line: the `message`, or with `content: false` the
+	 * code and, when the failure points into the document, the 1-based
+	 * position. A failure that points nowhere (the new value cannot be
+	 * written, an `after` names no table) has the code alone.
+	 *
+	 * @param options - Optional {@link TomlDescribeOptions}; `content`
+	 *   defaults to `true`, which is the `message`.
+	 * @returns The rendered line.
+	 */
+	describe(options?: TomlDescribeOptions): string {
+		const { code, message, offset, length } = this.diagnostic;
+		if (options?.content !== false) return `TOML modification failed: ${code} ${message}`;
+		// An unlocated failure is materialized at offset 0 with length 0; every located one has one or the other.
+		const located = offset > 0 || length > 0;
+		return `TOML modification failed: ${located ? this.diagnostic.describe(options) : code}`;
 	}
 }
 

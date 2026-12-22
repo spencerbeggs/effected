@@ -3,6 +3,11 @@
 
 import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
+import { Cause, ConfigProvider, Effect, Exit } from "effect";
+import { Git, GitCommandError } from "../src/Git.js";
+import type { ScriptResult } from "./fixtures.js";
+import { GitOverMemory, scripted } from "./fixtures.js";
+import { cwd, memberCalls } from "./memberCalls.js";
 import { SHAPE_FLOOR, gitSource, shapeMembers } from "./shapeMembers.js";
 
 const read = (file: string): string => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
@@ -53,7 +58,103 @@ const constructorsUsing = (text: string): ReadonlyArray<string> => {
 	return names.sort();
 };
 
+/** Calls every member over a spawner answering with `script`, and names those whose call `picks` accepts. */
+const membersWhere = (
+	calls: typeof memberCalls,
+	script: (args: ReadonlyArray<string>) => ScriptResult,
+	picks: (call: {
+		readonly error: unknown;
+		readonly envs: ReadonlyArray<Readonly<Record<string, string | undefined>>>;
+	}) => boolean,
+) =>
+	Effect.gen(function* () {
+		const found: Array<string> = [];
+		for (const member of Object.keys(calls) as ReadonlyArray<keyof typeof calls>) {
+			const envs: Array<Readonly<Record<string, string | undefined>>> = [];
+			// An answer a member cannot read may end the call any way it likes: only what `picks` reads matters.
+			const exit = yield* Effect.exit(Effect.flatMap(Git, (git) => calls[member](git))).pipe(
+				Effect.provide(GitOverMemory),
+				Effect.provide(
+					scripted((args, env) => {
+						envs.push(env);
+						return script(args);
+					}),
+				),
+				Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
+			);
+			const error = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
+			if (picks({ error, envs })) found.push(member);
+		}
+		return found.sort();
+	});
+
 describe("the member lists in the TSDoc", () => {
+	it("each error class names every member that alone, or with a few others, fails with it", () => {
+		const classes = [
+			...gitSource.matchAll(/(\/\*\*(?:(?!\*\/)[\s\S])*\*\/)\nexport class (\w+) extends Schema\.TaggedError/g),
+		];
+		const named: Array<string> = [];
+		for (const [, doc = "", name = ""] of classes) {
+			const members = membersNaming(name);
+			assert.isAbove(members.length, 0, `a member fails with ${name}`);
+			// The three every member shares name none.
+			if (members.length > SHAPE_FLOOR / 2) continue;
+			named.push(name);
+			assert.deepStrictEqual(
+				members.filter((member) => !new RegExp(`\`(?:Git\\.)?${member}\``).test(doc)),
+				[],
+				`${name}'s TSDoc leaves out a member`,
+			);
+		}
+		assert.include(named, "UnmergedPathsError");
+		assert.isAbove(named.length, 10);
+	});
+
+	it.effect("GitCommandError.access names every member that reads an access refusal", () =>
+		Effect.gen(function* () {
+			const reading = yield* membersWhere(
+				memberCalls,
+				() => ({ exit: 128, stderr: "fatal: Authentication failed for 'https://example.invalid/r.git/'\n" }),
+				({ error }) => error instanceof GitCommandError && error.access === "authentication",
+			);
+			assert.isAbove(reading.length, 0);
+			assert.deepStrictEqual(listed(gitSource, "and for every member but `clone`", ".\n"), reading);
+		}),
+	);
+
+	it.effect("GitRunOptions names every member that pins the ext and fd transports off", () =>
+		Effect.gen(function* () {
+			const pinning = yield* membersWhere(
+				{
+					...memberCalls,
+					// Only the deepen rounds reach a remote: a shallow clone whose adding commit is its boundary.
+					commitsThatAdd: (git) => git.commitsThatAdd(cwd, ["f"], { deepen: { maxRounds: 1 } }),
+				},
+				(args) => {
+					if (args.includes("--diff-filter=AC")) return { stdout: `${"0".repeat(40)}\0\n` };
+					return { stdout: args.includes("--is-shallow-repository") ? "true\n" : "" };
+				},
+				({ envs }) => envs.some((env) => Object.values(env).includes("protocol.ext.allow")),
+			);
+			assert.isAbove(pinning.length, 0);
+			assert.deepStrictEqual(
+				listed(runOptionsSource, "that may be handed a remote address from data (", ", when it deepens)"),
+				pinning,
+			);
+		}),
+	);
+
+	it("untrusted mode names every member that takes recurseSubmodules, and ignoreSubmodules", () => {
+		assert.deepStrictEqual(
+			listed(runOptionsSource, "`recurseSubmodules` (", ") let your choice"),
+			["recurseSubmodules", ...membersNaming("recurseSubmodules")].sort(),
+		);
+		assert.deepStrictEqual(
+			listed(runOptionsSource, "the members that take `ignoreSubmodules`", ") raise it"),
+			["ignoreSubmodules", ...membersNaming("ignoreSubmodules")].sort(),
+		);
+	});
+
 	it("DirtyWorktreeError names every member that can fail with it", () => {
 		assert.deepStrictEqual(
 			listed(gitSource, "Only the merge-shaped members (", ") can fail"),

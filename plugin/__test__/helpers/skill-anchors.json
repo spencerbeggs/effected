@@ -1915,19 +1915,19 @@
 		},
 		{
 			"file": "effected-packages/references/toml.md",
-			"anchor": "src/Toml.ts:25",
+			"anchor": "src/Toml.ts:26",
 			"source": "repo:packages/toml/src/Toml.ts",
 			"symbols": {
-				"25": "Stringify deliberately emits only TOML 1.0.0 spellings"
+				"26": "Stringify deliberately emits only TOML 1.0.0 spellings"
 			},
 			"comment": true
 		},
 		{
 			"file": "effected-packages/references/toml.md",
-			"anchor": "src/Toml.ts:189",
+			"anchor": "src/Toml.ts:236",
 			"source": "repo:packages/toml/src/Toml.ts",
 			"symbols": {
-				"189": "export class Toml {"
+				"236": "export class Toml {"
 			}
 		},
 		{

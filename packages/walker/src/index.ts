@@ -62,6 +62,8 @@ export { PosixPath } from "./PosixPath.js";
 export {
 	type AscendOptions,
 	type AscendSyncOptions,
+	type AscendToMarkerOptions,
+	type AscendToMarkerSyncOptions,
 	type AscendWithinSyncOptions,
 	type FindUpwardSyncWithOptions,
 	type FindUpwardWithOptions,

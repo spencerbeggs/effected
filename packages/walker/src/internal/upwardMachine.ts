@@ -23,20 +23,19 @@ export interface PathOps {
 }
 
 /**
- * One filesystem request: whether a path exists (links followed), its real
- * path, or whether ANY entry — a dangling link included — lives at the path
- * itself (`lstat`, links not followed).
+ * One request: whether a path exists (links followed), its real path, whether
+ * ANY entry — a dangling link included — lives at the path itself (`lstat`,
+ * links not followed), or whether the caller accepts a marker found in `dir`.
  */
 export type UpwardRequest =
 	| { readonly _tag: "Exists"; readonly path: string }
 	| { readonly _tag: "RealPath"; readonly path: string }
-	| { readonly _tag: "Present"; readonly path: string };
+	| { readonly _tag: "Present"; readonly path: string }
+	| { readonly _tag: "Accept"; readonly dir: string; readonly marker: string };
 
 /** A presence answer: something lives at the path, nothing does, or the probe failed. */
 export type PresentAnswer<C> =
-	| { readonly _tag: "Present" }
-	| { readonly _tag: "NotFound" }
-	| { readonly _tag: "Failed"; readonly cause: C };
+	{ readonly _tag: "Present" } | { readonly _tag: "NotFound" } | { readonly _tag: "Failed"; readonly cause: C };
 
 /**
  * A real-path answer. `NotFound` keeps the failure that reported it: a
@@ -52,12 +51,12 @@ export interface UpwardResponses<C> {
 	readonly Exists: boolean;
 	readonly RealPath: RealPathAnswer<C>;
 	readonly Present: PresentAnswer<C>;
+	readonly Accept: boolean;
 }
 
 /** How a machine ended: a value, or a wiring defect the driver dies (or throws) with. */
 export type UpwardResult<A> =
-	| { readonly _tag: "Done"; readonly value: A }
-	| { readonly _tag: "Defect"; readonly message: string };
+	{ readonly _tag: "Done"; readonly value: A } | { readonly _tag: "Defect"; readonly message: string };
 
 type Walk<A> = Generator<UpwardRequest, A, unknown>;
 
@@ -74,6 +73,11 @@ function* present<C>(path: string): Walk<PresentAnswer<C>> {
 /** Asks whether `path` exists. */
 function* exists(path: string): Walk<boolean> {
 	return (yield { _tag: "Exists", path }) as UpwardResponses<unknown>["Exists"];
+}
+
+/** Asks whether the caller accepts the `marker` that exists in `dir`. A driver with no predicate accepts it. */
+function* accepted(dir: string, marker: string): Walk<boolean> {
+	return (yield { _tag: "Accept", dir, marker }) as UpwardResponses<unknown>["Accept"];
 }
 
 const done = <A>(value: A): UpwardResult<A> => ({ _tag: "Done", value });
@@ -170,8 +174,10 @@ export function* ascendWithinMachine(
 
 /**
  * `ascendToMarker`: the lexical chain, stopped at the nearest directory that
- * holds any of `markers`, inclusive. Probes stop at the hit — nothing above it
- * is ever touched.
+ * holds any of `markers` the caller accepts, inclusive. Probes stop at the hit —
+ * nothing above it is ever touched. A refused marker is as good as an absent
+ * one: the directory's next marker is tried, then the next directory, and the
+ * refused directory stays in the chain.
  */
 export function* ascendToMarkerMachine(
 	name: string,
@@ -193,7 +199,9 @@ export function* ascendToMarkerMachine(
 	for (let index = 0; index < dirs.length; index += 1) {
 		const dir = dirs[index] ?? "";
 		for (const marker of markers) {
-			if (yield* exists(path.join(dir, marker))) return done(dirs.slice(0, index + 1));
+			if ((yield* exists(path.join(dir, marker))) && (yield* accepted(dir, marker))) {
+				return done(dirs.slice(0, index + 1));
+			}
 		}
 	}
 	return chain;

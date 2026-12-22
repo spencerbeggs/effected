@@ -30,7 +30,7 @@
 | `CliFormatFlagOptions` | Interface | Options for `CliFormat.flag`. | |
 | `CliFormatName` | TypeAlias | An output format a `--format` flag can offer: `auto` (the renderer the audience gets, as `Doc.print` picks it), one of the `Doc` renderers by name, or `json`, the command's data rather than its document. | |
 | `CliFormatOutput` | Interface | What `CliFormat.print` prints: the command's document and, for `json`, its data. | |
-| `CliFormatPrintOptions` | Interface | Options for `CliFormat.print`. | |
+| `CliFormatPrintOptions` | Interface | Options for `CliFormat.print` and `CliFormat.printJson`. | |
 | `CliHelpFlags` | Interface | How subcommand help renders flags the command does not own, as core's `CliOutput.defaultFormatter` takes them. | |
 | `CliInteractive` | Class | Whether this run may prompt a person: a human audience, with a terminal on both standard input and standard output, and a `TERM` that is not `dumb`. | may this run prompt a person, human audience on a tty, not TERM=dumb |
 | `CliLinks` | Class | Editor-aware links for file targets: where a link to a file opens. | open file links in vscode or as file urls, osc 8, never for agents, confine a file to its base directory in a custom link target |

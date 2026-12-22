@@ -14,11 +14,21 @@ export interface UpwardSyncFileSystem {
 
 type Machine<A> = Generator<UpwardRequest, A, unknown>;
 
-/** Runs a machine against core's `FileSystem`. A machine's `Defect` dies. */
-export const runUpward = <A>(machine: Machine<UpwardResult<A>>): Effect.Effect<A, never, FileSystem.FileSystem> =>
+/**
+ * Runs a machine against core's `FileSystem`. A machine's `Defect` dies.
+ * `accept` answers the machine's `Accept` requests, its failure ending the run;
+ * without one every marker is accepted.
+ */
+export const runUpward = <A, E = never, R = never>(
+	machine: Machine<UpwardResult<A>>,
+	accept?: (dir: string, marker: string) => Effect.Effect<boolean, E, R>,
+): Effect.Effect<A, E, FileSystem.FileSystem | R> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
-		const answer = (request: UpwardRequest): Effect.Effect<unknown> => {
+		const answer = (request: UpwardRequest): Effect.Effect<unknown, E, R> => {
+			if (request._tag === "Accept") {
+				return accept === undefined ? Effect.succeed(true) : accept(request.dir, request.marker);
+			}
 			if (request._tag === "Exists") {
 				// `exists` absorbs NotFound itself; every other failure is "not there" too.
 				return fs.exists(request.path).pipe(Effect.orElseSucceed(() => false));
@@ -52,9 +62,14 @@ export const runUpward = <A>(machine: Machine<UpwardResult<A>>): Effect.Effect<A
 const isNotFound = (error: unknown): boolean =>
 	typeof error === "object" && error !== null && (error as { readonly code?: unknown }).code === "ENOENT";
 
-/** Runs a machine against a synchronous port. A machine's `Defect` throws. */
-export const runUpwardSync = <A>(machine: Machine<UpwardResult<A>>, fileSystem: UpwardSyncFileSystem): A => {
+/** Runs a machine against a synchronous port. A machine's `Defect` throws, and so does a throwing `accept`. */
+export const runUpwardSync = <A>(
+	machine: Machine<UpwardResult<A>>,
+	fileSystem: UpwardSyncFileSystem,
+	accept?: (dir: string, marker: string) => boolean,
+): A => {
 	const answer = (request: UpwardRequest): unknown => {
+		if (request._tag === "Accept") return accept === undefined || accept(request.dir, request.marker);
 		if (request._tag === "Exists") {
 			try {
 				fileSystem.stat(request.path);

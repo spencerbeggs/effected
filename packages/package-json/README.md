@@ -105,7 +105,7 @@ Alongside `Package` the leaf concepts are usable on their own. `PackageName` cla
 
 ## Reading and writing
 
-`PackageJsonFile` is the only IO in the package: one service, two methods, over core `FileSystem` and `Path`.
+`PackageJsonFile` is the only IO in the package: one service over core `FileSystem` and `Path`.
 
 ```ts
 import { Package, PackageJsonFile } from "@effected/package-json";
@@ -126,6 +126,29 @@ Effect.runPromise(bumpMinor.pipe(Effect.provide(PackageJsonFile.layer), Effect.p
 ```
 
 `read` fails four different ways and says which: `PackageJsonNotFoundError` when the file is not there, `PackageJsonReadError` for any other filesystem failure, `PackageJsonParseError` when the bytes are not JSON, and `PackageDecodeError` when the JSON is not a package.json. There is no `exists` pre-check, so a file deleted between the check and the read cannot be misreported as an IO error.
+
+### Reading one field of an untrusted manifest
+
+`read` loads the whole file and decodes all of it. For a third-party package.json that you want one value from, `PackageJsonFile.readField` reads under a size bound, stays inside a root when you name one, and decodes only the field:
+
+```ts
+import { PackageJsonFile } from "@effected/package-json";
+import { Schema } from "effect";
+
+const profile = PackageJsonFile.readField(
+  "/project/node_modules/some-pkg/package.json",
+  ["okfit", "profile"],
+  Schema.String,
+  { confineTo: "/project", links: "resolve" },
+);
+// Effect<Option<string>, ...> over FileSystem and Path; no PackageJsonFile.layer needed
+```
+
+- The field is a path of keys, so a key containing a dot is one segment. A number indexes an array. An absent field is `Option.none()`; a present `null` goes to your schema.
+- `maxBytes` defaults to 1 MiB (1,048,576 bytes). A larger file fails `PackageJsonReadError`.
+- `confineTo` refuses every symbolic link below the root. Add `links: "resolve"` to follow links that stay inside it, which a pnpm `node_modules` needs. A refusal is a `PackageJsonReadError`.
+- Of duplicate keys the last one is read, as Node reads them. `__proto__` is an ordinary key, and inherited names are absent.
+- A file that is not JSON, or is JSON but not an object, fails `PackageJsonParseError`. A value your schema refuses, or a key on the way that holds something else than an object, fails `PackageDecodeError`. No failure quotes the file's text.
 
 ## Validation
 
@@ -278,7 +301,7 @@ Every failure is a `Schema.TaggedError` routed with `Effect.catchTag`. Causes ar
 | --- | ----- |
 | `PackageJsonNotFoundError` | No file at the path. Often not an error at all: fall back, or walk up. |
 | `PackageJsonReadError` | The file is there and could not be read. Carries `path` and the structural `cause`. |
-| `PackageJsonParseError` | The bytes are not JSON. Carries `path` and the `SyntaxError`. |
+| `PackageJsonParseError` | The bytes are not JSON. Carries `path` and the structural `cause`: the `SyntaxError`, or from `modify` and `readField` a `PackageJsonSyntaxError` whose `reason` also covers JSON that is not an object. |
 | `PackageDecodeError` | The JSON is not a package.json. Carries the `SchemaError` cause with its issue tree. |
 | `PackageJsonWriteError` | The write failed. Narrowed to the filesystem failure only, never an encode error. Its `cause` is `@effected/files`' `AtomicFileWriteError`, whose `operation` names the failed step, or the `PlatformError` of creating the parent directory. |
 | `PackageValidationError` | One or more validation rules failed. Carries every `failure`, each with its rule name, message and JSON path. |
@@ -293,7 +316,7 @@ Every failure is a `Schema.TaggedError` routed with `Effect.catchTag`. Causes ar
 
 - `Package` — the manifest model: typed known fields, the `rest` catch-all, computed getters (`isPrivate`, `isScoped`, `isESM`, `hasDependency`, the four `get*Dependencies`), dual mutation statics, `copyWith`, `Package.decode` and the pure `toJsonString` serializer.
 - `Package.schema` / `Package.wireFor` — the open-JSON ↔ class wire codec, and the factory that builds one for a `.extend()`ed subclass so its custom fields decode as typed members instead of falling into `rest`.
-- `PackageJsonFile` — the IO surface: `read` and `write` over core `FileSystem` / `Path`, with the platform implementation supplied at the edge.
+- `PackageJsonFile` — the IO surface: `read` and `write` over core `FileSystem` / `Path`, with the platform implementation supplied at the edge, and the static `readField` for one field of an untrusted manifest, bounded and confined.
 - `PackageValidator` — rule-based validation aggregating every failure, with the default rule set, a parameterized `layerRules` factory, and the publish-gate rules `noUnresolvedDepsRule` and `noLocalDepsRule`.
 - `resolveEntryPoint` — the pure, `Result`-returning entry-point resolver over a manifest's `exports`/`main`, honoring `exports` encapsulation rather than falling through to `main`, with `EntryPointManifest` as its tolerant input shape.
 - `LenientManifest` — the shape-lenient discovery tier below `PackageManifest`: malformed known fields degrade to absence, are preserved verbatim in `rest` and reported on `issues`, rather than failing the document; `decodeResult`/`decode` and `parseResult`/`parse` in the package's usual `Result`/`Effect` pairing.

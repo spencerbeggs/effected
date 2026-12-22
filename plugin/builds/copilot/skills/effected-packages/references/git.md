@@ -1,11 +1,11 @@
 # @effected/git
 
-Typed git over core's `ChildProcessSpawner`: **97 service members in two
-tiers** — a read tier (56 members) that reads a repository's state at any ref
+Typed git over core's `ChildProcessSpawner`: **one service in two
+tiers** — a read tier that reads a repository's state at any ref
 without touching the working tree, including the network reads (`lsRemote`,
 `remoteHead`), the index reads (`lsFiles`, `ignoredFiles`) and the checkout-state reads
 (`workTreeState`, `followState`, `submoduleState`, `aheadBehind`,
-`sparseCheckoutList`, `infoExcludeList`), plus a clearly-marked mutating tier (55 members: init,
+`sparseCheckoutList`, `infoExcludeList`), plus a clearly-marked mutating tier (init,
 clone, checkout/fetch, the restore trio, stash, branches, tags, remotes,
 worktrees, `commit`/`push`/`pull`, the fast-forward-only merge, submodules,
 sparse checkout, `info/exclude`, LFS, config writes and staging) that changes it — nothing serializes concurrent access, so a
@@ -21,7 +21,7 @@ anywhere near it, a remote-address parser (`GitRemote`, pure except
 ## Import
 
 ```ts
-import { AheadBehind, FastForwardRefusedError, FollowStateFetched, FollowStateUnfetched, Git, GitCommand, GitConfig, GitFile, GitRef, GitVersion, Gitmodules, GitRemote, OperationInProgressError, SparseCheckoutSetResult, SparseCheckoutState, SubmoduleState, TreeIdentity, UpstreamBranch, WorkTreeState, WorkTreeUpstream } from "@effected/git";
+import { AheadBehind, BranchUpstream, FastForwardRefusedError, FollowStateFetched, FollowStateUnfetched, Git, GitCommand, GitConfig, GitFile, GitRef, GitVersion, Gitmodules, GitRemote, OperationInProgressError, SparseCheckoutSetResult, SparseCheckoutState, SubmoduleState, TreeIdentity, UpstreamBranch, WorkTreeState, WorkTreeUpstream } from "@effected/git";
 import type { FollowState, GitConfigScope, GitRemoteCredentials, GitInvocation, GitRecurseSubmodules, GitRefNameOptions, GitRefProblem, GitRunOptions, GitLocateOptions, GitRemoteForm, GitRemoteIdentityOptions, GitRemoteLocalOptions, GitRemoteParseIdentityOptions, GitShape, TreeRelation } from "@effected/git";
 // Test tooling only, never from runtime code:
 import { GitFixture, GitFixtureError } from "@effected/git/testing";
@@ -56,22 +56,55 @@ build. `GitConfig`/`Gitmodules`, `GitRef` and `GitRemote` (but for
   explicitly; every failure is one of the typed errors below or a documented
   non-error degradation (`Option.none()`, `false`, `[]`).
 
-### Read tier (56 members)
+### Is this branch behind its remote
+
+| Question | Member | Answer |
+| --- | --- | --- |
+| What does the local branch `main` track, and is it behind? | `upstreamOf(cwd, "main")` | `Option<BranchUpstream>`: `{ remote, remoteRef, ref, name, gone, ahead, behind }` |
+| The same for the checked-out branch | `upstream(cwd)` | `Option<UpstreamBranch>`: no `remote` or `remoteRef` |
+| Is commit `a` contained in `b` (a stale base, a possible fast-forward)? | `isAncestor(cwd, a, b)` | `boolean`; an unknown ref fails `UnknownRefError` with the label `"a...b"` |
+| By how many commits do two refs differ? | `aheadBehind(cwd, left, right)` | `AheadBehind`: `{ ahead, behind }` |
+| Does a branch, tag or remote-tracking ref exist? | `refExists(cwd, "refs/remotes/origin/main")` | `boolean` |
+
+```ts
+// The ref to diff against: the upstream when the local branch is only behind it, else the local branch.
+const upstream = yield* git.upstreamOf(cwd, base);
+const fresh = Option.match(upstream, {
+  onNone: () => base,
+  onSome: ({ ref, gone, ahead }) => (!gone && ahead === 0 ? ref : base),
+});
+```
+
+- Do not assemble `refs/remotes/<remote>/<branch>` from
+  `configGet(cwd, "branch.<name>.remote")`: that ignores
+  `branch.<name>.merge` and the remote's fetch refspec, which `upstreamOf`
+  has git apply.
+- `upstreamOf` takes a short branch name, never `refs/heads/main`. It is
+  `None` with no upstream configured, with one the remote's fetch refspec does
+  not cover (a single-branch clone's other branches), and when there is no such
+  local branch. In that last case ask `refExists` for the remote-tracking ref.
+- `gone: true` means the tracking ref does not exist; `ahead` and `behind` are
+  `0` then, so test `gone` first.
+- Nothing here fetches: every answer is against the refs as last fetched.
+- In a shallow clone `isAncestor` answers `false` for an ancestor behind the
+  shallow boundary.
+
+### Read tier
 
 | Group | Members | Notes |
 | --- | --- | --- |
 | Content at a ref | `show` (`Option<string>` — absent-at-ref is `None`, never an error), `lsTree` (`LsTreeEntry[]`, optional pathspec) | NUL-safe parsing |
 | Index | `lsFiles` (`LsFilesEntry[]` from `ls-files --stage -v -z`), `ignoredFiles(cwd, { relative?, directory? })` (`string[]`) | `lsFiles` is the index-side sibling of `lsTree`, the only read that sees a staged-but-uncommitted `160000` gitlink; each entry carries `skipWorktree` (git's `S` tag: outside the sparse selection, or marked by hand) and `assumeUnchanged` (a lower-case tag), both `false` when built without them. `ignoredFiles` is the ignored twin of `untrackedFiles` (`.gitignore`, `info/exclude`, `core.excludesFile`; same `relative` rule): without `directory` a whole ignored tree is listed file by file, with it a wholly ignored directory appears once as `<dir>/`. Neither names a ref, so `UnknownRefError` is not in either's error channel: a `catchTag("UnknownRefError")` on them is a type error |
-| Refs | `refExists` (`false` for an unresolvable OR unknown-syntax ref, never an error), `revParse` (a name git cannot resolve fails `UnknownRefError`: a missing ref, a path missing at a ref, a peel the object cannot satisfy), `mergeBase`, `mergeBaseOption` (`Option<string>`), `forEachRef` (`RefEntry[]`), `revList`, `branchList` (`BranchEntry[]`, `current` decodes the `*`), `tagList`, `upstream` (`Option<UpstreamBranch>`), `log` (`CommitLogEntry[]`; `paths`, `follow`, `limit`) | `mergeBase`'s `UnknownRefError.ref` carries the `"a...b"` range, not one side. `mergeBaseOption` is the PROBE sibling — disjoint histories answer `Option.none` instead of failing; an unknown ref still fails. `mergeBase` itself must never grow an `Option`. `upstream` is `None` on a detached `HEAD`, an unborn branch or no configured upstream; `UpstreamBranch` is `{ ref, name, gone, ahead, behind }`, `name` the string `rev-parse --abbrev-ref @{upstream}` answers, and a deleted-and-pruned upstream is still reported with `gone: true` (where `rev-parse @{upstream}` fails) |
+| Refs | `refExists` (`false` for an unresolvable OR unknown-syntax ref, never an error), `revParse` (a name git cannot resolve fails `UnknownRefError`: a missing ref, a path missing at a ref, a peel the object cannot satisfy), `mergeBase`, `mergeBaseOption` (`Option<string>`), `isAncestor` (`boolean`), `forEachRef` (`RefEntry[]`), `revList`, `branchList` (`BranchEntry[]`, `current` decodes the `*`), `tagList`, `upstream` (`Option<UpstreamBranch>`), `upstreamOf(cwd, branch)` (`Option<BranchUpstream>`), `log` (`CommitLogEntry[]`; `paths`, `follow`, `limit`) | `mergeBase`'s `UnknownRefError.ref` carries the `"a...b"` range, not one side. `mergeBaseOption` is the PROBE sibling — disjoint histories answer `Option.none` instead of failing; an unknown ref still fails. `mergeBase` itself must never grow an `Option`. `upstream` is `None` on a detached `HEAD`, an unborn branch or no configured upstream; `UpstreamBranch` is `{ ref, name, gone, ahead, behind }`, `name` the string `rev-parse --abbrev-ref @{upstream}` answers, and a deleted-and-pruned upstream is still reported with `gone: true` (where `rev-parse @{upstream}` fails) |
 | Diffs | `diffFile` (patch text of one file, working tree vs a ref), `changedFiles`, `nameStatus` (`NameStatusEntry[]`), `workingChanges` (deduplicated union of unstaged + staged + untracked; no ref, so never `UnknownRefError`), `unstagedChanges`, `stagedChanges`, `untrackedFiles`, `status` (`StatusEntry[]`; `untrackedFiles: "all" \| "normal" \| "no"`, default `"all"`) | `relative: false` adds `--full-name` to `untrackedFiles` so `workingChanges` unions one path base; `diffFile(cwd, ref, path, { allowMissing?, ignoreRepositoryEnv? })` pins color, external diff, textconv, `a/` `b/` prefixes, relative paths, context and algorithm by flag, answers `""` for an unchanged file, and fails `FileNotFoundError` for a path found neither at the ref nor in the index (`allowMissing: true` answers `""` instead); `status` always passes `--untracked-files`, and a `??` path ending in `/` is a directory (under `"all"`, only an untracked nested repository) — never build a commit from `"normal"` entries |
 | Repo facts | `repoRoot` (PHYSICAL — symlinks resolved), `commonDir` (the absolute, symlink-resolved directory a repo shares with all its linked worktrees; git 2.31+), `gitDir` (the absolute, symlink-resolved repository directory THIS checkout uses: `.git`, `.git/worktrees/<name>` in a linked worktree, `.git/modules/<name>` in a submodule; takes `GitLocateOptions`), `treeIdentity` (`Option<TreeIdentity>` — `{ toplevel, commonDir }` in one spawn; `None` outside a working tree, bare repositories and `.git` included; git 2.31+), `currentBranch` (`None` on detached `HEAD`, never the literal `"HEAD"`), `defaultBranch` (`None` when `origin/HEAD` is unset), `isShallow`, `commitInfo` (`CommitInfo`; raw untrimmed message) | `isShallow` is a dedicated predicate, deliberately not folded into `revParse`. Relate two checkouts with `TreeIdentity.relation(a, b)` (dual) → `"same-tree" \| "sibling-worktree" \| "different-repo"`; `commonDir(a) === commonDir(b)` alone answers "same repository" — `repoRoot` differs per worktree. Both paths are git's physical, true-case answers, so no `realPath` step is needed — but compare them only with other git answers, never with a caller-spelled path. Bound an upward walk by `repoRoot` with `@effected/walker`'s `Walker.ascendWithin`, never `ascend`'s lexical `stopAt`. **Inside a git hook pass `{ ignoreRepositoryEnv: true }`** (`GitLocateOptions`, on `repoRoot`, `commonDir`, `treeIdentity` and `diffFile` only): git exports `GIT_DIR` to a hook, and a child git that inherits it with no `GIT_WORK_TREE` answers `cwd` itself as the toplevel. The option removes the `git rev-parse --local-env-vars` list from the child's environment; it is off by default because staged reads in a hook must keep `GIT_INDEX_FILE` |
 | Config reads | `configGet` (`None` when unset), `configGetAll` (`[]` when unset), `configList` (`ConfigListEntry[]`); `configGet` and `configList` take `{ scope?: GitConfigScope }` (`"local"` / `"global"` / `"system"` / `"worktree"`), `configGetAll` does NOT | **Omitted `scope` means the MERGED read** — repository plus global plus system — so a globally set key shadows what this checkout itself declares; pass `{ scope: "local" }` for the precise read. `configList` additionally takes `file`, and `file` + `scope` together fail typed (git accepts only one source). `configList` splits at the first newline so multi-line values survive. `configList(cwd, { scope: "worktree" })` answers `[]` when `extensions.worktreeConfig` is on and no `config.worktree` exists yet (git creates it on the first worktree-scope write), not a failure |
 | Remotes / network | `remoteUrl` (`None` when the remote doesn't exist; the URL **after** `url.<base>.insteadOf` rewrites — for the URL as written, persisted or compared across machines, read `configGet(cwd, "remote.<name>.url")`), `lsRemote` (`LsRemoteEntry[]` — the ONE network read, still a read) | `LsRemoteEntry.shortName` and `.nearMatches` are pure decode-side statics; the near-miss suggestion policy lives on the entry VALUE, not the service |
 | Versions / default branch | `version` (`GitVersion`: `parse`, `compare`, `atLeast`), `remoteHead` (`Option<string>` — the full ref a remote's `HEAD` points at, via `ls-remote --symref`; none when the remote has no `HEAD` symref) | `remoteHead` is a network read; its silent exit 2 degrades to `None` (`exitTwoAbsent`) |
 | Checkout state | `workTreeState` (`WorkTreeState`: one `git status --porcelain=v2 --branch` process plus one `rev-parse --git-path` for the operation state), `followState(cwd, { branch?, offline? })` (`Option<FollowState>`), `aheadBehind(cwd, left, right)` (`AheadBehind`), `submoduleState(cwd, path)` (`Option<SubmoduleState>`), `sparseCheckoutList` (`SparseCheckoutState`), `infoExcludeList` (`string[]`) | **`workTreeState` is the "is it safe to move this checkout" answer**, replacing `currentBranch` + `upstream` + `status` + `aheadBehind` at a decision point: `branch` (absent when detached), `head` (absent on an unborn branch), `upstream?` (`WorkTreeUpstream`: `name`, `gone`, `ahead`, `behind`; a deleted-and-pruned upstream is `gone: true` with zero counts) and the booleans `staged`, `unstaged`, `conflicted`, `untracked`, plus `operation?` (`"merge"`, `"rebase"`, `"cherry-pick"`, `"revert"` or `"bisect"`, the first of git's state files that exists, in `git status`'s order; a `git am` reads `"rebase"`) — a rebase stopped at an `edit` or `break` step is detached and clean, so `operation` is the only field that tells it from a submodule at its pin; `status` is unchanged. **`followState`** answers what the checkout follows on `origin`, no fetch, as a `FollowState` union on its `fetched` tag: `FollowStateFetched` (`fetched: true`, `following` — a branch name, not a ref — `ahead`, `behind`, counted from `HEAD` against `refs/remotes/origin/<following>` as last fetched) or `FollowStateUnfetched` (`fetched: false`, `following`, no counts) when that remote-tracking ref does not exist yet — never invented `0`/`0`; switch on `state.fetched`. The branch comes from `branch`, else `origin/HEAD`, else the checked-out branch, else the remote's own `HEAD` (a network read, the only rung a detached submodule can reach; `offline: true` skips it). It works on a detached `HEAD`; nothing nameable is `None`, and an unborn `HEAD` beside an existing tracking ref still fails `UnknownRefError`. `aheadBehind` counts `ahead` on `left` and `behind` on `right` (`ahead === 0 && behind > 0` is a fast-forward), fails `UnknownRefError` with the `"left...right"` label, and in a shallow clone stops at the shallow boundary — counts taken across a re-fetch with a `depth` are not comparable. `submoduleState` reads the WORKING TREE's `.gitmodules` (`path` relative to the superproject root; `None` when it is not registered there) and answers `entry`, `initialized`, `recorded` (the INDEX gitlink, absent when none), `checkout` (absent when uninitialised), `differs` (git's `+`) and `conflicted` (git's `U`). `sparseCheckoutList` answers sparse checkout off as `{ enabled: false, cone: false, patterns: [] }`, never a failure; in cone mode `patterns` is canonical by **`SparseCheckoutState.canonicalCone(dirs)`** (a public static: trailing `/` stripped, empties and duplicates dropped, every directory inside another listed one dropped — `a/b` under `a`, but not `ab` — sorted by UTF-16 code unit, as git itself reduces the list), so canonicalise the list you are about to set with the same static and compare element by element to skip a reapply that changes nothing, while a non-cone list keeps file order. `infoExcludeList` reads the file `rev-parse --git-path info/exclude` names — the common directory's in a linked worktree, under `.git/modules/` in a submodule — skipping blank lines and `#` comments; a missing file is `[]` |
-| Misc | `stashList` (`StashEntry[]` — array position IS the current stash index), `worktreeList` (`WorktreeEntry[]`), `submoduleStatus` (`SubmoduleStatusEntry[]`), `checkIgnore` (`[]` when nothing is ignored) | |
+| Misc | `stashList` (`StashEntry[]` — array position IS the current stash index), `worktreeList` (`WorktreeEntry[]`), `submoduleStatus` (`SubmoduleStatusEntry[]`), `checkIgnore` (`[]` when nothing is ignored), `operationInProgress(cwd)` (`Option<WorkTreeOperation>`), `submoduleUrlBase(cwd)` (`string`), `stamp(cwd, options?)` (`GitStamp`) | `operationInProgress` is `workTreeState`'s `operation` alone, with no `git status`. `submoduleUrlBase` is the address a relative `.gitmodules` URL resolves against, for `Gitmodules.resolveUrl`. `stamp` is a cheap value to compare for "has the index or `HEAD` moved" |
 
-### Mutating tier (55 members) — nothing serializes concurrent access to the same `cwd`
+### Mutating tier — nothing serializes concurrent access to the same `cwd`
 
 Every mutating method's TSDoc opens with the literal word `"Mutating:"`; that
 marker is the only signal a caller gets in an editor. A program reads the same
@@ -97,7 +130,7 @@ its own list. It is a copy; changing it changes nothing the service does.
 
 ### Objects, patches, the forced-move guard and the raw run
 
-These members are in the counts above. Read tier unless marked.
+Read tier unless marked.
 
 - **`objectInfo(cwd, object)`** → `Option<GitObjectInfo>` (`oid`, `type`,
   `size`). "Does this object exist, and is it a commit" without reading
@@ -467,7 +500,7 @@ const inspect = (checkout: string) =>
  }).pipe(Git.withRunOptions({ untrusted: true, unset: ["GIT_DIR", "GIT_INDEX_FILE"] }));
 ```
 
-- **`GitCommand`** — 97 pure, `cwd`-less constructors returning `GitInvocation`
+- **`GitCommand`** — pure, `cwd`-less constructors returning `GitInvocation`
   values (a core `ChildProcess.StandardCommand`, `redactedArgs`, and `scrub`,
   a closure masking the argv's exact secrets in any text — a closure so the raw
   secrets are no enumerable field a serializer could surface), inspectable

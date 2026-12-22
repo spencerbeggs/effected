@@ -441,6 +441,12 @@ excuses only its own kind), reports `InvalidRegExp`-on-accepted
 (#1279) as its own bucket, and writes a divergence table to
 `.cache/differential/seed-N.md`. Exit 1 means divergences or watchdog kills.
 Get a clean baseline before editing the engine and a clean run after it.
+`--engine <dir>` runs another copy of `src` (`git archive HEAD packages/glob |
+tar -x -C <tmp>`, with `node_modules` linked beside it), for the old engine
+against a moved oracle. `--allow-documented` makes a brace-heavy run
+(`--weights brace=8,escape=2,literal=3`) a gate: the documented typed refusals
+are counted without failing, and a killed triple runs again with ten times the
+time, so only one that still does not answer fails.
 
 ```bash
 pnpm vitest run --project @effected/glob   # this package's tests, from the repo root

@@ -15,6 +15,7 @@ import { isGuardExceeded } from "./internal/limits.js";
 import { parseExpressions } from "./internal/parser.js";
 import { buildValue } from "./internal/semantic.js";
 import { stringifyValue } from "./internal/stringifyValue.js";
+import type { TomlDescribeOptions } from "./TomlDiagnostic.js";
 import { TomlDiagnostic } from "./TomlDiagnostic.js";
 
 /**
@@ -47,16 +48,47 @@ export class TomlStringifyOptions extends Schema.Class<TomlStringifyOptions>("To
  * {@link TomlDiagnostic} `line`/`character` fields stay 0-based (LSP
  * convention); the offset applies to the rendered message only.
  *
+ * The `message` can quote the source: an invalid value, a number, a key. A
+ * caller that parsed a file it did not choose, and reports the failure to a
+ * person, an agent or a log, reports {@link TomlParseError.describe} with
+ * `{ content: false }` instead. The error itself still carries the quoted text
+ * in `message` and `diagnostics`, so print the described string, not the
+ * error. The schema factories fold the `message` into their `SchemaError`, so
+ * parse such a file with {@link Toml.parse} and decode the value after.
+ *
  * @public
  */
 export class TomlParseError extends Schema.TaggedError<TomlParseError>()("TomlParseError", {
 	diagnostics: Schema.Array(TomlDiagnostic),
 }) {
 	override get message(): string {
+		return this.describe();
+	}
+
+	/**
+	 * The failure as one line: the `message`, or with `content: false` the
+	 * same line cut to the code and the 1-based position, which quotes nothing
+	 * of the source.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Toml } from "@effected/toml";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Toml.parse("API_TOKEN = sk-live-ABCDEF123456").pipe(
+	 *   Effect.catchTag("TomlParseError", (error) => Effect.logError(error.describe({ content: false }))),
+	 *   // TOML parse failed with 1 error: InvalidValue at 1:13
+	 * );
+	 * ```
+	 *
+	 * @param options - Optional {@link TomlDescribeOptions}; `content`
+	 *   defaults to `true`, which is the `message`.
+	 * @returns The rendered line.
+	 */
+	describe(options?: TomlDescribeOptions): string {
 		const count = this.diagnostics.length;
 		const first = this.diagnostics[0];
-		const detail =
-			first === undefined ? "" : `: ${first.code} at ${first.line + 1}:${first.character + 1} ${first.message}`;
+		const detail = first === undefined ? "" : `: ${first.describe(options)}`;
 		return `TOML parse failed with ${count} error${count === 1 ? "" : "s"}${detail}`;
 	}
 }
@@ -66,6 +98,8 @@ export class TomlParseError extends Schema.TaggedError<TomlParseError>()("TomlPa
  * circular reference or a tripped depth guard, as one structured
  * {@link TomlDiagnostic} (offset `0` — there is no source text). Raised by
  * {@link Toml.stringify} and the encode direction of the schema factories.
+ * The `message` can name a key or an integer of the value;
+ * {@link TomlStringifyError.describe} with `{ content: false }` leaves both out.
  *
  * @public
  */
@@ -73,7 +107,20 @@ export class TomlStringifyError extends Schema.TaggedError<TomlStringifyError>()
 	diagnostic: TomlDiagnostic,
 }) {
 	override get message(): string {
-		return `TOML stringify failed: ${this.diagnostic.code} ${this.diagnostic.message}`;
+		return this.describe();
+	}
+
+	/**
+	 * The failure as one line: the `message`, or with `content: false` the
+	 * code alone. There is no source text, so there is no position to give.
+	 *
+	 * @param options - Optional {@link TomlDescribeOptions}; `content`
+	 *   defaults to `true`, which is the `message`.
+	 * @returns The rendered line.
+	 */
+	describe(options?: TomlDescribeOptions): string {
+		const { code, message } = this.diagnostic;
+		return `TOML stringify failed: ${options?.content === false ? code : `${code} ${message}`}`;
 	}
 }
 

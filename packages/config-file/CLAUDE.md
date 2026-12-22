@@ -103,8 +103,10 @@ Three orthogonal seams, composed by `ConfigFile.layer`:
   at one ancestor before ascending. Separate `upwardWalk` entries cannot express
   it — `discover` exhausts one resolver to the filesystem root before starting
   the next, so a parent's first candidate would beat a child's second.
-- **`upwardWalk` takes `stopAt` (lexical) or `ceiling` (physical), never both** —
-  the options type makes them exclusive. `ceiling?: string` goes through
+- **`upwardWalk` takes one of `stopAt` (lexical), `ceiling` (physical) or
+  `stopAtMarker` (a named entry, no git spawned)** — the options type makes them
+  exclusive. An unmatched bound walks to the root; `requireMarker: true` finds
+  nothing instead, and `acceptMarker` (error `never`) refuses a planted marker. `ceiling?: string` goes through
   `Walker.ascendWithin(cwd, Option.some(ceiling))`; use it for a bound git
   answered (`Git.repoRoot` is symlink-resolved, which a lexical `stopAt` never
   matches). It is deliberately `string | undefined`, not an `Option`: omitting it

@@ -96,6 +96,11 @@ hide which dependency a call site pulled. For a config knob or feature flag
 with a default, use `Context.Reference<T>(id, { defaultValue: () => ... })`
 instead of a service.
 
+A Reference never appears in `R`, so a forgotten layer compiles and the default
+applies silently. For an input that gates a security decision (who owns a file,
+which roots are trusted, whether code may run), make the default the answer that
+refuses, or use a `Context.Service` so a missing layer is a type error.
+
 ## Layers: build, compose, provide once
 
 `Layer<ROut, E, RIn>` — `ROut` services produced, `E` construction failures,

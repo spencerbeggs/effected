@@ -20,7 +20,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
-import { Effect, FileSystem } from "effect";
+import { Effect, FileSystem, Option } from "effect";
 import { MemoryFileSystem } from "../../src/index.js";
 import { readSeedDirectory, readSeedFile } from "../../src/NodeDirectorySeed.js";
 import { NodeDirectorySeed } from "../../src/NodeSyncFileSystem.js";
@@ -141,6 +141,30 @@ describe("NodeDirectorySeed.read — what is copied", () => {
 			const copied = yield* MemoryFileSystem.makeWith(NodeDirectorySeed.read(dir, { mountAt: "/m", modes: true }));
 			assert.strictEqual((yield* copied.stat("/m/run.sh")).mode & 0o7777, 0o750);
 			assert.strictEqual((yield* copied.stat("/m/private")).mode & 0o7777, 0o700);
+		}),
+	);
+
+	it.effect("leaves every owner at 0 by default, and copies the fixture's with owners: true", () =>
+		Effect.gen(function* () {
+			const dir = fresh("owners");
+			writeFileSync(join(dir, "a.txt"), "x");
+			mkdirSync(join(dir, "sub"));
+			symlinkSync("a.txt", join(dir, "link"));
+
+			const plain = NodeDirectorySeed.read(dir, { mountAt: "/m" });
+			assert.deepStrictEqual(plain["/m/sub"], { _tag: "MemoryFileSystemSeedDirectory" });
+
+			const seed = NodeDirectorySeed.read(dir, { mountAt: "/m", owners: true });
+			const copied = yield* MemoryFileSystem.makeWith(seed);
+			for (const name of ["", "a.txt", "sub"]) {
+				const host = lstatSync(join(dir, name));
+				const info = yield* copied.stat(join("/m", name));
+				assert.strictEqual(Option.getOrThrow(info.uid), host.uid, name);
+				assert.strictEqual(Option.getOrThrow(info.gid), host.gid, name);
+				// `owners` alone leaves the modes at the volume's defaults.
+				assert.strictEqual(info.mode & 0o7777, name === "a.txt" ? 0o644 : 0o755, name);
+			}
+			assert.deepStrictEqual(seed["/m/link"], { _tag: "MemoryFileSystemSeedSymlink", target: "a.txt" });
 		}),
 	);
 

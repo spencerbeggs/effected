@@ -34,7 +34,14 @@ import { Cause, DateTime, Effect, Exit, Layer, Option, Result } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
 import { vi } from "vitest";
-import { Git, NotARepositoryError, TreeIdentity, UnknownRefError, UpstreamBranch } from "../../src/Git.js";
+import {
+	BranchUpstream,
+	Git,
+	NotARepositoryError,
+	TreeIdentity,
+	UnknownRefError,
+	UpstreamBranch,
+} from "../../src/Git.js";
 import { REPOSITORY_ENV_VARS } from "../../src/internal/repositoryEnv.js";
 import { runCollected } from "../../src/internal/run.js";
 
@@ -974,6 +981,21 @@ describe("Git surface — upstream tracking", () => {
 					yield* runFixtureGit(repo, ["push", "-q", "origin", "main:shadowed"]);
 					yield* runFixtureGit(repo, ["branch", "origin/shadowed"]);
 					yield* runFixtureGit(repo, ["branch", "ambiguous", "--track", "refs/remotes/origin/shadowed"]);
+					// renamed: tracks a remote branch of another name, through a remote whose refspec maps elsewhere.
+					yield* runFixtureGit(repo, ["remote", "add", "fork", remote]);
+					yield* runFixtureGit(repo, ["config", "remote.fork.fetch", "+refs/heads/*:refs/remotes/mirror/*"]);
+					yield* runFixtureGit(repo, ["fetch", "-q", "fork"]);
+					yield* runFixtureGit(repo, ["branch", "renamed"]);
+					yield* runFixtureGit(repo, ["config", "branch.renamed.remote", "fork"]);
+					yield* runFixtureGit(repo, ["config", "branch.renamed.merge", "refs/heads/diverged"]);
+					// unmapped: the remote's fetch refspec does not cover the branch it names.
+					yield* runFixtureGit(repo, ["remote", "add", "-t", "in-sync", "narrow", remote]);
+					yield* runFixtureGit(repo, ["branch", "unmapped"]);
+					yield* runFixtureGit(repo, ["config", "branch.unmapped.remote", "narrow"]);
+					yield* runFixtureGit(repo, ["config", "branch.unmapped.merge", "refs/heads/diverged"]);
+					// twin: a branch and a tag of one name, which git warns about on stderr.
+					yield* runFixtureGit(repo, ["branch", "twin", "diverged"]);
+					yield* runFixtureGit(repo, ["tag", "twin", "diverged"]);
 					for (const branch of ["in-sync", "gone", "local", "ambiguous"]) {
 						yield* runFixtureGit(repo, ["worktree", "add", "-q", join(base, `wt-${branch}`), branch]);
 					}
@@ -1070,6 +1092,105 @@ describe("Git surface — upstream tracking", () => {
 			Effect.gen(function* () {
 				const failure = yield* Effect.flip(upstreamIn(""));
 				assert.instanceOf(failure, NotARepositoryError);
+			}),
+		),
+	);
+
+	const upstreamOf = (branch: string) => Effect.flatMap(Git, (git) => git.upstreamOf(repo, branch));
+
+	it.effect("upstreamOf reads a branch that is not checked out, as upstream reads it where it is", () =>
+		run(
+			Effect.gen(function* () {
+				for (const branch of ["in-sync", "diverged", "gone", "local", "ambiguous"]) {
+					const { remote: name, remoteRef, ...tracked } = Option.getOrThrow(yield* upstreamOf(branch));
+					assert.deepStrictEqual({ ...tracked }, { ...Option.getOrThrow(yield* upstreamIn(`wt-${branch}`)) }, branch);
+					assert.strictEqual(name, branch === "local" ? "." : "origin");
+					assert.strictEqual(
+						remoteRef,
+						`refs/heads/${{ local: "main", ambiguous: "shadowed" }[branch] ?? branch}`,
+						branch,
+					);
+				}
+			}),
+		),
+	);
+
+	it.effect("upstreamOf follows branch.<name>.merge through the remote's own fetch refspec", () =>
+		run(
+			Effect.gen(function* () {
+				assert.deepStrictEqual(
+					yield* upstreamOf("renamed"),
+					Option.some(
+						BranchUpstream.make({
+							remote: "fork",
+							remoteRef: "refs/heads/diverged",
+							ref: "refs/remotes/mirror/diverged",
+							name: "mirror/diverged",
+							gone: false,
+							ahead: 0,
+							behind: 1,
+						}),
+					),
+				);
+			}),
+		),
+	);
+
+	it.effect("upstreamOf is Option.none with no upstream, an unmapped one, no such branch and a full refname", () =>
+		run(
+			Effect.gen(function* () {
+				for (const branch of ["main", "unmapped", "no-such-branch", "refs/heads/in-sync", "in-*"]) {
+					assert.deepStrictEqual(yield* upstreamOf(branch), Option.none(), branch);
+				}
+			}),
+		),
+	);
+
+	const isAncestor = (a: string, b: string) => Effect.flatMap(Git, (git) => git.isAncestor(repo, a, b));
+
+	it.effect("isAncestor: a stale branch, the reverse, diverged branches and a commit with itself", () =>
+		run(
+			Effect.gen(function* () {
+				assert.isTrue(yield* isAncestor("main", "origin/diverged"));
+				assert.isFalse(yield* isAncestor("origin/diverged", "main"));
+				assert.isFalse(yield* isAncestor("diverged", "origin/diverged"));
+				assert.isTrue(yield* isAncestor("main", "main"));
+			}),
+		),
+	);
+
+	it.effect("isAncestor answers false, not a failure, when git also warns of an ambiguous name", () =>
+		run(
+			Effect.gen(function* () {
+				assert.isFalse(yield* isAncestor("twin", "main"));
+				assert.isTrue(yield* isAncestor("main", "twin"));
+			}),
+		),
+	);
+
+	it.effect("isAncestor fails typed for an unknown ref on either side", () =>
+		run(
+			Effect.gen(function* () {
+				for (const [a, b] of [
+					["nope", "main"],
+					["main", "nope"],
+				] as const) {
+					const error = yield* Effect.flip(isAncestor(a, b));
+					assert.instanceOf(error, UnknownRefError);
+					assert.strictEqual(error.ref, `${a}...${b}`);
+				}
+			}),
+		),
+	);
+
+	it.effect("both answer the same under untrusted mode", () =>
+		run(
+			Effect.gen(function* () {
+				const both = Effect.all([upstreamOf("diverged"), isAncestor("main", "origin/diverged")]);
+				// `pin`: the fixture's remotes are local paths, which the allow-list refuses.
+				const pinned = yield* Git.withRunOptions(both, { untrusted: { repositoryConfig: "pin" } });
+				assert.deepStrictEqual(pinned, yield* both);
+				assert.isTrue(Option.isSome(pinned[0]) && pinned[1]);
 			}),
 		),
 	);

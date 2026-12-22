@@ -93,6 +93,21 @@ export const TomlErrorCode = Schema.Union([
 export type TomlErrorCode = typeof TomlErrorCode.Type;
 
 /**
+ * Options for {@link TomlDiagnostic.describe} and the `describe` of every
+ * TOML error.
+ *
+ * @public
+ */
+export interface TomlDescribeOptions {
+	/**
+	 * Whether to include the diagnostic's `message`, which can quote the
+	 * source text or a key of the value; `true` by default. `false` renders
+	 * the code and the position alone.
+	 */
+	readonly content?: boolean | undefined;
+}
+
+/**
  * One structured diagnostic: its {@link (TomlErrorCode:type)}, a
  * human-readable `message`, and its exact position (`offset`/`length`, plus
  * zero-based `line`/`character`).
@@ -111,6 +126,10 @@ export type TomlErrorCode = typeof TomlErrorCode.Type;
  * newline is `\n` or `\r\n` only, so a bare `\r` is invalid TOML; it is
  * counted as a line break only so a diagnostic about it positions LSP-style.
  * An offset at the `\n` of a `\r\n` reads as the end of its line.
+ *
+ * `message` can quote the source text (a value, a key). To report a problem in
+ * a file the caller did not choose, use {@link TomlDiagnostic.describe} with
+ * `{ content: false }`.
  *
  * @public
  */
@@ -146,5 +165,30 @@ export class TomlDiagnostic extends Schema.Class<TomlDiagnostic>("TomlDiagnostic
 			line,
 			character,
 		});
+	}
+
+	/**
+	 * The diagnostic as one line: the code, its 1-based position, then the
+	 * `message` unless `content` is `false`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { TomlDocument } from "@effected/toml";
+	 * import { Effect } from "effect";
+	 *
+	 * const program = Effect.gen(function* () {
+	 *   const doc = yield* TomlDocument.parse("a = 1\na = 2\n");
+	 *   return doc.diagnostics.map((diagnostic) => diagnostic.describe({ content: false }));
+	 *   // ["DuplicateKey at 2:1"]
+	 * });
+	 * ```
+	 *
+	 * @param options - Optional {@link TomlDescribeOptions}; `content: false`
+	 *   leaves out the `message`, the only part that can quote the source.
+	 * @returns The rendered line.
+	 */
+	describe(options?: TomlDescribeOptions): string {
+		const position = `${this.code} at ${this.line + 1}:${this.character + 1}`;
+		return options?.content === false ? position : `${position} ${this.message}`;
 	}
 }

@@ -844,6 +844,31 @@ STUB
 	[[ "$output" != *'"@effected/changesets>'* ]]
 }
 
+@test "stale-edges: --own drops the splits inside tools and exits 0 when none is left" {
+	# split.yaml's importer and a kit parent pull stale copies: --own keeps the importer's edge and drops the tools'.
+	run node "$SCRIPTS/stale-edges.mjs" --own "$STALE_FIXTURES/split.yaml"
+	[ "$status" -eq 2 ]
+	[[ "$output" == *". (importer) -> @effected/walker@0.27.0  (raise this repository's range)"* ]]
+	[[ "$output" != *"rolldown-pnpm-config@"* ]]
+	[[ "$output" != *"@vitest-agent/plugin@"* ]]
+	[[ "$output" == *"overrides: none"* ]]
+	# Without the importer's own stale range, every split left is a tool's.
+	local file="$BATS_TEST_TMPDIR/tools-only.yaml"
+	awk '/^importers:/ { skip = 1; print "importers:\n\n  .: {}\n"; next } /^[^ ]/ { skip = 0 } !skip { print }' "$STALE_FIXTURES/split.yaml" >"$file"
+	# Control: the splits are still there.
+	run node "$SCRIPTS/stale-edges.mjs" "$file"
+	[ "$status" -eq 2 ]
+	run node "$SCRIPTS/stale-edges.mjs" --own "$file"
+	[ "$status" -eq 0 ] || { echo "$output" >&2; return 1; }
+	[[ "$output" == *"split only inside published tools' closures: @effected/npm, @effected/walker"* ]]
+}
+
+@test "stale-edges: --own keeps a deduped kit parent this repository reaches" {
+	run node "$SCRIPTS/stale-edges.mjs" --own --json "$STALE_FIXTURES/deduped.yaml"
+	[ "$status" -eq 2 ]
+	[[ "$output" == *'"@effected/bun>@effected/npm": "0.38.1"'* ]]
+}
+
 @test "stale-edges: --help states that it runs the catalog plugin installed beside the lockfile" {
 	run node "$SCRIPTS/stale-edges.mjs" --help
 	[ "$status" -eq 0 ]

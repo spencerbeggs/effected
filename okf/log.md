@@ -6,6 +6,14 @@
 * Updated @effected/github REST client
 * Updated @effected/github owns its REST transport
 * Updated glob
+* Updated @effected/cli-kit
+* Updated @effected/memfs
+* Updated Git failure classification happens once, in one private function
+* Updated config-file
+* Updated git
+* Updated package-json
+* Updated toml
+* Updated walker
 
 ## 2026-12-20
 

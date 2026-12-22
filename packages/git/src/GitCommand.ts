@@ -337,6 +337,20 @@ export class GitCommand {
 	static readonly mergeBase = (a: string, b: string): GitInvocation => git(["merge-base", a, b]);
 
 	/**
+	 * `git merge-base --is-ancestor <a> <b>` — no output: exit 0 when commit
+	 * `a` is reachable from `b`, 1 when it is not, any other code for an error.
+	 *
+	 * @example
+	 * ```ts
+	 * import { GitCommand } from "@effected/git";
+	 *
+	 * console.log(GitCommand.isAncestor("main", "origin/main").redactedArgs.join(" "));
+	 * // => merge-base --is-ancestor main origin/main
+	 * ```
+	 */
+	static readonly isAncestor = (a: string, b: string): GitInvocation => git(["merge-base", "--is-ancestor", a, b]);
+
+	/**
 	 * `git diff --name-only -z [--relative] <base>...<head>` — the paths that
 	 * differ between the merge base of `base` and `head`, and `head` itself,
 	 * NUL-terminated.
@@ -1371,6 +1385,23 @@ export class GitCommand {
 		git([
 			"for-each-ref",
 			"--format=%(refname)%00%(upstream)%00%(upstream:short)%00%(upstream:track,nobracket)",
+			branchRef,
+		]);
+
+	/**
+	 * {@link GitCommand.upstream} with two more fields on the end of the
+	 * record, `%(upstream:remotename)` and `%(upstream:remoteref)`: the
+	 * remote the branch tracks, and the ref on that remote.
+	 *
+	 * @remarks
+	 * Every field but the refname is empty for a branch with no upstream. git
+	 * computes them from `branch.<name>.remote`, `branch.<name>.merge` and the
+	 * remote's fetch refspec.
+	 */
+	static readonly upstreamOf = (branchRef: string): GitInvocation =>
+		git([
+			"for-each-ref",
+			"--format=%(refname)%00%(upstream)%00%(upstream:short)%00%(upstream:track,nobracket)%00%(upstream:remotename)%00%(upstream:remoteref)",
 			branchRef,
 		]);
 

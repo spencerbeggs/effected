@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T01:09:21Z
+  at: 2026-12-22T21:03:18Z
 x-okfit-integrity:
   generated:
-    body: 5f3e5e7304c364e5
+    body: e2896b7f87d9bbba
 ---
 
 # package-json
@@ -24,7 +24,7 @@ x-okfit-integrity:
 
 ## Tier and dependency posture
 
-Boundary tier, set by the file IO in `PackageJsonFile.ts` and nothing more — the package carries no third-party runtime dependency outside `effect` core. Its `@effected` edges (`@effected/npm`, `@effected/semver`, `@effected/spdx`, `@effected/jsonc`, all `workspace:^`) are to pure and boundary packages, and the dependency policy's tier propagation applies only to tier-3 (integrated) edges, so none of them lifts this package's tier.
+Boundary tier, set by the file IO in `PackageJsonFile.ts` and nothing more — the package carries no third-party runtime dependency outside `effect` core. Its `@effected` edges (`@effected/files`, `@effected/npm`, `@effected/semver`, `@effected/spdx`, `@effected/jsonc`, all `workspace:^`) are to pure and boundary packages, and the dependency policy's tier propagation applies only to tier-3 (integrated) edges, so none of them lifts this package's tier.
 
 `effect` is the only peer — there is no `@effect/platform` peer, because `FileSystem` and `Path` live in core. `@effect/platform-node` stays a devDependency for integration tests that provide a real filesystem; `@effected/memfs` is the devDependency the `exportedFiles` tests run over; consumers of the file API supply their own platform implementation at the edge. The IO is deliberately not split into its own package: in v4 the motivation for that split evaporates, since platform abstractions already live in core, so a hypothetical fs-only package would carry the identical peer closure as the whole package does now, and `"sideEffects": false` already lets bundlers tree-shake the fs code out of pure usage.
 
@@ -128,6 +128,17 @@ Each error is a `Schema.TaggedError` defined in the module of the concept that r
 Layers are exported as consts inside each concept module, memoized by reference (never getters) and provided at boundaries only — business logic requires services and never calls `Effect.provide` locally. `PackageJsonFile` is the only IO service, working over core `FileSystem`/`Path` so its layer requires no platform peer. It carries three pairs of operations against a path: the strict `read`/`write`, the presence-lenient `readManifest`/`writeManifest`, and the byte-preserving `modify`, which accepts `insertAfter` and `createParents` through `PackageModifyOptions` (see [the decode-free text path interface](../interfaces/package-json-text.md)) — so a caller picks a tolerance tier without leaving the service. Write creates the parent directory, then replaces the file through `AtomicFile.write` from `@effected/files`, so a crash cannot truncate it, and both steps fail as the narrowed write error. Read deliberately has no `exists` pre-check — that is a TOCTOU window — and instead reads the text directly, routing only the `PlatformError` whose `reason._tag` is `"NotFound"` to `PackageJsonNotFoundError`. Resolution is deliberately kept out of `write`: write writes what it is given, and resolution is an explicit step the caller composes, since a writer that silently resolved would make writing a file mutate its contents. The resolver services are not defined here — `Package.resolve` imports the tags from `@effected/npm` and requires them from context, per [contract inversion](../decisions/contract-inversion-default.md).
 
 `PackageJsonFile.write`, `writeManifest` and `modify` accept `PackageJsonWriteOptions` (`links: "follow" | "replace"`, default follow; `confineTo?: string`, a root the write must stay inside, with `AtomicFile.write`'s semantics, the refusal carried as the `PackageJsonWriteError`'s `cause` and the parent created with `AtomicFile.makeParents`), forwarded to `AtomicFile.write`; `write` and `writeManifest` take it beside the format options and strip it before formatting, and `modify` takes it as a third argument.
+
+### `readField`: one field of an untrusted manifest
+
+`PackageJsonFile.readField(path, field, schema, { maxBytes?, confineTo?, links? })` (#1777) answers `Option` of one decoded field, for a third-party manifest whose size, links and other fields nobody has vetted. It is a static requiring `FileSystem | Path`, like `exportedFiles`: a new required member on `PackageJsonFileShape` would break every hand-written double of the service.
+
+- **The read is `AtomicFile.readBytes`**, not `readText`: both share the confinement code, and only `readBytes` takes a bound and refuses a non-regular file before opening it. `maxBytes` defaults to 1 MiB and has no "off", since `readBytes` treats `Infinity` as a defect. `links: "resolve"` is forwarded because `confineTo` alone refuses every link below the root, which is every package in a pnpm `node_modules`.
+- **`field` is a non-empty path of segments**, as `modify`'s edits use, because an npm key may contain a dot. An empty path would decode the whole manifest, so the type refuses it and a cast one is a defect.
+- **Absent is `Option.none()`** at any depth, per [lookups return Option](../conventions/lookups-return-option.md). An ancestor of the wrong kind (`"okfit": "x"`) fails instead, as `modify` fails on it.
+- **Errors reuse the existing tags.** Over the bound, not a regular file, refused or unreadable is `PackageJsonReadError`; any `NotFound`, a missing parent included, is `PackageJsonNotFoundError`; not UTF-8, not JSON and not an object are `PackageJsonParseError`; a refused value is `PackageDecodeError`.
+- **No failure quotes the file.** V8's `SyntaxError` message does, so the parse failure carries a `PackageJsonSyntaxError` with its `reason` only. A `SchemaError` names paths and expected types and reports no input by default; the issue is wrapped in a pointer so its path starts at the top of the file.
+- **The field's nesting is capped at 256** before the schema runs, so a recursive schema over hostile input fails typed ([input hardening](../conventions/input-hardening-standards.md)). `JSON.parse` keeps the last duplicate and makes `__proto__` an own key; the walk reads own keys only.
 
 ## The decode-free text path
 
