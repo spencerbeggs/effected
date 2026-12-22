@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { assertSame } from "@effected/testing";
 import { Effect } from "effect";
 import type { CheckRunRef, CheckRunShape, GuardedCheckRunUpdate } from "../src/CheckRun.js";
-import { CheckRun, CheckRunOutput } from "../src/CheckRun.js";
+import { CheckRun, CheckRunAction, CheckRunOutput } from "../src/CheckRun.js";
 import type { GitHubError } from "../src/GitHubError.js";
 import { Repo } from "../src/Repo.js";
 import { REPO } from "./harness.js";
@@ -30,7 +30,25 @@ const inProgressIfOpen = () =>
 		{ status: "in_progress", detailsUrl: initial.detailsUrl },
 	);
 
+const action = CheckRunAction.make({ label: "Re-run", description: "Run this lane again", identifier: "rerun" });
+const threeActions = () => checks.completeRef(4, "failure", undefined, { actions: [action, action, action] });
+const conditionalActions = (again: boolean) =>
+	checks.complete(4, "failure", undefined, { actions: again ? [action] : [] });
+const fourActions = () =>
+	// @ts-expect-error GitHub accepts at most three actions
+	checks.completeRef(4, "failure", undefined, { actions: [action, action, action, action] });
+const uncountedActions = (actions: ReadonlyArray<CheckRunAction>) =>
+	// @ts-expect-error a list of unknown length goes through the CheckRunActions schema
+	checks.completeRef(4, "failure", undefined, { actions });
+
 describe("CheckRun call shapes", () => {
+	it("takes at most three actions", () => {
+		assertSame<ReturnType<typeof threeActions>, Effect.Effect<CheckRunRef, GitHubError, Repo>>();
+		assertSame<ReturnType<typeof conditionalActions>, Effect.Effect<void, GitHubError, Repo>>();
+		assert.isFunction(fourActions);
+		assert.isFunction(uncountedActions);
+	});
+
 	it("types each new member's answer", () => {
 		assertSame<ReturnType<typeof createQueuedWithOutput>, Effect.Effect<CheckRunRef, GitHubError, Repo>>();
 		assertSame<ReturnType<typeof findAll>, Effect.Effect<ReadonlyMap<string, CheckRunRef>, GitHubError, Repo>>();

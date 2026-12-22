@@ -68,6 +68,8 @@ export {
 	AnnotationLevel,
 	CheckConclusion,
 	CheckRun,
+	CheckRunAction,
+	CheckRunActions,
 	CheckRunOutput,
 	CheckRunRef,
 	type CheckRunShape,

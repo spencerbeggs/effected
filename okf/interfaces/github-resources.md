@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-20T23:17:58Z
+  at: 2026-12-22T22:37:09Z
 x-okfit-integrity:
   generated:
-    body: 2af571c4879c9af5
+    body: 160b4442ae159ef2
 ---
 
 # @effected/github resource services
@@ -377,6 +377,14 @@ Outside the bracket, the run's surface is additive over the original
   sent as `details_url` only when given, so a finished run can link to the
   workflow run behind it without losing the `completed_at` stamp or the
   output byte cap.
+- Every write (`create`, `update`, `updateRef`, `updateIfOpen`, `complete`,
+  `completeRef`) takes `actions`, the run's buttons, and `conclude` passes them
+  through `withCheckRun` in `complete`'s options. `CheckRunAction` measures
+  GitHub's length limits (label 20, description 40, identifier 20), and
+  `CheckRunActions` is a union of tuples of zero to three, so a fourth button
+  is a compile error or a decode failure, never dropped as an over-long
+  annotation list is. An omitted option sends no `actions` key and an empty
+  list is sent as given. The webhook a click sends is the App's to receive.
 - Every member that answers a run (`create`, `get`, `findByExternalId`,
   `findAllByExternalId`, `updateIfOpen`)
   **decodes** the response into `CheckRunRef` rather than constructing it, so

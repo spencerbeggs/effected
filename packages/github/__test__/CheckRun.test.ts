@@ -1,7 +1,15 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Duration, Effect, Fiber, Layer, Option } from "effect";
+import { Duration, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
 import { TestClock } from "effect/testing";
-import { Annotation, CheckRun, CheckRunOutput, CheckRunRef, ReportedCheckRunOutput } from "../src/CheckRun.js";
+import {
+	Annotation,
+	CheckRun,
+	CheckRunAction,
+	CheckRunActions,
+	CheckRunOutput,
+	CheckRunRef,
+	ReportedCheckRunOutput,
+} from "../src/CheckRun.js";
 import type { Repo } from "../src/Repo.js";
 import { PageOptions } from "../src/Rest.js";
 import type { Reply } from "./fixtures.js";
@@ -557,4 +565,85 @@ describe("CheckRun.updateIfOpen", () => {
 			);
 		}),
 	);
+});
+
+describe("CheckRunAction", () => {
+	const fits = { label: "l".repeat(20), description: "d".repeat(40), identifier: "i".repeat(20) };
+	const decode = Schema.decodeUnknownExit(CheckRunAction);
+
+	it("accepts every field at its limit", () => {
+		assert.deepStrictEqual({ ...CheckRunAction.make(fits) }, fits);
+		assert.isTrue(Exit.isSuccess(decode(fits)));
+	});
+
+	for (const [field, limit] of [
+		["label", 20],
+		["description", 40],
+		["identifier", 20],
+	] as const) {
+		it(`refuses a ${field} of ${limit + 1} characters`, () => {
+			const long = { ...fits, [field]: "x".repeat(limit + 1) };
+			assert.throws(() => CheckRunAction.make(long));
+			assert.isTrue(Exit.isFailure(decode(long)));
+		});
+	}
+
+	it("CheckRunActions accepts up to three and refuses four", () => {
+		const list = Schema.decodeUnknownExit(CheckRunActions);
+		for (const count of [0, 1, 2, 3]) assert.isTrue(Exit.isSuccess(list(Array(count).fill(fits))), `${count}`);
+		assert.isTrue(Exit.isFailure(list(Array(4).fill(fits))));
+	});
+});
+
+describe("CheckRun actions", () => {
+	const wire = (identifier: string) => ({
+		label: `Run ${identifier}`,
+		description: `Run ${identifier} again`,
+		identifier,
+	});
+	const [a, b, c] = [wire("a"), wire("b"), wire("c")];
+	const three = [CheckRunAction.make(a), CheckRunAction.make(b), CheckRunAction.make(c)] as const;
+	const open = { status: 200, body: wireRun({ status: "in_progress", conclusion: null }) };
+
+	/** Every member that takes the option, called with it or without. */
+	const members: Record<
+		string,
+		(
+			check: CheckRun["Service"],
+			options?: { readonly actions: CheckRunActions },
+		) => Effect.Effect<unknown, unknown, Repo>
+	> = {
+		create: (check, options) => check.create("lint", "abc", options),
+		update: (check, options) => check.update(4, undefined, options),
+		updateRef: (check, options) => check.updateRef(4, undefined, options),
+		updateIfOpen: (check, options) => check.updateIfOpen(4, undefined, options),
+		complete: (check, options) => check.complete(4, "failure", undefined, options),
+		completeRef: (check, options) => check.completeRef(4, "failure", undefined, options),
+		withCheckRun: (check, options) =>
+			check.withCheckRun("lint", "abc", (_id, conclude) => conclude("failure", undefined, options)),
+	};
+
+	for (const [name, call] of Object.entries(members)) {
+		/** The body of the last request: the write, for the members that send another first. */
+		const sent = (options?: { readonly actions: CheckRunActions }) =>
+			Effect.map(
+				drive(name === "updateIfOpen" || name === "withCheckRun" ? [open, open] : [open], (check) =>
+					call(check, options),
+				),
+				({ script }) => JSON.parse(script.calls.at(-1)?.body || "{}"),
+			);
+
+		it.effect(`${name} sends the actions as given`, () =>
+			Effect.gen(function* () {
+				assert.deepStrictEqual((yield* sent({ actions: three })).actions, [a, b, c]);
+			}),
+		);
+
+		it.effect(`${name} sends an empty list as given, and no key when omitted`, () =>
+			Effect.gen(function* () {
+				assert.deepStrictEqual((yield* sent({ actions: [] })).actions, []);
+				assert.notProperty(yield* sent(), "actions");
+			}),
+		);
+	}
 });

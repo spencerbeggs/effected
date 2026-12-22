@@ -340,10 +340,10 @@ tempted to reach for `as`.
   is cross-referenced from the moment the PR named it, so that check is already
   `true` before anything has been said. The remaining race (two runs both miss
   the marker, both post) is named, not designed away.
-- **`CheckRun`** — `create(name, headSha, { status?, externalId?, detailsUrl? }?)`
+- **`CheckRun`** — `create(name, headSha, { status?, externalId?, detailsUrl?, output?, actions? }?)`
   (in progress by default, or `"queued"`), `get`, `update(id, output, { status?,
-  detailsUrl? }?)` (completing stays on `complete`),
-  `complete(id, conclusion, output?)`, `updateRef` / `completeRef` (the same
+  detailsUrl?, actions? }?)` (completing stays on `complete`),
+  `complete(id, conclusion, output?, { detailsUrl?, actions? }?)`, `updateRef` / `completeRef` (the same
   PATCH, answering the decoded `CheckRunRef`; `update` and `complete` discard
   the response), `updateIfOpen(id, output?, options?)` → `{ updated, run }`
   (reads the run and skips the PATCH when it has completed; the read and the
@@ -358,7 +358,13 @@ tempted to reach for `as`.
   a bracket handing `use` an `id` and a `conclude` callback. `conclude`
   **records, it does not send**: the finalizer writes the verdict exactly once,
   on whichever path `use` leaves by, so an explicit conclusion survives a later
-  failure or an interrupt. Its error channel is `never`. `CheckRunOutput` is
+  failure or an interrupt. It takes `complete`'s options as its third argument,
+  and its error channel is `never`. **Buttons**: `actions` on any of these writes
+  takes up to three `CheckRunAction.make({ label, description, identifier })`
+  (at most 20, 40 and 20 characters), shown once the run completes. A fourth
+  does not compile; decode a list of unknown length with the `CheckRunActions`
+  schema. A click arrives as a `check_run` webhook with action
+  `requested_action`, which your App handles. `CheckRunOutput` is
   pure, with `LIMIT_BYTES = 65535`, `MAX_ANNOTATIONS = 50` and `truncated()`.
   `CheckRunRef` reports `status` and `conclusion` as literal sets (the
   conclusion adds `stale`, which only GitHub sets), `headSha`, `nodeId`,
