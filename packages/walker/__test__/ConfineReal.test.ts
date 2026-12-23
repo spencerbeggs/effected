@@ -7,7 +7,7 @@ import { posix, win32 } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemSeedEntry } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Cause, Effect, Exit, Layer, Path, PlatformError, Result } from "effect";
+import { Cause, Effect, Exit, FileSystem, Layer, Path, PlatformError, Result } from "effect";
 import type { ConfineOptions } from "../src/Confine.js";
 import { PathEscapeError } from "../src/Confine.js";
 import { confineReal, confineRealSync } from "../src/ConfineReal.js";
@@ -203,6 +203,27 @@ describe("confineReal / confineRealSync", () => {
 			yield* both("/srv/site", "locked/secret", { refused: "unresolvable" });
 			yield* both("/srv/site", "loop/x", { refused: "unresolvable" });
 			yield* both("/srv/site", "file.txt/x", { refused: "unresolvable" });
+		}),
+	);
+
+	// Only the presence of an entry counts here, so a port that answers no usable stats still serves.
+	it.effect("reads nothing off the stats of a missing path's entry", () =>
+		Effect.gen(function* () {
+			const bare = Layer.effect(
+				FileSystem.FileSystem,
+				Effect.map(FileSystem.FileSystem, (fs) => ({
+					...fs,
+					lstat: (path: string) => Effect.map(fs.lstat(path), () => ({}) as FileSystem.File.Info),
+				})),
+			).pipe(Layer.provide(handle.layer));
+			const error = yield* Effect.flip(confineReal("/srv/site", "dangling")).pipe(
+				Effect.provide(Layer.mergeAll(bare, Path.layer)),
+			);
+			assert.strictEqual(error.reason, "unresolvable");
+			const fileSystem = { ...syncFs, lstat: (path: string) => void syncFs.lstat(path) as never };
+			assert.deepStrictEqual(viaSync("/srv/site", "dangling", { fileSystem, path: posix }), {
+				refused: "unresolvable",
+			});
 		}),
 	);
 

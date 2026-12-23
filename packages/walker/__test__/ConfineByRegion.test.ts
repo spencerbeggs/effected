@@ -6,10 +6,13 @@ import { posix, win32 } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemSeedEntry } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Cause, Effect, Exit, FileSystem, Layer, Path, PlatformError, Result } from "effect";
+import type { FileSystem } from "effect";
+import { Cause, Effect, Exit, Layer, Path, PlatformError, Result } from "effect";
 import type { ConfineRegion, RegionPath } from "../src/ConfineByRegion.js";
 import { RegionEscapeError, confineByRegion, confineByRegionSync } from "../src/ConfineByRegion.js";
 import type { WalkerSyncFileSystem, WalkerSyncOps } from "../src/DescendSync.js";
+import type { Identify } from "./regionPorts.js";
+import { distinct, portsOver, respelled } from "./regionPorts.js";
 
 const link = MemoryFileSystem.symlink;
 /** A NUL character, spelled so no editor or tool can collapse it. */
@@ -116,16 +119,6 @@ const syncFs: WalkerSyncFileSystem = handle.withFaults({
 }).sync;
 const ops: WalkerSyncOps = { fileSystem: syncFs, path: posix };
 const platform = Layer.mergeAll(handle.layer, Path.layer);
-
-/** The volume's `FileSystem` with some methods answering another spelling of the path. */
-const respelled = (
-	base: Layer.Layer<FileSystem.FileSystem>,
-	change: (fs: FileSystem.FileSystem) => Partial<FileSystem.FileSystem>,
-): Layer.Layer<FileSystem.FileSystem> =>
-	Layer.effect(
-		FileSystem.FileSystem,
-		Effect.map(FileSystem.FileSystem, (fs) => ({ ...fs, ...change(fs) })),
-	).pipe(Layer.provide(base));
 
 interface Refusal {
 	readonly reason: string;
@@ -290,6 +283,8 @@ table("a path", [
 	["is a region", "/base/region", at("/base/region", "region")],
 	["is in a sibling whose name starts with the region's", "/base/regional/out/o.md", at("/outside/o.md")],
 	["is spelled with dots and doubled separators", "/base/./own//../own/secret.md/", at("/base/own/secret.md")],
+	// The path itself is the caller's: a `..` in it is no link, whatever led there.
+	["climbs out of a region", "/base/region/self/../own/secret.md", at("/base/own/secret.md")],
 	["climbs after a link", "/base/mine/../base/own", at("/base/own")],
 	["does not exist yet", "/base/new/dir/f.md", absent("/base/new/dir/f.md")],
 	["does not exist yet in a region", "/base/region/new/f.md", absent("/base/region/new/f.md", "region")],
@@ -467,93 +462,257 @@ describe("RegionEscapeError", () => {
 	);
 });
 
-// A filesystem that ignores case answers `/base/REGION` for `/base/region`, and
-// `realPath` need not correct the spelling. The region must still be recognised.
-describe("a region reached under another spelling", () => {
-	const seed = {
-		"/base/region/real/r.md": "",
-		"/base/region/out": link("/outside"),
-		"/outside/o.md": "",
-		"/base/alias": link("REGION/out"),
-	};
-	const volume = MemoryFileSystem.makeSync(seed);
-	const lower = (path: string) => path.toLowerCase();
-	const ignoresCase = Layer.mergeAll(
-		respelled(volume.layer, (fs) => ({
-			lstat: (path) => fs.lstat(lower(path)),
-			readLink: (path) => fs.readLink(lower(path)),
-		})),
-		Path.layer,
-	);
-	const port = (identified: boolean, fold = lower): WalkerSyncFileSystem => ({
-		...volume.sync,
-		lstat: (path) => {
-			const stats = volume.sync.lstat(fold(path));
-			const ino = 1 + Object.keys(seed).findIndex((key) => `${key}/`.startsWith(`${fold(path)}/`));
-			return {
-				isFile: () => stats.isFile(),
-				isDirectory: () => stats.isDirectory(),
-				isSymbolicLink: () => stats.isSymbolicLink(),
-				mtimeMs: stats.mtimeMs,
-				size: stats.size,
-				...(identified ? { dev: 1, ino } : {}),
-			};
-		},
-		readLink: (path) => volume.sync.readLink(fold(path)),
-	});
-	const regions = [REGION];
+/** Lower, upper, lower: `\u1e9e`, `\u00df` and `ss` are one name, as on APFS. */
+const foldCase = (path: string) => path.toLowerCase().toUpperCase().toLowerCase();
+const SHARP = String.fromCodePoint(0xdf);
+const CAPITAL_SHARP = String.fromCodePoint(0x1e9e);
 
-	it.effect("is recognised by its identity, and answered as the caller spelled it", () =>
+// What a filesystem says of a directory reached under two spellings, and what a
+// port says that has no such answer or a wrong one.
+const IDENTITIES: Readonly<Record<string, () => Identify>> = {
+	"an identity each": distinct,
+	"no identity": () => () => undefined,
+	"inode 0": () => () => ({ dev: 1, ino: 0 }),
+	"one number for everything": () => () => ({ dev: 1, ino: 7 }),
+	"one number for all but the root": () => (entry) => (entry === "/" ? { dev: 1, ino: 2 } : { dev: 2, ino: 1 }),
+};
+
+interface Layout {
+	readonly seed: Readonly<Record<string, MemoryFileSystemSeedEntry>>;
+	readonly regions: ReadonlyArray<ConfineRegion>;
+	/** Each target and its answer under true identities. */
+	readonly rows: ReadonlyArray<readonly [string, Outcome]>;
+}
+
+const LAYOUTS: Readonly<Record<string, Layout>> = {
+	"a case fold that is not one to one": {
+		seed: {
+			"/own/secret": "",
+			[`/o/stra${SHARP}e/evil`]: link("../../own/secret"),
+			"/mine": link(`o/stra${CAPITAL_SHARP}e/evil`),
+			"/o/in": link(`stra${CAPITAL_SHARP}e/up`),
+			[`/o/stra${SHARP}e/up`]: link("../private.md"),
+			"/o/private.md": "",
+		},
+		regions: [
+			{ name: "o", real: "/o" },
+			{ name: "s", real: `/o/stra${SHARP}e` },
+		],
+		rows: [
+			["/mine", refused("leaves", `/o/stra${CAPITAL_SHARP}e/evil`, "s")],
+			["/o/in", refused("leaves", `/o/stra${CAPITAL_SHARP}e/up`, "s")],
+		],
+	},
+	"regions whose spellings disagree": {
+		seed: {
+			"/own/secret": "",
+			"/p/mounts/evil": link("../../own/secret"),
+			"/p/mounts/inner/x": "",
+			"/p/mounts/inner/evil": link("../y"),
+			"/p/mounts/inner/again": link("../../MOUNTS/Inner/x"),
+			"/p/mounts/y": "",
+			"/p/mounts/c": link("inner/x"),
+		},
+		regions: [
+			{ name: "mounts", real: "/p/Mounts" },
+			{ name: "inner", real: "/p/mounts/inner" },
+		],
+		rows: [
+			["/p/Mounts/inner/../evil", refused("leaves", "/p/Mounts/evil", "mounts")],
+			["/p/mounts/inner/../evil", refused("leaves", "/p/mounts/evil", "mounts")],
+			["/p/Mounts/INNER/evil", refused("leaves", "/p/Mounts/INNER/evil", "inner")],
+			["/p/Mounts/c", at("/p/Mounts/inner/x", "mounts", "inner")],
+			["/p/mounts/c", at("/p/mounts/inner/x", "mounts", "inner")],
+			// Back into the region under a third spelling.
+			["/p/mounts/inner/again", at("/p/MOUNTS/Inner/x", "mounts", "inner")],
+			["/P/mounts/new", absent("/P/mounts/new", "mounts")],
+		],
+	},
+	"a region reached through a link of its own path": {
+		seed: {
+			"/own/secret": "",
+			"/private/t/r/evil": link("../../../own/secret"),
+			"/private/t/r/x": "",
+			"/private/t/r/stay": link("/t/r/x"),
+			"/t": link("private/t"),
+		},
+		regions: [{ name: "r", real: "/t/r" }],
+		rows: [
+			["/t/r/evil", refused("leaves", "/private/t/r/evil", "r")],
+			["/private/t/r/evil", refused("leaves", "/private/t/r/evil", "r")],
+			["/t/r/x", at("/private/t/r/x", "r")],
+			["/private/t/r/stay", at("/private/t/r/x", "r")],
+		],
+	},
+	"two regions spelled apart that are one directory": {
+		seed: { "/own/secret": "", "/p/r/x": "", "/p/r/evil": link("../../own/secret") },
+		regions: [
+			{ name: "one", real: "/p/R" },
+			{ name: "two", real: "/P/r" },
+		],
+		rows: [
+			["/p/r/x", at("/p/r/x", "one", "two")],
+			["/p/r/evil", refused("leaves", "/p/r/evil", "two")],
+		],
+	},
+};
+
+describe("a region is told by its directory, not by its spelling", () => {
+	for (const [name, layout] of Object.entries(LAYOUTS)) {
+		for (const [kind, identify] of Object.entries(IDENTITIES)) {
+			it.effect(`${name}, ${kind}`, () =>
+				Effect.gen(function* () {
+					const seed = Object.fromEntries(Object.entries(layout.seed).map(([path, entry]) => [foldCase(path), entry]));
+					const ports = portsOver(MemoryFileSystem.makeSync(seed), foldCase, identify());
+					for (const [target, expected] of layout.rows) {
+						const effect = yield* viaEffect(target, layout.regions, ports.layer);
+						assert.deepStrictEqual(viaSync(target, layout.regions, ports.ops), effect, target);
+						// With nothing to tell the two spellings apart, a refusal is an answer; anything wider is not.
+						if (kind === "an identity each" || !("reason" in effect)) assert.deepStrictEqual(effect, expected, target);
+					}
+				}),
+			);
+		}
+	}
+
+	it.effect("answers a region spelled as walked where the port has no identity", () =>
 		Effect.gen(function* () {
-			const rows: ReadonlyArray<readonly [string, Outcome]> = [
-				["/base/REGION/real/r.md", at("/base/region/real/r.md", "region")],
-				["/BASE/Region/new", absent("/base/region/new", "region")],
-				["/base/REGION/out/o.md", refused("leaves", "/base/region/out", "region")],
-				["/base/alias", refused("leaves", "/base/region/out", "region")],
-			];
-			for (const [target, expected] of rows) {
-				assert.deepStrictEqual(yield* viaEffect(target, regions, ignoresCase), expected, target);
-				assert.deepStrictEqual(viaSync(target, regions, { fileSystem: port(true), path: posix }), expected, target);
+			const { seed, regions, rows } = LAYOUTS["a region reached through a link of its own path"] as Layout;
+			for (const identify of Object.values(IDENTITIES)) {
+				const ports = portsOver(MemoryFileSystem.makeSync(seed), (path) => path, identify());
+				for (const [target, expected] of rows.slice(0, 3)) {
+					assert.deepStrictEqual(yield* viaEffect(target, regions, ports.layer), expected, target);
+				}
 			}
 		}),
 	);
 
-	it("is refused when the port cannot tell the two apart", () => {
+	it("takes a rounded inode for none, and an exact one for what it is", () => {
+		const volume = MemoryFileSystem.makeSync({ "/p/r/out": link("/own"), "/own/x": "" });
+		const regions = [{ name: "r", real: "/p/r" }];
+		// 2^60 and its neighbours: one `number`, two `bigint`s.
+		const large = (entry: string) => 2n ** 60n + BigInt(distinctOf(entry));
+		const distinctOf = (entry: string) => ["/", "/p", "/p/r", "/own"].indexOf(entry) + 1;
+		const through = (identify: Identify) =>
+			viaSync("/p/R/out/x", regions, portsOver(volume, (path) => path.toLowerCase(), identify).ops);
 		assert.deepStrictEqual(
-			viaSync("/base/REGION/out", regions, { fileSystem: port(false), path: posix }),
-			refused("unresolvable", "/base/REGION", "region"),
+			through((entry) => ({ dev: 1, ino: Number(large(entry)) })),
+			refused("unresolvable", "/p/R", "r"),
+		);
+		assert.deepStrictEqual(
+			through((entry) => ({ dev: 1n, ino: large(entry) })),
+			refused("leaves", "/p/R/out", "r"),
 		);
 	});
 
-	it.effect("is refused when the region cannot be read, so nothing tells the two apart", () =>
-		Effect.gen(function* () {
-			const denied = new Set(["/base/region"]);
-			const layer = Layer.mergeAll(
-				respelled(volume.layer, (fs) => ({
-					lstat: (path) => deny("lstat", denied)(path) ?? fs.lstat(lower(path)),
-					readLink: (path) => fs.readLink(lower(path)),
-				})),
-				Path.layer,
+	it("takes inode 0 and a rounded inode for none, so a directory that shares one is no region", () => {
+		const volume = MemoryFileSystem.makeSync({ "/p/r/x": "", "/own/far": link("/else"), "/else/x": "" });
+		const regions = [{ name: "r", real: "/p/r" }];
+		for (const shared of [0, 2 ** 60]) {
+			const number = distinct();
+			const { ops: numbers } = portsOver(
+				volume,
+				(path) => path,
+				(entry) => (entry === "/p/r" || entry === "/own" ? { dev: 1, ino: shared } : number(entry)),
 			);
-			const expected = refused("unreadable", "/base/REGION", "region");
-			assert.deepStrictEqual(yield* viaEffect("/base/REGION/out", regions, layer), expected);
-			const fileSystem: WalkerSyncFileSystem = {
-				...port(true),
-				lstat: (path) => denySync("lstat", denied)(path) ?? port(true).lstat(path),
-			};
-			assert.deepStrictEqual(viaSync("/base/REGION/out", regions, { fileSystem, path: posix }), expected);
+			assert.deepStrictEqual(viaSync("/own/far/x", regions, numbers), at("/else/x"), String(shared));
+			assert.deepStrictEqual(viaSync("/p/r/x", regions, numbers), at("/p/r/x", "r"), String(shared));
+		}
+	});
+
+	it.effect("never takes a directory for the region because their numbers collide", () =>
+		Effect.gen(function* () {
+			const volume = MemoryFileSystem.makeSync({
+				"/p/r/out": link("../own"),
+				"/p/r/x": "",
+				"/p/own/secret": "",
+				"/q/r/secret": "",
+				"/p/r/twin": link("../../q/r"),
+			});
+			const regions = [{ name: "r", real: "/p/r" }];
+			for (const twin of ["/p/own", "/q/r"]) {
+				const number = distinct();
+				const ports = portsOver(
+					volume,
+					(path) => path,
+					(entry) => number(entry === twin ? "/p/r" : entry),
+				);
+				for (const target of ["/p/r/out/secret", "/p/r/twin/secret"]) {
+					const expected = refused("leaves", target.replace("/secret", ""), "r");
+					assert.deepStrictEqual(yield* viaEffect(target, regions, ports.layer), expected, `${twin} ${target}`);
+					assert.deepStrictEqual(viaSync(target, regions, ports.ops), expected);
+				}
+				assert.deepStrictEqual(viaSync("/p/r/x", regions, ports.ops), at("/p/r/x", "r"));
+			}
 		}),
 	);
 
-	it.effect("is another directory where case counts", () =>
+	it.effect("tells apart two directories where case counts", () =>
 		Effect.gen(function* () {
-			const sensitive = MemoryFileSystem.makeSync({ ...seed, "/base/REGION/out": link("/outside") });
-			const layer = Layer.mergeAll(sensitive.layer, Path.layer);
-			assert.deepStrictEqual(yield* viaEffect("/base/REGION/out/o.md", regions, layer), at("/outside/o.md"));
-			// The region does not exist: nothing to be mistaken for.
-			const gone = MemoryFileSystem.makeSync({ "/base/REGION/out": link("/outside"), "/outside/o.md": "" });
-			const only = Layer.mergeAll(gone.layer, Path.layer);
-			assert.deepStrictEqual(yield* viaEffect("/base/REGION/out/o.md", regions, only), at("/outside/o.md"));
+			const volume = MemoryFileSystem.makeSync({ "/p/r/x": "", "/p/R/out": link("/own"), "/own/x": "" });
+			const regions = [{ name: "r", real: "/p/r" }];
+			const ports = portsOver(volume, (path) => path, distinct());
+			assert.deepStrictEqual(yield* viaEffect("/p/R/out/x", regions, ports.layer), at("/own/x"));
+			assert.deepStrictEqual(viaSync("/p/R/out/x", regions, ports.ops), at("/own/x"));
+		}),
+	);
+});
+
+describe("a region's own path", () => {
+	const volume = MemoryFileSystem.makeSync({
+		"/p/r/x": "",
+		"/p/link": link("r"),
+		"/p/file": "",
+		"/p/out": link("/own"),
+		"/own/x": "",
+	});
+	const platformOf = Layer.mergeAll(volume.layer, Path.layer);
+	const syncOf: WalkerSyncOps = { fileSystem: volume.sync, path: posix };
+
+	it.effect("is a defect when it is a link or climbs", () =>
+		Effect.gen(function* () {
+			for (const real of ["/p/link", "/p/link/", "/p/r/../r"]) {
+				const regions = [{ name: "r", real }];
+				assert.isTrue("defect" in (yield* viaEffect("/p/r/x", regions, platformOf)), real);
+				assert.isTrue("defect" in viaSync("/p/r/x", regions, syncOf), real);
+			}
+		}),
+	);
+
+	it.effect("holds nothing when it does not exist", () =>
+		Effect.gen(function* () {
+			const regions = [{ name: "gone", real: "/p/gone" }];
+			for (const [target, expected] of [
+				["/p/out/x", at("/own/x")],
+				["/p/gone/x", absent("/p/gone/x")],
+			] as const) {
+				assert.deepStrictEqual(yield* viaEffect(target, regions, platformOf), expected);
+				assert.deepStrictEqual(viaSync(target, regions, syncOf), expected);
+			}
+		}),
+	);
+
+	it.effect("fails the call when it cannot be read, wherever the target lies", () =>
+		Effect.gen(function* () {
+			const denied = new Set(["/p/r"]);
+			const regions = [{ name: "r", real: "/p/r" }];
+			const expected = refused("unreadable", "/p/r", "r");
+			const layer = Layer.mergeAll(
+				respelled(volume.layer, (fs) => ({ lstat: (path) => deny("lstat", denied)(path) ?? fs.lstat(path) })),
+				Path.layer,
+			);
+			assert.deepStrictEqual(yield* viaEffect("/own/x", regions, layer), expected);
+			const fileSystem: WalkerSyncFileSystem = {
+				...volume.sync,
+				lstat: (path) => denySync("lstat", denied)(path) ?? volume.sync.lstat(path),
+			};
+			assert.deepStrictEqual(viaSync("/own/x", regions, { fileSystem, path: posix }), expected);
+			// The port has no identity, so the region's real path is asked for too.
+			const unresolved: WalkerSyncFileSystem = {
+				...volume.sync,
+				realPath: (path) => denySync("realpath", denied)(path) ?? volume.sync.realPath(path),
+			};
+			assert.deepStrictEqual(viaSync("/own/x", regions, { fileSystem: unresolved, path: posix }), expected);
 		}),
 	);
 });
@@ -642,11 +801,29 @@ describe("win32 paths, through the injected Path", () => {
 		);
 	}
 
-	it.effect("recognises a region that is a drive, in either case of its letter", () =>
+	it.effect("walks a substituted drive as the directory it stands for", () =>
 		Effect.gen(function* () {
-			const drive = [{ name: "drive", real: "c:\\" }];
-			assert.deepStrictEqual(yield* viaEffect("C:\\", drive, win32Layer), at("c:\\", "drive"));
-			assert.deepStrictEqual(viaSync("C:\\", drive, win32Ops), at("c:\\", "drive"));
+			const substituted = (path: string) => (path === "S:\\" ? S : undefined);
+			const layer = Layer.mergeAll(
+				respelled(win32Layer, (fs) => ({
+					realPath: (path) => {
+						const real = substituted(path);
+						return real === undefined ? fs.realPath(path) : Effect.succeed(real);
+					},
+				})),
+				win32Path,
+			);
+			const fileSystem: WalkerSyncFileSystem = {
+				...win32Fs,
+				realPath: (path) => substituted(path) ?? win32Fs.realPath(path),
+			};
+			for (const [target, expected] of [
+				["S:\\stay\\k.txt", at(`${S}\\kit\\k.txt`, "shared")],
+				["S:\\out\\s.txt", refused("leaves", `${S}\\out`, "shared")],
+			] as const) {
+				assert.deepStrictEqual(yield* viaEffect(target, regions, layer), expected);
+				assert.deepStrictEqual(viaSync(target, regions, { fileSystem, path: win32 }), expected);
+			}
 		}),
 	);
 

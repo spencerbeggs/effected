@@ -233,7 +233,8 @@ satisfies the sync port directly (its sync interface carries `realPath` and
 
 The upward forms and `confineReal` run ONE generator,
 `src/internal/upwardMachine.ts`, yielding `Exists`, `RealPath` and
-`Present` requests (`confineByRegion`'s own machine adds `ReadLink`); `src/internal/upwardDrivers.ts` answers them through core
+`Present` requests (`confineByRegion`'s own machine adds `Entry` and
+`ReadLink`; keep `Present` free of the stats, which other ports may lack); `src/internal/upwardDrivers.ts` answers them through core
 `FileSystem` or the sync port (`stat` succeeding = exists; `realPath`
 throwing `ENOENT` = not found; `lstat` succeeding = present). Same rule as
 the downward walk: **never put a rule in a driver**.
@@ -287,9 +288,14 @@ which no walk calls: it serves the caller's own reads beside a walk.
   link unseen. A region's link leaves an end marker under its text on the
   step stack, so links on the way are judged first and name themselves.
   **An unrecognised region fails OPEN** (its links read as the caller's), the
-  opposite of `confineReal`'s exact compare. So a directory whose spelling
-  folds to a region's is settled by `dev`/`ino`, or refused when the port
-  has none, and a win32 device path is refused. A region is named in a
+  opposite of `confineReal`'s exact compare. So `dev`/`ino` decide whether a
+  directory is a region, and spelling never rules one out: the walk keeps its
+  directories as a linked chain of `Place`s, and "inside" is membership in
+  that chain. Never compare path prefixes there. A number a directory
+  shares with its parent, a `0` and a rounded `number` count as none; then
+  the path decides, and one that only folds alike is refused. `isSamePlace`
+  asks for more than one number, so a collision cannot accept a link that
+  leaves. A win32 device path is refused. A region is named in a
   refusal whenever its content, or a link of its own that led elsewhere, is
   at fault. `readLink` is optional on the port, so the sync form throws
   without it.

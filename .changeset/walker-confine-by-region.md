@@ -19,4 +19,5 @@ const checked = confineByRegion("/project/mounts/docs/guide.md", {
 
 * Regions may nest, and a link must end inside the innermost region that holds it
 * `RegionEscapeError` names the `region`, the `link` and the `reason` (`leaves`, `unresolvable` or `unreadable`); without a `region`, the failure is in the caller's own part of the filesystem
-* `WalkerSyncStats` has optional `dev` and `ino` fields, which `confineByRegionSync` reads to recognise a region spelled in another case on a filesystem that ignores case
+* A region is recognised by its device and inode, however it is spelled or reached. A region that is itself a link is a defect, and one that cannot be read fails the call as `unreadable`
+* `WalkerSyncStats` has optional `dev` and `ino` fields, which `confineByRegionSync` reads. `nodeWalkerFileSystem.lstat` answers them as `bigint` where a `number` would be rounded

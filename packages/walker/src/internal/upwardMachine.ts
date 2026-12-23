@@ -23,26 +23,31 @@ export interface PathOps {
 }
 
 /**
- * One request: whether a path exists (links followed), its real path, what
- * entry — a dangling link included — lives at the path itself (`lstat`, links
- * not followed), the text of the link at the path, or whether the caller
- * accepts a marker found in `dir`.
+ * One request: whether a path exists (links followed), its real path, whether
+ * ANY entry — a dangling link included — lives at the path itself (`lstat`,
+ * links not followed), what that entry is, the text of the link at the path,
+ * or whether the caller accepts a marker found in `dir`.
  */
 export type UpwardRequest =
 	| { readonly _tag: "Exists"; readonly path: string }
 	| { readonly _tag: "RealPath"; readonly path: string }
 	| { readonly _tag: "Present"; readonly path: string }
+	| { readonly _tag: "Entry"; readonly path: string }
 	| { readonly _tag: "ReadLink"; readonly path: string }
 	| { readonly _tag: "Accept"; readonly dir: string; readonly marker: string };
 
-/**
- * A presence answer: something lives at the path, nothing does, or the probe
- * failed. `id` names the entry on its device, `undefined` when the platform
- * does not say: two paths with one `id` are one entry.
- */
+/** A presence answer: something lives at the path, nothing does, or the probe failed. */
 export type PresentAnswer<C> =
+	{ readonly _tag: "Present" } | { readonly _tag: "NotFound" } | { readonly _tag: "Failed"; readonly cause: C };
+
+/**
+ * What lives at a path, links not followed. `id` is its device and inode, or
+ * `undefined` when the platform gives none that can be compared. Unlike
+ * `Present`, it reads the stats, so only a walk that needs them asks it.
+ */
+export type EntryAnswer<C> =
 	| {
-			readonly _tag: "Present";
+			readonly _tag: "Entry";
 			readonly kind: "Directory" | "SymbolicLink" | "Other";
 			readonly id: string | undefined;
 	  }
@@ -53,9 +58,13 @@ export type PresentAnswer<C> =
 export type ReadLinkAnswer<C> =
 	{ readonly _tag: "Ok"; readonly value: string } | { readonly _tag: "Failed"; readonly cause: C };
 
-/** The `id` of an entry, or `undefined` when either half is missing or the inode number is the "unknown" `0`. */
+/** Whether `value` is an exact integer: a `number` past the safe range stands for many inodes. */
+const isExact = (value: number | bigint | undefined): value is number | bigint =>
+	typeof value === "bigint" || Number.isSafeInteger(value);
+
+/** The `id` of an entry. An absent or rounded half names nothing, and nor does inode `0`, the usual "none". */
 export const entryId = (dev: number | bigint | undefined, ino: number | bigint | undefined): string | undefined =>
-	dev === undefined || !ino ? undefined : `${dev}:${ino}`;
+	isExact(dev) && isExact(ino) && BigInt(ino) !== 0n ? `${dev}:${ino}` : undefined;
 
 /**
  * A real-path answer. `NotFound` keeps the failure that reported it: a
@@ -71,6 +80,7 @@ export interface UpwardResponses<C> {
 	readonly Exists: boolean;
 	readonly RealPath: RealPathAnswer<C>;
 	readonly Present: PresentAnswer<C>;
+	readonly Entry: EntryAnswer<C>;
 	readonly ReadLink: ReadLinkAnswer<C>;
 	readonly Accept: boolean;
 }
@@ -86,8 +96,8 @@ export function* realPath<C>(path: string): Walk<RealPathAnswer<C>> {
 	return (yield { _tag: "RealPath", path }) as UpwardResponses<C>["RealPath"];
 }
 
-/** Asks what — a dangling link included — lives at `path` itself. */
-export function* present<C>(path: string): Walk<PresentAnswer<C>> {
+/** Asks whether anything — a dangling link included — lives at `path` itself. */
+function* present<C>(path: string): Walk<PresentAnswer<C>> {
 	return (yield { _tag: "Present", path }) as UpwardResponses<C>["Present"];
 }
 
@@ -99,6 +109,11 @@ function* exists(path: string): Walk<boolean> {
 /** Asks whether the caller accepts the `marker` that exists in `dir`. A driver with no predicate accepts it. */
 function* accepted(dir: string, marker: string): Walk<boolean> {
 	return (yield { _tag: "Accept", dir, marker }) as UpwardResponses<unknown>["Accept"];
+}
+
+/** Asks what — a dangling link included — lives at `path` itself. */
+export function* entryAt<C>(path: string): Walk<EntryAnswer<C>> {
+	return (yield { _tag: "Entry", path }) as UpwardResponses<C>["Entry"];
 }
 
 /** Asks for the text of the link at `path`. */

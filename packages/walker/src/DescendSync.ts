@@ -42,11 +42,12 @@ export interface WalkerSyncStats {
 	readonly size: number;
 	/**
 	 * The device the entry lives on. Only `confineByRegionSync` reads it, with
-	 * `ino`, to tell whether two spellings that differ in case name one
-	 * directory; without both it refuses such a path.
+	 * `ino`, to tell whether two paths name one directory; without both it goes
+	 * by the paths. A `number` past the safe integer range is rounded, so it
+	 * counts as absent: answer a `bigint` there.
 	 */
 	readonly dev?: number | bigint;
-	/** The entry's inode number on `dev`. */
+	/** The entry's inode number on `dev`; `0` counts as absent. */
 	readonly ino?: number | bigint;
 }
 

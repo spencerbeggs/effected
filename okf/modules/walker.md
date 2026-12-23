@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/walker/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T09:23:54Z
+  at: 2026-12-23T09:51:15Z
 x-okfit-integrity:
   generated:
-    body: b2f843f0692a1445
+    body: b10f132ef3a2a1a6
 ---
 
 # walker
@@ -547,7 +547,8 @@ answer is `RegionPath { real, exists, within }`, and the refusal is
 `RegionEscapeError { target, region?, link, reason, cause? }`.
 
 The machine is `internal/regionMachine.ts`, over the upward machine's
-requests and drivers, with one more request, `ReadLink`. The rules:
+requests and drivers, with two more requests, `Entry` and `ReadLink`. The
+rules:
 
 - **Every link is followed by its text**, one segment at a time from the
   root, whoever owns it. `realPath` on a link would pass through another
@@ -570,20 +571,45 @@ requests and drivers, with one more request, `ReadLink`. The rules:
   `unresolvable` in `confineReal`.
 
 An unrecognised region fails open: its links would be read as the caller's.
-`confineReal`'s exact comparison fails closed instead, so this machine needs
-more care with spelling. Node's JS `realpath` answers `/p/SHARED` for
-`/p/shared` on a filesystem that ignores case. So when a directory's path
-equals a region's but for case or Unicode normalization, the two are compared
-by device and inode, through the optional `dev` and `ino` of
-`WalkerSyncStats` in the sync form. The same directory is answered in the
-region's spelling, and a port that cannot tell is refused. On win32 a device
-path (`\\?\C:\x`) is refused as a target or a link's text and is a defect as a
-region. Bind mounts, a share of a local directory and win32 short names stay
-unrecognised, which the TSDoc says. NUL and the segments win32 reserves are
-`unresolvable`.
+So **identity decides whether a directory is a region, and spelling never rules
+one out**. Node's JS `realpath` answers `/p/SHARED` for `/p/shared` on a
+filesystem that ignores case, a case fold in JavaScript is not the
+filesystem's, and a region may be given through a link. Each region is
+`lstat`ed once at the start, and every directory the walk stands in is compared
+by device and inode, or by an equal path. The walk keeps those directories as a
+chain, a `..` steps back along it, and "inside a region" means that the
+region's directory is in the chain. No path prefix is compared, so regions
+whose spellings disagree still nest. The answer keeps the walked spelling.
 
-`__test__/ConfineByRegion.test.ts` runs both forms over one table, and
-`__test__/e2e/confine-by-region.e2e.test.ts` runs real links.
+- A region that is itself a link, or whose path holds a `..`, is a defect. One
+  that does not exist holds nothing. One that cannot be read fails every call
+  as `unreadable` with its name.
+- **Numbers that mean nothing count as none**: inode `0`, a `number` past the
+  safe integer range (a rounded one stands for many inodes), and a number the
+  directory shares with its parent, which is how one number for a whole
+  filesystem shows. The path then decides, with the region's `realPath` beside
+  it, and a path that is only alike under a case fold is refused.
+  `nodeWalkerFileSystem` asks again with `bigint` stats when node rounded one.
+- **A collision may refuse a path or widen `within`, never accept a link that
+  leaves.** A held link's end counts as inside when the walk passes the same
+  PATH again. Another path counts only if its number, its parent's number and
+  its folded name all agree.
+- On win32 a device path (`\\?\C:\x`) is refused as a target or a link's text
+  and is a defect as a region, and a substituted drive is walked as the
+  directory it stands for.
+- Two ways past remain, which the TSDoc says: a network share of a local
+  directory, and a mount, outside a region, of a directory inside it.
+
+A `..` in the target is the caller's own step: `region/dot/../own` with
+`dot -> .` leaves the region through no link and is accepted. A caller with an
+untrusted target normalizes it or checks `within`. NUL and the segments win32
+reserves are `unresolvable`.
+
+`__test__/ConfineByRegion.test.ts` runs both forms over one table and over
+ports with true, absent and wrong identities.
+`__test__/ConfineByRegion.property.test.ts` compares random trees with a second
+resolver that holds them as nodes, and
+`__test__/e2e/confine-by-region.e2e.test.ts` runs both forms over real links.
 
 ## Paths without a working directory (PosixPath)
 

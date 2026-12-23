@@ -19,9 +19,10 @@ export interface ConfineRegion {
 	/** The name an answer or a refusal gives the region. */
 	readonly name: string;
 	/**
-	 * The absolute REAL path of the region's directory, links resolved. It is
-	 * compared as it is: a region given by a path that goes through a link is
-	 * never recognised, and its links are then followed like the caller's own.
+	 * The absolute path of the region's directory. The directory counts, not
+	 * the spelling: it is recognised under another case, or when this path goes
+	 * through a link on its way. The last segment must not be a link itself.
+	 * A directory that does not exist holds nothing.
 	 */
 	readonly real: string;
 }
@@ -46,11 +47,14 @@ export interface ConfineByRegionOptions {
  * @public
  */
 export interface RegionPath {
-	/** The real path; for a path that does not exist, of the part that does, with the rest appended. */
+	/**
+	 * The real path, spelled as the walk reached it; for a path that does not
+	 * exist, of the part that does, with the rest appended.
+	 */
 	readonly real: string;
 	/** Whether anything lives at `real`. */
 	readonly exists: boolean;
-	/** The names of the regions that contain `real`, outermost first. */
+	/** The names of the regions that contain `real`, outermost first; those that share a directory, as listed. */
 	readonly within: ReadonlyArray<string>;
 }
 
@@ -64,8 +68,11 @@ export interface RegionPath {
  *   that names nothing it can check: a NUL character, or on win32 a segment
  *   the platform reserves, a drive-relative or driveless form, or a device
  *   path such as `\\?\C:\x`.
- * - `unreadable` — a link or a segment could not be read, so nothing shows
- *   where the path leads. The failure rides in the error's `cause`.
+ *   Also a directory that may be a region under another spelling, on a
+ *   platform that gives nothing to tell by.
+ * - `unreadable` — a link, a segment or a region's own directory could not be
+ *   read, so nothing shows where the path leads. The failure rides in the
+ *   error's `cause`.
  *
  * @public
  */
@@ -103,7 +110,11 @@ export class RegionEscapeError extends Schema.TaggedError<RegionEscapeError>()("
 	target: Schema.String,
 	/** The name of the region at fault; absent when the failure lies in no region. */
 	region: Schema.optionalKey(Schema.String),
-	/** The link, or for an unreadable path the segment, that stopped the walk, as a real directory and a name. */
+	/**
+	 * What stopped the walk: the link, or for an unreadable path the segment, as
+	 * a real directory and a name. It is `target` as it was passed when that
+	 * itself holds a NUL character or a name win32 reserves.
+	 */
 	link: Schema.String,
 	/** Why the path was refused. */
 	reason: RegionEscapeReason,
@@ -141,6 +152,11 @@ const toResult = <C>(target: string, outcome: RegionOutcome<C>): Result.Result<R
  * path, in a region or not, and `within` on the answer tells where it ended.
  * To hold the path to a base as well, check the answer with `confineReal`.
  *
+ * The path itself is the caller's, `..` included: `region/dot/../own` climbs
+ * out of the region when `dot` is a link to it, and no link leaves, so it is
+ * accepted. When `target` comes from someone you do not trust, normalize it
+ * first, or check `within` on the answer.
+ *
  * The walk takes one segment at a time from the filesystem root, as the
  * operating system does, so a `..` after a link climbs out of the link's
  * TARGET. Every link is followed by its text:
@@ -167,14 +183,18 @@ const toResult = <C>(target: string, outcome: RegionOutcome<C>): Result.Result<R
  *
  * A relative `target` or region is a **defect**: it would name a different
  * path in every working directory. On win32 so is a driveless `\repo`, and a
- * region written as a device path.
+ * region written as a device path. A region that is a link, or whose path
+ * holds a `..`, is a defect too. A region that cannot be read fails every call
+ * as `unreadable`, wherever `target` lies.
  *
- * Regions are recognised by their real paths. A region reached under another
- * case or Unicode normalization, on a filesystem that ignores them, is
- * recognised by its identity and answered in the region's own spelling. A
- * region reached by a path no link leads to (a bind mount, a network share of
- * a local directory, a win32 short name such as `SHARED~1`) is not
- * recognised. Use the returned path, not `target`: it is the location that was
+ * Every directory the walk stands in is compared with the regions by device
+ * and inode, so a region is recognised however it was reached: under another
+ * case, through a macOS firmlink, through a bind mount. Where the platform
+ * reports no usable number, a directory that differs from a region in case or
+ * Unicode normalization alone is refused. Two ways past remain: a network share of
+ * a local directory, which has a device of its own, and a mount of a directory
+ * INSIDE a region at a place outside it, which never passes the region's
+ * own directory. Use the returned path, not `target`: it is the location that was
  * checked. As with any check-then-use on a live filesystem, a link swapped in
  * between the check and the use is not covered.
  *
@@ -222,9 +242,8 @@ export const confineByRegion: (
  * The same walk from the same code, through the port's `lstat` and `readLink`,
  * with the thrown value as the `cause`. A relative `target` or region throws,
  * and so does a port without the optional `readLink`. A port whose `lstat`
- * answers no `dev` and `ino` cannot tell a region from a directory whose
- * spelling differs from it in case alone, and such a path is refused as
- * `unresolvable`. For a caller with no Effect runtime; inside Effect, use
+ * answers no `dev` and `ino` recognises a region by its path alone, and a path
+ * that differs from it in case is refused as `unresolvable`. For a caller with no Effect runtime; inside Effect, use
  * `confineByRegion`.
  *
  * @example
