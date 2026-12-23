@@ -26,6 +26,7 @@ const program = Effect.gen(function* () {
 * `OAuthClient` exchanges, refreshes and revokes. It sends each request once, and its error says whether a refresh token may be sent again
 * `OAuthMetadata.discover` reads an issuer's endpoints from its published metadata, `Pkce` makes the random values of a sign-in, and `TokenSet` holds the tokens so that they print as `<redacted>`
 * `@effected/oauth/node` has `Session`, which shares one sign-in between processes, lets one of them refresh at a time and refuses a store that is for another sign-in than the client, `TokenStore`, which keeps it in a private file that its `layer` encrypts when it first makes it with a macOS or Linux keychain at hand, `LoopbackCallback` and `Browser`
+* A callback that names another issuer than the client's, or none where the issuer says that it always does, ends the sign-in and its code is sent to nobody (RFC 9207). `OAuthClient.callbackIssuer` gives a program that calls `LoopbackCallback.listen` itself what to check
 * `@effected/oauth/testing` has `TestAuthServer`, an authorization server in memory that rotates refresh tokens and ends a sign-in on a second use, with an issuer, endpoints and access tokens of the test's own where it needs them
 
 The root and `./testing` have no `node:` import and run on Cloudflare Workers.

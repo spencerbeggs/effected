@@ -9,7 +9,7 @@
  * @packageDocumentation
  */
 
-export type { OAuthClientOptions, OAuthEndpoints } from "./OAuthClient.js";
+export type { CallbackIssuer, OAuthClientOptions, OAuthEndpoints } from "./OAuthClient.js";
 export { OAuthClient } from "./OAuthClient.js";
 export { OAuthExpired, OAuthMetadataError, OAuthRequestFailed, OAuthSaveFailed } from "./OAuthError.js";
 export { OAuthMetadata } from "./OAuthMetadata.js";

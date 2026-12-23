@@ -50,6 +50,14 @@ export interface TestAuthServerOptions {
 	 */
 	readonly endpoints?: OAuthEndpoints;
 	/**
+	 * Whether the server names its issuer in each callback, as RFC 9207 has it.
+	 * Then `authorize` answers `iss` too, and the metadata says so, so a callback
+	 * without it is refused. By default as `endpoints` says, and otherwise not:
+	 * many issuers do not, and a test that builds its callback from `code` and
+	 * `state` alone goes on working.
+	 */
+	readonly issuerInCallback?: boolean;
+	/**
 	 * The text of the access token of each grant, such as one shaped as a JWT
 	 * whose claims the client's `validate` reads. By default they are counted.
 	 *
@@ -162,12 +170,13 @@ const endpointsBelow = (issuer: string): OAuthEndpoints => {
 /** An address without its query, by which a request is matched. */
 const placeOf = ({ origin, pathname }: URL): string => `${origin}${pathname}`;
 
-const metadata = (issuer: string, endpoints: OAuthEndpoints) =>
+const metadata = (issuer: string, endpoints: OAuthEndpoints, issuerInCallback: boolean) =>
 	Response.json({
 		issuer,
 		authorization_endpoint: endpoints.authorization,
 		token_endpoint: endpoints.token,
 		...(endpoints.revocation === undefined ? {} : { revocation_endpoint: endpoints.revocation }),
+		...(issuerInCallback ? { authorization_response_iss_parameter_supported: true } : {}),
 		response_types_supported: ["code"],
 		grant_types_supported: ["authorization_code", "refresh_token"],
 		code_challenge_methods_supported: ["S256"],
@@ -331,7 +340,9 @@ export class TestAuthServer {
 	 * `OAuthClient.authorizeUrl` of this issuer, is a defect that says what is
 	 * wrong with it.
 	 */
-	readonly authorize: (url: string) => Effect.Effect<{ readonly code: string; readonly state: string }>;
+	readonly authorize: (
+		url: string,
+	) => Effect.Effect<{ readonly code: string; readonly state: string; readonly iss?: string }>;
 
 	/**
 	 * Every request that arrived at the token or revocation endpoint so far, in
@@ -382,6 +393,7 @@ export class TestAuthServer {
 		expiresIn = 3_600,
 		issuer = ISSUER,
 		endpoints: given,
+		issuerInCallback = given?.issuerInCallback ?? false,
 		accessToken,
 	}: TestAuthServerOptions = {}): TestAuthServer => {
 		const unusable = (option: string, why: string) => new Error(`TestAuthServer.make: \`${option}\` ${why}`);
@@ -515,7 +527,7 @@ export class TestAuthServer {
 			Effect.suspend(() => {
 				const answer = (response: Response) => HttpClientResponse.fromWeb(request, response);
 				if (request.method === "GET" && metadataAddresses.includes(url.href)) {
-					return Effect.succeed(answer(metadata(issuer, endpoints)));
+					return Effect.succeed(answer(metadata(issuer, endpoints, issuerInCallback)));
 				}
 				const endpoint = [tokenUrl, revocationUrl].find((each) => each !== undefined && placeOf(each) === placeOf(url));
 				if (endpoint === undefined) {
@@ -568,7 +580,7 @@ export class TestAuthServer {
 				const code = `test-code-${codes.size + 1}`;
 				const signIn: SignIn = { clientId, scope: query.get("scope"), resource: query.get("resource"), over: false };
 				codes.set(code, { signIn, redirectUri, challenge, used: false });
-				return Effect.succeed({ code, state });
+				return Effect.succeed({ code, state, ...(issuerInCallback ? { iss: issuer } : {}) });
 			});
 
 		return new TestAuthServer({

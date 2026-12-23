@@ -6,6 +6,7 @@ import type { SecureRandom } from "effect/crypto";
 import { ERROR_CODE } from "./internal/answer.js";
 import type { Answer } from "./internal/callbackServer.js";
 import { serve } from "./internal/callbackServer.js";
+import type { CallbackIssuer } from "./OAuthClient.js";
 import { Pkce } from "./Pkce.js";
 
 /**
@@ -18,6 +19,10 @@ import { Pkce } from "./Pkce.js";
  *   this one may not use it.
  * - `refused`: the issuer sent the browser back with an error, for example
  *   because the person said no.
+ * - `issuer_mismatch`: the callback names another issuer than the one that was
+ *   expected, or more than one, or none where one is required. Its code was not
+ *   used. Either the program's issuer is not written as the issuer writes it,
+ *   or another issuer answered.
  * - `timeout`: no callback came within the time limit.
  *
  * Its only text from the callback is `error`.
@@ -26,7 +31,7 @@ import { Pkce } from "./Pkce.js";
  */
 export class CallbackError extends Schema.TaggedError<CallbackError>()("CallbackError", {
 	/** Why there is no code; the routing key. */
-	reason: Schema.Literals(["port_taken", "refused", "timeout"]),
+	reason: Schema.Literals(["port_taken", "refused", "issuer_mismatch", "timeout"]),
 	/**
 	 * The issuer's OAuth error code, such as `access_denied`. Kept only when
 	 * there is one and it is 1 to 64 lowercase letters and underscores.
@@ -37,11 +42,13 @@ export class CallbackError extends Schema.TaggedError<CallbackError>()("Callback
 }) {}
 
 /**
- * How {@link LoopbackCallback.listen} listens.
+ * How {@link LoopbackCallback.listen} listens, and with `issuer` and
+ * `issuerRequired` which issuer the callback must come from.
+ * `OAuthClient.callbackIssuer` answers both for a client.
  *
  * @public
  */
-export interface LoopbackCallbackOptions {
+export interface LoopbackCallbackOptions extends CallbackIssuer {
 	/**
 	 * The port, for an issuer that accepts no other. Defaults to a free one, as
 	 * `0` does. A number that is no port, such as 70000, is a defect.
@@ -101,6 +108,15 @@ const refusal = (errors: ReadonlyArray<string>): CallbackError => {
 		: CallbackError.make({ reason: "refused", message: "the issuer refused the sign-in" });
 };
 
+const wrongIssuer = (named: ReadonlyArray<string>): CallbackError =>
+	CallbackError.make({
+		reason: "issuer_mismatch",
+		message:
+			named.length === 0
+				? "the callback names no issuer, and this issuer says that it always does"
+				: "the callback names another issuer than this sign-in's (a slash at its end counts)",
+	});
+
 const portTaken = (port: number): CallbackError =>
 	CallbackError.make({
 		reason: "port_taken",
@@ -109,7 +125,13 @@ const portTaken = (port: number): CallbackError =>
 
 /** What the server says to each request, settling `code` on the way. */
 const answerer = (
-	{ path, state, page }: { readonly path: string; readonly state: string; readonly page: string },
+	{
+		path,
+		state,
+		page,
+		issuer,
+		issuerRequired,
+	}: CallbackIssuer & { readonly path: string; readonly state: string; readonly page: string },
 	code: Deferred.Deferred<Redacted.Redacted<string>, CallbackError>,
 ) => {
 	let received = false;
@@ -121,8 +143,13 @@ const answerer = (
 
 		const [given, ...others] = query.getAll("state");
 		if (given === undefined || others.length > 0 || !ConstantTime.equal(state, given)) return NOT_OURS;
+		const named = query.getAll("iss");
+		const fromIssuer = named.length === 0 ? issuerRequired !== true : named.length === 1 && named[0] === issuer;
 		const errors = query.getAll("error");
-		if (errors.length > 0) {
+		// First, since neither a code nor an error of another issuer is this sign-in's.
+		if (issuer !== undefined && !fromIssuer) {
+			Deferred.doneUnsafe(code, Effect.fail(wrongIssuer(named)));
+		} else if (errors.length > 0) {
 			Deferred.doneUnsafe(code, Effect.fail(refusal(errors)));
 		} else {
 			const [value, ...more] = query.getAll("code");
@@ -146,7 +173,7 @@ const listen = Effect.fnUntraced(function* (options: LoopbackCallbackOptions = {
 		Deferred.interrupt,
 	);
 	// The span is around the server alone: its end would show `state` with the rest of the answer.
-	const bound = yield* serve(port, answerer({ path, state, page }, code)).pipe(
+	const bound = yield* serve(port, answerer({ ...options, path, state, page }, code)).pipe(
 		Effect.mapError(() => portTaken(port)),
 		Effect.withSpan("effected.oauth.LoopbackCallback.listen"),
 	);
@@ -183,6 +210,11 @@ export class LoopbackCallback {
 	 * 405, and a wrong, missing or repeated `state` 400. So is the right one with
 	 * no `error` and without exactly one `code`.
 	 *
+	 * With `issuer`, a callback with the right `state` that names another issuer
+	 * ends the wait as `issuer_mismatch`, before its `code` or `error` is used.
+	 * `OAuthClient.callbackIssuer` says what that protects from. Pass what it
+	 * answers, as below: without it nothing is checked.
+	 *
 	 * So a program that does not know the `state` cannot end the sign-in. One
 	 * that knows it can, with an `error` or a code of its own. The `state` is in
 	 * the authorize URL, and `Browser.open` shows that URL to programs that can
@@ -200,15 +232,14 @@ export class LoopbackCallback {
 	 *
 	 * @example
 	 * ```ts
-	 * import type { OAuthClient } from "@effected/oauth";
-	 * import { Pkce } from "@effected/oauth";
+	 * import { OAuthClient, Pkce } from "@effected/oauth";
 	 * import { Browser, LoopbackCallback } from "@effected/oauth/node";
 	 * import { Effect } from "effect";
 	 *
 	 * const signIn = (client: OAuthClient) =>
 	 *   Effect.gen(function* () {
 	 *     const { verifier, challenge } = yield* Pkce.make;
-	 *     const { redirectUri, state, code } = yield* LoopbackCallback.listen();
+	 *     const { redirectUri, state, code } = yield* LoopbackCallback.listen(OAuthClient.callbackIssuer(client));
 	 *     yield* Browser.open(client.authorizeUrl({ challenge, state, redirectUri }));
 	 *     return yield* client.exchange({ code: yield* code, verifier, redirectUri });
 	 *   }).pipe(Effect.scoped);

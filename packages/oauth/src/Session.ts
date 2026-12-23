@@ -4,6 +4,7 @@ import type { Digest, SecureRandom } from "effect/crypto";
 import type { ChildProcessSpawner } from "effect/process";
 import type { BrowserError } from "./Browser.js";
 import { Browser } from "./Browser.js";
+import { callbackIssuer } from "./internal/callbackIssuer.js";
 import { differences } from "./internal/identity.js";
 import { preflightOf } from "./internal/preflight.js";
 import type { Point } from "./internal/reached.js";
@@ -586,7 +587,9 @@ export class Session<E = never> {
 				const authorized = Effect.scoped(
 					Effect.gen(function* () {
 						const { verifier, challenge } = yield* Pkce.make;
+						const expected = callbackIssuer.get(client);
 						const { redirectUri, state, code } = yield* LoopbackCallback.listen({
+							...(expected === undefined ? {} : { issuer: expected[0], issuerRequired: expected[1] }),
 							...(timeout === undefined ? {} : { timeout }),
 							...(port === undefined ? {} : { port }),
 						});

@@ -877,6 +877,34 @@ describe("TestAuthServer", () => {
 		);
 	}
 
+	it.effect("names its issuer in the callback and says so in its metadata only when asked to", () =>
+		Effect.gen(function* () {
+			const { authorization, token } = {
+				authorization: "https://issuer.example.com/a",
+				token: "https://issuer.example.com/t",
+			};
+			for (const [options, names] of [
+				[{}, false],
+				[{ issuerInCallback: true }, true],
+				[{ endpoints: { authorization, token, issuerInCallback: true } }, true],
+				[{ endpoints: { authorization, token } }, false],
+				[{ endpoints: { authorization, token, issuerInCallback: true }, issuerInCallback: false }, false],
+			] as const) {
+				const server = TestAuthServer.make(options);
+				const client = yield* clientOf(server);
+				assert.strictEqual(OAuthClient.callbackIssuer(client).issuerRequired, names);
+				const answered = yield* server.authorize(
+					client.authorizeUrl({ challenge: "the-challenge", state: "the-state", redirectUri: REDIRECT_URI }),
+				);
+				assert.deepStrictEqual(answered, {
+					code: "test-code-1",
+					state: "the-state",
+					...(names ? { iss: server.issuer } : {}),
+				});
+			}
+		}),
+	);
+
 	it.effect("tells accessToken of no scope and no resource where none was asked for", () =>
 		Effect.gen(function* () {
 			const grants: Array<TestAuthGrant> = [];

@@ -65,6 +65,21 @@ const failing = (respond: () => Response | Promise<Response>, issuer: string = I
 	});
 
 describe("OAuthMetadata.discover", () => {
+	for (const [value, found] of [
+		[true, { ...ENDPOINTS, issuerInCallback: true }],
+		[false, ENDPOINTS],
+		[undefined, ENDPOINTS],
+	] as const) {
+		it.effect(`says whether each callback names the issuer: ${value}`, () => {
+			const fake = fakeFetch(() => json(metadata({ authorization_response_iss_parameter_supported: value })));
+			return Effect.gen(function* () {
+				assert.deepStrictEqual<unknown>(yield* OAuthMetadata.discover(ISSUER), found);
+				const client = yield* OAuthClient.make(withoutEndpoints);
+				assert.deepStrictEqual(OAuthClient.callbackIssuer(client), { issuer: ISSUER, issuerRequired: value === true });
+			}).pipe(Effect.provide(fake.layer));
+		});
+	}
+
 	it.effect("answers the endpoints in the issuer's document", () => {
 		const fake = fakeFetch(() => json(metadata()));
 		return Effect.gen(function* () {
@@ -187,6 +202,10 @@ describe("OAuthMetadata.discover", () => {
 		["no authorization endpoint", () => json(metadata({ authorization_endpoint: undefined }))],
 		["no token endpoint", () => json(metadata({ token_endpoint: undefined }))],
 		["a token endpoint that is no text", () => json(metadata({ token_endpoint: 1 }))],
+		[
+			"no yes or no to the issuer in the callback",
+			() => json(metadata({ authorization_response_iss_parameter_supported: "true" })),
+		],
 		["a revocation endpoint that is no text", () => json(metadata({ revocation_endpoint: null }))],
 		["challenge methods that are no list", () => json(metadata({ code_challenge_methods_supported: "S256" }))],
 	];

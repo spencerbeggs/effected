@@ -9,6 +9,7 @@ import type { OAuthRequestFailed, TokenSet } from "../src/index.js";
 import { Platform } from "../src/internal/platform.js";
 import type { BrowserError, CallbackError, TokenStoreError } from "../src/node.js";
 import { Session, TokenStore } from "../src/node.js";
+import { TestAuthServer } from "../src/testing.js";
 import { ask } from "./support/loopback.js";
 import type { World } from "./support/session.js";
 import {
@@ -200,6 +201,66 @@ describe("signIn", () => {
 			yield* outcome(session.signIn({ open: no, port: first }).pipe(Effect.provide(Crypto)));
 			assert.strictEqual(port, first);
 			assert.deepStrictEqual(yield* world.server.requests, []);
+		}),
+	);
+
+	/** Consents at `server`, and changes the callback before the browser follows it. */
+	const consentWith = (server: TestAuthServer, url: string, change: (query: URLSearchParams) => void) =>
+		Effect.gen(function* () {
+			const callback = new URL(new URL(url).searchParams.get("redirect_uri") ?? "");
+			for (const [name, value] of Object.entries(yield* server.authorize(url))) callback.searchParams.set(name, value);
+			change(callback.searchParams);
+			yield* ask(callback.href);
+		});
+
+	inWorld("sends no code or verifier when another issuer's code comes back", {}, (world) =>
+		Effect.gen(function* () {
+			const honest = TestAuthServer.make({ issuer: "https://honest.example.com", issuerInCallback: true });
+			const session = yield* world.makeSession();
+			// This client's issuer sends the browser on to an honest one, with this sign-in's state and challenge.
+			const open = (url: string) => {
+				const onward = new URL("https://honest.example.com/oauth/authorize");
+				onward.search = new URL(url).search;
+				return consentAt(honest, onward.href);
+			};
+			const step = session.signIn({ open }).pipe(Effect.provide(Crypto));
+			assert.strictEqual(yield* outcome(step), "CallbackError issuer_mismatch");
+			assert.deepStrictEqual(yield* world.server.requests, []);
+			assert.deepStrictEqual(yield* honest.requests, []);
+			assert.isUndefined(yield* world.stored);
+		}),
+	);
+
+	inWorld(
+		"takes a callback that names the client's issuer, as its metadata says",
+		{ issuerInCallback: true },
+		(world) =>
+			Effect.gen(function* () {
+				const session = yield* world.makeSession();
+				const signIn = (open: (url: string) => Effect.Effect<void>) =>
+					outcome(session.signIn({ open }).pipe(Effect.provide(Crypto)));
+				assert.strictEqual(yield* signIn((url) => consentAt(world.server, url)), access(1));
+				const without = (url: string) => consentWith(world.server, url, (query) => query.delete("iss"));
+				assert.strictEqual(yield* signIn(without), "CallbackError issuer_mismatch");
+				assert.lengthOf(yield* world.server.requests, 1);
+			}),
+	);
+
+	inWorld("checks the issuer of a client that is a copy, and of one with endpoints of its own", {}, (world) =>
+		Effect.gen(function* () {
+			const { authorization, token } = {
+				authorization: `${world.server.issuer}/oauth/authorize`,
+				token: `${world.server.issuer}/oauth/token`,
+			};
+			const own = yield* world.clientWith({ endpoints: { authorization, token } });
+			for (const client of [{ ...world.client }, own] as ReadonlyArray<typeof world.client>) {
+				const session = yield* Session.make({ client }).pipe(Effect.provideService(TokenStore, world.store));
+				const foreign = (url: string) =>
+					consentWith(world.server, url, (query) => query.set("iss", "https://honest.example.com"));
+				const step = session.signIn({ open: foreign }).pipe(Effect.provide(Crypto));
+				assert.strictEqual(yield* outcome(step), "CallbackError issuer_mismatch");
+				assert.lengthOf(yield* world.server.requests, 0);
+			}
 		}),
 	);
 

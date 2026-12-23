@@ -11,6 +11,7 @@ const Document = Schema.fromJsonString(
 		authorization_endpoint: Schema.String,
 		token_endpoint: Schema.String,
 		revocation_endpoint: Schema.optionalKey(Schema.String),
+		authorization_response_iss_parameter_supported: Schema.optionalKey(Schema.Boolean),
 		code_challenge_methods_supported: Schema.optionalKey(Schema.Array(Schema.String)),
 	}),
 );
@@ -58,6 +59,7 @@ export const discover = Effect.fn("effected.oauth.OAuthMetadata.discover")(funct
 		authorization: document.authorization_endpoint,
 		token: document.token_endpoint,
 		...(document.revocation_endpoint === undefined ? {} : { revocation: document.revocation_endpoint }),
+		...(document.authorization_response_iss_parameter_supported === true ? { issuerInCallback: true } : {}),
 	};
 	yield* checkEndpoints(issuer, endpoints);
 	const methods = document.code_challenge_methods_supported;

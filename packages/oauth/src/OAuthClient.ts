@@ -1,6 +1,7 @@
 import { Clock, Context, Duration, Effect, Redacted } from "effect";
 import { HttpClient } from "effect/http";
 import { errorCodeOf, tokensOf } from "./internal/answer.js";
+import { callbackIssuer } from "./internal/callbackIssuer.js";
 import { discover } from "./internal/discovery.js";
 import { checkEndpoints, checkIssuer } from "./internal/endpoints.js";
 import { identify } from "./internal/identity.js";
@@ -26,6 +27,30 @@ export interface OAuthEndpoints {
 	readonly token: string;
 	/** Where tokens are revoked, where the issuer has such an address. */
 	readonly revocation?: string;
+	/**
+	 * Whether the issuer says that it names itself in each callback, as the
+	 * `iss` of RFC 9207: `authorization_response_iss_parameter_supported` in its
+	 * metadata. A callback without it is then refused. Left out, only one that
+	 * names another issuer is.
+	 */
+	readonly issuerInCallback?: boolean;
+}
+
+/**
+ * The issuer that a callback must come from, as {@link OAuthClient.callbackIssuer}
+ * answers it and `LoopbackCallback.listen` takes it.
+ *
+ * @public
+ */
+export interface CallbackIssuer {
+	/**
+	 * The client's issuer. A callback that names another one is refused. They are
+	 * compared as strings, so a slash at the end counts. Left out, no callback is
+	 * checked.
+	 */
+	readonly issuer?: string;
+	/** Whether a callback that names no issuer is refused too. Means nothing without `issuer`. */
+	readonly issuerRequired?: boolean;
 }
 
 /**
@@ -39,8 +64,9 @@ export interface OAuthEndpoints {
 export interface OAuthClientOptions<E, R> {
 	/**
 	 * The issuer's address: https, or http on `127.0.0.1`, `[::1]` or
-	 * `localhost`. Without `endpoints` it must be exactly what the issuer calls
-	 * itself, a slash at the end included.
+	 * `localhost`. It must be exactly what the issuer calls itself, a slash at
+	 * the end included: the metadata, and a callback that names its issuer, are
+	 * compared with it.
 	 */
 	readonly issuer: string;
 	/** The id the issuer gave this program. */
@@ -247,6 +273,27 @@ export class OAuthClient<E = never> {
 	}
 
 	/**
+	 * The issuer that `client`'s callback must come from, to give to
+	 * `LoopbackCallback.listen` or to a callback of your own.
+	 *
+	 * @remarks
+	 * It is for a program that can sign in to several issuers. A bad one may send
+	 * the browser on to an honest one with this sign-in's `state`, and the honest
+	 * one's code would then go to the bad one. RFC 9207 has the issuer name
+	 * itself in the callback, as `iss`: compare that with `issuer` before you use
+	 * a `code` or an `error`, and refuse it where it differs or is there twice,
+	 * and where it is missing and `issuerRequired` is `true`. An issuer that
+	 * sends no `iss`, and does not say that it does, cannot be checked.
+	 *
+	 * A copy such as `{ ...client }` has the same one. A client built member by
+	 * member has none, and the answer is empty.
+	 */
+	static readonly callbackIssuer = (client: Pick<OAuthClient<unknown>, "authorizeUrl">): CallbackIssuer => {
+		const expected = callbackIssuer.get(client);
+		return expected === undefined ? {} : { issuer: expected[0], issuerRequired: expected[1] };
+	};
+
+	/**
 	 * A client for one issuer, over the `HttpClient` provided here.
 	 *
 	 * @remarks
@@ -426,7 +473,8 @@ export class OAuthClient<E = never> {
 			return url.href;
 		};
 
-		return identify(new OAuthClient<E>({ authorizeUrl, exchange, refresh, revoke }), options);
+		const client = new OAuthClient<E>({ authorizeUrl, exchange, refresh, revoke });
+		return callbackIssuer.set(identify(client, options), [issuer, endpoints.issuerInCallback === true]);
 		// The checks of given endpoints fail with nothing but `insecure`, which their own type does not say.
 	}) as (typeof OAuthClient)["make"];
 }

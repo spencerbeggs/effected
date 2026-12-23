@@ -55,15 +55,18 @@ sources:
   - id: rfc-8707
     resource: https://www.rfc-editor.org/rfc/rfc8707
     title: "RFC 8707: Resource Indicators for OAuth 2.0"
+  - id: rfc-9207
+    resource: https://www.rfc-editor.org/rfc/rfc9207
+    title: "RFC 9207: OAuth 2.0 Authorization Server Issuer Identification"
   - id: rfc-7009
     resource: https://www.rfc-editor.org/rfc/rfc7009
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T17:21:45Z
+  at: 2026-12-23T17:24:47Z
 x-okfit-integrity:
   generated:
-    body: 24705040609400dd
+    body: 7e37eeac9f6cb980
 ---
 
 # `@effected/oauth`
@@ -91,6 +94,8 @@ Boundary tier: `HttpClient`, `Digest`, `SecureRandom` and, for `./node`, `ChildP
 | `src/TokenStore.ts` | `TokenStore` and its four layers, `TokenStoreError`, `SignInRecord` |
 | `src/Session.ts` | `Session`, `SignInRequired`: one stored sign-in, used and refreshed by many processes |
 | `src/internal/identity.ts` | which sign-in a store and a client are for: the text that names the file, and the comparison in `Session.make` |
+| `src/internal/mark.ts` | a value put on one of this package's objects under a registered symbol, redacted, and read back with care |
+| `src/internal/callbackIssuer.ts` | the mark for the issuer that a client's callback must come from |
 | `src/internal/preflight.ts` | what a store checks before a sign-in begins, which the public service does not show |
 | `src/internal/reached.ts` | the two points of a client's step that `Session` hears of and an error does not say |
 | `src/internal/storeFile.ts` | the store file's name, its two forms and their encryption |
@@ -127,6 +132,7 @@ A refresh token is good once at an issuer that rotates it, and a second use can 
 - Both specifications leave one slash that ends the path out of the address, and both require the document's `issuer` to be identical to the one asked for. So `https://issuer.example.com/a/` and `https://issuer.example.com/a` ask the same address, and the document is good for the one it names.
 - The issuer is checked before anything is sent, and every endpoint of the document by the rule for endpoints given by hand: https, or http on a loopback host for an issuer that is itself http on one.
 - A list of challenge methods without `S256` is refused. No list is accepted, although RFC 8414 reads that as no PKCE, because an issuer that supports it may leave the list out.
+- `authorization_response_iss_parameter_supported` becomes `issuerInCallback` on the endpoints, only where it is `true`, so it survives when a program keeps them. Endpoints given by hand without it get the check of an `iss` that is there, and none of a missing one. A value that is no boolean makes the document malformed, since dropping it would turn the check off unseen.
 - A revocation endpoint may be missing. One that is no text makes the document malformed, since dropping it would turn revocation off unseen.
 - A connection lost while a 200's document is read is `unreachable`. A document that is too long or not UTF-8 is `malformed`. A token request calls all three `unreadable_answer`.
 - An issuer has no query or fragment. Neither they nor a user name are in the addresses, and the document must still name the issuer in full.
@@ -155,6 +161,9 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 - A program that does not know the `state` cannot end the sign-in. One that can list process arguments may read it from the URL while the browser's helper runs, and then send an `error`, or a code of its own, that counts. It never learns the verifier.
 - Any program on the machine can reach the port, so only a `GET` of the path with the right `state`, given exactly once, counts. The rest is refused (404, 405, 400) and settles nothing. The right `state` without an `error` and without exactly one `code` is a 400 as well. `ConstantTime.equal` compares the state; no test can show that it is constant-time.
 - An `error` settles as `refused`, also beside a `code`. Its text is kept only when it is a single OAuth error code, by the pattern `OAuthRequestFailed` uses.
+- With `issuer`, a callback with the right `state` whose `iss` is another one, is there twice, or is missing where `issuerRequired`, settles as `issuer_mismatch` before its `code` or `error` is used.[^rfc-9207] It settles and does not wait on: who knows the `state` can end the sign-in anyway, and a person whose program has the issuer written wrongly learns it now and not after five minutes. Both are compared as strings, so a slash at the end counts. The message shows nothing of the request.
+- That is the defence against a mix-up: in a program with several issuers a bad one sends the browser on to an honest one with this sign-in's `state` and challenge, and would get the honest one's code with the verifier. An issuer that sends no `iss` and does not announce it leaves such a program exposed. One with a single fixed issuer is not.
+- `Session.signIn` always passes the client's issuer. A program that calls `listen` itself passes `OAuthClient.callbackIssuer(client)`. It is a static that reads a mark, and not a member of the client: a member would show an issuer that may hold a password to whoever prints the client, and would break the type of a wrapper that lacks it. A client built member by member has no mark, and its callback is not checked.
 - `code` settles once, by the first callback that counts or by the time limit, which runs on the `Clock` from `listen`. The page follows what was settled and not the request: a reload after success still says that it worked, and a callback after the time limit does not. A caller's `page` is therefore shown only for a code.
 - A failure to listen on a port is `port_taken`, a permission that is missing included. A `port` that is no port number and a `path` that is no URL path are defects.
 - The page's address holds the code. Every answer has `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `nosniff` and a Content-Security-Policy that allows inline styles, for a caller's page, and nothing else.
@@ -235,7 +244,7 @@ On 2026-12-23 a person ran the built package on macOS with `TokenStore.layer`, a
 
 `Session` puts the client, the callback, the browser and the store together. The one thing it must never do is send a refresh token that the issuer has spent, since that ends the whole sign-in. `make` needs a `TokenStore` alone.
 
-A store in a file and the client each carry their issuer, client id and `resource`, and `make` dies where they differ: the program would store the tokens of one sign-in as another's. It is a defect because it is a mistake in the program, and it names the fields and no value, since an issuer may hold a password. Both are compared by the values that name the store's file, so exactly the pairs that share a file pass, and an empty `resource` is not a missing one. They are carried under a symbol, redacted, so the public types do not show them and a copy such as `{ ...store }` keeps them. The symbol is a registered one, so two installed copies of the package compare as well, and so is that of the check before a sign-in. What each carries is therefore a contract between versions: its key ends in a number that changes with the shape, and a value of another shape counts as none. Two copies that do not share one `effect` cannot open each other's identity, so nothing is compared there. `layerMemory` and a caller's own store carry none and take any client.
+A store in a file and the client each carry their issuer, client id and `resource`, and `make` dies where they differ: the program would store the tokens of one sign-in as another's. It is a defect because it is a mistake in the program, and it names the fields and no value, since an issuer may hold a password. Both are compared by the values that name the store's file, so exactly the pairs that share a file pass, and an empty `resource` is not a missing one. They are carried under a symbol, redacted, so the public types do not show them and a copy such as `{ ...store }` keeps them. The symbol is a registered one, so two installed copies of the package compare as well, and so are those of the check before a sign-in and of the issuer a callback must come from. What each carries is therefore a contract between versions: its key ends in a number that changes with the shape, and a value of another shape counts as none. Two copies that do not share one `effect` cannot open each other's identity, so nothing is compared there. `layerMemory` and a caller's own store carry none and take any client.
 
 `accessToken` and `refused` need nothing more, and only `signIn` needs `SecureRandom` and `Digest`, and `ChildProcessSpawner` where the caller opens nothing itself.
 
@@ -306,6 +315,7 @@ The stored record is in one of these states. **Good** means that the access toke
 - `next` queues what happens to later requests to those endpoints, one each, and never touches a metadata read. Only `drop_answer` acts on the request. `offline` fails with a `TransportError` for the very request object, with a refused `connect` as its cause, which is what `not_sent` asks for, and does not record the request.
 - `refuse` is 401 `invalid_client`: a code that the client reads neither as an ended sign-in nor, on a revocation, as a token already gone.
 - `issuer` and `endpoints` are held to the client's own rule for them, and `make` throws where one fails it. Without a given `revocation` neither the server nor its metadata has one. `token` and `revocation` at one address are refused, also where only a query differs, because a request is matched by origin and path and could be for either. `authorization` may equal one of them. A query of `token` or `revocation` must come with each request; that of `authorization` is not checked.
+- `issuerInCallback` has `authorize` answer `iss` and the metadata announce it, by default as the given `endpoints` say and otherwise not. A default of yes would refuse the callback of every test that builds it from `code` and `state` alone.
 - `accessToken` makes the text of each access token from what was consented to and the time. The server keeps none of them and finds a sign-in by its refresh tokens alone, so a repeated text means nothing to it. A real issuer may end the sign-in when an access token is revoked. The text is made before anything is spent, so where `accessToken` throws or answers an empty text the request dies and its code or refresh token is still good.
 - Its codes and tokens are counted, not random, unless `accessToken` makes the latter, and `requests` shows them in the clear.
 
@@ -320,6 +330,7 @@ What it leaves out is listed in its TSDoc: registration, client secrets, `resour
 [^core-http-client]: `.repos/effect/packages/effect/src/http/HttpClient.ts` — `make`, `endSpanWithStatusError`, `withScope`
 [^http-tracing]: `packages/http/src/HttpTracing.ts` — `HttpTracing.withoutPropagation`
 [^rfc-6749]: <https://www.rfc-editor.org/rfc/rfc6749> — section 4.1.2
+[^rfc-9207]: <https://www.rfc-editor.org/rfc/rfc9207> — sections 2.3, 2.4 and 3
 [^rfc-8707]: <https://www.rfc-editor.org/rfc/rfc8707> — section 2.2
 [^rfc-7636]: <https://www.rfc-editor.org/rfc/rfc7636> — section 4.1
 [^rfc-8414]: <https://www.rfc-editor.org/rfc/rfc8414> — sections 3.1 to 3.3

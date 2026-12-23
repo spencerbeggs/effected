@@ -28,7 +28,7 @@ import { TestAuthServer } from "@effected/oauth/testing";
   - **`signOut`** clears the store and then revokes. It succeeds where nobody is signed in.
   - **`resendWithin`** is only for an issuer that documents a grace period for a second use of a refresh token.
 - **`TokenStore`** keeps one sign-in for one `issuer`, `clientId` and `resource` in `directory`. `layer` encrypts a new file with a key in the system keychain where there is one, and makes a plain one (mode 0600) elsewhere. Later writes keep the form of the file they find. `layerKeychain` refuses instead of falling back, and encrypts a plain file at the next write. `layerFile` runs no keychain program, and `layerMemory` is for tests. `store.protection` says which it is, for a warning to the person. Bind the layer to a `const`, and use the same one in every program that shares the sign-in.
-- **`LoopbackCallback.listen({ port?, path?, timeout?, page? })`** (scoped) → `{ redirectUri, state, code }` on `127.0.0.1`. **`Browser.open(url)`** opens https, or http on a loopback host, without a shell.
+- **`LoopbackCallback.listen({ port?, path?, timeout?, page?, issuer?, issuerRequired? })`** (scoped) → `{ redirectUri, state, code }` on `127.0.0.1`. Spread `OAuthClient.callbackIssuer(client)` into it: without `issuer` no callback's issuer is checked. `Session.signIn` does that itself. **`Browser.open(url)`** opens https, or http on a loopback host, without a shell.
 
 ```ts
 import { OAuthClient } from "@effected/oauth";
@@ -80,6 +80,7 @@ export const Live = Store.pipe(Layer.provideMerge(Layer.merge(Crypto, FetchHttpC
   - `validate(tokens)` refuses a token set, such as the wrong account's: the tokens are revoked and the caller gets your error.
   - Each request may take `timeout`, 30 seconds by default.
 - **`OAuthMetadata.discover(issuer)`** reads the endpoints alone: RFC 8414's address first, and OpenID Connect Discovery's after a 404. Keep the answer to spare later runs the request.
+  - `OAuthClient.callbackIssuer(client)` → `{ issuer?, issuerRequired? }`, for a callback you receive yourself: refuse an `iss` that differs or comes twice, and a missing one where `issuerRequired`. It is empty for a client built member by member, and a spread copy keeps it.
 - **`Pkce.make`** → `{ verifier, challenge }`, `Pkce.challengeOf(verifier)`, and `Pkce.state`.
 - **`TokenSet`** has `accessToken`, `refreshToken?`, `expiresAt?` and `scope?`, the tokens `Redacted`. `TokenSet.isExpired(tokens, now, skew?)`. Encoding the class to JSON fails on purpose. `TokenSet.Stored` is the codec that writes the secrets, for a store.
 
@@ -99,6 +100,7 @@ export const Live = Store.pipe(Layer.provideMerge(Layer.merge(Crypto, FetchHttpC
 | | `malformed`, `newer_version` | only `clear` or `signOut` removes the file |
 | | `keychain_unavailable` | `layerKeychain` found none |
 | `CallbackError` | `port_taken`, `refused`, `timeout` | no code came |
+| | `issuer_mismatch` | the callback names another issuer than the client's, or none where one is required. Its code was not sent. Check the `issuer` for a slash at its end |
 | `BrowserError` | `unsupported_url`, `not_opened` | print the URL |
 | `OAuthMetadataError` | `unreachable`, `refused`, `malformed`, `issuer_mismatch`, `insecure`, `no_s256` | the endpoints are not known or not safe |
 
@@ -111,10 +113,11 @@ export const Live = Store.pipe(Layer.provideMerge(Layer.merge(Crypto, FetchHttpC
 - **The keychain protects a copy of the encrypted file alone.** A copy that also has the keychain, such as a backup of the home directory, is only as safe as the keychain's own password. It does not stop another program of the same person. Windows has no keychain here.
 - **Pass `endpoints` where `signOut` must work offline.** Without them `OAuthClient.make` fails first, and the sign-in stays stored. With them `signOut` clears the store, and then fails with `OAuthRequestFailed` because it could not revoke.
 - **An MCP server prints nothing on stdout.** On `SignInRequired` it answers that the person must sign in with the CLI, and does not open a browser by itself.
+- **A program with several issuers is exposed to a mix-up where one sends no `iss`** (RFC 9207) and does not announce it: a bad issuer can then get an honest one's code. With `endpoints` of your own, set `issuerInCallback: true` where the issuer's metadata has `authorization_response_iss_parameter_supported`.
 - **Many issuers give a refresh token only for the scope `offline_access`.** Without one the sign-in ends with the access token.
 - **When you call `refresh` yourself**, let one caller refresh at a time, pass `save`, and give `save` a time limit. After any failure not named above, do not send that token again.
 - A `Session`'s refresh cannot be interrupted, and takes about a minute at most with the defaults.
 
 ## Testing
 
-`TestAuthServer.make({ issuer?, endpoints?, accessToken?, grace?, expiresIn? })` → `{ issuer, layer, authorize, requests, next, signInEnded }`: an issuer in memory that rotates refresh tokens and ends the sign-in on a second use. `issuer` and `endpoints` are for a client that is given its own, and the metadata names the same ones. `accessToken(grant)` makes the text of each access token, such as a JWT-shaped one whose claims `validate` reads: `grant` has `operation`, `clientId`, `scope?`, `resource?`, `expiresIn` (seconds) and `issuedAt` (milliseconds). Provide `server.layer` to `OAuthClient.make`, so that the real client runs. `authorize(url)` consents and answers `{ code, state }`. `next("offline")`, `"hang"`, `"html"`, `"refuse"`, `"drop_answer"` or `{ status, body }` sets what happens to one request. Count `requests` to prove that a token was sent once; `signInEnded` alone does not. Give `Session` `TokenStore.layerMemory`. Never let a test use `TokenStore.layer` or `layerKeychain` with a real spawner: they write to the real keychain.
+`TestAuthServer.make({ issuer?, endpoints?, issuerInCallback?, accessToken?, grace?, expiresIn? })` → `{ issuer, layer, authorize, requests, next, signInEnded }`: an issuer in memory that rotates refresh tokens and ends the sign-in on a second use. `issuer` and `endpoints` are for a client that is given its own, and the metadata names the same ones. `accessToken(grant)` makes the text of each access token, such as a JWT-shaped one whose claims `validate` reads: `grant` has `operation`, `clientId`, `scope?`, `resource?`, `expiresIn` (seconds) and `issuedAt` (milliseconds). Provide `server.layer` to `OAuthClient.make`, so that the real client runs. `authorize(url)` consents and answers `{ code, state }`, and `iss` too with `issuerInCallback`, which the metadata then announces. `next("offline")`, `"hang"`, `"html"`, `"refuse"`, `"drop_answer"` or `{ status, body }` sets what happens to one request. Count `requests` to prove that a token was sent once; `signInEnded` alone does not. Give `Session` `TokenStore.layerMemory`. Never let a test use `TokenStore.layer` or `layerKeychain` with a real spawner: they write to the real keychain.

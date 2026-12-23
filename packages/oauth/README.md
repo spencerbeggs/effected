@@ -227,6 +227,15 @@ Retry your own API's requests as you like, with a client of their own.
 
 Where the issuer documents a grace period for a second use of a refresh token, pass `resendWithin` to `Session.make`, clearly shorter than that period. A refresh that got no answer is then tried once more.
 
+## Several issuers
+
+A program that lets the person choose an issuer may meet a bad one. It can send the browser on to an honest issuer with this sign-in's `state`, and the honest one's code would then go to the bad one, with the verifier that redeems it. [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) has an issuer name itself in the callback, as `iss`. `signIn` refuses a callback that names another issuer than the client's, and one that names none where the issuer's metadata says that it always does. It fails as `CallbackError` with the reason `issuer_mismatch`, and the code is sent to nobody.
+
+- **An issuer that sends no `iss` and does not announce it is not covered.** The code of such an issuer looks like any other, so a program with several issuers stays exposed there. With one fixed issuer there is nothing to mix up.
+- **Write the `issuer` exactly as the issuer does.** They are compared as strings, and a slash at the end counts, also where you give `endpoints` yourself.
+- **Endpoints of your own say it themselves.** Add `issuerInCallback: true` where the metadata has `authorization_response_iss_parameter_supported`. `OAuthMetadata.discover` answers it.
+- **With `LoopbackCallback.listen` alone, pass `OAuthClient.callbackIssuer(client)`.** Without it nothing is checked. A callback of your own compares with the same `issuer` and `issuerRequired`.
+
 ## Refuse the wrong account
 
 `validate` looks at each token set before anyone gets it. When it fails, the tokens are revoked and your error is the caller's.
@@ -269,6 +278,7 @@ const connect = OAuthClient.make({
 });
 
 // Keep `state` and `verifier` for this person until the callback, and compare `state` with the one it brings.
+// With several issuers, compare its `iss` with `OAuthClient.callbackIssuer(client)` too.
 const begin = Effect.gen(function* () {
   const client = yield* connect;
   const { verifier, challenge } = yield* Pkce.make;
@@ -286,7 +296,7 @@ A caller of `OAuthClient.refresh` lets one refresh run at a time, passes `save`,
 
 ## Testing
 
-`TestAuthServer` rotates refresh tokens and ends a sign-in on a second use, as a strict issuer does. `next` sets what happens to one request. For a client with settings of its own, give the server the same `issuer` and `endpoints`, and with `accessToken` the text of its tokens, such as a JWT whose claims your `validate` reads.
+`TestAuthServer` rotates refresh tokens and ends a sign-in on a second use, as a strict issuer does. `next` sets what happens to one request. For a client with settings of its own, give the server the same `issuer` and `endpoints`, and with `accessToken` the text of its tokens, such as a JWT whose claims your `validate` reads. With `issuerInCallback` it names its issuer in the callback, and `authorize` answers `iss` for you to pass on.
 
 ```ts
 import { OAuthClient } from "@effected/oauth";

@@ -8,8 +8,9 @@
 | `Browser` | Class | Opens the person's browser. | from `@effected/oauth/node` — open a url in the person's default browser, no shell, print the url when it fails |
 | `BrowserError` | Class | The browser was not opened, so the person needs the URL some other way: print it. | from `@effected/oauth/node` — handle a browser that did not open, show the person the url |
 | `CallbackError` | Class | No authorization code came. | from `@effected/oauth/node` — handle a sign-in the person refused, a taken callback port, a login timeout |
+| `CallbackIssuer` | Interface | The issuer that a callback must come from, as `OAuthClient.callbackIssuer` answers it and `LoopbackCallback.listen` takes it. | |
 | `LoopbackCallback` | Class | Receives the authorization code on this machine, as RFC 8252 describes for programs that open the system's browser. | from `@effected/oauth/node` — receive an oauth redirect on `127.0.0.1`, local callback server for a cli login, check state |
-| `LoopbackCallbackOptions` | Interface | How `LoopbackCallback.listen` listens. | from `@effected/oauth/node` |
+| `LoopbackCallbackOptions` | Interface | How `LoopbackCallback.listen` listens, and with `issuer` and `issuerRequired` which issuer the callback must come from. `OAuthClient.callbackIssuer` answers both for a client. | from `@effected/oauth/node` |
 | `LoopbackListener` | Interface | A server that waits for one sign-in's callback. | from `@effected/oauth/node` |
 | `OAuthClient` | Class | Signs a person in to one issuer with the authorization-code flow, PKCE and no client secret. | exchange an authorization code, refresh an access token once, revoke tokens, build an authorize url, log in without a client secret |
 | `OAuthClientOptions` | Interface | What `OAuthClient.make` takes. | |

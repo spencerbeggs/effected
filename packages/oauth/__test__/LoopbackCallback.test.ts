@@ -179,6 +179,90 @@ describe("a callback with the right state", () => {
 	);
 });
 
+describe("the issuer in a callback", () => {
+	const ISSUER = "https://issuer.example.com";
+	const OTHER = "https://other.example.com";
+	type Fields = ReadonlyArray<readonly [string, string]>;
+	const CODE: Fields = [["code", "the-code"]];
+	const ERROR: Fields = [["error", "access_denied"]];
+	const mismatches: ReadonlyArray<readonly [what: string, iss: ReadonlyArray<string>, required: boolean]> = [
+		["is another one", [OTHER], false],
+		["is another one, where it is required", [OTHER], true],
+		["has a slash more", [`${ISSUER}/`], false],
+		["differs in case", ["https://ISSUER.example.com"], false],
+		["is empty", [""], false],
+		["is there twice", [ISSUER, ISSUER], false],
+		["is there twice, the right one first", [ISSUER, OTHER], true],
+		["is missing where it is required", [], true],
+	];
+	for (const [kind, fields] of [
+		["code", CODE],
+		["error", ERROR],
+		["neither code nor error", []],
+	] as const) {
+		for (const [what, iss, issuerRequired] of mismatches) {
+			it.live(`with ${kind} ends the wait as issuer_mismatch when it ${what}`, () =>
+				Effect.gen(function* () {
+					const listener = yield* listen({ issuer: ISSUER, issuerRequired, page: "<p>welcome</p>" });
+					const named = iss.map((value) => ["iss", value] as const);
+					const { status, body } = yield* ask(at(listener, [...fields, ["state", listener.state], ...named]));
+					assert.strictEqual(status, 200);
+					assert.include(body, "Sign-in not completed");
+					const error = yield* Effect.flip(listener.code);
+					assert.deepStrictEqual(Object.keys(error).includes("error"), false);
+					assert.strictEqual(error.reason, "issuer_mismatch");
+					if (iss.length > 0) assert.include(error.message, "a slash at its end counts");
+					for (const text of ["example.com", "the-code", "access_denied", listener.state]) {
+						assert.notInclude(everyText(error), text);
+					}
+					// Settled: the right one that follows changes nothing.
+					yield* ask(at(listener, [...CODE, ["state", listener.state], ["iss", ISSUER]]));
+					assert.strictEqual((yield* Effect.flip(listener.code)).reason, "issuer_mismatch");
+				}),
+			);
+		}
+	}
+
+	for (const [what, options, iss] of [
+		["the right one", { issuer: ISSUER }, [ISSUER]],
+		["the right one, where it is required", { issuer: ISSUER, issuerRequired: true }, [ISSUER]],
+		["none, where it is not required", { issuer: ISSUER, issuerRequired: false }, []],
+		["any, where none is expected", {}, [OTHER, OTHER]],
+		["none, where it is required and none is expected", { issuerRequired: true }, []],
+	] as const) {
+		it.live(`is good with ${what}`, () =>
+			Effect.gen(function* () {
+				const named = iss.map((value) => ["iss", value] as const);
+				const listener = yield* listen(options);
+				yield* ask(at(listener, [...CODE, ["state", listener.state], ...named]));
+				assert.strictEqual(yield* received(listener), "the-code");
+				const refused = yield* listen(options);
+				yield* ask(at(refused, [...ERROR, ["state", refused.state], ...named]));
+				const error = yield* Effect.flip(refused.code);
+				assert.deepStrictEqual([error.reason, error.error], ["refused", "access_denied"]);
+			}),
+		);
+	}
+
+	it.live("does not make a wrong state count, right or not", () =>
+		Effect.gen(function* () {
+			const listener = yield* listen({ issuer: ISSUER, issuerRequired: true });
+			for (const iss of [ISSUER, OTHER]) {
+				const url = at(listener, [...CODE, ["state", "another-state"], ["iss", iss]]);
+				assert.strictEqual((yield* ask(url)).status, 400);
+			}
+			yield* ask(
+				at(listener, [
+					["code", "the-real-code"],
+					["state", listener.state],
+					["iss", ISSUER],
+				]),
+			);
+			assert.strictEqual(yield* received(listener), "the-real-code");
+		}),
+	);
+});
+
 describe("any other request", () => {
 	it.live("with a wrong, missing or repeated state is answered 400 and settles nothing", () =>
 		Effect.gen(function* () {

@@ -213,6 +213,46 @@ describe("OAuthClient.exchange", () => {
 	});
 });
 
+describe("OAuthClient.callbackIssuer", () => {
+	const fake = fakeFetch(() => json(answer()));
+	it.effect("answers the client's issuer, and whether given endpoints say that a callback names it", () =>
+		Effect.gen(function* () {
+			for (const [issuerInCallback, issuerRequired] of [
+				[undefined, false],
+				[false, false],
+				[true, true],
+			] as const) {
+				const endpoints = { ...ENDPOINTS, ...(issuerInCallback === undefined ? {} : { issuerInCallback }) };
+				const client = yield* OAuthClient.make({ ...options, endpoints });
+				const expected = { issuer: options.issuer, issuerRequired };
+				assert.deepStrictEqual(OAuthClient.callbackIssuer(client), expected);
+				assert.deepStrictEqual(OAuthClient.callbackIssuer({ ...client }), expected);
+			}
+		}).pipe(Effect.provide(fake.layer)),
+	);
+
+	it.effect("answers nothing for a client built member by member, or one that another version marked", () =>
+		Effect.gen(function* () {
+			const { authorizeUrl } = yield* plain;
+			assert.deepStrictEqual(OAuthClient.callbackIssuer({ authorizeUrl }), {});
+			const key = Symbol.for("@effected/oauth/callback-issuer/1");
+			const marked = (value: unknown) => OAuthClient.callbackIssuer({ authorizeUrl, [key]: value } as never);
+			assert.deepStrictEqual(marked(Redacted.make(["a", true])), { issuer: "a", issuerRequired: true });
+			for (const value of [
+				undefined,
+				["a", true],
+				Redacted.make(null),
+				Redacted.make(["a"]),
+				Redacted.make(["a", true, 1]),
+				Redacted.make([1, true]),
+				Redacted.make(["a", "true"]),
+			]) {
+				assert.deepStrictEqual(marked(value), {});
+			}
+		}).pipe(Effect.provide(fake.layer)),
+	);
+});
+
 describe("OAuthClient.refresh", () => {
 	it.effect("answers the refresh token that replaced the one sent", () => {
 		const fake = fakeFetch(() => json(answer({ expires_in: 60, scope: "read write" })));

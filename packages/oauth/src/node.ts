@@ -14,7 +14,7 @@ export { Browser, BrowserError } from "./Browser.js";
 export type { LoopbackCallbackOptions, LoopbackListener } from "./LoopbackCallback.js";
 export { CallbackError, LoopbackCallback } from "./LoopbackCallback.js";
 // The types alone, for `Session` and `SignInRecord`: the classes themselves are the root's.
-export type { OAuthClient, OAuthClientOptions, OAuthEndpoints } from "./OAuthClient.js";
+export type { CallbackIssuer, OAuthClient, OAuthClientOptions, OAuthEndpoints } from "./OAuthClient.js";
 export type { OAuthExpired, OAuthMetadataError, OAuthRequestFailed, OAuthSaveFailed } from "./OAuthError.js";
 export type { SessionOptions, SignInOptions, SignInWithOpenOptions } from "./Session.js";
 export { Session, SignInRequired } from "./Session.js";
