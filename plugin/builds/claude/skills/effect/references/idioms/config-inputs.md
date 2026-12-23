@@ -18,7 +18,7 @@ will "prove" that it is.
 
 ## A structured input is `Config.schema`
 
-A structured input is `Config.schema(codec, "NAME")` (`Config.ts:870`), and a
+A structured input is `Config.schema(codec, "NAME")` (`Config.ts:868`), and a
 JSON-string input is `Config.schema(Schema.fromJsonString(S), "NAME")` — not
 `Config.String` + `JSON.parse` + `decodeUnknown*`, which re-derives the codec by
 hand and puts a throwing host call in the seam.

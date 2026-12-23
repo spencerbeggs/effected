@@ -38,7 +38,7 @@ Result.succeed(42)` dies
 `Effect.succeed` control that returned normally. Note the **success**
 cases die too: this is not "errors need a bridge", it is "these are not Effects
 at all". Their `[Symbol.iterator]` yields the value itself, and the fiber loop
-rejects anything carrying no `evaluate` (`internal/effect.ts:757`).
+rejects anything carrying no `evaluate` (`internal/effect.ts:781`).
 
 ## The bridges
 

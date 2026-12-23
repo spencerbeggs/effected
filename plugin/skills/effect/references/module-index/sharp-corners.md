@@ -84,13 +84,13 @@ detail.
   lookup; concurrent gets still de-dupe to one lookup. Neither primitive stores an interrupt, so the
   hazard they share is the failed lookup, below.
 - **…but a default-TTL `Cache` memoizes a FAILED lookup for the process
-  lifetime.** `defaultTimeToLive` is `Duration.infinity` (`Cache.ts:332`), and
+  lifetime.** `defaultTimeToLive` is `Duration.infinity` (`Cache.ts:333`), and
   the cache "stores successful **and failed** lookup results" (`Cache.ts:4`).
   One transient network blip is therefore permanent. Wherever failures are
   transient, make the TTL exit-dependent — the `timeToLive` option takes
   `(exit, key)` for exactly this (`Cache.ts:206`; the same two-argument shape on
   the cache's own field at `Cache.ts:118`). Note `Cache.make`'s `timeToLive` is
-  a plain `Duration.Input` with no exit access (`Cache.ts:307`) — the
+  a plain `Duration.Input` with no exit access (`Cache.ts:308`) — the
   exit-dependent form requires `makeWith`:
 
   ```ts

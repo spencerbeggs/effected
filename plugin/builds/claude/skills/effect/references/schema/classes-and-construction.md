@@ -149,7 +149,7 @@ get message(): string {
 
 `Schema.TaggedClass` hardwires its discriminator key to `_tag` (the vendored
 `TaggedStruct` is `Simplify<{ readonly _tag: tag<Tag> } & Fields>`,
-`Schema.ts:6329`), so it
+`Schema.ts:6302`), so it
 serves only contracts **we** own. When shaping classes to a foreign JSON
 contract whose discriminator has its own name — mdast's `type`, JSON Schema's
 `type`/`$ref`, OpenAPI, LSP — use `Schema.Class` with `Schema.tag("literal")`
@@ -169,7 +169,7 @@ branching, and presence on the encoded side. `@effected/markdown`'s
 spec-valid mdast because the tag field is literally named `type`.
 
 While here, the factory-signature trap between the two
-(`Schema.ts:17582`/`:17642`): `Schema.Class<Self>("Identifier")(fields)` takes
+(`Schema.ts:17606`/`:17670`): `Schema.Class<Self>("Identifier")(fields)` takes
 the **identifier in the first call** and fields in the second, while
 `Schema.TaggedClass<Self>()("Tag", fields)` takes an **optional identifier
 first** and the tag+fields in the second. Mixing them up produces confusing
@@ -177,7 +177,7 @@ inference errors, not a clear TS message.
 
 For any other field, the general form is `Schema.withConstructorDefault`, and
 its argument is an **Effect**, not a thunk and not an `Option`
-(`defaultValue: Effect.Effect<...>`, `Schema.ts:5999`):
+(`defaultValue: Effect.Effect<...>`, `Schema.ts:5970`):
 `field.pipe(Schema.withConstructorDefault(Effect.succeed(value)))`. Passing a
 thunk like `() => Option.some(value)` typechecks against nothing helpful and
 dies at construction with the unhelpful defect `Fiber.runLoop: Not a valid

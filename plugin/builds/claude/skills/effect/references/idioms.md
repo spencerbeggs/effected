@@ -273,12 +273,12 @@ the uncalled reference type-checks and the mistake surfaces far away:
 
 | Write | Not | Source |
 | --- | --- | --- |
-| `Schema.Defect()` | `Schema.Defect` | `Schema.ts:9371` — `function Defect(options?: ErrorOptions)`. The canonical case: `cause: Schema.Defect` on an error class throws at construction. |
-| `Schema.ErrorInstance()` | `Schema.ErrorInstance` | `Schema.ts:9299` — same shape, same optional-`options` trap, one page away in the same module. |
+| `Schema.Defect()` | `Schema.Defect` | `Schema.ts:9376` — `function Defect(options?: ErrorOptions)`. The canonical case: `cause: Schema.Defect` on an error class throws at construction. |
+| `Schema.ErrorInstance()` | `Schema.ErrorInstance` | `Schema.ts:9304` — same shape, same optional-`options` trap, one page away in the same module. |
 | `TestClock.layer()` | `TestClock.layer` | `testing/TestClock.ts:589` — a *function* returning a Layer, unlike almost every other `layer` in core. |
-| `Schema.Literals(["a","b"])` | `Schema.Literals` | `Schema.ts:5091` — takes ONE array argument. |
+| `Schema.Literals(["a","b"])` | `Schema.Literals` | `Schema.ts:5058` — takes ONE array argument. |
 
-`Schema.Cause(e, d)` (`Schema.ts:11358`) and `Schema.Exit(...)` (`:15472`) are
+`Schema.Cause(e, d)` (`Schema.ts:11354`) and `Schema.Exit(...)` (`:15464`) are
 factories too, but their arguments are required, so forgetting to call them is
 an immediate type error. **And do not over-correct:** `TestConsole.layer` is a
 plain `Layer.Layer<TestConsole>` (`testing/TestConsole.ts:330`), so
