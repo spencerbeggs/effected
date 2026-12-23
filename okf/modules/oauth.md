@@ -58,15 +58,18 @@ sources:
   - id: rfc-9207
     resource: https://www.rfc-editor.org/rfc/rfc9207
     title: "RFC 9207: OAuth 2.0 Authorization Server Issuer Identification"
+  - id: rfc-9113
+    resource: https://www.rfc-editor.org/rfc/rfc9113
+    title: "RFC 9113: HTTP/2"
   - id: rfc-7009
     resource: https://www.rfc-editor.org/rfc/rfc7009
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T17:24:47Z
+  at: 2026-12-23T17:39:23Z
 x-okfit-integrity:
   generated:
-    body: 7e37eeac9f6cb980
+    body: 267742388ac7d66d
 ---
 
 # `@effected/oauth`
@@ -132,7 +135,7 @@ A refresh token is good once at an issuer that rotates it, and a second use can 
 - Both specifications leave one slash that ends the path out of the address, and both require the document's `issuer` to be identical to the one asked for. So `https://issuer.example.com/a/` and `https://issuer.example.com/a` ask the same address, and the document is good for the one it names.
 - The issuer is checked before anything is sent, and every endpoint of the document by the rule for endpoints given by hand: https, or http on a loopback host for an issuer that is itself http on one.
 - A list of challenge methods without `S256` is refused. No list is accepted, although RFC 8414 reads that as no PKCE, because an issuer that supports it may leave the list out.
-- `authorization_response_iss_parameter_supported` becomes `issuerInCallback` on the endpoints, only where it is `true`, so it survives when a program keeps them. Endpoints given by hand without it get the check of an `iss` that is there, and none of a missing one. A value that is no boolean makes the document malformed, since dropping it would turn the check off unseen.
+- `authorization_response_iss_parameter_supported` becomes `issuerInCallback` on the endpoints, only where it is `true`, so it survives when a program keeps them. Endpoints given by hand without it get the check of an `iss` that is there, and none of a missing one. `null` counts as left out, as some issuers write a field they have nothing to say in. Any other value that is no boolean makes the document malformed, since dropping it would turn the check off unseen.
 - A revocation endpoint may be missing. One that is no text makes the document malformed, since dropping it would turn revocation off unseen.
 - A connection lost while a 200's document is read is `unreachable`. A document that is too long or not UTF-8 is `malformed`. A token request calls all three `unreadable_answer`.
 - An issuer has no query or fragment. Neither they nor a user name are in the addresses, and the document must still name the issuer in full.
@@ -144,7 +147,7 @@ With endpoints given by hand the type of `make`'s error is `OAuthMetadataError` 
 
 ## Failures
 
-`OAuthRequestFailed` has five reasons: `not_sent`, `no_answer`, `refused`, `unreadable_answer` and `not_validated`. `not_sent` is said only where the connection certainly never opened: every cause below the transport's error, the members of an `AggregateError` included, carries a code from a closed list. An error that names a `syscall` counts only for `connect` or a name lookup (`getaddrinfo`, or the `query*` calls of `dns.resolve`), and `ENETUNREACH`, `EHOSTUNREACH` and `ETIMEDOUT` count only from `connect`: a socket that is already open gives them too, with the form perhaps sent. Node gives `connect ETIMEDOUT` beside `connect ENETUNREACH` where a machine has no IPv6 route and the IPv4 address is slow. An aggregate has its first member's code and no `syscall`, so its members decide. The error must also hold the very request object that was given to the client: after a redirect that `followRedirects` took, the failed request is a new object, even at the same address, and the issuer already had the first. Core's `make` and the transports pass that object on unchanged. A `retry` hidden below `transform` sends the same object again, so there `not_sent` may be said of a form whose first attempt arrived; core does not tell the attempts apart, and the docs warn of it. Everything else without an answer is `no_answer`, where the request may have been acted on. `OAuthExpired` is an `invalid_grant` answered to a refresh with a status from 400 to 499, or a refresh of a token set with no refresh token. RFC 6749 has status 400 for it.[^rfc-6749] Others count because the code alone says that the token is dead, and a person then hears at once to sign in again. A 5xx with it is still an answer in doubt. A revocation that is refused in the same way counts as done; `invalid_token` does so with status 400 alone. Of an issuer's error only a code matching `^[a-z_]{1,64}$` is kept, and no transport cause is.
+`OAuthRequestFailed` has five reasons: `not_sent`, `no_answer`, `refused`, `unreadable_answer` and `not_validated`. `not_sent` is said only where the connection certainly never opened: every cause below the transport's error, the members of an `AggregateError` included, carries a code from a closed list. An error that names a `syscall` counts only for `connect` or a name lookup (`getaddrinfo`, or the `query*` calls of `dns.resolve`), and `ENETUNREACH`, `EHOSTUNREACH` and `ETIMEDOUT` count only from `connect`: a socket that is already open gives them too, with the form perhaps sent. Node gives `connect ETIMEDOUT` beside `connect ENETUNREACH` where a machine has no IPv6 route and the IPv4 address is slow. An aggregate has its first member's code and no `syscall`, so its members decide. The error must also hold the very request object that was given to the client: after a redirect that `followRedirects` took, the failed request is a new object, even at the same address, and the issuer already had the first. Core's `make` and the transports pass that object on unchanged. A `retry` hidden below `transform` sends the same object again, so there `not_sent` may be said of a form whose first attempt arrived; core does not tell the attempts apart, and the docs warn of it. Over HTTP/2 "never opened" is not literally true in one case: undici repeats a request by itself after `REFUSED_STREAM`, and where the new connection then fails the answer is `not_sent` although the form had left. The token is unspent all the same, because HTTP/2 lets a server send that code only for a request it has not processed.[^rfc-9113] Everything else without an answer is `no_answer`, where the request may have been acted on. `OAuthExpired` is an `invalid_grant` answered to a refresh with a status from 400 to 499, or a refresh of a token set with no refresh token. RFC 6749 has status 400 for it.[^rfc-6749] Others count because the code alone says that the token is dead, and a person then hears at once to sign in again. A 5xx with it is still an answer in doubt. A revocation that is refused in the same way counts as done; `invalid_token` does so with status 400 alone. Of an issuer's error only a code matching `^[a-z_]{1,64}$` is kept, and no transport cause is.
 
 A configured `resource` goes with the authorize URL, the exchange and each refresh, and not with a revocation. RFC 8707 has it for every token request and shows a refresh with it, and the MCP authorization specification asks for it there.[^rfc-8707] An issuer that is not told may answer a refresh with a token for its default API, which the program's own refuses. `invalid_target`, for a resource the issuer does not know, is a refusal like any other: the refresh token is unspent and the sign-in stays.
 
@@ -330,6 +333,7 @@ What it leaves out is listed in its TSDoc: registration, client secrets, `resour
 [^core-http-client]: `.repos/effect/packages/effect/src/http/HttpClient.ts` — `make`, `endSpanWithStatusError`, `withScope`
 [^http-tracing]: `packages/http/src/HttpTracing.ts` — `HttpTracing.withoutPropagation`
 [^rfc-6749]: <https://www.rfc-editor.org/rfc/rfc6749> — section 4.1.2
+[^rfc-9113]: <https://www.rfc-editor.org/rfc/rfc9113> — section 8.7
 [^rfc-9207]: <https://www.rfc-editor.org/rfc/rfc9207> — sections 2.3, 2.4 and 3
 [^rfc-8707]: <https://www.rfc-editor.org/rfc/rfc8707> — section 2.2
 [^rfc-7636]: <https://www.rfc-editor.org/rfc/rfc7636> — section 4.1

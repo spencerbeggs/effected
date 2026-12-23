@@ -11,7 +11,8 @@ const Document = Schema.fromJsonString(
 		authorization_endpoint: Schema.String,
 		token_endpoint: Schema.String,
 		revocation_endpoint: Schema.optionalKey(Schema.String),
-		authorization_response_iss_parameter_supported: Schema.optionalKey(Schema.Boolean),
+		// `null` says nothing, as a field left out does. Any other type is refused: dropping it would turn a check off unseen.
+		authorization_response_iss_parameter_supported: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
 		code_challenge_methods_supported: Schema.optionalKey(Schema.Array(Schema.String)),
 	}),
 );

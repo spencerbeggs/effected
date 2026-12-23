@@ -20,7 +20,7 @@ import { Pkce } from "./Pkce.js";
  * - `refused`: the issuer sent the browser back with an error, for example
  *   because the person said no.
  * - `issuer_mismatch`: the callback names another issuer than the one that was
- *   expected, or more than one, or none where one is required. Its code was not
+ *   expected, or one more than once, or none where one is required. Its code was not
  *   used. Either the program's issuer is not written as the issuer writes it,
  *   or another issuer answered.
  * - `timeout`: no callback came within the time limit.
@@ -108,14 +108,15 @@ const refusal = (errors: ReadonlyArray<string>): CallbackError => {
 		: CallbackError.make({ reason: "refused", message: "the issuer refused the sign-in" });
 };
 
-const wrongIssuer = (named: ReadonlyArray<string>): CallbackError =>
-	CallbackError.make({
-		reason: "issuer_mismatch",
-		message:
-			named.length === 0
-				? "the callback names no issuer, and this issuer says that it always does"
-				: "the callback names another issuer than this sign-in's (a slash at its end counts)",
-	});
+const wrongIssuer = ({ length }: ReadonlyArray<string>): CallbackError => {
+	const names =
+		length === 0
+			? "no issuer, and this issuer says that it always does"
+			: length === 1
+				? "another issuer than this sign-in's (a slash at its end counts)"
+				: "an issuer more than once";
+	return CallbackError.make({ reason: "issuer_mismatch", message: `the callback names ${names}` });
+};
 
 const portTaken = (port: number): CallbackError =>
 	CallbackError.make({
@@ -210,16 +211,17 @@ export class LoopbackCallback {
 	 * 405, and a wrong, missing or repeated `state` 400. So is the right one with
 	 * no `error` and without exactly one `code`.
 	 *
-	 * With `issuer`, a callback with the right `state` that names another issuer
-	 * ends the wait as `issuer_mismatch`, before its `code` or `error` is used.
-	 * `OAuthClient.callbackIssuer` says what that protects from. Pass what it
-	 * answers, as below: without it nothing is checked.
-	 *
 	 * So a program that does not know the `state` cannot end the sign-in. One
 	 * that knows it can, with an `error` or a code of its own. The `state` is in
 	 * the authorize URL, and `Browser.open` shows that URL to programs that can
 	 * list process arguments, while its helper runs. The verifier stays unknown
 	 * to them.
+	 *
+	 * With `issuer`, a callback with the right `state` must also come from that
+	 * issuer. One that names another, or names one twice, or names none where
+	 * `issuerRequired`, ends the wait as `issuer_mismatch` before its `code` or
+	 * `error` is used. `OAuthClient.callbackIssuer` says what that protects from.
+	 * Pass what it answers, as below: without it nothing is checked.
 	 *
 	 * The pages are fixed and show nothing of a request. They are not stored and
 	 * send no referrer, since their address holds the code.

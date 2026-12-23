@@ -68,6 +68,8 @@ describe("OAuthMetadata.discover", () => {
 	for (const [value, found] of [
 		[true, { ...ENDPOINTS, issuerInCallback: true }],
 		[false, ENDPOINTS],
+		// As some issuers write a field they have nothing to say in.
+		[null, ENDPOINTS],
 		[undefined, ENDPOINTS],
 	] as const) {
 		it.effect(`says whether each callback names the issuer: ${value}`, () => {

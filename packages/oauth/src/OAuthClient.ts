@@ -1,7 +1,7 @@
 import { Clock, Context, Duration, Effect, Redacted } from "effect";
 import { HttpClient } from "effect/http";
 import { errorCodeOf, tokensOf } from "./internal/answer.js";
-import { callbackIssuer } from "./internal/callbackIssuer.js";
+import { callbackIssuerOf, expectIssuer } from "./internal/callbackIssuer.js";
 import { discover } from "./internal/discovery.js";
 import { checkEndpoints, checkIssuer } from "./internal/endpoints.js";
 import { identify } from "./internal/identity.js";
@@ -288,10 +288,8 @@ export class OAuthClient<E = never> {
 	 * A copy such as `{ ...client }` has the same one. A client built member by
 	 * member has none, and the answer is empty.
 	 */
-	static readonly callbackIssuer = (client: Pick<OAuthClient<unknown>, "authorizeUrl">): CallbackIssuer => {
-		const expected = callbackIssuer.get(client);
-		return expected === undefined ? {} : { issuer: expected[0], issuerRequired: expected[1] };
-	};
+	static readonly callbackIssuer = (client: Pick<OAuthClient<unknown>, "authorizeUrl">): CallbackIssuer =>
+		callbackIssuerOf(client);
 
 	/**
 	 * A client for one issuer, over the `HttpClient` provided here.
@@ -474,7 +472,7 @@ export class OAuthClient<E = never> {
 		};
 
 		const client = new OAuthClient<E>({ authorizeUrl, exchange, refresh, revoke });
-		return callbackIssuer.set(identify(client, options), [issuer, endpoints.issuerInCallback === true]);
+		return expectIssuer(identify(client, options), issuer, endpoints.issuerInCallback === true);
 		// The checks of given endpoints fail with nothing but `insecure`, which their own type does not say.
 	}) as (typeof OAuthClient)["make"];
 }

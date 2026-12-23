@@ -20,9 +20,9 @@ export class OAuthExpired extends Schema.TaggedError<OAuthExpired>()("OAuthExpir
  * `reason` says how far the request came:
  *
  * - `not_sent`: the connection was certainly never opened (the name did not
- *   resolve, the connection was refused, the network was unreachable when it
- *   was tried), or the issuer has no address for the operation. Nothing was
- *   acted on. This holds only for an `HttpClient` with no retry of its own below
+ *   resolve, the connection was refused or timed out before it opened, the
+ *   network was unreachable when it was tried), or the issuer has no address
+ *   for the operation. Nothing was acted on. This holds only for an `HttpClient` with no retry of its own below
  *   a step such as `transform` or `timeout`, over a transport that neither
  *   redirects nor retries by itself, as a custom `fetch` might. An earlier
  *   attempt of such a one may have arrived, and nothing here can tell.
@@ -98,7 +98,8 @@ export class OAuthSaveFailed<E = unknown> extends Schema.TaggedError<OAuthSaveFa
  *   from another address than the one asked. A 404 counts only from the second
  *   of the two addresses that are asked.
  * - `malformed`: what it answered is no metadata document: no JSON, longer than
- *   64 KiB, or without an endpoint that a sign-in needs.
+ *   64 KiB, without an endpoint that a sign-in needs, or with a field of the
+ *   wrong type.
  * - `issuer_mismatch`: the document names another issuer than the one asked
  *   for. They are compared as strings, so a slash at the end counts.
  * - `insecure`: the issuer is neither https nor http on a loopback host, and

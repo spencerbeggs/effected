@@ -234,6 +234,7 @@ A program that lets the person choose an issuer may meet a bad one. It can send 
 - **An issuer that sends no `iss` and does not announce it is not covered.** The code of such an issuer looks like any other, so a program with several issuers stays exposed there. With one fixed issuer there is nothing to mix up.
 - **Write the `issuer` exactly as the issuer does.** They are compared as strings, and a slash at the end counts, also where you give `endpoints` yourself.
 - **Endpoints of your own say it themselves.** Add `issuerInCallback: true` where the metadata has `authorization_response_iss_parameter_supported`. `OAuthMetadata.discover` answers it.
+- **Wrap a client as `{ ...client, refresh }`.** One rebuilt member by member has no issuer to check a callback against, so `signIn` takes any issuer's.
 - **With `LoopbackCallback.listen` alone, pass `OAuthClient.callbackIssuer(client)`.** Without it nothing is checked. A callback of your own compares with the same `issuer` and `issuerRequired`.
 
 ## Refuse the wrong account

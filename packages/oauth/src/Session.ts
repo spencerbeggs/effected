@@ -4,7 +4,7 @@ import type { Digest, SecureRandom } from "effect/crypto";
 import type { ChildProcessSpawner } from "effect/process";
 import type { BrowserError } from "./Browser.js";
 import { Browser } from "./Browser.js";
-import { callbackIssuer } from "./internal/callbackIssuer.js";
+import { callbackIssuerOf } from "./internal/callbackIssuer.js";
 import { differences } from "./internal/identity.js";
 import { preflightOf } from "./internal/preflight.js";
 import type { Point } from "./internal/reached.js";
@@ -84,6 +84,9 @@ export interface SessionOptions<E> {
 	 * The client. It must be for the issuer, client id and `resource` that the
 	 * `TokenStore` keeps. Its `validate` uses the tokens it is given and never
 	 * this session, which would wait for the lock that its own refresh holds.
+	 *
+	 * Wrap a client as `{ ...client, refresh }`. One rebuilt member by member has
+	 * no issuer to check a callback against, so `signIn` takes any issuer's.
 	 */
 	readonly client: OAuthClient<NoInfer<E>> & {
 		// The one place `E` is read from. Each entry point has declarations of its own, so a client from the root is matched
@@ -587,9 +590,8 @@ export class Session<E = never> {
 				const authorized = Effect.scoped(
 					Effect.gen(function* () {
 						const { verifier, challenge } = yield* Pkce.make;
-						const expected = callbackIssuer.get(client);
 						const { redirectUri, state, code } = yield* LoopbackCallback.listen({
-							...(expected === undefined ? {} : { issuer: expected[0], issuerRequired: expected[1] }),
+							...callbackIssuerOf(client),
 							...(timeout === undefined ? {} : { timeout }),
 							...(port === undefined ? {} : { port }),
 						});

@@ -211,7 +211,8 @@ describe("the issuer in a callback", () => {
 					const error = yield* Effect.flip(listener.code);
 					assert.deepStrictEqual(Object.keys(error).includes("error"), false);
 					assert.strictEqual(error.reason, "issuer_mismatch");
-					if (iss.length > 0) assert.include(error.message, "a slash at its end counts");
+					const says = ["names no issuer", "a slash at its end counts", "names an issuer more than once"][iss.length];
+					assert.include(error.message, says ?? "");
 					for (const text of ["example.com", "the-code", "access_denied", listener.state]) {
 						assert.notInclude(everyText(error), text);
 					}
