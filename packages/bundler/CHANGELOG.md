@@ -1,5 +1,22 @@
 # @effected/bundler
 
+## 0.15.3
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effect/platform-node | dependency | updated | 4.2.1 | 4.2.2 |
+| @effected/images | dependency | updated | 0.13.1 | 0.13.1 |
+
+[#1802][#1802]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1802]: https://github.com/spencerbeggs/effected/pull/1802
+
 ## 0.15.2
 
 ### Dependencies

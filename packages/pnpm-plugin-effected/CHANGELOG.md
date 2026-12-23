@@ -1,5 +1,41 @@
 # @effected/pnpm-plugin-effect
 
+## 0.32.2
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effect/opentelemetry | config | updated | 4.2.1 | 4.2.2 |
+| @effect/platform-node | config | updated | 4.2.1 | 4.2.2 |
+| @effect/sql-sqlite-node | config | updated | 4.2.1 | 4.2.2 |
+| @effect/vitest | config | updated | 4.2.1 | 4.2.2 |
+| effect | config | updated | 4.2.1 | 4.2.2 |
+
+- The `effected` catalog moves the Effect family to 4.2.2. Every member stays exact at `effect`'s version, with `~4.2.0` peers, and the owner-scoped `@effected/*>` overrides follow. [#1802][#1802]
+
+### Maintenance
+
+#### Updates 11 catalog:effected versions
+
+- `@effected/app` ^0.51.0 -> ^0.51.1 (peer ^0.51.0)
+- `@effected/bundler` ^0.15.2 -> ^0.15.3 (peer ^0.15.0)
+- `@effected/cli` ^0.40.0 -> ^0.40.1 (peer ^0.40.0)
+- `@effected/engine` ^0.29.0 -> ^0.29.1 (peer ^0.29.0)
+- `@effected/facts` ^0.2.1 -> ^0.2.2 (peer ^0.2.0)
+- `@effected/github` ^0.44.0 -> ^0.45.0 (peer ^0.45.0)
+- `@effected/github-actions` ^0.46.9 -> ^0.46.10 (peer ^0.46.0)
+- `@effected/mcp` ^0.21.22 -> ^0.21.23 (peer ^0.21.0)
+- `@effected/mcp-kit` ^0.26.0 -> ^0.26.1 (peer ^0.26.0)
+- `@effected/plugin` ^0.19.0 -> ^0.19.1 (peer ^0.19.0)
+- `@effected/store` ^0.27.2 -> ^0.27.3 (peer ^0.27.0)
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) and [@spencerbeggs\[bot\]](<[@spencerbeggs[bot]](https://github.com/spencerbeggs%5Bbot%5D)>) for their contributions!
+
+[#1802]: https://github.com/spencerbeggs/effected/pull/1802
+
 ## 0.32.1
 
 ### Maintenance

@@ -1,5 +1,24 @@
 # @effected/mcp
 
+## 0.21.23
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effect/platform-node | dependency | updated | 4.2.1 | 4.2.2 |
+| @effected/engine | dependency | updated | 0.29.0 | 0.29.1 |
+| @effected/mcp-kit | dependency | updated | 0.26.0 | 0.26.1 |
+| effect | dependency | updated | 4.2.1 | 4.2.2 |
+
+[#1802][#1802]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1802]: https://github.com/spencerbeggs/effected/pull/1802
+
 ## 0.21.22
 
 ### Dependencies
