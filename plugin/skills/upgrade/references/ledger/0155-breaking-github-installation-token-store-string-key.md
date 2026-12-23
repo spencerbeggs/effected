@@ -5,7 +5,7 @@ kind: breaking
 shows: typed
 applies:
   "@effected/github": ">=0.44.0"
-detect: ["InstallationTokenStore(Shape|,|[.]of|[.]layerTest|[.]makeTest)", "GitHubAppError.*[.]kind"]
+detect: ["InstallationTokenStore(Shape|,|[)]|[.]of|[.]layerTest|[.]makeTest)", "GitHubAppError.*[.]kind"]
 exclude: ["*.md", "**/dist/**", "dist/**"]
 changesets: ["github-narrowed-installation-tokens"]
 ---

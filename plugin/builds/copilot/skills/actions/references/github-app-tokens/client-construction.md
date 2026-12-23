@@ -86,7 +86,7 @@ export interface GitHubAppShape {
   });
   ```
 
-  An empty map, an empty list, and names together with ids fail with
+  An empty map or list, a malformed value, and names together with ids fail with
   `GitHubAppError` `kind: "token"` before anything is sent. A permission the
   installation has not accepted fails with `kind: "permission"`: tell a person
   to accept it, do not retry. That kind rests on GitHub's wording, so treat

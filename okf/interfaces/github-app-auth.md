@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubApp.ts
 tags: [bundle, security]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T15:48:14Z
+  at: 2026-12-23T16:11:22Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:25.629Z
@@ -28,7 +28,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 14d2e1a2d8043a75
+    body: 7a84508f5d85beca
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -158,7 +158,9 @@ body. Every member that takes a `TokenRequest` narrows, a rotating
 `clientLayer` with the same scope each time it mints.
 
 - **Refused before anything is sent**, as `kind: "token"`: an empty
-  permission map, an empty repository list, and names together with ids.
+  permission map, an empty repository list or name, a repository id that is
+  not a positive safe integer, names together with ids, and a field or value
+  of the wrong type. A level that is a string is sent, known or not.
   GitHub's docs describe names or ids, and do not say what an empty list
   means, so an empty one could widen the token.
 - **`kind: "permission"`** is a permission the installation has not accepted.
@@ -166,6 +168,12 @@ body. Every member that takes a `TokenRequest` narrows, a rotating
   message "The permissions requested are not granted to this installation",
   in any case and with or without its period. Every other refusal is `token`,
   and so would a changed wording be. The `GitHubError` is the cause.
+- **The request is copied once**, lists and permissions map included, at the
+  start of each run of `token`, `scopedToken` and `cachedToken`, and when
+  `clientLayer` builds. Discovery, the key, the flight, the comparison, the
+  mint and every rotation read the copy. A caller that changes its request
+  during a call would otherwise put a token of one scope in the store under
+  another. A run that starts later sees the change.
 - **What GitHub granted is not compared with what was asked.** GitHub adds
   `metadata: read` by itself; `InstallationToken.permissions` and
   `TokenPermissions` serve a caller that wants the comparison.
