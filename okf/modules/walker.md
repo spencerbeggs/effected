@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/walker/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T19:55:39Z
+  at: 2026-12-23T14:55:43Z
 x-okfit-integrity:
   generated:
-    body: ffb8fdaad56312a3
+    body: 536d5cdc939a9e53
 ---
 
 # walker
@@ -626,28 +626,6 @@ A `..` in the target is the caller's own step: `region/dot/../own` with
 untrusted target normalizes it or checks `within`. NUL and the segments win32
 reserves are `unresolvable`.
 
-**Many paths.** `makeRegionConfiner({ regions, from })` and
-`makeRegionConfinerSync` split the machine in two: look the regions up once, then
-walk each path. `from` names directories to walk to once, and a path that spells
-one is walked from there. okfit asked for it: it resolves many paths against one
-list of checkouts, and `confineByRegion` made 10 `lstat` calls where okfit's own
-resolver made 1.
-
-- **A start is a path, never a `{ path, real }` pair.** The walk recognises a
-  region by standing in it, so with a real path taken from the caller, a region
-  above the start would go unrecognised, and that fails open. The confiner walks
-  to each start itself and keeps the chain and the count of links followed.
-- **A start changes no answer.** One that is refused, missing or no directory is
-  dropped, and a path under it is walked from the root.
-- **It is a snapshot** of the regions and of the directories down to each start.
-  A region mounted later is not seen, so its links are followed like the
-  caller's. Hence a value the caller makes for one pass, and not a cache inside
-  `confineByRegion`.
-- **A region that cannot be used is not a failure to make one**: it refuses each
-  path, as `confineByRegion` does, so the two never disagree.
-
-`__test__/RegionConfiner.test.ts` counts what it asks the filesystem, and the
-property test compares it with the single call.
 `__test__/ConfineByRegion.test.ts` runs both forms over one table and over
 ports with true, absent and wrong identities.
 `__test__/ConfineByRegion.property.test.ts` compares random trees with a second

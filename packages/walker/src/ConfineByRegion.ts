@@ -2,11 +2,11 @@
 // asks which links led there. The rules live once, in
 // `internal/regionMachine.ts`; this module only maps the outcome.
 
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Path, Result, Schema } from "effect";
-import type { WalkerSyncFileSystem, WalkerSyncOps } from "./DescendSync.js";
+import type { FileSystem, PlatformError } from "effect";
+import { Effect, Path, Result, Schema } from "effect";
+import type { WalkerSyncOps } from "./DescendSync.js";
 import type { RegionOutcome } from "./internal/regionMachine.js";
-import { confineByRegionMachine, confinePreparedMachine, prepareRegionsMachine } from "./internal/regionMachine.js";
+import { confineByRegionMachine } from "./internal/regionMachine.js";
 import { runUpward, runUpwardSync } from "./internal/upwardDrivers.js";
 
 /**
@@ -131,10 +131,6 @@ export class RegionEscapeError extends Schema.TaggedError<RegionEscapeError>()("
 		return `the path ${JSON.stringify(this.target)} cannot be followed: ${link}${region} ${REASON_TEXT[this.reason]}`;
 	}
 }
-
-const requireReadLink = (name: string, fileSystem: WalkerSyncFileSystem): void => {
-	if (fileSystem.readLink === undefined) throw new Error(`${name}: the file system port must supply readLink`);
-};
 
 /** The answer or typed error an outcome describes, the one conversion both forms share. */
 const toResult = <C>(target: string, outcome: RegionOutcome<C>): Result.Result<RegionPath, RegionEscapeError> => {
@@ -299,7 +295,9 @@ export const confineByRegionSync = (
 	ops: WalkerSyncOps,
 ): Result.Result<RegionPath, RegionEscapeError> => {
 	const { fileSystem, path } = ops;
-	requireReadLink("Walker.confineByRegionSync", fileSystem);
+	if (fileSystem.readLink === undefined) {
+		throw new Error("Walker.confineByRegionSync: the file system port must supply readLink");
+	}
 	return toResult(
 		target,
 		runUpwardSync(
@@ -307,120 +305,4 @@ export const confineByRegionSync = (
 			fileSystem,
 		),
 	);
-};
-
-/**
- * Options for {@link makeRegionConfiner} and {@link makeRegionConfinerSync}.
- *
- * @public
- */
-export interface RegionConfinerOptions extends ConfineByRegionOptions {
-	/**
-	 * Absolute paths of directories that many of the paths begin with, such as a
-	 * project's root. Each is walked once, and a path spelled with one at its
-	 * start is walked from there. They save lookups and never change an answer:
-	 * one that is refused, or is no directory, is ignored.
-	 */
-	readonly from?: ReadonlyArray<string>;
-}
-
-/**
- * Prepare {@link confineByRegion} for many paths: look the regions up once,
- * walk to each starting directory once, and answer a function that confines a
- * path.
- *
- * @remarks
- * The function gives the answers and the refusals `confineByRegion` gives for
- * the same regions, with fewer lookups. With the project's root in `from`,
- * resolving a directory directly under it asks the filesystem once. It uses
- * the file system it was made with and requires nothing.
- *
- * **It remembers.** The regions, and the directories down to each `from`, are
- * as they were when it was made. What lies below is read on every call. Make a
- * new one after a region is mounted, moved or replaced, or a directory on the
- * way to a `from` is: a region it does not know is one whose links it trusts.
- * It suits one command or one pass over a project, not a long-lived process.
- *
- * Making it never fails. A region that `confineByRegion` refuses every call
- * for, because its path is a link or cannot be read, is refused here on every
- * call too. A relative region or `from` is a **defect**, and a relative path
- * is one when it is confined.
- *
- * @example
- * ```ts
- * import { makeRegionConfiner } from "@effected/walker";
- * import { Effect } from "effect";
- *
- * const regions = [{ name: "docs", real: "/project/mounts/docs" }];
- *
- * const program = Effect.gen(function* () {
- *   const confine = yield* makeRegionConfiner({ regions, from: ["/project"] });
- *   return yield* Effect.forEach(["/project/guide", "/project/mounts/docs/guide.md"], confine);
- * });
- * // Requires `FileSystem` and `Path` from the platform layer.
- * ```
- *
- * @param options - See {@link RegionConfinerOptions}.
- * @returns An `Effect` succeeding with the function that confines a path.
- *
- * @public
- */
-export const makeRegionConfiner: (
-	options: RegionConfinerOptions,
-) => Effect.Effect<
-	(target: string) => Effect.Effect<RegionPath, RegionEscapeError>,
-	never,
-	FileSystem.FileSystem | Path.Path
-> = Effect.fn("effected.walker.Walker.makeRegionConfiner")(function* (options: RegionConfinerOptions) {
-	const name = "Walker.makeRegionConfiner";
-	const fs = yield* FileSystem.FileSystem;
-	const path = yield* Path.Path;
-	const prepared = yield* runUpward(
-		prepareRegionsMachine<PlatformError.PlatformError>(name, options.regions, options.from ?? [], path),
-	);
-	return Effect.fn("effected.walker.Walker.confinePrepared")(function* (target: string) {
-		const outcome = yield* runUpward(confinePreparedMachine(name, target, prepared, path)).pipe(
-			Effect.provideService(FileSystem.FileSystem, fs),
-		);
-		return yield* Effect.fromResult(toResult(target, outcome));
-	});
-});
-
-/**
- * {@link makeRegionConfiner}, synchronously, over a caller-supplied port.
- *
- * @remarks
- * What {@link confineByRegionSync} is to `confineByRegion`: the same walk
- * through the port, and it remembers what `makeRegionConfiner` does. A
- * relative region, `from` or path throws, and so does a port without the
- * optional `readLink`.
- *
- * @example
- * ```ts
- * import { makeRegionConfinerSync } from "@effected/walker";
- * import { nodeWalkerSyncOps } from "@effected/walker/node-sync";
- *
- * const regions = [{ name: "docs", real: "/project/mounts/docs" }];
- * const confine = makeRegionConfinerSync({ regions, from: ["/project"] }, nodeWalkerSyncOps);
- * const checked = ["/project/guide", "/project/mounts/docs/guide.md"].map(confine);
- * ```
- *
- * @param options - See {@link RegionConfinerOptions}.
- * @param ops - The platform: spread or pass `nodeWalkerSyncOps`.
- * @returns The function that confines a path, answering a `Result`.
- *
- * @public
- */
-export const makeRegionConfinerSync = (
-	options: RegionConfinerOptions,
-	ops: WalkerSyncOps,
-): ((target: string) => Result.Result<RegionPath, RegionEscapeError>) => {
-	const name = "Walker.makeRegionConfinerSync";
-	const { fileSystem, path } = ops;
-	requireReadLink(name, fileSystem);
-	const prepared = runUpwardSync(
-		prepareRegionsMachine<unknown>(name, options.regions, options.from ?? [], path),
-		fileSystem,
-	);
-	return (target) => toResult(target, runUpwardSync(confinePreparedMachine(name, target, prepared, path), fileSystem));
 };

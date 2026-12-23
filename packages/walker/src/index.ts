@@ -17,8 +17,7 @@
  * `confineRealSync`) adds the physical check, resolving symlinks so a link
  * inside the base cannot carry a path out of it. `confineByRegion` (and
  * `confineByRegionSync`) asks another question: does any link on the way lead
- * out of the directory tree that stores it? `makeRegionConfiner` (and
- * `makeRegionConfinerSync`) prepares that for many paths.
+ * out of the directory tree that stores it?
  *
  * Every upward form that touches the filesystem, and the physical check, has a
  * `*Sync` twin over the same caller-supplied port as `descendSync`.
@@ -36,14 +35,12 @@ export {
 	confineRelative,
 	confineRelativeResult,
 } from "./Confine.js";
-export type { ConfineByRegionOptions, ConfineRegion, RegionConfinerOptions, RegionPath } from "./ConfineByRegion.js";
+export type { ConfineByRegionOptions, ConfineRegion, RegionPath } from "./ConfineByRegion.js";
 export {
 	RegionEscapeError,
 	RegionEscapeReason,
 	confineByRegion,
 	confineByRegionSync,
-	makeRegionConfiner,
-	makeRegionConfinerSync,
 } from "./ConfineByRegion.js";
 export type { RelativeWithinOptions } from "./ConfineReal.js";
 export { confineReal, confineRealSync, relativeWithin, relativeWithinSync } from "./ConfineReal.js";

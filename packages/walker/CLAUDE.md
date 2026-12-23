@@ -5,7 +5,7 @@ Path traversal: upward (`Walker.ascend` / `ascendWithin` / `ascendToMarker` /
 including `findUpwardSyncWith`)
 and downward (`descend`, the public glob-file walker), and path containment
 (`confineRelative` lexical, `confineReal` physical, `confineByRegion` by
-the tree that stores each link, and `makeRegionConfiner`, its form for many paths), plus `PosixPath`
+the tree that stores each link), plus `PosixPath`
 (cwd-free POSIX path arithmetic for pure code). Sixth
 migration; the first package extracted from an already-merged sibling rather
 than ported from a `*-effect` repo.
@@ -312,11 +312,6 @@ which no walk calls: it serves the caller's own reads beside a walk.
 - `match: "directory" | "any"` matches a directory as its parent's entry, by
   resolved kind; prune/boundaries/unentered links withhold only what lies
   below it.
-- **`makeRegionConfiner` runs the same walk** and must never answer
-  differently from `confineByRegion` on an unchanged tree; the property test
-  compares them. A start keeps its whole `Place` chain and its link count. Never
-  take a real path from the caller for one: a region above it would go
-  unrecognised, which fails open. Only an existing directory is remembered.
 
 ## `PosixPath`
 
