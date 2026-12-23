@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/walker/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T09:51:15Z
+  at: 2026-12-23T10:12:21Z
 x-okfit-integrity:
   generated:
-    body: b10f132ef3a2a1a6
+    body: b3f247ce50bb5434
 ---
 
 # walker
@@ -581,24 +581,43 @@ chain, a `..` steps back along it, and "inside a region" means that the
 region's directory is in the chain. No path prefix is compared, so regions
 whose spellings disagree still nest. The answer keeps the walked spelling.
 
-- A region that is itself a link, or whose path holds a `..`, is a defect. One
-  that does not exist holds nothing. One that cannot be read fails every call
-  as `unreadable` with its name.
+- **A region that is itself a link is a typed refusal**, `unresolvable` with the
+  region's name and path, on every call. An outer repository can commit a link
+  where an inner one is mounted, so it must not be able to crash its caller. A
+  relative path, a `..`, a NUL or a win32 device path is a defect whose message
+  says which: only the caller can write one.
+- A region whose `lstat` fails refuses every call as `unreadable`. One that does
+  not exist, is a plain file, or whose path runs through a file (`ENOTDIR`)
+  holds nothing. Core's `BadResource` covers more than `ENOTDIR`, so the Effect
+  driver reads the code off the failure's cause, and without one it refuses.
 - **Numbers that mean nothing count as none**: inode `0`, a `number` past the
   safe integer range (a rounded one stands for many inodes), and a number the
   directory shares with its parent, which is how one number for a whole
   filesystem shows. The path then decides, with the region's `realPath` beside
   it, and a path that is only alike under a case fold is refused.
   `nodeWalkerFileSystem` asks again with `bigint` stats when node rounded one.
-- **A collision may refuse a path or widen `within`, never accept a link that
-  leaves.** A held link's end counts as inside when the walk passes the same
-  PATH again. Another path counts only if its number, its parent's number and
-  its folded name all agree.
-- On win32 a device path (`\\?\C:\x`) is refused as a target or a link's text
-  and is a defect as a region, and a substituted drive is walked as the
-  directory it stands for.
-- Two ways past remain, which the TSDoc says: a network share of a local
-  directory, and a mount, outside a region, of a directory inside it.
+- **One shared number does not accept a link that leaves.** It may refuse a path
+  or widen `within`. A held link's end counts as inside when the walk passes the
+  same PATH again. Another path counts only if its number, its parent's number
+  and its folded name all agree. Two different directories can agree in all of
+  that, for example in a snapshot that reports the device of its origin, and
+  then a leaving link is accepted.
+- On win32 a device path (`\\?\C:\x`) is refused as a target or a link's text,
+  and a substituted drive is walked as the directory it stands for.
+
+What is not recognised, so that its links are followed like the caller's:
+
+- any second view of a region with a device or numbers of its own: a network
+  share, an overlay, FUSE, macOS's `/.vol/<device>/<inode>`;
+- a directory inside a region that is mounted elsewhere too, because the walk
+  there never passes the region's own directory;
+- a region bind-mounted into itself and declared by the inner path, because it
+  shares its number with its parent;
+- on a port without identity, also a firmlink and a bind mount.
+
+All of these, and two directories that agree in everything, take the owner or an
+administrator to set up. A mounted repository's content cannot arrange one. The
+TSDoc of `confineByRegion` holds the same list; change both together.
 
 A `..` in the target is the caller's own step: `region/dot/../own` with
 `dot -> .` leaves the region through no link and is accepted. A caller with an

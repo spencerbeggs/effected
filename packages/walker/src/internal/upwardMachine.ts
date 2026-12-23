@@ -43,7 +43,8 @@ export type PresentAnswer<C> =
 /**
  * What lives at a path, links not followed. `id` is its device and inode, or
  * `undefined` when the platform gives none that can be compared. Unlike
- * `Present`, it reads the stats, so only a walk that needs them asks it.
+ * `Present`, it reads the stats, so only a walk that needs them asks it, and a
+ * path that runs through a file is `NotFound`: nothing can live there.
  */
 export type EntryAnswer<C> =
 	| {

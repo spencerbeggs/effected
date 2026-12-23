@@ -413,14 +413,30 @@ describe("input that names nothing", () => {
 		}),
 	);
 
+	it.effect("takes a file used as a directory for absence without asking the port", () =>
+		Effect.gen(function* () {
+			// A port need not say why it failed, so nothing under the file may be asked for.
+			const under = new Set(["/base/file.txt/x", "/base/file.txt/x/y"]);
+			const layer = Layer.mergeAll(
+				respelled(handle.layer, (fs) => ({ lstat: (path) => deny("lstat", under)(path) ?? fs.lstat(path) })),
+				Path.layer,
+			);
+			const fileSystem: WalkerSyncFileSystem = {
+				...syncFs,
+				lstat: (path) => denySync("lstat", under)(path) ?? syncFs.lstat(path),
+			};
+			const expected = absent("/base/file.txt/x/y");
+			assert.deepStrictEqual(yield* viaEffect("/base/file.txt/x/y", ALL, layer), expected);
+			assert.deepStrictEqual(viaSync("/base/file.txt/x/y", ALL, { fileSystem, path: posix }), expected);
+		}),
+	);
+
 	it.effect("dies on a relative target or a relative region", () =>
 		Effect.gen(function* () {
 			for (const [target, regions] of [
 				["base/own", ALL],
 				["", ALL],
 				["/base/own", [{ name: "r", real: "base" }]],
-				["/base/own", [{ name: "r", real: "" }]],
-				["/base/own", [{ name: "r", real: `/base${NUL}` }]],
 			] as const) {
 				const effect = yield* viaEffect(target, regions);
 				assert.isTrue("defect" in effect, target);
@@ -662,6 +678,7 @@ describe("a region's own path", () => {
 	const volume = MemoryFileSystem.makeSync({
 		"/p/r/x": "",
 		"/p/link": link("r"),
+		"/p/dangling": link("nowhere"),
 		"/p/file": "",
 		"/p/out": link("/own"),
 		"/own/x": "",
@@ -669,28 +686,61 @@ describe("a region's own path", () => {
 	const platformOf = Layer.mergeAll(volume.layer, Path.layer);
 	const syncOf: WalkerSyncOps = { fileSystem: volume.sync, path: posix };
 
-	it.effect("is a defect when it is a link or climbs", () =>
+	// A mounted tree can commit a link where a tree is mounted inside it, so this is data, never the caller's mistake.
+	it.effect("refuses every call when it is a link, whatever the link leads to", () =>
 		Effect.gen(function* () {
-			for (const real of ["/p/link", "/p/link/", "/p/r/../r"]) {
-				const regions = [{ name: "r", real }];
-				assert.isTrue("defect" in (yield* viaEffect("/p/r/x", regions, platformOf)), real);
-				assert.isTrue("defect" in viaSync("/p/r/x", regions, syncOf), real);
+			for (const real of ["/p/link", "/p/link/", "/p/dangling"]) {
+				const regions = [
+					{ name: "outer", real: "/p" },
+					{ name: "r", real },
+				];
+				const expected = refused("unresolvable", real.replace(/\/$/, ""), "r");
+				for (const target of ["/p/r/x", "/own/x"]) {
+					assert.deepStrictEqual(yield* viaEffect(target, regions, platformOf), expected, real);
+					assert.deepStrictEqual(viaSync(target, regions, syncOf), expected, real);
+				}
 			}
 		}),
 	);
 
-	it.effect("holds nothing when it does not exist", () =>
+	it.effect("is a defect that says why when the caller alone can have caused it", () =>
 		Effect.gen(function* () {
-			const regions = [{ name: "gone", real: "/p/gone" }];
-			for (const [target, expected] of [
-				["/p/out/x", at("/own/x")],
-				["/p/gone/x", absent("/p/gone/x")],
+			for (const [real, why] of [
+				["p/r", "must be an absolute path"],
+				["", "must be an absolute path"],
+				["/p/r/../r", 'must not hold a ".." segment'],
+				[`/p/r${NUL}`, "must not hold a NUL character"],
 			] as const) {
-				assert.deepStrictEqual(yield* viaEffect(target, regions, platformOf), expected);
-				assert.deepStrictEqual(viaSync(target, regions, syncOf), expected);
+				const expected = { defect: `a region's real ${why}, received ${JSON.stringify(real)}` };
+				const regions = [{ name: "r", real }];
+				assert.deepStrictEqual(yield* viaEffect("/p/r/x", regions, platformOf), expected);
+				assert.deepStrictEqual(viaSync("/p/r/x", regions, syncOf), expected);
 			}
 		}),
 	);
+
+	it.effect("holds nothing when no directory is there: missing, a file, or a path through one", () =>
+		Effect.gen(function* () {
+			for (const real of ["/p/gone", "/p/file", "/p/file/x", "/p/file/x/y"]) {
+				const regions = [{ name: "gone", real }];
+				for (const [target, expected] of [
+					["/p/out/x", at("/own/x")],
+					["/p/gone/x", absent("/p/gone/x")],
+					["/p/file", at("/p/file")],
+				] as const) {
+					assert.deepStrictEqual(yield* viaEffect(target, regions, platformOf), expected, real);
+					assert.deepStrictEqual(viaSync(target, regions, syncOf), expected, real);
+				}
+			}
+		}),
+	);
+
+	// `/p/R` is a file and `/p/r` a directory: only a volume that minds case can hold both.
+	it("is not a like-named directory when it is a file", () => {
+		const both = MemoryFileSystem.makeSync({ "/p/r/x": "", "/p/R": "" });
+		const outcome = viaSync("/p/r/x", [{ name: "r", real: "/p/R" }], { fileSystem: both.sync, path: posix });
+		assert.deepStrictEqual(outcome, at("/p/r/x"));
+	});
 
 	it.effect("fails the call when it cannot be read, wherever the target lies", () =>
 		Effect.gen(function* () {
@@ -858,6 +908,9 @@ describe("win32 paths, through the injected Path", () => {
 			assert.isTrue("defect" in viaSync(target, regions, win32Ops), target);
 			assert.isTrue("defect" in viaSync("C:\\repo", [{ name: "r", real: target }], win32Ops), target);
 		}
-		assert.isTrue("defect" in viaSync("C:\\repo", [{ name: "r", real: "\\\\?\\C:\\repo" }], win32Ops));
+		const device = "\\\\?\\C:\\repo";
+		assert.deepStrictEqual(viaSync("C:\\repo", [{ name: "r", real: device }], win32Ops), {
+			defect: `a region's real must not be a device path, received ${JSON.stringify(device)}`,
+		});
 	});
 });

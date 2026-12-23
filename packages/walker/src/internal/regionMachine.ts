@@ -67,6 +67,8 @@ interface FoundRegion {
 	readonly name: string;
 	/** The paths that name it whatever the platform says about identity. */
 	readonly paths: ReadonlyArray<string>;
+	/** `paths` folded, for a region without an `id`: a directory spelled like one of them may be the region. */
+	readonly alike: ReadonlyArray<string>;
 	readonly id: string | undefined;
 }
 
@@ -95,6 +97,14 @@ const stepsOf = (text: string, path: PathOps): Array<Step> | undefined => {
 	return root === undefined ? segments : [{ root, resolved: false }, ...segments];
 };
 
+/** Why `real` cannot name a region, `undefined` when it can. Each is a mistake only the caller can make. */
+const regionFault = (real: string, path: PathOps): string | undefined => {
+	if (real.includes("\0")) return "must not hold a NUL character";
+	if (path.sep === "\\" && DEVICE_PATH.test(real)) return "must not be a device path";
+	if (!isPinnedAbsolute(real, path)) return "must be an absolute path";
+	return segmentsOf(real, path).includes("..") ? 'must not hold a ".." segment' : undefined;
+};
+
 /**
  * A spelling without what a filesystem may ignore in it, case and Unicode
  * normalization. Lower, upper, then lower brings `\u1e9e`, `\u00df` and `ss`
@@ -109,10 +119,10 @@ function* lineage(place: Place): Generator<Place> {
 }
 
 /**
- * Whether two places are certainly one directory. One path is. Two paths are
- * when their identities agree, their parents' do and their names are alike: a
- * filesystem that gives two directories one number must not turn a link that
- * leaves into one that stays.
+ * Whether two places count as one directory. One path does. Two paths do when
+ * their identities agree, their parents' do and their names are alike, so that
+ * one number given twice does not turn a link that leaves into one that stays.
+ * Two directories that agree in all of it, as in a snapshot, still pass for one.
  */
 const isSamePlace = (a: Place, b: Place): boolean =>
 	a.path === b.path ||
@@ -155,14 +165,8 @@ export function* confineByRegionMachine<C>(
 		return defect(`${name}: target must be an absolute path, received ${JSON.stringify(target)}`);
 	}
 	for (const { real } of declared) {
-		if (
-			real.includes("\0") ||
-			!isPinnedAbsolute(real, path) ||
-			(win32 && DEVICE_PATH.test(real)) ||
-			segmentsOf(real, path).includes("..")
-		) {
-			return defect(`${name}: a region's real must be an absolute path, received ${JSON.stringify(real)}`);
-		}
+		const fault = regionFault(real, path);
+		if (fault !== undefined) return defect(`${name}: a region's real ${fault}, received ${JSON.stringify(real)}`);
 	}
 
 	const refuse = (
@@ -188,20 +192,21 @@ export function* confineByRegionMachine<C>(
 		const real = path.resolve(region.real);
 		const entry = yield* entryAt<C>(real);
 		if (entry._tag === "Failed") return refuse("unreadable", real, region, entry);
-		if (entry._tag === "NotFound") continue;
-		if (entry.kind === "SymbolicLink") {
-			return defect(`${name}: a region's real must be a directory, received the link ${JSON.stringify(region.real)}`);
-		}
+		if (entry._tag === "NotFound" || entry.kind === "Other") continue;
+		// Data, not a mistake: a mounted tree can commit a link where another tree is mounted inside it.
+		if (entry.kind === "SymbolicLink") return refuse("unresolvable", real, region);
 		const parent = path.dirname(real) === real ? undefined : yield* entryAt<C>(childOf(real, "..", path));
 		const id = parent === undefined || (parent._tag === "Entry" && parent.id !== entry.id) ? entry.id : undefined;
 		if (id !== undefined) {
-			regions.push({ name: region.name, paths: [real], id });
+			regions.push({ name: region.name, paths: [real], alike: [], id });
 			continue;
 		}
 		// Only its path can tell this region, so a link on the way to it must not hide it.
 		const resolved = yield* realPath<C>(real);
 		if (resolved._tag === "Failed") return refuse("unreadable", real, region, resolved);
-		if (resolved._tag === "Ok") regions.push({ name: region.name, paths: [real, resolved.value], id });
+		if (resolved._tag === "NotFound") continue;
+		const paths = [real, resolved.value];
+		regions.push({ name: region.name, paths, alike: paths.map(foldSpelling), id });
 	}
 
 	/** The steps left, the next one last. */
@@ -224,12 +229,11 @@ export function* confineByRegionMachine<C>(
 	/** Steps into the directory `at`, or answers the region it cannot be told from. */
 	const enter = (at: string, segment: string, parent: Place | undefined, reported: string | undefined) => {
 		const id = reported === parent?.reported ? undefined : reported;
+		const folded = foldSpelling(at);
 		const recognised: Array<FoundRegion> = [];
 		for (const region of regions) {
 			if (region.paths.includes(at) || (id !== undefined && id === region.id)) recognised.push(region);
-			else if (region.id === undefined && region.paths.some((known) => foldSpelling(known) === foldSpelling(at))) {
-				return region;
-			}
+			else if (region.alike.includes(folded)) return region;
 		}
 		current = { path: at, name: segment, parent, kind: "directory", reported, id, regions: recognised };
 		return undefined;

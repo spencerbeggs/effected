@@ -91,7 +91,11 @@ describe.skipIf(process.platform === "win32")("confineByRegion over real links",
 		withTree({ ...MOUNTED, alias: "base", "base/linked": "region" }, (root) => {
 			const evil = join(root, "base", "region", "leaves.md");
 			assert.deepStrictEqual(run(evil, { r: join(root, "alias", "region") }), leaves(evil, "r"));
-			assert.throws(() => run(evil, { r: join(root, "base", "linked") }), /received the link/);
+			const linked = join(root, "base", "linked");
+			assert.deepStrictEqual(run(evil, { r: linked }), { reason: "unresolvable", region: "r", link: linked });
+			// The path of this one runs through a file.
+			const region = join(root, "base", "region");
+			assert.deepStrictEqual(run(evil, { region, r: join(root, "outside", "o.md", "x") }), leaves(evil, "region"));
 		});
 	});
 

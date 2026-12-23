@@ -21,8 +21,9 @@ export interface ConfineRegion {
 	/**
 	 * The absolute path of the region's directory. The directory counts, not
 	 * the spelling: it is recognised under another case, or when this path goes
-	 * through a link on its way. The last segment must not be a link itself.
-	 * A directory that does not exist holds nothing.
+	 * through a link on its way. When the last segment is itself a link, every
+	 * call is refused as `unresolvable`. Where no directory is there, because
+	 * nothing is or a file is, the region holds nothing.
 	 */
 	readonly real: string;
 }
@@ -67,10 +68,11 @@ export interface RegionPath {
  *   loop, or the walk met more than 40 links, or a path or a link's text
  *   that names nothing it can check: a NUL character, or on win32 a segment
  *   the platform reserves, a drive-relative or driveless form, or a device
- *   path such as `\\?\C:\x`.
+ *   path such as `\\?\C:\x`. Also a region whose own path is a link, which
+ *   the tree around it may have put there; `link` is that path.
  *   Also a directory that may be a region under another spelling, on a
  *   platform that gives nothing to tell by.
- * - `unreadable` — a link, a segment or a region's own directory could not be
+ * - `unreadable` — a link, a segment or a region's own entry could not be
  *   read, so nothing shows where the path leads. The failure rides in the
  *   error's `cause`.
  *
@@ -98,7 +100,8 @@ const REASON_TEXT: Readonly<Record<RegionEscapeReason, string>> = {
  *
  * @remarks
  * `region` tells whose fault it is. With one, the content of that region
- * stopped the walk: a refusal to report against the mounted tree. Without
+ * stopped the walk, or what lies at the region's own path: a refusal to report
+ * against the mounted tree. Without
  * one, the caller's own part of the filesystem did. The paths are carried
  * verbatim, and the message renders them JSON-quoted so a control character
  * in a mounted tree's file name cannot forge a log line.
@@ -113,7 +116,8 @@ export class RegionEscapeError extends Schema.TaggedError<RegionEscapeError>()("
 	/**
 	 * What stopped the walk: the link, or for an unreadable path the segment, as
 	 * a real directory and a name. It is `target` as it was passed when that
-	 * itself holds a NUL character or a name win32 reserves.
+	 * itself holds a NUL character or a name win32 reserves, and the region's
+	 * own path when that is a link or cannot be read.
 	 */
 	link: Schema.String,
 	/** Why the path was refused. */
@@ -178,25 +182,41 @@ const toResult = <C>(target: string, outcome: RegionOutcome<C>): Result.Result<R
  * Refused, typed as {@link RegionEscapeError}: `leaves`, `unresolvable` and
  * `unreadable`, explained at {@link (RegionEscapeReason:variable)}. The error
  * carries a `region` when that region's content is at fault, a link of its own
- * that led elsewhere included, and none when the failure lies in the caller's
+ * that led elsewhere included, or its own path is, and none when the failure lies in the caller's
  * own part of the filesystem.
  *
  * A relative `target` or region is a **defect**: it would name a different
  * path in every working directory. On win32 so is a driveless `\repo`, and a
- * region written as a device path. A region that is a link, or whose path
- * holds a `..`, is a defect too. A region that cannot be read fails every call
- * as `unreadable`, wherever `target` lies.
+ * region written as a device path. So is a region whose path holds a `..` or a
+ * NUL character. The regions are looked up first, so two things refuse every
+ * call, wherever `target` lies: a region that is itself a link
+ * (`unresolvable`), and one whose own entry cannot be read (`unreadable`).
  *
- * Every directory the walk stands in is compared with the regions by device
- * and inode, so a region is recognised however it was reached: under another
- * case, through a macOS firmlink, through a bind mount. Where the platform
- * reports no usable number, a directory that differs from a region in case or
- * Unicode normalization alone is refused. Two ways past remain: a network share of
- * a local directory, which has a device of its own, and a mount of a directory
- * INSIDE a region at a place outside it, which never passes the region's
- * own directory. Use the returned path, not `target`: it is the location that was
- * checked. As with any check-then-use on a live filesystem, a link swapped in
- * between the check and the use is not covered.
+ * **How a region is recognised.** Every directory the walk stands in is
+ * compared with the regions by device and inode, so another case, another
+ * Unicode normalization, a macOS firmlink or a bind mount does not hide one.
+ * Where the platform reports no usable number, the path decides: a directory
+ * whose path differs from a region's in case or normalization alone is
+ * refused, and a firmlink or a bind mount is not seen.
+ *
+ * **What is not recognised**, so that its links are followed like the caller's:
+ *
+ * - a second view of a region that has a device or numbers of its own, such as
+ *   a network share of a local directory, an overlay, a FUSE mount, or macOS's
+ *   `/.vol/<device>/<inode>`;
+ * - a directory INSIDE a region that is mounted elsewhere as well, and reached
+ *   there without passing the region's own directory;
+ * - a region bind-mounted into itself and given by the inner path.
+ *
+ * And a region's link that leaves is accepted when it ends in another
+ * directory that agrees with the region in device, inode, name and the
+ * parent's device and inode, as a snapshot that reports the device of its
+ * origin can. Each of these takes the owner or an administrator to set up;
+ * the content of a mounted repository cannot bring one about.
+ *
+ * Use the returned path, not `target`: it is the location that was checked. As
+ * with any check-then-use on a live filesystem, a link swapped in between the
+ * check and the use is not covered.
  *
  * @example
  * ```ts
@@ -241,10 +261,12 @@ export const confineByRegion: (
  * @remarks
  * The same walk from the same code, through the port's `lstat` and `readLink`,
  * with the thrown value as the `cause`. A relative `target` or region throws,
- * and so does a port without the optional `readLink`. A port whose `lstat`
- * answers no `dev` and `ino` recognises a region by its path alone, and a path
- * that differs from it in case is refused as `unresolvable`. For a caller with no Effect runtime; inside Effect, use
- * `confineByRegion`.
+ * and so does a port without the optional `readLink`. A region is recognised
+ * within the limits {@link confineByRegion} lists. A port whose `lstat` answers
+ * no `dev` and `ino` has the narrower ones: it goes by paths, refuses one that
+ * differs from a region's in case or normalization alone, and does not see a
+ * firmlink or a bind mount. For a caller with no Effect runtime; inside
+ * Effect, use `confineByRegion`.
  *
  * @example
  * ```ts

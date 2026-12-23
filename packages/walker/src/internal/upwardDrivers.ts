@@ -30,6 +30,14 @@ export interface UpwardSyncFileSystem {
 	readonly readLink?: (path: string) => string;
 }
 
+const codeOf = (error: unknown): unknown =>
+	typeof error === "object" && error !== null ? (error as { readonly code?: unknown }).code : undefined;
+
+const isNotFound = (error: unknown): boolean => codeOf(error) === "ENOENT";
+
+/** A path that runs through a file. Core's `BadResource` covers other codes too, so the code decides in both forms. */
+const isThroughFile = (error: unknown): boolean => codeOf(error) === "ENOTDIR";
+
 type Machine<A> = Generator<UpwardRequest, A, unknown>;
 
 /**
@@ -72,7 +80,9 @@ export const runUpward = <A, E = never, R = never>(
 					),
 					Effect.catch((error) =>
 						Effect.succeed<EntryAnswer<PlatformError.PlatformError>>(
-							error.reason._tag === "NotFound" ? { _tag: "NotFound", cause: error } : { _tag: "Failed", cause: error },
+							error.reason._tag === "NotFound" || isThroughFile(error.reason.cause)
+								? { _tag: "NotFound", cause: error }
+								: { _tag: "Failed", cause: error },
 						),
 					),
 				);
@@ -100,9 +110,6 @@ export const runUpward = <A, E = never, R = never>(
 		if (result._tag === "Defect") return yield* Effect.die(new Error(result.message));
 		return result.value;
 	});
-
-const isNotFound = (error: unknown): boolean =>
-	typeof error === "object" && error !== null && (error as { readonly code?: unknown }).code === "ENOENT";
 
 /** Runs a machine against a synchronous port. A machine's `Defect` throws, and so does a throwing `accept`. */
 export const runUpwardSync = <A>(
@@ -138,7 +145,7 @@ export const runUpwardSync = <A>(
 				} satisfies EntryAnswer<unknown>;
 			} catch (cause) {
 				return (
-					isNotFound(cause) ? { _tag: "NotFound", cause } : { _tag: "Failed", cause }
+					isNotFound(cause) || isThroughFile(cause) ? { _tag: "NotFound", cause } : { _tag: "Failed", cause }
 				) satisfies EntryAnswer<unknown>;
 			}
 		}

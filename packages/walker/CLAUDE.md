@@ -294,8 +294,11 @@ which no walk calls: it serves the caller's own reads beside a walk.
   that chain. Never compare path prefixes there. A number a directory
   shares with its parent, a `0` and a rounded `number` count as none; then
   the path decides, and one that only folds alike is refused. `isSamePlace`
-  asks for more than one number, so a collision cannot accept a link that
-  leaves. A win32 device path is refused. A region is named in a
+  asks for more than one number, so one shared number accepts no link that
+  leaves (a snapshot that agrees in all of it still can). The TSDoc and
+  `okf/modules/walker.md` list what is not recognised. A region that IS a link
+  is a typed refusal, never a defect: an outer repository can commit it. A
+  win32 device path is refused. A region is named in a
   refusal whenever its content, or a link of its own that led elsewhere, is
   at fault. `readLink` is optional on the port, so the sync form throws
   without it.
