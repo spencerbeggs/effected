@@ -8,3 +8,4 @@
 - The `effect` skill's `reactivity` page makes derived atoms not lazy. Without that, a batch leaves them stale and early cutoff is lost
 - The `effect-cli-and-mcp` skill describes the stdin guard and the exit code of a server whose stdout failed
 - The `effect` skill's module index lists `Assert`, `Spy`, `Crc32`, `Crc32c` and `Fnv1a`
+- The `effected-packages` skill's `walker` page covers `makeRegionConfiner`, and the ledger has an entry for it

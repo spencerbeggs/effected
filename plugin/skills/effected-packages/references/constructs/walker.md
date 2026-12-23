@@ -28,6 +28,7 @@
 | `PathEscapeError` | Class | An untrusted relative path would leave, or does not name anything under, the base directory it was confined to. | handle path escaping a base directory, zip slip, symlink escape, absolute or dot-dot refused |
 | `PathEscapeReason` | Variable + TypeAlias | Why `confineRelativeResult` or `confineReal` refused a candidate path. | why a confined path was refused, traversal, symlink outside base, unresolvable, win32 reserved |
 | `PosixPath` | Class | POSIX path arithmetic as plain synchronous functions, for pure code that cannot put `Path` in `R` — a link resolver, a graph builder, a config-time hook. Every member reads `/` as the only separator and none reads the working directory. A platform path goes through `fromPlatform` first. | sync pure posix path join, normalize, relative, dirname, no cwd, no Path service, convert a windows or platform path to forward slashes for display or json |
+| `RegionConfinerOptions` | Interface | Options for `makeRegionConfiner` and `makeRegionConfinerSync`. | |
 | `RegionEscapeError` | Class | A path goes through a link that leaves the region storing it, or through something that hides whether it does. | link leaves its mounted tree, dangles, loops or is unreadable, names region and link |
 | `RegionEscapeReason` | Variable + TypeAlias | Why `confineByRegion` refused a path. | why a mounted tree's link was refused, leaves, unresolvable or unreadable |
 | `RegionPath` | Interface | Where a path leads, once no link on the way left its region. | |
@@ -53,6 +54,8 @@
 | `descendEntries` | Function | `descend` under `onUnreadable: "record"`, keeping each match's stat: resolves to a `DescendEntriesResult`. | walk glob matches keeping each file's stat, record unreadable directories |
 | `descendEntriesSync` | Function | `descendEntries` under `onUnreadable: "record"`, synchronously over a caller-supplied port. | synchronous glob walk keeping stats, over a caller-supplied fs port |
 | `descendSync` | Function | `descend` under `onUnreadable: "record"`, synchronously over a caller-supplied port. | synchronous glob walk over a caller-supplied fs port, no Effect runtime |
+| `makeRegionConfiner` | Function | Prepare `confineByRegion` for many paths: look the regions up once, walk to each starting directory once, and answer a function that confines a path. | confine many paths against one list of mounted repositories, look regions up once, reuse a project root |
+| `makeRegionConfinerSync` | Function | `makeRegionConfiner`, synchronously, over a caller-supplied port. | synchronous confiner for many paths over one list of mounted trees, caller-supplied fs port |
 | `nodeWalkerFileSystem` | Variable | `WalkerSyncFileSystem` over `node:fs`: `readdirSync`, `statSync`, `lstatSync` (with `dev` and `ino` as `bigint` where a `number` would round them), `realpathSync`, `readFileSync(path, "utf8")` and `readlinkSync`. | from `@effected/walker/node-sync` — node fs binding for the synchronous walker |
 | `nodeWalkerPath` | Variable | `WalkerSyncPath` over `node:path` (the host platform's separator). | from `@effected/walker/node-sync` — node path binding for the synchronous walker |
 | `nodeWalkerSyncOps` | Variable | Both bindings, to spread into `descendSync` options. | from `@effected/walker/node-sync` — node fs and path bindings to spread into a synchronous walk |

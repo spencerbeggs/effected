@@ -1785,6 +1785,8 @@
 		"compileAndExpand": "compile a glob string, expand against the filesystem, pattern to matching files",
 		"confineByRegion": "refuse a symlink leading out of the mounted repository that stores it, trust the owner's links",
 		"confineByRegionSync": "synchronous check that no link escapes its mounted tree, caller-supplied fs port, Result",
+		"makeRegionConfiner": "confine many paths against one list of mounted repositories, look regions up once, reuse a project root",
+		"makeRegionConfinerSync": "synchronous confiner for many paths over one list of mounted trees, caller-supplied fs port",
 		"RegionEscapeError": "link leaves its mounted tree, dangles, loops or is unreadable, names region and link",
 		"RegionEscapeReason": "why a mounted tree's link was refused, leaves, unresolvable or unreadable",
 		"confineReal": "check a path stays inside a base directory physically, resolve symlinks, refuse escapes",
