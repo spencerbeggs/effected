@@ -206,11 +206,13 @@ export type VersioningErrorCode =
 	| "ERR_PNPM_VERSIONING_EPIC_UNKNOWN_LEAD"
 	| "ERR_PNPM_VERSIONING_EPIC_OVERLAP"
 	| "ERR_PNPM_VERSIONING_EPIC_FIXED_GROUP_CONFLICT"
+	| "ERR_PNPM_VERSIONING_EPIC_CYCLE"
 	| "ERR_PNPM_VERSIONING_CONFLICTING_CONFIG"
 	| "ERR_PNPM_VERSIONING_DUPLICATE_RELEASE"
 	| "ERR_PNPM_VERSIONING_AMBIGUOUS_PACKAGE"
 	| "ERR_PNPM_INVALID_VERSIONING_LEDGER"
-	| "ERR_PNPM_VERSIONING_INTERNAL_RANGE";
+	| "ERR_PNPM_VERSIONING_INTERNAL_RANGE"
+	| "ERR_PNPM_VERSIONING_PRERELEASE_OVERFLOW";
 
 /** The reasons, in one list: `VersioningError`'s `reason` schema and the code table both read it. */
 const VERSIONING_REASONS = [
@@ -220,11 +222,13 @@ const VERSIONING_REASONS = [
 	"epicUnknownLead",
 	"epicOverlap",
 	"epicFixedGroupConflict",
+	"epicCycle",
 	"conflictingConfig",
 	"duplicateRelease",
 	"ambiguousPackage",
 	"ambiguousLedgerEntry",
 	"internalRange",
+	"prereleaseOverflow",
 ] as const;
 
 /** Exactly one code per reason: `satisfies` refuses a missing or an extra key. */
@@ -235,11 +239,13 @@ const VERSIONING_CODES = {
 	epicUnknownLead: "ERR_PNPM_VERSIONING_EPIC_UNKNOWN_LEAD",
 	epicOverlap: "ERR_PNPM_VERSIONING_EPIC_OVERLAP",
 	epicFixedGroupConflict: "ERR_PNPM_VERSIONING_EPIC_FIXED_GROUP_CONFLICT",
+	epicCycle: "ERR_PNPM_VERSIONING_EPIC_CYCLE",
 	conflictingConfig: "ERR_PNPM_VERSIONING_CONFLICTING_CONFIG",
 	duplicateRelease: "ERR_PNPM_VERSIONING_DUPLICATE_RELEASE",
 	ambiguousPackage: "ERR_PNPM_VERSIONING_AMBIGUOUS_PACKAGE",
 	ambiguousLedgerEntry: "ERR_PNPM_INVALID_VERSIONING_LEDGER",
 	internalRange: "ERR_PNPM_VERSIONING_INTERNAL_RANGE",
+	prereleaseOverflow: "ERR_PNPM_VERSIONING_PRERELEASE_OVERFLOW",
 } as const satisfies Record<(typeof VERSIONING_REASONS)[number], VersioningErrorCode>;
 
 /**
@@ -268,6 +274,8 @@ const VERSIONING_CODES = {
  *   and `secondLead`).
  * - `epicFixedGroupConflict`: a fixed group mixes epic members with projects
  *   outside the epic (`lead`, `directories`: the outsiders).
+ * - `epicCycle`: an epic's lead is, through other epics, a member below itself
+ *   (`cycle`).
  * - `conflictingConfig`: a fixed group's members are on different lanes
  *   (`group`, as written).
  * - `duplicateRelease`: two same-named projects would release the same
@@ -280,8 +288,12 @@ const VERSIONING_CODES = {
  *   `package`, `directories`). Write it with a `dir`.
  * - `internalRange`: with `enforceWorkspaceProtocol`, an internal production
  *   dependency is not a `workspace:` range (`package`, `dependency`).
+ * - `prereleaseOverflow`: a lane's prerelease number is already the largest
+ *   pnpm can hold, 18446744073709551615, so nothing can release past it
+ *   (`package`, `version`: the current one that is full, `lane`).
  *
- * A lane named `main` is refused earlier, by `VersioningConfig`'s schema,
+ * A lane named `main`, or by anything but letters, digits and hyphens with at
+ * least one non-digit, is refused earlier, by `VersioningConfig`'s schema,
  * and an unknown intent key is {@link UnknownPackageError}.
  *
  * @public
@@ -291,7 +303,7 @@ export class VersioningError extends Schema.TaggedError<VersioningError>()("Vers
 	reason: Schema.Literals(VERSIONING_REASONS),
 	/** The package at fault, by name, or the reference as written for `ambiguousPackage`. */
 	package: Schema.optionalKey(Schema.String),
-	/** The version the plan would release (`epicOutOfBand`, `duplicateRelease`). */
+	/** The version the plan would release (`epicOutOfBand`, `duplicateRelease`), or the full one (`prereleaseOverflow`). */
 	version: Schema.optionalKey(Schema.String),
 	/** The bump at fault: the release's effective bump, or the bump an intent asks for. */
 	bump: Schema.optionalKey(BumpType),
@@ -303,6 +315,10 @@ export class VersioningError extends Schema.TaggedError<VersioningError>()("Vers
 	lead: Schema.optionalKey(Schema.String),
 	/** The second epic's lead, for `epicOverlap`. */
 	secondLead: Schema.optionalKey(Schema.String),
+	/** The leads round an epic cycle, each leading the next, with the first repeated last. */
+	cycle: Schema.optionalKey(Schema.Array(Schema.String)),
+	/** The release lane at fault. */
+	lane: Schema.optionalKey(Schema.String),
 	/** The lead's major the band derives from: members live in `bandMajor*100` to `bandMajor*100+99`. */
 	bandMajor: Schema.optionalKey(Schema.Number),
 	/** The workspace-relative directories involved. */
@@ -340,14 +356,18 @@ export class VersioningError extends Schema.TaggedError<VersioningError>()("Vers
 							? `${dirs} is matched by two epics (leads "${this.lead}" and "${this.secondLead}")`
 							: this.reason === "epicFixedGroupConflict"
 								? `A fixed group straddles the epic led by "${this.lead}": it also holds ${dirs}`
-								: this.reason === "conflictingConfig"
-									? `The fixed group [${(this.group ?? []).join(", ")}] mixes packages on different lanes`
-									: this.reason === "duplicateRelease"
-										? `Two projects both release ${this.package}@${this.version}: ${dirs}`
-										: this.reason === "ambiguousPackage"
-											? `${this.context} names ${this.package}, which matches several projects: ${dirs}; reference the project by directory`
-											: this.reason === "ambiguousLedgerEntry"
-												? `The ledger entry ${this.ledgerKey} names ${this.package}, which matches several projects (${dirs}); give it a "dir"`
-												: `Package ${this.package} declares ${this.dependency?.alias} in ${this.dependency?.field} as "${this.dependency?.specifier}"; internal dependencies must use the workspace: protocol`;
+								: this.reason === "epicCycle"
+									? `versioning.epics leads form a cycle: ${(this.cycle ?? []).join(" -> ")}`
+									: this.reason === "prereleaseOverflow"
+										? `Cannot release past ${this.package}@${this.version} on the "${this.lane}" lane: its prerelease number is the largest one a version can hold; set a lower one in package.json, or move the package to another lane`
+										: this.reason === "conflictingConfig"
+											? `The fixed group [${(this.group ?? []).join(", ")}] mixes packages on different lanes`
+											: this.reason === "duplicateRelease"
+												? `Two projects both release ${this.package}@${this.version}: ${dirs}`
+												: this.reason === "ambiguousPackage"
+													? `${this.context} names ${this.package}, which matches several projects: ${dirs}; reference the project by directory`
+													: this.reason === "ambiguousLedgerEntry"
+														? `The ledger entry ${this.ledgerKey} names ${this.package}, which matches several projects (${dirs}); give it a "dir"`
+														: `Package ${this.package} declares ${this.dependency?.alias} in ${this.dependency?.field} as "${this.dependency?.specifier}"; internal dependencies must use the workspace: protocol`;
 	}
 }

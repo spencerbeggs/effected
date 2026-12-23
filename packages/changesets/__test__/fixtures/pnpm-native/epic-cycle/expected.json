@@ -1,0 +1,23 @@
+{
+	"pnpmVersion": "12.30.1",
+	"case": "epic-cycle",
+	"outcome": "rejected",
+	"releases": [],
+	"ledgerFile": null,
+	"statusFile": "status.txt",
+	"statusUnparsed": [],
+	"errors": [
+		{
+			"stage": "status",
+			"exitCode": 1,
+			"code": "ERR_PNPM_VERSIONING_EPIC_CYCLE",
+			"message": "Error: ERR_PNPM_VERSIONING_EPIC_CYCLE\n\n  × versioning.epics contains a dependency cycle (@p/b -> @p/c -> @p/a -> @p/b). Epic leads and members must form an acyclic hierarchy."
+		},
+		{
+			"stage": "version",
+			"exitCode": 1,
+			"code": "ERR_PNPM_VERSIONING_EPIC_CYCLE",
+			"message": "Error: ERR_PNPM_VERSIONING_EPIC_CYCLE\n\n  × versioning.epics contains a dependency cycle (@p/b -> @p/c -> @p/a -> @p/b). Epic leads and members must form an acyclic hierarchy."
+		}
+	]
+}

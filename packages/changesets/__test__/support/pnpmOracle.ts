@@ -189,10 +189,10 @@ export interface AppliedRelease {
 /**
  * Apply a plan to the model the way `pnpm version -r` writes it
  * (`crates/versioning/src/apply.rs`): each release's manifest takes its new
- * version (`write_new_versions`, apply.rs:197), and each release that consumed
+ * version (`write_new_versions`, apply.rs:233), and each release that consumed
  * intents appends `name@new: { dir, intents }` with the ids sorted
- * (`ledger_entries`, apply.rs:235). Intent files are left in place: none of the
- * preludes reaches `remove_consumed_intents` (apply.rs:273), because each one
+ * (`ledger_entries`, apply.rs:293). Intent files are left in place: none of the
+ * preludes reaches `remove_consumed_intents` (apply.rs:332), because each one
  * consumes only on a lane, which keeps the file.
  */
 export const applyRelease = (workspace: OracleWorkspace, releases: ReadonlyArray<AppliedRelease>): void => {
@@ -215,7 +215,7 @@ export const applyRelease = (workspace: OracleWorkspace, releases: ReadonlyArray
 /**
  * Run one prelude step against the model. `version -r` plans with `plan` and
  * applies the answer; `lane main --filter <pkg>` drops the package's lane, as
- * `clear_lanes` (crates/cli/src/cli_args/lane.rs:168) does; `write` and
+ * `clear_lanes` (crates/cli/src/cli_args/lane.rs:186) does; `write` and
  * `remove` add or drop an intent file.
  */
 export const runStep = (

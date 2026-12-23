@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { NpmConfig, NpmRegistry, RegistryReadError } from "@effected/npm";
+import { VersioningConfig } from "@effected/pnpm";
 import { WorkspaceDiscovery, WorkspacePackage, WorkspaceRoot } from "@effected/workspaces";
 import { Effect, Layer, Option, Result } from "effect";
 import { planPnpm } from "../src/internal/pnpmPlan.js";
@@ -10,7 +11,7 @@ import { ReleasePlan } from "../src/ReleasePlan.js";
 
 // ReleasePlan.read with the registry seam: the public releases' manifest versions are probed, and
 // the ones the registry lacks debut at their manifest version (pnpm's `unpublished_release_dirs`,
-// crates/cli/src/cli_args/changelog.rs:251, probing exactly `package.versions.contains_key(current)`).
+// crates/cli/src/cli_args/changelog.rs:349, probing exactly `package.versions.contains_key(current)`).
 // No real registry is contacted: NpmRegistry is the seeded or stubbed double.
 
 const manifest = (name: string, extra: Record<string, unknown> = {}) =>
@@ -165,6 +166,22 @@ describe("ReleasePlan.read with a RegistryVersions", () => {
 		}),
 	);
 
+	it.effect("asks about a private project versioning.publishedPrivatePackages lists, by name or by directory", () =>
+		Effect.gen(function* () {
+			for (const reference of ["'@p/b'", "./packages/b"]) {
+				const seed = {
+					...SEED,
+					"/repo/pnpm-workspace.yaml": `packages:\n  - packages/*\n\nversioning:\n  publishedPrivatePackages:\n    - ${reference}\n`,
+				};
+				// The registry knows @p/a only, so the listed private project debuts at its manifest version.
+				assert.deepStrictEqual(yield* planOf(seed, seeded({ "@p/a": { "1.0.0": {} } })), [
+					["@p/a", "1.0.0", "1.1.0"],
+					["@p/b", "1.0.0", "1.0.0"],
+				]);
+			}
+		}),
+	);
+
 	it.effect("fails RegistryReadError on a transport failure instead of reading it as unpublished", () =>
 		Effect.gen(function* () {
 			const layer = registryOf(
@@ -207,6 +224,54 @@ describe("planPnpm with unpublished (the seam read uses)", () => {
 				result.success.releases.map((r) => [r.name, r.oldVersion, r.newVersion, r.type]),
 				[["@p/a", "1.0.0", "1.0.0", "minor"]],
 			);
+		}
+	});
+});
+
+describe("planPnpm with published and versioning.publishedPrivatePackages", () => {
+	const project = (name: string, dir: string, isPrivate: boolean) =>
+		WorkspacePackage.make({
+			name,
+			version: "1.0.0",
+			private: isPrivate,
+			path: `/ws/${dir}`,
+			packageJsonPath: `/ws/${dir}/package.json`,
+			relativePath: dir,
+			workspaceRoot: "/ws",
+		});
+	const intent = PendingChangeset.make({ file: "x.md", releases: new Map([["./b", "minor"]]), summary: "S." });
+
+	// `unpublished_private_dirs_with_refs`, plan/project_refs.rs:44.
+	it("a listed private project the set lacks debuts; one not listed bumps", () => {
+		const versionOf = (listed: ReadonlyArray<string>) => {
+			const result = planPnpm({
+				packages: [project("b", "b", true)],
+				changesets: [intent],
+				versioning: VersioningConfig.make({ publishedPrivatePackages: listed }),
+				published: new Set(),
+			});
+			return Result.getOrThrow(result).releases[0]?.newVersion;
+		};
+		assert.strictEqual(versionOf([]), "1.1.0");
+		assert.strictEqual(versionOf(["b"]), "1.0.0");
+		assert.strictEqual(versionOf(["nobody"]), "1.1.0");
+	});
+
+	it("a listed name two projects publish is ambiguousPackage, only when the registry is asked", () => {
+		const input = {
+			packages: [project("b", "b", true), project("b", "c", true)],
+			changesets: [intent],
+			versioning: VersioningConfig.make({ publishedPrivatePackages: ["b"] }),
+		};
+		assert.isTrue(Result.isSuccess(planPnpm(input)));
+		const result = planPnpm({ ...input, published: new Set() });
+		assert.isTrue(Result.isFailure(result));
+		if (Result.isFailure(result)) {
+			assert.strictEqual(result.failure._tag, "VersioningError");
+			if (result.failure._tag === "VersioningError") {
+				assert.strictEqual(result.failure.reason, "ambiguousPackage");
+				assert.strictEqual(result.failure.context, "versioning.publishedPrivatePackages");
+			}
 		}
 	});
 });

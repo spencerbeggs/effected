@@ -1,0 +1,23 @@
+{
+	"pnpmVersion": "12.30.1",
+	"case": "lane-counter-overflow",
+	"outcome": "rejected",
+	"releases": [],
+	"ledgerFile": null,
+	"statusFile": "status.txt",
+	"statusUnparsed": [],
+	"errors": [
+		{
+			"stage": "status",
+			"exitCode": 1,
+			"code": "ERR_PNPM_VERSIONING_PRERELEASE_OVERFLOW",
+			"message": "Error: ERR_PNPM_VERSIONING_PRERELEASE_OVERFLOW\n\n  × Cannot release past 1.0.0-alpha.18446744073709551615 on the \"alpha\" lane: its prerelease number is the largest one a version can hold.\n  help: Set the version in package.json to a lower prerelease number, or move the package to another lane."
+		},
+		{
+			"stage": "version",
+			"exitCode": 1,
+			"code": "ERR_PNPM_VERSIONING_PRERELEASE_OVERFLOW",
+			"message": "Error: ERR_PNPM_VERSIONING_PRERELEASE_OVERFLOW\n\n  × Cannot release past 1.0.0-alpha.18446744073709551615 on the \"alpha\" lane: its prerelease number is the largest one a version can hold.\n  help: Set the version in package.json to a lower prerelease number, or move the package to another lane."
+		}
+	]
+}

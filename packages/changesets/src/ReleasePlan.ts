@@ -12,7 +12,7 @@ import type { ReleaseType } from "./BumpType.js";
 import { ChangesetConfig } from "./ChangesetConfig.js";
 import type { AmbiguousPackageError, MissingPackageError, VersioningError } from "./errors.js";
 import { ChangesetConfigError, SnapshotPreModeError, SnapshotTemplateError, UnknownPackageError } from "./errors.js";
-import { planPnpm, projectDir } from "./internal/pnpmPlan.js";
+import { planPnpm, projectDir, unprobedPnpmDirs } from "./internal/pnpmPlan.js";
 import { twinReleases } from "./internal/twins.js";
 import type { DependencyKind } from "./internal/versions.js";
 import {
@@ -564,7 +564,7 @@ export class ReleasePlan extends Schema.Class<ReleasePlan>("ReleasePlan")({
 	 * on an empty suffix cannot happen here.
 	 *
 	 * With `manager: "pnpm"` the plan is pnpm's own, `assemble_release_plan`
-	 * from pnpm 12.20.0's `crates/versioning`, held to pnpm's recorded answers
+	 * from pnpm 12.30.1's `crates/versioning`, held to pnpm's recorded answers
 	 * (`__test__/fixtures/pnpm-native/`). `config` and `pre` are not read, since
 	 * pnpm reads neither file, and a changeset under `.changeset/pre/` is not an
 	 * intent. What it reads instead:
@@ -577,7 +577,8 @@ export class ReleasePlan extends Schema.Class<ReleasePlan>("ReleasePlan")({
 	 *   ledger records under prerelease versions alone. `fixed` groups share
 	 *   their highest version, bumped. Epic members keep their majors in the
 	 *   lead's band, `M*100` to `M*100+99`, and re-base to the next band's floor
-	 *   when the lead releases a new stable major. `ignore` takes a project out
+	 *   when the lead releases a new stable major, down through a member that
+	 *   leads an epic of its own. `ignore` takes a project out
 	 *   of planning. `maxBump` caps the final plan's real version distance.
 	 * - `ledger`: which intents each project already consumed, matched by `dir`,
 	 *   or by name for a bare-list entry.
@@ -588,7 +589,8 @@ export class ReleasePlan extends Schema.Class<ReleasePlan>("ReleasePlan")({
 	 *   the set lacks is a first release: it keeps its manifest version (on a
 	 *   lane, `<stable>-<lane>.0`) while still reporting its intent's bump and
 	 *   consuming its intents, and the plan is made again, as `pnpm version -r`
-	 *   makes it. A private project is never probed, so never debuts.
+	 *   makes it. A private project is never probed, so never debuts, unless
+	 *   `versioning.publishedPrivatePackages` lists it.
 	 * - `enforceWorkspaceProtocol`: refuse an internal production dependency
 	 *   that is not a `workspace:` range, as `pnpm version -r` does. Off is
 	 *   `pnpm change status`'s reading.
@@ -715,8 +717,9 @@ export class ReleasePlan extends Schema.Class<ReleasePlan>("ReleasePlan")({
 	 *   `pre.json`; a caller reproducing the CLI keeps it.
 	 *
 	 * These are Changesets semantics, keyed by package name. pnpm applies its own
-	 * plans, writing `workspace:` ranges it never rewrites and the dependency
-	 * updates its plan carries, which a {@link PlannedRelease} does not; so a
+	 * plans: of the specs a dependent declares it rewrites only an explicit
+	 * `workspace:<range>` that the new version leaves, and in production
+	 * dependency fields alone (`update_dependency_ranges`, apply.rs:255). So a
 	 * `manager: "pnpm"` plan is read here as Changesets would apply it. A pnpm
 	 * plan holding two releases with one name (same-named projects) fails
 	 * {@link AmbiguousPackageError} listing their directories, since an edit
@@ -959,16 +962,19 @@ const readContext = Effect.fnUntraced(function* (
 			...(Option.isSome(ledger) ? { ledger: ledger.value } : {}),
 			...(options?.snapshot === undefined ? {} : { snapshot: options.snapshot }),
 		};
-		let plan = yield* Effect.fromResult(ReleasePlan.assemble(input));
 		// The registry seam, as `pnpm version -r` runs it: plan once, ask the registry about the public
 		// releases of that plan (by the name each publishes under), then plan again with the ones it
 		// lacks as first releases. A snapshot publishes `0.0.0-<suffix>` whatever the registry holds,
 		// so it asks nothing.
-		const registry = yield* Effect.serviceOption(RegistryVersions);
-		if (Option.isSome(registry) && options?.snapshot === undefined) {
+		const registry = options?.snapshot === undefined ? yield* Effect.serviceOption(RegistryVersions) : Option.none();
+		const unprobed = Option.isSome(registry)
+			? yield* Effect.fromResult(unprobedPnpmDirs(discovered, input.versioning))
+			: new Set<string>();
+		let plan = yield* Effect.fromResult(ReleasePlan.assemble(input));
+		if (Option.isSome(registry)) {
 			const byDir = new Map(discovered.map((pkg) => [projectDir(pkg.relativePath), pkg]));
 			const probed = yield* Effect.forEach(
-				plan.releases.filter((release) => byDir.get(pnpmDir(release))?.private !== true),
+				plan.releases.filter((release) => !unprobed.has(pnpmDir(release))),
 				(release) => {
 					const publishedName = byDir.get(pnpmDir(release))?.publishConfig?.name;
 					return registry.value

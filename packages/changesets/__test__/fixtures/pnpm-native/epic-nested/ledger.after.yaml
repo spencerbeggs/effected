@@ -1,0 +1,4 @@
+"@p/outer@2.0.0":
+  dir: packages/outer
+  intents:
+    - one

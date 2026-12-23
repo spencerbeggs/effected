@@ -422,8 +422,8 @@ it.effect("a key that resolves to no project, or to several, stays pending (is_r
 	}),
 );
 
-// propagation.rs:327 (`collect_pending_intents` excludes every id in `all_ids`) and :349-358
-// (`collect_lane_consumed_intents` takes `prerelease_only_ids`).
+// plan/indices.rs:196 (`index_intent_releases`: pending excludes every id in `all_ids`, :209;
+// lane-consumed takes `prerelease_only_ids`, :212).
 it.effect("prerelease-only consumption is not pending but is lane-consumed; stable consumption is neither", () =>
 	Effect.sync(() => {
 		const ledger = Ledger.make({

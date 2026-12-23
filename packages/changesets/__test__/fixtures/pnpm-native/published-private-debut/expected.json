@@ -1,0 +1,29 @@
+{
+	"pnpmVersion": "12.30.1",
+	"case": "published-private-debut",
+	"outcome": "applied",
+	"releases": [
+		{
+			"name": "@p/a",
+			"currentVersion": "1.0.0",
+			"newVersion": "1.0.0",
+			"bump": "minor",
+			"causes": [
+				"intent"
+			]
+		},
+		{
+			"name": "@p/b",
+			"currentVersion": "1.0.0",
+			"newVersion": "1.1.0",
+			"bump": "minor",
+			"causes": [
+				"intent"
+			]
+		}
+	],
+	"ledgerFile": "ledger.after.yaml",
+	"statusFile": "status.txt",
+	"statusUnparsed": [],
+	"errors": []
+}

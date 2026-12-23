@@ -250,10 +250,9 @@ export class PendingChangesets {
 	 *
 	 * A prerelease-only consumption (the intent listed only against a version
 	 * such as `2.1.0-alpha.0`) also drops the key, since pnpm's
-	 * `collect_pending_intents` (`plan/propagation.rs`) excludes every id in
+	 * `index_intent_releases` (`plan/indices.rs:196`) excludes every id in
 	 * `all_ids`. pnpm still counts such an intent toward the project's stable
-	 * bump and changelog at graduation (`collect_lane_consumed_intents`, same
-	 * file); {@link PendingChangesets.laneConsumed} returns that set.
+	 * bump and changelog at graduation (same function); {@link PendingChangesets.laneConsumed} returns that set.
 	 *
 	 * @param changesets - The changesets {@link PendingChangesets.read} returned.
 	 * @param ledger - The ledger to read consumption from.
@@ -269,8 +268,8 @@ export class PendingChangesets {
 
 	/**
 	 * The changesets, narrowed to the release keys whose project has consumed
-	 * the intent ONLY at prerelease versions: pnpm's
-	 * `collect_lane_consumed_intents` (`plan/propagation.rs`). They are not
+	 * the intent ONLY at prerelease versions: the lane-consumed side of pnpm's
+	 * `index_intent_releases` (`plan/indices.rs:212`). They are not
 	 * pending, but still count toward the project's cumulative bump and the
 	 * stable changelog when it graduates. Keys are resolved as in
 	 * {@link PendingChangesets.unconsumed}.

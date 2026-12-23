@@ -14,7 +14,7 @@
 
 import { Option, Result } from "effect";
 
-/** Inflated bytes read at most: pnpm's `MAX_TARBALL_BYTES` (`crates/cli/src/cli_args/changelog.rs:45`). */
+/** Inflated bytes read at most: pnpm's `MAX_TARBALL_BYTES` (`crates/cli/src/cli_args/changelog.rs:76`). */
 export const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
 
 /** Why an archive could not be read. */

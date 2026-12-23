@@ -26,6 +26,8 @@
 * Updated @effected/github REST client
 * Updated @effected/github sends every request through the application's HttpClient
 * Updated @effected/yaml
+* Updated @effected/changesets
+* Updated pnpm
 
 ## 2026-12-22
 

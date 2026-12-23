@@ -1,0 +1,7 @@
+Pending change intents:
+  .changeset/one.md
+
+Release plan:
+  @p/inner: 10000.2.1 → 20000.0.0 (major, via epic)
+  @p/middle: 100.4.0 → 200.0.0 (major, via epic)
+  @p/outer: 1.0.0 → 2.0.0 (major, via intent)

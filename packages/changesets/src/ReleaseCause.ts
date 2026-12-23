@@ -2,7 +2,7 @@ import { Schema } from "effect";
 
 /**
  * Why a release is in a plan, pnpm's `ReleaseCause`
- * (`crates/versioning/src/plan.rs:56-68`): `intent`, a changeset naming it;
+ * (`crates/versioning/src/plan.rs:80-92`): `intent`, a changeset naming it;
  * `dependencies`, a dependency it ripples from; `fixed`, a fixed group it
  * belongs to; `epic`, its epic lead crossing a major. The literals are listed
  * in pnpm's report order, the derived `Ord`, which is alphabetical.

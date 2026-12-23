@@ -6,7 +6,7 @@ import { WorkspaceDiscovery } from "../src/WorkspaceDiscovery.js";
 import { WorkspaceRoot } from "../src/WorkspaceRoot.js";
 
 // `publishConfig.name` is the name a package publishes under; pnpm probes the registry for it
-// (`published_name`, crates/cli/src/cli_args/changelog.rs:270-273), so discovery must carry it.
+// (`published_names`, crates/cli/src/cli_args/changelog.rs:326), so discovery must carry it.
 
 it("PublishConfig keeps name and treats it as optional", () => {
 	assert.strictEqual(Schema.decodeUnknownSync(PublishConfig)({ name: "published" }).name, "published");

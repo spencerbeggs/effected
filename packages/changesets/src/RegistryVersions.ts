@@ -27,7 +27,7 @@ export interface RegistryVersionsShape {
  * @remarks
  * pnpm decides a first release by probing the registry for exactly the
  * manifest version (`package.versions.contains_key(current)`,
- * `crates/cli/src/cli_args/changelog.rs:322`), where only a 404 means
+ * `crates/cli/src/cli_args/changelog.rs:423`), where only a 404 means
  * unpublished and any other failure propagates. {@link ReleasePlan.read} asks
  * this service for each public release when it is provided, and plans without
  * it, treating nothing as a first release, when it is not.
@@ -47,7 +47,7 @@ export class RegistryVersions extends Context.Service<RegistryVersions, Registry
 	 * @remarks
 	 * `NpmConfig.targetFor(name)` picks the package's own registry (`@scope:registry`)
 	 * and the credential npm would send for it, as pnpm's `registry_for` and
-	 * `auth_header_for_package` do (`changelog.rs:298-308`). Reading the default
+	 * `auth_header_for_package` do (`changelog.rs:379-409`). Reading the default
 	 * registry anonymously instead would answer 404 for a scoped package on a
 	 * private registry, which reads as unpublished and debuts a version that
 	 * exists.

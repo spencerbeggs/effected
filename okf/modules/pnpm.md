@@ -9,7 +9,7 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-19T04:18:39Z
+  at: 2026-12-23T22:37:09Z
 sources:
   - id: package-manager-model-design
     resource: ../../docs/superpowers/specs/2026-11-12-package-manager-model-design.md
@@ -33,7 +33,7 @@ sources:
     resource: ../../packages/pnpm/__test__/fixtures/pnpm-settings.README.md
 x-okfit-integrity:
   generated:
-    body: 18276f7b28f1fbfa
+    body: 917031e008155a90
 ---
 
 # pnpm
@@ -241,7 +241,7 @@ The corrections over rolldown-pnpm-config's former descriptors, each pinned by `
 
 The root entry exports `PnpmSettings`, `PnpmSettingsError`, `PnpmNpmConfig`, `ReleaseAgeGate`, `PartialReleaseAgeGate`, `PnpmMatcher`, `OverrideKey`, `OverrideKeyError`, `PeerDependencyRules`, `VersioningConfig`, `Epic`, `PnpmWorkspaceFile`, `PnpmWorkspaceFileError`, `PnpmPackageMap`, `PnpmPackageMapError`, `PnpmLockDocument`, `PnpmEnvDocument` and `PnpmExtension`, pinned by `__test__/entrypoints.test.ts`; the `./settings` subpath exports the catalog above.
 
-`VersioningConfig` reads `pnpm-workspace.yaml`'s `versioning` block the way pnpm's release planner reads it, not the way `pnpm lane` writes it. A lane named `main` in any letter case is refused, as `resolve_lanes` refuses it (`crates/versioning/src/plan/configuration.rs:18`). The stricter syntax, alphanumerics and hyphens and not purely numeric, belongs to `pnpm lane`'s `check_lane_name` (`crates/cli/src/cli_args/lane.rs:203`) when it assigns a new lane. No kit package assigns lanes, so the schema does not carry that check, and a file pnpm plans from decodes here.
+`VersioningConfig` reads `pnpm-workspace.yaml`'s `versioning` block the way pnpm's release planner reads it. A lane named `main` in any letter case is refused, and so is a name that is not a prerelease identifier of its own: ASCII letters, digits and hyphens, and not all digits (`check_configured_lane_name`, `crates/versioning/src/plan/configuration.rs:43`; `is_valid_lane_name`, `crates/versioning/src/settings.rs:34`). The schema owns both refusals, so the planner in `@effected/changesets` never sees such a lane.
 
 The `PnpmEnvLockfile` readers, `ConfigDependencyLock` and `PackageManagerLock` did not move here, though the design spec lists `PnpmEnvLockfile` among the manager-owned types. This is a ruled deviation: the readers fail with `lockfiles`' own `LockfileParseError | LockfileFramingError`, which makes them part of the reading layer, so they stay in [lockfiles](lockfiles.md) over the `PnpmEnvDocument` schema this package owns.
 
