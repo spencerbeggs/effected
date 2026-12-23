@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { isBuiltin } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
@@ -25,7 +26,7 @@ const importsOf = (entry: string): ReadonlyArray<string> =>
 
 /** What only Node has, or what the kit's Node-side packages bring. */
 const isNodeOnly = (specifier: string): boolean =>
-	specifier.startsWith("node:") || /^@effected\/(?:files|commands)(?:\/|$)/.test(specifier);
+	isBuiltin(specifier) || /^@effected\/(?:files|commands)(?:\/|$)/.test(specifier);
 
 describe("entry points", () => {
 	it("the root exports the public surface and nothing from src/internal", async () => {
@@ -53,6 +54,23 @@ describe("entry points", () => {
 		assert.deepStrictEqual(modulesOf("src/index.ts").filter(isTesting), []);
 	});
 
+	it("./node exports the callback and the browser, and the other entries reach neither", async () => {
+		const node = await import("../src/node.js");
+		assert.deepStrictEqual(Object.keys(node).sort(), ["Browser", "BrowserError", "CallbackError", "LoopbackCallback"]);
+		const isNode = (file: string) => /\/(?:node|LoopbackCallback|Browser)\.ts$/.test(file);
+		assert.lengthOf(modulesOf("src/node.ts").filter(isNode), 3);
+		for (const [entry] of PLATFORM_FREE) assert.deepStrictEqual(modulesOf(entry).filter(isNode), []);
+	});
+
+	it("./node brings its own server, so the application chooses the platform layer", () => {
+		const imports = importsOf("src/node.ts");
+		assert.include(imports, "node:http");
+		assert.deepStrictEqual(
+			imports.filter((specifier) => specifier.startsWith("@effect/")),
+			[],
+		);
+	});
+
 	for (const [entry, behind] of PLATFORM_FREE) {
 		it(`${entry} reaches nothing of Node`, () => {
 			const imports = importsOf(entry);
@@ -63,8 +81,9 @@ describe("entry points", () => {
 	}
 
 	it("the check sees what it looks for", () => {
-		const text = 'import "node:fs";\nexport * from "@effected/files";\nawait import("@effected/commands/x");';
-		assert.lengthOf([...ModuleGraph.specifiers(text)].filter(isNodeOnly), 3);
+		const text =
+			'import "node:fs";\nimport "http";\nexport * from "@effected/files";\nawait import("@effected/commands/x");';
+		assert.lengthOf([...ModuleGraph.specifiers(text)].filter(isNodeOnly), 4);
 		assert.isFalse(isNodeOnly("@effected/http"));
 	});
 });

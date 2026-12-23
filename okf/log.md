@@ -13,6 +13,7 @@
 * Added @effected/oauth
 * Updated @effected/oidc is a thin package that owns the IdentityToken contract
 * Updated effected
+* Updated Some subprocess paths record no spawn metric
 
 ## 2026-12-22
 

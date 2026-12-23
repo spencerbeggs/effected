@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/oauth"
-description: Sign-in for a program that acts for a person (a CLI, a local MCP server) with the OAuth authorization-code flow, PKCE and no client secret. The root holds the grant core over core HttpClient, Digest and SecureRandom, sends each token request once, and runs in Workers and browsers.
+description: Sign-in for a program that acts for a person (a CLI, a local MCP server) with the OAuth authorization-code flow, PKCE and no client secret. The root holds the grant core over core HttpClient, Digest and SecureRandom, sends each token request once, and runs in Workers and browsers. A Node entry receives the callback on the loopback address and opens the browser.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/oauth
@@ -36,15 +36,24 @@ sources:
   - id: oidc-discovery
     resource: https://openid.net/specs/openid-connect-discovery-1_0.html
     title: "OpenID Connect Discovery 1.0"
+  - id: rfc-8252
+    resource: https://www.rfc-editor.org/rfc/rfc8252
+    title: "OAuth 2.0 for Native Apps"
+  - id: node-spawner
+    resource: https://github.com/Effect-TS/effect
+    title: "NodeChildProcessSpawner in @effect/platform-node-shared 4.2.1: releaseProcess and unref"
+  - id: commands-run
+    resource: ../../packages/commands/src/Run.ts
+    title: "Run.detach, which answers a pid and no exit"
   - id: rfc-7009
     resource: https://www.rfc-editor.org/rfc/rfc7009
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T07:50:41Z
+  at: 2026-12-23T08:08:50Z
 x-okfit-integrity:
   generated:
-    body: b3b9b98e2b9eeaed
+    body: 88d054bc88de79d3
 ---
 
 # `@effected/oauth`
@@ -53,7 +62,7 @@ x-okfit-integrity:
 
 ## Tier and dependencies
 
-Boundary tier: `HttpClient`, `Digest` and `SecureRandom` come from `R`. `effect` is the only peer. The root's regular dependencies are [`http`](http.md) and [`crypto`](crypto.md). No `node:` import is reachable from the root or `./testing`, and neither is [`files`](files.md) or [`commands`](commands.md): what needs them belongs behind a Node entry point of its own. `__test__/entrypoints.test.ts` holds that per entry, and that the root does not reach `./testing`.[^owner]
+Boundary tier: `HttpClient`, `Digest`, `SecureRandom` and, for `./node`, `ChildProcessSpawner` come from `R`. `effect` is the only peer. The root's regular dependencies are [`http`](http.md) and [`crypto`](crypto.md). No Node module is reachable from the root or `./testing`, and neither is [`files`](files.md) or [`commands`](commands.md): what needs them belongs behind `./node`. `__test__/entrypoints.test.ts` holds that per entry, that the root does not reach `./testing`, and that `./node` imports no platform package.[^owner] `commands` is a regular dependency for `./node`, and so far only the tests use it.
 
 ## Modules
 
@@ -66,6 +75,11 @@ Boundary tier: `HttpClient`, `Digest` and `SecureRandom` come from `R`. `effect`
 | `src/OAuthMetadata.ts` | `OAuthMetadata.discover`, the public side of `src/internal/discovery.ts` |
 | `src/testing.ts` | the `./testing` entry point, which exports `TestAuthServer` alone |
 | `src/TestAuthServer.ts` | an authorization server in memory, behind an `HttpClient` layer |
+| `src/node.ts` | the `./node` entry point |
+| `src/LoopbackCallback.ts` | `LoopbackCallback.listen`, `CallbackError`, and which request counts as the callback |
+| `src/Browser.ts` | `Browser.open`, `BrowserError` |
+| `src/internal/callbackServer.ts` | the HTTP server on `127.0.0.1`: its headers and its close |
+| `src/internal/platform.ts` | the operating system, a reference that a test can replace |
 | `src/internal/request.ts` | one request sent once: its limits, its scope and the guard against a repeat |
 | `src/internal/tokenRequest.ts` | one form with secrets posted through it, and `OAuthRequestFailed`'s messages |
 | `src/internal/discovery.ts` | an issuer's endpoints from its published metadata |
@@ -113,6 +127,28 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 
 `refresh` is uninterruptible from its request through `validate` and `save`. A `save` that fails is `OAuthSaveFailed`, which holds the new tokens; one that dies is a defect, and they are lost. A `validate` that fails revokes the new tokens within 5 seconds, best effort, and keeps its own error. An `exchange` interrupted while `validate` runs revokes its tokens the same way. `validate` has the same time limit as a request, 30 seconds unless `timeout` says otherwise, which holds in the uninterruptible region. Past it the new tokens are revoked the same way, `save` is not run, and the step fails as `not_validated`. That is a reason of its own because the issuer did answer: after a refresh the old token is spent and the new one revoked, where `no_answer` leaves both in doubt. `save` has no limit in the client; its caller bounds it. `validate`'s services come from where the client was made, and from the calling step where that has the same one.
 
+## The callback on the loopback address
+
+`LoopbackCallback.listen` binds `127.0.0.1` alone, on a free port unless one is given, and answers the redirect URI, a `state` of its own and `code`.[^rfc-8252] It is Node's `http` server behind a scope, so it needs no platform layer.
+
+- Any program on the machine can reach the port, so only a `GET` of the path with the right `state`, given exactly once, counts. The rest is refused (404, 405, 400) and settles nothing. The right `state` without an `error` and without exactly one `code` is a 400 as well. `ConstantTime.equal` compares the state; no test can show that it is constant-time.
+- An `error` settles as `refused`, also beside a `code`. Its text is kept only when it is a single OAuth error code, by the pattern `OAuthRequestFailed` uses.
+- `code` settles once, by the first callback that counts or by the time limit, which runs on the `Clock` from `listen`. The page follows what was settled and not the request: a reload after success still says that it worked, and a callback after the time limit does not. A caller's `page` is therefore shown only for a code.
+- Every failure to listen is `port_taken`, a permission that is missing included, so none is a defect. A `path` that is no URL path is one.
+- The page's address holds the code. Every answer has `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `nosniff` and a Content-Security-Policy that allows inline styles, for a caller's page, and nothing else.
+- Closing stops the listening at once, destroys every connection but those being answered, and gives those up to a second of native time to end. Node's own `close` destroys a connection whose response has *ended*, whether or not its bytes have left, so the response is ended only when the page has been written. A wait on `code` that is still open is interrupted.
+- The `listen` span is around the server alone, since the end of a span over the whole step would hold `state`.
+
+## Opening the browser
+
+`Browser.open` runs `open`, `xdg-open` or `rundll32 url.dll,FileProtocolHandler` with the URL as one argument, no shell and all three standard streams ignored. The URL is https, or http on a loopback host by the rule for issuers. It must also be plain as text: the URL parser drops white space and control characters that the helper would still get.
+
+- The helper's exit is watched for 3 seconds. Not started, a non-zero exit or a signal is `not_opened`; still running is opened.
+- The child is unreferenced as soon as it has started, before its exit is known, and cannot be interrupted before that. The Node spawner ends a referenced child's process group when the scope closes, even after exit 0, and that group can hold the browser that `xdg-open` started.[^node-spawner] An unreferenced child is left alone. It is `detached` on every platform, which keeps it out of the terminal's Ctrl-C.
+- It uses core's spawner directly. `Run.detach` leaves a child running but answers only its pid, and its error and span would hold the arguments; every other member of `Run` ends the child it gives up on.[^commands-run]
+- `rundll32` was not tried on a real Windows machine.
+- Neither `BrowserError` nor the span holds the URL. The spawner's own error names the arguments, so it is not kept as a cause.
+
 ## The testing entry point
 
 `TestAuthServer.make` answers a server with its state in memory and an `HttpClient` layer that reaches nothing else, so a test runs the real `OAuthClient`, metadata read included. `make` is no Effect and the layer needs nothing: the challenge is computed over WebCrypto, which every runtime of the package has, and not by `Pkce`, whose faults it would otherwise repeat.
@@ -130,7 +166,7 @@ What it leaves out is listed in its TSDoc: registration, client secrets, `resour
 
 ## Observability
 
-`effected.oauth.OAuthClient.make`, `.exchange`, `.refresh` and `.revoke`, and `effected.oauth.OAuthMetadata.discover`, are spans at the default level. `make` opens the last one when it reads the metadata. The four that send carry `server.address` and `http.response.status_code`. No metric.
+`effected.oauth.OAuthClient.make`, `.exchange`, `.refresh` and `.revoke`, and `effected.oauth.OAuthMetadata.discover`, are spans at the default level. `make` opens the last one when it reads the metadata. The four that send carry `server.address` and `http.response.status_code`. `effected.oauth.LoopbackCallback.listen` and `.code` and `effected.oauth.Browser.open` carry no attribute. No metric, so the browser's helper is among the [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md).
 
 [^issue-1792]: <https://github.com/spencerbeggs/effected/issues/1792>
 [^owner]: conversation with the repository owner
@@ -140,3 +176,6 @@ What it leaves out is listed in its TSDoc: registration, client secrets, `resour
 [^rfc-7636]: <https://www.rfc-editor.org/rfc/rfc7636> — section 4.1
 [^rfc-8414]: <https://www.rfc-editor.org/rfc/rfc8414> — sections 3.1 to 3.3
 [^oidc-discovery]: <https://openid.net/specs/openid-connect-discovery-1_0.html> — sections 4.1 and 4.3
+[^rfc-8252]: <https://www.rfc-editor.org/rfc/rfc8252> — section 7.3
+[^node-spawner]: `@effect/platform-node-shared` 4.2.1, `src/NodeChildProcessSpawner.ts` — `releaseProcess`, `unref`
+[^commands-run]: `packages/commands/src/Run.ts` — `detach`

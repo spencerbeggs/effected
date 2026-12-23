@@ -1,0 +1,401 @@
+import { once } from "node:events";
+import { networkInterfaces } from "node:os";
+import { assert, describe, it } from "@effect/vitest";
+import type { Scope } from "effect";
+import { Cause, Effect, Exit, Fiber, Redacted, Scope as Scopes } from "effect";
+import { SecureRandom } from "effect/crypto";
+import { TestClock } from "effect/testing";
+import type { LoopbackCallbackOptions, LoopbackListener } from "../src/node.js";
+import { CallbackError, LoopbackCallback } from "../src/node.js";
+import { everyText, recordSpans, spanText } from "./support/client.js";
+import { ask, hold } from "./support/loopback.js";
+
+const listen = (options?: LoopbackCallbackOptions): Effect.Effect<LoopbackListener, CallbackError, Scope.Scope> =>
+	LoopbackCallback.listen(options).pipe(Effect.provide(SecureRandom.layerWebCrypto));
+
+const portOf = ({ redirectUri }: LoopbackListener): number => Number(new URL(redirectUri).port);
+
+/** The callback's address with `fields`, in which a name may come twice. */
+const at = (listener: LoopbackListener, fields: ReadonlyArray<readonly [string, string]>): string =>
+	`${listener.redirectUri}?${new URLSearchParams(fields.map(([name, value]) => [name, value]))}`;
+
+const good = (listener: LoopbackListener, code = "the-code"): string =>
+	at(listener, [
+		["code", code],
+		["state", listener.state],
+	]);
+
+/** What `code` answers, in the clear. */
+const received = (listener: LoopbackListener): Effect.Effect<string, CallbackError> =>
+	Effect.map(listener.code, Redacted.value);
+
+/** A right callback after everything a test did still settles `code` with its own value. */
+const assertStillOpen = (listener: LoopbackListener) =>
+	Effect.gen(function* () {
+		assert.strictEqual((yield* ask(good(listener, "the-real-code"))).status, 200);
+		assert.strictEqual(yield* received(listener), "the-real-code");
+	});
+
+describe("the address", () => {
+	it.live("is a free port on 127.0.0.1 and /callback by default, with a state of its own", () =>
+		Effect.gen(function* () {
+			const [first, second] = [yield* listen(), yield* listen({ port: 0 })];
+			for (const { redirectUri, state } of [first, second]) {
+				assert.match(redirectUri, /^http:\/\/127\.0\.0\.1:[1-9]\d*\/callback$/);
+				assert.match(state, /^[\w-]{43}$/);
+			}
+			assert.notStrictEqual(portOf(first), portOf(second));
+			assert.notStrictEqual(first.state, second.state);
+		}),
+	);
+
+	it.live("has the port and path that were asked for", () =>
+		Effect.gen(function* () {
+			const free = portOf(yield* Effect.scoped(listen()));
+			const listener = yield* listen({ port: free, path: "/oauth/done" });
+			assert.strictEqual(listener.redirectUri, `http://127.0.0.1:${free}/oauth/done`);
+			assert.strictEqual((yield* ask(`http://127.0.0.1:${free}/callback`)).status, 404);
+			yield* assertStillOpen(listener);
+		}),
+	);
+
+	it.live("with a path that no redirect could come back to is a defect", () =>
+		Effect.gen(function* () {
+			for (const path of ["callback", "", "/a?b=c", "/a#b", "/a b", "/a/../b"]) {
+				const exit = yield* Effect.exit(Effect.scoped(listen({ path })));
+				assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause), path);
+			}
+		}),
+	);
+
+	it.live("on a port another program has is port_taken", () =>
+		Effect.gen(function* () {
+			const port = portOf(yield* listen());
+			const error = yield* Effect.flip(listen({ port }));
+			assert.instanceOf(error, CallbackError);
+			assert.strictEqual(error.reason, "port_taken");
+			assert.include(error.message, String(port));
+		}),
+	);
+
+	const outside = Object.values(networkInterfaces())
+		.flatMap((addresses) => addresses ?? [])
+		.find(({ family, internal }) => family === "IPv4" && !internal)?.address;
+
+	it.live.skipIf(outside === undefined)("is not reached through the machine's other addresses", () =>
+		Effect.gen(function* () {
+			const listener = yield* listen();
+			const url = good(listener).replace("127.0.0.1", String(outside));
+			assert.isTrue(Exit.isFailure(yield* Effect.exit(ask(url))));
+			yield* assertStillOpen(listener);
+		}),
+	);
+});
+
+describe("a callback with the right state", () => {
+	it.live("settles code, the same each time it is awaited", () =>
+		Effect.gen(function* () {
+			const listener = yield* listen();
+			const waiting = yield* Effect.forkChild(received(listener), { startImmediately: true });
+			const { status, headers, body } = yield* ask(good(listener), { headers: { connection: "keep-alive" } });
+			assert.strictEqual(status, 200);
+			assert.include(body, "<!doctype html>");
+			assert.strictEqual(headers["content-type"], "text/html; charset=utf-8");
+			assert.strictEqual(headers["referrer-policy"], "no-referrer");
+			assert.strictEqual(headers["cache-control"], "no-store");
+			assert.strictEqual(headers["x-content-type-options"], "nosniff");
+			assert.strictEqual(headers.connection, "close");
+			assert.include(String(headers["content-security-policy"]), "default-src 'none'");
+			assert.strictEqual(yield* Fiber.join(waiting), "the-code");
+			assert.strictEqual(yield* received(listener), "the-code");
+		}),
+	);
+
+	it.live("does not change what an earlier one settled", () =>
+		Effect.gen(function* () {
+			const listener = yield* listen();
+			yield* ask(good(listener, "first"));
+			yield* ask(good(listener, "second"));
+			yield* ask(
+				at(listener, [
+					["error", "access_denied"],
+					["state", listener.state],
+				]),
+			);
+			assert.strictEqual(yield* received(listener), "first");
+		}),
+	);
+
+	it.live("with no usable code and no error is answered 400 and settles nothing", () =>
+		Effect.gen(function* () {
+			const listener = yield* listen();
+			for (const codes of [[], [""], ["a", "b"], ["a", "a"], ["a", ""]]) {
+				const url = at(listener, [...codes.map((code) => ["code", code] as const), ["state", listener.state]]);
+				assert.strictEqual((yield* ask(url)).status, 400, JSON.stringify(codes));
+			}
+			yield* assertStillOpen(listener);
+		}),
+	);
+
+	it.live("and an error fails refused with the issuer's code, whatever comes with it", () =>
+		Effect.gen(function* () {
+			for (const extra of [[], [["code", "the-code"]]] as ReadonlyArray<ReadonlyArray<readonly [string, string]>>) {
+				const listener = yield* listen();
+				const { body } = yield* ask(at(listener, [["error", "access_denied"], ["state", listener.state], ...extra]));
+				const error = yield* Effect.flip(listener.code);
+				assert.strictEqual(error.reason, "refused");
+				assert.strictEqual(error.error, "access_denied");
+				// The page does not say that it worked, and a code that comes later does not make it so.
+				const after = yield* ask(good(listener));
+				assert.strictEqual(after.body, body);
+				assert.strictEqual((yield* Effect.flip(listener.code)).reason, "refused");
+				const signedIn = yield* listen();
+				assert.notStrictEqual((yield* ask(good(signedIn))).body, body);
+			}
+		}),
+	);
+
+	it.live("and an error that is no error code keeps none of its text", () =>
+		Effect.gen(function* () {
+			for (const errors of [["MARKER"], ["marker 1"], ["marker\n"], [""], ["m".repeat(65)], ["marker", "marker"]]) {
+				const listener = yield* listen();
+				yield* ask(at(listener, [...errors.map((error) => ["error", error] as const), ["state", listener.state]]));
+				const error = yield* Effect.flip(listener.code);
+				assert.strictEqual(error.reason, "refused");
+				assert.isFalse("error" in error, JSON.stringify(errors));
+				assert.notMatch(everyText(error).replaceAll(import.meta.filename, ""), /marker|m{65}/i);
+			}
+		}),
+	);
+});
+
+describe("any other request", () => {
+	it.live("with a wrong, missing or repeated state is answered 400 and settles nothing", () =>
+		Effect.gen(function* () {
+			const listener = yield* listen();
+			const { state } = listener;
+			const swapped = `${state.startsWith("A") ? "B" : "A"}${state.slice(1)}`;
+			for (const states of [[], [""], [swapped], [state.slice(0, -1)], [`${state}A`], [state, state], [state, "x"]]) {
+				for (const answer of [
+					["code", "stolen"],
+					["error", "access_denied"],
+				] as const) {
+					const url = at(listener, [answer, ...states.map((value) => ["state", value] as const)]);
+					assert.strictEqual((yield* ask(url)).status, 400, JSON.stringify(states));
+				}
+			}
+			yield* assertStillOpen(listener);
+		}),
+	);
+
+	it.live("with another method is answered 405, and on another path 404", () =>
+		Effect.gen(function* () {
+			const listener = yield* listen();
+			for (const method of ["POST", "PUT", "HEAD", "OPTIONS"]) {
+				const { status, headers } = yield* ask(good(listener, "stolen"), { method });
+				assert.strictEqual(status, 405, method);
+				assert.strictEqual(headers.allow, "GET");
+			}
+			const { search, origin } = new URL(good(listener, "stolen"));
+			for (const path of ["/", "/callback/", "/callbacks", "/CALLBACK", "//callback", "/favicon.ico"]) {
+				assert.strictEqual((yield* ask(`${origin}${path}${search}`)).status, 404, path);
+			}
+			assert.strictEqual((yield* ask(`${origin}/${search}`, { method: "POST" })).status, 404);
+			yield* assertStillOpen(listener);
+		}),
+	);
+
+	it.live("gets a page that holds nothing of it", () =>
+		Effect.gen(function* () {
+			const listener = yield* listen();
+			const { origin } = new URL(listener.redirectUri);
+			const marked = [
+				["error_description", "MARKER"],
+				["MARKER", "MARKER"],
+			] as const;
+			const { state } = listener;
+			for (const [status, url, method] of [
+				[404, `${origin}/MARKER?MARKER`, "GET"],
+				[405, at(listener, [["state", state], ...marked]), "POST"],
+				[400, at(listener, [["state", "MARKER"], ...marked]), "GET"],
+				[400, at(listener, [["state", state], ...marked]), "GET"],
+				[200, at(listener, [["state", state], ["code", "MARKER"], ...marked]), "GET"],
+				[200, at(listener, [["state", state], ["error", "MARKER"], ...marked]), "GET"],
+			] as const) {
+				const answer = yield* ask(url, { method, headers: { "x-marker": "MARKER", referer: "http://MARKER/" } });
+				assert.strictEqual(answer.status, status);
+				const text = JSON.stringify(answer);
+				assert.notInclude(text.toLowerCase(), "marker");
+				assert.notInclude(text, state);
+				assert.strictEqual(answer.headers["cache-control"], "no-store");
+				assert.strictEqual(answer.headers["referrer-policy"], "no-referrer");
+			}
+		}),
+	);
+});
+
+describe("the caller's page", () => {
+	const page = "<!doctype html><title>Done</title><p>Signed in to <b>Example</b> &amp; ready.</p>";
+
+	it.live("is sent as given, and only for a code", () =>
+		Effect.gen(function* () {
+			const listener = yield* listen({ page });
+			assert.notInclude((yield* ask(listener.redirectUri)).body, "Example");
+			const { body, headers } = yield* ask(good(listener));
+			assert.strictEqual(body, page);
+			assert.include(String(headers["content-security-policy"]), "default-src 'none'");
+			const refused = yield* listen({ page });
+			const { body: other } = yield* ask(
+				at(refused, [
+					["error", "access_denied"],
+					["state", refused.state],
+				]),
+			);
+			assert.notInclude(other, "Example");
+		}),
+	);
+});
+
+describe("the time limit", () => {
+	it.effect("is 5 minutes from listen, whenever code is awaited", () =>
+		Effect.gen(function* () {
+			const listener = yield* listen();
+			yield* TestClock.adjust("299 seconds");
+			const waiting = yield* Effect.forkChild(Effect.flip(listener.code), { startImmediately: true });
+			assert.isUndefined(waiting.pollUnsafe());
+			yield* TestClock.adjust("1 second");
+			assert.strictEqual((yield* Fiber.join(waiting)).reason, "timeout");
+			assert.strictEqual((yield* Effect.flip(listener.code)).reason, "timeout");
+		}),
+	);
+
+	it.effect("is the one asked for, and a callback after it changes nothing and is not told that it worked", () =>
+		Effect.gen(function* () {
+			const inTime = yield* listen({ timeout: "10 seconds" });
+			const { body } = yield* ask(good(inTime));
+			const late = yield* listen({ timeout: "10 seconds" });
+			yield* TestClock.adjust("10 seconds");
+			assert.notStrictEqual((yield* ask(good(late))).body, body);
+			assert.strictEqual((yield* Effect.flip(late.code)).reason, "timeout");
+			assert.strictEqual(yield* received(inTime), "the-code");
+		}),
+	);
+});
+
+describe("closing the scope", () => {
+	it.live("frees the port while clients hold connections open", () =>
+		Effect.gen(function* () {
+			const scope = yield* Scopes.make();
+			const listener = yield* listen().pipe(Scopes.provide(scope));
+			const port = portOf(listener);
+			const held = [
+				yield* hold(port),
+				yield* hold(port, "GET /callback?state="),
+				yield* hold(port, "POST /callback HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\nhalf"),
+				yield* hold(port, "GET /other HTTP/1.1\r\nHost: x\r\nConnection: keep-alive\r\n\r\n"),
+			];
+			for (const { socket } of held) socket.resume();
+			// A whole round trip after them, so the server has all four.
+			yield* ask(listener.redirectUri);
+			yield* Scopes.close(scope, Exit.void);
+			yield* listen({ port });
+			for (const { closed, socket } of held) {
+				yield* closed;
+				socket.destroy();
+			}
+		}),
+	);
+
+	/** A page far longer than the sockets between two programs hold, asked for by a client that does not read yet. */
+	const unread = Effect.gen(function* () {
+		const page = "x".repeat(32 * 1024 * 1024);
+		const scope = yield* Scopes.make();
+		const listener = yield* listen({ page }).pipe(Scopes.provide(scope));
+		const { pathname, search } = new URL(good(listener));
+		const client = yield* hold(portOf(listener), `GET ${pathname}${search} HTTP/1.1\r\nHost: x\r\n\r\n`);
+		assert.strictEqual(yield* received(listener), "the-code");
+		// Its first bytes are here, so the server has written the page and only the reading is behind.
+		yield* Effect.promise(() => once(client.socket, "readable"));
+		const half = yield* hold(portOf(listener), "GET /callback?state=");
+		half.socket.resume();
+		// A whole round trip after it, so the server has that connection too.
+		yield* ask(listener.redirectUri);
+		const closing = yield* Effect.forkChild(Scopes.close(scope, Exit.void), { startImmediately: true });
+		return { client, closing, half, page, port: portOf(listener) };
+	});
+
+	it.live("lets the page of the callback that settled code arrive whole", () =>
+		Effect.gen(function* () {
+			const { client, closing, page } = yield* unread;
+			let length = 0;
+			let head = "";
+			client.socket.on("data", (chunk: Buffer) => {
+				if (length === 0) head = chunk.toString("latin1").split("\r\n\r\n")[0] ?? "";
+				length += chunk.length;
+			});
+			client.socket.resume();
+			yield* client.closed;
+			yield* Fiber.join(closing);
+			client.socket.destroy();
+			assert.strictEqual(length - head.length - 4, page.length);
+		}),
+	);
+
+	it.live("gives up a client that never reads the page, after the port is free and the others are gone", () =>
+		Effect.gen(function* () {
+			const { client, closing, half, port } = yield* unread;
+			const next = yield* listen({ port });
+			yield* half.closed;
+			// A round trip, in which a close that waited for the half request too would have ended.
+			yield* ask(next.redirectUri);
+			assert.isUndefined(closing.pollUnsafe());
+			yield* Fiber.join(closing);
+			client.socket.destroy();
+		}),
+	);
+
+	it.live("ends the wait for a code that never came", () =>
+		Effect.gen(function* () {
+			const scope = yield* Scopes.make();
+			const listener = yield* listen().pipe(Scopes.provide(scope));
+			const waiting = yield* Effect.forkChild(Effect.exit(listener.code), { startImmediately: true });
+			yield* Scopes.close(scope, Exit.void);
+			const exit = yield* Fiber.join(waiting);
+			assert.isTrue(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause));
+		}),
+	);
+});
+
+describe("spans", () => {
+	it.live("hold no state, no code and no text of a request", () =>
+		Effect.gen(function* () {
+			const states: Array<string> = [];
+			const { spans } = yield* recordSpans(
+				Effect.gen(function* () {
+					for (const answer of [
+						["code", "MARKER"],
+						["error", "MARKER"],
+					] as const) {
+						const listener = yield* listen();
+						states.push(listener.state);
+						yield* ask(at(listener, [answer, ["state", listener.state]]));
+						yield* Effect.exit(listener.code);
+					}
+				}).pipe(Effect.scoped),
+			).pipe(Effect.tap(({ exit }) => exit));
+			assert.deepStrictEqual(
+				spans.map(({ name }) => name),
+				[
+					"effected.oauth.LoopbackCallback.listen",
+					"effected.oauth.LoopbackCallback.code",
+					"effected.oauth.LoopbackCallback.listen",
+					"effected.oauth.LoopbackCallback.code",
+				],
+			);
+			for (const span of spans) {
+				assert.strictEqual(span.status._tag, "Ended");
+				for (const text of ["MARKER", ...states]) assert.notInclude(spanText(span), text);
+			}
+		}),
+	);
+});

@@ -23,6 +23,7 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
+		"./node": "./src/node.ts",
 		"./testing": "./src/testing.ts",
 		"./package.json": "./package.json"
 	},
@@ -32,10 +33,12 @@
 		"types:check:src": "effect-tsgo tsc --noEmit -p tsconfig.src.json"
 	},
 	"dependencies": {
+		"@effected/commands": "workspace:^",
 		"@effected/crypto": "workspace:^",
 		"@effected/http": "workspace:^"
 	},
 	"devDependencies": {
+		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
 		"@effected/testing": "workspace:*",
 		"@types/node": "catalog:effected",

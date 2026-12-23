@@ -32,9 +32,9 @@ const expiryOf = (expiresIn: unknown, sentAt: number): number | undefined => {
 };
 
 /** Only what looks like an OAuth error code is kept, never text that could repeat a secret. */
-const Refusal = Schema.fromJsonString(
-	Schema.Struct({ error: Schema.String.check(Schema.isPattern(/^[a-z_]{1,64}$/u)) }),
-);
+export const ERROR_CODE = /^[a-z_]{1,64}$/u;
+
+const Refusal = Schema.fromJsonString(Schema.Struct({ error: Schema.String.check(Schema.isPattern(ERROR_CODE)) }));
 
 /**
  * The token set in an answer to a request sent at `sentAt`, or `undefined` for text that holds none. A refresh passes

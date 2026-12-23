@@ -2,8 +2,8 @@
  * OAuth sign-in for a program that acts for a person, such as a CLI or a
  * local MCP server: the authorization-code flow with PKCE and no client
  * secret, refresh, revocation, the token set they answer, and the issuer's
- * endpoints read from its metadata. Opening the browser, receiving its
- * callback and keeping the tokens are the caller's.
+ * endpoints read from its metadata. `@effected/oauth/node` opens the browser
+ * and receives its callback; keeping the tokens is the caller's.
  * No `node:` import, so it runs on Cloudflare Workers and in browsers.
  *
  * @packageDocumentation

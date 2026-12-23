@@ -109,3 +109,11 @@ export const recordSpans = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 		const exit = yield* Effect.exit(effect).pipe(Effect.withTracer(tracer));
 		return { exit, spans };
 	});
+
+/** Everything a reader of `span` can find in it: its attributes, its events and what it ended with. */
+export const spanText = (span: Tracer.NativeSpan): string =>
+	[
+		everyText([...span.attributes]),
+		...span.events.flatMap(([name, , attributes]) => [name, everyText(attributes)]),
+		...(span.status._tag === "Ended" ? [everyText(span.status.exit)] : []),
+	].join("\n");

@@ -1,0 +1,212 @@
+import type { IncomingMessage } from "node:http";
+import { ConstantTime } from "@effected/crypto";
+import type { Duration, Scope } from "effect";
+import { Deferred, Effect, Redacted, Schema } from "effect";
+import type { SecureRandom } from "effect/crypto";
+import { ERROR_CODE } from "./internal/answer.js";
+import type { Answer } from "./internal/callbackServer.js";
+import { serve } from "./internal/callbackServer.js";
+import { Pkce } from "./Pkce.js";
+
+/**
+ * No authorization code came.
+ *
+ * @remarks
+ * `reason` is the routing key:
+ *
+ * - `port_taken`: the port could not be listened on. Another program has it, or
+ *   this one may not use it.
+ * - `refused`: the issuer sent the browser back with an error, for example
+ *   because the person said no.
+ * - `timeout`: no callback came within the time limit.
+ *
+ * Its only text from the callback is `error`.
+ *
+ * @public
+ */
+export class CallbackError extends Schema.TaggedError<CallbackError>()("CallbackError", {
+	/** Why there is no code; the routing key. */
+	reason: Schema.Literals(["port_taken", "refused", "timeout"]),
+	/**
+	 * The issuer's OAuth error code, such as `access_denied`. Kept only when
+	 * there is one and it is 1 to 64 lowercase letters and underscores.
+	 */
+	error: Schema.optionalKey(Schema.String),
+	/** What happened, for a person. */
+	message: Schema.String,
+}) {}
+
+/**
+ * How {@link LoopbackCallback.listen} listens.
+ *
+ * @public
+ */
+export interface LoopbackCallbackOptions {
+	/** The port, for an issuer that accepts no other. Defaults to a free one, as `0` does. */
+	readonly port?: number;
+	/**
+	 * The path of the redirect URI, as a URL writes it: a leading slash, no
+	 * query and no fragment. Any other text is a defect. Defaults to `/callback`.
+	 */
+	readonly path?: string;
+	/** How long after `listen` a callback still counts. Defaults to 5 minutes. */
+	readonly timeout?: Duration.Input;
+	/**
+	 * The HTML document that the browser shows once the code is here. It is sent
+	 * as given, so put no text in it that you did not write. Inline styles work;
+	 * scripts, images and anything else that would be loaded do not. After a
+	 * refusal or the time limit the browser shows a page of this package.
+	 */
+	readonly page?: string;
+}
+
+/**
+ * A server that waits for one sign-in's callback.
+ *
+ * @public
+ */
+export interface LoopbackListener {
+	/** The redirect URI for the authorize URL and the exchange: `http://127.0.0.1`, the port and the path. */
+	readonly redirectUri: string;
+	/** The `state` for the authorize URL. A callback without it does not count. */
+	readonly state: string;
+	/**
+	 * Waits for the authorization code. The first callback that counts, or the
+	 * time limit, settles it, and it answers the same every time. A wait that is
+	 * not settled when the scope closes is interrupted.
+	 */
+	readonly code: Effect.Effect<Redacted.Redacted<string>, CallbackError>;
+}
+
+/** A page of this package. Nothing in it comes from a request. */
+const pageOf = (title: string, text: string): string =>
+	`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body><h1>${title}</h1><p>${text}</p></body></html>`;
+
+const RECEIVED = pageOf("Sign-in received", "You can close this window and return to the program.");
+const NOT_COMPLETED = pageOf("Sign-in not completed", "You can close this window. Return to the program to try again.");
+const NOT_FOUND: Answer = { status: 404, page: pageOf("Not found", "There is nothing here.") };
+const NOT_ALLOWED: Answer = { status: 405, page: pageOf("Not allowed", "This address is only for signing in.") };
+const NOT_OURS: Answer = {
+	status: 400,
+	page: pageOf("Not a sign-in", "This is not the answer the program is waiting for."),
+};
+
+const refusal = (errors: ReadonlyArray<string>): CallbackError => {
+	const [error] = errors;
+	return errors.length === 1 && error !== undefined && ERROR_CODE.test(error)
+		? CallbackError.make({ reason: "refused", error, message: `the issuer refused the sign-in: ${error}` })
+		: CallbackError.make({ reason: "refused", message: "the issuer refused the sign-in" });
+};
+
+const portTaken = (port: number): CallbackError =>
+	CallbackError.make({
+		reason: "port_taken",
+		message: `${port === 0 ? "no port" : `port ${port}`} on 127.0.0.1 could be listened on`,
+	});
+
+/** What the server says to each request, settling `code` on the way. */
+const answerer = (
+	{ path, state, page }: { readonly path: string; readonly state: string; readonly page: string },
+	code: Deferred.Deferred<Redacted.Redacted<string>, CallbackError>,
+) => {
+	let received = false;
+	return ({ method, url = "" }: IncomingMessage): Answer => {
+		const end = url.indexOf("?");
+		if ((end === -1 ? url : url.slice(0, end)) !== path) return NOT_FOUND;
+		if (method !== "GET") return NOT_ALLOWED;
+		const query = new URLSearchParams(end === -1 ? "" : url.slice(end));
+
+		const [given, ...others] = query.getAll("state");
+		if (given === undefined || others.length > 0 || !ConstantTime.equal(state, given)) return NOT_OURS;
+		const errors = query.getAll("error");
+		if (errors.length > 0) {
+			Deferred.doneUnsafe(code, Effect.fail(refusal(errors)));
+		} else {
+			const [value, ...more] = query.getAll("code");
+			if (!value || more.length > 0) return NOT_OURS;
+			if (Deferred.doneUnsafe(code, Effect.succeed(Redacted.make(value)))) received = true;
+		}
+		// By what was settled and not by this request: a page that is loaded again says the same.
+		return { status: 200, page: received ? page : NOT_COMPLETED };
+	};
+};
+
+const listen = Effect.fnUntraced(function* (options: LoopbackCallbackOptions = {}) {
+	const { port = 0, path = "/callback", timeout = "5 minutes", page = RECEIVED } = options;
+	if (URL.parse(`http://127.0.0.1${path}`)?.pathname !== path) {
+		return yield* Effect.die(new Error("LoopbackCallback.listen: path is not a URL path with a leading slash"));
+	}
+	const state = yield* Pkce.state;
+	const code = yield* Effect.acquireRelease(
+		Deferred.make<Redacted.Redacted<string>, CallbackError>(),
+		// Nothing can settle it any more, so nobody is left waiting.
+		Deferred.interrupt,
+	);
+	// The span is around the server alone: its end would show `state` with the rest of the answer.
+	const bound = yield* serve(port, answerer({ path, state, page }, code)).pipe(
+		Effect.mapError(() => portTaken(port)),
+		Effect.withSpan("effected.oauth.LoopbackCallback.listen"),
+	);
+	yield* Effect.sleep(timeout).pipe(
+		Effect.andThen(
+			Deferred.fail(code, CallbackError.make({ reason: "timeout", message: "no callback came within the time limit" })),
+		),
+		Effect.forkScoped({ startImmediately: true }),
+	);
+	return {
+		redirectUri: `http://127.0.0.1:${bound}${path}`,
+		state,
+		code: Deferred.await(code).pipe(Effect.withSpan("effected.oauth.LoopbackCallback.code")),
+	};
+});
+
+/**
+ * Receives the authorization code on this machine, as RFC 8252 describes for
+ * programs that open the system's browser.
+ *
+ * @public
+ */
+export class LoopbackCallback {
+	private constructor() {}
+
+	/**
+	 * Listens on `127.0.0.1` for the callback of one sign-in, until the scope
+	 * closes.
+	 *
+	 * @remarks
+	 * Any program on the machine can send a request to the port. Only a `GET` of
+	 * the path with the right `state`, given once, counts. Every other one is
+	 * refused and the wait goes on, so another program cannot end the sign-in:
+	 * another path is answered 404, another method 405, and a wrong, missing or
+	 * repeated `state` 400. So is the right one with no `error` and without
+	 * exactly one `code`.
+	 *
+	 * The pages are fixed and show nothing of a request. They are not stored and
+	 * send no referrer, since their address holds the code.
+	 *
+	 * Closing the scope frees the port. It ends every connection, but leaves the
+	 * page that is being sent up to a second to arrive.
+	 *
+	 * Provide `SecureRandom` from `effect/crypto`, for example
+	 * `SecureRandom.layerWebCrypto`.
+	 *
+	 * @example
+	 * ```ts
+	 * import type { OAuthClient } from "@effected/oauth";
+	 * import { Pkce } from "@effected/oauth";
+	 * import { Browser, LoopbackCallback } from "@effected/oauth/node";
+	 * import { Effect } from "effect";
+	 *
+	 * const signIn = (client: OAuthClient) =>
+	 *   Effect.gen(function* () {
+	 *     const { verifier, challenge } = yield* Pkce.make;
+	 *     const { redirectUri, state, code } = yield* LoopbackCallback.listen();
+	 *     yield* Browser.open(client.authorizeUrl({ challenge, state, redirectUri }));
+	 *     return yield* client.exchange({ code: yield* code, verifier, redirectUri });
+	 *   }).pipe(Effect.scoped);
+	 * ```
+	 */
+	static readonly listen: (
+		options?: LoopbackCallbackOptions,
+	) => Effect.Effect<LoopbackListener, CallbackError, Scope.Scope | SecureRandom.SecureRandom> = listen;
+}

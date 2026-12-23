@@ -1647,6 +1647,9 @@ importers:
 
   packages/oauth:
     dependencies:
+      '@effected/commands':
+        specifier: workspace:^
+        version: link:../commands
       '@effected/crypto':
         specifier: workspace:^
         version: link:../crypto
@@ -1654,6 +1657,9 @@ importers:
         specifier: workspace:^
         version: link:../http
     devDependencies:
+      '@effect/platform-node':
+        specifier: catalog:effected
+        version: 4.2.1(effect@4.2.1)(redis@6.4.0)
       '@effect/vitest':
         specifier: catalog:effected
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2)

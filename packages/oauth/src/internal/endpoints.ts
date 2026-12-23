@@ -8,9 +8,9 @@ const isLoopbackHttp = (url: URL): boolean => url.protocol === "http:" && LOOPBA
 
 const parse = (text: string): URL | undefined => (URL.canParse(text) ? new URL(text) : undefined);
 
-/** Whether `issuer` is https, or http on a loopback host. */
-const isSecureIssuer = (issuer: string): boolean => {
-	const url = parse(issuer);
+/** Whether `address` is https, or http on a loopback host. */
+export const isSecure = (address: string): boolean => {
+	const url = parse(address);
 	return url !== undefined && (url.protocol === "https:" || isLoopbackHttp(url));
 };
 
@@ -42,7 +42,7 @@ const insecure = (issuer: string, what: string) =>
 
 /** Fails as `insecure` unless secrets may be sent to `issuer`. */
 export const checkIssuer = (issuer: string): Effect.Effect<void, OAuthMetadataError> =>
-	isSecureIssuer(issuer) ? Effect.void : Effect.fail(insecure(issuer, "the issuer"));
+	isSecure(issuer) ? Effect.void : Effect.fail(insecure(issuer, "the issuer"));
 
 /** Fails as `insecure` unless secrets may be sent to each of the endpoints of `issuer`. */
 export const checkEndpoints = (
