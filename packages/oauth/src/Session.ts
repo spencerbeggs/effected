@@ -4,6 +4,7 @@ import type { Digest, SecureRandom } from "effect/crypto";
 import type { ChildProcessSpawner } from "effect/process";
 import type { BrowserError } from "./Browser.js";
 import { Browser } from "./Browser.js";
+import { differences } from "./internal/identity.js";
 import { preflightOf } from "./internal/preflight.js";
 import type { Point } from "./internal/reached.js";
 import { Reached } from "./internal/reached.js";
@@ -367,6 +368,14 @@ export class Session<E = never> {
 	/**
 	 * A session over `client` and the `TokenStore` provided here. It reads and
 	 * sends nothing yet. Make one for the program and share it.
+	 *
+	 * @remarks
+	 * It dies where the store is one of `TokenStore`'s own in a file and is for
+	 * another issuer, client id or `resource` than the client: the tokens of the
+	 * one would be stored as the other's. The defect names the fields that
+	 * differ, and no value of them. Give both one constant, as
+	 * `TokenStoreOptions` shows. `layerMemory` and a store of the caller's own
+	 * are for whatever client they are given.
 	 */
 	static readonly make: <E = never>(options: SessionOptions<E>) => Effect.Effect<Session<E>, never, TokenStore> = <
 		E = never,
@@ -376,6 +385,14 @@ export class Session<E = never> {
 	}: SessionOptions<E>) =>
 		Effect.gen(function* () {
 			const store = yield* TokenStore;
+			const differ = differences(store, client);
+			if (differ.length > 0) {
+				return yield* Effect.die(
+					new Error(
+						`Session.make: the TokenStore and the client are for different sign-ins. They differ in: ${differ.join(", ")}. Give both the same values, from one constant.`,
+					),
+				);
+			}
 			const resendMillis = resendWithin === undefined ? 0 : Duration.toMillis(resendWithin);
 			/** What a write or clear left to do that failed or was not done. Set and settled under the lock alone. */
 			let owed: Settlement | undefined;

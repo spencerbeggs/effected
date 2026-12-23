@@ -1,4 +1,4 @@
-// Which addresses a secret may be sent to.
+// Which addresses a secret may be sent to, and where an issuer publishes its own.
 import { Effect } from "effect";
 import { OAuthMetadataError } from "../OAuthError.js";
 
@@ -15,13 +15,27 @@ export const isSecure = (address: string): boolean => {
 };
 
 /** Whether `endpoint` is https, or http on a loopback host for an issuer that is itself http on one. */
-const isSecureEndpoint = (issuer: string, endpoint: string): boolean => {
+export const isSecureEndpoint = (issuer: string, endpoint: string): boolean => {
 	const from = parse(issuer);
 	const url = parse(endpoint);
 	return (
 		url !== undefined &&
 		(url.protocol === "https:" || (isLoopbackHttp(url) && from !== undefined && isLoopbackHttp(from)))
 	);
+};
+
+/**
+ * Where `issuer`'s document may be: RFC 8414 section 3.1 puts the well-known part before the issuer's path, and OpenID
+ * Connect Discovery section 4.1 after it. Both leave out one slash that ends the path. Nothing else of the issuer is in
+ * the address, so no user name, password or query of it is sent.
+ */
+export const addressesOf = (issuer: string) => {
+	const { origin, pathname } = new URL(issuer);
+	const path = pathname.replace(/\/$/, "");
+	return {
+		oauth: `${origin}/.well-known/oauth-authorization-server${path}`,
+		openid: `${origin}${path}/.well-known/openid-configuration`,
+	};
 };
 
 /** The issuer as an error may show it: its origin and path, with nothing in it that could be a credential. */

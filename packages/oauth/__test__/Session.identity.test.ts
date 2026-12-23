@@ -1,0 +1,112 @@
+// A store and a client that are not for the same sign-in: `Session.make` says so before anything is read or sent.
+import { inspect } from "node:util";
+import { assert, describe, it } from "@effect/vitest";
+import { Cause, Effect, Exit } from "effect";
+import type { OAuthClientOptions, OAuthEndpoints } from "../src/index.js";
+import { OAuthClient } from "../src/index.js";
+import type { TokenStoreShape } from "../src/node.js";
+import { Session, TokenStore } from "../src/node.js";
+import { TestAuthServer } from "../src/testing.js";
+import { CLIENT_ID, ENDPOINTS, ISSUER, RESOURCE } from "./support/client.js";
+import type { FileLayer } from "./support/store.js";
+import { DIRECTORY, RECORD, makeMachine } from "./support/store.js";
+
+type Identity = Pick<OAuthClientOptions<never, never>, "issuer" | "clientId" | "resource">;
+
+const PLAIN: Identity = { issuer: ISSUER, clientId: CLIENT_ID };
+const FULL: Identity = { ...PLAIN, resource: RESOURCE };
+/** An issuer whose address holds what no error may show. */
+const PRIVATE = "https://person:hunter2@issuer.example.com";
+
+const clientFor = (identity: Identity, endpoints?: OAuthEndpoints) =>
+	OAuthClient.make({ ...identity, scopes: ["read"], ...(endpoints === undefined ? {} : { endpoints }) }).pipe(
+		Effect.provide(TestAuthServer.make({ issuer: identity.issuer }).layer),
+	);
+
+const makeWith = <E>(client: OAuthClient<E>, store: TokenStoreShape) =>
+	Effect.exit(Session.make({ client }).pipe(Effect.provideService(TokenStore, store)));
+
+/** The defect's message, or `undefined` for a session that was made. */
+const defectOf = <A, E>(exit: Exit.Exit<A, E>): string | undefined => {
+	if (Exit.isSuccess(exit)) return undefined;
+	assert.isFalse(Exit.hasFails(exit));
+	const defect = Cause.squash(exit.cause);
+	assert.instanceOf(defect, Error);
+	return defect.message;
+};
+
+const cases: ReadonlyArray<readonly [what: string, store: Identity, client: Identity, differs: ReadonlyArray<string>]> =
+	[
+		["the same three", FULL, { ...FULL }, []],
+		["no resource on either side", PLAIN, { ...PLAIN }, []],
+		["another issuer", FULL, { ...FULL, issuer: PRIVATE }, ["issuer"]],
+		["an issuer with a slash more", FULL, { ...FULL, issuer: `${ISSUER}/` }, ["issuer"]],
+		["another client id", FULL, { ...FULL, clientId: "other-client" }, ["clientId"]],
+		["another resource", FULL, { ...FULL, resource: "https://other.example.com" }, ["resource"]],
+		["a resource that the client alone has", PLAIN, FULL, ["resource"]],
+		["a resource that the store alone has", FULL, PLAIN, ["resource"]],
+		["an empty resource and none", PLAIN, { ...PLAIN, resource: "" }, ["resource"]],
+		["all three", FULL, { issuer: PRIVATE, clientId: "other-client" }, ["issuer", "clientId", "resource"]],
+	];
+
+describe("Session.make over a store in a file", () => {
+	for (const [what, ofStore, ofClient, differs] of cases) {
+		it.effect(
+			`${what}: ${differs.length === 0 ? "makes a session" : `is a defect that names ${differs.join(", ")}`}`,
+			() =>
+				Effect.gen(function* () {
+					const { store, disk } = yield* makeMachine();
+					for (const layer of ["layer", "layerFile", "layerKeychain"] satisfies ReadonlyArray<FileLayer>) {
+						const kept = yield* store(layer, ofStore);
+						for (const endpoints of [ENDPOINTS, undefined]) {
+							const client = yield* clientFor(ofClient, endpoints);
+							const exit = yield* makeWith(client, kept);
+							const message = defectOf(exit);
+							if (differs.length === 0) assert.isUndefined(message);
+							else assert.include(message ?? "", `They differ in: ${differs.join(", ")}.`);
+							for (const value of ["hunter2", "example.com", "other-client", CLIENT_ID]) {
+								assert.notInclude(message ?? "", value);
+							}
+							// The client was made with it, and is as easily printed.
+							assert.notInclude(inspect(client, { depth: null, showHidden: true }), "hunter2");
+						}
+					}
+					// The check and the file's name agree on what one sign-in is.
+					yield* (yield* store("layerFile", ofStore)).write(RECORD);
+					yield* (yield* store("layerFile", ofClient)).write(RECORD);
+					const files = yield* disk.fileSystem.readDirectory(DIRECTORY);
+					assert.lengthOf(files, differs.length === 0 ? 1 : 2);
+				}),
+		);
+	}
+
+	it.effect("a copy of the store and one of the client are checked as well", () =>
+		Effect.gen(function* () {
+			const { store } = yield* makeMachine();
+			const other = { ...(yield* store("layerKeychain", FULL)) };
+			const client = { ...(yield* clientFor(PLAIN, ENDPOINTS)) } as OAuthClient;
+			assert.include(defectOf(yield* makeWith(client, other)) ?? "", "They differ in: resource.");
+			const own = { ...(yield* store("layerFile", PLAIN)) };
+			assert.isUndefined(defectOf(yield* makeWith(client, own)));
+		}),
+	);
+});
+
+describe("Session.make over a store that is for no sign-in of its own", () => {
+	it.effect("layerMemory takes any client", () =>
+		Effect.gen(function* () {
+			const client = yield* clientFor(FULL, ENDPOINTS);
+			const exit = yield* Effect.exit(Session.make({ client }).pipe(Effect.provide(TokenStore.layerMemory)));
+			assert.isUndefined(defectOf(exit));
+		}),
+	);
+
+	it.effect("so does a store of the caller's own", () =>
+		Effect.gen(function* () {
+			const { store } = yield* makeMachine();
+			const { read, write, clear, withLock, protection } = yield* store("layerFile", PLAIN);
+			const client = yield* clientFor(FULL, ENDPOINTS);
+			assert.isUndefined(defectOf(yield* makeWith(client, { read, write, clear, withLock, protection })));
+		}),
+	);
+});

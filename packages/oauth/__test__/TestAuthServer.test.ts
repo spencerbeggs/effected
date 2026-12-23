@@ -5,7 +5,7 @@ import { HttpBody, HttpClient, HttpClientRequest } from "effect/http";
 import { TestClock } from "effect/testing";
 import type { OAuthExpired, OAuthRequestFailed } from "../src/index.js";
 import { OAuthClient, Pkce, TokenSet } from "../src/index.js";
-import type { TestAuthBehaviour, TestAuthRequest } from "../src/testing.js";
+import type { TestAuthBehaviour, TestAuthGrant, TestAuthRequest } from "../src/testing.js";
 import { TestAuthServer } from "../src/testing.js";
 import { CLIENT_ID, REDIRECT_URI, RESOURCE } from "./support/client.js";
 import { gate } from "./support/fetch.js";
@@ -678,6 +678,183 @@ describe("TestAuthServer", () => {
 			}),
 		);
 	});
+
+	describe("with an issuer of the test's own", () => {
+		for (const [issuer, metadata] of [
+			["https://login.example.com", "https://login.example.com/.well-known/oauth-authorization-server"],
+			["https://login.example.com/a/", "https://login.example.com/.well-known/oauth-authorization-server/a"],
+			["http://127.0.0.1:8080/a", "http://127.0.0.1:8080/.well-known/oauth-authorization-server/a"],
+		] as const) {
+			it.effect(`${issuer}: publishes its metadata there, and answers at the addresses in it`, () =>
+				Effect.gen(function* () {
+					const server = TestAuthServer.make({ issuer });
+					assert.strictEqual(server.issuer, issuer);
+					const [status, document] = yield* answerTo(server, HttpClientRequest.get(metadata));
+					assert.strictEqual(status, 200);
+					assert.propertyVal(document as object, "issuer", issuer);
+					const { client, tokens } = yield* signIn(server);
+					const next = yield* client.refresh({ tokens });
+					yield* client.revoke({ tokens: next });
+					assert.strictEqual(yield* failureOf(client.refresh({ tokens: next })), "expired");
+					assert.deepStrictEqual(yield* operations(server), ["exchange", "refresh", "revoke", "refresh"]);
+				}),
+			);
+		}
+
+		for (const issuer of ["", "login.example.com", "http://login.example.com", "ftp://127.0.0.1"]) {
+			it(`${JSON.stringify(issuer)} is a defect, as it is for the client`, () => {
+				assert.throws(() => TestAuthServer.make({ issuer }), /^TestAuthServer\.make: `issuer` /u);
+			});
+		}
+	});
+
+	describe("with endpoints of the test's own", () => {
+		const OWN = {
+			authorization: "https://login.example.net/v2/authorize",
+			token: "https://api.example.net/v2/token",
+			revocation: "https://api.example.net/v2/revoke",
+		};
+
+		it.effect("serves a client that has them, whose validate reads a claim of the access token", () =>
+			Effect.gen(function* () {
+				/** Unsigned, and shaped as a JWT. */
+				const jwt = (claims: object) =>
+					["{}", JSON.stringify(claims), ""].map((part) => Buffer.from(part).toString("base64url")).join(".");
+				const claimsOf = ({ accessToken }: TokenSet) =>
+					JSON.parse(Buffer.from(Redacted.value(accessToken).split(".")[1] ?? "", "base64url").toString());
+				const grants: Array<TestAuthGrant> = [];
+				const server = TestAuthServer.make({
+					issuer: "https://login.example.net",
+					endpoints: OWN,
+					expiresIn: 60,
+					accessToken: (grant) => {
+						grants.push(grant);
+						return jwt({ aud: grant.resource, exp: grant.issuedAt / 1000 + grant.expiresIn });
+					},
+				});
+				const looked: Array<unknown> = [];
+				const client = yield* OAuthClient.make({
+					issuer: server.issuer,
+					clientId: CLIENT_ID,
+					scopes: ["read"],
+					resource: RESOURCE,
+					endpoints: OWN,
+					validate: (tokens) => {
+						const claims = claimsOf(tokens);
+						looked.push(claims);
+						return claims.aud === RESOURCE ? Effect.void : Effect.fail("wrong audience" as const);
+					},
+				}).pipe(Effect.provide(server.layer));
+				yield* TestClock.adjust("10 seconds");
+				const tokens = yield* client.exchange(yield* consent(server, client as OAuthClient));
+				yield* TestClock.adjust("1 minute");
+				const next = yield* client.refresh({ tokens });
+				yield* client.revoke({ tokens: next });
+				assert.deepStrictEqual(looked, [
+					{ aud: RESOURCE, exp: 70 },
+					{ aud: RESOURCE, exp: 130 },
+				]);
+				const same = { clientId: CLIENT_ID, scope: "read", resource: RESOURCE, expiresIn: 60 };
+				assert.deepStrictEqual<unknown>(grants, [
+					{ operation: "exchange", ...same, issuedAt: 10_000 },
+					{ operation: "refresh", ...same, issuedAt: 70_000 },
+				]);
+				assert.deepStrictEqual(yield* operations(server), ["exchange", "refresh", "revoke"]);
+				const error = yield* Effect.flip(client.refresh({ tokens: next }));
+				assert.strictEqual(typeof error === "string" ? error : error._tag, "OAuthExpired");
+			}),
+		);
+
+		it.effect("names the same ones in the metadata, and answers at no other", () =>
+			Effect.gen(function* () {
+				const server = TestAuthServer.make({ endpoints: OWN });
+				const { client, tokens } = yield* signIn(server);
+				yield* client.revoke({ tokens });
+				assert.deepStrictEqual(yield* operations(server), ["exchange", "revoke"]);
+				const old = HttpClientRequest.post(ENDPOINT.token).pipe(HttpClientRequest.bodyUrlParams(refreshForm("x")));
+				const { status } = yield* HttpClient.execute(old).pipe(Effect.provide(server.layer));
+				assert.strictEqual(status, 404);
+				assert.lengthOf(yield* server.requests, 2);
+			}),
+		);
+
+		it.effect("has no revocation endpoint where they name none, and nor has its metadata", () =>
+			Effect.gen(function* () {
+				const { authorization, token } = OWN;
+				const server = TestAuthServer.make({ endpoints: { authorization, token } });
+				const { client, tokens } = yield* signIn(server);
+				assert.strictEqual(yield* failureOf(client.revoke({ tokens })), "not_sent");
+				const gone = HttpClientRequest.post(ENDPOINT.revoke).pipe(HttpClientRequest.bodyUrlParams({ token: "x" }));
+				const { status } = yield* HttpClient.execute(gone).pipe(Effect.provide(server.layer));
+				assert.strictEqual(status, 404);
+				assert.deepStrictEqual(yield* operations(server), ["exchange"]);
+			}),
+		);
+
+		it.effect("one address may be for the browser and for the tokens, and may have a query", () =>
+			Effect.gen(function* () {
+				const address = "https://login.example.net/oauth?tenant=a%20b";
+				const server = TestAuthServer.make({ endpoints: { authorization: address, token: address } });
+				const { client, tokens } = yield* signIn(server);
+				yield* client.refresh({ tokens });
+				assert.deepStrictEqual(yield* operations(server), ["exchange", "refresh"]);
+				// The query is part of the address, and another one is not it.
+				const other = HttpClientRequest.post("https://login.example.net/oauth?tenant=other").pipe(
+					HttpClientRequest.bodyUrlParams(refreshForm("test-refresh-token-2")),
+				);
+				assert.deepStrictEqual(yield* answerTo(server, other), [400, { error: "invalid_request" }]);
+			}),
+		);
+
+		for (const [what, over, option] of [
+			["a token address that is not https", { token: "http://api.example.net/token" }, "endpoints.token"],
+			["one on this machine for an issuer elsewhere", { token: "http://127.0.0.1/token" }, "endpoints.token"],
+			["an authorization address that is none", { authorization: "/authorize" }, "endpoints.authorization"],
+			["a revocation address that is not https", { revocation: "ftp://a.example" }, "endpoints.revocation"],
+			["one address for tokens and revocation", { revocation: OWN.token }, "endpoints.revocation"],
+			["two that only a query tells apart", { revocation: `${OWN.token}?revoke` }, "endpoints.revocation"],
+		] as const) {
+			it(`${what} is a defect that names ${option}`, () => {
+				assert.throws(
+					() => TestAuthServer.make({ endpoints: { ...OWN, ...over } }),
+					new RegExp(`^TestAuthServer\\.make: \`${option.replace(".", "\\.")}\` `, "u"),
+				);
+			});
+		}
+	});
+
+	it.effect("may give every grant the same access token: each sign-in is known by its refresh token", () =>
+		Effect.gen(function* () {
+			const server = TestAuthServer.make({ accessToken: () => "always-the-same" });
+			const one = yield* signIn(server);
+			const other = yield* signIn(server);
+			for (const { tokens } of [one, other]) assert.strictEqual(Redacted.value(tokens.accessToken), "always-the-same");
+			// By the text that both have: it is no refresh token, so it ends neither.
+			yield* one.client.revoke({ tokens: TokenSet.make({ accessToken: Redacted.make("always-the-same") }) });
+			const next = yield* one.client.refresh({ tokens: one.tokens });
+			yield* one.client.revoke({ tokens: next });
+			assert.strictEqual(yield* failureOf(one.client.refresh({ tokens: next })), "expired");
+			yield* other.client.refresh({ tokens: other.tokens });
+			assert.isFalse(yield* server.signInEnded);
+		}),
+	);
+
+	it.effect("tells accessToken of no scope and no resource where none was asked for", () =>
+		Effect.gen(function* () {
+			const grants: Array<TestAuthGrant> = [];
+			const server = TestAuthServer.make({
+				accessToken: (grant) => {
+					grants.push(grant);
+					return "a";
+				},
+			});
+			const client = yield* OAuthClient.make({ issuer: server.issuer, clientId: CLIENT_ID, scopes: [] }).pipe(
+				Effect.provide(server.layer),
+			);
+			yield* client.exchange(yield* consent(server, client));
+			assert.deepStrictEqual(grants, [{ operation: "exchange", clientId: CLIENT_ID, expiresIn: 3_600, issuedAt: 0 }]);
+		}),
+	);
 
 	describe("authorize", () => {
 		const wrong: ReadonlyArray<readonly [what: string, change: (url: URL) => void, says: string]> = [

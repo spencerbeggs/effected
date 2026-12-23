@@ -28,6 +28,7 @@
 | `SignInWithOpenOptions` | Interface | `SignInOptions`, and the caller's own way to bring the person to the issuer. | from `@effected/oauth/node` |
 | `StoredTokenSet` | Interface | A token set as `TokenSet.Stored` writes it, secrets in the clear. | |
 | `TestAuthBehaviour` | TypeAlias | What a `TestAuthServer` does with one request instead of answering it normally. | from `@effected/oauth/testing` |
+| `TestAuthGrant` | Interface | One grant of a `TestAuthServer`, as its `accessToken` option gets it. | from `@effected/oauth/testing` |
 | `TestAuthRequest` | Interface | One request that arrived at the token or revocation endpoint of a `TestAuthServer`, whether or not it was a proper one. | from `@effected/oauth/testing` |
 | `TestAuthServer` | Class | An OAuth authorization server in memory, behind an `HttpClient`, for tests of a program that signs in with `OAuthClient`. | from `@effected/oauth/testing` — fake oauth authorization server for a test, rotate refresh tokens, simulate offline or a dropped answer |
 | `TestAuthServerOptions` | Interface | How a `TestAuthServer` answers sign-ins. | from `@effected/oauth/testing` |

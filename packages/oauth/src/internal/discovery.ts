@@ -2,7 +2,7 @@
 import type { Duration } from "effect";
 import { Effect, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
-import { checkEndpoints, checkIssuer, metadataError } from "./endpoints.js";
+import { addressesOf, checkEndpoints, checkIssuer, metadataError } from "./endpoints.js";
 import { send } from "./request.js";
 
 const Document = Schema.fromJsonString(
@@ -14,20 +14,6 @@ const Document = Schema.fromJsonString(
 		code_challenge_methods_supported: Schema.optionalKey(Schema.Array(Schema.String)),
 	}),
 );
-
-/**
- * Where `issuer`'s document may be: RFC 8414 section 3.1 puts the well-known part before the issuer's path, and OpenID
- * Connect Discovery section 4.1 after it. Both leave out one slash that ends the path. Nothing else of the issuer is in
- * the address, so no user name, password or query of it is sent.
- */
-const addressesOf = (issuer: string) => {
-	const { origin, pathname } = new URL(issuer);
-	const path = pathname.replace(/\/$/, "");
-	return {
-		oauth: `${origin}/.well-known/oauth-authorization-server${path}`,
-		openid: `${origin}${path}/.well-known/openid-configuration`,
-	};
-};
 
 /** The endpoints in `issuer`'s metadata. Each of its requests, one or two, may take as long as `timeout`. */
 export const discover = Effect.fn("effected.oauth.OAuthMetadata.discover")(function* (

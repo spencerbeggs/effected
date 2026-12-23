@@ -3,6 +3,7 @@ import { HttpClient } from "effect/http";
 import { errorCodeOf, tokensOf } from "./internal/answer.js";
 import { discover } from "./internal/discovery.js";
 import { checkEndpoints, checkIssuer } from "./internal/endpoints.js";
+import { identify } from "./internal/identity.js";
 import { Reached } from "./internal/reached.js";
 import type { Answer } from "./internal/request.js";
 import { DISCARD_TIMEOUT, TIMEOUT } from "./internal/request.js";
@@ -421,7 +422,7 @@ export class OAuthClient<E = never> {
 			return url.href;
 		};
 
-		return new OAuthClient<E>({ authorizeUrl, exchange, refresh, revoke });
+		return identify(new OAuthClient<E>({ authorizeUrl, exchange, refresh, revoke }), options);
 		// The checks of given endpoints fail with nothing but `insecure`, which their own type does not say.
 	}) as (typeof OAuthClient)["make"];
 }

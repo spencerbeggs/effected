@@ -19,6 +19,7 @@ import {
 } from "effect";
 import type { Aead, Digest, SecureRandom } from "effect/crypto";
 import type { ChildProcessSpawner } from "effect/process";
+import { identify, identityOf } from "./internal/identity.js";
 import type { KeychainItem } from "./internal/keychain.js";
 import { keychainOf } from "./internal/keychain.js";
 import { Platform } from "./internal/platform.js";
@@ -70,6 +71,24 @@ export interface SignInRecord {
 
 /**
  * Which sign-in a {@link TokenStore} keeps, and where.
+ *
+ * @remarks
+ * `issuer`, `clientId` and `resource` must be the client's own, or
+ * `Session.make` dies. So write them once, as a constant for both:
+ *
+ * ```ts
+ * import { OAuthClient } from "@effected/oauth";
+ * import { TokenStore } from "@effected/oauth/node";
+ *
+ * const identity = {
+ *   issuer: "https://issuer.example.com",
+ *   clientId: "example-client",
+ *   resource: "https://api.example.com",
+ * };
+ *
+ * const Store = TokenStore.layer({ ...identity, directory: "/home/person/.local/share/example" });
+ * const client = OAuthClient.make({ ...identity, scopes: ["read", "offline_access"] });
+ * ```
  *
  * @public
  */
@@ -311,7 +330,7 @@ const fileStore = <R = never>(
 		const services = yield* Effect.context<FileServices | Digest.Digest>();
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		const digest = yield* shortDigest(JSON.stringify([options.issuer, options.clientId, options.resource ?? null]));
+		const digest = yield* shortDigest(JSON.stringify(identityOf(options)));
 		const directory = path.resolve(options.directory);
 		const name = `${digest}.json`;
 		const file = path.join(directory, name);
@@ -411,7 +430,7 @@ const fileStore = <R = never>(
 			io,
 		);
 
-		const store = serviceOf({
+		const parts: Parts = {
 			read: Effect.gen(function* () {
 				const found = yield* load;
 				return found._tag === "Nothing" ? Option.none() : Option.some(found.record);
@@ -456,7 +475,8 @@ const fileStore = <R = never>(
 				if (yield* keys.reachable) return "keychain";
 				return form === "either" ? "file" : yield* failed("keychain_unavailable");
 			}),
-		});
+		};
+		const store = identify(serviceOf(parts), options);
 		if (form !== "encrypted" || keys === undefined) return store;
 		// Only here can the keychain stop a sign-in. For `layer` the look would be for nothing, and a locked keychain may ask
 		// the person for its password each time. The key of an encrypted file was read with it.

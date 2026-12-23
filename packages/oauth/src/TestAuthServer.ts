@@ -3,6 +3,28 @@ import { Digest } from "effect/crypto";
 import { Base64Url } from "effect/encoding";
 import type { HttpBody, HttpClientRequest } from "effect/http";
 import { HttpClient, HttpClientError, HttpClientResponse, UrlParams } from "effect/http";
+import { addressesOf, isSecure, isSecureEndpoint } from "./internal/endpoints.js";
+import type { OAuthEndpoints } from "./OAuthClient.js";
+
+/**
+ * One grant of a {@link TestAuthServer}, as its `accessToken` option gets it.
+ *
+ * @public
+ */
+export interface TestAuthGrant {
+	/** Whether it answers a code or a refresh token. */
+	readonly operation: "exchange" | "refresh";
+	/** The client that the person signed in to. */
+	readonly clientId: string;
+	/** The scopes that were consented to, with a space between two, where any was asked for. */
+	readonly scope?: string;
+	/** The `resource` that was consented to, where the authorize URL had one. */
+	readonly resource?: string;
+	/** How long the token lasts, in seconds. */
+	readonly expiresIn: number;
+	/** The time of the grant by the `Clock`, in milliseconds since the epoch. */
+	readonly issuedAt: number;
+}
 
 /**
  * How a {@link TestAuthServer} answers sign-ins.
@@ -10,6 +32,35 @@ import { HttpClient, HttpClientError, HttpClientResponse, UrlParams } from "effe
  * @public
  */
 export interface TestAuthServerOptions {
+	/**
+	 * The server's issuer, `https://issuer.example.com` by default. It is what
+	 * `OAuthClient.make` takes for one: https, or http on a loopback host.
+	 */
+	readonly issuer?: string;
+	/**
+	 * Where the server answers, for a client that is given its endpoints. The
+	 * metadata names the same ones. Left out, they are `/oauth/authorize`,
+	 * `/oauth/token` and `/oauth/revoke` below the issuer.
+	 *
+	 * Each is one that `OAuthClient.make` takes for this issuer. Without
+	 * `revocation` there is no revocation endpoint, and the metadata names none.
+	 * `token` and `revocation` must differ before their query, since the server
+	 * tells their requests apart by address. `authorization` may equal either:
+	 * only the browser goes there.
+	 */
+	readonly endpoints?: OAuthEndpoints;
+	/**
+	 * The text of the access token of each grant, such as one shaped as a JWT
+	 * whose claims the client's `validate` reads. By default they are counted.
+	 *
+	 * @remarks
+	 * Two grants may get the same text. The server keeps no access token, and
+	 * knows a sign-in by its refresh tokens alone, so revoking such a token
+	 * changes nothing here, like any other access token. `Session.refused`
+	 * takes two equal tokens for one: called with that text again, it refreshes
+	 * again.
+	 */
+	readonly accessToken?: (grant: TestAuthGrant) => string;
 	/**
 	 * How long after its first use a refresh token may be used once more, as
 	 * some issuers allow for an answer that was lost. By default it may not.
@@ -77,6 +128,7 @@ type Form = Readonly<Record<string, string>>;
 interface SignIn {
 	readonly clientId: string;
 	readonly scope: string | null;
+	readonly resource: string | null;
 	/** Whether it was revoked, or ended for a second use: none of its tokens is good any more. */
 	over: boolean;
 }
@@ -96,21 +148,23 @@ interface IssuedToken {
 }
 
 const ISSUER = "https://issuer.example.com";
-const AUTHORIZE = `${ISSUER}/oauth/authorize`;
-const TOKEN = `${ISSUER}/oauth/token`;
-const REVOKE = `${ISSUER}/oauth/revoke`;
-/** Where RFC 8414 and OpenID Connect Discovery put an issuer's metadata. */
-const METADATA: ReadonlyArray<string> = [
-	`${ISSUER}/.well-known/oauth-authorization-server`,
-	`${ISSUER}/.well-known/openid-configuration`,
-];
 
-const metadata = () =>
+/** The endpoints of an issuer that is given none. */
+const endpointsBelow = (issuer: string): OAuthEndpoints => {
+	const { origin, pathname } = new URL(issuer);
+	const base = `${origin}${pathname.replace(/\/$/, "")}/oauth`;
+	return { authorization: `${base}/authorize`, token: `${base}/token`, revocation: `${base}/revoke` };
+};
+
+/** An address without its query, by which a request is matched. */
+const placeOf = ({ origin, pathname }: URL): string => `${origin}${pathname}`;
+
+const metadata = (issuer: string, endpoints: OAuthEndpoints) =>
 	Response.json({
-		issuer: ISSUER,
-		authorization_endpoint: AUTHORIZE,
-		token_endpoint: TOKEN,
-		revocation_endpoint: REVOKE,
+		issuer,
+		authorization_endpoint: endpoints.authorization,
+		token_endpoint: endpoints.token,
+		...(endpoints.revocation === undefined ? {} : { revocation_endpoint: endpoints.revocation }),
 		response_types_supported: ["code"],
 		grant_types_supported: ["authorization_code", "refresh_token"],
 		code_challenge_methods_supported: ["S256"],
@@ -133,8 +187,8 @@ const textOf = (body: HttpBody.HttpBody): string | undefined => {
 const isFormType = (contentType: string | undefined): boolean =>
 	contentType?.split(";")[0]?.trim().toLowerCase() === "application/x-www-form-urlencoded";
 
-const operationOf = (address: string, grantType: unknown): TestAuthRequest["operation"] => {
-	if (address === REVOKE) return "revoke";
+const operationOf = (isRevocation: boolean, grantType: unknown): TestAuthRequest["operation"] => {
+	if (isRevocation) return "revoke";
 	if (grantType === "authorization_code") return "exchange";
 	return grantType === "refresh_token" ? "refresh" : "unknown";
 };
@@ -142,15 +196,15 @@ const operationOf = (address: string, grantType: unknown): TestAuthRequest["oper
 /** The one field that says what a request of each kind is about. */
 const SUBJECT = { exchange: "code", refresh: "refresh_token", revoke: "token", unknown: "grant_type" } as const;
 
-/** What arrived in a request to the endpoint at `address`, however it was sent. */
-const recordOf = (request: HttpClientRequest.HttpClientRequest, url: URL, address: string): TestAuthRequest => {
+/** What arrived in a request to the token or the revocation endpoint, however it was sent. */
+const recordOf = (request: HttpClientRequest.HttpClientRequest, url: URL, isRevocation: boolean): TestAuthRequest => {
 	const text = textOf(request.body);
 	const isForm = text !== undefined && isFormType(request.headers["content-type"]);
 	const form = UrlParams.toReadonlyRecord(
 		UrlParams.fromInput([...url.searchParams, ...new URLSearchParams(isForm ? text : "")]),
 	);
 	return {
-		operation: operationOf(address, form.grant_type),
+		operation: operationOf(isRevocation, form.grant_type),
 		form,
 		...(isForm || text === "" ? {} : { unreadable: text ?? `<${request.body._tag}>` }),
 	};
@@ -200,10 +254,10 @@ const lost = (request: HttpClientRequest.HttpClientRequest, code: string, syscal
  * - Revoking a refresh token ends its sign-in, and that is not counted in
  *   {@link TestAuthServer.signInEnded}.
  * - A request is a `POST` of one form, sent as
- *   `application/x-www-form-urlencoded`, with no query on the address and no
- *   field twice, and has the code or token it is about. Any other is refused
- *   as `invalid_request`, spends nothing, and is in
- *   {@link TestAuthServer.requests} all the same.
+ *   `application/x-www-form-urlencoded`, with no query on the address but
+ *   the endpoint's own and no field twice, and has the code or token it is
+ *   about. Any other is refused as `invalid_request`, spends nothing, and is
+ *   in {@link TestAuthServer.requests} all the same.
  *
  * Time is read from the `Clock`, so `TestClock` drives `grace` and the expiry
  * of a token set. A request is acted on in one step: of two fibers that send
@@ -222,8 +276,8 @@ const lost = (request: HttpClientRequest.HttpClientRequest, code: string, syscal
  * - A refresh token that depends on the scope asked for: every grant has one.
  * - An issuer that does not rotate refresh tokens.
  *
- * Its codes and tokens are counted up from 1, so they are no secret, and two
- * servers give the same ones.
+ * Its codes and tokens are counted up from 1, unless `accessToken` makes them,
+ * so they are no secret, and two servers give the same ones.
  *
  * @example
  * ```ts
@@ -314,8 +368,39 @@ export class TestAuthServer {
 		this.signInEnded = members.signInEnded;
 	}
 
-	/** A new server, with no sign-in yet. */
-	static readonly make = ({ grace = 0, expiresIn = 3_600 }: TestAuthServerOptions = {}): TestAuthServer => {
+	/**
+	 * A new server, with no sign-in yet. It throws where `issuer` or one of
+	 * `endpoints` cannot be used, and names the option.
+	 */
+	static readonly make = ({
+		grace = 0,
+		expiresIn = 3_600,
+		issuer = ISSUER,
+		endpoints: given,
+		accessToken,
+	}: TestAuthServerOptions = {}): TestAuthServer => {
+		const unusable = (option: string, why: string) => new Error(`TestAuthServer.make: \`${option}\` ${why}`);
+		if (!isSecure(issuer)) throw unusable("issuer", "is neither https nor http on a loopback host");
+		const endpoints = { ...(given ?? endpointsBelow(issuer)) };
+		for (const name of ["authorization", "token", "revocation"] as const) {
+			const endpoint = endpoints[name];
+			if (endpoint !== undefined && !isSecureEndpoint(issuer, endpoint)) {
+				throw unusable(
+					`endpoints.${name}`,
+					"is neither https nor, for an issuer that is http, http on a loopback host",
+				);
+			}
+		}
+		const metadataAddresses = Object.values(addressesOf(issuer));
+		const authorizationUrl = new URL(endpoints.authorization);
+		const tokenUrl = new URL(endpoints.token);
+		const revocationUrl = endpoints.revocation === undefined ? undefined : new URL(endpoints.revocation);
+		if (revocationUrl !== undefined && placeOf(revocationUrl) === placeOf(tokenUrl)) {
+			throw unusable(
+				"endpoints.revocation",
+				"is the address of `endpoints.token`, so a request there could be for either",
+			);
+		}
 		const graceMillis = Duration.toMillis(grace);
 		const codes = new Map<string, IssuedCode>();
 		const refreshTokens = new Map<string, IssuedToken>();
@@ -330,20 +415,29 @@ export class TestAuthServer {
 			return refusal("invalid_grant");
 		};
 
-		const grant = (signIn: SignIn) => {
+		const grant = (operation: TestAuthGrant["operation"], signIn: SignIn, now: number) => {
 			grants += 1;
+			const { clientId, scope, resource } = signIn;
 			const refreshToken = `test-refresh-token-${grants}`;
 			refreshTokens.set(refreshToken, { signIn, spentAt: undefined, resent: false });
 			return Response.json({
-				access_token: `test-access-token-${grants}`,
+				access_token:
+					accessToken?.({
+						operation,
+						clientId,
+						...(scope === null ? {} : { scope }),
+						...(resource === null ? {} : { resource }),
+						expiresIn,
+						issuedAt: now,
+					}) ?? `test-access-token-${grants}`,
 				token_type: "Bearer",
 				expires_in: expiresIn,
 				refresh_token: refreshToken,
-				...(signIn.scope === null ? {} : { scope: signIn.scope }),
+				...(scope === null ? {} : { scope }),
 			});
 		};
 
-		const exchange = (form: Form, challenge: string) => {
+		const exchange = (form: Form, challenge: string, now: number) => {
 			const code = codes.get(form.code ?? "");
 			if (code === undefined || code.signIn.over || code.signIn.clientId !== form.client_id) {
 				return refusal("invalid_grant");
@@ -351,7 +445,7 @@ export class TestAuthServer {
 			if (code.used) return endForReuse(code.signIn);
 			if (code.redirectUri !== form.redirect_uri || code.challenge !== challenge) return refusal("invalid_grant");
 			code.used = true;
-			return grant(code.signIn);
+			return grant("exchange", code.signIn, now);
 		};
 
 		const refresh = (form: Form, now: number) => {
@@ -361,11 +455,11 @@ export class TestAuthServer {
 			}
 			if (token.spentAt === undefined) {
 				token.spentAt = now;
-				return grant(token.signIn);
+				return grant("refresh", token.signIn, now);
 			}
 			if (token.resent || now - token.spentAt >= graceMillis) return endForReuse(token.signIn);
 			token.resent = true;
-			return grant(token.signIn);
+			return grant("refresh", token.signIn, now);
 		};
 
 		const revoke = (form: Form) => {
@@ -385,7 +479,9 @@ export class TestAuthServer {
 				case "exchange": {
 					const verifier = form.code_verifier ?? "";
 					return VERIFIER.test(verifier)
-						? Effect.map(challengeOf(verifier), (challenge) => exchange(form, challenge))
+						? Effect.zipWith(challengeOf(verifier), Clock.currentTimeMillis, (challenge, now) =>
+								exchange(form, challenge, now),
+							)
 						: Effect.succeed(refusal("invalid_request"));
 				}
 				case "refresh":
@@ -405,19 +501,21 @@ export class TestAuthServer {
 		): Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError> =>
 			Effect.suspend(() => {
 				const answer = (response: Response) => HttpClientResponse.fromWeb(request, response);
-				if (request.method === "GET" && METADATA.includes(url.href)) return Effect.succeed(answer(metadata()));
-				const address = `${url.origin}${url.pathname}`;
-				if (address !== TOKEN && address !== REVOKE) {
+				if (request.method === "GET" && metadataAddresses.includes(url.href)) {
+					return Effect.succeed(answer(metadata(issuer, endpoints)));
+				}
+				const endpoint = [tokenUrl, revocationUrl].find((each) => each !== undefined && placeOf(each) === placeOf(url));
+				if (endpoint === undefined) {
 					return Effect.succeed(answer(new Response(null, { status: 404 })));
 				}
 
 				const behaviour = behaviours.shift();
 				if (behaviour === "offline") return lost(request, "ECONNREFUSED", "connect");
-				const arrived = recordOf(request, url, address);
+				const arrived = recordOf(request, url, endpoint === revocationUrl);
 				requests.push(arrived);
 				const { operation, form, unreadable } = arrived;
 				const acted =
-					request.method === "POST" && url.search === "" && unreadable === undefined && isSingle(form)
+					request.method === "POST" && url.search === endpoint.search && unreadable === undefined && isSingle(form)
 						? act(operation, form)
 						: Effect.succeed(refusal("invalid_request"));
 				if (behaviour === undefined) return Effect.map(acted, answer);
@@ -439,8 +537,11 @@ export class TestAuthServer {
 		const authorize: TestAuthServer["authorize"] = (text) =>
 			Effect.suspend(() => {
 				const wrong = (what: string) => Effect.die(new Error(`TestAuthServer.authorize: ${what}`));
-				if (!text.startsWith(`${AUTHORIZE}?`)) return wrong("the address is not this issuer's authorization endpoint");
-				const query = new URL(text).searchParams;
+				const url = URL.canParse(text) ? new URL(text) : undefined;
+				if (url === undefined || placeOf(url) !== placeOf(authorizationUrl)) {
+					return wrong("the address is not this issuer's authorization endpoint");
+				}
+				const query = url.searchParams;
 				if (query.get("response_type") !== "code") return wrong("response_type is not code");
 				if (query.get("code_challenge_method") !== "S256") return wrong("code_challenge_method is not S256");
 				const clientId = query.get("client_id");
@@ -452,13 +553,13 @@ export class TestAuthServer {
 				if (!state) return wrong("state is missing");
 				if (!challenge) return wrong("code_challenge is missing");
 				const code = `test-code-${codes.size + 1}`;
-				const signIn: SignIn = { clientId, scope: query.get("scope"), over: false };
+				const signIn: SignIn = { clientId, scope: query.get("scope"), resource: query.get("resource"), over: false };
 				codes.set(code, { signIn, redirectUri, challenge, used: false });
 				return Effect.succeed({ code, state });
 			});
 
 		return new TestAuthServer({
-			issuer: ISSUER,
+			issuer,
 			layer: Layer.succeed(HttpClient.HttpClient, client),
 			authorize,
 			requests: Effect.sync(() => [...requests]),

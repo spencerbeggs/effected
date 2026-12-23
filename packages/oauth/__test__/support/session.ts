@@ -80,7 +80,7 @@ export const faulty = (inner: TokenStoreShape) => {
 	return { store, state };
 };
 
-export interface WorldOptions<E> extends TestAuthServerOptions {
+export interface WorldOptions<E> extends Omit<TestAuthServerOptions, "endpoints"> {
 	readonly validate?: OAuthClientOptions<E, never>["validate"];
 	readonly endpoints?: OAuthClientOptions<E, never>["endpoints"];
 	/** How long a request may take. */
