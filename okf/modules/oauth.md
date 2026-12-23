@@ -57,10 +57,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T14:32:10Z
+  at: 2026-12-23T14:35:07Z
 x-okfit-integrity:
   generated:
-    body: e0e7d3f7c10cff2d
+    body: 2cc0ff361d39c6f9
 ---
 
 # `@effected/oauth`
@@ -158,7 +158,7 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 
 `Browser.open` runs `/usr/bin/open`, `xdg-open` or `%SystemRoot%\System32\rundll32.exe url.dll,FileProtocolHandler` with the URL as one argument, no shell and all three standard streams ignored. The URL is https, or http on a loopback host by the rule for issuers. It must also be plain as text: the URL parser drops white space and control characters that the helper would still get.
 
-- Windows looks for a bare program name in the current directory before `PATH`, where a cloned repository may have put a `rundll32.exe`. So the path is absolute, and without a `SystemRoot` that starts with a drive nothing runs and it is `not_opened`. `SystemRoot` is read from the process's environment and not through `Config`, whose provider may read a project's file. `xdg-open` has no fixed place and comes from `PATH`; a relative entry there is the user's own setting.
+- Windows looks for a bare program name in the current directory before `PATH`, where a cloned repository may have put a `rundll32.exe`. So the path is absolute, and without a `SystemRoot` that starts with a drive nothing runs and it is `not_opened`. It is read, as `SystemRoot` or else `SYSTEMROOT` since a worker thread's copy of the environment minds the case, from the process's environment and not through `Config`, whose provider may read a project's file. `xdg-open` has no fixed place and comes from `PATH`; a relative entry there is the user's own setting.
 - The helper's exit is watched for 3 seconds. Not started, a non-zero exit or a signal is `not_opened`; still running is opened.
 - The child is unreferenced as soon as it has started, before its exit is known, and cannot be interrupted before that. The Node spawner ends a referenced child's process group when the scope closes, even after exit 0, and that group can hold the browser that `xdg-open` started.[^node-spawner] An unreferenced child is left alone. It is `detached` on every platform, which keeps it out of the terminal's Ctrl-C.
 - It uses core's spawner directly. `Run.detach` leaves a child running but answers only its pid, and its error and span would hold the arguments; every other member of `Run` ends the child it gives up on.[^commands-run]

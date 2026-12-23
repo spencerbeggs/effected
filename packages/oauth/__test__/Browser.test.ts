@@ -9,7 +9,7 @@ import type { Tracer } from "effect";
 import { Deferred, Effect, Exit, Fiber, Layer, Schedule } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import { Platform, SystemRoot } from "../src/internal/platform.js";
+import { Platform, SystemRoot, systemRootOf } from "../src/internal/platform.js";
 import { Browser, BrowserError } from "../src/node.js";
 import { everyText, recordSpans, spanText } from "./support/client.js";
 
@@ -87,6 +87,15 @@ describe("Browser.open", () => {
 				assert.strictEqual((yield* Effect.flip(open)).reason, "not_opened", String(root));
 				assert.lengthOf(spawns, 0);
 			}
+		}),
+	);
+
+	it.effect("finds Windows in a copy of the environment that knows it as SYSTEMROOT alone", () =>
+		Effect.sync(() => {
+			const upper = "D:\\Windows";
+			assert.strictEqual(systemRootOf({ SYSTEMROOT: upper }), upper);
+			assert.strictEqual(systemRootOf({ SystemRoot: "C:\\Windows", SYSTEMROOT: upper }), "C:\\Windows");
+			assert.isUndefined(systemRootOf({}));
 		}),
 	);
 
