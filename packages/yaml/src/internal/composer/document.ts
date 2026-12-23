@@ -15,7 +15,12 @@ import type { RawDiagnostic } from "../diagnostics.js";
 import type { ParseOptionsInput } from "../options.js";
 import type { RawDirective, RawYamlDocument } from "../raw-document.js";
 import { checkAnchorOnAlias, getAnchorName, makeAlias, registerAnchor } from "./anchors.js";
-import { composeBlockMap, composeBlockSeq, composeFlatBlockMap } from "./block.js";
+import {
+	composeBlockMap,
+	composeBlockSeq,
+	composeFlatBlockMap,
+	validatePropertyNotBeforeExplicitKey,
+} from "./block.js";
 import { hasBlankLineAbove, hasBlankLineBelow, rawCommentText, withCommentFields } from "./comments.js";
 import { composeFlowMap, composeFlowSeq } from "./flow.js";
 import {
@@ -42,6 +47,17 @@ import {
 	setTag,
 } from "./state.js";
 import { parseDirective, validateTagHandlesInDocument } from "./tags.js";
+
+/** The CST nodes that can be a document's root. */
+const ROOT_NODE_TYPES: ReadonlySet<CstNode["type"]> = new Set([
+	"flow-scalar",
+	"block-scalar",
+	"alias",
+	"block-map",
+	"block-seq",
+	"flow-map",
+	"flow-seq",
+]);
 
 /** The flow-composer dispatch wired into every state this module creates. */
 const FLOW: FlowComposers = { composeFlowMap, composeFlowSeq };
@@ -409,6 +425,7 @@ export function composeDocument(
 			// SAME line is invalid. Anchors must be followed by a node, not a
 			// new block-seq indicator on the same line.
 			validateAnchorTagNotFollowedBySeqDashOnSameLine(child, children, i, state);
+			validatePropertyNotBeforeExplicitKey(child, children, i, state);
 			commitMetaAcrossNewline();
 			setAnchor(meta, getAnchorName(child, state.text), child);
 			i++;
@@ -416,10 +433,25 @@ export function composeDocument(
 		}
 		if (child.type === "tag") {
 			validateAnchorTagNotFollowedBySeqDashOnSameLine(child, children, i, state);
+			validatePropertyNotBeforeExplicitKey(child, children, i, state);
 			commitMetaAcrossNewline();
 			setTag(meta, child);
 			i++;
 			continue;
+		}
+
+		// A document has ONE root node. Content after it (a line dedented below
+		// an indented root collection, say) would otherwise replace it.
+		if (contents !== null && ROOT_NODE_TYPES.has(child.type)) {
+			if (!state.errors.some((e) => e.offset === child.offset)) {
+				state.errors.push({
+					code: "UnexpectedToken",
+					message: "Trailing content after document value",
+					offset: child.offset,
+					length: child.length,
+				});
+			}
+			break;
 		}
 
 		if (child.type === "flow-scalar" || child.type === "block-scalar") {

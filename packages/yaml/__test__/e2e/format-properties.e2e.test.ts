@@ -56,9 +56,13 @@ function deepEqual(a: unknown, b: unknown): boolean {
 //
 // Classification, verified against origin/main (the released 0.7.0 engine) on
 // 2026-08-12:
-// - PRE-EXISTING on main (explicit-key, empty-key, tag-only and block-scalar
-//   edge shapes; independent of this branch): M2N8/00, M2N8/01, T26H, T4YY,
-//   WZ62 (idempotence); F6MC, R4YG, T26H, T4YY, WZ62, X38W, ZWK4 (meaning).
+// - PRE-EXISTING on main (tag-only and block-scalar edge shapes; independent
+//   of this branch): WZ62 (idempotence); F6MC, R4YG, WZ62, X38W (meaning).
+//
+// M2N8/00 and M2N8/01 left when an explicit key in compact position became a
+// mapping of its own (#1585). T26H and T4YY (a `--- |2` header read its indent
+// from the marker's last `-`) and ZWK4 (`b:\n&anchor c: 3` was refused) left
+// when the parser learned to read what the formatter had written for them.
 //
 // NKF9, RZP5 and XW4D sat here as "comment-convergence gaps" until #348 found
 // what they actually were: two comment-LOSS defects, not slow convergence.
@@ -67,9 +71,9 @@ function deepEqual(a: unknown, b: unknown): boolean {
 // NKF9 — a mapping whose last pair had a null value swallowed the terminal
 // own-line comment while looking for a value that was not there, losing it on
 // a SINGLE pass. Both fixed; ids removed from this ledger.
-const KNOWN_NON_IDEMPOTENT: ReadonlyArray<string> = ["M2N8/00", "M2N8/01", "T26H", "T4YY", "WZ62"];
+const KNOWN_NON_IDEMPOTENT: ReadonlyArray<string> = ["WZ62"];
 
-const KNOWN_MEANING_CHANGES: ReadonlyArray<string> = ["F6MC", "R4YG", "T26H", "T4YY", "WZ62", "X38W", "ZWK4"];
+const KNOWN_MEANING_CHANGES: ReadonlyArray<string> = ["F6MC", "R4YG", "WZ62", "X38W"];
 
 describe("format properties over the yaml-test-suite corpus", () => {
 	it("format is idempotent on every corpus input (modulo the pinned ledger)", () => {

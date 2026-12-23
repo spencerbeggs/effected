@@ -4,7 +4,7 @@
 // imperative character-by-character scanning with position tracking.
 // `createScanner` IS the state machine; `lexAll` drives it to completion.
 
-import { normalizeLineBreaks } from "./line-breaks.js";
+import { isDocumentStartDash, normalizeLineBreaks } from "./line-breaks.js";
 import type { YamlToken, YamlTokenKind } from "./token.js";
 
 // ---------------------------------------------------------------------------
@@ -708,12 +708,13 @@ export function createScanner(source: string): YamlScanner {
 					parentIndent = spaces;
 				}
 			} else if (scanBack >= 0 && text[scanBack] === "-") {
-				// Direct sequence entry value on same line — n = column of "-"
+				// Direct sequence entry value on same line — n = column of "-".
+				// The `-` of a `---` marker is no entry: its content is the root's.
 				let lineStart = scanBack;
 				while (lineStart > 0 && text[lineStart - 1] !== "\n" && text[lineStart - 1] !== "\r") {
 					lineStart--;
 				}
-				parentIndent = scanBack - lineStart;
+				parentIndent = isDocumentStartDash(text, scanBack) ? 0 : scanBack - lineStart;
 			} else {
 				// Block scalar is on its own line (e.g., after a tag or anchor
 				// on a preceding line). The parent context indent is the highest

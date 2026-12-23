@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-23T22:36:55Z
 x-okfit-integrity:
   generated:
-    body: 3fad9aabbd188ef1
+    body: 1058e6ae91a04d68
 ---
 
 # @effected/yaml
@@ -169,6 +169,20 @@ re-exports; nothing else is public.
 The engine is **vendored** — ported with attribution from the `yaml` package
 rather than taken as a runtime dependency. House policy for pure-tier format
 packages: a pure package owns its parser. Do not add `yaml` as a dependency.
+
+### Explicit keys in compact position
+
+The CST parser, not the composer, decides what a `?` or its `:` opens. A
+collection that starts on their line (`- ? a`, `? a: b`, `? - a`, `: ? b`) is
+parsed as a node of its own at its own column. The parser once emitted `?` as
+a flat leaf and the composer guessed the structure back, which misread every
+nested form (#1585).
+
+Two root nodes are an error, not a replacement: an indented `a: 1` followed by
+`b: 2` in the first column used to answer `{ b: 2 }` and lose the first. A property that shares a line with a key
+belongs to that key, so in `a:\n&x b: 1` the anchor is on `b` and `a` is
+empty. The one deliberate difference from the reference parser is `&x ? a`,
+which it accepts and YAML 1.2.2 §8.2.3 does not.
 
 ### Cycle firewall
 

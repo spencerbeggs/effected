@@ -64,7 +64,8 @@ describe("a block mapping on the line of an implicit key", () => {
 	});
 
 	it("the compact forms after an explicit indicator still parse", () => {
-		assert.strictEqual(parsed("? a\n: ? b: 1"), '[{"a":{"b":1}}]');
+		// The inner key is the mapping `b: 1`, which a plain value spells "".
+		assert.strictEqual(parsed("? a\n: ? b: 1"), '[{"a":{"":null}}]');
 		assert.strictEqual(parsed("? a\n:  ? b\n   : c"), '[{"a":{"b":"c"}}]');
 		assert.strictEqual(parsed("? a\n: ? b\n  : c"), '[{"a":{"b":"c"}}]');
 		assert.strictEqual(parsed("- ? a\n  : b"), '[[{"a":"b"}]]');

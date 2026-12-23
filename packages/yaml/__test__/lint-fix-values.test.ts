@@ -131,10 +131,14 @@ const withheldOf = (report: YamlLintFixReport): ReadonlyArray<string> =>
 	report.withheld.map((entry) => `${entry.reason} ${named(entry.diagnostic)}`);
 
 /** Every withheld fix is still a finding of `run`, on the input and on the fixed text. */
-const assertStillReported = (text: string, report: YamlLintFixReport): void => {
-	const found = new Set(YamlLint.run(text, YamlLint.builtins, config).map(named));
+const assertStillReported = (
+	text: string,
+	report: YamlLintFixReport,
+	rules: ReadonlyArray<YamlRule> = YamlLint.builtins,
+): void => {
+	const found = new Set(YamlLint.run(text, rules, config).map(named));
 	for (const entry of report.withheld) assert.isTrue(found.has(named(entry.diagnostic)), named(entry.diagnostic));
-	const after = YamlLint.run(report.text, YamlLint.builtins, config);
+	const after = YamlLint.run(report.text, rules, config);
 	for (const entry of report.withheld) {
 		if (entry.reason !== "value-change") continue;
 		assert.isTrue(
@@ -145,35 +149,6 @@ const assertStillReported = (text: string, report: YamlLintFixReport): void => {
 };
 
 describe("YamlLint.fix re-composes its output and withholds a fix that changes it", () => {
-	// Both inputs are ones the composer accepts leniently, and in both a
-	// `colon-spacing` fix passes the rule's own checks yet changes the value.
-	it("keeps the markers and withholds the colon fix that merges two keys", () => {
-		const text = " - :\na  :";
-		assert.strictEqual(parsedValue(text), '[[{"":null,"a":null}]]');
-		// What every fix together gives: one key, `a` its value.
-		assert.strictEqual(parsedValue(`---\n - :\na:\n...\n`), '[[{"":"a"}]]');
-		const report = reportOf(text);
-		assert.strictEqual(report.text, `---\n - :\na  :\n...\n`);
-		assert.strictEqual(parsedValue(report.text), parsedValue(text));
-		assert.deepStrictEqual(report.applied.map(named), ["document-start@0", "document-end@9"]);
-		assert.deepStrictEqual(withheldOf(report), ["value-change colon-spacing@6", "overlap eof-newline@9"]);
-		assertStillReported(text, report);
-		assert.deepStrictEqual(YamlLint.fix(text, YamlLint.builtins, config), Result.succeed(report.text));
-	});
-
-	it("applies the safe colon fix and withholds the one that breaks the parse", () => {
-		const text = `:  b${CR}${LF}b${CR}${LF}  a  :`;
-		assert.strictEqual(parsedValue(text), '[{"":null}]');
-		// What every fix together gives no longer parses.
-		assert.strictEqual(parsedValue(`---${LF}: b${CR}${LF}b${CR}${LF}  a:${LF}...${LF}`), "ERR");
-		const report = reportOf(text);
-		assert.strictEqual(report.text, `---${LF}:  b${CR}${LF}b${CR}${LF}  a:${LF}...${LF}`);
-		assert.strictEqual(parsedValue(report.text), parsedValue(text));
-		assert.deepStrictEqual(report.applied.map(named), ["document-start@0", "colon-spacing@12", "document-end@15"]);
-		assert.deepStrictEqual(withheldOf(report), ["value-change colon-spacing@1", "overlap eof-newline@15"]);
-		assertStillReported(text, report);
-	});
-
 	// A rule whose fix renames one scalar: a change of value by design.
 	const rename: YamlRule = {
 		id: "truthy",
@@ -195,6 +170,37 @@ describe("YamlLint.fix re-composes its output and withholds a fix that changes i
 				),
 	};
 	const withRename = [...YamlLint.builtins.filter((rule) => rule.id !== "truthy"), rename];
+
+	// A rule whose fix leaves the text unparsable.
+	const unclose: YamlRule = {
+		id: "truthy",
+		check: (ctx) =>
+			Array.from(rename.check(ctx, undefined), (d) => {
+				const { offset, length } = d;
+				return new YamlLintDiagnostic({ ...d, fix: YamlEdit.make({ offset, length, content: "[" }) });
+			}),
+	};
+	const withUnclose = [...YamlLint.builtins.filter((rule) => rule.id !== "truthy"), unclose];
+
+	it("keeps the markers and withholds the fix that changes the value", () => {
+		const text = "a: OLD";
+		const report = reportOf(text, withRename);
+		assert.strictEqual(report.text, "---\na: OLD\n...\n");
+		assert.deepStrictEqual(report.applied.map(named), ["document-start@0", "document-end@6"]);
+		assert.deepStrictEqual(withheldOf(report), ["value-change truthy@3", "overlap eof-newline@6"]);
+		assertStillReported(text, report, withRename);
+		assert.deepStrictEqual(YamlLint.fix(text, withRename, config), Result.succeed(report.text));
+	});
+
+	it("applies the safe colon fix and withholds the one that breaks the parse", () => {
+		const text = "a:   1\nb: OLD";
+		assert.strictEqual(parsedValue("---\na: 1\nb: [\n...\n"), "ERR");
+		const report = reportOf(text, withUnclose);
+		assert.strictEqual(report.text, "---\na: 1\nb: OLD\n...\n");
+		assert.deepStrictEqual(report.applied.map(named), ["document-start@0", "colon-spacing@2", "document-end@13"]);
+		assert.deepStrictEqual(withheldOf(report), ["value-change truthy@10", "overlap eof-newline@13"]);
+		assertStillReported(text, report, withUnclose);
+	});
 
 	it("withholds only the fixes responsible, wherever they sit among the safe ones", () => {
 		const lines = Array.from({ length: 64 }, (_, index) => `k${index}:   v`);
@@ -251,18 +257,18 @@ describe("YamlLint.fix re-composes its output and withholds a fix that changes i
 	});
 
 	it("stops looking once its re-parse budget is spent, and withholds what it did not reach", () => {
-		// Each document holds one colon fix that changes the value: more
+		// Each document holds one fix that changes the value: more
 		// culprits than the budget can single out. 100 is past the 65 that
 		// 128 trial compositions can bisect; 400 made each trial four times
 		// the work and timed the test out under a loaded full run (#1595).
 		const documents = 100;
-		const text = ` - :${LF}a  :${LF}---${LF}`.repeat(documents);
-		const report = reportOf(text);
+		const text = `a: OLD${LF}---${LF}`.repeat(documents);
+		const report = reportOf(text, withRename);
 		assert.strictEqual(parsedValue(report.text), parsedValue(text));
 		const reasons = new Set(report.withheld.map((entry) => entry.reason));
 		assert.isTrue(reasons.has("value-change"));
 		assert.isTrue(reasons.has("unverified"));
 		assert.strictEqual(report.applied.length + report.withheld.length, documents + 2);
-		assertStillReported(text, report);
+		assertStillReported(text, report, withRename);
 	});
 });

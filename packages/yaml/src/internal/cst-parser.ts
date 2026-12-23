@@ -356,22 +356,87 @@ function findFirstSeqEntryColumn(state: ParserState, fallback: number): number {
 }
 
 /**
- * Parse a block mapping at the given indentation level.
+ * Whether the token at the cursor opens its line: nothing but indentation and
+ * zero-width scope markers precede it there. The `:` of an explicit entry
+ * does; the separator of an implicit key does not.
  */
-function parseBlockMapping(state: ParserState, indent: number): CstNode {
+function opensLine(state: ParserState): boolean {
+	for (let i = state.pos - 1; i >= 0; i--) {
+		const t = state.tokens[i];
+		if (!t || t.kind === "newline") return true;
+		if (t.kind === "whitespace" || t.kind === "block-map-start" || t.kind === "block-seq-start") continue;
+		return false;
+	}
+	return true;
+}
+
+/**
+ * After a `?`, or the `:` that opens an explicit entry's value line, consume
+ * the inline whitespace and then a compact collection when one opens on the
+ * same line (`? - a`, `? a: b`, `? ? a`, `: ? b`; YAML 1.2.2 8.2.1, 8.2.2). The
+ * collection is a node of its own, indented at the column of its first token,
+ * so its later entries and the enclosing entry's `:` are told apart by column
+ * alone.
+ *
+ * Anything else is left at the cursor for the caller.
+ */
+function parseCompactCollection(state: ParserState, indent: number): CstNode[] {
+	const nodes: CstNode[] = [];
+	while (peek(state)?.kind === "whitespace") {
+		const space = consumeLeafToken(state);
+		if (space) nodes.push(space);
+	}
+	// The lexer's scope marker carries the line's indentation, not the entry's.
+	const marked = peek(state)?.kind === "block-seq-start";
+	const first = marked ? state.tokens[state.pos + 1] : peek(state);
+	if (first === undefined || first.column <= indent) return nodes;
+	if (first.kind === "block-seq-entry") {
+		nodes.push(parseBlockSequence(state, first.column));
+		return nodes;
+	}
+	const opens =
+		first.kind === "block-map-key" ||
+		first.kind === "block-map-value" ||
+		((first.kind === "scalar" ||
+			first.kind === "anchor" ||
+			first.kind === "tag" ||
+			first.kind === "alias" ||
+			first.kind === "flow-map-start" ||
+			first.kind === "flow-seq-start") &&
+			!isBlockScalarToken(state) &&
+			hasImplicitMapAhead(state, indent));
+	if (opens) nodes.push(parseBlockMapping(state, first.column, true));
+	return nodes;
+}
+
+/** Whether `parseCompactCollection` found a collection, and not whitespace alone. */
+function endsInCollection(nodes: ReadonlyArray<CstNode>): boolean {
+	const last = nodes.at(-1)?.type;
+	return last === "block-map" || last === "block-seq";
+}
+
+/**
+ * Parse a block mapping at the given indentation level.
+ *
+ * `compact` marks a mapping that opens behind an indicator on its line. The
+ * lexer's scope marker for that line carries the LINE's indentation, not the
+ * mapping's column, so on that line the marker decides nothing.
+ */
+function parseBlockMapping(state: ParserState, indent: number, compact = false): CstNode {
 	const guarded = guardDepth(state);
 	if (guarded !== null) return guarded;
 	state.depth++;
 	try {
-		return parseBlockMappingInner(state, indent);
+		return parseBlockMappingInner(state, indent, compact);
 	} finally {
 		state.depth--;
 	}
 }
 
-function parseBlockMappingInner(state: ParserState, indent: number): CstNode {
+function parseBlockMappingInner(state: ParserState, indent: number, compact: boolean): CstNode {
 	const children: CstNode[] = [];
 	let sawExplicitKey = false;
+	const firstLine = peek(state)?.line;
 
 	// Consume the block-map-start token
 	const startToken = peek(state);
@@ -398,6 +463,8 @@ function parseBlockMappingInner(state: ParserState, indent: number): CstNode {
 		// which can be <= the mapping indent in this case.
 		if (token.kind === "block-seq-start" && token.column <= indent && children.length > 0) {
 			if (!lastNonTriviaIsValueSep(children) && !sawExplicitKey) break;
+			// A sequence may sit at its key's column, never left of it.
+			if (findFirstSeqEntryColumn(state, token.column) < indent) break;
 		}
 
 		// Trivia
@@ -416,6 +483,7 @@ function parseBlockMappingInner(state: ParserState, indent: number): CstNode {
 			sawExplicitKey = true;
 			const leaf = consumeLeafToken(state);
 			if (leaf) children.push(leaf);
+			children.push(...parseCompactCollection(state, token.column));
 			continue;
 		}
 
@@ -424,8 +492,17 @@ function parseBlockMappingInner(state: ParserState, indent: number): CstNode {
 			// A `:` at a shallower column belongs to an ancestor mapping
 			// (e.g. the explicit-value indicator of the parent's next entry).
 			if (token.column < indent && children.length > 0) break;
+			const isExplicitValue = sawExplicitKey && opensLine(state);
 			const leaf = consumeLeafToken(state);
 			if (leaf) children.push(leaf);
+			if (isExplicitValue) {
+				const compactValue = parseCompactCollection(state, token.column);
+				children.push(...compactValue);
+				if (endsInCollection(compactValue)) {
+					sawExplicitKey = false;
+					continue;
+				}
+			}
 			// After ":", consume the value. Pass explicitKey context so
 			// parseBlockValue knows whether inline sequences are valid.
 			children.push(...parseBlockValue(state, indent, sawExplicitKey));
@@ -450,7 +527,9 @@ function parseBlockMappingInner(state: ParserState, indent: number): CstNode {
 
 		// Nested block structures
 		if (token.kind === "block-map-start") {
-			if (token.column > indent) {
+			if (compact && token.line === firstLine) {
+				advance(state);
+			} else if (token.column > indent) {
 				children.push(parseBlockMapping(state, token.column));
 			} else if (token.column === indent) {
 				// Same-indent: lexer re-emitted scope marker; consume and continue
@@ -730,6 +809,8 @@ function parseSequenceEntryContent(state: ParserState, seqIndent: number): CstNo
 	const nextToken = findNextNonTrivia(state);
 	if (nextToken && nextToken.kind === "block-seq-entry" && nextToken.column > seqIndent) {
 		// Fall through to the main loop which handles nested seq entries
+	} else if (nextToken?.kind === "block-map-key" && nextToken.column > seqIndent) {
+		// `- ? a`: fall through, the main loop opens the compact mapping
 	} else if (hasImplicitMapAhead(state, seqIndent)) {
 		// Check if this entry contains an implicit mapping (scalar followed by ":")
 		// Wrap everything up to the next entry / doc boundary into a block-map
@@ -791,6 +872,12 @@ function parseSequenceEntryContent(state: ParserState, seqIndent: number): CstNo
 			continue;
 		}
 
+		// An explicit key opens a compact mapping at its own column
+		if (token.kind === "block-map-key" && token.column > seqIndent) {
+			nodes.push(parseBlockMapping(state, token.column, true));
+			continue;
+		}
+
 		// Scalar, value indicator, anchor, alias, tag
 		if (
 			token.kind === "scalar" ||
@@ -835,6 +922,7 @@ function parseImplicitBlockMappingInner(state: ParserState, seqIndent: number): 
 	// distinguish "same-level block-map-start" (continuation) from "deeper"
 	// (nested sub-mapping).
 	let entryIndent = -1;
+	let sawExplicitKey = false;
 
 	while (!atEnd(state)) {
 		const token = peek(state);
@@ -848,7 +936,15 @@ function parseImplicitBlockMappingInner(state: ParserState, seqIndent: number): 
 
 		// Stop at an explicit-key indicator (`?`) at or below the parent
 		// indent — it introduces the parent mapping's next entry.
-		if (token.kind === "block-map-key" && token.column <= seqIndent) break;
+		if (token.kind === "block-map-key") {
+			if (token.column <= seqIndent) break;
+			sawExplicitKey = true;
+			if (entryIndent < 0) entryIndent = token.column;
+			const leaf = consumeLeafToken(state);
+			if (leaf) children.push(leaf);
+			children.push(...parseCompactCollection(state, token.column));
+			continue;
+		}
 
 		// Trivia
 		if (isTrivia(token)) {
@@ -862,10 +958,18 @@ function parseImplicitBlockMappingInner(state: ParserState, seqIndent: number): 
 			// mapping — it is the parent's next value indicator (e.g. the
 			// `:` of a following explicit entry), not one of our pairs.
 			if (token.column <= seqIndent && children.length > 0) break;
+			if (entryIndent < 0) entryIndent = token.column;
+			const isExplicitValue = sawExplicitKey && opensLine(state);
+			sawExplicitKey = false;
 			const leaf = consumeLeafToken(state);
 			if (leaf) children.push(leaf);
+			if (isExplicitValue) {
+				const compactValue = parseCompactCollection(state, token.column);
+				children.push(...compactValue);
+				if (endsInCollection(compactValue)) continue;
+			}
 			// After ":", consume the value
-			children.push(...parseBlockValue(state, seqIndent));
+			children.push(...parseBlockValue(state, seqIndent, isExplicitValue));
 			continue;
 		}
 
