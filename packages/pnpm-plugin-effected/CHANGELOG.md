@@ -1,5 +1,17 @@
 # @effected/pnpm-plugin-effect
 
+## 0.32.1
+
+### Maintenance
+
+#### Updates 1 catalog:effected version
+
+- `@effected/runtimes` ^0.25.4 -> ^0.25.5 (peer ^0.25.0)
+
+### Thanks
+
+Thanks to [@spencerbeggs\[bot\]](<[@spencerbeggs[bot]](https://github.com/spencerbeggs%5Bbot%5D)>) for their contributions!
+
 ## 0.32.0
 
 ### Features
