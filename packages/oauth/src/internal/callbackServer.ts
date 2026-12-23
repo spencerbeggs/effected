@@ -2,12 +2,14 @@
 import type { IncomingMessage, Server } from "node:http";
 import { createServer } from "node:http";
 import type { AddressInfo, Socket } from "node:net";
-import { Effect } from "effect";
+import { Context, Effect } from "effect";
 
 const HOST = "127.0.0.1";
 
-/** How long a page still being sent may hold up the close. */
-const LAST_PAGE_MILLIS = 1_000;
+/** How long a page still being sent may hold up the close, in milliseconds of native time. */
+export const LastPageMillis = Context.Reference<number>("@effected/oauth/internal/LastPageMillis", {
+	defaultValue: () => 1_000,
+});
 
 /** What a request is answered with. */
 export interface Answer {
@@ -67,11 +69,11 @@ const start = (port: number, answer: (request: IncomingMessage) => Answer): Effe
  * Stops listening at once and ends every connection, but for those being answered: they end themselves when their page
  * is out, or are ended when it takes too long.
  */
-const stop = ({ server, open, answering }: Listening): Effect.Effect<void> =>
+const stop = ({ server, open, answering }: Listening, lastPageMillis: number): Effect.Effect<void> =>
 	Effect.callback((resume) => {
 		const limit = setTimeout(() => {
 			for (const socket of open) socket.destroy();
-		}, LAST_PAGE_MILLIS);
+		}, lastPageMillis);
 		server.close(() => {
 			clearTimeout(limit);
 			resume(Effect.void);
@@ -80,5 +82,8 @@ const stop = ({ server, open, answering }: Listening): Effect.Effect<void> =>
 	});
 
 /** Listens on `port` of 127.0.0.1, or on a free one for 0, until the scope closes. Answers the port. */
-export const serve = (port: number, answer: (request: IncomingMessage) => Answer) =>
-	Effect.map(Effect.acquireRelease(start(port, answer), stop), (listening) => listening.port);
+export const serve = Effect.fnUntraced(function* (port: number, answer: (request: IncomingMessage) => Answer) {
+	const lastPageMillis = yield* LastPageMillis;
+	const listening = yield* Effect.acquireRelease(start(port, answer), (started) => stop(started, lastPageMillis));
+	return listening.port;
+});

@@ -50,10 +50,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T08:08:50Z
+  at: 2026-12-23T08:16:44Z
 x-okfit-integrity:
   generated:
-    body: 88d054bc88de79d3
+    body: 876ac8e2851241c3
 ---
 
 # `@effected/oauth`
@@ -79,7 +79,7 @@ Boundary tier: `HttpClient`, `Digest`, `SecureRandom` and, for `./node`, `ChildP
 | `src/LoopbackCallback.ts` | `LoopbackCallback.listen`, `CallbackError`, and which request counts as the callback |
 | `src/Browser.ts` | `Browser.open`, `BrowserError` |
 | `src/internal/callbackServer.ts` | the HTTP server on `127.0.0.1`: its headers and its close |
-| `src/internal/platform.ts` | the operating system, a reference that a test can replace |
+| `src/internal/platform.ts` | the operating system and `SystemRoot`, references that a test can replace |
 | `src/internal/request.ts` | one request sent once: its limits, its scope and the guard against a repeat |
 | `src/internal/tokenRequest.ts` | one form with secrets posted through it, and `OAuthRequestFailed`'s messages |
 | `src/internal/discovery.ts` | an issuer's endpoints from its published metadata |
@@ -131,18 +131,20 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 
 `LoopbackCallback.listen` binds `127.0.0.1` alone, on a free port unless one is given, and answers the redirect URI, a `state` of its own and `code`.[^rfc-8252] It is Node's `http` server behind a scope, so it needs no platform layer.
 
+- A program that does not know the `state` cannot end the sign-in. One that can list process arguments may read it from the URL while the browser's helper runs, and then send an `error`, or a code of its own, that counts. It never learns the verifier.
 - Any program on the machine can reach the port, so only a `GET` of the path with the right `state`, given exactly once, counts. The rest is refused (404, 405, 400) and settles nothing. The right `state` without an `error` and without exactly one `code` is a 400 as well. `ConstantTime.equal` compares the state; no test can show that it is constant-time.
 - An `error` settles as `refused`, also beside a `code`. Its text is kept only when it is a single OAuth error code, by the pattern `OAuthRequestFailed` uses.
 - `code` settles once, by the first callback that counts or by the time limit, which runs on the `Clock` from `listen`. The page follows what was settled and not the request: a reload after success still says that it worked, and a callback after the time limit does not. A caller's `page` is therefore shown only for a code.
-- Every failure to listen is `port_taken`, a permission that is missing included, so none is a defect. A `path` that is no URL path is one.
+- A failure to listen on a port is `port_taken`, a permission that is missing included. A `port` that is no port number and a `path` that is no URL path are defects.
 - The page's address holds the code. Every answer has `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `nosniff` and a Content-Security-Policy that allows inline styles, for a caller's page, and nothing else.
-- Closing stops the listening at once, destroys every connection but those being answered, and gives those up to a second of native time to end. Node's own `close` destroys a connection whose response has *ended*, whether or not its bytes have left, so the response is ended only when the page has been written. A wait on `code` that is still open is interrupted.
+- Closing stops the listening at once, destroys every connection but those being answered, and gives those up to a second of native time to end, a limit that is an internal reference so that tests need not race it. Node's own `close` destroys a connection whose response has *ended*, whether or not its bytes have left, so the response is ended only when the page has been written. A wait on `code` that is still open is interrupted.
 - The `listen` span is around the server alone, since the end of a span over the whole step would hold `state`.
 
 ## Opening the browser
 
-`Browser.open` runs `open`, `xdg-open` or `rundll32 url.dll,FileProtocolHandler` with the URL as one argument, no shell and all three standard streams ignored. The URL is https, or http on a loopback host by the rule for issuers. It must also be plain as text: the URL parser drops white space and control characters that the helper would still get.
+`Browser.open` runs `/usr/bin/open`, `xdg-open` or `%SystemRoot%\System32\rundll32.exe url.dll,FileProtocolHandler` with the URL as one argument, no shell and all three standard streams ignored. The URL is https, or http on a loopback host by the rule for issuers. It must also be plain as text: the URL parser drops white space and control characters that the helper would still get.
 
+- Windows looks for a bare program name in the current directory before `PATH`, where a cloned repository may have put a `rundll32.exe`. So the path is absolute, and without a `SystemRoot` that starts with a drive nothing runs and it is `not_opened`. `SystemRoot` is read from the process's environment and not through `Config`, whose provider may read a project's file. `xdg-open` has no fixed place and comes from `PATH`; a relative entry there is the user's own setting.
 - The helper's exit is watched for 3 seconds. Not started, a non-zero exit or a signal is `not_opened`; still running is opened.
 - The child is unreferenced as soon as it has started, before its exit is known, and cannot be interrupted before that. The Node spawner ends a referenced child's process group when the scope closes, even after exit 0, and that group can hold the browser that `xdg-open` started.[^node-spawner] An unreferenced child is left alone. It is `detached` on every platform, which keeps it out of the terminal's Ctrl-C.
 - It uses core's spawner directly. `Run.detach` leaves a child running but answers only its pid, and its error and span would hold the arguments; every other member of `Run` ends the child it gives up on.[^commands-run]

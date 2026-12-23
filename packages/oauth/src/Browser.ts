@@ -1,17 +1,35 @@
+import { win32 } from "node:path";
 import { Effect, Option, Schema } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { isSecure } from "./internal/endpoints.js";
-import { Platform } from "./internal/platform.js";
+import { Platform, SystemRoot } from "./internal/platform.js";
 
 /** How long a helper that has not ended is watched before it counts as having opened the browser. */
 const SETTLED_AFTER = "3 seconds";
 
-/** The program that hands a URL to the default browser, and its arguments before the URL. */
-const HELPERS: ReadonlyMap<string, readonly [command: string, ...before: ReadonlyArray<string>]> = new Map([
-	["darwin", ["open"]],
-	["linux", ["xdg-open"]],
-	["win32", ["rundll32", "url.dll,FileProtocolHandler"]],
-]);
+/**
+ * The program that hands a URL to the default browser, and its arguments before the URL. By its full path where the
+ * system has a fixed one: Windows looks for a bare name in the current directory first, where a cloned repository may
+ * have put a `rundll32.exe`. `xdg-open` has no fixed place, and is found through `PATH`.
+ */
+const helperOf = (
+	platform: string,
+	systemRoot: string | undefined,
+): readonly [command: string, ...before: ReadonlyArray<string>] | undefined => {
+	switch (platform) {
+		case "darwin":
+			return ["/usr/bin/open"];
+		case "linux":
+			return ["xdg-open"];
+		case "win32":
+			// With a drive: `\Windows` is on whichever drive is the current one.
+			return systemRoot !== undefined && /^[a-z]:[\\/]/i.test(systemRoot)
+				? [win32.join(systemRoot, "System32", "rundll32.exe"), "url.dll,FileProtocolHandler"]
+				: undefined;
+		default:
+			return undefined;
+	}
+};
 
 /**
  * Whether `url` may be opened. The parser drops white space and control characters that a helper would still be given,
@@ -27,7 +45,7 @@ const isOpenable = (url: string): boolean => /^https?:\/\/[^\s\p{Cc}]+$/iu.test(
  *
  * - `unsupported_url`: the URL is neither https nor http on a loopback host, or
  *   holds white space or a control character. Nothing was started.
- * - `not_opened`: this platform has no known way to open a browser, or its
+ * - `not_opened`: this machine has no known way to open a browser, or its
  *   helper did not start, failed or was killed.
  *
  * It does not hold the URL, nor anything the helper wrote.
@@ -50,8 +68,8 @@ const open = Effect.fn("effected.oauth.Browser.open")(function* (url: string) {
 			message: "only an https URL, or an http URL on this machine, is opened in the browser",
 		});
 	}
-	const helper = HELPERS.get(yield* Platform);
-	if (helper === undefined) return yield* notOpened("there is no known way to open a browser on this platform");
+	const helper = helperOf(yield* Platform, yield* SystemRoot);
+	if (helper === undefined) return yield* notOpened("there is no known way to open a browser on this machine");
 	const [command, ...before] = helper;
 
 	const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -73,10 +91,10 @@ const open = Effect.fn("effected.oauth.Browser.open")(function* (url: string) {
 		Effect.timeoutOption(SETTLED_AFTER),
 		Effect.scoped,
 		// The spawner's own error names the arguments, and with them the URL.
-		Effect.mapError(() => notOpened(`${command} could not be run`)),
+		Effect.mapError(() => notOpened("the program that opens the browser could not be run")),
 	);
 	if (Option.isSome(status) && (status.value._tag !== "Exited" || status.value.code !== 0)) {
-		return yield* notOpened(`${command} did not open the browser`);
+		return yield* notOpened("the program that opens the browser failed");
 	}
 });
 
@@ -92,9 +110,11 @@ export class Browser {
 	 * Opens `url` in the default browser.
 	 *
 	 * @remarks
-	 * It runs `open` on macOS, `xdg-open` on Linux and `rundll32` on Windows,
-	 * with no shell and the URL as one unchanged argument. Only https is opened,
-	 * and http on a loopback host.
+	 * It runs `/usr/bin/open` on macOS, `xdg-open` from the `PATH` on Linux and
+	 * `System32\rundll32.exe` below `SystemRoot` on Windows, with no shell and
+	 * the URL as one unchanged argument. Where Windows has no absolute
+	 * `SystemRoot`, nothing is started and it fails as `not_opened`. Only https
+	 * is opened, and http on a loopback host.
 	 *
 	 * The helper's exit says whether it worked. `xdg-open` may run for as long
 	 * as the browser does, so one that is still running after 3 seconds counts
@@ -105,9 +125,11 @@ export class Browser {
 	 * That a helper worked does not prove that a person sees the page. Show the
 	 * URL as well where that is possible. This prints nothing itself.
 	 *
-	 * Like every argument, the URL is visible to other programs on the machine
-	 * while the helper runs. An authorize URL holds no secret of the exchange:
-	 * its challenge is a digest of the verifier.
+	 * While the helper runs, the URL is visible to every program that can list
+	 * process arguments. An authorize URL shows such a program the `state` and
+	 * the challenge. That is enough to end the sign-in, or to send the callback a
+	 * code of its own. It is not enough to exchange the person's code: the
+	 * verifier is not in the URL.
 	 *
 	 * The application provides `ChildProcessSpawner`, for example with
 	 * `NodeServices.layer` from `@effect/platform-node`.

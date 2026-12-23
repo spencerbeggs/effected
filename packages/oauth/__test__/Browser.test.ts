@@ -1,31 +1,41 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NodeServices } from "@effect/platform-node";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import type { SpawnScript } from "@effected/commands";
 import { ScriptedSpawner } from "@effected/commands";
-import { Deferred, Effect, Fiber, Layer, Schedule } from "effect";
+import type { Tracer } from "effect";
+import { Deferred, Effect, Exit, Fiber, Layer, Schedule } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import { Platform } from "../src/internal/platform.js";
+import { Platform, SystemRoot } from "../src/internal/platform.js";
 import { Browser, BrowserError } from "../src/node.js";
 import { everyText, recordSpans, spanText } from "./support/client.js";
 
 const URL_TEXT = "https://issuer.example.com/authorize?client_id=example-client&state=the-state";
 
 const HELPERS = [
-	["darwin", "open", []],
+	["darwin", "/usr/bin/open", []],
 	["linux", "xdg-open", []],
-	["win32", "rundll32", ["url.dll,FileProtocolHandler"]],
+	["win32", "D:\\Windows\\System32\\rundll32.exe", ["url.dll,FileProtocolHandler"]],
 ] as const;
 
 /** Opens `url` on `platform`, where each spawn goes as `script` says. */
-const opening = (script: SpawnScript, platform = "linux", url = URL_TEXT) => {
+const opening = (
+	script: SpawnScript,
+	platform = "linux",
+	url = URL_TEXT,
+	{ systemRoot }: { readonly systemRoot: string | undefined } = { systemRoot: "D:\\Windows" },
+) => {
 	const { layer, spawns } = ScriptedSpawner.make(script);
 	return {
 		spawns,
-		open: Browser.open(url).pipe(Effect.provide(layer), Effect.provideService(Platform, platform)),
+		open: Browser.open(url).pipe(
+			Effect.provide(layer),
+			Effect.provideService(Platform, platform),
+			Effect.provideService(SystemRoot, systemRoot),
+		),
 	};
 };
 
@@ -67,6 +77,16 @@ describe("Browser.open", () => {
 			assert.instanceOf(error, BrowserError);
 			assert.strictEqual(error.reason, "not_opened");
 			assert.lengthOf(spawns, 0);
+		}),
+	);
+
+	it.effect("on win32 without an absolute SystemRoot is not_opened, and starts nothing by a bare name", () =>
+		Effect.gen(function* () {
+			for (const root of [undefined, "", "Windows", ".\\Windows", "\\Windows", "C:", "C:Windows", "%SystemRoot%"]) {
+				const { open, spawns } = opening(works, "win32", URL_TEXT, { systemRoot: root });
+				assert.strictEqual((yield* Effect.flip(open)).reason, "not_opened", String(root));
+				assert.lengthOf(spawns, 0);
+			}
 		}),
 	);
 
@@ -203,15 +223,15 @@ describe("Browser.open", () => {
 });
 
 describe("a real helper", () => {
-	/** Every command becomes a `node` script here, with the options `Browser` gave it: nothing opens a browser. */
-	const scripted = (script: string) =>
+	/** Every command becomes a `node` script here, with the arguments and options `Browser` gave it: nothing opens a browser. */
+	const scripted = (script: string, program: string = process.execPath) =>
 		Layer.effect(
 			ChildProcessSpawner.ChildProcessSpawner,
 			ChildProcessSpawner.ChildProcessSpawner.use((real) =>
 				Effect.succeed(
 					ChildProcessSpawner.make((command) =>
 						ChildProcess.isStandardCommand(command)
-							? real.spawn(ChildProcess.make(process.execPath, ["-e", script], command.options))
+							? real.spawn(ChildProcess.make(program, ["-e", script, ...command.args], command.options))
 							: Effect.die("Browser spawns one command"),
 					),
 				),
@@ -239,13 +259,49 @@ describe("a real helper", () => {
 			process.exit();
 		}, 20);`;
 
+	const assertNoUrl = (spans: ReadonlyArray<Tracer.NativeSpan>) => {
+		assert.include(
+			spans.map(({ name }) => name),
+			"effected.oauth.Browser.open",
+		);
+		for (const span of spans) {
+			assert.strictEqual(span.status._tag, "Ended");
+			assert.notInclude(spanText(span), "issuer.example.com");
+		}
+	};
+
+	it.live("that does not start or fails leaves the URL in no error and no span", () =>
+		Effect.gen(function* () {
+			const missing = "/nowhere/example-helper";
+			// The control: the real spawner's own error does name the URL.
+			const own = yield* Effect.flip(
+				ChildProcessSpawner.ChildProcessSpawner.use((spawner) => spawner.spawn(ChildProcess.make(missing, [URL_TEXT]))),
+			).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+			assert.include(everyText(own), "issuer.example.com");
+			for (const layer of [scripted("", missing), scripted("process.exit(3)")]) {
+				const { exit, spans } = yield* Browser.open(URL_TEXT).pipe(
+					Effect.provide(layer),
+					Effect.provideService(Platform, "linux"),
+					Effect.flip,
+					recordSpans,
+				);
+				assert.isTrue(Exit.isSuccess(exit) && exit.value.reason === "not_opened");
+				assert.notInclude(everyText(exit), "issuer.example.com");
+				assertNoUrl(spans);
+			}
+		}),
+	);
+
 	const outlives = (script: (path: string) => string) =>
 		Effect.gen(function* () {
 			const path = yield* directory;
-			yield* Browser.open(URL_TEXT).pipe(
+			const { exit, spans } = yield* Browser.open(URL_TEXT).pipe(
 				Effect.provide(scripted(script(path))),
 				Effect.provideService(Platform, "linux"),
+				recordSpans,
 			);
+			assert.isTrue(Exit.isSuccess(exit));
+			assertNoUrl(spans);
 			// `open` has returned and the spawner's layer is gone, so nothing that would end the process is still to come.
 			writeFileSync(join(path, "go"), "");
 			yield* appears(join(path, "done"));

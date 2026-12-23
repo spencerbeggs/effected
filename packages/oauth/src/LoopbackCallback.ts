@@ -42,7 +42,10 @@ export class CallbackError extends Schema.TaggedError<CallbackError>()("Callback
  * @public
  */
 export interface LoopbackCallbackOptions {
-	/** The port, for an issuer that accepts no other. Defaults to a free one, as `0` does. */
+	/**
+	 * The port, for an issuer that accepts no other. Defaults to a free one, as
+	 * `0` does. A number that is no port, such as 70000, is a defect.
+	 */
 	readonly port?: number;
 	/**
 	 * The path of the redirect URI, as a URL writes it: a leading slash, no
@@ -176,10 +179,15 @@ export class LoopbackCallback {
 	 * @remarks
 	 * Any program on the machine can send a request to the port. Only a `GET` of
 	 * the path with the right `state`, given once, counts. Every other one is
-	 * refused and the wait goes on, so another program cannot end the sign-in:
-	 * another path is answered 404, another method 405, and a wrong, missing or
-	 * repeated `state` 400. So is the right one with no `error` and without
-	 * exactly one `code`.
+	 * refused and the wait goes on: another path is answered 404, another method
+	 * 405, and a wrong, missing or repeated `state` 400. So is the right one with
+	 * no `error` and without exactly one `code`.
+	 *
+	 * So a program that does not know the `state` cannot end the sign-in. One
+	 * that knows it can, with an `error` or a code of its own. The `state` is in
+	 * the authorize URL, and `Browser.open` shows that URL to programs that can
+	 * list process arguments, while its helper runs. The verifier stays unknown
+	 * to them.
 	 *
 	 * The pages are fixed and show nothing of a request. They are not stored and
 	 * send no referrer, since their address holds the code.

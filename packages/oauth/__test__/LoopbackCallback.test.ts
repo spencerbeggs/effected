@@ -5,6 +5,7 @@ import type { Scope } from "effect";
 import { Cause, Effect, Exit, Fiber, Redacted, Scope as Scopes } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { TestClock } from "effect/testing";
+import { LastPageMillis } from "../src/internal/callbackServer.js";
 import type { LoopbackCallbackOptions, LoopbackListener } from "../src/node.js";
 import { CallbackError, LoopbackCallback } from "../src/node.js";
 import { everyText, recordSpans, spanText } from "./support/client.js";
@@ -64,6 +65,15 @@ describe("the address", () => {
 			for (const path of ["callback", "", "/a?b=c", "/a#b", "/a b", "/a/../b"]) {
 				const exit = yield* Effect.exit(Effect.scoped(listen({ path })));
 				assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause), path);
+			}
+		}),
+	);
+
+	it.live("with a port that is none is a defect", () =>
+		Effect.gen(function* () {
+			for (const port of [-1, 65_536, 1.5, Number.NaN]) {
+				const exit = yield* Effect.exit(Effect.scoped(listen({ port })));
+				assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause), String(port));
 			}
 		}),
 	);
@@ -326,7 +336,7 @@ describe("closing the scope", () => {
 
 	it.live("lets the page of the callback that settled code arrive whole", () =>
 		Effect.gen(function* () {
-			const { client, closing, page } = yield* unread;
+			const { client, closing, page } = yield* unread.pipe(Effect.provideService(LastPageMillis, 600_000));
 			let length = 0;
 			let head = "";
 			client.socket.on("data", (chunk: Buffer) => {
@@ -341,14 +351,22 @@ describe("closing the scope", () => {
 		}),
 	);
 
-	it.live("gives up a client that never reads the page, after the port is free and the others are gone", () =>
+	it.live("waits for that page alone: the port is free and the other connections are gone", () =>
 		Effect.gen(function* () {
-			const { client, closing, half, port } = yield* unread;
+			const { client, closing, half, port } = yield* unread.pipe(Effect.provideService(LastPageMillis, 600_000));
 			const next = yield* listen({ port });
 			yield* half.closed;
 			// A round trip, in which a close that waited for the half request too would have ended.
 			yield* ask(next.redirectUri);
 			assert.isUndefined(closing.pollUnsafe());
+			client.socket.destroy();
+			yield* Fiber.join(closing);
+		}),
+	);
+
+	it.live("gives up a client that never reads the page", () =>
+		Effect.gen(function* () {
+			const { client, closing } = yield* unread;
 			yield* Fiber.join(closing);
 			client.socket.destroy();
 		}),
