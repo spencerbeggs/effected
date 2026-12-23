@@ -512,6 +512,58 @@ describe("validate", () => {
 		}
 	}
 
+	const limits = [
+		["30 seconds by default", {}, 30],
+		["the client's own timeout", { timeout: "40 seconds" }, 40],
+	] as const;
+	for (const [limit, over, seconds] of limits) {
+		for (const [outcome, respond] of [
+			["is answered", () => new Response(null)],
+			["hangs", never],
+		] as const) {
+			for (const operation of ["exchange", "refresh"] as const) {
+				it.effect(`is ended after ${limit}, after the ${operation}, when the revocation ${outcome}`, () => {
+					const validating = gate();
+					const revoking = gate();
+					const fake = fakeFetch((sent) => {
+						if (sent.url !== ENDPOINTS.revocation) return json(answer());
+						revoking.open();
+						return respond();
+					});
+					return Effect.gen(function* () {
+						let saved = 0;
+						const client = yield* OAuthClient.make({
+							...options,
+							...over,
+							validate: () => Effect.andThen(Effect.sync(validating.open), Effect.never),
+						});
+						const step =
+							operation === "exchange"
+								? exchange(client)
+								: client.refresh({ tokens: held, save: () => Effect.sync(() => void saved++) });
+						const fiber = yield* Effect.forkChild(Effect.flip(step));
+						yield* validating.opened;
+						yield* TestClock.adjust(Duration.seconds(seconds - 1));
+						assert.isUndefined(fiber.pollUnsafe());
+						assert.lengthOf(fake.sent, 1);
+						yield* TestClock.adjust("1 second");
+						// Without the limit nothing is ever revoked, and the test times out here.
+						yield* revoking.opened;
+						yield* TestClock.adjust("5 seconds");
+						const error = yield* Fiber.join(fiber);
+						if (error._tag !== "OAuthRequestFailed") return assert.fail(error._tag);
+						assert.deepStrictEqual(facts(error), { operation, reason: "not_validated", status: 200 });
+						assert.include(error.message, "not validated in time");
+						assert.lengthOf(fake.sent, 2);
+						assert.strictEqual(fake.sent[1]?.url, ENDPOINTS.revocation);
+						assert.strictEqual(fake.sent[1]?.form.token, "secret-new-refresh");
+						assert.strictEqual(saved, 0);
+					}).pipe(Effect.provide(fake.layer));
+				});
+			}
+		}
+	}
+
 	it.effect("a refusal keeps `save` from being called", () => {
 		const fake = fakeFetch(() => json(answer()));
 		return Effect.gen(function* () {

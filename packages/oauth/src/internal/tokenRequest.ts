@@ -36,6 +36,7 @@ export const failed = (
 		no_answer: "got no answer",
 		refused: `was refused with status ${details.status}${details.error === undefined ? "" : ` (${details.error})`}`,
 		unreadable_answer: "got an answer that could not be read",
+		not_validated: "got tokens that were not validated in time",
 	}[reason];
 	const after = operation === "refresh" && reason !== "not_sent" ? "; the refresh token sent may be spent" : "";
 	return OAuthRequestFailed.make({ operation, reason, ...details, message: `the ${operation} ${what}${after}` });

@@ -35,10 +35,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T06:46:25Z
+  at: 2026-12-23T06:52:19Z
 x-okfit-integrity:
   generated:
-    body: 9e43ca1fae584be9
+    body: 579193b8610e7dc5
 ---
 
 # `@effected/oauth`
@@ -75,9 +75,9 @@ A refresh token is good once at an issuer that rotates it, and a second use can 
 
 ## Failures
 
-`OAuthRequestFailed` has four reasons. `not_sent` is said only where the connection certainly never opened: every cause below the transport's error, the members of an `AggregateError` included, carries a code from a closed list. Everything else without an answer is `no_answer`, where the request may have been acted on. `OAuthExpired` is an `invalid_grant` answered with status 400 to a refresh, or a refresh of a token set with no refresh token. Of an issuer's error only a code matching `^[a-z_]{1,64}$` is kept, and no transport cause is.
+`OAuthRequestFailed` has five reasons: `not_sent`, `no_answer`, `refused`, `unreadable_answer` and `not_validated`. `not_sent` is said only where the connection certainly never opened: every cause below the transport's error, the members of an `AggregateError` included, carries a code from a closed list. Everything else without an answer is `no_answer`, where the request may have been acted on. `OAuthExpired` is an `invalid_grant` answered with status 400 to a refresh, or a refresh of a token set with no refresh token. Of an issuer's error only a code matching `^[a-z_]{1,64}$` is kept, and no transport cause is.
 
-`refresh` is uninterruptible from its request through `validate` and `save`. A `save` that fails is `OAuthSaveFailed`, which holds the new tokens. A `validate` that fails revokes the new tokens within 5 seconds, best effort, and keeps its own error.
+`refresh` is uninterruptible from its request through `validate` and `save`. A `save` that fails is `OAuthSaveFailed`, which holds the new tokens. A `validate` that fails revokes the new tokens within 5 seconds, best effort, and keeps its own error. `validate` has the same time limit as a request, 30 seconds unless `timeout` says otherwise, which holds in the uninterruptible region. Past it the new tokens are revoked the same way, `save` is not run, and the step fails as `not_validated`. That is a reason of its own because the issuer did answer: after a refresh the old token is spent and the new one revoked, where `no_answer` leaves both in doubt. `save` has no limit in the client; its caller bounds it.
 
 ## Observability
 

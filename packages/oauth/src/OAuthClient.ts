@@ -56,11 +56,11 @@ export interface OAuthClientOptions<E, R> {
 	 * wrong account. When it fails, the tokens are revoked within 5 seconds, as
 	 * far as that goes, and the caller gets its error.
 	 *
-	 * In a refresh it cannot be interrupted, so give it a time limit of its own
-	 * when it can wait.
+	 * It may take as long as `timeout` says. Past that it is interrupted, the
+	 * tokens are revoked the same way, and the step fails as `not_validated`.
 	 */
 	readonly validate?: (tokens: TokenSet) => Effect.Effect<void, E, R>;
-	/** How long each request may take, its answer read: 30 seconds by default. */
+	/** How long each request may take, its answer read, and `validate` after it: 30 seconds each by default. */
 	readonly timeout?: Duration.Input;
 }
 
@@ -168,8 +168,8 @@ export class OAuthClient<E = never> {
 	 * use. So let one caller refresh at a time, and pass `save`: from the request
 	 * to the end of `save` nothing can interrupt it, and the new token is not
 	 * lost between the two. Without `save`, an interrupt that arrives meanwhile
-	 * takes effect before the caller's next step. `validate` and `save` are part
-	 * of that region, so give each a time limit of its own when it can wait.
+	 * takes effect before the caller's next step. The client puts no time limit
+	 * on `save`, so give it one of its own when it can wait.
 	 *
 	 * An answer that names no new refresh token, or no scope, leaves the old one
 	 * in the set.
@@ -264,12 +264,20 @@ export class OAuthClient<E = never> {
 						send("revoke", endpoints.revocation, revocable(tokens), Duration.min(timeout, DISCARD_TIMEOUT)),
 					);
 
-		const validated = (tokens: TokenSet): Effect.Effect<TokenSet, E> => {
+		const validated = (
+			operation: "exchange" | "refresh",
+			tokens: TokenSet,
+		): Effect.Effect<TokenSet, OAuthRequestFailed | E> => {
 			const { validate } = options;
 			if (validate === undefined) return Effect.succeed(tokens);
 			return Effect.suspend(() => validate(tokens)).pipe(
 				// What it needs comes from where the client was made; the clock, the tracer and the rest from the step.
 				Effect.updateContext((current: Context.Context<never>) => Context.merge(services, current)),
+				// Holds in a refresh too, which is uninterruptible: the limit runs `validate` in a fiber of its own.
+				Effect.timeoutOrElse({
+					duration: timeout,
+					orElse: () => Effect.fail(failed(operation, "not_validated", { status: 200 })),
+				}),
 				Effect.tapCause(() => discard(tokens)),
 				Effect.as(tokens),
 			);
@@ -299,7 +307,7 @@ export class OAuthClient<E = never> {
 				code_verifier: Redacted.value(request.verifier),
 				...(resource === undefined ? {} : { resource }),
 			});
-			return yield* validated(tokens);
+			return yield* validated("exchange", tokens);
 		});
 
 		const refresh = Effect.fn("effected.oauth.OAuthClient.refresh")(function* <E2, R2>(request: {
@@ -313,7 +321,7 @@ export class OAuthClient<E = never> {
 			const form = { grant_type: "refresh_token", refresh_token: Redacted.value(tokens.refreshToken) };
 			const next = yield* grant("refresh", form, tokens).pipe(
 				Effect.catchIf(isEnded, () => OAuthExpired.make({ message: "the sign-in has ended: sign in again" })),
-				Effect.flatMap(validated),
+				Effect.flatMap((granted) => validated("refresh", granted)),
 			);
 			if (save !== undefined) {
 				yield* Effect.mapError(

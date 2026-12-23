@@ -28,6 +28,9 @@ export class OAuthExpired extends Schema.TaggedError<OAuthExpired>()("OAuthExpir
  * - `unreadable_answer`: it answered 200 with something else than a token set:
  *   no access token, an expiry that is no time, more than 64 KiB, or bytes that
  *   are not UTF-8.
+ * - `not_validated`: it answered a token set, and the client's `validate` did
+ *   not finish within the time limit. The tokens were revoked, as far as that
+ *   goes, so after a refresh neither the old ones nor the new ones are good.
  *
  * After a failed refresh the refresh token that was sent is still good for
  * certain only on `not_sent`. In every other case the issuer may have replaced
@@ -42,7 +45,7 @@ export class OAuthRequestFailed extends Schema.TaggedError<OAuthRequestFailed>()
 	/** Which request failed. */
 	operation: Schema.Literals(["exchange", "refresh", "revoke"]),
 	/** How far it came; the routing key. */
-	reason: Schema.Literals(["not_sent", "no_answer", "refused", "unreadable_answer"]),
+	reason: Schema.Literals(["not_sent", "no_answer", "refused", "unreadable_answer", "not_validated"]),
 	/** The status of the answer, where there was one. */
 	status: Schema.optionalKey(Schema.Int),
 	/**
