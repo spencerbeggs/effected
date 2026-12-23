@@ -281,7 +281,7 @@ const readToken = GitHubApp.cachedToken({
   permissions: { contents: "read" },
   repositories: ["widgets"],
 }).pipe(
-  // someone who administers the account has to accept the permission, or ask for less; a retry does not help
+  // someone who administers the account has to accept the permission, or the request has to ask for less; a retry does not help
   Effect.tapError((error) => (error.kind === "permission" ? Effect.logWarning(error.message) : Effect.void)),
 );
 ```
