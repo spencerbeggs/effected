@@ -21,7 +21,10 @@ export class OAuthExpired extends Schema.TaggedError<OAuthExpired>()("OAuthExpir
  * - `not_sent`: the connection was certainly never opened (the name did not
  *   resolve, the connection was refused, the network was unreachable when it
  *   was tried), or the issuer has no address for the operation. Nothing was
- *   acted on.
+ *   acted on. This holds only for an `HttpClient` with no retry of its own below
+ *   a step such as `transform` or `timeout`, over a transport that neither
+ *   redirects nor retries by itself, as a custom `fetch` might. An earlier
+ *   attempt of such a one may have arrived, and nothing here can tell.
  * - `no_answer`: no answer came within the time limit, or the connection
  *   failed in a way that leaves open whether the request arrived, or the answer
  *   came from another address than the one asked. It may have been acted on.
@@ -33,9 +36,11 @@ export class OAuthExpired extends Schema.TaggedError<OAuthExpired>()("OAuthExpir
  *   not finish within the time limit. The tokens were revoked, as far as that
  *   goes, so after a refresh neither the old ones nor the new ones are good.
  *
- * After a failed refresh the refresh token that was sent is still good for
- * certain only on `not_sent`. In every other case the issuer may have replaced
- * it, and many read a second use of the old one as theft and end the sign-in.
+ * After a failed refresh the refresh token may be sent again on `not_sent`, and
+ * where the issuer itself refused the request: `refused` with a status from 400
+ * to 499 and an `error` other than `invalid_grant`. In every other case the
+ * issuer may have replaced it, and many read a second use of the old one as
+ * theft and end the sign-in.
  *
  * It carries no part of the answer but its status and OAuth error code, and no
  * cause, since a transport's error holds the request and with it the secrets.

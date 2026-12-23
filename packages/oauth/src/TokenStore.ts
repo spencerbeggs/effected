@@ -172,16 +172,18 @@ export interface TokenStoreShape {
 	 * outer one, and fails as `busy`.
 	 *
 	 * It waits up to 90 seconds for its turn, then fails as `busy` without
-	 * running `effect`. The lock is released however `effect` ends. A holder that
-	 * is running keeps it for up to 24 hours, so bound what `effect` does. One
-	 * that is suspended for longer than a day, as on a laptop that sleeps, can
-	 * lose the lock while it is still alive, and is not told: the `id` of
+	 * running `effect`. The lock is released however `effect` ends, so bound what
+	 * `effect` does.
+	 *
+	 * The lock of `layerMemory` has no age. That of the file layers lasts for up
+	 * to 24 hours: a holder that is suspended for longer, as on a laptop that
+	 * sleeps, can lose it while it is still alive, and is not told. The `id` of
 	 * `pending` shows it whether the stored record is still its own.
 	 *
-	 * A holder that died loses the lock at once. That is told by its process id
-	 * on the same host. Where another process has that id by now, or the host's
-	 * name has changed, the lock stays until it is 24 hours old. The same limit
-	 * holds for a lock dated ahead of the clock.
+	 * A holder of a file layer's lock that died loses it at once. That is told by
+	 * its process id on the same host. Where another process has that id by now,
+	 * or the host's name has changed, the lock stays until it is 24 hours old.
+	 * The same limit holds for a lock dated ahead of the clock.
 	 */
 	readonly withLock: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E | TokenStoreError, R>;
 	/**

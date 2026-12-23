@@ -1,8 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
+import { assertSame } from "@effected/testing";
 import { Context, Deferred, Duration, Effect, Exit, Fiber, Layer, Redacted } from "effect";
 import { HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
-import type { OAuthRequestFailed } from "../src/index.js";
+import type { OAuthMetadataError, OAuthRequestFailed } from "../src/index.js";
 import { OAuthClient, TokenSet } from "../src/index.js";
 import {
 	CLIENT_ID,
@@ -59,6 +60,18 @@ describe("OAuthClient.make", () => {
 			}),
 		);
 	}
+
+	it("says in its type that given endpoints can only be insecure", () => {
+		const { endpoints, ...without } = options;
+		const given = OAuthClient.make({ ...without, endpoints });
+		const read = OAuthClient.make(without);
+		const validated = OAuthClient.make({ ...options, validate: () => Effect.fail("wrong account" as const) });
+		assertSame<Effect.Error<typeof given>["reason"], "insecure">();
+		assertSame<Effect.Success<typeof given>, OAuthClient>();
+		assertSame<Effect.Error<typeof read>, OAuthMetadataError>();
+		assertSame<Effect.Error<typeof validated>["reason"], "insecure">();
+		assertSame<Effect.Success<typeof validated>, OAuthClient<"wrong account">>();
+	});
 
 	for (const host of ["127.0.0.1:8080", "localhost:8080", "[::1]:8080"]) {
 		it.effect(`accepts plain http on ${host}`, () =>

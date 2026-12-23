@@ -137,6 +137,9 @@ const operationOf = (address: string, grantType: unknown): TestAuthRequest["oper
 	return grantType === "refresh_token" ? "refresh" : "unknown";
 };
 
+/** The one field that says what a request of each kind is about. */
+const SUBJECT = { exchange: "code", refresh: "refresh_token", revoke: "token", unknown: "grant_type" } as const;
+
 /** What arrived in a request to the endpoint at `address`, however it was sent. */
 const recordOf = (request: HttpClientRequest.HttpClientRequest, url: URL, address: string): TestAuthRequest => {
 	const text = textOf(request.body);
@@ -196,8 +199,9 @@ const lost = (request: HttpClientRequest.HttpClientRequest, code: string, syscal
  *   {@link TestAuthServer.signInEnded}.
  * - A request is a `POST` of one form, sent as
  *   `application/x-www-form-urlencoded`, with no query on the address and no
- *   field twice. Any other is refused as `invalid_request`, spends nothing, and
- *   is in {@link TestAuthServer.requests} all the same.
+ *   field twice, and has the code or token it is about. Any other is refused
+ *   as `invalid_request`, spends nothing, and is in
+ *   {@link TestAuthServer.requests} all the same.
  *
  * Time is read from the `Clock`, so `TestClock` drives `graceMs` and the expiry
  * of a token set. A request is acted on in one step: of two fibers that send
@@ -372,6 +376,8 @@ export class TestAuthServer {
 
 		/** Acts on a request and answers it. Whatever has to be awaited comes first, so that nothing divides the act. */
 		const act = (operation: TestAuthRequest["operation"], form: Form): Effect.Effect<Response> => {
+			// RFC 6749 has a parameter without a value count as one left out.
+			if (!form[SUBJECT[operation]]) return Effect.succeed(refusal("invalid_request"));
 			switch (operation) {
 				case "exchange": {
 					const verifier = form.code_verifier ?? "";
@@ -384,7 +390,7 @@ export class TestAuthServer {
 				case "revoke":
 					return Effect.sync(() => revoke(form));
 				case "unknown":
-					return Effect.succeed(refusal(form.grant_type === undefined ? "invalid_request" : "unsupported_grant_type"));
+					return Effect.succeed(refusal("unsupported_grant_type"));
 			}
 		};
 

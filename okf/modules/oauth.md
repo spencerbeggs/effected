@@ -57,10 +57,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T09:02:49Z
+  at: 2026-12-23T09:17:42Z
 x-okfit-integrity:
   generated:
-    body: 6ee1d161da941e7b
+    body: 8825ddbc9ff238de
 ---
 
 # `@effected/oauth`
@@ -105,7 +105,7 @@ A refresh token is good once at an issuer that rotates it, and a second use can 
 
 - The caller's request steps (`mapRequest`, `prependUrl`) do not run, and headers from an ambient `FetchHttpClient.RequestInit` are dropped. The transport and the response steps do apply, under the next two rules.
 - An answer that `filterStatusOk` or `filterStatus` made a failure of is read as the answer it is: core's `StatusCodeError` holds the response, whose body is read in the same scope and limits. A `retry` on top of the filter, or a step that replaces its error, still hides the status.
-- An answer whose `response.request.url` is not the address asked for is not used: `no_answer` for a token request, `refused` for a metadata read. Core's `followRedirects` answers with its last hop's response, and cannot be stopped from outside, so the form has been sent on by then and the warning against it stays. The address is one string without URL params, so it comes back unchanged where nothing redirects. A client whose own step answers with a response to another address is refused as well.
+- An answer whose `response.request.url` is not the address asked for is not used: `no_answer` for a token request, `refused` for a metadata read. Core's `followRedirects` answers with its last hop's response, and cannot be stopped from outside, so the form has been sent on by then and the warning against it stays. A redirect back to the same address goes unseen here, and its answer is used. The address is one string without URL params, so it comes back unchanged where nothing redirects. A client whose own step answers with a response to another address is refused as well.
 - The request can be read once. A `retry` directly on the caller's client reads it again and is refused. A retry below `transform` or `timeout` is handed a request already read and does send it again; that is a documented limit.
 - `HttpTracing.withoutPropagation` wraps the guarded client and never the caller's, because it reads the request once itself and would hide the caller's `retry` from the guard.[^http-tracing]
 - No redirect is followed. A limit covers the request and the reading of its answer: 30 seconds unless `timeout` says otherwise, and 64 KiB.
@@ -126,6 +126,8 @@ A refresh token is good once at an issuer that rotates it, and a second use can 
 - The time limit is for each request, so a read that needs both addresses may take twice as long.
 
 `OAuthMetadataError` shows the issuer's origin and path alone, and no text of an answer.
+
+With endpoints given by hand the type of `make`'s error is `OAuthMetadataError` with the reason `insecure` alone, by an overload.
 
 ## Failures
 
@@ -210,7 +212,7 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 
 A locked macOS keychain, ssh and a sandbox were not tried. Only 44 on macOS, and 1 with nothing on stderr on Linux, are read as no item. Everything else is a keychain that cannot be reached.
 
-**The lock** is `AtomicFile.withLock` on `<file>.lock`, for processes and fibers alike, and `layerMemory` has one of its own with the same limit. `read`, `write` and `clear` do not take it. What the effect under it answers goes around the lock's spans, which would otherwise end with it.
+**The lock** is `AtomicFile.withLock` on `<file>.lock`, for processes and fibers alike. `layerMemory` has one of its own: a wait for it ends as `busy` after the same 90 seconds, but it has no age, and nothing takes it from its holder. What the first three points below say is of the file layers alone. `read`, `write` and `clear` do not take it. What the effect under it answers goes around the lock's spans, which would otherwise end with it.
 
 - It is stale at once when its holder's process is gone, and otherwise when it is 24 hours old or dated 24 hours ahead of the clock. Without a limit, a holder that crashed and whose process id is in use again, or whose host was renamed, would leave the store busy for good.
 - The limit is long because the lock has no heartbeat and a second use of a refresh token would end the sign-in: a laptop that sleeps in the middle of a refresh wakes with an old lock and a live holder. The longest holder that stays awake needs under 4 minutes: 65 seconds of refresh, and up to five keychain calls of 32 seconds each.
@@ -222,7 +224,7 @@ A locked macOS keychain, ssh and a sandbox were not tried. Only 44 on macOS, and
 `TestAuthServer.make` answers a server with its state in memory and an `HttpClient` layer that reaches nothing else, so a test runs the real `OAuthClient`, metadata read included. `make` is no Effect and the layer needs nothing: the challenge is computed over WebCrypto, which every runtime of the package has, and not by `Pkce`, whose faults it would otherwise repeat.
 
 - It is as strict as an issuer may be. A code is bound to its client, `redirect_uri` and challenge and is good once. A second use of a code, or of a rotated refresh token, ends the sign-in with every token of it, as RFC 6749 advises for codes.[^rfc-6749] With `graceMs`, one second use of a refresh token within that time is answered with tokens of its own, and those of the first use stay good.
-- A request is one `POST` of one form with no query and no field twice, and a verifier has the length and characters of RFC 7636.[^rfc-7636] Anything else is `invalid_request`.
+- A request is one `POST` of one form with no query and no field twice, that names the code or token it is about, and a verifier has the length and characters of RFC 7636.[^rfc-7636] Anything else is `invalid_request`.
 - `requests` holds every request to the token and revocation endpoints, matched by origin and path, so a token that reached them in another shape is seen too. One that names no known grant is `unknown`. Query fields are among the form's, a repeated field is the list of its values, and `unreadable` is the text of a body that is no form, or the kind of one that is neither text nor bytes.
 - `signInEnded` says only that the server ended a sign-in for a second use. A revocation is the client's own doing and does not count, so a test that signs out can still assert `false`. It stays `false` too where a token was sent twice and the first use spent nothing, as after `hang` or `refuse`; there `requests` is the proof.
 - A request is acted on in one synchronous step after everything that is awaited, so of two fibers with one token exactly one is first. The request is uninterruptible from its arrival, but for the wait of `hang`: a real issuer acts on what arrived, and a client that is interrupted and sends its code again must fail here as it does there.

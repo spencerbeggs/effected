@@ -115,8 +115,9 @@ const isEnded = ({ status, error }: OAuthRequestFailed): boolean => status === 4
  * Do not give it a client with one of these:
  *
  * - `followRedirects`, which sends the form, secrets included, wherever an
- *   answer names. The answer from there is not used and the step fails as
- *   `no_answer`, but by then the form has been sent on.
+ *   answer names. An answer from another address is not used and the step fails
+ *   as `no_answer`, but by then the form has been sent on. One from the same
+ *   address is used, although the form was sent twice.
  * - `filterStatusOk` with a `retry` on top of it, or with a step that replaces
  *   its error. A refusal then ends as `no_answer`, which hides
  *   {@link OAuthExpired}. As the last step, with no retry below it, it
@@ -201,6 +202,18 @@ export class OAuthClient<E = never> {
 	 *
 	 * An answer that names no new refresh token, or no scope, leaves the old one
 	 * in the set.
+	 *
+	 * After a failure the old refresh token may be sent again only in two cases:
+	 *
+	 * - {@link OAuthRequestFailed} with the reason `not_sent`, under the
+	 *   conditions named there.
+	 * - `OAuthRequestFailed` with the reason `refused`, a status from 400 to 499
+	 *   and an `error` other than `invalid_grant`: the issuer itself refused the
+	 *   request and spent nothing.
+	 *
+	 * After any other failure, `validate`'s and `save`'s included, take the token
+	 * as spent and do not send it again, unless the issuer documents a time in
+	 * which it answers a second use.
 	 */
 	readonly refresh: {
 		(options: {
@@ -239,13 +252,19 @@ export class OAuthClient<E = never> {
 	 *
 	 * The issuer is https, or http on a loopback host, and so is each endpoint,
 	 * which may be http only where the issuer is. Otherwise it fails as
-	 * `insecure`, and an insecure issuer is sent nothing.
+	 * `insecure`, and an insecure issuer is sent nothing. With `endpoints` given
+	 * that is the only failure, and the type says so.
 	 */
-	static readonly make: <E = never, R = never>(
-		options: OAuthClientOptions<E, R>,
-	) => Effect.Effect<OAuthClient<E>, OAuthMetadataError, HttpClient.HttpClient | R> = Effect.fn(
-		"effected.oauth.OAuthClient.make",
-	)(function* <E, R>(options: OAuthClientOptions<E, R>) {
+	static readonly make: {
+		/** With `endpoints` given: nothing is read, and the only failure is `insecure`. */
+		<E = never, R = never>(
+			options: OAuthClientOptions<E, R> & { readonly endpoints: OAuthEndpoints },
+		): Effect.Effect<OAuthClient<E>, OAuthMetadataError & { readonly reason: "insecure" }, HttpClient.HttpClient | R>;
+		/** Without `endpoints`: they are read from the issuer's metadata. */
+		<E = never, R = never>(
+			options: OAuthClientOptions<E, R>,
+		): Effect.Effect<OAuthClient<E>, OAuthMetadataError, HttpClient.HttpClient | R>;
+	} = Effect.fn("effected.oauth.OAuthClient.make")(function* <E, R>(options: OAuthClientOptions<E, R>) {
 		const { issuer, clientId, clientSecret, resource } = options;
 		const timeout = options.timeout === undefined ? TIMEOUT : Duration.fromInputUnsafe(options.timeout);
 		if (options.endpoints !== undefined) {
@@ -399,5 +418,6 @@ export class OAuthClient<E = never> {
 		};
 
 		return new OAuthClient<E>({ authorizeUrl, exchange, refresh, revoke });
-	});
+		// The checks of given endpoints fail with nothing but `insecure`, which their own type does not say.
+	}) as (typeof OAuthClient)["make"];
 }

@@ -142,6 +142,12 @@ describe("TestAuthServer", () => {
 		const form = refreshForm(secret);
 		const json = JSON.stringify(form);
 		const stream = new ReadableStream<Uint8Array>();
+		const codeless = {
+			client_id: CLIENT_ID,
+			grant_type: "authorization_code",
+			redirect_uri: REDIRECT_URI,
+			code_verifier: "a".repeat(43),
+		};
 		const cases: ReadonlyArray<{
 			readonly what: string;
 			readonly request: HttpClientRequest.HttpClientRequest;
@@ -202,6 +208,26 @@ describe("TestAuthServer", () => {
 				what: "PUT of a whole form",
 				request: HttpClientRequest.bodyUrlParams(HttpClientRequest.put(ENDPOINT.token), form),
 				recorded: { operation: "refresh", form },
+			},
+			{
+				what: "a refresh with no refresh_token",
+				request: HttpClientRequest.bodyUrlParams(post, { client_id: CLIENT_ID, grant_type: "refresh_token" }),
+				recorded: { operation: "refresh", form: { client_id: CLIENT_ID, grant_type: "refresh_token" } },
+			},
+			{
+				what: "a refresh with an empty refresh_token",
+				request: HttpClientRequest.bodyUrlParams(post, { ...form, refresh_token: "" }),
+				recorded: { operation: "refresh", form: { ...form, refresh_token: "" } },
+			},
+			{
+				what: "an exchange with no code",
+				request: HttpClientRequest.bodyUrlParams(post, codeless),
+				recorded: { operation: "exchange", form: codeless },
+			},
+			{
+				what: "a revocation with no token",
+				request: HttpClientRequest.bodyUrlParams(HttpClientRequest.post(ENDPOINT.revoke), { client_id: CLIENT_ID }),
+				recorded: { operation: "revoke", form: { client_id: CLIENT_ID } },
 			},
 			{
 				what: "a revocation in JSON",
