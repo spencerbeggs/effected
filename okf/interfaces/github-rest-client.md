@@ -8,7 +8,7 @@ resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T20:10:08Z
+  at: 2026-12-23T20:17:14Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 49ce03de6810118b
+    body: f7fc65038de9baf7
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -256,6 +256,10 @@ failure a dying finalizer turned into a defect, request and all. The public
 surface cannot carry the download, so the client carries it as a second
 module-private symbol property (`internal/downloads.ts`), which the App layers'
 rotating client delegates too.
+
+A redirect to a URL under the API's own base is a renamed or transferred
+repository, so it is followed with the token. The base path decides and not the
+origin, because an Enterprise Server can host storage itself.
 
 A storage failure is `kind: "transport"` with its status in the `reason` only,
 because `status` means GitHub's own answer, and a retry starts again from GitHub

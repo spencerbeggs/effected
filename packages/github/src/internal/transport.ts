@@ -369,31 +369,45 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 
 		const get = getOnce(options.client);
 
-		/** The address a route redirects to. Every other answer is a failure. */
-		const redirectOf = (operation: string, request: EndpointRequest): Effect.Effect<string, GitHubError> =>
-			get(request.url, headersOf(request), (status) => (status >= 400 ? ERROR_BODY_LIMIT : undefined)).pipe(
+		/**
+		 * The storage address a route redirects to. Every other answer is a failure.
+		 *
+		 * GitHub also redirects within its API, for a repository that was renamed or transferred. That hop takes the
+		 * token, as it does for every other request here. It is told apart by the API's base URL and not its origin
+		 * alone, because an Enterprise Server can host storage itself.
+		 */
+		const redirectOf = (
+			operation: string,
+			request: EndpointRequest,
+			hops: number,
+		): Effect.Effect<string, Failure | GitHubError> =>
+			get(request.url, headersOf(request), {
+				limitOf: (status) => (status >= 400 ? ERROR_BODY_LIMIT : undefined),
+				ambientHeaders: true,
+			}).pipe(
 				Effect.mapError((failure): Failure => ({ _tag: "Transport", failure })),
-				Effect.tap((response) => record(response.headers)),
 				Effect.flatMap((response): Effect.Effect<string, Failure | GitHubError> => {
-					if (response.status >= 400) {
-						return Effect.fail({ _tag: "Answer", answer: readAnswer("GET", response).answer });
-					}
-					if (response.status < 300) {
-						return Effect.fail(
-							refusedRequest(
-								operation,
-								`answered ${response.status} where a redirect to storage was expected; provide an HttpClient that does not follow redirects itself`,
-							),
-						);
-					}
-					const address = storageAddress(response.headers.location);
-					return address === undefined
-						? Effect.fail(GitHubError.decode(operation, "the redirect to storage names no https address"))
-						: Effect.succeed(address);
+					// The answer of whatever host the client went to is not GitHub's, so nothing of it is read.
+					if (response.followed || response.status < 300) return Effect.fail(refusedRequest(operation, FOLLOWED));
+					return Effect.andThen(
+						record(response.headers),
+						Effect.suspend((): Effect.Effect<string, Failure | GitHubError> => {
+							if (response.status >= 400) {
+								return Effect.fail({ _tag: "Answer", answer: readAnswer("GET", response).answer });
+							}
+							const location = response.headers.location;
+							if (location !== undefined && isUnder(defaults.baseUrl, location)) {
+								return hops === 0
+									? Effect.fail(refusedRequest(operation, "the API answered too many redirects"))
+									: redirectOf(operation, { ...request, url: location }, hops - 1);
+							}
+							const address = storageAddress(location);
+							return address === undefined
+								? Effect.fail(GitHubError.decode(operation, "the redirect to storage names no https address"))
+								: Effect.succeed(address);
+						}),
+					);
 				}),
-				Effect.catch((failure) =>
-					failure._tag === "GitHubError" ? Effect.fail(failure) : restError(operation)(failure),
-				),
 			);
 
 		const download = (
@@ -407,8 +421,16 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 				if (reason !== undefined) return Effect.fail(refusedRequest(operation, reason));
 				const request = expand(route, params);
 				const userAgent = { "user-agent": String(defaults.headers["user-agent"]) };
-				const attempt = Effect.flatMap(redirectOf(operation, request), (address) =>
-					get(address, userAgent, (status) => (isOk(status) ? limit : undefined)).pipe(
+				const located = redirectOf(operation, request, MAX_API_REDIRECTS).pipe(
+					Effect.catch((failure) =>
+						failure._tag === "GitHubError" ? Effect.fail(failure) : restError(operation)(failure),
+					),
+				);
+				const attempt = Effect.flatMap(located, (address) =>
+					get(address, userAgent, {
+						limitOf: (status) => (isOk(status) ? limit : undefined),
+						ambientHeaders: false,
+					}).pipe(
 						Effect.mapError((failure) => storageFailure(operation, failure.message, failure)),
 						Effect.filterOrFail(
 							(response) => isOk(response.status),
@@ -633,6 +655,18 @@ const graphqlThrowable = (failure: Failure): unknown => {
 
 /** The most of a refusal's body worth reading for its message. */
 const ERROR_BODY_LIMIT = ByteSize.fromInputUnsafe("1 MiB");
+
+const MAX_API_REDIRECTS = 5;
+
+const FOLLOWED = "no redirect to storage was answered; provide an HttpClient that does not follow redirects itself";
+
+/** Whether `url` is under the API's base URL, by origin and whole path segments. */
+const isUnder = (baseUrl: string, url: string): boolean => {
+	if (!URL.canParse(url)) return false;
+	const base = new URL(baseUrl);
+	const target = new URL(url);
+	return target.origin === base.origin && target.pathname.startsWith(`${base.pathname.replace(/\/+$/, "")}/`);
+};
 
 const isOk = (status: number): boolean => status >= 200 && status < 300;
 

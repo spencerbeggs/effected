@@ -183,6 +183,8 @@ export const sendOver = (
 export interface BoundedResponse extends WireResponse {
 	/** Set when the body ran past the limit, and `bytes` is then empty. */
 	readonly oversize: HttpBodyTooLargeError | undefined;
+	/** The client followed a redirect itself, so this answer is another host's. Its body was not read. */
+	readonly followed: boolean;
 }
 
 const NO_BYTES = new Uint8Array(0);
@@ -195,18 +197,25 @@ const NO_BYTES = new Uint8Array(0);
  * For a request whose answer, or whose own URL, holds a signed address. So nothing of the exchange but the
  * {@link BoundedResponse} comes out of it: any failure is a {@link TransportFailure}, and it is replaced in an
  * uninterruptible region, because core skips a recovery handler while an interruption is pending, and a failure that a
- * dying finalizer turned into a defect would then reach the caller's span with the request in it. The response's scope closes here, so a body that was not
- * read to its end releases its connection.
+ * dying finalizer turned into a defect would then reach the caller's span with the request in it. The response's scope
+ * closes here, so a body that was not read to its end releases its connection.
+ *
+ * An error status keeps its answer when its body is absent or breaks off, as `sendOver`'s does: the status and the
+ * headers are what classify it.
  *
  * A fetch-backed client is told not to follow the redirect (`redirect: "manual"`). A client the application wrapped
- * in `HttpClient.followRedirects` still follows it, and the caller sees the final status.
+ * in `HttpClient.followRedirects` still follows it, which `followed` reports. `ambientHeaders: false` leaves out the
+ * headers of the caller's own `RequestInit`, for a host they were not meant for.
  */
 export const getOnce =
 	(client: HttpClient.HttpClient) =>
 	(
 		url: string,
 		headers: Readonly<Record<string, string>>,
-		limitOf: (status: number) => ByteSize.ByteSize | undefined,
+		options: {
+			readonly limitOf: (status: number) => ByteSize.ByteSize | undefined;
+			readonly ambientHeaders: boolean;
+		},
 	): Effect.Effect<BoundedResponse, TransportFailure> => {
 		const single = HttpClient.withScope(
 			HttpClient.transformResponse(HttpTracing.withoutPropagation(client), recoverResponse),
@@ -214,13 +223,19 @@ export const getOnce =
 		const exchange = Effect.scoped(
 			Effect.gen(function* () {
 				const response = yield* single.execute(toRequest({ method: "GET", url, headers, body: undefined }));
-				const base = { status: response.status, url: response.url, headers: response.headers };
-				const limit = limitOf(response.status);
+				const followed = response.url !== new URL(url).href;
+				const base = { status: response.status, url: response.url, headers: response.headers, followed };
+				const limit = followed ? undefined : options.limitOf(response.status);
 				if (limit === undefined) return { ...base, bytes: NO_BYTES, oversize: undefined };
 				return yield* ResponseBody.readLimited(response, { maxBytes: limit }).pipe(
 					Effect.map((bytes): BoundedResponse => ({ ...base, bytes, oversize: undefined })),
 					Effect.catchTag("HttpBodyTooLargeError", (oversize) =>
 						Effect.succeed<BoundedResponse>({ ...base, bytes: NO_BYTES, oversize }),
+					),
+					Effect.catch((error) =>
+						response.status >= 400
+							? Effect.succeed<BoundedResponse>({ ...base, bytes: NO_BYTES, oversize: undefined })
+							: Effect.fail(error),
 					),
 				);
 			}),
@@ -231,7 +246,7 @@ export const getOnce =
 				(response: BoundedResponse) => response.status,
 				() => "no-response",
 			),
-			withManualRedirect,
+			withManualRedirect(options.ambientHeaders),
 			// A span ends with the response or the error itself, and either holds the address. Redacting the `location`
 			// attribute would leave it there.
 			Effect.withTracerEnabled(false),
@@ -246,10 +261,14 @@ export const getOnce =
 		);
 	};
 
-const withManualRedirect = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-	Effect.contextWith((context: Context.Context<R>) =>
-		Effect.provideService(effect, FetchHttpClient.RequestInit, {
-			...Context.getOrUndefined(context, FetchHttpClient.RequestInit),
-			redirect: "manual",
-		}),
-	) as Effect.Effect<A, E, R>;
+const withManualRedirect =
+	(ambientHeaders: boolean) =>
+	<A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+		Effect.contextWith((context: Context.Context<R>) => {
+			const { headers, ...init } = Context.getOrUndefined(context, FetchHttpClient.RequestInit) ?? {};
+			return Effect.provideService(effect, FetchHttpClient.RequestInit, {
+				...init,
+				...(ambientHeaders && headers !== undefined ? { headers } : {}),
+				redirect: "manual",
+			});
+		}) as Effect.Effect<A, E, R>;

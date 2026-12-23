@@ -41,15 +41,24 @@ describe("GitHubIssue.labelOption", () => {
 		}),
 	);
 
-	it.effect("refuses an empty name, whose route is the list of labels", () =>
+	it.effect("refuses a name whose URL is another route", () =>
 		Effect.gen(function* () {
-			const { script, base } = harness([{ status: 200, body: [] }]);
-			const error = yield* Effect.flatMap(GitHubIssue, (issues) => issues.labelOption("")).pipe(
-				Effect.provide(GitHubIssue.layer.pipe(Layer.provideMerge(base))),
-				Effect.flip,
-			);
-			assert.strictEqual(error.kind, "rejected");
-			assert.strictEqual(script.count(), 0);
+			for (const name of ["", ".", ".."]) {
+				const { script, base } = harness([{ status: 200, body: [] }]);
+				const error = yield* Effect.flatMap(GitHubIssue, (issues) => issues.labelOption(name)).pipe(
+					Effect.provide(GitHubIssue.layer.pipe(Layer.provideMerge(base))),
+					Effect.flip,
+				);
+				assert.strictEqual(error.kind, "rejected", name);
+				assert.strictEqual(script.count(), 0, name);
+			}
+		}),
+	);
+
+	it.effect("fails typed on an answer that is not a label", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(read({ status: 200, body: { id: 1 } }, "x"));
+			assert.strictEqual(error.kind, "decode");
 		}),
 	);
 

@@ -283,6 +283,12 @@ export class GitHubIssue extends Context.Service<GitHubIssue, GitHubIssueShape>(
 
 const dies = unstubbed("GitHubIssue.makeTest");
 
+const LabelResponse = Schema.Struct({
+	name: Schema.String,
+	color: Schema.String,
+	description: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+
 /** GitHub sends a label as either a string or an object; callers want the name. */
 const labelNames = (labels: ReadonlyArray<string | { name?: string | undefined }>): ReadonlyArray<string> =>
 	labels.flatMap((label) => (typeof label === "string" ? [label] : label.name !== undefined ? [label.name] : []));
@@ -356,20 +362,22 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 	labelOption: Effect.fn("effected.github.GitHubIssue.labelOption")(function* (name: string) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
-		// An empty name leaves the route of the list of labels.
-		if (name === "") {
+		// Each of these makes the URL of another route: a dot segment is never percent-encoded.
+		if (name === "" || name === "." || name === "..") {
 			return yield* new GitHubError({
 				kind: "rejected",
 				operation: "GitHubIssue.labelOption",
-				reason: "a label's name is not empty",
+				reason: "a label's name is not empty, `.` or `..`",
 			});
 		}
-		return yield* client.request("GET /repos/{owner}/{repo}/labels/{name}", { owner, repo, name }).pipe(
-			Effect.map((label) =>
-				Option.some(LabelInfo.make({ name: label.name, color: label.color, description: label.description ?? "" })),
-			),
-			Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed(Option.none<LabelInfo>())),
-		);
+		return yield* client
+			.requestDecoded("GET /repos/{owner}/{repo}/labels/{name}", { owner, repo, name }, LabelResponse)
+			.pipe(
+				Effect.map(({ description, ...label }) =>
+					Option.some(LabelInfo.make({ ...label, description: description ?? "" })),
+				),
+				Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed(Option.none<LabelInfo>())),
+			);
 	}),
 
 	comment: Effect.fn("effected.github.GitHubIssue.comment")(function* (number: number, body: string) {

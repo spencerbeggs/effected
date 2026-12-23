@@ -83,8 +83,8 @@ export interface WorkflowArtifactShape {
  * The `HttpClient` under the `GitHubClient` must not follow redirects itself. A
  * fetch-backed one is told not to for this request, through
  * `FetchHttpClient.RequestInit`: options given to that service around the
- * download are kept, and options built into the client's own layer are not
- * applied to it. A client wrapped in `HttpClient.followRedirects` fails
+ * download are kept, except that its headers do not go to the storage host, and
+ * options built into the client's own layer are not applied. A client wrapped in `HttpClient.followRedirects` fails
  * `kind: "rejected"`.
  *
  * @example

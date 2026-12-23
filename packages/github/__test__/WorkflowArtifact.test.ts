@@ -4,7 +4,7 @@ import { assert, describe, it, layer } from "@effect/vitest";
 import { HttpBodyTooLargeError } from "@effected/http";
 import type { ByteSize } from "effect";
 import { Deferred, Effect, Exit, Fiber, Layer, Logger, Metric, Redacted, References, Tracer } from "effect";
-import { HttpClient } from "effect/http";
+import { FetchHttpClient, HttpClient } from "effect/http";
 import { GitHubApp } from "../src/GitHubApp.js";
 import type { GitHubClientOptions } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
@@ -62,6 +62,7 @@ const chunked = (chunks: number, pulled: { count: number }, failAt = Number.POSI
  */
 const network = (answers: ReadonlyArray<Answer>) => {
 	const seen: Array<Seen> = [];
+	const signals: Array<AbortSignal | null | undefined> = [];
 	const send = (url: string, headers: Headers): Response => {
 		seen.push({ url, headers: Object.fromEntries(headers.entries()) });
 		const answer = answers[seen.length - 1];
@@ -69,6 +70,7 @@ const network = (answers: ReadonlyArray<Answer>) => {
 		return answer();
 	};
 	const fetch: typeof globalThis.fetch = async (input, init) => {
+		signals.push(init?.signal);
 		const request = new Request(input as string | URL, init);
 		const response = send(request.url, request.headers);
 		const location = response.headers.get("location");
@@ -77,7 +79,7 @@ const network = (answers: ReadonlyArray<Answer>) => {
 		onward.delete("authorization");
 		return send(location, onward);
 	};
-	return { fetch, seen };
+	return { fetch, seen, signals };
 };
 
 const run = (
@@ -207,6 +209,101 @@ describe("WorkflowArtifact.download", () => {
 		}),
 	);
 
+	it.effect("refuses that HttpClient whatever storage answered, and quotes none of it", () =>
+		Effect.gen(function* () {
+			for (const code of [403, 404, 410, 500]) {
+				const { fetch } = network([redirect(), status(code, `refused ${ADDRESS}`)]);
+				const error = yield* Effect.flip(run(fetch, 1024, {}, (client) => HttpClient.followRedirects(client)));
+				assert.instanceOf(error, GitHubError, String(code));
+				assert.deepStrictEqual([error.kind, error.status], ["rejected", undefined], String(code));
+				assert.notInclude(inspect(error, { depth: null, showHidden: true }), SIGNATURE);
+			}
+		}),
+	);
+
+	it.effect("follows a renamed repository's redirect to the API with the token", () =>
+		Effect.gen(function* () {
+			const moved = "https://api.github.com/repositories/5/actions/artifacts/77/zip";
+			const { fetch, seen } = network([redirect(moved), redirect(), bytes()]);
+			assert.deepStrictEqual(yield* run(fetch), ZIP);
+			assert.deepStrictEqual(
+				seen.map((call) => [call.url, call.headers.authorization]),
+				[
+					[`https://api.github.com${API_PATH}`, "token ghs_secret"],
+					[moved, "token ghs_secret"],
+					[ADDRESS, undefined],
+				],
+			);
+		}),
+	);
+
+	it.effect("gives up on an API that redirects to itself forever", () =>
+		Effect.gen(function* () {
+			const loop = redirect(`https://api.github.com${API_PATH}`);
+			const { fetch, seen } = network(Array.from({ length: 50 }, () => loop));
+			const error = yield* Effect.flip(run(fetch));
+			assert.instanceOf(error, GitHubError);
+			assert.strictEqual(error.kind, "rejected");
+			assert.isBelow(seen.length, 12);
+		}),
+	);
+
+	it.effect("sends no token to storage that a GitHub Enterprise Server hosts itself", () =>
+		Effect.gen(function* () {
+			for (const path of ["storage/77.zip", "api/v3-storage/77.zip"]) {
+				const { fetch, seen } = network([redirect(`https://ghe.example/${path}`), bytes()]);
+				yield* run(fetch, 1024, { baseUrl: "https://ghe.example/api/v3" });
+				assert.strictEqual(seen.length, 2);
+				assert.notProperty(seen[1]?.headers, "authorization", path);
+			}
+		}),
+	);
+
+	it.effect("keeps the status of a refusal whose body is absent or breaks off", () =>
+		Effect.gen(function* () {
+			const headers = { "retry-after": "7" };
+			const empty = (code: number): Answer => {
+				return () => new Response(null, { status: code, headers });
+			};
+			const broken: Answer = () =>
+				new Response(new ReadableStream({ pull: (controller) => controller.error(new Error("closed")) }), {
+					status: 429,
+					headers,
+				});
+			assert.instanceOf(yield* Effect.flip(run(network([empty(410)]).fetch)), ArtifactGoneError);
+			for (const answer of [empty(403), empty(429), broken]) {
+				const error = yield* Effect.flip(run(network([answer]).fetch));
+				assert.instanceOf(error, GitHubError);
+				assert.deepStrictEqual([error.kind, error.retryAfterMillis], ["rateLimited", 7000]);
+			}
+		}),
+	);
+
+	it.effect("sends storage no header of the caller's RequestInit", () =>
+		Effect.gen(function* () {
+			const { fetch, seen } = network([redirect(), bytes()]);
+			yield* run(fetch).pipe(
+				Effect.provideService(FetchHttpClient.RequestInit, {
+					headers: { "x-proxy": "yes", authorization: "token ambient" },
+				}),
+			);
+			assert.strictEqual(seen[0]?.headers["x-proxy"], "yes");
+			assert.strictEqual(seen[0]?.headers.authorization, "token ghs_secret");
+			assert.notProperty(seen[1]?.headers, "x-proxy");
+			assert.notProperty(seen[1]?.headers, "authorization");
+		}),
+	);
+
+	it.effect("releases the connection of a body it does not read", () =>
+		Effect.gen(function* () {
+			for (const answer of [bytes(ZIP, { "content-length": "64" }), status(500)]) {
+				const { fetch, signals } = network([redirect(), answer]);
+				yield* Effect.flip(run(fetch, 8));
+				assert.strictEqual(signals[1]?.aborted, true);
+			}
+		}),
+	);
+
 	it.effect("dies on an invalid maxBytes before it sends anything", () =>
 		Effect.gen(function* () {
 			const { fetch, seen } = network([redirect(), bytes()]);
@@ -251,7 +348,7 @@ describe("WorkflowArtifact.download and the storage address", () => {
 			const text = [exit, logs, ...spans.map((span) => [span.name, span.attributes, span.status])]
 				.map((part) => inspect(part, { depth: 20, showHidden: true, getters: true }))
 				.join("\n");
-			return { exit, spans, text };
+			return { exit, spans, logs, text };
 		});
 
 	const cases: ReadonlyArray<readonly [string, () => ReadonlyArray<Answer>, number]> = [
@@ -280,6 +377,17 @@ describe("WorkflowArtifact.download and the storage address", () => {
 			}),
 		);
 	}
+
+	it.effect("never shows it in what a retry logs", () =>
+		Effect.gen(function* () {
+			const answers = [redirect(), status(403), redirect(), status(500)];
+			const { exit, logs, text } = yield* traces(run(network(answers).fetch, 1024, { retry: ONE_RETRY }));
+			assert.isTrue(Exit.isFailure(exit));
+			assert.isAbove(logs.length, 0);
+			assert.notInclude(text, SIGNATURE);
+			assert.notInclude(text, "storage.example");
+		}),
+	);
 
 	it.effect("never shows it when the HttpClient follows the redirect itself", () =>
 		Effect.gen(function* () {
