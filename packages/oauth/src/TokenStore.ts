@@ -103,7 +103,9 @@ export interface TokenStoreOptions {
  *   `clear` and a new sign-in help.
  * - `busy`: another caller held the lock for the whole wait of 90 seconds, or
  *   the file was replaced each time it was read, or a `Session` found in the
- *   middle of a refresh that another program had taken the lock. Try again.
+ *   middle of a refresh that another program had taken the lock, or a
+ *   `Session` was stopped twice while it held the lock, for about a day or by a
+ *   clock that was set that far. Try again.
  * - `malformed`: the file is not one a store wrote, was changed or renamed, or
  *   is larger than 1 MiB. Only `clear` removes it.
  * - `newer_version`: a later version of this package wrote the file. Only

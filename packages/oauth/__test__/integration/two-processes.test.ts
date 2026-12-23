@@ -34,6 +34,7 @@ describe("two processes with one sign-in", () => {
 			Effect.gen(function* () {
 				const world = yield* makeWorld();
 				const waiting = yield* Deferred.make<void>();
+				const noLock = yield* Deferred.make<never, string>();
 				let held = 0;
 
 				// Passes each form on once, unchanged. The first waits until the other process has seen the lock.
@@ -41,7 +42,13 @@ describe("two processes with one sign-in", () => {
 					const request = yield* HttpServerRequest.HttpServerRequest;
 					const body = yield* request.text;
 					held += 1;
-					yield* Deferred.await(waiting);
+					yield* Deferred.await(waiting).pipe(
+						Effect.timeoutOrElse({
+							duration: "10 seconds",
+							orElse: () =>
+								Deferred.fail(noLock, "the other process never waited for the lock that this refresh holds"),
+						}),
+					);
 					const answered = yield* HttpClient.execute(
 						HttpClientRequest.post(`${world.server.issuer}${request.url}`).pipe(
 							HttpClientRequest.bodyText(body, request.headers["content-type"]),
@@ -94,7 +101,10 @@ describe("two processes with one sign-in", () => {
 					return lines;
 				}).pipe(Effect.scoped);
 
-				const outputs = yield* Effect.all([run, run], { concurrency: "unbounded" });
+				const outputs = yield* Effect.raceFirst(
+					Effect.all([run, run], { concurrency: "unbounded" }),
+					Deferred.await(noLock),
+				);
 				const printed = `token ${createHash("sha256").update(access(2)).digest("hex")}`;
 				assert.deepStrictEqual(
 					outputs.map((lines) => lines.filter((line) => line !== "waiting")),

@@ -12,6 +12,7 @@ import { Session, TokenStore, TokenStoreError } from "../../src/node.js";
 import type { TestAuthServerOptions } from "../../src/testing.js";
 import { TestAuthServer } from "../../src/testing.js";
 import { CLIENT_ID, REDIRECT_URI } from "./client.js";
+import { agedLock } from "./lock.js";
 import { ask } from "./loopback.js";
 import { Crypto, plainOf } from "./store.js";
 
@@ -26,21 +27,53 @@ export const faulty = (inner: TokenStoreShape) => {
 		beforeWrite: Effect.void as Effect.Effect<void>,
 		/** The same before each clear. */
 		beforeClear: Effect.void as Effect.Effect<void>,
+		/** Runs after each read that a holder of the lock made, before it hears what was read. */
+		afterLockedRead: Effect.void as Effect.Effect<void>,
+		/** Runs at the start and at the end of each step of the store. */
+		around: (_point: string): Effect.Effect<void> => Effect.void,
+		/** Runs while a caller waits for the lock, before it is taken. */
+		beforeLock: Effect.void as Effect.Effect<void>,
+		/** Runs when the lock was taken, before its holder does anything. */
+		afterLock: Effect.void as Effect.Effect<void>,
 		locks: 0,
 	};
+	const lock = agedLock();
 	const unless = <A>(step: keyof typeof state.fails, effect: Effect.Effect<A, TokenStoreError>) =>
 		Effect.suspend(() => (state.fails[step] ? Effect.fail(DISK_FULL) : effect));
+	/** `step` with `around` told of its start and its end. */
+	const told = <A, E>(name: keyof typeof state.fails, step: Effect.Effect<A, E>) =>
+		Effect.suspend(() => state.around(`before ${name}`)).pipe(
+			Effect.andThen(step),
+			Effect.tap(() => state.around(`after ${name}`)),
+		);
 	const store: TokenStoreShape = {
-		read: unless("read", inner.read),
+		read: told(
+			"read",
+			Effect.tap(unless("read", inner.read), () =>
+				Effect.suspend(() => (lock.isHeld() ? state.afterLockedRead : Effect.void)),
+			),
+		),
 		write: (record) =>
-			Effect.suspend(() => {
-				return Effect.andThen(state.beforeWrite, unless("write", inner.write(record)));
-			}),
-		clear: Effect.suspend(() => Effect.andThen(state.beforeClear, unless("clear", inner.clear))),
+			told(
+				"write",
+				Effect.suspend(() => Effect.andThen(state.beforeWrite, unless("write", inner.write(record)))),
+			),
+		clear: told(
+			"clear",
+			Effect.suspend(() => Effect.andThen(state.beforeClear, unless("clear", inner.clear))),
+		),
 		withLock: (effect) =>
 			Effect.suspend(() => {
 				state.locks += 1;
-				return inner.withLock(effect);
+				return Effect.andThen(
+					state.beforeLock,
+					lock.withLock(
+						Effect.andThen(
+							Effect.suspend(() => state.afterLock),
+							effect,
+						),
+					),
+				);
 			}),
 		protection: inner.protection,
 	};
@@ -50,9 +83,11 @@ export const faulty = (inner: TokenStoreShape) => {
 export interface WorldOptions<E> extends TestAuthServerOptions {
 	readonly validate?: OAuthClientOptions<E, never>["validate"];
 	readonly endpoints?: OAuthClientOptions<E, never>["endpoints"];
+	/** How long a request may take. */
+	readonly timeout?: Duration.Input;
 }
 
-export const makeWorld = <E = never>({ validate, endpoints, ...serverOptions }: WorldOptions<E> = {}) =>
+export const makeWorld = <E = never>({ validate, endpoints, timeout, ...serverOptions }: WorldOptions<E> = {}) =>
 	Effect.gen(function* () {
 		const server = TestAuthServer.make(serverOptions);
 		const issuer = Context.get(yield* Layer.build(server.layer), HttpClient.HttpClient);
@@ -66,6 +101,7 @@ export const makeWorld = <E = never>({ validate, endpoints, ...serverOptions }: 
 				issuer: server.issuer,
 				clientId: CLIENT_ID,
 				scopes: ["read", "offline_access"],
+				...(timeout === undefined ? {} : { timeout }),
 				...(over.validate === undefined ? {} : { validate: over.validate }),
 				...(over.endpoints === undefined ? {} : { endpoints: over.endpoints }),
 			}).pipe(Effect.provideService(HttpClient.HttpClient, http), Effect.orDie);

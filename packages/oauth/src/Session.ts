@@ -6,6 +6,7 @@ import type { BrowserError } from "./Browser.js";
 import { Browser } from "./Browser.js";
 import type { Point } from "./internal/reached.js";
 import { Reached } from "./internal/reached.js";
+import { DISCARD_TIMEOUT } from "./internal/request.js";
 import type { CallbackError } from "./LoopbackCallback.js";
 import { LoopbackCallback } from "./LoopbackCallback.js";
 import type { OAuthClient } from "./OAuthClient.js";
@@ -15,14 +16,26 @@ import { TokenSet } from "./TokenSet.js";
 import type { SignInRecord } from "./TokenStore.js";
 import { TokenStore, TokenStoreError } from "./TokenStore.js";
 
-/** The most that revoking tokens nobody gets may take: the caller is waiting for another error. */
-const DISCARD_TIMEOUT = Duration.seconds(5);
-
 /**
- * How long the write before a request may take. A holder that was suspended for longer in the middle of it may have lost
- * the lock, which lasts a day, and with it the right to send the token it had read.
+ * How far the clock may be, on or back, from the {@link Times} of a lock for it to be this holder's still: an hour less
+ * than the day after which the store lets another program have it.
  */
-const LONGEST_WRITE = Duration.hours(12);
+const SURE_HOLD = Duration.toMillis(Duration.hours(23));
+
+/** The lock may be another program's by now. Never leaves this module. */
+class Stopped {
+	readonly _tag = "Stopped";
+}
+const isStopped = (error: unknown): boolean => error instanceof Stopped;
+
+/** When the lock was asked for, and when it was taken: the clock may be set while the holder waits for it. */
+type Times = readonly [asked: number, taken: number];
+
+/** Fails as {@link Stopped} unless the lock of these times is certainly held still. */
+const stillHeld = (times: Times): Effect.Effect<void, Stopped> =>
+	Effect.flatMap(Clock.currentTimeMillis, (now) =>
+		times.every((time) => Math.abs(now - time) < SURE_HOLD) ? Effect.void : Effect.fail(new Stopped()),
+	);
 
 /**
  * There is no usable sign-in, and the person signs in again.
@@ -64,7 +77,11 @@ const signInRequired = (reason: SignInRequired["reason"]) => SignInRequired.make
  * @public
  */
 export interface SessionOptions<E> {
-	/** The client. It must be for the issuer, client id and `resource` that the `TokenStore` keeps. */
+	/**
+	 * The client. It must be for the issuer, client id and `resource` that the
+	 * `TokenStore` keeps. Its `validate` uses the tokens it is given and never
+	 * this session, which would wait for the lock that its own refresh holds.
+	 */
 	readonly client: OAuthClient<NoInfer<E>> & {
 		// The one place `E` is read from. Each entry point has declarations of its own, so a client from the root is matched
 		// by its shape here, and `refresh` would add `OAuthSaveFailed` to `E`, which a session never fails with.
@@ -111,14 +128,21 @@ export interface SignInWithOpenOptions<R> extends SignInOptions {
 	readonly open: (url: string) => Effect.Effect<void, never, R>;
 }
 
-/**
- * What is still to be done to the stored record of the refresh `id`: put `record` in its place, or clear it for
- * `undefined`.
- */
+/** What is still to be done to the stored record that `owns` knows: put `record` in its place, or clear it for `undefined`. */
 interface Settlement {
-	readonly id: string;
+	readonly owns: (stored: SignInRecord) => boolean;
 	readonly record: SignInRecord | undefined;
 }
+
+/** The token in the clear, to compare it. */
+const plain = (token: Redacted.Redacted<string> | undefined): string | undefined =>
+	token === undefined ? undefined : Redacted.value(token);
+
+/** A record with this set of tokens, whether a refresh of it is pending or not. An issuer may repeat one of the two. */
+const hasTokens =
+	(set: TokenSet): Settlement["owns"] =>
+	({ tokens }) =>
+		plain(tokens.accessToken) === plain(set.accessToken) && plain(tokens.refreshToken) === plain(set.refreshToken);
 
 /** Runs a step of the client, and hears what it reached. */
 const heeding =
@@ -131,6 +155,10 @@ const heeding =
 /** Whether the issuer itself refused a refresh and spent nothing. A proxy sends no OAuth error code. */
 const isRefusedUnspent = ({ status, error }: OAuthRequestFailed): boolean =>
 	status !== undefined && status >= 400 && status < 500 && error !== undefined && error !== "invalid_grant";
+
+/** Whether `then` is less than `millis` ago. A clock that was set back does not say, which counts as too long. */
+const isWithin = (then: number, millis: number): Effect.Effect<boolean> =>
+	Effect.map(Clock.currentTimeMillis, (now) => now >= then && now - then < millis);
 
 /** The stored access token, where it is good now and is not the one that was refused. */
 const usable = (
@@ -174,14 +202,21 @@ const usable = (
  * redirects or retries by itself, can send a token twice and end the sign-in,
  * and nothing here can tell. Give the client one without.
  *
- * A refresh that has begun cannot be interrupted, so that no new token is
- * lost. It takes as long as the client's limits and the store allow, about a
- * minute at most with the defaults and a store that answers.
+ * A refresh that has begun cannot be interrupted until its new tokens are
+ * stored, or until the store has failed to take them. It takes as long as the
+ * client's limits and the store allow, about a minute at most with the
+ * defaults and a store that answers.
+ *
+ * A call can wait for the lock twice. Where the program was stopped for 23
+ * hours or more while it had the lock, or the clock was set by as much, the
+ * call gives the lock back and starts over once. That second wait can be
+ * interrupted, and the new tokens of a refresh are then only in memory.
  *
  * Nothing of a good sign-in is kept in memory, because another process may
- * sign out: each call reads the store. Only what a failed write left to do is
- * remembered, and done before anything else by the next call that takes the
- * lock.
+ * sign out: each call reads the store. Only what a failed write or clear left
+ * to do is remembered, and done before anything else by the next call, and
+ * the tokens that `signOut` could not revoke, for the next `signOut`. Both are
+ * lost when the program ends.
  *
  * @example
  * ```ts
@@ -269,8 +304,9 @@ export class Session<E = never> {
 	 * sign-in meanwhile.
 	 *
 	 * `busy` also says that another process took the lock over during a refresh,
-	 * which it can after a day. Then nothing of the other's is touched. Try
-	 * again.
+	 * which it can after a day, or that this one was stopped twice while it
+	 * held the lock, for about a day or by a clock that was set that far. Then
+	 * nothing of the other's is touched. Try again.
 	 */
 	readonly accessToken: Effect.Effect<
 		Redacted.Redacted<string>,
@@ -298,12 +334,19 @@ export class Session<E = never> {
 	 * @remarks
 	 * The store is cleared whatever becomes of the revocation, which is sent
 	 * once. `OAuthRequestFailed` then says that the issuer may still accept the
-	 * tokens. A store that cannot be read is cleared too, without a revocation,
-	 * and the failure is the read's. A store that cannot be cleared is the
-	 * failure that counts most: the sign-in is still there.
+	 * tokens. Call it again to revoke them: this session keeps them for that,
+	 * unless another sign-in is stored by then. A store that cannot be read is cleared
+	 * too, without a revocation of what it held, and the failure is the read's.
 	 *
-	 * Where it cannot get the store's lock, it fails as `TokenStoreError` and has
-	 * done nothing.
+	 * A store that cannot be cleared is the failure that counts most: the
+	 * sign-in is still there. This session then answers no token of that set,
+	 * and its next call clears it first. Another process may still use what is
+	 * stored until then. Where the revocation failed too, it may also refresh:
+	 * its new set is another one, which brings the sign-in back, here as well.
+	 * Where the store could not be read either, sign out again.
+	 *
+	 * Where it cannot get the store's lock, or was stopped twice while it
+	 * held it, it fails as `TokenStoreError` with `busy` and has done nothing.
 	 *
 	 * An access token already given out may stay good until it expires.
 	 */
@@ -329,35 +372,86 @@ export class Session<E = never> {
 		Effect.gen(function* () {
 			const store = yield* TokenStore;
 			const resendMillis = resendWithin === undefined ? 0 : Duration.toMillis(resendWithin);
-			/** What a write or clear that failed left to do. Set and settled under the lock alone. */
+			/** What a write or clear left to do that failed or was not done. Set and settled under the lock alone. */
 			let owed: Settlement | undefined;
+			/** The tokens of a sign-out whose revocation failed, for the next one, unless that finds another sign-in stored. */
+			let unrevoked: TokenSet | undefined;
+
+			/** Revokes tokens that nobody gets. Its failure changes nothing for the caller. */
+			const discard = (tokens: TokenSet): Effect.Effect<void> =>
+				client.revoke({ tokens }).pipe(Effect.timeoutOption(DISCARD_TIMEOUT), Effect.ignoreCause);
 
 			/**
-			 * Does what is due to the record of one refresh, and answers whether the record was still that refresh's. A
-			 * holder that lost the lock finds another one, which is not its to change. What fails stays owed.
+			 * Runs `step` under the lock, with its times. One that may have lost the lock has given it back, and starts over once.
 			 */
-			const settle = (due: Settlement): Effect.Effect<boolean, TokenStoreError> =>
+			const underLock = <A, E1, R>(
+				step: (times: Times) => Effect.Effect<A, E1 | Stopped, R>,
+			): Effect.Effect<A, Exclude<E1, Stopped> | TokenStoreError, R> => {
+				const once = Effect.flatMap(Clock.currentTimeMillis, (asked) =>
+					store.withLock(Effect.flatMap(Clock.currentTimeMillis, (taken) => step([asked, taken]))),
+				);
+				const busy = TokenStoreError.make({
+					reason: "busy",
+					message: "the program was stopped, or the clock was set, while it used the stored sign-in: try again",
+				});
+				const orElse = <E2>(next: Effect.Effect<A, E2, R>) => Effect.catchIf(once, isStopped, () => next);
+				// None is left. The types cannot tell, since `E1` may be anything.
+				return orElse(orElse(Effect.fail(busy))) as Effect.Effect<A, Exclude<E1, Stopped> | TokenStoreError, R>;
+			};
+
+			/**
+			 * The one way to a write or a clear: reads the store, and runs `step` with what it read. `step` changes the store
+			 * before it does anything else that takes time, so the change is made only where the lock is certainly held, and
+			 * on a read that is not older than the clock can tell: where the clock was set back since, it reads again.
+			 */
+			const onRead = <A, E1, R>(
+				times: Times,
+				step: (read: Exit.Exit<Option.Option<SignInRecord>, TokenStoreError>) => Effect.Effect<A, E1, R>,
+			): Effect.Effect<A, E1 | Stopped, R> =>
 				Effect.gen(function* () {
-					owed = due;
-					const found = yield* store.read;
-					const own = Option.isSome(found) && found.value.pending?.id === due.id;
-					if (own) yield* due.record === undefined ? store.clear : store.write(due.record);
-					owed = undefined;
-					return own;
+					const readAt = yield* Clock.currentTimeMillis;
+					const read = yield* Effect.exit(store.read);
+					yield* stillHeld(times);
+					return yield* (yield* Clock.currentTimeMillis) < readAt ? onRead(times, step) : step(read);
 				});
 
-			/** What is stored now, and its access token where that can be used. */
-			const look = (refused: Redacted.Redacted<string> | undefined) =>
+			/**
+			 * Does what is owed to one record, and answers whether that was still the one stored. Another one is not this
+			 * session's to change. What fails, or is not done, stays owed.
+			 */
+			const settle = (times: Times) =>
+				onRead(times, (read) =>
+					Effect.gen(function* () {
+						const found = yield* read;
+						if (owed === undefined) return false;
+						const { owns, record } = owed;
+						const own = Option.isSome(found) && owns(found.value);
+						if (own) yield* record === undefined ? store.clear : store.write(record);
+						owed = undefined;
+						if (Option.isNone(found) && record !== undefined) {
+							// Somebody signed out. The next sign-out here revokes them again, since this one may fail.
+							unrevoked = record.tokens;
+							yield* discard(record.tokens);
+						}
+						return own;
+					}),
+				);
+
+			/** What was read, and its access token where that can be used. */
+			const look = (
+				read: Effect.Effect<Option.Option<SignInRecord>, TokenStoreError>,
+				refused: Redacted.Redacted<string> | undefined,
+			) =>
 				Effect.gen(function* () {
-					const found = yield* store.read;
+					const found = yield* read;
 					if (Option.isNone(found)) return yield* signInRequired("none");
 					return { record: found.value, good: yield* usable(found.value, refused) };
 				});
 
-			/** The answer of a holder that lost the lock: what the store has now, and no request. */
+			/** The answer where the record is no longer this refresh's: what the store has now, and no request. */
 			const answerStored = (refused: Redacted.Redacted<string> | undefined) =>
 				Effect.gen(function* () {
-					const { good } = yield* look(refused);
+					const { good } = yield* look(store.read, refused);
 					if (good !== undefined) return good;
 					return yield* TokenStoreError.make({
 						reason: "busy",
@@ -367,45 +461,46 @@ export class Session<E = never> {
 
 			/** What a failed refresh leaves to do, or `undefined` where the old token may be spent and `pending` stays. */
 			const dueAfter = (
-				id: string,
+				owns: Settlement["owns"],
 				previous: SignInRecord,
 				granted: boolean,
 				error: unknown,
 			): Settlement | undefined => {
 				// Before the error is looked at, which is `validate`'s own by now: the old token is spent and the new one revoked.
-				if (granted) return { id, record: undefined };
+				if (granted) return { owns, record: undefined };
 				// Anything else is a defect of the transport, or one of the client's own two errors.
 				const failure = error as OAuthExpired | OAuthRequestFailed | undefined;
-				if (failure?._tag === "OAuthExpired") return { id, record: undefined };
+				if (failure?._tag === "OAuthExpired") return { owns, record: undefined };
 				if (failure?._tag !== "OAuthRequestFailed") return undefined;
 				// With the `pending` that was there: that this request was not sent says nothing of an earlier one.
-				if (failure.reason === "not_sent") return { id, record: previous };
-				return isRefusedUnspent(failure) && previous.pending === undefined ? { id, record: previous } : undefined;
+				if (failure.reason === "not_sent") return { owns, record: previous };
+				return isRefusedUnspent(failure) && previous.pending === undefined ? { owns, record: previous } : undefined;
 			};
 
 			/** Sends the refresh token of `previous`, from the write of `pending` to the record's settling. */
-			const refresh = (
-				previous: SignInRecord,
-				readAt: number,
-				refused: Redacted.Redacted<string> | undefined,
-			): Effect.Effect<Redacted.Redacted<string>, SignInRequired | OAuthRequestFailed | TokenStoreError | E> =>
+			const refresh = (previous: SignInRecord, times: Times, refused: Redacted.Redacted<string> | undefined) =>
 				Effect.gen(function* () {
 					const { tokens, pending } = previous;
 					const id = yield* Effect.sync(() => randomUUID());
-					const sentAt = pending?.sentAt ?? readAt;
+					const owns: Settlement["owns"] = (stored) => stored.pending?.id === id;
+					const sentAt = pending?.sentAt ?? (yield* Clock.currentTimeMillis);
 					yield* store.write({ tokens, pending: { id, sentAt, resent: pending !== undefined } });
-					// The write can take long, and a laptop can sleep in it.
-					const longest = pending === undefined ? Duration.toMillis(LONGEST_WRITE) : resendMillis;
-					if ((yield* Clock.currentTimeMillis) - sentAt >= longest) return yield* signInRequired("in_doubt");
+					// The write can take long. Where the lock may be lost, this one hides what others stored, and `pending` stays.
+					yield* stillHeld(times);
+					if (pending !== undefined && !(yield* isWithin(sentAt, resendMillis)))
+						return yield* signInRequired("in_doubt");
 
 					const reached = new Set<Point>();
-					const saving: { ended?: Exit.Exit<boolean, TokenStoreError> } = {};
+					const saving: { ended?: Exit.Exit<boolean, TokenStoreError | Stopped> } = {};
 					const exit = yield* client
 						.refresh({
 							tokens,
 							save: (next) =>
-								Effect.map(Effect.exit(settle({ id, record: { tokens: next } })), (ended) => {
-									saving.ended = ended;
+								Effect.suspend(() => {
+									owed ??= { owns, record: { tokens: next } };
+									return Effect.map(Effect.exit(settle(times)), (ended) => {
+										saving.ended = ended;
+									});
 								}),
 						})
 						.pipe(heeding(reached), Effect.exit);
@@ -415,10 +510,11 @@ export class Session<E = never> {
 						return own ? exit.value.accessToken : yield* answerStored(refused);
 					}
 					const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-					const due = dueAfter(id, previous, reached.has("granted"), error);
+					const due = dueAfter(owns, previous, reached.has("granted"), error);
 					if (due !== undefined) {
 						// A store that fails now changes nothing about the refresh's own failure, and stays owed.
-						const own = yield* Effect.orElseSucceed(settle(due), () => true);
+						owed ??= due;
+						const own = yield* Effect.catchTag(settle(times), "TokenStoreError", () => Effect.succeed(true));
 						if (!own) return yield* answerStored(refused);
 					}
 					if (!reached.has("granted") && (error as OAuthExpired | undefined)?._tag === "OAuthExpired") {
@@ -429,33 +525,31 @@ export class Session<E = never> {
 				});
 
 			/** A good token under the lock: the one another caller saved, or a new one. */
-			const renew = (refused: Redacted.Redacted<string> | undefined) =>
+			const renew = (times: Times, refused: Redacted.Redacted<string> | undefined) =>
 				Effect.gen(function* () {
-					if (owed !== undefined) yield* Effect.uninterruptible(settle(owed));
-					const readAt = yield* Clock.currentTimeMillis;
-					const { record, good } = yield* look(refused);
-					if (good !== undefined) return good;
-					const { pending } = record;
-					if (pending !== undefined) {
-						// A clock that was set back does not say how long ago it was.
-						const mayResend = !pending.resent && readAt >= pending.sentAt && readAt - pending.sentAt < resendMillis;
-						if (!mayResend) return yield* signInRequired("in_doubt");
-					}
-					return yield* Effect.uninterruptible(refresh(record, readAt, refused));
+					if (owed !== undefined) yield* Effect.uninterruptible(settle(times));
+					return yield* onRead(times, (read) =>
+						Effect.gen(function* () {
+							const { record, good } = yield* look(read, refused);
+							if (good !== undefined) return good;
+							const { pending } = record;
+							if (pending !== undefined) {
+								const mayResend = !pending.resent && (yield* isWithin(pending.sentAt, resendMillis));
+								if (!mayResend) return yield* signInRequired("in_doubt");
+							}
+							return yield* Effect.uninterruptible(refresh(record, times, refused));
+						}),
+					);
 				});
 
 			const answer = (refused?: Redacted.Redacted<string>) =>
 				Effect.gen(function* () {
 					if (owed === undefined) {
-						const { good } = yield* look(refused);
+						const { good } = yield* look(store.read, refused);
 						if (good !== undefined) return good;
 					}
-					return yield* store.withLock(renew(refused));
+					return yield* underLock((times) => renew(times, refused));
 				});
-
-			/** Revokes tokens that could not be stored. Its failure changes nothing for the caller. */
-			const discard = (tokens: TokenSet): Effect.Effect<void> =>
-				client.revoke({ tokens }).pipe(Effect.timeoutOption(DISCARD_TIMEOUT), Effect.ignoreCause);
 
 			const signIn = Effect.fn("effected.oauth.Session.signIn")(function* <R>(
 				options: SignInOptions & { readonly open?: SignInWithOpenOptions<R>["open"] | undefined } = {},
@@ -481,13 +575,17 @@ export class Session<E = never> {
 					Effect.gen(function* () {
 						const tokens = yield* restore(Effect.flatMap(authorized, client.exchange));
 						let stored = false;
-						const write = Effect.gen(function* () {
-							yield* store.write({ tokens });
-							stored = true;
-							owed = undefined;
-						});
+						// It rests on no read: the later write stays, whatever it replaces.
+						const write = (times: Times) =>
+							Effect.gen(function* () {
+								yield* stillHeld(times);
+								yield* store.write({ tokens });
+								stored = true;
+								owed = undefined;
+								unrevoked = undefined;
+							});
 						// The wait for the lock can be interrupted, and the write cannot.
-						yield* restore(store.withLock(Effect.uninterruptible(write))).pipe(
+						yield* restore(underLock((times) => Effect.uninterruptible(write(times)))).pipe(
 							Effect.onError(() => (stored ? Effect.void : discard(tokens))),
 						);
 						return tokens;
@@ -495,27 +593,34 @@ export class Session<E = never> {
 				);
 			}) as Session<E>["signIn"];
 
-			const signOut = store.withLock(
+			const signOut = underLock((times) =>
 				Effect.uninterruptibleMask((restore) =>
-					Effect.gen(function* () {
-						const read = yield* Effect.exit(store.read);
-						const record = Exit.isSuccess(read) ? Option.getOrUndefined(read.value) : undefined;
-						// The newest tokens of the sign-in, which may be ones that could not be stored.
-						const newest = record !== undefined && owed?.id === record.pending?.id ? owed?.record : undefined;
-						const tokens = (newest ?? record)?.tokens;
-						if (owed !== undefined) owed = { id: owed.id, record: undefined };
-						const cleared = yield* Effect.exit(store.clear);
-						if (Exit.isSuccess(cleared)) owed = undefined;
+					onRead(times, (read) =>
+						Effect.gen(function* () {
+							const record = Exit.isSuccess(read) ? Option.getOrUndefined(read.value) : undefined;
+							// The newest tokens of the sign-in, which may be ones that could not be stored, or not be revoked by the last
+							// sign-out. Another sign-in that is stored now has replaced them.
+							const replaced = record !== undefined && owed?.owns(record) !== true;
+							const newest = replaced ? undefined : (owed?.record?.tokens ?? unrevoked);
+							const tokens = newest ?? record?.tokens;
+							// Until it is cleared, no token of it is answered. One that cannot be read is known only by what was owed.
+							if (record !== undefined) owed = { owns: hasTokens(record.tokens), record: undefined };
+							else if (owed !== undefined) owed = { owns: owed.owns, record: undefined };
+							const cleared = yield* Effect.exit(store.clear);
+							if (Exit.isSuccess(cleared)) owed = undefined;
 
-						const reached = new Set<Point>();
-						const revoked =
-							tokens === undefined
-								? Exit.void
-								: yield* Effect.exit(restore(client.revoke({ tokens }).pipe(heeding(reached))));
-						yield* cleared;
-						yield* read;
-						if (!reached.has("no_revocation_endpoint")) yield* revoked;
-					}),
+							unrevoked = tokens;
+							const reached = new Set<Point>();
+							const revoked =
+								tokens === undefined
+									? Exit.void
+									: yield* Effect.exit(restore(client.revoke({ tokens }).pipe(heeding(reached))));
+							if (Exit.isSuccess(revoked)) unrevoked = undefined;
+							yield* cleared;
+							yield* read;
+							if (!reached.has("no_revocation_endpoint")) yield* revoked;
+						}),
+					),
 				),
 			);
 

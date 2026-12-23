@@ -5,15 +5,12 @@ import { discover } from "./internal/discovery.js";
 import { checkEndpoints, checkIssuer } from "./internal/endpoints.js";
 import { Reached } from "./internal/reached.js";
 import type { Answer } from "./internal/request.js";
-import { TIMEOUT } from "./internal/request.js";
+import { DISCARD_TIMEOUT, TIMEOUT } from "./internal/request.js";
 import type { Operation } from "./internal/tokenRequest.js";
 import { failed, post } from "./internal/tokenRequest.js";
 import type { OAuthMetadataError } from "./OAuthError.js";
 import { OAuthExpired, OAuthRequestFailed, OAuthSaveFailed } from "./OAuthError.js";
 import type { TokenSet } from "./TokenSet.js";
-
-/** The most that revoking tokens nobody gets may take: the caller is waiting for another error. */
-const DISCARD_TIMEOUT = Duration.seconds(5);
 
 /**
  * Where an issuer answers. Each address is https, or http on a loopback host

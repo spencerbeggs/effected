@@ -7,6 +7,8 @@ import { neverSent } from "./neverSent.js";
 
 /** How long a request may take, unless the caller says otherwise. */
 export const TIMEOUT = Duration.seconds(30);
+/** The most that revoking tokens nobody gets may take: the caller is waiting for another error. */
+export const DISCARD_TIMEOUT = Duration.seconds(5);
 /** The most of an answer that is read. A token set and a metadata document are a few KiB. */
 const ANSWER_LIMIT = "64 KiB";
 

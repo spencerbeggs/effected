@@ -72,6 +72,34 @@ describe("signIn", () => {
 		}),
 	);
 
+	inWorld("asks for the lock again where it slept for a day before it stored them, and then says busy", {}, (world) =>
+		Effect.gen(function* () {
+			const session = yield* world.makeSession();
+			const step = session.signIn({ open: (url) => consentAt(world.server, url) }).pipe(Effect.provide(Crypto));
+			let sleeps = 1;
+			world.state.afterLock = Effect.suspend(() => (sleeps-- > 0 ? TestClock.adjust("23 hours") : Effect.void));
+			assert.strictEqual(yield* outcome(step), access(1));
+			assert.strictEqual(world.state.locks, 2);
+			sleeps = 2;
+			assert.strictEqual(yield* outcome(step), "TokenStoreError busy");
+			assertHolds(yield* world.stored, { refreshToken: refreshToken(1) });
+			assert.deepStrictEqual(yield* world.sent, [`revoke ${refreshToken(2)}`]);
+		}),
+	);
+
+	inWorld("replaces also the tokens that a sign-out could not revoke", {}, (world) =>
+		Effect.gen(function* () {
+			yield* signedIn(world);
+			const session = yield* world.makeSession();
+			yield* world.server.next("offline");
+			assert.strictEqual(yield* outcome(session.signOut), "revoke not_sent");
+			yield* session.signIn({ open: (url) => consentAt(world.server, url) }).pipe(Effect.provide(Crypto));
+			yield* world.store.clear;
+			assert.strictEqual(yield* outcome(session.signOut), "done");
+			assert.deepStrictEqual(yield* world.sent, []);
+		}),
+	);
+
 	inWorld("opens the default browser where the caller opens nothing", {}, (world) =>
 		Effect.gen(function* () {
 			let opened: string | undefined;

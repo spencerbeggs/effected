@@ -57,10 +57,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T09:42:01Z
+  at: 2026-12-23T14:32:10Z
 x-okfit-integrity:
   generated:
-    body: 7b3ed6ab2423c3f7
+    body: e0e7d3f7c10cff2d
 ---
 
 # `@effected/oauth`
@@ -244,9 +244,10 @@ The stored record is in one of these states. **Good** means that the access toke
 | `invalid_grant` with status 400 | cleared | `expired` |
 | any other failure of the request | `pending` stays | `OAuthRequestFailed` |
 | `validate` fails, dies or takes too long | cleared | its own failure |
-| the record is no longer this refresh's | left alone, nothing revoked | the stored token if it is good, else `none` or `busy` |
+| the record is no longer this refresh's | left alone; where the store is empty, new tokens are revoked | the stored token if it is good, else `none` or `busy` |
 | the write or clear above fails | `pending` stays, and what was due is owed | `TokenStoreError` for new tokens, else the refresh's own failure |
-| more than 12 hours pass in the write of `pending`, or `resendWithin` does | `pending` stays, nothing is sent | `in_doubt` |
+| the lock may be lost, after the write of `pending` or before the end is stored | `pending` stays; nothing is sent in the first case, and the end is owed in the second | starts over once, then `busy`; after the first case that finds `in_doubt` |
+| `resendWithin` has ended by then | `pending` stays, nothing is sent | `in_doubt` |
 
 | A crash | Leaves |
 | --- | --- |
@@ -259,9 +260,22 @@ The stored record is in one of these states. **Good** means that the access toke
 - An earlier request stays in doubt whatever becomes of the second one. So `not_sent` puts the first `pending` back instead of removing it, and a refusal of the second request removes nothing.
 - An error alone cannot say how far a refresh came, since `validate` may fail with an `OAuthRequestFailed` of another client, `not_sent` included. The client says through an internal reference that the grant was answered. The same reference says that there is no revocation endpoint, which is `not_sent` as well and no failure of `signOut`.
 - From the write of `pending` until the record is settled nothing can be interrupted. The waits for the lock can.
-- What a failed write or clear left to do is **owed**: it is kept in memory with the refresh's `id`, and the next call that takes the lock does it first, where the stored `pending` still has that `id`. This is the only thing a session remembers. Another process sees `pending` meanwhile and sends nothing. A process that ends with new tokens owed has lost the sign-in, so that call fails although the tokens are good.
+- What a failed write or clear left to do is **owed**: it is kept in memory with the refresh's `id`, and the next call does it first, under the lock, where the stored `pending` still has that `id`. A session remembers this and the tokens it could not revoke, and nothing else. Another process sees `pending` meanwhile and sends nothing. A process that ends with new tokens owed has lost the sign-in, so that call fails although the tokens are good.
 - `pending` hides no good token: a refresh that began because one API refused a token leaves it usable for the others until it ends.
-- The 12 hours bound a suspended holder. One that reads the record, sleeps past the lock's 24 hours in its write and wakes would send a token that another process has spent. Nothing bounds a sleep between that look at the clock and the request, which is a few instructions.
+- **One rule** holds for every write and clear under the lock. It is made only where the clock is less than 23 hours, on or back, from the time the lock was asked for and from the time it was taken, and where the read it rests on is fresh: the clock is not behind the time it was made. The lock is another program's to take once it is 24 hours old or dated 24 hours ahead, so within 23 hours it is certainly held still, and nobody else can have changed what was read. A read that is not fresh is made again in place. A lock that may be lost is given back and the call starts over once, with the change owed, and says `busy` the second time. So what is owed is settled under a lock that is held.
+
+| Write or clear | Rests on |
+| --- | --- |
+| `pending` | the read of the record that is refreshed |
+| the end of a refresh: new tokens, what was there before, or a clear; at once, or later when owed | a read of its own, which must still show this refresh's `id`, or the set that was signed out of |
+| the clear of `signOut` | the read of the tokens it revokes; nothing is cleared or revoked before it starts over |
+| the write of `signIn` | no read: the later write stays, whatever it replaces. Only the time counts. After the second time the tokens are revoked |
+
+- The request rests on the write of `pending`, so the time is looked at once more between the two. Where the lock may be lost, another program may have spent the token, and the late write hides its record behind this refresh's own `id`. `pending` then stays, which costs a sign-in and sends nothing.
+- What remains is a stop inside the store's own write or clear, or in the few instructions between the look at the clock and what follows it: a holder that sleeps there past the lock's 24 hours still puts its record over a newer one. A clock that is set by 24 hours or more, on or back, inside a write or clear counts like that sleep. A sleep of over a day under the lock is not seen either where the clock is set back during it so far that less than 23 hours show: for a sleep of 24.5 hours, a little over 1.5 hours are enough.
+- A clock that steps once at any read, write or clear of a refresh, of an offline refresh or of a sign-out costs nothing, also where a second program waits for the lock or takes it over: the next program gets a token or `none`, even where this one ends right after the call. The exception is a sleep of over 24 hours inside a write or clear, as above. No token is sent twice then either. A program that ends within a refresh leaves `pending`, whatever the clock does.
+- A failed clear of `signOut` is owed as well, for the set of tokens that was stored, both of them compared: an issuer may answer an access token again. The session answers no token of that set, and the next call clears it first. A set that somebody stored since drops it, and another program's refresh is such a set. A store that can neither be read nor cleared leaves nothing owed unless something was.
+- The tokens that a `signOut` could not revoke are kept for the next one, also where the store is empty by then. They are the newest set, which may never have been stored. Another sign-in that is stored by then, or stored by `signIn` here, has replaced them. New tokens that are owed and find the store empty are revoked at once, since somebody signed out, and kept for the next `signOut` as well, because that revocation may fail. In one case the new tokens of a refresh are never revoked: it sleeps for over a day, and a `signOut` of the same session fails to clear the store meanwhile. What the sign-out owes stays, and the new tokens are dropped.
 - `answerStored` does not start over. A store whose reads do not show its writes would make a loop of it, with a request in each turn.
 - `signIn` reads the store first, waits for the person without the lock, and writes under it. It revokes what it could not store within 5 seconds. Of two at once the later write stays. The replaced one is not revoked.
 - `signOut` clears before it revokes, so that a revocation that hangs or is interrupted leaves nobody signed in here. A failed clear is reported before a failed read, and that before a failed revocation.

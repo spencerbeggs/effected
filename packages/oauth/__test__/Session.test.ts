@@ -367,14 +367,41 @@ describe("resendWithin", () => {
 });
 
 describe("a holder that was suspended", () => {
-	inWorld("for half a day while it wrote sends nothing", {}, (world) =>
+	/** Runs `step` in the next write alone. */
+	const inNextWrite = (world: World, step: Effect.Effect<unknown, unknown>) => {
+		world.state.beforeWrite = Effect.suspend(() => {
+			world.state.beforeWrite = Effect.void;
+			return Effect.asVoid(Effect.orDie(step));
+		});
+	};
+
+	for (const [what, move] of [
+		["25 hours", TestClock.adjust("25 hours")],
+		["until the clock was set back by more than a day", TestClock.setTime(3_600_000)],
+	] as const) {
+		// The lock may be another program's by then, and the write has hidden what that one stored.
+		inWorld(`for ${what} in the write sends no token that another program has spent`, {}, (world) =>
+			Effect.gen(function* () {
+				const tokens = yield* signedIn(world);
+				yield* TestClock.adjust("40 hours");
+				const session = yield* world.makeSession();
+				const theirs = Effect.flatMap(world.client.refresh({ tokens }), (next) => world.store.write({ tokens: next }));
+				inNextWrite(world, Effect.andThen(move, theirs));
+				assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired in_doubt");
+				assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
+			}),
+		);
+	}
+
+	inWorld("while the clock was set back goes on", {}, (world) =>
 		Effect.gen(function* () {
 			yield* signedIn(world);
 			yield* anHourLater;
 			const session = yield* world.makeSession();
-			world.state.beforeWrite = TestClock.adjust("12 hours");
-			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired in_doubt");
-			assert.deepStrictEqual(yield* world.sent, []);
+			inNextWrite(world, TestClock.setTime(3_599_999));
+			assert.strictEqual(yield* outcome(session.accessToken), access(2));
+			assert.strictEqual(world.state.locks, 1);
+			assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
 		}),
 	);
 
@@ -383,7 +410,7 @@ describe("a holder that was suspended", () => {
 			yield* signedIn(world);
 			yield* anHourLater;
 			const session = yield* world.makeSession();
-			world.state.beforeWrite = TestClock.adjust("5 hours");
+			inNextWrite(world, TestClock.adjust("22 hours"));
 			assert.strictEqual(yield* outcome(session.accessToken), access(2));
 		}),
 	);
@@ -440,6 +467,386 @@ describe("a holder that was suspended", () => {
 	}
 });
 
+describe("a holder that was stopped between its read and what it writes", () => {
+	/** Stops the holder `times` times for `hours`, each time after a read under the lock; others do `meanwhile` at the end. */
+	const stopped = (world: World, hours: number, meanwhile: Effect.Effect<unknown, unknown>, times = 1) => {
+		let left = times;
+		world.state.afterLockedRead = Effect.suspend(() => {
+			if (left === 0) return Effect.void;
+			left -= 1;
+			return Effect.andThen(TestClock.adjust(`${hours} hours`), Effect.asVoid(Effect.orDie(meanwhile)));
+		});
+	};
+	/** Another process refreshes `tokens` and stores what it got. */
+	const refreshes = (world: World, tokens: TokenSet) =>
+		Effect.flatMap(world.client.refresh({ tokens }), (next) => world.store.write({ tokens: next }));
+
+	inWorld("answers what another process refreshed meanwhile", {}, (world) =>
+		Effect.gen(function* () {
+			const tokens = yield* signedIn(world);
+			yield* anHourLater;
+			const session = yield* world.makeSession();
+			stopped(world, 25, refreshes(world, tokens));
+			assert.strictEqual(yield* outcome(session.accessToken), access(2));
+			assertHolds(yield* world.stored, { refreshToken: refreshToken(2), pending: undefined });
+			assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
+			assert.strictEqual(world.state.locks, 2);
+		}),
+	);
+
+	inWorld("does not bring back what another process signed out of", {}, (world) =>
+		Effect.gen(function* () {
+			const { accessToken, refreshToken: first } = yield* world.grant;
+			assert.isDefined(first);
+			// Without `expiresAt` it would be answered again for ever.
+			yield* world.store.write({ tokens: TokenSet.make({ accessToken, refreshToken: first }) });
+			const session = yield* world.makeSession();
+			stopped(world, 25, world.store.clear);
+			assert.strictEqual(yield* outcome(session.refused(accessToken)), "SignInRequired none");
+			assert.isUndefined(yield* world.stored);
+			assert.deepStrictEqual(yield* world.sent, []);
+		}),
+	);
+
+	inWorld("refreshes after all where nobody did anything", {}, (world) =>
+		Effect.gen(function* () {
+			yield* signedIn(world);
+			yield* anHourLater;
+			const session = yield* world.makeSession();
+			stopped(world, 23, Effect.void);
+			assert.strictEqual(yield* outcome(session.accessToken), access(2));
+			assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
+		}),
+	);
+
+	inWorld("reads again where the clock was set back, and keeps the lock", {}, (world) =>
+		Effect.gen(function* () {
+			yield* signedIn(world);
+			yield* anHourLater;
+			const session = yield* world.makeSession();
+			stopped(world, 0, TestClock.setTime(3_599_999));
+			assert.strictEqual(yield* outcome(session.accessToken), access(2));
+			assert.strictEqual(world.state.locks, 1);
+		}),
+	);
+
+	inWorld("reads again where the clock was set back over a sleep that lost the lock", {}, (world) =>
+		Effect.gen(function* () {
+			const tokens = yield* signedIn(world);
+			yield* anHourLater;
+			const session = yield* world.makeSession();
+			// By the clock no time has passed, and what was read is a day old.
+			stopped(world, 25, Effect.andThen(refreshes(world, tokens), TestClock.setTime(3_599_999)));
+			assert.strictEqual(yield* outcome(session.accessToken), access(2));
+			assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
+			assertHolds(yield* world.stored, { refreshToken: refreshToken(2), pending: undefined });
+		}),
+	);
+
+	inWorld("sends no spent token where a clock set back in the wait for the lock hides that it was lost", {}, (world) =>
+		Effect.gen(function* () {
+			const tokens = yield* signedIn(world);
+			yield* TestClock.adjust("4 hours");
+			const session = yield* world.makeSession();
+			world.state.beforeLock = Effect.suspend(() => {
+				world.state.beforeLock = Effect.void;
+				return TestClock.setTime(2 * 3_600_000);
+			});
+			// By the clock 22.5 hours after it asked for the lock, and 24.5 after it got it.
+			stopped(world, 24.5, refreshes(world, tokens));
+			assert.strictEqual(yield* outcome(session.accessToken), access(2));
+			assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
+			assertHolds(yield* world.stored, { refreshToken: refreshToken(2), pending: undefined });
+			assert.strictEqual(world.state.locks, 2);
+		}),
+	);
+
+	inWorld("goes on after less", {}, (world) =>
+		Effect.gen(function* () {
+			yield* signedIn(world);
+			yield* anHourLater;
+			const session = yield* world.makeSession();
+			stopped(world, 22, Effect.void);
+			assert.strictEqual(yield* outcome(session.accessToken), access(2));
+			assert.strictEqual(world.state.locks, 1);
+		}),
+	);
+
+	inWorld("says busy the second time, and has written and sent nothing", {}, (world) =>
+		Effect.gen(function* () {
+			yield* signedIn(world);
+			yield* anHourLater;
+			const session = yield* world.makeSession();
+			stopped(world, 25, Effect.void, 2);
+			assert.strictEqual(yield* outcome(session.accessToken), "TokenStoreError busy");
+			assert.strictEqual(world.state.locks, 2);
+			assertHolds(yield* world.stored, { refreshToken: refreshToken(1), pending: undefined });
+			assert.deepStrictEqual(yield* world.sent, []);
+		}),
+	);
+
+	inWorld("sends no second request of a long resendWithin once the lock may be lost", { graceMs: 1e9 }, (world) =>
+		Effect.gen(function* () {
+			yield* signedIn(world);
+			yield* anHourLater;
+			const session = yield* world.makeSession("4 days");
+			yield* world.server.next("drop_answer");
+			yield* outcome(session.accessToken);
+			world.state.beforeWrite = TestClock.adjust("23 hours");
+			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired in_doubt");
+			assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
+		}),
+	);
+
+	inWorld("stores no new tokens over another sign-in", {}, (world) =>
+		Effect.gen(function* () {
+			yield* signedIn(world);
+			yield* anHourLater;
+			const session = yield* world.makeSession();
+			const other = TokenSet.make({ accessToken: Redacted.make("another") });
+			world.hooks.afterRequest = Effect.sync(() => stopped(world, 25, world.store.write({ tokens: other })));
+			assert.strictEqual(yield* outcome(session.accessToken), "another");
+			assertHolds(yield* world.stored, { accessToken: "another", pending: undefined });
+			assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
+		}),
+	);
+
+	inWorld("stores its new tokens after all where nobody did anything, and answers no ended one", {}, (world) =>
+		Effect.gen(function* () {
+			yield* signedIn(world);
+			yield* anHourLater;
+			const session = yield* world.makeSession();
+			world.hooks.afterRequest = Effect.sync(() => {
+				world.hooks.afterRequest = Effect.void;
+				stopped(world, 25, Effect.void);
+			});
+			assert.strictEqual(yield* outcome(session.accessToken), access(3));
+			assert.deepStrictEqual(yield* world.sent, [REFRESH_1, REFRESH_2]);
+		}),
+	);
+
+	inWorld("clears no other sign-in after a refresh that failed", {}, (world) =>
+		Effect.gen(function* () {
+			yield* signedIn(world);
+			yield* anHourLater;
+			const session = yield* world.makeSession();
+			const other = TokenSet.make({ accessToken: Redacted.make("another") });
+			world.hooks.afterRequest = Effect.sync(() => stopped(world, 25, world.store.write({ tokens: other })));
+			yield* world.server.next({ status: 400, body: '{"error":"invalid_grant"}' });
+			assert.strictEqual(yield* outcome(session.accessToken), "another");
+		}),
+	);
+
+	inWorld("signs out of what is stored by then", {}, (world) =>
+		Effect.gen(function* () {
+			const tokens = yield* signedIn(world);
+			const session = yield* world.makeSession();
+			stopped(world, 25, refreshes(world, tokens));
+			assert.strictEqual(yield* outcome(session.signOut), "done");
+			assert.isUndefined(yield* world.stored);
+			assert.deepStrictEqual(yield* world.sent, [REFRESH_1, `revoke ${refreshToken(2)}`]);
+		}),
+	);
+
+	inWorld("says busy the second time it signs out, and has done nothing", {}, (world) =>
+		Effect.gen(function* () {
+			yield* signedIn(world);
+			const session = yield* world.makeSession();
+			stopped(world, 25, Effect.void, 2);
+			assert.strictEqual(yield* outcome(session.signOut), "TokenStoreError busy");
+			assert.isDefined(yield* world.stored);
+			assert.deepStrictEqual(yield* world.sent, []);
+		}),
+	);
+});
+
+/** Begins `step` beside the caller, and lets it go on for a while: to its end, or until it waits for the clock. */
+const beside = (step: Effect.Effect<unknown, unknown>) =>
+	Effect.gen(function* () {
+		const fiber = yield* Effect.forkDetach(step);
+		for (let turns = 0; turns < 20 && fiber.pollUnsafe() === undefined; turns++) {
+			yield* Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)));
+		}
+		return fiber;
+	});
+
+describe("a refresh that slept for over a day, and somebody who waited for its lock", () => {
+	const sleeps = ["in the read before it stores the new tokens", "in its request"] as const;
+	const waiters = [
+		["another program signs out", "SignInRequired none"],
+		["this one signs out", "SignInRequired none"],
+		["this one asks for a token", access(3)],
+	] as const;
+	for (const sleep of sleeps) {
+		for (const [who, next] of waiters) {
+			// The other one gets the lock right after the next read, between the check of what is stored and the write.
+			inWorld(`${sleep}: ${who}, and that holds`, { timeout: "2 days" }, (world) =>
+				Effect.gen(function* () {
+					yield* signedIn(world);
+					yield* anHourLater;
+					const session = yield* world.makeSession();
+					const other = yield* world.makeSession();
+					const step: Effect.Effect<unknown, unknown> =
+						who === "another program signs out"
+							? other.signOut
+							: who === "this one signs out"
+								? session.signOut
+								: session.accessToken;
+					let waiter: Fiber.Fiber<unknown, unknown> | undefined;
+					const letIn = Effect.gen(function* () {
+						world.state.afterLockedRead = Effect.void;
+						// Not revoked, a sign-in that comes back would work.
+						if (who !== "this one asks for a token") yield* world.server.next("offline");
+						waiter = yield* beside(step);
+					});
+					world.hooks.afterRequest = Effect.suspend(() => {
+						world.hooks.afterRequest = Effect.void;
+						if (sleep === "in its request") {
+							world.state.afterLockedRead = letIn;
+							return TestClock.adjust("25 hours");
+						}
+						world.state.afterLockedRead = Effect.suspend(() => {
+							world.state.afterLockedRead = letIn;
+							return TestClock.adjust("25 hours");
+						});
+						return Effect.void;
+					});
+					yield* outcome(session.accessToken);
+					assert.isDefined(waiter);
+					while (waiter.pollUnsafe() === undefined) yield* TestClock.adjust("1 second");
+					assert.strictEqual(yield* outcome((yield* world.makeSession()).accessToken), next);
+				}),
+			);
+		}
+	}
+});
+
+inWorld(
+	"a refresh that slept for over a day does not undo a sign-out of the session that failed",
+	{ timeout: "2 days" },
+	(world) =>
+		Effect.gen(function* () {
+			yield* signedIn(world);
+			yield* anHourLater;
+			const session = yield* world.makeSession();
+			world.hooks.afterRequest = Effect.gen(function* () {
+				world.hooks.afterRequest = Effect.void;
+				yield* TestClock.adjust("25 hours");
+				world.state.fails.clear = true;
+				yield* world.server.next("offline");
+				yield* beside(session.signOut);
+				world.state.fails.clear = false;
+			});
+			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired none");
+			assert.strictEqual(yield* outcome((yield* world.makeSession()).accessToken), "SignInRequired none");
+		}),
+);
+
+describe("a clock that steps in the middle of a call, after which the program ends", () => {
+	// "Ends" is after the call: what is owed in memory is gone. A program that ends within a refresh leaves `pending`,
+	// wherever the clock is, which "a record left by a program that crashed" has.
+	const steps: ReadonlyArray<readonly [string, number]> = [
+		["back by 1 ms", -1],
+		["back by 2 s", -2_000],
+		["on by 13 hours", 13 * 3_600_000],
+		["on by 25 hours", 25 * 3_600_000],
+	];
+	const TOKEN = /^test-access-token-\d$/;
+	const NONE = /^SignInRequired none$/;
+	/** The call, and the points of the store it passes where the clock stands still. */
+	const calls = [
+		{
+			name: "a refresh",
+			run: (session: Session) => session.accessToken,
+			points: ["read", "read", "write", "read", "write"],
+			next: TOKEN,
+		},
+		{
+			name: "an offline refresh",
+			offline: true,
+			run: (session: Session) => session.accessToken,
+			points: ["read", "read", "write", "read", "write"],
+			next: TOKEN,
+		},
+		{ name: "a sign-out", run: (session: Session) => session.signOut, points: ["read", "clear"], next: NONE },
+	];
+	/** What a second program does, which waits for the lock from `lag` points after the step on, or takes it over. */
+	const seconds = [
+		{ name: "nobody", run: undefined, next: undefined },
+		{ name: "a sign-out", run: (session: Session): Effect.Effect<unknown, unknown> => session.signOut, next: NONE },
+		{
+			name: "a caller",
+			run: (session: Session): Effect.Effect<unknown, unknown> => session.accessToken,
+			next: undefined,
+		},
+	];
+	/** One cell: the clock moves by `by` at the point number `at`. Answers the points passed, and what is wrong. */
+	const cell = (call: (typeof calls)[number], second: (typeof seconds)[number], at: number, by: number, lag = 0) =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* signedIn(world);
+			yield* anHourLater;
+			const passed: Array<string> = [];
+			const others: Array<Fiber.Fiber<unknown, unknown>> = [];
+			const other = yield* world.makeSession();
+			world.state.around = (point) =>
+				Effect.suspend(() => {
+					passed.push(point);
+					const now = passed.length - 1;
+					const move = now !== at ? Effect.void : by < 0 ? TestClock.setTime(3_600_000 + by) : TestClock.adjust(by);
+					if (now !== at + lag || second.run === undefined) return move;
+					world.state.around = () => Effect.void;
+					const begin = Effect.map(beside(second.run(other)), (fiber) => void others.push(fiber));
+					// Not revoked, a sign-in that comes back would work.
+					const offline = second.next === NONE ? world.server.next("offline") : Effect.void;
+					return move.pipe(Effect.andThen(offline), Effect.andThen(begin));
+				});
+			if (call.offline) yield* world.server.next("offline");
+			yield* outcome<unknown, never>(call.run(yield* world.makeSession()));
+			world.state.around = () => Effect.void;
+			for (const fiber of others) while (fiber.pollUnsafe() === undefined) yield* TestClock.adjust("1 second");
+			const last = yield* world.makeSession();
+			let next = yield* outcome(last.accessToken);
+			// An answer that was meant for an earlier request.
+			while (next === "refresh not_sent") next = yield* outcome(last.accessToken);
+			const wrong: Array<string> = [];
+			// The one exception: a sleep past the lock's day within the store's own write or clear, after the last look at the
+			// clock. What it writes late may hide what others did, and nothing here can stop it. No token is sent twice.
+			const late = by >= 24 * 3_600_000 && /write|clear/.test(passed[at] ?? "");
+			if (!late && !((others.length > 0 ? second.next : undefined) ?? call.next).test(next))
+				wrong.push(`the next program got "${next}"`);
+			const sent = (yield* world.sent).filter((request) => request.startsWith("refresh"));
+			if (new Set(sent).size !== sent.length) wrong.push(`sent twice: ${sent.join(", ")}`);
+			if (yield* world.server.signInEnded) wrong.push("the issuer ended the sign-in");
+			return { passed, wrong };
+		}).pipe(Effect.scoped, Effect.provide(TestClock.layer()));
+
+	for (const call of calls) {
+		it.live(`${call.name} sends no token twice, and leaves the next program what it should`, () =>
+			Effect.gen(function* () {
+				const { passed } = yield* cell(call, { name: "nobody", run: undefined, next: undefined }, -1, 0);
+				assert.deepStrictEqual(
+					passed,
+					call.points.flatMap((name) => [`before ${name}`, `after ${name}`]),
+				);
+				const wrong: Array<string> = [];
+				for (const second of seconds) {
+					for (const [what, by] of steps) {
+						for (const [at, point] of passed.entries()) {
+							for (const lag of second.run === undefined ? [0] : [0, 1, 2, 3]) {
+								const found = yield* cell(call, second, at, by, lag);
+								for (const each of found.wrong)
+									wrong.push(`${what}, ${point} (${at}), ${second.name} +${lag}: ${each}`);
+							}
+						}
+					}
+				}
+				assert.strictEqual(wrong.join("\n"), "");
+			}),
+		);
+	}
+});
+
 describe("interrupted", () => {
 	/** Interrupts `step` while it is in the step of the store that `hold` puts the wait into, and lets it go on. */
 	const interruptedIn = <A, E>(hold: (wait: Effect.Effect<void>) => void, step: Effect.Effect<A, E>) =>
@@ -479,6 +886,24 @@ describe("interrupted", () => {
 				world.state.beforeWrite = wait;
 			}, session.accessToken);
 			assertHolds(yield* world.stored, { accessToken: access(2), pending: undefined });
+		}),
+	);
+
+	inWorld("while it stores new tokens after the clock was set back, it still stores them", {}, (world) =>
+		Effect.gen(function* () {
+			yield* signedIn(world);
+			yield* anHourLater;
+			const session = yield* world.makeSession();
+			let reads = 0;
+			world.state.afterLockedRead = Effect.suspend(() => {
+				reads += 1;
+				return reads === 2 ? TestClock.setTime(3_599_999) : Effect.void;
+			});
+			yield* interruptedIn((wait) => {
+				world.hooks.afterRequest = wait;
+			}, session.accessToken);
+			assertHolds(yield* world.stored, { accessToken: access(2), pending: undefined });
+			assert.strictEqual(yield* outcome((yield* world.makeSession()).accessToken), access(2));
 		}),
 	);
 
@@ -767,6 +1192,9 @@ describe("signOut", () => {
 			assert.isUndefined(yield* world.stored);
 			assert.deepStrictEqual(yield* world.sent, [`revoke ${refreshToken(1)}`]);
 			assert.strictEqual(world.state.locks, 2);
+			// Nothing is left to do, so the next call needs no lock.
+			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired none");
+			assert.strictEqual(world.state.locks, 2);
 		}),
 	);
 
@@ -861,6 +1289,190 @@ describe("signOut", () => {
 			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired none");
 		}),
 	);
+
+	describe("whose clear failed", () => {
+		/** A session that has revoked tokens 1, which are good by the clock and still stored. */
+		const uncleared = (world: World) =>
+			Effect.gen(function* () {
+				yield* signedIn(world);
+				const session = yield* world.makeSession();
+				world.state.fails.clear = true;
+				assert.strictEqual(yield* outcome(session.signOut), "TokenStoreError io");
+				return session;
+			});
+
+		inWorld("answers the revoked token no more, and clears it by the next call", {}, (world) =>
+			Effect.gen(function* () {
+				const session = yield* uncleared(world);
+				for (const _ of [1, 2]) assert.strictEqual(yield* outcome(session.accessToken), "TokenStoreError io");
+				assert.strictEqual(yield* outcome(session.refused(Redacted.make("any"))), "TokenStoreError io");
+				world.state.fails.clear = false;
+				assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired none");
+				assert.isUndefined(yield* world.stored);
+				assert.deepStrictEqual(yield* world.sent, [`revoke ${refreshToken(1)}`]);
+			}),
+		);
+
+		inWorld("answers it no more either once another process marked it as pending", {}, (world) =>
+			Effect.gen(function* () {
+				const tokens = yield* signedIn(world);
+				const session = yield* world.makeSession();
+				world.state.fails.clear = true;
+				yield* outcome(session.signOut);
+				world.state.fails.clear = false;
+				yield* world.store.write(interruptedRecord(tokens, 0));
+				assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired none");
+			}),
+		);
+
+		inWorld("answers a sign-in that somebody stored since", {}, (world) =>
+			Effect.gen(function* () {
+				const session = yield* uncleared(world);
+				const other = yield* signedIn(world);
+				// The clear still fails, and is not needed.
+				assert.strictEqual(yield* outcome(session.accessToken), Redacted.value(other.accessToken));
+				world.state.fails.clear = false;
+				assert.strictEqual(yield* outcome(session.accessToken), Redacted.value(other.accessToken));
+				assert.isDefined(yield* world.stored);
+			}),
+		);
+
+		inWorld("of a record that is in doubt clears that too", {}, (world) =>
+			Effect.gen(function* () {
+				yield* world.store.write(interruptedRecord(yield* world.grant, 0));
+				const session = yield* world.makeSession();
+				world.state.fails.clear = true;
+				yield* outcome(session.signOut);
+				world.state.fails.clear = false;
+				assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired none");
+			}),
+		);
+
+		inWorld("forgets new tokens it could not store, and never stores them", {}, (world) =>
+			Effect.gen(function* () {
+				yield* signedIn(world);
+				yield* anHourLater;
+				const session = yield* world.makeSession();
+				world.hooks.afterRequest = Effect.sync(() => {
+					world.state.fails.write = true;
+				});
+				yield* outcome(session.accessToken);
+				world.hooks.afterRequest = Effect.void;
+				world.state.fails = { read: true, write: false, clear: true };
+				// What is stored cannot be read, so it is told by the refresh that it still waits for.
+				assert.strictEqual(yield* outcome(session.signOut), "TokenStoreError io");
+				assert.deepStrictEqual(yield* world.sent, [REFRESH_1, `revoke ${refreshToken(2)}`]);
+				world.state.fails = { read: false, write: false, clear: false };
+				assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired none");
+				assert.isUndefined(yield* world.stored);
+			}),
+		);
+	});
+
+	describe("that did not revoke the newest tokens", () => {
+		/** Tokens 2 could not be stored, and a sign-out could neither clear the store nor revoke them. */
+		const unrevoked = (world: World) =>
+			Effect.gen(function* () {
+				yield* signedIn(world);
+				yield* anHourLater;
+				const session = yield* world.makeSession();
+				world.hooks.afterRequest = Effect.sync(() => {
+					world.state.fails.write = true;
+				});
+				yield* outcome(session.accessToken);
+				world.hooks.afterRequest = Effect.void;
+				world.state.fails = { read: false, write: false, clear: true };
+				yield* world.server.next("offline");
+				assert.strictEqual(yield* outcome(session.signOut), "TokenStoreError io");
+				world.state.fails.clear = false;
+				assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
+				return session;
+			});
+
+		inWorld("revokes them the second time, and then no more", {}, (world) =>
+			Effect.gen(function* () {
+				const session = yield* unrevoked(world);
+				for (const _ of [1, 2]) assert.strictEqual(yield* outcome(session.signOut), "done");
+				assert.deepStrictEqual(yield* world.sent, [REFRESH_1, `revoke ${refreshToken(2)}`]);
+			}),
+		);
+
+		inWorld("does so also where a call in between cleared the store", {}, (world) =>
+			Effect.gen(function* () {
+				const session = yield* unrevoked(world);
+				assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired none");
+				yield* world.server.next("offline");
+				assert.strictEqual(yield* outcome(session.signOut), "revoke not_sent");
+				assert.strictEqual(yield* outcome(session.signOut), "done");
+				assert.deepStrictEqual(yield* world.sent, [REFRESH_1, `revoke ${refreshToken(2)}`]);
+			}),
+		);
+
+		inWorld("leaves them once a later sign-in is stored, which it revokes instead", {}, (world) =>
+			Effect.gen(function* () {
+				const session = yield* unrevoked(world);
+				yield* signedIn(world);
+				for (const _ of [1, 2]) assert.strictEqual(yield* outcome(session.signOut), "done");
+				assert.deepStrictEqual(yield* world.sent, [REFRESH_1, `revoke ${refreshToken(3)}`]);
+			}),
+		);
+
+		inWorld("revokes them as soon as it finds that another program has signed out", {}, (world) =>
+			Effect.gen(function* () {
+				yield* signedIn(world);
+				yield* anHourLater;
+				const session = yield* world.makeSession();
+				world.hooks.afterRequest = Effect.sync(() => {
+					world.state.fails.write = true;
+				});
+				yield* outcome(session.accessToken);
+				world.hooks.afterRequest = Effect.void;
+				yield* world.store.clear;
+				yield* world.server.next("offline");
+				assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired none");
+				assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
+				// It could not, so the sign-out does.
+				assert.strictEqual(yield* outcome(session.signOut), "done");
+				assert.deepStrictEqual(yield* world.sent, [REFRESH_1, `revoke ${refreshToken(2)}`]);
+			}),
+		);
+
+		inWorld("revokes them where another program has cleared the store meanwhile", {}, (world) =>
+			Effect.gen(function* () {
+				yield* signedIn(world);
+				yield* anHourLater;
+				const session = yield* world.makeSession();
+				world.hooks.afterRequest = Effect.sync(() => {
+					world.state.fails.write = true;
+				});
+				yield* outcome(session.accessToken);
+				yield* world.store.clear;
+				assert.strictEqual(yield* outcome(session.signOut), "done");
+				assert.deepStrictEqual(yield* world.sent, [REFRESH_1, `revoke ${refreshToken(2)}`]);
+			}),
+		);
+	});
+
+	// An issuer may answer one of the two again.
+	for (const same of ["accessToken", "refreshToken"] as const) {
+		inWorld(`whose clear failed leaves a newer set with the same ${same}`, {}, (world) =>
+			Effect.gen(function* () {
+				const tokens = yield* signedIn(world);
+				const session = yield* world.makeSession();
+				world.state.fails.clear = true;
+				yield* outcome(session.signOut);
+				world.state.fails.clear = false;
+				const newer = TokenSet.make({
+					accessToken: Redacted.make("newer"),
+					refreshToken: Redacted.make("newer"),
+					[same]: tokens[same],
+				});
+				yield* world.store.write({ tokens: newer });
+				assert.strictEqual(yield* outcome(session.accessToken), Redacted.value(newer.accessToken));
+				assert.isDefined(yield* world.stored);
+			}),
+		);
+	}
 
 	inWorld("does nothing where it cannot get the lock", {}, (world) =>
 		Effect.gen(function* () {
