@@ -1,14 +1,16 @@
 import { Clock, Context, Duration, Effect, Redacted } from "effect";
 import { HttpClient } from "effect/http";
 import { errorCodeOf, tokensOf } from "./internal/answer.js";
-import { isSecureEndpoint, isSecureIssuer, shownIssuer } from "./internal/endpoints.js";
-import type { Operation, TokenAnswer } from "./internal/tokenRequest.js";
+import { discover } from "./internal/discovery.js";
+import { checkEndpoints, checkIssuer } from "./internal/endpoints.js";
+import type { Answer } from "./internal/request.js";
+import { TIMEOUT } from "./internal/request.js";
+import type { Operation } from "./internal/tokenRequest.js";
 import { failed, post } from "./internal/tokenRequest.js";
-import { OAuthExpired, OAuthMetadataError, OAuthRequestFailed, OAuthSaveFailed } from "./OAuthError.js";
+import type { OAuthMetadataError } from "./OAuthError.js";
+import { OAuthExpired, OAuthRequestFailed, OAuthSaveFailed } from "./OAuthError.js";
 import type { TokenSet } from "./TokenSet.js";
 
-/** How long a request may take, unless the caller says otherwise. */
-const TIMEOUT = Duration.seconds(30);
 /** The most that revoking tokens nobody gets may take: the caller is waiting for another error. */
 const DISCARD_TIMEOUT = Duration.seconds(5);
 
@@ -36,7 +38,11 @@ export interface OAuthEndpoints {
  * @public
  */
 export interface OAuthClientOptions<E, R> {
-	/** The issuer's address: https, or http on `127.0.0.1`, `[::1]` or `localhost`. */
+	/**
+	 * The issuer's address: https, or http on `127.0.0.1`, `[::1]` or
+	 * `localhost`. Without `endpoints` it must be exactly what the issuer calls
+	 * itself, a slash at the end included.
+	 */
 	readonly issuer: string;
 	/** The id the issuer gave this program. */
 	readonly clientId: string;
@@ -49,8 +55,13 @@ export interface OAuthClientOptions<E, R> {
 	readonly scopes: ReadonlyArray<string>;
 	/** The API the tokens are for (RFC 8707), sent with the authorize URL and the exchange. */
 	readonly resource?: string;
-	/** Where the issuer answers. */
-	readonly endpoints: OAuthEndpoints;
+	/**
+	 * Where the issuer answers. Left out, they are read from the metadata the
+	 * issuer publishes, once, when the client is made: see
+	 * `OAuthMetadata.discover`. Given, they are used as they are and nothing is
+	 * read.
+	 */
+	readonly endpoints?: OAuthEndpoints;
 	/**
 	 * Looks at each token set before it is handed out, such as to refuse the
 	 * wrong account. When it fails, or an exchange is interrupted while it runs,
@@ -125,10 +136,6 @@ const isEnded = ({ status, error }: OAuthRequestFailed): boolean => status === 4
  *     issuer: "https://issuer.example.com",
  *     clientId: "example-client",
  *     scopes: ["read", "offline_access"],
- *     endpoints: {
- *       authorization: "https://issuer.example.com/oauth/authorize",
- *       token: "https://issuer.example.com/oauth/token",
- *     },
  *   });
  *   const redirectUri = "http://127.0.0.1:50123/callback";
  *   const { verifier, challenge } = yield* Pkce.make;
@@ -219,32 +226,28 @@ export class OAuthClient<E = never> {
 	 * A client for one issuer, over the `HttpClient` provided here.
 	 *
 	 * @remarks
+	 * Without `endpoints` it reads them from the issuer's metadata, and fails
+	 * where that cannot be had: {@link OAuthMetadataError} lists the reasons.
+	 *
 	 * Fails with `insecure` when the issuer or an endpoint is neither https nor,
-	 * for an issuer on a loopback host, http on one.
+	 * for an issuer on a loopback host, http on one. An issuer that is not is
+	 * sent nothing.
 	 */
 	static readonly make: <E = never, R = never>(
 		options: OAuthClientOptions<E, R>,
 	) => Effect.Effect<OAuthClient<E>, OAuthMetadataError, HttpClient.HttpClient | R> = Effect.fn(
 		"effected.oauth.OAuthClient.make",
 	)(function* <E, R>(options: OAuthClientOptions<E, R>) {
-		const { issuer, clientId, clientSecret, endpoints, resource } = options;
-		const insecure = (what: string) =>
-			OAuthMetadataError.make({
-				issuer: shownIssuer(issuer),
-				reason: "insecure",
-				message: `${what} is neither https nor http on this machine`,
-			});
-		if (!isSecureIssuer(issuer)) return yield* insecure("the issuer");
-		for (const name of ["authorization", "token", "revocation"] as const) {
-			const endpoint = endpoints[name];
-			if (endpoint !== undefined && !isSecureEndpoint(issuer, endpoint)) {
-				return yield* insecure(`the issuer's ${name} endpoint`);
-			}
+		const { issuer, clientId, clientSecret, resource } = options;
+		const timeout = options.timeout === undefined ? TIMEOUT : Duration.fromInputUnsafe(options.timeout);
+		if (options.endpoints !== undefined) {
+			yield* checkIssuer(issuer);
+			yield* checkEndpoints(issuer, options.endpoints);
 		}
+		const endpoints = options.endpoints ?? (yield* discover(issuer, timeout));
 
 		const http = yield* HttpClient.HttpClient;
 		const services = yield* Effect.context<R>();
-		const timeout = options.timeout === undefined ? TIMEOUT : Duration.fromInputUnsafe(options.timeout);
 
 		const send = (operation: Operation, url: string, form: Readonly<Record<string, string>>, limit = timeout) =>
 			post(http, {
@@ -263,7 +266,7 @@ export class OAuthClient<E = never> {
 			operation: Operation,
 			url: string,
 			form: Readonly<Record<string, string>>,
-		): Effect.Effect<TokenAnswer, OAuthRequestFailed> =>
+		): Effect.Effect<Answer, OAuthRequestFailed> =>
 			Effect.annotateCurrentSpan("server.address", new URL(url).hostname).pipe(
 				Effect.andThen(send(operation, url, form)),
 				Effect.tap(({ status }) => Effect.annotateCurrentSpan("http.response.status_code", status)),

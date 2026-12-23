@@ -84,13 +84,22 @@ export class OAuthSaveFailed<E = unknown> extends Schema.TaggedError<OAuthSaveFa
  * @remarks
  * `reason` is the routing key:
  *
- * - `unreachable`: the issuer's metadata got no answer.
- * - `refused`: the issuer answered that it has none.
- * - `malformed`: what it answered is not a metadata document.
- * - `issuer_mismatch`: the document names another issuer than the one asked for.
+ * - `unreachable`: a request for the issuer's metadata got no answer within the
+ *   time limit, or could not be sent.
+ * - `refused`: the issuer answered another status than 200. A 404 counts only
+ *   from the second of the two addresses that are asked.
+ * - `malformed`: what it answered is no metadata document: no JSON, longer than
+ *   64 KiB, or without an endpoint that a sign-in needs.
+ * - `issuer_mismatch`: the document names another issuer than the one asked
+ *   for. They are compared as strings, so a slash at the end counts.
  * - `insecure`: the issuer or one of its endpoints is neither https nor, for an
- *   issuer on this machine, http on a loopback host.
- * - `no_s256`: the issuer does not support the `S256` challenge.
+ *   issuer on this machine, http on a loopback host. An issuer that is not is
+ *   sent nothing.
+ * - `no_s256`: the issuer lists the challenge methods it supports, and `S256`
+ *   is not one of them.
+ *
+ * The first four, and `no_s256`, come only where the endpoints are read from
+ * the issuer. No text of its answer is in the error.
  *
  * @public
  */

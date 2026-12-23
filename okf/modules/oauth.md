@@ -30,15 +30,21 @@ sources:
   - id: rfc-6749
     resource: https://www.rfc-editor.org/rfc/rfc6749
     title: "The OAuth 2.0 Authorization Framework"
+  - id: rfc-8414
+    resource: https://www.rfc-editor.org/rfc/rfc8414
+    title: "OAuth 2.0 Authorization Server Metadata"
+  - id: oidc-discovery
+    resource: https://openid.net/specs/openid-connect-discovery-1_0.html
+    title: "OpenID Connect Discovery 1.0"
   - id: rfc-7009
     resource: https://www.rfc-editor.org/rfc/rfc7009
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T07:10:52Z
+  at: 2026-12-23T07:21:46Z
 x-okfit-integrity:
   generated:
-    body: 2cef6ed44fa3a3ba
+    body: 31f51c56cb140fad
 ---
 
 # `@effected/oauth`
@@ -57,12 +63,17 @@ Boundary tier: `HttpClient`, `Digest` and `SecureRandom` come from `R`. `effect`
 | `src/TokenSet.ts` | `TokenSet`, `TokenSet.isExpired`, and `TokenSet.Stored`, the one codec that writes the secrets |
 | `src/OAuthError.ts` | `OAuthExpired`, `OAuthRequestFailed`, `OAuthSaveFailed`, `OAuthMetadataError` |
 | `src/OAuthClient.ts` | `OAuthClient.make` and the client's four steps |
-| `src/internal/tokenRequest.ts` | one form posted once: its limits, its scope and the guard against a repeat |
+| `src/OAuthMetadata.ts` | `OAuthMetadata.discover`, the public side of `src/internal/discovery.ts` |
+| `src/internal/request.ts` | one request sent once: its limits, its scope and the guard against a repeat |
+| `src/internal/tokenRequest.ts` | one form with secrets posted through it, and `OAuthRequestFailed`'s messages |
+| `src/internal/discovery.ts` | an issuer's endpoints from its published metadata |
 | `src/internal/neverSent.ts` | whether a transport's error proves that nothing was sent |
 | `src/internal/answer.ts` | reading a grant or a refusal out of an answer's text |
-| `src/internal/endpoints.ts` | which issuer and endpoint addresses are accepted |
+| `src/internal/endpoints.ts` | which issuer and endpoint addresses are accepted, and `OAuthMetadataError` |
 
 ## The rules a request follows
+
+These hold for the token requests and for a metadata read alike, through one `send`.
 
 A refresh token is good once at an issuer that rotates it, and a second use can end the whole sign-in. So one call sends one request, with nothing of the caller's added to it:
 
@@ -72,6 +83,19 @@ A refresh token is good once at an issuer that rotates it, and a second use can 
 - No redirect is followed. A limit covers the request and the reading of its answer: 30 seconds unless `timeout` says otherwise, and 64 KiB.
 - Each request has a scope of its own, which ends it: an answer refused for its declared length is never read, so nothing else would close its connection.
 - Tracing is off inside the request. Core's client span ends a refusal with an error that holds the request, form included, and the body read's span ends with the answer's text.[^core-http-client] The client's own span carries the status and the host instead.
+
+## The issuer's metadata
+
+`OAuthClient.make` without `endpoints` reads them once, by the same step as `OAuthMetadata.discover`. Endpoints given by hand send nothing.
+
+- RFC 8414's address is asked first, with `/.well-known/oauth-authorization-server` before the issuer's path, and only a 404 leads to OpenID Connect Discovery's, with `/.well-known/openid-configuration` after the path.[^rfc-8414] [^oidc-discovery] Any other status, a redirect included, ends the read.
+- Both specifications leave one slash that ends the path out of the address, and both require the document's `issuer` to be identical to the one asked for. So `https://issuer.example.com/a/` and `https://issuer.example.com/a` ask the same address, and the document is good for the one it names.
+- The issuer is checked before anything is sent, and every endpoint of the document by the rule for endpoints given by hand: https, or http on a loopback host for an issuer that is itself on one.
+- A list of challenge methods without `S256` is refused. No list is accepted, although RFC 8414 reads that as no PKCE, because an issuer that supports it may leave the list out.
+- A revocation endpoint may be missing. One that is no text makes the document malformed, since dropping it would turn revocation off unseen.
+- The time limit is for each request, so a read that needs both addresses may take twice as long.
+
+`OAuthMetadataError` shows the issuer's origin and path alone, and no text of an answer.
 
 ## Failures
 
@@ -85,9 +109,11 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 
 ## Observability
 
-`effected.oauth.OAuthClient.make`, `.exchange`, `.refresh` and `.revoke` are spans at the default level. The three that send carry `server.address` and `http.response.status_code`. No metric.
+`effected.oauth.OAuthClient.make`, `.exchange`, `.refresh` and `.revoke`, and `effected.oauth.OAuthMetadata.discover`, are spans at the default level. `make` opens the last one when it reads the metadata. The four that send carry `server.address` and `http.response.status_code`. No metric.
 
 [^issue-1792]: <https://github.com/spencerbeggs/effected/issues/1792>
 [^owner]: conversation with the repository owner
 [^core-http-client]: `.repos/effect/packages/effect/src/http/HttpClient.ts` — `make`, `endSpanWithStatusError`, `withScope`
 [^http-tracing]: `packages/http/src/HttpTracing.ts` — `HttpTracing.withoutPropagation`
+[^rfc-8414]: <https://www.rfc-editor.org/rfc/rfc8414> — sections 3.1 to 3.3
+[^oidc-discovery]: <https://openid.net/specs/openid-connect-discovery-1_0.html> — sections 4.1 and 4.3

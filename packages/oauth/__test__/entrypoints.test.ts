@@ -25,6 +25,7 @@ describe("entry points", () => {
 		assert.deepStrictEqual(Object.keys(main).sort(), [
 			"OAuthClient",
 			"OAuthExpired",
+			"OAuthMetadata",
 			"OAuthMetadataError",
 			"OAuthRequestFailed",
 			"OAuthSaveFailed",
