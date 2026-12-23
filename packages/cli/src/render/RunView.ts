@@ -10,7 +10,7 @@ export type Setting = "terminal" | "plain" | "ci" | "agent";
 export type Level = "quiet" | "default" | "verbose";
 
 /** Where a row is in its life. A settled view has no `pending` or `running` row unless the run stopped short. */
-export type RowState = "pending" | "running" | "done" | "failed" | "skipped";
+export type RowState = "pending" | "running" | "done" | "failed" | "skipped" | "unchanged";
 
 /** The colour a cell or a verdict takes where there is colour. */
 export type Tone = "success" | "warning" | "error" | "muted";
@@ -20,6 +20,8 @@ export interface Cell {
 	readonly text: string;
 	readonly tone?: Tone;
 	readonly link?: LinkTarget;
+	/** `right` for a number, so a column of them ends at one place. Left when absent. */
+	readonly align?: "right";
 }
 
 /** One step of a run: a pass, an entry, a schema, a file. */
@@ -47,7 +49,7 @@ export interface SizeTotal {
  *
  * @remarks
  * Compact, a titled group is one line naming each row and the total. With `list` it is a title and a line per row
- * instead, with the skipped rows counted under `skippedNoun` rather than listed: the shape for rows that are not
+ * instead, with the skipped and unchanged rows counted under `skippedNoun` rather than listed: the shape for rows that are not
  * steps of one thing, such as schemas.
  */
 export interface Group {

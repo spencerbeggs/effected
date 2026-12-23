@@ -16,9 +16,9 @@ const META_GROUP_ID = "";
 type Diagnostic = BuildIssues["errors"][number];
 
 const sizeCells = (files: number, bytes: number, gzip: number): ReadonlyArray<Cell> => [
-	{ text: Fmt.plural(files, "file") },
-	{ text: formatBytes(bytes) },
-	{ text: `gzip ${formatBytes(gzip)}` },
+	{ text: Fmt.plural(files, "file"), align: "right" },
+	{ text: formatBytes(bytes), align: "right" },
+	{ text: `gzip ${formatBytes(gzip)}`, align: "right" },
 ];
 
 /**
@@ -158,8 +158,8 @@ export const fromPackage = (result: BuildRunResult, options: { readonly cwd: str
 						(file): ReadonlyArray<Cell> => [
 							{ text: pass.id },
 							{ text: file.path, link: { file: `${cwd}/${dist}/${group.id}/pkg/${file.path}` } },
-							{ text: formatBytes(file.bytes) },
-							...(file.gzip !== undefined ? [{ text: `gzip ${formatBytes(file.gzip)}` }] : []),
+							{ text: formatBytes(file.bytes), align: "right" },
+							...(file.gzip !== undefined ? [{ text: `gzip ${formatBytes(file.gzip)}`, align: "right" as const }] : []),
 						],
 					),
 				),

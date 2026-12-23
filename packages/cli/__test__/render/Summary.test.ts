@@ -69,6 +69,10 @@ describe("renderSummary", () => {
 		assert.include(summary, "| **total** | | | 500.3 kB | gzip 119.1 kB | -2.0 kB |");
 	});
 
+	it("an unchanged row has the unchanged mark", () => {
+		assert.include(renderSummary(schemaChanges), "| · okfit-config |");
+	});
+
 	it("each diff is a fenced diff block under its path", () => {
 		const summary = renderSummary(schemaChanges);
 		assert.strictEqual(summary.split("```diff\n").length - 1, 2);

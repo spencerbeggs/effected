@@ -1,6 +1,6 @@
 // The live frame through `CliUiTest.live`, then `withLiveView` on a session's terminal.
 import { assert, describe, it } from "@effect/vitest";
-import { Render } from "@effected/cli-kit";
+import { Glyphs, Render } from "@effected/cli-kit";
 import { CliUiTest } from "@effected/cli-kit/ui/testing";
 import type { BuildProgress } from "@effected/engine/build";
 import { Console, Effect, Exit } from "effect";
@@ -11,7 +11,8 @@ import { renderRows } from "../../src/render/ViewDoc.js";
 import { packageClean } from "./views.js";
 
 const human = Render.contextOf({ audience: "human" });
-const rowsOf = (view: RunView) => Render.plain(renderRows(view, { compact: false }), human).split("\n");
+const rowsOf = (view: RunView) =>
+	Render.plain(renderRows(view, { compact: false, glyphs: Glyphs.unicode }), human).split("\n");
 const progress = (event: BuildProgress) => ({ _tag: "Progress", event }) as const;
 
 const planned: BuildProgress = { _tag: "Planned", groups: [{ id: "node", passes: ["js", "dts"] }], meta: true };

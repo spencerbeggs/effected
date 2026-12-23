@@ -26,6 +26,7 @@ const Frame = ({ state, frame }: { readonly state: LiveState; readonly frame: nu
 	return createElement(DocView, {
 		doc: renderRows(state.view, {
 			compact: false,
+			glyphs,
 			...(!state.settled && spinner !== undefined ? { spinner } : {}),
 		}),
 	});

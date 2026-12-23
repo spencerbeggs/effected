@@ -52,8 +52,8 @@ describe("renderLines, plain and compact", () => {
 			ROLLDOWN,
 			"api (14 warnings)",
 			FATAL,
-			"  9 x tsdoc-param-tag-missing-hyphen  src/Lexer.ts",
-			"  4 x ae-missing-release-tag  src/Emit.ts",
+			"  9 × tsdoc-param-tag-missing-hyphen  src/Lexer.ts",
+			"  4 × ae-missing-release-tag  src/Emit.ts",
 			"  all 14: dist/prod/issues.json, or --verbose",
 			VERDICT,
 		]);
@@ -63,8 +63,8 @@ describe("renderLines, plain and compact", () => {
 		assert.deepStrictEqual(plain(packageWarnings, "quiet"), [
 			"api (14 warnings)",
 			FATAL,
-			"  9 x tsdoc-param-tag-missing-hyphen  src/Lexer.ts",
-			"  4 x ae-missing-release-tag  src/Emit.ts",
+			"  9 × tsdoc-param-tag-missing-hyphen  src/Lexer.ts",
+			"  4 × ae-missing-release-tag  src/Emit.ts",
 			"  all 14: dist/prod/issues.json, or --verbose",
 			"1 other warning",
 			VERDICT,
@@ -153,6 +153,44 @@ describe("renderLines, plain and compact", () => {
 		]);
 	});
 
+	it("an unchanged row has its own mark, and a list counts it without listing it", () => {
+		assert.include(plain(schemaChanges), "schemas  (1 unchanged)");
+		assert.isFalse(plain(schemaChanges).some((line) => line.includes("okfit-config")));
+		const row = (glyphs: typeof Glyphs.unicode) =>
+			renderLines(schemaChanges, { level: "default", mode: "plain", glyphs, compact: false }).find((line) =>
+				line.includes("okfit-config"),
+			);
+		assert.match(row(Glyphs.unicode) ?? "", /^ {2}· okfit-config/);
+		assert.match(row(Glyphs.ascii) ?? "", /^ {2}- +okfit-config/);
+	});
+
+	it("a group whose every row is unchanged is not drawn as a success", () => {
+		const row = { id: "a", name: "a", state: "unchanged", cells: [] } as const;
+		const lines = plain({ ...packageClean, groups: [{ id: "g", title: "g", rows: [row] }] });
+		assert.strictEqual(lines[1], "· g");
+	});
+
+	it("a right-aligned last column ends at the same place on every row", () => {
+		const row = (name: string, text: string) =>
+			({ id: name, name, state: "done", cells: [{ text, align: "right" }] }) as const;
+		const lines = plain(
+			{ ...packageClean, groups: [{ id: "g", title: "g", rows: [row("a", "9 kB"), row("b", "100 kB")] }] },
+			"default",
+			false,
+		);
+		assert.deepStrictEqual(lines.slice(2, 4), ["  ✓ a    9 kB", "  ✓ b  100 kB"]);
+	});
+
+	it("an ASCII rollup counts with the ASCII mark", () => {
+		const lines = renderLines(packageWarnings, {
+			level: "default",
+			mode: "plain",
+			glyphs: Glyphs.ascii,
+			compact: true,
+		});
+		assert.include(lines, "  9 x tsdoc-param-tag-missing-hyphen  src/Lexer.ts");
+	});
+
 	it("diffs print only at verbose, whole, with tabs expanded", () => {
 		assert.isFalse(plain(schemaChanges).some((line) => line.startsWith("@@")));
 		const lines = plain(schemaChanges, "verbose");
@@ -169,8 +207,8 @@ describe("renderLines, plain and compact", () => {
 		assert.deepStrictEqual(plain(packageClean, "default", false), [
 			HEADER,
 			"node",
-			"  ✓ js     412ms  6 files   61.0 kB  gzip 18.4 kB",
-			"  ✓ dts    1.9s   6 files   23.2 kB  gzip 6.1 kB",
+			"  ✓ js     412ms   6 files  61.0 kB  gzip 18.4 kB",
+			"  ✓ dts     1.9s   6 files  23.2 kB   gzip 6.1 kB",
 			"    total         12 files  84.2 kB  gzip 24.5 kB  (+1.3 kB)",
 			META,
 			"✓ built in 4.7s: 0 errors, 0 warnings",
@@ -199,7 +237,7 @@ describe("renderLines, ci", () => {
 				"The @param block should be followed by a hyphen",
 			),
 		);
-		assert.isFalse(lines.some((line) => line.startsWith("api (") || line.includes(" x ")));
+		assert.isFalse(lines.some((line) => line.startsWith("api (") || / [x×] /.test(line)));
 		assert.strictEqual(lines.at(-1), VERDICT);
 	});
 

@@ -14,6 +14,10 @@ export interface GlyphSet {
 	readonly bullet: string;
 	/** A directional arrow. */
 	readonly arrow: string;
+	/** The times sign after a count, as in `9 × rule`. */
+	readonly count: string;
+	/** The mark of a row that did not change, where a status mark would say something happened. */
+	readonly unchanged: string;
 	/** The mark of a selected row or a toggle that is on. The same width as `unchecked`, so rows align. */
 	readonly checked: string;
 	/** The mark of an unselected row or a toggle that is off. */
@@ -70,6 +74,8 @@ export class Glyphs {
 		spinner: Object.freeze(["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]),
 		bullet: "•",
 		arrow: "→",
+		count: "×",
+		unchanged: "·",
 		checked: "◉",
 		unchecked: "◯",
 		pathSeparator: Object.freeze({ human: "›", agent: " > " }),
@@ -99,6 +105,8 @@ export class Glyphs {
 		spinner: Object.freeze(["-", "\\", "|", "/"]),
 		bullet: "*",
 		arrow: "->",
+		count: "x",
+		unchanged: "-",
 		checked: "[x]",
 		unchecked: "[ ]",
 		pathSeparator: Object.freeze({ human: ">", agent: " > " }),
