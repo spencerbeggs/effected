@@ -150,12 +150,64 @@ const regionsAround = (place: Place): ReadonlyArray<string> => {
 	return Array.from(new Set(around.flat()), (region) => region.name);
 };
 
+type Refused<C> = Extract<RegionOutcome<C>, { _tag: "Refused" }>;
+
+const refuse = <C>(
+	reason: Refused<C>["reason"],
+	link: string,
+	region: { readonly name: string } | undefined,
+	failure?: { readonly cause: C },
+): Refused<C> => ({
+	_tag: "Refused",
+	reason,
+	link,
+	...(region === undefined ? {} : { region: region.name }),
+	...(failure === undefined ? {} : { cause: failure.cause }),
+});
+
+/** Where a walk ended, and how many links it followed to get there. */
+interface Arrival {
+	readonly _tag: "Arrived";
+	readonly place: Place;
+	readonly followed: number;
+}
+
+/** A directory a later walk may start in, under the steps that lead to it. */
+interface Start extends Arrival {
+	readonly steps: ReadonlyArray<Step>;
+}
+
+/** What the walks of one confiner share: the regions as they were found, and where to start. */
+export interface PreparedRegions<C> {
+	readonly regions: ReadonlyArray<FoundRegion>;
+	/** Set when a region cannot be used, which refuses every path. */
+	readonly refusal: Refused<C> | undefined;
+	/** The deepest first. */
+	readonly starts: ReadonlyArray<Start>;
+}
+
+/** The steps of a path the caller gave. No region's link is being followed there, so a `.` asks nothing. */
+const callerSteps = (text: string, path: PathOps) => stepsOf(text, path)?.filter((step) => step !== ".");
+
+/** Whether two steps of the caller's are spelled the same. */
+const isSameStep = (a: Step, b: Step | undefined): boolean =>
+	a === b || (typeof a === "object" && typeof b === "object" && "root" in a && "root" in b && a.root === b.root);
+
+const targetFault = (name: string, target: string, path: PathOps) =>
+	isPinnedAbsolute(target, path)
+		? undefined
+		: defect(`${name}: target must be an absolute path, received ${JSON.stringify(target)}`);
+
+const regionsFault = (name: string, declared: ReadonlyArray<MachineRegion>, path: PathOps) => {
+	for (const { real } of declared) {
+		const fault = regionFault(real, path);
+		if (fault !== undefined) return defect(`${name}: a region's real ${fault}, received ${JSON.stringify(real)}`);
+	}
+	return undefined;
+};
+
 /**
- * `confineByRegion`: walk `target` one segment at a time from its root, always
- * standing in a directory whose real path is known, and follow every link by
- * its text. `realPath` on a link would pass through another region's link
- * unseen. A region's link leaves an end marker under its text, so its end is
- * judged when the walk reaches it, and the links on the way before it.
+ * `confineByRegion`: look the regions up, then walk `target` from its root.
  */
 export function* confineByRegionMachine<C>(
 	name: string,
@@ -163,41 +215,82 @@ export function* confineByRegionMachine<C>(
 	declared: ReadonlyArray<MachineRegion>,
 	path: PathOps,
 ): Walk<UpwardResult<RegionOutcome<C>>> {
-	const win32 = path.sep === "\\";
-	if (!isPinnedAbsolute(target, path)) {
-		return defect(`${name}: target must be an absolute path, received ${JSON.stringify(target)}`);
+	const fault = targetFault(name, target, path) ?? regionsFault(name, declared, path);
+	if (fault !== undefined) return fault;
+	// Before any lookup: a path that names nothing asks the filesystem nothing.
+	if (callerSteps(target, path) === undefined) return done(refuse<C>("unresolvable", target, undefined));
+	const found = yield* findRegions<C>(declared, path);
+	return yield* confinePreparedMachine<C>(name, target, { ...found, starts: [] }, path);
+}
+
+/**
+ * What `makeRegionConfiner` does once: look the regions up, and walk to each
+ * directory in `from`. The caller's word for where one really is would not do,
+ * because a region above it is recognised only by walking past it. One that is
+ * refused or is no directory is left out, so a path under it is walked from
+ * the root and gets its own answer.
+ */
+export function* prepareRegionsMachine<C>(
+	name: string,
+	declared: ReadonlyArray<MachineRegion>,
+	from: ReadonlyArray<string>,
+	path: PathOps,
+): Walk<UpwardResult<PreparedRegions<C>>> {
+	const fault = regionsFault(name, declared, path);
+	if (fault !== undefined) return fault;
+	for (const start of from) {
+		if (!isPinnedAbsolute(start, path)) {
+			return defect(`${name}: a start must be an absolute path, received ${JSON.stringify(start)}`);
+		}
 	}
-	for (const { real } of declared) {
-		const fault = regionFault(real, path);
-		if (fault !== undefined) return defect(`${name}: a region's real ${fault}, received ${JSON.stringify(real)}`);
+	const found = yield* findRegions<C>(declared, path);
+	const starts: Array<Start> = [];
+	if (found.refusal === undefined) {
+		for (const start of from) {
+			const steps = callerSteps(start, path);
+			if (steps === undefined) continue;
+			const end = yield* walkSteps<C>(steps, found.regions, path);
+			if (end._tag === "Arrived" && end.place.kind === "directory") starts.push({ ...end, steps });
+		}
 	}
+	return done({ ...found, starts: starts.sort((a, b) => b.steps.length - a.steps.length) });
+}
 
-	const refuse = (
-		reason: Extract<RegionOutcome<C>, { _tag: "Refused" }>["reason"],
-		link: string,
-		region: { readonly name: string } | undefined,
-		failure?: { readonly cause: C },
-	) =>
-		done<RegionOutcome<C>>({
-			_tag: "Refused",
-			reason,
-			link,
-			...(region === undefined ? {} : { region: region.name }),
-			...(failure === undefined ? {} : { cause: failure.cause }),
-		});
+/** One path of a prepared confiner: `target`, walked from the deepest start that spells its beginning. */
+export function* confinePreparedMachine<C>(
+	name: string,
+	target: string,
+	{ regions, refusal, starts }: PreparedRegions<C>,
+	path: PathOps,
+): Walk<UpwardResult<RegionOutcome<C>>> {
+	const fault = targetFault(name, target, path);
+	if (fault !== undefined) return fault;
+	const steps = callerSteps(target, path);
+	if (steps === undefined) return done(refuse<C>("unresolvable", target, undefined));
+	if (refusal !== undefined) return done(refusal);
+	const start = starts.find((candidate) => candidate.steps.every((step, index) => isSameStep(step, steps[index])));
+	const end = yield* walkSteps<C>(start === undefined ? steps : steps.slice(start.steps.length), regions, path, start);
+	if (end._tag === "Refused") return done(end);
+	return done({
+		_tag: "Ok",
+		value: { real: end.place.path, exists: end.place.kind !== "missing", within: regionsAround(end.place) },
+	});
+}
 
-	const first = stepsOf(target, path);
-	if (first === undefined) return refuse("unresolvable", target, undefined);
-
+/** Looks each declared region's directory up, or answers the refusal that stands for every path. */
+function* findRegions<C>(
+	declared: ReadonlyArray<MachineRegion>,
+	path: PathOps,
+): Walk<{ readonly regions: ReadonlyArray<FoundRegion>; readonly refusal: Refused<C> | undefined }> {
 	const regions: Array<FoundRegion> = [];
 	for (const region of declared) {
 		// `resolve` drops a trailing separator, which would make `lstat` follow a link.
 		const real = path.resolve(region.real);
 		const entry = yield* entryAt<C>(real);
-		if (entry._tag === "Failed") return refuse("unreadable", real, region, entry);
+		if (entry._tag === "Failed") return { regions, refusal: refuse("unreadable", real, region, entry) };
 		if (entry._tag === "NotFound" || entry.kind === "Other") continue;
 		// Data, not a mistake: a mounted tree can commit a link where another tree is mounted inside it.
-		if (entry.kind === "SymbolicLink") return refuse("unresolvable", real, region);
+		if (entry.kind === "SymbolicLink") return { regions, refusal: refuse<C>("unresolvable", real, region) };
 		const parent = path.dirname(real) === real ? undefined : yield* entryAt<C>(childOf(real, "..", path));
 		const id = parent === undefined || (parent._tag === "Entry" && parent.id !== entry.id) ? entry.id : undefined;
 		if (id !== undefined) {
@@ -206,20 +299,36 @@ export function* confineByRegionMachine<C>(
 		}
 		// Only its path can tell this region, so a link on the way to it must not hide it.
 		const resolved = yield* realPath<C>(real);
-		if (resolved._tag === "Failed") return refuse("unreadable", real, region, resolved);
+		if (resolved._tag === "Failed") return { regions, refusal: refuse("unreadable", real, region, resolved) };
 		if (resolved._tag === "NotFound") continue;
 		const paths = [real, resolved.value];
 		regions.push({ name: region.name, paths, alike: paths.map(foldSpelling), id });
 	}
+	return { regions, refusal: undefined };
+}
 
+/**
+ * The walk: one segment at a time, always standing in a directory whose real
+ * path is known, and every link followed by its text. `realPath` on a link
+ * would pass through another region's link unseen. A region's link leaves an
+ * end marker under its text, so its end is judged when the walk reaches it, and
+ * the links on the way before it. Without a `start`, the first step is a root.
+ */
+function* walkSteps<C>(
+	steps: ReadonlyArray<Step>,
+	regions: ReadonlyArray<FoundRegion>,
+	path: PathOps,
+	start?: Start,
+): Walk<Arrival | Refused<C>> {
+	const win32 = path.sep === "\\";
 	/** The steps left, the next one last. */
-	const pending: Array<Step> = first.reverse();
+	const pending: Array<Step> = [...steps].reverse();
 	/** The region links being followed, the latest last. */
 	const held: Array<HeldLink> = [];
 	const nowhere = { reported: undefined, id: undefined, regions: [] };
-	// Replaced by the first step, which is always a root.
-	let current: Place = { ...nowhere, path: "", name: "", parent: undefined, kind: "missing" };
-	let followed = 0;
+	// Without a start, replaced by the first step.
+	let current: Place = start?.place ?? { ...nowhere, path: "", name: "", parent: undefined, kind: "missing" };
+	let followed = start?.followed ?? 0;
 
 	/** Refuses at `next`, blaming the region that stores it, else the region link that led there, else the caller. */
 	const refuseAt = (reason: "unresolvable" | "unreadable", next: string, failure?: { readonly cause: C }) => {
@@ -268,8 +377,8 @@ export function* confineByRegionMachine<C>(
 			// A win32 root may be a substituted drive, whose real path is a directory of another.
 			const real = win32 && !step.resolved ? yield* realPath<C>(step.root) : undefined;
 			if (real?._tag === "Ok") {
-				const start = splitRoot(real.value, path);
-				pending.push(...start.segments.reverse(), { root: start.root, resolved: true });
+				const actual = splitRoot(real.value, path);
+				pending.push(...actual.segments.reverse(), { root: actual.root, resolved: true });
 				continue;
 			}
 			const entry = real ?? (yield* entryAt<C>(root));
@@ -307,18 +416,15 @@ export function* confineByRegionMachine<C>(
 		if (followed > MAX_LINKS) return refuseAt("unresolvable", next);
 		const text = yield* readLink<C>(next);
 		if (text._tag === "Failed") return refuseAt("unreadable", next, text);
-		const steps = stepsOf(text.value, path);
-		if (steps === undefined) return refuseAt("unresolvable", next);
+		const onward = stepsOf(text.value, path);
+		if (onward === undefined) return refuseAt("unresolvable", next);
 		const holder = innermost(current);
 		if (holder !== undefined) {
 			const link: HeldLink = { ...holder, link: next };
 			held.push(link);
 			pending.push(link);
 		}
-		pending.push(...steps.reverse());
+		pending.push(...onward.reverse());
 	}
-	return done<RegionOutcome<C>>({
-		_tag: "Ok",
-		value: { real: current.path, exists: current.kind !== "missing", within: regionsAround(current) },
-	});
+	return { _tag: "Arrived", place: current, followed };
 }

@@ -9,7 +9,12 @@ import { MemoryFileSystem } from "@effected/memfs";
 import { Depth } from "@effected/testing";
 import { Effect, Result } from "effect";
 import type { ConfineRegion, RegionEscapeError, RegionPath } from "../src/ConfineByRegion.js";
-import { confineByRegion, confineByRegionSync } from "../src/ConfineByRegion.js";
+import {
+	confineByRegion,
+	confineByRegionSync,
+	makeRegionConfiner,
+	makeRegionConfinerSync,
+} from "../src/ConfineByRegion.js";
 import type { Identify } from "./regionPorts.js";
 import { distinct, portsOver } from "./regionPorts.js";
 
@@ -245,6 +250,61 @@ describe("confineByRegion against a second resolver", () => {
 			}),
 		TIMEOUT,
 	);
+
+	const identities: Readonly<Record<string, () => Identify>> = {
+		"true identity": distinct,
+		"no identity": () => () => undefined,
+		"one number for everything": () => () => ({ dev: 1, ino: 9 }),
+	};
+	for (const [name, identify] of Object.entries(identities)) {
+		it.effect(
+			`gives the prepared form's answer from any starting directories: ${name}`,
+			() =>
+				Effect.gen(function* () {
+					const seen = { saved: 0, answered: 0, refused: 0 };
+					for (let seed = 1; seed <= WORLDS; seed += 1) {
+						const r = random(seed);
+						const { declared: regions, targets, portsAs } = world(r);
+						const { ops, layer } = portsAs(identify());
+						let asked = 0;
+						const counted = {
+							...ops,
+							fileSystem: {
+								...ops.fileSystem,
+								lstat: (path: string) => {
+									asked += 1;
+									return ops.fileSystem.lstat(path);
+								},
+							},
+						};
+						// Starts that are targets, their parents, links, files and nothing at all.
+						const from = Array.from({ length: r.below(4) }, () => {
+							const target = r.pick(targets);
+							return r.chance(0.5) ? target : target.slice(0, target.lastIndexOf("/")) || "/";
+						});
+						const label = (target: string) => `seed ${seed}: ${target} from ${from} with ${JSON.stringify(regions)}`;
+						const confine = makeRegionConfinerSync({ regions, from }, counted);
+						const effectful =
+							seed % 10 === 0 ? yield* makeRegionConfiner({ regions, from }).pipe(Effect.provide(layer)) : undefined;
+						for (const target of targets) {
+							asked = 0;
+							const expected = confineByRegionSync(target, { regions }, counted);
+							const alone = asked;
+							asked = 0;
+							const prepared = confine(target);
+							assert.isAtMost(asked, alone, label(target));
+							if (asked < alone) seen.saved += 1;
+							seen[Result.isSuccess(expected) ? "answered" : "refused"] += 1;
+							assert.deepStrictEqual(prepared, expected, label(target));
+							if (effectful === undefined) continue;
+							assert.deepStrictEqual(plain(yield* Effect.result(effectful(target))), plain(expected), label(target));
+						}
+					}
+					for (const [kind, count] of Object.entries(seen)) assert.isAbove(count, WORLDS / 2, kind);
+				}),
+			TIMEOUT,
+		);
+	}
 
 	const wrong: Readonly<Record<string, (r: Random) => Identify>> = {
 		"no identity": () => () => undefined,
