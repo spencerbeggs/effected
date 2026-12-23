@@ -117,7 +117,7 @@ const make = (options: {
 		if (!isAcceptedIssuer(options.issuer)) {
 			return yield* Effect.die(
 				new Error(
-					`TestIssuer: ${options.issuer} is not an https issuer (or http://localhost / http://127.0.0.1), which JwksResolver refuses`,
+					`TestIssuer: ${options.issuer} is not an https issuer (or http://localhost / http://127.0.0.1 / http://[::1]), which JwksResolver refuses`,
 				),
 			);
 		}
@@ -183,7 +183,7 @@ export class TestIssuer {
 	 * Generating the key, and signing with it, require core's `Signature`
 	 * service: provide `Signature.layerWebCrypto` over
 	 * `SecureRandom.layerWebCrypto` from `effect/crypto`. The issuer must be `https:`, or `http://localhost` /
-	 * `http://127.0.0.1`, because `JwksResolver` refuses any other
+	 * `http://127.0.0.1` / `http://[::1]`, because `JwksResolver` refuses any other
 	 * issuer; anything else is a defect. `resolver` is passed to
 	 * `JwksResolver.layerWith` for {@link TestIssuerShape.resolverLayer}: give
 	 * `{ coalesce: false }` so a consumer's Node tests run the resolver mode its

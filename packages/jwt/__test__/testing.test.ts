@@ -119,11 +119,13 @@ layer(CryptoLive, { buildPerTest: true })("TestIssuer", (it) => {
 
 	it.effect("accepts a localhost http issuer and dies on any other http issuer", () =>
 		Effect.gen(function* () {
-			const local = yield* TestIssuer.make({ issuer: "http://localhost:4000" });
-			const token = yield* local.sign({ aud: "x" });
-			yield* Jwt.verify(token, { key: JwksResolver.forIssuer("http://localhost:4000"), claims: Claims }).pipe(
-				Effect.provide(local.resolverLayer),
-			);
+			for (const issuer of ["http://localhost:4000", "http://[::1]:4000"]) {
+				const local = yield* TestIssuer.make({ issuer });
+				const token = yield* local.sign({ aud: "x" });
+				yield* Jwt.verify(token, { key: JwksResolver.forIssuer(issuer), claims: Claims }).pipe(
+					Effect.provide(local.resolverLayer),
+				);
+			}
 			const exit = yield* Effect.exit(TestIssuer.make({ issuer: "http://issuer.test" }));
 			assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause));
 		}),

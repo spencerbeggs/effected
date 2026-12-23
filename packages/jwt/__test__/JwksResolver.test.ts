@@ -270,7 +270,7 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver", (it) => {
 			assert.strictEqual(yield* reasonOf(Effect.provide(verify(token), resolverLayer(plain.layer))), "jwksFetch");
 			assert.strictEqual(plain.count("http://issuer.example/keys"), 0);
 
-			for (const local of ["http://localhost:8080", "http://127.0.0.1:9000"]) {
+			for (const local of ["http://localhost:8080", "http://127.0.0.1:9000", "http://[::1]:9001"]) {
 				const localHttp = stub((url) =>
 					url === `${local}/.well-known/openid-configuration`
 						? { body: { issuer: local, jwks_uri: `${local}/keys` } }
@@ -589,12 +589,14 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver freshness and bounds", (
 		Effect.gen(function* () {
 			const a = yield* generate("a");
 			const token = yield* Jws.sign({}, a.signing);
-			const http = stub(() => ({ body: { issuer: "http://idp.example", jwks_uri: "https://idp.example/keys" } }));
-			const error = yield* Effect.flip(
-				Effect.provide(Jws.verify(token, JwksResolver.forIssuer("http://idp.example")), resolverLayer(http.layer)),
-			);
-			assert.strictEqual(error.reason, "jwksFetch");
-			assert.strictEqual(http.count("http://idp.example/.well-known/openid-configuration"), 0);
+			for (const issuer of ["http://idp.example", "http://[2001:db8::1]:9000", "http://localhost.example"]) {
+				const http = stub(() => ({ body: { issuer, jwks_uri: "https://idp.example/keys" } }));
+				const error = yield* Effect.flip(
+					Effect.provide(Jws.verify(token, JwksResolver.forIssuer(issuer)), resolverLayer(http.layer)),
+				);
+				assert.strictEqual(error.reason, "jwksFetch");
+				assert.strictEqual(http.count(`${issuer}/.well-known/openid-configuration`), 0);
+			}
 		}),
 	);
 
