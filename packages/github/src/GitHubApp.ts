@@ -27,7 +27,7 @@ import { InstallationTokenStore } from "./InstallationTokenStore.js";
 import { numericId } from "./internal/ids.js";
 import { Attr } from "./internal/telemetry.js";
 import type { TokenScopeBody } from "./internal/tokenScope.js";
-import { canonicalScope, scopeBody, storeKey } from "./internal/tokenScope.js";
+import { canonicalScope, isId, scopeBody, storeKey } from "./internal/tokenScope.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import type { UploadChannel } from "./internal/uploads.js";
 import { uploadChannelOf, withUploadChannel } from "./internal/uploads.js";
@@ -111,7 +111,10 @@ export interface AppCredentials {
  * @public
  */
 export interface TokenRequest extends AppCredentials {
-	/** The installation. Discovered from `owner` when omitted. */
+	/**
+	 * The installation. Discovered from `owner` when omitted. An id that is not a positive safe integer is refused
+	 * with a `GitHubAppError` of kind `"token"`, before anything is sent.
+	 */
 	readonly installationId?: number | undefined;
 	/**
 	 * The account whose installation to use, when `installationId` is omitted.
@@ -558,6 +561,10 @@ export class GitHubApp extends Context.Service<GitHubApp, GitHubAppShape>()("@ef
 	 * authorization failure, and widening every method's error channel to say so
 	 * would tax every caller for a case only this layer can produce.
 	 *
+	 * The layer copies the whole request when it builds, `appId` and
+	 * `privateKey` included, and every rotation uses that copy: to use a changed
+	 * key, build a new layer.
+	 *
 	 * Requires the application's `HttpClient`, on the same terms as
 	 * `GitHubClient.layerFromToken`; the mint, every rotation and the revoke go
 	 * through it too.
@@ -886,16 +893,18 @@ interface PinnedRequest {
 }
 
 /**
- * Copy `request` now, refusing a scope that could widen the token as a `token` failure.
+ * Copy `request` now, refusing a malformed installation id, or a scope that could widen the token, as a `token`
+ * failure. An absent id is not refused here: `token` then discovers the installation.
  *
  * @remarks
  * A mutable list or map is assignable to the readonly fields, so a caller can change a request while a call is
- * waiting. Everything after this reads the copy alone: a token minted for one scope and recorded under another
+ * waiting. Everything after this reads the copy alone, and this reads each field once: a token minted for one scope and recorded under another
  * would be served to callers that changed nothing. Called first in each run, so an effect that is run twice asks
  * for what the request holds at the start of each. It is synchronous, so no change can land halfway through.
  */
 const pinRequest = (request: TokenRequest): Result.Result<PinnedRequest, GitHubAppError> => {
 	const { appId, privateKey, installationId, owner } = request;
+	if (installationId !== undefined && !isId(installationId)) return Result.fail(malformedInstallationId());
 	return Result.mapBoth(scopeBody(request), {
 		onFailure: (reason) => GitHubAppError.of("token", reason),
 		onSuccess: (scope): PinnedRequest => {
@@ -915,6 +924,8 @@ const pinRequest = (request: TokenRequest): Result.Result<PinnedRequest, GitHubA
 		},
 	});
 };
+
+const malformedInstallationId = () => GitHubAppError.of("token", "installationId must be a positive integer");
 
 /** A store call that can never fail its caller: failures and defects become `fallback`; interruption propagates. */
 const swallowStore = <A>(effect: Effect.Effect<A>, fallback: A): Effect.Effect<A> =>
@@ -940,12 +951,14 @@ const swallowStore = <A>(effect: Effect.Effect<A>, fallback: A): Effect.Effect<A
 const makeCachedToken = (token: GitHubAppShape["token"]): GitHubAppShape["cachedToken"] => {
 	const inFlight = new Map<string, Deferred.Deferred<InstallationToken, GitHubAppError>>();
 	return Effect.fn("effected.github.GitHubApp.cachedToken")(function* (input: CachedTokenRequest) {
-		const { installationId, margin: requestedMargin } = input;
 		const pinned = yield* Effect.fromResult(pinRequest(input));
+		const { installationId } = pinned.request;
+		// The type requires it. Without one, requests for different owners would share a key and a flight.
+		if (installationId === undefined) return yield* malformedInstallationId();
 		// `Duration.fromInput(NaN)` is zero, not `None`, so a raw non-finite
 		// number is refused before the conversion; an infinite input converts to
 		// an infinite duration and is refused after it.
-		const marginInput = requestedMargin ?? DEFAULT_CACHE_MARGIN;
+		const marginInput = input.margin ?? DEFAULT_CACHE_MARGIN;
 		const margin =
 			typeof marginInput === "number" && !Number.isFinite(marginInput)
 				? Option.none<Duration.Duration>()

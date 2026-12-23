@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubApp.ts
 tags: [bundle, security]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T16:11:22Z
+  at: 2026-12-23T16:17:56Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:25.629Z
@@ -28,7 +28,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 7a84508f5d85beca
+    body: eb417d50d30d2129
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -132,8 +132,8 @@ handling a webhook — would mint a fresh installation token every time.
   in process; a Worker backs it with KV, a Durable Object or D1. The store's
   module imports nothing but `effect`, so an implementation never links the
   JWT signer.
-- `installationId` is required: discovery per request would defeat the
-  cache. A stored value that will not decode, or a token within `margin`
+- `installationId` is required, and refused when it is absent: discovery per
+  request would defeat the cache. A stored value that will not decode, or a token within `margin`
   (five minutes by default) of expiry, is a miss; the token is minted and
   written back with a TTL of its expiry minus `margin`. A token issued with
   less than `margin` to live is returned once and not stored.
@@ -158,8 +158,8 @@ body. Every member that takes a `TokenRequest` narrows, a rotating
 `clientLayer` with the same scope each time it mints.
 
 - **Refused before anything is sent**, as `kind: "token"`: an empty
-  permission map, an empty repository list or name, a repository id that is
-  not a positive safe integer, names together with ids, and a field or value
+  permission map, an empty repository list or name, a repository or
+  installation id that is not a positive safe integer, names together with ids, and a field or value
   of the wrong type. A level that is a string is sent, known or not.
   GitHub's docs describe names or ids, and do not say what an empty list
   means, so an empty one could widen the token.
@@ -173,7 +173,9 @@ body. Every member that takes a `TokenRequest` narrows, a rotating
   `clientLayer` builds. Discovery, the key, the flight, the comparison, the
   mint and every rotation read the copy. A caller that changes its request
   during a call would otherwise put a token of one scope in the store under
-  another. A run that starts later sees the change.
+  another. A run that starts later sees the change. A built `clientLayer`
+  does not: its copy has the credentials too, so a changed key needs a new
+  layer.
 - **What GitHub granted is not compared with what was asked.** GitHub adds
   `metadata: read` by itself; `InstallationToken.permissions` and
   `TokenPermissions` serve a caller that wants the comparison.

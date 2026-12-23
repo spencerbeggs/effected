@@ -71,7 +71,8 @@ const isLevel = (entry: [string, unknown]): entry is [string, PermissionLevel] =
 
 const isName = (value: unknown): value is string => typeof value === "string" && value !== "";
 
-const isId = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0;
+/** A GitHub id: a positive integer that a number holds exactly. */
+export const isId = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0;
 
 const emptyField = (field: keyof TokenScopeFields): string =>
 	`${field} is empty; leave it out to ask for everything the installation has`;

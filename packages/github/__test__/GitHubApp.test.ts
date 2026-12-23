@@ -442,6 +442,28 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissio
 		}),
 	);
 
+	it.effect("token and scopedToken refuse an installation id that is given and malformed, and send nothing", () =>
+		Effect.gen(function* () {
+			const members: ReadonlyArray<
+				(app: GitHubApp["Service"], request: TokenRequest) => Effect.Effect<InstallationToken, GitHubAppError>
+			> = [(app, request) => app.token(request), (app, request) => Effect.scoped(app.scopedToken(request))];
+			for (const mint of members) {
+				for (const id of [null, "42", 0, -1, 1.5, Number.NaN, 2 ** 53]) {
+					yield* withApp([tokenReply()], (app, script) =>
+						Effect.gen(function* () {
+							// An owner is there too: a malformed id is an error, not a reason to look the installation up.
+							const request = { ...CREDENTIALS, owner: "acme", installationId: id as number };
+							const error = yield* Effect.flip(mint(app, request));
+							assert.strictEqual(error.kind, "token", String(id));
+							assert.include(error.reason, "installationId", String(id));
+							assert.strictEqual(script.count(), 0, String(id));
+						}),
+					);
+				}
+			}
+		}),
+	);
+
 	it.effect("scopedToken narrows too", () =>
 		withApp([tokenReply(), { status: 204 }], (app, script) =>
 			Effect.gen(function* () {

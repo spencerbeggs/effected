@@ -1,6 +1,20 @@
 import { generateKeyPairSync } from "node:crypto";
 import { assert, layer } from "@effect/vitest";
-import { Cause, DateTime, Duration, Effect, Exit, Fiber, Latch, Layer, Option, Redacted, Ref, Schema } from "effect";
+import {
+	Cause,
+	DateTime,
+	Duration,
+	Effect,
+	Exit,
+	Fiber,
+	Latch,
+	Layer,
+	Option,
+	Redacted,
+	Ref,
+	Result,
+	Schema,
+} from "effect";
 import { TestClock } from "effect/testing";
 import type { CachedTokenRequest, TokenRequest } from "../src/GitHubApp.js";
 import { GitHubApp, GitHubAppError, InstallationToken } from "../src/GitHubApp.js";
@@ -759,6 +773,79 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken single-flight",
 					["minted", `ghs_${labelOf(COLLIDING[1])}`],
 				],
 			);
+		}),
+	);
+
+	it.effect("reads the installation once, so a getter that changes its answer mixes no two installations", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(NOW_MILLIS);
+			const gate = yield* Latch.make(false);
+			const app = GitHubApp.layerTest({
+				token: ({ installationId = 0 }) =>
+					Effect.andThen(gate.await, freshToken(`ghs_${installationId}`, installationId)),
+			});
+			const store = yield* coldStore();
+			let answers = 0;
+			const shifting: CachedTokenRequest = {
+				appId: REQUEST.appId,
+				privateKey: REQUEST.privateKey,
+				get installationId() {
+					answers += 1;
+					return answers === 1 ? 42 : 7;
+				},
+			};
+			const fiber = yield* Effect.forkChild(
+				Effect.provide(
+					Effect.all([GitHubApp.cachedToken(shifting), GitHubApp.cachedToken(REQUEST)], { concurrency: "unbounded" }),
+					Layer.mergeAll(app, store.layer),
+				),
+			);
+			yield* yieldUntil(Effect.map(Ref.get(store.gets), (n) => n === 2));
+			yield* Latch.open(gate);
+			assert.deepStrictEqual(
+				(yield* Fiber.join(fiber)).map((cached) => [cached.source, Redacted.value(cached.token.token)]),
+				[
+					["minted", "ghs_42"],
+					["joined", "ghs_42"],
+				],
+			);
+		}),
+	);
+
+	it.effect("refuses an installation id that is missing or malformed, so two owners never share a flight", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(NOW_MILLIS);
+			const minted = yield* Ref.make(0);
+			const app = GitHubApp.layerTest({
+				token: ({ owner }) =>
+					Effect.andThen(
+						Ref.update(minted, (n) => n + 1),
+						freshToken(`ghs_${owner}`),
+					),
+			});
+			const store = yield* coldStore();
+			const { installationId: _, ...credentials } = REQUEST;
+			// The type requires the id, so these come from an untyped caller.
+			const requests = [
+				{ ...credentials, owner: "a" },
+				{ ...credentials, owner: "b" },
+				...[null, "42", 0, -1, 1.5, Number.NaN, 2 ** 53].map((installationId) => ({ ...credentials, installationId })),
+			] as ReadonlyArray<unknown> as ReadonlyArray<CachedTokenRequest>;
+			const outcomes = yield* Effect.provide(
+				Effect.forEach(requests, (request) => Effect.result(GitHubApp.cachedToken(request)), {
+					concurrency: "unbounded",
+				}),
+				Layer.mergeAll(app, store.layer),
+			);
+			for (const [index, outcome] of outcomes.entries()) {
+				const name = `request ${index}`;
+				if (Result.isSuccess(outcome)) return assert.fail(`${name} got ${Redacted.value(outcome.success.token.token)}`);
+				assert.strictEqual(outcome.failure._tag, "GitHubAppError", name);
+				assert.strictEqual(outcome.failure.kind, "token", name);
+				assert.include(outcome.failure.reason, "installationId", name);
+			}
+			assert.strictEqual(yield* Ref.get(store.gets), 0, "the store is not read");
+			assert.strictEqual(yield* Ref.get(minted), 0);
 		}),
 	);
 

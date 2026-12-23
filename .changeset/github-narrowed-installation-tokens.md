@@ -22,6 +22,8 @@ const get: InstallationTokenStoreShape["get"] = (key) =>
 ## Features
 
 * `TokenRequest` takes `permissions`, and `repositories` or `repositoryIds`, to narrow an installation token. `token`, `scopedToken`, `cachedToken`, `clientLayer` and `cachedClientLayer` all take them. An empty map or list, a malformed value, and names together with ids are refused before anything is sent. The request is copied when a call starts
+* `clientLayer` copies the whole request when it builds, `appId` and `privateKey` included, so a changed key needs a new layer
+* An `installationId` that is not a positive safe integer is refused before anything is sent, and `cachedToken` refuses a missing one
 * `cachedToken` caches per installation and scope, and answers a request only with a token that was asked for with the same scope
 * `GitHubAppError` of kind `"permission"` says that the installation has not accepted a permission that was asked for
 * `InstallationTokenStore.layerMemory` drops expired entries when it writes
