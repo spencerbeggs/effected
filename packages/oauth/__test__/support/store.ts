@@ -17,7 +17,10 @@ export const DIGEST = "d83e99f275af24c7f3e1b1c775128eba";
 export const FILE = `${DIRECTORY}/${DIGEST}.json`;
 
 export const RECORD: SignInRecord = { tokens: held };
-export const PENDING: SignInRecord = { tokens: held, pending: { sentAt: 1_700_000_000_000, resent: true } };
+export const PENDING: SignInRecord = {
+	tokens: held,
+	pending: { id: "refresh-1", sentAt: 1_700_000_000_000, resent: true },
+};
 
 /** A record as plain data, secrets included, so that two can be compared. */
 export const plainOf = ({ tokens, pending }: SignInRecord) => ({

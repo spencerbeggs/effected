@@ -57,10 +57,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T08:51:41Z
+  at: 2026-12-23T09:02:49Z
 x-okfit-integrity:
   generated:
-    body: 4225e889b25084e7
+    body: 6ee1d161da941e7b
 ---
 
 # `@effected/oauth`
@@ -165,21 +165,24 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 
 `TokenStore` keeps one person's sign-in for one issuer, client id and `resource` (`null` where there is none). The file is named by the first 32 hex digits of the SHA-256 of those three as a JSON array, and `.json`. A lost or replaced record ends the sign-in, which is the reason for most of these rules.
 
-**The file.** Version 1 has two forms: `protection: "file"` with the tokens in the clear, and `protection: "keychain"` with a nonce and the AES-256-GCM ciphertext, the file's name as additional data. Each write takes a new nonce.
+**The file.** Version 1 has two forms: `protection: "file"` with the tokens in the clear, and `protection: "keychain"` with a nonce and the AES-256-GCM ciphertext. Its additional data is the JSON array of the version, the form and the file's name, so none of them can be changed. Each write takes a new nonce.
 
 - It is written by `AtomicFile.write` with `mode: 0o600`, which gives the temporary file its mode before the first byte and syncs it before the rename.[^files-atomic] `files` has no form that syncs the directory, so a power failure right after a write can bring the old record back.
 - `links: "replace"` keeps a planted link from redirecting the write: the new file takes the link's place. `confineTo` would add nothing, as no directory lies between the store's and the file, and it refuses every write on a file system without inode numbers.
 - The store makes its directory with 0700 and its parents as usual, and leaves one that exists alone. It tightens its own file whenever it looks at it and finds it looser, as far as that is allowed. On Windows only the directory's own permissions protect the file.
 - A file that is `malformed` or of a `newer_version` is never replaced by `write`. Only `clear` removes it.
+- A file above 1 MiB is `malformed` and is not read. `write` ends as a defect for a record that would make one, before it replaces anything.
 - The text is read through core's `FileSystem`, because `AtomicFile.readText` ends its span with the text.
 
-**The key** is 32 random bytes as 64 hex digits, in one keychain item per file: the item's name is `effected-oauth-` and the same digest, its account a digest of the directory's real path. Without the account, two directories for two people would share a key, and signing one out would lock the other's file. A file moved to another directory is therefore `locked`.
+**The key** is 32 random bytes as 64 hex digits, in one keychain item per file: the item's name is `effected-oauth-` and the same digest, its account a digest of the directory's real path. Without the account, two directories for two people would share a key, and signing one out would lock the other's file. A file moved to another directory is therefore `locked`. Where the real path cannot be read, `read` and `write` answer `io` and do not look under a guessed account; `clear` and `protection` use the directory as it was given.
 
 - It reaches the programs on stdin alone. Every failure of `Run` is dropped whole, defects included, since it holds what the child wrote. A call has 30 seconds on the `Clock`, and one more second before `SIGKILL`.
-- A lookup that finds nothing, fails or takes too long while there is an encrypted file is `locked`, for `read` and `write` alike. The file and the key stay.
+- A lookup that finds nothing, fails or takes too long while there is an encrypted file is `locked`, for `read` and `write` alike. The file and the key stay. It can also be lost for good, which cannot be told apart, and then only `clear` helps.
+- `read` takes no lock, so another process can clear or replace the file and its key while the keychain is asked. A failure to unlock therefore counts only when the file still has the same text. Otherwise the file is looked at again, three times in all, and then the answer is `busy`. Without this, a sign-in that had just been replaced would read as `malformed`, and a caller would delete the good one.
+- Only a failed authentication is `malformed`. A cipher that cannot run is a defect.
 - A new key is made only where no encrypted file is, and is read back before it is used. A key left without a file is used again. No key is kept in memory between calls.
 - `layer` decides the form once, for a new file. `layerKeychain` encrypts a plain file at the next write. `layerFile` runs no keychain program, so an encrypted file is `locked` for it.
-- `clear` removes the file and then the key, and does not fail for the key.
+- `clear` removes the file and then the key, and does not fail for the key. Tokens can outlive it in a private `.effected-*.tmp` file left by a process that was killed in a write, and in the file behind a store path that is a link.
 - `protection` for a new file looks for the item and stores nothing. It cannot promise that a new key will be kept.
 
 **The keychain programs**, as they answered on real systems. The scripted double in the tests follows this table.[^keychain-probe]
@@ -209,8 +212,9 @@ A locked macOS keychain, ssh and a sandbox were not tried. Only 44 on macOS, and
 
 **The lock** is `AtomicFile.withLock` on `<file>.lock`, for processes and fibers alike, and `layerMemory` has one of its own with the same limit. `read`, `write` and `clear` do not take it. What the effect under it answers goes around the lock's spans, which would otherwise end with it.
 
-- It is stale only when its holder's process is gone, never by age or by a clock that was set. A laptop that sleeps in the middle of a refresh wakes with an old lock and a live holder, and a second use of its refresh token would end the sign-in. An age limit of 5 minutes was planned for longer than the longest holder that stays awake, which is under 4 minutes: 65 seconds of refresh, and up to five keychain calls of 32 seconds each.
-- The price: when a holder died and its process id is in use again, or the host's name has changed, the lock stays until the `.lock` file is removed by hand.
+- It is stale at once when its holder's process is gone, and otherwise when it is 24 hours old or dated 24 hours ahead of the clock. Without a limit, a holder that crashed and whose process id is in use again, or whose host was renamed, would leave the store busy for good.
+- The limit is long because the lock has no heartbeat and a second use of a refresh token would end the sign-in: a laptop that sleeps in the middle of a refresh wakes with an old lock and a live holder. The longest holder that stays awake needs under 4 minutes: 65 seconds of refresh, and up to five keychain calls of 32 seconds each.
+- The price: a holder suspended for longer than a day can lose the lock while it is alive, and is not told. So `pending` has an `id`, by which a holder that resumes sees whether the stored record is still its own. The store only keeps it.
 - A wait ends as `busy` after 90 seconds. That is longer than a refresh with a keychain that answers, and shorter than one whose keychain calls run into their limits. The caller can ask again, and nothing is lost.
 
 ## The testing entry point

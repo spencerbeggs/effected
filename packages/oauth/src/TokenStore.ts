@@ -1,9 +1,9 @@
 import { nodeProcessLiveness } from "@effected/commands/node-sync";
 import { AtomicFile } from "@effected/files";
+import type { Duration } from "effect";
 import {
 	Context,
 	Deferred,
-	Duration,
 	Effect,
 	Exit,
 	FileSystem,
@@ -12,6 +12,7 @@ import {
 	Path,
 	Redacted,
 	Ref,
+	Result,
 	Schedule,
 	Schema,
 	Scope,
@@ -22,7 +23,7 @@ import type { KeychainItem } from "./internal/keychain.js";
 import { keychainOf } from "./internal/keychain.js";
 import { Platform } from "./internal/platform.js";
 import type { Sealed } from "./internal/storeFile.js";
-import { newKey, open, parse, plainText, sealedText, shortDigest } from "./internal/storeFile.js";
+import { MAX_BYTES, newKey, open, parse, plainText, sealedText, shortDigest } from "./internal/storeFile.js";
 import type { TokenSet } from "./TokenSet.js";
 
 /** How long `withLock` waits for a lock another caller has. */
@@ -30,6 +31,15 @@ const LOCK_TIMEOUT: Duration.Input = "90 seconds";
 
 /** How often it looks again: a look is a few file system calls, and a refresh takes longer than this. */
 const LOCK_RETRY = Schedule.spaced("100 millis");
+
+/**
+ * How old a lock can be, and how far ahead of the clock, before its holder counts as gone although its process id runs:
+ * after a crash that id may be another program's. A day is also longer than most sleeps of a laptop.
+ */
+const LOCK_AGE: Duration.Input = "24 hours";
+
+/** How many times an encrypted file is tried when it is another one each time. */
+const TRIES = 3;
 
 /**
  * What a {@link TokenStore} keeps for one sign-in.
@@ -45,6 +55,11 @@ export interface SignInRecord {
 	 * the issuer may have spent the refresh token.
 	 */
 	readonly pending?: {
+		/**
+		 * Which refresh this is, new for each one. One that finds another id here,
+		 * or none, has lost the lock meanwhile, and the record is not its own.
+		 */
+		readonly id: string;
 		/** When the request was sent, in milliseconds since the epoch. */
 		readonly sentAt: number;
 		/** Whether it was sent a second time. */
@@ -81,11 +96,15 @@ export interface TokenStoreOptions {
  * `reason` is the routing key:
  *
  * - `locked`: there is an encrypted sign-in, and its key cannot be read here,
- *   for example over ssh, in a sandbox or while the keychain is locked. The
- *   sign-in is not lost: do not start another.
- * - `busy`: another caller held the lock for the whole wait of 90 seconds.
- * - `malformed`: the file is not one a store wrote, was changed, or was
- *   renamed. Only `clear` removes it.
+ *   for example over ssh, in a sandbox or while the keychain is locked. It may
+ *   work again elsewhere or later, so do not start another sign-in by yourself.
+ *   It is lost for good where the keychain item was deleted or the file was
+ *   moved to another directory. This cannot be told apart, and then only
+ *   `clear` and a new sign-in help.
+ * - `busy`: another caller held the lock for the whole wait of 90 seconds, or
+ *   the file was replaced each time it was read. Try again.
+ * - `malformed`: the file is not one a store wrote, was changed or renamed, or
+ *   is larger than 1 MiB. Only `clear` removes it.
  * - `newer_version`: a later version of this package wrote the file. Only
  *   `clear` removes it.
  * - `io`: the file system refused.
@@ -126,13 +145,19 @@ export interface TokenStoreShape {
 	/**
 	 * Stores `record` in place of what is there. A file that is `malformed`, of a
 	 * `newer_version` or `locked` is not replaced: it fails with that reason.
-	 * Call it inside `withLock`.
+	 * A record too large for a file of 1 MiB is a defect. Call it inside
+	 * `withLock`.
 	 */
 	readonly write: (record: SignInRecord) => Effect.Effect<void, TokenStoreError>;
 	/**
 	 * Removes the sign-in, whatever its file holds, and then its key. It
 	 * succeeds where nothing is stored, and where the key cannot be removed: a
 	 * key without its file opens nothing. Call it inside `withLock`.
+	 *
+	 * It removes the store's own path alone. Tokens can outlive it in a
+	 * `.effected-*.tmp` file beside it, private as well, that a process killed in
+	 * the middle of a `write` left. Where that path is a link, the file behind it
+	 * stays.
 	 */
 	readonly clear: Effect.Effect<void, TokenStoreError>;
 	/**
@@ -148,11 +173,15 @@ export interface TokenStoreShape {
 	 *
 	 * It waits up to 90 seconds for its turn, then fails as `busy` without
 	 * running `effect`. The lock is released however `effect` ends. A holder that
-	 * is running keeps it however long it takes, so bound what `effect` does. A
-	 * holder that died loses it at once. That is told by its process id on the
-	 * same host, so the lock of one that died stays while another process has its
-	 * id, or when the host's name has changed since: remove the `.lock` file
-	 * beside the sign-in's then.
+	 * is running keeps it for up to 24 hours, so bound what `effect` does. One
+	 * that is suspended for longer than a day, as on a laptop that sleeps, can
+	 * lose the lock while it is still alive, and is not told: the `id` of
+	 * `pending` shows it whether the stored record is still its own.
+	 *
+	 * A holder that died loses the lock at once. That is told by its process id
+	 * on the same host. Where another process has that id by now, or the host's
+	 * name has changed, the lock stays until it is 24 hours old. The same limit
+	 * holds for a lock dated ahead of the clock.
 	 */
 	readonly withLock: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E | TokenStoreError, R>;
 	/**
@@ -194,9 +223,9 @@ const serviceOf = ({ read, write, clear, hold, protection }: Parts): TokenStoreS
 
 /** The system keychain as one store uses it: each step asks it anew, and no key is kept between them. */
 interface Keys {
-	readonly find: Effect.Effect<Redacted.Redacted<string> | undefined>;
+	readonly find: Effect.Effect<Redacted.Redacted<string> | undefined, TokenStoreError>;
 	/** A key for a store that has no encrypted file, or `undefined` where the keychain does not keep one. */
-	readonly obtain: Effect.Effect<Redacted.Redacted<string> | undefined>;
+	readonly obtain: Effect.Effect<Redacted.Redacted<string> | undefined, TokenStoreError>;
 	/** Whether a new key would probably be kept. */
 	readonly reachable: Effect.Effect<boolean>;
 	readonly remove: Effect.Effect<void>;
@@ -206,19 +235,28 @@ interface Keys {
 
 type KeyServices = Aead.Aead | SecureRandom.SecureRandom | ChildProcessSpawner.ChildProcessSpawner;
 
-const keysOf = (name: string, item: Effect.Effect<KeychainItem>): Effect.Effect<Keys, never, KeyServices> =>
+/**
+ * `item` names the key, and fails where that cannot be told. `likelyItem` then names it as well as it can, for the steps
+ * that rely on no key.
+ */
+const keysOf = (
+	name: string,
+	item: Effect.Effect<KeychainItem, TokenStoreError>,
+	likelyItem: Effect.Effect<KeychainItem>,
+): Effect.Effect<Keys, never, KeyServices> =>
 	Effect.gen(function* () {
 		const services = yield* Effect.context<KeyServices>();
 		const keychain = keychainOf(yield* Platform);
 		const provided = Effect.provideContext(services);
-		const look = Effect.gen(function* () {
-			return keychain === undefined ? ({ _tag: "Unreachable" } as const) : yield* keychain.find(yield* item);
-		}).pipe(provided);
-		const find = Effect.map(look, (found) => (found._tag === "Found" ? found.key : undefined));
+		const look = <E>(named: Effect.Effect<KeychainItem, E>) =>
+			Effect.gen(function* () {
+				return keychain === undefined ? ({ _tag: "Unreachable" } as const) : yield* keychain.find(yield* named);
+			}).pipe(provided);
+		const find = Effect.map(look(item), (found) => (found._tag === "Found" ? found.key : undefined));
 		return {
 			find,
 			obtain: Effect.gen(function* () {
-				const found = yield* look;
+				const found = yield* look(item);
 				if (found._tag === "Found") return found.key;
 				if (found._tag === "Unreachable" || keychain === undefined) return undefined;
 				const key = yield* newKey;
@@ -226,9 +264,9 @@ const keysOf = (name: string, item: Effect.Effect<KeychainItem>): Effect.Effect<
 				const kept = yield* find;
 				return kept !== undefined && Redacted.value(kept) === Redacted.value(key) ? key : undefined;
 			}).pipe(provided),
-			reachable: Effect.map(look, ({ _tag }) => _tag !== "Unreachable"),
+			reachable: Effect.map(look(likelyItem), ({ _tag }) => _tag !== "Unreachable"),
 			remove: Effect.gen(function* () {
-				if (keychain !== undefined) yield* keychain.remove(yield* item);
+				if (keychain !== undefined) yield* keychain.remove(yield* likelyItem);
 			}).pipe(provided),
 			seal: (record, key) => provided(sealedText(record, key, name)),
 			open: (sealed, key) => provided(open(sealed, key, name)),
@@ -239,7 +277,16 @@ const keysOf = (name: string, item: Effect.Effect<KeychainItem>): Effect.Effect<
 type Stored =
 	| { readonly _tag: "Nothing" }
 	| { readonly _tag: "Plain"; readonly record: SignInRecord }
-	| { readonly _tag: "Encrypted"; readonly sealed: Sealed };
+	| { readonly _tag: "Encrypted"; readonly sealed: Sealed; readonly text: string };
+
+/** The same, opened: `seal` encrypts the next record with the same key. */
+type Opened =
+	| Exclude<Stored, { readonly _tag: "Encrypted" }>
+	| {
+			readonly _tag: "Opened";
+			readonly record: SignInRecord;
+			readonly seal: (record: SignInRecord) => Effect.Effect<string>;
+	  };
 
 type FileServices = FileSystem.FileSystem | Path.Path;
 
@@ -252,7 +299,7 @@ const io = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.mapError(effect, 
 const fileStore = <R = never>(
 	options: TokenStoreOptions,
 	form: "plain" | "encrypted" | "either",
-	keysFor?: (name: string, item: Effect.Effect<KeychainItem>) => Effect.Effect<Keys, never, R>,
+	keysFor?: (...args: Parameters<typeof keysOf>) => Effect.Effect<Keys, never, R>,
 ): Effect.Effect<TokenStoreShape, never, R | FileServices | Digest.Digest> =>
 	Effect.gen(function* () {
 		const services = yield* Effect.context<FileServices | Digest.Digest>();
@@ -264,26 +311,38 @@ const fileStore = <R = never>(
 		const file = path.join(directory, name);
 		// The directory is the item's account: a program with a directory per person has one key for each, and clearing one
 		// sign-in does not take another's. By its real path, so that a link to it leads to the same key.
-		const item = fs.realPath(directory).pipe(
-			Effect.orElseSucceed(() => directory),
-			Effect.flatMap(shortDigest),
-			Effect.map((account) => ({ name: `effected-oauth-${digest}`, account })),
-			Effect.provideContext(services),
-		);
-		const keys = keysFor === undefined ? undefined : yield* keysFor(name, item);
+		const itemIn = (place: string): Effect.Effect<KeychainItem> =>
+			shortDigest(place).pipe(
+				Effect.map((account) => ({ name: `effected-oauth-${digest}`, account })),
+				Effect.provideContext(services),
+			);
+		const realPath = fs.realPath(directory);
+		const keys =
+			keysFor === undefined
+				? undefined
+				: yield* keysFor(
+						name,
+						Effect.flatMap(io(realPath), itemIn),
+						realPath.pipe(
+							Effect.orElseSucceed(() => directory),
+							Effect.flatMap(itemIn),
+						),
+					);
 
 		/** The file and what kind of entry it is; its permissions are tightened where they are looser than ours. */
 		const look: Effect.Effect<Stored, TokenStoreError> = Effect.gen(function* () {
 			const entry = yield* fs.lstat(file);
 			// A link is read through, as any path is, and its target's permissions are not ours to change.
-			const { type } = entry.type === "SymbolicLink" ? yield* fs.stat(file) : entry;
+			const { type, size } = entry.type === "SymbolicLink" ? yield* fs.stat(file) : entry;
 			// A read of anything else, such as a pipe, might never end.
 			if (type !== "File") return yield* failed("io");
 			if (entry.type === "File" && (entry.mode & 0o077) !== 0) yield* Effect.ignore(fs.chmod(file, 0o600));
-			const found = parse(yield* fs.readFileString(file));
+			if (Number(size) > MAX_BYTES) return yield* failed("malformed");
+			const text = yield* fs.readFileString(file);
+			const found = parse(text);
 			if (typeof found === "string") return yield* failed(found);
 			return found.protection === "keychain"
-				? { _tag: "Encrypted" as const, sealed: found }
+				? { _tag: "Encrypted" as const, sealed: found, text }
 				: { _tag: "Plain" as const, record: recordOf(found) };
 		}).pipe(
 			Effect.catchTag("PlatformError", (error) =>
@@ -298,13 +357,31 @@ const fileStore = <R = never>(
 				if (keys === undefined || key === undefined) return yield* failed("locked");
 				const record = yield* keys.open(sealed, key);
 				if (record === undefined) return yield* failed("malformed");
-				return { record, seal: (next: SignInRecord) => keys.seal(next, key) };
+				return { _tag: "Opened" as const, record, seal: (next: SignInRecord) => keys.seal(next, key) };
 			});
 
+		/**
+		 * What the file holds, opened. While the keychain is asked, another process may clear or replace the file and its
+		 * key, and the answer to that is not that this one is `locked` or `malformed`. So a failure counts only for a file
+		 * that is still the same.
+		 */
+		const load: Effect.Effect<Opened, TokenStoreError> = Effect.gen(function* () {
+			let found = yield* look;
+			for (let tried = 0; tried < TRIES; tried += 1) {
+				if (found._tag !== "Encrypted") return found;
+				const opened = yield* Effect.result(unlock(found.sealed));
+				if (Result.isSuccess(opened)) return opened.success;
+				const now = yield* look;
+				if (now._tag === "Encrypted" && now.text === found.text) return yield* opened.failure;
+				found = now;
+			}
+			return found._tag === "Encrypted" ? yield* failed("busy") : found;
+		});
+
 		/** The text that replaces `found`. Every failure comes before anything is written. */
-		const textFor = (found: Stored, record: SignInRecord): Effect.Effect<string, TokenStoreError> =>
+		const textFor = (found: Opened, record: SignInRecord): Effect.Effect<string, TokenStoreError> =>
 			Effect.gen(function* () {
-				if (found._tag === "Encrypted") return yield* (yield* unlock(found.sealed)).seal(record);
+				if (found._tag === "Opened") return yield* found.seal(record);
 				if (keys === undefined || (form === "either" && found._tag === "Plain")) return yield* plainText(record);
 				const key = yield* keys.obtain;
 				if (key !== undefined) return yield* keys.seal(record, key);
@@ -330,18 +407,20 @@ const fileStore = <R = never>(
 
 		return serviceOf({
 			read: Effect.gen(function* () {
-				const found = yield* look;
-				if (found._tag === "Nothing") return Option.none();
-				return Option.some(found._tag === "Plain" ? found.record : (yield* unlock(found.sealed)).record);
+				const found = yield* load;
+				return found._tag === "Nothing" ? Option.none() : Option.some(found.record);
 			}),
 			write: (record) =>
 				Effect.gen(function* () {
 					yield* ensureDirectory;
-					const text = yield* textFor(yield* look, record);
+					const bytes = new TextEncoder().encode(yield* textFor(yield* load, record));
+					if (bytes.length > MAX_BYTES) {
+						return yield* Effect.die(new Error("TokenStore.write: the record is too large for its file"));
+					}
 					// `replace` puts a new file where a link was, so the tokens never go where a link leads. `confineTo` would add
 					// nothing, since no directory lies between this one and the file, and it refuses every write on a file system
 					// without inode numbers.
-					yield* io(AtomicFile.write(file, text, { mode: 0o600, links: "replace" }));
+					yield* io(AtomicFile.write(file, bytes, { mode: 0o600, links: "replace" }));
 				}).pipe(Effect.provideContext(services)),
 			clear: Effect.gen(function* () {
 				yield* io(fs.remove(file, { force: true }));
@@ -356,10 +435,8 @@ const fileStore = <R = never>(
 								owner: nodeProcessLiveness,
 								timeout: LOCK_TIMEOUT,
 								retry: LOCK_RETRY,
-								// By its holder's process alone, never by age: a laptop that sleeps in the middle of a refresh wakes
-								// with an old lock and a live holder.
-								staleAfter: Duration.infinity,
-								clockSkew: Duration.infinity,
+								staleAfter: LOCK_AGE,
+								clockSkew: LOCK_AGE,
 								mode: 0o600,
 							}).pipe(Effect.mapError((error) => failed(error._tag === "AtomicFileLockBusyError" ? "busy" : "io"))),
 						),

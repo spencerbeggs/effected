@@ -20,10 +20,12 @@ export const stdinOf = (spawn: SpawnRecord | undefined): string => {
 export const fakeKeychain = () => {
 	/** Every item, by its name and account. */
 	const items = new Map<string, string>();
-	const state: { fault: Fault; refusesNew: boolean; keepsWrong: boolean } = {
+	/** `during` runs while a program does, which is when another process may change the disk. */
+	const state: { fault: Fault; refusesNew: boolean; keepsWrong: boolean; during: () => void } = {
 		fault: "none",
 		refusesNew: false,
 		keepsWrong: false,
+		during: () => {},
 	};
 
 	const failure = (command: string): ScriptResult | undefined => {
@@ -79,6 +81,7 @@ export const fakeKeychain = () => {
 	};
 
 	const { layer, spawns } = ScriptedSpawner.make((command, args) => {
+		state.during();
 		const broken = failure(command);
 		if (broken !== undefined) return broken;
 		if (command === "/usr/bin/security") return macos(args);

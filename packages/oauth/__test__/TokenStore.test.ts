@@ -17,14 +17,16 @@ import {
 	Redacted,
 	Scope,
 } from "effect";
+import { Aead, CryptoError } from "effect/crypto";
 import { TestClock } from "effect/testing";
+import { open } from "../src/internal/storeFile.js";
 import type { SignInRecord, TokenStoreShape } from "../src/node.js";
 import { TokenStore, TokenStoreError } from "../src/node.js";
 import { TokenSet } from "../src/TokenSet.js";
 import { assertNoSecret, everyText, holdsSecret, recordSpans, spanText } from "./support/client.js";
 import { NOISE } from "./support/keychain.js";
 import type { FileLayer } from "./support/store.js";
-import { DIGEST, DIRECTORY, FILE, PENDING, RECORD, makeMachine, plainOf } from "./support/store.js";
+import { Crypto, DIGEST, DIRECTORY, FILE, PENDING, RECORD, makeMachine, plainOf } from "./support/store.js";
 
 const OTHER: SignInRecord = { tokens: TokenSet.make({ accessToken: Redacted.make("secret-new-access") }) };
 
@@ -58,6 +60,8 @@ const whileTimePasses = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 
 /** For a test that lets the lock's whole limit pass, which is hundreds of looks at the lock, on a machine that is busy. */
 const LONG_WAIT = 30_000;
+
+const HOUR = 3_600_000;
 
 /** A store of each kind, new for every test. */
 const KINDS = {
@@ -365,6 +369,49 @@ describe("the file", () => {
 		}),
 	);
 
+	it.effect("above 1 MiB is malformed, and is not read", () =>
+		Effect.gen(function* () {
+			const text = JSON.stringify({ version: 1, protection: "file", tokens: { accessToken: "secret-new-access" } });
+			const limit = 1024 * 1024;
+			let reads = 0;
+			const count = () => {
+				reads += 1;
+			};
+			const spies = { open: count, readFile: count, readFileString: count };
+			const { disk, store } = yield* makeMachine("linux", { [FILE]: text.padEnd(limit) }, { spies });
+			const one = yield* store("layerFile");
+			yield* assertStored(one, OTHER);
+			assert.isAbove(reads, 0);
+			for (const linked of [false, true]) {
+				disk.remove(FILE);
+				disk.write(linked ? "/elsewhere" : FILE, text.padEnd(limit + 1));
+				if (linked) disk.symlink("/elsewhere", FILE);
+				reads = 0;
+				assert.strictEqual(yield* reasonOf(one.read), "malformed");
+				assert.strictEqual(yield* reasonOf(one.write(RECORD)), "malformed");
+				assert.strictEqual(reads, 0);
+			}
+			yield* one.clear;
+			assert.isTrue(Option.isNone(yield* one.read));
+		}),
+	);
+
+	it.effect("is never written so large that it could not be read again", () =>
+		Effect.gen(function* () {
+			const { store } = yield* makeMachine("darwin");
+			for (const layer of ["layerFile", "layerKeychain"] as const) {
+				const one = yield* store(layer);
+				yield* one.write(RECORD);
+				const tokens = TokenSet.make({ accessToken: Redacted.make("secret-new-access".repeat(65_000)) });
+				const exit = yield* Effect.exit(one.write({ tokens }));
+				assert.isTrue(Exit.hasDies(exit));
+				assert.isFalse(holdsSecret(everyText(exit)));
+				yield* assertStored(one, RECORD);
+				yield* one.clear;
+			}
+		}),
+	);
+
 	it.effect("is not made by a read, a clear or a question", () =>
 		Effect.gen(function* () {
 			const { disk, store } = yield* makeMachine();
@@ -381,7 +428,7 @@ describe("the file", () => {
 			const { disk, store } = yield* makeMachine();
 			for (const layer of ["layerFile", "layerKeychain"] as const) {
 				const exit = yield* Effect.exit(
-					(yield* store(layer)).write({ ...RECORD, pending: { sentAt: Number.NaN, resent: false } }),
+					(yield* store(layer)).write({ ...RECORD, pending: { id: "refresh-1", sentAt: Number.NaN, resent: false } }),
 				);
 				assert.isTrue(Exit.hasDies(exit));
 				assertNoSecret(everyText(exit));
@@ -402,6 +449,7 @@ describe("a file that cannot be read", () => {
 		["without tokens", '{"version":1,"protection":"file"}', "malformed"],
 		["of an unknown protection", plain.replace('"file"', '"other"'), "malformed"],
 		["without its nonce", '{"version":1,"protection":"keychain","data":"AAAA"}', "malformed"],
+		["without the id of its refresh", plain.replace(/}$/, ',"pending":{"sentAt":1,"resent":false}}'), "malformed"],
 		["of version 2", plain.replace('"version":1', '"version":2'), "newer_version"],
 		["of version 2 in another shape", '{"version":2}', "newer_version"],
 	] as const;
@@ -485,6 +533,7 @@ for (const platform of ["darwin", "linux"]) {
 					{ ...body, nonce: flip(body.nonce, 0) },
 					{ ...body, nonce: btoa("short") },
 					{ ...body, data: "" },
+					{ ...body, nonce: btoa("sixteen bytes!!!") },
 				]) {
 					const bad = JSON.stringify(changed);
 					disk.write(FILE, bad);
@@ -534,6 +583,99 @@ for (const platform of ["darwin", "linux"]) {
 				}),
 			);
 		}
+
+		it.effect("is looked at again where a sign-out or a new sign-in came between the file and its key", () =>
+			Effect.gen(function* () {
+				const { disk, keychain, one, text } = yield* encrypted();
+				const keys = [...keychain.items];
+				yield* one.clear;
+				yield* one.write(OTHER);
+				const newText = disk.volume.text(FILE) ?? "";
+				const newKeys = [...keychain.items];
+				const plain = JSON.stringify({ version: 1, protection: "file", tokens: { accessToken: "secret-new-access" } });
+				const put = (body: string, held: typeof keys) => {
+					if (disk.volume.has(FILE)) disk.remove(FILE);
+					if (body !== "") disk.write(FILE, body);
+					keychain.items.clear();
+					for (const [item, key] of held) keychain.items.set(item, key);
+				};
+				/** Reads the first sign-in's file, which `change` replaces while the keychain is asked for its key. */
+				const readWhile = (change: () => void) =>
+					Effect.suspend(() => {
+						put(text, keys);
+						keychain.state.during = () => {
+							keychain.state.during = () => {};
+							change();
+						};
+						return one.read;
+					});
+				assert.isTrue(Option.isNone(yield* readWhile(() => put("", []))));
+				for (const [body, held] of [
+					[newText, newKeys],
+					[plain, []],
+				] as const) {
+					const read = yield* readWhile(() => put(body, [...held]));
+					assert.deepStrictEqual(Option.getOrUndefined(Option.map(read, plainOf)), plainOf(OTHER));
+				}
+			}),
+		);
+
+		it.effect("that changes at every look is busy, after three", () =>
+			Effect.gen(function* () {
+				const { disk, keychain, one, text } = yield* encrypted();
+				keychain.items.clear();
+				const before = keychain.spawns.length;
+				let changes = 0;
+				keychain.state.during = () => {
+					changes += 1;
+					disk.write(FILE, text.padEnd(text.length + changes));
+				};
+				assert.strictEqual(yield* reasonOf(one.read), "busy");
+				assert.lengthOf(keychain.spawns, before + 3);
+			}),
+		);
+
+		it.effect("is io, and not locked, where the directory's real path cannot be read", () =>
+			Effect.gen(function* () {
+				let broken = false;
+				const faults = {
+					realPath: (path: string) => (broken && path === DIRECTORY ? denied("realPath") : undefined),
+				};
+				const { disk, keychain, store } = yield* makeMachine(platform, {}, { faults });
+				const [strict, either] = [yield* store("layerKeychain"), yield* store("layer")];
+				broken = true;
+				for (const one of [strict, either]) {
+					assert.strictEqual(yield* reasonOf(one.write(RECORD)), "io");
+					assert.isFalse(disk.volume.has(FILE));
+				}
+				assert.lengthOf(keychain.spawns, 0);
+				assert.strictEqual(yield* either.protection, "keychain");
+				broken = false;
+				yield* strict.write(RECORD);
+				broken = true;
+				assert.strictEqual(yield* reasonOf(strict.read), "io");
+				assert.strictEqual(yield* reasonOf(strict.write(OTHER)), "io");
+				yield* strict.clear;
+				assert.isFalse(disk.volume.has(FILE));
+			}),
+		);
+
+		it.effect("is bound to its version, its form and its name", () =>
+			Effect.gen(function* () {
+				const { keychain, text } = yield* encrypted();
+				const { nonce, data } = JSON.parse(text);
+				const bytes = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+				const [hex = ""] = [...keychain.items.values()];
+				const opened = yield* Effect.gen(function* () {
+					const aead = yield* Aead.Aead;
+					const raw = Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
+					const key = yield* Aead.key(Aead.aes256Gcm, raw);
+					const aad = new TextEncoder().encode(JSON.stringify([1, "keychain", `${DIGEST}.json`]));
+					return yield* aead.decrypt(key, bytes(data), { nonce: bytes(nonce), aad });
+				}).pipe(Effect.provide(Crypto));
+				assert.isTrue(holdsSecret(new TextDecoder().decode(opened)));
+			}),
+		);
 
 		it.effect("is locked for layerFile, which runs no keychain program", () =>
 			Effect.gen(function* () {
@@ -697,6 +839,30 @@ describe("a platform with no keychain", () => {
 	);
 });
 
+describe("a cipher that cannot run", () => {
+	it.effect("is a defect, and does not make the file malformed", () =>
+		Effect.gen(function* () {
+			const reason = new CryptoError.InvalidArgument({ description: "no cipher" });
+			const broken = Aead.Aead.of({
+				generateKey: () => Effect.die("unused"),
+				encrypt: () => Effect.die("unused"),
+				decrypt: () => Effect.fail(new CryptoError.CryptoError({ module: "Aead", method: "decrypt", reason })),
+			});
+			const sealed = {
+				version: 1,
+				protection: "keychain",
+				nonce: new Uint8Array(12),
+				data: new Uint8Array(32),
+			} as const;
+			const exit = yield* open(sealed, Redacted.make("0".repeat(64)), "name").pipe(
+				Effect.provideService(Aead.Aead, broken),
+				Effect.exit,
+			);
+			assert.isTrue(Exit.hasDies(exit));
+		}),
+	);
+});
+
 describe("the lock", () => {
 	/** A lock as `AtomicFile.withLock` records one, taken at the epoch. */
 	const lockOf = (pid: number) => JSON.stringify({ pid, host: hostname(), at: 0, token: "theirs" });
@@ -711,12 +877,12 @@ describe("the lock", () => {
 	);
 
 	it.effect(
-		"of a process that runs is never taken over, whatever the clock says",
+		"of a process that runs keeps it for most of a day, whatever the clock says",
 		() =>
 			Effect.gen(function* () {
 				for (const [then, now] of [
-					[0, 86_400_000],
-					[86_400_000, 0],
+					[0, 23 * HOUR],
+					[23 * HOUR, 0],
 				] as const) {
 					yield* TestClock.setTime(now);
 					const lock = JSON.stringify({ pid: process.pid, host: hostname(), at: then, token: "theirs" });
@@ -730,6 +896,24 @@ describe("the lock", () => {
 				}
 			}),
 		LONG_WAIT,
+	);
+
+	it.effect("is lost after a day, since its process id may be another program's by then", () =>
+		Effect.gen(function* () {
+			for (const [then, now] of [
+				[0, 25 * HOUR],
+				[25 * HOUR, 0],
+			] as const) {
+				yield* TestClock.setTime(now);
+				const lock = JSON.stringify({ pid: process.pid, host: hostname(), at: then, token: "theirs" });
+				const { store } = yield* makeMachine("linux", { [`${FILE}.lock`]: lock });
+				const taking = yield* Effect.forkChild((yield* store("layerFile")).withLock(Effect.succeed("mine")), {
+					startImmediately: true,
+				});
+				yield* TestClock.adjust("91 seconds");
+				assert.strictEqual(yield* Fiber.join(taking), "mine");
+			}
+		}),
 	);
 
 	it.effect("is one for every store on the same file, and its file is private", () =>

@@ -12,9 +12,12 @@ export const shortDigest = (message: string): Effect.Effect<string, never, Diges
 
 const VERSION = Schema.Literal(1);
 
+/** The most bytes a file may have. A token answer is far shorter, so a longer file is not ours. */
+export const MAX_BYTES = 1024 * 1024;
+
 const Record = Schema.Struct({
 	tokens: TokenSet.Stored,
-	pending: Schema.optionalKey(Schema.Struct({ sentAt: Schema.Finite, resent: Schema.Boolean })),
+	pending: Schema.optionalKey(Schema.Struct({ id: Schema.String, sentAt: Schema.Finite, resent: Schema.Boolean })),
 });
 
 /** A record as the store reads and writes it. */
@@ -23,7 +26,7 @@ export type StoredRecord = typeof Record.Type;
 const Sealed = Schema.Struct({
 	version: VERSION,
 	protection: Schema.Literal("keychain"),
-	nonce: Schema.Uint8ArrayFromBase64,
+	nonce: Schema.Uint8ArrayFromBase64.check(Schema.makeFilter((bytes) => bytes.length === 12)),
 	data: Schema.Uint8ArrayFromBase64,
 });
 
@@ -77,7 +80,10 @@ const aeadKey = (key: Redacted.Redacted<string>) =>
 
 const bytesOf = (text: string) => new TextEncoder().encode(text);
 
-/** The text of the encrypted file for `record`. `name` is bound to it, so a file under another name does not open. */
+/** What is bound to the ciphertext: a file under another name, or of another version or form, does not open. */
+const boundTo = (name: string) => bytesOf(JSON.stringify([1, "keychain", name]));
+
+/** The text of the encrypted file for `record`, bound to the file's `name`. */
 export const sealedText = (
 	record: StoredRecord,
 	key: Redacted.Redacted<string>,
@@ -88,7 +94,7 @@ export const sealedText = (
 		const aead = yield* Aead.Aead;
 		const nonce = yield* SecureRandom.SecureRandom.use((random) => random.randomBytes(12));
 		const data = yield* aeadKey(key).pipe(
-			Effect.flatMap((opened) => aead.encrypt(opened, plaintext, { nonce, aad: bytesOf(name) })),
+			Effect.flatMap((opened) => aead.encrypt(opened, plaintext, { nonce, aad: boundTo(name) })),
 			// Only a runtime with no WebCrypto fails here.
 			Effect.orDie,
 		);
@@ -103,6 +109,13 @@ export const open = (
 ): Effect.Effect<StoredRecord | undefined, never, Aead.Aead> =>
 	Effect.gen(function* () {
 		const aead = yield* Aead.Aead;
-		const plaintext = yield* aead.decrypt(yield* aeadKey(key), data, { nonce, aad: bytesOf(name) });
+		const plaintext = yield* aead.decrypt(yield* aeadKey(key), data, { nonce, aad: boundTo(name) });
 		return Option.getOrUndefined(Schema.decodeUnknownOption(RecordJson)(new TextDecoder().decode(plaintext)));
-	}).pipe(Effect.orElseSucceed(() => undefined));
+	}).pipe(
+		// Any other failure is the cipher's and says nothing of the file.
+		Effect.catchIf(
+			({ reason }) => reason._tag === "DecryptionFailed",
+			() => Effect.succeed(undefined),
+		),
+		Effect.orDie,
+	);
