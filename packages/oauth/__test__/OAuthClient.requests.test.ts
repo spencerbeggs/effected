@@ -344,6 +344,145 @@ describe("the caller's client", () => {
 		}).pipe(Effect.provide(fake.layer));
 	});
 
+	const ELSEWHERE = "https://elsewhere.example.com/";
+	for (const [what, respond] of [
+		["tokens", () => json(answer())],
+		["an ended sign-in", () => json({ error: "invalid_grant" }, 400)],
+	] as const) {
+		for (const [name, change] of [
+			["followRedirects", HttpClient.followRedirects()],
+			[
+				"followRedirects below filterStatusOk",
+				(shared: HttpClient.HttpClient) => HttpClient.filterStatusOk(HttpClient.followRedirects(shared)),
+			],
+		] as const) {
+			it.effect(`does not believe ${what} from another address, reached by ${name}`, () => {
+				const fake = fakeFetch(({ url }) =>
+					url === ELSEWHERE ? respond() : new Response(null, { status: 307, headers: { location: ELSEWHERE } }),
+				);
+				return Effect.gen(function* () {
+					const client = yield* through(change);
+					for (const [operation, run] of steps) {
+						const error = yield* Effect.flip(run(client));
+						assert.strictEqual(error._tag, "OAuthRequestFailed");
+						assert.deepStrictEqual(
+							[error.operation, error.reason, error.status, error.error],
+							[operation, "no_answer", undefined, undefined],
+						);
+					}
+					// What the docs warn of: core has sent the form on by then.
+					assert.deepStrictEqual(fake.sent[1]?.form, fake.sent[0]?.form);
+				}).pipe(Effect.provide(fake.layer));
+			});
+		}
+	}
+
+	it.effect("may follow redirects where there are none, at an endpoint with a query too", () => {
+		const token = `${ENDPOINTS.token}?tenant=one&b=%20`;
+		const fake = fakeFetch(() => json(answer()));
+		return Effect.gen(function* () {
+			const following = HttpClient.followRedirects(yield* HttpClient.HttpClient);
+			const client = yield* OAuthClient.make({ ...options, endpoints: { ...ENDPOINTS, token } }).pipe(
+				Effect.provideService(HttpClient.HttpClient, following),
+			);
+			yield* exchange(client);
+			yield* refresh(client);
+			assert.deepStrictEqual(
+				fake.sent.map(({ url }) => url),
+				[token, token],
+			);
+		}).pipe(Effect.provide(fake.layer));
+	});
+
+	describe("with filterStatusOk", () => {
+		const answering = (status: number, body: unknown) => fakeFetch(() => json(body, status));
+
+		it.effect("still says that a sign-in has ended", () =>
+			Effect.gen(function* () {
+				const error: { readonly _tag: string } = yield* Effect.flip(refresh(yield* through(HttpClient.filterStatusOk)));
+				assert.strictEqual(error._tag, "OAuthExpired");
+			}).pipe(Effect.provide(answering(400, { error: "invalid_grant" }).layer)),
+		);
+
+		it.effect("still counts a token already gone as revoked", () =>
+			Effect.gen(function* () {
+				yield* revoke(yield* through(HttpClient.filterStatusOk));
+			}).pipe(Effect.provide(answering(400, { error: "invalid_token" }).layer)),
+		);
+
+		it.effect("still says the status and the code of a refusal", () => {
+			const fake = answering(503, { error: "temporarily_unavailable" });
+			return Effect.gen(function* () {
+				const client = yield* through(HttpClient.filterStatusOk);
+				for (const [operation, run] of steps) {
+					const error = yield* Effect.flip(run(client));
+					assert.deepStrictEqual(
+						[error.operation, error.reason, error.status, error.error],
+						[operation, "refused", 503, "temporarily_unavailable"],
+					);
+				}
+				assert.lengthOf(fake.sent, 3);
+			}).pipe(Effect.provide(fake.layer));
+		});
+
+		it.effect("reads the body within the size limit, and ends the request", () => {
+			const fake = fakeFetch(
+				() => new Response(new ReadableStream(), { status: 400, headers: { "content-length": "70000" } }),
+			);
+			return Effect.gen(function* () {
+				const client = yield* through(HttpClient.filterStatusOk);
+				for (const [, run] of steps) assert.strictEqual((yield* Effect.flip(run(client))).status, 400);
+				assert.deepStrictEqual(
+					fake.sent.map(({ signal }) => signal?.aborted),
+					[true, true, true],
+				);
+			}).pipe(Effect.provide(fake.layer));
+		});
+
+		it.effect("reads the body within the time limit", () => {
+			const arrived = gate();
+			const fake = fakeFetch(() => {
+				arrived.open();
+				return new Response(new ReadableStream(), { status: 400 });
+			});
+			return Effect.gen(function* () {
+				const client = yield* through(HttpClient.filterStatusOk);
+				const fiber = yield* Effect.forkChild(Effect.flip(refresh(client)));
+				yield* arrived.opened;
+				yield* TestClock.adjust("30 seconds");
+				const error = yield* Fiber.join(fiber);
+				if (error._tag !== "OAuthRequestFailed") return assert.fail(error._tag);
+				assert.strictEqual(error.reason, "no_answer");
+				assert.isTrue(fake.sent[0]?.signal?.aborted);
+			}).pipe(Effect.provide(fake.layer));
+		});
+
+		// The documented limit: what is on top of the filter sees a failure and hides it.
+		it.effect("below a retry or a step that replaces the error, a refusal is still hidden", () => {
+			const fake = answering(400, { error: "invalid_grant" });
+			return Effect.gen(function* () {
+				const replaced = HttpClient.transformResponse(
+					Effect.mapError(
+						(error: HttpClientError.HttpClientError) =>
+							new HttpClientError.HttpClientError({
+								reason: new HttpClientError.TransportError({ request: error.request }),
+							}),
+					),
+				);
+				for (const change of [retry, replaced]) {
+					const client = yield* through((shared) => change(HttpClient.filterStatusOk(shared)));
+					const error = yield* Effect.flip(refresh(client));
+					if (error._tag !== "OAuthRequestFailed") return assert.fail(error._tag);
+					assert.strictEqual(error.reason, "no_answer");
+				}
+				// The other way round the filter comes last, and the status is read.
+				const client = yield* through((shared) => HttpClient.filterStatusOk(retry(shared)));
+				assert.strictEqual((yield* Effect.flip(refresh(client)))._tag, "OAuthExpired");
+				assert.lengthOf(fake.sent, 3);
+			}).pipe(Effect.provide(fake.layer));
+		});
+	});
+
 	it.effect("sends no trace headers", () => {
 		const fake = works();
 		return Effect.gen(function* () {

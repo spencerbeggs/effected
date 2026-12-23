@@ -23,8 +23,8 @@ export class OAuthExpired extends Schema.TaggedError<OAuthExpired>()("OAuthExpir
  *   was tried), or the issuer has no address for the operation. Nothing was
  *   acted on.
  * - `no_answer`: no answer came within the time limit, or the connection
- *   failed in a way that leaves open whether the request arrived. It may have
- *   been acted on.
+ *   failed in a way that leaves open whether the request arrived, or the answer
+ *   came from another address than the one asked. It may have been acted on.
  * - `refused`: the issuer answered another status than 200.
  * - `unreadable_answer`: it answered 200 with something else than a token set:
  *   no access token, more than 64 KiB, or bytes that are not UTF-8.
@@ -85,16 +85,18 @@ export class OAuthSaveFailed<E = unknown> extends Schema.TaggedError<OAuthSaveFa
  * `reason` is the routing key:
  *
  * - `unreachable`: a request for the issuer's metadata got no answer within the
- *   time limit, or could not be sent.
- * - `refused`: the issuer answered another status than 200. A 404 counts only
- *   from the second of the two addresses that are asked.
+ *   time limit, could not be sent, or lost its connection before the answer was
+ *   whole.
+ * - `refused`: the issuer answered another status than 200, or the answer came
+ *   from another address than the one asked. A 404 counts only from the second
+ *   of the two addresses that are asked.
  * - `malformed`: what it answered is no metadata document: no JSON, longer than
  *   64 KiB, or without an endpoint that a sign-in needs.
  * - `issuer_mismatch`: the document names another issuer than the one asked
  *   for. They are compared as strings, so a slash at the end counts.
- * - `insecure`: the issuer or one of its endpoints is neither https nor, for an
- *   issuer on this machine, http on a loopback host. An issuer that is not is
- *   sent nothing.
+ * - `insecure`: the issuer is neither https nor http on a loopback host, and
+ *   was sent nothing. Or one of its endpoints is neither, or is http while the
+ *   issuer is https.
  * - `no_s256`: the issuer lists the challenge methods it supports, and `S256`
  *   is not one of them.
  *

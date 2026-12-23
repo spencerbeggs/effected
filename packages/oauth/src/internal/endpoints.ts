@@ -38,7 +38,7 @@ export const metadataError = (
 ): OAuthMetadataError => OAuthMetadataError.make({ issuer: shownIssuer(issuer), reason, message });
 
 const insecure = (issuer: string, what: string) =>
-	metadataError(issuer, "insecure", `${what} is neither https nor http on this machine`);
+	metadataError(issuer, "insecure", `${what} is not https, and http is good only between addresses on this machine`);
 
 /** Fails as `insecure` unless secrets may be sent to `issuer`. */
 export const checkIssuer = (issuer: string): Effect.Effect<void, OAuthMetadataError> =>

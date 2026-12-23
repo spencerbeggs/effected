@@ -16,7 +16,7 @@ const DISCARD_TIMEOUT = Duration.seconds(5);
 
 /**
  * Where an issuer answers. Each address is https, or http on a loopback host
- * for an issuer that is itself on one.
+ * for an issuer that is itself http on one.
  *
  * @public
  */
@@ -104,6 +104,10 @@ const isEnded = ({ status, error }: OAuthRequestFailed): boolean => status === 4
  * the issuer's own address with nothing added. No redirect is followed and no
  * trace header is sent. An answer is read up to 64 KiB.
  *
+ * Its response steps do run. An answer that `filterStatusOk` or `filterStatus`
+ * refuses is read as the answer it is, with its status and error code, and one
+ * to a request for another address than the one asked is not used.
+ *
  * Over `fetch`, options such as a proxy's dispatcher belong in the
  * `FetchHttpClient.RequestInit` where the steps run. Options provided to the
  * client's own layer alone are replaced by the ones that stop redirects.
@@ -111,9 +115,12 @@ const isEnded = ({ status, error }: OAuthRequestFailed): boolean => status === 4
  * Do not give it a client with one of these:
  *
  * - `followRedirects`, which sends the form, secrets included, wherever an
- *   answer names.
- * - `filterStatusOk`, which turns every refusal into `no_answer` and so hides
- *   {@link OAuthExpired}.
+ *   answer names. The answer from there is not used and the step fails as
+ *   `no_answer`, but by then the form has been sent on.
+ * - `filterStatusOk` with a `retry` on top of it, or with a step that replaces
+ *   its error. A refusal then ends as `no_answer`, which hides
+ *   {@link OAuthExpired}. As the last step, with no retry below it, it
+ *   hides nothing.
  * - A retry below `timeout`, `transform` or another step built on `transform`.
  *   A `retry` directly on the client is refused and the request fails as
  *   `no_answer`; one below such a step is not seen, and sends again.
@@ -229,9 +236,9 @@ export class OAuthClient<E = never> {
 	 * Without `endpoints` it reads them from the issuer's metadata, and fails
 	 * where that cannot be had: {@link OAuthMetadataError} lists the reasons.
 	 *
-	 * Fails with `insecure` when the issuer or an endpoint is neither https nor,
-	 * for an issuer on a loopback host, http on one. An issuer that is not is
-	 * sent nothing.
+	 * The issuer is https, or http on a loopback host, and so is each endpoint,
+	 * which may be http only where the issuer is. Otherwise it fails as
+	 * `insecure`, and an insecure issuer is sent nothing.
 	 */
 	static readonly make: <E = never, R = never>(
 		options: OAuthClientOptions<E, R>,

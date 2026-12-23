@@ -14,7 +14,12 @@ const ANSWER_LIMIT = "64 KiB";
 export interface Answer {
 	readonly status: number;
 	readonly text: string;
+	/** Whether the connection was lost before the text was whole. */
+	readonly cutShort: boolean;
 }
+
+/** Why there is no answer: `elsewhere` is one that came from another address, and is not the issuer's. */
+export type Unanswered = "not_sent" | "no_answer" | "elsewhere";
 
 /**
  * The caller's client for one request that is sent once and with nothing of the caller's added: not their request steps
@@ -54,25 +59,49 @@ const once = (client: HttpClient.HttpClient): HttpClient.HttpClient => {
 	);
 };
 
+/** The answer that a `filterStatus` or `filterStatusOk` of the caller's client made a failure of, if `error` is one. */
+const filtered = (error: unknown) =>
+	HttpClientError.isHttpClientError(error) && error.reason._tag === "StatusCodeError"
+		? error.reason.response
+		: undefined;
+
 /**
  * Sends the request and reads its answer. It fails with `not_sent` where the request certainly never left, and with
- * `no_answer` otherwise. The transport's error is dropped, since it holds the request.
+ * `no_answer` or `elsewhere` otherwise. The transport's error is dropped, since it holds the request.
+ *
+ * The caller's response steps run, and two of core's would change what an answer means. A filtered status is read as
+ * the answer it is. `followRedirects` cannot be stopped from here, but the response names the request it answers, whose
+ * address is ours unchanged where nothing redirected.
  */
 export const send = (
 	client: HttpClient.HttpClient,
 	request: HttpClientRequest.HttpClientRequest,
 	timeout: Duration.Input,
-): Effect.Effect<Answer, "not_sent" | "no_answer"> =>
+): Effect.Effect<Answer, Unanswered> =>
 	Effect.gen(function* () {
 		// The request belongs to this effect's scope, which ends it: an answer refused for its declared length is never
 		// read, and nothing else would close its connection.
 		const response = yield* HttpClient.withScope(once(client))
 			.execute(request)
-			.pipe(Effect.mapError((error) => (neverSent(error) ? "not_sent" : "no_answer")));
-		const text = yield* ResponseBody.readLimitedText(response, { maxBytes: ANSWER_LIMIT }).pipe(
-			Effect.orElseSucceed(() => ""),
+			.pipe(
+				Effect.catch((error) => {
+					const answer = filtered(error);
+					if (answer !== undefined) return Effect.succeed(answer);
+					return Effect.fail(neverSent(error) ? ("not_sent" as const) : ("no_answer" as const));
+				}),
+			);
+		if (response.request.url !== request.url) return yield* Effect.fail("elsewhere" as const);
+		const body = yield* ResponseBody.readLimitedText(response, { maxBytes: ANSWER_LIMIT }).pipe(
+			Effect.map((text) => ({ text, cutShort: false })),
+			Effect.catch((error) =>
+				Effect.succeed({
+					text: "",
+					// An answer with no body at all is whole.
+					cutShort: error._tag === "HttpClientError" && error.reason._tag !== "EmptyBodyError",
+				}),
+			),
 		);
-		return { status: response.status, text };
+		return { status: response.status, ...body };
 	}).pipe(
 		Effect.scoped,
 		// The limit holds in an uninterruptible region too: it runs the request in a fiber of its own.

@@ -36,13 +36,18 @@ export class OAuthMetadata {
 	 * comparison: `https://issuer.example.com/` and `https://issuer.example.com`
 	 * have the same document, and it is good for one of them.
 	 *
+	 * An issuer has no query and no fragment. One given with either is asked at
+	 * the addresses without them, and the document must still name it in full.
+	 *
 	 * Each endpoint is https, or http on a loopback host for an issuer that is
-	 * itself on one. A document that lists its challenge methods must list
+	 * itself http on one. A document that lists its challenge methods must list
 	 * `S256`. One that lists none is accepted, although RFC 8414 reads that as an
 	 * issuer without PKCE: one that has it may not say so.
 	 *
 	 * Each request is sent once, as those of `OAuthClient` are: with none of the
-	 * caller's request steps or headers, no trace header and no redirect. Each may
+	 * caller's request steps or headers, no trace header and no redirect. An
+	 * answer from another address, which a client with `followRedirects` may
+	 * bring, is not used and the read fails as `refused`. Each may
 	 * take 30 seconds, and its answer may be 64 KiB long.
 	 *
 	 * @example

@@ -93,6 +93,12 @@ describe("OAuthMetadata.discover", () => {
 		[`${HOST}/a`, `${HOST}${OAUTH}/a`, `${HOST}/a${OPENID}`],
 		[`${HOST}/a/`, `${HOST}${OAUTH}/a`, `${HOST}/a${OPENID}`],
 		[`${HOST}/a/b`, `${HOST}${OAUTH}/a/b`, `${HOST}/a/b${OPENID}`],
+		[`${HOST}/a%2Fb`, `${HOST}${OAUTH}/a%2Fb`, `${HOST}/a%2Fb${OPENID}`],
+		[`${HOST}/a//`, `${HOST}${OAUTH}/a/`, `${HOST}/a/${OPENID}`],
+		[`${HOST}//evil.example/a`, `${HOST}${OAUTH}//evil.example/a`, `${HOST}//evil.example/a${OPENID}`],
+		// What an issuer should not have is in neither address.
+		[`${HOST}/a?tenant=one#two`, `${HOST}${OAUTH}/a`, `${HOST}/a${OPENID}`],
+		["https://user:password@issuer.example.com/a", `${HOST}${OAUTH}/a`, `${HOST}/a${OPENID}`],
 		[`${HOST}:8443/a`, `${HOST}:8443${OAUTH}/a`, `${HOST}:8443/a${OPENID}`],
 	];
 	for (const [issuer, first, second] of addresses) {
@@ -138,6 +144,32 @@ describe("OAuthMetadata.discover", () => {
 			assert.strictEqual(error.reason, "unreachable");
 			assert.strictEqual(error.issuer, `${ISSUER}/`);
 			assert.lengthOf(asked, 2);
+		}),
+	);
+
+	/** An answer whose connection is lost after some of its body. */
+	const cutShort = (status = 200) =>
+		new Response(
+			new ReadableStream({
+				start: (body) => body.enqueue(new TextEncoder().encode('{"issuer":')),
+				pull: (body) => body.error(new TypeError("network lost")),
+			}),
+			{ status },
+		);
+
+	it.effect("an answer that breaks off is `unreachable`, and the second address is not asked", () =>
+		Effect.gen(function* () {
+			const { error, asked } = yield* failing(() => cutShort());
+			assert.strictEqual(error.reason, "unreachable");
+			assert.lengthOf(asked, 2);
+		}),
+	);
+
+	it.effect("the status of an answer that breaks off still counts", () =>
+		Effect.gen(function* () {
+			assert.strictEqual((yield* failing(() => cutShort(503))).error.reason, "refused");
+			const { exit } = yield* reading(({ url }) => (url.endsWith(OPENID) ? json(metadata()) : cutShort(404)));
+			assert.strictEqual(exit._tag, "Success");
 		}),
 	);
 
@@ -208,6 +240,7 @@ describe("OAuthMetadata.discover", () => {
 		for (const [what, issuer, endpoint] of [
 			["http", ISSUER, "http://issuer.example.com/x"],
 			["http on this machine for an https issuer", ISSUER, `${LOCAL}/x`],
+			["http for an https issuer on this machine", "https://127.0.0.1:8443", `${LOCAL}/x`],
 			["http elsewhere for an issuer on this machine", LOCAL, "http://issuer.example.com/x"],
 			["no URL", ISSUER, "/oauth/x"],
 			["no web address", ISSUER, "javascript:alert(1)"],
@@ -386,6 +419,105 @@ describe("how the metadata is asked for", () => {
 				);
 			}).pipe(Effect.provide(fake.layer));
 		});
+
+		/** Reads through the caller's client changed by `change`, and says how it ended and what was asked. */
+		const through = (
+			change: (client: HttpClient.HttpClient) => HttpClient.HttpClient,
+			respond: (sent: Sent) => Response | Promise<Response>,
+			issuer: string = ISSUER,
+		) => {
+			const fake = fakeFetch(respond);
+			return Effect.gen(function* () {
+				const client = change(yield* HttpClient.HttpClient);
+				const result = yield* Effect.result(read(issuer)).pipe(Effect.provideService(HttpClient.HttpClient, client));
+				return {
+					error: result._tag === "Failure" ? result.failure : undefined,
+					asked: fake.sent.map(({ url }) => url),
+					aborted: fake.sent.map(({ signal }) => signal?.aborted),
+				};
+			}).pipe(Effect.provide(fake.layer));
+		};
+		const first = `${ISSUER}${OAUTH}`;
+		const second = `${ISSUER}${OPENID}`;
+
+		for (const elsewhere of ["https://elsewhere.example.com/metadata", `${ISSUER}/metadata`]) {
+			it.effect(`${name} uses no document from ${elsewhere}, where followRedirects went`, () =>
+				Effect.gen(function* () {
+					const { error, asked } = yield* through(HttpClient.followRedirects(), ({ url }) =>
+						url === elsewhere
+							? json(metadata())
+							: new Response(null, { status: 302, headers: { location: elsewhere } }),
+					);
+					assert.strictEqual(error?.reason, "refused");
+					assert.include(error?.message, "another address");
+					assert.notInclude(error?.message, "elsewhere");
+					assert.deepStrictEqual(asked, [first, elsewhere]);
+				}),
+			);
+		}
+
+		it.effect(`${name} does not take a 404 from elsewhere for the issuer's own`, () =>
+			Effect.gen(function* () {
+				const elsewhere = "https://elsewhere.example.com/metadata";
+				const respond = ({ url }: Sent) =>
+					url === elsewhere ? json({}, 404) : new Response(null, { status: 302, headers: { location: elsewhere } });
+				for (const change of [
+					HttpClient.followRedirects(),
+					(client: HttpClient.HttpClient) => HttpClient.filterStatusOk(HttpClient.followRedirects(client)),
+				]) {
+					const { error, asked } = yield* through(change, respond);
+					assert.strictEqual(error?.reason, "refused");
+					assert.deepStrictEqual(asked, [first, elsewhere]);
+				}
+			}),
+		);
+
+		it.effect(`${name} works through followRedirects where nothing redirects`, () =>
+			Effect.gen(function* () {
+				const { error, asked } = yield* through(HttpClient.followRedirects(), ({ url }) =>
+					url === first ? json({}, 404) : json(metadata()),
+				);
+				assert.isUndefined(error);
+				assert.deepStrictEqual(asked, [first, second]);
+			}),
+		);
+
+		it.effect(`${name} asks the second address on a 404 that filterStatusOk refused`, () =>
+			Effect.gen(function* () {
+				const { error, asked } = yield* through(HttpClient.filterStatusOk, ({ url }) =>
+					url === first ? json({}, 404) : json(metadata()),
+				);
+				assert.isUndefined(error);
+				assert.deepStrictEqual(asked, [first, second]);
+			}),
+		);
+
+		const refusals: ReadonlyArray<readonly [number, Array<string>]> = [
+			[404, [first, second]],
+			[302, [first]],
+			[503, [first]],
+		];
+		for (const [status, asked] of refusals) {
+			it.effect(`${name} says a ${status} that filterStatusOk refused is a refusal, and ends its request`, () =>
+				Effect.gen(function* () {
+					const found = yield* through(
+						HttpClient.filterStatusOk,
+						() =>
+							new Response(new ReadableStream(), {
+								status,
+								headers: { "content-length": "70000" },
+							}),
+					);
+					assert.strictEqual(found.error?.reason, "refused");
+					assert.include(found.error?.message, String(status));
+					assert.deepStrictEqual(found.asked, asked);
+					assert.deepStrictEqual(
+						found.aborted,
+						asked.map(() => true),
+					);
+				}),
+			);
+		}
 
 		it.effect(`${name} sends no trace header`, () => {
 			const fake = fakeFetch(() => json(metadata()));

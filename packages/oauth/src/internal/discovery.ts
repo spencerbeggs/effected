@@ -38,18 +38,24 @@ export const discover = Effect.fn("effected.oauth.OAuthMetadata.discover")(funct
 	const client = yield* HttpClient.HttpClient;
 	yield* Effect.annotateCurrentSpan("server.address", new URL(issuer).hostname);
 
+	const unreachable = () => metadataError(issuer, "unreachable", "the issuer's metadata got no answer");
 	const read = (url: string) =>
 		send(client, HttpClientRequest.get(url, { acceptJson: true }), timeout).pipe(
-			Effect.mapError(() => metadataError(issuer, "unreachable", "the issuer's metadata got no answer")),
+			Effect.mapError((reason) =>
+				reason === "elsewhere"
+					? metadataError(issuer, "refused", "the answer for the issuer's metadata came from another address")
+					: unreachable(),
+			),
 			Effect.tap(({ status }) => Effect.annotateCurrentSpan("http.response.status_code", status)),
 		);
 	const { oauth, openid } = addressesOf(issuer);
 	const first = yield* read(oauth);
 	// Only a 404 says that there is no document here. Any other failure is the issuer's own, and is not papered over.
-	const { status, text } = first.status === 404 ? yield* read(openid) : first;
+	const { status, text, cutShort } = first.status === 404 ? yield* read(openid) : first;
 	if (status !== 200) {
 		return yield* metadataError(issuer, "refused", `the issuer's metadata was refused with status ${status}`);
 	}
+	if (cutShort) return yield* unreachable();
 
 	const document = yield* Schema.decodeUnknownEffect(Document)(text).pipe(
 		Effect.mapError(() => metadataError(issuer, "malformed", "the issuer answered no usable metadata document")),

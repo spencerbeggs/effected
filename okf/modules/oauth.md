@@ -41,10 +41,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T07:21:46Z
+  at: 2026-12-23T07:29:04Z
 x-okfit-integrity:
   generated:
-    body: 31f51c56cb140fad
+    body: 10c840acccd855c8
 ---
 
 # `@effected/oauth`
@@ -77,7 +77,9 @@ These hold for the token requests and for a metadata read alike, through one `se
 
 A refresh token is good once at an issuer that rotates it, and a second use can end the whole sign-in. So one call sends one request, with nothing of the caller's added to it:
 
-- The caller's request steps (`mapRequest`, `prependUrl`) do not run, and headers from an ambient `FetchHttpClient.RequestInit` are dropped. The transport and the response steps do apply.
+- The caller's request steps (`mapRequest`, `prependUrl`) do not run, and headers from an ambient `FetchHttpClient.RequestInit` are dropped. The transport and the response steps do apply, under the next two rules.
+- An answer that `filterStatusOk` or `filterStatus` made a failure of is read as the answer it is: core's `StatusCodeError` holds the response, whose body is read in the same scope and limits. A `retry` on top of the filter, or a step that replaces its error, still hides the status.
+- An answer whose `response.request.url` is not the address asked for is not used: `no_answer` for a token request, `refused` for a metadata read. Core's `followRedirects` answers with its last hop's response, and cannot be stopped from outside, so the form has been sent on by then and the warning against it stays. The address is one string without URL params, so it comes back unchanged where nothing redirects. A client whose own step answers with a response to another address is refused as well.
 - The request can be read once. A `retry` directly on the caller's client reads it again and is refused. A retry below `transform` or `timeout` is handed a request already read and does send it again; that is a documented limit.
 - `HttpTracing.withoutPropagation` wraps the guarded client and never the caller's, because it reads the request once itself and would hide the caller's `retry` from the guard.[^http-tracing]
 - No redirect is followed. A limit covers the request and the reading of its answer: 30 seconds unless `timeout` says otherwise, and 64 KiB.
@@ -90,9 +92,11 @@ A refresh token is good once at an issuer that rotates it, and a second use can 
 
 - RFC 8414's address is asked first, with `/.well-known/oauth-authorization-server` before the issuer's path, and only a 404 leads to OpenID Connect Discovery's, with `/.well-known/openid-configuration` after the path.[^rfc-8414] [^oidc-discovery] Any other status, a redirect included, ends the read.
 - Both specifications leave one slash that ends the path out of the address, and both require the document's `issuer` to be identical to the one asked for. So `https://issuer.example.com/a/` and `https://issuer.example.com/a` ask the same address, and the document is good for the one it names.
-- The issuer is checked before anything is sent, and every endpoint of the document by the rule for endpoints given by hand: https, or http on a loopback host for an issuer that is itself on one.
+- The issuer is checked before anything is sent, and every endpoint of the document by the rule for endpoints given by hand: https, or http on a loopback host for an issuer that is itself http on one.
 - A list of challenge methods without `S256` is refused. No list is accepted, although RFC 8414 reads that as no PKCE, because an issuer that supports it may leave the list out.
 - A revocation endpoint may be missing. One that is no text makes the document malformed, since dropping it would turn revocation off unseen.
+- A connection lost while a 200's document is read is `unreachable`. A document that is too long or not UTF-8 is `malformed`. A token request calls all three `unreadable_answer`.
+- An issuer has no query or fragment. Neither they nor a user name are in the addresses, and the document must still name the issuer in full.
 - The time limit is for each request, so a read that needs both addresses may take twice as long.
 
 `OAuthMetadataError` shows the issuer's origin and path alone, and no text of an answer.

@@ -38,6 +38,10 @@ describe("OAuthClient.make", () => {
 		["an http authorization endpoint", { endpoints: { ...ENDPOINTS, authorization: "http://issuer.example.com/a" } }],
 		["an http token endpoint", { endpoints: { ...ENDPOINTS, token: "http://issuer.example.com/t" } }],
 		["an http revocation endpoint", { endpoints: { ...ENDPOINTS, revocation: "http://issuer.example.com/r" } }],
+		[
+			"an http endpoint of an https issuer, both on this machine",
+			{ issuer: "https://127.0.0.1:8443", endpoints: { ...ENDPOINTS, token: "http://127.0.0.1:8080/t" } },
+		],
 		["a loopback endpoint of an https issuer", { endpoints: { ...ENDPOINTS, token: "http://127.0.0.1:8080/t" } }],
 		[
 			"an http endpoint elsewhere of a loopback issuer",
@@ -391,6 +395,11 @@ describe("an answer that is no token set", () => {
 		[
 			"bytes that are not UTF-8",
 			() => new Response(new Uint8Array([0x7b, 0xff, 0x7d])),
+			{ reason: "unreadable_answer", status: 200 },
+		],
+		[
+			"a body that breaks off",
+			() => new Response(new ReadableStream({ start: (body) => body.error(new TypeError("network lost")) })),
 			{ reason: "unreadable_answer", status: 200 },
 		],
 		["no access token", () => json(answer({ access_token: undefined })), { reason: "unreadable_answer", status: 200 }],

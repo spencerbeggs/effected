@@ -40,5 +40,6 @@ export const post = (
 	{ operation, url, form, timeout }: TokenRequest,
 ): Effect.Effect<Answer, OAuthRequestFailed> =>
 	send(client, HttpClientRequest.bodyUrlParams(HttpClientRequest.post(url), form), timeout).pipe(
-		Effect.mapError((reason) => failed(operation, reason)),
+		// An answer from elsewhere leaves open what the issuer did with the form.
+		Effect.mapError((reason) => failed(operation, reason === "elsewhere" ? "no_answer" : reason)),
 	);
