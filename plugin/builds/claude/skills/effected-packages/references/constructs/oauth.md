@@ -14,7 +14,7 @@
 | `OAuthClient` | Class | Signs a person in to one issuer with the authorization-code flow, PKCE and no client secret. | exchange an authorization code, refresh an access token once, revoke tokens, build an authorize url, log in without a client secret |
 | `OAuthClientOptions` | Interface | What `OAuthClient.make` takes. | |
 | `OAuthEndpoints` | Interface | Where an issuer answers. Each address is https, or http on a loopback host for an issuer that is itself http on one. | |
-| `OAuthExpired` | Class | The sign-in has ended, and the person signs in again: the issuer answered a refresh with `invalid_grant`, or the token set has no refresh token to spend. | handle an ended login, `invalid_grant` on refresh, ask the person to log in again |
+| `OAuthExpired` | Class | The sign-in has ended, and the person signs in again: the issuer answered a refresh with `invalid_grant` and a status from 400 to 499, or the token set has no refresh token to spend. | handle an ended login, `invalid_grant` on refresh, ask the person to log in again |
 | `OAuthMetadata` | Class | Reads what an issuer publishes about itself. | discover an issuer's authorization, token and revocation endpoints, read `.well-known` server metadata |
 | `OAuthMetadataError` | Class | The issuer's addresses are not known, or are not safe to send a secret to. | handle an unreachable, insecure or mismatched issuer, missing S256 support |
 | `OAuthRequestFailed` | Class | The issuer did not do what a request asked. | tell offline from refused, decide whether a refresh token may be sent again |

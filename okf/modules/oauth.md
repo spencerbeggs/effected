@@ -57,10 +57,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T14:48:11Z
+  at: 2026-12-23T15:24:31Z
 x-okfit-integrity:
   generated:
-    body: b34f7fd165b56caf
+    body: 573283ad95ff7157
 ---
 
 # `@effected/oauth`
@@ -87,6 +87,7 @@ Boundary tier: `HttpClient`, `Digest`, `SecureRandom` and, for `./node`, `ChildP
 | `src/Browser.ts` | `Browser.open`, `BrowserError` |
 | `src/TokenStore.ts` | `TokenStore` and its four layers, `TokenStoreError`, `SignInRecord` |
 | `src/Session.ts` | `Session`, `SignInRequired`: one stored sign-in, used and refreshed by many processes |
+| `src/internal/preflight.ts` | what a store checks before a sign-in begins, which the public service does not show |
 | `src/internal/reached.ts` | the two points of a client's step that `Session` hears of and an error does not say |
 | `src/internal/storeFile.ts` | the store file's name, its two forms and their encryption |
 | `src/internal/keychain.ts` | the system keychain through `security` and `secret-tool` |
@@ -133,7 +134,7 @@ With endpoints given by hand the type of `make`'s error is `OAuthMetadataError` 
 
 ## Failures
 
-`OAuthRequestFailed` has five reasons: `not_sent`, `no_answer`, `refused`, `unreadable_answer` and `not_validated`. `not_sent` is said only where the connection certainly never opened: every cause below the transport's error, the members of an `AggregateError` included, carries a code from a closed list. An error that names a `syscall` counts only for `connect` or a name lookup (`getaddrinfo`, or the `query*` calls of `dns.resolve`), and `ENETUNREACH` and `EHOSTUNREACH` count only from `connect`: a socket that is already open gives them too, with the form perhaps sent. An aggregate has its first member's code and no `syscall`, so its members decide. The error must also hold the very request object that was given to the client: after a redirect that `followRedirects` took, the failed request is a new object, even at the same address, and the issuer already had the first. Core's `make` and the transports pass that object on unchanged. A `retry` hidden below `transform` sends the same object again, so there `not_sent` may be said of a form whose first attempt arrived; core does not tell the attempts apart, and the docs warn of it. Everything else without an answer is `no_answer`, where the request may have been acted on. `OAuthExpired` is an `invalid_grant` answered with status 400 to a refresh, or a refresh of a token set with no refresh token. Of an issuer's error only a code matching `^[a-z_]{1,64}$` is kept, and no transport cause is.
+`OAuthRequestFailed` has five reasons: `not_sent`, `no_answer`, `refused`, `unreadable_answer` and `not_validated`. `not_sent` is said only where the connection certainly never opened: every cause below the transport's error, the members of an `AggregateError` included, carries a code from a closed list. An error that names a `syscall` counts only for `connect` or a name lookup (`getaddrinfo`, or the `query*` calls of `dns.resolve`), and `ENETUNREACH` and `EHOSTUNREACH` count only from `connect`: a socket that is already open gives them too, with the form perhaps sent. An aggregate has its first member's code and no `syscall`, so its members decide. The error must also hold the very request object that was given to the client: after a redirect that `followRedirects` took, the failed request is a new object, even at the same address, and the issuer already had the first. Core's `make` and the transports pass that object on unchanged. A `retry` hidden below `transform` sends the same object again, so there `not_sent` may be said of a form whose first attempt arrived; core does not tell the attempts apart, and the docs warn of it. Everything else without an answer is `no_answer`, where the request may have been acted on. `OAuthExpired` is an `invalid_grant` answered to a refresh with a status from 400 to 499, or a refresh of a token set with no refresh token. RFC 6749 has status 400 for it.[^rfc-6749] Others count because the code alone says that the token is dead, and a person then hears at once to sign in again. A 5xx with it is still an answer in doubt. A revocation that is refused in the same way counts as done; `invalid_token` does so with status 400 alone. Of an issuer's error only a code matching `^[a-z_]{1,64}$` is kept, and no transport cause is.
 
 Of a grant only a non-empty `access_token` is required, because the issuer has spent the old refresh token by the time it answers. `expires_in` may be a number or a decimal string, floored to whole seconds, and 0 or less is already expired. An `expires_in` that is neither, or that no date can hold, a `refresh_token` that is empty or no string, and a `scope` that is no string count as absent.
 
@@ -188,6 +189,7 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 - `layer` decides the form once, for a new file. `layerKeychain` encrypts a plain file at the next write. `layerFile` runs no keychain program, so an encrypted file is `locked` for it.
 - `clear` removes the file and then the key, and does not fail for the key. Tokens can outlive it in a private `.effected-*.tmp` file left by a process that was killed in a write, and in the file behind a store path that is a link.
 - `protection` for a new file looks for the item and stores nothing. It cannot promise that a new key will be kept.
+- With `layerKeychain`, `signIn` asks for the keychain before it listens or opens anything, and fails as `keychain_unavailable` where there is none. It is one lookup, for a new file and for a plain one that would have to be encrypted, and none where the read has just opened an encrypted file. `layer` is not asked, because it signs in without a keychain too, and a locked one might ask the person for its password for nothing. That is why the check is a step of its own, known to `Session` alone, and not `protection`: that one asks for `layer` as well, and answers `file` for a plain file.
 
 **The keychain programs**, as they answered on real systems. The scripted double in the tests follows this table.[^keychain-probe]
 
@@ -241,7 +243,7 @@ The stored record is in one of these states. **Good** means that the access toke
 | new tokens | the new tokens, nothing pending | the new token |
 | `not_sent` | what was there before, an earlier `pending` included | `OAuthRequestFailed` |
 | `refused`, 4xx, with an OAuth code other than `invalid_grant` | what was there before; after a second request `pending` stays | `OAuthRequestFailed` |
-| `invalid_grant` with status 400 | cleared | `expired` |
+| `invalid_grant`, 4xx | cleared | `expired` |
 | any other failure of the request | `pending` stays | `OAuthRequestFailed` |
 | `validate` fails, dies or takes too long | cleared | its own failure |
 | the record is no longer this refresh's | left alone; where the store is empty, new tokens are revoked | the stored token if it is good, else `none` or `busy` |
@@ -277,14 +279,14 @@ The stored record is in one of these states. **Good** means that the access toke
 - A failed clear of `signOut` is owed as well, for the set of tokens that was stored, both of them compared: an issuer may answer an access token again. The session answers no token of that set, and the next call clears it first. A set that somebody stored since drops it, and another program's refresh is such a set. A store that can neither be read nor cleared leaves nothing owed unless something was.
 - The tokens that a `signOut` could not revoke are kept for the next one, also where the store is empty by then. They are the newest set, which may never have been stored. Another sign-in that is stored by then, or stored by `signIn` here, has replaced them. New tokens that are owed and find the store empty are revoked at once, since somebody signed out, and kept for the next `signOut` as well, because that revocation may fail. In one case the new tokens of a refresh are never revoked: it sleeps for over a day, and a `signOut` of the same session fails to clear the store meanwhile. What the sign-out owes stays, and the new tokens are dropped.
 - `answerStored` does not start over. A store whose reads do not show its writes would make a loop of it, with a request in each turn.
-- `signIn` reads the store first, waits for the person without the lock, and writes under it. It revokes what it could not store within 5 seconds. Of two at once the later write stays. The replaced one is not revoked.
+- `signIn` reads the store first, and with `layerKeychain` looks for the keychain, waits for the person without the lock, and writes under it. It revokes what it could not store within 5 seconds. Of two at once the later write stays. The replaced one is not revoked. An interrupt after the issuer acted on the exchange, and before its answer arrived, revokes nothing, since nobody here has the tokens.
 - `signOut` clears before it revokes, so that a revocation that hangs or is interrupted leaves nobody signed in here. A failed clear is reported before a failed read, and that before a failed revocation.
 
 ## The testing entry point
 
 `TestAuthServer.make` answers a server with its state in memory and an `HttpClient` layer that reaches nothing else, so a test runs the real `OAuthClient`, metadata read included. `make` is no Effect and the layer needs nothing: the challenge is computed over WebCrypto, which every runtime of the package has, and not by `Pkce`, whose faults it would otherwise repeat.
 
-- It is as strict as an issuer may be. A code is bound to its client, `redirect_uri` and challenge and is good once. A second use of a code, or of a rotated refresh token, ends the sign-in with every token of it, as RFC 6749 advises for codes.[^rfc-6749] With `graceMs`, one second use of a refresh token within that time is answered with tokens of its own, and those of the first use stay good.
+- It is as strict as an issuer may be. A code is bound to its client, `redirect_uri` and challenge and is good once. A second use of a code, or of a rotated refresh token, ends the sign-in with every token of it, as RFC 6749 advises for codes.[^rfc-6749] With `grace`, one second use of a refresh token within that time is answered with tokens of its own, and those of the first use stay good.
 - A request is one `POST` of one form with no query and no field twice, that names the code or token it is about, and a verifier has the length and characters of RFC 7636.[^rfc-7636] Anything else is `invalid_request`.
 - `requests` holds every request to the token and revocation endpoints, matched by origin and path, so a token that reached them in another shape is seen too. One that names no known grant is `unknown`. Query fields are among the form's, a repeated field is the list of its values, and `unreadable` is the text of a body that is no form, or the kind of one that is neither text nor bytes.
 - `signInEnded` says only that the server ended a sign-in for a second use. A revocation is the client's own doing and does not count, so a test that signs out can still assert `false`. It stays `false` too where a token was sent twice and the first use spent nothing, as after `hang` or `refuse`; there `requests` is the proof.
