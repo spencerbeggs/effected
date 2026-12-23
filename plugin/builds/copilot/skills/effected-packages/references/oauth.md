@@ -27,7 +27,7 @@ import { TestAuthServer } from "@effected/oauth/testing";
   - **`signIn({ open?, timeout?, port? })`** opens the issuer's page and waits for the callback, 5 minutes by default. With `open` you show the URL yourself, and it has no error channel. Without it `Browser.open` is used, and its `BrowserError` ends the sign-in.
   - **`signOut`** clears the store and then revokes. It succeeds where nobody is signed in.
   - **`resendWithin`** is only for an issuer that documents a grace period for a second use of a refresh token.
-- **`TokenStore`** keeps one sign-in for one `issuer`, `clientId` and `resource` in `directory`. `layer` encrypts the file with a key in the system keychain where there is one, and is plain (mode 0600) elsewhere. `layerKeychain` refuses instead of falling back, `layerFile` runs no keychain program, and `layerMemory` is for tests. `store.protection` says which it is, for a warning to the person. Bind the layer to a `const`, and use the same one in every program that shares the sign-in.
+- **`TokenStore`** keeps one sign-in for one `issuer`, `clientId` and `resource` in `directory`. `layer` encrypts a new file with a key in the system keychain where there is one, and makes a plain one (mode 0600) elsewhere. Later writes keep the form of the file they find. `layerKeychain` refuses instead of falling back, and encrypts a plain file at the next write. `layerFile` runs no keychain program, and `layerMemory` is for tests. `store.protection` says which it is, for a warning to the person. Bind the layer to a `const`, and use the same one in every program that shares the sign-in.
 - **`LoopbackCallback.listen({ port?, path?, timeout?, page? })`** (scoped) → `{ redirectUri, state, code }` on `127.0.0.1`. **`Browser.open(url)`** opens https, or http on a loopback host, without a shell.
 
 ```ts
@@ -86,7 +86,8 @@ export const Live = Store.pipe(Layer.provideMerge(Layer.merge(Crypto, FetchHttpC
 | `SignInRequired` | `none`, `expired`, `in_doubt` | the person signs in again |
 | `OAuthRequestFailed` | `not_sent` | the connection never opened; a refresh token may be sent again |
 | | `refused` | with a `status` from 400 to 499 and an `error` other than `invalid_grant` it may be sent again, otherwise not |
-| | `no_answer`, `unreadable_answer`, `not_validated` | take the refresh token as spent |
+| | `no_answer`, `unreadable_answer` | take the refresh token as spent |
+| | `not_validated` | `validate` did not end in time: the old refresh token is spent and the new tokens are revoked. A `Session` has cleared the store, and its next call says `none` |
 | `OAuthExpired` | | the issuer ended the sign-in, or there is no refresh token |
 | `OAuthSaveFailed` | | the refresh worked and `save` failed; `tokens` holds the new set, so save it |
 | `TokenStoreError` | `busy`, `io` | try again |
@@ -102,7 +103,9 @@ export const Live = Store.pipe(Layer.provideMerge(Layer.merge(Crypto, FetchHttpC
 - **Never give it a client with a `retry` or with `followRedirects`.** A `retry` below `transform` or `timeout` sends a refresh token twice, and an issuer that rotates them ends the sign-in. A `retry` directly on the client turns `not_sent` into `no_answer`, so an offline laptop loses its sign-in. `followRedirects` sends the form wherever an answer points. `filterStatusOk` is harmless as the last step, and hides an ended sign-in with a `retry` or a step that replaces its error on top.
 - **The directory is yours to choose, and it decides who shares the sign-in.** With `XDG_DATA_HOME` set in a terminal and not for an MCP server that an editor starts, `AppDirs` answers two directories and the person signs in twice. On Linux without that variable `AppDirs` answers `~/.<namespace>`, unless `fallbackDir` is set.
 - **An encrypted file cannot be moved.** Its key belongs to the directory, so elsewhere it is `locked`.
-- **The keychain protects a copy of the file, such as a backup.** It does not stop another program of the same person. Windows has no keychain here.
+- **`TokenStore.layer` never encrypts a plain file that is there.** Someone who first signed in where the keychain did not work keeps a plain file where it does, after a new `signIn` too. `signOut` and then `signIn` makes a new file, and `layerKeychain` encrypts the old one at its next write.
+- **The keychain protects a copy of the encrypted file alone.** A copy that also has the keychain, such as a backup of the home directory, is only as safe as the keychain's own password. It does not stop another program of the same person. Windows has no keychain here.
+- **Pass `endpoints` where `signOut` must work offline.** Without them `OAuthClient.make` fails first, and the sign-in stays stored. With them `signOut` clears the store, and then fails with `OAuthRequestFailed` because it could not revoke.
 - **An MCP server prints nothing on stdout.** On `SignInRequired` it answers that the person must sign in with the CLI, and does not open a browser by itself.
 - **Many issuers give a refresh token only for the scope `offline_access`.** Without one the sign-in ends with the access token.
 - **When you call `refresh` yourself**, let one caller refresh at a time, pass `save`, and give `save` a time limit. After any failure not named above, do not send that token again.

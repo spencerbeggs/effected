@@ -63,6 +63,12 @@ import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } fr
 
 const issuer = "https://issuer.example.com";
 const clientId = "example-client";
+// `OAuthMetadata.discover` reads these from the issuer's metadata.
+const endpoints = {
+  authorization: `${issuer}/authorize`,
+  token: `${issuer}/token`,
+  revocation: `${issuer}/revoke`,
+};
 
 const Crypto = Layer.mergeAll(
   Digest.layerWebCrypto,
@@ -83,6 +89,7 @@ const openSession = Effect.gen(function* () {
   const client = yield* OAuthClient.make({
     issuer,
     clientId,
+    endpoints,
     // Many issuers give a refresh token only for `offline_access`.
     scopes: ["profile", "offline_access"],
   });
@@ -102,7 +109,7 @@ const login = Command.make("login", {}, () =>
     });
     const store = yield* TokenStore;
     if ((yield* store.protection) === "file") {
-      yield* Console.error("There is no system keychain here, so the sign-in is in a private file that is not encrypted.");
+      yield* Console.error("The sign-in is in a private file that is not encrypted.");
     }
     yield* Console.log("Signed in.");
   }),
@@ -148,7 +155,7 @@ The issuer must accept `http://127.0.0.1/callback` as a redirect address with an
 
 A local MCP server uses the same `Store` and `openSession`, and asks for `session.accessToken` before each request. Its stdout is the protocol, so it prints nothing there. On `SignInRequired` it answers that the person must run `example login`.
 
-`OAuthClient.make` reads the issuer's metadata each time. Pass `endpoints` to spare the request, for example the ones that `OAuthMetadata.discover` answered.
+Without `endpoints`, `OAuthClient.make` reads the issuer's metadata each time. Offline, each command then fails before it looks at the sign-in, `logout` included, and the sign-in stays stored. With them, `logout` removes the stored sign-in offline too. It still fails, with `OAuthRequestFailed`, because the issuer could not be told to revoke it.
 
 ## Where the sign-in is kept
 
@@ -175,14 +182,15 @@ One file holds one sign-in: that of one issuer, client id and `resource`.
 
 | Layer | How the tokens are kept |
 | --- | --- |
-| `TokenStore.layer` | an encrypted file where the keychain works, and a plain one where it does not |
+| `TokenStore.layer` | a new file is encrypted where the keychain works, and plain where it does not; a file that is there keeps its form |
 | `TokenStore.layerKeychain` | an encrypted file, or `keychain_unavailable` |
 | `TokenStore.layerFile` | a plain file that only its owner can read (mode 0600) |
 | `TokenStore.layerMemory` | the memory of this process, for tests |
 
 The keychain is the login keychain on macOS, and on Linux the desktop's keyring through `secret-tool`. It keeps the key, and the file keeps the tokens, encrypted with AES-256-GCM.
 
-- **It protects a copy of the file**: a backup, a synced folder, a disk that was taken out. Without the key the copy is useless.
+- **A plain file stays plain.** `TokenStore.layer` chooses the form when the file is first made, and each later write keeps it, a new sign-in included. A person who first signed in where the keychain did not work keeps a plain file where it does. To change that, sign out and sign in again, or use `layerKeychain`, whose next write encrypts the file.
+- **It protects a copy of the encrypted file alone**, such as one in a synced folder. Without the key that copy is useless. A copy that also has the keychain, such as a backup of the whole home directory, is only as safe as the keychain's own password.
 - **It does not protect against another program of the same person.** That program can ask the keychain for the key as this one does, and no prompt need appear.
 - **Windows has no keychain here.** The file is plain, and mode bits do nothing there. The permissions of the person's profile are what protects it.
 - **Over ssh, in a sandbox, or while the keychain is locked**, an encrypted sign-in is `locked`. It is never replaced by a plain one, and may work again later. Do not start a new sign-in by yourself.
@@ -207,6 +215,7 @@ Retry your own API's requests as you like, with a client of their own.
 | `SignInRequired`: `none`, `expired`, `in_doubt` | Ask the person to sign in. |
 | `OAuthRequestFailed`: `not_sent` | The person is offline. The sign-in is as it was. |
 | `OAuthRequestFailed`: `refused`, with a 4xx `status` and an `error` other than `invalid_grant` | The issuer refused the request itself. The sign-in is as it was. |
+| `OAuthRequestFailed`: `not_validated` | Your `validate` did not end in time. The new tokens are revoked and the sign-in is removed, so the next call says `none`. Ask the person to sign in. |
 | `OAuthRequestFailed`: any other | It is not known what became of the refresh. The next call that needs one says `in_doubt`. |
 | `TokenStoreError`: `busy`, `io` | Try again. After a refresh that could not be saved, the session keeps the new tokens and saves them on the next call. |
 | `TokenStoreError`: `locked` | The keychain cannot be reached here. |

@@ -504,14 +504,17 @@ const memoryStore: Effect.Effect<TokenStoreShape> = Effect.gen(function* () {
  * protects nothing: who can read the file there is decided by the directory's
  * own permissions, which in the person's profile are the person's.
  *
- * With the keychain layers the file is encrypted (AES-256-GCM), and its key is
+ * With `layerKeychain`, and with `layer` where the file was first made while
+ * the keychain worked, the file is encrypted (AES-256-GCM), and its key is
  * kept in the login keychain of macOS or, through `secret-tool`, in the keyring
- * of a Linux desktop. A copy or a backup of the file is then useless without
- * the key. It does not stop another program that the same person runs: that
- * one can ask the keychain as this one does. The key belongs to the directory
- * as well, so a file that was moved to another one is `locked`. No other
- * system has a keychain here, Windows included. A keychain program that has
- * not answered after 30 seconds is stopped.
+ * of a Linux desktop. A copy of the file alone is then useless without the
+ * key. One that has the keychain too, such as a backup of the whole home
+ * directory, is only as safe as the keychain's own password. It does not stop
+ * another program that the same person runs: that one can ask the keychain as
+ * this one does. The key belongs to the directory as well, so a file that was
+ * moved to another one is `locked`. No other system has a keychain here,
+ * Windows included. A keychain program that has not answered after 30 seconds
+ * is stopped.
  *
  * Choose the layer once per application, so that all its processes use the
  * same one, and bind it to a constant. The layers need `FileSystem` and `Path`,
@@ -581,7 +584,9 @@ export class TokenStore extends Context.Service<TokenStore, TokenStoreShape>()("
 	/**
 	 * An encrypted file where the keychain works, and a plain one where it does
 	 * not. That is decided when a new file is made; after that `write` keeps the
-	 * form of the file it finds. An encrypted file whose key cannot be read is
+	 * form of the file it finds, so a plain file stays plain where the keychain
+	 * works, a new sign-in included. A `clear` before the next `write`, or
+	 * `layerKeychain`, changes that. An encrypted file whose key cannot be read is
 	 * `locked`, and is never replaced by a plain one. `protection` says which it
 	 * is, for a warning to the person.
 	 */
