@@ -87,7 +87,7 @@ export const Live = Store.pipe(Layer.provideMerge(Layer.merge(Crypto, FetchHttpC
 | `OAuthRequestFailed` | `not_sent` | the connection never opened; a refresh token may be sent again |
 | | `refused` | with a `status` from 400 to 499 and an `error` other than `invalid_grant` it may be sent again, otherwise not |
 | | `no_answer`, `unreadable_answer` | take the refresh token as spent |
-| | `not_validated` | `validate` did not end in time: the old refresh token is spent and the new tokens are revoked. A `Session` has cleared the store, and its next call says `none` |
+| | `not_validated` | `validate` did not end in time. The new tokens are revoked, as far as the issuer can be reached and has a revocation endpoint. After a refresh the old refresh token is spent too, a `Session` has cleared the store, and its next call says `none`. After an exchange, as in `signIn`, an earlier stored sign-in stays |
 | `OAuthExpired` | | the issuer ended the sign-in, or there is no refresh token |
 | `OAuthSaveFailed` | | the refresh worked and `save` failed; `tokens` holds the new set, so save it |
 | `TokenStoreError` | `busy`, `io` | try again |
