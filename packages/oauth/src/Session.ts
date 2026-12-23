@@ -375,7 +375,9 @@ export class Session<E = never> {
 	 * one would be stored as the other's. The defect names the fields that
 	 * differ, and no value of them. Give both one constant, as
 	 * `TokenStoreOptions` shows. `layerMemory` and a store of the caller's own
-	 * are for whatever client they are given.
+	 * are for whatever client they are given. A copy such as
+	 * `{ ...store, write }` is still checked. Build a store of your own member by
+	 * member.
 	 */
 	static readonly make: <E = never>(options: SessionOptions<E>) => Effect.Effect<Session<E>, never, TokenStore> = <
 		E = never,

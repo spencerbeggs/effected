@@ -59,6 +59,9 @@ export interface TestAuthServerOptions {
 	 * changes nothing here, like any other access token. `Session.refused`
 	 * takes two equal tokens for one: called with that text again, it refreshes
 	 * again.
+	 *
+	 * Where it throws or answers an empty text, the request dies and its code or
+	 * refresh token is still unused.
 	 */
 	readonly accessToken?: (grant: TestAuthGrant) => string;
 	/**
@@ -271,6 +274,7 @@ const lost = (request: HttpClientRequest.HttpClientRequest, code: string, syscal
  * - A client secret, and a `resource` or `scope` on a token request. None is
  *   looked at: a grant has the scope that was consented to.
  * - An API. Nothing checks an access token, and revoking one changes nothing.
+ *   A real issuer may end the sign-in there.
  * - An end of its own for codes, refresh tokens and sign-ins. None is ever too
  *   old.
  * - A refresh token that depends on the scope asked for: every grant has one.
@@ -416,20 +420,25 @@ export class TestAuthServer {
 		};
 
 		const grant = (operation: TestAuthGrant["operation"], signIn: SignIn, now: number) => {
-			grants += 1;
 			const { clientId, scope, resource } = signIn;
+			// First of all: where it throws or answers no text, nothing is spent and no number is used.
+			const text =
+				accessToken === undefined
+					? `test-access-token-${grants + 1}`
+					: accessToken({
+							operation,
+							clientId,
+							...(scope === null ? {} : { scope }),
+							...(resource === null ? {} : { resource }),
+							expiresIn,
+							issuedAt: now,
+						});
+			if (!text) throw new Error("TestAuthServer: `accessToken` answered an empty text");
+			grants += 1;
 			const refreshToken = `test-refresh-token-${grants}`;
 			refreshTokens.set(refreshToken, { signIn, spentAt: undefined, resent: false });
 			return Response.json({
-				access_token:
-					accessToken?.({
-						operation,
-						clientId,
-						...(scope === null ? {} : { scope }),
-						...(resource === null ? {} : { resource }),
-						expiresIn,
-						issuedAt: now,
-					}) ?? `test-access-token-${grants}`,
+				access_token: text,
 				token_type: "Bearer",
 				expires_in: expiresIn,
 				refresh_token: refreshToken,
@@ -444,8 +453,9 @@ export class TestAuthServer {
 			}
 			if (code.used) return endForReuse(code.signIn);
 			if (code.redirectUri !== form.redirect_uri || code.challenge !== challenge) return refusal("invalid_grant");
+			const granted = grant("exchange", code.signIn, now);
 			code.used = true;
-			return grant("exchange", code.signIn, now);
+			return granted;
 		};
 
 		const refresh = (form: Form, now: number) => {
@@ -454,12 +464,14 @@ export class TestAuthServer {
 				return refusal("invalid_grant");
 			}
 			if (token.spentAt === undefined) {
+				const granted = grant("refresh", token.signIn, now);
 				token.spentAt = now;
-				return grant("refresh", token.signIn, now);
+				return granted;
 			}
 			if (token.resent || now - token.spentAt >= graceMillis) return endForReuse(token.signIn);
+			const granted = grant("refresh", token.signIn, now);
 			token.resent = true;
-			return grant("refresh", token.signIn, now);
+			return granted;
 		};
 
 		const revoke = (form: Form) => {

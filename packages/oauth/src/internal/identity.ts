@@ -15,21 +15,47 @@ export const identityOf = ({ issuer, clientId, resource }: Named) => [issuer, cl
 
 type Identity = ReturnType<typeof identityOf>;
 
-/** A symbol and not a table by the object, so that a copy such as `{ ...store }` keeps it. */
-const identity = Symbol("@effected/oauth/identity");
+/**
+ * A symbol and not a table by the object, so that a copy such as `{ ...store }` keeps it. A registered one, so that two
+ * installed copies of this package read each other's: what it carries is a contract between their versions, and another
+ * shape takes another number.
+ */
+const identity = Symbol.for("@effected/oauth/identity/1");
 
 /** What may have an identity: the caller's own store has none. */
 interface Identified {
-	readonly [identity]?: Redacted.Redacted<Identity>;
+	readonly [identity]?: unknown;
 }
 
 /** `target` itself, marked as the one for `named`. Redacted, since an issuer may hold a user name and a password. */
 export const identify = <A extends object>(target: A, named: Named): A =>
 	Object.assign(target, { [identity]: Redacted.make(identityOf(named)) });
 
+const isText = (value: unknown): value is string => typeof value === "string";
+
+const isIdentity = (value: unknown): value is Identity =>
+	Array.isArray(value) &&
+	value.length === FIELDS.length &&
+	isText(value[0]) &&
+	isText(value[1]) &&
+	(value[2] === null || isText(value[2]));
+
+/** The identity of `target`. Another version may have put it there, so one of another shape counts as none. */
+const read = (target: Identified): Identity | undefined => {
+	const marked = target[identity];
+	if (!Redacted.isRedacted(marked)) return undefined;
+	try {
+		const value = Redacted.value(marked);
+		return isIdentity(value) ? value : undefined;
+	} catch {
+		// Wiped, or made by another copy of `effect`, whose values this one does not have.
+		return undefined;
+	}
+};
+
 /** The fields in which `one` and `other` are for different sign-ins: none where either has no identity. */
 export const differences = (one: object, other: object): ReadonlyArray<string> => {
-	const [a, b] = [one, other].map((each: Identified) => each[identity]);
+	const [a, b] = [read(one), read(other)];
 	if (a === undefined || b === undefined) return [];
-	return FIELDS.filter((_, index) => Redacted.value(a)[index] !== Redacted.value(b)[index]);
+	return FIELDS.filter((_, index) => a[index] !== b[index]);
 };

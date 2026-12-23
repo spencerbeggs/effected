@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Clock, Effect, Exit, Fiber, Layer, Redacted } from "effect";
+import { Cause, Clock, Effect, Exit, Fiber, Layer, Redacted } from "effect";
 import { Digest, SecureRandom, WebCrypto } from "effect/crypto";
 import { HttpBody, HttpClient, HttpClientRequest } from "effect/http";
 import { TestClock } from "effect/testing";
@@ -470,13 +470,18 @@ describe("TestAuthServer", () => {
 
 		it.effect("with a token used before works once more within grace", () =>
 			Effect.gen(function* () {
-				const server = TestAuthServer.make({ grace: "30 seconds" });
+				const granted: Array<string> = [];
+				const server = TestAuthServer.make({
+					grace: "30 seconds",
+					accessToken: ({ operation }) => `test-${granted.push(operation)}`,
+				});
 				const { client, tokens } = yield* signIn(server);
 				yield* TestClock.adjust("1 hour");
 				const lost = yield* client.refresh({ tokens });
 				yield* TestClock.adjust(29_999);
 				const resent = yield* client.refresh({ tokens });
 				assert.notStrictEqual(refreshTokenOf(resent), refreshTokenOf(lost));
+				assert.deepStrictEqual(granted, ["exchange", "refresh", "refresh"]);
 				assert.isFalse(yield* server.signInEnded);
 				const next = yield* client.refresh({ tokens: resent });
 				// The third use, still within the time.
@@ -839,6 +844,39 @@ describe("TestAuthServer", () => {
 		}),
 	);
 
+	for (const [what, bad, says] of [
+		["throws", () => assert.fail("the test's own error"), "the test's own error"],
+		["answers an empty text", () => "", "TestAuthServer: `accessToken`"],
+		["answers no text", () => undefined as unknown as string, "TestAuthServer: `accessToken`"],
+	] as const) {
+		it.effect(`an accessToken that ${what} is a defect, and leaves the code or refresh token unused`, () =>
+			Effect.gen(function* () {
+				let broken = true;
+				const server = TestAuthServer.make({ grace: "1 minute", accessToken: () => (broken ? bad() : "good") });
+				const client = yield* clientOf(server);
+				const dies = <A, E>(step: Effect.Effect<A, E>) =>
+					Effect.gen(function* () {
+						broken = true;
+						const exit = yield* Effect.exit(step);
+						broken = false;
+						assert.isTrue(Exit.hasDies(exit));
+						assert.include(Exit.isFailure(exit) ? String(Cause.squash(exit.cause)) : "", says);
+					});
+				const code = yield* consent(server, client);
+				yield* dies(client.exchange(code));
+				const tokens = yield* client.exchange(code);
+				// No number was used up either.
+				assert.strictEqual(refreshTokenOf(tokens), "test-refresh-token-1");
+				yield* dies(client.refresh({ tokens }));
+				yield* client.refresh({ tokens });
+				// The second use, which grace allows once.
+				yield* dies(client.refresh({ tokens }));
+				yield* client.refresh({ tokens });
+				assert.isFalse(yield* server.signInEnded);
+			}),
+		);
+	}
+
 	it.effect("tells accessToken of no scope and no resource where none was asked for", () =>
 		Effect.gen(function* () {
 			const grants: Array<TestAuthGrant> = [];
@@ -859,6 +897,7 @@ describe("TestAuthServer", () => {
 	describe("authorize", () => {
 		const wrong: ReadonlyArray<readonly [what: string, change: (url: URL) => void, says: string]> = [
 			["another address", (url) => (url.pathname = "/elsewhere"), "address"],
+			["the right path on another host", (url) => (url.host = "elsewhere.example.com"), "address"],
 			["no client_id", (url) => url.searchParams.delete("client_id"), "client_id"],
 			["no redirect_uri", (url) => url.searchParams.delete("redirect_uri"), "redirect_uri"],
 			["no state", (url) => url.searchParams.delete("state"), "state"],
