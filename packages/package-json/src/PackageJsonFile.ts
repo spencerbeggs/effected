@@ -33,18 +33,22 @@ import { PackageManifest } from "./PackageManifest.js";
 
 /**
  * Indicates that a package.json file could not be read from the filesystem
- * (a filesystem error other than not-found).
+ * (a filesystem error other than not-found), or is larger than the caller
+ * allowed, which `maxBytes` tells.
  *
  * @public
  */
 export class PackageJsonReadError extends Schema.TaggedError<PackageJsonReadError>()("PackageJsonReadError", {
 	/** The path that could not be read. */
 	path: Schema.String,
+	/** The bound the file is over, set only when that is why the read failed ({@link PackageJsonFile.readField}). */
+	maxBytes: Schema.optionalKey(Schema.Number),
 	/** The underlying failure, preserved structurally. */
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {
-		return `Failed to read package.json from "${this.path}"`;
+		const why = this.maxBytes === undefined ? "" : `: it is larger than ${this.maxBytes} bytes`;
+		return `Failed to read package.json from "${this.path}"${why}`;
 	}
 }
 
@@ -178,7 +182,7 @@ export interface PackageJsonReadFieldOptions {
 	 * The most bytes the file may hold. Defaults to 1 MiB (1,048,576 bytes).
 	 *
 	 * @remarks
-	 * A larger file fails {@link PackageJsonReadError}, and never more than one
+	 * A larger file fails {@link PackageJsonReadError} with its `maxBytes` set, and never more than one
 	 * byte past the bound is read. There is no unbounded read: a value that is
 	 * not a non-negative safe integer, `Infinity` included, is a defect.
 	 */
@@ -482,8 +486,8 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 	 *
 	 * - `PackageJsonNotFoundError`: nothing at `path`, or no such directory above
 	 *   it.
-	 * - `PackageJsonReadError`: the file is larger than `maxBytes` (`cause` is a
-	 *   `PlatformError` tagged `BadResource`), is not a regular file
+	 * - `PackageJsonReadError`: the file is larger than `maxBytes` (the error's
+	 *   `maxBytes` is then set, and only then), is not a regular file
 	 *   (`@effected/files`' `AtomicFileNotRegularError`), is refused by
 	 *   `confineTo`, or could not be read (both its `AtomicFileBytesError`, whose
 	 *   `isConfinementRefusal` tells them apart).
@@ -552,6 +556,7 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 		if (truncated) {
 			return yield* new PackageJsonReadError({
 				path,
+				maxBytes,
 				cause: PlatformError.systemError({
 					_tag: "BadResource",
 					module: "PackageJsonFile",

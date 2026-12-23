@@ -284,6 +284,8 @@ The size gate is the guard's, not the package's. `parse` and `allCommands` are l
 
 `allCommands({ commandStrings: true })` answers it in one walk: through wrappers, `env -S` strings, substitutions, `bash -c` and `eval`, at any depth. Refuse when `truncated` is `true`, when a nested script has a diagnostic, and when a command has no `name` but has `args`; every other command is one of `commands()`.
 
+A shell can also take its script on standard input, as in `bash <<< 'git push'`. Pass `shellInput: true` to read those too. It parses a literal here-string or heredoc, and a shell whose input it cannot know (`curl … | sh`) makes the walk `truncated`. A guard with a time limit passes `shouldStop`, a function asked before each nested script; a walk it stops is `truncated` as well.
+
 ```ts
 import { ShellSyntax } from "@effected/shell";
 import { Option } from "effect";
@@ -413,7 +415,7 @@ console.log(JSON.stringify(nested.segments[0]?.heredocs[0]?.body));
 | Export | What it is |
 | --- | --- |
 | `ShellSyntax` | `parse(input): ShellScript`, total and synchronous; `parseEffect(input)`, the same behind a span. |
-| `ShellScript` | `source`, `segments`, `groups`, `comments`, `diagnostics`; `commands()`, `substitutions()` and `allCommands({ maxDepth })`; `commands({ aliases })` and `allCommands({ commandStrings, aliases })` read more (see below); `defaultMaxDepth` (16), `walkRecordLimit` (10,000 scripts and truncations together) and `walkCharacterLimit` (64 MiB). |
+| `ShellScript` | `source`, `segments`, `groups`, `comments`, `diagnostics`; `commands()`, `substitutions()` and `allCommands({ maxDepth })`; `commands({ aliases })` and `allCommands({ commandStrings, shellInput, aliases, shouldStop })` read more (see below); `defaultMaxDepth` (16), `walkRecordLimit` (10,000 scripts and truncations together) and `walkCharacterLimit` (64 MiB). |
 | `ShellCommandWalk`, `ShellNestedScript`, `ShellTruncation` | What `allCommands` returns: `scripts` (each with `depth`, `script`, `substitution`, `parent`, and `segment`, the parent segment holding the substitution), `truncations` (each with `reason`, `"depth"` or `"budget"`, and `depth`, `substitution`, `parent`, `segment`), `maxDepth`, `truncated`, and `commands()` across every script. |
 | `ShellSegment`, `ShellOperator`, `ShellSegmentRole` | One simple command: `words`, `assignments`, `redirections`, `operator: Option<ShellOperator>` (`&&`, `\|\|`, `;`, `;;`, `;&`, `;;&`, `\|`, `\|&`, `&`, `"newline"`), `groupDepth`, `group: Option<number>` (its innermost `( … )`, an index into `ShellScript.groups`), `role` (`"command"`, `"conditional"` for a `[[ … ]]`'s operands after `&&` or `\|\|`, `"casePattern"`), `inPipeline`, `background`, `start`, `end`; the `heredocs` getter. |
 | `ShellGroup` | One `( … )` subshell: `start`, `end`, `parent: Option<number>`, `closed`. |

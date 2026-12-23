@@ -197,6 +197,7 @@ describe("PackageJsonFile.readField", () => {
 				const error = yield* Effect.flip(PackageJsonFile.readField(target, PROFILE, Schema.String));
 				if (!(error instanceof PackageJsonReadError)) return assert.fail(inspect(error));
 				assert.strictEqual((error.cause as { readonly _tag: string })._tag, "AtomicFileNotRegularError");
+				assert.isFalse("maxBytes" in error);
 			}
 		}).pipe(
 			Effect.provide(MemoryFileSystem.layerWithPath({ [FILE]: "{}", "/pipe": MemoryFileSystem.special("FIFO") })),
@@ -215,6 +216,8 @@ describe("PackageJsonFile.readField maxBytes", () => {
 			if (!(error instanceof PackageJsonReadError)) return assert.fail(inspect(error));
 			assert.instanceOf(error.cause, PlatformError.PlatformError);
 			assert.include((error.cause as Error).message, `${text.length - 1} bytes`);
+			assert.strictEqual(error.maxBytes, text.length - 1);
+			assert.include(error.message, `larger than ${text.length - 1} bytes`);
 			assert.notInclude(renderings(error), SECRET);
 		}).pipe(Effect.provide(withText(text))),
 	);

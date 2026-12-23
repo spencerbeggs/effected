@@ -52,4 +52,16 @@ describe("ShellScript.allCommands on hostile input", () => {
 		const ratio = growth((size) => `echo ${"$(a $(b `c` <(d)) e) ".repeat(Math.floor(size / 26))}`, 16_384);
 		assert.isBelow(ratio, LINEAR);
 	});
+
+	it("stays linear over shells that read their input, each with many redirections", () => {
+		const { ratio } = Growth.measure(
+			(size) => {
+				const line = `bash ${"<<< 'eval sh' ".repeat(16)}\n`;
+				const script = ShellSyntax.parse(line.repeat(Math.floor(size / line.length)));
+				return () => script.allCommands({ shellInput: true });
+			},
+			{ from: 16_384, bound: LINEAR },
+		);
+		assert.isBelow(ratio, LINEAR);
+	});
 });

@@ -123,6 +123,31 @@ describe("ModuleImport.versioned", () => {
 		}).pipe(provided),
 	);
 
+	it.effect("a thrown value whose `code` cannot be read is a failed import with no code", () =>
+		Effect.gen(function* () {
+			const hostile = Object.defineProperty(new Error("hostile"), "code", {
+				get: () => {
+					throw new Error("getter");
+				},
+			});
+			const { proxy, revoke } = Proxy.revocable({}, {});
+			revoke();
+			for (const [digest, thrown] of [
+				["getter", hostile],
+				["proxy", proxy],
+			] as const) {
+				const importer = () => {
+					throw thrown;
+				};
+				const error = yield* Effect.flip(load("fails", digest, { importer }));
+				assert.strictEqual(error._tag, "ModuleImportError");
+				if (error._tag !== "ModuleImportError") return;
+				assert.deepStrictEqual([error.reason, error.code], ["loadFailed", undefined]);
+				assert.isTrue(error.underlying !== undefined && Redacted.value(error.underlying) === thrown);
+			}
+		}).pipe(provided),
+	);
+
 	it.effect("an importer that throws is a failed import", () =>
 		Effect.gen(function* () {
 			const importer = () => {

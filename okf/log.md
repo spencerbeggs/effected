@@ -28,6 +28,8 @@
 * Updated @effected/yaml
 * Updated @effected/changesets
 * Updated pnpm
+* Updated @effected/shell
+* Updated package-json
 
 ## 2026-12-22
 
