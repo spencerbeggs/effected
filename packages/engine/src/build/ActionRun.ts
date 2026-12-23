@@ -18,9 +18,10 @@ import type {
 } from "@effected/bundler";
 import { ActionBuildResult, ActionBuilder, BuildJournal, BuildResult, EffectedConfigFile } from "@effected/bundler";
 import { NodeJournalWatcher } from "@effected/jsonl/node";
+import { ErrorText } from "@effected/kit";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
 import type { FileSystem, PlatformError } from "effect";
-import { DateTime, Effect, Layer, Option, Path, Schema } from "effect";
+import { Cause, DateTime, Effect, Layer, Option, Path, Schema } from "effect";
 import { ActionRunResult } from "./ActionRunResult.js";
 import type { BuildRunDeps, NotAPackageError } from "./BuildRun.js";
 import { readPackageName, workspaceRootOf } from "./BuildRun.js";
@@ -182,7 +183,7 @@ export class ActionRun {
 			Effect.catchCause((cause) =>
 				Effect.as(
 					Effect.logWarning(
-						`The build journal ${root}/.cache/effected/build.jsonl could not be used, so this build's size change is unknown and it may not be recorded.`,
+						`The build journal ${root}/.cache/effected/build.jsonl could not be used, so this build's size change is unknown and it may not be recorded: ${ErrorText.of(Cause.squash(cause))}`,
 						cause,
 					),
 					Option.none<ReadonlyArray<GroupSize>>(),

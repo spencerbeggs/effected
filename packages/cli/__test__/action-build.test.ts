@@ -330,6 +330,20 @@ describe("effected action build", () => {
 		}),
 	);
 
+	it.effect("a journal that cannot be opened leaves --format json one document, with the warning on stderr", () =>
+		Effect.gen(function* () {
+			const { code, outText, errText } = yield* cli(["--format", "json", "--no-persist"], {
+				...GOOD,
+				".cache": "a file, so the journal's directory cannot be made",
+			});
+			assert.strictEqual(code, 0, errText);
+			assert.strictEqual((JSON.parse(outText) as { readonly verdict: string }).verdict, "ok");
+			assert.include(errText, ".cache/effected/build.jsonl");
+			// The reason too: a file in the way and a directory that may not be written are fixed differently.
+			assert.match(errText, /ENOTDIR|EEXIST|AlreadyExists|not a directory/i);
+		}),
+	);
+
 	it.effect("--format json still writes the document on a failed verdict, and exits 1", () =>
 		Effect.gen(function* () {
 			const { code, outText } = yield* cli(["--format", "json"], {
