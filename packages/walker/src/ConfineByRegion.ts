@@ -1,0 +1,265 @@
+// Containment by region: `confineReal` asks where a path ends, this module
+// asks which links led there. The rules live once, in
+// `internal/regionMachine.ts`; this module only maps the outcome.
+
+import type { FileSystem, PlatformError } from "effect";
+import { Effect, Path, Result, Schema } from "effect";
+import type { WalkerSyncOps } from "./DescendSync.js";
+import type { RegionOutcome } from "./internal/regionMachine.js";
+import { confineByRegionMachine } from "./internal/regionMachine.js";
+import { runUpward, runUpwardSync } from "./internal/upwardDrivers.js";
+
+/**
+ * A directory tree whose links must not lead out of it, such as a repository
+ * mounted inside a project.
+ *
+ * @public
+ */
+export interface ConfineRegion {
+	/** The name an answer or a refusal gives the region. */
+	readonly name: string;
+	/**
+	 * The absolute REAL path of the region's directory, links resolved. It is
+	 * compared as it is: a region given by a path that goes through a link is
+	 * never recognised, and its links are then followed like the caller's own.
+	 */
+	readonly real: string;
+}
+
+/**
+ * Options for {@link confineByRegion} and {@link confineByRegionSync}.
+ *
+ * @public
+ */
+export interface ConfineByRegionOptions {
+	/**
+	 * The regions. They may nest, touch or share a directory; a link belongs to
+	 * the innermost one that holds it, the last listed among those that share a
+	 * directory. With none, the path is only resolved.
+	 */
+	readonly regions: ReadonlyArray<ConfineRegion>;
+}
+
+/**
+ * Where a path leads, once no link on the way left its region.
+ *
+ * @public
+ */
+export interface RegionPath {
+	/** The real path; for a path that does not exist, of the part that does, with the rest appended. */
+	readonly real: string;
+	/** Whether anything lives at `real`. */
+	readonly exists: boolean;
+	/** The names of the regions that contain `real`, outermost first. */
+	readonly within: ReadonlyArray<string>;
+}
+
+/**
+ * Why {@link confineByRegion} refused a path.
+ *
+ * @remarks
+ * - `leaves` — a link stored in a region ends outside that region.
+ * - `unresolvable` — a link stored in a region leads to nothing or into a
+ *   loop, or the walk met more than 40 links, or a path or a link's text
+ *   that names nothing it can check: a NUL character, or on win32 a segment
+ *   the platform reserves, a drive-relative or driveless form, or a device
+ *   path such as `\\?\C:\x`.
+ * - `unreadable` — a link or a segment could not be read, so nothing shows
+ *   where the path leads. The failure rides in the error's `cause`.
+ *
+ * @public
+ */
+export const RegionEscapeReason = Schema.Literals(["leaves", "unresolvable", "unreadable"]);
+
+/**
+ * The decoded type of {@link (RegionEscapeReason:variable)}.
+ *
+ * @public
+ */
+export type RegionEscapeReason = typeof RegionEscapeReason.Type;
+
+/** The predicate of each refusal's message. */
+const REASON_TEXT: Readonly<Record<RegionEscapeReason, string>> = {
+	leaves: "leads out of it",
+	unresolvable: "cannot be resolved",
+	unreadable: "cannot be read",
+};
+
+/**
+ * A path goes through a link that leaves the region storing it, or through
+ * something that hides whether it does.
+ *
+ * @remarks
+ * `region` tells whose fault it is. With one, the content of that region
+ * stopped the walk: a refusal to report against the mounted tree. Without
+ * one, the caller's own part of the filesystem did. The paths are carried
+ * verbatim, and the message renders them JSON-quoted so a control character
+ * in a mounted tree's file name cannot forge a log line.
+ *
+ * @public
+ */
+export class RegionEscapeError extends Schema.TaggedError<RegionEscapeError>()("RegionEscapeError", {
+	/** The path to resolve, exactly as the caller passed it. */
+	target: Schema.String,
+	/** The name of the region at fault; absent when the failure lies in no region. */
+	region: Schema.optionalKey(Schema.String),
+	/** The link, or for an unreadable path the segment, that stopped the walk, as a real directory and a name. */
+	link: Schema.String,
+	/** Why the path was refused. */
+	reason: RegionEscapeReason,
+	/** The filesystem failure behind the refusal, when there was one. */
+	cause: Schema.optionalKey(Schema.Defect()),
+}) {
+	override get message(): string {
+		const link = `${this.reason === "leaves" ? "the link " : ""}${JSON.stringify(this.link)}`;
+		const region = this.region === undefined ? "" : ` of region ${JSON.stringify(this.region)}`;
+		return `the path ${JSON.stringify(this.target)} cannot be followed: ${link}${region} ${REASON_TEXT[this.reason]}`;
+	}
+}
+
+/** The answer or typed error an outcome describes, the one conversion both forms share. */
+const toResult = <C>(target: string, outcome: RegionOutcome<C>): Result.Result<RegionPath, RegionEscapeError> => {
+	if (outcome._tag === "Ok") return Result.succeed(outcome.value);
+	const { _tag: _, ...refusal } = outcome;
+	return Result.fail(new RegionEscapeError({ target, ...refusal }));
+};
+
+/**
+ * Resolve a path, refusing it when a link on the way leads out of the region
+ * that stores the link.
+ *
+ * @remarks
+ * Reach for it when a directory tree holds others you do not trust as much: a
+ * project that mounts repositories inside itself, say. The owner's links may
+ * lead anywhere; a link that is a mounted repository's content must not lead
+ * out of that repository, not even to another place in the project.
+ *
+ * `confineReal` answers a different question, whether the path ENDS inside
+ * one base. It accepts a mounted repository's link to the owner's files,
+ * which end inside the project, and refuses the owner's link out of the
+ * project. Here only the links on the way count: `target` itself may name any
+ * path, in a region or not, and `within` on the answer tells where it ended.
+ * To hold the path to a base as well, check the answer with `confineReal`.
+ *
+ * The walk takes one segment at a time from the filesystem root, as the
+ * operating system does, so a `..` after a link climbs out of the link's
+ * TARGET. Every link is followed by its text:
+ *
+ * - **A link stored in a region**, judged by the real path of the directory
+ *   holding it, must end inside the innermost region that holds it. Its end
+ *   counts, not the way there: a link that steps out and back in is accepted.
+ *   A link met on the way answers for itself, so an outer region's link is
+ *   refused when it passes through a link that leaves an inner region, and the
+ *   inner link is the one named. A region's link that leads to nothing, loops
+ *   or cannot be read is refused.
+ * - **A link stored in no region** is the caller's own and may lead anywhere.
+ *   When it leads to nothing, the answer is the path it names, with
+ *   `exists: false`.
+ *
+ * A path, or tail, that does not exist is appended to its real existing
+ * ancestor, and a file used as a directory counts as one that does not exist.
+ *
+ * Refused, typed as {@link RegionEscapeError}: `leaves`, `unresolvable` and
+ * `unreadable`, explained at {@link (RegionEscapeReason:variable)}. The error
+ * carries a `region` when that region's content is at fault, a link of its own
+ * that led elsewhere included, and none when the failure lies in the caller's
+ * own part of the filesystem.
+ *
+ * A relative `target` or region is a **defect**: it would name a different
+ * path in every working directory. On win32 so is a driveless `\repo`, and a
+ * region written as a device path.
+ *
+ * Regions are recognised by their real paths. A region reached under another
+ * case or Unicode normalization, on a filesystem that ignores them, is
+ * recognised by its identity and answered in the region's own spelling. A
+ * region reached by a path no link leads to (a bind mount, a network share of
+ * a local directory, a win32 short name such as `SHARED~1`) is not
+ * recognised. Use the returned path, not `target`: it is the location that was
+ * checked. As with any check-then-use on a live filesystem, a link swapped in
+ * between the check and the use is not covered.
+ *
+ * @example
+ * ```ts
+ * import { confineByRegion } from "@effected/walker";
+ * import { Effect } from "effect";
+ *
+ * const regions = [{ name: "docs", real: "/project/mounts/docs" }];
+ *
+ * const read = confineByRegion("/project/mounts/docs/guide.md", { regions }).pipe(
+ *   Effect.map((path) => (path.exists ? path.real : undefined)),
+ *   Effect.catchTag("RegionEscapeError", (error) =>
+ *     // A mounted tree's link is skipped; the caller's own failure is not.
+ *     error.region === undefined ? Effect.fail(error) : Effect.succeed(undefined),
+ *   ),
+ * );
+ * // Requires `FileSystem` and `Path` from the platform layer.
+ * ```
+ *
+ * @param target - The absolute path to resolve.
+ * @param options - See {@link ConfineByRegionOptions}.
+ * @returns An `Effect` succeeding with a {@link RegionPath}, or failing with
+ * {@link RegionEscapeError}.
+ *
+ * @public
+ */
+export const confineByRegion: (
+	target: string,
+	options: ConfineByRegionOptions,
+) => Effect.Effect<RegionPath, RegionEscapeError, FileSystem.FileSystem | Path.Path> = Effect.fn(
+	"effected.walker.Walker.confineByRegion",
+)(function* (target: string, options: ConfineByRegionOptions) {
+	const path = yield* Path.Path;
+	const outcome = yield* runUpward(
+		confineByRegionMachine<PlatformError.PlatformError>("Walker.confineByRegion", target, options.regions, path),
+	);
+	return yield* Effect.fromResult(toResult(target, outcome));
+});
+
+/**
+ * {@link confineByRegion}, synchronously, over a caller-supplied port.
+ *
+ * @remarks
+ * The same walk from the same code, through the port's `lstat` and `readLink`,
+ * with the thrown value as the `cause`. A relative `target` or region throws,
+ * and so does a port without the optional `readLink`. A port whose `lstat`
+ * answers no `dev` and `ino` cannot tell a region from a directory whose
+ * spelling differs from it in case alone, and such a path is refused as
+ * `unresolvable`. For a caller with no Effect runtime; inside Effect, use
+ * `confineByRegion`.
+ *
+ * @example
+ * ```ts
+ * import { confineByRegionSync } from "@effected/walker";
+ * import { nodeWalkerSyncOps } from "@effected/walker/node-sync";
+ * import { Result } from "effect";
+ *
+ * const regions = [{ name: "docs", real: "/project/mounts/docs" }];
+ * const checked = confineByRegionSync("/project/mounts/docs/guide.md", { regions }, nodeWalkerSyncOps);
+ * if (Result.isFailure(checked)) console.error(checked.failure.message);
+ * ```
+ *
+ * @param target - The absolute path to resolve.
+ * @param options - See {@link ConfineByRegionOptions}.
+ * @param ops - The platform: spread or pass `nodeWalkerSyncOps`.
+ * @returns A `Result` succeeding with a {@link RegionPath}, or failing with
+ * {@link RegionEscapeError}.
+ *
+ * @public
+ */
+export const confineByRegionSync = (
+	target: string,
+	options: ConfineByRegionOptions,
+	ops: WalkerSyncOps,
+): Result.Result<RegionPath, RegionEscapeError> => {
+	const { fileSystem, path } = ops;
+	if (fileSystem.readLink === undefined) {
+		throw new Error("Walker.confineByRegionSync: the file system port must supply readLink");
+	}
+	return toResult(
+		target,
+		runUpwardSync(
+			confineByRegionMachine<unknown>("Walker.confineByRegionSync", target, options.regions, path),
+			fileSystem,
+		),
+	);
+};

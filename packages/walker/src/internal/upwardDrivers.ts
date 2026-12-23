@@ -2,14 +2,25 @@
 // answers and failures — every rule lives in the machine.
 
 import type { PlatformError } from "effect";
-import { Effect, FileSystem } from "effect";
-import type { PresentAnswer, RealPathAnswer, UpwardRequest, UpwardResult } from "./upwardMachine.js";
+import { Effect, FileSystem, Option } from "effect";
+import type { PresentAnswer, ReadLinkAnswer, RealPathAnswer, UpwardRequest, UpwardResult } from "./upwardMachine.js";
+import { entryId } from "./upwardMachine.js";
+
+/** The stats the upward machine reads off a port's `lstat`. */
+interface UpwardSyncStats {
+	readonly isDirectory: () => boolean;
+	readonly isSymbolicLink: () => boolean;
+	readonly dev?: number | bigint;
+	readonly ino?: number | bigint;
+}
 
 /** The synchronous file operations the upward machine asks of a port. */
 export interface UpwardSyncFileSystem {
 	readonly stat: (path: string) => unknown;
-	readonly lstat: (path: string) => unknown;
+	readonly lstat: (path: string) => UpwardSyncStats;
 	readonly realPath: (path: string) => string;
+	/** Asked only by the region walk, whose sync form refuses a port without it. */
+	readonly readLink?: (path: string) => string;
 }
 
 type Machine<A> = Generator<UpwardRequest, A, unknown>;
@@ -35,11 +46,25 @@ export const runUpward = <A, E = never, R = never>(
 			}
 			if (request._tag === "Present") {
 				return fs.lstat(request.path).pipe(
-					Effect.map((): PresentAnswer<PlatformError.PlatformError> => ({ _tag: "Present" })),
+					Effect.map(
+						(info): PresentAnswer<PlatformError.PlatformError> => ({
+							_tag: "Present",
+							kind: info.type === "Directory" || info.type === "SymbolicLink" ? info.type : "Other",
+							id: entryId(info.dev, Option.getOrUndefined(info.ino)),
+						}),
+					),
 					Effect.catch((error) =>
 						Effect.succeed<PresentAnswer<PlatformError.PlatformError>>(
-							error.reason._tag === "NotFound" ? { _tag: "NotFound" } : { _tag: "Failed", cause: error },
+							error.reason._tag === "NotFound" ? { _tag: "NotFound", cause: error } : { _tag: "Failed", cause: error },
 						),
+					),
+				);
+			}
+			if (request._tag === "ReadLink") {
+				return fs.readLink(request.path).pipe(
+					Effect.map((value): ReadLinkAnswer<PlatformError.PlatformError> => ({ _tag: "Ok", value })),
+					Effect.catch((cause) =>
+						Effect.succeed<ReadLinkAnswer<PlatformError.PlatformError>>({ _tag: "Failed", cause }),
 					),
 				);
 			}
@@ -80,10 +105,24 @@ export const runUpwardSync = <A>(
 		}
 		if (request._tag === "Present") {
 			try {
-				fileSystem.lstat(request.path);
-				return { _tag: "Present" } satisfies PresentAnswer<unknown>;
+				const stats = fileSystem.lstat(request.path);
+				return {
+					_tag: "Present",
+					kind: stats.isSymbolicLink() ? "SymbolicLink" : stats.isDirectory() ? "Directory" : "Other",
+					id: entryId(stats.dev, stats.ino),
+				} satisfies PresentAnswer<unknown>;
 			} catch (cause) {
-				return (isNotFound(cause) ? { _tag: "NotFound" } : { _tag: "Failed", cause }) satisfies PresentAnswer<unknown>;
+				return (
+					isNotFound(cause) ? { _tag: "NotFound", cause } : { _tag: "Failed", cause }
+				) satisfies PresentAnswer<unknown>;
+			}
+		}
+		if (request._tag === "ReadLink") {
+			try {
+				// Empty text names nothing, which the machine refuses.
+				return { _tag: "Ok", value: fileSystem.readLink?.(request.path) ?? "" } satisfies ReadLinkAnswer<unknown>;
+			} catch (cause) {
+				return { _tag: "Failed", cause } satisfies ReadLinkAnswer<unknown>;
 			}
 		}
 		try {

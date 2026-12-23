@@ -23,19 +23,39 @@ export interface PathOps {
 }
 
 /**
- * One request: whether a path exists (links followed), its real path, whether
- * ANY entry — a dangling link included — lives at the path itself (`lstat`,
- * links not followed), or whether the caller accepts a marker found in `dir`.
+ * One request: whether a path exists (links followed), its real path, what
+ * entry — a dangling link included — lives at the path itself (`lstat`, links
+ * not followed), the text of the link at the path, or whether the caller
+ * accepts a marker found in `dir`.
  */
 export type UpwardRequest =
 	| { readonly _tag: "Exists"; readonly path: string }
 	| { readonly _tag: "RealPath"; readonly path: string }
 	| { readonly _tag: "Present"; readonly path: string }
+	| { readonly _tag: "ReadLink"; readonly path: string }
 	| { readonly _tag: "Accept"; readonly dir: string; readonly marker: string };
 
-/** A presence answer: something lives at the path, nothing does, or the probe failed. */
+/**
+ * A presence answer: something lives at the path, nothing does, or the probe
+ * failed. `id` names the entry on its device, `undefined` when the platform
+ * does not say: two paths with one `id` are one entry.
+ */
 export type PresentAnswer<C> =
-	{ readonly _tag: "Present" } | { readonly _tag: "NotFound" } | { readonly _tag: "Failed"; readonly cause: C };
+	| {
+			readonly _tag: "Present";
+			readonly kind: "Directory" | "SymbolicLink" | "Other";
+			readonly id: string | undefined;
+	  }
+	| { readonly _tag: "NotFound"; readonly cause: C }
+	| { readonly _tag: "Failed"; readonly cause: C };
+
+/** A link's text, verbatim, or why it could not be read. */
+export type ReadLinkAnswer<C> =
+	{ readonly _tag: "Ok"; readonly value: string } | { readonly _tag: "Failed"; readonly cause: C };
+
+/** The `id` of an entry, or `undefined` when either half is missing or the inode number is the "unknown" `0`. */
+export const entryId = (dev: number | bigint | undefined, ino: number | bigint | undefined): string | undefined =>
+	dev === undefined || !ino ? undefined : `${dev}:${ino}`;
 
 /**
  * A real-path answer. `NotFound` keeps the failure that reported it: a
@@ -51,6 +71,7 @@ export interface UpwardResponses<C> {
 	readonly Exists: boolean;
 	readonly RealPath: RealPathAnswer<C>;
 	readonly Present: PresentAnswer<C>;
+	readonly ReadLink: ReadLinkAnswer<C>;
 	readonly Accept: boolean;
 }
 
@@ -58,15 +79,15 @@ export interface UpwardResponses<C> {
 export type UpwardResult<A> =
 	{ readonly _tag: "Done"; readonly value: A } | { readonly _tag: "Defect"; readonly message: string };
 
-type Walk<A> = Generator<UpwardRequest, A, unknown>;
+export type Walk<A> = Generator<UpwardRequest, A, unknown>;
 
 /** Asks for the real path at `path`. */
-function* realPath<C>(path: string): Walk<RealPathAnswer<C>> {
+export function* realPath<C>(path: string): Walk<RealPathAnswer<C>> {
 	return (yield { _tag: "RealPath", path }) as UpwardResponses<C>["RealPath"];
 }
 
-/** Asks whether anything — a dangling link included — lives at `path` itself. */
-function* present<C>(path: string): Walk<PresentAnswer<C>> {
+/** Asks what — a dangling link included — lives at `path` itself. */
+export function* present<C>(path: string): Walk<PresentAnswer<C>> {
 	return (yield { _tag: "Present", path }) as UpwardResponses<C>["Present"];
 }
 
@@ -80,8 +101,13 @@ function* accepted(dir: string, marker: string): Walk<boolean> {
 	return (yield { _tag: "Accept", dir, marker }) as UpwardResponses<unknown>["Accept"];
 }
 
-const done = <A>(value: A): UpwardResult<A> => ({ _tag: "Done", value });
-const defect = (message: string): UpwardResult<never> => ({ _tag: "Defect", message });
+/** Asks for the text of the link at `path`. */
+export function* readLink<C>(path: string): Walk<ReadLinkAnswer<C>> {
+	return (yield { _tag: "ReadLink", path }) as UpwardResponses<C>["ReadLink"];
+}
+
+export const done = <A>(value: A): UpwardResult<A> => ({ _tag: "Done", value });
+export const defect = (message: string): UpwardResult<never> => ({ _tag: "Defect", message });
 
 /** The options the chain itself reads. */
 export interface ChainOptions {
@@ -268,8 +294,32 @@ const DEVICE_NAME =
 const DRIVE = /^[A-Za-z]:/;
 
 /** Whether win32 reads a segment as something other than a plain entry (`.` and `..` are handled before). */
-const isWin32Reserved = (segment: string): boolean =>
+export const isWin32Reserved = (segment: string): boolean =>
 	segment.includes(":") || DOTS_AND_SPACES.test(segment) || DEVICE_NAME.test(segment);
+
+/** Whether a character separates segments: the platform's separator, and `/` on win32 too. */
+export const separatorOf =
+	(path: PathOps) =>
+	(character: string): boolean =>
+		character === path.sep || (path.sep === "\\" && character === "/");
+
+/** The non-empty segments of a path or a link's text, `.` and `..` kept. */
+export const segmentsOf = (text: string, path: PathOps): Array<string> =>
+	text.split(path.sep === "\\" ? /[\\/]/ : "/").filter((segment) => segment !== "");
+
+/** An absolute path as its root and the segments under it. */
+export const splitRoot = (
+	absolute: string,
+	path: PathOps,
+): { readonly root: string; readonly segments: Array<string> } => {
+	let root = absolute;
+	for (let parent = path.dirname(root); parent !== root; parent = path.dirname(root)) root = parent;
+	return { root, segments: segmentsOf(absolute.startsWith(root) ? absolute.slice(root.length) : absolute, path) };
+};
+
+/** `segment` as an entry of `directory`, by concatenation: `path.join` would fold a `..`. */
+export const childOf = (directory: string, segment: string, path: PathOps): string =>
+	`${trimTrailing(directory, separatorOf(path))}${path.sep}${segment}`;
 
 /**
  * Resolve `absolute` physically, segment by segment, the way the operating
@@ -293,10 +343,7 @@ function* resolvePhysical<C>(
 	checkSegments: boolean,
 	requireExisting = false,
 ): Walk<{ readonly _tag: "Ok"; readonly value: string } | ConfineRefusal<C>> {
-	let root = absolute;
-	for (let parent = path.dirname(root); parent !== root; parent = path.dirname(root)) root = parent;
-	const rest = absolute.startsWith(root) ? absolute.slice(root.length) : absolute;
-	const segments = rest.split(win32 ? /[\\/]/ : "/").filter((segment) => segment !== "");
+	const { root, segments } = splitRoot(absolute, path);
 	if (checkSegments && win32) {
 		for (const segment of segments) {
 			if (segment !== "." && segment !== ".." && isWin32Reserved(segment)) {
@@ -304,7 +351,6 @@ function* resolvePhysical<C>(
 			}
 		}
 	}
-	const isSep = (character: string): boolean => character === path.sep || (win32 && character === "/");
 	const real = (target: string) => realPath<C>(target);
 	if (!segments.includes("..")) {
 		const whole = yield* real(absolute);
@@ -321,7 +367,7 @@ function* resolvePhysical<C>(
 			current = path.dirname(current);
 			continue;
 		}
-		const next = `${trimTrailing(current, isSep)}${path.sep}${segment}`;
+		const next = childOf(current, segment, path);
 		const answer = yield* real(next);
 		if (answer._tag === "Failed") return { _tag: "Unresolvable", cause: answer.cause };
 		if (answer._tag === "Ok") {
@@ -367,7 +413,7 @@ export function* confineRealMachine<C>(
 	// `within` answers a base-relative path for an absolute candidate only.
 	if (within && !path.isAbsolute(candidate)) return refuse("absolute");
 	const win32 = path.sep === "\\";
-	const isSep = (character: string): boolean => character === path.sep || (win32 && character === "/");
+	const isSep = separatorOf(path);
 	// A drive-relative `C:x` is not absolute to win32's `isAbsolute`, yet it is
 	// not relative to the base either: it names the current directory of drive C.
 	// A driveless `\x` is its mirror image — absolute, but on the current drive.
@@ -375,7 +421,7 @@ export function* confineRealMachine<C>(
 	if (isCurrentDriveRooted(candidate, path.sep)) return refuse("absolute");
 	// Joined by concatenation, never `path.join`, which would collapse `link/..`
 	// lexically before the physical resolution below ever saw it.
-	const full = path.isAbsolute(candidate) ? candidate : `${trimTrailing(base, isSep)}${path.sep}${candidate}`;
+	const full = path.isAbsolute(candidate) ? candidate : childOf(base, candidate, path);
 	const baseReal = yield* resolvePhysical<C>(base, path, win32, false);
 	// The base is resolved without segment checks or `requireExisting`, so it fails only as unresolvable.
 	if (baseReal._tag === "Unresolvable") return done({ _tag: "BaseUnresolvable", cause: baseReal.cause });

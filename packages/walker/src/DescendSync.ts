@@ -40,6 +40,14 @@ export interface WalkerSyncStats {
 	readonly mtimeMs: number;
 	/** Size in bytes. */
 	readonly size: number;
+	/**
+	 * The device the entry lives on. Only `confineByRegionSync` reads it, with
+	 * `ino`, to tell whether two spellings that differ in case name one
+	 * directory; without both it refuses such a path.
+	 */
+	readonly dev?: number | bigint;
+	/** The entry's inode number on `dev`. */
+	readonly ino?: number | bigint;
 }
 
 /**
@@ -84,8 +92,9 @@ export interface WalkerSyncFileSystem {
 	 * The target text of the symbolic link at `path`, verbatim (`readlinkSync`).
 	 *
 	 * @remarks
-	 * Optional: only a record-mode walk calls it, to fill each
-	 * `SkippedLink`'s `target`. **A port without it reports NO links**: the
+	 * Optional: only a record-mode walk, to fill each `SkippedLink`'s `target`,
+	 * and `confineByRegionSync`, which throws on a port without it, call it. For
+	 * the record-mode walk, **a port without it reports NO links**: the
 	 * record result's `links` is always empty, dangling links included, while
 	 * matches and unreadable directories are unchanged — so supply it whenever
 	 * `links` matters. A throw reads as a link that vanished, and that link is

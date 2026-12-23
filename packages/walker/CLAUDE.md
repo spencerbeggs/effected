@@ -4,7 +4,8 @@ Path traversal: upward (`Walker.ascend` / `ascendWithin` / `ascendToMarker` /
 `firstMatch` / `findUpward` / `findUpwardAll` / `findRoot` / `findUpwardWith`, plus `*Sync` twins
 including `findUpwardSyncWith`)
 and downward (`descend`, the public glob-file walker), and path containment
-(`confineRelative` lexical, `confineReal` physical), plus `PosixPath`
+(`confineRelative` lexical, `confineReal` physical, `confineByRegion` by
+the tree that stores each link), plus `PosixPath`
 (cwd-free POSIX path arithmetic for pure code). Sixth
 migration; the first package extracted from an already-merged sibling rather
 than ported from a `*-effect` repo.
@@ -232,7 +233,7 @@ satisfies the sync port directly (its sync interface carries `realPath` and
 
 The upward forms and `confineReal` run ONE generator,
 `src/internal/upwardMachine.ts`, yielding `Exists`, `RealPath` and
-`Present` requests; `src/internal/upwardDrivers.ts` answers them through core
+`Present` requests (`confineByRegion`'s own machine adds `ReadLink`); `src/internal/upwardDrivers.ts` answers them through core
 `FileSystem` or the sync port (`stat` succeeding = exists; `realPath`
 throwing `ENOENT` = not found; `lstat` succeeding = present). Same rule as
 the downward walk: **never put a rule in a driver**.
@@ -278,6 +279,20 @@ which no walk calls: it serves the caller's own reads beside a walk.
   dangling link) or a failed `lstat` is `unresolvable`. A dangling link is
   refused even when its target would be inside the base: nothing resolved
   proves where it leads. Never drop the `Present` request to save a syscall.
+- **`confineByRegion`** (`internal/regionMachine.ts`, the same drivers) asks
+  which links led to a path, not where it ends: a link stored in a region
+  must end inside the innermost region holding it, and any other link is the
+  caller's and may lead anywhere. Every link is followed by its TEXT. Never
+  use `realPath` on one, the caller's included: it passes through a region's
+  link unseen. A region's link leaves an end marker under its text on the
+  step stack, so links on the way are judged first and name themselves.
+  **An unrecognised region fails OPEN** (its links read as the caller's), the
+  opposite of `confineReal`'s exact compare. So a directory whose spelling
+  folds to a region's is settled by `dev`/`ino`, or refused when the port
+  has none, and a win32 device path is refused. A region is named in a
+  refusal whenever its content, or a link of its own that led elsewhere, is
+  at fault. `readLink` is optional on the port, so the sync form throws
+  without it.
 - Every caller-named root (`cwd`, the confine base, `stopAt`, a ceiling) goes
   through `internal/absolute.ts`'s `isPinnedAbsolute`: on win32 a driveless
   `\repo` is absolute to `isAbsolute` yet names whichever drive the process
@@ -360,6 +375,6 @@ call them on untrusted link text, where a throw is a defect on input.
 
 The bundler's default config carries the one narrow `_base` suppression
 (`{ messageId: "ae-forgotten-export", pattern: "_base" }`) for the synthesized
-base of the class factory behind each of the package's three tagged errors:
-`DescendError`, `PathEscapeError` and `GlobExpansionError`. It is one pattern
-covering all three. Never widen it.
+base of the class factory behind each of the package's four tagged errors:
+`DescendError`, `PathEscapeError`, `RegionEscapeError` and
+`GlobExpansionError`. It is one pattern covering all four. Never widen it.

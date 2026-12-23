@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/walker/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-22T21:03:18Z
+  at: 2026-12-23T09:23:54Z
 x-okfit-integrity:
   generated:
-    body: a7f6229ff0684c9b
+    body: b2f843f0692a1445
 ---
 
 # walker
@@ -533,6 +533,57 @@ other question: where under the base does an absolute path sit? They return
 candidate). A destination that does not exist yet resolves from its deepest
 existing ancestor, exactly as in `confineReal`. A relative base is still a
 defect. `options.missing` picks what absence means: `"ancestor"` (default) as above, or `"refuse"`, which answers `None` for any path that does not exist (an existing-and-inside check with no separate stat).
+
+## Containment by region (confineByRegion)
+
+`confineByRegion(target, { regions })` and
+`confineByRegionSync(target, { regions }, ops)` answer a question
+`confineReal` cannot: does any link on the way to a path lead out of the
+directory tree that stores it? A project mounts other repositories inside
+itself. The owner's links are trusted, and a mounted repository's link must
+not lead out of it, even to a place still inside the project. The final real
+path does not say which links led there, so only the walk can tell. The
+answer is `RegionPath { real, exists, within }`, and the refusal is
+`RegionEscapeError { target, region?, link, reason, cause? }`.
+
+The machine is `internal/regionMachine.ts`, over the upward machine's
+requests and drivers, with one more request, `ReadLink`. The rules:
+
+- **Every link is followed by its text**, one segment at a time from the
+  root, whoever owns it. `realPath` on a link would pass through another
+  region's link unseen.
+- **A link stored in a region** must END inside the innermost region holding
+  it. Its text goes on the step stack above an end marker, so stepping out and
+  back in is accepted, and a link met on the way is judged first and is the
+  one named: an outer region's link that passes through one leaving an inner
+  region is refused against the inner one. A region's link that dangles,
+  loops, or meets something unreadable is refused with that region.
+- **A link stored in no region** may lead anywhere. A dangling one answers
+  the path it names with `exists: false`.
+- **A refusal without `region` is the caller's own failure**: a loop, a 41st
+  link or an unreadable segment outside every region, reached through no
+  region's link. A mounted tree must not be able to look like the caller's
+  fault, so a region's link that led there takes the blame.
+- **Absence** follows `confineReal`: the tail is appended, and a `..` after a
+  missing segment climbs back and the walk resumes, so a region's link after
+  it is still seen. A file used as a directory is absence here, though it is
+  `unresolvable` in `confineReal`.
+
+An unrecognised region fails open: its links would be read as the caller's.
+`confineReal`'s exact comparison fails closed instead, so this machine needs
+more care with spelling. Node's JS `realpath` answers `/p/SHARED` for
+`/p/shared` on a filesystem that ignores case. So when a directory's path
+equals a region's but for case or Unicode normalization, the two are compared
+by device and inode, through the optional `dev` and `ino` of
+`WalkerSyncStats` in the sync form. The same directory is answered in the
+region's spelling, and a port that cannot tell is refused. On win32 a device
+path (`\\?\C:\x`) is refused as a target or a link's text and is a defect as a
+region. Bind mounts, a share of a local directory and win32 short names stay
+unrecognised, which the TSDoc says. NUL and the segments win32 reserves are
+`unresolvable`.
+
+`__test__/ConfineByRegion.test.ts` runs both forms over one table, and
+`__test__/e2e/confine-by-region.e2e.test.ts` runs real links.
 
 ## Paths without a working directory (PosixPath)
 
