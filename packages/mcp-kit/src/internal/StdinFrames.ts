@@ -1,4 +1,5 @@
-import { Effect, Layer, Stdio, Stream } from "effect";
+import type { Cause } from "effect";
+import { Context, Effect, Fiber, Layer, References, Runtime, Stdio, Stream } from "effect";
 import { McpSchema } from "effect/ai";
 
 /**
@@ -185,8 +186,8 @@ export const makeFrameGuard = (maxFrameLength: number = MAX_FRAME_LENGTH): ((chu
 					else replies.push(answer);
 				}
 			} else {
-				// A copy: the chunk may be a view over a buffer its reader reuses.
-				pending.push(part.slice());
+				// A copy, since the chunk may be a view over memory its reader reuses. `slice` on a `Buffer` is another view.
+				pending.push(new Uint8Array(part));
 				continue;
 			}
 			pending = [];
@@ -207,9 +208,16 @@ export const makeFrameGuard = (maxFrameLength: number = MAX_FRAME_LENGTH): ((chu
  * One guard per call, shared by every subscription to the returned `stdin`,
  * because core re-subscribes after a failure and builds its own decoder once.
  *
+ * A reply that cannot be written goes to `endSession`, which must not return:
+ * as a failure of `stdin`, core would retry it and keep serving a session whose
+ * stdout is gone.
+ *
  * @internal
  */
-export const guardStdin = (stdio: Stdio.Stdio): Stdio.Stdio => {
+export const guardStdin = (
+	stdio: Stdio.Stdio,
+	endSession: (cause: Cause.Cause<unknown>) => Effect.Effect<never>,
+): Stdio.Stdio => {
 	const step = makeFrameGuard();
 	return Stdio.make({
 		args: stdio.args,
@@ -222,7 +230,10 @@ export const guardStdin = (stdio: Stdio.Stdio): Stdio.Stdio => {
 				const { forward, replies } = step(chunk);
 				return replies.length === 0
 					? Effect.succeed(forward)
-					: Stream.run(Stream.make(replies.join("")), stdio.stdout()).pipe(Effect.as(forward));
+					: Stream.run(Stream.make(replies.join("")), stdio.stdout()).pipe(
+							Effect.catchCause(endSession),
+							Effect.as(forward),
+						);
 			}),
 			Stream.filter((chunk): chunk is Uint8Array => chunk !== undefined),
 		),
@@ -239,7 +250,26 @@ export const guardStdin = (stdio: Stdio.Stdio): Stdio.Stdio => {
  * would read the first server's guarded stdin. Each call mints a fresh layer;
  * `McpStdio.layer` calls it once per server.
  *
+ * When a reply of the guard cannot be written, it ends the session as core
+ * does when a reply of its own cannot: the cause on stderr, then an interrupt
+ * of the fiber that builds the server, with exit code 1. The interrupt is
+ * detached, because it waits for the scope that holds the guard to close.
+ *
  * @internal
  */
 export const makeGuardedStdio = (): Layer.Layer<Stdio.Stdio, never, Stdio.Stdio> =>
-	Layer.effect(Stdio.Stdio, Effect.map(Stdio.Stdio, guardStdin));
+	Layer.effect(
+		Stdio.Stdio,
+		Effect.withFiber((fiber) =>
+			Effect.map(Stdio.Stdio, (stdio) =>
+				guardStdin(stdio, (cause) =>
+					Effect.logError(cause).pipe(
+						Effect.provideService(References.LogToStderr, true),
+						Effect.ensuring(Fiber.interruptAs(fiber, undefined, Context.make(Runtime.InterruptExitCode, 1))),
+						Effect.forkDetach({ startImmediately: true }),
+						Effect.andThen(Effect.never),
+					),
+				),
+			),
+		),
+	);

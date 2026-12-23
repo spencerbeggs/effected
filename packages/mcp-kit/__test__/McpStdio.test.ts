@@ -164,19 +164,23 @@ describe("McpStdio.launch under runMain semantics", () => {
 		assert.strictEqual(await runMainFor(McpStdio.launch(server), Runtime.defaultTeardown), 0);
 	});
 
-	it("a session whose stdout fails exits 1, with the failure on stderr", async () => {
+	// Core writes the first reply; the stdin guard writes the second itself.
+	it.each([
+		["a request", new TextEncoder().encode('{"jsonrpc":"2.0","id":1,"method":"ping"}\n')],
+		["a line that is not UTF-8", Uint8Array.of(0xff, 0x0a)],
+	])("a session whose stdout fails on the reply to %s exits 1, with the failure on stderr", async (_, line) => {
 		const failure = PlatformError.systemError({ _tag: "Unknown", module: "Stdio", method: "stdout" });
+		// Fails on the write, as a closed pipe does: `Sink.fail` would end the session before any reply.
+		const refuse = () => Effect.fail(failure);
 		const stdio = Stdio.layerTest({
-			stdin: Stream.make(new TextEncoder().encode('{"jsonrpc":"2.0","id":1,"method":"ping"}\n')).pipe(
-				Stream.concat(Stream.never),
-			),
-			stdout: () => Sink.fail(failure),
+			stdin: Stream.make(line).pipe(Stream.concat(Stream.never)),
+			stdout: () => Sink.forEach(refuse),
 		});
 		const server = McpStdio.layer({ name: "t", version: "0.0.0" }).pipe(Layer.provide(stdio));
 		const { code, out, err } = await captured(() => runMainFor(McpStdio.launch(server)));
 		assert.strictEqual(code, 1);
 		assert.deepStrictEqual(out, []);
-		assert.include(err.join("\n"), "Stdio.stdout");
+		assert.strictEqual(err.join("\n").split("Stdio.stdout").length, 2, "reported once");
 	});
 
 	it("keeps the exit code core gives an interrupt, so a session whose stdout failed does not exit 0", async () => {
