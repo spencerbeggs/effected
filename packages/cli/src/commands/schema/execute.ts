@@ -2,33 +2,34 @@
 // verdict into the exit-code contract. What the engine deliberately leaves to a front end lives here: the warnings, the
 // step summary and every exit code. Process globals arrive through `SchemaCommandDeps`, so nothing here reads them.
 
-import { CliRuntime } from "@effected/cli-kit";
+import { CliRuntime, Fmt } from "@effected/cli-kit";
 import type {
-	CanonicalJsonError,
 	CatalogDirError,
 	ConfigNotFoundError,
 	ConflictingFlagsError,
 	FrozenVersionIdMismatchError,
 	FrozenVersionMissingError,
-	SchemaConversionError,
-	SchemaFileReadError,
-	SchemaFileWriteError,
 	SchemaProgress,
 	SchemaRunDeps,
 	SchemaRunResult,
-	SchemaValidatorError,
-	UndeclaredAnnotationKeyError,
 	VersionMismatch,
 	VersionMismatchError,
 } from "@effected/engine/schema";
 import { ConfigLoadError, ConfigLoader, Report, SchemaRun } from "@effected/engine/schema";
-import type { PlatformError } from "effect";
 import { DateTime, Effect, Option } from "effect";
 import { fromSchemaRun, initialSchema, reduceSchema } from "../../render/from/schema.js";
 import { runLive } from "../live.js";
 import type { CommandServices, ConflictingLevelError } from "../output.js";
 import { emit, resolveOutput } from "../output.js";
-import { CatalogMergeError, DriftError, GateError, NoConfigError, StaleError } from "./errors.js";
+import {
+	CatalogMergeError,
+	DriftError,
+	GateError,
+	NoConfigError,
+	SchemaConfigError,
+	SchemaRunError,
+	StaleError,
+} from "./errors.js";
 
 /**
  * What `effected schema` is given by the process boundary, and the test seams: the engine's dependencies, less the
@@ -40,7 +41,7 @@ export type SchemaCommandDeps = Omit<SchemaRunDeps, "onProgress">;
 
 /**
  * What `effected schema build` and `check` fail with: the verdicts, a config that is missing or will not load, the
- * refusals, and what the engine's run leaves unmapped, which is a schema or a file the library could not process.
+ * refusals, a schema that cannot become a document, and a file or an engine that failed the run.
  *
  * @public
  */
@@ -57,13 +58,8 @@ export type SchemaExecuteError =
 	| FrozenVersionMissingError
 	| FrozenVersionIdMismatchError
 	| CatalogDirError
-	| SchemaConversionError
-	| UndeclaredAnnotationKeyError
-	| SchemaValidatorError
-	| CanonicalJsonError
-	| SchemaFileReadError
-	| SchemaFileWriteError
-	| PlatformError.PlatformError;
+	| SchemaConfigError
+	| SchemaRunError;
 
 /** The parsed flags and argument of `build` and `check`. */
 export interface ExecuteInput {
@@ -103,6 +99,27 @@ export const configFailures = (usage: string, config: Option.Option<string>) => 
 			return yield* Effect.fail(CliRuntime.reported(new ConfigLoadError({ path: error.path, reason: first }), 2));
 		}),
 });
+
+const unusable = (error: Error) =>
+	Effect.fail(CliRuntime.reported(new SchemaConfigError({ message: Fmt.errorText(error) }), 2));
+const infrastructure = (error: Error) =>
+	Effect.fail(CliRuntime.reported(new SchemaRunError({ message: Fmt.errorText(error) }), 3));
+
+/** The library's own failures, by whether the schema is at fault or the machine is. */
+export const schemaFailures = {
+	SchemaConversionError: unusable,
+	UndeclaredAnnotationKeyError: unusable,
+	NonJsonValueError: unusable,
+	JsonDepthExceededError: unusable,
+	SchemaValidatorError: infrastructure,
+	InstanceValidatorError: infrastructure,
+	SchemaFileReadError: infrastructure,
+	SchemaFileWriteError: infrastructure,
+	PlatformError: infrastructure,
+};
+
+// `build` and `check` validate no payload, so the instance engine is not theirs to fail.
+const { InstanceValidatorError: _instance, ...runFailures } = schemaFailures;
 
 const failOnVerdict = (result: SchemaRunResult) => {
 	const { report, verdict } = result;
@@ -211,6 +228,7 @@ export const execute = Effect.fn("effected.cli.SchemaExecute.execute")(function*
 			FrozenVersionIdMismatchError: (error) => Effect.fail(CliRuntime.reported(error, 1)),
 			// A config problem, like a load failure.
 			CatalogDirError: (error) => Effect.fail(CliRuntime.reported(error, 2)),
+			...runFailures,
 		}),
 	);
 

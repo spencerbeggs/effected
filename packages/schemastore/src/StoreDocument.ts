@@ -251,6 +251,7 @@ const applyRootAnnotations = (
 
 class RewriteDepthExceeded {
 	readonly _tag = "RewriteDepthExceeded";
+	readonly message = `The generated document nests deeper than ${MAX_NESTING_DEPTH} levels`;
 }
 
 // Recursively rewrites `#/definitions/...` `$ref` string values back to

@@ -118,6 +118,7 @@ describe("StoreDocument", () => {
 				const error = yield* Effect.flip(StoreDocument.fromSchema(deep, { $id }));
 				assert.instanceOf(error, SchemaConversionError);
 				assert.strictEqual(error.$id, $id);
+				assert.include(String((error.cause as { readonly message?: unknown }).message), "nests deeper than 256 levels");
 			}),
 		);
 

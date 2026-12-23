@@ -6,6 +6,7 @@ import {
 	CatalogEntry,
 	InstanceFinding,
 	InstanceValidator,
+	InstanceValidatorError,
 	SchemaValidator,
 	SchemaValidatorError,
 	SchemastoreVersion,
@@ -13,7 +14,7 @@ import {
 	ValidationFinding,
 	defineConfig,
 } from "@effected/schemastore";
-import { Effect, Result, Schema } from "effect";
+import { Effect, PlatformError, Result, Schema } from "effect";
 import { CLI_VERSION } from "../../src/version.js";
 import {
 	BASIC_ID,
@@ -701,7 +702,63 @@ describe("effected schema", () => {
 		}),
 	);
 
-	it.effect("a typed error with no code of its own (an engine mechanism failure) exits 3", () =>
+	const denied = (method: "readFileString" | "open", path: string) =>
+		PlatformError.systemError({
+			_tag: "PermissionDenied",
+			module: "FileSystem",
+			method,
+			pathOrDescriptor: path,
+		});
+
+	it.effect("a schema that cannot be converted exits 2 as SchemaConfigError, naming it and the cause", () =>
+		Effect.gen(function* () {
+			let deep: Schema.Constraint = Schema.String;
+			for (let index = 0; index < 200; index++) deep = Schema.Struct({ inner: deep });
+			const config = defineConfig({
+				name: "test",
+				outputDir: "/repo/schemas",
+				baseUrl: "https://example.com/schemas",
+				schemas: { deep: { schema: deep, layout: "flat" } },
+			});
+			const { code, err } = yield* runCli(schema("check"), { deps: depsFor(config), seed: { [CONFIG_PATH]: "" } });
+			assert.strictEqual(code, 2, report(err));
+			const failure = err.find((line) => line.startsWith("✗ SchemaConfigError: ")) ?? "";
+			assert.include(failure, "deep.json");
+			assert.include(failure, "nests deeper than 256 levels");
+		}),
+	);
+
+	it.effect("a document that cannot be read exits 3 as SchemaRunError, naming its path", () =>
+		Effect.gen(function* () {
+			const { code, err } = yield* runCli(schema("check"), {
+				deps,
+				seed: builtSeed,
+				faults: {
+					readFileString: (path) => (path === BASIC_PATH ? Effect.fail(denied("readFileString", path)) : undefined),
+				},
+			});
+			assert.strictEqual(code, 3, report(err));
+			assert.include(report(err), "✗ SchemaRunError: ");
+			assert.include(report(err).replace(/\n\s*/g, ""), BASIC_PATH);
+		}),
+	);
+
+	it.effect("a document that cannot be written exits 3 as SchemaRunError, naming its path", () =>
+		Effect.gen(function* () {
+			const { code, err } = yield* runCli(schema("build"), {
+				deps,
+				seed: { [CONFIG_PATH]: "" },
+				faults: {
+					makeDirectory: (path) => (path.startsWith("/repo/schemas") ? Effect.fail(denied("open", path)) : undefined),
+				},
+			});
+			assert.strictEqual(code, 3, report(err));
+			assert.include(report(err), "✗ SchemaRunError: ");
+			assert.include(report(err).replace(/\n\s*/g, ""), BASIC_PATH);
+		}),
+	);
+
+	it.effect("a validator that cannot run exits 3 as SchemaRunError, with the cause", () =>
 		Effect.gen(function* () {
 			const { code, err } = yield* runCli(schema("build"), {
 				deps: depsFor(basicConfig(), {
@@ -713,7 +770,7 @@ describe("effected schema", () => {
 			});
 			assert.strictEqual(code, 3);
 			assert.isTrue(
-				err.some((line) => line.startsWith("✗ ")),
+				err.some((line) => line.startsWith("✗ SchemaRunError: ") && line.includes("engine exploded")),
 				report(err),
 			);
 		}),
@@ -1025,6 +1082,24 @@ describe("effected schema", () => {
 				assert.isTrue(
 					err.some((line) => line.includes("/name")),
 					`the human finding lines move to stderr:\n${report(err)}`,
+				);
+			}),
+		);
+
+		it.effect("an engine that cannot run against the payload exits 3 as SchemaRunError, with the cause", () =>
+			Effect.gen(function* () {
+				const { code, err } = yield* runCli(schema("validate", "payload.json"), {
+					deps: depsFor(basicConfig(), {
+						instanceValidator: InstanceValidator.layerTest({
+							validate: () => Effect.fail(new InstanceValidatorError({ cause: new Error("engine exploded") })),
+						}),
+					}),
+					seed: payloadSeed({ $schema: BASIC_ID, name: "x" }),
+				});
+				assert.strictEqual(code, 3);
+				assert.isTrue(
+					err.some((line) => line.startsWith("✗ SchemaRunError: ") && line.includes("engine exploded")),
+					report(err),
 				);
 			}),
 		);

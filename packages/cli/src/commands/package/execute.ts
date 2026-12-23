@@ -3,7 +3,7 @@
 // through `PackageCommandDeps`, so nothing here reads them.
 
 import { CliRuntime } from "@effected/cli-kit";
-import type { AppendError, BuildProgress, BuildRunDeps, NotAnActionError } from "@effected/engine/build";
+import type { AppendError, BuildProgress, BuildRunDeps } from "@effected/engine/build";
 import type { PlatformError } from "effect";
 import { Console, Effect, Option, Schema } from "effect";
 import { fromPackage, initialPackage, reducePackage } from "../../render/from/package.js";
@@ -25,8 +25,7 @@ export type PackageCommandDeps = Omit<BuildRunDeps, "onProgress">;
 
 /**
  * What `effected package` fails with: the three exit codes of a build, the two usage refusals, and what the engine's
- * run leaves unmapped, which is a build journal that refused a line (its `PlatformError` is exit `3`) and the watch
- * target's `NotAnActionError`, which a package target never raises.
+ * run leaves unmapped, which is a build journal that refused a line (its `PlatformError` is exit `3`).
  *
  * @public
  */
@@ -36,8 +35,7 @@ export type PackageCommandError =
 	| PackageRunError
 	| ConflictingLevelError
 	| WatchUnderCiError
-	| Exclude<AppendError, PlatformError.PlatformError>
-	| NotAnActionError;
+	| Exclude<AppendError, PlatformError.PlatformError>;
 
 /** The parsed flags of `package build`. */
 export interface ExecuteInput {

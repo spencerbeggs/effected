@@ -1,5 +1,11 @@
 # Log
 
+## 2026-12-23
+
+* Updated @effected/cli
+* Updated @effected/engine
+* Updated The effected schema commands: build, check and validate
+
 ## 2026-12-22
 
 * Updated @effected/github

@@ -24,6 +24,8 @@ export {
 	DriftError,
 	GateError,
 	NoConfigError,
+	SchemaConfigError,
+	SchemaRunError,
 	StaleError,
 	ValidationFailedError,
 } from "./commands/schema/errors.js";
