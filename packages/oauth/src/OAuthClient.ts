@@ -123,7 +123,8 @@ const isEnded = ({ status, error }: OAuthRequestFailed): boolean => status === 4
  *   hides nothing.
  * - A retry below `timeout`, `transform` or another step built on `transform`.
  *   A `retry` directly on the client is refused and the request fails as
- *   `no_answer`; one below such a step is not seen, and sends again.
+ *   `no_answer`; one below such a step is not seen, and sends again. The
+ *   step may then fail as `not_sent` although an earlier attempt arrived.
  *
  * A client without a retry of its own is best. With a `retry` or
  * `retryTransient` directly on it, a request made offline fails as `no_answer`

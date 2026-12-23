@@ -27,7 +27,8 @@ export class OAuthExpired extends Schema.TaggedError<OAuthExpired>()("OAuthExpir
  *   came from another address than the one asked. It may have been acted on.
  * - `refused`: the issuer answered another status than 200.
  * - `unreadable_answer`: it answered 200 with something else than a token set:
- *   no access token, more than 64 KiB, or bytes that are not UTF-8.
+ *   no access token, more than 64 KiB, bytes that are not UTF-8, or an answer
+ *   that broke off.
  * - `not_validated`: it answered a token set, and the client's `validate` did
  *   not finish within the time limit. The tokens were revoked, as far as that
  *   goes, so after a refresh neither the old ones nor the new ones are good.

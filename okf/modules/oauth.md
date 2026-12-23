@@ -41,10 +41,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T07:29:04Z
+  at: 2026-12-23T07:32:33Z
 x-okfit-integrity:
   generated:
-    body: 10c840acccd855c8
+    body: 45ca1cb754c7b53b
 ---
 
 # `@effected/oauth`
@@ -103,7 +103,7 @@ A refresh token is good once at an issuer that rotates it, and a second use can 
 
 ## Failures
 
-`OAuthRequestFailed` has five reasons: `not_sent`, `no_answer`, `refused`, `unreadable_answer` and `not_validated`. `not_sent` is said only where the connection certainly never opened: every cause below the transport's error, the members of an `AggregateError` included, carries a code from a closed list. An error that names a `syscall` counts only for `connect` or a name lookup (`getaddrinfo`, or the `query*` calls of `dns.resolve`), and `ENETUNREACH` and `EHOSTUNREACH` count only from `connect`: a socket that is already open gives them too, with the form perhaps sent. An aggregate has its first member's code and no `syscall`, so its members decide. Everything else without an answer is `no_answer`, where the request may have been acted on. `OAuthExpired` is an `invalid_grant` answered with status 400 to a refresh, or a refresh of a token set with no refresh token. Of an issuer's error only a code matching `^[a-z_]{1,64}$` is kept, and no transport cause is.
+`OAuthRequestFailed` has five reasons: `not_sent`, `no_answer`, `refused`, `unreadable_answer` and `not_validated`. `not_sent` is said only where the connection certainly never opened: every cause below the transport's error, the members of an `AggregateError` included, carries a code from a closed list. An error that names a `syscall` counts only for `connect` or a name lookup (`getaddrinfo`, or the `query*` calls of `dns.resolve`), and `ENETUNREACH` and `EHOSTUNREACH` count only from `connect`: a socket that is already open gives them too, with the form perhaps sent. An aggregate has its first member's code and no `syscall`, so its members decide. The error must also hold the very request object that was given to the client: after a redirect that `followRedirects` took, the failed request is a new object, even at the same address, and the issuer already had the first. Core's `make` and the transports pass that object on unchanged. A `retry` hidden below `transform` sends the same object again, so there `not_sent` may be said of a form whose first attempt arrived; core does not tell the attempts apart, and the docs warn of it. Everything else without an answer is `no_answer`, where the request may have been acted on. `OAuthExpired` is an `invalid_grant` answered with status 400 to a refresh, or a refresh of a token set with no refresh token. Of an issuer's error only a code matching `^[a-z_]{1,64}$` is kept, and no transport cause is.
 
 Of a grant only a non-empty `access_token` is required, because the issuer has spent the old refresh token by the time it answers. `expires_in` may be a number or a decimal string, floored to whole seconds, and 0 or less is already expired. An `expires_in` that is neither, or that no date can hold, a `refresh_token` that is empty or no string, and a `scope` that is no string count as absent.
 

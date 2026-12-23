@@ -87,7 +87,10 @@ export const send = (
 				Effect.catch((error) => {
 					const answer = filtered(error);
 					if (answer !== undefined) return Effect.succeed(answer);
-					return Effect.fail(neverSent(error) ? ("not_sent" as const) : ("no_answer" as const));
+					// The error of a request that a redirect led to says nothing of ours, which had arrived. Core hands the
+					// transport the very object given here, and a redirect makes a new one, even back to the same address.
+					const ours = neverSent(error) && error.request === request;
+					return Effect.fail(ours ? ("not_sent" as const) : ("no_answer" as const));
 				}),
 			);
 		if (response.request.url !== request.url) return yield* Effect.fail("elsewhere" as const);

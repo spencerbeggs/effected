@@ -377,6 +377,73 @@ describe("the caller's client", () => {
 		}
 	}
 
+	const refusedConnection = (): never => {
+		throw new TypeError("fetch failed", {
+			cause: Object.assign(new Error("lost"), { code: "ECONNREFUSED", syscall: "connect" }),
+		});
+	};
+
+	// The issuer has the form by the time it redirects, whatever happens to the request after that.
+	for (const [where, target] of [
+		["to a host that refuses the connection", (): string => ELSEWHERE],
+		["back to the same address, which then refuses the connection", (url: string): string => url],
+	] as const) {
+		it.effect(`is in doubt when the issuer redirects ${where}`, () => {
+			let redirect = true;
+			const fake = fakeFetch(({ url }) => {
+				if (!redirect) return refusedConnection();
+				redirect = false;
+				return new Response(null, { status: 307, headers: { location: target(url) } });
+			});
+			return Effect.gen(function* () {
+				const client = yield* through(HttpClient.followRedirects());
+				for (const [operation, run] of steps) {
+					redirect = true;
+					const error = yield* Effect.flip(run(client));
+					assert.deepStrictEqual([error.operation, error.reason], [operation, "no_answer"]);
+				}
+				// Two each: the one the issuer got, and the one that was refused.
+				assert.deepStrictEqual(
+					fake.sent.map(({ url }) => url),
+					[ENDPOINTS.token, ENDPOINTS.token, ENDPOINTS.revocation].flatMap((url) => [url, target(url)]),
+				);
+			}).pipe(Effect.provide(fake.layer));
+		});
+	}
+
+	for (const [name, change] of [
+		["a plain client", (shared: HttpClient.HttpClient) => shared],
+		["followRedirects", HttpClient.followRedirects()],
+	] as const) {
+		it.effect(`was not sent on a refused connection over ${name}`, () => {
+			const fake = fakeFetch(refusedConnection);
+			return Effect.gen(function* () {
+				const client = yield* through(change);
+				for (const [, run] of steps) assert.strictEqual((yield* Effect.flip(run(client))).reason, "not_sent");
+				assert.lengthOf(fake.sent, 3);
+			}).pipe(Effect.provide(fake.layer));
+		});
+	}
+
+	// The documented limit: such a retry sends our own request again, and nothing tells its attempts apart.
+	it.effect("with a retry below `transform` may say `not_sent` of a form whose first attempt arrived", () => {
+		let attempts = 0;
+		const fake = fakeFetch(() => {
+			attempts++;
+			if (attempts === 1) throw new TypeError("network lost");
+			return refusedConnection();
+		});
+		return Effect.gen(function* () {
+			const client = yield* through((shared) =>
+				HttpClient.transform(HttpClient.retry(shared, { times: 1 }), (response) => response),
+			);
+			const error = yield* Effect.flip(refresh(client));
+			if (error._tag !== "OAuthRequestFailed") return assert.fail(error._tag);
+			assert.strictEqual(error.reason, "not_sent");
+			assert.lengthOf(fake.sent, 2);
+		}).pipe(Effect.provide(fake.layer));
+	});
+
 	it.effect("may follow redirects where there are none, at an endpoint with a query too", () => {
 		const token = `${ENDPOINTS.token}?tenant=one&b=%20`;
 		const fake = fakeFetch(() => json(answer()));

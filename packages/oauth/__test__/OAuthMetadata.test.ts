@@ -456,6 +456,20 @@ describe("how the metadata is asked for", () => {
 			);
 		}
 
+		it.effect(`${name} is \`unreachable\` where followRedirects went to a host that refuses the connection`, () =>
+			Effect.gen(function* () {
+				const elsewhere = "https://elsewhere.example.com/metadata";
+				const { error, asked } = yield* through(HttpClient.followRedirects(), ({ url }) => {
+					if (url !== elsewhere) return new Response(null, { status: 307, headers: { location: elsewhere } });
+					throw new TypeError("fetch failed", {
+						cause: Object.assign(new Error("lost"), { code: "ECONNREFUSED", syscall: "connect" }),
+					});
+				});
+				assert.strictEqual(error?.reason, "unreachable");
+				assert.deepStrictEqual(asked, [first, elsewhere]);
+			}),
+		);
+
 		it.effect(`${name} does not take a 404 from elsewhere for the issuer's own`, () =>
 			Effect.gen(function* () {
 				const elsewhere = "https://elsewhere.example.com/metadata";
