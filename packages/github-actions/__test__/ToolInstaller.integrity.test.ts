@@ -58,7 +58,7 @@ const live = (root: string, fetch: typeof globalThis.fetch) =>
 	ToolInstaller.layer.pipe(
 		Layer.provide(
 			Layer.mergeAll(
-				ActionEnvironment.layerTest({ RUNNER_TOOL_CACHE: root }),
+				ActionEnvironment.layerTest({ RUNNER_TOOL_CACHE: root, PATH: process.env.PATH ?? "" }),
 				NodeServices.layer,
 				FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(fetch))),
 			),

@@ -20,6 +20,7 @@ import {
  * try/catch that writes the .NET exception to stderr and exits 1.
  */
 describe("archiveCommands", () => {
+	const environment = { env: { PATH: "/usr/bin" }, extendEnv: false } as const;
 	const PWSH_FLAGS = ["-NoProfile", "-NonInteractive", "-Command"];
 
 	describe("zipCommand", () => {
@@ -31,6 +32,7 @@ describe("archiveCommands", () => {
 				manifest: "/tmp/scratch/artifact.manifest",
 				destination: "/tmp/scratch/artifact.zip",
 				level: 6,
+				environment,
 			});
 			assert.strictEqual(command.command, "zip");
 			assert.deepStrictEqual([...command.args], ["-6", "-qr", "/tmp/scratch/artifact.zip", "a.txt", "dir/b.txt"]);
@@ -39,8 +41,15 @@ describe("archiveCommands", () => {
 
 		it("POSIX: the compression level is clamped to zip's 0..9 and truncated", () => {
 			const level = (value: number) =>
-				zipCommand({ windows: false, root: "/r", files: ["f"], manifest: "/m", destination: "/d.zip", level: value })
-					.args[0];
+				zipCommand({
+					windows: false,
+					root: "/r",
+					files: ["f"],
+					manifest: "/m",
+					destination: "/d.zip",
+					level: value,
+					environment,
+				}).args[0];
 			assert.strictEqual(level(12), "-9");
 			assert.strictEqual(level(-3), "-0");
 			assert.strictEqual(level(4.9), "-4");
@@ -59,6 +68,7 @@ describe("archiveCommands", () => {
 				manifest: "D:\\a\\_temp\\artifact.manifest",
 				destination: "D:\\a\\_temp\\artifact.zip",
 				level,
+				environment,
 			}).args[3] as string;
 
 		it("Windows: a constant-size pwsh script driving ZipFile — delete, open Create, one explicit entry per manifest line", () => {
@@ -69,6 +79,7 @@ describe("archiveCommands", () => {
 				manifest: "D:\\a\\_temp\\artifact.manifest",
 				destination: "D:\\a\\_temp\\artifact.zip",
 				level: 6,
+				environment,
 			});
 			assert.strictEqual(command.command, "pwsh");
 			assert.deepStrictEqual(
@@ -125,6 +136,7 @@ describe("archiveCommands", () => {
 				manifest: "D:\\o'brien\\a.manifest",
 				destination: "D:\\o'brien\\a.zip",
 				level: 6,
+				environment,
 			});
 			const script = command.args[3] as string;
 			assert.include(script, "[System.IO.File]::Delete('D:\\o''brien\\a.zip'); ");
@@ -173,14 +185,14 @@ describe("archiveCommands", () => {
 
 	describe("unzipCommand", () => {
 		it("POSIX: `unzip -oq <source> -d <destination>` — `-o` overwrites", () => {
-			const command = unzipCommand({ windows: false, source: "/tmp/a.zip", destination: "/tmp/out" });
+			const command = unzipCommand({ windows: false, source: "/tmp/a.zip", destination: "/tmp/out", environment });
 			assert.strictEqual(command.command, "unzip");
 			assert.deepStrictEqual([...command.args], ["-oq", "/tmp/a.zip", "-d", "/tmp/out"]);
 			assert.isUndefined(command.options.cwd);
 		});
 
 		it("Windows: the THREE-argument ExtractToDirectory overload under Stop + try/catch, quoted", () => {
-			const command = unzipCommand({ windows: true, source: "D:\\a.zip", destination: "D:\\out" });
+			const command = unzipCommand({ windows: true, source: "D:\\a.zip", destination: "D:\\out", environment });
 			assert.strictEqual(command.command, "pwsh");
 			assert.deepStrictEqual(
 				[...command.args],
@@ -197,25 +209,25 @@ describe("archiveCommands", () => {
 			// The two-argument form typechecks in PowerShell just as well and
 			// refuses to overwrite; the assertion above pins the whole string, this
 			// one names the load-bearing token so a rewrite cannot lose it quietly.
-			const command = unzipCommand({ windows: true, source: "a.zip", destination: "out" });
+			const command = unzipCommand({ windows: true, source: "a.zip", destination: "out", environment });
 			assert.include(command.args[3], "ExtractToDirectory('a.zip', 'out', $true)");
 		});
 
 		it("Windows: single quotes in either path are doubled", () => {
-			const command = unzipCommand({ windows: true, source: "D:\\it's.zip", destination: "D:\\o'brien" });
+			const command = unzipCommand({ windows: true, source: "D:\\it's.zip", destination: "D:\\o'brien", environment });
 			assert.include(command.args[3], "ExtractToDirectory('D:\\it''s.zip', 'D:\\o''brien', $true)");
 		});
 	});
 
 	describe("tarExtractCommand", () => {
 		it("defaults the flags to `xzf` and lands in `-C <destination>`", () => {
-			const command = tarExtractCommand({ archive: "/tmp/tool.tgz", destination: "/tmp/out" });
+			const command = tarExtractCommand({ archive: "/tmp/tool.tgz", destination: "/tmp/out", environment });
 			assert.strictEqual(command.command, "tar");
 			assert.deepStrictEqual([...command.args], ["xzf", "/tmp/tool.tgz", "-C", "/tmp/out"]);
 		});
 
 		it("an empty flag list is the default, not a flagless tar", () => {
-			const command = tarExtractCommand({ archive: "a.tgz", destination: "out", flags: [] });
+			const command = tarExtractCommand({ archive: "a.tgz", destination: "out", flags: [], environment });
 			assert.deepStrictEqual([...command.args], ["xzf", "a.tgz", "-C", "out"]);
 		});
 
@@ -224,24 +236,27 @@ describe("archiveCommands", () => {
 				archive: "a.tar.xz",
 				destination: "out",
 				flags: ["xJf", "--strip-components=1"],
+				environment,
 			});
 			assert.deepStrictEqual([...command.args], ["xJf", "--strip-components=1", "a.tar.xz", "-C", "out"]);
 		});
 	});
 
-	it("every archiver command, on both platforms, bounds its kill with forceKillAfter", () => {
+	it("every archiver command, on both platforms, bounds its kill with forceKillAfter and runs in the environment it is given", () => {
 		// An interrupted step closes the spawn's scope: SIGTERM, then with no
 		// forceKillAfter an unbounded wait on an archiver that ignores it.
-		const zipOptions = { root: "/r", files: ["a"], manifest: "/m", destination: "/d.zip", level: 6 };
+		const zipOptions = { root: "/r", files: ["a"], manifest: "/m", destination: "/d.zip", level: 6, environment };
 		const commands = [
 			zipCommand({ ...zipOptions, windows: false }),
 			zipCommand({ ...zipOptions, windows: true }),
-			unzipCommand({ windows: false, source: "/a.zip", destination: "/out" }),
-			unzipCommand({ windows: true, source: "D:\\a.zip", destination: "D:\\out" }),
-			tarExtractCommand({ archive: "/a.tgz", destination: "/out" }),
+			unzipCommand({ windows: false, source: "/a.zip", destination: "/out", environment }),
+			unzipCommand({ windows: true, source: "D:\\a.zip", destination: "D:\\out", environment }),
+			tarExtractCommand({ archive: "/a.tgz", destination: "/out", environment }),
 		];
 		for (const command of commands) {
 			assert.strictEqual(command.options.forceKillAfter, FORCE_KILL_AFTER, command.command);
+			assert.deepStrictEqual(command.options.env, environment.env, command.command);
+			assert.strictEqual(command.options.extendEnv, false, command.command);
 		}
 		assert.strictEqual(FORCE_KILL_AFTER, "5 seconds");
 	});

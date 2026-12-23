@@ -11,6 +11,7 @@ import { BLOB_STALL_TIMEOUT, FILE_OPTIONS, httpFileTransfer } from "./internal/b
 import type { CacheServiceClient } from "./internal/cacheService.js";
 import { CACHE_SERVICE, finalizeUpload, lookupDownload, reserveUpload } from "./internal/cacheService.js";
 import { sha256Hex } from "./internal/digest.js";
+import { helperEnvironment } from "./internal/helperEnvironment.js";
 import { outboundClient } from "./internal/outbound.js";
 import { withOutputTail } from "./internal/outputTail.js";
 import { isWindowsRunner } from "./internal/runner.js";
@@ -397,7 +398,10 @@ const make = (
 		 */
 		const tar = (args: ReadonlyArray<string>, key: string, tolerateWarnings: boolean) =>
 			Effect.gen(function* () {
-				const command = ChildProcess.make("tar", [...args], { forceKillAfter: FORCE_KILL_AFTER });
+				const command = ChildProcess.make("tar", [...args], {
+					...(yield* helperEnvironment(env)),
+					forceKillAfter: FORCE_KILL_AFTER,
+				});
 				const { output, code } = yield* spawnOnce(spawner, command).pipe(Effect.mapError(archiveFailed(key)));
 				if (code !== 0 && !(tolerateWarnings && code === 1)) {
 					return yield* Effect.fail(new ActionCacheError({ reason: "archiveFailed", key, stderr: output.trim() }));

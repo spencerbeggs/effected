@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T18:27:13Z
+  at: 2026-12-23T16:47:36Z
 x-okfit-integrity:
   generated:
-    body: 353bbf5e46ec6f0c
+    body: e3b8e195968872cd
 ---
 
 # github-actions
@@ -68,7 +68,10 @@ over `FileSystem`. Every child the package spawns for its own work (those
 archivers, the ambient `npm --version` probe, the checkout's `icacls`)
 carries `forceKillAfter` of five seconds (`FORCE_KILL_AFTER` in
 `internal/archiveCommands.ts`): an interrupt closes the spawn's scope,
-which sends `SIGTERM` and otherwise waits on the child without limit. A
+which sends `SIGTERM` and otherwise waits on the child without limit. Each
+runs in the environment `internal/helperEnvironment.ts` builds: what
+`ActionEnvironment` holds, less `ChildEnv.actionAndStepPrivate`, with nothing
+merged back in from `process.env`. A
 command handed to `ActionLogger.command` keeps the caller's own kill
 options, and the checkout's git spawns run through [`git`](git.md), whose
 per-run timeout sets none. No `@actions/*` package is a

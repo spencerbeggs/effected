@@ -9,6 +9,7 @@ import { misconfiguredDetail, resultsBackend } from "./internal/actionsResults.j
 import { unzipCommand, zipCommand, zipManifest } from "./internal/archiveCommands.js";
 import { httpFileTransfer } from "./internal/blobTransport.js";
 import { digestFileHex } from "./internal/digest.js";
+import { helperEnvironment } from "./internal/helperEnvironment.js";
 import { outboundClient } from "./internal/outbound.js";
 import { withOutputTail } from "./internal/outputTail.js";
 import { isWindowsRunner } from "./internal/runner.js";
@@ -406,14 +407,20 @@ const make = (
 						.writeFileString(manifest, zipManifest(relative))
 						.pipe(Effect.mapError((cause) => new ArtifactError({ reason: "archiveFailed", artifact, cause })));
 				}
-				yield* archive(zipCommand({ windows, root, files: relative, manifest, destination, level }), artifact);
+				const environment = yield* helperEnvironment(env);
+				yield* archive(
+					zipCommand({ windows, root, files: relative, manifest, destination, level, environment }),
+					artifact,
+				);
 			});
 
 		// One spelling with ToolInstaller.extractZip (`internal/archiveCommands.ts`):
 		// the Windows half must use the overwrite overload, or a download into a
 		// non-empty path fails with an empty stderr.
 		const unzip = (source: string, destination: string, artifact: string) =>
-			archive(unzipCommand({ windows, source, destination }), artifact);
+			Effect.flatMap(helperEnvironment(env), (environment) =>
+				archive(unzipCommand({ windows, source, destination, environment }), artifact),
+			);
 
 		return {
 			upload: unveiled(

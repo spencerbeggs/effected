@@ -12,6 +12,7 @@ import type { ActionOutputs } from "../../ActionOutputs.js";
 import { Secret } from "../../Secret.js";
 import { FORCE_KILL_AFTER } from "../archiveCommands.js";
 import { logFailure } from "../failureOutput.js";
+import { helperEnvironment } from "../helperEnvironment.js";
 import { isWindowsRunner } from "../runner.js";
 import { serverOrigin } from "./refs.js";
 import type { Settings } from "./settings.js";
@@ -258,11 +259,14 @@ const tokenOf = (settings: Settings): Option.Option<Redacted.Redacted<string>> =
 	settings.auth._tag === "Token" ? Option.some(settings.auth.token) : Option.fromUndefinedOr(settings.auth.token);
 
 /** Runs `icacls`, failing typed on a non-zero exit. */
-const icacls = (args: ReadonlyArray<string>) =>
+const icacls = (env: ActionEnvironment["Service"], args: ReadonlyArray<string>) =>
 	Effect.flatMap(
-		ActionLogger.command(ChildProcess.make("icacls", [...args], { forceKillAfter: FORCE_KILL_AFTER }), {
-			collect: false,
-		}),
+		Effect.flatMap(helperEnvironment(env), (environment) =>
+			ActionLogger.command(
+				ChildProcess.make("icacls", [...args], { ...environment, forceKillAfter: FORCE_KILL_AFTER }),
+				{ collect: false },
+			),
+		),
 		({ exitCode }) =>
 			exitCode === 0
 				? Effect.void
@@ -471,8 +475,8 @@ const write = (
 				if (yield* isWindowsRunner(env)) {
 					const domain = yield* env.get("USERDOMAIN");
 					const user = yield* env.get("USERNAME");
-					yield* icacls([keyPath, "/grant:r", `${domain}\\${user}:F`]);
-					yield* icacls([keyPath, "/inheritance:r"]);
+					yield* icacls(env, [keyPath, "/grant:r", `${domain}\\${user}:F`]);
+					yield* icacls(env, [keyPath, "/inheritance:r"]);
 				}
 
 				const home = yield* homeDirectory(env);

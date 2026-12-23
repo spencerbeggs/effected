@@ -123,6 +123,7 @@ const LIGHT_MODULES = [
 	"internal/cacheService.ts",
 	"internal/digest.ts",
 	"internal/fsProbe.ts",
+	"internal/helperEnvironment.ts",
 	"internal/runner.ts",
 	"internal/runnerFile.ts",
 	"internal/showLine.ts",
@@ -376,6 +377,8 @@ describe("bundle reachability", () => {
 			"node:crypto",
 		]);
 		assert.deepStrictEqual([...reachableBareImports("internal/fsProbe.ts")].sort(), ["effect"]);
+		// What every helper program is started with: `ChildEnv` over the runner's answers, and nothing heavier.
+		assert.deepStrictEqual([...reachableBareImports("internal/helperEnvironment.ts")].sort(), ["effect"]);
 		assert.deepStrictEqual([...reachableBareImports("internal/runner.ts")].sort(), ["effect"]);
 		assert.deepStrictEqual([...reachableBareImports("internal/runnerFile.ts")], []);
 		assert.deepStrictEqual([...reachableBareImports("internal/unstubbed.ts")].sort(), ["effect"]);

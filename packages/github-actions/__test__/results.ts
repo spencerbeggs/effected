@@ -30,9 +30,9 @@ export const RESULTS_ENV: Readonly<Record<string, string>> = {
 	ACTIONS_RUNTIME_TOKEN: runtimeToken(),
 };
 
-/** An `ActionEnvironment` that knows about the results backend. */
+/** An `ActionEnvironment` that knows about the results backend, and has the host's `PATH`: a real `tar` or `zip` runs in it. */
 export const resultsEnv = (overrides: Readonly<Record<string, string>> = {}) =>
-	ActionEnvironment.layerTest({ ...RESULTS_ENV, ...overrides });
+	ActionEnvironment.layerTest({ ...RESULTS_ENV, PATH: process.env.PATH ?? "", ...overrides });
 
 /** One observed RPC. */
 export interface Rpc {

@@ -19,6 +19,8 @@
 * Updated walker
 * Updated @effected/github
 * Updated @effected/github App authentication
+* Updated actions-runtime
+* Updated github-actions
 
 ## 2026-12-22
 
