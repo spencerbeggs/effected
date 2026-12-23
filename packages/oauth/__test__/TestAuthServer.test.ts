@@ -503,6 +503,20 @@ describe("TestAuthServer", () => {
 			}),
 		);
 
+		for (const grace of [undefined, "30 seconds"] as const) {
+			it.effect(`with a token used before ends the sign-in on a clock set back (grace: ${grace})`, () =>
+				Effect.gen(function* () {
+					const server = TestAuthServer.make(grace === undefined ? {} : { grace });
+					const { client, tokens } = yield* signIn(server);
+					yield* TestClock.setTime(3_600_000);
+					yield* client.refresh({ tokens });
+					yield* TestClock.setTime(3_599_999);
+					assert.strictEqual(yield* failureOf(client.refresh({ tokens })), "expired");
+					assert.isTrue(yield* server.signInEnded);
+				}),
+			);
+		}
+
 		it.effect("with another client's token is refused and changes nothing", () =>
 			Effect.gen(function* () {
 				const server = TestAuthServer.make();

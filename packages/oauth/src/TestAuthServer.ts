@@ -263,6 +263,7 @@ const lost = (request: HttpClientRequest.HttpClientRequest, code: string, syscal
  *   the next one. A second use ends the whole sign-in, so that its newest token
  *   stops working too. Within `grace` of the first use, one second use is
  *   answered with tokens of its own instead, and those of the first stay good.
+ *   A time before the first use, on a clock set back, is not within it.
  * - Revoking a refresh token ends its sign-in, and that is not counted in
  *   {@link TestAuthServer.signInEnded}.
  * - A request is a `POST` of one form, sent as
