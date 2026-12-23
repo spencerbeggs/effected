@@ -1,14 +1,14 @@
 ---
 name: effected-packages
 description: >-
-  Use before writing a helper the @effected kit's 57 packages may already ship: YAML, JSONC, TOML or Markdown, globs,
-  directory walks, package.json, lockfiles, semver, commands, the GitHub API, memfs, CLI output, MCP, tokens, memoized
-  derived values. Also when choosing dependencies.
+  Use before writing a helper the @effected kit's 58 packages may already ship: YAML, JSONC, TOML or Markdown, globs,
+  directory walks, package.json, lockfiles, semver, commands, the GitHub API, memfs, CLI output, MCP, tokens, OAuth
+  sign-in, memoized derived values. Also when choosing dependencies.
 ---
 
 # The @effected package index
 
-`@effected/*` is an Effect v4-first app kit: 57 packages (52 libraries, the `pnpm-plugin-effected` companion, and the
+`@effected/*` is an Effect v4-first app kit: 58 packages (53 libraries, the `pnpm-plugin-effected` companion, and the
 four packages of the `effected` tool). Every `effect` dependency comes from one pnpm catalog range, held to one Effect
 minor.
 
@@ -88,6 +88,7 @@ test code that uses it.
 | `@effected/s3` | A minimal S3-compatible object client on Effect v4: conditional put, get, head, delete and strict ListObjectsV2 over SigV4, safe for Workers | boundary (`S3Client.layer` and `make` need `HttpClient`, `Digest.Digest`, `Mac.Mac`, methods then need nothing) | [s3.md](references/s3.md) |
 | `@effected/webhooks` | Inbound webhook signature verification for Effect v4: Standard Webhooks, GitHub, Stripe, Sanity, HMAC header and shared-secret presets | boundary (every `verify` needs `Mac.Mac`) | [webhooks.md](references/webhooks.md) |
 | `@effected/oidc` | OpenID Connect for Effect v4: the IdentityToken issuer contract, ID-token claims, and a discovery-backed verify over @effected/jwt | boundary (`Oidc.verify` needs `JwksResolver` and core `Signature`) | [oidc.md](references/oidc.md) |
+| `@effected/oauth` | OAuth sign-in for a program that acts for a person: the authorization-code flow with PKCE and no client secret, refresh, revocation, and one stored sign-in shared by a CLI and an MCP server | boundary (`OAuthClient.make` needs `HttpClient`, `Pkce` needs `SecureRandom` and `Digest`; `./node` needs a Node platform layer) | [oauth.md](references/oauth.md) |
 | `@effected/changesets` | Changeset files, `.changeset/config.json` and the release plan as Effect schemas and pure functions | boundary (`ReleasePlan.read` needs `FileSystem`, `Path`, `WorkspaceDiscovery`) | [changesets.md](references/changesets.md) |
 | `@effected/bundler` | The kit's build pipeline: effected.toml config, tsdown JS and declaration passes, API Extractor meta, SEA, GitHub Action bundles and build journals | integrated (peers `typescript`) | [bundler.md](references/bundler.md) |
 | `@effected/manifest` | The platform-neutral bundle.json manifest of a documentation bundle as a pure schema: the spec-1 shape, its encode and decode boundaries and the authoring-file shape, shared by the bundler that writes it and the doc-site readers that consume it | pure (peers `effect` only) | [manifest.md](references/manifest.md) |

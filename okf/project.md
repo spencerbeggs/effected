@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-18T23:43:54Z
+  at: 2026-12-23T14:48:11Z
 x-okfit-integrity:
   generated:
-    body: 8cecd0658dccd20a
+    body: 2509ee1f4ece0496
 ---
 
 # effected
@@ -74,6 +74,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `images` | boundary | invention; image facts (format, MIME, dimensions) from bytes and a generated-image cache behind a backend port store satisfies structurally |
 | `jwt` | boundary | invention; JWS, JWT, JWK and JWKS sign and verify over WebCrypto, with no `node:` import and `@effected/crypto` (also WebCrypto-only) and `@effected/http` as its only runtime dependencies, so it runs on Cloudflare workerd; the signer under `github`'s App auth and its Actions OIDC verifier |
 | `oidc` | boundary | invention; the OIDC vocabulary over `jwt`: the `IdentityToken` issuer contract (moved from `sbom`), ID-token claims, an unverified decode and an audience-guarded verify |
+| `oauth` | boundary | port of the sign-in core of a consumer's SDK, plus invention; a public client's authorization-code flow with PKCE (`Pkce`, `OAuthClient`, `OAuthMetadata`, `TokenSet`), which sends each token request once and says how far a failed one came, over core `HttpClient`, `Digest` and `SecureRandom` with no `node:` import; `./node` adds the loopback callback, the browser, a private or keychain-encrypted token store and a `Session` that several processes share; `./testing` an authorization server in memory; regular dependencies on `http` and `crypto`, and on `files` and `commands` from `./node` alone |
 | `crypto` | boundary | extraction from `github-actions` and `savvy-web/build` intake; HMAC, constant-time comparison and AWS SigV4 over core `Mac` and `Digest` in `R`, no `node:` import |
 | `http` | boundary | extraction of the bounded body read `jwt` and `runtimes` each hand-rolled (#1699); `ResponseBody.readLimited` and `readLimitedText` over any core `HttpIncomingMessage`, refusing an oversized declared `content-length` before reading and stopping the stream at the cap through core's `Stream.limitBytes`; and the extraction of the outbound HTTP helpers five packages copied (#1572): `HttpMetrics`, the outbound HTTP family recorded on each package's own instruments, and `HttpTracing.withoutPropagation`; no `node:` import |
 | `webhooks` | boundary | extraction from `savvy-web/build` intake; inbound webhook signature verification presets (Standard Webhooks, GitHub, Stripe, Sanity, HMAC header, shared secret) over `crypto` |
@@ -87,7 +88,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `mcp` | tool — no tier | invention; the `effected-mcp` stdio server with the `identity` tool and the `package_build`, `action_build`, `action_init`, `schema_build`, `schema_check` and `schema_validate` tools over `effect/ai`, `mcp-kit` and `engine` |
 | `engine` | tool — no tier | invention; the tool's shared logic that both front ends report through: `Identity.report`, and the `./schema` subpath (config loader, runner, report classes, version check, the two shipped ajv engines), and the `./build` subpath (`BuildRun`, `ActionRun` and their result classes), built on `kit`, `schemastore` and `bundler` |
 
-The roster is **57 packages**: 52 libraries, one companion (`pnpm-plugin-effected`) and the four packages of the `effected` tool (`plugin`, `cli`, `mcp`, `engine`), which are an application and carry no library tier. `cli-kit`, `mcp-kit`, `kit`, `plugin`, `changesets`, `bundler`, `manifest`, `shell`, `s3`, `markdown-lint`, `pnpm`, `bun` and `facts` are new npm names, not yet published. `cli`, `mcp` and `engine` published before as the old kit libraries, and their next release is the tool package under the same name. `pnpm-plugin-effected` is already published.
+The roster is **58 packages**: 53 libraries, one companion (`pnpm-plugin-effected`) and the four packages of the `effected` tool (`plugin`, `cli`, `mcp`, `engine`), which are an application and carry no library tier. `cli-kit`, `mcp-kit`, `kit`, `plugin`, `changesets`, `bundler`, `manifest`, `shell`, `s3`, `markdown-lint`, `pnpm`, `bun`, `facts` and `oauth` are new npm names, not yet published. `cli`, `mcp` and `engine` published before as the old kit libraries, and their next release is the tool package under the same name. `pnpm-plugin-effected` is already published.
 
 ### Consumers
 

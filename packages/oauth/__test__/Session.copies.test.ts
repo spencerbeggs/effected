@@ -1,0 +1,118 @@
+// A store, a client and a session from two installed copies of the package: what one marks, the other reads.
+import { assert, describe, it, vi } from "@effect/vitest";
+import type { Exit } from "effect";
+import { Cause, Context, Effect, Layer, Redacted } from "effect";
+import { OAuthClient } from "../src/index.js";
+import type { TokenStoreShape } from "../src/node.js";
+import { Session, TokenStore, TokenStoreError } from "../src/node.js";
+import { CLIENT_ID, ENDPOINTS, ISSUER } from "./support/client.js";
+import { access, consentAt, inWorld, outcome } from "./support/session.js";
+import { Crypto, makeMachine } from "./support/store.js";
+
+/** The modules once more, each a new instance. `effect` is the same one, as the peer asks for. */
+const otherCopy = Effect.promise(async () => {
+	vi.resetModules();
+	const [root, node, store] = await Promise.all([
+		import("../src/index.js"),
+		import("../src/node.js"),
+		import("./support/store.js"),
+	]);
+	assert.notStrictEqual<unknown>(root.OAuthClient, OAuthClient);
+	assert.notStrictEqual<unknown>(node.Session, Session);
+	return { ...root, ...node, makeMachine: store.makeMachine };
+});
+
+const memory = Effect.map(Layer.build(TokenStore.layerMemory), (built) => Context.get(built, TokenStore));
+
+/** What a session that was not made says, or `undefined`. */
+const defectOf = (exit: Exit.Exit<unknown, unknown>): string | undefined =>
+	exit._tag === "Success" ? undefined : String(Cause.squash(exit.cause));
+
+const CLIENT = { issuer: ISSUER, clientId: CLIENT_ID, scopes: ["read"], endpoints: ENDPOINTS };
+const OTHER = { clientId: "other-client" };
+
+describe("with two copies of the package", () => {
+	it.effect("a store of one and a client of the other are compared", () =>
+		Effect.gen(function* () {
+			const other = yield* otherCopy;
+			const made = yield* makeMachine();
+			const theirs = yield* other.makeMachine();
+			const http = (yield* Effect.promise(() => import("../src/testing.js"))).TestAuthServer.make().layer;
+			const client = yield* OAuthClient.make(CLIENT).pipe(Effect.provide(http));
+			const theirClient = yield* other.OAuthClient.make(CLIENT).pipe(Effect.provide(http));
+			const make = (from: OAuthClient, store: TokenStoreShape) =>
+				Effect.map(
+					Effect.exit(Session.make({ client: from }).pipe(Effect.provideService(TokenStore, store))),
+					defectOf,
+				);
+			assert.isUndefined(yield* make(client, yield* theirs.store("layerFile")));
+			assert.include(yield* make(client, yield* theirs.store("layerFile", OTHER)), "They differ in: clientId.");
+			assert.isUndefined(yield* make(theirClient as unknown as OAuthClient, yield* made.store("layerFile")));
+			assert.include(
+				yield* make(theirClient as unknown as OAuthClient, yield* made.store("layerFile", OTHER)),
+				"They differ in: clientId.",
+			);
+		}),
+	);
+
+	inWorld("the keychain of the other's store is asked for before anything is opened", {}, (world) =>
+		Effect.gen(function* () {
+			const machine = yield* (yield* otherCopy).makeMachine("linux");
+			machine.keychain.state.fault = "not_installed";
+			const session = yield* Session.make({ client: world.client }).pipe(
+				Effect.provideService(TokenStore, yield* machine.store("layerKeychain")),
+			);
+			const step = session.signIn({ open: () => Effect.die(new Error("it opened")) }).pipe(Effect.provide(Crypto));
+			assert.strictEqual(yield* outcome(step), "TokenStoreError keychain_unavailable");
+		}),
+	);
+});
+
+describe("what another version may have put there", () => {
+	const wiped = Redacted.make([ISSUER, "other-client", null]);
+	Redacted.wipeUnsafe(wiped);
+
+	for (const [what, value, says] of [
+		["the three values", Redacted.make([ISSUER, "other-client", null]), "They differ in: clientId."],
+		["undefined", undefined, undefined],
+		["null", null, undefined],
+		["values that are not redacted", [ISSUER, "other-client", null], undefined],
+		["a redacted value that this copy of effect cannot open", wiped, undefined],
+		["null, redacted", Redacted.make(null), undefined],
+		["a text", Redacted.make("abc"), undefined],
+		["two values", Redacted.make([ISSUER, "other-client"]), undefined],
+		["four values", Redacted.make([ISSUER, "other-client", null, "more"]), undefined],
+		["an issuer that is no text", Redacted.make([1, CLIENT_ID, null]), undefined],
+		["a client id that is no text", Redacted.make([ISSUER, null, null]), undefined],
+		["a resource that is neither text nor null", Redacted.make([ISSUER, CLIENT_ID, undefined]), undefined],
+	] as const) {
+		inWorld(`as an identity, ${what}: ${says === undefined ? "counts as none" : "is compared"}`, {}, (world) =>
+			Effect.gen(function* () {
+				const store = { ...(yield* memory), [Symbol.for("@effected/oauth/identity/1")]: value };
+				const exit = yield* Effect.exit(
+					Session.make({ client: world.client }).pipe(Effect.provideService(TokenStore, store)),
+				);
+				if (says === undefined) assert.isUndefined(defectOf(exit));
+				else assert.include(defectOf(exit), says);
+			}),
+		);
+	}
+
+	const failure = TokenStoreError.make({ reason: "keychain_unavailable", message: "none" });
+	for (const [what, value, says] of [
+		["an effect", Effect.fail(failure), "TokenStoreError keychain_unavailable"],
+		["undefined", undefined, access(1)],
+		["null", null, access(1)],
+		["a function", () => Effect.fail(failure), access(1)],
+		["an object", { _tag: "Fail" }, access(1)],
+	] as const) {
+		inWorld(`as a check before a sign-in, ${what}: ${says}`, {}, (world) =>
+			Effect.gen(function* () {
+				const store = { ...(yield* memory), [Symbol.for("@effected/oauth/preflight/1")]: value };
+				const session = yield* Session.make({ client: world.client }).pipe(Effect.provideService(TokenStore, store));
+				const step = session.signIn({ open: (url) => consentAt(world.server, url) }).pipe(Effect.provide(Crypto));
+				assert.strictEqual(yield* outcome(step), says);
+			}),
+		);
+	}
+});

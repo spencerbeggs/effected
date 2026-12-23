@@ -61,10 +61,14 @@
 // holds an interrupted step open until the job's own timeout cancels it.
 // `FORCE_KILL_AFTER` is the grace before `SIGKILL`.
 //
-// Pure: no filesystem, no environment, no spawn. `internal/spawn.ts` is the
+// **Every command here runs in the environment its caller passes**, which is
+// `helperEnvironment`'s: the action's own, less its private variables.
+//
+// Pure: no filesystem, no environment read, no spawn. `internal/spawn.ts` is the
 // execution half. Reaches `effect/process` alone, so it is safe for
 // any module to import (`__test__/reachability.test.ts`).
 import { ChildProcess } from "effect/process";
+import type { WithheldEnv } from "../ChildEnv.js";
 
 /**
  * How long a child this package spawns for its own work (an archiver, the
@@ -86,14 +90,20 @@ export const FORCE_KILL_AFTER = "5 seconds" satisfies ChildProcess.KillOptions["
 const pwshLiteral = (value: string): string => `'${value.replaceAll("'", "''")}'`;
 
 /** A non-interactive pwsh invocation of one command line. */
-const pwsh = (script: string, options?: ChildProcess.CommandOptions): ChildProcess.StandardCommand =>
+const pwsh = (script: string, options: ChildProcess.CommandOptions): ChildProcess.StandardCommand =>
 	ChildProcess.make("pwsh", ["-NoProfile", "-NonInteractive", "-Command", script], {
 		...options,
 		forceKillAfter: FORCE_KILL_AFTER,
 	});
 
+/** What every archiver command takes. */
+interface ArchiverOptions {
+	/** The child's complete environment (`internal/helperEnvironment.ts`). */
+	readonly environment: WithheldEnv;
+}
+
 /** What {@link zipCommand} packs. */
-export interface ZipCommandOptions {
+export interface ZipCommandOptions extends ArchiverOptions {
 	/** Whether the runner is Windows (`RUNNER_OS`), which selects the .NET `ZipFile` over `zip`. */
 	readonly windows: boolean;
 	/** The directory the archiver runs in; every entry is recorded relative to it. */
@@ -159,6 +169,7 @@ export const zipCommand = (options: ZipCommandOptions): ChildProcess.StandardCom
 	const level = clampLevel(options.level);
 	if (!options.windows) {
 		return ChildProcess.make("zip", [`-${level}`, "-qr", options.destination, ...options.files], {
+			...options.environment,
 			cwd: options.root,
 			forceKillAfter: FORCE_KILL_AFTER,
 		});
@@ -180,12 +191,12 @@ export const zipCommand = (options: ZipCommandOptions): ChildProcess.StandardCom
 			`$null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, [System.IO.Path]::Combine(${root}, $rel), $rel.Replace('\\', '/'), ${compression}) ` +
 			"} } } finally { $zip.Dispose() } } " +
 			"catch { [Console]::Error.WriteLine($_.Exception.ToString()); exit 1 }",
-		{ cwd: options.root },
+		{ ...options.environment, cwd: options.root },
 	);
 };
 
 /** What {@link unzipCommand} unpacks. */
-export interface UnzipCommandOptions {
+export interface UnzipCommandOptions extends ArchiverOptions {
 	/** Whether the runner is Windows (`RUNNER_OS`), which selects the .NET `ZipFile` over `unzip`. */
 	readonly windows: boolean;
 	/** The archive. */
@@ -208,13 +219,15 @@ export const unzipCommand = (options: UnzipCommandOptions): ChildProcess.Standar
 				"$ErrorActionPreference = 'Stop'; try { Add-Type -AssemblyName System.IO.Compression.FileSystem; " +
 					`[System.IO.Compression.ZipFile]::ExtractToDirectory(${pwshLiteral(options.source)}, ${pwshLiteral(options.destination)}, $true) } ` +
 					"catch { [Console]::Error.WriteLine($_.Exception.ToString()); exit 1 }",
+				options.environment,
 			)
 		: ChildProcess.make("unzip", ["-oq", options.source, "-d", options.destination], {
+				...options.environment,
 				forceKillAfter: FORCE_KILL_AFTER,
 			});
 
 /** What {@link tarExtractCommand} unpacks. */
-export interface TarExtractCommandOptions {
+export interface TarExtractCommandOptions extends ArchiverOptions {
 	/** The tarball. */
 	readonly archive: string;
 	/** The directory its contents land in (`-C`). */
@@ -233,6 +246,7 @@ export interface TarExtractCommandOptions {
 export const tarExtractCommand = (options: TarExtractCommandOptions): ChildProcess.StandardCommand => {
 	const flags = options.flags === undefined || options.flags.length === 0 ? ["xzf"] : [...options.flags];
 	return ChildProcess.make("tar", [...flags, options.archive, "-C", options.destination], {
+		...options.environment,
 		forceKillAfter: FORCE_KILL_AFTER,
 	});
 };

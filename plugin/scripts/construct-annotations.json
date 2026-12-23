@@ -776,8 +776,8 @@
 		"GRAPHQL_ONLY_SETTINGS": "repository settings reachable only through the graphql updateRepository mutation",
 		"GitBranch": "create reset delete a branch ref, link a branch to an issue",
 		"GitCommit": "build a git tree and commit files onto a branch",
-		"GitHubApp": "mint scope revoke installation tokens, client as the app via jwt, cache tokens across requests",
-		"GitHubAppError": "a github app authentication call failed, jwt token revoke identity or installation lookup failure",
+		"GitHubApp": "mint scope revoke installation tokens, narrow a token to permissions and repositories, client as the app via jwt, cache tokens across requests",
+		"GitHubAppError": "a github app authentication call failed, jwt token revoke identity or installation lookup failure, permission not granted to the installation",
 		"GitHubClient": "the typed github rest and graphql transport: one request, one paginated read",
 		"GitHubCommit": "read a commit, list commits on a ref, compare two refs",
 		"GitHubContent": "read a text file's contents out of a repository at a ref",
@@ -875,7 +875,7 @@
 		"AtomicDirectory": "replace a directory atomically, stage in a sibling then rename into place, write a file set without a half-written tree",
 		"OpenFile": "the descriptor of an open file, the real path of an open file, /proc/self/fd",
 		"AtomicDirectoryError": "handle an atomic directory write failure, validate clear stage write or promote step failed",
-		"AtomicFile": "write a file atomically, temp then rename, keep or replace a symlink, keep permissions, read text keeping a BOM for a round trip, locked read-modify-write update without lost edits, create a file only if absent exclusively, hold a lock file with stale takeover by age or dead pid, read capped bytes of a regular file inside a root, read a file that may not exist with not found as Option",
+		"AtomicFile": "write a file atomically, temp then rename, keep or replace a symlink, keep permissions, read text keeping a BOM for a round trip, locked read-modify-write update without lost edits, create a file only if absent exclusively, hold a lock file with stale takeover by age or dead pid, read capped bytes of a regular file inside a root, read a file that may not exist with not found as Option, write a secret file only its owner can read, mode 0600",
 		"AtomicFileBytesError": "which bounded read step failed, confine stat open or read, file absent, confined byte read refused",
 		"AtomicFileCreateError": "which exclusive create step failed, missing parent directory, no hard links, confinement refusal",
 		"AtomicFileExistsError": "exclusive create lost, file or symlink already there, second creator loses the race",
@@ -889,7 +889,7 @@
 		"AtomicFileStepError": "which update step failed, lock read or write, the platform error behind an atomic update failure",
 		"AtomicFileWriteError": "which atomic write step failed, missing parent directory, permission refused, rename lost, confinement refusal",
 		"AtomicFileReadError": "which read step failed, file absent, invalid utf-8, confined read refused",
-		"AtomicFileOptions": "replace a symlink atomically, follow or replace a symlinked target, untrusted checkout"
+		"AtomicFileOptions": "replace a symlink atomically, follow or replace a symlinked target, untrusted checkout, permission bits of the written file"
 	},
 	"glob": {
 		"GlobPattern": "compile a glob pattern, test if a path matches, minimatch dialect",
@@ -1304,6 +1304,25 @@
 		"NpmTransportError": "handle unreadable npmrc cafile, certfile or keyfile, unparseable proxy url",
 		"LockfileDocumentError": "handle an unreadable lockfile document: syntax, framing, shape or too-old lockfileVersion",
 		"PackageLockDocument": "read a package-lock.json as written, decode npm's native lockfile document, lockfileVersion 3 gate"
+	},
+	"oauth": {
+		"Browser": "open a url in the person's default browser, no shell, print the url when it fails",
+		"BrowserError": "handle a browser that did not open, show the person the url",
+		"CallbackError": "handle a sign-in the person refused, a taken callback port, a login timeout",
+		"LoopbackCallback": "receive an oauth redirect on `127.0.0.1`, local callback server for a cli login, check state",
+		"OAuthClient": "exchange an authorization code, refresh an access token once, revoke tokens, build an authorize url, log in without a client secret",
+		"OAuthExpired": "handle an ended login, `invalid_grant` on refresh, ask the person to log in again",
+		"OAuthMetadata": "discover an issuer's authorization, token and revocation endpoints, read `.well-known` server metadata",
+		"OAuthMetadataError": "handle an unreachable, insecure or mismatched issuer, missing S256 support",
+		"OAuthRequestFailed": "tell offline from refused, decide whether a refresh token may be sent again",
+		"OAuthSaveFailed": "recover new tokens that could not be saved after a refresh",
+		"Pkce": "make a code verifier and S256 challenge, random state for a login",
+		"Session": "log a person in and out of a cli or mcp server, get a valid access token, refresh across processes, handle a 401",
+		"SignInRequired": "tell the person to log in, nobody signed in, expired or uncertain sign-in",
+		"TestAuthServer": "fake oauth authorization server for a test, rotate refresh tokens, simulate offline or a dropped answer",
+		"TokenSet": "hold access and refresh tokens redacted, check expiry, encode tokens for a store",
+		"TokenStore": "store login tokens on disk privately, encrypt credentials with the system keychain, share a login between processes, lock",
+		"TokenStoreError": "handle a locked keychain, a damaged or newer credentials file, a busy lock"
 	},
 	"oidc": {
 		"IdTokenClaims": "standard openid connect id token claims, azp nonce `auth_time` acr amr over the jwt registered claims",

@@ -426,8 +426,8 @@ const make = (options: JwksResolverOptions) =>
  * @remarks
  * The key set is found by OIDC discovery (the discovery document's `issuer`
  * must equal the requested issuer exactly, and its `jwks_uri` must be
- * `https:` unless the issuer is `http://localhost` or `http://127.0.0.1`,
- * as must the issuer itself and the final URL after any redirect) or
+ * `https:` unless the issuer is `http://localhost`, `http://127.0.0.1` or
+ * `http://[::1]`, as must the issuer itself and the final URL after any redirect) or
  * by {@link JwksResolverOptions.jwksUri}, and cached in the
  * {@link JwksStore}. A token whose `kid` the cached set lacks triggers one
  * refetch, at most once per `minRefetchInterval` per issuer, so a key

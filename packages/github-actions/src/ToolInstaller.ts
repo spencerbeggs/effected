@@ -8,6 +8,7 @@ import { ActionEnvironment } from "./ActionEnvironment.js";
 import { tarExtractCommand, unzipCommand } from "./internal/archiveCommands.js";
 import { digestFileHex } from "./internal/digest.js";
 import { isErrno, ownTypeAt, typeAt } from "./internal/fsProbe.js";
+import { helperEnvironment } from "./internal/helperEnvironment.js";
 import type { IntegrityRecord } from "./internal/integrityRecord.js";
 import {
 	INTEGRITY_RECORD,
@@ -2056,7 +2057,8 @@ const make = Effect.gen(function* () {
 			options?: ExtractOptions,
 		) {
 			const destination = yield* destinationFor(options);
-			yield* extractWith(tarExtractCommand({ archive, destination, flags: options?.flags }), archive);
+			const environment = yield* helperEnvironment(env);
+			yield* extractWith(tarExtractCommand({ archive, destination, flags: options?.flags, environment }), archive);
 			return destination;
 		}, veiled),
 	);
@@ -2071,7 +2073,8 @@ const make = Effect.gen(function* () {
 			// which is both the runner's own answer and the only version of this
 			// branch that a test on any host can reach. The command text — and why
 			// the Windows half is belt-and-braces — lives in `internal/archiveCommands.ts`.
-			yield* extractWith(unzipCommand({ windows, source: archive, destination }), archive);
+			const environment = yield* helperEnvironment(env);
+			yield* extractWith(unzipCommand({ windows, source: archive, destination, environment }), archive);
 			return destination;
 		}, veiled),
 	);

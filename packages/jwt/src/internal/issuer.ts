@@ -2,15 +2,18 @@
 // enforces it) and `TestIssuer` (which refuses to build an issuer the
 // resolver would refuse): `https:`, or plain http to the local host only.
 
+// `URL` keeps the brackets of an IPv6 host.
+const LOOPBACK: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
 /**
- * Whether `issuer` is `http://localhost` or `http://127.0.0.1`.
+ * Whether `issuer` is `http://localhost`, `http://127.0.0.1` or `http://[::1]`.
  *
  * @internal
  */
 export const isLocalIssuer = (issuer: string): boolean => {
 	try {
 		const url = new URL(issuer);
-		return url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
+		return url.protocol === "http:" && LOOPBACK.has(url.hostname);
 	} catch {
 		return false;
 	}

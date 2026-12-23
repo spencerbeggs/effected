@@ -7,13 +7,10 @@ import { unstubbed } from "./internal/unstubbed.js";
  * @public
  */
 export interface InstallationTokenStoreShape {
-	/**
-	 * The encoded installation token stored for `installationId`, if one is held
-	 * and unexpired.
-	 */
-	readonly get: (installationId: number) => Effect.Effect<Option.Option<string>>;
-	/** Hold `encoded` for `installationId` for `ttl`. */
-	readonly set: (installationId: number, encoded: string, ttl: Duration.Duration) => Effect.Effect<void>;
+	/** The encoded installation token stored under `key`, if one is held and unexpired. */
+	readonly get: (key: string) => Effect.Effect<Option.Option<string>>;
+	/** Hold `encoded` under `key` for `ttl`. */
+	readonly set: (key: string, encoded: string, ttl: Duration.Duration) => Effect.Effect<void>;
 }
 
 /**
@@ -21,9 +18,21 @@ export interface InstallationTokenStoreShape {
  * scopes.
  *
  * @remarks
- * Entries are keyed by installation id, never by token text. The value is an
- * `InstallationToken` encoded as JSON, and it **contains the raw token**, so
- * encrypting it at rest is the store's job, not the caller's.
+ * A key is short printable ASCII, and never token text: the installation id in
+ * decimal for a token that is not narrowed, such as `"42"`, and the id, a colon
+ * and 16 hexadecimal digits of the scope for a narrowed one, such as
+ * `"42:df5a7e651500f025"`. Store under the whole key. `cachedToken` compares
+ * the scope stored in the value with the one asked for, so a store that drops
+ * part of the key costs extra mints, not a token of another scope.
+ *
+ * Every key of an installation is its id in decimal, alone or followed by a
+ * colon. To delete all the tokens of one installation, such as after it is
+ * uninstalled, delete the key equal to the id and the keys that begin with the
+ * id and a colon: `"42"` and `"42:"`. Do not leave out the colon: `"42"` as a
+ * prefix also matches the keys of installation 421.
+ *
+ * The value is JSON text for `cachedToken` alone to read, and it **contains the
+ * raw token**, so encrypting it at rest is the store's job, not the caller's.
  *
  * {@link InstallationTokenStore.layerMemory} keeps tokens in process. A
  * Cloudflare Worker, whose isolates do not share memory, backs the store with
@@ -44,19 +53,25 @@ export class InstallationTokenStore extends Context.Service<InstallationTokenSto
 	static readonly layerMemory: Layer.Layer<InstallationTokenStore> = Layer.effect(
 		this,
 		Effect.map(
-			Ref.make(new Map<number, { readonly encoded: string; readonly expiresAtMillis: number }>()),
+			Ref.make(new Map<string, { readonly encoded: string; readonly expiresAtMillis: number }>()),
 			(entries): InstallationTokenStoreShape => ({
-				get: (installationId) =>
+				get: (key) =>
 					Effect.gen(function* () {
 						const now = yield* Clock.currentTimeMillis;
-						const entry = (yield* Ref.get(entries)).get(installationId);
+						const entry = (yield* Ref.get(entries)).get(key);
 						return entry !== undefined && now < entry.expiresAtMillis ? Option.some(entry.encoded) : Option.none();
 					}),
-				set: (installationId, encoded, ttl) =>
+				set: (key, encoded, ttl) =>
 					Effect.gen(function* () {
 						const now = yield* Clock.currentTimeMillis;
 						const expiresAtMillis = now + Duration.toMillis(ttl);
-						yield* Ref.update(entries, (map) => new Map(map).set(installationId, { encoded, expiresAtMillis }));
+						// Every scope has an entry, so the expired ones are dropped here: nothing else would remove them.
+						yield* Ref.update(entries, (map) =>
+							new Map([...map].filter(([, entry]) => now < entry.expiresAtMillis)).set(key, {
+								encoded,
+								expiresAtMillis,
+							}),
+						);
 					}),
 			}),
 		),

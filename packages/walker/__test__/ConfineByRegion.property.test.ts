@@ -62,6 +62,8 @@ const judge = (root: Node, target: string, regions: ReadonlyArray<Region>) => {
 	const walk = (from: Node, text: string): Node => {
 		let at = text.startsWith("/") ? root : from;
 		for (const segment of text.split("/")) {
+			// What the operating system answers ENOTDIR to: `file/`, `file/.` and `file/..`.
+			if (inside > 0 && at.kind === "file") throw new Refused("unresolvable", undefined, "");
 			if (segment === "" || segment === ".") continue;
 			if (segment === "..") {
 				at = at.parent ?? at;
@@ -146,6 +148,7 @@ const world = (r: Random) => {
 		if (parent.children.has(name) || chainOf(parent).length > 4) continue;
 		const kind: Kind = r.chance(0.45) ? "directory" : r.chance(0.75) ? "link" : "file";
 		const steps = Array.from({ length: 1 + r.below(4) }, () => (r.chance(0.35) ? ".." : respell(r, r.pick(NAMES))));
+		if (r.chance(0.05)) steps.push(r.pick(["", "."]));
 		const text = r.chance(0.3)
 			? `/${steps.join("/")}`
 			: r.chance(0.4)

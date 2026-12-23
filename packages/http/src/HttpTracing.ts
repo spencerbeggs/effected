@@ -28,6 +28,10 @@ export class HttpTracing {
 	 * `HttpClient.TracerDisabledWhen`. The wire bytes otherwise match the
 	 * wrapped client's, so a signature over the request (SigV4) is unchanged:
 	 * the trace headers are unsigned.
+	 *
+	 * The client it returns reads each request once before handing it to `client`,
+	 * so a `retry` inside `client` repeats the finished request and does not run
+	 * the request's own effect again.
 	 */
 	static readonly withoutPropagation = <E, R>(
 		client: HttpClient.HttpClient.With<E, R>,

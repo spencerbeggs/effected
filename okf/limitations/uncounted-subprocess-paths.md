@@ -1,7 +1,7 @@
 ---
 type: Limitation
 title: Some subprocess paths record no spawn metric
-description: "The spawn.count and spawn.duration metrics count only the spawns the kit starts and waits on through its observed spawn and exit; Run.detach, and github-actions' DetachedProcess and PackageManagerInstaller record nothing."
+description: "The spawn.count and spawn.duration metrics count only the spawns the kit starts and waits on through its observed spawn and exit; Run.detach, github-actions' DetachedProcess and PackageManagerInstaller and oauth's Browser.open record nothing."
 status: draft
 x-okfit-bounds: ../modules/commands.md
 tags:
@@ -15,12 +15,14 @@ sources:
     resource: ../../packages/github-actions/src/DetachedProcess.ts
   - id: gha-installer
     resource: ../../packages/github-actions/src/PackageManagerInstaller.ts
+  - id: oauth-browser
+    resource: ../../packages/oauth/src/Browser.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-15T19:41:07Z
+  at: 2026-12-23T08:08:50Z
 x-okfit-integrity:
   generated:
-    body: 9ad1c60922db694e
+    body: 8307ecbdee3911e1
 ---
 
 # Some subprocess paths record no spawn metric
@@ -48,6 +50,8 @@ not counted, whether it runs or fails to start:[^commands-metrics]
   `node:child_process` directly, and `PackageManagerInstaller`'s
   `npm --version` probe, which uses the spawner's `string`
   helper.[^gha-detached][^gha-installer]
+- In `oauth`, `Browser.open`, which spawns the platform's browser helper
+  through core's spawner and may leave it running.[^oauth-browser]
 
 Three things about the counted paths are narrower than the names suggest:
 
@@ -94,3 +98,4 @@ tag's closed value set.
 [^commands-run]: `packages/commands/src/Run.ts` — `detach`.
 [^gha-detached]: `packages/github-actions/src/DetachedProcess.ts`
 [^gha-installer]: `packages/github-actions/src/PackageManagerInstaller.ts`
+[^oauth-browser]: `packages/oauth/src/Browser.ts`

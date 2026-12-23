@@ -40,7 +40,7 @@ const save = AtomicFile.write("/home/me/.config/tool/config.json", '{"theme":"da
 ```
 
 - **A symlink keeps its link by default.** The write lands on the file behind it. Pass `{ links: "replace" }` to replace the link itself instead (see below).
-- **An existing file keeps its permission bits**, and one the caller may not write is refused.
+- **An existing file keeps its permission bits**, and one the caller may not write is refused. Pass `{ mode: 0o600 }` to choose the bits instead, for a new or an existing file: they are set before the first byte is written, so a secret is never in a file with looser bits.
 - **A failure or an interruption before the rename** removes the temp and leaves the target untouched. The one exception is in Limits.
 - **Parent directories are not created**, and there is no option to. An absent parent fails `NotFound` at the `open` step (see below). Create them first with `FileSystem.makeDirectory(dir, { recursive: true })`, or, inside a root you confine to, with `AtomicFile.makeParents(target, { confineTo })`.
 
@@ -68,7 +68,7 @@ const save = (target: string, text: string) =>
 | `resolve`, `stat` | finding the file a followed link leads to, and reading its permission bits |
 | `access` | an existing target the caller may not write (`PermissionDenied`) |
 | `open` | creating the temp: a missing parent (`NotFound`), an unwritable directory (`PermissionDenied`), a taken temp name (`AlreadyExists`) |
-| `write`, `sync`, `chmod` | writing, syncing and restoring the mode of the temp |
+| `write`, `sync`, `chmod` | writing, syncing and setting the mode of the temp |
 | `rename` | the rename into place, including a temp or directory moved away since the `open` |
 | `write-through` | the direct, non-atomic write through a link `realPath` cannot follow |
 
@@ -236,7 +236,7 @@ It stages in the sibling `.<name>.staging` (same parent, so every `rename` stays
 - A rename creates a new inode, so ownership, ACLs and extended attributes are not kept.
 - The directory is not synced, so the rename itself may not survive power loss.
 - A killed process can leave a `.effected-*.tmp` file beside the target.
-- Under the default `links: "follow"`, a link `realPath` cannot follow (dangling, or with a symlink before `..` in its text under Node) is written through directly, without atomicity. `links: "replace"` has no such case.
+- Under the default `links: "follow"`, a link `realPath` cannot follow (dangling, or with a symlink before `..` in its text where `realPath` applies that text lexically) is written through directly, without atomicity. `links: "replace"` has no such case.
 - Windows can refuse the rename while a reader holds the file.
 
 ## License

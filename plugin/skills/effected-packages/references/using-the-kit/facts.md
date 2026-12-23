@@ -102,7 +102,9 @@ cut across packages.
   MCP launcher), `@effected/npm/node` (`NpmHttpClient` and
   `NpmTransportError`, behind the optional `@effect/platform-node` peer),
   `@effected/pnpm/settings` (`PnpmSettingsCatalog`, which the root entry
-  never reaches), and `@effected/schema-org/validate` (offline
+  never reaches), `@effected/oauth/node` (`Session`, `TokenStore`,
+  `LoopbackCallback`, `Browser`) and `@effected/oauth/testing`
+  (`TestAuthServer`), and `@effected/schema-org/validate` (offline
   conformance validation). Everywhere else, no code subpath imports (each
   package also exports its own `./package.json` for tooling; that is
   metadata, not API).
@@ -115,7 +117,8 @@ cut across packages.
   crypto service**, `Digest.Digest` included: a package that requires it
   (`@effected/crypto`'s `Hash`, `SigV4` and `Fingerprint`, `@effected/s3`,
   `@effected/images/cache`, `JsoncFingerprint.hash`, `@effected/npm`'s
-  `PackageTarball` and `PackagePublish`, `@effected/github-actions`'
+  `PackageTarball` and `PackagePublish`, `@effected/oauth`, which needs
+  `SecureRandom` too, `@effected/github-actions`'
   `S3BlobStore.layer`, which also needs `Mac.Mac`) also needs `NodeCrypto.layerDigest`
   from `@effect/platform-node` or core's `Digest.layerWebCrypto`, and a `Mac`,
   `Signature` or `SecureRandom` requirement needs its own family layer the

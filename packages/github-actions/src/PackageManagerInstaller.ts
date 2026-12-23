@@ -5,10 +5,10 @@ import type { PlatformError } from "effect";
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ActionEnvironment } from "./ActionEnvironment.js";
-import { ChildEnv } from "./ChildEnv.js";
 import { FORCE_KILL_AFTER } from "./internal/archiveCommands.js";
 import { digestFileHex } from "./internal/digest.js";
 import { typeAt } from "./internal/fsProbe.js";
+import { helperEnvironment } from "./internal/helperEnvironment.js";
 import type { IntegrityRecord } from "./internal/integrityRecord.js";
 import {
 	INTEGRITY_RECORD,
@@ -1466,20 +1466,14 @@ const make = Effect.gen(function* () {
 	 * it that the dist path does not already do. The child gets the action's
 	 * environment less the action's and the step's private variables.
 	 */
-	const ambientNpmVersion = (host: RunnerHost): Effect.Effect<Option.Option<string>> =>
-		Effect.gen(function* () {
-			const child = ChildEnv.withhold(yield* env.all, {
-				...ChildEnv.actionAndStepPrivate,
-				// Only `win32` changes how a name matches; every other platform
-				// compares names exactly, so the runner's OS is all it needs.
-				platform: host.windows ? "win32" : "linux",
-			});
-			// `forceKillAfter`: an interrupted install must not wait without limit on an `npm` that ignores `SIGTERM`.
-			const result = yield* Effect.result(
-				spawner.string(ChildProcess.make("npm", ["--version"], { ...child, forceKillAfter: FORCE_KILL_AFTER })),
-			);
-			return result._tag === "Success" ? Option.some(result.success.trim()) : Option.none();
-		});
+	const ambientNpmVersion: Effect.Effect<Option.Option<string>> = Effect.gen(function* () {
+		const environment = yield* helperEnvironment(env);
+		// `forceKillAfter`: an interrupted install must not wait without limit on an `npm` that ignores `SIGTERM`.
+		const result = yield* Effect.result(
+			spawner.string(ChildProcess.make("npm", ["--version"], { ...environment, forceKillAfter: FORCE_KILL_AFTER })),
+		);
+		return result._tag === "Success" ? Option.some(result.success.trim()) : Option.none();
+	});
 
 	/**
 	 * Write the shim files of every bin into `<into>/.bin`, each naming
@@ -1847,7 +1841,7 @@ const make = Effect.gen(function* () {
 				options?.allowAmbient !== false &&
 				options?.verify === undefined
 			) {
-				const probed = yield* ambientNpmVersion(host);
+				const probed = yield* ambientNpmVersion;
 				if (Option.isSome(probed) && probed.value === version) {
 					return {
 						installed: AmbientPackageManager.make({ name: effective.name, version, bins: { npm: "npm", npx: "npx" } }),

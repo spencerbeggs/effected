@@ -9,7 +9,18 @@
 * Updated Build logs are two append-only journals at the workspace root, derived from a cached per-package issues.json
 * Updated The build artifacts: dist/prod, targets.json, issues.json and the journals
 * Updated The effected build commands: package build, action build and action init
+* Updated @effected/files
+* Added @effected/oauth
+* Updated @effected/oidc is a thin package that owns the IdentityToken contract
+* Updated effected
+* Updated Some subprocess paths record no spawn metric
+* Updated @effected/oidc
+* Added The system keychain holds a key, and a file holds the sign-in
 * Updated walker
+* Updated @effected/github
+* Updated @effected/github App authentication
+* Updated actions-runtime
+* Updated github-actions
 
 ## 2026-12-22
 

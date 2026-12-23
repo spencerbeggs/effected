@@ -1,12 +1,26 @@
 import { generateKeyPairSync, verify } from "node:crypto";
+import { inspect } from "node:util";
 import { assert, layer } from "@effect/vitest";
 import { JwtError } from "@effected/jwt";
-import { DateTime, Duration, Effect, Layer, Option, Redacted, Schema } from "effect";
+import { SpanCapture } from "@effected/testing";
+import { Cause, DateTime, Duration, Effect, Exit, Layer, Logger, Option, Redacted, Schema, Tracer } from "effect";
 import type { Signature } from "effect/crypto";
 import { TestClock } from "effect/testing";
-import { AppIdentity, BotIdentity, BotUser, GitHubApp, Installation, InstallationToken } from "../src/GitHubApp.js";
+import type { TokenRequest } from "../src/GitHubApp.js";
+import {
+	AppIdentity,
+	BotIdentity,
+	BotUser,
+	GitHubApp,
+	GitHubAppError,
+	Installation,
+	InstallationToken,
+} from "../src/GitHubApp.js";
 import { GitHubClient } from "../src/GitHubClient.js";
+import { GitHubError } from "../src/GitHubError.js";
+import { InstallationTokenStore } from "../src/InstallationTokenStore.js";
 import { RetryPolicy } from "../src/Resilience.js";
+import type { PermissionLevel } from "../src/TokenPermissions.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
@@ -266,6 +280,488 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token", (it) => {
 					assert.strictEqual(error.reason, cause.detail, name);
 				}
 			}
+		}),
+	);
+});
+
+/** Scope fields the types refuse, as an untyped caller can still pass them. */
+const untyped = (fields: Readonly<Record<string, unknown>>): NarrowingFields => fields as NarrowingFields;
+
+type NarrowingFields = Pick<TokenRequest, "permissions" | "repositories" | "repositoryIds">;
+
+/** What GitHub answers when the installation has not accepted a permission that was asked for. */
+const NOT_GRANTED = "The permissions requested are not granted to this installation.";
+
+/** What GitHub answers when the installation has the permission at a lower level than the one asked for. */
+const LEVEL_NOT_GRANTED = "The level of access for permissions requested are not granted to this installation.";
+
+layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissions and repositories", (it) => {
+	const REQUEST: TokenRequest = { ...CREDENTIALS, installationId: 42 };
+
+	it.effect("sends each field in the body, under GitHub's names", () =>
+		Effect.gen(function* () {
+			const cases: ReadonlyArray<readonly [Partial<TokenRequest>, unknown]> = [
+				[{ permissions: { contents: "read" } }, { permissions: { contents: "read" } }],
+				[{ repositories: ["Widgets", "gadgets"] }, { repositories: ["Widgets", "gadgets"] }],
+				[{ repositoryIds: [7, 9] }, { repository_ids: [7, 9] }],
+				// An undefined level counts as left out.
+				[untyped({ permissions: { contents: "read", issues: undefined } }), { permissions: { contents: "read" } }],
+				[
+					{ permissions: { contents: "write", organization_projects: "admin" }, repositories: ["widgets"] },
+					{ permissions: { contents: "write", organization_projects: "admin" }, repositories: ["widgets"] },
+				],
+				[
+					{ permissions: { issues: "write" }, repositories: undefined, repositoryIds: [7] },
+					{ permissions: { issues: "write" }, repository_ids: [7] },
+				],
+			];
+			for (const [scope, body] of cases) {
+				yield* withApp([tokenReply()], (app, script) =>
+					Effect.gen(function* () {
+						yield* app.token({ ...REQUEST, ...scope });
+						assert.strictEqual(script.count(), 1);
+						assert.deepStrictEqual(JSON.parse(script.calls[0]?.body ?? "null"), body);
+					}),
+				);
+			}
+		}),
+	);
+
+	it.effect("sends no body when every field is omitted or undefined", () =>
+		Effect.gen(function* () {
+			for (const scope of [{}, { permissions: undefined, repositories: undefined, repositoryIds: undefined }]) {
+				yield* withApp([tokenReply()], (app, script) =>
+					Effect.gen(function* () {
+						yield* app.token({ ...REQUEST, ...scope });
+						const call = script.calls[0];
+						assert.isUndefined(call?.body);
+						assert.isUndefined(call?.headers["content-type"]);
+						assert.include(call?.url ?? "", "/app/installations/42/access_tokens");
+					}),
+				);
+			}
+		}),
+	);
+
+	it.effect("refuses an empty scope, and names together with ids, before anything is sent", () =>
+		Effect.gen(function* () {
+			const refused: ReadonlyArray<readonly [NarrowingFields, string]> = [
+				[{ permissions: {} }, "permissions"],
+				// A key whose value is undefined is left out of the JSON body, which would then be the empty map.
+				[{ permissions: { contents: undefined as unknown as PermissionLevel } }, "permissions"],
+				[{ repositories: [] }, "repositories"],
+				[{ repositoryIds: [] }, "repositoryIds"],
+				[{ repositories: ["widgets"], repositoryIds: [7] }, "repositoryIds"],
+				...[Number.NaN, Number.POSITIVE_INFINITY, 0, -1, 1.5, 2 ** 53].map(
+					(id) => [{ repositoryIds: [7, id] }, "repositoryIds"] as const,
+				),
+				[{ repositories: ["widgets", ""] }, "repositories"],
+				// Values the types refuse, from an untyped caller.
+				...[() => "read", null, 1, { level: "read" }].map(
+					(level) => [untyped({ permissions: { contents: level } }), "permissions"] as const,
+				),
+				...[null, "contents", ["contents"], 1].map(
+					(value) => [untyped({ permissions: value }), "permissions"] as const,
+				),
+				...[null, "widgets", { 0: "widgets" }, [undefined], [null], [7]].map(
+					(value) => [untyped({ repositories: value }), "repositories"] as const,
+				),
+				...[null, 7, "7", ["7"], [undefined], [7n]].map(
+					(value) => [untyped({ repositoryIds: value }), "repositoryIds"] as const,
+				),
+			];
+			for (const [scope, named] of refused) {
+				// By owner, so a check made after the installation is discovered would already have sent a request.
+				yield* withApp([{ status: 200, body: [{ id: 7, account: { login: "acme" } }] }, tokenReply()], (app, script) =>
+					Effect.gen(function* () {
+						const error = yield* Effect.flip(app.token({ ...CREDENTIALS, owner: "acme", ...scope }));
+						assert.strictEqual(error._tag, "GitHubAppError");
+						assert.strictEqual(error.kind, "token", named);
+						const cached = yield* Effect.flip(
+							Effect.provide(
+								app.cachedToken({ ...CREDENTIALS, installationId: 42, ...scope }),
+								InstallationTokenStore.layerTest(),
+							),
+						);
+						assert.strictEqual(cached.reason, error.reason, `${named}: cachedToken refuses it too`);
+						assert.include(error.reason, named);
+						assert.strictEqual(script.count(), 0, `${named}: nothing may reach the wire`);
+					}),
+				);
+			}
+		}),
+	);
+
+	it.effect("sends a level this package does not know, for GitHub to decide", () =>
+		withApp([tokenReply()], (app, script) =>
+			Effect.gen(function* () {
+				yield* app.token({ ...REQUEST, ...untyped({ permissions: { contents: "maintain" } }) });
+				assert.deepStrictEqual(JSON.parse(script.calls[0]?.body ?? "null"), { permissions: { contents: "maintain" } });
+			}),
+		),
+	);
+
+	it.effect("token and scopedToken mint what was asked for when the request changes during the discovery", () =>
+		Effect.gen(function* () {
+			const members: ReadonlyArray<
+				(app: GitHubApp["Service"], request: TokenRequest) => Effect.Effect<InstallationToken, GitHubAppError>
+			> = [(app, request) => app.token(request), (app, request) => Effect.scoped(app.scopedToken(request))];
+			for (const mint of members) {
+				const script = scriptedFetch([
+					{
+						status: 200,
+						body: [
+							{ id: 7, account: { login: "acme" } },
+							{ id: 9, account: { login: "other" } },
+						],
+					},
+					tokenReply(),
+					{ status: 204 },
+				]);
+				const permissions: Record<string, PermissionLevel> = { contents: "read" };
+				const repositories = ["a"];
+				const request: { -readonly [K in keyof TokenRequest]: TokenRequest[K] } = {
+					...CREDENTIALS,
+					owner: "acme",
+					permissions,
+					repositories,
+				};
+				const changing: typeof globalThis.fetch = (input, init) => {
+					// The walk is in flight, so the token has not been asked for yet.
+					if (script.count() === 0) {
+						permissions.contents = "write";
+						repositories.push("b");
+						request.owner = "other";
+						request.appId = "Iv1.other";
+						request.repositories = undefined;
+					}
+					return script.fetch(input, init);
+				};
+				const token = yield* Effect.provide(
+					Effect.flatMap(GitHubApp, (app) => mint(app, request)),
+					GitHubApp.layerWith({ retry: NO_RETRY }).pipe(Layer.provide(fetchClient(changing))),
+				);
+				assert.strictEqual(token.installationId, 7);
+				assert.include(script.calls[1]?.url ?? "", "/app/installations/7/access_tokens");
+				assert.deepStrictEqual(JSON.parse(script.calls[1]?.body ?? "null"), {
+					permissions: { contents: "read" },
+					repositories: ["a"],
+				});
+				const [, claims = ""] = (script.calls[1]?.headers.authorization ?? "").split(".");
+				assert.include(Buffer.from(claims, "base64url").toString("utf8"), '"iss":"Iv1.test"');
+			}
+		}),
+	);
+
+	it.effect("token and scopedToken refuse an installation id that is given and malformed, and send nothing", () =>
+		Effect.gen(function* () {
+			const members: ReadonlyArray<
+				(app: GitHubApp["Service"], request: TokenRequest) => Effect.Effect<InstallationToken, GitHubAppError>
+			> = [(app, request) => app.token(request), (app, request) => Effect.scoped(app.scopedToken(request))];
+			for (const mint of members) {
+				for (const id of [null, "42", 0, -1, 1.5, Number.NaN, 2 ** 53]) {
+					yield* withApp([tokenReply()], (app, script) =>
+						Effect.gen(function* () {
+							// An owner is there too: a malformed id is an error, not a reason to look the installation up.
+							const request = { ...CREDENTIALS, owner: "acme", installationId: id as number };
+							const error = yield* Effect.flip(mint(app, request));
+							assert.strictEqual(error.kind, "token", String(id));
+							assert.include(error.reason, "installationId", String(id));
+							assert.strictEqual(script.count(), 0, String(id));
+						}),
+					);
+				}
+			}
+		}),
+	);
+
+	it.effect("scopedToken narrows too", () =>
+		withApp([tokenReply(), { status: 204 }], (app, script) =>
+			Effect.gen(function* () {
+				yield* Effect.scoped(app.scopedToken({ ...REQUEST, permissions: { contents: "read" } }));
+				assert.deepStrictEqual(JSON.parse(script.calls[0]?.body ?? "null"), { permissions: { contents: "read" } });
+			}),
+		),
+	);
+
+	it.effect(
+		"a permission the installation lacks, or has at a lower level, fails with kind permission and GitHub's answer as its cause",
+		() =>
+			Effect.gen(function* () {
+				const messages = [NOT_GRANTED, LEVEL_NOT_GRANTED].flatMap((text) => [
+					text,
+					text.slice(0, -1),
+					text.toUpperCase(),
+				]);
+				for (const message of messages) {
+					yield* withApp([{ status: 422, body: { message } }], (app) =>
+						Effect.gen(function* () {
+							const error = yield* Effect.flip(app.token({ ...REQUEST, permissions: { issues: "write" } }));
+							assert.strictEqual(error.kind, "permission", message);
+							assert.instanceOf(error.cause, GitHubError);
+							if (error.cause instanceof GitHubError) assert.strictEqual(error.cause.status, 422);
+						}),
+					);
+				}
+			}),
+	);
+
+	it.effect("every other refusal keeps kind token", () =>
+		Effect.gen(function* () {
+			const others: ReadonlyArray<Reply> = [
+				{ status: 422, body: { message: "Validation Failed" } },
+				{
+					status: 422,
+					body: {
+						message:
+							"There is at least one repository that does not exist or is not accessible to the parent installation.",
+					},
+				},
+				{ status: 422, body: { message: `${NOT_GRANTED} Something else is wrong.` } },
+				{ status: 403, body: { message: NOT_GRANTED } },
+				{ status: 403, body: { message: LEVEL_NOT_GRANTED } },
+				{ status: 403, body: { message: "Resource not accessible by integration" } },
+			];
+			for (const reply of others) {
+				yield* withApp([reply], (app) =>
+					Effect.gen(function* () {
+						const error = yield* Effect.flip(app.token({ ...REQUEST, permissions: { issues: "write" } }));
+						assert.strictEqual(error.kind, "token", JSON.stringify(reply));
+					}),
+				);
+			}
+		}),
+	);
+
+	it.effect("a rotating clientLayer mints the replacement with the same scope", () =>
+		Effect.gen(function* () {
+			const script = scriptedFetch([
+				tokenReply({ expiresAt: "1970-01-01T00:00:00Z", token: "ghs_first" }),
+				{ status: 204 }, // revoke of the first
+				tokenReply({ token: "ghs_second" }),
+				{ status: 200, body: { default_branch: "main" } },
+				{ status: 204 }, // revoke on scope close
+			]);
+			const permissions: Record<string, PermissionLevel> = { contents: "read" };
+			const repositories = ["widgets"];
+			const request: { -readonly [K in keyof TokenRequest]: TokenRequest[K] } = {
+				...REQUEST,
+				permissions,
+				repositories,
+			};
+			yield* Effect.provide(
+				Effect.gen(function* () {
+					const client = yield* GitHubClient;
+					// The layer is built: what the caller does to its request now is not the client's scope.
+					permissions.contents = "write";
+					repositories.push("gadgets");
+					request.permissions = undefined;
+					request.installationId = 7;
+					yield* TestClock.adjust(Duration.seconds(1));
+					yield* client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" });
+				}),
+				GitHubApp.clientLayer(request, { retry: NO_RETRY }).pipe(Layer.provide(fetchClient(script.fetch))),
+			);
+			const mints = script.calls.filter((call) => call.url.includes("/access_tokens"));
+			for (const mint of mints) assert.include(mint.url, "/app/installations/42/");
+			assert.deepStrictEqual(
+				mints.map((call) => JSON.parse(call.body ?? "null")),
+				[
+					{ permissions: { contents: "read" }, repositories: ["widgets"] },
+					{ permissions: { contents: "read" }, repositories: ["widgets"] },
+				],
+			);
+		}),
+	);
+
+	it.effect("writes neither the scope nor the token to a span or a log", () =>
+		Effect.gen(function* () {
+			const logged: Array<string> = [];
+			const logger = Logger.make((entry) => {
+				logged.push(JSON.stringify(entry.message));
+			});
+			const script = scriptedFetch([tokenReply()]);
+			const { spans } = yield* Effect.provide(
+				SpanCapture.run(
+					Effect.gen(function* () {
+						yield* GitHubApp.cachedToken({ ...CREDENTIALS, installationId: 42, repositories: ["secret-widgets"] });
+						yield* Effect.logInfo("control");
+					}),
+				),
+				Layer.mergeAll(
+					GitHubApp.layerWith({ retry: NO_RETRY }).pipe(Layer.provide(fetchClient(script.fetch))),
+					InstallationTokenStore.layerMemory,
+					Logger.layer([logger]),
+				),
+			);
+			assert.include(
+				spans.map((span) => span.name),
+				"effected.github.GitHubApp.cachedToken",
+				"control: the spans were captured",
+			);
+			const written = JSON.stringify([spans.map((span) => [span.name, [...span.attributes]]), logged]);
+			assert.include(written, "control");
+			assert.notInclude(written, "secret-widgets");
+			assert.notInclude(written, "ghs_installation");
+		}),
+	);
+
+	it.effect("a failed mint writes neither the scope, the token nor the key to a failed span or a log", () =>
+		Effect.gen(function* () {
+			const failures: ReadonlyArray<readonly [string, Pick<TokenRequest, "repositoryIds">, Reply]> = [
+				["permission", {}, { status: 422, body: { message: NOT_GRANTED } }],
+				["another refusal", {}, { status: 403, body: { message: "Resource not accessible by integration" } }],
+				["an unreadable token", {}, { status: 201, body: { token: "ghs_installation", expires_at: "never" } }],
+				["a refused scope", { repositoryIds: [7] }, tokenReply()],
+			];
+			// The middle of the PEM body: its armour lines are not secret.
+			const keyText = privateKey.split("\n")[5] ?? assert.fail("no PEM body");
+			for (const [name, extra, reply] of failures) {
+				const started: Array<Tracer.NativeSpan> = [];
+				const tracer = Tracer.make({
+					span: (options) => {
+						const span = new Tracer.NativeSpan(options);
+						started.push(span);
+						return span;
+					},
+				});
+				const logged: Array<string> = [];
+				const logger = Logger.make((entry) => {
+					logged.push(inspect([entry.message, entry.cause], { depth: null, showHidden: true }));
+				});
+				const script = scriptedFetch([reply]);
+				yield* Effect.provide(
+					Effect.gen(function* () {
+						yield* Effect.flip(
+							GitHubApp.cachedToken({
+								...CREDENTIALS,
+								installationId: 42,
+								repositories: ["secret-widgets"],
+								...extra,
+							}),
+						);
+						yield* Effect.logInfo("control");
+					}),
+					Layer.mergeAll(
+						GitHubApp.layerWith({ retry: NO_RETRY }).pipe(Layer.provide(fetchClient(script.fetch))),
+						InstallationTokenStore.layerMemory,
+						Logger.layer([logger]),
+					),
+				).pipe(Effect.withTracer(tracer));
+				const failed = started.filter((span) => span.status._tag === "Ended" && Exit.isFailure(span.status.exit));
+				assert.include(
+					failed.map((span) => span.name),
+					"effected.github.GitHubApp.cachedToken",
+					`control: ${name} failed inside the span`,
+				);
+				const written = [
+					...logged,
+					...started.flatMap((span) => {
+						const exit = span.status._tag === "Ended" ? span.status.exit : assert.fail(`${span.name} did not end`);
+						const beside = inspect([span.attributes, span.events], { depth: null, showHidden: true });
+						// The exit of a request GitHub answered is the answer itself, for every route. This test is about failures.
+						return Exit.isSuccess(exit)
+							? [beside]
+							: [
+									beside,
+									inspect(exit, { depth: null, showHidden: true }),
+									JSON.stringify(exit),
+									Cause.pretty(exit.cause),
+								];
+					}),
+				].join("\n");
+				assert.include(written, "control");
+				assert.include(written, "GitHubAppError", `control: ${name} is in the exit that was searched`);
+				for (const secret of ["secret-widgets", "ghs_installation", keyText]) {
+					assert.notInclude(written, secret, name);
+				}
+			}
+		}),
+	);
+});
+
+layer(CryptoLive, { buildPerTest: true })("GitHubAppError.status", (it) => {
+	const REQUEST: TokenRequest = { ...CREDENTIALS, installationId: 42 };
+	type Call = (app: GitHubApp["Service"]) => Effect.Effect<unknown, GitHubAppError>;
+
+	it.effect("is GitHub's status, for every kind GitHub can answer with a failure", () =>
+		Effect.gen(function* () {
+			const cases: ReadonlyArray<readonly [GitHubAppError["kind"], number, string, Call]> = [
+				["token", 403, "Resource not accessible by integration", (app) => app.token(REQUEST)],
+				["permission", 422, NOT_GRANTED, (app) => app.token(REQUEST)],
+				["installation", 401, "Bad credentials", (app) => app.installations(CREDENTIALS)],
+				["installation", 502, "Bad gateway", (app) => app.token({ ...CREDENTIALS, owner: "acme" })],
+				["identity", 404, "Not Found", (app) => app.identity(CREDENTIALS)],
+				["identity", 404, "Not Found", (app) => app.botUser({ slug: "my-app" })],
+				["revoke", 401, "Bad credentials", (app) => app.revoke(Redacted.make("ghs_spent"))],
+			];
+			for (const [kind, status, message, call] of cases) {
+				yield* withApp([{ status, body: { message } }], (app) =>
+					Effect.gen(function* () {
+						const error = yield* Effect.flip(call(app));
+						assert.deepStrictEqual([error.kind, error.status], [kind, status]);
+						assert.strictEqual(error.message, `GitHub App ${kind} failed: ${message}`);
+					}),
+				);
+			}
+		}),
+	);
+
+	it.effect("is absent when no failure status came from GitHub", () =>
+		Effect.gen(function* () {
+			const unreadable: Reply = { status: 201, body: { token: "ghs_x", expires_at: "never" } };
+			const cases: ReadonlyArray<readonly [string, GitHubAppError["kind"], Reply, Call]> = [
+				["a refused scope", "token", tokenReply(), (app) => app.token({ ...REQUEST, repositories: [] })],
+				["a bad key", "jwt", tokenReply(), (app) => app.token({ ...REQUEST, privateKey: Redacted.make("not a key") })],
+				["no installation", "installation", { status: 200, body: [] }, (app) => app.token(CREDENTIALS)],
+				["an unreadable token", "token", unreadable, (app) => app.token(REQUEST)],
+				["an unreadable user", "identity", { status: 200, body: {} }, (app) => app.botUser({ slug: "my-app" })],
+			];
+			for (const [name, kind, reply, call] of cases) {
+				yield* withApp([reply], (app) =>
+					Effect.gen(function* () {
+						const error = yield* Effect.flip(call(app));
+						assert.strictEqual(error.kind, kind, name);
+						assert.notProperty(error, "status", name);
+					}),
+				);
+			}
+			const offline = yield* Effect.provide(
+				Effect.flip(Effect.flatMap(GitHubApp, (app) => app.token(REQUEST))),
+				GitHubApp.layerWith({ retry: NO_RETRY }).pipe(
+					Layer.provide(fetchClient(() => Promise.reject(new TypeError("fetch failed")))),
+				),
+			);
+			assert.strictEqual(offline.kind, "token");
+			assert.instanceOf(offline.cause, GitHubError, "control: the failure came from the transport");
+			assert.notProperty(offline, "status");
+		}),
+	);
+
+	it.effect("changes neither the message nor what a log writes", () =>
+		Effect.gen(function* () {
+			// Made on one line, so that their stacks are the same too.
+			const [plain, answered] = [{}, { status: 422 }].map(
+				(extra) => new GitHubAppError({ kind: "token", reason: "no", ...extra }),
+			);
+			if (plain === undefined || answered === undefined) return assert.fail("two errors");
+			assert.strictEqual(answered.status, 422, "control: only one has a status");
+			assert.notProperty(plain, "status");
+			const write = (error: GitHubAppError) =>
+				Effect.gen(function* () {
+					const logged: Array<string> = [];
+					const loggers = [Logger.formatJson, Logger.formatLogFmt, Logger.formatSimple].map((format) =>
+						Logger.map(format, (line) => {
+							logged.push(line);
+						}),
+					);
+					yield* Effect.provide(Effect.logError("mint failed", Cause.fail(error)), Logger.layer(loggers));
+					return [error.message, String(error), Cause.pretty(Cause.fail(error)), ...logged];
+				});
+			const written = yield* write(answered);
+			assert.include(written.join("\n"), "GitHub App token failed: no", "control");
+			assert.strictEqual(written.length, 6);
+			assert.deepStrictEqual(written, yield* write(plain));
 		}),
 	);
 });

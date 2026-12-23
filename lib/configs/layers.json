@@ -29,7 +29,7 @@
 			"@effected/schemastore",
 			"@effected/walker"
 		],
-		["@effected/oidc", "@effected/s3", "@effected/webhooks"],
+		["@effected/oauth", "@effected/oidc", "@effected/s3", "@effected/webhooks"],
 		[
 			"@effected/commands",
 			"@effected/env",

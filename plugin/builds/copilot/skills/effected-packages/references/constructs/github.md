@@ -79,8 +79,8 @@
 | `GitBranchShape` | Interface | Branch refs in GitHub's Git Database API. | |
 | `GitCommit` | Class | Read commits and build trees and commits through GitHub's Git Database API, including a one-call "commit these files onto a branch". | build a git tree and commit files onto a branch |
 | `GitCommitShape` | Interface | Commits and trees in GitHub's Git Database API. | |
-| `GitHubApp` | Class | GitHub App authentication: mint, revoke and identify. | mint scope revoke installation tokens, client as the app via jwt, cache tokens across requests |
-| `GitHubAppError` | Class | A GitHub App call failed. | a github app authentication call failed, jwt token revoke identity or installation lookup failure |
+| `GitHubApp` | Class | GitHub App authentication: mint, revoke and identify. | mint scope revoke installation tokens, narrow a token to permissions and repositories, client as the app via jwt, cache tokens across requests |
+| `GitHubAppError` | Class | A GitHub App call failed. | a github app authentication call failed, jwt token revoke identity or installation lookup failure, permission not granted to the installation |
 | `GitHubAppOptions` | Interface | Transport settings for the app's own API calls. | |
 | `GitHubAppShape` | Interface | The app-authentication surface. | |
 | `GitHubClient` | Class | The typed GitHub API client. | the typed github rest and graphql transport: one request, one paginated read |

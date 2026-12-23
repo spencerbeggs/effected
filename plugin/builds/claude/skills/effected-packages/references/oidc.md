@@ -67,4 +67,4 @@ const layer = SigstoreSigner.layer.pipe(Layer.provide(IdentityToken.layerStatic(
 
 ## Not included
 
-Authorization-code or PKCE flows, userinfo and token endpoints, a session or cookie layer, and non-OIDC token formats. Signing and raw JWKS handling are `@effected/jwt`.
+Signing a person in with the authorization-code flow and PKCE, which is [`@effected/oauth`](oauth.md); userinfo, a session or cookie layer, and non-OIDC token formats. Signing and raw JWKS handling are `@effected/jwt`.

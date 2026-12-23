@@ -487,7 +487,8 @@ describe("AtomicFile.write", () => {
 						[TARGET]: MemoryFileSystem.symlink("alias/../landing.txt"),
 					},
 					{
-						// Node's realpath answers ENOENT for this shape, while memfs follows it. The rename fault proves no temp path ran.
+						// Stands in for a realPath that applies link text lexically; memfs follows the link. The rename fault proves
+						// that no temp path ran.
 						faults: {
 							realPath: (path) => (path === TARGET ? Effect.fail(failure("realPath", path, "NotFound")) : undefined),
 							rename: (from) => Effect.fail(failure("rename", from)),
