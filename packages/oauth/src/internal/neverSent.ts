@@ -8,11 +8,12 @@ const UNOPENED: ReadonlySet<unknown> = new Set([
 	"ECONNREFUSED",
 	"ENETUNREACH",
 	"EHOSTUNREACH",
+	"ETIMEDOUT",
 	"UND_ERR_CONNECT_TIMEOUT",
 ]);
 
-/** The codes an open socket gives too, when its network goes away: they prove something only where `connect` failed. */
-const CONNECT_ONLY: ReadonlySet<unknown> = new Set(["ENETUNREACH", "EHOSTUNREACH"]);
+/** The codes an open socket gives too, when its network goes away or is silent: they prove something only from `connect`. */
+const CONNECT_ONLY: ReadonlySet<unknown> = new Set(["ENETUNREACH", "EHOSTUNREACH", "ETIMEDOUT"]);
 
 /** The calls that come before a connection: `connect`, `dns.lookup`'s `getaddrinfo`, and `dns.resolve`'s `queryA` and kin. */
 const OPENING = /^(?:connect|getaddrinfo|query[A-Z][A-Za-z]*)$/;

@@ -135,6 +135,22 @@ describe("accessToken", () => {
 		}),
 	);
 
+	inWorld("a connection that timed out before it opened keeps the sign-in, and the next call refreshes", {}, (world) =>
+		Effect.gen(function* () {
+			const { expiresAt } = yield* signedIn(world);
+			yield* anHourLater;
+			const session = yield* world.makeSession();
+			const connect = (code: string) => Object.assign(new Error(`connect ${code}`), { code, syscall: "connect" });
+			world.hooks.loses = new TypeError("fetch failed", {
+				cause: Object.assign(new AggregateError([connect("ETIMEDOUT"), connect("ENETUNREACH")]), { code: "ETIMEDOUT" }),
+			});
+			assert.strictEqual(yield* outcome(session.accessToken), "refresh not_sent");
+			assertHolds(yield* world.stored, { expiresAt, pending: undefined });
+			assert.strictEqual(yield* outcome(session.accessToken), access(2));
+			assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
+		}),
+	);
+
 	const unspent: ReadonlyArray<readonly [TestAuthBehaviour, string]> = [
 		[{ status: 400, body: '{"error":"invalid_request"}' }, "refresh refused 400 invalid_request"],
 		["refuse", "refresh refused 401 invalid_client"],

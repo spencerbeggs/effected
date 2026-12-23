@@ -3,7 +3,7 @@
 import { assert, it } from "@effect/vitest";
 import type { Duration, Scope } from "effect";
 import { Context, Effect, Exit, Layer, Option, Redacted } from "effect";
-import { HttpClient } from "effect/http";
+import { HttpClient, HttpClientError } from "effect/http";
 import { TestClock } from "effect/testing";
 import type { OAuthClientOptions, OAuthExpired } from "../../src/index.js";
 import { OAuthClient, OAuthRequestFailed, Pkce, TokenSet } from "../../src/index.js";
@@ -91,10 +91,19 @@ export const makeWorld = <E = never>({ validate, endpoints, timeout, ...serverOp
 	Effect.gen(function* () {
 		const server = TestAuthServer.make(serverOptions);
 		const issuer = Context.get(yield* Layer.build(server.layer), HttpClient.HttpClient);
-		/** Runs when the issuer has acted on a request, before the client hears of it. */
-		const hooks = { afterRequest: Effect.void as Effect.Effect<void> };
+		/** `afterRequest` runs when the issuer has acted on a request, before the client hears of it. `loses` is why the next one does not reach it. */
+		const hooks: { afterRequest: Effect.Effect<void>; loses?: unknown } = { afterRequest: Effect.void };
 		const http = HttpClient.make((request) =>
-			issuer.execute(request).pipe(Effect.ensuring(Effect.suspend(() => hooks.afterRequest))),
+			Effect.suspend(() => {
+				const { loses: cause } = hooks;
+				if (cause === undefined) {
+					return issuer.execute(request).pipe(Effect.ensuring(Effect.suspend(() => hooks.afterRequest)));
+				}
+				delete hooks.loses;
+				return Effect.fail(
+					new HttpClientError.HttpClientError({ reason: new HttpClientError.TransportError({ request, cause }) }),
+				);
+			}),
 		);
 		const clientWith = <E2 = never>(over: Pick<WorldOptions<E2>, "validate" | "endpoints"> = {}) =>
 			OAuthClient.make({

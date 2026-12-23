@@ -157,6 +157,7 @@ describe("a request without an answer", () => {
 		["ECONNREFUSED", "connect"],
 		["ENETUNREACH", "connect"],
 		["EHOSTUNREACH", "connect"],
+		["ETIMEDOUT", "connect"],
 		// The codes that a connection already open never gives need no syscall.
 		["UND_ERR_CONNECT_TIMEOUT", undefined],
 		["ENOTFOUND", undefined],
@@ -178,11 +179,15 @@ describe("a request without an answer", () => {
 			const unreachable = coded("ENETUNREACH", "connect");
 			assert.strictEqual(yield* reasonOf(wrapped(all(refused, unreachable))), "not_sent");
 			assert.strictEqual(yield* reasonOf(wrapped(all(unreachable, refused))), "not_sent");
+			// What Node gives for a slow IPv4 address on a machine with no IPv6 route.
+			const slow = coded("ETIMEDOUT", "connect");
+			assert.strictEqual(yield* reasonOf(wrapped(all(slow, unreachable))), "not_sent");
+			assert.strictEqual(yield* reasonOf(wrapped(all(unreachable, slow))), "not_sent");
 		}),
 	);
 
 	// An open socket gives these too, once the form may have left on it.
-	for (const code of ["EHOSTUNREACH", "ENETUNREACH", "ECONNREFUSED"]) {
+	for (const code of ["EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT", "ECONNREFUSED"]) {
 		for (const syscall of ["read", "write", ...(code === "ECONNREFUSED" ? [] : [undefined])]) {
 			it.effect(`is in doubt on ${code} from ${syscall ?? "no call it names"}, alone or as one address of two`, () =>
 				Effect.gen(function* () {
@@ -237,10 +242,10 @@ describe("a request without an answer", () => {
 	cyclic.cause = cyclic;
 	const inDoubt: ReadonlyArray<readonly [string, unknown]> = [
 		["a reset connection", wrapped(coded("ECONNRESET", "read"))],
-		["a timeout of the socket", wrapped(coded("ETIMEDOUT", "connect"))],
+		["a timeout of the socket", wrapped(coded("ETIMEDOUT", "read"))],
 		["an error with no code", wrapped(new Error("lost"))],
 		["an error with no cause", new TypeError("fetch failed")],
-		["one address that may have been reached", wrapped(all(refused(), coded("ETIMEDOUT", "connect")))],
+		["one address that may have been reached", wrapped(all(refused(), coded("ETIMEDOUT", "read")))],
 		["an aggregate that names no error", wrapped(all())],
 		["a listed code over an unlisted one", wrapped(refused(coded("ECONNRESET", "read")))],
 		["an unlisted code over a listed one", wrapped(coded("UND_ERR_SOCKET", undefined, refused()))],
