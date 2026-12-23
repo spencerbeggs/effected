@@ -528,6 +528,9 @@ export class ActionEnvironment extends Context.Service<ActionEnvironment, Action
 	 * A failing read is injected the way {@link ActionEnvironment.makeTest}
 	 * describes: unset a variable with `""`.
 	 *
+	 * A real `tar`, `zip` or `unzip` that the package starts under this layer gets
+	 * these variables only. Pass `PATH` where it is not on the system's default path.
+	 *
 	 * @example
 	 * ```ts
 	 * import { ActionEnvironment } from "@effected/github-actions";

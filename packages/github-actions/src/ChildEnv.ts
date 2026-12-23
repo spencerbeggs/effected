@@ -414,7 +414,8 @@ export class ChildEnv {
 	 * secrets are still the caller's to add, as on `actionPrivate`.
 	 *
 	 * The programs this package starts for its own work (`tar`, `zip`, `unzip`,
-	 * `pwsh`, `icacls` and the `npm --version` probe) run without this set.
+	 * `pwsh`, `icacls` and the `npm --version` probe) run without this set. The
+	 * `git` that `Checkout` starts is the exception: it gets the whole environment.
 	 *
 	 * @example
 	 * ```ts

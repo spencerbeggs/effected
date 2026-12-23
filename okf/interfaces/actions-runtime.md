@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T16:47:36Z
+  at: 2026-12-23T16:51:52Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:31.377Z
@@ -32,7 +32,7 @@ verified:
     at: 2026-12-10T15:37:14Z
 x-okfit-integrity:
   generated:
-    body: a143f72e9a15ae81
+    body: dfdff6aeb2e4034b
   verified:
     by: human:spencer
     at: 2026-12-10T15:37:14Z
@@ -430,6 +430,7 @@ together (`actionPrivate`'s names and prefixes plus `runnerFiles`), for a
 child that should reach none of it: every program the package starts for its
 own work (the archivers, the ambient `npm --version` probe, the checkout's
 `icacls`) runs under `ChildEnv.withhold(env, ChildEnv.actionAndStepPrivate)`.
+The checkout's `git` is the exception: it gets the whole environment.
 
 `ChildSpawn` is the second pure builder, over `ChildEnv`: core `ChildProcess`
 command options with an action's defaults, and throwaway runner files. It

@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T16:47:36Z
+  at: 2026-12-23T16:51:52Z
 x-okfit-integrity:
   generated:
-    body: e3b8e195968872cd
+    body: 1bf6598511ae7a15
 ---
 
 # github-actions
@@ -74,7 +74,7 @@ runs in the environment `internal/helperEnvironment.ts` builds: what
 merged back in from `process.env`. A
 command handed to `ActionLogger.command` keeps the caller's own kill
 options, and the checkout's git spawns run through [`git`](git.md), whose
-per-run timeout sets none. No `@actions/*` package is a
+per-run timeout sets none and which gives git the whole environment. No `@actions/*` package is a
 dependency: the cache, artifact and tool-cache protocols are implemented
 directly against their HTTP APIs, because the official cache client alone
 drags a dependency tree larger than this package; globbing is
