@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubApp.ts
 tags: [bundle, security]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T16:58:09Z
+  at: 2026-12-23T17:25:14Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:25.629Z
@@ -28,7 +28,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: fcc926e851ef8bb1
+    body: 4febadee36996d86
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -170,7 +170,8 @@ body. Every member that takes a `TokenRequest` narrows, a rotating
   and with or without its period. "The level of access for permissions
   requested are not granted to this installation." was seen from GitHub on
   2026-12-23, for `write` where the installation had `read`. "The permissions
-  requested are not granted to this installation." comes from a public report.
+  requested are not granted to this installation." was seen on the same day,
+  with status 422, for a permission the installation lacks altogether.
   Every other refusal is `token`, and so would a changed wording be. A
   repository that does not exist or that the installation cannot reach is a
   422 of kind `token`, also seen on that day.
