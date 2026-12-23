@@ -1,7 +1,9 @@
-import { HttpMetrics, HttpTracing } from "@effected/http";
-import { Cause, Effect } from "effect";
+import type { HttpBodyTooLargeError } from "@effected/http";
+import { HttpMetrics, HttpTracing, ResponseBody } from "@effected/http";
+import type { ByteSize } from "effect";
+import { Cause, Context, Effect, Exit } from "effect";
 import type { HttpClientResponse, HttpMethod } from "effect/http";
-import { HttpBody, HttpClient, HttpClientError, HttpClientRequest } from "effect/http";
+import { FetchHttpClient, HttpBody, HttpClient, HttpClientError, HttpClientRequest } from "effect/http";
 import { outbound } from "./metrics.js";
 
 /**
@@ -176,3 +178,78 @@ export const sendOver = (
 			),
 		);
 };
+
+/** A response read once: its body up to a limit, and what was wrong with a longer one. */
+export interface BoundedResponse extends WireResponse {
+	/** Set when the body ran past the limit, and `bytes` is then empty. */
+	readonly oversize: HttpBodyTooLargeError | undefined;
+}
+
+const NO_BYTES = new Uint8Array(0);
+
+/**
+ * A GET over `client` that follows no redirect and reads at most `limitOf(status)` bytes of the body, or none when
+ * that is `undefined`.
+ *
+ * @remarks
+ * For a request whose answer, or whose own URL, holds a signed address. So nothing of the exchange but the
+ * {@link BoundedResponse} comes out of it: any failure is a {@link TransportFailure}, and it is replaced in an
+ * uninterruptible region, because core skips a recovery handler while an interruption is pending, and a failure that a
+ * dying finalizer turned into a defect would then reach the caller's span with the request in it. The response's scope closes here, so a body that was not
+ * read to its end releases its connection.
+ *
+ * A fetch-backed client is told not to follow the redirect (`redirect: "manual"`). A client the application wrapped
+ * in `HttpClient.followRedirects` still follows it, and the caller sees the final status.
+ */
+export const getOnce =
+	(client: HttpClient.HttpClient) =>
+	(
+		url: string,
+		headers: Readonly<Record<string, string>>,
+		limitOf: (status: number) => ByteSize.ByteSize | undefined,
+	): Effect.Effect<BoundedResponse, TransportFailure> => {
+		const single = HttpClient.withScope(
+			HttpClient.transformResponse(HttpTracing.withoutPropagation(client), recoverResponse),
+		);
+		const exchange = Effect.scoped(
+			Effect.gen(function* () {
+				const response = yield* single.execute(toRequest({ method: "GET", url, headers, body: undefined }));
+				const base = { status: response.status, url: response.url, headers: response.headers };
+				const limit = limitOf(response.status);
+				if (limit === undefined) return { ...base, bytes: NO_BYTES, oversize: undefined };
+				return yield* ResponseBody.readLimited(response, { maxBytes: limit }).pipe(
+					Effect.map((bytes): BoundedResponse => ({ ...base, bytes, oversize: undefined })),
+					Effect.catchTag("HttpBodyTooLargeError", (oversize) =>
+						Effect.succeed<BoundedResponse>({ ...base, bytes: NO_BYTES, oversize }),
+					),
+				);
+			}),
+		).pipe(
+			HttpMetrics.observeAttempt(
+				outbound,
+				"GET",
+				(response: BoundedResponse) => response.status,
+				() => "no-response",
+			),
+			withManualRedirect,
+			// A span ends with the response or the error itself, and either holds the address. Redacting the `location`
+			// attribute would leave it there.
+			Effect.withTracerEnabled(false),
+		);
+		return Effect.uninterruptibleMask((restore) =>
+			Effect.flatMap(Effect.exit(restore(exchange)), (exit): Effect.Effect<BoundedResponse, TransportFailure> => {
+				if (Exit.isSuccess(exit)) return Effect.succeed(exit.value);
+				return Cause.hasInterruptsOnly(exit.cause)
+					? Effect.interrupt
+					: Effect.fail(new TransportFailure(failureReason(exit.cause)));
+			}),
+		);
+	};
+
+const withManualRedirect = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+	Effect.contextWith((context: Context.Context<R>) =>
+		Effect.provideService(effect, FetchHttpClient.RequestInit, {
+			...Context.getOrUndefined(context, FetchHttpClient.RequestInit),
+			redirect: "manual",
+		}),
+	) as Effect.Effect<A, E, R>;

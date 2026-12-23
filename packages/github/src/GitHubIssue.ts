@@ -1,6 +1,6 @@
-import { Context, Effect, Layer, Schema } from "effect";
+import { Context, Effect, Layer, Option, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
-import type { GitHubError } from "./GitHubError.js";
+import { GitHubError } from "./GitHubError.js";
 import type { GitHubGraphQLError } from "./GraphQL.js";
 import { GraphQLDocument } from "./GraphQL.js";
 import { numericId } from "./internal/ids.js";
@@ -133,6 +133,20 @@ const CrossReferencedDocument = GraphQLDocument.make({
 })<{ readonly owner: string; readonly repo: string; readonly issueNumber: number }>();
 
 /**
+ * A label a repository defines.
+ *
+ * @public
+ */
+export class LabelInfo extends Schema.Class<LabelInfo>("LabelInfo")({
+	/** The name, as the repository spells it. */
+	name: Schema.String,
+	/** Six hexadecimal digits, without a `#`. */
+	color: Schema.String,
+	/** Empty when the label has no description. */
+	description: Schema.String,
+}) {}
+
+/**
  * Read, list, close and comment on issues, and resolve the issues a pull
  * request closes.
  *
@@ -154,6 +168,16 @@ export interface GitHubIssueShape {
 	}) => Effect.Effect<ReadonlyArray<IssueInfo>, GitHubError, Repo>;
 	/** Close an issue. `reason` is sent as `state_reason` when given; unset, GitHub chooses. */
 	readonly close: (number: number, reason?: "completed" | "not_planned") => Effect.Effect<void, GitHubError, Repo>;
+	/**
+	 * Read one label of the repository by name, or `Option.none()` when it has none of that name.
+	 *
+	 * @remarks
+	 * Adding a label GitHub does not know to an issue or a pull request creates
+	 * it, so ask first to add only labels that exist. GitHub compares names
+	 * without case, and answers a repository the token cannot see as it answers
+	 * a missing label, so that reads as `none` too.
+	 */
+	readonly labelOption: (name: string) => Effect.Effect<Option.Option<LabelInfo>, GitHubError, Repo>;
 	/** Post a comment and return its id. */
 	readonly comment: (number: number, body: string) => Effect.Effect<number, GitHubError, Repo>;
 	/**
@@ -245,6 +269,7 @@ export class GitHubIssue extends Context.Service<GitHubIssue, GitHubIssueShape>(
 		get: overrides.get ?? (() => dies("get")),
 		list: overrides.list ?? (() => dies("list")),
 		close: overrides.close ?? (() => dies("close")),
+		labelOption: overrides.labelOption ?? (() => dies("labelOption")),
 		comment: overrides.comment ?? (() => dies("comment")),
 		commentOnce: overrides.commentOnce ?? (() => dies("commentOnce")),
 		linkedIssues: overrides.linkedIssues ?? (() => dies("linkedIssues")),
@@ -326,6 +351,25 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 			state: "closed",
 			...(reason !== undefined ? { state_reason: reason } : {}),
 		});
+	}),
+
+	labelOption: Effect.fn("effected.github.GitHubIssue.labelOption")(function* (name: string) {
+		const { owner, repo } = yield* Repo;
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
+		// An empty name leaves the route of the list of labels.
+		if (name === "") {
+			return yield* new GitHubError({
+				kind: "rejected",
+				operation: "GitHubIssue.labelOption",
+				reason: "a label's name is not empty",
+			});
+		}
+		return yield* client.request("GET /repos/{owner}/{repo}/labels/{name}", { owner, repo, name }).pipe(
+			Effect.map((label) =>
+				Option.some(LabelInfo.make({ name: label.name, color: label.color, description: label.description ?? "" })),
+			),
+			Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed(Option.none<LabelInfo>())),
+		);
 	}),
 
 	comment: Effect.fn("effected.github.GitHubIssue.comment")(function* (number: number, body: string) {

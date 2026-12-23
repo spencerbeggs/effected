@@ -1,6 +1,7 @@
+import type { HttpBodyTooLargeError } from "@effected/http";
 import { HttpMetrics } from "@effected/http";
 import type { OctokitResponse } from "@octokit/types";
-import { Clock, Effect, Option, Redacted, Ref } from "effect";
+import { ByteSize, Clock, Effect, Option, Redacted, Ref } from "effect";
 import type { HttpClient } from "effect/http";
 import { Headers, HttpMethod } from "effect/http";
 import { GitHubError, readRateLimitHeaders } from "../GitHubError.js";
@@ -12,7 +13,7 @@ import { rawRequestRefusal, refusedRequest, reservedParamReason, routeReason } f
 import type { EndpointDefaults, EndpointRequest } from "./endpoint.js";
 import { DEFAULT_ACCEPT, asRecord, endpoint, isPlainObject } from "./endpoint.js";
 import type { TransportFailure, WireResponse } from "./http.js";
-import { sendOver } from "./http.js";
+import { getOnce, sendOver } from "./http.js";
 import { outbound, routeMethod } from "./metrics.js";
 import type { PageSource } from "./paginate.js";
 import { Attr } from "./telemetry.js";
@@ -73,6 +74,19 @@ export interface Transport {
 		params: Record<string, unknown>,
 		baseUrl: string,
 	) => Effect.Effect<OctokitResponse<A>, GitHubError>;
+	/**
+	 * The body a route redirects to: the route is asked with the token, and the address it answers without it.
+	 *
+	 * @remarks
+	 * The address is a credential. It is in no failure, log or span: neither request is traced ({@link getOnce}). A storage failure is retryable
+	 * (`kind: "transport"`, its status in the reason only), and a retry asks for a new address.
+	 */
+	readonly download: (
+		operation: string,
+		route: string,
+		params: Record<string, unknown>,
+		limit: ByteSize.ByteSize,
+	) => Effect.Effect<Uint8Array, GitHubError | HttpBodyTooLargeError>;
 	/**
 	 * A single-use page cursor over a paginating route, confined to the
 	 * configured API host: a first page or a `Link` next page on any other
@@ -236,12 +250,17 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 		 * no call header replaces it. Every answer's rate-limit headers are
 		 * recorded, a failure's included.
 		 */
+		const headersOf = (request: EndpointRequest): Record<string, string> => {
+			const headers: Record<string, string> = {};
+			for (const [name, value] of Object.entries(request.headers)) headers[name] = String(value);
+			headers["x-github-api-version"] ??= options.apiVersion;
+			if (authorization !== undefined) headers.authorization = authorization;
+			return headers;
+		};
+
 		const exchange = (request: EndpointRequest): Effect.Effect<Answer, Failure> =>
 			Effect.suspend(() => {
-				const headers: Record<string, string> = {};
-				for (const [name, value] of Object.entries(request.headers)) headers[name] = String(value);
-				headers["x-github-api-version"] ??= options.apiVersion;
-				if (authorization !== undefined) headers.authorization = authorization;
+				const headers = headersOf(request);
 				let body: string | Uint8Array | undefined;
 				try {
 					body = serializeBody(request.body);
@@ -348,6 +367,61 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 					: sendRoute<A>(operation, route, target);
 			});
 
+		const get = getOnce(options.client);
+
+		/** The address a route redirects to. Every other answer is a failure. */
+		const redirectOf = (operation: string, request: EndpointRequest): Effect.Effect<string, GitHubError> =>
+			get(request.url, headersOf(request), (status) => (status >= 400 ? ERROR_BODY_LIMIT : undefined)).pipe(
+				Effect.mapError((failure): Failure => ({ _tag: "Transport", failure })),
+				Effect.tap((response) => record(response.headers)),
+				Effect.flatMap((response): Effect.Effect<string, Failure | GitHubError> => {
+					if (response.status >= 400) {
+						return Effect.fail({ _tag: "Answer", answer: readAnswer("GET", response).answer });
+					}
+					if (response.status < 300) {
+						return Effect.fail(
+							refusedRequest(
+								operation,
+								`answered ${response.status} where a redirect to storage was expected; provide an HttpClient that does not follow redirects itself`,
+							),
+						);
+					}
+					const address = storageAddress(response.headers.location);
+					return address === undefined
+						? Effect.fail(GitHubError.decode(operation, "the redirect to storage names no https address"))
+						: Effect.succeed(address);
+				}),
+				Effect.catch((failure) =>
+					failure._tag === "GitHubError" ? Effect.fail(failure) : restError(operation)(failure),
+				),
+			);
+
+		const download = (
+			operation: string,
+			route: string,
+			params: Record<string, unknown>,
+			limit: ByteSize.ByteSize,
+		): Effect.Effect<Uint8Array, GitHubError | HttpBodyTooLargeError> =>
+			Effect.suspend(() => {
+				const reason = rawRequestRefusal(expand, route, params, apiOrigin);
+				if (reason !== undefined) return Effect.fail(refusedRequest(operation, reason));
+				const request = expand(route, params);
+				const userAgent = { "user-agent": String(defaults.headers["user-agent"]) };
+				const attempt = Effect.flatMap(redirectOf(operation, request), (address) =>
+					get(address, userAgent, (status) => (isOk(status) ? limit : undefined)).pipe(
+						Effect.mapError((failure) => storageFailure(operation, failure.message, failure)),
+						Effect.filterOrFail(
+							(response) => isOk(response.status),
+							(response) => storageFailure(operation, `the storage host answered ${response.status}`),
+						),
+					),
+				);
+				// An oversized body is an answer here, so it is never tried again.
+				return Effect.flatMap(withRetry(operation, routeMethod(route), attempt), (response) =>
+					response.oversize === undefined ? Effect.succeed(response.bytes) : Effect.fail(response.oversize),
+				);
+			});
+
 		const pageSource = <A>(operation: string, route: string, params: Record<string, unknown>): PageSource<A> => {
 			// The walk `@octokit/plugin-paginate-rest`'s iterator made, and the one
 			// engine for every live list read. The first page is the expanded
@@ -441,7 +515,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 				),
 			);
 
-		return { request, requestAt, pageSource, graphql, rateLimit: Ref.get(snapshot) };
+		return { request, requestAt, download, pageSource, graphql, rateLimit: Ref.get(snapshot) };
 	});
 
 /**
@@ -556,3 +630,18 @@ const graphqlThrowable = (failure: Failure): unknown => {
 		}
 	}
 };
+
+/** The most of a refusal's body worth reading for its message. */
+const ERROR_BODY_LIMIT = ByteSize.fromInputUnsafe("1 MiB");
+
+const isOk = (status: number): boolean => status >= 200 && status < 300;
+
+/** A redirect's target when it is an absolute https URL. */
+const storageAddress = (location: string | undefined): string | undefined => {
+	if (location === undefined || !URL.canParse(location)) return undefined;
+	return new URL(location).protocol === "https:" ? location : undefined;
+};
+
+/** Retryable, and without a `status`, which would read as GitHub's own answer. */
+const storageFailure = (operation: string, reason: string, cause?: TransportFailure): GitHubError =>
+	new GitHubError({ kind: "transport", operation, reason, ...(cause === undefined ? {} : { cause }) });

@@ -82,6 +82,46 @@ export class CreatedCommit extends Schema.Class<CreatedCommit>("CreatedCommit")(
 }) {}
 
 /**
+ * One entry of a tree read by {@link GitCommitShape.readTree}.
+ *
+ * @public
+ */
+export class TreeEntry extends Schema.Class<TreeEntry>("TreeEntry")({
+	/** The path from the root of the tree that was read. */
+	path: Schema.String,
+	/**
+	 * Git's file mode: `"100644"` a file, `"100755"` an executable file,
+	 * `"120000"` a symbolic link, `"040000"` a directory, `"160000"` a
+	 * submodule. An old repository can hold others, so it is a plain string.
+	 */
+	mode: Schema.String,
+	/** `"blob"` a file or a symbolic link, `"tree"` a directory, `"commit"` a submodule. */
+	type: Schema.Literals(["blob", "tree", "commit"]),
+	/** The sha of the entry's own object. */
+	sha: Schema.String,
+	/** A blob's size in bytes. */
+	size: Schema.optionalKey(Schema.Int),
+}) {}
+
+/**
+ * GitHub cut a tree off, so what it sent is not all of it.
+ *
+ * @remarks
+ * A failure and not a flag, because a file past the cut would look absent. Read
+ * the tree one directory at a time instead, with `recursive: false`.
+ *
+ * @public
+ */
+export class TreeTruncatedError extends Schema.TaggedError<TreeTruncatedError>()("TreeTruncatedError", {
+	/** The sha or ref that was read. */
+	tree: Schema.String,
+}) {
+	override get message(): string {
+		return `GitHub cut off the tree of ${this.tree}: it holds more entries than one response carries`;
+	}
+}
+
+/**
  * Commits and trees in GitHub's Git Database API.
  *
  * @public
@@ -89,6 +129,20 @@ export class CreatedCommit extends Schema.Class<CreatedCommit>("CreatedCommit")(
 export interface GitCommitShape {
 	/** Read a commit's sha, tree and parents. */
 	readonly get: (sha: string) => Effect.Effect<CommitRef, GitHubError, Repo>;
+	/**
+	 * Read every entry of a tree, with its mode.
+	 *
+	 * @remarks
+	 * `tree` is a tree's sha, or a commit's sha, branch or tag, which names its
+	 * root tree. Every level is read in one request, unless `recursive` is
+	 * `false`, which reads the entries directly in the tree. A tree GitHub cuts
+	 * off fails with {@link TreeTruncatedError}, so an entry that is missing from
+	 * the answer is not in the tree.
+	 */
+	readonly readTree: (
+		tree: string,
+		options?: { readonly recursive?: boolean | undefined },
+	) => Effect.Effect<ReadonlyArray<TreeEntry>, GitHubError | TreeTruncatedError, Repo>;
 	/** Build a tree, optionally on top of an existing one. */
 	readonly createTree: (options: {
 		readonly changes: ReadonlyArray<FileChange>;
@@ -175,6 +229,7 @@ export class GitCommit extends Context.Service<GitCommit, GitCommitShape>()("@ef
 	/** An in-memory double; an unstubbed member dies when run, naming itself. */
 	static readonly makeTest = (overrides: Partial<GitCommitShape> = {}): GitCommitShape => ({
 		get: overrides.get ?? (() => dies("get")),
+		readTree: overrides.readTree ?? (() => dies("readTree")),
 		createTree: overrides.createTree ?? (() => dies("createTree")),
 		createCommit: overrides.createCommit ?? (() => dies("createCommit")),
 		createCommitWithUrl: overrides.createCommitWithUrl ?? (() => dies("createCommitWithUrl")),
@@ -188,6 +243,8 @@ export class GitCommit extends Context.Service<GitCommit, GitCommitShape>()("@ef
 }
 
 const dies = unstubbed("GitCommit.makeTest");
+
+const TreeResponse = Schema.Struct({ tree: Schema.Array(TreeEntry), truncated: Schema.Boolean });
 
 /** The Git Database tree entry for one change. */
 const treeEntry = (change: FileChange) =>
@@ -210,6 +267,22 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 			treeSha: commit.tree.sha,
 			parents: commit.parents.map((parent) => parent.sha),
 		});
+	});
+
+	const readTree = Effect.fn("effected.github.GitCommit.readTree")(function* (
+		tree: string,
+		options?: { readonly recursive?: boolean | undefined },
+	) {
+		const { owner, repo } = yield* Repo;
+		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.treeSha]: tree });
+		// Decoded, because GitHub's types make `truncated` easy to miss. GitHub reads
+		// ANY `recursive` value as true, so `false` leaves the parameter out.
+		const read = yield* client.requestDecoded(
+			"GET /repos/{owner}/{repo}/git/trees/{tree_sha}",
+			{ owner, repo, tree_sha: tree, ...(options?.recursive === false ? {} : { recursive: "1" }) },
+			TreeResponse,
+		);
+		return read.truncated ? yield* new TreeTruncatedError({ tree }) : read.tree;
 	});
 
 	const createTree = Effect.fn("effected.github.GitCommit.createTree")(function* (options: {
@@ -300,6 +373,7 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 
 	return {
 		get,
+		readTree,
 		createTree,
 		createCommit: (options) => Effect.map(createRaw(options), (commit) => commit.sha),
 		createCommitWithUrl: (options) =>

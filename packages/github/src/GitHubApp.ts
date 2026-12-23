@@ -24,6 +24,8 @@ import { GitHubClient, makeClientShape, resolveApiVersion } from "./GitHubClient
 import { GitHubError } from "./GitHubError.js";
 import { GitHubGraphQLError } from "./GraphQL.js";
 import { InstallationTokenStore } from "./InstallationTokenStore.js";
+import type { Download } from "./internal/downloads.js";
+import { downloadOf, withDownload } from "./internal/downloads.js";
 import { numericId } from "./internal/ids.js";
 import { Attr } from "./internal/telemetry.js";
 import type { TokenScopeBody } from "./internal/tokenScope.js";
@@ -1369,6 +1371,15 @@ const makeRotatingClient = (
 					: channel.upload(route, params, schema);
 			});
 
+		// The storage download, on the same terms.
+		const download: Download = (route, params, limit) =>
+			Effect.flatMap(current, (client) => {
+				const inner = downloadOf(client);
+				return inner === undefined
+					? Effect.die(new Error(`${operation}: the inner client carries no download`))
+					: inner(route, params, limit);
+			});
+
 		const shape = {
 			request: (route, params) => Effect.flatMap(current, (client) => client.request(route, params)),
 			requestDecoded: (route, params, schema) =>
@@ -1384,5 +1395,5 @@ const makeRotatingClient = (
 			),
 			apiVersion,
 		} satisfies GitHubClientShape;
-		return withUploadChannel(shape, { baseUrl: options.baseUrl, upload });
+		return withDownload(withUploadChannel(shape, { baseUrl: options.baseUrl, upload }), download);
 	});

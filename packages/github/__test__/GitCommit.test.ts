@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { CreatedCommit, FileContent, GitCommit } from "../src/GitCommit.js";
+import { CreatedCommit, FileContent, GitCommit, TreeTruncatedError } from "../src/GitCommit.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { Repo } from "../src/Repo.js";
 import type { Reply } from "./fixtures.js";
@@ -131,5 +131,58 @@ describe("GitCommit commit URLs", () => {
 			const double = GitCommit.makeTest({ createCommitWithUrl: () => Effect.succeed(stub) });
 			assert.strictEqual(yield* double.createCommitWithUrl(input), stub);
 		}).pipe(Effect.provide(Repo.layer(REPO))),
+	);
+});
+
+describe("GitCommit.readTree", () => {
+	const entries = [
+		{ path: "src", mode: "040000", type: "tree", sha: "d1", url: "https://x/d1" },
+		{ path: "src/run.sh", mode: "100755", type: "blob", sha: "f1", size: 12, url: "https://x/f1" },
+		{ path: "vendor", mode: "160000", type: "commit", sha: "c1" },
+	];
+	const tree = (truncated?: boolean): Reply => ({
+		status: 200,
+		body: { sha: "root", tree: entries, ...(truncated === undefined ? {} : { truncated }) },
+	});
+
+	it.effect("answers every entry below the commit, with its mode", () =>
+		Effect.gen(function* () {
+			const { value, script } = yield* run([tree(false)], (c) => c.readTree(SHA));
+			assert.deepStrictEqual(
+				value.map((entry) => ({ ...entry })),
+				[
+					{ path: "src", mode: "040000", type: "tree", sha: "d1" },
+					{ path: "src/run.sh", mode: "100755", type: "blob", sha: "f1", size: 12 },
+					{ path: "vendor", mode: "160000", type: "commit", sha: "c1" },
+				],
+			);
+			assert.strictEqual(script.calls[0]?.path, `/repos/acme/widget/git/trees/${SHA}`);
+			assert.strictEqual(script.queryOf(0).get("recursive"), "1");
+		}),
+	);
+
+	it.effect("reads one directory when asked, sending no recursive parameter", () =>
+		Effect.gen(function* () {
+			const { script } = yield* run([tree(false)], (c) => c.readTree("d1", { recursive: false }));
+			assert.isFalse(script.queryOf(0).has("recursive"));
+		}),
+	);
+
+	it.effect("fails on a tree GitHub cut off, and on one that does not say", () =>
+		Effect.gen(function* () {
+			const cut = yield* Effect.flip(run([tree(true)], (c) => c.readTree(SHA)));
+			assert.instanceOf(cut, TreeTruncatedError);
+			assert.strictEqual(cut.tree, SHA);
+			const silent = yield* Effect.flip(run([tree()], (c) => c.readTree(SHA)));
+			assert.instanceOf(silent, GitHubError);
+			assert.strictEqual(silent.kind, "decode");
+		}),
+	);
+
+	it.effect("an unstubbed readTree dies naming itself", () =>
+		Effect.gen(function* () {
+			const exit = yield* Effect.exit(GitCommit.makeTest().readTree(SHA)).pipe(Effect.provide(Repo.layer(REPO)));
+			assert.include(defectMessage(exit) ?? "", "readTree");
+		}),
 	);
 });
