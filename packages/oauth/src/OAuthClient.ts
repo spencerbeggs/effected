@@ -86,8 +86,12 @@ const revocable = (tokens: TokenSet): Readonly<Record<"token" | "token_type_hint
 const refusal = (operation: Operation, status: number, code: string | undefined): OAuthRequestFailed =>
 	failed(operation, "refused", { status, ...(code === undefined ? {} : { error: code }) });
 
-/** Whether a refresh was refused because its token is no longer good. */
-const isEnded = ({ status, error }: OAuthRequestFailed): boolean => status === 400 && error === "invalid_grant";
+/**
+ * Whether the issuer says that the token it was sent is no longer good. RFC 6749 has status 400 for that, and the code
+ * says the same with any other 4xx.
+ */
+const isEnded = ({ status, error }: OAuthRequestFailed): boolean =>
+	status !== undefined && status >= 400 && status < 500 && error === "invalid_grant";
 
 /**
  * Signs a person in to one issuer with the authorization-code flow, PKCE and
@@ -395,10 +399,10 @@ export class OAuthClient<E = never> {
 			}
 			const { status, text } = yield* sendTraced("revoke", endpoints.revocation, revocable(tokens));
 			if (status === 200) return;
-			const code = yield* errorCodeOf(text);
+			const refused = refusal("revoke", status, yield* errorCodeOf(text));
 			// A token that is already gone is revoked.
-			if (status === 400 && (code === "invalid_grant" || code === "invalid_token")) return;
-			return yield* refusal("revoke", status, code);
+			if (isEnded(refused) || (status === 400 && refused.error === "invalid_token")) return;
+			return yield* refused;
 		});
 
 		const authorizeUrl: OAuthClient<E>["authorizeUrl"] = ({ challenge, state, redirectUri }) => {

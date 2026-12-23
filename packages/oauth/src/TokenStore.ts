@@ -22,6 +22,7 @@ import type { ChildProcessSpawner } from "effect/process";
 import type { KeychainItem } from "./internal/keychain.js";
 import { keychainOf } from "./internal/keychain.js";
 import { Platform } from "./internal/platform.js";
+import { withPreflight } from "./internal/preflight.js";
 import type { Sealed } from "./internal/storeFile.js";
 import { MAX_BYTES, newKey, open, parse, plainText, sealedText, shortDigest } from "./internal/storeFile.js";
 import type { TokenSet } from "./TokenSet.js";
@@ -410,7 +411,7 @@ const fileStore = <R = never>(
 			io,
 		);
 
-		return serviceOf({
+		const store = serviceOf({
 			read: Effect.gen(function* () {
 				const found = yield* load;
 				return found._tag === "Nothing" ? Option.none() : Option.some(found.record);
@@ -456,6 +457,16 @@ const fileStore = <R = never>(
 				return form === "either" ? "file" : yield* failed("keychain_unavailable");
 			}),
 		});
+		if (form !== "encrypted" || keys === undefined) return store;
+		// Only here can the keychain stop a sign-in. For `layer` the look would be for nothing, and a locked keychain may ask
+		// the person for its password each time. The key of an encrypted file was read with it.
+		return withPreflight(
+			store,
+			Effect.gen(function* () {
+				if ((yield* look)._tag !== "Encrypted" && !(yield* keys.reachable))
+					return yield* failed("keychain_unavailable");
+			}),
+		);
 	});
 
 const recordOf = ({ tokens, pending }: SignInRecord): SignInRecord => ({
@@ -502,7 +513,10 @@ const memoryStore: Effect.Effect<TokenStoreShape> = Effect.gen(function* () {
  * synced to the disk first, and can be read by its owner alone (mode 0600). A
  * file found with looser permissions is tightened. On Windows a file mode
  * protects nothing: who can read the file there is decided by the directory's
- * own permissions, which in the person's profile are the person's.
+ * own permissions, which in the person's profile are the person's. A power
+ * failure right after a write can bring the old file back, and with it a
+ * refresh token that is already spent and is then sent again, which can end
+ * the sign-in.
  *
  * With `layerKeychain`, and with `layer` where the file was first made while
  * the keychain worked, the file is encrypted (AES-256-GCM), and its key is

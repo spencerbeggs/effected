@@ -4,6 +4,7 @@ import type { Digest, SecureRandom } from "effect/crypto";
 import type { ChildProcessSpawner } from "effect/process";
 import type { BrowserError } from "./Browser.js";
 import { Browser } from "./Browser.js";
+import { preflightOf } from "./internal/preflight.js";
 import type { Point } from "./internal/reached.js";
 import { Reached } from "./internal/reached.js";
 import { DISCARD_TIMEOUT } from "./internal/request.js";
@@ -191,8 +192,8 @@ const usable = (
  *   with an OAuth error code other than `invalid_grant`): the sign-in is as it
  *   was, and a later call tries again. A laptop that is offline keeps its
  *   sign-in.
- * - `invalid_grant`, or tokens that the client's `validate` did not accept: the
- *   sign-in is gone, and the store is cleared.
+ * - `invalid_grant` with such a status, or tokens that the client's `validate`
+ *   did not accept: the sign-in is gone, and the store is cleared.
  * - No answer, an unreadable one, or any other refusal, such as a proxy's 502:
  *   the call fails as `OAuthRequestFailed`, and the next one that needs a
  *   refresh as `in_doubt`. `resendWithin` allows one more attempt.
@@ -260,14 +261,18 @@ export class Session<E = never> {
 	 * `Browser.open` is used, and its `BrowserError` ends the sign-in, since
 	 * nobody has seen the URL.
 	 *
-	 * The store is read first, so a store that cannot be used fails before the
-	 * person has signed in for nothing. No lock is held while the person is in
+	 * The store is read first, and with `layerKeychain` the keychain is asked
+	 * for, so that neither fails after the person has signed in for nothing. A
+	 * directory that cannot be written, and a keychain that answers and then
+	 * keeps no new key, show only when the tokens are stored. No lock is held while the person is in
 	 * the browser. Of two sign-ins at once the one stored last stays. The one it
 	 * replaces, like an earlier sign-in, is not revoked: call `signOut` first
 	 * for that.
 	 *
 	 * When the tokens cannot be stored, or it is interrupted before they are,
-	 * they are revoked within 5 seconds, as far as that goes.
+	 * they are revoked within 5 seconds, as far as that goes. An interrupt after
+	 * the issuer acted on the exchange, and before its answer arrived, revokes
+	 * nothing: this program never had those tokens.
 	 */
 	readonly signIn: {
 		/** With the caller's own way to show the URL. */
@@ -558,6 +563,7 @@ export class Session<E = never> {
 				const open: (url: string) => Effect.Effect<void, BrowserError, R | ChildProcessSpawner.ChildProcessSpawner> =
 					options.open ?? Browser.open;
 				yield* store.read;
+				yield* preflightOf(store) ?? Effect.void;
 				const authorized = Effect.scoped(
 					Effect.gen(function* () {
 						const { verifier, challenge } = yield* Pkce.make;

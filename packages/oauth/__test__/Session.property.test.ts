@@ -55,7 +55,10 @@ const simulate = (seed: number, { lock }: { readonly lock: boolean }) =>
 		// Every other issuer forgives nothing, and there no session sends a token again. The rest forgive one second use.
 		const strict = seed % 2 === 1;
 		// Half of them give tokens that outlast the run, so that a sign-in brought back after a day still shows.
-		const server = TestAuthServer.make({ graceMs: strict ? 0 : 60_000, expiresIn: seed % 4 < 2 ? 3_600 : 90 * 86_400 });
+		const server = TestAuthServer.make({
+			grace: strict ? 0 : "1 minute",
+			expiresIn: seed % 4 < 2 ? 3_600 : 90 * 86_400,
+		});
 		const issuer = Context.get(yield* Layer.build(server.layer), HttpClient.HttpClient);
 		/** The sign-in that each token belongs to, by the number that the server gives it. */
 		const signInOf = new Map<string, number>();

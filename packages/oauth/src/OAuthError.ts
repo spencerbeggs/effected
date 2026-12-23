@@ -3,7 +3,8 @@ import { TokenSet } from "./TokenSet.js";
 
 /**
  * The sign-in has ended, and the person signs in again: the issuer answered a
- * refresh with `invalid_grant`, or the token set has no refresh token to spend.
+ * refresh with `invalid_grant` and a status from 400 to 499, or the token set
+ * has no refresh token to spend.
  *
  * @public
  */

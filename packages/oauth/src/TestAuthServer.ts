@@ -1,4 +1,4 @@
-import { Clock, Effect, Layer } from "effect";
+import { Clock, Duration, Effect, Layer } from "effect";
 import { Digest } from "effect/crypto";
 import { Base64Url } from "effect/encoding";
 import type { HttpBody, HttpClientRequest } from "effect/http";
@@ -11,12 +11,14 @@ import { HttpClient, HttpClientError, HttpClientResponse, UrlParams } from "effe
  */
 export interface TestAuthServerOptions {
 	/**
-	 * How long after its first use a refresh token may be used once more, in
-	 * milliseconds, as some issuers allow for an answer that was lost. By default
-	 * it may not.
+	 * How long after its first use a refresh token may be used once more, as
+	 * some issuers allow for an answer that was lost. By default it may not.
 	 */
-	readonly graceMs?: number;
-	/** The `expires_in` of each grant, in seconds: 3600 by default. */
+	readonly grace?: Duration.Input;
+	/**
+	 * The `expires_in` of each grant, as the protocol has it: a number of
+	 * seconds, 3600 by default.
+	 */
 	readonly expiresIn?: number;
 }
 
@@ -193,7 +195,7 @@ const lost = (request: HttpClientRequest.HttpClientRequest, code: string, syscal
  * - A verifier is 43 to 128 of the characters RFC 7636 allows.
  * - A refresh token is good once, for its own client, and the answer brings
  *   the next one. A second use ends the whole sign-in, so that its newest token
- *   stops working too. Within `graceMs` of the first use, one second use is
+ *   stops working too. Within `grace` of the first use, one second use is
  *   answered with tokens of its own instead, and those of the first stay good.
  * - Revoking a refresh token ends its sign-in, and that is not counted in
  *   {@link TestAuthServer.signInEnded}.
@@ -203,7 +205,7 @@ const lost = (request: HttpClientRequest.HttpClientRequest, code: string, syscal
  *   as `invalid_request`, spends nothing, and is in
  *   {@link TestAuthServer.requests} all the same.
  *
- * Time is read from the `Clock`, so `TestClock` drives `graceMs` and the expiry
+ * Time is read from the `Clock`, so `TestClock` drives `grace` and the expiry
  * of a token set. A request is acted on in one step: of two fibers that send
  * the same token at once, one is first and the other is a second use. It is
  * acted on to its end even when its caller is interrupted meanwhile.
@@ -313,7 +315,8 @@ export class TestAuthServer {
 	}
 
 	/** A new server, with no sign-in yet. */
-	static readonly make = ({ graceMs = 0, expiresIn = 3_600 }: TestAuthServerOptions = {}): TestAuthServer => {
+	static readonly make = ({ grace = 0, expiresIn = 3_600 }: TestAuthServerOptions = {}): TestAuthServer => {
+		const graceMillis = Duration.toMillis(grace);
 		const codes = new Map<string, IssuedCode>();
 		const refreshTokens = new Map<string, IssuedToken>();
 		const requests: Array<TestAuthRequest> = [];
@@ -360,7 +363,7 @@ export class TestAuthServer {
 				token.spentAt = now;
 				return grant(token.signIn);
 			}
-			if (token.resent || now - token.spentAt >= graceMs) return endForReuse(token.signIn);
+			if (token.resent || now - token.spentAt >= graceMillis) return endForReuse(token.signIn);
 			token.resent = true;
 			return grant(token.signIn);
 		};

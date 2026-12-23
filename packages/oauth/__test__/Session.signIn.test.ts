@@ -7,8 +7,10 @@ import type { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import type { OAuthRequestFailed, TokenSet } from "../src/index.js";
 import { Platform } from "../src/internal/platform.js";
-import type { BrowserError, CallbackError, Session, TokenStoreError } from "../src/node.js";
+import type { BrowserError, CallbackError, TokenStoreError } from "../src/node.js";
+import { Session, TokenStore } from "../src/node.js";
 import { ask } from "./support/loopback.js";
+import type { World } from "./support/session.js";
 import {
 	access,
 	anHourLater,
@@ -20,7 +22,10 @@ import {
 	refreshToken,
 	signedIn,
 } from "./support/session.js";
-import { Crypto } from "./support/store.js";
+import type { FileLayer } from "./support/store.js";
+import { Crypto, FILE, makeMachine } from "./support/store.js";
+
+type Machine = Effect.Success<ReturnType<typeof makeMachine>>;
 
 const REVOKE_1 = `revoke ${refreshToken(1)}`;
 
@@ -206,6 +211,65 @@ describe("signIn", () => {
 			assert.strictEqual(yield* outcome(step), "TokenStoreError io");
 		}),
 	);
+
+	/** Signs in over a store with a keychain, and notes what the keychain was asked before the URL was shown. */
+	const signInOver = (world: World, { store, keychain }: Machine, layer: FileLayer) =>
+		Effect.gen(function* () {
+			const session = yield* Session.make({ client: world.client }).pipe(
+				Effect.provideService(TokenStore, yield* store(layer)),
+			);
+			const asked = keychain.spawns.length;
+			let before: ReadonlyArray<string> | undefined;
+			const open = (url: string) => {
+				before = keychain.steps().slice(asked);
+				return consentAt(world.server, url);
+			};
+			const says = yield* outcome(session.signIn({ open }).pipe(Effect.provide(Crypto)));
+			return { says, before, steps: keychain.steps().slice(asked) };
+		});
+
+	for (const [what, platform, fault, steps] of [
+		["there is none", "win32", "none", []],
+		["its program is not installed", "linux", "not_installed", ["find"]],
+		["it cannot be reached", "darwin", "no_session", ["find"]],
+	] as const) {
+		inWorld(`with layerKeychain opens nothing where the keychain is needed and ${what}`, {}, (world) =>
+			Effect.gen(function* () {
+				const machine = yield* makeMachine(platform);
+				machine.keychain.state.fault = fault;
+				const refused = { says: "TokenStoreError keychain_unavailable", before: undefined, steps };
+				assert.deepStrictEqual<unknown>(yield* signInOver(world, machine, "layerKeychain"), refused);
+				// A plain file would have to be encrypted, so it needs the keychain as well.
+				yield* (yield* machine.store("layerFile")).write({ tokens: yield* world.grant });
+				const exchanged = (yield* world.server.requests).length;
+				assert.deepStrictEqual<unknown>(yield* signInOver(world, machine, "layerKeychain"), refused);
+				assert.lengthOf(yield* world.server.requests, exchanged);
+			}),
+		);
+	}
+
+	inWorld("asks the keychain once before the URL is shown, and only for layerKeychain", {}, (world) =>
+		Effect.gen(function* () {
+			const machine = yield* makeMachine("darwin");
+			const first = yield* signInOver(world, machine, "layerKeychain");
+			assert.deepStrictEqual([first.says, first.before], [access(1), ["find"]]);
+			assert.include(yield* machine.disk.fileSystem.readFileString(FILE), '"keychain"');
+			// The read has opened the file with its key, which is all there is to ask.
+			const second = yield* signInOver(world, machine, "layerKeychain");
+			assert.deepStrictEqual([second.says, second.before], [access(2), ["find"]]);
+		}),
+	);
+
+	for (const layer of ["layer", "layerFile"] as const) {
+		inWorld(`with ${layer} asks no keychain before the URL is shown, and signs in without one`, {}, (world) =>
+			Effect.gen(function* () {
+				const machine = yield* makeMachine("darwin");
+				machine.keychain.state.fault = "no_session";
+				const { says, before } = yield* signInOver(world, machine, layer);
+				assert.deepStrictEqual([says, before], [access(1), []]);
+			}),
+		);
+	}
 
 	inWorld("holds no lock while the person is in the browser", {}, (world) =>
 		Effect.gen(function* () {

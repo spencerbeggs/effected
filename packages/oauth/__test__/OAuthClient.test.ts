@@ -247,16 +247,18 @@ describe("OAuthClient.refresh", () => {
 		}).pipe(Effect.provide(fake.layer));
 	});
 
-	it.effect("a 400 invalid_grant means the person signs in again, and nothing is saved", () => {
-		const fake = fakeFetch(() => json({ error: "invalid_grant" }, 400));
-		return Effect.gen(function* () {
-			let saved = 0;
-			const client = yield* plain;
-			const error = yield* Effect.flip(client.refresh({ tokens: held, save: () => Effect.sync(() => void saved++) }));
-			assert.strictEqual(error._tag, "OAuthExpired");
-			assert.strictEqual(saved, 0);
-		}).pipe(Effect.provide(fake.layer));
-	});
+	for (const status of [400, 401, 403, 499]) {
+		it.effect(`a ${status} invalid_grant means the person signs in again, and nothing is saved`, () => {
+			const fake = fakeFetch(() => json({ error: "invalid_grant" }, status));
+			return Effect.gen(function* () {
+				let saved = 0;
+				const client = yield* plain;
+				const error = yield* Effect.flip(client.refresh({ tokens: held, save: () => Effect.sync(() => void saved++) }));
+				assert.strictEqual(error._tag, "OAuthExpired");
+				assert.strictEqual(saved, 0);
+			}).pipe(Effect.provide(fake.layer));
+		});
+	}
 
 	it.effect("a set with no refresh token has ended, and nothing is sent", () => {
 		const fake = fakeFetch(() => json(answer()));
@@ -363,9 +365,14 @@ describe("OAuthClient.revoke", () => {
 		}).pipe(Effect.provide(fake.layer));
 	});
 
-	for (const code of ["invalid_grant", "invalid_token"]) {
-		it.effect(`counts a token already gone (${code}) as revoked`, () => {
-			const fake = fakeFetch(() => json({ error: code }, 400));
+	for (const [status, code] of [
+		[400, "invalid_grant"],
+		[401, "invalid_grant"],
+		[403, "invalid_grant"],
+		[400, "invalid_token"],
+	] as const) {
+		it.effect(`counts a token already gone (${status} ${code}) as revoked`, () => {
+			const fake = fakeFetch(() => json({ error: code }, status));
 			return Effect.gen(function* () {
 				yield* revoke(yield* plain);
 				assert.lengthOf(fake.sent, 1);
@@ -373,18 +380,19 @@ describe("OAuthClient.revoke", () => {
 		});
 	}
 
-	it.effect("fails when the revocation was not accepted", () => {
-		const fake = fakeFetch(() => json({ error: "invalid_client" }, 401));
-		return Effect.gen(function* () {
-			const error = yield* Effect.flip(revoke(yield* plain));
-			assert.deepStrictEqual(facts(error), {
-				operation: "revoke",
-				reason: "refused",
-				status: 401,
-				error: "invalid_client",
-			});
-		}).pipe(Effect.provide(fake.layer));
-	});
+	for (const [status, error] of [
+		[401, "invalid_client"],
+		[401, "invalid_token"],
+		[500, "invalid_grant"],
+	] as const) {
+		it.effect(`fails when the revocation was not accepted (${status} ${error})`, () => {
+			const fake = fakeFetch(() => json({ error }, status));
+			return Effect.gen(function* () {
+				const failure = yield* Effect.flip(revoke(yield* plain));
+				assert.deepStrictEqual(facts(failure), { operation: "revoke", reason: "refused", status, error });
+			}).pipe(Effect.provide(fake.layer));
+		});
+	}
 
 	it.effect("fails as not sent where the issuer has no revocation endpoint", () => {
 		const fake = fakeFetch(() => json(answer()));
@@ -440,9 +448,9 @@ describe("an answer that is no token set", () => {
 			{ reason: "refused", status: 400 },
 		],
 		[
-			"invalid_grant with another status",
-			() => json({ error: "invalid_grant" }, 503),
-			{ reason: "refused", status: 503, error: "invalid_grant" },
+			"invalid_grant with a status that is no 4xx",
+			() => json({ error: "invalid_grant" }, 500),
+			{ reason: "refused", status: 500, error: "invalid_grant" },
 		],
 	];
 

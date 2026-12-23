@@ -468,9 +468,9 @@ describe("TestAuthServer", () => {
 			}),
 		);
 
-		it.effect("with a token used before works once more within graceMs", () =>
+		it.effect("with a token used before works once more within grace", () =>
 			Effect.gen(function* () {
-				const server = TestAuthServer.make({ graceMs: 30_000 });
+				const server = TestAuthServer.make({ grace: "30 seconds" });
 				const { client, tokens } = yield* signIn(server);
 				yield* TestClock.adjust("1 hour");
 				const lost = yield* client.refresh({ tokens });
@@ -486,9 +486,9 @@ describe("TestAuthServer", () => {
 			}),
 		);
 
-		it.effect("with a token used before ends the sign-in once graceMs has passed", () =>
+		it.effect("with a token used before ends the sign-in once grace has passed", () =>
 			Effect.gen(function* () {
-				const server = TestAuthServer.make({ graceMs: 30_000 });
+				const server = TestAuthServer.make({ grace: "30 seconds" });
 				const { client, tokens } = yield* signIn(server);
 				yield* TestClock.adjust("1 hour");
 				yield* client.refresh({ tokens });

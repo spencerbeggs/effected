@@ -163,7 +163,7 @@ describe("accessToken", () => {
 		[{ status: 500, body: '{"error":"server_error"}' }, "refresh refused 500 server_error"],
 		[{ status: 302, body: '{"error":"moved"}' }, "refresh refused 302 moved"],
 		[{ status: 403, body: "<html>blocked</html>" }, "refresh refused 403"],
-		[{ status: 401, body: '{"error":"invalid_grant"}' }, "refresh refused 401 invalid_grant"],
+		[{ status: 500, body: '{"error":"invalid_grant"}' }, "refresh refused 500 invalid_grant"],
 	];
 	for (const [behaviour, says] of doubtful) {
 		const what = typeof behaviour === "string" ? behaviour : says;
@@ -183,18 +183,20 @@ describe("accessToken", () => {
 		);
 	}
 
-	inWorld("clears a sign-in the issuer has ended, and says so once", {}, (world) =>
-		Effect.gen(function* () {
-			yield* signedIn(world);
-			yield* anHourLater;
-			const session = yield* world.makeSession();
-			yield* world.server.next({ status: 400, body: '{"error":"invalid_grant"}' });
-			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired expired");
-			assert.isUndefined(yield* world.stored);
-			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired none");
-			assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
-		}),
-	);
+	for (const status of [400, 401, 403]) {
+		inWorld(`clears a sign-in the issuer has ended with ${status}, and says so once`, {}, (world) =>
+			Effect.gen(function* () {
+				yield* signedIn(world);
+				yield* anHourLater;
+				const session = yield* world.makeSession();
+				yield* world.server.next({ status, body: '{"error":"invalid_grant"}' });
+				assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired expired");
+				assert.isUndefined(yield* world.stored);
+				assert.strictEqual(yield* outcome(session.accessToken), "SignInRequired none");
+				assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
+			}),
+		);
+	}
 
 	inWorld("clears a set that has ended and has no refresh token", {}, (world) =>
 		Effect.gen(function* () {
@@ -265,7 +267,7 @@ describe("a record left by a program that crashed", () => {
 });
 
 describe("resendWithin", () => {
-	const GRACE = { graceMs: 60_000 };
+	const GRACE = { grace: "1 minute" } as const;
 
 	/** A session whose first refresh got no answer. */
 	const lostOnce = (world: World) =>
@@ -585,7 +587,7 @@ describe("a holder that was stopped between its read and what it writes", () => 
 		}),
 	);
 
-	inWorld("sends no second request of a long resendWithin once the lock may be lost", { graceMs: 1e9 }, (world) =>
+	inWorld("sends no second request of a long resendWithin once the lock may be lost", { grace: "10 days" }, (world) =>
 		Effect.gen(function* () {
 			yield* signedIn(world);
 			yield* anHourLater;
