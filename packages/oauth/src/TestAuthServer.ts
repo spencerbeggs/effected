@@ -272,7 +272,8 @@ const lost = (request: HttpClientRequest.HttpClientRequest, code: string, syscal
  * - The person: `authorize` consents at once, to any client, `redirect_uri`,
  *   scope and resource. A real issuer knows which it has registered.
  * - A client secret, and a `resource` or `scope` on a token request. None is
- *   looked at: a grant has the scope that was consented to.
+ *   looked at, only recorded in {@link TestAuthServer.requests}: a grant has
+ *   the scope and resource that were consented to.
  * - An API. Nothing checks an access token, and revoking one changes nothing.
  *   A real issuer may end the sign-in there.
  * - An end of its own for codes, refresh tokens and sign-ins. None is ever too

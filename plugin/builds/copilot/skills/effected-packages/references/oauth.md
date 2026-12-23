@@ -75,7 +75,7 @@ export const Live = Store.pipe(Layer.provideMerge(Layer.merge(Crypto, FetchHttpC
 
 ## The root
 
-- **`OAuthClient.make({ issuer, clientId, clientSecret?, scopes, resource?, endpoints?, validate?, timeout? })`**. Without `endpoints` it reads the issuer's metadata, each time it is made, and may fail with every `OAuthMetadataError`. With them it sends nothing and fails only as `insecure`. The `issuer` must be exactly what the issuer calls itself, a slash at the end included.
+- **`OAuthClient.make({ issuer, clientId, clientSecret?, scopes, resource?, endpoints?, validate?, timeout? })`**. Without `endpoints` it reads the issuer's metadata, each time it is made, and may fail with every `OAuthMetadataError`. With them it sends nothing and fails only as `insecure`. The `issuer` must be exactly what the issuer calls itself, a slash at the end included. `resource` goes with the authorize URL, the exchange and each refresh.
   - `authorizeUrl({ challenge, state, redirectUri })`, `exchange({ code, verifier, redirectUri })`, `refresh({ tokens, save? })`, `revoke({ tokens })`.
   - `validate(tokens)` refuses a token set, such as the wrong account's: the tokens are revoked and the caller gets your error.
   - Each request may take `timeout`, 30 seconds by default.

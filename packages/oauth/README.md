@@ -180,7 +180,7 @@ Without `fallbackDir`, `AppDirs` answers `~/.example` on Linux when `XDG_DATA_HO
 
 > **An encrypted file cannot be moved.** Its key belongs to its directory, so in another one the sign-in is `locked`. Sign out before you change the directory, and sign in again after.
 
-One file holds one sign-in: that of one issuer, client id and `resource`. The store and the client must have the same three, or `Session.make` dies with a defect that names the ones that differ. Spread one constant into both, as `identity` above.
+One file holds one sign-in: that of one issuer, client id and `resource`. The store and the client must have the same three, or `Session.make` dies with a defect that names the ones that differ. Spread one constant into both, as `identity` above. The `resource` goes with the authorize URL, the exchange and each refresh.
 
 ## What the keychain protects
 

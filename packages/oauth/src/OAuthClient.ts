@@ -52,7 +52,7 @@ export interface OAuthClientOptions<E, R> {
 	readonly clientSecret?: Redacted.Redacted<string>;
 	/** What to ask for. Many issuers give a refresh token only with `offline_access`. */
 	readonly scopes: ReadonlyArray<string>;
-	/** The API the tokens are for (RFC 8707), sent with the authorize URL and the exchange. */
+	/** The API the tokens are for (RFC 8707), sent with the authorize URL, the exchange and each refresh. */
 	readonly resource?: string;
 	/**
 	 * Where the issuer answers. Left out, they are read from the metadata the
@@ -365,7 +365,11 @@ export class OAuthClient<E = never> {
 			if (tokens.refreshToken === undefined) {
 				return yield* OAuthExpired.make({ message: "the sign-in cannot be renewed: sign in again" });
 			}
-			const form = { grant_type: "refresh_token", refresh_token: Redacted.value(tokens.refreshToken) };
+			const form = {
+				grant_type: "refresh_token",
+				refresh_token: Redacted.value(tokens.refreshToken),
+				...(resource === undefined ? {} : { resource }),
+			};
 			const granted = yield* grant("refresh", form, tokens).pipe(
 				Effect.catchIf(isEnded, () => OAuthExpired.make({ message: "the sign-in has ended: sign in again" })),
 			);

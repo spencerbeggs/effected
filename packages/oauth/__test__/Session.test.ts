@@ -154,6 +154,8 @@ describe("accessToken", () => {
 	const unspent: ReadonlyArray<readonly [TestAuthBehaviour, string]> = [
 		[{ status: 400, body: '{"error":"invalid_request"}' }, "refresh refused 400 invalid_request"],
 		["refuse", "refresh refused 401 invalid_client"],
+		// RFC 8707 has this for a resource that the issuer does not know or allow.
+		[{ status: 400, body: '{"error":"invalid_target"}' }, "refresh refused 400 invalid_target"],
 		[{ status: 429, body: '{"error":"slow_down"}' }, "refresh refused 429 slow_down"],
 	];
 	for (const [behaviour, says] of unspent) {

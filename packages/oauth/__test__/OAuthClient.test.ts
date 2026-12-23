@@ -227,7 +227,35 @@ describe("OAuthClient.refresh", () => {
 				client_id: CLIENT_ID,
 				grant_type: "refresh_token",
 				refresh_token: "secret-old-refresh",
+				resource: RESOURCE,
 			});
+		}).pipe(Effect.provide(fake.layer));
+	});
+
+	it.effect("names no resource where none was configured", () => {
+		const fake = fakeFetch(() => json(answer()));
+		return Effect.gen(function* () {
+			const { resource: _, ...without } = options;
+			yield* refresh(yield* OAuthClient.make(without));
+			assert.deepStrictEqual(Object.keys(fake.sent[0]?.form ?? {}), ["client_id", "grant_type", "refresh_token"]);
+		}).pipe(Effect.provide(fake.layer));
+	});
+
+	it.effect("names the resource in the refresh as in the exchange, and not in the revocation", () => {
+		const fake = fakeFetch(({ url }) => (url === ENDPOINTS.revocation ? new Response(null) : json(answer())));
+		return Effect.gen(function* () {
+			const client = yield* OAuthClient.make({ ...options, resource: RESOURCE });
+			yield* exchange(client);
+			yield* refresh(client);
+			yield* revoke(client);
+			assert.deepStrictEqual(
+				fake.sent.map(({ form }) => [form.grant_type, form.resource]),
+				[
+					["authorization_code", RESOURCE],
+					["refresh_token", RESOURCE],
+					[undefined, undefined],
+				],
+			);
 		}).pipe(Effect.provide(fake.layer));
 	});
 
