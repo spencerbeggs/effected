@@ -6,8 +6,16 @@ import { SpanCapture } from "@effected/testing";
 import { Cause, DateTime, Duration, Effect, Exit, Layer, Logger, Option, Redacted, Schema, Tracer } from "effect";
 import type { Signature } from "effect/crypto";
 import { TestClock } from "effect/testing";
-import type { GitHubAppError, TokenRequest } from "../src/GitHubApp.js";
-import { AppIdentity, BotIdentity, BotUser, GitHubApp, Installation, InstallationToken } from "../src/GitHubApp.js";
+import type { TokenRequest } from "../src/GitHubApp.js";
+import {
+	AppIdentity,
+	BotIdentity,
+	BotUser,
+	GitHubApp,
+	GitHubAppError,
+	Installation,
+	InstallationToken,
+} from "../src/GitHubApp.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { InstallationTokenStore } from "../src/InstallationTokenStore.js";
@@ -284,6 +292,9 @@ type NarrowingFields = Pick<TokenRequest, "permissions" | "repositories" | "repo
 /** What GitHub answers when the installation has not accepted a permission that was asked for. */
 const NOT_GRANTED = "The permissions requested are not granted to this installation.";
 
+/** What GitHub answers when the installation has the permission at a lower level than the one asked for. */
+const LEVEL_NOT_GRANTED = "The level of access for permissions requested are not granted to this installation.";
+
 layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissions and repositories", (it) => {
 	const REQUEST: TokenRequest = { ...CREDENTIALS, installationId: 42 };
 
@@ -474,10 +485,15 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissio
 	);
 
 	it.effect(
-		"a permission the installation has not accepted fails with kind permission, GitHub's answer as its cause",
+		"a permission the installation lacks, or has at a lower level, fails with kind permission and GitHub's answer as its cause",
 		() =>
 			Effect.gen(function* () {
-				for (const message of [NOT_GRANTED, NOT_GRANTED.slice(0, -1), NOT_GRANTED.toUpperCase()]) {
+				const messages = [NOT_GRANTED, LEVEL_NOT_GRANTED].flatMap((text) => [
+					text,
+					text.slice(0, -1),
+					text.toUpperCase(),
+				]);
+				for (const message of messages) {
 					yield* withApp([{ status: 422, body: { message } }], (app) =>
 						Effect.gen(function* () {
 							const error = yield* Effect.flip(app.token({ ...REQUEST, permissions: { issues: "write" } }));
@@ -494,8 +510,16 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissio
 		Effect.gen(function* () {
 			const others: ReadonlyArray<Reply> = [
 				{ status: 422, body: { message: "Validation Failed" } },
-				{ status: 422, body: { message: "There is at least one repository that does not exist." } },
+				{
+					status: 422,
+					body: {
+						message:
+							"There is at least one repository that does not exist or is not accessible to the parent installation.",
+					},
+				},
+				{ status: 422, body: { message: `${NOT_GRANTED} Something else is wrong.` } },
 				{ status: 403, body: { message: NOT_GRANTED } },
+				{ status: 403, body: { message: LEVEL_NOT_GRANTED } },
 				{ status: 403, body: { message: "Resource not accessible by integration" } },
 			];
 			for (const reply of others) {
@@ -652,6 +676,92 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token narrowed to permissio
 					assert.notInclude(written, secret, name);
 				}
 			}
+		}),
+	);
+});
+
+layer(CryptoLive, { buildPerTest: true })("GitHubAppError.status", (it) => {
+	const REQUEST: TokenRequest = { ...CREDENTIALS, installationId: 42 };
+	type Call = (app: GitHubApp["Service"]) => Effect.Effect<unknown, GitHubAppError>;
+
+	it.effect("is GitHub's status, for every kind GitHub can answer with a failure", () =>
+		Effect.gen(function* () {
+			const cases: ReadonlyArray<readonly [GitHubAppError["kind"], number, string, Call]> = [
+				["token", 403, "Resource not accessible by integration", (app) => app.token(REQUEST)],
+				["permission", 422, NOT_GRANTED, (app) => app.token(REQUEST)],
+				["installation", 401, "Bad credentials", (app) => app.installations(CREDENTIALS)],
+				["installation", 502, "Bad gateway", (app) => app.token({ ...CREDENTIALS, owner: "acme" })],
+				["identity", 404, "Not Found", (app) => app.identity(CREDENTIALS)],
+				["identity", 404, "Not Found", (app) => app.botUser({ slug: "my-app" })],
+				["revoke", 401, "Bad credentials", (app) => app.revoke(Redacted.make("ghs_spent"))],
+			];
+			for (const [kind, status, message, call] of cases) {
+				yield* withApp([{ status, body: { message } }], (app) =>
+					Effect.gen(function* () {
+						const error = yield* Effect.flip(call(app));
+						assert.deepStrictEqual([error.kind, error.status], [kind, status]);
+						assert.strictEqual(error.message, `GitHub App ${kind} failed: ${message}`);
+					}),
+				);
+			}
+		}),
+	);
+
+	it.effect("is absent when no failure status came from GitHub", () =>
+		Effect.gen(function* () {
+			const unreadable: Reply = { status: 201, body: { token: "ghs_x", expires_at: "never" } };
+			const cases: ReadonlyArray<readonly [string, GitHubAppError["kind"], Reply, Call]> = [
+				["a refused scope", "token", tokenReply(), (app) => app.token({ ...REQUEST, repositories: [] })],
+				["a bad key", "jwt", tokenReply(), (app) => app.token({ ...REQUEST, privateKey: Redacted.make("not a key") })],
+				["no installation", "installation", { status: 200, body: [] }, (app) => app.token(CREDENTIALS)],
+				["an unreadable token", "token", unreadable, (app) => app.token(REQUEST)],
+				["an unreadable user", "identity", { status: 200, body: {} }, (app) => app.botUser({ slug: "my-app" })],
+			];
+			for (const [name, kind, reply, call] of cases) {
+				yield* withApp([reply], (app) =>
+					Effect.gen(function* () {
+						const error = yield* Effect.flip(call(app));
+						assert.strictEqual(error.kind, kind, name);
+						assert.notProperty(error, "status", name);
+					}),
+				);
+			}
+			const offline = yield* Effect.provide(
+				Effect.flip(Effect.flatMap(GitHubApp, (app) => app.token(REQUEST))),
+				GitHubApp.layerWith({ retry: NO_RETRY }).pipe(
+					Layer.provide(fetchClient(() => Promise.reject(new TypeError("fetch failed")))),
+				),
+			);
+			assert.strictEqual(offline.kind, "token");
+			assert.instanceOf(offline.cause, GitHubError, "control: the failure came from the transport");
+			assert.notProperty(offline, "status");
+		}),
+	);
+
+	it.effect("changes neither the message nor what a log writes", () =>
+		Effect.gen(function* () {
+			// Made on one line, so that their stacks are the same too.
+			const [plain, answered] = [{}, { status: 422 }].map(
+				(extra) => new GitHubAppError({ kind: "token", reason: "no", ...extra }),
+			);
+			if (plain === undefined || answered === undefined) return assert.fail("two errors");
+			assert.strictEqual(answered.status, 422, "control: only one has a status");
+			assert.notProperty(plain, "status");
+			const write = (error: GitHubAppError) =>
+				Effect.gen(function* () {
+					const logged: Array<string> = [];
+					const loggers = [Logger.formatJson, Logger.formatLogFmt, Logger.formatSimple].map((format) =>
+						Logger.map(format, (line) => {
+							logged.push(line);
+						}),
+					);
+					yield* Effect.provide(Effect.logError("mint failed", Cause.fail(error)), Logger.layer(loggers));
+					return [error.message, String(error), Cause.pretty(Cause.fail(error)), ...logged];
+				});
+			const written = yield* write(answered);
+			assert.include(written.join("\n"), "GitHub App token failed: no", "control");
+			assert.strictEqual(written.length, 6);
+			assert.deepStrictEqual(written, yield* write(plain));
 		}),
 	);
 });

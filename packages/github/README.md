@@ -281,14 +281,14 @@ const readToken = GitHubApp.cachedToken({
   permissions: { contents: "read" },
   repositories: ["widgets"],
 }).pipe(
-  // someone who administers the account has to accept the permission; a retry does not help
+  // someone who administers the account has to accept the permission, or ask for less; a retry does not help
   Effect.tapError((error) => (error.kind === "permission" ? Effect.logWarning(error.message) : Effect.void)),
 );
 ```
 
-`cachedToken` answers a request only with a token that was asked for with the same scope. An empty map, an empty list, and names together with ids are refused before anything is sent. A permission the installation has not accepted fails with `kind: "permission"`, which rests on the wording of GitHub's message: any other refusal, or another wording, is `kind: "token"`.
+`cachedToken` answers a request only with a token that was asked for with the same scope. An empty map, an empty list, and names together with ids are refused before anything is sent. A permission the installation lacks, or has at a lower level, fails with `kind: "permission"`, which rests on the wording of GitHub's message: any other refusal, or another wording, is `kind: "token"`. `status` is GitHub's HTTP status when GitHub answered with a failure.
 
-`InstallationTokenStore` keeps the tokens under a string key: the installation id, followed for a narrowed token by a colon and a short digest of its scope. Use the key as it is.
+`InstallationTokenStore` keeps the tokens under a string key: the installation id, followed for a narrowed token by a colon and a short digest of its scope. Store under the whole key. To delete every token of installation 42, delete the key `42` and the keys that begin with `42:`; `42` without the colon also matches installation 421.
 
 Only `GitHubApp` and its statics import the JWT signer — a consumer authenticating with a plain token never reaches it.
 

@@ -508,6 +508,35 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken keeps scopes ap
 		}),
 	);
 
+	it.effect("every key of an installation is its id, alone or before a colon, so a store can delete them all", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(NOW_MILLIS);
+			const app = yield* labellingApp();
+			const store = yield* recordingStore();
+			const scopes: ReadonlyArray<Partial<TokenRequest>> = [
+				{},
+				{ permissions: { contents: "read" } },
+				{ repositories: ["a:b"] },
+				{ repositoryIds: [421] },
+				{ permissions: { issues: "write" }, repositories: ["widgets"] },
+			];
+			// The digits of the second id begin with those of the first.
+			const requests = [42, 421].flatMap((installationId) =>
+				scopes.map((scope): CachedTokenRequest => ({ ...REQUEST, ...scope, installationId })),
+			);
+			yield* Effect.provide(
+				Effect.forEach(requests, (request) => GitHubApp.cachedToken(request)),
+				Layer.mergeAll(app.layer, store.layer),
+			);
+			const written = (yield* Ref.get(store.writes)).map(({ key }) => key);
+			assert.strictEqual(new Set(written).size, requests.length, "control: one key for each request");
+			const keysOf = (id: string) => written.filter((key) => key === id || key.startsWith(`${id}:`));
+			assert.deepStrictEqual(keysOf("42"), written.slice(0, scopes.length));
+			assert.deepStrictEqual(keysOf("421"), written.slice(scopes.length));
+			assert.deepStrictEqual([written[0], written[scopes.length]], ["42", "421"]);
+		}),
+	);
+
 	it.effect("500 repositories give a short key that names none of them", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(NOW_MILLIS);

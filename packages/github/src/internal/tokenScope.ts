@@ -101,6 +101,8 @@ const asciiLowerCase = (name: string): string => name.replace(/[A-Z]/g, (letter)
  * and 16 hexadecimal digits of its scope.
  *
  * @remarks
+ * The id, alone or before a colon, is a documented contract: stores delete an installation's tokens by it.
+ *
  * The digits are not a cryptographic digest, so two scopes can have the same key. The reader compares the whole
  * scope stored with the token, which makes that a miss. `Hash.string` is djb2, where two adjacent characters often
  * make up for each other; hashing the text in both directions separates such names.

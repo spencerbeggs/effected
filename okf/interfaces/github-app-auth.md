@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubApp.ts
 tags: [bundle, security]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T16:17:56Z
+  at: 2026-12-23T16:58:09Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:25.629Z
@@ -28,7 +28,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: eb417d50d30d2129
+    body: fcc926e851ef8bb1
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -163,11 +163,21 @@ body. Every member that takes a `TokenRequest` narrows, a rotating
   of the wrong type. A level that is a string is sent, known or not.
   GitHub's docs describe names or ids, and do not say what an empty list
   means, so an empty one could widen the token.
-- **`kind: "permission"`** is a permission the installation has not accepted.
-  GitHub documents only a 422 there, so the kind rests on that status and the
-  message "The permissions requested are not granted to this installation",
-  in any case and with or without its period. Every other refusal is `token`,
-  and so would a changed wording be. The `GitHubError` is the cause.
+- **`kind: "permission"`** is a permission the installation lacks, or has at a
+  lower level than the one asked for. GitHub documents only a 422 there, so
+  the kind rests on that status and on what the two known messages end with,
+  "permissions requested are not granted to this installation", in any case
+  and with or without its period. "The level of access for permissions
+  requested are not granted to this installation." was seen from GitHub on
+  2026-12-23, for `write` where the installation had `read`. "The permissions
+  requested are not granted to this installation." comes from a public report.
+  Every other refusal is `token`, and so would a changed wording be. A
+  repository that does not exist or that the installation cannot reach is a
+  422 of kind `token`, also seen on that day.
+- **`GitHubAppError.status`** is the status of the `GitHubError` that is the
+  cause, for every kind, and is absent when GitHub gave no failure status: a
+  request refused before it was sent, a signing or transport failure, or a
+  success the package could not use. The message does not have it.
 - **The request is copied once**, lists and permissions map included, at the
   start of each run of `token`, `scopedToken` and `cachedToken`, and when
   `clientLayer` builds. Discovery, the key, the flight, the comparison, the
@@ -187,7 +197,10 @@ The cache keeps scopes apart, and does not depend on the store for it:
   No name can pass for a separator.
 - **The store's key** is the installation id in decimal for a token that is
   not narrowed, and the id, a colon and 16 hexadecimal digits for a narrowed
-  one: `42` and `42:df5a7e651500f025`. The digits are core's `Hash.string`
+  one: `42` and `42:df5a7e651500f025`. **The id, alone or followed by a colon,
+  is a contract**: a store deletes an installation's tokens by the exact id
+  and the prefix `42:`. The prefix without the colon also matches installation
+  421. The digits are no contract. They are core's `Hash.string`
   over the canonical scope in both directions. It is synchronous, so
   `cachedToken` needs no `Digest` in `R`, and it is not collision resistant.
   One direction alone gives two short names that differ in two adjacent

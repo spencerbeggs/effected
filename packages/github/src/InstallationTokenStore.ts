@@ -21,9 +21,15 @@ export interface InstallationTokenStoreShape {
  * A key is short printable ASCII, and never token text: the installation id in
  * decimal for a token that is not narrowed, such as `"42"`, and the id, a colon
  * and 16 hexadecimal digits of the scope for a narrowed one, such as
- * `"42:df5a7e651500f025"`. Use the whole key as it is. `cachedToken` compares
+ * `"42:df5a7e651500f025"`. Store under the whole key. `cachedToken` compares
  * the scope stored in the value with the one asked for, so a store that drops
  * part of the key costs extra mints, not a token of another scope.
+ *
+ * Every key of an installation is its id in decimal, alone or followed by a
+ * colon. To delete all the tokens of one installation, such as after it is
+ * uninstalled, delete the key equal to the id and the keys that begin with the
+ * id and a colon: `"42"` and `"42:"`. Do not leave out the colon: `"42"` as a
+ * prefix also matches the keys of installation 421.
  *
  * The value is JSON text for `cachedToken` alone to read, and it **contains the
  * raw token**, so encrypting it at rest is the store's job, not the caller's.

@@ -51,14 +51,23 @@ export class GitHubAppError extends Schema.TaggedError<GitHubAppError>()("GitHub
 	 * Which step failed.
 	 *
 	 * @remarks
-	 * `"permission"` is a token request that asked for a permission the installation has not accepted: someone who
-	 * administers the account has to accept it, and a retry does not help. GitHub documents no code for this, only a
-	 * 422, so the kind rests on the wording of GitHub's message. If GitHub words it another way, the kind is
-	 * `"token"`, as it is for every other refused token request.
+	 * `"permission"` is a token request that asked for a permission the installation lacks, or has at a lower level,
+	 * such as `write` where it has `read`. Someone who administers the account has to accept the permission, or the
+	 * request has to ask for less; a retry does not help. GitHub documents no code for this, only a 422, so the kind
+	 * rests on the wording of GitHub's message. If GitHub words it another way, the kind is `"token"`, as it is for
+	 * every other refused token request, one for a repository the installation cannot reach included.
 	 */
 	kind: Schema.Literals(["jwt", "token", "permission", "revoke", "identity", "installation"]),
 	/** Human-readable cause. */
 	reason: Schema.String,
+	/**
+	 * GitHub's HTTP status, when GitHub answered with a failure.
+	 *
+	 * @remarks
+	 * Absent when no such answer exists: the request was refused before it was sent, signing failed, GitHub could not
+	 * be reached, or GitHub answered with a success that this package could not use.
+	 */
+	status: Schema.optionalKey(Schema.Int),
 	/** The underlying failure, when there is one. */
 	cause: Schema.optionalKey(Schema.Defect()),
 }) {
@@ -68,7 +77,12 @@ export class GitHubAppError extends Schema.TaggedError<GitHubAppError>()("GitHub
 
 	/** @internal */
 	static of(kind: GitHubAppError["kind"], reason: string, cause?: unknown): GitHubAppError {
-		return new GitHubAppError({ kind, reason, ...(cause !== undefined ? { cause } : {}) });
+		return new GitHubAppError({
+			kind,
+			reason,
+			...(cause instanceof GitHubError && cause.status !== undefined ? { status: cause.status } : {}),
+			...(cause !== undefined ? { cause } : {}),
+		});
 	}
 }
 
@@ -131,7 +145,7 @@ export interface TokenRequest extends AppCredentials {
 	 * Omitted, the token has every permission of the installation.
 	 *
 	 * @remarks
-	 * A permission the installation has not accepted fails with a `GitHubAppError` of kind `"permission"`. An empty
+	 * A permission the installation lacks, or has at a lower level, fails with a `GitHubAppError` of kind `"permission"`. An empty
 	 * map is refused with kind `"token"`, before anything is sent. GitHub adds `metadata: read` by itself;
 	 * the `permissions` of {@link InstallationToken} are what it granted.
 	 */
@@ -898,8 +912,8 @@ interface PinnedRequest {
  *
  * @remarks
  * A mutable list or map is assignable to the readonly fields, so a caller can change a request while a call is
- * waiting. Everything after this reads the copy alone, and this reads each field once: a token minted for one scope and recorded under another
- * would be served to callers that changed nothing. Called first in each run, so an effect that is run twice asks
+ * waiting. Everything after this reads the copy alone, and this reads each field once: a token minted for one scope
+ * and recorded under another would be served to callers that changed nothing. Called first in each run, so an effect that is run twice asks
  * for what the request holds at the start of each. It is synchronous, so no change can land halfway through.
  */
 const pinRequest = (request: TokenRequest): Result.Result<PinnedRequest, GitHubAppError> => {
@@ -1063,8 +1077,12 @@ type AppPermissions = NonNullable<
 	Rest.Params<"POST /app/installations/{installation_id}/access_tokens">["permissions"]
 >;
 
-/** GitHub's message for a permission the installation has not accepted. No code says it, and the docs do not name it. */
-const NOT_GRANTED = /^the permissions requested are not granted to this installation\.?$/i;
+/**
+ * What GitHub's two known messages end with: "The permissions requested are …" for a permission the installation
+ * lacks, and "The level of access for permissions requested are …" for one it has at a lower level. No code says it,
+ * and the docs do not name it.
+ */
+const NOT_GRANTED = /permissions requested are not granted to this installation\.?$/i;
 
 /** A refused token request: the one place GitHub's wording decides between the kinds `permission` and `token`. */
 const mintFailure = (error: GitHubError) =>
