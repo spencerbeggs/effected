@@ -18,9 +18,10 @@ import type {
 } from "@effected/bundler";
 import { ActionBuildResult, ActionBuilder, BuildJournal, BuildResult, EffectedConfigFile } from "@effected/bundler";
 import { NodeJournalWatcher } from "@effected/jsonl/node";
+import { ErrorText } from "@effected/kit";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
 import type { FileSystem, PlatformError } from "effect";
-import { DateTime, Effect, Layer, Option, Path, Schema } from "effect";
+import { Cause, DateTime, Effect, Layer, Option, Path, Schema } from "effect";
 import { ActionRunResult } from "./ActionRunResult.js";
 import type { BuildRunDeps, NotAPackageError } from "./BuildRun.js";
 import { readPackageName, workspaceRootOf } from "./BuildRun.js";
@@ -98,7 +99,7 @@ const failedResult = (
  * A build that is not a check appends one `action` line to the workspace's build journal, with each entry's size,
  * and the result's `previous` holds the sizes of the package's last successful action build. A check appends nothing
  * and creates neither the journal nor its directory, so in a tree that never built it has no `previous`.
- * A journal that cannot be read or written is dropped: it only feeds a size comparison.
+ * A journal that cannot be read or written is a warning and never fails the build: it only feeds a size comparison.
  *
  * @public
  */
@@ -181,7 +182,10 @@ export class ActionRun {
 		).pipe(
 			Effect.catchCause((cause) =>
 				Effect.as(
-					Effect.logDebug("the action build journal was not written", cause),
+					Effect.logWarning(
+						`The build journal ${root}/.cache/effected/build.jsonl could not be used, so this build's size change is unknown and it may not be recorded: ${ErrorText.of(Cause.squash(cause))}`,
+						cause,
+					),
 					Option.none<ReadonlyArray<GroupSize>>(),
 				),
 			),

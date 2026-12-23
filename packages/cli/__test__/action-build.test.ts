@@ -6,9 +6,11 @@ import { basename, dirname, join } from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, describe, it } from "@effect/vitest";
+import { CliUiTest } from "@effected/cli-kit/ui/testing";
 import { Cause, ConfigProvider, Effect, Exit, Fiber, Layer, Runtime } from "effect";
 import { TestConsole } from "effect/testing";
 import { run } from "../src/main.js";
+import type { Ttys } from "./schema/harness.js";
 import { environment } from "./schema/harness.js";
 
 const GOOD: Readonly<Record<string, string>> = {
@@ -73,7 +75,58 @@ const readdirSafe = (path: string): ReadonlyArray<string> => {
 	}
 };
 
+const TERMINAL: Ttys = { stdin: true, stdout: true, stderr: true };
+
+/** One build under a fake terminal, or piped: how often a frame mounted, and what the terminal ended up holding. */
+const watched = (ttys: Ttys) =>
+	Effect.gen(function* () {
+		const ui = yield* CliUiTest.session({ columns: 120 });
+		const cwd = yield* Effect.acquireRelease(
+			Effect.sync(() => {
+				const dir = mkdtempSync(join(tmpdir(), "effected-action-cli-"));
+				for (const [name, source] of Object.entries(GOOD)) {
+					mkdirSync(dirname(join(dir, name)), { recursive: true });
+					writeFileSync(join(dir, name), source);
+				}
+				return dir;
+			}),
+			(dir) => Effect.sync(() => rmSync(dir, { recursive: true, force: true })),
+		);
+		yield* run({}, { cwd, ci: false }, environment(["action", "build"], Live, ttys)).pipe(
+			Effect.provide(ui.layer),
+			Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { TERM: "xterm-256color" } }))),
+		);
+		return { mounts: yield* ui.mounts, transcript: yield* ui.transcript, stdout: yield* ui.stdout };
+	}).pipe(Effect.scoped);
+
 describe("effected action build", () => {
+	it.effect("on a terminal the build is one settled frame, with the verdict alone below it", () =>
+		Effect.gen(function* () {
+			const { mounts, transcript, stdout } = yield* watched(TERMINAL);
+			assert.strictEqual(mounts, 1);
+			const both = `${transcript}\n${stdout}`.split("\n");
+			for (const row of [/^effected action build /, /^✓ validate /, /^✓ import check /, /^✓ persist /]) {
+				assert.lengthOf(
+					both.filter((line) => row.test(line)),
+					1,
+					`${row} in ${both.join("\n")}`,
+				);
+			}
+			assert.match(transcript, /^effected action build action\n/);
+			assert.lengthOf(stdout.trimEnd().split("\n"), 1, stdout);
+			assert.include(stdout, "built 1 entry in ");
+		}),
+	);
+
+	it.effect("control: piped, the same build mounts no frame and prints its rows", () =>
+		Effect.gen(function* () {
+			const { mounts, transcript, stdout } = yield* watched({});
+			assert.strictEqual(mounts, 0);
+			assert.strictEqual(transcript, "");
+			assert.match(stdout, /^✓ validate /m);
+		}),
+	);
+
 	const nested = (files: Readonly<Record<string, string>>): Readonly<Record<string, string>> => ({
 		"package.json": JSON.stringify({ name: "root", private: true }),
 		"pnpm-workspace.yaml": 'packages:\n  - "actions/*"\n',
@@ -274,6 +327,20 @@ describe("effected action build", () => {
 			assert.strictEqual(document.verdict, "ok");
 			assert.lengthOf(document.result.build.entries, 1);
 			assert.isFalse(document.result.persisted);
+		}),
+	);
+
+	it.effect("a journal that cannot be opened leaves --format json one document, with the warning on stderr", () =>
+		Effect.gen(function* () {
+			const { code, outText, errText } = yield* cli(["--format", "json", "--no-persist"], {
+				...GOOD,
+				".cache": "a file, so the journal's directory cannot be made",
+			});
+			assert.strictEqual(code, 0, errText);
+			assert.strictEqual((JSON.parse(outText) as { readonly verdict: string }).verdict, "ok");
+			assert.include(errText, ".cache/effected/build.jsonl");
+			// The reason too: a file in the way and a directory that may not be written are fixed differently.
+			assert.match(errText, /ENOTDIR|EEXIST|AlreadyExists|not a directory/i);
 		}),
 	);
 

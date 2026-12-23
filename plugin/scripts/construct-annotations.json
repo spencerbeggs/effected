@@ -251,6 +251,8 @@
 		"DriftError": "schema change refused by its drift rules under onDrift error, needs a version bump or refused, nothing written, exit 1",
 		"GateError": "schema failed lint or validation gate, nothing written, exit 1",
 		"NoConfigError": "no schemastore config found, exit 2, usage failure of effected schema",
+		"SchemaConfigError": "schema cannot become a JSON Schema document, conversion failed or undeclared annotation key, exit code 2",
+		"SchemaRunError": "effected schema could not read or write a file or run the validation engine, exit code 3",
 		"StaleError": "effected schema check found committed documents out of date, CI drift gate, exit 1",
 		"ValidationFailedError": "payload does not conform to schema, validation verdict, exit 1",
 		"ActionBuildFailedError": "action validation stopped the build or an entry failed, exit code 1",

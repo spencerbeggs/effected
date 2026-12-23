@@ -5,29 +5,26 @@
 import { CliRuntime } from "@effected/cli-kit";
 import type {
 	ConfigLoadError,
-	InstanceValidatorError,
 	MissingSchemaRefError,
 	PayloadError,
 	SchemaResolutionError,
 	VersionMismatchError,
 } from "@effected/engine/schema";
 import { SchemaValidate, ValidateReport } from "@effected/engine/schema";
-import type { PlatformError } from "effect";
 import { Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { fromValidate } from "../../render/from/validate.js";
 import type { CommandServices, ConflictingLevelError, NoInput } from "../output.js";
 import { emit, quietFlag, resolveOutput, verboseFlag } from "../output.js";
-import type { NoConfigError } from "./errors.js";
+import type { NoConfigError, SchemaRunError } from "./errors.js";
 import { ValidationFailedError } from "./errors.js";
 import type { SchemaCommandDeps } from "./execute.js";
-import { configFailures, warnVersionMismatch } from "./execute.js";
+import { configFailures, schemaFailures, warnVersionMismatch } from "./execute.js";
 import { configArgument, formatFlag, ignoreVersionMismatchFlag } from "./flags.js";
 
 /**
  * What `effected schema validate` fails with: a payload that does not conform, a config that is missing or will not
- * load, a payload or a schema reference that cannot be read or resolved, and what the engine's run leaves unmapped,
- * which is a validator that could not run.
+ * load, a payload or a schema reference that cannot be read or resolved, and a file or a validator that failed the run.
  *
  * @public
  */
@@ -40,8 +37,7 @@ export type SchemaValidateError =
 	| PayloadError
 	| SchemaResolutionError
 	| MissingSchemaRefError
-	| InstanceValidatorError
-	| PlatformError.PlatformError;
+	| SchemaRunError;
 
 /** The parsed flags and arguments of `validate`. */
 export interface ValidateInput {
@@ -81,6 +77,8 @@ export const runValidate = Effect.fn("effected.cli.SchemaValidate.runValidate")(
 			PayloadError: (error) => Effect.fail(CliRuntime.reported(error, 2)),
 			SchemaResolutionError: (error) => Effect.fail(CliRuntime.reported(error, 2)),
 			MissingSchemaRefError: (error) => Effect.fail(CliRuntime.reported(error, 64)),
+			InstanceValidatorError: schemaFailures.InstanceValidatorError,
+			PlatformError: schemaFailures.PlatformError,
 		}),
 	);
 	// A validation is not a build: it writes no step summary.

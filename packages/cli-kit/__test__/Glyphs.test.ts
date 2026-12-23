@@ -25,6 +25,15 @@ describe("Glyphs", () => {
 		assert.isAbove(Glyphs.ascii.spinner.length, 0);
 	});
 
+	it("carries a count and an unchanged mark, one column wide in each set", () => {
+		assert.deepStrictEqual([Glyphs.unicode.count, Glyphs.unicode.unchanged], ["×", "·"]);
+		assert.deepStrictEqual([Glyphs.ascii.count, Glyphs.ascii.unchanged], ["x", "-"]);
+		for (const set of [Glyphs.unicode, Glyphs.ascii]) {
+			assert.strictEqual(displayWidth(set.count), 1);
+			assert.strictEqual(displayWidth(set.unchanged), 1);
+		}
+	});
+
 	it("carries a path separator per audience and a spinner interval", () => {
 		assert.strictEqual(Glyphs.unicode.pathSeparator.human, "›");
 		assert.strictEqual(Glyphs.unicode.pathSeparator.agent, " > ");

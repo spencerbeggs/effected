@@ -1,7 +1,7 @@
 // A run as a `Doc`, for a person's terminal: the same rows and issues as the log lines, with colour, status marks
 // and links, all of which the kit's renderers decide how to draw.
 
-import type { Block as DocBlock, Inline, InlineInput, TokenName } from "@effected/cli-kit";
+import type { Block as DocBlock, GlyphSet, Inline, InlineInput, TokenName } from "@effected/cli-kit";
 import { Doc, Fmt, Status } from "@effected/cli-kit";
 import { DiffDoc } from "./DiffDoc.js";
 import { layoutIssues } from "./issues.js";
@@ -11,13 +11,15 @@ import {
 	STATUS,
 	TONE,
 	alignColumns,
+	driftLines,
 	layoutGroup,
 	locationOf,
 	oneLine,
 	outputLines,
+	rowMark,
 	verdictText,
 } from "./Lines.js";
-import type { Issue, Level, RunView, Tone } from "./RunView.js";
+import type { Issue, Level, RowState, RunView, Tone } from "./RunView.js";
 
 /** How {@link renderDoc} draws. */
 export interface DocOptions {
@@ -26,6 +28,8 @@ export interface DocOptions {
 	readonly rows: boolean;
 	/** One line per group, as a watch rebuild prints. */
 	readonly compact: boolean;
+	/** The marks that are not statuses: a count's and an unchanged row's. */
+	readonly glyphs: GlyphSet;
 }
 
 type LineOf = ReadonlyArray<string | Inline>;
@@ -40,27 +44,35 @@ const TOKEN: Readonly<Record<Tone, TokenName>> = {
 /** A mark is one column wide on a terminal that redraws, and so is a place kept for one. */
 const NO_MARK = " ";
 
-const groupLine =
-	(spinner: string | undefined) =>
-	(line: LaidLine): LineOf => [
+const groupLine = ({ spinner, glyphs }: RowsOptions, markWidth: number) => {
+	/** The space after a mark, up to where every name of the group starts. */
+	const after = (state: RowState): string => " ".repeat(1 + markWidth - Fmt.width(rowMark(state, glyphs)));
+	return (line: LaidLine): LineOf => [
 		line.indent,
 		...(line.mark === undefined
 			? []
 			: line.mark === "blank"
-				? [GAP]
+				? [" ".repeat(1 + markWidth)]
 				: spinner !== undefined && line.mark === "running"
 					? [Doc.text(spinner, "accent"), " "]
 					: spinner !== undefined && line.mark === "pending"
 						? [NO_MARK, " "]
-						: [Doc.status(Status.core, STATUS[line.mark]), " "]),
+						: line.mark === "unchanged"
+							? [Doc.text(glyphs.unchanged, "muted"), after(line.mark)]
+							: [Doc.status(Status.core, STATUS[line.mark]), after(line.mark)]),
 		...line.pieces.flatMap((piece, index): LineOf => {
 			const text = Doc.text(piece.text, piece.tone !== undefined ? TOKEN[piece.tone] : undefined);
 			const cell = piece.link !== undefined ? Doc.link(piece.link, text, { suffix: false }) : text;
 			// Nothing follows a row's last cell, so its padding would only be trailing space.
 			const last = line.pieces.slice(index + 1).every((later) => later.text === "");
-			return last ? [cell] : [cell, " ".repeat(piece.pad)];
+			return [
+				...(piece.lead !== undefined ? [" ".repeat(piece.lead)] : []),
+				cell,
+				...(last ? [] : [" ".repeat(piece.pad)]),
+			];
 		}),
 	];
+};
 
 const issueLine = (issue: Issue, indent: string): LineOf => {
 	const token: TokenName = issue.level === "error" ? "error" : "warning";
@@ -98,6 +110,8 @@ const block = (lines: ReadonlyArray<LineOf>): ReadonlyArray<DocBlock> =>
 export interface RowsOptions {
 	/** One line per group, as a rebuild under `--watch` prints them. */
 	readonly compact: boolean;
+	/** The marks that are not statuses. */
+	readonly glyphs: GlyphSet;
 	/**
 	 * The frame of a spinner, while the run is going: a running row is marked with it and a pending row with nothing.
 	 * Left out, every row has its status mark, as the settled report draws it.
@@ -116,7 +130,14 @@ const topLines = (view: RunView, options: RowsOptions): ReadonlyArray<LineOf> =>
 			: Doc.text(oneLine(view.subject), "emphasis"),
 	],
 	...noticeLines(view),
-	...view.groups.flatMap((group) => layoutGroup(group, options.compact).map(groupLine(options.spinner))),
+	...view.groups.flatMap((group) => {
+		const laid = layoutGroup(group, options.compact);
+		// The ASCII marks differ in width, so the widest one of the group sets where its names start.
+		const widths = laid.map(({ mark }) =>
+			mark === undefined || mark === "blank" ? 0 : Fmt.width(rowMark(mark, options.glyphs)),
+		);
+		return laid.map(groupLine(options, Math.max(1, ...widths)));
+	}),
 ];
 
 /**
@@ -145,7 +166,7 @@ export const renderDoc = (view: RunView, options: DocOptions): ReadonlyArray<Doc
 	const notices = noticeLines(view);
 	const drawRows = options.rows && level !== "quiet";
 
-	const top = drawRows ? topLines(view, { compact: options.compact }) : [];
+	const top = drawRows ? topLines(view, { compact: options.compact, glyphs: options.glyphs }) : [];
 
 	const verbose: ReadonlyArray<LineOf> =
 		level === "verbose"
@@ -153,9 +174,7 @@ export const renderDoc = (view: RunView, options: DocOptions): ReadonlyArray<Doc
 					...view.blocks.flatMap(
 						(entry): ReadonlyArray<LineOf> => [
 							[oneLine(entry.title)],
-							...alignColumns(entry.rows.map((row) => row.map((cell) => oneLine(cell.text)))).map(
-								(line): LineOf => [`${GAP}${line}`],
-							),
+							...alignColumns(entry.rows).map((line): LineOf => [`${GAP}${line}`]),
 						],
 					),
 					...(view.suppressed.length > 0
@@ -188,7 +207,7 @@ export const renderDoc = (view: RunView, options: DocOptions): ReadonlyArray<Doc
 					...layout.api.full.map((issue) => issueLine(issue, GAP)),
 					...layout.api.rollup.map(
 						(entry): LineOf => [
-							`${GAP}${[`${entry.count} x ${oneLine(entry.code)}`, ...(entry.file !== undefined ? [oneLine(entry.file)] : [])].join(GAP)}`,
+							`${GAP}${[`${entry.count} ${options.glyphs.count} ${oneLine(entry.code)}`, ...(entry.file !== undefined ? [oneLine(entry.file)] : [])].join(GAP)}`,
 						],
 					),
 					...(layout.api.rollup.length > 0
@@ -208,12 +227,9 @@ export const renderDoc = (view: RunView, options: DocOptions): ReadonlyArray<Doc
 		...(check !== undefined && (level !== "quiet" || check.drift.length > 0)
 			? [
 					["check"] as LineOf,
-					...(check.drift.length > 0
-						? alignColumns(
-								check.drift.map((entry) => [oneLine(entry.target), oneLine(entry.kind), oneLine(entry.path)]),
-							)
-						: ["matches the committed build"]
-					).map((line): LineOf => [`${GAP}${line}`]),
+					...(check.drift.length > 0 ? driftLines(check.drift) : ["matches the committed build"]).map(
+						(line): LineOf => [`${GAP}${line}`],
+					),
 				]
 			: []),
 		...view.hints.map((hint): LineOf => [oneLine(hint)]),

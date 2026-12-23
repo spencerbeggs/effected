@@ -6,6 +6,9 @@ const TIMESTAMP = "2026-12-03T14:02:11Z";
 
 const cells = (...texts: ReadonlyArray<string>) => texts.map((text) => ({ text }));
 
+/** Sizes and counts, which a column of draws ending at the same place. */
+const numbers = (...texts: ReadonlyArray<string>) => texts.map((text) => ({ text, align: "right" as const }));
+
 const packageHeader = { command: "effected package build", subject: "@effected/yaml", timestamp: TIMESTAMP } as const;
 
 const empty = { notices: [], groups: [], blocks: [], issues: [], suppressed: [], diffs: [], hints: [] } as const;
@@ -14,8 +17,8 @@ const nodeGroup = {
 	id: "node",
 	title: "node",
 	rows: [
-		{ id: "node/js", name: "js", state: "done", ms: 412, cells: cells("6 files", "61.0 kB", "gzip 18.4 kB") },
-		{ id: "node/dts", name: "dts", state: "done", ms: 1900, cells: cells("6 files", "23.2 kB", "gzip 6.1 kB") },
+		{ id: "node/js", name: "js", state: "done", ms: 412, cells: numbers("6 files", "61.0 kB", "gzip 18.4 kB") },
+		{ id: "node/dts", name: "dts", state: "done", ms: 1900, cells: numbers("6 files", "23.2 kB", "gzip 6.1 kB") },
 	],
 	total: { files: 12, bytes: 84_200, gzip: 24_500, deltaBytes: 1300 },
 } as const;
@@ -108,7 +111,7 @@ export const packageFailed: RunView = {
 			id: "node",
 			title: "node",
 			rows: [
-				{ id: "node/js", name: "js", state: "done", ms: 412, cells: cells("6 files", "61.0 kB", "gzip 18.4 kB") },
+				{ id: "node/js", name: "js", state: "done", ms: 412, cells: numbers("6 files", "61.0 kB", "gzip 18.4 kB") },
 				{ id: "node/dts", name: "dts", state: "failed", ms: 800, cells: [] },
 			],
 		},
@@ -151,8 +154,20 @@ const actionGroups = [
 		id: "action",
 		title: "action",
 		rows: [
-			{ id: "main", name: "main", state: "done", ms: 310, cells: cells("dist/main.js", "412.0 kB", "gzip 98.1 kB") },
-			{ id: "post", name: "post", state: "done", ms: 120, cells: cells("dist/post.js", "88.3 kB", "gzip 21.0 kB") },
+			{
+				id: "main",
+				name: "main",
+				state: "done",
+				ms: 310,
+				cells: [...cells("dist/main.js"), ...numbers("412.0 kB", "gzip 98.1 kB")],
+			},
+			{
+				id: "post",
+				name: "post",
+				state: "done",
+				ms: 120,
+				cells: [...cells("dist/post.js"), ...numbers("88.3 kB", "gzip 21.0 kB")],
+			},
 		],
 		total: { bytes: 500_300, gzip: 119_100, deltaBytes: -2000 },
 	},
@@ -214,7 +229,7 @@ export const schemaChanges: RunView = {
 			rows: [
 				{ id: "effected-toml", name: "effected-toml", state: "done", cells: cells("1.3.0", "contract", "written") },
 				{ id: "action-config", name: "action-config", state: "done", cells: cells("2.0.1", "annotations", "written") },
-				{ id: "okfit-config", name: "okfit-config", state: "skipped", cells: cells("0.4.0", "none", "unchanged") },
+				{ id: "okfit-config", name: "okfit-config", state: "unchanged", cells: cells("0.4.0", "none", "unchanged") },
 			],
 		},
 	],
@@ -247,7 +262,7 @@ export const schemaDrift: RunView = {
 					reason: "a contract change needs a version bump",
 				},
 				{ id: "action-config", name: "action-config", state: "pending", cells: cells("2.0.1", "annotations", "held") },
-				{ id: "okfit-config", name: "okfit-config", state: "skipped", cells: cells("0.4.0", "none", "unchanged") },
+				{ id: "okfit-config", name: "okfit-config", state: "unchanged", cells: cells("0.4.0", "none", "unchanged") },
 			],
 		},
 	],

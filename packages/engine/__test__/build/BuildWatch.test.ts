@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemHandle, MemoryFileSystemOptions, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
+import { assertSame } from "@effected/testing";
 import type { FileSystem, Path } from "effect";
 import { Deferred, Effect, Fiber, PlatformError, Ref, Stream } from "effect";
 import { TestClock } from "effect/testing";
@@ -702,6 +703,13 @@ describe("BuildWatch.target", () => {
 			assert.deepStrictEqual(target, { cwd: CWD, root: ROOT });
 		}),
 	);
+
+	it("target declares NotAnActionError for an action only", () => {
+		type ErrorOf<Kind extends "package" | "action"> =
+			ReturnType<typeof BuildWatch.target<Kind>> extends Effect.Effect<infer _A, infer E, infer _R> ? E : never;
+		assertSame<Extract<ErrorOf<"package">, NotAnActionError>, never>();
+		assertSame<Extract<ErrorOf<"action">, NotAnActionError>, NotAnActionError>();
+	});
 
 	it.effect("target resolves the workspace root above cwd", () =>
 		Effect.gen(function* () {

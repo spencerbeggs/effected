@@ -5,7 +5,7 @@ import { Fmt, GithubAnnotation, Status } from "@effected/cli-kit";
 import { CommandNeutralizer } from "@effected/github-commands";
 import { formatBytes, formatDelta, formatMs } from "./format.js";
 import { layoutIssues } from "./issues.js";
-import type { Group, Issue, Level, Row, RowState, RunView, SizeTotal, Tone, Verdict } from "./RunView.js";
+import type { Cell, Group, Issue, Level, Row, RowState, RunView, SizeTotal, Tone, Verdict } from "./RunView.js";
 
 /** How {@link renderLines} draws. */
 export interface LinesOptions {
@@ -30,8 +30,8 @@ export const oneLine = (text: string): string => Fmt.sanitize(text).replace(/[\r
 export const outputLines = (output: string | undefined): ReadonlyArray<string> =>
 	output === undefined || output.trim() === "" ? [] : output.split(/\r\n|\r|\n/).map(oneLine);
 
-/** The kit status a row state is drawn as. */
-export const STATUS: Readonly<Record<RowState, CoreStatusName>> = {
+/** The kit status a row state is drawn as. An unchanged row has none: its mark is the glyph set's own. */
+export const STATUS: Readonly<Record<Exclude<RowState, "unchanged">, CoreStatusName>> = {
 	pending: "pending",
 	running: "pending",
 	done: "success",
@@ -46,38 +46,24 @@ export const TONE: Readonly<Record<Verdict["tone"], CoreStatusName>> = {
 	error: "failure",
 };
 
-/** A status as the glyph set writes it: the kit's own mark, in its ASCII spelling for an ASCII set. */
-export const markOf = (status: CoreStatusName, glyphs: GlyphSet): string => {
-	const def = Status.core.def(status);
-	return glyphs.kind === "ascii" ? def.ascii : def.glyph;
-};
-
 /** The mark of a row in a state. */
-export const rowMark = (state: RowState, glyphs: GlyphSet): string => markOf(STATUS[state], glyphs);
+export const rowMark = (state: RowState, glyphs: GlyphSet): string =>
+	state === "unchanged" ? glyphs.unchanged : Status.core.glyph(STATUS[state], glyphs);
 
-/** The mark of a group: failed when a row failed, skipped when every row was, done otherwise. */
+/** Whether a row is left out of a compact group: nothing was done for it. */
+const isIdle = (row: Row): boolean => row.state === "skipped" || row.state === "unchanged";
+
+/** The state of a group: failed when a row failed, unchanged or skipped when nothing was done for any, done otherwise. */
 export const groupState = (group: Group): RowState =>
 	group.rows.some((row) => row.state === "failed")
 		? "failed"
-		: group.rows.length > 0 && group.rows.every((row) => row.state === "skipped")
-			? "skipped"
+		: group.rows.length > 0 && group.rows.every(isIdle)
+			? group.rows.some((row) => row.state === "unchanged")
+				? "unchanged"
+				: "skipped"
 			: "done";
 
-/** Rows as lines, each column but the last padded to its widest cell. */
-export const alignColumns = (rows: ReadonlyArray<ReadonlyArray<string>>): ReadonlyArray<string> => {
-	const widths: Array<number> = [];
-	for (const row of rows) {
-		row.forEach((cell, index) => {
-			widths[index] = Math.max(widths[index] ?? 0, Fmt.width(cell));
-		});
-	}
-	return rows.map((row) =>
-		row
-			.map((cell, index) => (index === row.length - 1 ? cell : Fmt.pad(cell, widths[index] ?? 0)))
-			.join(GAP)
-			.trimEnd(),
-	);
-};
+const deltaText = (bytes: number): string => `(${formatDelta(bytes)})`;
 
 /** The cells of a total, laid under the last columns of rows that have `columns` cells, the delta after them. */
 export const totalCells = (total: SizeTotal, columns: number): ReadonlyArray<string> => {
@@ -87,15 +73,17 @@ export const totalCells = (total: SizeTotal, columns: number): ReadonlyArray<str
 		...(total.gzip !== undefined ? [`gzip ${formatBytes(total.gzip)}`] : []),
 	];
 	const blank = Array.from({ length: Math.max(0, columns - sizes.length) }, () => "");
-	return [...blank, ...sizes, ...(total.deltaBytes !== undefined ? [`(${formatDelta(total.deltaBytes)})`] : [])];
+	return [...blank, ...sizes, ...(total.deltaBytes !== undefined ? [deltaText(total.deltaBytes)] : [])];
 };
 
 /** One line has no room for a file count. */
 const withoutFiles = ({ files: _files, ...sizes }: SizeTotal): SizeTotal => sizes;
 
-/** One run of text in a laid-out line, with the spaces that follow it. */
+/** One run of text in a laid-out line, with the spaces around it. */
 export interface Piece {
 	readonly text: string;
+	/** The spaces before it, which put a right-aligned cell at the end of its column. */
+	readonly lead?: number;
 	readonly pad: number;
 	readonly tone?: Tone;
 	readonly link?: LinkTarget;
@@ -109,22 +97,23 @@ export interface LaidLine {
 	readonly pieces: ReadonlyArray<Piece>;
 }
 
-type Loose = Omit<Piece, "pad">;
+type Loose = Omit<Piece, "pad" | "lead"> & Pick<Cell, "align">;
 
 const loose = (text: string): Loose => ({ text: oneLine(text) });
 
-const rowCells = (row: Row): ReadonlyArray<Loose> =>
-	row.cells.map((cell) => ({
+const cellPieces = (cells: ReadonlyArray<Cell>): ReadonlyArray<Loose> =>
+	cells.map((cell) => ({
 		text: oneLine(cell.text),
 		...(cell.tone !== undefined ? { tone: cell.tone } : {}),
 		...(cell.link !== undefined ? { link: cell.link } : {}),
+		...(cell.align !== undefined ? { align: cell.align } : {}),
 	}));
 
 /** Pieces a fixed gap apart. */
 const spaced = (pieces: ReadonlyArray<Loose>): ReadonlyArray<Piece> =>
-	pieces.map((piece, index) => ({ ...piece, pad: index === pieces.length - 1 ? 0 : GAP.length }));
+	pieces.map(({ align: _align, ...piece }, index) => ({ ...piece, pad: index === pieces.length - 1 ? 0 : GAP.length }));
 
-/** Rows of pieces with each column but a row's last padded to its widest cell. */
+/** Rows of pieces, each column as wide as its widest cell; nothing pads the end of a line. */
 const aligned = (rows: ReadonlyArray<ReadonlyArray<Loose>>): ReadonlyArray<ReadonlyArray<Piece>> => {
 	const widths: Array<number> = [];
 	for (const row of rows) {
@@ -133,12 +122,28 @@ const aligned = (rows: ReadonlyArray<ReadonlyArray<Loose>>): ReadonlyArray<Reado
 		});
 	}
 	return rows.map((row) =>
-		row.map((piece, index) => ({
-			...piece,
-			pad: index === row.length - 1 ? 0 : (widths[index] ?? 0) - Fmt.width(piece.text) + GAP.length,
-		})),
+		row.map(({ align, ...piece }, index) => {
+			const spare = (widths[index] ?? 0) - Fmt.width(piece.text);
+			// An empty cell has nothing to push right, and its spaces must stay the kind a line's end drops.
+			const lead = align === "right" && piece.text !== "" ? spare : 0;
+			return {
+				...piece,
+				...(lead > 0 ? { lead } : {}),
+				pad: index === row.length - 1 ? 0 : spare - lead + GAP.length,
+			};
+		}),
 	);
 };
+
+const pieceText = (piece: Piece): string => `${" ".repeat(piece.lead ?? 0)}${piece.text}${" ".repeat(piece.pad)}`;
+
+/** Rows of cells as aligned lines. */
+export const alignColumns = (rows: ReadonlyArray<ReadonlyArray<Cell>>): ReadonlyArray<string> =>
+	aligned(rows.map((cells) => cellPieces(cells))).map((pieces) => pieces.map(pieceText).join("").trimEnd());
+
+/** A check's drift as aligned lines. */
+export const driftLines = (drift: NonNullable<RunView["check"]>["drift"]): ReadonlyArray<string> =>
+	alignColumns(drift.map(({ target, kind, path }) => [{ text: target }, { text: kind }, { text: path }]));
 
 /** A row that is not in a titled group: `✓ meta  2.3s  3 files`. */
 const topLevelLine = (row: Row): LaidLine => ({
@@ -147,7 +152,7 @@ const topLevelLine = (row: Row): LaidLine => ({
 	pieces: spaced([
 		loose(row.name),
 		...(row.ms !== undefined ? [loose(formatMs(row.ms))] : []),
-		...rowCells(row),
+		...cellPieces(row.cells),
 		...(row.reason !== undefined ? [loose(row.reason)] : []),
 	]),
 });
@@ -159,7 +164,7 @@ const inlineLine = (group: Group, title: string): LaidLine => ({
 	pieces: spaced([
 		{ text: title },
 		...group.rows
-			.filter((row) => row.state !== "skipped")
+			.filter((row) => !isIdle(row))
 			.map((row) =>
 				loose(
 					row.state === "failed"
@@ -179,18 +184,20 @@ const tableLines = (group: Group, rows: ReadonlyArray<Row>): ReadonlyArray<LaidL
 	const columns = Math.max(0, ...rows.map((row) => row.cells.length));
 	const table: ReadonlyArray<ReadonlyArray<Loose>> = rows.map((row) => [
 		loose(row.name),
-		...(timed ? [{ text: row.ms !== undefined ? formatMs(row.ms) : "" }] : []),
-		...rowCells(row),
+		...(timed ? [{ text: row.ms !== undefined ? formatMs(row.ms) : "", align: "right" as const }] : []),
+		...cellPieces(row.cells),
 		...Array.from({ length: columns - row.cells.length }, () => ({ text: "" })),
 		...(row.reason !== undefined ? [loose(row.reason)] : []),
 	]);
+	const { deltaBytes, ...sizes } = group.total ?? ({ bytes: 0 } as SizeTotal);
 	const total: ReadonlyArray<ReadonlyArray<Loose>> =
 		group.total !== undefined
 			? [
 					[
 						{ text: "total" },
 						...(timed ? [{ text: "" }] : []),
-						...totalCells(group.total, columns).map((text) => ({ text })),
+						...totalCells(sizes, columns).map((text): Loose => ({ text, align: "right" })),
+						...(deltaBytes !== undefined ? [{ text: deltaText(deltaBytes) }] : []),
 					],
 				]
 			: [];
@@ -211,7 +218,7 @@ export const layoutGroup = (group: Group, compact: boolean): ReadonlyArray<LaidL
 	const heading = (text: string): LaidLine => ({ indent: "", pieces: [{ text, pad: 0 }] });
 	if (!compact) return [heading(title), ...tableLines(group, group.rows)];
 	if (group.list === undefined) return [inlineLine(group, title)];
-	const shown = group.rows.filter((row) => row.state !== "skipped");
+	const shown = group.rows.filter((row) => !isIdle(row));
 	const skipped = group.rows.length - shown.length;
 	return [
 		heading(skipped > 0 ? `${title}${GAP}(${skipped} ${oneLine(group.list.skippedNoun)})` : title),
@@ -227,7 +234,7 @@ const groupLines = (group: Group, options: LinesOptions): ReadonlyArray<string> 
 	const markWidth = Math.max(0, ...marks.map((mark) => Fmt.width(mark)));
 	return laid.map((line, index) =>
 		`${line.indent}${line.mark === undefined ? "" : `${Fmt.pad(marks[index] ?? "", markWidth)} `}${line.pieces
-			.map((piece) => `${piece.text}${" ".repeat(piece.pad)}`)
+			.map(pieceText)
 			.join("")}`.trimEnd(),
 	);
 };
@@ -288,7 +295,8 @@ export const verdictText = (verdict: Verdict): string =>
 	}`;
 
 /** The mark of a verdict. */
-export const verdictMark = (verdict: Verdict, glyphs: GlyphSet): string => markOf(TONE[verdict.tone], glyphs);
+export const verdictMark = (verdict: Verdict, glyphs: GlyphSet): string =>
+	Status.core.glyph(TONE[verdict.tone], glyphs);
 
 /**
  * A run as plain lines.
@@ -334,7 +342,7 @@ export const renderLines = (view: RunView, options: LinesOptions): ReadonlyArray
 		for (const block of blocks) {
 			grouped(
 				block.title,
-				alignColumns(block.rows.map((row) => row.map((cell) => oneLine(cell.text)))).map((line) => `${GAP}${line}`),
+				alignColumns(block.rows).map((line) => `${GAP}${line}`),
 			);
 		}
 		if (level === "verbose" && view.suppressed.length > 0) {
@@ -364,7 +372,7 @@ export const renderLines = (view: RunView, options: LinesOptions): ReadonlyArray
 			for (const issue of layout.api.full) out(`${GAP}${issueText(issue)}`);
 			for (const entry of layout.api.rollup) {
 				out(
-					`${GAP}${[`${entry.count} x ${oneLine(entry.code)}`, ...(entry.file !== undefined ? [oneLine(entry.file)] : [])].join(GAP)}`,
+					`${GAP}${[`${entry.count} ${glyphs.count} ${oneLine(entry.code)}`, ...(entry.file !== undefined ? [oneLine(entry.file)] : [])].join(GAP)}`,
 				);
 			}
 			if (layout.api.rollup.length > 0) {
@@ -378,8 +386,8 @@ export const renderLines = (view: RunView, options: LinesOptions): ReadonlyArray
 
 	if (view.check !== undefined && (level !== "quiet" || view.check.drift.length > 0)) {
 		out("check");
-		const drift = view.check.drift.map((entry) => [oneLine(entry.target), oneLine(entry.kind), oneLine(entry.path)]);
-		for (const line of drift.length > 0 ? alignColumns(drift) : ["matches the committed build"]) out(`${GAP}${line}`);
+		const { drift } = view.check;
+		for (const line of drift.length > 0 ? driftLines(drift) : ["matches the committed build"]) out(`${GAP}${line}`);
 	}
 	for (const hint of view.hints) out(oneLine(hint));
 	if (view.failure !== undefined) out(`Failed: ${oneLine(view.failure)}`);

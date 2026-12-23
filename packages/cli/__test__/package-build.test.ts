@@ -1,14 +1,18 @@
 // `effected package build` as `bin.ts` runs it, under `CliRuntime.main`, with the bundler's side effects replaced
 // through `PackageCommandDeps.seams` and `issues.json` landing in the memfs volume the engine reads it back from.
 import { assert, describe, it } from "@effect/vitest";
-import { JournalWatcher } from "@effected/jsonl";
+import { CliUiTest } from "@effected/cli-kit/ui/testing";
+import { JournalClosed, JournalNotFound, JournalWatcher, TerminalViolation } from "@effected/jsonl";
 import type { MemoryFileSystemHandle, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Cause, ConfigProvider, Effect, Exit, Fiber, Layer, Runtime, Stream } from "effect";
 import { TestClock, TestConsole } from "effect/testing";
+import { PackageRunError } from "../src/commands/package/errors.js";
 import type { PackageCommandDeps } from "../src/commands/package/execute.js";
+import { journalFailures } from "../src/commands/package/execute.js";
 import { triggerLine } from "../src/commands/watch.js";
 import { run } from "../src/main.js";
+import type { Ttys } from "./schema/harness.js";
 import { environment } from "./schema/harness.js";
 
 const CWD = "/repo/packages/a";
@@ -121,7 +125,52 @@ const failing: Diagnostics = (collector) => {
 	collector.recordSuppressed("npm", { source: "api-extractor", level: "warn", text: "hidden" });
 };
 
+const TERMINAL: Ttys = { stdin: true, stdout: true, stderr: true };
+
+/** One build under a fake terminal, or piped: how often a frame mounted, and what the terminal ended up holding. */
+const watched = (ttys: Ttys) =>
+	Effect.gen(function* () {
+		const ui = yield* CliUiTest.session({ columns: 120 });
+		const handle = yield* MemoryFileSystem.makeHandle(workspace);
+		yield* run(
+			{},
+			{ cwd: CWD, ci: false, journalWatcher: idleWatcher, seams: seamsFor(handle) },
+			environment(["package", "build"], handle.layer, ttys),
+		).pipe(
+			Effect.provide(ui.layer),
+			Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { TERM: "xterm-256color" } }))),
+		);
+		return { mounts: yield* ui.mounts, transcript: yield* ui.transcript, stdout: yield* ui.stdout };
+	}).pipe(Effect.scoped);
+
 describe("effected package build", () => {
+	it.effect("on a terminal the build is one settled frame, with the verdict alone below it", () =>
+		Effect.gen(function* () {
+			const { mounts, transcript, stdout } = yield* watched(TERMINAL);
+			assert.strictEqual(mounts, 1);
+			const both = `${transcript}\n${stdout}`.split("\n");
+			for (const row of [/^effected package build /, /^✓ meta /]) {
+				assert.lengthOf(
+					both.filter((line) => row.test(line)),
+					1,
+					`${row} in ${both.join("\n")}`,
+				);
+			}
+			assert.match(transcript, /^effected package build @scope\/a\n/);
+			assert.lengthOf(stdout.trimEnd().split("\n"), 1, stdout);
+			assert.include(stdout, "built in ");
+		}),
+	);
+
+	it.effect("control: piped, the same build mounts no frame and prints its rows", () =>
+		Effect.gen(function* () {
+			const { mounts, transcript, stdout } = yield* watched({});
+			assert.strictEqual(mounts, 0);
+			assert.strictEqual(transcript, "");
+			assert.match(stdout, /^✓ meta /m);
+		}),
+	);
+
 	it.effect("a clean build exits 0 and ends on the summary line", () =>
 		Effect.gen(function* () {
 			const { code, out, errText, volume } = yield* cli([]);
@@ -263,11 +312,31 @@ describe("effected package build", () => {
 
 	it.effect("an IO failure is the infrastructure tier: exit 3", () =>
 		Effect.gen(function* () {
-			const { code } = yield* cli([], {
+			const { code, errText } = yield* cli([], {
 				// Parents as files: the journal's directory cannot be made.
 				seed: { ...workspace, "/repo/.cache": "a file" },
 			});
 			assert.strictEqual(code, 3);
+			assert.include(errText, "PackageRunError");
+		}),
+	);
+
+	it.effect("a journal that refuses a line is exit 3 through the command's own error", () =>
+		Effect.gen(function* () {
+			for (const error of [
+				new JournalNotFound({ path: "/repo/.cache/effected/build.jsonl" }),
+				new JournalClosed({ event: "build" }),
+				new TerminalViolation({ event: "build", terminal: "end" }),
+			]) {
+				const failure = yield* Effect.flip(
+					(journalFailures as unknown as Record<string, (error: Error) => Effect.Effect<never, Error>>)[error._tag]?.(
+						error,
+					) ?? Effect.die(`${error._tag} is not mapped`),
+				);
+				assert.instanceOf(failure, PackageRunError);
+				assert.strictEqual(Runtime.getErrorExitCode(failure), 3);
+				assert.include(failure.message, error.message);
+			}
 		}),
 	);
 

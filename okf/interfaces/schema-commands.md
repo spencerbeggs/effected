@@ -32,10 +32,10 @@ sources:
     resource: ../../packages/cli/src/render/Lines.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-18T19:18:40Z
+  at: 2026-12-23T05:34:41Z
 x-okfit-integrity:
   generated:
-    body: e2c74c2af0ddc7ed
+    body: 7f70fc8c8c4b08ac
 ---
 
 # The effected schema commands: build, check and validate
@@ -264,8 +264,8 @@ unpublished and wrote it. A config that wants the old behaviour says
 | ------ | -------------------------------------------------------------------------- |
 | 0 | success, including drift under `onDrift: warn` |
 | 1 | drift under `onDrift: error`, a gate failure, a missing frozen version (`FrozenVersionMissingError`), a frozen file without its derived `$id` (`FrozenVersionIdMismatchError`), a blocked merged catalog (`CatalogMergeError`), for `check` any document `build` would write (a catalog slice or the merged catalog included), an orphaned slice or merged catalog, or an orphaned document, or for `validate` a payload that does not conform (`ValidationFailedError`, one finding per problem) |
-| 2 | the run could not start: config not found (`NoConfigError`) or failed to load or validate (`ConfigLoadError`), a `catalogDir` that is a file or cannot be listed (`CatalogDirError`), a version mismatch the run refused (`VersionMismatchError`), or for `validate` a payload that cannot be read or parsed (`PayloadError`) or a schema reference that resolves to no readable document, or to one of an unsupported JSON Schema draft (`SchemaResolutionError`) |
-| 3 | infrastructure failure (`CliRuntime.main`'s `exitCode` fallback; for `validate`, an engine mechanism failure such as a document the instance engine cannot compile flows here unmarked) |
+| 2 | the run could not start: config not found (`NoConfigError`) or failed to load or validate (`ConfigLoadError`), a `catalogDir` that is a file or cannot be listed (`CatalogDirError`), a version mismatch the run refused (`VersionMismatchError`), a schema that cannot become a document because it would not convert, carries an undeclared annotation key, nests too deeply or generates something that is not JSON (`SchemaConfigError`), or for `validate` a payload that cannot be read or parsed (`PayloadError`) or a schema reference that resolves to no readable document, or to one of an unsupported JSON Schema draft (`SchemaResolutionError`) |
+| 3 | infrastructure failure (`SchemaRunError`): a file that could not be read or written, or a validation engine that could not run, for `validate` one that cannot compile the document |
 | 64 | usage error: `ShowHelp` carrying parse errors, `--quiet` with `--verbose` (`ConflictingLevelError`), `--force` with an explicit non-`open` `--drift` (`ConflictingFlagsError`), a `validate` payload naming no `$schema` with no `--schema` given (`MissingSchemaRefError`), or `--wizard` on a run that is not interactive |
 
 Exit `1` means it ran and found a problem; exit `2` means it could not run. The

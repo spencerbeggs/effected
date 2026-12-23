@@ -155,17 +155,21 @@ export class BuildWatch {
 	/**
 	 * Resolves what a watch covers, refusing a directory that cannot be built at all: no `package.json`, a workspace
 	 * root that cannot be discovered, or, for an action, a config that loads with no `[action]` table. A config that
-	 * will not load is not refused, because it is an edit the watch must survive.
+	 * will not load is not refused, because it is an edit the watch must survive. Only an action's target declares
+	 * `NotAnActionError`.
 	 */
-	static readonly target = (
+	static readonly target = <Kind extends "package" | "action">(
 		cwd: string,
-		kind: "package" | "action",
+		kind: Kind,
 	): Effect.Effect<
 		WatchTarget,
-		NotAPackageError | NotAnActionError | EffectedConfigError | PlatformError.PlatformError,
+		| NotAPackageError
+		| EffectedConfigError
+		| PlatformError.PlatformError
+		| (Kind extends "action" ? NotAnActionError : never),
 		FileSystem.FileSystem | Path.Path
-	> =>
-		Effect.gen(function* () {
+	> => {
+		const resolve = Effect.gen(function* () {
 			const path = yield* Path.Path;
 			const resolved = path.resolve(cwd);
 			yield* readPackageName(resolved);
@@ -182,6 +186,9 @@ export class BuildWatch {
 			}
 			return { cwd: resolved, root };
 		});
+		// Only the `action` branch above raises `NotAnActionError`, which the compiler cannot tie to `Kind`.
+		return resolve as ReturnType<typeof BuildWatch.target<Kind>>;
+	};
 
 	/**
 	 * A package's exclusions: {@link DEFAULT_EXCLUDES} plus each `[package.build.meta] localPaths` directory inside the

@@ -1,5 +1,15 @@
 # Log
 
+## 2026-12-23
+
+* Updated @effected/cli
+* Updated @effected/engine
+* Updated The effected schema commands: build, check and validate
+* Updated @effected/cli-kit
+* Updated Build logs are two append-only journals at the workspace root, derived from a cached per-package issues.json
+* Updated The build artifacts: dist/prod, targets.json, issues.json and the journals
+* Updated The effected build commands: package build, action build and action init
+
 ## 2026-12-22
 
 * Updated @effected/github

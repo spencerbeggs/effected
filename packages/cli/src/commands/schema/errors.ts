@@ -142,3 +142,26 @@ export class NoConfigError extends Schema.TaggedError<NoConfigError>()("NoConfig
 		return `${lead}\nRun next to a config, or pass its path, for example: effected schema ${this.usage}`;
 	}
 }
+
+/**
+ * A schema the config declares cannot become a document: it would not convert, it carries an annotation key nothing
+ * declares, or what it generated is not JSON. Exit `2`, like a config that will not load: editing the schema clears it.
+ *
+ * @remarks
+ * Carries the library's message, which names the schema or the path within it, and its cause's.
+ *
+ * @public
+ */
+export class SchemaConfigError extends Schema.TaggedError<SchemaConfigError>()("SchemaConfigError", {
+	message: Schema.String,
+}) {}
+
+/**
+ * A file the run needs could not be read or written, or the validation engine could not run. Exit `3`, the
+ * infrastructure tier.
+ *
+ * @public
+ */
+export class SchemaRunError extends Schema.TaggedError<SchemaRunError>()("SchemaRunError", {
+	message: Schema.String,
+}) {}

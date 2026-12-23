@@ -98,7 +98,7 @@ describe("fromSchemaRun", () => {
 		);
 		assert.deepStrictEqual(rowsOf(run), [
 			["okfit", "done", ["1.2", "created", "written", "schemas/okfit.json"], undefined],
-			["plain", "skipped", ["", "none", "unchanged", "schemas/plain.json"], undefined],
+			["plain", "unchanged", ["", "none", "unchanged", "schemas/plain.json"], undefined],
 			["stale", "failed", ["", "annotations", "would write", "schemas/stale.json"], undefined],
 			["drifted", "failed", ["1.2", "contract", "drift", "schemas/drifted.json"], "needs a version bump, suggest 1.3"],
 			["held", "pending", ["", "none", "held", "schemas/held.json"], undefined],
@@ -262,7 +262,7 @@ describe("fromSchemaRun", () => {
 				["1 entry", "written", "schemas/catalogs/okfit.json"],
 				"claimed Okfit.json by case-folded match",
 			],
-			["merged", "skipped", ["2 entries from 2 slices", "unchanged", "schemas/catalog.json"], undefined],
+			["merged", "unchanged", ["2 entries from 2 slices", "unchanged", "schemas/catalog.json"], undefined],
 			[
 				"orphaned",
 				"done",

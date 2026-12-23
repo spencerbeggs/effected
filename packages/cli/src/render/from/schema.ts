@@ -25,7 +25,7 @@ const OUTCOME: Readonly<
 	Record<Outcome, { readonly label: string; readonly tone: Tone; readonly state: Row["state"] }>
 > = {
 	written: { label: "written", tone: "success", state: "done" },
-	unchanged: { label: "unchanged", tone: "muted", state: "skipped" },
+	unchanged: { label: "unchanged", tone: "muted", state: "unchanged" },
 	// Only a check answers `would-write`, and it is what makes one stale.
 	"would-write": { label: "would write", tone: "warning", state: "failed" },
 	drift: { label: "drift", tone: "error", state: "failed" },

@@ -125,7 +125,8 @@ export const emit = Effect.fnUntraced(function* (view: RunView, output: Output, 
 		const write = setting === "ci" ? Console.error : Effect.logInfo;
 		for (const line of yield* lines) yield* write(line);
 	} else if (setting === "terminal") {
-		yield* Doc.print(renderDoc(view, { level, rows: options.rows ?? true, compact: options.compact ?? false }));
+		const { glyphs } = yield* Render.context("stdout");
+		yield* Doc.print(renderDoc(view, { level, rows: options.rows ?? true, compact: options.compact ?? false, glyphs }));
 	} else {
 		for (const line of yield* lines) yield* Console.log(line);
 	}

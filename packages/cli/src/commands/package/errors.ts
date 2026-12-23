@@ -37,7 +37,7 @@ export class PackageConfigError extends Schema.TaggedError<PackageConfigError>()
 }) {}
 
 /**
- * A file the build needs could not be read or written, or another build of the same package held its lock for the
+ * A file the build needs could not be read or written, its build journal refused a line, or another build of the same package held its lock for the
  * whole wait. Exit `3`, the infrastructure tier.
  *
  * @public

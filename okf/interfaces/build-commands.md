@@ -40,10 +40,10 @@ sources:
     resource: ../../packages/cli/src/render/issues.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-20T23:17:58Z
+  at: 2026-12-23T04:58:41Z
 x-okfit-integrity:
   generated:
-    body: 0a9c5d9d35cb926d
+    body: dfe24d62b2518f4c
 ---
 
 # The effected build commands: package build, action build and action init
@@ -103,7 +103,7 @@ Turbo is not detected: a task under it has no terminal, so it gets the plain set
 
 **Under `--format=json`, stdout holds exactly one document and the report moves to stderr.** That is the default for an agent, so the agent lines are the stderr companion to the document. They go through the logger, except under CI, where they are written to stderr as they are, because the runner reads a workflow command only at the start of a line.[^cli-output]
 
-**The live frame is for a person on a terminal.** In the terminal setting, at any level but quiet, the rows are drawn in place while the run goes: a pending row, a spinner on the running one, then its status mark, time and sizes. The settled frame is the top of the report, and the issues and the verdict print below it. No other setting moves the cursor, and a run that draws no frame loads neither Ink nor React. A run that fails before its first progress event draws nothing, and one that fails later keeps the rows it reached. A row's path is not a link inside the frame.
+**The live frame is for a person on a terminal.** In the terminal setting, at any level but quiet, the rows are drawn in place while the run goes: a pending row, a spinner on the running one, then its status mark, time and sizes. The settled frame is the top of the report, and the issues and the verdict print below it. No other setting moves the cursor, and a run that draws no frame loads neither Ink nor React. A run that fails before its first progress event draws nothing, and one that fails later keeps the rows it reached. A row's path is a link in the settled frame, as it is in the printed report.
 
 **The step summary is the same at every level.** When `GITHUB_STEP_SUMMARY` is set, the two build commands append markdown: a heading, the verdict, a table per group, a count of the issues by source and rule when API Extractor reported any, the issues (more than ten go in a collapsed block), a check's drift and what was suppressed. `action init` writes none. The append belongs to the CLI, so a build over MCP inside an Actions step does not write it.
 
@@ -118,7 +118,7 @@ Turbo is not detected: a task under it has no terminal, so it gets the plain set
 
 - **Exit 1** is `BuildFailedError`: the build crashed, or it finished having recorded an error.
 - **Exit 2** is `PackageConfigError`, carrying the engine's message, which names the file and key at fault: an `effected.toml` that will not load or decode, a plugin module that will not load, a directory with no readable `package.json`, or a config the bundler refuses before any work (`ConfigValidationError`).
-- **Exit 3** is `PackageRunError` for a file that could not be read or written, or for another build of the same package that held [the build lock](build-artifacts.md#the-build-lock) for the whole five-minute wait, named in the message. A journal that cannot be appended to also lands on exit 3, through the runtime's fallback.[^build-run]
+- **Exit 3** is `PackageRunError` for a file that could not be read or written, or for another build of the same package that held [the build lock](build-artifacts.md#the-build-lock) for the whole five-minute wait, named in the message. A journal that cannot be appended to is a `PackageRunError` too.[^build-run]
 
 **Two builds of one package run one after the other.** While another build holds the lock, the command says `waiting for another build of this package: process <pid>, building <cwd> since <time> (<lock file>)` and waits: as a notice in the live frame on a terminal, and on stderr everywhere else.
 
@@ -160,7 +160,7 @@ Under `--format=json`, stdout holds one `ActionRunResult`: `verdict` and `result
 
 **The load check runs what it built.** Unless `[action.build] importCheck = false`, each bundle is imported in a fresh Node to prove it loads, which runs an action with no `GITHUB_ACTIONS` guard around its program for real. A worker that refuses to start at import by design sets `importCheck = false` in its own `[action.entries.workers.<name>]` table, which skips that bundle alone.
 
-**An action build appends one `action` line to [the build journal](build-artifacts.md#the-journals),** with each entry's size, which is what the next build's size change is read from. `--check` appends nothing, and creates no journal where there is none. A journal that cannot be read or written never fails an action build: it is dropped with a debug log, and the report shows no size change.[^action-run]
+**An action build appends one `action` line to [the build journal](build-artifacts.md#the-journals),** with each entry's size, which is what the next build's size change is read from. `--check` appends nothing, and creates no journal where there is none. A journal that cannot be read or written never fails an action build: it is a warning on stderr naming the file, and the report shows no size change.[^action-run]
 
 ## Watching
 

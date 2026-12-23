@@ -18,17 +18,17 @@ sources:
     title: "The build and action events, record, recordAction and previous"
   - id: action-run
     resource: ../../packages/engine/src/build/ActionRun.ts
-    title: "The action line, and the journal failure an action build drops"
+    title: "The action line, and the journal failure an action build warns about"
   - id: owner-sizes
     resource: conversation with the repository owner
     author: human:spencerbeggs
     last_modified: 2026-12-03T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-23T04:58:41Z
 x-okfit-integrity:
   generated:
-    body: f89af8eaa8503672
+    body: 14be04775bf934b5
   verified:
     by: human:spencer
     at: 2026-12-10T01:35:52Z
@@ -54,7 +54,7 @@ Those two facts pull apart. Turbo caches per package and cannot restore a root f
 - **A per-package `dist/prod/issues.json` remains the cached artifact,** and the journal is derived from it. The journal is a view for watchers. The package artifact is what a reader trusts for one package's result, and a cache replay restores it where a [clean log alone would prove nothing](../gotchas/turbo-cache-hit-replays-clean-log.md).
 - **The build journal is also the record of sizes.** A `build` line carries an optional `sizes` field, each target group's bytes and gzip, and a build's report prints its size change against the package's last successful line. `issues.json` cannot answer that: it holds one build, and the build that replaces it is the one asking.[^journal]
 - **An action build appends an `action` line to the same journal,** with its verdict and each entry's size. This reverses the earlier rule that the journals record package builds only. The owner ruled that size changes come from the journal and that an action build writes one line to it: an action has no `issues.json` and no other record of its last build, so without a line its report could never show a change.[^owner-sizes] An `action build --check` reads the journal through `BuildJournal.layerReadAt`, which creates neither the file nor its directory, and appends nothing, because a check must write nothing.
-- **An action's line is best-effort and a package's is not.** A package build that cannot append fails its run, since the journal is the watcher's view of that build. An action's line only feeds a size comparison, so a journal that cannot be read or written is dropped with a debug log and the build's verdict stands.[^action-run]
+- **An action's line is best-effort and a package's is not.** A package build that cannot append fails its run, since the journal is the watcher's view of that build. An action's line only feeds a size comparison, so a journal that cannot be read or written is a warning and the build's verdict stands.[^action-run]
 - **No initialisation step.** `**/.cache` is already gitignored, and each journal's `layerAt` creates its directory and file, since `Journal.append` refuses a missing file and `Journal` creates neither on its own. The pnpm plugin has nothing to set up. A reader that must create nothing opens the build journal with `layerReadAt` instead.
 
 ## Alternatives rejected
@@ -73,5 +73,5 @@ Those two facts pull apart. Turbo caches per package and cannot restore a root f
 [^spec]: `docs/superpowers/specs/2026-11-06-bundler-research.md`, sections 5 and 12.
 [^plan]: `docs/superpowers/plans/2026-11-06-bundler-branch.md`, the section "Decisions this plan takes".
 [^journal]: `packages/bundler/src/journal/BuildJournal.ts`: the `build` event's `sizes`, the `action` event, and `previous`.
-[^action-run]: `packages/engine/src/build/ActionRun.ts`: the `action` line and the dropped journal failure.
+[^action-run]: `packages/engine/src/build/ActionRun.ts`: the `action` line and the warning for a journal failure.
 [^owner-sizes]: Conversation with the repository owner, 2026-12-03: size deltas come from the journal, and `action build` writes an `action` event to it.

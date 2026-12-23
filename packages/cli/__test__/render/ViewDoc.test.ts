@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { CliLinks, Render } from "@effected/cli-kit";
+import { CliLinks, Glyphs, Render } from "@effected/cli-kit";
 import { Effect } from "effect";
 import type { Level, RunView } from "../../src/render/RunView.js";
 import { renderDoc } from "../../src/render/ViewDoc.js";
@@ -9,14 +9,15 @@ const ESC = "\u001B";
 const human = Render.contextOf({ audience: "human" });
 
 const plain = (view: RunView, level: Level = "default", options: { rows?: boolean; compact?: boolean } = {}) =>
-	Render.plain(renderDoc(view, { level, rows: options.rows ?? true, compact: options.compact ?? false }), human).split(
-		"\n",
-	);
+	Render.plain(
+		renderDoc(view, { level, rows: options.rows ?? true, compact: options.compact ?? false, glyphs: Glyphs.unicode }),
+		human,
+	).split("\n");
 
 const ansiWithLinks = (view: RunView, mode: "file" | "off") =>
 	Effect.map(Effect.provide(Effect.service(CliLinks), CliLinks.layerTest(mode)), (links) =>
 		Render.ansi(
-			renderDoc(view, { level: "default", rows: true, compact: false }),
+			renderDoc(view, { level: "default", rows: true, compact: false, glyphs: Glyphs.unicode }),
 			Render.contextOf({ audience: "human", color: "truecolor", links }),
 		),
 	);
@@ -27,8 +28,8 @@ describe("renderDoc", () => {
 		assert.strictEqual(lines[0], "effected package build @effected/yaml");
 		assert.deepStrictEqual(lines.slice(1, 6), [
 			"node",
-			"  ✓ js     412ms  6 files   61.0 kB  gzip 18.4 kB",
-			"  ✓ dts    1.9s   6 files   23.2 kB  gzip 6.1 kB",
+			"  ✓ js     412ms   6 files  61.0 kB  gzip 18.4 kB",
+			"  ✓ dts     1.9s   6 files  23.2 kB   gzip 6.1 kB",
 			"    total         12 files  84.2 kB  gzip 24.5 kB  (+1.3 kB)",
 			"✓ meta  2.3s  3 files",
 		]);
@@ -41,8 +42,8 @@ describe("renderDoc", () => {
 		assert.isAbove(at, 0);
 		assert.deepStrictEqual(lines.slice(at + 1, at + 5), [
 			'  src/Parser.ts:88:3  ae-forgotten-export  The symbol "Tok" needs to be exported  [fails CI]',
-			"  9 x tsdoc-param-tag-missing-hyphen  src/Lexer.ts",
-			"  4 x ae-missing-release-tag  src/Emit.ts",
+			"  9 × tsdoc-param-tag-missing-hyphen  src/Lexer.ts",
+			"  4 × ae-missing-release-tag  src/Emit.ts",
 			"  all 14: dist/prod/issues.json, or --verbose",
 		]);
 		assert.strictEqual(lines.filter((line) => line.includes("[fails CI]")).length, 1);
@@ -98,6 +99,39 @@ describe("renderDoc", () => {
 		);
 	});
 
+	it("an unchanged row and a rollup take their marks from the glyph set", () => {
+		const drawn = (view: RunView, glyphs: typeof Glyphs.unicode) =>
+			Render.plain(
+				renderDoc(view, { level: "default", rows: true, compact: false, glyphs }),
+				Render.contextOf({ audience: "human", glyphs }),
+			);
+		assert.match(drawn(schemaChanges, Glyphs.unicode), /^ {2}· okfit-config/m);
+		assert.match(drawn(schemaChanges, Glyphs.ascii), /^ {2}- +okfit-config/m);
+		assert.include(drawn(packageWarnings, Glyphs.ascii), "  9 x tsdoc-param-tag-missing-hyphen");
+	});
+
+	it("an unchanged row lines up with a failed one, whatever the glyph set", () => {
+		const row = (name: string, state: "unchanged" | "failed" | "done") => ({ id: name, name, state, cells: [] });
+		const view: RunView = {
+			...schemaChanges,
+			groups: schemaChanges.groups.map((group) => ({
+				...group,
+				rows: [row("one", "unchanged"), row("two", "failed"), row("three", "done")],
+			})),
+		};
+		for (const glyphs of [Glyphs.unicode, Glyphs.ascii]) {
+			const lines = Render.plain(
+				renderDoc(view, { level: "default", rows: true, compact: false, glyphs }),
+				Render.contextOf({ audience: "human", glyphs }),
+			).split("\n");
+			const column = (name: string) =>
+				lines.find((line) => new RegExp(`^ +\\S+ +${name}\\b`).test(line))?.indexOf(name);
+			assert.isDefined(column("one"), lines.join("\n"));
+			assert.strictEqual(column("two"), column("one"), lines.join("\n"));
+			assert.strictEqual(column("three"), column("one"), lines.join("\n"));
+		}
+	});
+
 	it("quiet draws no header and no row", () => {
 		const lines = plain(packageWarnings, "quiet");
 		assert.strictEqual(lines[0], "api (14 warnings)");
@@ -107,7 +141,7 @@ describe("renderDoc", () => {
 	it("verbose adds the blocks and lists the suppressed diagnostics", () => {
 		const lines = plain(packageWarnings, "verbose");
 		assert.includeMembers(lines, ["config", "  formats   esm", "files", "suppressed (5)"]);
-		assert.isFalse(lines.some((line) => line.includes(" x ")));
+		assert.isFalse(lines.some((line) => / [x×] /.test(line)));
 	});
 
 	it("a failure repeats the first error, and a crash names itself above the verdict", () => {
@@ -126,7 +160,7 @@ describe("renderDoc", () => {
 	it("the hostile view renders with no escape character and no repaint sequence", () => {
 		assert.notInclude(plain(hostile).join("\n"), ESC);
 		const ansi = Render.ansi(
-			renderDoc(hostile, { level: "verbose", rows: true, compact: false }),
+			renderDoc(hostile, { level: "verbose", rows: true, compact: false, glyphs: Glyphs.unicode }),
 			Render.contextOf({ audience: "human", color: "truecolor" }),
 		);
 		assert.notInclude(ansi, "[2J");

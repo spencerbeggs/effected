@@ -1,6 +1,6 @@
 // The command as `bin.ts` runs it, under `CliRuntime.main`, over an in-memory `Command.Environment`: argv through
 // `Stdio.layerTest`, one pinned memfs volume to read back, and an environment that never reads the host's.
-import type { MemoryFileSystemSeed } from "@effected/memfs";
+import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { SchemastoreConfig } from "@effected/schemastore";
 import { StoreDocument, defineConfig } from "@effected/schemastore";
@@ -98,6 +98,7 @@ export const environment = (
 
 export interface CliOptions {
 	readonly seed?: MemoryFileSystemSeed;
+	readonly faults?: MemoryFileSystemFaults;
 	readonly deps: SchemaCommandDeps;
 	readonly env?: Record<string, string>;
 	readonly ttys?: Ttys;
@@ -110,7 +111,10 @@ export interface CliOptions {
  */
 export const runCli = (args: ReadonlyArray<string>, options: CliOptions) =>
 	Effect.gen(function* () {
-		const handle = yield* MemoryFileSystem.makeHandle(options.seed ?? {});
+		const handle = yield* MemoryFileSystem.makeHandle(
+			options.seed ?? {},
+			options.faults !== undefined ? { faults: options.faults } : undefined,
+		);
 		const outBefore = (yield* TestConsole.logLines).length;
 		const errBefore = (yield* TestConsole.errorLines).length;
 		const exit = yield* Effect.exit(

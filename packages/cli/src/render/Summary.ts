@@ -1,9 +1,9 @@
 // A run as markdown, for a GitHub step summary.
 
-import { Fmt, Status } from "@effected/cli-kit";
+import { Fmt, Glyphs } from "@effected/cli-kit";
 import { DEFAULT_MAX_DIFF_LINES } from "./DiffDoc.js";
 import { formatDelta, formatMs } from "./format.js";
-import { STATUS, TONE, diffLines, issueText, oneLine, totalCells, verdictText } from "./Lines.js";
+import { diffLines, issueText, oneLine, rowMark, totalCells, verdictMark, verdictText } from "./Lines.js";
 import type { Group, Issue, RunView } from "./RunView.js";
 
 /** The most issues listed in the open before the list goes in a collapsed block. */
@@ -39,8 +39,6 @@ const codeSpan = (text: string): string => {
 const collapsed = (summary: string, body: string): string =>
 	`<details><summary>${summary}</summary>\n\n${body}\n\n</details>`;
 
-const glyph = (status: Parameters<typeof Status.core.def>[0]): string => Status.core.def(status).glyph;
-
 const groupTable = (group: Group): string => {
 	const timed = group.rows.some((row) => row.ms !== undefined);
 	const columns = Math.max(0, ...group.rows.map((row) => row.cells.length));
@@ -54,7 +52,7 @@ const groupTable = (group: Group): string => {
 		...(delta !== undefined ? ["change"] : []),
 	];
 	const rows = group.rows.map((row) => [
-		`${glyph(STATUS[row.state])} ${inlineText(row.name)}`,
+		`${rowMark(row.state, Glyphs.unicode)} ${inlineText(row.name)}`,
 		...(timed ? [row.ms !== undefined ? formatMs(row.ms) : ""] : []),
 		...row.cells.map((cell) => inlineText(cell.text)),
 		...Array.from({ length: columns - row.cells.length }, () => ""),
@@ -129,7 +127,7 @@ export const renderSummary = (view: RunView): string => {
 	const drift = view.check?.drift ?? [];
 	const sections: ReadonlyArray<string> = [
 		`### ${view.command}: ${inlineText(view.subject)}`,
-		`${glyph(TONE[view.verdict.tone])} ${inlineText(verdictText(view.verdict))}`,
+		`${verdictMark(view.verdict, Glyphs.unicode)} ${inlineText(verdictText(view.verdict))}`,
 		...view.notices.map(inlineText),
 		...(view.failure !== undefined ? [`Failed: ${inlineText(view.failure)}`] : []),
 		...view.groups.filter((group) => group.rows.length > 0).map(groupTable),

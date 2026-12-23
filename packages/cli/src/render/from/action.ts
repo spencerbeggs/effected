@@ -15,8 +15,8 @@ const MATCHES = "matches the committed build";
 const firstLine = (text: string): string => text.trim().split(/\r\n|\r|\n/)[0] ?? "";
 
 const sizeCells = (bytes: number, gzip: number | undefined): ReadonlyArray<Cell> => [
-	{ text: formatBytes(bytes) },
-	...(gzip !== undefined ? [{ text: `gzip ${formatBytes(gzip)}` }] : []),
+	{ text: formatBytes(bytes), align: "right" },
+	...(gzip !== undefined ? [{ text: `gzip ${formatBytes(gzip)}`, align: "right" as const }] : []),
 ];
 
 const step = (id: string, state: Row["state"], cells: ReadonlyArray<Cell>): Group => ({
