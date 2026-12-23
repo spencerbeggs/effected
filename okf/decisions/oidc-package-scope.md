@@ -26,11 +26,13 @@ x-okfit-integrity:
     body: a1e98aacbafaa42a
   verified:
     by: human:spencer
-    at: 2026-10-23T01:00:25Z
-    content: 2eefabbc33f47f29
+    at: 2026-12-23T19:01:52Z
+    content: 933af28b16f9c7a7
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
+  - by: human:spencer
+    at: 2026-12-23T19:01:52Z
 ---
 
 # @effected/oidc is a thin package that owns the IdentityToken contract
