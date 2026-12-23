@@ -190,7 +190,8 @@ const toResult = <C>(target: string, outcome: RegionOutcome<C>): Result.Result<R
  * region written as a device path. So is a region whose path holds a `..` or a
  * NUL character. The regions are looked up first, so two things refuse every
  * call, wherever `target` lies: a region that is itself a link
- * (`unresolvable`), and one whose own entry cannot be read (`unreadable`).
+ * (`unresolvable`), and one whose own entry cannot be read (`unreadable`), or
+ * whose real path cannot be, where the platform reports no usable number.
  *
  * **How a region is recognised.** Every directory the walk stands in is
  * compared with the regions by device and inode, so another case, another
@@ -263,7 +264,7 @@ export const confineByRegion: (
  * with the thrown value as the `cause`. A relative `target` or region throws,
  * and so does a port without the optional `readLink`. A region is recognised
  * within the limits {@link confineByRegion} lists. A port whose `lstat` answers
- * no `dev` and `ino` has the narrower ones: it goes by paths, refuses one that
+ * no `dev` and `ino` recognises less: it goes by paths, refuses one that
  * differs from a region's in case or normalization alone, and does not see a
  * firmlink or a bind mount. For a caller with no Effect runtime; inside
  * Effect, use `confineByRegion`.
