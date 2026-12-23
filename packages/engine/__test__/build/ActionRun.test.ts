@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
+import { Cause, Effect, Layer, Logger } from "effect";
 import type { ActionRunProgress } from "../../src/build/index.js";
 import { ActionRun, ActionRunResult, NotAPackageError, NotAnActionError } from "../../src/build/index.js";
 
@@ -122,6 +122,39 @@ describe("ActionRun.run progress and journal", () => {
 				assert.strictEqual(checked.verdict, "ok");
 				assert.strictEqual(journalOf(cwd).length, 1);
 				assert.strictEqual(checked.previous?.[0]?.group, "main");
+			}),
+		),
+	);
+
+	/** `effect` with every line it logs at Warn or above, message and annotations as one text each. */
+	const warnings = <A, E, R>(effect: Effect.Effect<A, E, R>) => {
+		const lines: Array<string> = [];
+		const logger = Logger.make<unknown, void>(({ logLevel, message, cause }) => {
+			if (logLevel === "Warn" || logLevel === "Error") lines.push(`${String(message)} ${Cause.pretty(cause)}`);
+		});
+		return effect.pipe(
+			Effect.provide(Logger.layer([logger])),
+			Effect.map((answer) => ({ answer, lines })),
+		);
+	};
+
+	it.live("a journal that cannot be opened leaves the verdict ok and warns once, naming the file", () =>
+		withAction({ ...GOOD, ".cache": "a file, so the journal's directory cannot be made" }, (cwd) =>
+			Effect.gen(function* () {
+				const { answer, lines } = yield* warnings(run(cwd));
+				assert.strictEqual(answer.verdict, "ok");
+				assert.isUndefined(answer.previous);
+				assert.lengthOf(lines, 1, lines.join("\n"));
+				assert.include(lines[0], ".cache/effected/build.jsonl");
+			}),
+		),
+	);
+
+	it.live("a check in a tree that never built, and a build that journals, warn about nothing", () =>
+		withAction(GOOD, (cwd) =>
+			Effect.gen(function* () {
+				assert.deepStrictEqual((yield* warnings(run(cwd, { persist: true, check: true }))).lines, []);
+				assert.deepStrictEqual((yield* warnings(run(cwd))).lines, []);
 			}),
 		),
 	);

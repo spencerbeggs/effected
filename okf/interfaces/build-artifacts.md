@@ -32,10 +32,10 @@ sources:
     resource: ../../packages/engine/src/build/ActionRun.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-06T22:20:16Z
+  at: 2026-12-23T04:58:41Z
 x-okfit-integrity:
   generated:
-    body: 7101d11fd9262d12
+    body: 92193ad0bf0f223b
 ---
 
 # The build artifacts: dist/prod, targets.json, issues.json and the journals
@@ -103,7 +103,7 @@ A group is one distinct published name, from `publishConfig.targets`; with none 
 - **The reader of `sizes` is the next build's report.** Before appending its own line, a build reads the package's last successful line of its own kind (`BuildJournal.previous`: the last `build` line with `buildOk` and sizes, or the last `action` line whose verdict is `ok`) and answers it as the result's `previous`, which [the command](build-commands.md#what-a-run-prints) prints as a size change. With no such line there is no `previous` and no change is printed. The read never fails: a line that does not decode is skipped, and a journal that is missing or cannot be read answers none. An `action build --check` reads through `BuildJournal.layerReadAt`, which creates neither the journal nor its directory, so a check in a tree that never built leaves no `.cache/effected` behind and prints no change.
 - An action build writes no `issues.jsonl` lines.
 
-The engine records these after the bundler returns, not the bundler itself. **A journal that cannot be appended to fails a package build's run, and never an action build's:** an action's line only feeds a size comparison, so a read or append that fails is dropped with a debug log.[^build-run][^action-run]
+The engine records these after the bundler returns, not the bundler itself. **A journal that cannot be appended to fails a package build's run, and never an action build's:** an action's line only feeds a size comparison, so a read or append that fails is a warning and the build's verdict stands.[^build-run][^action-run]
 
 ## The build lock
 
@@ -134,4 +134,4 @@ An [`effected action build`](build-commands.md#effected-action-build) writes a d
 [^action-bundle]: `packages/bundler/src/action/ActionBundle.ts`: the entries and `dist/package.json`.
 [^build-run]: `packages/engine/src/build/BuildRun.ts`: the freshness rule and the journal record.
 [^build-lock]: `packages/engine/src/build/BuildLock.ts`: the lock file, the wait, the takeover and the release.
-[^action-run]: `packages/engine/src/build/ActionRun.ts`: the `action` line, the read of the previous sizes, and the dropped journal failure.
+[^action-run]: `packages/engine/src/build/ActionRun.ts`: the `action` line, the read of the previous sizes, and the warning for a journal failure.

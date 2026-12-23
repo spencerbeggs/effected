@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T04:49:13Z
+  at: 2026-12-23T04:58:41Z
 x-okfit-integrity:
   generated:
-    body: 17aeac3fe083f4c6
+    body: bf0cd087910c2f85
 ---
 
 # @effected/cli
@@ -29,7 +29,7 @@ x-okfit-integrity:
 - `main(options?)`: runs the program on the Node services under `CliRuntime.main`; `options.distribution` is the carrier the bin was installed through, which appends `via <name> <version>` to `--version`.
 - `run`: the same program over a supplied platform layer, so tests drive it in-process over `@effected/memfs`.
 - `CLI_VERSION`: the package's own version, replaced at build. The typed errors a run ends with (`DriftError`, `GateError`, `StaleError`, `CatalogMergeError`, `ValidationFailedError`, `NoConfigError`, `SchemaConfigError`, `SchemaRunError`, `BuildFailedError`, `PackageConfigError`, `PackageRunError`, `ActionBuildFailedError`, `ActionConfigError`, `ActionInitError`, `ActionRunError`, and the two usage refusals `ConflictingLevelError` and `WatchUnderCiError`) are exported.
-- `CommandError` and `CommandServices`: what `makeRootCommand`'s tree fails with and requires. `CommandError` is the union of `SchemaCommandError` (`SchemaExecuteError` for `build` and `check`, `SchemaValidateError` for `validate`), `PackageCommandError` and `ActionCommandError`. The root, each group, and the `schema` and `package` commands with their `execute` bodies are annotated with these, never inferred: the source typecheck cannot name an inferred `@effected/jsonl` or `@effected/schemastore` error (TS2883), and the build's declaration pass emits `any` for it without a diagnostic. The one error the engine's runs leave unmapped, a journal's `AppendError`, is named through `@effected/engine`'s type re-export, so this package depends on neither library at run time.
+- `CommandError` and `CommandServices`: what `makeRootCommand`'s tree fails with and requires. `CommandError` is the union of `SchemaCommandError` (`SchemaExecuteError` for `build` and `check`, `SchemaValidateError` for `validate`), `PackageCommandError` and `ActionCommandError`. The root, each group, and the `schema` and `package` commands with their `execute` bodies are annotated with these, never inferred: the source typecheck cannot name an inferred `@effected/jsonl` or `@effected/schemastore` error (TS2883), and the build's declaration pass emits `any` for it without a diagnostic. Every library failure is mapped to one of this package's own errors, so none of these unions names `@effected/jsonl` or `@effected/schemastore`, and this package depends on neither at run time.
 
 ## The render layer
 
