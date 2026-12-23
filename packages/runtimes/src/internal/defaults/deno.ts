@@ -8,6 +8,7 @@ import type { RawRelease } from "../types.js";
  * @internal
  */
 export const denoDefaults: ReadonlyArray<RawRelease> = [
+	{ version: "2.9.10", date: "2026-12-22T15:00:04Z" },
 	{ version: "2.9.9", date: "2026-12-09T10:38:30Z" },
 	{ version: "2.9.8", date: "2026-10-21T15:28:53Z" },
 	{ version: "2.9.7", date: "2026-09-17T09:04:55Z" },
