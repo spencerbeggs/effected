@@ -343,7 +343,8 @@ const BASH_LONG_OPTIONS: ReadonlySet<string> = new Set([
  *
  * - `"none"`: it takes none (any other command, or a shell with no `-c`).
  * - `"input"`: a shell that takes none and no script file, so it reads its
- *   script from standard input. `interactive` as for `"read"`.
+ *   script from standard input. `interactive` as for `"read"`, and
+ *   `elsewhere` when it reads another descriptor, whose text is not known.
  * - `"unread"`: it takes one, or may, that is not known.
  * - `"read"`: `script`. `sameShell` for `eval`, which runs it in the shell
  *   that reads it, aliases included, and `interactive` for a shell given `-i`,
@@ -351,7 +352,7 @@ const BASH_LONG_OPTIONS: ReadonlySet<string> = new Set([
  */
 export type CommandString =
 	| { readonly kind: "none" }
-	| { readonly kind: "input"; readonly interactive: boolean }
+	| { readonly kind: "input"; readonly interactive: boolean; readonly elsewhere: boolean }
 	| { readonly kind: "unread" }
 	| {
 			readonly kind: "read";
@@ -364,7 +365,53 @@ const NO_STRING: CommandString = { kind: "none" };
 const UNREAD: CommandString = { kind: "unread" };
 
 /** The script files that are the shell's own standard input. */
-const INPUT_FILES: ReadonlySet<string> = new Set(["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"]);
+const INPUT_FILES: ReadonlySet<string> = new Set([
+	"/dev/stdin",
+	"/dev/fd/0",
+	"/proc/self/fd/0",
+	"/proc/thread-self/fd/0",
+]);
+
+/** A normalized path that names a descriptor, from the root or from an unknown directory. */
+const DESCRIPTOR_FILE = /(?:^|\/)(?:dev\/stdin$|dev\/fd\/|proc\/.*\/fd\/)/;
+
+/** `path` without its empty, `.` and `..` segments, as far as its text says. */
+const normalized = (path: string): string => {
+	const segments: Array<string> = [];
+	for (const segment of path.split("/")) {
+		if (segment === "" || segment === ".") continue;
+		if (segment === ".." && segments.length > 0 && segments.at(-1) !== "..") segments.pop();
+		else if (segment !== ".." || !path.startsWith("/")) segments.push(segment);
+	}
+	return `${path.startsWith("/") ? "/" : ""}${segments.join("/")}`;
+};
+
+/**
+ * Whether a shell given `word` as its script file reads a descriptor instead:
+ * its own standard input, or another one, which a process substitution names
+ * too. `undefined` for a script file.
+ */
+const descriptorFile = (word: ShellWord, name: string | undefined): "input" | "elsewhere" | undefined => {
+	if (name === undefined) {
+		return word.parts.some((part) => part.kind === "processSubstitution") ? "elsewhere" : undefined;
+	}
+	const path = normalized(name);
+	if (INPUT_FILES.has(path)) return "input";
+	return DESCRIPTOR_FILE.test(path) ? "elsewhere" : undefined;
+};
+
+const DESCRIPTOR_NAME = /^\{[A-Za-z_]\w*(?:\[.*\])?\}$/;
+
+/**
+ * Whether a word of `command` may name a redirection's descriptor (`{fd}<`).
+ * Some versions of bash read it so, and in others it is an argument.
+ */
+const namesDescriptor = (command: ShellCommand): boolean => {
+	const { redirections } = command.segment;
+	if (redirections.length === 0) return false;
+	const starts = new Set(redirections.map(({ start }) => start));
+	return command.args.some((word) => starts.has(word.end) && DESCRIPTOR_NAME.test(word.raw));
+};
 
 /** The options that make a shell print and exit, read only as its first word. */
 const PRINTS_ONLY: ReadonlySet<string> = new Set(["--version", "--help"]);
@@ -432,9 +479,10 @@ const shellScript = (
 	if (!command) {
 		const first = args[0] && Option.getOrUndefined(ShellWord.literalWith(args[0], vars));
 		if (first !== undefined && PRINTS_ONLY.has(first)) return NO_STRING;
-		if (word === undefined || input) return { kind: "input", interactive };
+		if (word === undefined || input) return { kind: "input", interactive, elsewhere: false };
 		const name = Option.getOrUndefined(ShellWord.literalWith(word, vars));
-		if (name !== undefined && INPUT_FILES.has(name)) return { kind: "input", interactive };
+		const file = descriptorFile(word, name);
+		if (file !== undefined) return { kind: "input", interactive, elsewhere: file === "elsewhere" };
 		// ksh93 expands a script's name as shell text, so `ksh 'git push'` runs it. `sh` is ksh93 on some systems.
 		if (shell !== "ksh" && shell !== "sh") return NO_STRING;
 		return name !== undefined && PLAIN_NAME.test(name) ? NO_STRING : UNREAD;
@@ -464,8 +512,9 @@ export const readCommandString = (
 ): CommandString => {
 	if (Option.isNone(command.name)) return NO_STRING;
 	const base = basename(command.name.value);
-	if (base === "eval") return evalScript(command.args, vars);
-	return SHELLS.has(base) ? shellScript(base, command.args, vars) : NO_STRING;
+	if (base !== "eval" && !SHELLS.has(base)) return NO_STRING;
+	if (namesDescriptor(command)) return UNREAD;
+	return base === "eval" ? evalScript(command.args, vars) : shellScript(base, command.args, vars);
 };
 
 /** An unquoted heredoc's escapes: a backslash before any other character stays. */

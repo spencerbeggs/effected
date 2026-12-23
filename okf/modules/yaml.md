@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T22:36:55Z
+  at: 2026-12-23T23:27:19Z
 x-okfit-integrity:
   generated:
-    body: 1058e6ae91a04d68
+    body: 0d719b36932256a2
 ---
 
 # @effected/yaml
@@ -181,7 +181,8 @@ nested form (#1585).
 Two root nodes are an error, not a replacement: an indented `a: 1` followed by
 `b: 2` in the first column used to answer `{ b: 2 }` and lose the first. A property that shares a line with a key
 belongs to that key, so in `a:\n&x b: 1` the anchor is on `b` and `a` is
-empty. The one deliberate difference from the reference parser is `&x ? a`,
+empty. A `?` ends the entry above it in the same way, with or without a value
+of its own. The one deliberate difference from the reference parser is `&x ? a`,
 which it accepts and YAML 1.2.2 §8.2.3 does not.
 
 ### Cycle firewall

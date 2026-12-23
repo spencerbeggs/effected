@@ -27,10 +27,10 @@ sources:
     title: "GNU Bash Reference Manual: shell syntax, quoting, expansions, redirections"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-23T22:37:23Z
+  at: 2026-12-23T23:27:19Z
 x-okfit-integrity:
   generated:
-    body: '2579753e51001232'
+    body: e14eda9dd5d117e0
 ---
 
 # @effected/shell
@@ -362,7 +362,10 @@ a bare `bash` go in `unread`. The input is known only from the last
 redirection of descriptor 0 on the command itself, or, for the one command of
 a command string, from the command that runs the string. Everything else
 (a redirected `{ … }` or function, an `exec` before it, a command that may
-have read some of it) is unknown rather than guessed. What a `read` inside
+have read some of it) is unknown rather than guessed. So is a script file that
+names another descriptor, as `/dev/fd/3` and `<(…)` do. A `{fd}<` beside a
+shell or `eval` makes it unread, since bash 5.3 reads a descriptor's name
+there and bash 3.2 reads an argument. What a `read` inside
 the script takes from it is not modelled.
 
 **`shouldStop`** is asked before each nested script, never inside one parse,

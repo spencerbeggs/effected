@@ -269,6 +269,17 @@ export function flattenBlockMapChildren(
 		afterValueSep = false;
 	}
 
+	// A `?` opens the next entry, so one still waiting for its value ends empty.
+	// The key after the `?` may have no `:` to show it is a key, so the empty
+	// value is recorded, right after its `:` and ahead of any comment since.
+	function endEntryBeforeExplicitKey(): void {
+		if (!afterValueSep) return;
+		const node = makeEmptyScalar(combinedPending(), lastValueSepOffset + 1, state);
+		resetAllMeta();
+		items.splice(items.findLastIndex((item) => item.kind === "value-sep") + 1, 0, { kind: "node", node });
+		afterValueSep = false;
+	}
+
 	function combinedPending(): NodeMeta {
 		if (!hasMeta(outerMeta)) return pendingMeta;
 		if (!hasMeta(pendingMeta)) return outerMeta;
@@ -391,9 +402,9 @@ export function flattenBlockMapChildren(
 						length: child.length,
 					});
 				}
+				endEntryBeforeExplicitKey();
 				pendingExplicitKeyCol = qCol;
 				emptyExplicitKeyOffset = child.offset + child.length;
-				afterValueSep = false;
 				continue;
 			}
 			if (child.source === ":") {
@@ -1645,7 +1656,8 @@ export function validatePropertyNotBeforeExplicitKey(
 	for (let j = idx + 1; j < children.length; j++) {
 		const next = children[j];
 		if (!next || next.length === 0) continue;
-		if (next.type === "anchor" || next.type === "tag") continue;
+		// The next property looks for the same `?`: a look past it here would make a run of them quadratic.
+		if (next.type === "anchor" || next.type === "tag") return;
 		if (next.type === "whitespace" && next.source.trim() === "") continue;
 		const first = next.type === "block-map" ? next.children?.find((c) => c.source.trim() !== "") : next;
 		if (first !== undefined && isExplicitKeyIndicator(first) && sameLine(state.text, property.offset, first.offset)) {
@@ -1687,10 +1699,13 @@ function opensKeyOnLine(children: readonly CstNode[], idx: number, state: Compos
 	const property = children[idx];
 	if (!property || lineCol(state.text, property.offset).column !== keyColumn) return false;
 	let sawKey = false;
+	// Each step reads only the text since the last one, so a run of properties is read once.
+	let from = property.offset;
 	for (let j = idx + 1; j < children.length; j++) {
 		const next = children[j];
 		if (!next || next.length === 0) continue;
-		if (!sameLine(state.text, property.offset, next.offset)) return false;
+		if (!sameLine(state.text, from, next.offset)) return false;
+		from = next.offset;
 		if (next.type === "anchor" || next.type === "tag") continue;
 		if (next.type === "whitespace") {
 			if (next.source === ":") return true;

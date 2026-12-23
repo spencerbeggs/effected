@@ -148,6 +148,14 @@ describe("formatter output that did not parse back", () => {
 		["a: 1\nb:\n&x c: 3\n", { a: 1, b: null, c: 3 }],
 		["a:\n&x !!str b: 1\n", { a: null, b: 1 }],
 		["- a:\n  &x b: 1\n", [{ a: null, b: 1 }]],
+		// A `?` on the next line opens the next entry, whether or not it has a value.
+		["a:\n? b\n", { a: null, b: null }],
+		["a:\n? b\nc: 1\n", { a: null, b: null, c: 1 }],
+		["a: # note\n? b # note\n: c\n", { a: null, b: "c" }],
+		["a:\n? b # note\n: c\n", { a: null, b: "c" }],
+		["a: &x\n? b\n", { a: null, b: null }],
+		["? a\n:\n? b\n", { a: null, b: null }],
+		["- a:\n  ? b\n", [{ a: null, b: null }]],
 	] as const) {
 		it(`parses ${JSON.stringify(text)}`, () => {
 			assert.deepStrictEqual<unknown>(Yaml.parseResult(text), Result.succeed(value));

@@ -363,7 +363,7 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 				if (string.kind === "read") {
 					if (!push({ ...at, string, text: string.script, input })) return;
 				} else if (shellInput) {
-					if (input === undefined) {
+					if (input === undefined || string.elsewhere) {
 						unread.push(command);
 						continue;
 					}

