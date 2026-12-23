@@ -134,7 +134,7 @@ tempted to reach for `as`.
   `GitHubValidationCode`) — only `already_exists` gets its own `kind`, so the
   other codes are read there, never out of `reason`. GraphQL fails with `GitHubGraphQLError`
   (carries `errors: GraphQLErrorEntry[]`), App auth with `GitHubAppError`
-  (`kind: jwt | token | revoke | identity | installation`), and the pure
+  (`kind: jwt | token | permission | revoke | identity | installation`), and the pure
   comparator with `TokenPermissionError`.
 - **`RetryPolicy` / `RateLimitSnapshot` / `PageOptions`** — `RetryPolicy.default`
   and `.none`, with `retries(failure)` and `delayFor(failure, attempt, random)`
@@ -144,7 +144,12 @@ tempted to reach for `as`.
   not a shortcut.
 - **`GitHubApp`** — `token(request)` and `scopedToken(request)` (the scoped form
   revokes on scope close), `revoke`, `identity`, `botUser({ slug, installationToken? })` → `BotUser { id, login }` (the strict read: it fails where `identity` omits the id), `installations`. `TokenRequest`
-  is `{ appId, privateKey: Redacted } & { installationId?, owner? }`;
+  is `{ appId, privateKey: Redacted } & { installationId?, owner?, permissions?, repositories?, repositoryIds? }`.
+  `permissions` (`{ contents: "read" }`) and `repositories` (names without the
+  owner) or `repositoryIds` narrow the token. An empty map or list, and names
+  together with ids, are refused with `kind: "token"` before anything is sent;
+  a permission the installation has not accepted is `kind: "permission"`,
+  matched on GitHub's wording, so a changed wording would be `token`.
   `InstallationToken` carries `permissions`, `isExpired(nowMillis, skew?)` and
   `botIdentity()`. `GitHubApp.layer` / `layerWith` and the App client layers
   below require core's `Signature` and the application's `HttpClient` in `R`
@@ -185,11 +190,14 @@ tempted to reach for `as`.
   - **`GitHubApp.cachedClientLayer(request, options?)`** — over
     `GitHubApp.cachedToken(request)`, for a program that authenticates per
     request scope (a Worker handling a webhook). The token lives in an
-    `InstallationTokenStore` keyed by installation id (`installationId` is
-    required), is reused while it has `margin` (five minutes by default) to
+    `InstallationTokenStore` per installation and scope (`installationId` is
+    required), under a string key: the id, and for a narrowed token `:` and 16
+    hexadecimal digits. A request is answered only with a token asked for with
+    the same scope, even by a store that drops part of the key. The token is
+    reused while it has `margin` (five minutes by default) to
     live, and is **never revoked** — another scope may be using it. A store
-    failure never fails the call; an undecodable stored value is a miss. Two
-    concurrent misses may both mint. The stored value holds the raw token, so
+    failure never fails the call; an undecodable stored value is a miss. Concurrent
+    misses for one scope in one process mint once; two isolates may both mint. The stored value holds the raw token, so
     encryption is the store's job. `options` configure the client, not the
     mint: on GHES provide `GitHubApp.layerWith({ baseUrl })` at the edge.
 

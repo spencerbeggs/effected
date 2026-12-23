@@ -26,6 +26,10 @@ and [action state and secrets](state-and-secrets.md) before you touch the `Secre
   needs no `ActionState`, no `GitHubApp`, no revoke lifecycle — reach for
   App auth only when the runner's own token can't provide a permission or a
   distinct bot identity your program needs.
+- **Ask for the narrowest token that does the work.** `token`, `scopedToken`,
+  `cachedToken`, `clientLayer` and `cachedClientLayer` take `permissions`,
+  and `repositories` or `repositoryIds`. See
+  [`references/client-construction.md`](github-app-tokens/client-construction.md).
 - **`GitHubApp.clientLayer` lives on `GitHubApp`, not `GitHubClient`.** A
   layer-family static belongs to the module that owns the dependency it
   needs; putting it on `GitHubClient` would drag the JWT signer into every
@@ -64,7 +68,9 @@ and [action state and secrets](state-and-secrets.md) before you touch the `Secre
   protocol) would trade an hour-long token for a permanent one. A phase
   expecting to outlive the hour calls `provision` itself.
 - The scope-verification field is named `required`, **not** `permissions` —
-  `permissions` is the field on the *minted* token. A double or migration
+  `permissions` is the field on the *minted* token, and on
+  `@effected/github`'s `TokenRequest`, where it narrows the token.
+  `GitHubToken.provision` does not narrow. A double or migration
   script that writes `permissions` on `ProvisionOptions` compiles clean and
   silently skips verification. See
   [`references/token-lifecycle.md`](github-app-tokens/token-lifecycle.md).

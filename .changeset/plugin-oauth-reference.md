@@ -12,3 +12,4 @@
 * The `@effected/files` reference covers `mode` on `AtomicFile.write`, for a file that holds a secret
 * The upgrade skill covers `mode` on `AtomicFile.write`
 * The Effect module index lists `Zip` and `Tar` of `effect/encoding` in its task table, with the size limit an untrusted archive needs
+* The GitHub App token pages and the `@effected/github` reference cover installation tokens narrowed to permissions and repositories

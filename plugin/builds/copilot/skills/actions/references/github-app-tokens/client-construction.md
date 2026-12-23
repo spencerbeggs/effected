@@ -73,6 +73,29 @@ export interface GitHubAppShape {
 - `token` discovers the installation from `owner` when `installationId` is
   omitted, walking the installations list through the client's real
   paginator rather than a hand-rolled `Link:` header regex.
+- **`TokenRequest` narrows the token** with `permissions`, and with
+  `repositories` (names without the owner) or `repositoryIds`:
+
+  ```ts
+  GitHubApp.clientLayer({
+    appId,
+    privateKey,
+    installationId,
+    permissions: { contents: "read", pull_requests: "write" },
+    repositories: ["widgets"],
+  });
+  ```
+
+  An empty map, an empty list, and names together with ids fail with
+  `GitHubAppError` `kind: "token"` before anything is sent. A permission the
+  installation has not accepted fails with `kind: "permission"`: tell a person
+  to accept it, do not retry. That kind rests on GitHub's wording, so treat
+  `token` as "refused, reason unknown".
+- **`GitHubApp.cachedToken` caches per installation and scope**, and never
+  answers with a token that was asked for with another scope. An
+  `InstallationTokenStore` implementation gets an opaque string key, the
+  installation id and for a narrowed token `:` and 16 hexadecimal digits. Use
+  it whole, and encrypt the value: it contains the raw token.
 - **`GitHubApp.clientLayer`'s rotation is invisible to the caller**: each
   member resolves the current client first, re-minting when the held token
   is inside a short skew window of expiry; concurrent requests that find it

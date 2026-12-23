@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubApp.ts
 tags: [bundle, security]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T19:22:40Z
+  at: 2026-12-23T15:48:14Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:25.629Z
@@ -28,7 +28,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 24e850cf51494872
+    body: 14d2e1a2d8043a75
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -126,9 +126,9 @@ A program that authenticates per request scope — a Cloudflare Worker
 handling a webhook — would mint a fresh installation token every time.
 `GitHubApp.cachedToken(request)` reads an `InstallationTokenStore` first:
 
-- The store is a `Context.Service` seam keyed by **installation id, never
-  token text**, holding the token's JSON encoding. That encoding contains the
-  raw token, so encryption at rest is the store's job. `layerMemory` keeps it
+- The store is a `Context.Service` seam under a **string key that is never
+  token text** (see [the key](#a-narrowed-token)), holding the token's JSON
+  encoding. That encoding contains the raw token, so encryption at rest is the store's job. `layerMemory` keeps it
   in process; a Worker backs it with KV, a Durable Object or D1. The store's
   module imports nothing but `effect`, so an implementation never links the
   JWT signer.
@@ -141,12 +141,57 @@ handling a webhook — would mint a fresh installation token every time.
   on `set`); only interruption propagates.
 - **A cached token is never revoked**, not even on release — another scope
   or isolate may be using it. Within one process, concurrent misses for one
-  installation are single-flight: one mint, and the waiters get
+  installation and scope are single-flight: one mint, and the waiters get
   `source: "joined"`. Across isolates two misses may still both mint; the
   store may span isolates, so the kit cannot lock it, and that is accepted.
 - `cachedClientLayer`'s transport options configure the client, not the
   mint: the edge's `GitHubApp` layer mints, so on GHES it must be built with
   the same `baseUrl`.
+
+## A narrowed token
+
+`TokenRequest` takes `permissions` (GitHub's permission name to `read`,
+`write` or `admin`), and `repositories` (names without the owner) or
+`repositoryIds`. They go to GitHub's token route as `permissions`,
+`repositories` and `repository_ids`; with none of them the request has no
+body. Every member that takes a `TokenRequest` narrows, a rotating
+`clientLayer` with the same scope each time it mints.
+
+- **Refused before anything is sent**, as `kind: "token"`: an empty
+  permission map, an empty repository list, and names together with ids.
+  GitHub's docs describe names or ids, and do not say what an empty list
+  means, so an empty one could widen the token.
+- **`kind: "permission"`** is a permission the installation has not accepted.
+  GitHub documents only a 422 there, so the kind rests on that status and the
+  message "The permissions requested are not granted to this installation",
+  in any case and with or without its period. Every other refusal is `token`,
+  and so would a changed wording be. The `GitHubError` is the cause.
+- **What GitHub granted is not compared with what was asked.** GitHub adds
+  `metadata: read` by itself; `InstallationToken.permissions` and
+  `TokenPermissions` serve a caller that wants the comparison.
+
+The cache keeps scopes apart, and does not depend on the store for it:
+
+- **The canonical scope** is JSON of the sorted permissions with their levels
+  and the sorted repositories, names in ASCII lower case, duplicates dropped.
+  No name can pass for a separator.
+- **The store's key** is the installation id in decimal for a token that is
+  not narrowed, and the id, a colon and 16 hexadecimal digits for a narrowed
+  one: `42` and `42:df5a7e651500f025`. The digits are core's `Hash.string`
+  over the canonical scope in both directions. It is synchronous, so
+  `cachedToken` needs no `Digest` in `R`, and it is not collision resistant.
+  One direction alone gives two short names that differ in two adjacent
+  characters the same hash often enough to matter.
+- **The stored value** of a narrowed token has the whole canonical scope
+  beside the token, and is served only when the scope is equal to the
+  request's. A token that is not narrowed is stored as a bare
+  `InstallationToken`. Neither shape decodes as the other. So colliding keys,
+  or a store that drops part of the key, cost a mint and never answer a token
+  of another scope.
+- **Single flight** joins on the installation and the whole canonical scope,
+  not on the key.
+
+The scope is in no span attribute and no log.
 
 ## Verifying Actions OIDC tokens
 
@@ -245,10 +290,8 @@ runner's state file stores plaintext by GitHub's protocol, which a redacted
 value cannot survive by design).
 
 **The two packages' option shapes are not a shared field set, and reading
-them as one is a live trap.** This package's token request carries only an
-installation id or an owner beside the credentials — no scope field, because
-this package never verifies permissions itself. Scope verification lives one
-level up, in the Actions bridge, whose options require the credentials
-explicitly and name the scope-check field for what it *requires*; the word
-"permissions" is reserved for what the token reports GitHub actually
-*granted*.
+them as one is a live trap.** This package's token request has `permissions`,
+`repositories` and `repositoryIds`, which ask GitHub for a narrower token. The
+Actions bridge's options have none of them. Theirs is `required`, which is
+compared with what the minted token reports GitHub *granted* and changes
+nothing about the token.

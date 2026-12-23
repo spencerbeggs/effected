@@ -87,7 +87,9 @@ issuer.
 
 **The scope-verification field is named `required`, not `permissions`.**
 `permissions` is the name of the field on the *minted token*
-(`InstallationToken.permissions`, what GitHub actually granted); `required`
+(`InstallationToken.permissions`, what GitHub actually granted), and of the
+field on `@effected/github`'s `TokenRequest` that asks for a narrower token,
+which `provision` does not take; `required`
 is what the caller asks `TokenPermissions.assertSufficient` to check the
 grant against. The two are compared, never conflated — a double or a
 migration script that writes `permissions` on `ProvisionOptions` compiles

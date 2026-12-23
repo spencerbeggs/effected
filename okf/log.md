@@ -17,6 +17,8 @@
 * Updated @effected/oidc
 * Added The system keychain holds a key, and a file holds the sign-in
 * Updated walker
+* Updated @effected/github
+* Updated @effected/github App authentication
 
 ## 2026-12-22
 

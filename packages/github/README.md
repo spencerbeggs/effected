@@ -266,6 +266,30 @@ App auth requires two services: an `HttpClient`, and the `Signature` service fro
 
 `appId` takes the app's client id or its numeric app id. GitHub accepts both as the JWT issuer and recommends the client id.
 
+### Narrowing the token
+
+A token has every permission of the installation and reaches every repository of it. `permissions`, with `repositories` (names without the owner) or `repositoryIds`, narrows it. Every member that takes a token request takes the three fields: `token`, `scopedToken`, `cachedToken`, `clientLayer` and `cachedClientLayer`:
+
+```ts
+import { GitHubApp } from "@effected/github";
+import { Effect, Redacted } from "effect";
+
+const readToken = GitHubApp.cachedToken({
+  appId: "Iv23liExample",
+  privateKey: Redacted.make("-----BEGIN PRIVATE KEY-----\n..."),
+  installationId: 42,
+  permissions: { contents: "read" },
+  repositories: ["widgets"],
+}).pipe(
+  // someone who administers the account has to accept the permission; a retry does not help
+  Effect.tapError((error) => (error.kind === "permission" ? Effect.logWarning(error.message) : Effect.void)),
+);
+```
+
+`cachedToken` answers a request only with a token that was asked for with the same scope. An empty map, an empty list, and names together with ids are refused before anything is sent. A permission the installation has not accepted fails with `kind: "permission"`, which rests on the wording of GitHub's message: any other refusal, or another wording, is `kind: "token"`.
+
+`InstallationTokenStore` keeps the tokens under a string key: the installation id, followed for a narrowed token by a colon and a short digest of its scope. Use the key as it is.
+
 Only `GitHubApp` and its statics import the JWT signer — a consumer authenticating with a plain token never reaches it.
 
 ## Acting as a user: the OAuth web flow
@@ -375,7 +399,7 @@ const TestClient = GitHubClient.layerFixture(fixtures);
 - `repositoryPatch` / `RepositoryPatchDraft` — build an `updateSettings` patch from fields that may be `undefined`, under `exactOptionalPropertyTypes`, without a cast.
 - `GitHubError` / `GitHubGraphQLError` — one error per transport, `kind`-routed with `hasKind` for `Effect.catchIf`; a REST 422's validation entries ride on `validation`, matched with `hasValidationCode`.
 - `RetryPolicy` — the client's one retry policy: full-jitter backoff, server-advised delays honored up to a ceiling.
-- `GitHubApp` — App JWT signing, installation token minting/revocation, app and installation identity, and `clientLayer` for an App-authenticated `GitHubClient`.
+- `GitHubApp` — App JWT signing, installation token minting (narrowed to permissions and repositories on request) and revocation, app and installation identity, and `clientLayer` for an App-authenticated `GitHubClient`.
 - `GitHubUserAuth` — the OAuth web flow for acting as a user: PKCE code exchange, refresh, and grant revoke over the application's `HttpClient`, with failures split into final (`remedy: "reconnect"` or `"reconfigure"`) and temporary.
 - `GitBranch` / `GitTag` — Git Database API refs, with `upsert` collapsing the create-or-reset dance to one call and `GitTag.latestSemver` picking the newest version-shaped tag in one pass.
 - `CheckRun` — `withCheckRun` concludes on every exit path; `CheckRunOutput.truncated()` cuts rendered output to GitHub's byte limits.

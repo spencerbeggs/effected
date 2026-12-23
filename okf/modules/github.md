@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-22T20:29:44Z
+  at: 2026-12-23T15:48:14Z
 x-okfit-integrity:
   generated:
-    body: ed8f2d9dc942b7e5
+    body: 8d8bf50eb6e7d43e
 ---
 
 # @effected/github
@@ -521,6 +521,9 @@ comment bodies). Span names are `effected.github.<Module>.<operation>` and
 attribute keys come from the `Attr` registry in `src/internal/telemetry.ts`.
 Retries log at debug, one line per retry, and that is the only logging in the
 package.
+
+The scope of a narrowed installation token (its permissions and repositories)
+is in no attribute either.
 
 Every request, the REST transport's and `GitHubUserAuth`'s alike, goes through
 one transport, `src/internal/http.ts`: the application's `HttpClient` (every
