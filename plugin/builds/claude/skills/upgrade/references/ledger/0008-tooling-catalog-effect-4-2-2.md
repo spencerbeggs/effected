@@ -4,7 +4,7 @@ title: "pnpm-plugin-effected: the effected catalog moves the Effect family to 4.
 kind: tooling
 shows: none
 applies:
-  "@effected/pnpm-plugin-effected": ">=0.32.1"
+  "@effected/pnpm-plugin-effected": ">=0.32.2"
 changesets: ["effect-4-2-2-catalog"]
 ---
 
