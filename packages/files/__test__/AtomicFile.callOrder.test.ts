@@ -48,8 +48,8 @@ const stable = (value: unknown) =>
 		.replace(/^\/proc\/self\/fd\/\d+$/, "OPENED");
 
 /**
- * A layer over `seed` that records each FileSystem call as `member path` (`rename from to`, `link from to`), and each `writeAll` and
- * `sync` on an opened file, in the order they execute. `faults` adds failures on top.
+ * A layer over `seed` that records each FileSystem call as `member path` (`rename from to`, `link from to`), and each `writeAll`,
+ * `sync` and `truncate` on an opened file, in the order they execute. `faults` adds failures on top.
  */
 const recording = (seed: MemoryFileSystemSeed, faults: MemoryFileSystemFaults = {}) => {
 	const calls: Array<string> = [];
@@ -76,6 +76,10 @@ const recording = (seed: MemoryFileSystemSeed, faults: MemoryFileSystemFaults = 
 						},
 						sync: () => {
 							calls.push("sync");
+							return undefined;
+						},
+						truncate: () => {
+							calls.push("truncate");
 							return undefined;
 						},
 					}),
@@ -249,7 +253,9 @@ describe("AtomicFile.write call order", () => {
 				`realPath ${TARGET}`,
 				`readLink ${TARGET}`,
 				`open ${TARGET}`,
+				`open ${TARGET}`,
 				`chmod ${TARGET}`,
+				"truncate",
 				"writeAll",
 				`chmod ${TARGET}`,
 			]);

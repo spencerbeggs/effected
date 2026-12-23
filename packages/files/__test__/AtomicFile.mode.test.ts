@@ -212,6 +212,28 @@ describe("AtomicFile.write mode", () => {
 			);
 		});
 
+		it.effect("an existing destination whose bits cannot be set keeps its content and its bits", () => {
+			const { writes, faults } = watching();
+			return Effect.gen(function* () {
+				const error = yield* Effect.flip(AtomicFile.write(TARGET, "new", { mode: 0o600 }));
+				assert.strictEqual(error.operation, "write-through");
+				assert.deepStrictEqual(writes, []);
+				const volume = yield* MemoryFileSystem.Volume;
+				assert.strictEqual(volume.text("/other/landing.json"), "a much longer old content");
+				assert.strictEqual(yield* bitsOf("/other/landing.json"), 0o644);
+			}).pipe(
+				Effect.provide(
+					MemoryFileSystem.layerWithPath(LEXICAL, {
+						faults: (base) => ({
+							...faults(base),
+							realPath: (path) => (path === TARGET ? Effect.fail(failure("realPath", path, "NotFound")) : undefined),
+							chmod: (path) => Effect.fail(failure("chmod", path, "PermissionDenied")),
+						}),
+					}),
+				),
+			);
+		});
+
 		it.effect("a destination whose bits cannot be set gets no byte", () => {
 			const { writes, faults } = watching();
 			return Effect.gen(function* () {

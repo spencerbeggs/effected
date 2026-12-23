@@ -137,13 +137,16 @@ export interface AtomicFileOptions {
 	 *
 	 * @remarks
 	 * The bits are given to the temp's `open` and set again with `chmod` before the first byte is written, so the
-	 * content is never in a file with looser bits, and a failure to set them writes nothing. They are set once more
-	 * after the write, because writing to a file can clear its setuid and setgid bits. A target the caller may not
-	 * write is refused whatever the mode. The bits are POSIX's: Windows keeps only whether the file is read-only.
+	 * content is never in a file with looser bits, and a failure to set them there leaves the target untouched. They
+	 * are set once more after the write, because writing to a file can clear its setuid and setgid bits. A target the
+	 * caller may not write is refused whatever the mode. The bits are POSIX's: Windows keeps only whether the file is
+	 * read-only.
 	 *
 	 * Under `links: "follow"`, a link `realPath` cannot follow is written through directly. The file it leads to is
-	 * opened, emptied and given the bits before the first byte. When that file existed with looser bits, a process
-	 * that already had it open can read the new content; `links: "replace"` never writes into an existing file.
+	 * opened, given the bits and then emptied, so a failure to set them there keeps its content. A failure after that,
+	 * the second time the bits are set included, can leave it empty or with new content. A file that exists must be
+	 * readable as well as writable. When it existed with looser bits, a process that already had it open can read the
+	 * new content; `links: "replace"` never writes into an existing file.
 	 *
 	 * A value that is not an integer from `0` to `0o7777` is a defect.
 	 */
@@ -1765,10 +1768,10 @@ export class AtomicFile {
 	 * instead, live or dangling, without touching what it points to; see
 	 * {@link AtomicFileOptions}. An existing file keeps its permission bits
 	 * unless {@link AtomicFileOptions.mode} names others, and one the caller may
-	 * not write is refused with `PermissionDenied` before any temp is created. A string is written as UTF-8 and bytes are written
-	 * verbatim. Parent directories are not created; an absent parent fails
-	 * `NotFound`. A confined writer that needs them creates them first with
-	 * {@link AtomicFile.makeParents}.
+	 * not write is refused with `PermissionDenied` before any temp is created. A
+	 * string is written as UTF-8 and bytes are written verbatim. Parent directories
+	 * are not created; an absent parent fails `NotFound`. A confined writer that
+	 * needs them creates them first with {@link AtomicFile.makeParents}.
 	 *
 	 * Limits:
 	 *
@@ -1804,8 +1807,9 @@ export class AtomicFile {
 	 *   path, `access` (existing target only), `open` of the temp, `writeAll`,
 	 *   `sync`, `chmod`, `rename`. When `realPath` fails `NotFound`, `readLink`
 	 *   runs next: a link answers with `writeFile(target)` and nothing else, or
-	 *   with `mode` set `open(target)`, `chmod`, `writeAll`, `chmod`; otherwise
-	 *   the write continues at `stat(target)`.
+	 *   with `mode` set `open(target)`, a second `open(target)` when the first
+	 *   fails `NotFound`, `chmod`, `truncate` of the opened file, `writeAll`,
+	 *   `chmod`; otherwise the write continues at `stat(target)`.
 	 * - Unconfined, `"replace"`: `lstat(target)`, `access`, `open`, `writeAll`,
 	 *   `sync`, `chmod`, `rename`.
 	 * - Confined: `realPath(root)`, `check`, `lstat` of the real target,
@@ -2771,14 +2775,22 @@ const writeWith = <E = never>(
 				if (Result.isSuccess(link)) {
 					if (beforeRename !== undefined) yield* beforeRename(target);
 					if (asked === undefined) return yield* at("write-through", fs.writeFile(target, bytes));
-					// The file may exist with looser bits, which neither writeFile's mode nor open's changes, so they are set while
-					// it is empty. The second chmod is the temp's, below.
+					// The file may exist with looser bits, which neither writeFile's mode nor open's changes, so they are set before
+					// it is emptied: a chmod that is refused has then lost nothing. "r+" is the one flag that neither truncates nor
+					// appends (Windows does not truncate a file opened to append), and it creates nothing, so an absent file is
+					// opened a second time. The second chmod is the temp's, below.
 					return yield* at(
 						"write-through",
 						Effect.scoped(
 							Effect.gen(function* () {
-								const file = yield* fs.open(target, { flag: "w", mode: asked });
+								const file = yield* fs.open(target, { flag: "r+" }).pipe(
+									Effect.catchIf(
+										(error) => error.reason._tag === "NotFound",
+										() => fs.open(target, { flag: "w", mode: asked }),
+									),
+								);
 								yield* fs.chmod(target, asked);
+								yield* file.truncate();
 								yield* file.writeAll(bytes);
 								yield* fs.chmod(target, asked);
 							}),

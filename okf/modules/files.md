@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T06:26:19Z
+  at: 2026-12-23T14:34:54Z
 x-okfit-integrity:
   generated:
-    body: f5d2cb8300c58f37
+    body: 8c9d71aa51bb1aed
 ---
 
 # `@effected/files`
@@ -268,9 +268,9 @@ Under `links: "follow"`:
 
 `{ mode: 0o600 }` sets the written file's permission bits, whether the file is new or exists already. It exists for a file that holds a secret, so no byte may ever be in a file with looser bits than asked for. A value that is not an integer from `0` to `0o7777` is a defect, by the same check as `create`'s.
 
-- **The bits are set before the first byte.** The temp's `open` takes them, and a `chmod` follows while the temp is empty. Under `confineTo` it comes straight after the checks of the opened temp. If it fails, nothing is written and the temp is removed.
+- **The bits are set before the first byte.** The temp's `open` takes them, and a `chmod` follows while the temp is empty. Under `confineTo` it comes straight after the checks of the opened temp. If it fails, no content is written and the temp is removed.
 - **They are set again after the sync.** A write by an unprivileged process clears setuid and setgid, so one `chmod` before the write would lose those bits.
-- **The write-through keeps the rule.** A link `realPath` cannot follow may lead to a file that exists with looser bits, and neither `open`'s mode nor `writeFile`'s changes those. So with `mode` the file is opened and emptied, given the bits, written, and given them again, all under `operation: "write-through"`. A process that already had that file open can still read the new content. `links: "replace"` has no such path.
+- **The write-through keeps the rule.** A link `realPath` cannot follow may lead to a file that exists with looser bits, and neither `open`'s mode nor `writeFile`'s changes those. So with `mode` the file is opened, given the bits, emptied, written, and given them again, all under `operation: "write-through"`. The bits come before the emptying, so a `chmod` that is refused there leaves the old content. The `open` is `r+`, and a second one with `w` where nothing exists: `r+` neither empties the file nor appends, and Windows refuses to truncate a file that was opened to append. The file must therefore be readable too. A process that already had that file open can still read the new content. `links: "replace"` has no such path.
 - **The `access` check does not change.** A target the caller may not write is refused whatever `mode` says.
 
 ## The opened file and the one at its path
