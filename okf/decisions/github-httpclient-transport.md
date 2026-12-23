@@ -22,10 +22,10 @@ sources:
     resource: ../../packages/github/__test__/fixtures.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T19:22:40Z
+  at: 2026-12-23T20:10:08Z
 x-okfit-integrity:
   generated:
-    body: 6ad233f9ccf814c3
+    body: f390c9af780f7614
 ---
 
 # @effected/github sends every request through the application's HttpClient
@@ -84,6 +84,9 @@ rather than keep two raw-`fetch` paths.[^owner-ruling]
   request is one counted attempt. With a client that does not,
   `HttpClient.followRedirects` follows them, dropping `authorization` and
   cookies on a hop to another origin, and each hop counts as an attempt.
+  `WorkflowArtifact.download` is the exception: it must read the redirect
+  itself, so it asks `fetch` for `redirect: "manual"` through
+  `FetchHttpClient.RequestInit` and refuses a client that followed it anyway.
 - **Abort.** Interrupting the calling fiber interrupts the attempt, and
   core aborts the request in the headers or the body read alike; an
   attempt cut off that way counts as `cancelled`.
@@ -107,7 +110,9 @@ rather than keep two raw-`fetch` paths.[^owner-ruling]
   `HttpMetrics.instrument` (see
   [outbound HTTP helpers live in `@effected/http`](outbound-http-helpers-in-http.md)).
 - Each attempt also emits core's HTTP client span under the package's own
-  span.
+  span, except the two requests of `WorkflowArtifact.download`. Their spans
+  would end with a response or an error that holds a signed address, and
+  redacting the `location` attribute does not reach that exit.
 - A transport failure's message is fixed text, not the platform's cause
   message: a deliberate diagnostic loss, for credential safety.
 - Tests drive the real path through core's `FetchHttpClient.layer` over a

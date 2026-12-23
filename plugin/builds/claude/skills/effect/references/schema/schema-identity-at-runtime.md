@@ -28,7 +28,7 @@ them apart. The consequence bites in two directions:
 ## A schema value is a function at runtime
 
 Every schema — `Schema.String`, a `Struct`, a `Literals`, a `Schema.Class`
-factory result, a `.check(...)`-ed schema — is built by `internal/schema/make.ts:46`
+factory result, a `.check(...)`-ed schema — is built by `internal/schema/make.ts:52`
 as `function Schema() {}` with its prototype swapped to the schema proto, so
 `typeof` reports `"function"`, never `"object"`. Probed against a
 control (`Schema.isSchema(42)` → `false`):

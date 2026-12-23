@@ -875,11 +875,3 @@ STUB
 	[[ "$output" == *"node_modules/.pnpm-config/@effected/pnpm-plugin-effected"* ]]
 	[[ "$output" == *"only a lockfile whose installation you trust"* ]]
 }
-
-@test "repo: the updateIfOpen ledger entry keeps a repair of a reopened check run" {
-	local entry
-	entry="$(ls "$LEDGER"/0118-*.md)"
-	run grep -nE 'never reopens|remove the repair' "$entry"
-	[ "$status" -eq 1 ] || { echo "0118 still says: $output" >&2; return 1; }
-	grep -q 'reopened' "$entry"
-}

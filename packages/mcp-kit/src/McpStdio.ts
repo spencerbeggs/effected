@@ -1,5 +1,5 @@
 import type { Array as Arr, Scope, Stdio } from "effect";
-import { Cause, Effect, Exit, Layer, References, Runtime } from "effect";
+import { Cause, Context, Effect, Exit, Layer, References, Runtime } from "effect";
 import type { McpSchema } from "effect/ai";
 import { McpProtocol, McpServer } from "effect/ai";
 import { LaunchFailed } from "./internal/LaunchFailed.js";
@@ -167,17 +167,15 @@ export class McpStdio {
 	 * `Logger.withConsoleError` instead, as in
 	 * `Logger.layer([Logger.withConsoleError(Logger.formatJson)])`.
 	 *
-	 * The server reads stdin through a guard that frames it exactly as core's
-	 * decoder does: one streaming UTF-8 decoder, a byte-order mark stripped
-	 * only at the start of the stream, lines split on `\n`. Core itself keeps
-	 * serving past a line it cannot use, but answers only one that is not JSON,
-	 * where JSON-RPC 2.0 requires a reply to each; the guard supplies them all,
-	 * so no line reaches core to be answered twice. A line that is not
-	 * JSON is answered on stdout with a parse error, code `-32700` and
-	 * `id: null`, and never reaches core. So is a line longer than core's cap
-	 * of 16 Mi UTF-16 code units: it is answered once, as soon as it passes
-	 * the cap, and the rest of it is discarded up to its newline (core would
-	 * log it on stderr and drop it). A line of JSON whitespace (space, tab,
+	 * The server reads stdin through a guard that splits it into lines on
+	 * `\n` and decodes each line as UTF-8. A byte-order mark is stripped only at
+	 * the start of the stream. JSON-RPC 2.0 requires a reply to every line that
+	 * is not a request, a notification or a response, and the guard supplies
+	 * them all, so no line reaches core to be answered twice. A line that is not
+	 * UTF-8 or not JSON is answered on stdout with a parse error, code `-32700`
+	 * and `id: null`, and never reaches core. So is a line longer than 16 MiB:
+	 * it is answered once, as soon as it passes the cap, and the rest of it is
+	 * discarded up to its newline. A line of JSON whitespace (space, tab,
 	 * carriage return) is ignored.
 	 *
 	 * A line that is JSON but no JSON-RPC message core can handle is answered
@@ -284,16 +282,29 @@ export class McpStdio {
 		);
 
 	/**
-	 * Success or an interrupt-only exit maps to 0. Anything else goes to
+	 * Success maps to 0, and an interrupt-only exit to the code core gave the
+	 * interrupt, or 0 when it gave none. Anything else goes to
 	 * `Runtime.defaultTeardown`.
 	 *
 	 * @remarks
-	 * Stdin EOF, the normal end of every session, ends in an interrupt-only
-	 * exit, and so do SIGINT and SIGTERM: `runMain` interrupts the program on
-	 * either signal. Core annotates its EOF interrupt with exit code 0, which
-	 * the default teardown honours; a signal's interrupt carries no
-	 * annotation, so the default reports it as 130. All three exit 0 here.
+	 * Every end of a session is an interrupt-only exit, so its
+	 * `Runtime.InterruptExitCode` annotation is what tells them apart. Core
+	 * gives stdin EOF, the normal end, code 0. An Effect version that ends the
+	 * session when stdout fails gives that code 1, and it stays 1 here, so a
+	 * host does not read a broken server as a clean stop. SIGINT and SIGTERM
+	 * interrupt the program through `runMain` with no annotation: the default
+	 * teardown reports them as 130, this one as 0.
 	 */
 	static readonly teardown: Runtime.Teardown = (exit, onExit) =>
-		Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause) ? onExit(0) : Runtime.defaultTeardown(exit, onExit);
+		Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
+			? Runtime.defaultTeardown(exit, onExit)
+			: onExit(Exit.isSuccess(exit) ? 0 : interruptExitCode(exit.cause));
 }
+
+/** The highest exit code an interrupt in `cause` is annotated with, or 0 when none is. */
+const interruptExitCode = (cause: Cause.Cause<unknown>): number =>
+	cause.reasons.reduce(
+		(code, reason) =>
+			Math.max(code, Context.getOrUndefined(Cause.reasonAnnotations(reason), Runtime.InterruptExitCode) ?? 0),
+		0,
+	);

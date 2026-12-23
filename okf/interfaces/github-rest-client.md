@@ -8,7 +8,7 @@ resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-22T20:29:44Z
+  at: 2026-12-23T20:17:14Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 92c1ddd4adef527a
+    body: f7fc65038de9baf7
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -242,6 +242,28 @@ fix had to thread it through by hand.) Interrupting a walk aborts the
 in-flight page and requests nothing further
 (`packages/github/__test__/PaginationAbort.test.ts`, over a fetch that never
 resolves).
+
+### An artifact download keeps the storage address private
+
+`WorkflowArtifact.download` asks GitHub for the artifact's zip, reads the
+`location` of the redirect, and fetches that address without the token. The
+address is a credential, so the two requests go through `getOnce`
+(`packages/github/src/internal/http.ts`), which follows no redirect, bounds the
+body, opens no span and turns every failure, defects included, into a
+`TransportFailure`. It does that in an uninterruptible region: with an
+interruption pending, core skips an ordinary recovery handler and keeps a
+failure a dying finalizer turned into a defect, request and all. The public
+surface cannot carry the download, so the client carries it as a second
+module-private symbol property (`internal/downloads.ts`), which the App layers'
+rotating client delegates too.
+
+A redirect to a URL under the API's own base is a renamed or transferred
+repository, so it is followed with the token. The base path decides and not the
+origin, because an Enterprise Server can host storage itself.
+
+A storage failure is `kind: "transport"` with its status in the `reason` only,
+because `status` means GitHub's own answer, and a retry starts again from GitHub
+for a new address.
 
 ### The release-asset upload host comes from the configured base
 

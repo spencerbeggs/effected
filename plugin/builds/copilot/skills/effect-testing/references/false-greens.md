@@ -517,7 +517,7 @@ under `Effect.runPromise`, the program prints only the control line on stdout
 and nothing on stderr. `References.UnhandledLogLevel` does not change this:
 core reads it only where a caller opts in with `log: "Unhandled"` on
 `Effect.ignore`/`ignoreCause` and their `Stream`/`Channel` twins
-(`internal/effect.ts:3569`), and inside `CircuitBreaker`. A test whose only assertions live in
+(`internal/effect.ts:3602`), and inside `CircuitBreaker`. A test whose only assertions live in
 code paths that never observe a forked child's outcome is exercising nothing
 about that child. Join it, or route its `Exit` into a `Deferred` the test
 explicitly awaits — never assume a green run means every fiber it started
@@ -575,7 +575,7 @@ Three sharp edges, all clock-adjacent:
   `it.scoped` — but you do **not** need one. `it.effect` already runs its body
   through `Effect.scoped`:
   `makeTester<Scope.Scope>(flow(Effect.scoped, Effect.provide(TestEnv)), it)`
-  (`@effect/vitest` `internal/internal.ts:513`), and its type is
+  (`@effect/vitest` `internal/internal.ts:632`), and its type is
   `Tester<R | Scope.Scope>` (`index.ts:140`), so a `Scope` requirement is
   satisfied by the runner. An explicit `Effect.scoped` in the pipeline is
   harmless — it just closes the scope earlier, before the test ends — but it is
@@ -753,7 +753,7 @@ ordering constraint, each named for the constraint it enforces.
 ## A server that replaces by URI cannot prove a single registration
 
 `McpServer`'s `addResource` replaces a registered resource that has the same
-URI (`ai/McpServer.ts:1278-1282`, and the same in the registry at
+URI (`ai/McpServer.ts:1316-1320`, and the same in the registry at
 `ai/internal/mcpCore.ts:641-645`). Two resources registered under one URI list
 as one entry, the later registration. A test of the form "two calls finish
 together and the resource is registered once" that asserts on `resources/list`
@@ -762,7 +762,7 @@ under test. Count the registrations instead, through a double of the server
 that yields before it records each call, so a second caller can reach the
 check in the window. `addResource` sends a
 `notifications/resources/list_changed` on every call, a replacement included
-(`ai/McpServer.ts:1296`), so a count of those is the wire-level form of the
+(`ai/McpServer.ts:1334`), so a count of those is the wire-level form of the
 same check.
 
 ## The argument to `withPermits` is built before the permit is taken

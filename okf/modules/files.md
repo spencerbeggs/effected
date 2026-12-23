@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T15:03:29Z
+  at: 2026-12-23T19:40:29Z
 x-okfit-integrity:
   generated:
-    body: ee0ead23bb60b5c4
+    body: 8db0cc18f54a13b3
 ---
 
 # `@effected/files`
@@ -243,7 +243,7 @@ The `FileSystem` call order is in its TSDoc and pinned in `__test__/AtomicFile.c
 
 - **The gap it closes.** A directory above the target is a link for the `open`, a real directory for every check of the path, and the same link again when the file at the path is looked up. [The comparison by inode](#the-opened-file-and-the-one-at-its-path) then finds the file it opened, and only its true path says otherwise.
 - **Linux only, and the docs say so on each member.** `truePath` is `readLink("/proc/self/fd/<fd>")`. macOS, Windows and a Linux container without `/proc` answer nothing, and the call proceeds as if unasked. There is no platform test: the failed `readLink` is the test, so a memory volume can play Linux by answering that path.
-- **Where the descriptor comes from.** Effect 4.2.1's `FileSystem.File` declares none. The node adapter's file, and memfs's, carry a public `fd` field, read here by a property check and validated as a non-negative integer. `integration/opened-file.int.test.ts` fails if the adapter stops carrying it, which would otherwise turn the check off in silence.
+- **Where the descriptor comes from.** Core's `FileSystem.File` declares none. The node adapter's file, and memfs's, carry a public `fd` field, read here by a property check and validated as a non-negative integer. `integration/opened-file.int.test.ts` fails if the adapter stops carrying it, which would otherwise turn the check off in silence.
 - **The rule is "under the real root", not "equal to the planned path".** The kernel names a file another writer replaced since the `open` as `<path> (deleted)`, which is still inside. Whether it is still the file at the path is the comparison by inode's question. An answer that is no absolute path is refused.
 - **A confined `readText` reads through `open`.** It used `readFile`, which leaves no open file to ask. Unconfined it is still `readFile(target)`.
 - **The write asks before it writes.** The temp is refused while empty, so no content leaves the root on Linux.

@@ -145,24 +145,24 @@ this.
 
 ### Stdin guard
 
-Core's own stdio decoder (`RpcSerialization.makeNdjson`) keeps serving past a
-line it cannot use and answers most of them itself. A line that does not parse
-as JSON, which includes a line opening with a U+FEFF anywhere but the start of
-the stream (core's streaming decoder strips a byte-order mark only there), gets
-a `-32700` parse error; a JSON value that is no JSON-RPC message (`null`, `{}`)
-gets `-32600`; a line of spaces or tabs is skipped. The one it gets wrong is a
-line over the 16 Mi-UTF-16-code-unit cap: core answers it with a well-formed
-`{"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"Internal error"}}`
-(probed by hand-wiring `McpServer.layerStdio`), where JSON-RPC 2.0 asks for a
-`-32700` parse error for a line the server cannot read.
+Core's own stdio decoder keeps serving past a line it cannot use and answers
+most of them itself. A line that is not UTF-8, not JSON or over the 16 MiB cap
+gets a `-32700` parse error; a JSON value that is no JSON-RPC message (`null`,
+`{}`) gets `-32600`, and so does a request whose `id` is not a string or a safe
+integer, or that lacks `"jsonrpc": "2.0"`; a line of spaces or tabs is skipped.
+The one it leaves unanswered is an object whose `method` is not a string and
+that has no `id`, which JSON-RPC 2.0 calls an Invalid Request (probed by
+hand-wiring `McpServer.layerStdio`). Earlier Effect versions that
+`@effected/mcp-kit` accepts get more of these wrong.
 
 `McpStdio.layer` provides the server a `Stdio` wrapped by an internal
-stdin-framing guard that frames stdin exactly as core's decoder does — one streaming UTF-8
-decoder, the same BOM-at-stream-start rule, the same 16 Mi-code-unit cap —
-and answers such a line itself, on `stdout`, before core ever sees it:
+stdin-framing guard, so the replies are the same on every Effect version the
+package accepts. It splits stdin into lines as bytes, decodes each as UTF-8,
+strips a byte-order mark only at the start of the stream, and answers such a
+line itself, on `stdout`, before core ever sees it:
 
-- a non-JSON or over-cap line gets `{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}`,
-  the over-cap case answered once, as soon as the held text passes the cap,
+- a line that is not UTF-8, not JSON or over the 16 MiB cap gets `{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}`,
+  the over-cap case answered once, as soon as the held bytes pass the cap,
   discarding the rest of that line up to its newline, with nothing logged;
 - a line of JSON whitespace is dropped, not answered;
 - a line that is JSON but no JSON-RPC message core can handle gets
@@ -183,7 +183,7 @@ stops the server, and core writes no `@effect/rpc/Pong`.
 Everything else goes to core, which handles it: an array gets core's own
 `-32600` (it serves no batches), an object with an `id` and no `method` is a
 response and gets no reply, and a request with an `id` is answered even when
-its `method` is malformed (`-32601`).
+its `method` is malformed (`-32602`).
 
 Replies are matched by `id`, not by order: a guard reply can reach stdout
 before core's answer to an earlier line.
@@ -191,7 +191,7 @@ before core's answer to an earlier line.
 The guard's own state — the held partial line — lives once per `Stdio`, not
 per subscription, so it survives core re-subscribing to stdin. Hand-wiring
 `McpServer.layerStdio` directly, without `McpStdio.layer`, keeps serving
-through bad lines and answers all but the over-cap one correctly.
+through bad lines and answers all but the one named above.
 
 ~~~ts
 import { unlinkSync, writeFileSync } from "node:fs"
@@ -269,11 +269,14 @@ because **stdin reaching EOF externally interrupts the main fiber**. A
 skips every `catchCause`, so the cause reaches the runtime's own teardown
 directly. Core annotates that EOF interrupt with `Runtime.InterruptExitCode`
 `0`, so even the *default* teardown exits `0` for a clean client disconnect.
+When a write to stdout fails, core logs the failure on stderr and annotates the
+interrupt with `1`. Both teardowns keep that code, so a host does not read a
+broken server as a clean stop.
 
 `SIGINT` and `SIGTERM` are where the teardowns differ: `runMain` interrupts
 the main fiber on either signal with no annotation, and the default teardown
 reports `130` for an unannotated interrupt-only cause. `McpStdio.teardown`
-maps a success or any interrupt-only exit to `0`; everything else still goes
+maps a success, or an interrupt with no annotation, to `0`; everything else still goes
 to `Runtime.defaultTeardown`. So a killed server reports `0` under
 `McpStdio.teardown`, not the signal's own exit code.
 

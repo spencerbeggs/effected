@@ -26,12 +26,25 @@ const run = (chunks: ReadonlyArray<string | Uint8Array>, maxFrameLength?: number
 	}
 	return { forwarded, replies };
 };
+/** For a test whose stdout always takes the reply. */
+const neverFails = (cause: unknown) => Effect.die(cause);
 const P = PARSE_ERROR_FRAME;
 const I = INVALID_REQUEST_FRAME;
 
 describe("makeFrameGuard", () => {
 	it("holds a partial line until its newline, then forwards it whole", () => {
 		assert.deepStrictEqual(run(['{"id":', '1}\n{"id"', ":2}\n"]), { forwarded: '{"id":1}\n{"id":2}\n', replies: [] });
+	});
+
+	it("keeps a partial line when its reader reuses the Buffer it came in", () => {
+		const step = makeFrameGuard();
+		const reused = Buffer.alloc(32);
+		const length = reused.write('{"id":');
+		assert.deepStrictEqual(step(reused.subarray(0, length)), { forward: undefined, replies: [] });
+		reused.fill("#");
+		const { forward, replies } = step(bytes("1}\n"));
+		assert.deepStrictEqual(replies, []);
+		assert.strictEqual(decoder.decode(forward), '{"id":1}\n');
 	});
 
 	it("answers an unparseable line, forwarding the lines around it in order", () => {
@@ -65,6 +78,26 @@ describe("makeFrameGuard", () => {
 				replies: [],
 			},
 		);
+	});
+
+	it("answers a line that is not UTF-8 with a parse error, keeping the lines around it", () => {
+		const line = Uint8Array.of(...encoder.encode('{"id":2,"method":"pi'), 0xff, ...encoder.encode('ng"}\n'));
+		assert.deepStrictEqual(run(['{"id":1}\n', line, '{"id":3}\n']), {
+			forwarded: '{"id":1}\n{"id":3}\n',
+			replies: [P],
+		});
+	});
+
+	it("answers a line that ends inside a UTF-8 character with a parse error, and reads the next line whole", () => {
+		assert.deepStrictEqual(run([Uint8Array.of(0x22, 0xc3), '\n{"id":"é"}\n']), {
+			forwarded: '{"id":"é"}\n',
+			replies: [P],
+		});
+	});
+
+	it("counts the cap in bytes, as core does", () => {
+		assert.deepStrictEqual(run(['["éé"]\n["é"]\n'], 7), { forwarded: '["é"]\n', replies: [P] });
+		assert.deepStrictEqual(run(['["éé', '"]\n["é"]\n'], 5), { forwarded: "", replies: [P, P] });
 	});
 
 	it("strips a byte-order mark at the start of the stream, as core does", () => {
@@ -185,7 +218,7 @@ describe("guardStdin", () => {
 	it.effect("writes the parse error to stdout and forwards the lines that parse", () =>
 		Effect.gen(function* () {
 			const out: Array<string> = [];
-			const guarded = guardStdin(stdioOver(Stream.make(bytes('{not json\n{"id":1}\n')), out));
+			const guarded = guardStdin(stdioOver(Stream.make(bytes('{not json\n{"id":1}\n')), out), neverFails);
 			assert.strictEqual(text(yield* Stream.runCollect(guarded.stdin)), '{"id":1}\n');
 			assert.deepStrictEqual(out, [PARSE_ERROR_FRAME]);
 		}),
@@ -194,7 +227,7 @@ describe("guardStdin", () => {
 	it.effect("writes every reply a chunk earns to stdout in one write, in stdin order", () =>
 		Effect.gen(function* () {
 			const out: Array<string> = [];
-			const guarded = guardStdin(stdioOver(Stream.make(bytes('null\n{not json\n{"id":1}\n')), out));
+			const guarded = guardStdin(stdioOver(Stream.make(bytes('null\n{not json\n{"id":1}\n')), out), neverFails);
 			assert.strictEqual(text(yield* Stream.runCollect(guarded.stdin)), '{"id":1}\n');
 			assert.deepStrictEqual(out, [INVALID_REQUEST_FRAME + PARSE_ERROR_FRAME]);
 		}),
@@ -203,7 +236,7 @@ describe("guardStdin", () => {
 	it.effect("keeps a held partial line when stdin is subscribed again, as core does after a failure", () =>
 		Effect.gen(function* () {
 			const chunks = yield* Queue.unbounded<Uint8Array>();
-			const guarded = guardStdin(stdioOver(Stream.fromQueue(chunks), []));
+			const guarded = guardStdin(stdioOver(Stream.fromQueue(chunks), []), neverFails);
 			yield* Queue.offer(chunks, bytes('{"id":1}\n{"jsonrpc":"2.0","id":2,"meth'));
 			assert.strictEqual(text(yield* Stream.runCollect(Stream.take(guarded.stdin, 1))), '{"id":1}\n');
 			yield* Queue.offer(chunks, bytes('od":"tools/list"}\n'));

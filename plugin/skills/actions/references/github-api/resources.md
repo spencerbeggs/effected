@@ -62,6 +62,7 @@ Commits, trees and blobs in the Git Database API.
 | Member | Signature | Notes |
 | --- | --- | --- |
 | `get` | `(sha) => Effect<CommitRef>` | `CommitRef = {sha, treeSha, parents}` — built so no caller casts for `tree.sha` as a `base_tree` |
+| `readTree` | `(tree, {recursive?}?) => Effect<ReadonlyArray<TreeEntry>, GitHubError \| TreeTruncatedError>` | `tree` is a tree's sha, or a commit's sha, branch or tag. `TreeEntry = {path, mode, type, sha, size?}`. Every level unless `recursive: false`. A tree GitHub cut off is a failure, never a short list |
 | `createTree` | `({changes, baseTree?}) => Effect<string>` (tree sha) | `changes: ReadonlyArray<FileChange>` — a `FileContent \| FileDeletion` tagged union |
 | `createCommit` | `({message, tree, parents}) => Effect<string>` (commit sha) | |
 | `createCommitWithUrl` | `({message, tree, parents}) => Effect<CreatedCommit>` | `CreatedCommit = {sha, htmlUrl}`; `htmlUrl` is the creation reply's `html_url`, so it is right on GitHub Enterprise Server too. `createCommit` shares the creation call but never runs the `html_url` check, so it never fails on a missing URL. A reply with no `html_url` fails the `WithUrl` member as `kind: "decode"` (the message names the commit sha, which exists); the sha-only member still succeeds |
@@ -155,6 +156,7 @@ there with a `rejected` `GitHubError` and nothing sent.
 | `get` | `(number) => Effect<IssueInfo>` | |
 | `list` | `(options?: {state?, labels?, page?}) => Effect<ReadonlyArray<IssueInfo>>` | |
 | `close` | `(number, reason?: "completed"\|"not_planned") => Effect<void>` | |
+| `labelOption` | `(name) => Effect<Option<LabelInfo>>` | `LabelInfo = {name, color, description}`; `none` when the repository has no such label, or the token cannot see the repository |
 | `comment` | `(number, body) => Effect<number>` (comment id) | |
 | `linkedIssues` | `(prNumber) => Effect<ReadonlyArray<LinkedIssue>, GitHubGraphQLError>` | Owned GraphQL document; `LinkedIssue.userLinked` tells you whether a human linked it vs GitHub inferring it |
 | `isCrossReferencedBy` | `(issueNumber, prNumber) => Effect<boolean, GitHubGraphQLError>` | Idempotence guard over the issue timeline so a re-run doesn't comment twice |

@@ -99,6 +99,8 @@ export {
 	FileMode,
 	GitCommit,
 	type GitCommitShape,
+	TreeEntry,
+	TreeTruncatedError,
 } from "./GitCommit.js";
 export {
 	type AppCredentials,
@@ -134,7 +136,14 @@ export {
 } from "./GitHubCommit.js";
 export { GitHubContent, type GitHubContentShape } from "./GitHubContent.js";
 export { GitHubError, GitHubErrorKind, GitHubValidationCode, GitHubValidationEntry } from "./GitHubError.js";
-export { CommentOnceResult, GitHubIssue, type GitHubIssueShape, IssueInfo, LinkedIssue } from "./GitHubIssue.js";
+export {
+	CommentOnceResult,
+	GitHubIssue,
+	type GitHubIssueShape,
+	IssueInfo,
+	LabelInfo,
+	LinkedIssue,
+} from "./GitHubIssue.js";
 export { GitHubRelease, type GitHubReleaseShape, ReleaseAsset, ReleaseInfo } from "./GitHubRelease.js";
 export {
 	type AppliedSettings,
@@ -256,6 +265,12 @@ export {
 	TokenPermissionError,
 	TokenPermissions,
 } from "./TokenPermissions.js";
+export {
+	ArtifactGoneError,
+	type DownloadArtifactOptions,
+	WorkflowArtifact,
+	type WorkflowArtifactShape,
+} from "./WorkflowArtifact.js";
 export {
 	DispatchedRun,
 	type PollOptions,

@@ -58,7 +58,7 @@ chosen.
 ## `layer()` memoizes; plain `Effect.provide` does NOT. That asymmetry is the whole decision
 
 The top-level `layer` builds its layer once per group through a `MemoMap` and an
-`Effect.cached` build (`packages/vitest/src/internal/internal.ts:347,355,403`),
+`Effect.cached` build (`packages/vitest/src/internal/internal.ts:466,474,522`),
 keeps the scope open for the group, and closes it in `afterAll`. A per-test
 `.pipe(Effect.provide(L))` carries no memo map and rebuilds per test.
 
@@ -121,7 +121,7 @@ Other `layer(...)` mechanics (surface checked against
 - Nest extra deps with `it.layer(BarLayer)("nested", (it) => { … })` — the
   nested form takes **`concurrent`, `timeout` and `buildPerTest` only** (no
   `memoMap`, no `excludeTestServices`), forks the parent's memo map and
-  inherits the parent's `excludeTestServices` setting (`internal.ts:372-373`).
+  inherits the parent's `excludeTestServices` setting (`internal.ts:491-492`).
 - `layer(L, { excludeTestServices: true })` runs the group **without** the
   `TestClock`/`TestConsole` overrides — the block-wide alternative when every
   test in the group needs the real clock, rather than pulling one wall-clock

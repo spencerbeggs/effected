@@ -21,6 +21,10 @@
 * Updated @effected/github App authentication
 * Updated actions-runtime
 * Updated github-actions
+* Updated @effected/facts
+* Updated @effected/mcp-kit
+* Updated @effected/github REST client
+* Updated @effected/github sends every request through the application's HttpClient
 
 ## 2026-12-22
 

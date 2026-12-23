@@ -602,7 +602,7 @@ house translations, each taken from a migrated property test:
 `size` (default **10** for both `sampleEffect` and `checkEffect`, `internal/arbitrary/runner.ts:472,754`)
 is a *local complexity scale*: every unconstrained string, array and record
 length is generated up to `min(maxLength, max(minLength, size))`
-(`internal/arbitrary/schema.ts:1169-1174` for strings, `:1386-1387` for
+(`internal/arbitrary/schema.ts:1170-1175` for strings, `:1387-1388` for
 arrays), and `checkEffect` ramps it from 0 toward `size` across the runs.
 Probed: `Schema.String.check(Schema.isMaxLength(40_000))` never
 produced a string longer than **10** characters at the default size, and
@@ -611,14 +611,14 @@ still honored above the clamp. A property whose domain has a large cap
 (a byte-budget truncation test, a "long input" parser test) **must pass
 `arbitrary: { size: <cap> }`** or it exercises tiny inputs and passes for the
 wrong reason. Numbers scale the same way: an unbounded `Schema.Int` has
-magnitude `size²` (`schema.ts:1217`).
+magnitude `size²` (`schema.ts:1218`).
 
 #### Filters, constraints, and exhaustion
 
 Generated values are always validated by the schema's checks before they are
 returned. Built-in checks (`isBetween`, `isMinLength`/`isMaxLength`/
 `isBetweenLength`, `isPattern`, `isUnique`, `isInt`, …) carry an
-`arbitraryConstraint` annotation (over twenty `arbitraryConstraint:` sites in `Schema.ts`, e.g. `isBetween` at `:7906`; `isPattern` delegates to `SchemaAST.isPattern`), so the compiler generates
+`arbitraryConstraint` annotation (over twenty `arbitraryConstraint:` sites in `Schema.ts`, e.g. `isBetween` at `:7913`; `isPattern` delegates to `SchemaAST.isPattern`), so the compiler generates
 matching values **constructively**. Any other check is a *residual filter*:
 values are generated without it and rejected when they fail. Rejections are
 budgeted (`maxDiscards`, default `max(100, count * 10)` / `max(100, runs * 10)`),
@@ -643,7 +643,7 @@ never "raise `maxDiscards`" — it is one of:
 
 - give the filter a constructive constraint —
   `Schema.makeFilter(pred, { arbitraryConstraint: { patterns: [{ source, flags }] } })`
-  (or `minimum`/`maximum` + `order`, `minLength`/`maxLength`, `number: "integer" | "finite"`, `uniqueBy`; the shape is `Schema.Annotations.ToArbitrary.FilterConstraint`, `Schema.ts:19118` — the old `ToArbitrary.Constraint` name is gone);
+  (or `minimum`/`maximum` + `order`, `minLength`/`maxLength`, `number: "integer" | "finite"`, `uniqueBy`; the shape is `Schema.Annotations.ToArbitrary.FilterConstraint`, `Schema.ts:19155` — the old `ToArbitrary.Constraint` name is gone);
 - generate the leaf from a `Schema.Literals` of real values (the
   `packages/lockfiles/__test__/roundtrip.property.test.ts` shape);
 - for a declaration, provide `toCodecArbitrary` — a `Schema.link` from an
@@ -655,7 +655,7 @@ never "raise `maxDiscards`" — it is one of:
 constructive generator. When it **cannot** — lookahead and lookbehind
 (`regexp.ts:322`, which accepts only a `(?:` or named group), backreferences (`regexp.ts:447`), the `i`/`m`/`v` flags
 (`regexp.ts:828`) — `compile` returns `undefined` and the string node
-**skips the pattern** (`schema.ts:1137-1138`), generating plain
+**skips the pattern** (`schema.ts:1138-1139`), generating plain
 random strings and leaving the regex as a residual filter. The skip is
 reported only when the budget runs out: the `SampleError` or `Exhausted`
 then carries one `UnsupportedPattern` diagnostic per dropped pattern, with
@@ -684,7 +684,7 @@ the house examples. Named groups (`(?<h>…)`) and non-capturing groups compile 
 it (`regexp.ts:257`: without `u` generation is held to code points up to
 `0xffff`; with it a negated class or `\S` can yield astral characters), and
 JSON Schema export requires it: `isPattern` exports `pattern` only when the
-flags match `/^[dg]*uy?$/` (`Schema.ts:6953`). A flag-free
+flags match `/^[dg]*uy?$/` (`Schema.ts:6936`). A flag-free
 `Schema.String.check(Schema.isPattern(/^[a-z]+$/))` exports as a bare
 `{"type":"string"}` — decoding still enforces the regex, but every published
 JSON Schema (a config schema, an MCP tool's `inputSchema`, schemastore output)
@@ -743,7 +743,7 @@ Declaration schemas are opaque. Derivation looks, in order, for an explicit
 so a declaration that already serializes usually needs nothing. When the
 canonical representation is opaque or generates valid values too rarely,
 provide a **Schema `Link`** from an easily-generated source, not a fast-check
-arbitrary (`Schema.Annotations.ToArbitrary.Declaration`, `Schema.ts:19137`):
+arbitrary (`Schema.Annotations.ToArbitrary.Declaration`, `Schema.ts:19174`):
 
 ```ts
 import { Schema, SchemaTransformation } from "effect"

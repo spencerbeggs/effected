@@ -23,6 +23,7 @@ differently or as a worked instance.
 | `GitHubRepository`, `GitHubContent` | `@effected/github` | Repo settings/default branch, or reading a file at a ref |
 | `GitHubIssue`, `PullRequest`, `PullRequestComment` | `@effected/github` | Issues, PRs, and sticky PR/issue comments |
 | `CheckRun`, `WorkflowDispatch` | `@effected/github` | Check runs, and dispatching/polling another workflow |
+| `WorkflowArtifact` | `@effected/github` | Downloading another run's artifact by id, bounded, with a GitHub token. Inside the run, use `Artifact` from `@effected/github-actions` |
 | `Attestation`, `ArtifactMetadata` | `@effected/github` | Uploading a signed attestation; artifact storage-record bookkeeping |
 | `TokenPermissions`, `CheckRunOutput`, `CommentMarker`, `BotIdentity`, `RepoRef` | `@effected/github` | Pure classes — no layer, no service, testable standalone |
 

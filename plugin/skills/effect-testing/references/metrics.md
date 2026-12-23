@@ -86,7 +86,7 @@ of entries, each with `id`, `type`, `description`, `attributes` and `state`
 - **The unit is the `unit` attribute.** `Metric` has no unit option. An
   instrument declares `attributes: { unit: "s" }`, the snapshot carries it like
   any other attribute, and core's OTLP exporter reads it as the metric's unit
-  (`observability/OtlpMetrics.ts:153`). An expected attribute set that leaves
+  (`observability/OtlpMetrics.ts:358`). An expected attribute set that leaves
   `unit` out fails `deepStrictEqual`.
 
 Which metrics a boundary should carry is in the effect skill's

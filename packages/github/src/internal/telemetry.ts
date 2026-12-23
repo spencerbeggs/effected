@@ -7,6 +7,7 @@
  */
 export const Attr = {
 	appSlug: "effected.github.app_slug",
+	artifactId: "effected.github.artifact_id",
 	artifactName: "effected.github.artifact_name",
 	assetName: "effected.github.asset_name",
 	attempts: "effected.github.attempts",

@@ -49,6 +49,7 @@ App credentials also need a `Signature` layer (see `GitHubApp` below).
 | `AuthenticatedApp` | the app itself (`GET /app`), its webhook delivery log and redelivery, uninstalling — over `GitHubApp.appClientLayer` |
 | `GitHubRelease` | creating/updating releases and uploading assets |
 | `WorkflowDispatch` | triggering a workflow and polling the run it started |
+| `WorkflowArtifact` | downloading an artifact a workflow run uploaded, by id, from outside the run |
 | `Attestation`, `ArtifactMetadata` | uploading a Sigstore bundle to GitHub, listing attestations for a subject digest |
 | `RepositorySecret`, `RepositoryVariable`, `Ruleset`, `DeploymentEnvironment`, `RepositorySecurity`, `CodeScanning` | writing a repository's configuration, repeatedly, across a fleet |
 | `TokenPermissions` | checking a token's grants against what an operation needs, before the call fails at GitHub |
@@ -315,7 +316,11 @@ tempted to reach for `as`.
   includePrerelease?, extract? })` → `Option<SemverTag>` over `@effected/semver`.
   **`kind: "alreadyExists"` is what makes these upserts implementable without a
   second existence check** — prefer the upsert to catching it yourself.
-- **`GitCommit`** — `get(sha)` → `CommitRef`, `createTree({ changes, baseTree? })`,
+- **`GitCommit`** — `get(sha)` → `CommitRef`, `readTree(tree, { recursive? })` →
+  every `TreeEntry { path, mode, type, sha, size? }` of a commit, a branch or a
+  tree (a tree GitHub cut off fails with `TreeTruncatedError`, so a path that is
+  not in the answer is not in the tree; read one level at a time with
+  `recursive: false` then), `createTree({ changes, baseTree? })`,
   `createCommit({ message, tree, parents })`, `commitFiles({ branch, message,
   changes })` (each with a `…WithUrl` sibling returning `CreatedCommit`
   `{ sha, htmlUrl }`), over a `FileChange` union of `FileContent` (with `FileMode`
@@ -343,6 +348,8 @@ tempted to reach for `as`.
   in exactly `upsert`'s spelling; **two spellings of one sentinel is a duplicate
   comment every run**, invisible until it has happened a dozen times.
 - **`GitHubIssue`** — `get`, `list`, `close(number, reason?)`, `comment`,
+  `labelOption(name)` → `Option<LabelInfo>` (adding a label GitHub does not know
+  creates it, so ask first to add only labels that exist),
   `commentOnce(issueNumber, marker, body)` → `CommentOnceResult { wrote,
   comment }`, `linkedIssues(prNumber)` and `isCrossReferencedBy` (both GraphQL).
   **`commentOnce` creates or skips and never edits**; `upsert` edits in place.
@@ -390,6 +397,15 @@ tempted to reach for `as`.
   base — `uploads.github.com` on github.com, `https://<host>/api/uploads` on
   GitHub Enterprise Server — and a release whose `uploadUrl` names another
   origin fails `kind: "rejected"` before anything is sent), `listAssets`.
+- **`WorkflowArtifact`** — `download(artifactId, { maxBytes })` → the zip's bytes.
+  An expired artifact fails with `ArtifactGoneError`, an archive over the limit
+  with `HttpBodyTooLargeError` from `@effected/http`. The bytes come from a
+  storage host in a second request that carries no token, and the signed address
+  GitHub answers is in no error, log or span. **Do not hand-roll this with
+  `GitHubClient.request`**: it follows the redirect, reads the body with no limit
+  and leaves its HTTP spans on. The `HttpClient` must not be wrapped in
+  `HttpClient.followRedirects`. Inside the run itself, use `Artifact` from
+  `@effected/github-actions`.
 - **`WorkflowDispatch`** — `dispatch(workflow, ref, inputs?)`,
   `dispatchWithRun(workflow, ref, inputs?)` → `Option<DispatchedRun>` (`None` on
   a 204 from an older api-version), `runStatus`,

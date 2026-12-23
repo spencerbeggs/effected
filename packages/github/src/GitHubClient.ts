@@ -6,6 +6,7 @@ import type { GraphQLDocument } from "./GraphQL.js";
 import { GitHubGraphQLError } from "./GraphQL.js";
 import { API_VERSION_PATTERN, DEFAULT_API_VERSION } from "./internal/apiVersion.js";
 import { rawRequestRefusal, refusedRequest } from "./internal/confinement.js";
+import { withDownload } from "./internal/downloads.js";
 import { fromArray, paginate } from "./internal/paginate.js";
 import { Attr } from "./internal/telemetry.js";
 import { expandOnDotcom, makeTransport } from "./internal/transport.js";
@@ -747,17 +748,21 @@ export const makeClientShape = (
 
 		// Carry the upload channel on the shape, off its public type
 		// (`internal/uploads.ts`).
-		return withUploadChannel(
-			{
-				request,
-				requestDecoded,
-				paginate: paginateAll,
-				paginateStream,
-				graphql,
-				rateLimit: transport.rateLimit,
-				apiVersion,
-			},
-			{ baseUrl: options.baseUrl, upload },
+		// The storage download rides the same way (`internal/downloads.ts`).
+		return withDownload(
+			withUploadChannel(
+				{
+					request,
+					requestDecoded,
+					paginate: paginateAll,
+					paginateStream,
+					graphql,
+					rateLimit: transport.rateLimit,
+					apiVersion,
+				},
+				{ baseUrl: options.baseUrl, upload },
+			),
+			(route, params, limit) => transport.download(route, route, params, limit),
 		);
 	});
 

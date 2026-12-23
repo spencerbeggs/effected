@@ -12,6 +12,7 @@ Every part below is load-bearing. Leave one out and the graph still answers, wit
 
 - **Retain every node with `Atom.keepAlive`,** sources and derived atoms alike. A node nothing retains is removed on the registry's next scheduler turn: a source that is not kept alive loses the value you set and reads its initial value again.
 - **Compare derived atoms with `Atom.withEquality(atom, Equal.equals)`.** The default comparison is `Object.is`, so a derived atom that builds a new object or array on every recompute always reads as changed, and every dependent recomputes.
+- **Make every derived atom not lazy with `Atom.setLazy(atom, false)`.** A batch rebuilds only the atoms something observes, and `keepAlive` does not count. A lazy atom that nothing observes is marked stale, and its dependents with it, before anything is compared: each reruns on its next read, and the cutoff is lost.
 - **Make every write inside `Atom.batch(() => …)`.** Outside a batch, a write propagates without early cutoff: dependents recompute even when the derived value in between compared equal.
 
 ```ts
@@ -21,13 +22,10 @@ import { Atom, AtomRegistry } from "effect/reactivity"
 const registry = AtomRegistry.make()
 
 const source = Atom.keepAlive(Atom.make(2))
-const parity = Atom.keepAlive(
-  Atom.withEquality(
-    Atom.make((get) => ({ even: get(source) % 2 === 0 })),
-    Equal.equals,
-  ),
-)
-const label = Atom.keepAlive(Atom.make((get) => (get(parity).even ? "even" : "odd")))
+const derived = <A>(atom: Atom.Atom<A>) =>
+  Atom.setLazy(Atom.keepAlive(Atom.withEquality(atom, Equal.equals)), false)
+const parity = derived(Atom.make((get) => ({ even: get(source) % 2 === 0 })))
+const label = derived(Atom.make((get) => (get(parity).even ? "even" : "odd")))
 
 registry.get(label)
 Atom.batch(() => registry.set(source, 4))

@@ -18,11 +18,8 @@ Things the upgrade process has hit in real repositories, each with what it looks
 | `Cannot find module 'effect/package.json'` from the root after a good install | `node -p` resolves from the current directory, and the root does not declare `effect`. Check with `pnpm why effect --depth 0` instead. |
 | Biome's `noUndeclaredDependencies` reports `@effected/plugin` in a workspace package | The package holds a `schemastore.config.*` that imports from `@effected/plugin`, which only the root declares. Declare it in that package too. |
 | `TS2883: The inferred type of '…' cannot be named without a reference to '…' from '../../<sibling>/node_modules/…'` after a kit bump, in a package that never imports the named package | A kit package's declarations stopped importing that package, so the dependent's program no longer resolves it from its own `node_modules`. Declaring it does not help. Re-export the types from the sibling that does import it, as in `export type { ConfigCodecError, ConfigReadError } from "@effected/config-file"`, and name them through that sibling. |
+| Every Vitest suite, even a trivial one, fails to start with `Cannot read properties of undefined (reading 'config')`, often under a custom pool such as Cloudflare's workerd pool | Two copies of `vitest` loaded. The upgrade runs in a worktree nested inside the main checkout (`.claude/worktrees/…`), the worktree's root declares no `vitest` (a catalog plugin stopped hoisting it), and Node's lookup climbed into the parent checkout's `node_modules`. The stack trace shows module paths under the parent checkout. Run the upgrade in a worktree outside the main checkout, or declare every test runner the repository uses in its root `package.json`. |
 
 ## Found this round
 
 <!-- upgrade: traps found since the last ledger reset go below this line -->
-
-| Looks like | Actually |
-| --- | --- |
-| Every Vitest suite, even a trivial one, fails to start with `Cannot read properties of undefined (reading 'config')`, often under a custom pool such as Cloudflare's workerd pool | Two copies of `vitest` loaded. The upgrade runs in a worktree nested inside the main checkout (`.claude/worktrees/…`), the worktree's root declares no `vitest` (a catalog plugin stopped hoisting it), and Node's lookup climbed into the parent checkout's `node_modules`. The stack trace shows module paths under the parent checkout. Run the upgrade in a worktree outside the main checkout, or declare every test runner the repository uses in its root `package.json`. |
