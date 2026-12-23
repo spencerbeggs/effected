@@ -264,10 +264,10 @@ export class Session<E = never> {
 	 * The store is read first, and with `layerKeychain` the keychain is asked
 	 * for, so that neither fails after the person has signed in for nothing. A
 	 * directory that cannot be written, and a keychain that answers and then
-	 * keeps no new key, show only when the tokens are stored. No lock is held while the person is in
-	 * the browser. Of two sign-ins at once the one stored last stays. The one it
-	 * replaces, like an earlier sign-in, is not revoked: call `signOut` first
-	 * for that.
+	 * keeps no new key, show only when the tokens are stored. No lock is held
+	 * while the person is in the browser. Of two sign-ins at once the one stored
+	 * last stays. The one it replaces, like an earlier sign-in, is not revoked:
+	 * call `signOut` first for that.
 	 *
 	 * When the tokens cannot be stored, or it is interrupted before they are,
 	 * they are revoked within 5 seconds, as far as that goes. An interrupt after

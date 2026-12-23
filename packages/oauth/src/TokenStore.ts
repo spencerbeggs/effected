@@ -578,9 +578,14 @@ export class TokenStore extends Context.Service<TokenStore, TokenStoreShape>()("
 
 	/**
 	 * An encrypted file, or none: where the keychain cannot keep a key, the
-	 * first `write` fails as `keychain_unavailable`. Ask for `protection` before
-	 * the person signs in to find that out early. A plain file that is there is
-	 * read, and encrypted by the next `write`.
+	 * first `write` fails as `keychain_unavailable`. `Session.signIn` asks for
+	 * the keychain before it opens anything. A caller who writes without
+	 * `Session` can ask for `protection` where nothing is stored yet. A plain
+	 * file that is there is read, and encrypted by the next `write`.
+	 *
+	 * A store copied from this one, as in `{ ...store, write }`, keeps that
+	 * check of the keychain. Build a store that keeps its records elsewhere
+	 * member by member.
 	 */
 	static readonly layerKeychain = (
 		options: TokenStoreOptions,
