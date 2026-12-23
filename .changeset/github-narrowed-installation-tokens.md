@@ -1,0 +1,27 @@
+---
+"@effected/github": minor
+---
+
+## Breaking Changes
+
+`InstallationTokenStore` has a string key. `get(key)` and `set(key, encoded, ttl)` took the installation id as a number, and now take a `string`: the id in decimal for a token that is not narrowed, and the id, a colon and 16 hexadecimal digits for a narrowed one. A store that builds its own key from the argument keeps finding the tokens it holds.
+
+```ts
+import type { InstallationTokenStoreShape } from "@effected/github";
+import { Effect, Option } from "effect";
+
+declare const kv: { get(key: string): Promise<string | null> };
+
+// before: get: (installationId: number) => ...
+const get: InstallationTokenStoreShape["get"] = (key) =>
+  Effect.promise(() => kv.get(`token:${key}`)).pipe(Effect.map(Option.fromNullOr));
+```
+
+`GitHubAppError` has a new `kind`, `"permission"`, so an exhaustive match on `kind` needs a case for it.
+
+## Features
+
+* `TokenRequest` takes `permissions`, and `repositories` or `repositoryIds`, to narrow an installation token. `token`, `scopedToken`, `cachedToken`, `clientLayer` and `cachedClientLayer` all take them. An empty map or list, and names together with ids, are refused before anything is sent
+* `cachedToken` caches per installation and scope, and answers a request only with a token that was asked for with the same scope
+* `GitHubAppError` of kind `"permission"` says that the installation has not accepted a permission that was asked for
+* `InstallationTokenStore.layerMemory` drops expired entries when it writes

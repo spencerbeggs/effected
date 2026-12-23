@@ -25,10 +25,14 @@ import { GitHubGraphQLError } from "./GraphQL.js";
 import { InstallationTokenStore } from "./InstallationTokenStore.js";
 import { numericId } from "./internal/ids.js";
 import { Attr } from "./internal/telemetry.js";
+import type { TokenScopeBody } from "./internal/tokenScope.js";
+import { canonicalScope, scopeBody, storeKey } from "./internal/tokenScope.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import type { UploadChannel } from "./internal/uploads.js";
 import { uploadChannelOf, withUploadChannel } from "./internal/uploads.js";
 import type { RetryPolicy } from "./Resilience.js";
+import type * as Rest from "./Rest.js";
+import type { PermissionLevel } from "./TokenPermissions.js";
 
 /**
  * A GitHub App call failed.
@@ -42,8 +46,16 @@ import type { RetryPolicy } from "./Resilience.js";
  * @public
  */
 export class GitHubAppError extends Schema.TaggedError<GitHubAppError>()("GitHubAppError", {
-	/** Which step failed. */
-	kind: Schema.Literals(["jwt", "token", "revoke", "identity", "installation"]),
+	/**
+	 * Which step failed.
+	 *
+	 * @remarks
+	 * `"permission"` is a token request that asked for a permission the installation has not accepted: someone who
+	 * administers the account has to accept it, and a retry does not help. GitHub documents no code for this, only a
+	 * 422, so the kind rests on the wording of GitHub's message. If GitHub words it another way, the kind is
+	 * `"token"`, as it is for every other refused token request.
+	 */
+	kind: Schema.Literals(["jwt", "token", "permission", "revoke", "identity", "installation"]),
 	/** Human-readable cause. */
 	reason: Schema.String,
 	/** The underlying failure, when there is one. */
@@ -105,6 +117,27 @@ export interface TokenRequest extends AppCredentials {
 	 * failure names them.
 	 */
 	readonly owner?: string | undefined;
+	/**
+	 * Narrows the token to these permissions, by GitHub's name for each, such as `contents` or `pull_requests`.
+	 * Omitted, the token has every permission of the installation.
+	 *
+	 * @remarks
+	 * A permission the installation has not accepted fails with a `GitHubAppError` of kind `"permission"`. An empty
+	 * map is refused with kind `"token"`, before anything is sent. GitHub adds `metadata: read` by itself;
+	 * the `permissions` of {@link InstallationToken} are what it granted.
+	 */
+	readonly permissions?: Readonly<Record<string, PermissionLevel>> | undefined;
+	/**
+	 * Narrows the token to these repositories, by name without the owner. Omitted together with `repositoryIds`,
+	 * the token reaches every repository of the installation.
+	 *
+	 * @remarks
+	 * An empty list, and names together with `repositoryIds`, are refused with a `GitHubAppError` of kind `"token"`,
+	 * before anything is sent.
+	 */
+	readonly repositories?: ReadonlyArray<string> | undefined;
+	/** Narrows the token to these repositories, by id. The rules of `repositories` apply. */
+	readonly repositoryIds?: ReadonlyArray<number> | undefined;
 }
 
 /**
@@ -144,7 +177,8 @@ export interface CachedToken {
 	 * `"cached"` when it was read from the store, `"minted"` when GitHub
 	 * issued it to this call just now, `"joined"` when this call missed the
 	 * store but another call in the same process was already minting for the
-	 * installation and this one took that token instead of minting its own.
+	 * same installation and scope, and this one took that token instead of
+	 * minting its own.
 	 *
 	 * @remarks
 	 * A `"joined"` token is as fresh as a `"minted"` one; the label exists so
@@ -614,9 +648,16 @@ export class GitHubApp extends Context.Service<GitHubApp, GitHubAppShape>()("@ef
 	 *
 	 * @remarks
 	 * For a program that authenticates per request scope (a Worker handling a
-	 * webhook, say) and would otherwise mint a fresh token every time. The store
-	 * is keyed by installation id. A stored value that will not decode, or a
-	 * token within `margin` of expiry, is a miss: the token is minted with
+	 * webhook, say) and would otherwise mint a fresh token every time.
+	 *
+	 * Tokens are cached per installation and scope. A request narrowed with
+	 * `permissions`, `repositories` or `repositoryIds` is answered only with a
+	 * token that was asked for with that same scope, never a wider or a narrower
+	 * one, whatever the store does with its keys. The order of a list, a
+	 * duplicate and the case of a repository name do not make another scope.
+	 *
+	 * A stored value that will not decode, or a token within `margin` of
+	 * expiry, is a miss: the token is minted with
 	 * {@link GitHubAppShape.token} and written back with a TTL of its expiry
 	 * minus `margin`. A token minted with less than `margin` to live is returned
 	 * but not stored.
@@ -627,10 +668,10 @@ export class GitHubApp extends Context.Service<GitHubApp, GitHubAppShape>()("@ef
 	 * **A cached token is never revoked**: another scope or isolate may be using
 	 * it. It expires on its own, within the hour.
 	 *
-	 * Within one process, concurrent misses for one installation are
+	 * Within one process, concurrent misses for one installation and scope are
 	 * **single-flight**: the first caller mints and the others wait for that
 	 * mint and return the same token with `source: "joined"`, so a batch that
-	 * fans out over one installation on a cold store costs one mint, not one
+	 * fans out over one scope on a cold store costs one mint, not one
 	 * per fiber. The in-flight record lives with the `GitHubApp` service and is
 	 * released when the mint settles, however it settles: a failed mint fails
 	 * every waiter with the same `GitHubAppError`, and the next call mints
@@ -805,8 +846,30 @@ export interface GitHubAppShape {
 /** The cached-token margin when a request names none. */
 const DEFAULT_CACHE_MARGIN = Duration.minutes(5);
 
-/** `InstallationToken` as the JSON string an {@link InstallationTokenStore} holds. */
+/** `InstallationToken` as the JSON string an {@link InstallationTokenStore} holds for a token that is not narrowed. */
 const StoredToken = Schema.fromJsonString(InstallationToken);
+
+/** The same for a narrowed token, with the scope that was asked for. Neither shape decodes as the other. */
+const StoredScopedToken = Schema.fromJsonString(Schema.Struct({ scope: Schema.String, token: InstallationToken }));
+
+/** The token in a stored value, when the value decodes and was asked for with exactly this scope. */
+const readStored = (encoded: string, scope: string | undefined): Effect.Effect<Option.Option<InstallationToken>> =>
+	scope === undefined
+		? Effect.option(Schema.decodeUnknownEffect(StoredToken)(encoded))
+		: Effect.map(Effect.option(Schema.decodeUnknownEffect(StoredScopedToken)(encoded)), (stored) =>
+				Option.isSome(stored) && stored.value.scope === scope ? Option.some(stored.value.token) : Option.none(),
+			);
+
+const writeStored = (token: InstallationToken, scope: string | undefined): Effect.Effect<Option.Option<string>> =>
+	Effect.option(
+		scope === undefined
+			? Schema.encodeUnknownEffect(StoredToken)(token)
+			: Schema.encodeUnknownEffect(StoredScopedToken)({ scope, token }),
+	);
+
+/** The scope of a request as GitHub's route takes it, refused as a `token` failure when it could widen the token. */
+const scopeOf = (request: TokenRequest): Effect.Effect<TokenScopeBody, GitHubAppError> =>
+	Effect.mapError(Effect.fromResult(scopeBody(request)), (reason) => GitHubAppError.of("token", reason));
 
 /** A store call that can never fail its caller: failures and defects become `fallback`; interruption propagates. */
 const swallowStore = <A>(effect: Effect.Effect<A>, fallback: A): Effect.Effect<A> =>
@@ -815,23 +878,22 @@ const swallowStore = <A>(effect: Effect.Effect<A>, fallback: A): Effect.Effect<A
 	);
 
 /**
- * The caching read over `token`, with one in-flight mint per installation.
+ * The caching read over `token`, with one in-flight mint per installation and scope.
  *
  * @remarks
  * The map is the single-flight record. A key is present exactly while a mint
- * for that installation is running in this process; the first miss creates it
- * and forks the mint, later misses await the same `Deferred`, and the mint's
+ * for that installation and scope is running in this process; the first miss
+ * creates it and forks the mint, later misses await the same `Deferred`, and the mint's
  * exit finalizer deletes the key before completing the `Deferred` with
  * whatever exit the mint produced, so a failed mint fails every waiter with the
  * same error and never pins the key. The mint is forked detached from the
  * leader, so the leader being interrupted does not interrupt the mint the
- * waiters depend on; the leader itself just stops waiting. The key is the
- * installation id alone because that is also the store's key: a `TokenRequest`
- * cannot narrow a token, so two requests for one installation ask for the same
- * token.
+ * waiters depend on; the leader itself just stops waiting. The key holds the
+ * whole canonical scope, not the short form the store's key has: two scopes
+ * that share a store key must not share a token.
  */
 const makeCachedToken = (token: GitHubAppShape["token"]): GitHubAppShape["cachedToken"] => {
-	const inFlight = new Map<number, Deferred.Deferred<InstallationToken, GitHubAppError>>();
+	const inFlight = new Map<string, Deferred.Deferred<InstallationToken, GitHubAppError>>();
 	return Effect.fn("effected.github.GitHubApp.cachedToken")(function* (request: CachedTokenRequest) {
 		// `Duration.fromInput(NaN)` is zero, not `None`, so a raw non-finite
 		// number is refused before the conversion; an infinite input converts to
@@ -847,11 +909,14 @@ const makeCachedToken = (token: GitHubAppShape["token"]): GitHubAppShape["cached
 		if (Option.isNone(margin)) {
 			return yield* GitHubAppError.of("token", "the cache margin must be a finite, non-negative duration");
 		}
+		const scope = canonicalScope(yield* scopeOf(request));
+		const key = storeKey(request.installationId, scope);
+		const flight = `${request.installationId}:${scope ?? ""}`;
 		const store = yield* InstallationTokenStore;
 
-		const stored = yield* swallowStore(store.get(request.installationId), Option.none<string>());
+		const stored = yield* swallowStore(store.get(key), Option.none<string>());
 		if (Option.isSome(stored)) {
-			const decoded = yield* Effect.option(Schema.decodeUnknownEffect(StoredToken)(stored.value));
+			const decoded = yield* readStored(stored.value, scope);
 			const now = yield* Clock.currentTimeMillis;
 			if (
 				Option.isSome(decoded) &&
@@ -864,7 +929,7 @@ const makeCachedToken = (token: GitHubAppShape["token"]): GitHubAppShape["cached
 
 		// A miss. Nothing yields between the lookup and the insert below, so two
 		// fibers cannot both find the key absent.
-		const joined = inFlight.get(request.installationId);
+		const joined = inFlight.get(flight);
 		if (joined !== undefined) {
 			return { token: yield* Deferred.await(joined), source: "joined" } satisfies CachedToken;
 		}
@@ -876,16 +941,16 @@ const makeCachedToken = (token: GitHubAppShape["token"]): GitHubAppShape["cached
 			// A token that will not outlive the margin is served once but never stored:
 			// a zero or negative TTL means nothing a store can honour.
 			if (ttlMillis > 0) {
-				const encoded = yield* Effect.option(Schema.encodeUnknownEffect(StoredToken)(minted));
+				const encoded = yield* writeStored(minted, scope);
 				if (Option.isSome(encoded)) {
-					yield* swallowStore(store.set(request.installationId, encoded.value, Duration.millis(ttlMillis)), undefined);
+					yield* swallowStore(store.set(key, encoded.value, Duration.millis(ttlMillis)), undefined);
 				}
 			}
 			return minted;
 		}).pipe(
 			Effect.onExit((exit) =>
 				Effect.andThen(
-					Effect.sync(() => inFlight.delete(request.installationId)),
+					Effect.sync(() => inFlight.delete(flight)),
 					Deferred.done(deferred, exit),
 				),
 			),
@@ -893,10 +958,10 @@ const makeCachedToken = (token: GitHubAppShape["token"]): GitHubAppShape["cached
 		// Registering the key and forking the mint happen in one uninterruptible step:
 		// once the key is in the map, the mint's onExit is guaranteed to run and clear
 		// it. An interrupt landing between the two would otherwise leave a key that
-		// nothing completes, and every later miss for the installation would hang.
+		// nothing completes, and every later miss for the same scope would hang.
 		yield* Effect.uninterruptible(
 			Effect.suspend(() => {
-				inFlight.set(request.installationId, deferred);
+				inFlight.set(flight, deferred);
 				return Effect.forkDetach(mint);
 			}),
 		);
@@ -932,6 +997,18 @@ const asBearer = (
 
 const appFailure = (kind: GitHubAppError["kind"]) => (error: GitHubError) =>
 	Effect.fail(GitHubAppError.of(kind, error.reason, error));
+
+/** The permissions the token route takes, as octokit types them. */
+type AppPermissions = NonNullable<
+	Rest.Params<"POST /app/installations/{installation_id}/access_tokens">["permissions"]
+>;
+
+/** GitHub's message for a permission the installation has not accepted. No code says it, and the docs do not name it. */
+const NOT_GRANTED = /^the permissions requested are not granted to this installation\.?$/i;
+
+/** A refused token request: the one place GitHub's wording decides between the kinds `permission` and `token`. */
+const mintFailure = (error: GitHubError) =>
+	appFailure(error.status === 422 && NOT_GRANTED.test(error.reason) ? "permission" : "token")(error);
 
 function makeApp(
 	options: GitHubAppOptions,
@@ -1005,11 +1082,18 @@ function makeAppWith(
 				});
 
 	const token = Effect.fn("effected.github.GitHubApp.token")(function* (request: TokenRequest) {
+		// First, so a refused scope sends nothing, not even the walk that finds the installation.
+		const { permissions, ...repositories } = yield* scopeOf(request);
 		const installationId = yield* resolveInstallationId(request);
 		const client = yield* asApp(request, options);
 		const minted = yield* client
-			.request("POST /app/installations/{installation_id}/access_tokens", { installation_id: installationId })
-			.pipe(Effect.catch(appFailure("token")));
+			.request("POST /app/installations/{installation_id}/access_tokens", {
+				installation_id: installationId,
+				...repositories,
+				// octokit types every permission by name; GitHub adds names, and refuses one it does not know.
+				...(permissions !== undefined ? { permissions: permissions as AppPermissions } : {}),
+			})
+			.pipe(Effect.catch(mintFailure));
 		return yield* Schema.decodeUnknownEffect(InstallationToken)({
 			token: minted.token,
 			expiresAt: minted.expires_at,
