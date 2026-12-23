@@ -54,7 +54,7 @@ const watching = (narrowed: (mode: number) => number = (mode) => mode) => {
 	return { writes, faults };
 };
 
-/** A link `realPath` cannot follow under Node, whose destination exists with loose bits. */
+/** A link whose destination exists with loose bits. The tests that use it have `realPath` answer NotFound for it. */
 const LEXICAL: MemoryFileSystemSeed = {
 	"/other/landing.json": MemoryFileSystem.file("a much longer old content", { mode: 0o644 }),
 	"/other/deep": MemoryFileSystem.directory(),
@@ -229,6 +229,30 @@ describe("AtomicFile.write mode", () => {
 							realPath: (path) => (path === TARGET ? Effect.fail(failure("realPath", path, "NotFound")) : undefined),
 							chmod: (path) => Effect.fail(failure("chmod", path, "PermissionDenied")),
 						}),
+					}),
+				),
+			);
+		});
+
+		it.effect("an existing destination that cannot be opened to be kept is not opened to be emptied", () => {
+			const opened: Array<unknown> = [];
+			return Effect.gen(function* () {
+				const written = yield* Effect.exit(AtomicFile.write(TARGET, "new", { mode: 0o600 }));
+				const volume = yield* MemoryFileSystem.Volume;
+				assert.strictEqual(volume.text("/other/landing.json"), "a much longer old content");
+				assert.strictEqual(yield* bitsOf("/other/landing.json"), 0o644);
+				assert.deepStrictEqual(opened, ["r+"]);
+				assert.strictEqual((yield* Effect.flip(written)).operation, "write-through");
+			}).pipe(
+				Effect.provide(
+					MemoryFileSystem.layerWithPath(LEXICAL, {
+						spies: { open: (_path, options) => void opened.push(options?.flag) },
+						faults: {
+							realPath: (path) => (path === TARGET ? Effect.fail(failure("realPath", path, "NotFound")) : undefined),
+							// A file that its owner may write and not read answers like this.
+							open: (path, options) =>
+								options?.flag === "r+" ? Effect.fail(failure("open", path, "PermissionDenied")) : undefined,
+						},
 					}),
 				),
 			);
