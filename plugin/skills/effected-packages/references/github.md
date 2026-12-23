@@ -148,8 +148,10 @@ tempted to reach for `as`.
   `permissions` (`{ contents: "read" }`) and `repositories` (names without the
   owner) or `repositoryIds` narrow the token. An empty map or list, and names
   together with ids, are refused with `kind: "token"` before anything is sent;
-  a permission the installation has not accepted is `kind: "permission"`,
-  matched on GitHub's wording, so a changed wording would be `token`.
+  a permission the installation lacks, or has at a lower level, is
+  `kind: "permission"`, matched on GitHub's wording, so a changed wording would
+  be `token`. `GitHubAppError.status` is GitHub's HTTP status when GitHub
+  answered with a failure, so read it there and not off `cause`.
   `InstallationToken` carries `permissions`, `isExpired(nowMillis, skew?)` and
   `botIdentity()`. `GitHubApp.layer` / `layerWith` and the App client layers
   below require core's `Signature` and the application's `HttpClient` in `R`
@@ -192,7 +194,9 @@ tempted to reach for `as`.
     request scope (a Worker handling a webhook). The token lives in an
     `InstallationTokenStore` per installation and scope (`installationId` is
     required), under a string key: the id, and for a narrowed token `:` and 16
-    hexadecimal digits. A request is answered only with a token asked for with
+    hexadecimal digits. To delete an installation's tokens, delete the key equal
+    to the id and the keys that begin with `<id>:`. Keep the colon: `42` as a
+    prefix also matches installation 421. A request is answered only with a token asked for with
     the same scope, even by a store that drops part of the key. The token is
     reused while it has `margin` (five minutes by default) to
     live, and is **never revoked** — another scope may be using it. A store

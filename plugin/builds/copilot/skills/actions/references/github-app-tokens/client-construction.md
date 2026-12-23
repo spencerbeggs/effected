@@ -88,14 +88,18 @@ export interface GitHubAppShape {
 
   An empty map or list, a malformed value, and names together with ids fail with
   `GitHubAppError` `kind: "token"` before anything is sent. A permission the
-  installation has not accepted fails with `kind: "permission"`: tell a person
-  to accept it, do not retry. That kind rests on GitHub's wording, so treat
-  `token` as "refused, reason unknown".
+  installation lacks, or has at a lower level, fails with `kind: "permission"`:
+  tell a person to accept it, do not retry. That kind rests on GitHub's wording,
+  so treat `token` as "refused, reason unknown". `status` on the error is
+  GitHub's HTTP status, absent when GitHub gave no failure status.
 - **`GitHubApp.cachedToken` caches per installation and scope**, and never
   answers with a token that was asked for with another scope. An
-  `InstallationTokenStore` implementation gets an opaque string key, the
-  installation id and for a narrowed token `:` and 16 hexadecimal digits. Use
-  it whole, and encrypt the value: it contains the raw token.
+  `InstallationTokenStore` implementation gets a string key, the
+  installation id and for a narrowed token `:` and 16 hexadecimal digits. Store
+  under the whole key, and encrypt the value: it contains the raw token. To
+  delete an installation's tokens, delete the key equal to the id and the keys
+  that begin with `<id>:`. Keep the colon: `42` as a prefix also matches
+  installation 421.
 - **`GitHubApp.clientLayer`'s rotation is invisible to the caller**: each
   member resolves the current client first, re-minting when the held token
   is inside a short skew window of expiry; concurrent requests that find it
