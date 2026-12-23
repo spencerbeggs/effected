@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/oauth"
-description: Sign-in for a program that acts for a person (a CLI, a local MCP server) with the OAuth authorization-code flow, PKCE and no client secret. The root holds the grant core over core HttpClient, Digest and SecureRandom, sends each token request once, and runs in Workers and browsers. A Node entry receives the callback on the loopback address, opens the browser and stores the sign-in in a private or keychain-encrypted file.
+description: Sign-in for a program that acts for a person (a CLI, a local MCP server) with the OAuth authorization-code flow, PKCE and no client secret. The root holds the grant core over core HttpClient, Digest and SecureRandom, sends each token request once, and runs in Workers and browsers. A Node entry receives the callback on the loopback address, opens the browser, stores the sign-in in a private or keychain-encrypted file and shares it between processes.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/oauth
@@ -57,10 +57,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T09:17:42Z
+  at: 2026-12-23T09:42:01Z
 x-okfit-integrity:
   generated:
-    body: 8825ddbc9ff238de
+    body: 7b3ed6ab2423c3f7
 ---
 
 # `@effected/oauth`
@@ -86,6 +86,8 @@ Boundary tier: `HttpClient`, `Digest`, `SecureRandom` and, for `./node`, `ChildP
 | `src/LoopbackCallback.ts` | `LoopbackCallback.listen`, `CallbackError`, and which request counts as the callback |
 | `src/Browser.ts` | `Browser.open`, `BrowserError` |
 | `src/TokenStore.ts` | `TokenStore` and its four layers, `TokenStoreError`, `SignInRecord` |
+| `src/Session.ts` | `Session`, `SignInRequired`: one stored sign-in, used and refreshed by many processes |
+| `src/internal/reached.ts` | the two points of a client's step that `Session` hears of and an error does not say |
 | `src/internal/storeFile.ts` | the store file's name, its two forms and their encryption |
 | `src/internal/keychain.ts` | the system keychain through `security` and `secret-tool` |
 | `src/internal/callbackServer.ts` | the HTTP server on `127.0.0.1`: its headers and its close |
@@ -219,6 +221,51 @@ A locked macOS keychain, ssh and a sandbox were not tried. Only 44 on macOS, and
 - The price: a holder suspended for longer than a day can lose the lock while it is alive, and is not told. So `pending` has an `id`, by which a holder that resumes sees whether the stored record is still its own. The store only keeps it.
 - A wait ends as `busy` after 90 seconds. That is longer than a refresh with a keychain that answers, and shorter than one whose keychain calls run into their limits. The caller can ask again, and nothing is lost.
 
+## The session
+
+`Session` puts the client, the callback, the browser and the store together. The one thing it must never do is send a refresh token that the issuer has spent, since that ends the whole sign-in. `make` needs a `TokenStore` alone. `accessToken` and `refused` need nothing more, and only `signIn` needs `SecureRandom` and `Digest`, and `ChildProcessSpawner` where the caller opens nothing itself.
+
+The stored record is in one of these states. **Good** means that the access token has not ended by the clock and is not the one a caller reported as refused. Such a token is answered in every state, without the lock.
+
+| Record | What a caller that needs another token does under the lock |
+| --- | --- |
+| none | `none`; the lock is not even taken |
+| tokens, nothing pending | write `pending` with a new `id`, then send |
+| tokens without a refresh token | the same, but the client sends nothing: cleared, `expired` |
+| `pending`, not resent, within `resendWithin` | write it again with `resent` and a new `id`, then send |
+| `pending`, any other | send nothing, `in_doubt`; the record stays until `signIn` or `signOut` |
+| cannot be read | the store's error |
+
+| What happens after `pending` is written | The record then | The call |
+| --- | --- | --- |
+| new tokens | the new tokens, nothing pending | the new token |
+| `not_sent` | what was there before, an earlier `pending` included | `OAuthRequestFailed` |
+| `refused`, 4xx, with an OAuth code other than `invalid_grant` | what was there before; after a second request `pending` stays | `OAuthRequestFailed` |
+| `invalid_grant` with status 400 | cleared | `expired` |
+| any other failure of the request | `pending` stays | `OAuthRequestFailed` |
+| `validate` fails, dies or takes too long | cleared | its own failure |
+| the record is no longer this refresh's | left alone, nothing revoked | the stored token if it is good, else `none` or `busy` |
+| the write or clear above fails | `pending` stays, and what was due is owed | `TokenStoreError` for new tokens, else the refresh's own failure |
+| more than 12 hours pass in the write of `pending`, or `resendWithin` does | `pending` stays, nothing is sent | `in_doubt` |
+
+| A crash | Leaves |
+| --- | --- |
+| before `pending` is written, or in its write | the old record or the pending one, whole either way |
+| after it, before the request, during it, or before the end is stored | `pending`: in doubt, although the token may be good |
+| after the end is stored | that end |
+| in `signIn`, before the write | the old record; tokens already exchanged are lost and not revoked |
+| in `signOut`, after the clear | nothing stored; the sign-in may live on at the issuer |
+
+- An earlier request stays in doubt whatever becomes of the second one. So `not_sent` puts the first `pending` back instead of removing it, and a refusal of the second request removes nothing.
+- An error alone cannot say how far a refresh came, since `validate` may fail with an `OAuthRequestFailed` of another client, `not_sent` included. The client says through an internal reference that the grant was answered. The same reference says that there is no revocation endpoint, which is `not_sent` as well and no failure of `signOut`.
+- From the write of `pending` until the record is settled nothing can be interrupted. The waits for the lock can.
+- What a failed write or clear left to do is **owed**: it is kept in memory with the refresh's `id`, and the next call that takes the lock does it first, where the stored `pending` still has that `id`. This is the only thing a session remembers. Another process sees `pending` meanwhile and sends nothing. A process that ends with new tokens owed has lost the sign-in, so that call fails although the tokens are good.
+- `pending` hides no good token: a refresh that began because one API refused a token leaves it usable for the others until it ends.
+- The 12 hours bound a suspended holder. One that reads the record, sleeps past the lock's 24 hours in its write and wakes would send a token that another process has spent. Nothing bounds a sleep between that look at the clock and the request, which is a few instructions.
+- `answerStored` does not start over. A store whose reads do not show its writes would make a loop of it, with a request in each turn.
+- `signIn` reads the store first, waits for the person without the lock, and writes under it. It revokes what it could not store within 5 seconds. Of two at once the later write stays. The replaced one is not revoked.
+- `signOut` clears before it revokes, so that a revocation that hangs or is interrupted leaves nobody signed in here. A failed clear is reported before a failed read, and that before a failed revocation.
+
 ## The testing entry point
 
 `TestAuthServer.make` answers a server with its state in memory and an `HttpClient` layer that reaches nothing else, so a test runs the real `OAuthClient`, metadata read included. `make` is no Effect and the layer needs nothing: the challenge is computed over WebCrypto, which every runtime of the package has, and not by `Pkce`, whose faults it would otherwise repeat.
@@ -236,7 +283,7 @@ What it leaves out is listed in its TSDoc: registration, client secrets, `resour
 
 ## Observability
 
-`effected.oauth.OAuthClient.make`, `.exchange`, `.refresh` and `.revoke`, and `effected.oauth.OAuthMetadata.discover`, are spans at the default level. `make` opens the last one when it reads the metadata. The four that send carry `server.address` and `http.response.status_code`. `effected.oauth.LoopbackCallback.listen` and `.code`, `effected.oauth.Browser.open` and `effected.oauth.TokenStore.read`, `.write`, `.clear`, `.withLock` and `.protection` carry no attribute. The package has no metric of its own. `commands` counts the keychain programs, and the browser's helper is among the [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md).
+`effected.oauth.OAuthClient.make`, `.exchange`, `.refresh` and `.revoke`, and `effected.oauth.OAuthMetadata.discover`, are spans at the default level. `make` opens the last one when it reads the metadata. The four that send carry `server.address` and `http.response.status_code`. `effected.oauth.LoopbackCallback.listen` and `.code`, `effected.oauth.Browser.open` and `effected.oauth.TokenStore.read`, `.write`, `.clear`, `.withLock` and `.protection`, and `effected.oauth.Session.signIn`, `.accessToken`, `.refused` and `.signOut`, carry no attribute. The package has no metric of its own. `commands` counts the keychain programs, and the browser's helper is among the [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md).
 
 [^issue-1792]: <https://github.com/spencerbeggs/effected/issues/1792>
 [^owner]: conversation with the repository owner

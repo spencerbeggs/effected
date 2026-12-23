@@ -54,18 +54,20 @@ describe("entry points", () => {
 		assert.deepStrictEqual(modulesOf("src/index.ts").filter(isTesting), []);
 	});
 
-	it("./node exports the callback, the browser and the store, and the other entries reach none of them", async () => {
+	it("./node exports the callback, the browser, the store and the session, and the other entries reach none of them", async () => {
 		const node = await import("../src/node.js");
 		assert.deepStrictEqual(Object.keys(node).sort(), [
 			"Browser",
 			"BrowserError",
 			"CallbackError",
 			"LoopbackCallback",
+			"Session",
+			"SignInRequired",
 			"TokenStore",
 			"TokenStoreError",
 		]);
-		const isNode = (file: string) => /\/(?:node|LoopbackCallback|Browser|TokenStore)\.ts$/.test(file);
-		assert.lengthOf(modulesOf("src/node.ts").filter(isNode), 4);
+		const isNode = (file: string) => /\/(?:node|LoopbackCallback|Browser|Session|TokenStore)\.ts$/.test(file);
+		assert.lengthOf(modulesOf("src/node.ts").filter(isNode), 5);
 		for (const [entry] of PLATFORM_FREE) assert.deepStrictEqual(modulesOf(entry).filter(isNode), []);
 	});
 

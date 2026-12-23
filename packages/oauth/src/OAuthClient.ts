@@ -3,6 +3,7 @@ import { HttpClient } from "effect/http";
 import { errorCodeOf, tokensOf } from "./internal/answer.js";
 import { discover } from "./internal/discovery.js";
 import { checkEndpoints, checkIssuer } from "./internal/endpoints.js";
+import { Reached } from "./internal/reached.js";
 import type { Answer } from "./internal/request.js";
 import { TIMEOUT } from "./internal/request.js";
 import type { Operation } from "./internal/tokenRequest.js";
@@ -363,10 +364,11 @@ export class OAuthClient<E = never> {
 				return yield* OAuthExpired.make({ message: "the sign-in cannot be renewed: sign in again" });
 			}
 			const form = { grant_type: "refresh_token", refresh_token: Redacted.value(tokens.refreshToken) };
-			const next = yield* grant("refresh", form, tokens).pipe(
+			const granted = yield* grant("refresh", form, tokens).pipe(
 				Effect.catchIf(isEnded, () => OAuthExpired.make({ message: "the sign-in has ended: sign in again" })),
-				Effect.flatMap((granted) => validated("refresh", granted)),
 			);
+			(yield* Reached)("granted");
+			const next = yield* validated("refresh", granted);
 			if (save !== undefined) {
 				yield* Effect.mapError(
 					Effect.suspend(() => save(next)),
@@ -387,6 +389,7 @@ export class OAuthClient<E = never> {
 			readonly tokens: TokenSet;
 		}) {
 			if (endpoints.revocation === undefined) {
+				(yield* Reached)("no_revocation_endpoint");
 				return yield* OAuthRequestFailed.make({
 					operation: "revoke",
 					reason: "not_sent",
