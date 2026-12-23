@@ -1,5 +1,31 @@
 # @effected/github-actions
 
+## 0.46.9
+
+### Bug Fixes
+
+- `tar`, `zip`, `unzip`, `pwsh` and `icacls`, as `Artifact`, `ToolInstaller`, `ActionCache` and `Checkout` start them, no longer receive the action's inputs, saved state, runtime and OIDC tokens or the step's command files. Everything else `ActionEnvironment` holds still reaches them, `PATH`, `ZIPOPT` and `TAR_OPTIONS` included. A variable set on `process.env` after the `ActionEnvironment` layer is built does not reach them. Under `ActionEnvironment.layerTest` they get only the variables given to it, so a test that runs a real archiver from outside the system's default path passes `PATH` [#1797][#1797]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/git | dependency | updated | 0.50.0 | 0.50.1 |
+| @effected/github | dependency | updated | 0.43.0 | 0.44.0 |
+| @effected/http | dependency | updated | 0.1.1 | 0.1.2 |
+| @effected/jwt | dependency | updated | 0.13.3 | 0.13.4 |
+| @effected/npm | dependency | updated | 0.41.2 | 0.41.3 |
+| @effected/oidc | dependency | updated | 0.7.3 | 0.7.4 |
+| @effected/sbom | dependency | updated | 0.24.7 | 0.24.8 |
+| @effected/templates | dependency | updated | 0.24.5 | 0.24.6 |
+| @effected/walker | dependency | updated | 0.39.0 | 0.40.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1797]: https://github.com/spencerbeggs/effected/pull/1797
+
 ## 0.46.8
 
 ### Dependencies

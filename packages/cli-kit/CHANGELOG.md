@@ -1,5 +1,39 @@
 # @effected/cli
 
+## 0.44.0
+
+### Breaking Changes
+
+#### `GlyphSet` has two new required fields
+
+- `GlyphSet` now requires `count` (the times sign, as in `9 × rule`) and `unchanged` (the mark of a row that did not change). `Glyphs.unicode` uses `×` and `·`; `Glyphs.ascii` uses `x` and `-`.
+
+- **Migration:** a custom glyph set written out in full must add both fields. One spread from a built-in set needs no change. [#1793][#1793]
+
+```ts
+import { type GlyphSet, Glyphs } from "@effected/cli-kit";
+
+const glyphs: GlyphSet = { ...Glyphs.unicode, count: "*", unchanged: "=" };
+```
+
+### Features
+
+- `DocView` draws OSC 8 hyperlinks in a live frame, a screen and a `UiProvider` tree wherever `Doc.print` would write them: `CliLinks` and the terminal and audience services are in the environment (`CliEnv.layer` provides them), stdout supports hyperlinks and the audience is not an agent. It adds no requirement.
+- `UiContextValue` has a new optional `link` field, which `CliUi.context` sets for the `DocView`s under it [#1793][#1793]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/env | dependency | updated | 0.15.1 | 0.15.1 |
+| @effected/walker | dependency | updated | 0.39.0 | 0.40.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1793]: https://github.com/spencerbeggs/effected/pull/1793
+
 ## 0.43.0
 
 ### Features

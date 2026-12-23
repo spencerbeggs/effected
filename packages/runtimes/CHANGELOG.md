@@ -1,5 +1,13 @@
 # @effected/runtimes
 
+## 0.25.4
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/http | dependency | updated | 0.1.1 | 0.1.2 |
+
 ## 0.25.3
 
 ### Dependencies

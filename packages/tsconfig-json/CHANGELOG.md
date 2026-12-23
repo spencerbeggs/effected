@@ -1,5 +1,25 @@
 # @effected/tsconfig-json
 
+## 0.33.0
+
+### Breaking Changes
+
+- Requires `@effected/walker` 0.40.0 (`peerDependencies`: `^0.40.0`), a breaking release from 0.39.0. A consumer still on 0.39.0 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/walker` to 0.40.0 in the same install as this release. [#1796][#1796]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/walker | dependency | updated | 0.39.0 | 0.40.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1796]: https://github.com/spencerbeggs/effected/pull/1796
+
 ## 0.32.0
 
 ### Breaking Changes

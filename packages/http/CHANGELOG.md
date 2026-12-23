@@ -1,5 +1,18 @@
 # @effected/http
 
+## 0.1.2
+
+### Documentation
+
+- `HttpTracing.withoutPropagation` says that a `retry` inside the client it wraps repeats the finished request, and does not run the request's own effect again
+- `ResponseBody.readLimited` says that a `"declared"` refusal leaves the response open, and how to end it [#1797][#1797]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1797]: https://github.com/spencerbeggs/effected/pull/1797
+
 ## 0.1.1
 
 ### Maintenance

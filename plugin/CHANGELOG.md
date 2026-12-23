@@ -1,5 +1,36 @@
 # @effected/ai-plugins
 
+## 0.64.0
+
+### Features
+
+- The package index, the construct index and the span index cover `@effected/oauth`, with a reference page for signing a person in from a CLI or an MCP server
+- The testing skill names `TestAuthServer` as the double for a program that signs in
+
+### Documentation
+
+- The `@effected/files` reference covers `mode` on `AtomicFile.write`, for a file that holds a secret
+- The upgrade skill covers `mode` on `AtomicFile.write`
+- The Effect module index lists `Zip` and `Tar` of `effect/encoding` in its task table, with the size limit an untrusted archive needs
+- The GitHub App token pages and the `@effected/github` reference cover installation tokens narrowed to permissions and repositories [#1797][#1797]
+
+* The `effected-packages` skill covers `confineByRegion` in `@effected/walker`: when to use it instead of `confineReal`, and that a refusal without a `region` is the caller's own failure
+* The upgrade skill covers `confineByRegion`: where to use it instead of `confineReal`, and which packages to move with `@effected/walker` [#1796][#1796]
+
+- The upgrade skill covers this release: the two new `GlyphSet` fields and live-frame links in `@effected/cli-kit`, the `effected schema` exit codes and error types, and the error types `@effected/engine` no longer re-exports
+- The schema skill lists exit codes `2` and `3` for a schema that cannot become a document and for a file or engine failure
+- The live view page says when `DocView` draws a hyperlink [#1793][#1793]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1793]: https://github.com/spencerbeggs/effected/pull/1793
+
+[#1796]: https://github.com/spencerbeggs/effected/pull/1796
+
+[#1797]: https://github.com/spencerbeggs/effected/pull/1797
+
 ## 0.63.1
 
 ### Features
