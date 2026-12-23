@@ -5,14 +5,31 @@ import { TokenSet } from "../TokenSet.js";
 /** The last millisecond a `Date` can hold. */
 const LAST_TIME = 8_640_000_000_000_000;
 
+/**
+ * Only the access token is required. The issuer has spent the old refresh token by the time it answers, so new tokens
+ * are not thrown away for another field: one that is not what it should be counts as absent.
+ */
 const Grant = Schema.fromJsonString(
 	Schema.Struct({
 		access_token: Schema.NonEmptyString,
-		refresh_token: Schema.optionalKey(Schema.NonEmptyString),
-		expires_in: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
-		scope: Schema.optionalKey(Schema.String),
+		refresh_token: Schema.optionalKey(Schema.Unknown),
+		expires_in: Schema.optionalKey(Schema.Unknown),
+		scope: Schema.optionalKey(Schema.Unknown),
 	}),
 );
+
+/** `expires_in` in whole seconds, from a number or a decimal string: none left is 0, and anything else `undefined`. */
+const secondsOf = (value: unknown): number | undefined => {
+	const seconds = typeof value === "string" && /^-?\d+(?:\.\d+)?$/.test(value) ? Number(value) : value;
+	return typeof seconds === "number" ? Math.max(0, Math.floor(seconds)) : undefined;
+};
+
+/** When a grant of `expires_in` asked for at `sentAt` ends, or `undefined` where that is not said or no date can hold it. */
+const expiryOf = (expiresIn: unknown, sentAt: number): number | undefined => {
+	const seconds = secondsOf(expiresIn);
+	const expiresAt = seconds === undefined ? undefined : sentAt + seconds * 1_000;
+	return expiresAt !== undefined && expiresAt <= LAST_TIME ? expiresAt : undefined;
+};
 
 /** Only what looks like an OAuth error code is kept, never text that could repeat a secret. */
 const Refusal = Schema.fromJsonString(
@@ -27,10 +44,11 @@ export const tokensOf = (text: string, sentAt: number, previous?: TokenSet): Eff
 	Schema.decodeUnknownEffect(Grant)(text).pipe(
 		Effect.map((grant) => {
 			const refreshToken =
-				grant.refresh_token === undefined ? previous?.refreshToken : Redacted.make(grant.refresh_token);
-			const expiresAt = grant.expires_in === undefined ? undefined : sentAt + grant.expires_in * 1_000;
-			const scope = grant.scope ?? previous?.scope;
-			if (expiresAt !== undefined && expiresAt > LAST_TIME) return undefined;
+				typeof grant.refresh_token === "string" && grant.refresh_token !== ""
+					? Redacted.make(grant.refresh_token)
+					: previous?.refreshToken;
+			const expiresAt = expiryOf(grant.expires_in, sentAt);
+			const scope = typeof grant.scope === "string" ? grant.scope : previous?.scope;
 			return TokenSet.make({
 				accessToken: Redacted.make(grant.access_token),
 				...(refreshToken === undefined ? {} : { refreshToken }),

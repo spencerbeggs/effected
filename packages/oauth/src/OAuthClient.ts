@@ -53,11 +53,15 @@ export interface OAuthClientOptions<E, R> {
 	readonly endpoints: OAuthEndpoints;
 	/**
 	 * Looks at each token set before it is handed out, such as to refuse the
-	 * wrong account. When it fails, the tokens are revoked within 5 seconds, as
-	 * far as that goes, and the caller gets its error.
+	 * wrong account. When it fails, or an exchange is interrupted while it runs,
+	 * the tokens are revoked within 5 seconds, as far as that goes, and the
+	 * caller gets its error.
 	 *
 	 * It may take as long as `timeout` says. Past that it is interrupted, the
 	 * tokens are revoked the same way, and the step fails as `not_validated`.
+	 *
+	 * The services it needs are those provided where the client was made. Where
+	 * the step that is run has one of them too, the step's is the one it gets.
 	 */
 	readonly validate?: (tokens: TokenSet) => Effect.Effect<void, E, R>;
 	/** How long each request may take, its answer read, and `validate` after it: 30 seconds each by default. */
@@ -102,6 +106,11 @@ const isEnded = ({ status, error }: OAuthRequestFailed): boolean => status === 4
  * - A retry below `timeout`, `transform` or another step built on `transform`.
  *   A `retry` directly on the client is refused and the request fails as
  *   `no_answer`; one below such a step is not seen, and sends again.
+ *
+ * A client without a retry of its own is best. With a `retry` or
+ * `retryTransient` directly on it, a request made offline fails as `no_answer`
+ * and not as `not_sent`, because the refused repeat hides why the first one
+ * failed. A caller that keeps a sign-in on `not_sent` then loses it.
  *
  * @example
  * ```ts
@@ -170,6 +179,10 @@ export class OAuthClient<E = never> {
 	 * lost between the two. Without `save`, an interrupt that arrives meanwhile
 	 * takes effect before the caller's next step. The client puts no time limit
 	 * on `save`, so give it one of its own when it can wait.
+	 *
+	 * `save` must fail through its error channel, which gives the tokens back in
+	 * {@link OAuthSaveFailed}. One that throws, or dies, is a defect, and the new
+	 * tokens are lost with it.
 	 *
 	 * An answer that names no new refresh token, or no scope, leaves the old one
 	 * in the set.
@@ -278,7 +291,8 @@ export class OAuthClient<E = never> {
 					duration: timeout,
 					orElse: () => Effect.fail(failed(operation, "not_validated", { status: 200 })),
 				}),
-				Effect.tapCause(() => discard(tokens)),
+				// On an interrupt too, for which no `tapCause` runs.
+				Effect.onError(() => discard(tokens)),
 				Effect.as(tokens),
 			);
 		};

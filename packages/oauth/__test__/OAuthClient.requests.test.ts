@@ -1,4 +1,7 @@
 // How a request is sent: once, within its limits, and with nothing of the caller's added.
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
+import { createServer } from "node:http";
+import type { AddressInfo, Socket } from "node:net";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Fiber, Layer } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
@@ -122,7 +125,12 @@ describe("the time limit", () => {
 });
 
 describe("a request without an answer", () => {
-	const coded = (code: string, cause?: unknown) => Object.assign(new Error("lost", { cause }), { code });
+	/** An error as Node gives it: its code, and the call that failed where there was one. */
+	const coded = (code: string, syscall?: string, cause?: unknown) =>
+		Object.assign(new Error("lost", cause === undefined ? {} : { cause }), {
+			code,
+			...(syscall === undefined ? {} : { syscall }),
+		});
 	const wrapped = (cause: unknown) => new TypeError("fetch failed", { cause });
 	const failing = (error: unknown) =>
 		fakeFetch(() => {
@@ -136,52 +144,116 @@ describe("a request without an answer", () => {
 			Effect.provide(failing(error).layer),
 		);
 
-	for (const code of [
-		"ENOTFOUND",
-		"EAI_AGAIN",
-		"ECONNREFUSED",
-		"ENETUNREACH",
-		"EHOSTUNREACH",
-		"UND_ERR_CONNECT_TIMEOUT",
-	]) {
-		it.effect(`was not sent on ${code}`, () =>
+	/** Node gives an aggregate its first member's code, and no syscall. */
+	const all = (...members: ReadonlyArray<{ readonly code: string }>) =>
+		Object.assign(new AggregateError(members), { code: members[0]?.code ?? "ECONNREFUSED" });
+
+	const unopened: ReadonlyArray<readonly [string, string | undefined]> = [
+		["ENOTFOUND", "getaddrinfo"],
+		["EAI_AGAIN", "getaddrinfo"],
+		// `dns.resolve4` and `dns.resolve6`, which a client's own lookup may use. The refusal is the name server's.
+		["ENOTFOUND", "queryA"],
+		["ECONNREFUSED", "queryAaaa"],
+		["ECONNREFUSED", "connect"],
+		["ENETUNREACH", "connect"],
+		["EHOSTUNREACH", "connect"],
+		// The codes that a connection already open never gives need no syscall.
+		["UND_ERR_CONNECT_TIMEOUT", undefined],
+		["ENOTFOUND", undefined],
+		["EAI_AGAIN", undefined],
+		["ECONNREFUSED", undefined],
+	];
+	for (const [code, syscall] of unopened) {
+		it.effect(`was not sent on ${code} from ${syscall ?? "no call it names"}`, () =>
 			Effect.gen(function* () {
-				assert.strictEqual(yield* reasonOf(wrapped(coded(code))), "not_sent");
-				assert.strictEqual(yield* reasonOf(coded(code)), "not_sent");
+				assert.strictEqual(yield* reasonOf(wrapped(coded(code, syscall))), "not_sent");
+				assert.strictEqual(yield* reasonOf(coded(code, syscall)), "not_sent");
 			}),
 		);
 	}
 
-	const all = (...members: ReadonlyArray<unknown>) =>
-		// Node gives the aggregate its first member's code.
-		Object.assign(new AggregateError(members), { code: "ECONNREFUSED" });
-	const cyclic = coded("ECONNREFUSED");
-	cyclic.cause = cyclic;
-
-	it.effect("was not sent when every address refused the connection", () =>
+	it.effect("was not sent when every address failed to connect, whichever is first", () =>
 		Effect.gen(function* () {
-			assert.strictEqual(yield* reasonOf(wrapped(all(coded("ECONNREFUSED"), coded("ENETUNREACH")))), "not_sent");
+			const refused = coded("ECONNREFUSED", "connect");
+			const unreachable = coded("ENETUNREACH", "connect");
+			assert.strictEqual(yield* reasonOf(wrapped(all(refused, unreachable))), "not_sent");
+			assert.strictEqual(yield* reasonOf(wrapped(all(unreachable, refused))), "not_sent");
 		}),
 	);
 
+	// An open socket gives these too, once the form may have left on it.
+	for (const code of ["EHOSTUNREACH", "ENETUNREACH", "ECONNREFUSED"]) {
+		for (const syscall of ["read", "write", ...(code === "ECONNREFUSED" ? [] : [undefined])]) {
+			it.effect(`is in doubt on ${code} from ${syscall ?? "no call it names"}, alone or as one address of two`, () =>
+				Effect.gen(function* () {
+					const error = coded(code, syscall);
+					const refused = coded("ECONNREFUSED", "connect");
+					assert.strictEqual(yield* reasonOf(error), "no_answer");
+					assert.strictEqual(yield* reasonOf(wrapped(error)), "no_answer");
+					assert.strictEqual(yield* reasonOf(wrapped(all(refused, error))), "no_answer");
+					assert.strictEqual(yield* reasonOf(wrapped(all(error, refused))), "no_answer");
+				}),
+			);
+		}
+	}
+
+	it.live("is in doubt when a socket the form already left on loses its network", () =>
+		Effect.gen(function* () {
+			const sockets: Array<Socket> = [];
+			const watch = (message: unknown) => void sockets.push((message as { readonly socket: Socket }).socket);
+			yield* Effect.acquireRelease(
+				Effect.sync(() => subscribe("net.client.socket", watch)),
+				() => Effect.sync(() => unsubscribe("net.client.socket", watch)),
+			);
+			let received = "";
+			const server = createServer((request) => {
+				request.setEncoding("utf8").on("data", (chunk: string) => {
+					received += chunk;
+				});
+				request.on("end", () => {
+					const socket = sockets.find(({ localPort }) => localPort === request.socket.remotePort);
+					socket?.destroy(coded("EHOSTUNREACH", "read"));
+				});
+			});
+			yield* Effect.acquireRelease(
+				Effect.promise(() => new Promise<void>((done) => server.listen(0, "127.0.0.1", done))),
+				() => Effect.promise(() => new Promise<void>((done) => server.close(() => done()))),
+			);
+			const issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+			const client = yield* OAuthClient.make({
+				...options,
+				issuer,
+				endpoints: { authorization: `${issuer}/authorize`, token: `${issuer}/token` },
+			});
+			const error = yield* Effect.flip(refresh(client));
+			assert.include(received, "refresh_token=secret-old-refresh");
+			if (error._tag !== "OAuthRequestFailed") return assert.fail(error._tag);
+			assert.strictEqual(error.reason, "no_answer");
+		}).pipe(Effect.provide(FetchHttpClient.layer)),
+	);
+
+	const refused = (cause?: unknown) => coded("ECONNREFUSED", "connect", cause);
+	const cyclic = refused();
+	cyclic.cause = cyclic;
 	const inDoubt: ReadonlyArray<readonly [string, unknown]> = [
-		["a reset connection", wrapped(coded("ECONNRESET"))],
-		["a timeout of the socket", wrapped(coded("ETIMEDOUT"))],
+		["a reset connection", wrapped(coded("ECONNRESET", "read"))],
+		["a timeout of the socket", wrapped(coded("ETIMEDOUT", "connect"))],
 		["an error with no code", wrapped(new Error("lost"))],
 		["an error with no cause", new TypeError("fetch failed")],
-		["one address that may have been reached", wrapped(all(coded("ECONNREFUSED"), coded("ETIMEDOUT")))],
+		["one address that may have been reached", wrapped(all(refused(), coded("ETIMEDOUT", "connect")))],
 		["an aggregate that names no error", wrapped(all())],
-		["a listed code over an unlisted one", wrapped(coded("ECONNREFUSED", coded("ECONNRESET")))],
-		["an unlisted code over a listed one", wrapped(coded("UND_ERR_SOCKET", coded("ECONNREFUSED")))],
+		["a listed code over an unlisted one", wrapped(refused(coded("ECONNRESET", "read")))],
+		["an unlisted code over a listed one", wrapped(coded("UND_ERR_SOCKET", undefined, refused()))],
+		[
+			"a call on an open socket over a listed code",
+			wrapped(Object.assign(new Error("lost", { cause: refused() }), { syscall: "write" })),
+		],
 		[
 			"an aggregate whose own cause is unlisted",
-			wrapped(Object.assign(all(coded("ECONNREFUSED")), { cause: coded("EPIPE") })),
+			wrapped(Object.assign(all(refused()), { cause: coded("EPIPE", "write") })),
 		],
 		["a chain that never ends", wrapped(cyclic)],
-		[
-			"a chain deeper than is read",
-			Array.from({ length: 9 }).reduce((cause) => coded("ECONNREFUSED", cause), undefined),
-		],
+		["a chain deeper than is read", Array.from({ length: 9 }).reduce((cause) => refused(cause), undefined)],
 		[
 			"an error that cannot be read",
 			Object.defineProperty(new Error("lost"), "code", {
@@ -313,12 +385,20 @@ describe("the caller's client", () => {
 	const lost = (): Response => {
 		throw new TypeError("network lost");
 	};
+	/** What is `not_sent` where nothing retries: the refused repeat hides it. */
+	const offline = () => {
+		throw new TypeError("fetch failed", {
+			cause: Object.assign(new Error("offline"), { code: "ENOTFOUND", syscall: "getaddrinfo" }),
+		});
+	};
 	const busy = () => json({}, 503);
 	const retry = (client: HttpClient.HttpClient) => HttpClient.retry(client, { times: 2 });
 	const retryTransient = (client: HttpClient.HttpClient) => HttpClient.retryTransient(client, { times: 2 });
 	const repeats = [
 		["retry, on a network error", retry, lost, "no_answer"],
 		["retryTransient, on a network error", retryTransient, lost, "no_answer"],
+		["retry, offline", retry, offline, "no_answer"],
+		["retryTransient, offline", retryTransient, offline, "no_answer"],
 		// `retry` repeats failures, and a 503 is an answer.
 		["retry, on a 503", retry, busy, "refused"],
 		["retryTransient, on a 503", retryTransient, busy, "no_answer"],

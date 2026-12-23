@@ -395,10 +395,9 @@ describe("an answer that is no token set", () => {
 		],
 		["no access token", () => json(answer({ access_token: undefined })), { reason: "unreadable_answer", status: 200 }],
 		["an empty access token", () => json(answer({ access_token: "" })), { reason: "unreadable_answer", status: 200 }],
-		["an expiry in the past", () => json(answer({ expires_in: -1 })), { reason: "unreadable_answer", status: 200 }],
 		[
-			"an expiry no date can hold",
-			() => json(answer({ expires_in: 9e12 })),
+			"an access token that is no text",
+			() => json(answer({ access_token: 1 })),
 			{ reason: "unreadable_answer", status: 200 },
 		],
 		["a 500", () => json({ detail: "down" }, 500), { reason: "refused", status: 500 }],
@@ -456,6 +455,73 @@ describe("an answer that is no token set", () => {
 	});
 });
 
+// The issuer has spent the old refresh token by the time it answers, so new tokens are never thrown away for a field
+// that can be done without.
+describe("an answer with an access token and something odd beside it", () => {
+	const NOW = 1_000_000;
+	/** The set each step answers for `fields`, sent at `NOW`. */
+	const answered = (fields: Record<string, unknown>) =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(NOW);
+			const client = yield* plain;
+			return [yield* exchange(client), yield* refresh(client)] as const;
+		}).pipe(Effect.provide(fakeFetch(() => json(answer(fields))).layer));
+
+	const expiries: ReadonlyArray<readonly [unknown, number | undefined]> = [
+		[3_600, NOW + 3_600_000],
+		["3600", NOW + 3_600_000],
+		[59.9, NOW + 59_000],
+		["59.9", NOW + 59_000],
+		[0, NOW],
+		["0", NOW],
+		[-1, NOW],
+		["-1", NOW],
+		[-9e300, NOW],
+		[null, undefined],
+		["soon", undefined],
+		["", undefined],
+		[" ", undefined],
+		[true, undefined],
+		[[3_600], undefined],
+		[9e12, undefined],
+		["9000000000000", undefined],
+	];
+	for (const [expiresIn, expected] of expiries) {
+		it.effect(
+			`expires_in ${JSON.stringify(expiresIn)} ends ${expected === undefined ? "at no known time" : `at ${expected}`}`,
+			() =>
+				Effect.gen(function* () {
+					for (const tokens of yield* answered({ expires_in: expiresIn })) {
+						assert.strictEqual(Redacted.value(tokens.accessToken), "secret-new-access");
+						assert.strictEqual(tokens.expiresAt, expected);
+						assert.strictEqual(Object.hasOwn(tokens, "expiresAt"), expected !== undefined);
+						if (expected === NOW) assert.isTrue(TokenSet.isExpired(tokens, NOW, 0));
+					}
+				}),
+		);
+	}
+
+	for (const refreshToken of [null, "", 1, { value: "x" }]) {
+		it.effect(`refresh_token ${JSON.stringify(refreshToken)} is none: a refresh keeps the old one`, () =>
+			Effect.gen(function* () {
+				const [exchanged, refreshed] = yield* answered({ refresh_token: refreshToken });
+				assert.isFalse(Object.hasOwn(exchanged, "refreshToken"));
+				assert.strictEqual(refreshed.refreshToken && Redacted.value(refreshed.refreshToken), "secret-old-refresh");
+			}),
+		);
+	}
+
+	for (const scope of [null, 1, ["read", "write"]]) {
+		it.effect(`scope ${JSON.stringify(scope)} is none: a refresh keeps the old one`, () =>
+			Effect.gen(function* () {
+				const [exchanged, refreshed] = yield* answered({ scope });
+				assert.isFalse(Object.hasOwn(exchanged, "scope"));
+				assert.strictEqual(refreshed.scope, "read");
+			}),
+		);
+	}
+});
+
 describe("validate", () => {
 	const steps = [
 		["exchange", exchange],
@@ -511,6 +577,51 @@ describe("validate", () => {
 			});
 		}
 	}
+
+	for (const [outcome, respond] of [
+		["is answered", () => new Response(null)],
+		["hangs", never],
+	] as const) {
+		it.effect(`an exchange interrupted meanwhile revokes its tokens, when the revocation ${outcome}`, () => {
+			const validating = gate();
+			const revoking = gate();
+			const fake = fakeFetch((sent) => {
+				if (sent.url !== ENDPOINTS.revocation) return json(answer());
+				revoking.open();
+				return respond();
+			});
+			return Effect.gen(function* () {
+				const client = yield* OAuthClient.make({
+					...options,
+					validate: () => Effect.andThen(Effect.sync(validating.open), Effect.never),
+				});
+				const fiber = yield* Effect.forkChild(exchange(client));
+				yield* validating.opened;
+				fiber.interruptUnsafe();
+				// Without the revocation the test times out here.
+				yield* revoking.opened;
+				yield* TestClock.adjust("5 seconds");
+				assert.isTrue(Exit.hasInterrupts(yield* Fiber.await(fiber)));
+				assert.lengthOf(fake.sent, 2);
+				assert.strictEqual(fake.sent[1]?.form.token, "secret-new-refresh");
+			}).pipe(Effect.provide(fake.layer));
+		});
+	}
+
+	it.effect("takes a service from the calling step where the step has it too", () => {
+		class Account extends Context.Service<Account, string>()("test/Account") {}
+		const fake = fakeFetch(() => json(answer()));
+		return Effect.gen(function* () {
+			const seen: Array<string> = [];
+			const client = yield* OAuthClient.make({
+				...options,
+				validate: () => Effect.map(Account, (account) => void seen.push(account)),
+			}).pipe(Effect.provideService(Account, "where it was made"));
+			yield* exchange(client);
+			yield* exchange(client).pipe(Effect.provideService(Account, "the step"));
+			assert.deepStrictEqual(seen, ["where it was made", "the step"]);
+		}).pipe(Effect.provide(fake.layer));
+	});
 
 	const limits = [
 		["30 seconds by default", {}, 30],

@@ -19,15 +19,15 @@ export class OAuthExpired extends Schema.TaggedError<OAuthExpired>()("OAuthExpir
  * `reason` says how far the request came:
  *
  * - `not_sent`: the connection was certainly never opened (the name did not
- *   resolve, the connection was refused, the network was unreachable), or the
- *   issuer has no address for the operation. Nothing was acted on.
+ *   resolve, the connection was refused, the network was unreachable when it
+ *   was tried), or the issuer has no address for the operation. Nothing was
+ *   acted on.
  * - `no_answer`: no answer came within the time limit, or the connection
  *   failed in a way that leaves open whether the request arrived. It may have
  *   been acted on.
  * - `refused`: the issuer answered another status than 200.
  * - `unreadable_answer`: it answered 200 with something else than a token set:
- *   no access token, an expiry that is no time, more than 64 KiB, or bytes that
- *   are not UTF-8.
+ *   no access token, more than 64 KiB, or bytes that are not UTF-8.
  * - `not_validated`: it answered a token set, and the client's `validate` did
  *   not finish within the time limit. The tokens were revoked, as far as that
  *   goes, so after a refresh neither the old ones nor the new ones are good.
