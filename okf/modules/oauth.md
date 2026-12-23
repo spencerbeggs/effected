@@ -57,10 +57,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T15:24:31Z
+  at: 2026-12-23T16:15:19Z
 x-okfit-integrity:
   generated:
-    body: 573283ad95ff7157
+    body: e3f7163cdf289931
 ---
 
 # `@effected/oauth`
@@ -87,6 +87,7 @@ Boundary tier: `HttpClient`, `Digest`, `SecureRandom` and, for `./node`, `ChildP
 | `src/Browser.ts` | `Browser.open`, `BrowserError` |
 | `src/TokenStore.ts` | `TokenStore` and its four layers, `TokenStoreError`, `SignInRecord` |
 | `src/Session.ts` | `Session`, `SignInRequired`: one stored sign-in, used and refreshed by many processes |
+| `src/internal/identity.ts` | which sign-in a store and a client are for: the text that names the file, and the comparison in `Session.make` |
 | `src/internal/preflight.ts` | what a store checks before a sign-in begins, which the public service does not show |
 | `src/internal/reached.ts` | the two points of a client's step that `Session` hears of and an error does not say |
 | `src/internal/storeFile.ts` | the store file's name, its two forms and their encryption |
@@ -98,7 +99,7 @@ Boundary tier: `HttpClient`, `Digest`, `SecureRandom` and, for `./node`, `ChildP
 | `src/internal/discovery.ts` | an issuer's endpoints from its published metadata |
 | `src/internal/neverSent.ts` | whether a transport's error proves that nothing was sent |
 | `src/internal/answer.ts` | reading a grant or a refusal out of an answer's text |
-| `src/internal/endpoints.ts` | which issuer and endpoint addresses are accepted, and `OAuthMetadataError` |
+| `src/internal/endpoints.ts` | which issuer and endpoint addresses are accepted, where an issuer's metadata is, and `OAuthMetadataError` |
 
 ## The rules a request follows
 
@@ -216,6 +217,8 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 
 A locked macOS keychain, ssh and a sandbox were not tried. Only 44 on macOS, and 1 with nothing on stderr on Linux, are read as no item. Everything else is a keychain that cannot be reached.
 
+On 2026-12-23 a person ran the built package on macOS with `TokenStore.layer`, an unlocked login keychain, `Browser.open` and a real issuer, each step in a new process.[^owner] `protection` was `keychain` and the sign-in was stored. A second process read it in 226 ms. Two processes that called `refused` at once both got the same new token. The next process saw a sign-out. macOS showed no prompt at any point, so with that keychain `security` read in one process what it had stored in another without asking. That there was one refresh for both was inferred from equal expiry times, and not read from the issuer. A locked keychain, ssh, a sandbox, Linux, Windows and being offline with a real issuer were not tried this way.
+
 **The lock** is `AtomicFile.withLock` on `<file>.lock`, for processes and fibers alike. `layerMemory` has one of its own: a wait for it ends as `busy` after the same 90 seconds, but it has no age, and nothing takes it from its holder. What the first three points below say is of the file layers alone. `read`, `write` and `clear` do not take it. What the effect under it answers goes around the lock's spans, which would otherwise end with it.
 
 - It is stale at once when its holder's process is gone, and otherwise when it is 24 hours old or dated 24 hours ahead of the clock. Without a limit, a holder that crashed and whose process id is in use again, or whose host was renamed, would leave the store busy for good.
@@ -225,7 +228,11 @@ A locked macOS keychain, ssh and a sandbox were not tried. Only 44 on macOS, and
 
 ## The session
 
-`Session` puts the client, the callback, the browser and the store together. The one thing it must never do is send a refresh token that the issuer has spent, since that ends the whole sign-in. `make` needs a `TokenStore` alone. `accessToken` and `refused` need nothing more, and only `signIn` needs `SecureRandom` and `Digest`, and `ChildProcessSpawner` where the caller opens nothing itself.
+`Session` puts the client, the callback, the browser and the store together. The one thing it must never do is send a refresh token that the issuer has spent, since that ends the whole sign-in. `make` needs a `TokenStore` alone.
+
+A store in a file and the client each carry their issuer, client id and `resource`, and `make` dies where they differ: the program would store the tokens of one sign-in as another's. It is a defect because it is a mistake in the program, and it names the fields and no value, since an issuer may hold a password. Both are compared by the values that name the store's file, so exactly the pairs that share a file pass, and an empty `resource` is not a missing one. They are carried under a symbol, redacted, so the public types do not show them and a copy such as `{ ...store }` keeps them. `layerMemory` and a caller's own store carry none and take any client.
+
+`accessToken` and `refused` need nothing more, and only `signIn` needs `SecureRandom` and `Digest`, and `ChildProcessSpawner` where the caller opens nothing itself.
 
 The stored record is in one of these states. **Good** means that the access token has not ended by the clock and is not the one a caller reported as refused. Such a token is answered in every state, without the lock.
 
@@ -293,7 +300,9 @@ The stored record is in one of these states. **Good** means that the access toke
 - A request is acted on in one synchronous step after everything that is awaited, so of two fibers with one token exactly one is first. The request is uninterruptible from its arrival, but for the wait of `hang`: a real issuer acts on what arrived, and a client that is interrupted and sends its code again must fail here as it does there.
 - `next` queues what happens to later requests to those endpoints, one each, and never touches a metadata read. Only `drop_answer` acts on the request. `offline` fails with a `TransportError` for the very request object, with a refused `connect` as its cause, which is what `not_sent` asks for, and does not record the request.
 - `refuse` is 401 `invalid_client`: a code that the client reads neither as an ended sign-in nor, on a revocation, as a token already gone.
-- Its codes and tokens are counted, not random, and `requests` shows them in the clear.
+- `issuer` and `endpoints` are held to the client's own rule for them, and `make` throws where one fails it. Without a given `revocation` neither the server nor its metadata has one. `token` and `revocation` at one address are refused, also where only a query differs, because a request is matched by origin and path and could be for either. `authorization` may equal one of them. A query of `token` or `revocation` must come with each request; that of `authorization` is not checked.
+- `accessToken` makes the text of each access token from what was consented to and the time. The server keeps none of them and finds a sign-in by its refresh tokens alone, so a repeated text means nothing to it.
+- Its codes and tokens are counted, not random, unless `accessToken` makes the latter, and `requests` shows them in the clear.
 
 What it leaves out is listed in its TSDoc: registration, client secrets, `resource` and `scope` on a token request, an API that checks access tokens, and any age of codes and refresh tokens.
 

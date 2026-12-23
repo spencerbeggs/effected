@@ -21,7 +21,7 @@ import { TestAuthServer } from "@effected/oauth/testing";
 
 ## `./node`
 
-- **`Session.make({ client, resendWithin? })`** → `Effect<Session<E>, never, TokenStore>`. Make one for the program and share it.
+- **`Session.make({ client, resendWithin? })`** → `Effect<Session<E>, never, TokenStore>`. Make one for the program and share it. It dies where a file store and the client differ in `issuer`, `clientId` or `resource`, and names the fields: spread one constant into both.
   - **`accessToken`** answers a good token, refreshed first where it has ended. Ask for it before each request, and never keep it.
   - **`refused(token)`** is for a 401: it answers another token, refreshing only when the stored one is still the refused one. Call it once per request, and give up when the new token is refused too.
   - **`signIn({ open?, timeout?, port? })`** opens the issuer's page and waits for the callback, 5 minutes by default. With `open` you show the URL yourself, and it has no error channel. Without it `Browser.open` is used, and its `BrowserError` ends the sign-in. With `layerKeychain` and no keychain it fails as `keychain_unavailable` before anything is opened.
@@ -38,8 +38,12 @@ import { Console, Effect, Layer } from "effect";
 import { Aead, Digest, SecureRandom } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
 
-const issuer = "https://issuer.example.com";
-const clientId = "example-client";
+// One constant for the store and the client. `resource` only where the issuer knows one.
+const identity = {
+  issuer: "https://issuer.example.com",
+  clientId: "example-client",
+  resource: "https://api.example.com",
+};
 
 const Crypto = Layer.mergeAll(
   Digest.layerWebCrypto,
@@ -49,11 +53,11 @@ const Directories = AppDirs.layer({ namespace: "example", native: true, fallback
   Layer.provide(Xdg.layer),
 );
 const Store = Layer.unwrap(
-  Effect.map(AppDirs, ({ dirs }) => TokenStore.layer({ directory: dirs.data, issuer, clientId })),
+  Effect.map(AppDirs, ({ dirs }) => TokenStore.layer({ ...identity, directory: dirs.data })),
 ).pipe(Layer.provide(Directories));
 
 export const signIn = Effect.gen(function* () {
-  const client = yield* OAuthClient.make({ issuer, clientId, scopes: ["profile", "offline_access"] });
+  const client = yield* OAuthClient.make({ ...identity, scopes: ["profile", "offline_access"] });
   const session = yield* Session.make({ client });
   yield* session.signIn({
     open: (url) =>
@@ -113,4 +117,4 @@ export const Live = Store.pipe(Layer.provideMerge(Layer.merge(Crypto, FetchHttpC
 
 ## Testing
 
-`TestAuthServer.make({ grace?, expiresIn? })` → `{ issuer, layer, authorize, requests, next, signInEnded }`: an issuer in memory that rotates refresh tokens and ends the sign-in on a second use. Provide `server.layer` to `OAuthClient.make`, so that the real client runs. `authorize(url)` consents and answers `{ code, state }`. `next("offline")`, `"hang"`, `"html"`, `"refuse"`, `"drop_answer"` or `{ status, body }` sets what happens to one request. Count `requests` to prove that a token was sent once; `signInEnded` alone does not. Give `Session` `TokenStore.layerMemory`. Never let a test use `TokenStore.layer` or `layerKeychain` with a real spawner: they write to the real keychain.
+`TestAuthServer.make({ issuer?, endpoints?, accessToken?, grace?, expiresIn? })` → `{ issuer, layer, authorize, requests, next, signInEnded }`: an issuer in memory that rotates refresh tokens and ends the sign-in on a second use. `issuer` and `endpoints` are for a client that is given its own, and the metadata names the same ones. `accessToken(grant)` makes the text of each access token, such as a JWT-shaped one whose claims `validate` reads: `grant` has `operation`, `clientId`, `scope?`, `resource?`, `expiresIn` (seconds) and `issuedAt` (milliseconds). Provide `server.layer` to `OAuthClient.make`, so that the real client runs. `authorize(url)` consents and answers `{ code, state }`. `next("offline")`, `"hang"`, `"html"`, `"refuse"`, `"drop_answer"` or `{ status, body }` sets what happens to one request. Count `requests` to prove that a token was sent once; `signInEnded` alone does not. Give `Session` `TokenStore.layerMemory`. Never let a test use `TokenStore.layer` or `layerKeychain` with a real spawner: they write to the real keychain.

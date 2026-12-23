@@ -61,13 +61,18 @@ import { Command } from "effect/cli";
 import { Aead, Digest, SecureRandom } from "effect/crypto";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
-const issuer = "https://issuer.example.com";
-const clientId = "example-client";
+// Which sign-in this is. The store and the client both get this one constant.
+const identity = {
+  issuer: "https://issuer.example.com",
+  clientId: "example-client",
+  // The API the tokens are for. Leave it out where the issuer knows none.
+  resource: "https://api.example.com",
+};
 // `OAuthMetadata.discover` reads these from the issuer's metadata.
 const endpoints = {
-  authorization: `${issuer}/authorize`,
-  token: `${issuer}/token`,
-  revocation: `${issuer}/revoke`,
+  authorization: `${identity.issuer}/authorize`,
+  token: `${identity.issuer}/token`,
+  revocation: `${identity.issuer}/revoke`,
 };
 
 const Crypto = Layer.mergeAll(
@@ -82,13 +87,12 @@ const Directories = AppDirs.layer({
 }).pipe(Layer.provide(Xdg.layer));
 
 const Store = Layer.unwrap(
-  Effect.map(AppDirs, ({ dirs }) => TokenStore.layer({ directory: dirs.data, issuer, clientId })),
+  Effect.map(AppDirs, ({ dirs }) => TokenStore.layer({ ...identity, directory: dirs.data })),
 ).pipe(Layer.provide(Directories));
 
 const openSession = Effect.gen(function* () {
   const client = yield* OAuthClient.make({
-    issuer,
-    clientId,
+    ...identity,
     endpoints,
     // Many issuers give a refresh token only for `offline_access`.
     scopes: ["profile", "offline_access"],
@@ -176,7 +180,7 @@ Without `fallbackDir`, `AppDirs` answers `~/.example` on Linux when `XDG_DATA_HO
 
 > **An encrypted file cannot be moved.** Its key belongs to its directory, so in another one the sign-in is `locked`. Sign out before you change the directory, and sign in again after.
 
-One file holds one sign-in: that of one issuer, client id and `resource`.
+One file holds one sign-in: that of one issuer, client id and `resource`. The store and the client must have the same three, or `Session.make` dies with a defect that names the ones that differ. Spread one constant into both, as `identity` above.
 
 ## What the keychain protects
 
@@ -191,7 +195,7 @@ The keychain is the login keychain on macOS, and on Linux the desktop's keyring 
 
 - **A plain file stays plain.** `TokenStore.layer` chooses the form when the file is first made, and each later write keeps it, a new sign-in included. A person who first signed in where the keychain did not work keeps a plain file where it does. To change that, sign out and sign in again, or use `layerKeychain`, whose next write encrypts the file.
 - **It protects a copy of the encrypted file alone**, such as one in a synced folder. Without the key that copy is useless. A copy that also has the keychain, such as a backup of the whole home directory, is only as safe as the keychain's own password.
-- **It does not protect against another program of the same person.** That program can ask the keychain for the key as this one does, and no prompt need appear.
+- **It does not protect against another program of the same person.** That program can ask the keychain for the key as this one does. On macOS with the login keychain unlocked, another process read it through the same `security` program and no prompt appeared.
 - **Windows has no keychain here.** The file is plain, and mode bits do nothing there. The permissions of the person's profile are what protects it.
 - **Over ssh, in a sandbox, or while the keychain is locked**, an encrypted sign-in is `locked`. It is never replaced by a plain one, and may work again later. Do not start a new sign-in by yourself.
 
@@ -282,7 +286,7 @@ A caller of `OAuthClient.refresh` lets one refresh run at a time, passes `save`,
 
 ## Testing
 
-`TestAuthServer` rotates refresh tokens and ends a sign-in on a second use, as a strict issuer does. `next` sets what happens to one request.
+`TestAuthServer` rotates refresh tokens and ends a sign-in on a second use, as a strict issuer does. `next` sets what happens to one request. For a client with settings of its own, give the server the same `issuer` and `endpoints`, and with `accessToken` the text of its tokens, such as a JWT whose claims your `validate` reads.
 
 ```ts
 import { OAuthClient } from "@effected/oauth";
