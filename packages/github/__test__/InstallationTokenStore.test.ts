@@ -8,6 +8,7 @@ import { GitHubClient } from "../src/GitHubClient.js";
 import type { InstallationTokenStoreShape } from "../src/InstallationTokenStore.js";
 import { InstallationTokenStore } from "../src/InstallationTokenStore.js";
 import { RetryPolicy } from "../src/Resilience.js";
+import type { PermissionLevel } from "../src/TokenPermissions.js";
 import { CryptoLive } from "./crypto.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 
@@ -336,6 +337,92 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.cachedToken keeps scopes ap
 					["cached", `ghs_3_${labelOf(first)}`],
 				],
 			);
+		}),
+	);
+
+	/** A request the caller can still change. It is assignable to the readonly type, so nothing warns. */
+	interface MutableRequest {
+		appId: string;
+		privateKey: Redacted.Redacted<string>;
+		installationId: number;
+		permissions?: Record<string, PermissionLevel> | undefined;
+		repositories?: Array<string> | undefined;
+	}
+	const mutable = (): MutableRequest => ({
+		...REQUEST,
+		permissions: { contents: "read" },
+		repositories: ["a"],
+	});
+	const CHANGES: ReadonlyArray<readonly [string, (request: MutableRequest) => void]> = [
+		["a changed level", (request) => Object.assign(request.permissions ?? {}, { contents: "write" })],
+		["cleared permissions", (request) => Object.assign(request, { permissions: undefined })],
+		["a pushed repository", (request) => request.repositories?.push("b")],
+		["another installation", (request) => Object.assign(request, { installationId: 7 })],
+	];
+
+	it.effect("a request changed during the store read mints, stores and joins what was asked for at the start", () =>
+		Effect.gen(function* () {
+			for (const [name, change] of CHANGES) {
+				yield* TestClock.setTime(NOW_MILLIS);
+				const app = yield* labellingApp();
+				const store = yield* recordingStore();
+				const request = mutable();
+				const changedOnHit = mutable();
+				const reads = yield* Ref.make(0);
+				// The first and the third read, a miss and a hit, change the request before they answer.
+				const changing = Layer.effect(
+					InstallationTokenStore,
+					Effect.map(Effect.service(InstallationTokenStore), (base) => ({
+						...base,
+						get: (key: string) =>
+							Effect.gen(function* () {
+								const read = yield* Ref.getAndUpdate(reads, (n) => n + 1);
+								if (read === 0) change(request);
+								if (read === 2) change(changedOnHit);
+								return yield* base.get(key);
+							}),
+					})),
+				).pipe(Layer.provide(store.layer));
+				const answers = yield* Effect.provide(
+					Effect.forEach([request, mutable(), changedOnHit], (asked) => GitHubApp.cachedToken(asked)),
+					Layer.mergeAll(app.layer, changing),
+				);
+				for (const changed of [request, changedOnHit]) {
+					assert.notStrictEqual(JSON.stringify(changed), JSON.stringify(mutable()), `control: ${name} was made`);
+				}
+				const expected = `ghs_1_${labelOf(mutable())}`;
+				assert.deepStrictEqual(
+					answers.map((cached) => [cached.source, cached.token.installationId, Redacted.value(cached.token.token)]),
+					[
+						["minted", 42, expected],
+						["cached", 42, expected],
+						["cached", 42, expected],
+					],
+					name,
+				);
+			}
+		}),
+	);
+
+	it.effect("one effect run twice asks each time for what the request holds when that run starts", () =>
+		Effect.gen(function* () {
+			for (const [name, change] of CHANGES) {
+				yield* TestClock.setTime(NOW_MILLIS);
+				const app = yield* labellingApp();
+				const store = yield* recordingStore();
+				const request = mutable();
+				const run = GitHubApp.cachedToken(request);
+				const layers = Layer.mergeAll(app.layer, store.layer);
+				const first = yield* Effect.provide(run, layers);
+				change(request);
+				const second = yield* Effect.provide(run, layers);
+				assert.strictEqual(Redacted.value(first.token.token), `ghs_1_${labelOf(mutable())}`, name);
+				assert.strictEqual(second.source, "minted", name);
+				assert.strictEqual(Redacted.value(second.token.token), `ghs_2_${labelOf(request)}`, name);
+				assert.strictEqual(second.token.installationId, request.installationId, name);
+				const keys = (yield* Ref.get(store.writes)).map((write) => write.key.split(":")[0]);
+				assert.deepStrictEqual(keys, ["42", String(request.installationId)], name);
+			}
 		}),
 	);
 

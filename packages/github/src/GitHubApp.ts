@@ -12,6 +12,7 @@ import {
 	Option,
 	Redacted,
 	Ref,
+	Result,
 	Schema,
 	Semaphore,
 	Stream,
@@ -102,6 +103,11 @@ export interface AppCredentials {
 /**
  * What to mint an installation token for.
  *
+ * @remarks
+ * A request is copied, its lists and its permissions included, each time a call that takes it runs, and
+ * {@link GitHubApp.clientLayer} copies it when the layer builds. A later change to the object reaches the next run,
+ * never one under way and never a client's rotation.
+ *
  * @public
  */
 export interface TokenRequest extends AppCredentials {
@@ -132,11 +138,14 @@ export interface TokenRequest extends AppCredentials {
 	 * the token reaches every repository of the installation.
 	 *
 	 * @remarks
-	 * An empty list, and names together with `repositoryIds`, are refused with a `GitHubAppError` of kind `"token"`,
-	 * before anything is sent.
+	 * An empty list, an empty name, and names together with `repositoryIds`, are refused with a `GitHubAppError` of
+	 * kind `"token"`, before anything is sent.
 	 */
 	readonly repositories?: ReadonlyArray<string> | undefined;
-	/** Narrows the token to these repositories, by id. The rules of `repositories` apply. */
+	/**
+	 * Narrows the token to these repositories, by id. The rules of `repositories` apply, and an id that is not a
+	 * positive safe integer is refused in the same way.
+	 */
 	readonly repositoryIds?: ReadonlyArray<number> | undefined;
 }
 
@@ -559,17 +568,20 @@ export class GitHubApp extends Context.Service<GitHubApp, GitHubAppShape>()("@ef
 	): Layer.Layer<GitHubClient, GitHubAppError, Signature.Signature | HttpClient.HttpClient> =>
 		Layer.effect(
 			GitHubClient,
-			Effect.flatMap(GitHubApp, (app) =>
-				makeRotatingClient(
-					Effect.map(app.token(request), (minted) => ({
+			Effect.gen(function* () {
+				// Pinned once for the layer, so every rotation mints with the same scope.
+				const pinned = yield* Effect.fromResult(pinRequest(request));
+				const app = yield* GitHubApp;
+				return yield* makeRotatingClient(
+					Effect.map(app.token(pinned.request), (minted) => ({
 						token: minted.token,
 						expiresAtMillis: DateTime.toEpochMillis(minted.expiresAt),
 					})),
 					app.revoke,
 					options,
 					"GitHubApp.clientLayer",
-				),
-			),
+				);
+			}),
 		).pipe(Layer.provide(GitHubApp.layerWith(options)));
 
 	/**
@@ -867,9 +879,42 @@ const writeStored = (token: InstallationToken, scope: string | undefined): Effec
 			: Schema.encodeUnknownEffect(StoredScopedToken)({ scope, token }),
 	);
 
-/** The scope of a request as GitHub's route takes it, refused as a `token` failure when it could widen the token. */
-const scopeOf = (request: TokenRequest): Effect.Effect<TokenScopeBody, GitHubAppError> =>
-	Effect.mapError(Effect.fromResult(scopeBody(request)), (reason) => GitHubAppError.of("token", reason));
+/** A token request that nobody else can change, and its scope as GitHub's route takes it. */
+interface PinnedRequest {
+	readonly request: TokenRequest;
+	readonly scope: TokenScopeBody;
+}
+
+/**
+ * Copy `request` now, refusing a scope that could widen the token as a `token` failure.
+ *
+ * @remarks
+ * A mutable list or map is assignable to the readonly fields, so a caller can change a request while a call is
+ * waiting. Everything after this reads the copy alone: a token minted for one scope and recorded under another
+ * would be served to callers that changed nothing. Called first in each run, so an effect that is run twice asks
+ * for what the request holds at the start of each. It is synchronous, so no change can land halfway through.
+ */
+const pinRequest = (request: TokenRequest): Result.Result<PinnedRequest, GitHubAppError> => {
+	const { appId, privateKey, installationId, owner } = request;
+	return Result.mapBoth(scopeBody(request), {
+		onFailure: (reason) => GitHubAppError.of("token", reason),
+		onSuccess: (scope): PinnedRequest => {
+			const { permissions, repositories, repository_ids: repositoryIds } = scope;
+			return {
+				request: {
+					appId,
+					privateKey,
+					...(installationId !== undefined ? { installationId } : {}),
+					...(owner !== undefined ? { owner } : {}),
+					...(permissions !== undefined ? { permissions } : {}),
+					...(repositories !== undefined ? { repositories } : {}),
+					...(repositoryIds !== undefined ? { repositoryIds } : {}),
+				},
+				scope,
+			};
+		},
+	});
+};
 
 /** A store call that can never fail its caller: failures and defects become `fallback`; interruption propagates. */
 const swallowStore = <A>(effect: Effect.Effect<A>, fallback: A): Effect.Effect<A> =>
@@ -894,24 +939,26 @@ const swallowStore = <A>(effect: Effect.Effect<A>, fallback: A): Effect.Effect<A
  */
 const makeCachedToken = (token: GitHubAppShape["token"]): GitHubAppShape["cachedToken"] => {
 	const inFlight = new Map<string, Deferred.Deferred<InstallationToken, GitHubAppError>>();
-	return Effect.fn("effected.github.GitHubApp.cachedToken")(function* (request: CachedTokenRequest) {
+	return Effect.fn("effected.github.GitHubApp.cachedToken")(function* (input: CachedTokenRequest) {
+		const { installationId, margin: requestedMargin } = input;
+		const pinned = yield* Effect.fromResult(pinRequest(input));
 		// `Duration.fromInput(NaN)` is zero, not `None`, so a raw non-finite
 		// number is refused before the conversion; an infinite input converts to
 		// an infinite duration and is refused after it.
-		const input = request.margin ?? DEFAULT_CACHE_MARGIN;
+		const marginInput = requestedMargin ?? DEFAULT_CACHE_MARGIN;
 		const margin =
-			typeof input === "number" && !Number.isFinite(input)
+			typeof marginInput === "number" && !Number.isFinite(marginInput)
 				? Option.none<Duration.Duration>()
 				: Option.filter(
-						Duration.fromInput(input),
+						Duration.fromInput(marginInput),
 						(duration) => Duration.isFinite(duration) && !Duration.isNegative(duration),
 					);
 		if (Option.isNone(margin)) {
 			return yield* GitHubAppError.of("token", "the cache margin must be a finite, non-negative duration");
 		}
-		const scope = canonicalScope(yield* scopeOf(request));
-		const key = storeKey(request.installationId, scope);
-		const flight = `${request.installationId}:${scope ?? ""}`;
+		const scope = canonicalScope(pinned.scope);
+		const key = storeKey(installationId, scope);
+		const flight = `${installationId}:${scope ?? ""}`;
 		const store = yield* InstallationTokenStore;
 
 		const stored = yield* swallowStore(store.get(key), Option.none<string>());
@@ -920,7 +967,7 @@ const makeCachedToken = (token: GitHubAppShape["token"]): GitHubAppShape["cached
 			const now = yield* Clock.currentTimeMillis;
 			if (
 				Option.isSome(decoded) &&
-				decoded.value.installationId === request.installationId &&
+				decoded.value.installationId === installationId &&
 				!decoded.value.isExpired(now, margin.value)
 			) {
 				return { token: decoded.value, source: "cached" } satisfies CachedToken;
@@ -935,7 +982,7 @@ const makeCachedToken = (token: GitHubAppShape["token"]): GitHubAppShape["cached
 		}
 		const deferred = Deferred.makeUnsafe<InstallationToken, GitHubAppError>();
 		const mint = Effect.gen(function* () {
-			const minted = yield* token(request);
+			const minted = yield* token(pinned.request);
 			const now = yield* Clock.currentTimeMillis;
 			const ttlMillis = DateTime.toEpochMillis(minted.expiresAt) - Duration.toMillis(margin.value) - now;
 			// A token that will not outlive the margin is served once but never stored:
@@ -1081,9 +1128,10 @@ function makeAppWith(
 					);
 				});
 
-	const token = Effect.fn("effected.github.GitHubApp.token")(function* (request: TokenRequest) {
+	const token = Effect.fn("effected.github.GitHubApp.token")(function* (input: TokenRequest) {
 		// First, so a refused scope sends nothing, not even the walk that finds the installation.
-		const { permissions, ...repositories } = yield* scopeOf(request);
+		const { request, scope } = yield* Effect.fromResult(pinRequest(input));
+		const { permissions, ...repositories } = scope;
 		const installationId = yield* resolveInstallationId(request);
 		const client = yield* asApp(request, options);
 		const minted = yield* client
