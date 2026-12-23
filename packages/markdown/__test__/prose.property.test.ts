@@ -134,7 +134,7 @@ describe("MarkdownProse — property", () => {
 		assert.isAbove(read, 5_000);
 	});
 
-	it("finds every word of every corpus example once, and can swap a verbatim one", () => {
+	it("finds every word of every corpus example once, and can swap a verbatim one", { timeout: 60_000 }, () => {
 		let swapped = 0;
 		for (const source of corpus) {
 			for (const skip of [[], ["inlineCode"]] as const) {

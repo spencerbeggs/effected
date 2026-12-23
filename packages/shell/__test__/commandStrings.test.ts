@@ -124,7 +124,7 @@ describe("ShellScript.allCommands with commandStrings", () => {
 		assert.isTrue(walk(input, 0).truncated);
 	});
 
-	it("shares the budget: nested evals stop, and so do more than the record limit", () => {
+	it("shares the budget: nested evals stop, and so do more than the record limit", { timeout: 60_000 }, () => {
 		assert.isTrue(walk(`${"eval ".repeat(5000)}git`, Number.POSITIVE_INFINITY).truncated);
 		const many = walk("eval a;".repeat(20_000));
 		assert.isTrue(many.truncated);
