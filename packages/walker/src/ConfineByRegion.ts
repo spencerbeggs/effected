@@ -170,8 +170,9 @@ const toResult = <C>(target: string, outcome: RegionOutcome<C>): Result.Result<R
  *   counts, not the way there: a link that steps out and back in is accepted.
  *   A link met on the way answers for itself, so an outer region's link is
  *   refused when it passes through a link that leaves an inner region, and the
- *   inner link is the one named. A region's link that leads to nothing, loops
- *   or cannot be read is refused.
+ *   inner link is the one named. A region's link that leads to nothing, uses a
+ *   file as a directory (`file/`, `file/..`), loops or cannot be read is
+ *   refused.
  * - **A link stored in no region** is the caller's own and may lead anywhere.
  *   When it leads to nothing, the answer is the path it names, with
  *   `exists: false`.

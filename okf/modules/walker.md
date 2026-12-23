@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/walker/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T10:12:21Z
+  at: 2026-12-23T14:55:43Z
 x-okfit-integrity:
   generated:
-    body: b3f247ce50bb5434
+    body: 536d5cdc939a9e53
 ---
 
 # walker
@@ -558,7 +558,9 @@ rules:
   back in is accepted, and a link met on the way is judged first and is the
   one named: an outer region's link that passes through one leaving an inner
   region is refused against the inner one. A region's link that dangles,
-  loops, or meets something unreadable is refused with that region.
+  loops, or meets something unreadable is refused with that region, and so is
+  one that uses a file as a directory, `file/`, `file/.` and `file/..`
+  included: the operating system answers `ENOTDIR` to those.
 - **A link stored in no region** may lead anywhere. A dangling one answers
   the path it names with `exists: false`.
 - **A refusal without `region` is the caller's own failure**: a loop, a 41st

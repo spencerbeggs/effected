@@ -94,6 +94,9 @@ const stepsOf = (text: string, path: PathOps): Array<Step> | undefined => {
 	if (win32 && segments.some((segment) => segment !== "." && segment !== ".." && isWin32Reserved(segment))) {
 		return undefined;
 	}
+	// A trailing separator asks for a directory, as a last `.` does.
+	const last = text.at(-1);
+	if (segments.length > 0 && (last === "/" || last === path.sep)) segments.push(".");
 	return root === undefined ? segments : [{ root, resolved: false }, ...segments];
 };
 
@@ -242,8 +245,13 @@ export function* confineByRegionMachine<C>(
 	while (true) {
 		const step = pending.pop();
 		if (step === undefined) break;
-		if (step === ".") continue;
-		if (step === "..") {
+		if (step === "." || step === "..") {
+			// A region's link through `file/`, `file/.` or `file/..` cannot be opened, so it leads to nothing.
+			const through = held.at(-1);
+			if (through !== undefined && current.kind === "file") {
+				return refuse("unresolvable", through.link, through.region);
+			}
+			if (step === ".") continue;
 			current = current.parent ?? current;
 			continue;
 		}

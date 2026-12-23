@@ -11,7 +11,8 @@ changesets: ["walker-confine-by-region", "breaking-floor-effected-app", "breakin
 closes: [1794]
 ---
 
-- **Where a project mounts repositories it trusts less than itself**, and you confine a path to the project with `confineReal`, use `confineByRegion` with one region per mounted repository. `confineReal` accepts a mounted repository's link that leaves the repository but stays in the project. `confineByRegion` refuses it, and still lets the project's own links lead anywhere.
+- **Where a project mounts repositories it trusts less than itself**, and you confine a path to the project with `confineReal`, call `confineByRegion` on the original path first, with one region per mounted repository. `confineReal` accepts a mounted repository's link that leaves the repository but stays in the project, and `confineByRegion` refuses it.
+- **Keep the `confineReal` check** on the `real` path that `confineByRegion` answers, unless the project's own links may lead out of the project. `confineByRegion` lets those lead anywhere, so on its own it drops that check.
 - **Where one base is the whole rule**, keep `confineReal`. `confineByRegion` does not hold the caller's own links to any directory.
 - **Where you wrote a `WalkerSyncFileSystem` port of your own**, answer `dev` and `ino` from its stats before you use `confineByRegionSync`. Without them a region is recognised by its path alone.
 
