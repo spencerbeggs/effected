@@ -54,17 +54,27 @@ describe("entry points", () => {
 		assert.deepStrictEqual(modulesOf("src/index.ts").filter(isTesting), []);
 	});
 
-	it("./node exports the callback and the browser, and the other entries reach neither", async () => {
+	it("./node exports the callback, the browser and the store, and the other entries reach none of them", async () => {
 		const node = await import("../src/node.js");
-		assert.deepStrictEqual(Object.keys(node).sort(), ["Browser", "BrowserError", "CallbackError", "LoopbackCallback"]);
-		const isNode = (file: string) => /\/(?:node|LoopbackCallback|Browser)\.ts$/.test(file);
-		assert.lengthOf(modulesOf("src/node.ts").filter(isNode), 3);
+		assert.deepStrictEqual(Object.keys(node).sort(), [
+			"Browser",
+			"BrowserError",
+			"CallbackError",
+			"LoopbackCallback",
+			"TokenStore",
+			"TokenStoreError",
+		]);
+		const isNode = (file: string) => /\/(?:node|LoopbackCallback|Browser|TokenStore)\.ts$/.test(file);
+		assert.lengthOf(modulesOf("src/node.ts").filter(isNode), 4);
 		for (const [entry] of PLATFORM_FREE) assert.deepStrictEqual(modulesOf(entry).filter(isNode), []);
 	});
 
 	it("./node brings its own server, so the application chooses the platform layer", () => {
 		const imports = importsOf("src/node.ts");
 		assert.include(imports, "node:http");
+		// What the root may not reach, so its own check below is about something that is there.
+		assert.include(imports, "@effected/files");
+		assert.include(imports, "@effected/commands");
 		assert.deepStrictEqual(
 			imports.filter((specifier) => specifier.startsWith("@effect/")),
 			[],

@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/oauth"
-description: Sign-in for a program that acts for a person (a CLI, a local MCP server) with the OAuth authorization-code flow, PKCE and no client secret. The root holds the grant core over core HttpClient, Digest and SecureRandom, sends each token request once, and runs in Workers and browsers. A Node entry receives the callback on the loopback address and opens the browser.
+description: Sign-in for a program that acts for a person (a CLI, a local MCP server) with the OAuth authorization-code flow, PKCE and no client secret. The root holds the grant core over core HttpClient, Digest and SecureRandom, sends each token request once, and runs in Workers and browsers. A Node entry receives the callback on the loopback address, opens the browser and stores the sign-in in a private or keychain-encrypted file.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/oauth
@@ -45,15 +45,22 @@ sources:
   - id: commands-run
     resource: ../../packages/commands/src/Run.ts
     title: "Run.detach, which answers a pid and no exit"
+  - id: keychain-probe
+    resource: conversation with the repository owner
+    title: "The keychain programs tried on macOS 27.3.1 and in a debian:stable-slim container, on throwaway items"
+    last_modified: 2026-12-23T00:00:00Z
+  - id: files-atomic
+    resource: ../../packages/files/src/AtomicFile.ts
+    title: "AtomicFile.write (mode, links) and AtomicFile.withLock (owner, staleAfter, clockSkew)"
   - id: rfc-7009
     resource: https://www.rfc-editor.org/rfc/rfc7009
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T08:16:44Z
+  at: 2026-12-23T08:51:41Z
 x-okfit-integrity:
   generated:
-    body: 876ac8e2851241c3
+    body: 4225e889b25084e7
 ---
 
 # `@effected/oauth`
@@ -62,7 +69,7 @@ x-okfit-integrity:
 
 ## Tier and dependencies
 
-Boundary tier: `HttpClient`, `Digest`, `SecureRandom` and, for `./node`, `ChildProcessSpawner` come from `R`. `effect` is the only peer. The root's regular dependencies are [`http`](http.md) and [`crypto`](crypto.md). No Node module is reachable from the root or `./testing`, and neither is [`files`](files.md) or [`commands`](commands.md): what needs them belongs behind `./node`. `__test__/entrypoints.test.ts` holds that per entry, that the root does not reach `./testing`, and that `./node` imports no platform package.[^owner] `commands` is a regular dependency for `./node`, and so far only the tests use it.
+Boundary tier: `HttpClient`, `Digest`, `SecureRandom` and, for `./node`, `ChildProcessSpawner`, `FileSystem`, `Path` and `Aead` come from `R`. `effect` is the only peer. The root's regular dependencies are [`http`](http.md) and [`crypto`](crypto.md). No Node module is reachable from the root or `./testing`, and neither is [`files`](files.md) or [`commands`](commands.md): what needs them belongs behind `./node`. `__test__/entrypoints.test.ts` holds that per entry, that the root does not reach `./testing`, and that `./node` imports no platform package.[^owner] `files` writes and locks the store's file, and `commands` runs the keychain programs.
 
 ## Modules
 
@@ -78,6 +85,9 @@ Boundary tier: `HttpClient`, `Digest`, `SecureRandom` and, for `./node`, `ChildP
 | `src/node.ts` | the `./node` entry point |
 | `src/LoopbackCallback.ts` | `LoopbackCallback.listen`, `CallbackError`, and which request counts as the callback |
 | `src/Browser.ts` | `Browser.open`, `BrowserError` |
+| `src/TokenStore.ts` | `TokenStore` and its four layers, `TokenStoreError`, `SignInRecord` |
+| `src/internal/storeFile.ts` | the store file's name, its two forms and their encryption |
+| `src/internal/keychain.ts` | the system keychain through `security` and `secret-tool` |
 | `src/internal/callbackServer.ts` | the HTTP server on `127.0.0.1`: its headers and its close |
 | `src/internal/platform.ts` | the operating system and `SystemRoot`, references that a test can replace |
 | `src/internal/request.ts` | one request sent once: its limits, its scope and the guard against a repeat |
@@ -151,6 +161,58 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 - `rundll32` was not tried on a real Windows machine.
 - Neither `BrowserError` nor the span holds the URL. The spawner's own error names the arguments, so it is not kept as a cause.
 
+## The token store
+
+`TokenStore` keeps one person's sign-in for one issuer, client id and `resource` (`null` where there is none). The file is named by the first 32 hex digits of the SHA-256 of those three as a JSON array, and `.json`. A lost or replaced record ends the sign-in, which is the reason for most of these rules.
+
+**The file.** Version 1 has two forms: `protection: "file"` with the tokens in the clear, and `protection: "keychain"` with a nonce and the AES-256-GCM ciphertext, the file's name as additional data. Each write takes a new nonce.
+
+- It is written by `AtomicFile.write` with `mode: 0o600`, which gives the temporary file its mode before the first byte and syncs it before the rename.[^files-atomic] `files` has no form that syncs the directory, so a power failure right after a write can bring the old record back.
+- `links: "replace"` keeps a planted link from redirecting the write: the new file takes the link's place. `confineTo` would add nothing, as no directory lies between the store's and the file, and it refuses every write on a file system without inode numbers.
+- The store makes its directory with 0700 and its parents as usual, and leaves one that exists alone. It tightens its own file whenever it looks at it and finds it looser, as far as that is allowed. On Windows only the directory's own permissions protect the file.
+- A file that is `malformed` or of a `newer_version` is never replaced by `write`. Only `clear` removes it.
+- The text is read through core's `FileSystem`, because `AtomicFile.readText` ends its span with the text.
+
+**The key** is 32 random bytes as 64 hex digits, in one keychain item per file: the item's name is `effected-oauth-` and the same digest, its account a digest of the directory's real path. Without the account, two directories for two people would share a key, and signing one out would lock the other's file. A file moved to another directory is therefore `locked`.
+
+- It reaches the programs on stdin alone. Every failure of `Run` is dropped whole, defects included, since it holds what the child wrote. A call has 30 seconds on the `Clock`, and one more second before `SIGKILL`.
+- A lookup that finds nothing, fails or takes too long while there is an encrypted file is `locked`, for `read` and `write` alike. The file and the key stay.
+- A new key is made only where no encrypted file is, and is read back before it is used. A key left without a file is used again. No key is kept in memory between calls.
+- `layer` decides the form once, for a new file. `layerKeychain` encrypts a plain file at the next write. `layerFile` runs no keychain program, so an encrypted file is `locked` for it.
+- `clear` removes the file and then the key, and does not fail for the key.
+- `protection` for a new file looks for the item and stores nothing. It cannot promise that a new key will be kept.
+
+**The keychain programs**, as they answered on real systems. The scripted double in the tests follows this table.[^keychain-probe]
+
+| macOS 27.3.1, `/usr/bin/security`, login keychain unlocked | Exit | Output |
+| --- | --- | --- |
+| `find-generic-password -s NAME -a ACCOUNT` with no item | 44 | stderr: could not be found |
+| `security -i` with `add-generic-password -s "NAME" -a "ACCOUNT" -w "KEY"` on stdin | 0 | none |
+| `find-generic-password -s NAME -a ACCOUNT -w` | 0 | the key and a newline |
+| the same `add` again | 45 | already exists, and the first key stays |
+| the same with `-U` (not used here) | 0 | the key is replaced |
+| an unknown command on the stdin of `security -i` | 1 | so `-i` passes a failure on |
+| `delete-generic-password -s NAME -a ACCOUNT` | 0, then 44 | the item is gone |
+
+| Linux, libsecret-tools 0.21.7, gnome-keyring 48.0, `dbus-run-session` | Exit | Output |
+| --- | --- | --- |
+| any lookup without a D-Bus session | 1 | stderr: cannot autolaunch D-Bus |
+| `secret-tool lookup service NAME account ACCOUNT` with no item | 1 | none |
+| `secret-tool store --label=NAME service NAME account ACCOUNT`, the key on stdin | 0 | none |
+| the lookup | 0 | the key, no newline |
+| the same `store` again | 0 | the key is replaced |
+| `secret-tool clear service NAME account ACCOUNT` | 0, then 1 | none |
+| **the keyring is locked and has the item: lookup, or clear** | **1** | **none, as for a missing item** |
+| `store` with no keyring that can prompt | 1 | stderr: object does not exist |
+
+A locked macOS keychain, ssh and a sandbox were not tried. Only 44 on macOS, and 1 with nothing on stderr on Linux, are read as no item. Everything else is a keychain that cannot be reached.
+
+**The lock** is `AtomicFile.withLock` on `<file>.lock`, for processes and fibers alike, and `layerMemory` has one of its own with the same limit. `read`, `write` and `clear` do not take it. What the effect under it answers goes around the lock's spans, which would otherwise end with it.
+
+- It is stale only when its holder's process is gone, never by age or by a clock that was set. A laptop that sleeps in the middle of a refresh wakes with an old lock and a live holder, and a second use of its refresh token would end the sign-in. An age limit of 5 minutes was planned for longer than the longest holder that stays awake, which is under 4 minutes: 65 seconds of refresh, and up to five keychain calls of 32 seconds each.
+- The price: when a holder died and its process id is in use again, or the host's name has changed, the lock stays until the `.lock` file is removed by hand.
+- A wait ends as `busy` after 90 seconds. That is longer than a refresh with a keychain that answers, and shorter than one whose keychain calls run into their limits. The caller can ask again, and nothing is lost.
+
 ## The testing entry point
 
 `TestAuthServer.make` answers a server with its state in memory and an `HttpClient` layer that reaches nothing else, so a test runs the real `OAuthClient`, metadata read included. `make` is no Effect and the layer needs nothing: the challenge is computed over WebCrypto, which every runtime of the package has, and not by `Pkce`, whose faults it would otherwise repeat.
@@ -168,7 +230,7 @@ What it leaves out is listed in its TSDoc: registration, client secrets, `resour
 
 ## Observability
 
-`effected.oauth.OAuthClient.make`, `.exchange`, `.refresh` and `.revoke`, and `effected.oauth.OAuthMetadata.discover`, are spans at the default level. `make` opens the last one when it reads the metadata. The four that send carry `server.address` and `http.response.status_code`. `effected.oauth.LoopbackCallback.listen` and `.code` and `effected.oauth.Browser.open` carry no attribute. No metric, so the browser's helper is among the [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md).
+`effected.oauth.OAuthClient.make`, `.exchange`, `.refresh` and `.revoke`, and `effected.oauth.OAuthMetadata.discover`, are spans at the default level. `make` opens the last one when it reads the metadata. The four that send carry `server.address` and `http.response.status_code`. `effected.oauth.LoopbackCallback.listen` and `.code`, `effected.oauth.Browser.open` and `effected.oauth.TokenStore.read`, `.write`, `.clear`, `.withLock` and `.protection` carry no attribute. The package has no metric of its own. `commands` counts the keychain programs, and the browser's helper is among the [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md).
 
 [^issue-1792]: <https://github.com/spencerbeggs/effected/issues/1792>
 [^owner]: conversation with the repository owner
@@ -180,4 +242,6 @@ What it leaves out is listed in its TSDoc: registration, client secrets, `resour
 [^oidc-discovery]: <https://openid.net/specs/openid-connect-discovery-1_0.html> — sections 4.1 and 4.3
 [^rfc-8252]: <https://www.rfc-editor.org/rfc/rfc8252> — section 7.3
 [^node-spawner]: `@effect/platform-node-shared` 4.2.1, `src/NodeChildProcessSpawner.ts` — `releaseProcess`, `unref`
+[^keychain-probe]: conversation with the repository owner
+[^files-atomic]: `packages/files/src/AtomicFile.ts` — `write`, `withLock`
 [^commands-run]: `packages/commands/src/Run.ts` — `detach`

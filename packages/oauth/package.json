@@ -35,11 +35,13 @@
 	"dependencies": {
 		"@effected/commands": "workspace:^",
 		"@effected/crypto": "workspace:^",
+		"@effected/files": "workspace:^",
 		"@effected/http": "workspace:^"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
+		"@effected/memfs": "workspace:*",
 		"@effected/testing": "workspace:*",
 		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
