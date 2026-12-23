@@ -41,10 +41,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T07:32:33Z
+  at: 2026-12-23T07:42:26Z
 x-okfit-integrity:
   generated:
-    body: 45ca1cb754c7b53b
+    body: de0fce40fbf9618b
 ---
 
 # `@effected/oauth`
@@ -53,7 +53,7 @@ x-okfit-integrity:
 
 ## Tier and dependencies
 
-Boundary tier: `HttpClient`, `Digest` and `SecureRandom` come from `R`. `effect` is the only peer. The root's regular dependencies are [`http`](http.md) and [`crypto`](crypto.md). No `node:` import is reachable from the root, and neither is [`files`](files.md) or [`commands`](commands.md): what needs them belongs behind a Node entry point of its own. `__test__/entrypoints.test.ts` holds that per entry.[^owner]
+Boundary tier: `HttpClient`, `Digest` and `SecureRandom` come from `R`. `effect` is the only peer. The root's regular dependencies are [`http`](http.md) and [`crypto`](crypto.md). No `node:` import is reachable from the root or `./testing`, and neither is [`files`](files.md) or [`commands`](commands.md): what needs them belongs behind a Node entry point of its own. `__test__/entrypoints.test.ts` holds that per entry, and that the root does not reach `./testing`.[^owner]
 
 ## Modules
 
@@ -64,6 +64,8 @@ Boundary tier: `HttpClient`, `Digest` and `SecureRandom` come from `R`. `effect`
 | `src/OAuthError.ts` | `OAuthExpired`, `OAuthRequestFailed`, `OAuthSaveFailed`, `OAuthMetadataError` |
 | `src/OAuthClient.ts` | `OAuthClient.make` and the client's four steps |
 | `src/OAuthMetadata.ts` | `OAuthMetadata.discover`, the public side of `src/internal/discovery.ts` |
+| `src/testing.ts` | the `./testing` entry point, which exports `TestAuthServer` alone |
+| `src/TestAuthServer.ts` | an authorization server in memory, behind an `HttpClient` layer |
 | `src/internal/request.ts` | one request sent once: its limits, its scope and the guard against a repeat |
 | `src/internal/tokenRequest.ts` | one form with secrets posted through it, and `OAuthRequestFailed`'s messages |
 | `src/internal/discovery.ts` | an issuer's endpoints from its published metadata |
@@ -111,6 +113,19 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 
 `refresh` is uninterruptible from its request through `validate` and `save`. A `save` that fails is `OAuthSaveFailed`, which holds the new tokens; one that dies is a defect, and they are lost. A `validate` that fails revokes the new tokens within 5 seconds, best effort, and keeps its own error. An `exchange` interrupted while `validate` runs revokes its tokens the same way. `validate` has the same time limit as a request, 30 seconds unless `timeout` says otherwise, which holds in the uninterruptible region. Past it the new tokens are revoked the same way, `save` is not run, and the step fails as `not_validated`. That is a reason of its own because the issuer did answer: after a refresh the old token is spent and the new one revoked, where `no_answer` leaves both in doubt. `save` has no limit in the client; its caller bounds it. `validate`'s services come from where the client was made, and from the calling step where that has the same one.
 
+## The testing entry point
+
+`TestAuthServer.make` answers a server with its state in memory and an `HttpClient` layer that reaches nothing else, so a test runs the real `OAuthClient`, metadata read included. `make` is no Effect and the layer needs nothing: the challenge is checked over WebCrypto, which every runtime of the package has.
+
+- It is as strict as an issuer may be. A code is bound to its client, `redirect_uri` and challenge and is good once. A second use of a code, or of a rotated refresh token, ends the sign-in with every token of it, as RFC 6749 advises for codes.[^rfc-6749] With `graceMs`, one second use of a refresh token within that time is answered with tokens of its own, and those of the first use stay good.
+- `signInEnded` says only that the server ended a sign-in for a second use. A revocation is the client's own doing and does not count, so a test that signs out can still assert `false`.
+- A request is acted on in one synchronous step after everything that is awaited, so of two fibers with one token exactly one is first.
+- `next` queues what happens to later token and revocation requests, one each, and never touches a metadata read. Only `drop_answer` acts on the request. `offline` fails with a `TransportError` for the very request object, with a refused `connect` as its cause, which is what `not_sent` asks for, and does not record the request.
+- `refuse` is 401 `invalid_client`: a code that the client reads neither as an ended sign-in nor, on a revocation, as a token already gone.
+- Its codes and tokens are counted, not random, and `requests` shows them in the clear.
+
+What it leaves out is listed in its TSDoc: registration, client secrets, an API that checks access tokens, and any age of codes and refresh tokens.
+
 ## Observability
 
 `effected.oauth.OAuthClient.make`, `.exchange`, `.refresh` and `.revoke`, and `effected.oauth.OAuthMetadata.discover`, are spans at the default level. `make` opens the last one when it reads the metadata. The four that send carry `server.address` and `http.response.status_code`. No metric.
@@ -119,5 +134,6 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 [^owner]: conversation with the repository owner
 [^core-http-client]: `.repos/effect/packages/effect/src/http/HttpClient.ts` — `make`, `endSpanWithStatusError`, `withScope`
 [^http-tracing]: `packages/http/src/HttpTracing.ts` — `HttpTracing.withoutPropagation`
+[^rfc-6749]: <https://www.rfc-editor.org/rfc/rfc6749> — section 4.1.2
 [^rfc-8414]: <https://www.rfc-editor.org/rfc/rfc8414> — sections 3.1 to 3.3
 [^oidc-discovery]: <https://openid.net/specs/openid-connect-discovery-1_0.html> — sections 4.1 and 4.3

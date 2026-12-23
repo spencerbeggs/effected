@@ -6,14 +6,22 @@ import { ModuleGraph } from "@effected/testing";
 
 const PACKAGE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The entry points that run in Workers and browsers. A new one is one line here. */
-const PLATFORM_FREE: ReadonlyArray<string> = ["src/index.ts"];
+/**
+ * The entry points that run in Workers and browsers, each with a package that only a module behind it imports. A new
+ * one is one line here.
+ */
+const PLATFORM_FREE: ReadonlyArray<readonly [entry: string, behind: string]> = [
+	["src/index.ts", "@effected/http"],
+	["src/testing.ts", "@effected/crypto"],
+];
 
-/** Every import specifier reachable from `entry`, with the module that wrote it, types and dynamic imports included. */
+/** Every module reachable from `entry`, types and dynamic imports included. */
+const modulesOf = (entry: string): ReadonlyArray<string> =>
+	ModuleGraph.walk(resolve(PACKAGE, entry), { extension: ".ts" }).modules;
+
+/** Every import specifier those modules write. */
 const importsOf = (entry: string): ReadonlyArray<string> =>
-	ModuleGraph.walk(resolve(PACKAGE, entry), { extension: ".ts" }).modules.flatMap((file) =>
-		ModuleGraph.specifiers(readFileSync(file, "utf8")),
-	);
+	modulesOf(entry).flatMap((file) => ModuleGraph.specifiers(readFileSync(file, "utf8")));
 
 /** What only Node has, or what the kit's Node-side packages bring. */
 const isNodeOnly = (specifier: string): boolean =>
@@ -37,11 +45,19 @@ describe("entry points", () => {
 		assert.isFalse(reexported.some((specifier) => specifier.includes("internal")));
 	});
 
-	for (const entry of PLATFORM_FREE) {
+	it("./testing exports the authorization server alone, and the root does not reach it", async () => {
+		const testing = await import("../src/testing.js");
+		assert.deepStrictEqual(Object.keys(testing), ["TestAuthServer"]);
+		const isTesting = (file: string) => /\/(?:testing|TestAuthServer)\.ts$/.test(file);
+		assert.lengthOf(modulesOf("src/testing.ts").filter(isTesting), 2);
+		assert.deepStrictEqual(modulesOf("src/index.ts").filter(isTesting), []);
+	});
+
+	for (const [entry, behind] of PLATFORM_FREE) {
 		it(`${entry} reaches nothing of Node`, () => {
 			const imports = importsOf(entry);
 			// The control: the walk goes through to a module only another module imports.
-			assert.include(imports, "@effected/http");
+			assert.include(imports, behind);
 			assert.deepStrictEqual(imports.filter(isNodeOnly), []);
 		});
 	}
