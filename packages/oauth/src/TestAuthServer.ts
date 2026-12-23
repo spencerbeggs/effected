@@ -1,8 +1,8 @@
-import { Clock, Effect, Layer, Redacted } from "effect";
+import { Clock, Effect, Layer } from "effect";
 import { Digest } from "effect/crypto";
+import { Base64Url } from "effect/encoding";
 import type { HttpBody, HttpClientRequest } from "effect/http";
-import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
-import { Pkce } from "./Pkce.js";
+import { HttpClient, HttpClientError, HttpClientResponse, UrlParams } from "effect/http";
 
 /**
  * How a {@link TestAuthServer} answers sign-ins.
@@ -44,16 +44,32 @@ export type TestAuthBehaviour =
 	"hang" | "html" | "refuse" | "drop_answer" | "offline" | { readonly status: number; readonly body: string };
 
 /**
- * One request that arrived at a {@link TestAuthServer}.
+ * One request that arrived at the token or revocation endpoint of a
+ * {@link TestAuthServer}, whether or not it was a proper one.
  *
  * @public
  */
 export interface TestAuthRequest {
-	/** What it asked for, by `OAuthClient`'s name for the step. */
-	readonly operation: "exchange" | "refresh" | "revoke";
-	/** The form it sent, secrets in the clear. */
-	readonly form: Readonly<Record<string, string>>;
+	/**
+	 * What it asked for, by `OAuthClient`'s name for the step. A request to the
+	 * token endpoint that names no grant the server knows is `unknown`.
+	 */
+	readonly operation: "exchange" | "refresh" | "revoke" | "unknown";
+	/**
+	 * The fields it sent, secrets in the clear, with those of the address's query
+	 * among them. A field sent more than once is the list of its values.
+	 */
+	readonly form: Readonly<Record<string, string | ReadonlyArray<string>>>;
+	/**
+	 * The text of a body that was not sent as a form, such as JSON. It is absent
+	 * where the body was a form or empty. A body that is neither text nor bytes
+	 * is not read, and is its kind alone: `<FormData>`, `<Stream>` or `<Raw>`.
+	 */
+	readonly unreadable?: string;
 }
+
+/** The fields of a proper request, each sent once. */
+type Form = Readonly<Record<string, string>>;
 
 /** One person's consent and every token that came of it. */
 interface SignIn {
@@ -105,15 +121,49 @@ const refusal = (error: string, status = 400) => Response.json({ error }, { stat
 const scripted = ({ status, body }: { readonly status: number; readonly body: string }) =>
 	new Response(body === "" ? null : body, { status });
 
-/** The fields of a form sent as text or bytes, as `HttpClientRequest.bodyUrlParams` does. Any other body has none. */
-const formOf = (body: HttpBody.HttpBody): Readonly<Record<string, string>> =>
-	body._tag === "Uint8Array" ? Object.fromEntries(new URLSearchParams(new TextDecoder().decode(body.body))) : {};
+/** What can be read of a body, or `undefined` for one that is neither text nor bytes. */
+const textOf = (body: HttpBody.HttpBody): string | undefined => {
+	if (body._tag === "Empty") return "";
+	if (body._tag === "Uint8Array") return new TextDecoder().decode(body.body);
+	return body._tag === "Raw" && typeof body.body === "string" ? body.body : undefined;
+};
 
-const operationOf = (address: string, grantType: string | undefined): TestAuthRequest["operation"] | undefined => {
+const isFormType = (contentType: string | undefined): boolean =>
+	contentType?.split(";")[0]?.trim().toLowerCase() === "application/x-www-form-urlencoded";
+
+const operationOf = (address: string, grantType: unknown): TestAuthRequest["operation"] => {
 	if (address === REVOKE) return "revoke";
 	if (grantType === "authorization_code") return "exchange";
-	return grantType === "refresh_token" ? "refresh" : undefined;
+	return grantType === "refresh_token" ? "refresh" : "unknown";
 };
+
+/** What arrived in a request to the endpoint at `address`, however it was sent. */
+const recordOf = (request: HttpClientRequest.HttpClientRequest, url: URL, address: string): TestAuthRequest => {
+	const text = textOf(request.body);
+	const isForm = text !== undefined && isFormType(request.headers["content-type"]);
+	const form = UrlParams.toReadonlyRecord(
+		UrlParams.fromInput([...url.searchParams, ...new URLSearchParams(isForm ? text : "")]),
+	);
+	return {
+		operation: operationOf(address, form.grant_type),
+		form,
+		...(isForm || text === "" ? {} : { unreadable: text ?? `<${request.body._tag}>` }),
+	};
+};
+
+/** Whether each field was sent once. */
+const isSingle = (form: TestAuthRequest["form"]): form is Form =>
+	Object.values(form).every((value) => typeof value === "string");
+
+/** The verifiers RFC 7636 section 4.1 allows. */
+const VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/u;
+
+/** The `S256` challenge of `verifier`, computed here and not by `Pkce`, so that a fault there is not repeated. */
+const challengeOf = (verifier: string): Effect.Effect<string> =>
+	Digest.Digest.use((digest) => digest.digest(Digest.sha256, new TextEncoder().encode(verifier))).pipe(
+		Effect.map(Base64Url.encode),
+		Effect.provide(Digest.layerWebCrypto),
+	);
 
 /** A transport's failure in the system call `syscall`, shaped as Node gives it. */
 const lost = (request: HttpClientRequest.HttpClientRequest, code: string, syscall: string) =>
@@ -137,22 +187,29 @@ const lost = (request: HttpClientRequest.HttpClientRequest, code: string, syscal
  * - A code is good once, for the client and `redirect_uri` it was given to and
  *   the PKCE verifier of its challenge. A second use ends the sign-in it began.
  *   A use refused for another reason leaves it good.
+ * - A verifier is 43 to 128 of the characters RFC 7636 allows.
  * - A refresh token is good once, for its own client, and the answer brings
  *   the next one. A second use ends the whole sign-in, so that its newest token
  *   stops working too. Within `graceMs` of the first use, one second use is
  *   answered with tokens of its own instead, and those of the first stay good.
  * - Revoking a refresh token ends its sign-in, and that is not counted in
  *   {@link TestAuthServer.signInEnded}.
+ * - A request is a `POST` of one form, sent as
+ *   `application/x-www-form-urlencoded`, with no query on the address and no
+ *   field twice. Any other is refused as `invalid_request`, spends nothing, and
+ *   is in {@link TestAuthServer.requests} all the same.
  *
  * Time is read from the `Clock`, so `TestClock` drives `graceMs` and the expiry
  * of a token set. A request is acted on in one step: of two fibers that send
- * the same token at once, one is first and the other is a second use.
+ * the same token at once, one is first and the other is a second use. It is
+ * acted on to its end even when its caller is interrupted meanwhile.
  *
  * It does not model:
  *
  * - The person: `authorize` consents at once, to any client, `redirect_uri`,
  *   scope and resource. A real issuer knows which it has registered.
- * - A client secret, which is not looked at.
+ * - A client secret, and a `resource` or `scope` on a token request. None is
+ *   looked at: a grant has the scope that was consented to.
  * - An API. Nothing checks an access token, and revoking one changes nothing.
  * - An end of its own for codes, refresh tokens and sign-ins. None is ever too
  *   old.
@@ -212,15 +269,15 @@ export class TestAuthServer {
 	readonly authorize: (url: string) => Effect.Effect<{ readonly code: string; readonly state: string }>;
 
 	/**
-	 * The exchanges, refreshes and revocations that arrived so far, in order,
-	 * whatever they were answered. Metadata reads are not in it.
+	 * Every request that arrived at the token or revocation endpoint so far, in
+	 * order, whatever it was answered. Metadata reads are not in it.
 	 */
 	readonly requests: Effect.Effect<ReadonlyArray<TestAuthRequest>>;
 
 	/**
-	 * Sets what happens to the next exchange, refresh or revocation. Called again
-	 * before that one, it sets what happens to the one after. Metadata reads are
-	 * always answered normally.
+	 * Sets what happens to the next request to the token or revocation endpoint.
+	 * Called again before that one, it sets what happens to the one after.
+	 * Metadata reads are always answered normally.
 	 *
 	 * @remarks
 	 * A status and body that no answer can have, such as 204 with text, are a
@@ -228,7 +285,16 @@ export class TestAuthServer {
 	 */
 	readonly next: (behaviour: TestAuthBehaviour) => Effect.Effect<void>;
 
-	/** Whether the server has ended a sign-in because one of its codes or refresh tokens was used again. */
+	/**
+	 * Whether the server has ended a sign-in because one of its codes or refresh
+	 * tokens was used again.
+	 *
+	 * @remarks
+	 * `false` does not prove that a token was sent once. A request met by `hang`,
+	 * `html`, `refuse` or a scripted answer spent nothing, so sending its token
+	 * again is a first use. After a revocation the sign-in is over already, and a
+	 * second use leaves this `false`. Count {@link TestAuthServer.requests} there.
+	 */
 	readonly signInEnded: Effect.Effect<boolean>;
 
 	private constructor(
@@ -270,7 +336,7 @@ export class TestAuthServer {
 			});
 		};
 
-		const exchange = (form: TestAuthRequest["form"], challenge: string) => {
+		const exchange = (form: Form, challenge: string) => {
 			const code = codes.get(form.code ?? "");
 			if (code === undefined || code.signIn.over || code.signIn.clientId !== form.client_id) {
 				return refusal("invalid_grant");
@@ -281,7 +347,7 @@ export class TestAuthServer {
 			return grant(code.signIn);
 		};
 
-		const refresh = (form: TestAuthRequest["form"], now: number) => {
+		const refresh = (form: Form, now: number) => {
 			const token = refreshTokens.get(form.refresh_token ?? "");
 			if (token === undefined || token.signIn.over || token.signIn.clientId !== form.client_id) {
 				return refusal("invalid_grant");
@@ -295,7 +361,7 @@ export class TestAuthServer {
 			return grant(token.signIn);
 		};
 
-		const revoke = (form: TestAuthRequest["form"]) => {
+		const revoke = (form: Form) => {
 			const token = refreshTokens.get(form.token ?? "");
 			// RFC 7009 has a token that is unknown, or already gone, count as revoked.
 			if (token === undefined) return new Response(null);
@@ -305,41 +371,49 @@ export class TestAuthServer {
 		};
 
 		/** Acts on a request and answers it. Whatever has to be awaited comes first, so that nothing divides the act. */
-		const act = ({ operation, form }: TestAuthRequest): Effect.Effect<Response> => {
+		const act = (operation: TestAuthRequest["operation"], form: Form): Effect.Effect<Response> => {
 			switch (operation) {
-				case "exchange":
-					return Pkce.challengeOf(Redacted.make(form.code_verifier ?? "")).pipe(
-						Effect.map((challenge) => exchange(form, challenge)),
-						Effect.provide(Digest.layerWebCrypto),
-					);
+				case "exchange": {
+					const verifier = form.code_verifier ?? "";
+					return VERIFIER.test(verifier)
+						? Effect.map(challengeOf(verifier), (challenge) => exchange(form, challenge))
+						: Effect.succeed(refusal("invalid_request"));
+				}
 				case "refresh":
 					return Effect.map(Clock.currentTimeMillis, (now) => refresh(form, now));
 				case "revoke":
 					return Effect.sync(() => revoke(form));
+				case "unknown":
+					return Effect.succeed(refusal(form.grant_type === undefined ? "invalid_request" : "unsupported_grant_type"));
 			}
 		};
 
-		const client = HttpClient.make((request, url) =>
+		// Uninterruptible: what arrived is acted on to its end, whatever became of the caller. Only the wait of `hang` is not.
+		const respond = (
+			request: HttpClientRequest.HttpClientRequest,
+			url: URL,
+			restore: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>,
+		): Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError> =>
 			Effect.suspend(() => {
 				const answer = (response: Response) => HttpClientResponse.fromWeb(request, response);
-				const address = url.href;
-				if (request.method === "GET" && METADATA.includes(address)) return Effect.succeed(answer(metadata()));
-				if (request.method !== "POST" || (address !== TOKEN && address !== REVOKE)) {
+				if (request.method === "GET" && METADATA.includes(url.href)) return Effect.succeed(answer(metadata()));
+				const address = `${url.origin}${url.pathname}`;
+				if (address !== TOKEN && address !== REVOKE) {
 					return Effect.succeed(answer(new Response(null, { status: 404 })));
 				}
-				const form = formOf(request.body);
-				const operation = operationOf(address, form.grant_type);
-				if (operation === undefined) return Effect.succeed(answer(refusal("unsupported_grant_type")));
 
 				const behaviour = behaviours.shift();
 				if (behaviour === "offline") return lost(request, "ECONNREFUSED", "connect");
-				const arrived: TestAuthRequest = { operation, form };
+				const arrived = recordOf(request, url, address);
 				requests.push(arrived);
-				if (behaviour === undefined) return Effect.map(act(arrived), answer);
-				if (behaviour === "drop_answer") {
-					return Effect.andThen(act(arrived), lost(request, "ECONNRESET", "read"));
-				}
-				if (behaviour === "hang") return Effect.never;
+				const { operation, form, unreadable } = arrived;
+				const acted =
+					request.method === "POST" && url.search === "" && unreadable === undefined && isSingle(form)
+						? act(operation, form)
+						: Effect.succeed(refusal("invalid_request"));
+				if (behaviour === undefined) return Effect.map(acted, answer);
+				if (behaviour === "drop_answer") return Effect.andThen(acted, lost(request, "ECONNRESET", "read"));
+				if (behaviour === "hang") return restore(Effect.never);
 				if (behaviour === "refuse") return Effect.succeed(answer(refusal("invalid_client", 401)));
 				if (behaviour === "html") {
 					const page = new Response("<!doctype html><title>Sign in</title>", {
@@ -348,7 +422,9 @@ export class TestAuthServer {
 					return Effect.succeed(answer(page));
 				}
 				return Effect.succeed(answer(scripted(behaviour)));
-			}),
+			});
+		const client = HttpClient.make((request, url) =>
+			Effect.uninterruptibleMask((restore) => respond(request, url, restore)),
 		);
 
 		const authorize: TestAuthServer["authorize"] = (text) =>

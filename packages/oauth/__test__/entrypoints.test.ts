@@ -12,7 +12,7 @@ const PACKAGE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
  */
 const PLATFORM_FREE: ReadonlyArray<readonly [entry: string, behind: string]> = [
 	["src/index.ts", "@effected/http"],
-	["src/testing.ts", "@effected/crypto"],
+	["src/testing.ts", "effect/crypto"],
 ];
 
 /** Every module reachable from `entry`, types and dynamic imports included. */

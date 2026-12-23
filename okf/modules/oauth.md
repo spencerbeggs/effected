@@ -41,10 +41,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T07:42:26Z
+  at: 2026-12-23T07:50:41Z
 x-okfit-integrity:
   generated:
-    body: de0fce40fbf9618b
+    body: b3b9b98e2b9eeaed
 ---
 
 # `@effected/oauth`
@@ -115,16 +115,18 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 
 ## The testing entry point
 
-`TestAuthServer.make` answers a server with its state in memory and an `HttpClient` layer that reaches nothing else, so a test runs the real `OAuthClient`, metadata read included. `make` is no Effect and the layer needs nothing: the challenge is checked over WebCrypto, which every runtime of the package has.
+`TestAuthServer.make` answers a server with its state in memory and an `HttpClient` layer that reaches nothing else, so a test runs the real `OAuthClient`, metadata read included. `make` is no Effect and the layer needs nothing: the challenge is computed over WebCrypto, which every runtime of the package has, and not by `Pkce`, whose faults it would otherwise repeat.
 
 - It is as strict as an issuer may be. A code is bound to its client, `redirect_uri` and challenge and is good once. A second use of a code, or of a rotated refresh token, ends the sign-in with every token of it, as RFC 6749 advises for codes.[^rfc-6749] With `graceMs`, one second use of a refresh token within that time is answered with tokens of its own, and those of the first use stay good.
-- `signInEnded` says only that the server ended a sign-in for a second use. A revocation is the client's own doing and does not count, so a test that signs out can still assert `false`.
-- A request is acted on in one synchronous step after everything that is awaited, so of two fibers with one token exactly one is first.
-- `next` queues what happens to later token and revocation requests, one each, and never touches a metadata read. Only `drop_answer` acts on the request. `offline` fails with a `TransportError` for the very request object, with a refused `connect` as its cause, which is what `not_sent` asks for, and does not record the request.
+- A request is one `POST` of one form with no query and no field twice, and a verifier has the length and characters of RFC 7636.[^rfc-7636] Anything else is `invalid_request`.
+- `requests` holds every request to the token and revocation endpoints, matched by origin and path, so a token that reached them in another shape is seen too. One that names no known grant is `unknown`. Query fields are among the form's, a repeated field is the list of its values, and `unreadable` is the text of a body that is no form, or the kind of one that is neither text nor bytes.
+- `signInEnded` says only that the server ended a sign-in for a second use. A revocation is the client's own doing and does not count, so a test that signs out can still assert `false`. It stays `false` too where a token was sent twice and the first use spent nothing, as after `hang` or `refuse`; there `requests` is the proof.
+- A request is acted on in one synchronous step after everything that is awaited, so of two fibers with one token exactly one is first. The request is uninterruptible from its arrival, but for the wait of `hang`: a real issuer acts on what arrived, and a client that is interrupted and sends its code again must fail here as it does there.
+- `next` queues what happens to later requests to those endpoints, one each, and never touches a metadata read. Only `drop_answer` acts on the request. `offline` fails with a `TransportError` for the very request object, with a refused `connect` as its cause, which is what `not_sent` asks for, and does not record the request.
 - `refuse` is 401 `invalid_client`: a code that the client reads neither as an ended sign-in nor, on a revocation, as a token already gone.
 - Its codes and tokens are counted, not random, and `requests` shows them in the clear.
 
-What it leaves out is listed in its TSDoc: registration, client secrets, an API that checks access tokens, and any age of codes and refresh tokens.
+What it leaves out is listed in its TSDoc: registration, client secrets, `resource` and `scope` on a token request, an API that checks access tokens, and any age of codes and refresh tokens.
 
 ## Observability
 
@@ -135,5 +137,6 @@ What it leaves out is listed in its TSDoc: registration, client secrets, an API 
 [^core-http-client]: `.repos/effect/packages/effect/src/http/HttpClient.ts` — `make`, `endSpanWithStatusError`, `withScope`
 [^http-tracing]: `packages/http/src/HttpTracing.ts` — `HttpTracing.withoutPropagation`
 [^rfc-6749]: <https://www.rfc-editor.org/rfc/rfc6749> — section 4.1.2
+[^rfc-7636]: <https://www.rfc-editor.org/rfc/rfc7636> — section 4.1
 [^rfc-8414]: <https://www.rfc-editor.org/rfc/rfc8414> — sections 3.1 to 3.3
 [^oidc-discovery]: <https://openid.net/specs/openid-connect-discovery-1_0.html> — sections 4.1 and 4.3

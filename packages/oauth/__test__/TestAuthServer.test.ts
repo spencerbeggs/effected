@@ -1,13 +1,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Clock, Effect, Exit, Fiber, Layer, Redacted } from "effect";
-import { Digest, SecureRandom } from "effect/crypto";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import { Digest, SecureRandom, WebCrypto } from "effect/crypto";
+import { HttpBody, HttpClient, HttpClientRequest } from "effect/http";
 import { TestClock } from "effect/testing";
 import type { OAuthExpired, OAuthRequestFailed } from "../src/index.js";
-import { OAuthClient, OAuthMetadata, Pkce, TokenSet } from "../src/index.js";
-import type { TestAuthBehaviour } from "../src/testing.js";
+import { OAuthClient, Pkce, TokenSet } from "../src/index.js";
+import type { TestAuthBehaviour, TestAuthRequest } from "../src/testing.js";
 import { TestAuthServer } from "../src/testing.js";
 import { CLIENT_ID, REDIRECT_URI, RESOURCE } from "./support/client.js";
+import { gate } from "./support/fetch.js";
 
 const Crypto = Layer.merge(Digest.layerWebCrypto, SecureRandom.layerWebCrypto);
 
@@ -56,6 +57,25 @@ const facts = (error: OAuthExpired | OAuthRequestFailed) =>
 
 const failureOf = <A, R>(step: Effect.Effect<A, OAuthExpired | OAuthRequestFailed, R>) =>
 	Effect.map(Effect.flip(step), facts);
+
+const ENDPOINT = { token: "https://issuer.example.com/oauth/token", revoke: "https://issuer.example.com/oauth/revoke" };
+
+/** What the server answers to a request the real client would not send. */
+const answerTo = (server: TestAuthServer, request: HttpClientRequest.HttpClientRequest) =>
+	HttpClient.execute(request).pipe(
+		Effect.flatMap((response) => Effect.all([Effect.succeed(response.status), response.json])),
+		Effect.provide(server.layer),
+	);
+
+const refreshForm = (token: string) => ({ client_id: CLIENT_ID, grant_type: "refresh_token", refresh_token: token });
+
+const FORM = "application/x-www-form-urlencoded";
+
+/** Waits until `count` requests have arrived. */
+const arrived = (server: TestAuthServer, count: number): Effect.Effect<void> =>
+	Effect.flatMap(server.requests, (requests) =>
+		requests.length >= count ? Effect.void : Effect.andThen(Effect.yieldNow, arrived(server, count)),
+	);
 
 /** Runs a step to its end, past the client's time limit where it waits that long. */
 const pastLimit = <A, E, R>(step: Effect.Effect<A, E, R>) =>
@@ -110,26 +130,111 @@ describe("TestAuthServer", () => {
 			assert.strictEqual(status, 200);
 			assert.strictEqual(JSON.parse(text).issuer, server.issuer);
 			assert.deepStrictEqual(yield* get("/.well-known/openid-configuration"), [status, text]);
-			for (const path of ["/", "/.well-known/jwks.json", new URL(JSON.parse(text).token_endpoint).pathname]) {
+			for (const path of ["/", "/.well-known/jwks.json", "/oauth/token/"]) {
 				assert.strictEqual((yield* get(path))[0], 404, path);
 			}
 		}),
 	);
 
-	it.effect("answers a grant it does not know as unsupported, and does not record it", () =>
-		Effect.gen(function* () {
-			const server = TestAuthServer.make();
-			const { token } = yield* OAuthMetadata.discover(server.issuer).pipe(Effect.provide(server.layer));
-			const post = (form: Record<string, string>) =>
-				HttpClient.execute(HttpClientRequest.bodyUrlParams(HttpClientRequest.post(token), form)).pipe(
-					Effect.flatMap((response) => Effect.all([Effect.succeed(response.status), response.json])),
-					Effect.provide(server.layer),
-				);
-			assert.deepStrictEqual(yield* post({ grant_type: "password" }), [400, { error: "unsupported_grant_type" }]);
-			assert.deepStrictEqual(yield* post({}), [400, { error: "unsupported_grant_type" }]);
-			assert.deepStrictEqual(yield* server.requests, []);
-		}),
-	);
+	describe("a request that is no proper grant", () => {
+		const secret = "test-refresh-token-1";
+		const post = HttpClientRequest.post(ENDPOINT.token);
+		const form = refreshForm(secret);
+		const json = JSON.stringify(form);
+		const stream = new ReadableStream<Uint8Array>();
+		const cases: ReadonlyArray<{
+			readonly what: string;
+			readonly request: HttpClientRequest.HttpClientRequest;
+			readonly error?: string;
+			readonly recorded: TestAuthRequest;
+		}> = [
+			{
+				what: "another grant type",
+				request: HttpClientRequest.bodyUrlParams(post, { ...form, grant_type: "password" }),
+				error: "unsupported_grant_type",
+				recorded: { operation: "unknown", form: { ...form, grant_type: "password" } },
+			},
+			{
+				what: "no grant type",
+				request: HttpClientRequest.bodyUrlParams(post, { refresh_token: secret }),
+				recorded: { operation: "unknown", form: { refresh_token: secret } },
+			},
+			{ what: "no body", request: post, recorded: { operation: "unknown", form: {} } },
+			{
+				what: "a JSON body",
+				request: HttpClientRequest.bodyJsonUnsafe(post, form),
+				recorded: { operation: "unknown", form: {}, unreadable: json },
+			},
+			{
+				what: "a form sent as text/plain",
+				request: HttpClientRequest.bodyText(post, "grant_type=refresh_token", "text/plain"),
+				recorded: { operation: "unknown", form: {}, unreadable: "grant_type=refresh_token" },
+			},
+			{
+				what: "a body that is not text",
+				request: HttpClientRequest.setBody(post, HttpBody.raw(stream, { contentType: FORM })),
+				recorded: { operation: "unknown", form: {}, unreadable: "<Raw>" },
+			},
+			{
+				what: "the token in the query",
+				request: HttpClientRequest.bodyUrlParams(HttpClientRequest.post(`${ENDPOINT.token}?refresh_token=${secret}`), {
+					client_id: CLIENT_ID,
+					grant_type: "refresh_token",
+				}),
+				recorded: { operation: "refresh", form },
+			},
+			{
+				what: "a query beside a whole form",
+				request: HttpClientRequest.bodyUrlParams(HttpClientRequest.post(`${ENDPOINT.token}?trace=1`), form),
+				recorded: { operation: "refresh", form: { trace: "1", ...form } },
+			},
+			{
+				what: "a field sent twice",
+				request: HttpClientRequest.bodyUrlParams(post, [...Object.entries(form), ["refresh_token", secret]]),
+				recorded: { operation: "refresh", form: { ...form, refresh_token: [secret, secret] } },
+			},
+			{
+				what: "GET",
+				request: HttpClientRequest.get(ENDPOINT.token, { urlParams: form }),
+				recorded: { operation: "refresh", form },
+			},
+			{
+				what: "PUT of a whole form",
+				request: HttpClientRequest.bodyUrlParams(HttpClientRequest.put(ENDPOINT.token), form),
+				recorded: { operation: "refresh", form },
+			},
+			{
+				what: "a revocation in JSON",
+				request: HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post(ENDPOINT.revoke), { token: secret }),
+				recorded: { operation: "revoke", form: {}, unreadable: JSON.stringify({ token: secret }) },
+			},
+		];
+		for (const { what, request, error = "invalid_request", recorded } of cases) {
+			it.effect(`${what}: is refused, recorded and answered as next says, and spends nothing`, () =>
+				Effect.gen(function* () {
+					const server = TestAuthServer.make();
+					const { client, tokens } = yield* signIn(server);
+					assert.strictEqual(refreshTokenOf(tokens), secret);
+					assert.deepStrictEqual(yield* answerTo(server, request), [400, { error }]);
+					assert.deepStrictEqual((yield* server.requests).slice(1), [recorded]);
+					yield* server.next("refuse");
+					assert.deepStrictEqual(yield* answerTo(server, request), [401, { error: "invalid_client" }]);
+					assert.lengthOf(yield* server.requests, 3);
+					yield* client.refresh({ tokens });
+				}),
+			);
+		}
+
+		it.effect("a content type with a charset, in any case, is still a form", () =>
+			Effect.gen(function* () {
+				const server = TestAuthServer.make();
+				yield* signIn(server);
+				const body = new URLSearchParams(form).toString();
+				const request = HttpClientRequest.bodyText(post, body, "Application/X-WWW-Form-Urlencoded; charset=utf-8");
+				assert.strictEqual((yield* answerTo(server, request))[0], 200);
+			}),
+		);
+	});
 
 	it.effect("gives each code and token once, to every sign-in", () =>
 		Effect.gen(function* () {
@@ -149,7 +254,7 @@ describe("TestAuthServer", () => {
 
 	describe("a code", () => {
 		const wrong = {
-			"another verifier": { verifier: Redacted.make("another-verifier") },
+			"another verifier": { verifier: Redacted.make("another-verifier".padEnd(43, "-")) },
 			"another redirect_uri": { redirectUri: "http://127.0.0.1:50999/callback" },
 			"a code nobody was given": { code: Redacted.make("test-code-nobody") },
 		};
@@ -185,6 +290,123 @@ describe("TestAuthServer", () => {
 				assert.strictEqual(yield* failureOf(client.exchange(request)), "refused 400 invalid_grant");
 				assert.isTrue(yield* server.signInEnded);
 				assert.strictEqual(yield* failureOf(client.refresh({ tokens })), "expired");
+			}),
+		);
+	});
+
+	it.effect("exchanges one code for one of two fibers, and the other is a second use", () =>
+		Effect.gen(function* () {
+			const server = TestAuthServer.make();
+			const client = yield* clientOf(server);
+			const exchange = Effect.exit(client.exchange(yield* consent(server, client)));
+			const exits = yield* Effect.all([exchange, exchange], { concurrency: "unbounded" });
+			assert.lengthOf(exits.filter(Exit.isSuccess), 1);
+			assert.deepStrictEqual(yield* operations(server), ["exchange", "exchange"]);
+			assert.isTrue(yield* server.signInEnded);
+		}),
+	);
+
+	describe("a verifier", () => {
+		/** Exchanges a code whose challenge does belong to `verifier`. */
+		const exchangeWith = (verifier: string, challenge?: string) =>
+			Effect.gen(function* () {
+				const server = TestAuthServer.make();
+				const client = yield* clientOf(server);
+				const secret = Redacted.make(verifier);
+				const { code } = yield* server.authorize(
+					client.authorizeUrl({
+						challenge: challenge ?? (yield* Pkce.challengeOf(secret)),
+						state: "the-state",
+						redirectUri: REDIRECT_URI,
+					}),
+				);
+				return yield* client.exchange({ code: Redacted.make(code), verifier: secret, redirectUri: REDIRECT_URI });
+			}).pipe(Effect.provide(Crypto));
+
+		it.effect("is checked as RFC 7636 appendix B does", () =>
+			exchangeWith("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"),
+		);
+
+		for (const good of ["a".repeat(43), "a".repeat(128), "-._~".padEnd(43, "A0")]) {
+			it.effect(`of ${good.length} characters from ${good.slice(0, 4)} is accepted`, () => exchangeWith(good));
+		}
+
+		const bad = {
+			"42 characters": "a".repeat(42),
+			"129 characters": "a".repeat(129),
+			"a forbidden character": "+".padEnd(43, "a"),
+			"a line end after it": `${"a".repeat(43)}\n`,
+		};
+		for (const [what, verifier] of Object.entries(bad)) {
+			it.effect(`of ${what} is refused though the challenge is its own`, () =>
+				Effect.gen(function* () {
+					const error = yield* Effect.flip(exchangeWith(verifier));
+					assert.strictEqual(error._tag, "OAuthRequestFailed");
+					assert.strictEqual(facts(error as OAuthRequestFailed), "refused 400 invalid_request");
+				}),
+			);
+		}
+	});
+
+	describe("a caller that is interrupted after its request arrived", () => {
+		for (const behaviour of [undefined, "drop_answer"] as const) {
+			it.effect(`has its code spent (${behaviour ?? "a normal answer"})`, () =>
+				Effect.gen(function* () {
+					const server = TestAuthServer.make();
+					const client = yield* clientOf(server);
+					const request = yield* consent(server, client);
+					if (behaviour !== undefined) yield* server.next(behaviour);
+					// Holds the server at its digest, with the request arrived and its code not yet marked.
+					const digest = gate();
+					const subtle: Pick<typeof globalThis.crypto.subtle, "digest"> = {
+						digest: (algorithm, data) => digest.promise.then(() => globalThis.crypto.subtle.digest(algorithm, data)),
+					};
+					const held = { subtle } as typeof globalThis.crypto;
+					const caller = yield* client
+						.exchange(request)
+						.pipe(Effect.provideService(WebCrypto.WebCrypto, held), Effect.forkChild);
+					yield* arrived(server, 1);
+					const interrupt = yield* Effect.forkChild(Fiber.interrupt(caller), { startImmediately: true });
+					digest.open();
+					yield* Fiber.join(interrupt);
+					assert.isTrue(Exit.hasInterrupts(yield* Fiber.await(caller)));
+
+					assert.strictEqual(yield* failureOf(client.exchange(request)), "refused 400 invalid_grant");
+					assert.isTrue(yield* server.signInEnded);
+				}),
+			);
+
+			it.effect(`has its refresh token spent (${behaviour ?? "a normal answer"})`, () =>
+				Effect.gen(function* () {
+					const server = TestAuthServer.make();
+					const { client, tokens } = yield* signIn(server);
+					if (behaviour !== undefined) yield* server.next(behaviour);
+					// The raw layer, since the client's own refresh cannot be interrupted.
+					const caller = yield* answerTo(
+						server,
+						HttpClientRequest.bodyUrlParams(
+							HttpClientRequest.post(ENDPOINT.token),
+							refreshForm(refreshTokenOf(tokens)),
+						),
+					).pipe(Effect.andThen(Effect.never), Effect.forkChild);
+					yield* arrived(server, 2);
+					yield* Fiber.interrupt(caller);
+					assert.strictEqual(yield* failureOf(client.refresh({ tokens })), "expired");
+					assert.isTrue(yield* server.signInEnded);
+				}),
+			);
+		}
+
+		it.effect("can be interrupted while the server hangs, with nothing spent", () =>
+			Effect.gen(function* () {
+				const server = TestAuthServer.make();
+				const client = yield* clientOf(server);
+				const request = yield* consent(server, client);
+				yield* server.next("hang");
+				const caller = yield* Effect.forkChild(client.exchange(request));
+				yield* arrived(server, 1);
+				yield* Fiber.interrupt(caller);
+				yield* client.exchange(request);
 			}),
 		);
 	});
@@ -377,17 +599,19 @@ describe("TestAuthServer", () => {
 				}),
 			);
 
-			it.effect(`${name}: one revocation ends as a ${acted ? "done" : "failed"} one without an answer`, () =>
-				Effect.gen(function* () {
-					const server = TestAuthServer.make();
-					const { client, tokens } = yield* signIn(server);
-					yield* server.next(behaviour);
-					const exit = yield* pastLimit(Effect.exit(client.revoke({ tokens })));
-					// A revocation needs no body, so 200 with a page is a success to the client.
-					assert.strictEqual(Exit.isSuccess(exit), behaviour === "html");
-					const refreshed = yield* Effect.exit(client.refresh({ tokens }));
-					assert.strictEqual(Exit.isSuccess(refreshed), !acted);
-				}),
+			it.effect(
+				`${name}: one revocation ${behaviour === "html" ? "succeeds" : "fails"} for the client and ${acted ? "ends" : "leaves"} the sign-in`,
+				() =>
+					Effect.gen(function* () {
+						const server = TestAuthServer.make();
+						const { client, tokens } = yield* signIn(server);
+						yield* server.next(behaviour);
+						const exit = yield* pastLimit(Effect.exit(client.revoke({ tokens })));
+						// A revocation needs no body, so 200 with a page is a success to the client.
+						assert.strictEqual(Exit.isSuccess(exit), behaviour === "html");
+						const refreshed = yield* Effect.exit(client.refresh({ tokens }));
+						assert.strictEqual(Exit.isSuccess(refreshed), !acted);
+					}),
 			);
 		}
 
