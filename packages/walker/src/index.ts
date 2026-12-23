@@ -15,7 +15,9 @@
  * entry name, under a base directory, refusing absolute forms and `..`
  * escapes before any filesystem access; `confineReal` (and its sync twin
  * `confineRealSync`) adds the physical check, resolving symlinks so a link
- * inside the base cannot carry a path out of it.
+ * inside the base cannot carry a path out of it. `confineByRegion` (and
+ * `confineByRegionSync`) asks another question: does any link on the way lead
+ * out of the directory tree that stores it?
  *
  * Every upward form that touches the filesystem, and the physical check, has a
  * `*Sync` twin over the same caller-supplied port as `descendSync`.
@@ -33,6 +35,13 @@ export {
 	confineRelative,
 	confineRelativeResult,
 } from "./Confine.js";
+export type { ConfineByRegionOptions, ConfineRegion, RegionPath } from "./ConfineByRegion.js";
+export {
+	RegionEscapeError,
+	RegionEscapeReason,
+	confineByRegion,
+	confineByRegionSync,
+} from "./ConfineByRegion.js";
 export type { RelativeWithinOptions } from "./ConfineReal.js";
 export { confineReal, confineRealSync, relativeWithin, relativeWithinSync } from "./ConfineReal.js";
 export {

@@ -87,6 +87,9 @@ const toResult = <C>(
  * — the check fails closed. As with any check-then-use on a live filesystem,
  * a link swapped in between the check and the use is not covered.
  *
+ * Only where the path ends counts, not which links led there. To hold the
+ * links of a tree mounted inside the base to that tree, use `confineByRegion`.
+ *
  * @example
  * ```ts
  * import { confineReal } from "@effected/walker";
