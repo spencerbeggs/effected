@@ -16,6 +16,7 @@
 | `AppInfo` | Class | The GitHub App itself, as `GET /app` reports it. | the github app's own id slug name and node id from GET /app |
 | `AppliedSettings` | Interface | What `GitHubRepositoryShape.applySettings` actually sent. | |
 | `ApplySettingsOptions` | Interface | Options for `GitHubRepositoryShape.applySettings`. | |
+| `ArtifactGoneError` | Class | The artifact existed and its bytes are gone: it expired, or it was deleted (410). | a workflow artifact expired or was deleted, github answered 410 |
 | `ArtifactMetadata` | Class | Records where published artifacts are stored, at the organization level. | record where a published package artifact lives, org-level storage record, supply chain provenance |
 | `ArtifactMetadataShape` | Interface | Organization-level artifact metadata. | |
 | `Attestation` | Class | Uploads signed attestation bundles to a repository and lists what is attested about a subject digest. | upload a sigstore bundle, list attestations for a subject digest, slsa lookup |
@@ -67,6 +68,7 @@
 | `DeploymentEnvironmentInfo` | Interface | A deployment environment, as listing returns it. | |
 | `DeploymentEnvironmentShape` | Interface | Create or update, list and delete a repository's deployment environments. | |
 | `DispatchedRun` | Class | The run a `workflow_dispatch` created, as GitHub reports it when asked. | the run id and urls github returns when a workflow dispatch is asked for run details |
+| `DownloadArtifactOptions` | Interface | Options for `WorkflowArtifactShape.download`. | |
 | `ExpiringUserTokens` | Class | A user-to-server token pair that expires: what GitHub issues to a GitHub App with "Expire user authorization tokens" turned on, which is the default. | user access and refresh token pair, check expiry, persist a user grant |
 | `ExtraPermission` | Class | A permission the token has and did not need. | a permission a token was granted beyond what was required |
 | `FileChange` | Variable + TypeAlias | One change in a commit. | a file content write or deletion to include in a commit's tree |
@@ -77,7 +79,7 @@
 | `GRAPHQL_ONLY_SETTINGS` | Variable | Settings written through the GraphQL `updateRepository` mutation, mapped from snake_case keys to camelCase GraphQL input fields. | repository settings reachable only through the graphql updateRepository mutation |
 | `GitBranch` | Class | Create, move, read and delete branch refs through GitHub's Git Database API, with an `upsert` that needs no existence check. | create reset delete a branch ref, link a branch to an issue |
 | `GitBranchShape` | Interface | Branch refs in GitHub's Git Database API. | |
-| `GitCommit` | Class | Read commits and build trees and commits through GitHub's Git Database API, including a one-call "commit these files onto a branch". | build a git tree and commit files onto a branch |
+| `GitCommit` | Class | Read commits and build trees and commits through GitHub's Git Database API, including a one-call "commit these files onto a branch". | read a git tree with file modes, build a tree and commit files onto a branch |
 | `GitCommitShape` | Interface | Commits and trees in GitHub's Git Database API. | |
 | `GitHubApp` | Class | GitHub App authentication: mint, revoke and identify. | mint scope revoke installation tokens, narrow a token to permissions and repositories, client as the app via jwt, cache tokens across requests |
 | `GitHubAppError` | Class | A GitHub App call failed. | a github app authentication call failed, jwt token revoke identity or installation lookup failure, permission not granted to the installation |
@@ -94,7 +96,7 @@
 | `GitHubErrorKind` | Variable | Why a GitHub call failed, as a value you can branch on. | notFound alreadyExists rejected unauthorized rateLimited transport decode, structural routing for a github rest failure |
 | `GitHubFixtures` | Class + Interface | Builders for `(GitHubFixtures:interface)` entries. | recorded github responses for a fixture client, record a raw failure status headers body |
 | `GitHubGraphQLError` | Class | A GraphQL call failed. | classify a failed github graphql call, errors array in a 200 response |
-| `GitHubIssue` | Class | Read, list, close and comment on issues, and resolve the issues a pull request closes. | get list close and comment on an issue, post a marked comment |
+| `GitHubIssue` | Class | Read, list, close and comment on issues, and resolve the issues a pull request closes. | get list close and comment on an issue, post a marked comment, look up a label by name |
 | `GitHubIssueShape` | Interface | Read, list, close and comment on issues, and resolve the issues a pull request closes. | |
 | `GitHubRelease` | Class | Create, read, list and update GitHub releases, and upload and list their assets. | create update and list releases, upload a release asset, get a release by tag |
 | `GitHubReleaseShape` | Interface | Create, read, list and update releases, and upload and list their assets. | |
@@ -125,6 +127,7 @@
 | `InvalidChangelogRefError` | Class | A changelog lookup was handed a commit sha or pull request number it cannot send. | changelog lookup refused a non-hex sha or non-positive pull request number |
 | `InvalidRepoRefError` | Class | A repository slug was not `owner/repo`. | a repository slug was not owner/repo, malformed repo ref parse failure |
 | `IssueInfo` | Class | An issue, projected to what callers read. | an issue's number title state labels and node id, projected for callers |
+| `LabelInfo` | Class | A label a repository defines. | a repository label's name, color and description |
 | `LatestSemverOptions` | Interface | How to pick the newest version-shaped tag. | |
 | `LinkedIssue` | Class | An issue a pull request closes. | an issue a pull request closes, whether linked manually or github-inferred |
 | `ListCheckRunsOptions` | Interface | Options for `CheckRunShape.list`. | |
@@ -206,6 +209,8 @@
 | `TokenPermissionError` | Class | A token asked for access it does not have, or has access it did not ask for. | a token lacks access it needs, or holds access it never requested |
 | `TokenPermissions` | Class | The permissions a token was granted, and what they satisfy. | compare a token's granted permissions against a requirement, assert sufficient scopes |
 | `TokenRequest` | Interface | What to mint an installation token for. | |
+| `TreeEntry` | Class | One entry of a tree read by `GitCommitShape.readTree`. | a file, directory or submodule of a git tree: path, mode, type, sha, size |
+| `TreeTruncatedError` | Class | GitHub cut a tree off, so what it sent is not all of it. | github cut off a recursive tree listing, too many entries |
 | `UpdateCheckRunOptions` | Interface | Options for `CheckRunShape.update`. | |
 | `UpdateRule` | Class | `update`: only actors with bypass permission may update a matching ref. | branch ruleset update rule, only bypass actors may push to a matching ref |
 | `UpsertedPullRequest` | Interface | What `PullRequestShape.upsert` did. | |
@@ -214,6 +219,8 @@
 | `UserAuthRevokeRequest` | Interface | A user's grant to revoke. | |
 | `VariableInfo` | Interface | A variable's name and value, as listing returns it. | |
 | `VersionFromTag` | TypeAlias | Read a version out of a tag name. | |
+| `WorkflowArtifact` | Class | The artifacts workflow runs uploaded, read from outside a run. | download a workflow run's artifact zip by id with a size limit, from outside the run |
+| `WorkflowArtifactShape` | Interface | The artifacts workflow runs uploaded, read from outside a run. | |
 | `WorkflowDispatch` | Class | Dispatch workflows, wait for the run they start, re-run or cancel a run, and list the repository's workflows. | trigger a workflow dispatch event and get back the run it created, poll a dispatched run until it finishes, cancel a run, rerun a failed workflow run as a new attempt |
 | `WorkflowDispatchShape` | Interface | Dispatch workflows, wait for the run they start, re-run or cancel a run, and list the repository's workflows. | |
 | `WorkflowInfo` | Interface | One workflow defined in the repository. | |
