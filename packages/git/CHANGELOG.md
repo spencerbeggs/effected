@@ -1,5 +1,13 @@
 # @effected/git
 
+## 0.50.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.16.0 | 0.17.0 |
+
 ## 0.50.0
 
 ### Features

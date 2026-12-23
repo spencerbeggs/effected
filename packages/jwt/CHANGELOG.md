@@ -1,5 +1,23 @@
 # @effected/jwt
 
+## 0.13.4
+
+### Bug Fixes
+
+- `JwksResolver` and `TestIssuer` accept `http://[::1]` as an issuer on this machine, as they do `http://localhost` and `http://127.0.0.1` [#1797][#1797]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/http | dependency | updated | 0.1.1 | 0.1.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1797]: https://github.com/spencerbeggs/effected/pull/1797
+
 ## 0.13.3
 
 ### Dependencies

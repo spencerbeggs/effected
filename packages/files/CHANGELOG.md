@@ -1,5 +1,25 @@
 # @effected/files
 
+## 0.17.0
+
+### Features
+
+- `AtomicFile.write` takes `mode`, the permission bits of the written file, whether it is new or exists already. They are set before the first byte is written, so a secret is never in a file with looser bits.
+
+```ts
+import { AtomicFile } from "@effected/files";
+
+const save = (path: string, secret: string) => AtomicFile.write(path, secret, { mode: 0o600, links: "replace" });
+```
+
+- Without `mode` nothing changes: an existing file keeps its bits, and a new one gets the platform's default. [#1797][#1797]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1797]: https://github.com/spencerbeggs/effected/pull/1797
+
 ## 0.16.0
 
 ### Features

@@ -1,5 +1,48 @@
 # @effected/cli
 
+## 0.40.0
+
+### Breaking Changes
+
+#### Schema command failures have their own errors and exit codes
+
+- A schema that cannot become a document (it does not convert, carries an undeclared annotation key, or generates something that is not JSON or nests too deeply) now exits `2` with `SchemaConfigError`. It exited `3` before.
+
+- A file or validation-engine failure still exits `3`, now as `SchemaRunError`
+
+- `SchemaExecuteError` and `SchemaValidateError` no longer include the `@effected/schemastore` errors or `PlatformError`
+
+- A package build whose build journal refuses a line now fails with `PackageRunError`, still exit `3`, and `PackageCommandError` no longer includes the journal errors or `NotAnActionError`
+
+- **Migration:** scripts that read exit `3` as any schema failure must also handle `2`. Code that matched the removed error tags should match `SchemaConfigError`, `SchemaRunError` or `PackageRunError`.
+
+### Features
+
+- An unchanged schema has its own mark in reports, no longer the one for a skipped step
+- Times, file counts and sizes are right-aligned, and a repeat count reads `9 ×` where the output supports Unicode, `9 x` elsewhere
+- Row names line up when the marks differ in width, as they do without Unicode
+- Rows in the live frame are links on a terminal that supports hyperlinks [#1793][#1793]
+
+### Bug Fixes
+
+- A failed schema command prints the cause after the failure's message [#1793][#1793]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli-kit | dependency | updated | 0.43.0 | 0.44.0 |
+| @effected/engine | dependency | updated | 0.28.6 | 0.29.0 |
+| @effected/env | dependency | updated | 0.15.1 | 0.15.1 |
+| @effected/kit | dependency | updated | 0.25.0 | 0.25.0 |
+| @effected/walker | dependency | updated | 0.39.0 | 0.40.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1793]: https://github.com/spencerbeggs/effected/pull/1793
+
 ## 0.39.1
 
 ### Dependencies

@@ -1,5 +1,13 @@
 # @effected/oidc
 
+## 0.7.4
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/jwt | dependency | updated | 0.13.3 | 0.13.4 |
+
 ## 0.7.3
 
 ### Dependencies

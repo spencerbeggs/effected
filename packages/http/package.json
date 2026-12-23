@@ -1,6 +1,6 @@
 {
 	"name": "@effected/http",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"private": true,
 	"description": "HTTP helpers for Effect v4: bounded body reads that refuse an oversized content-length, the outbound request metrics, and a client that sends no trace context, safe for Workers.",
 	"keywords": [

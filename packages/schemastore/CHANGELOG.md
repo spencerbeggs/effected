@@ -1,5 +1,23 @@
 # @effected/schemastore
 
+## 0.38.4
+
+### Bug Fixes
+
+- The cause of a `SchemaConversionError` for a document nested deeper than 256 levels now has a message saying so [#1793][#1793]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.16.0 | 0.17.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1793]: https://github.com/spencerbeggs/effected/pull/1793
+
 ## 0.38.3
 
 ### Dependencies

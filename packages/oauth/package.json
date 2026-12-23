@@ -1,6 +1,6 @@
 {
 	"name": "@effected/oauth",
-	"version": "0.0.0",
+	"version": "0.1.0",
 	"private": true,
 	"description": "OAuth sign-in for programs that act for a person: the authorization-code flow with PKCE and no client secret, refresh, revocation and token sets for Effect v4, safe for Workers.",
 	"keywords": ["oauth", "oauth2", "pkce", "public-client", "sign-in", "refresh-token", "workers", "effect", "effected"],
