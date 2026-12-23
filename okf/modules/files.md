@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-22T22:37:36Z
+  at: 2026-12-23T06:26:19Z
 x-okfit-integrity:
   generated:
-    body: eda6e0ba514cf9f3
+    body: f5d2cb8300c58f37
 ---
 
 # `@effected/files`
@@ -30,6 +30,7 @@ Boundary tier: it does IO through core `FileSystem` and `Path`, both in `R`. `ef
 interface AtomicFileOptions {
   readonly links?: "follow" | "replace"; // default "follow"; unset under confineTo refuses a link
   readonly confineTo?: string; // a root the write must stay inside
+  readonly mode?: number; // the written file's bits, new or existing; unset keeps an existing file's
 }
 
 AtomicFile.write(target: string, content: string | Uint8Array, options?: AtomicFileOptions):
@@ -256,12 +257,21 @@ Under `links: "replace"`, step 1 is a single `lstat(target)`: the final path is 
 Under `links: "follow"`:
 
 1. Resolve the final path. `realPath(target)` if it answers. On `NotFound`, try `readLink(target)`. Success means a link `realPath` cannot follow, so `writeFile(target, bytes)` writes straight through it and the call ends: the filesystem resolves the link, so the data lands in the right place and the link survives. Any `readLink` failure means the target is simply absent, so `target` is used as given. Other `realPath` failures propagate, so a chain too long to follow fails with the filesystem's error.
-2. Read the existing mode with `stat(final)`, masked `0o7777`. `NotFound` means no mode.
+2. Read the existing mode with `stat(final)`, masked `0o7777`. `NotFound` means no mode. `mode` replaces it, for a new file too.
 3. The temp is `.effected-<base36 random>.tmp` in the final path's directory. The name does not contain the target's basename, so a long name cannot overflow the name limit.
-4. In a scope, open the temp with flag `wx` and the existing mode if there is one, write all the bytes, and sync. A string is encoded as UTF-8.
+4. In a scope, open the temp with flag `wx` and the mode from step 2 if there is one, `chmod` it when `mode` was passed, write all the bytes, and sync. A string is encoded as UTF-8.
 5. When a mode exists, `chmod` the temp, because the mode given to `open` is subject to umask.
 6. Rename the temp over the final path.
 7. Once `open` has succeeded, any failure or interruption in steps 4 to 6 removes the temp and keeps the original cause. A failed `open` removes nothing, so a name collision fails `AlreadyExists` and leaves the other writer's file alone. The open and the arming of this cleanup are one uninterruptible step, so an interrupt cannot leak the temp between them.
+
+## A chosen mode
+
+`{ mode: 0o600 }` sets the written file's permission bits, whether the file is new or exists already. It exists for a file that holds a secret, so no byte may ever be in a file with looser bits than asked for. A value that is not an integer from `0` to `0o7777` is a defect, by the same check as `create`'s.
+
+- **The bits are set before the first byte.** The temp's `open` takes them, and a `chmod` follows while the temp is empty. Under `confineTo` it comes straight after the checks of the opened temp. If it fails, nothing is written and the temp is removed.
+- **They are set again after the sync.** A write by an unprivileged process clears setuid and setgid, so one `chmod` before the write would lose those bits.
+- **The write-through keeps the rule.** A link `realPath` cannot follow may lead to a file that exists with looser bits, and neither `open`'s mode nor `writeFile`'s changes those. So with `mode` the file is opened and emptied, given the bits, written, and given them again, all under `operation: "write-through"`. A process that already had that file open can still read the new content. `links: "replace"` has no such path.
+- **The `access` check does not change.** A target the caller may not write is refused whatever `mode` says.
 
 ## The opened file and the one at its path
 

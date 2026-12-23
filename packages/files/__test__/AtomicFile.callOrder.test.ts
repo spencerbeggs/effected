@@ -205,6 +205,57 @@ describe("AtomicFile.write call order", () => {
 		}).pipe(Effect.provide(layer));
 	});
 
+	it.effect("mode set: chmod before the first byte, and again after the sync", () => {
+		const { calls, layer } = recording({ "/work": MemoryFileSystem.directory() });
+		return Effect.gen(function* () {
+			yield* AtomicFile.write(TARGET, "new", { links: "replace", mode: 0o600 });
+			assert.deepStrictEqual(calls, [
+				`lstat ${TARGET}`,
+				`open ${TEMP}`,
+				`chmod ${TEMP}`,
+				"writeAll",
+				"sync",
+				`chmod ${TEMP}`,
+				`rename ${TEMP} ${TARGET}`,
+			]);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect("mode set, confined: the first chmod follows the checks of the opened temp", () => {
+		const { calls, layer } = recording({ [NESTED]: "old" });
+		return Effect.gen(function* () {
+			yield* AtomicFile.write(NESTED, "new", { confineTo: ROOT, mode: 0o600 });
+			assert.deepStrictEqual(calls.slice(calls.indexOf("open /root/sub/TEMP")), [
+				"open /root/sub/TEMP",
+				LOCATED,
+				...check,
+				TEMP_AT_PATH,
+				"chmod /root/sub/TEMP",
+				"writeAll",
+				"sync",
+				...check,
+				"chmod /root/sub/TEMP",
+				...check,
+				`rename /root/sub/TEMP ${NESTED}`,
+			]);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect("mode set, a dangling link is written through an opened file, its bits set around the write", () => {
+		const { calls, layer } = recording({ [TARGET]: MemoryFileSystem.symlink("missing") });
+		return Effect.gen(function* () {
+			yield* AtomicFile.write(TARGET, "new", { mode: 0o600 });
+			assert.deepStrictEqual(calls, [
+				`realPath ${TARGET}`,
+				`readLink ${TARGET}`,
+				`open ${TARGET}`,
+				`chmod ${TARGET}`,
+				"writeAll",
+				`chmod ${TARGET}`,
+			]);
+		}).pipe(Effect.provide(layer));
+	});
+
 	it.effect("a failure after the open ends with remove of the temp", () => {
 		const { calls, layer } = recording(
 			{ [TARGET]: "old" },

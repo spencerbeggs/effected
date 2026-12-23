@@ -40,7 +40,7 @@ const save = AtomicFile.write("/home/me/.config/tool/config.json", '{"theme":"da
 ```
 
 - **A symlink keeps its link by default.** The write lands on the file behind it. Pass `{ links: "replace" }` to replace the link itself instead (see below).
-- **An existing file keeps its permission bits**, and one the caller may not write is refused.
+- **An existing file keeps its permission bits**, and one the caller may not write is refused. Pass `{ mode: 0o600 }` to choose the bits instead, for a new or an existing file: they are set before the first byte is written, so a secret is never in a file with looser bits.
 - **A failure or an interruption before the rename** removes the temp and leaves the target untouched. The one exception is in Limits.
 - **Parent directories are not created**, and there is no option to. An absent parent fails `NotFound` at the `open` step (see below). Create them first with `FileSystem.makeDirectory(dir, { recursive: true })`, or, inside a root you confine to, with `AtomicFile.makeParents(target, { confineTo })`.
 
@@ -68,7 +68,7 @@ const save = (target: string, text: string) =>
 | `resolve`, `stat` | finding the file a followed link leads to, and reading its permission bits |
 | `access` | an existing target the caller may not write (`PermissionDenied`) |
 | `open` | creating the temp: a missing parent (`NotFound`), an unwritable directory (`PermissionDenied`), a taken temp name (`AlreadyExists`) |
-| `write`, `sync`, `chmod` | writing, syncing and restoring the mode of the temp |
+| `write`, `sync`, `chmod` | writing, syncing and setting the mode of the temp |
 | `rename` | the rename into place, including a temp or directory moved away since the `open` |
 | `write-through` | the direct, non-atomic write through a link `realPath` cannot follow |
 

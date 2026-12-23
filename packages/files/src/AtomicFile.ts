@@ -76,7 +76,7 @@ export interface AtomicFileOptions {
 	 *
 	 * The temp file is written in the target's real directory. The same checks
 	 * run again immediately before the temp is opened, before the `chmod` that
-	 * restores an existing mode (itself a path call), and once more immediately
+	 * leaves the final mode (itself a path call), and once more immediately
 	 * before the rename: every directory below the root is still not a link, the
 	 * directory's `realPath` still equals the planned real path (so it is still
 	 * inside the root's real path), and the target has not become a link. Any
@@ -131,6 +131,23 @@ export interface AtomicFileOptions {
 	 * matching.
 	 */
 	readonly confineTo?: string;
+	/**
+	 * The written file's permission bits, such as `0o600`, whether the file is new or exists already. Unset, an
+	 * existing file keeps its bits and a new one gets the platform's default.
+	 *
+	 * @remarks
+	 * The bits are given to the temp's `open` and set again with `chmod` before the first byte is written, so the
+	 * content is never in a file with looser bits, and a failure to set them writes nothing. They are set once more
+	 * after the write, because writing to a file can clear its setuid and setgid bits. A target the caller may not
+	 * write is refused whatever the mode. The bits are POSIX's: Windows keeps only whether the file is read-only.
+	 *
+	 * Under `links: "follow"`, a link `realPath` cannot follow is written through directly. The file it leads to is
+	 * opened, emptied and given the bits before the first byte. When that file existed with looser bits, a process
+	 * that already had it open can read the new content; `links: "replace"` never writes into an existing file.
+	 *
+	 * A value that is not an integer from `0` to `0o7777` is a defect.
+	 */
+	readonly mode?: number;
 }
 
 /**
@@ -931,11 +948,11 @@ export type AtomicFileUpdateError =
  *   `NotFound` here, a directory the caller may not write is `PermissionDenied`, and a taken temp name is
  *   `AlreadyExists`.
  * - `"write"`, `"sync"`: writing the bytes to the temp, and syncing it.
- * - `"chmod"`: restoring the existing file's permission bits on the temp.
+ * - `"chmod"`: setting {@link AtomicFileOptions.mode}, or the existing file's permission bits, on the temp.
  * - `"rename"`: the rename of the temp over the target; a temp or directory removed or moved since the `open` fails
  *   here.
- * - `"write-through"`: under `links: "follow"`, the direct, non-atomic `writeFile` through a link `realPath` cannot
- *   follow.
+ * - `"write-through"`: under `links: "follow"`, the direct, non-atomic write through a link `realPath` cannot
+ *   follow, setting {@link AtomicFileOptions.mode} on the file it leads to included.
  *
  * @public
  */
@@ -1746,9 +1763,9 @@ export class AtomicFile {
 	 * A symlinked target keeps its link by default: the write lands on the file
 	 * the link points to. Pass `{ links: "replace" }` to replace the link itself
 	 * instead, live or dangling, without touching what it points to; see
-	 * {@link AtomicFileOptions}. An existing file keeps its permission bits, and
-	 * one the caller may not write is refused with `PermissionDenied` before any
-	 * temp is created. A string is written as UTF-8 and bytes are written
+	 * {@link AtomicFileOptions}. An existing file keeps its permission bits
+	 * unless {@link AtomicFileOptions.mode} names others, and one the caller may
+	 * not write is refused with `PermissionDenied` before any temp is created. A string is written as UTF-8 and bytes are written
 	 * verbatim. Parent directories are not created; an absent parent fails
 	 * `NotFound`. A confined writer that needs them creates them first with
 	 * {@link AtomicFile.makeParents}.
@@ -1780,13 +1797,15 @@ export class AtomicFile {
 	 * the root from the top down, `realPath` of the target's directory, then
 	 * `lstat` of the target (skipped under `links: "replace"`); a refusal stops
 	 * it at the call that refused. `open` yields a file whose `writeAll` and
-	 * `sync` run next, and `chmod` runs only when the target exists.
+	 * `sync` run next, and `chmod` runs only when the target exists or `mode` is
+	 * set. With `mode` set, one more `chmod` runs immediately before `writeAll`.
 	 *
 	 * - Unconfined, `"follow"`: `realPath(target)`, then `stat` of the real
 	 *   path, `access` (existing target only), `open` of the temp, `writeAll`,
 	 *   `sync`, `chmod`, `rename`. When `realPath` fails `NotFound`, `readLink`
-	 *   runs next: a link answers with `writeFile(target)` and nothing else;
-	 *   otherwise the write continues at `stat(target)`.
+	 *   runs next: a link answers with `writeFile(target)` and nothing else, or
+	 *   with `mode` set `open(target)`, `chmod`, `writeAll`, `chmod`; otherwise
+	 *   the write continues at `stat(target)`.
 	 * - Unconfined, `"replace"`: `lstat(target)`, `access`, `open`, `writeAll`,
 	 *   `sync`, `chmod`, `rename`.
 	 * - Confined: `realPath(root)`, `check`, `lstat` of the real target,
@@ -1798,8 +1817,8 @@ export class AtomicFile {
 	 *
 	 * @param target - The file to replace or create.
 	 * @param content - The complete new content.
-	 * @param options - How a symbolic link at `target` is treated, and the root a
-	 * confined write must stay inside.
+	 * @param options - How a symbolic link at `target` is treated, the root a
+	 * confined write must stay inside, and the file's permission bits.
 	 * @returns An `Effect` that completes once `target` holds `content`, or fails
 	 * with an {@link AtomicFileWriteError} naming the step that failed, or the
 	 * confinement check that refused it, its `PlatformError` as the `cause`.
@@ -2706,7 +2725,9 @@ const writeWith = <E = never>(
 	Effect.gen(function* () {
 		const confineTo = options?.confineTo;
 		const given = options?.links;
+		const asked = options?.mode;
 		yield* validate("AtomicFile.write", confineTo, given);
+		yield* validateMode("AtomicFile.write", asked);
 		// Unset under confineTo, a link at the target is refused rather than followed or replaced.
 		const links = given ?? (confineTo === undefined ? "follow" : "refuse");
 		const fs = yield* FileSystem.FileSystem;
@@ -2749,17 +2770,30 @@ const writeWith = <E = never>(
 				const link = yield* Effect.result(fs.readLink(target));
 				if (Result.isSuccess(link)) {
 					if (beforeRename !== undefined) yield* beforeRename(target);
-					return yield* at("write-through", fs.writeFile(target, bytes));
+					if (asked === undefined) return yield* at("write-through", fs.writeFile(target, bytes));
+					// The file may exist with looser bits, which neither writeFile's mode nor open's changes, so they are set while
+					// it is empty. The second chmod is the temp's, below.
+					return yield* at(
+						"write-through",
+						Effect.scoped(
+							Effect.gen(function* () {
+								const file = yield* fs.open(target, { flag: "w", mode: asked });
+								yield* fs.chmod(target, asked);
+								yield* file.writeAll(bytes);
+								yield* fs.chmod(target, asked);
+							}),
+						),
+					);
 				}
 			} else {
 				final = real.success;
 			}
 		}
 
-		// The mode comes from the inode the rename replaces: the resolved file under "follow" (stat), the entry at the target
-		// itself otherwise (lstat). A link being replaced is not a file whose mode or writability matters, so it
+		// The existing mode comes from the inode the rename replaces: the resolved file under "follow" (stat), the entry at
+		// the target itself otherwise (lstat). A link being replaced is not a file whose mode or writability matters, so it
 		// contributes neither, and the file it points to is never consulted.
-		const mode = yield* at(
+		const existing = yield* at(
 			"stat",
 			(links === "follow" ? fs.stat(final) : fs.lstat(final)).pipe(
 				Effect.map((info): number | undefined => (info.type === "SymbolicLink" ? undefined : info.mode & 0o7777)),
@@ -2768,7 +2802,8 @@ const writeWith = <E = never>(
 		);
 		// A rename needs only the directory's permission, so without this a read-only file would be replaced where a plain
 		// write refuses. Ask the platform, never the mode bits: ACLs and ownership decide too.
-		if (mode !== undefined) yield* at("access", fs.access(final, { writable: true }));
+		if (existing !== undefined) yield* at("access", fs.access(final, { writable: true }));
+		const mode = asked ?? existing;
 		const suffix = yield* Random.nextIntBetween(0, 0x7fffffff);
 		const temp = path.join(path.dirname(final), `.effected-${suffix.toString(36)}.tmp`);
 
@@ -2794,11 +2829,14 @@ const writeWith = <E = never>(
 						Effect.uninterruptible,
 					);
 					yield* checked(file, temp);
+					// No byte goes into a file whose bits are not the ones asked for.
+					if (asked !== undefined) yield* at("chmod", fs.chmod(temp, asked));
 					yield* at("write", file.writeAll(bytes));
 					yield* at("sync", file.sync);
 				}),
 			);
-			// open's mode is subject to umask, so it can land narrower than the original.
+			// open's mode is subject to umask, so it can land narrower than the original. Bits asked for were set before the
+			// write too, and are set again here because a write by an unprivileged process clears setuid and setgid.
 			if (mode !== undefined) {
 				yield* confined;
 				yield* at("chmod", fs.chmod(temp, mode));
@@ -3169,13 +3207,9 @@ const createWith = (
 ): Effect.Effect<void, AtomicFileCreateError | AtomicFileExistsError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const confineTo: unknown = options?.confineTo;
-		const mode: unknown = options?.mode;
+		const mode = options?.mode;
 		yield* validate(`AtomicFile.${method}`, confineTo, undefined);
-		if (mode !== undefined && (typeof mode !== "number" || !Number.isInteger(mode) || mode < 0 || mode > 0o7777)) {
-			return yield* Effect.die(
-				new Error(`AtomicFile.${method}: mode must be an integer from 0 to 0o7777, received ${JSON.stringify(mode)}`),
-			);
-		}
+		yield* validateMode(`AtomicFile.${method}`, mode);
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const at = <A, R>(operation: AtomicFileCreateStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
@@ -3526,6 +3560,12 @@ const validate = (method: string, confineTo: unknown, given: unknown): Effect.Ef
 	}
 	return Effect.void;
 };
+
+/** A `mode` that is not permission bits is a defect. */
+const validateMode = (method: string, mode: unknown): Effect.Effect<void> =>
+	mode !== undefined && (typeof mode !== "number" || !Number.isInteger(mode) || mode < 0 || mode > 0o7777)
+		? Effect.die(new Error(`${method}: mode must be an integer from 0 to 0o7777, received ${JSON.stringify(mode)}`))
+		: Effect.void;
 
 /** The read's options: `links` is `"resolve"` or unset, and `"resolve"` needs a root. */
 const validateRead = (method: string, confineTo: unknown, links: unknown): Effect.Effect<void> => {

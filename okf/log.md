@@ -9,6 +9,7 @@
 * Updated Build logs are two append-only journals at the workspace root, derived from a cached per-package issues.json
 * Updated The build artifacts: dist/prod, targets.json, issues.json and the journals
 * Updated The effected build commands: package build, action build and action init
+* Updated @effected/files
 
 ## 2026-12-22
 
