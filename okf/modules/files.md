@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T14:34:54Z
+  at: 2026-12-23T15:03:29Z
 x-okfit-integrity:
   generated:
-    body: 8c9d71aa51bb1aed
+    body: ee0ead23bb60b5c4
 ---
 
 # `@effected/files`
@@ -316,7 +316,7 @@ The tests stage each swap from a fault: after the temp's `open` (a parent direct
 - A rename creates a new inode, so ownership, ACLs and extended attributes are not kept.
 - The directory is not synced, so the rename itself may not survive power loss.
 - A killed process can leave a `.effected-*.tmp` behind. Nothing sweeps it.
-- Under `"follow"`, a link `realPath` cannot follow (dangling, or with a symlink before `..` in its text under Node) is written through directly, without atomicity. Node's `realpath` applies link text lexically on POSIX, so it answers `NotFound` for the second shape even when the destination exists. That case has old content a crash can truncate.
+- Under `"follow"`, a link `realPath` cannot follow (dangling, or with a symlink before `..` in its text where `realPath` applies that text lexically) is written through directly, without atomicity. Such a `realPath` answers `NotFound` for the second shape even when the destination exists, and that case has old content a crash can truncate. Node 26.15.0 on macOS does not: `realpath`, its sync, promise and native forms all follow `alias/../landing`, so there that link is written atomically.
 - Windows can refuse the rename while a reader holds the file.
 
 ## Symlinked targets and untrusted checkouts

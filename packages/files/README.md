@@ -236,7 +236,7 @@ It stages in the sibling `.<name>.staging` (same parent, so every `rename` stays
 - A rename creates a new inode, so ownership, ACLs and extended attributes are not kept.
 - The directory is not synced, so the rename itself may not survive power loss.
 - A killed process can leave a `.effected-*.tmp` file beside the target.
-- Under the default `links: "follow"`, a link `realPath` cannot follow (dangling, or with a symlink before `..` in its text under Node) is written through directly, without atomicity. `links: "replace"` has no such case.
+- Under the default `links: "follow"`, a link `realPath` cannot follow (dangling, or with a symlink before `..` in its text where `realPath` applies that text lexically) is written through directly, without atomicity. `links: "replace"` has no such case.
 - Windows can refuse the rename while a reader holds the file.
 
 ## License

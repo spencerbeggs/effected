@@ -1785,8 +1785,8 @@ export class AtomicFile {
 	 *   of the old file are not kept.
 	 * - A killed process can leave a `.effected-*.tmp` file behind.
 	 * - Under `"follow"`, a link `realPath` cannot follow (dangling, or with a
-	 *   symlink before `..` in its text under Node) is written through directly,
-	 *   without atomicity.
+	 *   symlink before `..` in its text where `realPath` applies that text
+	 *   lexically) is written through directly, without atomicity.
 	 * - Windows can refuse the rename while a reader holds the file.
 	 *
 	 * Pass `{ confineTo: root }` to keep the write inside `root`: a symbolic link
@@ -2767,7 +2767,8 @@ const writeWith = <E = never>(
 				);
 		} else if (links === "follow") {
 			// The rename must land on the file behind any symlinks, so the link survives. A link realPath cannot follow is
-			// written through, which leaves its resolution to the filesystem: Node's realpath applies link text lexically.
+			// written through, which leaves its resolution to the filesystem. That is a dangling one, or one whose text a
+			// realPath applies lexically.
 			const real = yield* Effect.result(fs.realPath(target));
 			if (Result.isFailure(real)) {
 				if (real.failure.reason._tag !== "NotFound") return yield* at("resolve", Effect.fail(real.failure));
