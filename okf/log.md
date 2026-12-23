@@ -16,6 +16,7 @@
 * Updated Some subprocess paths record no spawn metric
 * Updated @effected/oidc
 * Added The system keychain holds a key, and a file holds the sign-in
+* Updated walker
 
 ## 2026-12-22
 

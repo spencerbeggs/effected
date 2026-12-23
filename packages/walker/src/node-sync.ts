@@ -23,22 +23,35 @@
 
 import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import * as path from "node:path";
-import type { WalkerSyncFileSystem, WalkerSyncOps, WalkerSyncPath } from "./DescendSync.js";
+import type { WalkerSyncFileSystem, WalkerSyncOps, WalkerSyncPath, WalkerSyncStats } from "./DescendSync.js";
 
 // This module is an ENTRY POINT, so re-exporting is allowed (and required):
 // the port types appear in this entry's public declarations.
 export type { WalkerSyncFileSystem, WalkerSyncOps, WalkerSyncPath, WalkerSyncStats } from "./DescendSync.js";
 
 /**
+ * `lstatSync`, with `dev` and `ino` exact. Node rounds a 64-bit inode to a
+ * `number`, so two entries can share one (NTFS, an overlay, an APFS volume
+ * root); only then is the entry asked for again with `bigint` stats.
+ */
+const lstatExact = (path: string): WalkerSyncStats => {
+	const stats: WalkerSyncStats = lstatSync(path);
+	if (Number.isSafeInteger(stats.ino) && Number.isSafeInteger(stats.dev)) return stats;
+	const { dev, ino } = lstatSync(path, { bigint: true });
+	return Object.assign<WalkerSyncStats, Pick<WalkerSyncStats, "dev" | "ino">>(stats, { dev, ino });
+};
+
+/**
  * `WalkerSyncFileSystem` over `node:fs`: `readdirSync`, `statSync`,
- * `lstatSync`, `realpathSync`, `readFileSync(path, "utf8")` and `readlinkSync`.
+ * `lstatSync` (with `dev` and `ino` as `bigint` where a `number` would round
+ * them), `realpathSync`, `readFileSync(path, "utf8")` and `readlinkSync`.
  *
  * @public
  */
 export const nodeWalkerFileSystem: WalkerSyncFileSystem = {
 	readDirectory: (p) => readdirSync(p),
 	stat: (p) => statSync(p),
-	lstat: (p) => lstatSync(p),
+	lstat: lstatExact,
 	realPath: (p) => realpathSync(p),
 	readFile: (p) => readFileSync(p, "utf8"),
 	readLink: (p) => readlinkSync(p),

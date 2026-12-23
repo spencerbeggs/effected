@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/walker/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-22T21:03:18Z
+  at: 2026-12-23T10:12:21Z
 x-okfit-integrity:
   generated:
-    body: a7f6229ff0684c9b
+    body: b3f247ce50bb5434
 ---
 
 # walker
@@ -533,6 +533,102 @@ other question: where under the base does an absolute path sit? They return
 candidate). A destination that does not exist yet resolves from its deepest
 existing ancestor, exactly as in `confineReal`. A relative base is still a
 defect. `options.missing` picks what absence means: `"ancestor"` (default) as above, or `"refuse"`, which answers `None` for any path that does not exist (an existing-and-inside check with no separate stat).
+
+## Containment by region (confineByRegion)
+
+`confineByRegion(target, { regions })` and
+`confineByRegionSync(target, { regions }, ops)` answer a question
+`confineReal` cannot: does any link on the way to a path lead out of the
+directory tree that stores it? A project mounts other repositories inside
+itself. The owner's links are trusted, and a mounted repository's link must
+not lead out of it, even to a place still inside the project. The final real
+path does not say which links led there, so only the walk can tell. The
+answer is `RegionPath { real, exists, within }`, and the refusal is
+`RegionEscapeError { target, region?, link, reason, cause? }`.
+
+The machine is `internal/regionMachine.ts`, over the upward machine's
+requests and drivers, with two more requests, `Entry` and `ReadLink`. The
+rules:
+
+- **Every link is followed by its text**, one segment at a time from the
+  root, whoever owns it. `realPath` on a link would pass through another
+  region's link unseen.
+- **A link stored in a region** must END inside the innermost region holding
+  it. Its text goes on the step stack above an end marker, so stepping out and
+  back in is accepted, and a link met on the way is judged first and is the
+  one named: an outer region's link that passes through one leaving an inner
+  region is refused against the inner one. A region's link that dangles,
+  loops, or meets something unreadable is refused with that region.
+- **A link stored in no region** may lead anywhere. A dangling one answers
+  the path it names with `exists: false`.
+- **A refusal without `region` is the caller's own failure**: a loop, a 41st
+  link or an unreadable segment outside every region, reached through no
+  region's link. A mounted tree must not be able to look like the caller's
+  fault, so a region's link that led there takes the blame.
+- **Absence** follows `confineReal`: the tail is appended, and a `..` after a
+  missing segment climbs back and the walk resumes, so a region's link after
+  it is still seen. A file used as a directory is absence here, though it is
+  `unresolvable` in `confineReal`.
+
+An unrecognised region fails open: its links would be read as the caller's.
+So **identity decides whether a directory is a region, and spelling never rules
+one out**. Node's JS `realpath` answers `/p/SHARED` for `/p/shared` on a
+filesystem that ignores case, a case fold in JavaScript is not the
+filesystem's, and a region may be given through a link. Each region is
+`lstat`ed once at the start, and every directory the walk stands in is compared
+by device and inode, or by an equal path. The walk keeps those directories as a
+chain, a `..` steps back along it, and "inside a region" means that the
+region's directory is in the chain. No path prefix is compared, so regions
+whose spellings disagree still nest. The answer keeps the walked spelling.
+
+- **A region that is itself a link is a typed refusal**, `unresolvable` with the
+  region's name and path, on every call. An outer repository can commit a link
+  where an inner one is mounted, so it must not be able to crash its caller. A
+  relative path, a `..`, a NUL or a win32 device path is a defect whose message
+  says which: only the caller can write one.
+- A region whose `lstat` fails refuses every call as `unreadable`. One that does
+  not exist, is a plain file, or whose path runs through a file (`ENOTDIR`)
+  holds nothing. Core's `BadResource` covers more than `ENOTDIR`, so the Effect
+  driver reads the code off the failure's cause, and without one it refuses.
+- **Numbers that mean nothing count as none**: inode `0`, a `number` past the
+  safe integer range (a rounded one stands for many inodes), and a number the
+  directory shares with its parent, which is how one number for a whole
+  filesystem shows. The path then decides, with the region's `realPath` beside
+  it, and a path that is only alike under a case fold is refused.
+  `nodeWalkerFileSystem` asks again with `bigint` stats when node rounded one.
+- **One shared number does not accept a link that leaves.** It may refuse a path
+  or widen `within`. A held link's end counts as inside when the walk passes the
+  same PATH again. Another path counts only if its number, its parent's number
+  and its folded name all agree. Two different directories can agree in all of
+  that, for example in a snapshot that reports the device of its origin, and
+  then a leaving link is accepted.
+- On win32 a device path (`\\?\C:\x`) is refused as a target or a link's text,
+  and a substituted drive is walked as the directory it stands for.
+
+What is not recognised, so that its links are followed like the caller's:
+
+- any second view of a region with a device or numbers of its own: a network
+  share, an overlay, FUSE, macOS's `/.vol/<device>/<inode>`;
+- a directory inside a region that is mounted elsewhere too, because the walk
+  there never passes the region's own directory;
+- a region bind-mounted into itself and declared by the inner path, because it
+  shares its number with its parent;
+- on a port without identity, also a firmlink and a bind mount.
+
+All of these, and two directories that agree in everything, take the owner or an
+administrator to set up. A mounted repository's content cannot arrange one. The
+TSDoc of `confineByRegion` holds the same list; change both together.
+
+A `..` in the target is the caller's own step: `region/dot/../own` with
+`dot -> .` leaves the region through no link and is accepted. A caller with an
+untrusted target normalizes it or checks `within`. NUL and the segments win32
+reserves are `unresolvable`.
+
+`__test__/ConfineByRegion.test.ts` runs both forms over one table and over
+ports with true, absent and wrong identities.
+`__test__/ConfineByRegion.property.test.ts` compares random trees with a second
+resolver that holds them as nodes, and
+`__test__/e2e/confine-by-region.e2e.test.ts` runs both forms over real links.
 
 ## Paths without a working directory (PosixPath)
 
