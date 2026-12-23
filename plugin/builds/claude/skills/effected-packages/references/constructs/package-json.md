@@ -41,7 +41,7 @@
 | `PackageJsonModifyError` | Class | Indicates that a surgical modification could not be applied, for one of two reasons the `cause` tells apart: | handle package.json surgical edit failure, path navigation mismatch or unserializable value |
 | `PackageJsonNotFoundError` | Class | Indicates that no package.json file exists at the expected path. Carries its own tag for `catchTag` routing. | handle missing package.json file |
 | `PackageJsonParseError` | Class | Indicates that a package.json file's contents are not valid JSON. | handle package.json invalid json contents |
-| `PackageJsonReadError` | Class | Indicates that a package.json file could not be read from the filesystem (a filesystem error other than not-found). | handle package.json filesystem read failure |
+| `PackageJsonReadError` | Class | Indicates that a package.json file could not be read from the filesystem (a filesystem error other than not-found), or is larger than the caller allowed, which `maxBytes` tells. | handle package.json filesystem read failure |
 | `PackageJsonReadFieldOptions` | Interface | Options for `PackageJsonFile.readField`. | |
 | `PackageJsonSyntaxError` | Class | Indicates that a text input could not be treated as a package.json document: either it is not valid JSON (`"invalid-json"`, carrying the underlying `SyntaxError` on `cause`) or it parsed to something other than a JSON object (`"not-an-object"` — an array, a scalar or `null`). | handle package.json text that is not valid json or not an object |
 | `PackageJsonWriteError` | Class | Indicates that a package.json file could not be written to the filesystem. Narrowed to the filesystem-write failure only — never a resolution or encode error. | handle package.json filesystem write failure |
