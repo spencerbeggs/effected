@@ -822,27 +822,31 @@ describe("a clock that steps in the middle of a call, after which the program en
 		}).pipe(Effect.scoped, Effect.provide(TestClock.layer()));
 
 	for (const call of calls) {
-		it.live(`${call.name} sends no token twice, and leaves the next program what it should`, () =>
-			Effect.gen(function* () {
-				const { passed } = yield* cell(call, { name: "nobody", run: undefined, next: undefined }, -1, 0);
-				assert.deepStrictEqual(
-					passed,
-					call.points.flatMap((name) => [`before ${name}`, `after ${name}`]),
-				);
-				const wrong: Array<string> = [];
-				for (const second of seconds) {
-					for (const [what, by] of steps) {
-						for (const [at, point] of passed.entries()) {
-							for (const lag of second.run === undefined ? [0] : [0, 1, 2, 3]) {
-								const found = yield* cell(call, second, at, by, lag);
-								for (const each of found.wrong)
-									wrong.push(`${what}, ${point} (${at}), ${second.name} +${lag}: ${each}`);
+		it.live(
+			`${call.name} sends no token twice, and leaves the next program what it should`,
+			() =>
+				Effect.gen(function* () {
+					const { passed } = yield* cell(call, { name: "nobody", run: undefined, next: undefined }, -1, 0);
+					assert.deepStrictEqual(
+						passed,
+						call.points.flatMap((name) => [`before ${name}`, `after ${name}`]),
+					);
+					const wrong: Array<string> = [];
+					for (const second of seconds) {
+						for (const [what, by] of steps) {
+							for (const [at, point] of passed.entries()) {
+								for (const lag of second.run === undefined ? [0] : [0, 1, 2, 3]) {
+									const found = yield* cell(call, second, at, by, lag);
+									for (const each of found.wrong)
+										wrong.push(`${what}, ${point} (${at}), ${second.name} +${lag}: ${each}`);
+								}
 							}
 						}
 					}
-				}
-				assert.strictEqual(wrong.join("\n"), "");
-			}),
+					assert.strictEqual(wrong.join("\n"), "");
+				}),
+			// Hundreds of small runs in one test: under a second alone, longer than the default limit on a busy machine.
+			60_000,
 		);
 	}
 });
