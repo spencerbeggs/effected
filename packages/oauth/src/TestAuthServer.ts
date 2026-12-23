@@ -481,7 +481,8 @@ export class TestAuthServer {
 				token.spentAt = now;
 				return granted;
 			}
-			if (token.resent || now - token.spentAt >= graceMillis) return endForReuse(token.signIn);
+			if (token.resent || now < token.spentAt || now - token.spentAt >= graceMillis)
+				return endForReuse(token.signIn);
 			const granted = grant("refresh", token.signIn, now);
 			token.resent = true;
 			return granted;
