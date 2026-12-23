@@ -21,6 +21,8 @@
 * Updated @effected/github App authentication
 * Updated actions-runtime
 * Updated github-actions
+* Updated @effected/facts
+* Updated @effected/mcp-kit
 
 ## 2026-12-22
 

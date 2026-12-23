@@ -33,10 +33,10 @@ sources:
     resource: ../decisions/facts-over-effect-reactivity.md
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-20T01:05:24Z
+  at: 2026-12-23T19:40:29Z
 x-okfit-integrity:
   generated:
-    body: 428417b2f61e56ac
+    body: 81a73a3c3e923b58
 ---
 
 # @effected/facts
@@ -92,11 +92,17 @@ gone, so the contract offers no way to choose otherwise.[^graph]
 - **Plain facts are `keepAlive`.** A node nothing holds is dropped on the
   registry's next scheduler turn.
 - **Equality is `Equal.equals`** unless a node gives its own; an atom's default
-  is `Object.is`. An `equals` that throws counts as "not equal": the registry
-  marks a node valid before it compares, so an escaping throw would leave the
-  old value in place.
+  is `Object.is`. An `equals` that throws counts as "not equal": an
+  escaping throw leaves the old value in place on Effect 4.2.1, and fails the
+  read or the write from 4.2.2 (PR 12058).
 - **Every commit runs in `Atom.batch`.** Outside a batch an unobserved
   dependent is invalidated before the cutoff is known.
+- **Facts are `Atom.setLazy(…, false)`.** From Effect 4.2.2 (PR 12000) a batch
+  rebuilds only observed atoms, and `keepAlive` does not make one observed. A
+  lazy fact would stay stale until its next read, so `commit` would report
+  nothing recomputed and the cutoff would be lost. A fact that is not lazy
+  behaves the same on 4.2.1. Mounting each fact was the alternative; it would
+  hold a family member after it left its family.
 - **Sources and family members are held by `registry.mount`,** because a
   `keepAlive` node has no public way out of the registry.
 - **The compute stack and the commit flag are module-level,** because batch state
