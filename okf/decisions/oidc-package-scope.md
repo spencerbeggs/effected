@@ -20,10 +20,10 @@ sources:
     title: "Its pnpr workload credential needs only OidcTokenIssuer.token(audience)"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-10-22T23:55:11Z
+  at: 2026-12-23T06:46:25Z
 x-okfit-integrity:
   generated:
-    body: def314a0c49a8b4b
+    body: a1e98aacbafaa42a
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -46,7 +46,7 @@ Keep the package, and keep it thin: the `IdentityToken` contract (moved from `sb
 ## Alternatives rejected
 
 - **No package.** The cheapest cut, since `jwt` does the work. Rejected because the issuer contract then stays in `sbom`, an SBOM package, where a non-SBOM consumer of an ID token has no reason to look, and the private codec in `github-actions` keeps duplicating `Jws.decodeUnverified`.
-- **A full OIDC client** (authorization-code flow, token exchange, userinfo). No consumer needs one; it would be scope without a caller.
+- **A full OIDC client** (authorization-code flow, token exchange, userinfo). No consumer needs one; it would be scope without a caller. A consumer has come since, for the sign-in half alone, and it has a package of its own: [`oauth`](../modules/oauth.md). This package stays thin.
 - **Put the contract in `jwt`.** `jwt` is token mechanics with no notion of an identity provider; an issuer service there would blur that boundary.
 
 ## Consequences

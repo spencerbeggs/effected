@@ -91,6 +91,10 @@ export class ResponseBody {
 	 * counts decoded bytes, while the header counts the bytes on the wire.
 	 * An invalid `maxBytes` (negative, fractional, not a size) is a defect.
 	 *
+	 * A `"declared"` refusal leaves the response open, since nothing touched its
+	 * stream: run the request in a scope of its own (`HttpClient.withScope` under
+	 * `Effect.scoped`) to end it.
+	 *
 	 * The body is read from `message.stream`, so an absent body fails as that
 	 * stream does: core's `HttpClientResponse` fails a response with no body
 	 * (a `204`, a `HEAD`) with an `HttpClientError` whose reason is

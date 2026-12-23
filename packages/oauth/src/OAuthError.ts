@@ -1,0 +1,101 @@
+import { Schema } from "effect";
+import { TokenSet } from "./TokenSet.js";
+
+/**
+ * The sign-in has ended, and the person signs in again: the issuer answered a
+ * refresh with `invalid_grant`, or the token set has no refresh token to spend.
+ *
+ * @public
+ */
+export class OAuthExpired extends Schema.TaggedError<OAuthExpired>()("OAuthExpired", {
+	/** What happened, for a person. */
+	message: Schema.String,
+}) {}
+
+/**
+ * The issuer did not do what a request asked.
+ *
+ * @remarks
+ * `reason` says how far the request came:
+ *
+ * - `not_sent`: the connection was certainly never opened (the name did not
+ *   resolve, the connection was refused, the network was unreachable), or the
+ *   issuer has no address for the operation. Nothing was acted on.
+ * - `no_answer`: no answer came within the time limit, or the connection
+ *   failed in a way that leaves open whether the request arrived. It may have
+ *   been acted on.
+ * - `refused`: the issuer answered another status than 200.
+ * - `unreadable_answer`: it answered 200 with something else than a token set:
+ *   no access token, an expiry that is no time, more than 64 KiB, or bytes that
+ *   are not UTF-8.
+ *
+ * After a failed refresh the refresh token that was sent is still good for
+ * certain only on `not_sent`. In every other case the issuer may have replaced
+ * it, and many read a second use of the old one as theft and end the sign-in.
+ *
+ * It carries no part of the answer but its status and OAuth error code, and no
+ * cause, since a transport's error holds the request and with it the secrets.
+ *
+ * @public
+ */
+export class OAuthRequestFailed extends Schema.TaggedError<OAuthRequestFailed>()("OAuthRequestFailed", {
+	/** Which request failed. */
+	operation: Schema.Literals(["exchange", "refresh", "revoke"]),
+	/** How far it came; the routing key. */
+	reason: Schema.Literals(["not_sent", "no_answer", "refused", "unreadable_answer"]),
+	/** The status of the answer, where there was one. */
+	status: Schema.optionalKey(Schema.Int),
+	/**
+	 * The issuer's OAuth error code, kept only when it is 1 to 64 lowercase
+	 * letters and underscores. An answer over 64 KiB is not read and gives none.
+	 */
+	error: Schema.optionalKey(Schema.String),
+	/** What happened, for a person. */
+	message: Schema.String,
+}) {}
+
+/**
+ * The tokens were refreshed and could not be saved. They are good, and the
+ * refresh token they replace may be spent: save or use `tokens`, or the
+ * sign-in is lost.
+ *
+ * @typeParam E - What the caller's `save` fails with.
+ *
+ * @public
+ */
+export class OAuthSaveFailed<E = unknown> extends Schema.TaggedError<OAuthSaveFailed<unknown>>()("OAuthSaveFailed", {
+	/** The new tokens, which nothing has stored. */
+	tokens: TokenSet,
+	/** What `save` failed with. */
+	cause: Schema.Unknown,
+	/** What happened, for a person. It holds no text of `cause`. */
+	message: Schema.String,
+}) {
+	/** What `save` failed with. */
+	declare readonly cause: E;
+}
+
+/**
+ * The issuer's addresses are not known, or are not safe to send a secret to.
+ *
+ * @remarks
+ * `reason` is the routing key:
+ *
+ * - `unreachable`: the issuer's metadata got no answer.
+ * - `refused`: the issuer answered that it has none.
+ * - `malformed`: what it answered is not a metadata document.
+ * - `issuer_mismatch`: the document names another issuer than the one asked for.
+ * - `insecure`: the issuer or one of its endpoints is neither https nor, for an
+ *   issuer on this machine, http on a loopback host.
+ * - `no_s256`: the issuer does not support the `S256` challenge.
+ *
+ * @public
+ */
+export class OAuthMetadataError extends Schema.TaggedError<OAuthMetadataError>()("OAuthMetadataError", {
+	/** The issuer asked for, without user name, password, query or fragment. */
+	issuer: Schema.String,
+	/** Why the client could not be made; the routing key. */
+	reason: Schema.Literals(["unreachable", "refused", "malformed", "issuer_mismatch", "insecure", "no_s256"]),
+	/** What happened, for a person. */
+	message: Schema.String,
+}) {}

@@ -1645,6 +1645,31 @@ importers:
         specifier: catalog:effected
         version: 7.1.2
 
+  packages/oauth:
+    dependencies:
+      '@effected/crypto':
+        specifier: workspace:^
+        version: link:../crypto
+      '@effected/http':
+        specifier: workspace:^
+        version: link:../http
+    devDependencies:
+      '@effect/vitest':
+        specifier: catalog:effected
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
+      '@effected/testing':
+        specifier: workspace:*
+        version: link:../testing
+      '@types/node':
+        specifier: catalog:effected
+        version: 26.6.12
+      effect:
+        specifier: catalog:effected
+        version: 4.2.1
+      typescript:
+        specifier: catalog:effected
+        version: 7.1.2
+
   packages/oidc:
     dependencies:
       '@effected/jwt':
@@ -2468,6 +2493,9 @@ importers:
       '@effected/npm':
         specifier: workspace:*
         version: link:../packages/npm
+      '@effected/oauth':
+        specifier: workspace:*
+        version: link:../packages/oauth
       '@effected/oidc':
         specifier: workspace:*
         version: link:../packages/oidc

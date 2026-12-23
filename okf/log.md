@@ -10,6 +10,9 @@
 * Updated The build artifacts: dist/prod, targets.json, issues.json and the journals
 * Updated The effected build commands: package build, action build and action init
 * Updated @effected/files
+* Added @effected/oauth
+* Updated @effected/oidc is a thin package that owns the IdentityToken contract
+* Updated effected
 
 ## 2026-12-22
 

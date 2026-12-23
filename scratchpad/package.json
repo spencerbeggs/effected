@@ -44,6 +44,7 @@
 		"@effected/mcp-kit": "workspace:*",
 		"@effected/memfs": "workspace:*",
 		"@effected/npm": "workspace:*",
+		"@effected/oauth": "workspace:*",
 		"@effected/oidc": "workspace:*",
 		"@effected/package-json": "workspace:*",
 		"@effected/pnpm": "workspace:*",

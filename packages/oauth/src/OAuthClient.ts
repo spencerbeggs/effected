@@ -1,0 +1,370 @@
+import { Clock, Context, Duration, Effect, Redacted } from "effect";
+import { HttpClient } from "effect/http";
+import { errorCodeOf, tokensOf } from "./internal/answer.js";
+import { isSecureEndpoint, isSecureIssuer, shownIssuer } from "./internal/endpoints.js";
+import type { Operation, TokenAnswer } from "./internal/tokenRequest.js";
+import { failed, post } from "./internal/tokenRequest.js";
+import { OAuthExpired, OAuthMetadataError, OAuthRequestFailed, OAuthSaveFailed } from "./OAuthError.js";
+import type { TokenSet } from "./TokenSet.js";
+
+/** How long a request may take, unless the caller says otherwise. */
+const TIMEOUT = Duration.seconds(30);
+/** The most that revoking tokens nobody gets may take: the caller is waiting for another error. */
+const DISCARD_TIMEOUT = Duration.seconds(5);
+
+/**
+ * Where an issuer answers. Each address is https, or http on a loopback host
+ * for an issuer that is itself on one.
+ *
+ * @public
+ */
+export interface OAuthEndpoints {
+	/** Where the browser is sent. */
+	readonly authorization: string;
+	/** Where codes and refresh tokens are traded. */
+	readonly token: string;
+	/** Where tokens are revoked, where the issuer has such an address. */
+	readonly revocation?: string;
+}
+
+/**
+ * What {@link OAuthClient.make} takes.
+ *
+ * @typeParam E - What `validate` fails with.
+ * @typeParam R - What `validate` needs, taken from where the client is made.
+ *
+ * @public
+ */
+export interface OAuthClientOptions<E, R> {
+	/** The issuer's address: https, or http on `127.0.0.1`, `[::1]` or `localhost`. */
+	readonly issuer: string;
+	/** The id the issuer gave this program. */
+	readonly clientId: string;
+	/**
+	 * A secret for an issuer that demands one, sent in the form of each request.
+	 * One that ships with a program is known to everyone who has the program.
+	 */
+	readonly clientSecret?: Redacted.Redacted<string>;
+	/** What to ask for. Many issuers give a refresh token only with `offline_access`. */
+	readonly scopes: ReadonlyArray<string>;
+	/** The API the tokens are for (RFC 8707), sent with the authorize URL and the exchange. */
+	readonly resource?: string;
+	/** Where the issuer answers. */
+	readonly endpoints: OAuthEndpoints;
+	/**
+	 * Looks at each token set before it is handed out, such as to refuse the
+	 * wrong account. When it fails, the tokens are revoked within 5 seconds, as
+	 * far as that goes, and the caller gets its error.
+	 *
+	 * In a refresh it cannot be interrupted, so give it a time limit of its own
+	 * when it can wait.
+	 */
+	readonly validate?: (tokens: TokenSet) => Effect.Effect<void, E, R>;
+	/** How long each request may take, its answer read: 30 seconds by default. */
+	readonly timeout?: Duration.Input;
+}
+
+/** What to revoke of a set: the refresh token, which ends the sign-in, or else the access token. */
+const revocable = (tokens: TokenSet): Readonly<Record<"token" | "token_type_hint", string>> =>
+	tokens.refreshToken === undefined
+		? { token: Redacted.value(tokens.accessToken), token_type_hint: "access_token" }
+		: { token: Redacted.value(tokens.refreshToken), token_type_hint: "refresh_token" };
+
+const refusal = (operation: Operation, status: number, code: string | undefined): OAuthRequestFailed =>
+	failed(operation, "refused", { status, ...(code === undefined ? {} : { error: code }) });
+
+/** Whether a refresh was refused because its token is no longer good. */
+const isEnded = ({ status, error }: OAuthRequestFailed): boolean => status === 400 && error === "invalid_grant";
+
+/**
+ * Signs a person in to one issuer with the authorization-code flow, PKCE and
+ * no client secret.
+ *
+ * @remarks
+ * Each step sends one request through the `HttpClient` the client was made
+ * with, and never repeats it: an issuer that rotates refresh tokens reads a
+ * second use of one as theft and ends the sign-in. The client's transport
+ * applies. Its request steps (`mapRequest`, `prependUrl`, `tapRequest`) do not,
+ * nor do headers in the fetch options where the step runs, so a form goes to
+ * the issuer's own address with nothing added. No redirect is followed and no
+ * trace header is sent. An answer is read up to 64 KiB.
+ *
+ * Over `fetch`, options such as a proxy's dispatcher belong in the
+ * `FetchHttpClient.RequestInit` where the steps run. Options provided to the
+ * client's own layer alone are replaced by the ones that stop redirects.
+ *
+ * Do not give it a client with one of these:
+ *
+ * - `followRedirects`, which sends the form, secrets included, wherever an
+ *   answer names.
+ * - `filterStatusOk`, which turns every refusal into `no_answer` and so hides
+ *   {@link OAuthExpired}.
+ * - A retry below `timeout`, `transform` or another step built on `transform`.
+ *   A `retry` directly on the client is refused and the request fails as
+ *   `no_answer`; one below such a step is not seen, and sends again.
+ *
+ * @example
+ * ```ts
+ * import { OAuthClient, Pkce } from "@effected/oauth";
+ * import type { Redacted } from "effect";
+ * import { Effect } from "effect";
+ *
+ * declare const codeFromCallback: (url: string, state: string) => Effect.Effect<Redacted.Redacted<string>>;
+ *
+ * const signIn = Effect.gen(function* () {
+ *   const client = yield* OAuthClient.make({
+ *     issuer: "https://issuer.example.com",
+ *     clientId: "example-client",
+ *     scopes: ["read", "offline_access"],
+ *     endpoints: {
+ *       authorization: "https://issuer.example.com/oauth/authorize",
+ *       token: "https://issuer.example.com/oauth/token",
+ *     },
+ *   });
+ *   const redirectUri = "http://127.0.0.1:50123/callback";
+ *   const { verifier, challenge } = yield* Pkce.make;
+ *   const state = yield* Pkce.state;
+ *   const code = yield* codeFromCallback(client.authorizeUrl({ challenge, state, redirectUri }), state);
+ *   return yield* client.exchange({ code, verifier, redirectUri });
+ * });
+ * ```
+ *
+ * @typeParam E - What the client's `validate` fails with.
+ *
+ * @public
+ */
+export class OAuthClient<E = never> {
+	/**
+	 * The address to open in the browser.
+	 *
+	 * @remarks
+	 * `state` is an unguessable value, such as `Pkce.state` answers. The callback
+	 * brings it back, and a callback with another one is not this sign-in's.
+	 */
+	readonly authorizeUrl: (options: {
+		readonly challenge: string;
+		readonly state: string;
+		readonly redirectUri: string;
+	}) => string;
+
+	/**
+	 * Trades the callback's code for tokens. A code is good once, so a failure
+	 * means starting the sign-in over. The caller may interrupt it.
+	 *
+	 * @remarks
+	 * `redirectUri` is the one the authorize URL named.
+	 */
+	readonly exchange: (options: {
+		readonly code: Redacted.Redacted<string>;
+		readonly verifier: Redacted.Redacted<string>;
+		readonly redirectUri: string;
+	}) => Effect.Effect<TokenSet, OAuthRequestFailed | E>;
+
+	/**
+	 * Trades the refresh token for a new token set, and saves it.
+	 *
+	 * @remarks
+	 * An issuer may accept a refresh token once, and end the sign-in on a second
+	 * use. So let one caller refresh at a time, and pass `save`: from the request
+	 * to the end of `save` nothing can interrupt it, and the new token is not
+	 * lost between the two. Without `save`, an interrupt that arrives meanwhile
+	 * takes effect before the caller's next step. `validate` and `save` are part
+	 * of that region, so give each a time limit of its own when it can wait.
+	 *
+	 * An answer that names no new refresh token, or no scope, leaves the old one
+	 * in the set.
+	 */
+	readonly refresh: {
+		(options: {
+			readonly tokens: TokenSet;
+			readonly save?: undefined;
+		}): Effect.Effect<TokenSet, OAuthExpired | OAuthRequestFailed | E>;
+		<E2, R2>(options: {
+			readonly tokens: TokenSet;
+			readonly save: (next: TokenSet) => Effect.Effect<void, E2, R2>;
+		}): Effect.Effect<TokenSet, OAuthExpired | OAuthRequestFailed | OAuthSaveFailed<E2> | E, R2>;
+	};
+
+	/**
+	 * Ends the sign-in at the issuer, by its refresh token or else its access
+	 * token. A token the issuer says is already gone counts as revoked.
+	 *
+	 * @remarks
+	 * An access token already given out may stay good until it expires. An issuer
+	 * with no revocation endpoint fails as `not_sent`.
+	 */
+	readonly revoke: (options: { readonly tokens: TokenSet }) => Effect.Effect<void, OAuthRequestFailed>;
+
+	private constructor(steps: Pick<OAuthClient<E>, "authorizeUrl" | "exchange" | "refresh" | "revoke">) {
+		this.authorizeUrl = steps.authorizeUrl;
+		this.exchange = steps.exchange;
+		this.refresh = steps.refresh;
+		this.revoke = steps.revoke;
+	}
+
+	/**
+	 * A client for one issuer, over the `HttpClient` provided here.
+	 *
+	 * @remarks
+	 * Fails with `insecure` when the issuer or an endpoint is neither https nor,
+	 * for an issuer on a loopback host, http on one.
+	 */
+	static readonly make: <E = never, R = never>(
+		options: OAuthClientOptions<E, R>,
+	) => Effect.Effect<OAuthClient<E>, OAuthMetadataError, HttpClient.HttpClient | R> = Effect.fn(
+		"effected.oauth.OAuthClient.make",
+	)(function* <E, R>(options: OAuthClientOptions<E, R>) {
+		const { issuer, clientId, clientSecret, endpoints, resource } = options;
+		const insecure = (what: string) =>
+			OAuthMetadataError.make({
+				issuer: shownIssuer(issuer),
+				reason: "insecure",
+				message: `${what} is neither https nor http on this machine`,
+			});
+		if (!isSecureIssuer(issuer)) return yield* insecure("the issuer");
+		for (const name of ["authorization", "token", "revocation"] as const) {
+			const endpoint = endpoints[name];
+			if (endpoint !== undefined && !isSecureEndpoint(issuer, endpoint)) {
+				return yield* insecure(`the issuer's ${name} endpoint`);
+			}
+		}
+
+		const http = yield* HttpClient.HttpClient;
+		const services = yield* Effect.context<R>();
+		const timeout = options.timeout === undefined ? TIMEOUT : Duration.fromInputUnsafe(options.timeout);
+
+		const send = (operation: Operation, url: string, form: Readonly<Record<string, string>>, limit = timeout) =>
+			post(http, {
+				operation,
+				url,
+				form: {
+					client_id: clientId,
+					...(clientSecret === undefined ? {} : { client_secret: Redacted.value(clientSecret) }),
+					...form,
+				},
+				timeout: limit,
+			});
+
+		/** The one request a step is for, with what may be known of it on the step's span. */
+		const sendTraced = (
+			operation: Operation,
+			url: string,
+			form: Readonly<Record<string, string>>,
+		): Effect.Effect<TokenAnswer, OAuthRequestFailed> =>
+			Effect.annotateCurrentSpan("server.address", new URL(url).hostname).pipe(
+				Effect.andThen(send(operation, url, form)),
+				Effect.tap(({ status }) => Effect.annotateCurrentSpan("http.response.status_code", status)),
+			);
+
+		/** Revokes tokens nobody gets. Its failure changes nothing for the caller, who is told why they get none. */
+		const discard = (tokens: TokenSet): Effect.Effect<void> =>
+			endpoints.revocation === undefined
+				? Effect.void
+				: Effect.ignoreCause(
+						send("revoke", endpoints.revocation, revocable(tokens), Duration.min(timeout, DISCARD_TIMEOUT)),
+					);
+
+		const validated = (tokens: TokenSet): Effect.Effect<TokenSet, E> => {
+			const { validate } = options;
+			if (validate === undefined) return Effect.succeed(tokens);
+			return Effect.suspend(() => validate(tokens)).pipe(
+				// What it needs comes from where the client was made; the clock, the tracer and the rest from the step.
+				Effect.updateContext((current: Context.Context<never>) => Context.merge(services, current)),
+				Effect.tapCause(() => discard(tokens)),
+				Effect.as(tokens),
+			);
+		};
+
+		/** One grant at the token endpoint, from its form to a token set. */
+		const grant = Effect.fn(function* (
+			operation: "exchange" | "refresh",
+			form: Readonly<Record<string, string>>,
+			previous?: TokenSet,
+		) {
+			// Read before the request, so the expiry errs early.
+			const sentAt = yield* Clock.currentTimeMillis;
+			const { status, text } = yield* sendTraced(operation, endpoints.token, form);
+			if (status !== 200) return yield* refusal(operation, status, yield* errorCodeOf(text));
+			const tokens = yield* tokensOf(text, sentAt, previous);
+			return tokens ?? (yield* failed(operation, "unreadable_answer", { status }));
+		});
+
+		const exchange = Effect.fn("effected.oauth.OAuthClient.exchange")(function* (
+			request: Parameters<OAuthClient<E>["exchange"]>[0],
+		) {
+			const tokens = yield* grant("exchange", {
+				grant_type: "authorization_code",
+				code: Redacted.value(request.code),
+				redirect_uri: request.redirectUri,
+				code_verifier: Redacted.value(request.verifier),
+				...(resource === undefined ? {} : { resource }),
+			});
+			return yield* validated(tokens);
+		});
+
+		const refresh = Effect.fn("effected.oauth.OAuthClient.refresh")(function* <E2, R2>(request: {
+			readonly tokens: TokenSet;
+			readonly save?: ((next: TokenSet) => Effect.Effect<void, E2, R2>) | undefined;
+		}) {
+			const { tokens, save } = request;
+			if (tokens.refreshToken === undefined) {
+				return yield* OAuthExpired.make({ message: "the sign-in cannot be renewed: sign in again" });
+			}
+			const form = { grant_type: "refresh_token", refresh_token: Redacted.value(tokens.refreshToken) };
+			const next = yield* grant("refresh", form, tokens).pipe(
+				Effect.catchIf(isEnded, () => OAuthExpired.make({ message: "the sign-in has ended: sign in again" })),
+				Effect.flatMap(validated),
+			);
+			if (save !== undefined) {
+				yield* Effect.mapError(
+					Effect.suspend(() => save(next)),
+					(cause) =>
+						new OAuthSaveFailed<E2>({
+							tokens: next,
+							cause,
+							message: "the sign-in was renewed and its new tokens could not be saved",
+						}),
+				);
+			}
+			return next;
+		}, Effect.uninterruptible) as OAuthClient<E>["refresh"];
+
+		const revoke = Effect.fn("effected.oauth.OAuthClient.revoke")(function* ({
+			tokens,
+		}: {
+			readonly tokens: TokenSet;
+		}) {
+			if (endpoints.revocation === undefined) {
+				return yield* OAuthRequestFailed.make({
+					operation: "revoke",
+					reason: "not_sent",
+					message: "the revoke was not sent: the issuer has no revocation endpoint",
+				});
+			}
+			const { status, text } = yield* sendTraced("revoke", endpoints.revocation, revocable(tokens));
+			if (status === 200) return;
+			const code = yield* errorCodeOf(text);
+			// A token that is already gone is revoked.
+			if (status === 400 && (code === "invalid_grant" || code === "invalid_token")) return;
+			return yield* refusal("revoke", status, code);
+		});
+
+		const authorizeUrl: OAuthClient<E>["authorizeUrl"] = ({ challenge, state, redirectUri }) => {
+			const url = new URL(endpoints.authorization);
+			const query: Readonly<Record<string, string | undefined>> = {
+				client_id: clientId,
+				response_type: "code",
+				redirect_uri: redirectUri,
+				scope: options.scopes.length === 0 ? undefined : options.scopes.join(" "),
+				state,
+				resource,
+				code_challenge: challenge,
+				code_challenge_method: "S256",
+			};
+			for (const [name, value] of Object.entries(query)) if (value !== undefined) url.searchParams.set(name, value);
+			return url.href;
+		};
+
+		return new OAuthClient<E>({ authorizeUrl, exchange, refresh, revoke });
+	});
+}
