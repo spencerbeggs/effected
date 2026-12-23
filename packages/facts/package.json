@@ -1,6 +1,6 @@
 {
 	"name": "@effected/facts",
-	"version": "0.2.1",
+	"version": "0.2.2",
 	"private": true,
 	"description": "A memoized derivation graph for Effect v4: named sources, facts computed from them, keyed families and one-batch commits, recomputing only what a change reaches and stopping where a result comes out equal.",
 	"keywords": [

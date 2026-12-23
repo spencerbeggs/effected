@@ -1,5 +1,21 @@
 # @effected/store
 
+## 0.27.3
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effect/sql-sqlite-node | dependency | updated | 4.2.1 | 4.2.2 |
+
+[#1802][#1802]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1802]: https://github.com/spencerbeggs/effected/pull/1802
+
 ## 0.27.2
 
 ### Bug Fixes
