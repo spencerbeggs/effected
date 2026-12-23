@@ -20,6 +20,8 @@ import type { AtomicFileAbsent, AtomicFileConfinement, AtomicFileOptions, Atomic
 | a dangling link | the file is created where the link points, written directly without atomicity; the link stays | the link is replaced atomically; nothing is created where it pointed |
 | a regular file or absent | replaced or created atomically | the same |
 
+`AtomicFileOptions.mode` sets the written file's permission bits, whether the file is new or exists. Pass `{ mode: 0o600 }` for a file that holds a secret, and never `chmod` after the write: the bits are set before the first byte, so the content is never in a file with looser ones. A failure to set them there leaves the target untouched. A value that is not an integer from `0` to `0o7777` is a defect. On Windows a mode only says whether the file is read-only. For a secret, pass `links: "replace"` too: under `"follow"`, a link that `realPath` cannot follow is written in place, and a process that already had that file open can read the new content.
+
 Pass `{ links: "replace" }` from a tool writing into a checkout nobody has reviewed: under `"follow"`, a committed `config.json -> ~/.ssh/authorized_keys` makes a mutating command overwrite the outside file. Keep `"follow"` for a dotfile a user links in on purpose.
 
 ## Read-modify-write: `AtomicFile.update`
@@ -127,7 +129,7 @@ const save = (file: string, text: string) =>
 - **`links` governs only the last component of `target`.** A symlinked parent directory is traversed in both modes, so when the parents are not trusted either, check the target with `@effected/walker`'s `confineReal` first.
 - **The kit's writers built on it forward `links` and follow by default**: `PackageJsonFile` (`write`, `writeManifest` and `modify` take `{ links }`), `ConfigFile` (`links` in `ConfigFileOptions`), `ManagedSection` (`links` in `ManagedSectionOptions`) and `SchemaFile` (`links` in `SchemaWriteOptions`). `effected schema build` has no option and follows. A tool that must not follow links into an untrusted checkout passes `links: "replace"` to the writer, or confines the path first.
 - **`AtomicDirectory.write` never writes through a symlinked `root`.** A link to a directory is renamed aside and removed, leaving the tree it pointed to alone; a dangling link fails with operation `promote`. Symlinked parents of `root` are traversed.
-- **An existing file keeps its permission bits.** A new file gets the platform default. Under `"replace"` the link's destination contributes no permission bits: the new file is a fresh file.
+- **An existing file keeps its permission bits**, and a new file gets the platform default, unless `mode` names others. `update` takes no `mode`. Under `"replace"` the link's destination contributes no permission bits: the new file is a fresh file.
 - **The directory needs write permission.** A read-only directory fails, with no non-atomic fallback.
 - **A read-only target file is refused** with `PermissionDenied` before any temp is created, as a plain write would; root bypasses it.
 - **Ownership, ACLs and extended attributes are not kept**, because a rename creates a new inode.

@@ -28,6 +28,7 @@
 				"../markdown/package.json",
 				"../memfs/package.json",
 				"../npm/package.json",
+				"../oauth/package.json",
 				"../package-json/package.json",
 				"../pnpm/package.json",
 				"../runtimes/package.json",

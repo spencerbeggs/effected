@@ -42,7 +42,7 @@ index:
 | `Stdio` | `Stdio.layerTest({ … })` | `effect` |
 | `Digest`, `Mac`, `Signature`, `SecureRandom` | the real Web Crypto or `NodeCrypto` layer. `NodeServices.layer` provides no crypto service | `effect/crypto` |
 | a `Store`, or an app on `@effected/app` | `Store.layerTest({ migrations })`, or `AppTest.layer(options)` | `@effected/store`, `@effected/app/testing` |
-| a CLI bin, an Ink screen, an MCP or LSP server, or a JWT verifier | `CliTest`, `CliUiTest`, `McpHarness` and `McpProbe`, `LspProbe`, or `TestIssuer` | the kit's `/testing` subpaths |
+| a CLI bin, an Ink screen, an MCP or LSP server, a JWT verifier, or an OAuth sign-in | `CliTest`, `CliUiTest`, `McpHarness` and `McpProbe`, `LspProbe`, `TestIssuer`, or `TestAuthServer` | the kit's `/testing` subpaths |
 | the spans and logs a spawned child exports over OTLP | `OtlpCollector.make` on `NodeHttpServer.layerTest`, with `spansUntil` and `logsUntil` ([spawned processes](./references/spawned-processes.md)) | `@effected/plugin/testing` |
 | an action, the GitHub API, an SBOM signer | the doubles in [testing actions](../actions/references/testing.md) | `@effected/github-actions`, `@effected/github` |
 

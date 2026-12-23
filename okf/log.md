@@ -14,6 +14,8 @@
 * Updated @effected/oidc is a thin package that owns the IdentityToken contract
 * Updated effected
 * Updated Some subprocess paths record no spawn metric
+* Updated @effected/oidc
+* Added The system keychain holds a key, and a file holds the sign-in
 
 ## 2026-12-22
 

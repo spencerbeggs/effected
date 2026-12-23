@@ -1,0 +1,113 @@
+# @effected/oauth
+
+Signs a person in from a program that acts for them and cannot keep a secret (a CLI, a local MCP server, a browser app): the authorization-code flow with PKCE, refresh, revocation, and one stored sign-in that several processes share. Boundary tier: `effect` is the only peer. The root and `./testing` have no `node:` import and run on Cloudflare Workers.
+
+**Not this package:** verifying a token on a server is [`@effected/jwt`](jwt.md) or [`@effected/oidc`](oidc.md). A GitHub App's user flow with a client secret is `GitHubUserAuth` in [`@effected/github`](github.md). There is no device flow and no client-credentials grant.
+
+## Import
+
+```ts
+import { OAuthClient, OAuthExpired, OAuthMetadata, OAuthMetadataError, OAuthRequestFailed, OAuthSaveFailed, Pkce, TokenSet } from "@effected/oauth";
+import { Browser, BrowserError, CallbackError, LoopbackCallback, Session, SignInRequired, TokenStore, TokenStoreError } from "@effected/oauth/node";
+import { TestAuthServer } from "@effected/oauth/testing";
+```
+
+**Platform**: `OAuthClient.make` and `OAuthMetadata.discover` need `HttpClient` (`FetchHttpClient.layer`). `Pkce`, `Session.signIn` and `LoopbackCallback.listen` need `SecureRandom`, and the first two `Digest` as well. `TokenStore`'s file layers need `FileSystem`, `Path` and `Digest`; `layer` and `layerKeychain` need `Aead`, `SecureRandom` and `ChildProcessSpawner` too. `NodeServices.layer` has no crypto service: add core's `layerWebCrypto` layers.
+
+## Which part to use
+
+- **A CLI or MCP server on Node: `Session`.** It puts the client, the callback, the browser and the store together, and refreshes under a lock. Do not write that yourself from the parts.
+- **A Worker or a browser: `Pkce` and `OAuthClient`**, with a callback and a store of your own.
+
+## `./node`
+
+- **`Session.make({ client, resendWithin? })`** → `Effect<Session<E>, never, TokenStore>`. Make one for the program and share it.
+  - **`accessToken`** answers a good token, refreshed first where it has ended. Ask for it before each request, and never keep it.
+  - **`refused(token)`** is for a 401: it answers another token, refreshing only when the stored one is still the refused one. Call it once per request, and give up when the new token is refused too.
+  - **`signIn({ open?, timeout?, port? })`** opens the issuer's page and waits for the callback, 5 minutes by default. With `open` you show the URL yourself, and it has no error channel. Without it `Browser.open` is used, and its `BrowserError` ends the sign-in.
+  - **`signOut`** clears the store and then revokes. It succeeds where nobody is signed in.
+  - **`resendWithin`** is only for an issuer that documents a grace period for a second use of a refresh token.
+- **`TokenStore`** keeps one sign-in for one `issuer`, `clientId` and `resource` in `directory`. `layer` encrypts the file with a key in the system keychain where there is one, and is plain (mode 0600) elsewhere. `layerKeychain` refuses instead of falling back, `layerFile` runs no keychain program, and `layerMemory` is for tests. `store.protection` says which it is, for a warning to the person. Bind the layer to a `const`, and use the same one in every program that shares the sign-in.
+- **`LoopbackCallback.listen({ port?, path?, timeout?, page? })`** (scoped) → `{ redirectUri, state, code }` on `127.0.0.1`. **`Browser.open(url)`** opens https, or http on a loopback host, without a shell.
+
+```ts
+import { OAuthClient } from "@effected/oauth";
+import { Browser, Session, TokenStore } from "@effected/oauth/node";
+import { AppDirs, Xdg } from "@effected/xdg";
+import { Console, Effect, Layer } from "effect";
+import { Aead, Digest, SecureRandom } from "effect/crypto";
+import { FetchHttpClient } from "effect/http";
+
+const issuer = "https://issuer.example.com";
+const clientId = "example-client";
+
+const Crypto = Layer.mergeAll(
+  Digest.layerWebCrypto,
+  Aead.layerWebCrypto.pipe(Layer.provideMerge(SecureRandom.layerWebCrypto)),
+);
+const Directories = AppDirs.layer({ namespace: "example", native: true, fallbackDir: ".local/share/example" }).pipe(
+  Layer.provide(Xdg.layer),
+);
+const Store = Layer.unwrap(
+  Effect.map(AppDirs, ({ dirs }) => TokenStore.layer({ directory: dirs.data, issuer, clientId })),
+).pipe(Layer.provide(Directories));
+
+export const signIn = Effect.gen(function* () {
+  const client = yield* OAuthClient.make({ issuer, clientId, scopes: ["profile", "offline_access"] });
+  const session = yield* Session.make({ client });
+  yield* session.signIn({
+    open: (url) =>
+      Console.error(`Sign in at ${url}`).pipe(
+        Effect.andThen(Browser.open(url)),
+        Effect.catchTag("BrowserError", () => Effect.void),
+      ),
+  });
+  return yield* session.accessToken;
+});
+
+// Provide `NodeServices.layer` beneath it at the edge.
+export const Live = Store.pipe(Layer.provideMerge(Layer.merge(Crypto, FetchHttpClient.layer)));
+```
+
+## The root
+
+- **`OAuthClient.make({ issuer, clientId, clientSecret?, scopes, resource?, endpoints?, validate?, timeout? })`**. Without `endpoints` it reads the issuer's metadata, each time it is made, and may fail with every `OAuthMetadataError`. With them it sends nothing and fails only as `insecure`. The `issuer` must be exactly what the issuer calls itself, a slash at the end included.
+  - `authorizeUrl({ challenge, state, redirectUri })`, `exchange({ code, verifier, redirectUri })`, `refresh({ tokens, save? })`, `revoke({ tokens })`.
+  - `validate(tokens)` refuses a token set, such as the wrong account's: the tokens are revoked and the caller gets your error.
+  - Each request may take `timeout`, 30 seconds by default.
+- **`OAuthMetadata.discover(issuer)`** reads the endpoints alone: RFC 8414's address first, and OpenID Connect Discovery's after a 404. Keep the answer to spare later runs the request.
+- **`Pkce.make`** → `{ verifier, challenge }`, `Pkce.challengeOf(verifier)`, and `Pkce.state`.
+- **`TokenSet`** has `accessToken`, `refreshToken?`, `expiresAt?` and `scope?`, the tokens `Redacted`. `TokenSet.isExpired(tokens, now, skew?)`. Encoding the class to JSON fails on purpose. `TokenSet.Stored` is the codec that writes the secrets, for a store.
+
+## Errors
+
+| Error | `reason` | What it means |
+| --- | --- | --- |
+| `SignInRequired` | `none`, `expired`, `in_doubt` | the person signs in again |
+| `OAuthRequestFailed` | `not_sent` | the connection never opened; a refresh token may be sent again |
+| | `refused` | with a `status` from 400 to 499 and an `error` other than `invalid_grant` it may be sent again, otherwise not |
+| | `no_answer`, `unreadable_answer`, `not_validated` | take the refresh token as spent |
+| `OAuthExpired` | | the issuer ended the sign-in, or there is no refresh token |
+| `OAuthSaveFailed` | | the refresh worked and `save` failed; `tokens` holds the new set, so save it |
+| `TokenStoreError` | `busy`, `io` | try again |
+| | `locked` | the key cannot be read here (ssh, a sandbox, a locked keychain); do not start a new sign-in by yourself |
+| | `malformed`, `newer_version` | only `clear` or `signOut` removes the file |
+| | `keychain_unavailable` | `layerKeychain` found none |
+| `CallbackError` | `port_taken`, `refused`, `timeout` | no code came |
+| `BrowserError` | `unsupported_url`, `not_opened` | print the URL |
+| `OAuthMetadataError` | `unreachable`, `refused`, `malformed`, `issuer_mismatch`, `insecure`, `no_s256` | the endpoints are not known or not safe |
+
+## Gotchas
+
+- **Never give it a client with a `retry` or with `followRedirects`.** A `retry` below `transform` or `timeout` sends a refresh token twice, and an issuer that rotates them ends the sign-in. A `retry` directly on the client turns `not_sent` into `no_answer`, so an offline laptop loses its sign-in. `followRedirects` sends the form wherever an answer points. `filterStatusOk` is harmless as the last step, and hides an ended sign-in with a `retry` or a step that replaces its error on top.
+- **The directory is yours to choose, and it decides who shares the sign-in.** With `XDG_DATA_HOME` set in a terminal and not for an MCP server that an editor starts, `AppDirs` answers two directories and the person signs in twice. On Linux without that variable `AppDirs` answers `~/.<namespace>`, unless `fallbackDir` is set.
+- **An encrypted file cannot be moved.** Its key belongs to the directory, so elsewhere it is `locked`.
+- **The keychain protects a copy of the file, such as a backup.** It does not stop another program of the same person. Windows has no keychain here.
+- **An MCP server prints nothing on stdout.** On `SignInRequired` it answers that the person must sign in with the CLI, and does not open a browser by itself.
+- **Many issuers give a refresh token only for the scope `offline_access`.** Without one the sign-in ends with the access token.
+- **When you call `refresh` yourself**, let one caller refresh at a time, pass `save`, and give `save` a time limit. After any failure not named above, do not send that token again.
+- A `Session`'s refresh cannot be interrupted, and takes about a minute at most with the defaults.
+
+## Testing
+
+`TestAuthServer.make({ graceMs?, expiresIn? })` → `{ issuer, layer, authorize, requests, next, signInEnded }`: an issuer in memory that rotates refresh tokens and ends the sign-in on a second use. Provide `server.layer` to `OAuthClient.make`, so that the real client runs. `authorize(url)` consents and answers `{ code, state }`. `next("offline")`, `"hang"`, `"html"`, `"refuse"`, `"drop_answer"` or `{ status, body }` sets what happens to one request. Count `requests` to prove that a token was sent once; `signInEnded` alone does not. Give `Session` `TokenStore.layerMemory`. Never let a test use `TokenStore.layer` or `layerKeychain` with a real spawner: they write to the real keychain.

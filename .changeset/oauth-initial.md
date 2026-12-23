@@ -1,0 +1,31 @@
+---
+"@effected/oauth": minor
+---
+
+## Features
+
+First release of `@effected/oauth`: sign-in for a program that acts for a person, such as a CLI or a local MCP server, with the authorization-code flow, PKCE and no client secret.
+
+```ts
+import { OAuthClient } from "@effected/oauth";
+import { Session } from "@effected/oauth/node";
+import { Console, Effect } from "effect";
+
+const program = Effect.gen(function* () {
+  const client = yield* OAuthClient.make({
+    issuer: "https://issuer.example.com",
+    clientId: "example-client",
+    scopes: ["profile", "offline_access"],
+  });
+  const session = yield* Session.make({ client });
+  yield* session.signIn({ open: (url) => Console.error(`Sign in at ${url}`) });
+  return yield* session.accessToken;
+});
+```
+
+* `OAuthClient` exchanges, refreshes and revokes. It sends each request once, and its error says whether a refresh token may be sent again
+* `OAuthMetadata.discover` reads an issuer's endpoints from its published metadata, `Pkce` makes the random values of a sign-in, and `TokenSet` holds the tokens so that they print as `<redacted>`
+* `@effected/oauth/node` has `Session`, which shares one sign-in between processes and lets one of them refresh at a time, `TokenStore`, which keeps it in a private file and encrypts that with a key in the macOS or Linux keychain where there is one, `LoopbackCallback` and `Browser`
+* `@effected/oauth/testing` has `TestAuthServer`, an authorization server in memory that rotates refresh tokens and ends a sign-in on a second use
+
+The root and `./testing` have no `node:` import and run on Cloudflare Workers.

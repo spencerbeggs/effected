@@ -57,10 +57,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T14:35:07Z
+  at: 2026-12-23T14:48:11Z
 x-okfit-integrity:
   generated:
-    body: 2cc0ff361d39c6f9
+    body: b34f7fd165b56caf
 ---
 
 # `@effected/oauth`
@@ -167,7 +167,7 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 
 ## The token store
 
-`TokenStore` keeps one person's sign-in for one issuer, client id and `resource` (`null` where there is none). The file is named by the first 32 hex digits of the SHA-256 of those three as a JSON array, and `.json`. A lost or replaced record ends the sign-in, which is the reason for most of these rules.
+`TokenStore` keeps one person's sign-in for one issuer, client id and `resource` (`null` where there is none). The file is named by the first 32 hex digits of the SHA-256 of those three as a JSON array, and `.json`. A lost or replaced record ends the sign-in, which is the reason for most of these rules. Why the keychain holds a key and not the tokens is [its own decision](../decisions/oauth-keychain-holds-a-key.md). The caller names the directory, for example with `AppDirs` of [`xdg`](xdg.md), on which this package does not depend.
 
 **The file.** Version 1 has two forms: `protection: "file"` with the tokens in the clear, and `protection: "keychain"` with a nonce and the AES-256-GCM ciphertext. Its additional data is the JSON array of the version, the form and the file's name, so none of them can be changed. Each write takes a new nonce.
 
