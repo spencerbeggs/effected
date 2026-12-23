@@ -57,10 +57,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T16:15:19Z
+  at: 2026-12-23T16:25:19Z
 x-okfit-integrity:
   generated:
-    body: e3f7163cdf289931
+    body: 09bb5ffdddc5e1f3
 ---
 
 # `@effected/oauth`
@@ -230,7 +230,7 @@ On 2026-12-23 a person ran the built package on macOS with `TokenStore.layer`, a
 
 `Session` puts the client, the callback, the browser and the store together. The one thing it must never do is send a refresh token that the issuer has spent, since that ends the whole sign-in. `make` needs a `TokenStore` alone.
 
-A store in a file and the client each carry their issuer, client id and `resource`, and `make` dies where they differ: the program would store the tokens of one sign-in as another's. It is a defect because it is a mistake in the program, and it names the fields and no value, since an issuer may hold a password. Both are compared by the values that name the store's file, so exactly the pairs that share a file pass, and an empty `resource` is not a missing one. They are carried under a symbol, redacted, so the public types do not show them and a copy such as `{ ...store }` keeps them. `layerMemory` and a caller's own store carry none and take any client.
+A store in a file and the client each carry their issuer, client id and `resource`, and `make` dies where they differ: the program would store the tokens of one sign-in as another's. It is a defect because it is a mistake in the program, and it names the fields and no value, since an issuer may hold a password. Both are compared by the values that name the store's file, so exactly the pairs that share a file pass, and an empty `resource` is not a missing one. They are carried under a symbol, redacted, so the public types do not show them and a copy such as `{ ...store }` keeps them. The symbol is a registered one, so two installed copies of the package compare as well, and so is that of the check before a sign-in. What each carries is therefore a contract between versions: its key ends in a number that changes with the shape, and a value of another shape counts as none. Two copies that do not share one `effect` cannot open each other's identity, so nothing is compared there. `layerMemory` and a caller's own store carry none and take any client.
 
 `accessToken` and `refused` need nothing more, and only `signIn` needs `SecureRandom` and `Digest`, and `ChildProcessSpawner` where the caller opens nothing itself.
 
@@ -301,7 +301,7 @@ The stored record is in one of these states. **Good** means that the access toke
 - `next` queues what happens to later requests to those endpoints, one each, and never touches a metadata read. Only `drop_answer` acts on the request. `offline` fails with a `TransportError` for the very request object, with a refused `connect` as its cause, which is what `not_sent` asks for, and does not record the request.
 - `refuse` is 401 `invalid_client`: a code that the client reads neither as an ended sign-in nor, on a revocation, as a token already gone.
 - `issuer` and `endpoints` are held to the client's own rule for them, and `make` throws where one fails it. Without a given `revocation` neither the server nor its metadata has one. `token` and `revocation` at one address are refused, also where only a query differs, because a request is matched by origin and path and could be for either. `authorization` may equal one of them. A query of `token` or `revocation` must come with each request; that of `authorization` is not checked.
-- `accessToken` makes the text of each access token from what was consented to and the time. The server keeps none of them and finds a sign-in by its refresh tokens alone, so a repeated text means nothing to it.
+- `accessToken` makes the text of each access token from what was consented to and the time. The server keeps none of them and finds a sign-in by its refresh tokens alone, so a repeated text means nothing to it. A real issuer may end the sign-in when an access token is revoked. The text is made before anything is spent, so where `accessToken` throws or answers an empty text the request dies and its code or refresh token is still good.
 - Its codes and tokens are counted, not random, unless `accessToken` makes the latter, and `requests` shows them in the clear.
 
 What it leaves out is listed in its TSDoc: registration, client secrets, `resource` and `scope` on a token request, an API that checks access tokens, and any age of codes and refresh tokens.

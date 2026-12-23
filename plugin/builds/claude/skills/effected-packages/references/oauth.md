@@ -21,7 +21,7 @@ import { TestAuthServer } from "@effected/oauth/testing";
 
 ## `./node`
 
-- **`Session.make({ client, resendWithin? })`** → `Effect<Session<E>, never, TokenStore>`. Make one for the program and share it. It dies where a file store and the client differ in `issuer`, `clientId` or `resource`, and names the fields: spread one constant into both.
+- **`Session.make({ client, resendWithin? })`** → `Effect<Session<E>, never, TokenStore>`. Make one for the program and share it. It dies where a file store and the client differ in `issuer`, `clientId` or `resource`, and names the fields: spread one constant into both. A copy such as `{ ...store, write }` is still checked, so build a store of your own member by member.
   - **`accessToken`** answers a good token, refreshed first where it has ended. Ask for it before each request, and never keep it.
   - **`refused(token)`** is for a 401: it answers another token, refreshing only when the stored one is still the refused one. Call it once per request, and give up when the new token is refused too.
   - **`signIn({ open?, timeout?, port? })`** opens the issuer's page and waits for the callback, 5 minutes by default. With `open` you show the URL yourself, and it has no error channel. Without it `Browser.open` is used, and its `BrowserError` ends the sign-in. With `layerKeychain` and no keychain it fails as `keychain_unavailable` before anything is opened.
