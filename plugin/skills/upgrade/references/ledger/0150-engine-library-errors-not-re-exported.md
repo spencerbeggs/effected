@@ -5,9 +5,10 @@ kind: breaking
 shows: typed
 applies:
   "@effected/engine": ">=0.29.0"
-detect: ["@effected/engine/(schema|build)"]
+detect: ["CanonicalJsonError", "InstanceValidatorError", "SchemaConversionError", "SchemaFile(Read|Write)Error", "SchemaValidatorError", "UndeclaredAnnotationKeyError", "AppendError", "NotAnActionError"]
 exclude: ["*.md", "**/dist/**", "dist/**"]
 changesets: ["engine-drop-error-re-exports"]
+closes: [1592]
 ---
 
 - **Where you import a schema library error type** (`SchemaConversionError`, `SchemaFileReadError` and the like) from `@effected/engine/schema`, import it from `@effected/schemastore`.

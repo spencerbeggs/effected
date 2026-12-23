@@ -150,6 +150,17 @@ describe("ActionRun.run progress and journal", () => {
 		),
 	);
 
+	it.live("a check whose journal is there but cannot be read warns once, naming the file and the reason", () =>
+		withAction({ ...GOOD, ".cache/effected/build.jsonl/in-the-way": "the journal's path is a directory" }, (cwd) =>
+			Effect.gen(function* () {
+				const { answer, lines } = yield* warnings(run(cwd, { persist: true, check: true }));
+				assert.isUndefined(answer.previous);
+				assert.lengthOf(lines, 1, lines.join("\n"));
+				assert.include(lines[0], ".cache/effected/build.jsonl");
+			}),
+		),
+	);
+
 	it.live("a check in a tree that never built, and a build that journals, warn about nothing", () =>
 		withAction(GOOD, (cwd) =>
 			Effect.gen(function* () {

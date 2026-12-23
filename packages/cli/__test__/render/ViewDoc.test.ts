@@ -106,8 +106,30 @@ describe("renderDoc", () => {
 				Render.contextOf({ audience: "human", glyphs }),
 			);
 		assert.match(drawn(schemaChanges, Glyphs.unicode), /^ {2}· okfit-config/m);
-		assert.match(drawn(schemaChanges, Glyphs.ascii), /^ {2}- okfit-config/m);
+		assert.match(drawn(schemaChanges, Glyphs.ascii), /^ {2}- +okfit-config/m);
 		assert.include(drawn(packageWarnings, Glyphs.ascii), "  9 x tsdoc-param-tag-missing-hyphen");
+	});
+
+	it("an unchanged row lines up with a failed one, whatever the glyph set", () => {
+		const row = (name: string, state: "unchanged" | "failed" | "done") => ({ id: name, name, state, cells: [] });
+		const view: RunView = {
+			...schemaChanges,
+			groups: schemaChanges.groups.map((group) => ({
+				...group,
+				rows: [row("one", "unchanged"), row("two", "failed"), row("three", "done")],
+			})),
+		};
+		for (const glyphs of [Glyphs.unicode, Glyphs.ascii]) {
+			const lines = Render.plain(
+				renderDoc(view, { level: "default", rows: true, compact: false, glyphs }),
+				Render.contextOf({ audience: "human", glyphs }),
+			).split("\n");
+			const column = (name: string) =>
+				lines.find((line) => new RegExp(`^ +\\S+ +${name}\\b`).test(line))?.indexOf(name);
+			assert.isDefined(column("one"), lines.join("\n"));
+			assert.strictEqual(column("two"), column("one"), lines.join("\n"));
+			assert.strictEqual(column("three"), column("one"), lines.join("\n"));
+		}
 	});
 
 	it("quiet draws no header and no row", () => {

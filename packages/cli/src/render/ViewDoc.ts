@@ -16,9 +16,10 @@ import {
 	locationOf,
 	oneLine,
 	outputLines,
+	rowMark,
 	verdictText,
 } from "./Lines.js";
-import type { Issue, Level, RunView, Tone } from "./RunView.js";
+import type { Issue, Level, RowState, RunView, Tone } from "./RunView.js";
 
 /** How {@link renderDoc} draws. */
 export interface DocOptions {
@@ -43,21 +44,22 @@ const TOKEN: Readonly<Record<Tone, TokenName>> = {
 /** A mark is one column wide on a terminal that redraws, and so is a place kept for one. */
 const NO_MARK = " ";
 
-const groupLine =
-	({ spinner, glyphs }: RowsOptions) =>
-	(line: LaidLine): LineOf => [
+const groupLine = ({ spinner, glyphs }: RowsOptions, markWidth: number) => {
+	/** The space after a mark, up to where every name of the group starts. */
+	const after = (state: RowState): string => " ".repeat(1 + markWidth - Fmt.width(rowMark(state, glyphs)));
+	return (line: LaidLine): LineOf => [
 		line.indent,
 		...(line.mark === undefined
 			? []
 			: line.mark === "blank"
-				? [GAP]
+				? [" ".repeat(1 + markWidth)]
 				: spinner !== undefined && line.mark === "running"
 					? [Doc.text(spinner, "accent"), " "]
 					: spinner !== undefined && line.mark === "pending"
 						? [NO_MARK, " "]
 						: line.mark === "unchanged"
-							? [Doc.text(glyphs.unchanged, "muted"), " "]
-							: [Doc.status(Status.core, STATUS[line.mark]), " "]),
+							? [Doc.text(glyphs.unchanged, "muted"), after(line.mark)]
+							: [Doc.status(Status.core, STATUS[line.mark]), after(line.mark)]),
 		...line.pieces.flatMap((piece, index): LineOf => {
 			const text = Doc.text(piece.text, piece.tone !== undefined ? TOKEN[piece.tone] : undefined);
 			const cell = piece.link !== undefined ? Doc.link(piece.link, text, { suffix: false }) : text;
@@ -70,6 +72,7 @@ const groupLine =
 			];
 		}),
 	];
+};
 
 const issueLine = (issue: Issue, indent: string): LineOf => {
 	const token: TokenName = issue.level === "error" ? "error" : "warning";
@@ -127,7 +130,14 @@ const topLines = (view: RunView, options: RowsOptions): ReadonlyArray<LineOf> =>
 			: Doc.text(oneLine(view.subject), "emphasis"),
 	],
 	...noticeLines(view),
-	...view.groups.flatMap((group) => layoutGroup(group, options.compact).map(groupLine(options))),
+	...view.groups.flatMap((group) => {
+		const laid = layoutGroup(group, options.compact);
+		// The ASCII marks differ in width, so the widest one of the group sets where its names start.
+		const widths = laid.map(({ mark }) =>
+			mark === undefined || mark === "blank" ? 0 : Fmt.width(rowMark(mark, options.glyphs)),
+		);
+		return laid.map(groupLine(options, Math.max(1, ...widths)));
+	}),
 ];
 
 /**
