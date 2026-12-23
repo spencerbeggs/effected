@@ -1,6 +1,8 @@
 import type * as Cli from "@effected/cli-kit";
-import { Effect } from "effect";
+import { Audience, TerminalEnv } from "@effected/env";
+import { Effect, Option } from "effect";
 import type { ReactElement, ReactNode } from "react";
+import { CliLinks } from "../../CliLinks.js";
 import { underGithubActions } from "../../internal/autoFormat.js";
 import type { DisplayPath } from "../../internal/displayPath.js";
 import { CurrentDisplayPath } from "../../internal/displayPath.js";
@@ -31,21 +33,41 @@ export interface TreeBase {
 	readonly glyphs: Cli.GlyphSet;
 	readonly neutralizeWorkflowCommands?: boolean;
 	readonly displayPath: DisplayPath;
+	readonly link?: Cli.RenderContext["link"];
 }
 
 /**
  * The base of a kit tree drawn with `theme`: its glyphs, `neutralizeWorkflowCommands` under the GitHub Actions
- * runner, and the run's path display. Read once per mount, so a screen, a live view and `CliUi.context` agree.
+ * runner, the run's path display, and its links when the environment has a terminal, an audience and `CliLinks`. Those
+ * are read if present, so they stay out of the requirements. Read once per mount, so a screen, a live view and
+ * `CliUi.context` agree.
  *
  * @internal
  */
 export const treeBase = (theme: Cli.StreamTheme): Effect.Effect<TreeBase> =>
 	Effect.gen(function* () {
 		const neutralize = yield* underGithubActions;
+		const environment = Option.all({
+			terminal: yield* Effect.serviceOption(TerminalEnv),
+			audience: yield* Effect.serviceOption(Audience),
+			links: yield* Effect.serviceOption(CliLinks),
+		});
 		return {
 			theme,
 			glyphs: theme.glyphs,
 			...(neutralize ? { neutralizeWorkflowCommands: true } : {}),
 			displayPath: yield* CurrentDisplayPath,
+			...(Option.isSome(environment) &&
+			environment.value.terminal.stdout.hyperlinks &&
+			environment.value.audience.kind !== "agent"
+				? {
+						// A tree draws on stdout, so stdout's support decides. Absent, not a no-op: its presence says links are on.
+						link: CliLinks.linker({
+							links: environment.value.links,
+							hyperlinks: true,
+							audience: environment.value.audience.kind,
+						}),
+					}
+				: {}),
 		};
 	});

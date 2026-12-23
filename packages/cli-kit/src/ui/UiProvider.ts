@@ -31,6 +31,12 @@ export interface UiContextValue {
 	 */
 	readonly displayPath?: ((absolute: string) => string) | undefined;
 	/**
+	 * How a `DocView` under it links a label to its target: `CliUi.context` sets it from the run's `CliLinks`, for a
+	 * stdout that supports hyperlinks and an audience that is not an agent. Absent, a nested provider keeps the one
+	 * above it, and with none a link is its label.
+	 */
+	readonly link?: Cli.RenderContext["link"] | undefined;
+	/**
 	 * Whether the GitHub Actions runner reads the output (`CliUi.context` sets it from `CurrentRuntimeEnv`, when one is
 	 * provided): a `DocView` under it neutralizes any line its data would turn into a workflow command. `false` opts the
 	 * tree out of that under GitHub Actions, the consumer's choice; a nested provider cannot clear it once a provider
@@ -86,17 +92,19 @@ export const UiProvider = (props: UiProviderProps): ReactElement => {
 	const neutralize = props.value.neutralizeWorkflowCommands === true || parent?.neutralizeWorkflowCommands === true;
 	// The value's path display, else the tree above's: a nested provider without one keeps its parent's.
 	const displayPath = props.value.displayPath ?? parent?.displayPath;
+	const link = props.value.link ?? parent?.link;
 	const value = react.useMemo(
 		() => ({
 			theme,
 			glyphs,
 			...(displayPath === undefined ? {} : { displayPath }),
+			...(link === undefined ? {} : { link }),
 			...(columns === undefined || rows === undefined ? {} : { size: { columns, rows } }),
 			...(cancel === undefined ? {} : { cancel }),
 			...(die === undefined ? {} : { die }),
 			...(neutralize ? { neutralizeWorkflowCommands: true } : {}),
 		}),
-		[theme, glyphs, columns, rows, cancel, die, neutralize, displayPath],
+		[theme, glyphs, columns, rows, cancel, die, neutralize, displayPath, link],
 	);
 	return uiProviders(value, props.children);
 };

@@ -28,6 +28,8 @@ export interface ScreenContextValue {
 	readonly neutralizeWorkflowCommands?: boolean;
 	/** How a `DocView` shows an absolute path: the run's `displayPath`, the identity when absent. */
 	readonly displayPath?: ((absolute: string) => string) | undefined;
+	/** How a `DocView` links a label to its target; the label alone when absent. */
+	readonly link?: Cli.RenderContext["link"] | undefined;
 }
 
 /**
