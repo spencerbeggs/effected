@@ -41,7 +41,8 @@ The installed declarations decide every shape. Read `@effected/bundler`'s `index
 - **`{@link}` resolves only to a name the entry point exports.** Everything else is a backtick span.
   `issues.json`'s `line` indexes the generated `.d.ts`, so find a TSDoc defect by its text.
 - **Run `schema:check` in CI and read its exit code.** `0` is clean, `1` is drift or a stale document, `2` is a
-  config problem and `64` is a usage error. Answer a `drift` row that says `needs a version bump` by bumping the version in
+  config problem or a schema that cannot become a document, `3` is a file or an engine that failed the run, and `64`
+  is a usage error. Answer a `drift` row that says `needs a version bump` by bumping the version in
   the config, never with `--force`.
 - **An agent uses the MCP tools when the session has them:** `package_build`, `schema_check`, `schema_build` and
   `schema_validate`. A failed build or a drift arrives as a verdict, not as a tool error.
