@@ -2,7 +2,20 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it, vi } from "@effect/vitest";
-import { Cause, Context, Effect, Exit, Layer, References, Runtime, Sink, Stdio, Stream } from "effect";
+import {
+	Cause,
+	Context,
+	Effect,
+	Exit,
+	Fiber,
+	Layer,
+	PlatformError,
+	References,
+	Runtime,
+	Sink,
+	Stdio,
+	Stream,
+} from "effect";
 import { McpProtocol } from "effect/ai";
 import { ChildProcess } from "effect/process";
 import { McpStdio } from "../src/index.js";
@@ -149,6 +162,45 @@ describe("McpStdio.launch under runMain semantics", () => {
 	it("core's default teardown also ends that same EOF with exit 0", async () => {
 		const server = McpStdio.layer({ name: "t", version: "0.0.0" }).pipe(Layer.provide(Stdio.layerTest({})));
 		assert.strictEqual(await runMainFor(McpStdio.launch(server), Runtime.defaultTeardown), 0);
+	});
+
+	it("a session whose stdout fails exits 1, with the failure on stderr", async () => {
+		const failure = PlatformError.systemError({ _tag: "Unknown", module: "Stdio", method: "stdout" });
+		const stdio = Stdio.layerTest({
+			stdin: Stream.make(new TextEncoder().encode('{"jsonrpc":"2.0","id":1,"method":"ping"}\n')).pipe(
+				Stream.concat(Stream.never),
+			),
+			stdout: () => Sink.fail(failure),
+		});
+		const server = McpStdio.layer({ name: "t", version: "0.0.0" }).pipe(Layer.provide(stdio));
+		const { code, out, err } = await captured(() => runMainFor(McpStdio.launch(server)));
+		assert.strictEqual(code, 1);
+		assert.deepStrictEqual(out, []);
+		assert.include(err.join("\n"), "Stdio.stdout");
+	});
+
+	it("keeps the exit code core gives an interrupt, so a session whose stdout failed does not exit 0", async () => {
+		const codes: Array<number> = [];
+		const interruptedWith = (code: number) =>
+			Effect.runPromiseExit(
+				Effect.withFiber((fiber) =>
+					Fiber.interruptAs(fiber, undefined, Context.make(Runtime.InterruptExitCode, code)).pipe(
+						Effect.forkDetach({ startImmediately: true }),
+						Effect.andThen(Effect.never),
+					),
+				),
+			);
+		const ended = await interruptedWith(0);
+		const stdoutFailed = await interruptedWith(1);
+		McpStdio.teardown(ended, (code) => codes.push(code));
+		McpStdio.teardown(stdoutFailed, (code) => codes.push(code));
+		if (Exit.isFailure(stdoutFailed)) {
+			// SIGTERM landing beside the failure must not hide it.
+			McpStdio.teardown(Exit.failCause(Cause.combine(Cause.interrupt(1), stdoutFailed.cause)), (code) =>
+				codes.push(code),
+			);
+		}
+		assert.deepStrictEqual(codes, [0, 1, 1]);
 	});
 
 	it("control: the default teardown reports an unannotated interrupt, a signal's, as 130", () => {

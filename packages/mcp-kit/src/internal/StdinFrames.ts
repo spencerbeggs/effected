@@ -2,10 +2,10 @@ import { Effect, Layer, Stdio, Stream } from "effect";
 import { McpSchema } from "effect/ai";
 
 /**
- * The line-length cap core's stdio NDJSON decoder applies, in the same unit
- * (UTF-16 code units of the decoded text) and with the same predicate
- * (`length > cap`). The guard answers a longer line itself, so no line core
- * would reject ever reaches core.
+ * The line-length cap core's stdio NDJSON decoder applies, with the same
+ * predicate (`length > cap`). The guard counts bytes, never fewer than a
+ * line's UTF-16 code units, so no line core would reject as too long reaches
+ * core whichever of the two core counts.
  *
  * @internal
  */
@@ -46,6 +46,10 @@ export interface FrameGuardStep {
 	readonly forward: Uint8Array | undefined;
 	readonly replies: ReadonlyArray<string>;
 }
+
+const NEWLINE = 0x0a;
+
+const BYTE_ORDER_MARK = String.fromCodePoint(0xfeff);
 
 /** JSON's insignificant whitespace, minus the newline that ends the line. */
 const BLANK = /^[ \t\r]*$/;
@@ -96,27 +100,26 @@ const answerFor = (line: string): string | undefined => {
  * decoder will parse and answer, each with its newline.
  *
  * @remarks
- * Core's stdio decoder keeps serving past a line it cannot use
- * (Effect-TS/effect PR #8541), but answers only a line that is not JSON, with
- * a `-32700` parse error: a JSON value that is not an object, or an object that
- * is no JSON-RPC message, is dropped without a reply, and a line past its
- * buffer cap is logged on stderr and dropped. JSON-RPC 2.0 requires a reply to
- * each of them, so the guard frames stdin
- * exactly as core does and answers such a line itself, returning
+ * JSON-RPC 2.0 requires a reply to every line that is not a request,
+ * notification or response, and core does not give one to each: an object
+ * whose `method` is not a string and that has no `id` gets none, and what core
+ * answers to a line past its cap differs across the versions this package
+ * accepts. The guard answers all of them itself, with
  * {@link PARSE_ERROR_FRAME} or {@link INVALID_REQUEST_FRAME} for the caller
  * to write.
  *
- * - Decoding mirrors core: one streaming UTF-8 decoder, so a character split
- *   across chunks decodes whole, a byte-order mark is stripped only at the
- *   start of the stream, and a U+FEFF opening any later line stays in that
- *   line, where `JSON.parse` rejects it as core's would.
+ * - Lines are split as bytes and decoded one by one, so a character split
+ *   across chunks decodes whole, and a line that is not UTF-8 is answered
+ *   `-32700` without touching the lines around it.
+ * - A byte-order mark is stripped only at the start of the stream. A U+FEFF
+ *   opening any later line stays in that line, where `JSON.parse` rejects it.
  * - A partial line is held until its newline arrives.
  * - A line of JSON whitespace only is not a frame: dropped, not answered.
  * - A line that is JSON is answered `-32600` when it is not an object or an
  *   array, when its `method` is not a string and it has no usable `id`, or
  *   when it has neither `method` nor `id`.
  * - Everything else goes to core.
- * - A line longer than `maxFrameLength` code units is answered once, as soon
+ * - A line longer than `maxFrameLength` bytes is answered once, as soon
  *   as the held part exceeds the cap, and the rest of it is discarded up to
  *   its newline. Nothing is held beyond the cap.
  *
@@ -126,43 +129,69 @@ const answerFor = (line: string): string | undefined => {
  * @internal
  */
 export const makeFrameGuard = (maxFrameLength: number = MAX_FRAME_LENGTH): ((chunk: Uint8Array) => FrameGuardStep) => {
-	const decoder = new TextDecoder();
+	// Keeps U+FEFF: only the one that opens the stream is a byte-order mark.
+	const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 	const encoder = new TextEncoder();
-	let pending = "";
+	// The held part of the current line, and its size in bytes.
+	let pending: Array<Uint8Array> = [];
+	let size = 0;
+	let atStart = true;
 	// Discarding the rest of an over-cap line, already answered, up to its newline.
 	let discarding = false;
 
+	/** The current line, ended by `last`, as text; `undefined` when it is not UTF-8. */
+	const takeLine = (last: Uint8Array): string | undefined => {
+		let line = last;
+		if (pending.length > 0) {
+			line = new Uint8Array(size);
+			let offset = 0;
+			for (const part of [...pending, last]) {
+				line.set(part, offset);
+				offset += part.length;
+			}
+		}
+		try {
+			return decoder.decode(line);
+		} catch {
+			return undefined;
+		}
+	};
+
 	return (chunk) => {
-		const text = decoder.decode(chunk, { stream: true });
 		let forward = "";
 		const replies: Array<string> = [];
 		let start = 0;
-		if (discarding) {
-			const newline = text.indexOf("\n");
-			if (newline === -1) return { forward: undefined, replies };
-			discarding = false;
-			start = newline + 1;
-		}
-		let newline = text.indexOf("\n", start);
-		while (newline !== -1) {
-			const line = pending + text.slice(start, newline);
-			pending = "";
-			start = newline + 1;
-			newline = text.indexOf("\n", start);
-			if (line.length > maxFrameLength) {
-				replies.push(PARSE_ERROR_FRAME);
+		while (start < chunk.length) {
+			// No multibyte UTF-8 character holds a newline byte.
+			const newline = chunk.indexOf(NEWLINE, start);
+			const complete = newline !== -1;
+			const part = chunk.subarray(start, complete ? newline : chunk.length);
+			start = complete ? newline + 1 : chunk.length;
+			if (discarding) {
+				discarding = !complete;
 				continue;
 			}
-			if (BLANK.test(line)) continue;
-			const answer = answerFor(line);
-			if (answer === undefined) forward += `${line}\n`;
-			else replies.push(answer);
-		}
-		pending += text.slice(start);
-		if (pending.length > maxFrameLength) {
-			pending = "";
-			discarding = true;
-			replies.push(PARSE_ERROR_FRAME);
+			size += part.length;
+			if (size > maxFrameLength) {
+				replies.push(PARSE_ERROR_FRAME);
+				discarding = !complete;
+			} else if (complete) {
+				const text = takeLine(part);
+				const line = atStart && text?.startsWith(BYTE_ORDER_MARK) ? text.slice(1) : text;
+				if (line === undefined) replies.push(PARSE_ERROR_FRAME);
+				else if (!BLANK.test(line)) {
+					const answer = answerFor(line);
+					if (answer === undefined) forward += `${line}\n`;
+					else replies.push(answer);
+				}
+			} else {
+				// A copy: the chunk may be a view over a buffer its reader reuses.
+				pending.push(part.slice());
+				continue;
+			}
+			pending = [];
+			size = 0;
+			atStart = false;
 		}
 		return { forward: forward === "" ? undefined : encoder.encode(forward), replies };
 	};

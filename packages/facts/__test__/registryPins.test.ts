@@ -20,6 +20,9 @@ const writableAtom = <A>(initial: A) =>
 		(ctx, value) => ctx.setSelf(value),
 	);
 
+/** An atom that recomputes the way a fact's does: kept, and not lazy, so that a batch rebuilds it with nothing observing it. */
+const eager = <A>(atom: Atom.Atom<A>): Atom.Atom<A> => Atom.setLazy(Atom.keepAlive(atom), false);
+
 /** The registries a pin made, disposed after it whether its assertions passed or not. */
 const made: Array<AtomRegistry.AtomRegistry> = [];
 const makeRegistry = (): AtomRegistry.AtomRegistry => {
@@ -60,12 +63,12 @@ describe("effect/reactivity pins", () => {
 		assert.strictEqual(dependent, 2);
 	});
 
-	it("pin: inside Atom.batch an unobserved keepAlive chain is rebuilt with cutoff", () => {
+	it("pin: inside Atom.batch a chain that is not lazy is rebuilt with cutoff", () => {
 		const registry = makeRegistry();
 		const input = Atom.keepAlive(writableAtom(1));
 		let derivedRuns = 0;
 		let dependent = 0;
-		const derived = Atom.keepAlive(
+		const derived = eager(
 			Atom.withEquality(Equal.equals)(
 				Atom.readable((get) => {
 					derivedRuns++;
@@ -73,7 +76,7 @@ describe("effect/reactivity pins", () => {
 				}),
 			),
 		);
-		const reader = Atom.keepAlive(
+		const reader = eager(
 			Atom.readable((get) => {
 				dependent++;
 				return get(derived).parity;
@@ -202,11 +205,11 @@ describe("effect/reactivity pins", () => {
 		assert.strictEqual(runs, 1);
 	});
 
-	it("pin: refresh inside Atom.batch rebuilds a keepAlive atom and an equal result leaves its dependents alone", () => {
+	it("pin: refresh inside Atom.batch rebuilds an atom that is not lazy, and an equal result leaves its dependents alone", () => {
 		const registry = makeRegistry();
 		let runs = 0;
 		let dependent = 0;
-		const refreshed = Atom.keepAlive(
+		const refreshed = eager(
 			Atom.withEquality(Equal.equals)(
 				Atom.readable(() => {
 					runs++;
@@ -214,7 +217,7 @@ describe("effect/reactivity pins", () => {
 				}),
 			),
 		);
-		const reader = Atom.keepAlive(
+		const reader = eager(
 			Atom.readable((get) => {
 				dependent++;
 				return get(refreshed).constant;

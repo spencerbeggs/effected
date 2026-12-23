@@ -99,7 +99,7 @@ const defaultEquals: Equals = (previous, next) => Equal.equals(previous, next);
 
 /**
  * A node's own equality, or `Equal.equals`, with `A` erased the way the atoms hold it. A throw counts as "not equal":
- * upstream marks a node valid before it compares, so a comparison that threw would leave the old value in place.
+ * upstream would leave the old value in place or fail the read or the write, depending on its version.
  */
 const equalsOf =
 	<A>(options: NodeOptions<A> | undefined): Equals =>
@@ -507,7 +507,9 @@ export const makeGraph = (
 			kind: "fact",
 			name,
 			key,
-			atom: keepAlive ? Atom.keepAlive(readable) : readable,
+			// Not lazy: `Atom.batch` rebuilds only the atoms that count as observed, and leaves a lazy one that nothing
+			// observes stale until its next read. A commit promises to recompute every computed fact its changes reach.
+			atom: Atom.setLazy(keepAlive ? Atom.keepAlive(readable) : readable, false),
 			revision: 0,
 			last: undefined,
 			removed: false,

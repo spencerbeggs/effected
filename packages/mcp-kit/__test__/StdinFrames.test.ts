@@ -67,6 +67,26 @@ describe("makeFrameGuard", () => {
 		);
 	});
 
+	it("answers a line that is not UTF-8 with a parse error, keeping the lines around it", () => {
+		const line = Uint8Array.of(...encoder.encode('{"id":2,"method":"pi'), 0xff, ...encoder.encode('ng"}\n'));
+		assert.deepStrictEqual(run(['{"id":1}\n', line, '{"id":3}\n']), {
+			forwarded: '{"id":1}\n{"id":3}\n',
+			replies: [P],
+		});
+	});
+
+	it("answers a line that ends inside a UTF-8 character with a parse error, and reads the next line whole", () => {
+		assert.deepStrictEqual(run([Uint8Array.of(0x22, 0xc3), '\n{"id":"é"}\n']), {
+			forwarded: '{"id":"é"}\n',
+			replies: [P],
+		});
+	});
+
+	it("counts the cap in bytes, as core does", () => {
+		assert.deepStrictEqual(run(['["éé"]\n["é"]\n'], 7), { forwarded: '["é"]\n', replies: [P] });
+		assert.deepStrictEqual(run(['["éé', '"]\n["é"]\n'], 5), { forwarded: "", replies: [P, P] });
+	});
+
 	it("strips a byte-order mark at the start of the stream, as core does", () => {
 		assert.deepStrictEqual(run([`${BOM}{"id":1}\n`]), { forwarded: '{"id":1}\n', replies: [] });
 	});
