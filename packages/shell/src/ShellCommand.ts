@@ -534,14 +534,26 @@ const evalScript = (args: ReadonlyArray<ShellWord>, vars: ReadonlyMap<string, st
 	return { kind: "read", script: words.join(" "), sameShell: true, interactive: false };
 };
 
+/** Whether the command called `base` runs a string: a shell or `eval`. */
+const runsString = (base: string): boolean => base === "eval" || SHELLS.has(base);
+
+/** Whether the first of a command's `words` names a shell or `eval`. */
+const startsWithShell = ([word]: ReadonlyArray<ShellWord>): boolean =>
+	word !== undefined && Option.exists(word.literal, (name) => runsString(basename(name)));
+
 /** The command string `command` runs, for `ShellCommand.commandString` and the walk. */
 export const readCommandString = (
 	command: ShellCommand,
 	vars: ReadonlyMap<string, string> = NO_VARS,
 ): CommandString => {
-	if (Option.isNone(command.name)) return NO_STRING;
+	if (Option.isNone(command.name)) {
+		// A descriptor may have cost a shell or `eval` its name: it still runs a string that was not read.
+		if (!namesDescriptor(command)) return NO_STRING;
+		const { words, without, every } = readings(command.segment);
+		return [words, without, every].some(startsWithShell) ? UNREAD : NO_STRING;
+	}
 	const base = basename(command.name.value);
-	if (base !== "eval" && !SHELLS.has(base)) return NO_STRING;
+	if (!runsString(base)) return NO_STRING;
 	if (namesDescriptor(command)) return UNREAD;
 	return base === "eval" ? evalScript(command.args, vars) : shellScript(base, command.args, vars);
 };
@@ -1109,19 +1121,9 @@ export class ShellCommand extends Schema.Class<ShellCommand>("ShellCommand")({
 	 */
 	static fromSegment(segment: ShellSegment): ShellCommand {
 		const { command, words } = resolve(segment, segment.words);
-		const held = descriptorWords(segment);
-		const named = segment.redirections.flatMap(variableWord);
-		if (held.size === 0 && named.length === 0) return command;
-		// bash since 4.1 takes `{fd}<` for a redirection, and other shells for a
-		// word. When that changes which word is the command, it has no name.
-		const without = resolve(
-			segment,
-			segment.words.filter((each) => !held.has(each)),
-		).words;
-		const every = resolve(
-			segment,
-			[...segment.words, ...named].sort((a, b) => a.start - b.start),
-		).words;
+		if (!namesDescriptor(command)) return command;
+		// When a descriptor's name changes which word is the command, it has no name.
+		const { held, named, without, every } = readings(segment);
 		// Where the name itself is the command, the other shells find none to run.
 		const harmless = every[0] !== undefined && named.includes(every[0]);
 		const agreed = sameWord(words[0], without[0]) && (harmless || sameWord(words[0], every[0]));
@@ -1139,6 +1141,29 @@ interface Resolved {
 	readonly command: ShellCommand;
 	readonly words: ReadonlyArray<ShellWord>;
 }
+
+/**
+ * A segment's command words, read each way a shell may: as parsed, `without`
+ * the words that may name a descriptor, and with `every` such name a word.
+ * bash since 4.1 takes `{fd}<` for a redirection, and other shells for a word.
+ */
+const readings = (segment: ShellSegment) => {
+	const held = descriptorWords(segment);
+	const named = segment.redirections.flatMap(variableWord);
+	return {
+		held,
+		named,
+		words: resolve(segment, segment.words).words,
+		without: resolve(
+			segment,
+			segment.words.filter((each) => !held.has(each)),
+		).words,
+		every: resolve(
+			segment,
+			[...segment.words, ...named].sort((a, b) => a.start - b.start),
+		).words,
+	};
+};
 
 /** The command `segment` runs, read from `segmentWords`. */
 const resolve = (segment: ShellSegment, segmentWords: ReadonlyArray<ShellWord>): Resolved => {

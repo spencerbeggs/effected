@@ -27,10 +27,10 @@ sources:
     title: "GNU Bash Reference Manual: shell syntax, quoting, expansions, redirections"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-24T02:31:51Z
+  at: 2026-12-24T03:36:42Z
 x-okfit-integrity:
   generated:
-    body: 048f1f920cbc5398
+    body: daad8894ca6739a0
 ---
 
 # @effected/shell
@@ -365,7 +365,9 @@ a command string, from the command that runs the string. Everything else
 have read some of it) is unknown rather than guessed. So is a script file that
 names another descriptor, as `/dev/fd/3` and `<(…)` do. A `{fd}<` beside a
 shell or `eval` makes it unread, since bash 5.3 reads a descriptor's name
-there and bash 3.2 reads an argument. What a `read` inside
+there and bash 3.2 reads an argument. That holds when the descriptor also costs
+the command its name (`bash -c '…' {a[$i]}<file`): it is unread if any reading
+of the segment runs a shell or `eval`. What a `read` inside
 the script takes from it is not modelled.
 
 **A redirection that names its descriptor** (`{fd}<file`, `{a[0]}>file`) is

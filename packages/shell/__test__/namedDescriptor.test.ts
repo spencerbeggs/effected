@@ -154,6 +154,34 @@ describe("a redirection that names its descriptor", () => {
 		assert.include(codes, "QuotedSubstitutionInExpansion");
 	});
 
+	// The command lost its name to the descriptor, so the walk must still say that it did not read the string.
+	it.each([
+		"bash -c 'git push' {a[$i]}</dev/null",
+		"bash {a[$i]}</dev/null -c 'git push'",
+		"sudo /bin/bash -c 'git push' {a[$i]}</dev/null",
+		"eval 'git push' {a[$i]}<f",
+		"eval 'git push' {fd}<f",
+		"{a[$i]}<f eval 'git push'",
+		"{a[$i]}<f bash -c 'git push'",
+		"sudo -u {fd}<f root bash -c 'git push'",
+	])("%j leaves its command string unread", (input) => {
+		const walk = ShellSyntax.parse(input).allCommands({ commandStrings: true });
+		assert.isTrue(walk.truncated);
+		assert.strictEqual(walk.unread.length, 1);
+	});
+
+	it("leaves a shell's input unread when an argument may be a descriptor", () => {
+		const input = "bash {a[$i]}<<E\ngit push\nE";
+		assert.isTrue(ShellSyntax.parse(input).allCommands({ shellInput: true }).truncated);
+	});
+
+	it.each(["git {a[$i]}<f push", "echo bash {a[$i]}<f", "{a[$i]}<f git commit -m eval"])(
+		"control: %j runs no command string",
+		(input) => {
+			assert.isFalse(ShellSyntax.parse(input).allCommands({ shellInput: true }).truncated);
+		},
+	);
+
 	it("reports nothing for a word that is no descriptor, or a subscript that is static", () => {
 		for (const input of ["echo {a['$x']} </dev/null", "{a['x y']}</dev/null ls", "{a[$x]}</dev/null ls"]) {
 			assert.deepStrictEqual(ShellSyntax.parse(input).diagnostics, [], input);
