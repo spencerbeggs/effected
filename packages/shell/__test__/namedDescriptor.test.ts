@@ -95,6 +95,27 @@ describe("a redirection that names its descriptor", () => {
 		assert.strictEqual(read(input).name, null);
 	});
 
+	// No name and no arguments would say that nothing runs, and bash 3.2 runs these.
+	it.each<readonly [string, ReadonlyArray<string>]>([
+		["env -u {fd}</dev/null ./deploy.sh", ["./deploy.sh"]],
+		["exec -a {fd}</dev/null ./deploy.sh", ["./deploy.sh"]],
+		["sudo -p {fd}</dev/null reboot", ["reboot"]],
+		["env -u {fd}</dev/null bash <<< 'git push'", ["bash"]],
+		["env -u {fd}</dev/null --split-s='git push'", ["git", "push"]],
+		["env -u {fd}</dev/null git push", ["push"]],
+	])("%j keeps the words another shell may run", (input, args) => {
+		const { name, args: found } = read(input);
+		assert.deepStrictEqual([name, found], [null, args]);
+	});
+
+	it.each(["exec {fd}</dev/null", "exec {fd}<&-", "env {fd}</dev/null", "{fd}</dev/null", "env -u {fd}</dev/null"])(
+		"%j runs nothing",
+		(input) => {
+			const { name, args } = read(input);
+			assert.deepStrictEqual([name, args], [null, []]);
+		},
+	);
+
 	it.each([
 		"nohup {fd}</dev/null git push",
 		"env {fd}</dev/null git push",

@@ -438,7 +438,7 @@ const variableWord = ({ start, variable }: ShellRedirection): ReadonlyArray<Shel
 	return [ShellWord.make({ ...at, parts: [ShellSingleQuotedPart.make({ ...at, value: raw })] })];
 };
 
-/** Whether two readings of a segment took the same word for its command's name. */
+/** Whether two readings of a segment start their command at the same word. */
 const sameWord = (a: ShellWord | undefined, b: ShellWord | undefined): boolean =>
 	a === b || (a !== undefined && b !== undefined && a.start === b.start && a.end === b.end && a.raw === b.raw);
 
@@ -1108,7 +1108,7 @@ export class ShellCommand extends Schema.Class<ShellCommand>("ShellCommand")({
 	 * @returns The resolved command; pure and total.
 	 */
 	static fromSegment(segment: ShellSegment): ShellCommand {
-		const { command, word } = resolve(segment, segment.words);
+		const { command, words } = resolve(segment, segment.words);
 		const held = descriptorWords(segment);
 		const named = segment.redirections.flatMap(variableWord);
 		if (held.size === 0 && named.length === 0) return command;
@@ -1117,29 +1117,25 @@ export class ShellCommand extends Schema.Class<ShellCommand>("ShellCommand")({
 		const without = resolve(
 			segment,
 			segment.words.filter((each) => !held.has(each)),
-		).word;
+		).words;
 		const every = resolve(
 			segment,
 			[...segment.words, ...named].sort((a, b) => a.start - b.start),
-		).word;
+		).words;
 		// Where the name itself is the command, the other shells find none to run.
-		const harmless = every !== undefined && named.includes(every);
-		if (sameWord(word, without) && (harmless || sameWord(word, every))) return command;
-		const { args, evaluated, wrappers } = command;
-		return ShellCommand.make({
-			segment,
-			name: Option.none(),
-			args: word === undefined || Option.isNone(command.name) ? args : [word, ...args],
-			wrappers,
-			evaluated,
-		});
+		const harmless = every[0] !== undefined && named.includes(every[0]);
+		if (sameWord(words[0], without[0]) && (harmless || sameWord(words[0], every[0]))) return command;
+		const { evaluated, wrappers } = command;
+		// No name with no arguments would say that no shell runs anything.
+		const args = [words, without, every].find((each) => each.length > 0) ?? [];
+		return ShellCommand.make({ segment, name: Option.none(), args, wrappers, evaluated });
 	}
 }
 
-/** A segment's command, and the word that names it. */
+/** A segment's command, and its words from the one that names it, or that may, on. */
 interface Resolved {
 	readonly command: ShellCommand;
-	readonly word: ShellWord | undefined;
+	readonly words: ReadonlyArray<ShellWord>;
 }
 
 /** The command `segment` runs, read from `segmentWords`. */
@@ -1148,20 +1144,19 @@ const resolve = (segment: ShellSegment, segmentWords: ReadonlyArray<ShellWord>):
 	let splits = 0;
 	const wrappers: Array<string> = [];
 	const evaluated: Array<ShellWord> = [];
-	const resolved = (
-		name: Option.Option<string>,
-		args: ReadonlyArray<ShellWord>,
-		word: ShellWord | undefined,
-	): Resolved => ({ command: ShellCommand.make({ segment, name, args, wrappers, evaluated }), word });
+	const resolved = (name: Option.Option<string>, args: ReadonlyArray<ShellWord>, word?: ShellWord): Resolved => ({
+		command: ShellCommand.make({ segment, name, args, wrappers, evaluated }),
+		words: word === undefined ? args : [word, ...args],
+	});
 	let from = 0;
 	// A `case` clause's patterns run nothing.
-	if (segment.role === "casePattern") return resolved(Option.none(), [], undefined);
+	if (segment.role === "casePattern") return resolved(Option.none(), []);
 	if (segment.role === "conditional") {
 		// A `[[ … ]]`'s later operands, to its `]]`, then whatever runs after it.
 		let close = 0;
 		while (close < words.length && keyword(words[close]) !== "]]") close += 1;
 		for (let k = 0; k <= close && k < words.length; k += 1) evaluated.push(words[k] as ShellWord);
-		if (close >= words.length - 1) return resolved(Option.none(), [], undefined);
+		if (close >= words.length - 1) return resolved(Option.none(), []);
 		from = close + 1;
 	}
 	const prefixes = prefixesOf(segment);
@@ -1175,10 +1170,10 @@ const resolve = (segment: ShellSegment, segmentWords: ReadonlyArray<ShellWord>):
 				const test = conditionalName(words[k]);
 				if (test !== undefined) return resolved(Option.some(test), words.slice(k + 1), words[k]);
 			}
-			return resolved(Option.none(), [], undefined);
+			return resolved(Option.none(), []);
 		}
 		const literal = word.literal;
-		if (Option.isNone(literal)) return resolved(Option.none(), words.slice(index), word);
+		if (Option.isNone(literal)) return resolved(Option.none(), words.slice(index));
 		const spec = WRAPPERS.get(basename(literal.value));
 		if (spec === undefined) return resolved(literal, words.slice(index + 1), word);
 		let step = skipOptions(words, index + 1, spec);
@@ -1194,7 +1189,7 @@ const resolve = (segment: ShellSegment, segmentWords: ReadonlyArray<ShellWord>):
 		}
 		if (step.kind === "keep") return resolved(literal, words.slice(index + 1), word);
 		wrappers.push(literal.value);
-		if (step.kind === "unknown") return resolved(Option.none(), words.slice(step.index), undefined);
+		if (step.kind === "unknown") return resolved(Option.none(), words.slice(step.index));
 		// `time` is a reserved word timing a whole pipeline: `time { git commit; }`.
 		from = step.index;
 		index = basename(literal.value) === "time" ? skipPrefix(words, step.index, evaluated, prefixes) : step.index;

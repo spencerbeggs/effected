@@ -27,10 +27,10 @@ sources:
     title: "GNU Bash Reference Manual: shell syntax, quoting, expansions, redirections"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-24T01:35:29Z
+  at: 2026-12-24T02:06:03Z
 x-okfit-integrity:
   generated:
-    body: 91d948d7f8b02669
+    body: 85f6badb56c63a47
 ---
 
 # @effected/shell
@@ -375,7 +375,9 @@ loses nothing by that reading. Two cases are exceptions. A shell or `eval`
 stays unread, as above, because its arguments decide what it runs. And a
 wrapper's option may take the name as its value: `env -u {fd}<file git push`
 runs `push` in 5.3 and `git` in 3.2. `fromSegment` resolves the segment both
-ways, and answers no name when they find different commands. `mode` still calls `{fd}>&file` a write, which it is in bash 3.2 and an error
+ways, and answers no name when they find different commands. Its `args` then
+hold the words that may run, never an empty list, which would say that nothing
+does. `mode` still calls `{fd}>&file` a write, which it is in bash 3.2 and an error
 in 5.3. A subscript holding any `$` or backtick (`{a[$i]}<file`,
 `{a[$"0"]}<file`) leaves the name a word: dropping it would hide the commands
 of a `$(…)` inside it. Where it might be the command's name or a wrapper's
