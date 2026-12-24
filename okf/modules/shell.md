@@ -27,10 +27,10 @@ sources:
     title: "GNU Bash Reference Manual: shell syntax, quoting, expansions, redirections"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-23T23:27:19Z
+  at: 2026-12-24T00:30:21Z
 x-okfit-integrity:
   generated:
-    body: e14eda9dd5d117e0
+    body: 2ba5992edc4b3bb8
 ---
 
 # @effected/shell
@@ -125,7 +125,7 @@ this package takes no edge for it.
 | `ShellWord` | `ShellWord` | `start`, `end`, `raw`, `parts`; the derived `joined` (`raw` without the backslash-newlines bash removes, kept only inside a top-level `'…'` or `$'…'` part) and `literal: Option<string>` with ANSI-C escapes decoded; the static `literalWith(word, vars, { context? })` substitutes known plain variables, `context` `"assignment"` (type `ShellWordContext`) reading an assignment's value, which bash neither splits nor globs. |
 | `ShellWordPart` | twelve part classes, `ShellWordPart`, `ShellExpansionPart`, `ShellSubstitutionPart` | Quoting provenance on a domain `kind` discriminant: `bare`, `singleQuoted`, `doubleQuoted` (with its `expansions`, and `pieces`: decoded text runs and expansions apart), `ansiC`, `variable`, `commandSubstitution`, `arithmetic` (the `$((…))` expansion, or with `command` `true` the `((…))` command), `processSubstitution`, `glob`, `brace`, `tilde`, `opaque`. `variable`, `arithmetic`, `brace` and `opaque` carry the `substitutions` inside them. |
 | `ShellAssignment` | `ShellAssignment` | `name`, `append` (`+=`), `value: ShellWord`, `subscript`, `start`, `end`, `raw`, and the derived `joined`; the static `valueWith(assignment, vars?)`, `literalWith` over `value` in the assignment context. |
-| `ShellRedirection` | `ShellRedirection`, `ShellRedirectionOperator`, `ShellRedirectionMode` | `fd: Option<number>`, `operator`, `target: ShellWord \| ShellHeredoc`, `start`, `end`; the `mode` getter (`output`, `append`, `input`, `readWrite`, `duplicate`, `heredoc`, `hereString`) and `writes` (output, append, readWrite). `>&` is a duplicate when its fd is not 1 (bash: `2>&f` is an ambiguous redirect and writes nothing) or its literal target is a descriptor (`2`, `2-`, `-`, quoted or escaped); otherwise it writes the file, `>&$x` included (bash 5.3, probed). |
+| `ShellRedirection` | `ShellRedirection`, `ShellRedirectionOperator`, `ShellRedirectionMode` | `fd: Option<number>`, `variable: Option<string>` (the name in `{fd}<file`), `operator`, `target: ShellWord \| ShellHeredoc`, `start`, `end`; the `mode` getter (`output`, `append`, `input`, `readWrite`, `duplicate`, `heredoc`, `hereString`) and `writes` (output, append, readWrite). `>&` is a duplicate when its fd is not 1 (bash: `2>&f` is an ambiguous redirect and writes nothing) or its literal target is a descriptor (`2`, `2-`, `-`, quoted or escaped); otherwise it writes the file, `>&$x` included (bash 5.3, probed). |
 | `ShellHeredoc` | `ShellHeredoc` | `delimiter`, `quoted`, `stripTabs` (`<<-`), `body` with `start`/`end` offsets, `terminated`, and `expansions` for an unquoted body; a `text` getter strips `<<-` tabs, and `joined` is the body as bash reads it (backslash-newlines removed from an unquoted body before `<<-` strips each joined line's tabs, kept in a quoted one). |
 | `ShellAssignmentBuiltin` | `ShellAssignmentBuiltin` | `ShellCommand.assignmentBuiltin` for `declare`, `typeset`, `local`, `export`, `readonly`: `builtin`, `options` and `operands` as `internal_getopt` splits them (`+` options for the first three only, `--` in neither list), `resolved` (`false` from a word in option position with no literal), and `associativeFrom: Option<number>`, the first operand whose array keys bash reads as strings, from `fix_assignment_words`' scan of the words as written. |
 | `ShellComment` | `ShellComment` | A `#` comment's `text`, `start`, `end`. |
@@ -367,6 +367,16 @@ names another descriptor, as `/dev/fd/3` and `<(…)` do. A `{fd}<` beside a
 shell or `eval` makes it unread, since bash 5.3 reads a descriptor's name
 there and bash 3.2 reads an argument. What a `read` inside
 the script takes from it is not modelled.
+
+**A redirection that names its descriptor** (`{fd}<file`, `{a[0]}>file`) is
+read as bash 5.3 reads it, so `{fd}</dev/null git push` is a `git` command.
+bash 3.2 looks for a command called `{fd}` there and runs nothing, so a guard
+loses nothing by that reading. A shell or `eval` is the exception, because its
+arguments decide what it runs: it stays unread, as above. For the same reason
+`mode` still calls `{fd}>&file` a write, which it is in bash 3.2 and an error
+in 5.3. A subscript that expands (`{a[$i]}<file`) leaves the name a word:
+dropping it would hide the commands of a `$(…)` inside it, and as a word it
+gives the command no name, which a guard already refuses.
 
 **`shouldStop`** is asked before each nested script, never inside one parse,
 so a caller holds its own deadline and the walk stays synchronous and pure. A

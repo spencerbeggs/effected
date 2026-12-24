@@ -410,15 +410,17 @@ const descriptorFile = (word: ShellWord, name: string | undefined): "input" | "e
 	return namesDescriptorFile(path) ? "elsewhere" : undefined;
 };
 
-const DESCRIPTOR_NAME = /^\{[A-Za-z_]\w*(?:\[.*\])?\}$/;
+/** `{a[$i]}`, whose subscript expands, so the parser keeps it as a word. */
+const DESCRIPTOR_NAME = /^\{[A-Za-z_]\w*\[.*\]\}$/s;
 
 /**
- * Whether a word of `command` may name a redirection's descriptor (`{fd}<`).
- * Some versions of bash read it so, and in others it is an argument.
+ * Whether a redirection of `command` names its descriptor (`{fd}<`). Some
+ * versions of bash read it so, and in others the name is an argument.
  */
 const namesDescriptor = (command: ShellCommand): boolean => {
 	const { redirections } = command.segment;
 	if (redirections.length === 0) return false;
+	if (redirections.some(({ variable }) => Option.isSome(variable))) return true;
 	const starts = new Set(redirections.map(({ start }) => start));
 	return command.args.some((word) => starts.has(word.end) && DESCRIPTOR_NAME.test(word.raw));
 };
@@ -537,8 +539,8 @@ const HEREDOC_ESCAPE = /\\([$`\\])/g;
  * command inherits. The last redirection wins, as in bash.
  */
 export const readInput = (command: ShellCommand): string | undefined | null => {
-	const last = command.segment.redirections.findLast(({ fd, operator }) =>
-		Option.isSome(fd) ? fd.value === 0 : operator.startsWith("<"),
+	const last = command.segment.redirections.findLast(({ fd, variable, operator }) =>
+		Option.isSome(fd) ? fd.value === 0 : Option.isNone(variable) && operator.startsWith("<"),
 	);
 	if (last === undefined) return null;
 	const { target } = last;

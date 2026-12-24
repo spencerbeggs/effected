@@ -154,6 +154,7 @@ const heredoc = (source: string, raw: RawHeredoc): ShellHeredoc =>
 const redirection = (source: string, raw: RawRedirection): ShellRedirection =>
 	ShellRedirection.make({
 		fd: raw.fd === undefined ? Option.none() : Option.some(raw.fd),
+		variable: raw.variable === undefined ? Option.none() : Option.some(raw.variable),
 		operator: raw.operator,
 		target: "kind" in raw.target ? heredoc(source, raw.target) : word(source, raw.target),
 		start: raw.start,

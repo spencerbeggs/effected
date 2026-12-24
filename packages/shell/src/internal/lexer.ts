@@ -274,6 +274,9 @@ const BRACE_OPEN = 0;
 const BRACE_SEPARATOR = 1;
 const BRACE_CLOSE = 2;
 
+/** A character that ends an unquoted word. */
+const ENDS_WORD = /[ \t\n;&|()<>]/;
+
 class Lexer {
 	private readonly source: string;
 	private readonly length: number;
@@ -474,6 +477,13 @@ class Lexer {
 				const digits = removeContinuations(source.slice(i, j));
 				if (digits.length <= 9 && (op === "<" || op === ">") && source[skipContinuations(source, j + 1)] !== "(") {
 					i = this.redirection(j, i, Number(digits));
+					continue;
+				}
+			}
+			if (c === "{" && !this.conditional) {
+				const end = this.descriptorVariable(i);
+				if (end !== -1) {
+					i = this.redirection(end, i, undefined, removeContinuations(source.slice(after, end)).slice(0, -1));
 					continue;
 				}
 			}
@@ -1664,10 +1674,56 @@ class Lexer {
 	// --- redirections and heredocs -----------------------------------------
 
 	/**
-	 * Lex a redirection whose operator starts at `at` (after any fd digits,
-	 * which start at `from`). Returns the offset after its target.
+	 * The offset of the redirection operator right after the `{name}` or
+	 * `{name[subscript]}` at `at`, or -1. A subscript that expands (`{a[$i]}`)
+	 * answers -1 too: it stays a word, so the commands inside it stay found.
 	 */
-	private redirection(at: number, from: number, fd: number | undefined): number {
+	private descriptorVariable(at: number): number {
+		const source = this.source;
+		const n = this.length;
+		let j = skipContinuations(source, at + 1);
+		if (!isNameStart(source[j])) return -1;
+		while (isNameChar(source[j])) j = skipContinuations(source, j + 1);
+		if (source[j] === "[") {
+			const open = j;
+			let depth = 0;
+			// The `"` or `'` the scan is inside, if any.
+			let quote = "";
+			for (; j < n; j += 1) {
+				const c = source[j] as string;
+				if (quote === "'") {
+					if (c === "'") quote = "";
+				} else if (c === "$" || c === "`") {
+					return -1;
+				} else if (c === "\\") {
+					j += 1;
+				} else if (quote !== "") {
+					if (c === quote) quote = "";
+				} else if (c === '"' || c === "'") {
+					quote = c;
+				} else if (c === "[") {
+					depth += 1;
+				} else if (c === "]") {
+					depth -= 1;
+					if (depth === 0) break;
+				} else if (ENDS_WORD.test(c)) {
+					return -1;
+				}
+			}
+			if (j >= n || skipContinuations(source, open + 1) === j) return -1;
+			j = skipContinuations(source, j + 1);
+		}
+		if (source[j] !== "}") return -1;
+		j = skipContinuations(source, j + 1);
+		const op = source[j];
+		return (op === "<" || op === ">") && source[skipContinuations(source, j + 1)] !== "(" ? j : -1;
+	}
+
+	/**
+	 * Lex a redirection whose operator starts at `at` (after any fd digits or
+	 * `{variable}`, which start at `from`). Returns the offset after its target.
+	 */
+	private redirection(at: number, from: number, fd: number | undefined, variable?: string): number {
 		const source = this.source;
 		const n = this.length;
 		const { operator, end: operatorEnd } = this.redirectionOperator(at);
@@ -1726,7 +1782,14 @@ class Lexer {
 			const word = this.lexWord(j, NORMAL);
 			resolved = { target: word, end: word.end };
 		}
-		const redirection: RawRedirection = { start: from, end: resolved.end, fd, operator, target: resolved.target };
+		const redirection: RawRedirection = {
+			start: from,
+			end: resolved.end,
+			fd,
+			variable,
+			operator,
+			target: resolved.target,
+		};
 		segment.redirections.push(redirection);
 		segment.prefixed = true;
 		this.abandonHead(from, segment);

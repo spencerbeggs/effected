@@ -351,6 +351,7 @@ export interface RawHeredoc {
 /** @internal */
 export interface RawRedirection extends RawSpan {
 	readonly fd: number | undefined;
+	readonly variable: string | undefined;
 	readonly operator: RawRedirectionOperator;
 	readonly target: RawWord | RawHeredoc;
 }

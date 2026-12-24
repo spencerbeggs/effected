@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-24
+
+* Updated @effected/shell
+
 ## 2026-12-23
 
 * Updated @effected/cli
