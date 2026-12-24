@@ -1,5 +1,17 @@
 # @effected/commands
 
+## 0.30.1
+
+### Bug Fixes
+
+- `ModuleImport.versioned` and `ModuleResolution.loadOptional` fail with their own typed error when reading `code` from the thrown value itself throws, where they died with that second error [#1810][#1810]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1810]: https://github.com/spencerbeggs/effected/pull/1810
+
 ## 0.30.0
 
 ### Features

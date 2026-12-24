@@ -1,5 +1,33 @@
 # @effected/changesets
 
+## 0.26.0
+
+### Breaking Changes
+
+- `VersioningError.reason` has two new values: `epicCycle`, for epics that lead each other in a circle (with the new field `cycle`), and `prereleaseOverflow`, for a lane whose prerelease number cannot go higher (with the new field `lane`). A `switch` that covers every reason must handle them, and `VersioningErrorCode` has their two codes
+
+### Bug Fixes
+
+- `ReleasePlan` plans a pnpm workspace as pnpm 12.30.1 does. Epics inside epics settle whatever order they are declared in, a fixed group is recomputed together with the groups it is connected to, and prerelease numbers above 2^53 stay exact
+- A private package listed in `publishedPrivatePackages` is looked up in the registry like a public one, so its first release is planned as a first release [#1810][#1810]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/markdown | dependency | updated | 0.44.0 | 0.45.0 |
+| @effected/markdown-lint | dependency | updated | 0.5.8 | 0.5.9 |
+| @effected/npm | dependency | updated | 0.41.3 | 0.41.4 |
+| @effected/pnpm | dependency | updated | 0.9.3 | 0.10.0 |
+| @effected/workspaces | dependency | updated | 0.53.8 | 0.53.9 |
+| @effected/yaml | dependency | updated | 0.34.2 | 0.35.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1810]: https://github.com/spencerbeggs/effected/pull/1810
+
 ## 0.25.1
 
 ### Dependencies

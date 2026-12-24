@@ -1,5 +1,26 @@
 # @effected/xdg
 
+## 0.39.0
+
+### Breaking Changes
+
+- Requires `@effected/yaml` 0.35.0 (`peerDependencies`: `^0.35.0`), a breaking release from 0.34.2. A consumer still on 0.34.2 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/yaml` to 0.35.0 in the same install as this release. [#1810][#1810]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | dependency | updated | 0.45.0 | 0.46.0 |
+| @effected/yaml | dependency | updated | 0.34.2 | 0.35.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1810]: https://github.com/spencerbeggs/effected/pull/1810
+
 ## 0.38.0
 
 ### Breaking Changes

@@ -1,5 +1,17 @@
 # @effected/ai-plugins
 
+## 0.65.0
+
+### Features
+
+- The upgrade skill records the YAML, shell and pnpm planner changes, and the package references describe `shellInput`, `shouldStop`, `splitString`, the `variable` of a redirection, the first pnpm version of each replacement setting, and the `maxBytes` field of `PackageJsonReadError`, and `TestArtifactServer` for tests of an artifact download [#1810][#1810]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1810]: https://github.com/spencerbeggs/effected/pull/1810
+
 ## 0.64.1
 
 ### Documentation

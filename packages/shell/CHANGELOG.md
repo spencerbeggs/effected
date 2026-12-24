@@ -1,5 +1,33 @@
 # @effected/shell
 
+## 0.7.0
+
+### Breaking Changes
+
+- `ShellTruncation.reason` has a new value, `"stopped"`. It appears only in a walk given `shouldStop`, but a `switch` that covers every reason must handle it
+
+* `ShellRedirection` has a new field, `variable`: the name in `{fd}<file`, or `None`. Code that builds a `ShellRedirection` must pass it
+
+### Features
+
+- `allCommands({ shellInput: true })` reads the script a shell is given on standard input, along with command strings. A literal here-string or heredoc is parsed (`bash <<< 'git push'`, `bash -c sh <<< 'git push'`), and a shell whose input is not known (`curl … | sh`, `bash <(curl …)`) goes in `unread`, which makes the walk `truncated`
+- `allCommands({ shouldStop })` asks a function before each nested script whether to end the walk, so a caller can hold a deadline. A walk it stops is `truncated`
+- `ShellCommand.splitString(text)` splits a string into words as `env -S` does, or answers `None` when `env` would reject it [#1810][#1810]
+
+### Bug Fixes
+
+- `{fd}</dev/null git push` is a `git` command. The parser took `{fd}` for the command name, so a guard that looked for `git` missed it. The same holds for any redirection and for an array element, such as `{a[0]}>out`
+- A command has no name when shells disagree on which word runs, as in `env -u {fd}</dev/null git push`, where bash 5.3 runs `push` and bash 3.2 runs `git`
+- A command also has no name when a word in it may be a descriptor whose subscript holds a `$` or a backtick, as in `git {a[$i]}</dev/null push`. A shell or `eval` that loses its name so is still in `unread`, and its walk is `truncated` [#1812][#1812]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1810]: https://github.com/spencerbeggs/effected/pull/1810
+
+[#1812]: https://github.com/spencerbeggs/effected/pull/1812
+
 ## 0.6.0
 
 ### Features
