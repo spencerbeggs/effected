@@ -1117,7 +1117,7 @@
 					"default": {},
 					"examples": [
 						{
-							"BUNDLE_CONTROL_BYTES": "a dependency's template literal, fixed upstream in its next release"
+							"BUNDLE_CONTROL_BYTES": "a dependency's license comment, fixed upstream in its next release"
 						}
 					]
 				}

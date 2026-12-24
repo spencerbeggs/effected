@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/bundler/src/action/validation-codes.ts
 generated:
   by: "claude-code/sonnet-5.5"
-  at: 2026-12-20T23:17:58Z
+  at: 2026-12-24T17:55:15Z
 x-okfit-integrity:
   generated:
-    body: a63add9ca9529225
+    body: ed84fb543fa67bd3
 ---
 
 # effected.toml: the build config's tables, defaults and discovery
@@ -254,7 +254,7 @@ A `path` that falls outside the workspace, inside the package under `base = "wor
 
 ```toml
 [action.validation.allow]
-BUNDLE_CONTROL_BYTES = "a dependency's template literal, fixed upstream in its next release"
+BUNDLE_CONTROL_BYTES = "a dependency's license comment, fixed upstream in its next release"
 ```
 
 - **An allowed warning is still reported.** It stays in `validation.warnings` with the reason as its `allowed` field, and where the report prints the warning, its text ends `(allowed: <reason>)`. It does not fail the build, in strict mode or out of it. Outside strict mode the table changes nothing but that field.

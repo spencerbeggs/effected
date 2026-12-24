@@ -131,15 +131,15 @@ curried call shape. Code written against the older names fails with
 
 The numbered references track **upstream `Effect-TS/effect` main**, which may
 run AHEAD of your installed `effect`. Treat them as authoritative on *shape and
-intent*, not on exact export names. Before relying on any specific API, probe
-it:
+intent*, not on exact export names. Before relying on any specific API, find
+it in the installed declarations:
 
 ```bash
-node --input-type=module -e "import * as S from 'effect/Schema'; console.log(typeof S.TheApiYouWant)"
+grep -n "TheApiYouWant" node_modules/effect/dist/Schema.d.ts
 ```
 
-If it prints `undefined`, the name moved or has not landed yet — check
-`node_modules/effect/dist/Schema.d.ts`, or climb the [source lookup](source-lookup.md)
+A runtime `typeof` test is not enough: a type-only export prints `undefined`
+though it exists. If the name is absent, it moved or has not landed yet: climb the [source lookup](source-lookup.md)
 ladder. The rules above already fold in the gotchas the upstream prose does not
 flag. The skew cuts both ways: `09-classes-and-opaque-types` still documents
 `Schema.asClass`, which is **`undefined`** — subclass the schema value directly

@@ -8,6 +8,10 @@
 * Updated @effected/github App authentication
 * Updated @effected/github REST client
 * Updated @effected/oauth
+* Updated @effected/bundler
+* Updated @effected/schemastore
+* Updated The effected build commands: package build, action build and action init
+* Updated effected.toml: the build config's tables, defaults and discovery
 
 ## 2026-12-23
 

@@ -36,6 +36,12 @@ branding:
 `,
 };
 
+/** The action with a record separator in a legal comment, which the bundle keeps and no escape can spell. */
+const UNESCAPABLE = {
+	...ACTION,
+	"src/main.ts": `/*! a${String.fromCodePoint(0x1e)}b */\nconsole.log("main");\n`,
+};
+
 const options = { validate: true, persist: true, ci: false, check: false } as const;
 
 describe("ActionBuilder.build", () => {
@@ -187,9 +193,9 @@ describe("ActionBuilder.build", () => {
 	);
 
 	it.live("builds and persists in strict mode past an allowed control byte, and reports it with its reason", () =>
-		withFiles({ ...ACTION, "src/main.ts": 'console.log("a\\u001eb");\n' }, (cwd) =>
+		withFiles(UNESCAPABLE, (cwd) =>
 			Effect.gen(function* () {
-				const allow = { BUNDLE_CONTROL_BYTES: "waiting on the rolldown fix" };
+				const allow = { BUNDLE_CONTROL_BYTES: "a dependency's license comment" };
 				const result = yield* ActionBuilder.build({
 					...options,
 					cwd,
@@ -200,7 +206,7 @@ describe("ActionBuilder.build", () => {
 				assert.isTrue(result.validation.valid);
 				assert.isTrue(result.persisted);
 				const found = result.validation.warnings.find((warning) => warning.code === "BUNDLE_CONTROL_BYTES");
-				assert.strictEqual(found?.allowed, "waiting on the rolldown fix");
+				assert.strictEqual(found?.allowed, "a dependency's license comment");
 
 				// The allowance covers its own code only: an oversized bundle beside it still fails the strict build.
 				const error = yield* ActionBuilder.build({
@@ -219,7 +225,7 @@ describe("ActionBuilder.build", () => {
 						error.validation.warnings.map((warning) => [warning.code, warning.allowed]),
 						[
 							["MAX_BUNDLE_SIZE_EXCEEDED", undefined],
-							["BUNDLE_CONTROL_BYTES", "waiting on the rolldown fix"],
+							["BUNDLE_CONTROL_BYTES", "a dependency's license comment"],
 						],
 					);
 				}
@@ -229,8 +235,7 @@ describe("ActionBuilder.build", () => {
 	);
 
 	it.live("warns on a raw control byte in a bundle, and fails on it in strict mode", () =>
-		// rolldown prints a record separator in a string literal raw, the way 1.5.0 prints a template's `\0`.
-		withFiles({ ...ACTION, "src/main.ts": 'console.log("a\\u001eb");\n' }, (cwd) =>
+		withFiles(UNESCAPABLE, (cwd) =>
 			Effect.gen(function* () {
 				const relaxed = yield* ActionBuilder.build({ ...options, cwd, root: cwd, config: configOf() });
 				assert.isTrue(relaxed.validation.valid);

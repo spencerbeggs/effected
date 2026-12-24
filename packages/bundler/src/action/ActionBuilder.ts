@@ -240,7 +240,7 @@ export class ActionBuilder {
 
 			const built = build.entries.flatMap((entry) => (entry.stats !== undefined ? [entry.stats] : []));
 			const oversized = options.validate ? ActionValidation.checkBundleSizes(config, built) : [];
-			// Each bundle as written, read back for the raw control bytes a bundler can print (a NUL makes git call it binary).
+			// Each bundle as written, read back for the raw control bytes no escape could replace (a NUL makes git call it binary).
 			const controlBytes = options.validate
 				? ActionValidation.checkBundleBytes(
 						yield* Effect.forEach(built, (stats) =>

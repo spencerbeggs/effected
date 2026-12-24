@@ -1568,6 +1568,7 @@
 		"Vocabulary": "ask the vendored schema.org vocabulary directly about types, properties and inheritance"
 	},
 	"schemastore": {
+		"annotateEncodedKey": "describe a struct key or tuple element in a generated json schema, key description lost on a Schema.Class or NumberFromString, encoded-side annotateKey",
 		"CanonicalJson": "deterministic canonical json text, stable diff-friendly serialization for committed schema files, content equality for two parsed json documents; keys kept in insertion order, never sorted, unlike crypto StableJson",
 		"CatalogEntry": "build a schemastore catalog.json entry, assemble unversioned or versioned schema urls",
 		"CatalogLintFinding": "catalog fileMatch hygiene warning, generic pattern or complex glob rejection",
