@@ -1,5 +1,4 @@
-import type { Path } from "effect";
-import { Effect, FileSystem, Option, PlatformError, Schedule } from "effect";
+import { Effect, FileSystem, Option, Path, PlatformError, Schedule } from "effect";
 import { AtomicFileLockConflictError } from "../../AtomicFileLock.js";
 import { AtomicFileReadError } from "../../AtomicFileRead.js";
 import type { AtomicFileUpdateError, AtomicFileUpdateOptions, AtomicFileUpdateStep } from "../../AtomicFileUpdate.js";
@@ -12,9 +11,8 @@ import {
 import type { AtomicFileOptions } from "../../AtomicFileWrite.js";
 import { AtomicFileWriteError } from "../../AtomicFileWrite.js";
 import { absentAsNone } from "./absent.js";
-import { checkConfined } from "./checkConfined.js";
+import { confineLock } from "./confinedLock.js";
 import { readText } from "./readText.js";
-import { refuse } from "./refusal.js";
 import { sameBytes } from "./sameBytes.js";
 import { validate, validateMode } from "./validate.js";
 import { writeWith } from "./write.js";
@@ -77,14 +75,16 @@ export const updateWith = <E, R>(
 		const conflict = (entry: typeof AtomicFileLockConflictError.Type.entry) =>
 			AtomicFileLockConflictError.make({ path: target, lock, entry });
 
-		if (confine !== undefined) {
-			const answer = yield* inStep("lock", checkConfined(lock, confine));
-			if (answer._tag === "Refused") {
-				// A link at the lock path is the lock path's own entry, not an escape: the same answer as without confineTo.
-				if (answer.reason === "linked-target") return yield* conflict("SymbolicLink");
-				return yield* inStep("lock", Effect.fail(refuse(lock, answer, "update")));
-			}
-		}
+		// Under confineTo the check runs again before each attempt to create the lock and before its removal. The lock holds
+		// no token, so after a directory above it was linked elsewhere nothing else tells it from another holder's.
+		const { file, checkLock, checkDirectory } = yield* inStep(
+			"lock",
+			confineLock(fs, yield* Path.Path, lock, confine?.confineTo, {
+				failed: (cause) => cause,
+				method: "update",
+				owned: target,
+			}),
+		);
 		const schedule = (options?.lock?.retry ?? Schedule.spaced("25 millis")).pipe(
 			Schedule.upTo({ duration: options?.lock?.timeout ?? "5 seconds" }),
 		);
@@ -93,19 +93,20 @@ export const updateWith = <E, R>(
 		const held = (
 			error: PlatformError.PlatformError,
 		): Effect.Effect<never, PlatformError.PlatformError | AtomicFileLockConflictError> =>
-			Effect.matchEffect(fs.lstat(lock), {
+			Effect.matchEffect(fs.lstat(file), {
 				// Gone between the create and the lstat: released, so the retry may take it.
 				onFailure: (failure) => Effect.fail(failure.reason._tag === "NotFound" ? error : failure),
 				onSuccess: (info) => Effect.fail(info.type === "File" ? error : conflict(info.type)),
 			});
 		// acquireRelease arms the removal in the same uninterruptible step as the exclusive create, so a lock we made is
-		// always removed and one another writer made never is. The retry sits outside it, so the wait stays interruptible.
+		// removed, unless its directory now leads elsewhere, and one another writer made never is. The retry sits outside it,
+		// so the wait stays interruptible.
 		const taken = (error: unknown): error is PlatformError.PlatformError =>
 			error instanceof PlatformError.PlatformError && error.reason._tag === "AlreadyExists";
 		yield* inStep(
 			"lock",
-			Effect.acquireRelease(fs.writeFile(lock, new Uint8Array(0), { flag: "wx" }), () =>
-				fs.remove(lock).pipe(Effect.ignore),
+			Effect.acquireRelease(Effect.andThen(checkLock, fs.writeFile(file, new Uint8Array(0), { flag: "wx" })), () =>
+				checkDirectory.pipe(Effect.andThen(fs.remove(file)), Effect.ignore),
 			).pipe(
 				Effect.catchIf(taken, held),
 				Effect.retry({ schedule, while: taken }),

@@ -4,7 +4,7 @@ import type { AtomicFileConfineOptions, AtomicFileConfinement } from "../../Atom
 import { answerConfined } from "./confinement.js";
 import { validate } from "./validate.js";
 
-/** The body and the span of {@link AtomicFile.checkConfined}, which `update` runs on its lock path too. */
+/** The body and the span of {@link AtomicFile.checkConfined}. */
 export const checkConfined: (
 	target: string,
 	options: AtomicFileConfineOptions,

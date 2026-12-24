@@ -6,8 +6,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
-import type { PlatformError } from "effect";
-import { Deferred, Effect, Fiber, FileSystem, Option } from "effect";
+import { Deferred, Effect, Fiber, FileSystem, Option, PlatformError } from "effect";
 import { TestClock } from "effect/testing";
 import type { AtomicFileLockOwner, AtomicFileWithLockError } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
@@ -169,5 +168,102 @@ describe("AtomicFile.withLock, its directory linked out of the root after the ch
 			yield* TestClock.adjust("2 seconds");
 			assertRefused(yield* Fiber.join(fiber));
 		}).pipe(Effect.provide(seeded({ [LOCK]: record(200, "theirs") }))),
+	);
+});
+
+// The instant before the takeover's rename, the stale lock's holder is gone and a running process has taken the lock, so
+// the rename captures a live record: the only one there is until it is put back.
+describe("AtomicFile.withLock, a live lock the takeover captured and could not put back", () => {
+	const LIVE = record(200, "live");
+	const injected = PlatformError.systemError({ _tag: "PermissionDenied", module: "FileSystem", method: "injected" });
+	const isClaimed = (path: string) => path.endsWith(".stale");
+	const captured = Effect.gen(function* () {
+		const volume = yield* MemoryFileSystem.Volume;
+		const entries = volume.readDirectory("/root/git") ?? [];
+		return entries.filter(isClaimed).map((entry) => volume.text(`/root/git/${entry}`));
+	});
+	const moveBack = (fs: FileSystem.FileSystem) =>
+		Effect.andThen(fs.remove("/root/git"), fs.rename("/outside/git", "/root/git"));
+
+	for (const [what, readFails] of [
+		["read back", false],
+		["whose read back failed", true],
+	] as const) {
+		it.effect(`one ${what} is kept when its directory is out for the put-back and in place again after`, () => {
+			let out = false;
+			return Effect.gen(function* () {
+				const error = yield* Effect.flip(AtomicFile.withLock(LOCK, Effect.void, { ...confined, owner }));
+				if (readFails) {
+					assert.strictEqual(error._tag, "AtomicFileLockError");
+					if (error._tag === "AtomicFileLockError") assert.strictEqual(error.cause, injected);
+				} else assertRefused(error);
+				assert.isFalse(out);
+				assert.deepStrictEqual(yield* captured, [LIVE]);
+			}).pipe(
+				Effect.provide(
+					seeded({ [LOCK]: STALE }, (base) => ({
+						rename: (from, to) =>
+							from === LOCK
+								? base.writeFileString(LOCK, LIVE).pipe(
+										Effect.andThen(base.rename(from, to)),
+										Effect.andThen(moveOut(base)),
+										Effect.andThen(
+											Effect.sync(() => {
+												out = true;
+											}),
+										),
+									)
+								: undefined,
+						open: (path) => (readFails && isClaimed(path) ? Effect.fail(injected) : undefined),
+						// Only a refusal resolves the lock itself, so the directory returns once the put-back was refused.
+						realPath: (path) => {
+							if (path !== LOCK || !out) return undefined;
+							out = false;
+							return Effect.ensuring(base.realPath(path), Effect.orDie(moveBack(base)));
+						},
+					})),
+				),
+			);
+		});
+	}
+
+	it.effect("one whose link back fails is kept, and the failure is reported", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(AtomicFile.withLock(LOCK, Effect.void, { owner }));
+			assert.strictEqual(error._tag, "AtomicFileLockError");
+			if (error._tag !== "AtomicFileLockError") return;
+			assert.strictEqual(error.operation, "takeover");
+			assert.strictEqual(error.cause, injected);
+			assert.deepStrictEqual(yield* captured, [LIVE]);
+		}).pipe(
+			Effect.provide(
+				seeded({ [LOCK]: STALE }, (base) => ({
+					rename: (from, to) =>
+						from === LOCK ? Effect.andThen(base.writeFileString(LOCK, LIVE), base.rename(from, to)) : undefined,
+					link: (from) => (isClaimed(from) ? Effect.fail(injected) : undefined),
+				})),
+			),
+		),
+	);
+
+	it.effect("one whose place a third caller took is kept, and the call fails busy naming that caller", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(AtomicFile.withLock(LOCK, Effect.void, { owner }));
+			assert.strictEqual(error._tag, "AtomicFileLockBusyError");
+			if (error._tag === "AtomicFileLockBusyError") assert.strictEqual(error.holder?.pid, 100);
+			assert.strictEqual((yield* MemoryFileSystem.Volume).text(LOCK), record(100, "third"));
+			assert.deepStrictEqual(yield* captured, [LIVE]);
+		}).pipe(
+			Effect.provide(
+				seeded({ [LOCK]: STALE }, (base) => ({
+					rename: (from, to) =>
+						from === LOCK ? Effect.andThen(base.writeFileString(LOCK, LIVE), base.rename(from, to)) : undefined,
+					link: (from, to) =>
+						isClaimed(from)
+							? Effect.andThen(base.writeFileString(LOCK, record(100, "third")), base.link(from, to))
+							: undefined,
+				})),
+			),
+		),
 	);
 });

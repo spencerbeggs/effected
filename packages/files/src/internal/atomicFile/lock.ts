@@ -14,9 +14,8 @@ import type {
 import { AtomicFileLockBusyError, AtomicFileLockConflictError, AtomicFileLockError } from "../../AtomicFileLock.js";
 import { absentAsNone } from "./absent.js";
 import { readCapped } from "./cappedRead.js";
-import { planConfined, refusing } from "./confinement.js";
+import { confineLock } from "./confinedLock.js";
 import { createWith } from "./create.js";
-import type { Refused } from "./refusal.js";
 import { sameBytes } from "./sameBytes.js";
 import { validate, validateMode } from "./validate.js";
 
@@ -123,33 +122,20 @@ export const withLockWith = <A, E, R>(
 		const busy = (holder?: AtomicFileLockHolder) =>
 			AtomicFileLockBusyError.make({ lock, ...(holder === undefined ? {} : { holder }) });
 
-		// Under confineTo every later call names the lock by its real path. The check runs again on each pass of the
-		// wait, and before each refresh, rename, link and remove, so a directory linked elsewhere since the last check is
-		// refused rather than followed. A window of the few calls between a check and its operation stays open.
-		let file = lock;
-		let checkLock: Effect.Effect<void, AtomicFileLockError | AtomicFileLockConflictError> = Effect.void;
-		// The directory alone: a rename, a link and a remove act on an entry and never follow it, whatever it is.
-		let checkDirectory: Effect.Effect<void, AtomicFileLockError> = Effect.void;
-		if (typeof confineTo === "string") {
-			const plan = yield* inLock("confine", planConfined(fs, path, lock, confineTo, false));
-			const refuseLock = (refusal: Refused) =>
-				inLock("confine", refusing(fs, path, plan.realRoot, lock, refusal, "withLock"));
-			const check = inLock("confine", plan.check);
-			checkLock = Effect.flatMap(
-				check,
-				({ refusal }): Effect.Effect<void, AtomicFileLockError | AtomicFileLockConflictError> => {
-					if (refusal === undefined) return Effect.void;
-					// A link at the lock path is the lock path's own entry, not an escape: the same answer as without confineTo.
-					return refusal.reason === "linked-target"
-						? Effect.fail(AtomicFileLockConflictError.make({ path: lock, lock, entry: "SymbolicLink" }))
-						: refuseLock(refusal);
-				},
-			);
-			checkDirectory = Effect.flatMap(check, ({ refusal }) =>
-				refusal === undefined || refusal.reason === "linked-target" ? Effect.void : refuseLock(refusal),
-			);
-			file = plan.final;
-		}
+		// Under confineTo the check runs again on each pass of the wait, and before each refresh, rename, link and remove,
+		// so a directory linked elsewhere since the last check is refused rather than followed. A window of the few calls
+		// between a check and its operation stays open.
+		const { file, checkLock, checkDirectory } = yield* confineLock(
+			fs,
+			path,
+			lock,
+			typeof confineTo === "string" ? confineTo : undefined,
+			{
+				failed: (cause) => AtomicFileLockError.make({ operation: "confine", lock, cause }),
+				method: "withLock",
+				owned: lock,
+			},
+		);
 		const createOptions: AtomicFileCreateOptions = {
 			...(typeof confineTo === "string" ? { confineTo } : {}),
 			...(options?.mode === undefined ? {} : { mode: options.mode }),
@@ -236,7 +222,8 @@ export const withLockWith = <A, E, R>(
 		/**
 		 * Take over the stale lock whose bytes are `raw`; `true` when this call now holds the lock. Takers are serialised
 		 * by the guard, the rename hands the stale file to one of them, and the read after the rename catches a lock
-		 * created in the instant since the last look: that one is linked back, never removed.
+		 * created in the instant since the last look: that one is linked back. It may be the only record of a running
+		 * holder, so it is removed under its claimed name only once the link back has been made; otherwise it is kept.
 		 */
 		const takeOver = (raw: Uint8Array) =>
 			Effect.gen(function* () {
@@ -259,15 +246,25 @@ export const withLockWith = <A, E, R>(
 					// Gone since the look: its holder released it, or a rival claimed it first.
 					const moved = yield* inLock("takeover", absentAsNone(fs.rename(file, claimed)));
 					if (Option.isNone(moved)) return false;
-					const putBack = checkDirectory.pipe(Effect.andThen(fs.link(claimed, file)), Effect.ignore);
 					const discard = checkDirectory.pipe(Effect.andThen(fs.remove(claimed, { force: true })), Effect.ignore);
-					const seen = yield* readLock(claimed, "takeover").pipe(
-						Effect.onError(() => Effect.andThen(putBack, discard)),
+					const putBack = checkDirectory.pipe(
+						Effect.andThen(inLock("takeover", fs.link(claimed, file))),
+						Effect.andThen(discard),
 					);
-					const verified = Option.exists(seen, (found) => !found.truncated && sameBytes(found.bytes, raw));
-					if (!verified) yield* putBack;
+					const seen = yield* readLock(claimed, "takeover").pipe(Effect.onError(() => Effect.ignore(putBack)));
+					if (Option.isNone(seen)) return false;
+					if (seen.value.truncated || !sameBytes(seen.value.bytes, raw)) {
+						yield* putBack.pipe(
+							// A third caller has the lock by now: the next pass says who.
+							Effect.catchIf(
+								(error) => error.operation === "takeover" && error.cause.reason._tag === "AlreadyExists",
+								() => Effect.void,
+							),
+						);
+						return false;
+					}
 					yield* discard;
-					return verified && (yield* claim(file, "create"));
+					return yield* claim(file, "create");
 				}).pipe(Effect.ensuring(releaseMine(guard)));
 			});
 

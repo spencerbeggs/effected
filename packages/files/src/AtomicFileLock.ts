@@ -170,8 +170,8 @@ export class AtomicFileLockBusyError extends Schema.TaggedError<AtomicFileLockBu
  * @remarks
  * `"confine"` is the confinement check of the lock path, a refusal included. `"create"` is the exclusive create of
  * the lock. `"inspect"` is reading a lock that exists to judge it. `"takeover"` is replacing a stale lock: its guard
- * file, the rename that claims the stale file and the read that verifies it. Releasing the lock never fails: a
- * failed release is ignored.
+ * file, the rename that claims the stale file, the read that verifies it and the link that puts back a lock claimed by
+ * mistake. Releasing the lock never fails: a failed release is ignored.
  *
  * @public
  */

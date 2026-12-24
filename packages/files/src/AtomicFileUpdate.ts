@@ -59,8 +59,9 @@ export interface AtomicFileUpdateOptions {
 	 * @remarks
 	 * The read runs as `AtomicFile.readText(target, { confineTo })` and the write as
 	 * `AtomicFile.write(target, text, { confineTo })`, so a link at the target or below the root is refused. The lock
-	 * path is checked with `AtomicFile.checkConfined` before it is created. The read tries once more when the file is
-	 * replaced during it; the write never does. Every refusal is the same
+	 * path is checked by the same rule before each attempt to create it and again before it is removed: a directory above
+	 * it that became a link during the wait is refused, and a refused removal leaves the lock file where its directory
+	 * went. The read tries once more when the file is replaced during it; the write never does. Every refusal is the same
 	 * `PermissionDenied` `PlatformError` those entry points carry, here as {@link AtomicFileStepError}'s `cause`.
 	 */
 	readonly confineTo?: string;

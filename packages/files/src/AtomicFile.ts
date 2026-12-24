@@ -865,10 +865,14 @@ export class AtomicFile {
 	 * read again and must still hold the very bytes that were judged stale. It is then renamed to a name only this
 	 * call knows, which the filesystem grants to one caller, and read once more: if those are not the judged bytes
 	 * (the stale lock was released and a new holder created its own in that instant) the file is linked back and
-	 * the call fails busy. Only then is the stale file removed and this call's lock created, exclusively again. What
-	 * remains open is a window of a few calls inside that last step: a third caller that creates the lock after a
-	 * live one was renamed away, and before it is linked back, holds it alongside its rightful holder. Core
-	 * `FileSystem` has no compare-and-swap to close it.
+	 * the call fails busy. Only then is the stale file removed and this call's lock created, exclusively again.
+	 *
+	 * What remains open is a window of a few calls inside that last step, while a live lock is renamed away and not yet
+	 * linked back. A third caller that creates the lock in it holds it alongside its rightful holder. The link back can
+	 * also be refused under `confineTo`, or fail: the call then fails {@link AtomicFileLockError} (`"confine"` or
+	 * `"takeover"`), and the lock's name is free, so the next caller can take it while that holder still runs. The
+	 * holder is not told. In each of these cases its record is kept, as `<lock>.<token>.stale` beside the lock, and
+	 * nothing removes that file. Core `FileSystem` has no compare-and-swap to close the window.
 	 *
 	 * **A holder that may run longer than `staleAfter` refreshes the lock** with `refreshEvery`, which writes the
 	 * current time into it at that interval while the effect runs. Without it the lock's age is counted from when it
@@ -960,19 +964,23 @@ export class AtomicFile {
 	 *
 	 * The lock is removed by a finalizer when the update ends, by success, by any failure (the transform's own
 	 * included) or by interruption, whose wait for the lock is interruptible too. A lock this update did not create
-	 * is never removed. The lock is not reentrant: a transform that updates the same file waits on its own lock and
+	 * is never removed. Under `confineTo` the lock is confined again before it is removed, and a refusal leaves it: when a
+	 * directory above it became a link meanwhile, this update's lock is where that directory went, and holds up every
+	 * later update there until someone removes it. A directory swapped in the few calls between that check and the
+	 * `remove` is not caught. The lock is not reentrant: a transform that updates the same file waits on its own lock and
 	 * fails {@link AtomicFileLockedError}.
 	 *
 	 * A filesystem failure fails {@link AtomicFileStepError}, naming the step (`"lock"`, `"read"` or `"write"`), the
 	 * step inside the read or the write as `innerOperation` (`"decode"`, `"rename"`, …), and keeping the
 	 * `PlatformError` as its `cause`; the transform's own error passes through unwrapped.
 	 *
-	 * The `FileSystem` calls, in order: under `confineTo`, `AtomicFile.checkConfined` of the lock path; `writeFile`
-	 * of the lock with flag `wx`, and after each attempt that fails `AlreadyExists`, `lstat` of the lock, again on
-	 * each retry while that finds a regular file or nothing; `AtomicFile.readText`'s calls;
+	 * The `FileSystem` calls, in order: under `confineTo`, `realPath(root)`; under `confineTo`, the confinement check of
+	 * the lock path, then `writeFile` of the lock with flag `wx`, and after an attempt that fails `AlreadyExists`,
+	 * `lstat` of the lock, all again on each retry while that finds a regular file or nothing; `AtomicFile.readText`'s calls;
 	 * the transform; `AtomicFile.write`'s calls, with `readFile` of the path the rename replaces just before the
 	 * write's last check and its `rename` (or before the write-through `writeFile` of a dangling link), and under
-	 * `syncDirectory` its `open` and `sync` of the directory; then `remove` of the lock.
+	 * `syncDirectory` its `open` and `sync` of the directory; then, under `confineTo`, the confinement check of the lock
+	 * path, and `remove` of the lock.
 	 *
 	 * @example
 	 * ```ts
