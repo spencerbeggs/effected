@@ -1,5 +1,23 @@
 # @effected/package-json
 
+## 0.37.0
+
+### Features
+
+- `PackageJsonReadError` has an optional `maxBytes`, set only when `PackageJsonFile.readField` refuses a file larger than that bound. The message names the bound too [#1810][#1810]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/npm | dependency | updated | 0.41.3 | 0.41.4 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1810]: https://github.com/spencerbeggs/effected/pull/1810
+
 ## 0.36.1
 
 ### Dependencies

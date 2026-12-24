@@ -1,5 +1,34 @@
 # @effected/pnpm
 
+## 0.10.0
+
+### Breaking Changes
+
+- `VersioningConfig` refuses a lane name pnpm refuses: one that holds anything but letters, digits and hyphens, is all digits, or is empty, such as `alpha.1`, `a_b` or `123`. `PnpmSettings.versioning()` fails with the reason `shape` [#1810][#1810]
+
+* `PnpmSettingConversionFailure.reason` has a new value, `"TargetTooOld"`. It appears only when `convertDeprecated` is given a full version, but a `switch` that covers every reason must handle it
+
+### Features
+
+- `PnpmSettingsCatalog.convertDeprecated` takes a full version (`SemVer`) as well as a major, and leaves a setting as it is when that pnpm does not read its replacement. `warnUnusedOverrides` moves to `overrides.unused` for 12.24.0 and stays for 12.23.0, which would fail on the new form
+- `deprecation.successorSince` on a deprecated setting is the first pnpm 12 version that reads its replacement
+- `objectFormSince` on a setting that also takes an object is the first pnpm 12 version that reads it: 12.24.0 for `overrides` with `rules` and `catalog` with `entries`, 12.1.0 for `sideEffectsCache` with `read` and `write` [#1812][#1812]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/npm | dependency | updated | 0.41.3 | 0.41.4 |
+| @effected/yaml | dependency | updated | 0.34.2 | 0.35.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1810]: https://github.com/spencerbeggs/effected/pull/1810
+
+[#1812]: https://github.com/spencerbeggs/effected/pull/1812
+
 ## 0.9.3
 
 ### Dependencies

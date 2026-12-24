@@ -1,5 +1,27 @@
 # @effected/lockfiles
 
+## 0.38.0
+
+### Breaking Changes
+
+- Requires `@effected/pnpm` 0.10.0 (`peerDependencies`: `^0.10.0`), a breaking release from 0.9.3. A consumer still on 0.9.3 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/pnpm` to 0.10.0 in the same install as this release. [#1810][#1810]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bun | dependency | updated | 0.3.12 | 0.3.13 |
+| @effected/npm | dependency | updated | 0.41.3 | 0.41.4 |
+| @effected/pnpm | dependency | updated | 0.9.3 | 0.10.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1810]: https://github.com/spencerbeggs/effected/pull/1810
+
 ## 0.37.3
 
 ### Dependencies
