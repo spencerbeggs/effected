@@ -61,6 +61,15 @@ describe("a redirection that names its descriptor", () => {
 		["{a[$z]}</dev/null git push", null],
 		['{a["$z"]}</dev/null git push', null],
 		["{fd}<(git push) x", null],
+		// A `$` that expands nothing still leaves a word, which bash 5.3 reads as a descriptor.
+		['{a[$"0"]}</dev/null git push', null],
+		['{a[$"x"]}>out git push', null],
+		["{a[$'x']}</dev/null git push", null],
+		["{a[$]}</dev/null git push", null],
+		['{a["$"]}</dev/null git push', null],
+		['{a[\\\n$"0"]}\\\n</dev/null git push', null],
+		['nohup {a[$"0"]}</dev/null git push', null],
+		['env -u {a[$"0"]}</dev/null git push', null],
 	])("%j names no descriptor", (input, name) => {
 		const command = first(input);
 		assert.strictEqual(Option.getOrNull(command.name), name);
@@ -74,6 +83,45 @@ describe("a redirection that names its descriptor", () => {
 		assert.deepStrictEqual([named?.fd, named?.variable], [Option.none(), Option.some("fd")]);
 		assert.strictEqual(input.slice(named?.start, named?.end), "{fd}>out");
 		assert.strictEqual(named?.writes, true);
+	});
+
+	// bash 3.2 gives the wrapper's option `{fd}` as its value and runs git, where bash 5.3 runs push.
+	it.each([
+		"env -u {fd}</dev/null git push",
+		"exec -a {fd}</dev/null git push",
+		"sudo -p {fd}</dev/null git push",
+		"nohup env -u {fd}</dev/null git push",
+	])("%j has no name, since the shells run different commands", (input) => {
+		assert.strictEqual(read(input).name, null);
+	});
+
+	it.each([
+		"nohup {fd}</dev/null git push",
+		"env {fd}</dev/null git push",
+		"env -u X {fd}</dev/null git push",
+		"env -u X git {fd}</dev/null push",
+		"env -u {fd} git push </dev/null",
+		"env -S 'git push' {fd}</dev/null",
+	])("%j still runs git", (input) => {
+		assert.strictEqual(read(input).name, "git");
+	});
+
+	// bash keeps the quotes of an indexed array's subscript and expands what is between them.
+	it.each([
+		"{a['$(git push)']}</dev/null ls",
+		"echo x {a['$(git push)']}</dev/null",
+		"{a['`git push`']}</dev/null ls",
+		'{a["\\$(git push)"]}</dev/null ls',
+		"{a[\\$x]}</dev/null ls",
+	])("%j reports the quoted substitution", (input) => {
+		const codes = ShellSyntax.parse(input).diagnostics.map(({ code }) => code);
+		assert.include(codes, "QuotedSubstitutionInExpansion");
+	});
+
+	it("reports nothing for a word that is no descriptor, or a subscript that is static", () => {
+		for (const input of ["echo {a['$x']} </dev/null", "{a['x y']}</dev/null ls", "{a[$x]}</dev/null ls"]) {
+			assert.deepStrictEqual(ShellSyntax.parse(input).diagnostics, [], input);
+		}
 	});
 
 	it("keeps the commands a subscript runs", () => {

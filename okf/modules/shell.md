@@ -27,10 +27,10 @@ sources:
     title: "GNU Bash Reference Manual: shell syntax, quoting, expansions, redirections"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-24T00:30:21Z
+  at: 2026-12-24T01:35:29Z
 x-okfit-integrity:
   generated:
-    body: 2ba5992edc4b3bb8
+    body: 91d948d7f8b02669
 ---
 
 # @effected/shell
@@ -371,12 +371,17 @@ the script takes from it is not modelled.
 **A redirection that names its descriptor** (`{fd}<file`, `{a[0]}>file`) is
 read as bash 5.3 reads it, so `{fd}</dev/null git push` is a `git` command.
 bash 3.2 looks for a command called `{fd}` there and runs nothing, so a guard
-loses nothing by that reading. A shell or `eval` is the exception, because its
-arguments decide what it runs: it stays unread, as above. For the same reason
-`mode` still calls `{fd}>&file` a write, which it is in bash 3.2 and an error
-in 5.3. A subscript that expands (`{a[$i]}<file`) leaves the name a word:
-dropping it would hide the commands of a `$(…)` inside it, and as a word it
-gives the command no name, which a guard already refuses.
+loses nothing by that reading. Two cases are exceptions. A shell or `eval`
+stays unread, as above, because its arguments decide what it runs. And a
+wrapper's option may take the name as its value: `env -u {fd}<file git push`
+runs `push` in 5.3 and `git` in 3.2. `fromSegment` resolves the segment both
+ways, and answers no name when they find different commands. `mode` still calls `{fd}>&file` a write, which it is in bash 3.2 and an error
+in 5.3. A subscript holding any `$` or backtick (`{a[$i]}<file`,
+`{a[$"0"]}<file`) leaves the name a word: dropping it would hide the commands
+of a `$(…)` inside it. Where it might be the command's name or a wrapper's
+value, the command has no name. bash expands an indexed array's subscript
+whatever its quotes, so `{a['$(cmd)']}<file` runs `cmd`, and is reported as
+`QuotedSubstitutionInExpansion`.
 
 **`shouldStop`** is asked before each nested script, never inside one parse,
 so a caller holds its own deadline and the walk stays synchronous and pure. A

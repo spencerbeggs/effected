@@ -69,13 +69,20 @@ describe("ShellScript.allCommands on hostile input", () => {
 	);
 
 	// `{name}<` is looked for at the start of every word that opens with a brace.
-	it.each(["{a[", "{a[ ", '{a[" ', '{a["$', "{a[\\", "{fd}<x ", "{a[0]}<x ", "{a\\\n"])(
+	it.each(["{a[", "{a[ ", '{a[" ', '{a["$', "{a[\\", "{fd}<x ", "{a[0]}<x ", "{a[$x]}<x ", "{a['$x']}<x ", "{a\\\n"])(
 		"stays linear over words that may name a descriptor: %j",
 		(part) => {
 			const ratio = growth((size) => part.repeat(Math.floor(size / part.length)), 16_384);
 			assert.isBelow(ratio, LINEAR);
 		},
 	);
+
+	it("stays linear in one word that may name a descriptor", () => {
+		for (const part of ["$", "`", "[", "]", "'$'", "\\$"]) {
+			const ratio = growth((size) => `{a[${part.repeat(Math.floor(size / part.length))}]}<x git`, 16_384);
+			assert.isBelow(ratio, LINEAR, part);
+		}
+	});
 
 	it("stays linear over shells that read their input, each with many redirections", () => {
 		const { ratio } = Growth.measure(

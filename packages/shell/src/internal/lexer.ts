@@ -486,6 +486,10 @@ class Lexer {
 					i = this.redirection(end, i, undefined, removeContinuations(source.slice(after, end)).slice(0, -1));
 					continue;
 				}
+				const wordEnd = this.word(i);
+				this.expandingDescriptor(i, wordEnd);
+				i = wordEnd;
+				continue;
 			}
 			i = this.word(i);
 		}
@@ -1675,8 +1679,9 @@ class Lexer {
 
 	/**
 	 * The offset of the redirection operator right after the `{name}` or
-	 * `{name[subscript]}` at `at`, or -1. A subscript that expands (`{a[$i]}`)
-	 * answers -1 too: it stays a word, so the commands inside it stay found.
+	 * `{name[subscript]}` at `at`, or -1. A subscript holding any `$` or
+	 * backtick, quoted or not, answers -1 too: bash may expand it (`{a[$i]}`,
+	 * `{a['$i']}`), and as a word the commands inside it stay found.
 	 */
 	private descriptorVariable(at: number): number {
 		const source = this.source;
@@ -1691,11 +1696,13 @@ class Lexer {
 			let quote = "";
 			for (; j < n; j += 1) {
 				const c = source[j] as string;
-				if (quote === "'") {
-					if (c === "'") quote = "";
-				} else if (c === "$" || c === "`") {
+				if (c === "$" || c === "`") {
 					return -1;
+				} else if (quote === "'") {
+					if (c === "'") quote = "";
 				} else if (c === "\\") {
+					const escaped = source[j + 1];
+					if (escaped === "$" || escaped === "`") return -1;
 					j += 1;
 				} else if (quote !== "") {
 					if (c === quote) quote = "";
@@ -1717,6 +1724,21 @@ class Lexer {
 		j = skipContinuations(source, j + 1);
 		const op = source[j];
 		return (op === "<" || op === ">") && source[skipContinuations(source, j + 1)] !== "(" ? j : -1;
+	}
+
+	/**
+	 * Report what is quoted in the subscript of a `{name[subscript]}` word that
+	 * names a descriptor and was kept as a word: bash expands an indexed
+	 * array's subscript whatever its quotes. The scan stays inside the word.
+	 */
+	private expandingDescriptor(at: number, end: number): void {
+		const source = this.source;
+		const operator = skipContinuations(source, end);
+		if (source[operator] !== "<" && source[operator] !== ">") return;
+		let j = skipContinuations(source, at + 1);
+		if (!isNameStart(source[j])) return;
+		while (isNameChar(source[j])) j = skipContinuations(source, j + 1);
+		if (source[j] === "[" && j < end) this.nested(j + 1, end, ARITH_BRACKET);
 	}
 
 	/**

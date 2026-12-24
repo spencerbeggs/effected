@@ -290,7 +290,8 @@ export const convertDeprecated = (settings: Settings, target: PnpmMajor | SemVer
 			unconverted.push({ setting, reason: result.reason, detail: result.detail });
 			continue;
 		}
-		const since = result.outcome === "moved" ? tooOldFor(setting, target) : undefined;
+		// A successor this pnpm does not read holds no value for it, whether it was just written or already there.
+		const since = result.outcome === "dropped" ? undefined : tooOldFor(setting, target);
 		if (since !== undefined) {
 			unconverted.push({
 				setting,

@@ -270,6 +270,17 @@ describe("convertDeprecated for a full version", () => {
 		assert.deepStrictEqual(convert(beaten, old).settings, { audit: { level: "low" } });
 	});
 
+	it("keeps a setting beside a successor that pnpm ignores", () => {
+		const settings = { nodeExperimentalPackageMap: true, nodePackageMap: { mode: "off" } };
+		const older = convert(settings, version("12.12.1"));
+		assert.deepStrictEqual(older.settings, settings);
+		assert.deepStrictEqual(
+			older.unconverted.map(({ reason }) => reason),
+			["TargetTooOld"],
+		);
+		assert.deepStrictEqual(convert(settings, version("12.13.0")).converted[0]?.outcome, "superseded");
+	});
+
 	it("converts for pnpm 13 from its first prerelease on", () => {
 		const settings = { catalogPrune: true, catalogs: { a: { react: "^19.0.0" } }, unsafePerm: true };
 		for (const target of ["13.0.0-alpha.0", "13.2.0", "14.0.0"]) {

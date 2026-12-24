@@ -15,4 +15,4 @@ changesets: ["shell-input-and-stop", "shell-named-descriptor"]
 - In a guard over untrusted commands, replace `commandStrings: true` with `shellInput: true`, which includes it. Without it `bash <<< 'git push'` and `curl … | sh` are a bare `bash` and `sh`, and nothing says a script went unread. It refuses more: a pipe into a shell and a bare `bash` make the walk `truncated`.
 - Remove a hand-written reader of here-strings and heredocs, and replace a copy of the `env -S` splitter with `ShellCommand.splitString`.
 - Pass `shouldStop` where the guard has a time limit, in place of a low `maxDepth`.
-- Pass `variable` where a test builds a `ShellRedirection` by hand (`Option.none()` for a plain one). Remove a guard's own handling of `{fd}<file git push`: the command is now `git`.
+- Pass `variable` where a test builds a `ShellRedirection` by hand (`Option.none()` for a plain one).
