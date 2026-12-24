@@ -390,7 +390,7 @@ describe("ActionValidation.checkBundleBytes", () => {
 	it("counts DEL, a control outside C0 that the kit's own scan already refuses", () => {
 		const issues = ActionValidation.checkBundleBytes([bundle(`const k = "${c(0x7f)}";\n`)]);
 		const message = issues[0]?.message ?? "";
-		assert.include(message, "holds 1 raw control byte,");
+		assert.include(message, "holds 1 raw control byte the build could not escape,");
 		assert.include(message, "U+007F at byte 11 (line 1, column 12)");
 	});
 

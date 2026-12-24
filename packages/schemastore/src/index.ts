@@ -18,8 +18,9 @@
  * package installs no engine), the
  * hosted identity an application derives its `$schema` from and
  * `defineConfig` derives `$id` from (`HostedSchema`), the struct whose
- * undeclared keys have a schema (`StructWithAdditional`), and the emit
- * pipeline over all of it (`SchemaPipeline`).
+ * undeclared keys have a schema (`StructWithAdditional`), the key
+ * annotation that reaches the generated document (`annotateEncodedKey`),
+ * and the emit pipeline over all of it (`SchemaPipeline`).
  *
  * @example
  * ```ts
@@ -50,6 +51,7 @@
  * @packageDocumentation
  */
 
+export { annotateEncodedKey } from "./AnnotateEncodedKey.js";
 export {
 	CanonicalJson,
 	type CanonicalJsonError,

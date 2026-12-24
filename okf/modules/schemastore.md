@@ -30,10 +30,10 @@ sources:
     resource: ../../packages/schemastore/__test__/struct-with-additional.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-19T04:09:44Z
+  at: 2026-12-24T17:55:00Z
 x-okfit-integrity:
   generated:
-    body: 2c0a3691dced0e71
+    body: b58559096e45d1ac
 ---
 
 # @effected/schemastore
@@ -132,6 +132,9 @@ entrypoint.[^entrypoint] The load-bearing division:
 - **`StructWithAdditional`** — a struct whose undeclared keys have a schema
   of their own; see
   [structs with a schema for undeclared keys](#structs-with-a-schema-for-undeclared-keys).
+- **`annotateEncodedKey`** — key annotations on the encoded side of a struct
+  key or tuple element; see
+  [a key annotation reaches the document from the encoded side](#a-key-annotation-reaches-the-document-from-the-encoded-side).
 - **`SchemaTarget`** — the target manifest vocabulary: schema, identity,
   destination path, optional name and version, and two optional
   generation options the pipeline forwards to `StoreDocument.fromSchema`
@@ -303,6 +306,21 @@ put it (the entry, at `/$defs/<name>/description`, for a bare `$ref`
 root), so the advisory and the override agree on placement. Override
 values are shared by reference exactly like `.annotate()` payloads, and
 the `$ref` rewrite never walks them.
+
+### A key annotation reaches the document from the encoded side
+
+Core's `annotateKey` writes into the context of the top AST node, the decoded
+side's key, while `Schema.toJsonSchemaDocument` reads a property's key
+annotations from the end of the encoding chain. So on a key whose schema has
+an encoding (a `Schema.Class`, `NumberFromString`) an `annotateKey`
+description is absent from the document. That is core as built, not a kit
+defect (#1673).[^annotation-tests] `annotateEncodedKey` is the key-level twin
+of core's `Schema.annotateEncoded`, `flip(flip(self).annotateKey(...))`: it
+keeps the schema's type, the key's optionality and the `$defs` pool, and the
+document gets the `allOf` form. A `messageMissingKey` stays on `annotateKey`,
+since decoding reports the decoded side's. The package does not mirror
+`annotateKey` onto the encoded side during generation: that would be a second
+walk of the source AST beside the generated document.
 
 ## Generated objects are closed by default
 

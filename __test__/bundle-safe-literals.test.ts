@@ -15,8 +15,14 @@ import { trackedFiles } from "./support/tracked-files.js";
  * string literal raw, in every release the kit has used, and from 1.5.0 its minifier writes every control in a
  * template raw, `\0` included. A raw NUL makes git treat the bundle as binary, and a text lint refuses any of them.
  * So a control character the source needs is built at run time (`String.fromCodePoint(0)`), and a sentinel that
- * needs none takes a private-use code point instead. Three rules, each the shape a probe of rolldown 1.5.0 showed
- * printing raw:
+ * needs none takes a private-use code point instead.
+ *
+ * `effected action build` escapes every control character in a bundle's literals, whatever the source spelled, so a
+ * bundle it writes does not depend on this rule. The rule stays for every other bundler, and for an `effected` that
+ * predates the escaping. It lowers the odds and guarantees nothing: rolldown 1.6.0's minifier folds the run-time
+ * spelling into a raw byte too.
+ *
+ * Three rules, each the shape a probe of rolldown 1.5.0 showed printing raw:
  *
  * - an untagged template's text holds no control character but tab, newline and CR;
  * - a string literal holds none of the controls the printer writes raw: everything but NUL, BEL, BS, tab, newline,
@@ -25,8 +31,7 @@ import { trackedFiles } from "./support/tracked-files.js";
  *   constant into the templates that use it.
  *
  * A tagged template (`String.raw`) is printed from its raw text, so it is exempt, and so is a regular expression
- * literal, which the printer writes as written. `effected action build` reports a raw control byte in a bundle it
- * writes, whatever the source; this keeps the kit's own sources from being the cause.
+ * literal, which the printer writes as written.
  */
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");

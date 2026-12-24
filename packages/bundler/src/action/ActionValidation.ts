@@ -5,6 +5,7 @@ import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
 import type { ActionConfig } from "../config/ActionConfig.js";
 import { ActionManifestPath } from "./ActionManifestPath.js";
 import { ActionYml } from "./ActionYml.js";
+import { hexEscape, isControlByte } from "./control-bytes.js";
 import { invalidWorkerName, workerSource } from "./entries.js";
 import type { ValidationErrorCode, ValidationWarningCode } from "./validation-codes.js";
 
@@ -80,13 +81,6 @@ const MAX_EXCERPTS = 3;
 /** How many bytes of context an excerpt takes on each side of the byte. */
 const EXCERPT_RADIUS = 32;
 
-/**
- * Whether `byte` is a C0 control other than tab, LF and CR, or DEL: what makes a text tool refuse a file.
- * A `0x7f` byte is always DEL in UTF-8, since every multi-byte sequence uses bytes at `0x80` and above.
- */
-const isControlByte = (byte: number): boolean =>
-	byte === 0x7f || (byte < 0x20 && byte !== 0x09 && byte !== 0x0a && byte !== 0x0d);
-
 /** A control's name for a message: `NUL`, else `U+001B` and the like. */
 const controlName = (byte: number): string =>
 	byte === 0 ? "NUL" : `U+${byte.toString(16).toUpperCase().padStart(4, "0")}`;
@@ -96,7 +90,7 @@ const visible = (text: string): string =>
 	text.replace(
 		// biome-ignore lint/suspicious/noControlCharactersInRegex: the controls are what it makes visible
 		/[\u0000-\u001f\u007f]/g,
-		(char) => `\\x${(char.codePointAt(0) ?? 0).toString(16).padStart(2, "0")}`,
+		(char) => hexEscape(char.charCodeAt(0)),
 	);
 
 /**
@@ -392,11 +386,13 @@ export class ActionValidation {
 	 * The bundles holding a raw C0 control byte other than tab, newline and CR, or a DEL, one warning each.
 	 *
 	 * @remarks
-	 * A bundler can write a control character the source spelled as an escape (`\0` in a template) as the raw byte. A
-	 * NUL makes git treat the committed bundle as binary, so its diff disappears from review, and a text lint refuses
-	 * any of them. The bundle still runs, which is why this is a warning and not an error: like an oversized bundle,
-	 * it stops the build only in strict mode, which CI turns on. Each warning names the bundle, the offsets of the
-	 * first ten such bytes with their line and column, and quotes the text around the first three.
+	 * {@link ActionBundle.build} writes a control character in a string, an untagged template or a regular expression as
+	 * an escape, so in a bundle it built, what is left is in a comment, which has no escapes, or in a tagged template's
+	 * text, whose raw value an escape would change. A NUL makes git treat the committed bundle as binary, so its diff
+	 * disappears from review, and a text lint refuses any of them. The bundle still runs, which is why this is a warning
+	 * and not an error: like an oversized bundle, it stops the build only in strict mode, which CI turns on. Each
+	 * warning names the bundle, the offsets of the first ten such bytes with their line and column, and quotes the text
+	 * around the first three.
 	 */
 	static checkBundleBytes(
 		bundles: ReadonlyArray<{ readonly entry: string; readonly outputPath: string; readonly bytes: Uint8Array }>,
@@ -426,9 +422,9 @@ export class ActionValidation {
 			return [
 				issue(
 					"BUNDLE_CONTROL_BYTES",
-					`Bundle '${bundle.entry}' holds ${count}, which git and text tools may refuse: ${listed.join("; ")}${more}`,
+					`Bundle '${bundle.entry}' holds ${count} the build could not escape, which git and text tools may refuse: ${listed.join("; ")}${more}`,
 					bundle.outputPath,
-					"Find the escape in the source that reaches the bundle (often `\\0` or `\\x1b` in a template literal) and build the character at run time with String.fromCodePoint, or use a sentinel that is no control character",
+					"The build escapes a control character in a string, an untagged template and a regular expression, so this one is in a comment or a tagged template's text: take it out of the comment, or pass it to the template as a substitution. If a dependency holds it, allow the code under [action.validation.allow]",
 				),
 			];
 		});

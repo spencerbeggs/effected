@@ -51,7 +51,10 @@ these before inventing a local convention.
   (`const NUL = String.fromCodePoint(0)`, then `` `${a}${NUL}${b}` ``), and give
   a sentinel that needs no control character a private-use code point such as
   U+E000. A regular expression literal and a `String.raw` template are printed
-  as written, and are safe.
+  as written, and are safe. This keeps the source clean; it does not keep
+  every bundle clean, because a minifier may fold the run-time call back into
+  a literal and print that raw. `effected action build` escapes such bytes in
+  the bundles it writes; with another bundler, check the output.
 - **A control-character neutralizer is a code-point loop, not a regular
   expression.** Biome's `noControlCharactersInRegex` fires on a control
   character in a regular expression literal, and also on the escape in a

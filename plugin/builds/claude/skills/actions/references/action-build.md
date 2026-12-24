@@ -73,16 +73,16 @@ fresh one. It still builds into the package's `.action-staging/`, so it needs wr
 
 ## A raw control byte in a committed bundle
 
-**Never write a control character as an escape in a string or template literal in source that reaches a bundle.**
-The bundler may print the escape `\0` or `\x1b` as the raw byte. A NUL makes git treat the committed `dist/<entry>.js`
-as binary, so its diff disappears from review. Build the character at run time instead:
-`const NUL = String.fromCodePoint(0)`, then `` `${a}${NUL}${b}` ``. A regular expression literal and a `String.raw`
-template are printed as written, and are safe. The rule and its reason are in the `effect` skill's
-[house style](../../effect/references/house-style.md#module-layout).
+**The build writes a control character in a literal as an escape, however the source spells it.** That covers every C0
+control other than tab, newline and CR, and DEL, in a string, an untagged template or a regular expression, a
+dependency's included. The bundle holds `\x00` and never the raw byte, and every string keeps its value. A raw NUL
+would make git treat the committed `dist/<entry>.js` as binary, so its diff would disappear from review.
 
-**`BUNDLE_CONTROL_BYTES` is the check that catches a slip.** The build reads each bundle it writes and warns on any
-C0 control byte other than tab, newline and CR, and on DEL. The warning names the bundle, the byte offsets, and the text
-around the first few. A strict build, which CI runs, fails on it. Fix the source the bytes came from, never the bundle.
+**`BUNDLE_CONTROL_BYTES` reports the raw bytes the build could not escape.** They are in a comment the bundle keeps, such
+as a license banner, or in the text of a tagged template such as `String.raw`, whose raw value an escape would change.
+The warning names the bundle, the byte offsets, and the text around the first few. A strict build, which CI runs, fails
+on it. Fix the source the bytes came from, never the bundle: take the character out of the comment, or pass it to the
+tagged template as a `${...}` substitution.
 
 **Allow one warning by its code when the action must ship with it. Never turn strict mode off for it.**
 `validation.strict = false` drops every warning check in CI, the oversized-bundle check included. An allowance keeps
@@ -90,7 +90,7 @@ the rest fatal:
 
 ```toml
 [action.validation.allow]
-BUNDLE_CONTROL_BYTES = "a dependency's template literal, fixed upstream in its next release"
+BUNDLE_CONTROL_BYTES = "a dependency's license comment, fixed upstream in its next release"
 ```
 
 - **The value is the reason, and it is required.** An empty one fails the config (exit 2).

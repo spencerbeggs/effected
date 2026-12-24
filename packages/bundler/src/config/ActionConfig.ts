@@ -200,7 +200,7 @@ export class ActionValidationOptions extends Schema.Class<ActionValidationOption
 				description:
 					"The warnings this action ships with knowingly: a warning's code to the reason it is allowed. An allowed warning is still reported, with its reason, and does not fail a strict build. Only a warning's code is a key, and a reason cannot be empty.",
 				default: {},
-				examples: [{ BUNDLE_CONTROL_BYTES: "a dependency's template literal, fixed upstream in its next release" }],
+				examples: [{ BUNDLE_CONTROL_BYTES: "a dependency's license comment, fixed upstream in its next release" }],
 			})
 			.pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
 	}).annotate({

@@ -27,10 +27,10 @@ sources:
     title: "The source-sibling spike, run with EFFECTED_SPIKE=1"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-19T04:09:00Z
+  at: 2026-12-24T17:55:15Z
 x-okfit-integrity:
   generated:
-    body: ccff6314e042ccc1
+    body: dab8920e6d0768e0
 ---
 
 # @effected/bundler
@@ -194,11 +194,12 @@ Every bundle imports from a directory outside the checkout with no `GITHUB_*` va
 - **One build per entry**, with `codeSplitting: false`, plus `dist/package.json` holding `{ "type": "module" }`.
 - **`ignore` as a `resolveId` and `load` plugin.** A virtual module needs no stub file on disk. Both stubs reached `main` and neither loaded at import. A package imported statically rather than through a guarded `require` or `import()` would throw at load.
 - **`comments: { legal: true, annotation: false, jsdoc: false }`.** It keeps license banners inline, 4 `/*!` blocks in `main` against rspack's 3, with no sidecar file to fold back. `legalComments` is deprecated in favor of it. Comments marked `@preserve`, such as `v8 ignore` ones, stay too, as they do under rspack.
+- **Raw control bytes escaped after minification.** Rolldown's printer and minifier write control characters raw, however the source builds them. `action/escape-controls-plugin.ts` rewrites those in literals to `\xNN` in `generateBundle`, which sees each chunk as minified and its map as the asset to be written, so no `renderChunk` hook would do: that one runs before the minifier. It finds the literals with rolldown's own parser, only when the chunk holds such a byte, and shifts the map's columns, counting lines by every ECMAScript line terminator as rolldown does. `Bundler.build`'s tsdown passes carry no such step.
 - **Circular-dependency checks off, or filtered to first-party modules.** Turned on, they report only third-party cycles here.
 
 Three rspack workarounds have no counterpart. A CJS `require` of a builtin goes through `createRequire(import.meta.url)` and has real CommonJS semantics, `import.meta.url` stays a runtime expression, and a computed `import()` stays native, which is why `[action.build]` has no `nativeDynamicImports`. The fixture runs all three.
 
-Not measured: `build.externals`, `build.sourceMap`, Windows, and any path through `main` past its inputs.
+Not measured in the spike: `build.externals`, `build.sourceMap`, Windows, and any path through `main` past its inputs.
 
 ## IO through `R`
 

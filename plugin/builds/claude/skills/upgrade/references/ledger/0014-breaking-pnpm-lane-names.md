@@ -5,7 +5,7 @@ kind: breaking
 shows: behavioural
 applies:
   "@effected/pnpm": ">=0.10.0"
-detect: ["VersioningConfig", "lanes:"]
+detect: ["VersioningConfig", "(^|[^A-Za-z])lanes:"]
 exclude: ["*.md"]
 closes: ["#1482"]
 changesets: ["pnpm-lane-names", "breaking-floor-effected-lockfiles"]

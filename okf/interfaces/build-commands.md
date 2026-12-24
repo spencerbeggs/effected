@@ -28,6 +28,8 @@ sources:
     resource: ../../packages/cli/src/commands/action/execute-init.ts
   - id: action-builder
     resource: ../../packages/bundler/src/action/ActionBuilder.ts
+  - id: escape-controls
+    resource: ../../packages/bundler/src/action/escape-controls-plugin.ts
   - id: build-watch
     resource: ../../packages/engine/src/build/BuildWatch.ts
   - id: cli-watch
@@ -40,10 +42,10 @@ sources:
     resource: ../../packages/cli/src/render/issues.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T04:58:41Z
+  at: 2026-12-24T17:55:15Z
 x-okfit-integrity:
   generated:
-    body: dfe24d62b2518f4c
+    body: 435386f8be02d901
 ---
 
 # The effected build commands: package build, action build and action init
@@ -156,7 +158,9 @@ Under `--format=json`, stdout holds one `ActionRunResult`: `verdict` and `result
 
 **`--check` compares and persists nothing.** It stages a build in the package's `.action-staging` (so it needs write access to the package, and removes the staging directory after), then compares `action.yml` (as the persist would write it: a manifest outside the package with its `runs` paths rewritten) and `dist/**` byte for byte against the persisted directory, and against the package `dist/` when the package keeps one. The `check` row says `matches the committed build` or how many files differ. With drift, a `check` block lists each difference as target, kind and path, where the kind is `changed`, `missing` or `extra`, followed by `rebuild and commit: effected action build`. Any drift is exit 1 and a match is exit 0. A check still shows the size change against the last recorded build when the journal exists, and records nothing itself. Under `--format=json` the drift is `result.drift`. A check always compares against the persisted build, so it does not combine with `--no-persist`.
 
-**A raw control byte in a bundle is a warning.** After bundling, each bundle is read back, and a C0 control byte other than tab, newline and CR, or a DEL, is reported as `BUNDLE_CONTROL_BYTES`: one warning per bundle naming its file, the byte offset, line and column of the first ten such bytes, and the text around the first three with each control shown as an escape. A NUL makes git treat the committed bundle as binary and hide its diff, and a text lint refuses any of them; rolldown 1.5.0 minifying writes a template's `\0` as one. It is a warning and not an error, like an oversized bundle: the bundle loads and runs, and the cause may be a dependency's source. So it stops the build only in strict mode, which CI turns on, and `--no-validate` skips it. A package that ships such a byte knowingly allows the one code and keeps strict mode for the rest: `BUNDLE_CONTROL_BYTES = "<reason>"` under `[action.validation.allow]`. No rolldown option prevents it: `output.charset: "ascii"` escapes only non-ASCII characters.[^action-builder]
+**A control character in a bundle's literals is written as an escape.** Rolldown prints some of them as raw bytes, and its minifier folds a `String.fromCodePoint(30)` into a template holding the byte, so neither the source's spelling nor a rolldown option prevents it (`output.charset: "ascii"` escapes only non-ASCII characters). The action build therefore rewrites each C0 control other than tab, newline and CR, and DEL, to `\xNN` in every string, untagged template and regular expression of the minified chunk, and moves the source map's columns with it. The value of a string or a template does not change; a regular expression that held the raw byte matches the same text and its `source` spells the escape. The load check, the sizes and the byte check all read the rewritten file.[^escape-controls]
+
+**A raw control byte the build could not escape is a warning.** That is one in a comment, such as a license banner, or in the text of a tagged template (`String.raw`), whose raw value an escape would change. After bundling, each bundle is read back, and each such byte is reported as `BUNDLE_CONTROL_BYTES`: one warning per bundle naming its file, the byte offset, line and column of the first ten such bytes, and the text around the first three with each control shown as an escape. A NUL makes git treat the committed bundle as binary and hide its diff, and a text lint refuses any of them. It is a warning and not an error, like an oversized bundle: the bundle loads and runs, and the cause may be a dependency's source. So it stops the build only in strict mode, which CI turns on, and `--no-validate` skips it. A package that ships such a byte knowingly allows the one code and keeps strict mode for the rest: `BUNDLE_CONTROL_BYTES = "<reason>"` under `[action.validation.allow]`.[^action-builder]
 
 **The load check runs what it built.** Unless `[action.build] importCheck = false`, each bundle is imported in a fresh Node to prove it loads, which runs an action with no `GITHUB_ACTIONS` guard around its program for real. A worker that refuses to start at import by design sets `importCheck = false` in its own `[action.entries.workers.<name>]` table, which skips that bundle alone.
 
@@ -238,6 +242,7 @@ The tools resolve `cwd` against the workspace root, refuse a `cwd` outside it on
 [^action-init]: `packages/engine/src/build/ActionInit.ts`: the files, the refusal, and what `package.json` supplies.
 [^action-init-execute]: `packages/cli/src/commands/action/execute-init.ts`: the report and every exit code.
 [^action-builder]: `packages/bundler/src/action/ActionBuilder.ts`: the step order, strict mode, and what a failed step leaves behind.
+[^escape-controls]: `packages/bundler/src/action/escape-controls-plugin.ts`: what is rewritten, what is left, and the source map.
 [^package-tool]: `packages/mcp/src/tools/package.ts`: the parameters, the lane, the timeout and the refusals.
 [^action-tool]: `packages/mcp/src/tools/action.ts`: the `persist` default and the refusals.
 [^build-watch]: `packages/engine/src/build/BuildWatch.ts`: the watch set, the exclusions, the debounce and the follow-up run.

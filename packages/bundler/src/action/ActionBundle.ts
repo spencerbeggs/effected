@@ -8,6 +8,7 @@ import { causeMessage } from "../internal/causeMessage.js";
 import { safely } from "../report/progress.js";
 import { BundleFailed, CleanError, WriteError } from "./ActionErrors.js";
 import { DEFAULT_LIFECYCLE_ENTRIES, invalidWorkerName, workerImportCheck, workerSource } from "./entries.js";
+import { escapeControlsPlugin } from "./escape-controls-plugin.js";
 import { ignoreStubPlugin } from "./ignore-stub-plugin.js";
 import { checkImport } from "./import-check.js";
 import type { ActionProgress } from "./progress.js";
@@ -179,7 +180,7 @@ const bundleEntry = async (
 					"process.env.NODE_ENV": '"production"',
 				},
 			},
-			plugins: [ignoreStubPlugin(ignore)],
+			plugins: [ignoreStubPlugin(ignore), escapeControlsPlugin()],
 			onLog(level, log) {
 				if (level === "warn") warnings.push(stripVTControlCharacters(log.message));
 			},
@@ -266,7 +267,10 @@ export class ActionBundle {
 	 *
 	 * @remarks
 	 * Each bundle is self-contained apart from `node:` builtins and `build.externals`, and the output does not depend
-	 * on when or where it is built.
+	 * on when or where it is built. A control character other than tab, newline and CR in a string, an untagged template
+	 * or a regular expression is written as a `\xNN` escape, never as the raw byte, so git and text tools read the
+	 * bundle as text. A regular expression that held the raw byte matches the same text, and its `source` spells the
+	 * escape.
 	 *
 	 * Each bundle is then imported in a fresh Node, because a bundle can build cleanly and not load. Set
 	 * `build.importCheck = false` to skip that for every bundle, or `importCheck = false` in a worker's own table to

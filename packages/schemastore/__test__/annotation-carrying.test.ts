@@ -1,6 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
+import type { Types } from "effect";
 import { Effect, JsonSchema, Schema } from "effect";
-import { DocumentLint, KeywordFamilies, StoreDocument, UndeclaredAnnotationKeyError } from "../src/index.js";
+import {
+	DocumentLint,
+	KeywordFamilies,
+	StoreDocument,
+	UndeclaredAnnotationKeyError,
+	annotateEncodedKey,
+} from "../src/index.js";
 
 const $id = "https://example.com/annotated.schema.json";
 
@@ -17,6 +24,20 @@ const loweredNodes = (source: Schema.Constraint) => {
 	});
 	return JsonSchema.toDocumentDraft07(document);
 };
+
+class Inner extends Schema.Class<Inner>("Inner")({ a: Schema.String }) {}
+
+const Named = Schema.Struct({ b: Schema.String }).annotate({ identifier: "Named" });
+
+const described = { description: "D" };
+
+// The properties and required list a built document holds.
+const built = (source: Schema.Constraint) =>
+	Effect.map(StoreDocument.fromSchema(source, { $id }), (document) => ({
+		document,
+		properties: record(document.root.properties),
+		required: (document.root.required ?? []) as ReadonlyArray<string>,
+	}));
 
 describe("annotation carrying", () => {
 	describe("core's Draft-07 lowering preserves declared-family keys unaided", () => {
@@ -245,6 +266,113 @@ describe("annotation carrying", () => {
 					jsonSchema: { includeAnnotationKey: () => true },
 				});
 				assert.deepStrictEqual(record(record(document.root.properties).a)["x-taplo"], { hidden: true });
+			}),
+		);
+	});
+
+	// A key annotation reaches the document only from the encoded side's key.
+	describe("key annotations on a schema with an encoding", () => {
+		const referenced = (name: string) => ({ allOf: [{ $ref: `#/$defs/${name}` }, described] });
+
+		it.effect("annotateEncodedKey describes a required Schema.Class key", () =>
+			Effect.gen(function* () {
+				const { properties, required } = yield* built(Schema.Struct({ k: Inner.pipe(annotateEncodedKey(described)) }));
+				assert.deepStrictEqual(properties.k, referenced("InnerEncoded"));
+				assert.deepStrictEqual(required, ["k"]);
+			}),
+		);
+
+		it.effect("annotateEncodedKey keeps an optionalKey Schema.Class key exactly optional, in either order", () =>
+			Effect.gen(function* () {
+				const sources = [
+					Schema.Struct({ k: Schema.optionalKey(Inner.pipe(annotateEncodedKey(described))) }),
+					Schema.Struct({ k: Schema.optionalKey(Inner).pipe(annotateEncodedKey(described)) }),
+				];
+				for (const source of sources) {
+					const { properties, required } = yield* built(source);
+					// The whole node: no `anyOf` and no `null` beside the reference.
+					assert.deepStrictEqual(properties.k, referenced("InnerEncoded"));
+					assert.deepStrictEqual(required, []);
+				}
+			}),
+		);
+
+		it.effect("annotateEncodedKey describes NumberFromString, a plain string and an identified struct", () =>
+			Effect.gen(function* () {
+				const { properties, required } = yield* built(
+					Schema.Struct({
+						number: Schema.NumberFromString.pipe(annotateEncodedKey(described)),
+						text: Schema.String.pipe(annotateEncodedKey(described)),
+						named: Named.pipe(annotateEncodedKey(described)),
+					}),
+				);
+				assert.deepStrictEqual(properties.number, { type: "string", allOf: [described] });
+				assert.deepStrictEqual(properties.text, { type: "string", allOf: [described] });
+				assert.deepStrictEqual(properties.named, referenced("Named"));
+				assert.deepStrictEqual(required, ["number", "text", "named"]);
+			}),
+		);
+
+		it.effect("annotateEncodedKey describes a tuple element", () =>
+			Effect.gen(function* () {
+				const source = Schema.Tuple([Schema.NumberFromString.pipe(annotateEncodedKey(described))]);
+				const document = yield* StoreDocument.fromSchema(source, { $id });
+				assert.deepStrictEqual(document.root.items, [{ type: "string", allOf: [described] }]);
+			}),
+		);
+
+		it.effect("annotateEncodedKey leaves annotateKey's decode message in place, in either order", () =>
+			Effect.gen(function* () {
+				const type = { messageMissingKey: "retries is required", description: "decoded side" };
+				const keys = [
+					Schema.NumberFromString.pipe(annotateEncodedKey(described)).annotateKey(type),
+					Schema.NumberFromString.annotateKey(type).pipe(annotateEncodedKey(described)),
+				];
+				for (const k of keys) {
+					const source = Schema.Struct({ k });
+					const error = yield* Effect.flip(Schema.decodeUnknownEffect(source)({}));
+					assert.include(error.message, "retries is required");
+					const { properties } = yield* built(source);
+					assert.deepStrictEqual(properties.k, { type: "string", allOf: [described] });
+				}
+			}),
+		);
+
+		it("annotateEncodedKey keeps the schema's type", () => {
+			const optional = Schema.optionalKey(Inner);
+			const annotated = optional.pipe(annotateEncodedKey(described));
+			const same: Types.Equals<typeof annotated, (typeof optional)["Rebuild"]> = true;
+			const number = Schema.NumberFromString.pipe(annotateEncodedKey(described));
+			const sameNumber: Types.Equals<typeof number, typeof Schema.NumberFromString> = true;
+			assert.isTrue(same && sameNumber);
+		});
+
+		// The reason `annotateEncodedKey` exists. If this fails, core has started
+		// to carry a type-side key annotation into the document, and the helper
+		// may be retired.
+		it.effect("core's annotateKey alone describes neither a Schema.Class key nor NumberFromString", () =>
+			Effect.gen(function* () {
+				const { properties } = yield* built(
+					Schema.Struct({
+						k: Inner.annotateKey(described),
+						number: Schema.NumberFromString.annotateKey(described),
+					}),
+				);
+				assert.deepStrictEqual(properties.k, { $ref: "#/$defs/InnerEncoded" });
+				assert.deepStrictEqual(properties.number, { type: "string" });
+			}),
+		);
+
+		// The other spelling: it describes the shared value, not the key.
+		it.effect("core's annotateEncoded puts the description inside a definition of its own", () =>
+			Effect.gen(function* () {
+				const { document, properties } = yield* built(
+					Schema.Struct({ k: Inner.pipe(Schema.annotateEncoded(described)), plain: Inner }),
+				);
+				assert.deepStrictEqual(properties.k, { $ref: "#/$defs/InnerEncoded" });
+				assert.deepStrictEqual(properties.plain, { $ref: "#/$defs/InnerEncoded_1" });
+				assert.strictEqual(record(document.defs.InnerEncoded).description, "D");
+				assert.isUndefined(record(document.defs.InnerEncoded_1).description);
 			}),
 		);
 	});

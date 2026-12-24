@@ -2,7 +2,7 @@
 Vendored from the Effect canonical Schema guide (Effect-TS/effect, packages/effect/SCHEMA.md, main branch).
 Reference material for the Schema page (`../schema.md`). Tracks upstream main, which may run AHEAD of the
 Effect v4 release pinned in this repo. Verify any specific API against the installed package before
-relying on it (node --input-type=module -e "import * as S from 'effect/Schema'; console.log(typeof S.X)").
+relying on it: grep node_modules/effect/dist/Schema.d.ts for the name. A runtime typeof test misses type-only exports.
 Source: https://github.com/Effect-TS/effect/blob/main/packages/effect/SCHEMA.md
 
 API surface audited against the pinned Effect source: `toJsonSchemaDocument`, `JsonSchema.toDocumentDraft07`,
@@ -185,6 +185,8 @@ console.log(JSON.stringify(Schema.toJsonSchemaDocument(schema), null, 2))
 }
 */
 ```
+
+A struct key has the same split. `.annotateKey(...)` annotates the decoded side's key, so a `description` on a key whose schema has an encoding (a `Schema.Class`, `NumberFromString`) is absent from the document. Core has no encoded-side counterpart for keys: use `annotateEncodedKey` from `@effected/schemastore`, or `Schema.flip(Schema.flip(schema).annotateKey({ description }))`. Keep `messageMissingKey` on `.annotateKey`, which is what decoding reports.
 
 Alternatively, build a custom transformation using `Schema.decodeTo`:
 
