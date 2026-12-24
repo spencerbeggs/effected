@@ -226,6 +226,7 @@ export const dependencyResolution = {
 		locations: ["workspace", "env"],
 		envFormat: "json",
 		anchor: "settings/dependency-resolution#overrides",
+		objectFormSince: "12.24.0",
 	}),
 	packageExtensions: entry("packageExtensions", {
 		schema: Schema.Record(Schema.String, PackageExtension),

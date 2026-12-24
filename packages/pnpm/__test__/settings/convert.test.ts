@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Option, Schema } from "effect";
+import { SemVer } from "@effected/semver";
+import { Option, Result, Schema } from "effect";
 import type { PnpmMajor, PnpmSetting } from "../../src/settings.js";
 import { PnpmSettingsCatalog } from "../../src/settings.js";
 
@@ -225,5 +226,89 @@ describe("convertDeprecated", () => {
 		const catalogs = JSON.parse('{"__proto__":{"a":"1"}}') as Record<string, unknown>;
 		const result = convert({ catalogPrune: true, catalogs }, 13);
 		assert.isTrue(Object.hasOwn(result.settings.catalogs as object, "__proto__"));
+	});
+});
+
+// Every version here was measured: each pnpm 12 release from 12.0.0 to 12.30.0
+// ran `pnpm install --lockfile-only` over the successor, and over a badly typed
+// one, which fails only where pnpm reads the key.
+describe("convertDeprecated for a full version", () => {
+	const version = (text: string): SemVer => Result.getOrThrow(SemVer.parseResult(text));
+
+	it.each([
+		["catalogPrune", true, "12.24.0", "12.23.0"],
+		["cleanupUnusedCatalogs", true, "12.24.0", "12.23.0"],
+		["warnUnusedOverrides", false, "12.24.0", "12.23.0"],
+		["sideEffectsCacheReadonly", true, "12.1.0", "12.0.0"],
+		["nodeExperimentalPackageMap", true, "12.13.0", "12.12.1"],
+		["nodePackageMapType", "loose", "12.13.0", "12.12.1"],
+		["auditLevel", "high", "12.0.0", "11.9.0"],
+		["enableGlobalVirtualStore", true, "12.0.0", "11.9.0"],
+	] as const)("moves %s from the version that reads its successor", (setting, value, first, before) => {
+		const settings = { [setting]: value };
+		assert.deepStrictEqual(convert(settings, version(first)), convert(settings, 12));
+		assert.strictEqual(convert(settings, version(first)).converted[0]?.outcome, "moved");
+
+		const older = convert(settings, version(before));
+		assert.deepStrictEqual(older.settings, settings);
+		assert.deepStrictEqual(older.converted, []);
+		assert.strictEqual(older.unconverted[0]?.reason, "TargetTooOld");
+		assert.include(older.unconverted[0]?.detail, first);
+	});
+
+	it("reads a prerelease as older than its release", () => {
+		const result = convert({ warnUnusedOverrides: true }, version("12.24.0-rc.0"));
+		assert.strictEqual(result.unconverted[0]?.reason, "TargetTooOld");
+	});
+
+	it("still drops a value that says what pnpm does anyway, and one the successor beat", () => {
+		const old = version("12.0.0");
+		assert.deepStrictEqual(convert({ sideEffectsCacheReadonly: false }, old).converted, [
+			{ setting: "sideEffectsCacheReadonly", outcome: "dropped", to: [] },
+		]);
+		const beaten = { auditLevel: "high", audit: { level: "low" } };
+		assert.deepStrictEqual(convert(beaten, old).settings, { audit: { level: "low" } });
+	});
+
+	it("keeps a setting beside a successor that pnpm ignores", () => {
+		const settings = { nodeExperimentalPackageMap: true, nodePackageMap: { mode: "off" } };
+		const older = convert(settings, version("12.12.1"));
+		assert.deepStrictEqual(older.settings, settings);
+		assert.deepStrictEqual(
+			older.unconverted.map(({ reason }) => reason),
+			["TargetTooOld"],
+		);
+		assert.deepStrictEqual(convert(settings, version("12.13.0")).converted[0]?.outcome, "superseded");
+	});
+
+	it("converts for pnpm 13 from its first prerelease on", () => {
+		const settings = { catalogPrune: true, catalogs: { a: { react: "^19.0.0" } }, unsafePerm: true };
+		for (const target of ["13.0.0-alpha.0", "13.2.0", "14.0.0"]) {
+			assert.deepStrictEqual(convert(settings, version(target)), convert(settings, 13), target);
+		}
+	});
+
+	it("records a first version for every successor a value can move to", () => {
+		for (const [name, { deprecation }] of Object.entries(PnpmSettingsCatalog.entries)) {
+			if (Option.isNone(deprecation) || deprecation.value.successorBehavior !== "same") continue;
+			assert.isTrue(Option.isSome(deprecation.value.successorSince), name);
+		}
+	});
+
+	it("records when pnpm 12 first read each object form", () => {
+		const found = Object.fromEntries(
+			Object.entries(PnpmSettingsCatalog.entries).flatMap(([name, { objectFormSince }]) =>
+				Option.isSome(objectFormSince) ? [[name, objectFormSince.value]] : [],
+			),
+		);
+		assert.deepStrictEqual(found, {
+			catalog: "12.24.0",
+			lockfile: "12.10.0",
+			nodeLinker: "12.23.0",
+			overrides: "12.24.0",
+			patchedDependencies: "12.30.0",
+			permissions: "12.24.0",
+			sideEffectsCache: "12.1.0",
+		});
 	});
 });

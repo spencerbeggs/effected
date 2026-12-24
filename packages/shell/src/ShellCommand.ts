@@ -8,6 +8,7 @@ import { splitEnvString } from "./internal/envSplit.js";
 import { NO_VARS, SHELL_RESERVED_WORDS, removeContinuations } from "./internal/raw.js";
 import type { ShellAssignmentBuiltin } from "./ShellAssignmentBuiltin.js";
 import { readAssignmentBuiltin } from "./ShellAssignmentBuiltin.js";
+import type { ShellRedirection } from "./ShellRedirection.js";
 import { ShellSegment } from "./ShellSegment.js";
 import { ShellWord } from "./ShellWord.js";
 import { ShellOpaquePart, ShellSingleQuotedPart } from "./ShellWordPart.js";
@@ -372,8 +373,18 @@ const INPUT_FILES: ReadonlySet<string> = new Set([
 	"/proc/thread-self/fd/0",
 ]);
 
-/** A normalized path that names a descriptor, from the root or from an unknown directory. */
-const DESCRIPTOR_FILE = /(?:^|\/)(?:dev\/stdin$|dev\/fd\/|proc\/.*\/fd\/)/;
+/**
+ * Whether a normalized path names a descriptor, from the root or from an
+ * unknown directory: `dev/stdin`, `dev/fd/N`, or an `fd/N` below a process's
+ * directory in `proc`. Read by segment, since a pattern for the last one
+ * retries at every `proc` and is quadratic.
+ */
+const namesDescriptorFile = (path: string): boolean => {
+	if (/(?:^|\/)dev\/(?:stdin$|fd\/)/.test(path)) return true;
+	const segments = path.split("/");
+	const proc = segments.indexOf("proc");
+	return proc !== -1 && segments.lastIndexOf("fd", segments.length - 2) > proc + 1;
+};
 
 /** `path` without its empty, `.` and `..` segments, as far as its text says. */
 const normalized = (path: string): string => {
@@ -397,21 +408,39 @@ const descriptorFile = (word: ShellWord, name: string | undefined): "input" | "e
 	}
 	const path = normalized(name);
 	if (INPUT_FILES.has(path)) return "input";
-	return DESCRIPTOR_FILE.test(path) ? "elsewhere" : undefined;
+	return namesDescriptorFile(path) ? "elsewhere" : undefined;
 };
 
-const DESCRIPTOR_NAME = /^\{[A-Za-z_]\w*(?:\[.*\])?\}$/;
+/** `{a[$i]}`: a `$` or backtick in the subscript makes the parser keep the name as a word. */
+const isExpandingName = (text: string): boolean =>
+	/^\{[A-Za-z_]\w*\[/.test(text) && text.endsWith("]}") && /[$`]/.test(text);
+
+/** The words of `segment` that may name a redirection's descriptor (`{a[$i]}<`). */
+const descriptorWords = (segment: ShellSegment): ReadonlySet<ShellWord> => {
+	const { redirections, words } = segment;
+	if (redirections.length === 0) return new Set();
+	const starts = new Set(redirections.map(({ start }) => start));
+	return new Set(words.filter((word) => starts.has(word.end) && isExpandingName(word.joined)));
+};
 
 /**
- * Whether a word of `command` may name a redirection's descriptor (`{fd}<`).
- * Some versions of bash read it so, and in others it is an argument.
+ * Whether a redirection of `command` names its descriptor (`{fd}<`). Some
+ * versions of bash read it so, and in others the name is an argument.
  */
-const namesDescriptor = (command: ShellCommand): boolean => {
-	const { redirections } = command.segment;
-	if (redirections.length === 0) return false;
-	const starts = new Set(redirections.map(({ start }) => start));
-	return command.args.some((word) => starts.has(word.end) && DESCRIPTOR_NAME.test(word.raw));
+const namesDescriptor = ({ segment }: ShellCommand): boolean =>
+	segment.redirections.some(({ variable }) => Option.isSome(variable)) || descriptorWords(segment).size > 0;
+
+/** The word a shell that knows no named descriptors reads in `{fd}<`. */
+const variableWord = ({ start, variable }: ShellRedirection): ReadonlyArray<ShellWord> => {
+	if (Option.isNone(variable)) return [];
+	const raw = `{${variable.value}}`;
+	const at = { start, end: start, raw };
+	return [ShellWord.make({ ...at, parts: [ShellSingleQuotedPart.make({ ...at, value: raw })] })];
 };
+
+/** Whether two readings of a segment start their command at the same word. */
+const sameWord = (a: ShellWord | undefined, b: ShellWord | undefined): boolean =>
+	a === b || (a !== undefined && b !== undefined && a.start === b.start && a.end === b.end && a.raw === b.raw);
 
 /** The options that make a shell print and exit, read only as its first word. */
 const PRINTS_ONLY: ReadonlySet<string> = new Set(["--version", "--help"]);
@@ -527,8 +556,8 @@ const HEREDOC_ESCAPE = /\\([$`\\])/g;
  * command inherits. The last redirection wins, as in bash.
  */
 export const readInput = (command: ShellCommand): string | undefined | null => {
-	const last = command.segment.redirections.findLast(({ fd, operator }) =>
-		Option.isSome(fd) ? fd.value === 0 : operator.startsWith("<"),
+	const last = command.segment.redirections.findLast(({ fd, variable, operator }) =>
+		Option.isSome(fd) ? fd.value === 0 : Option.isNone(variable) && operator.startsWith("<"),
 	);
 	if (last === undefined) return null;
 	const { target } = last;
@@ -1079,57 +1108,90 @@ export class ShellCommand extends Schema.Class<ShellCommand>("ShellCommand")({
 	 * @returns The resolved command; pure and total.
 	 */
 	static fromSegment(segment: ShellSegment): ShellCommand {
-		let words = segment.words;
-		let splits = 0;
-		const wrappers: Array<string> = [];
-		const evaluated: Array<ShellWord> = [];
-		const resolved = (name: Option.Option<string>, args: ReadonlyArray<ShellWord>): ShellCommand =>
-			ShellCommand.make({ segment, name, args, wrappers, evaluated });
-		let from = 0;
-		// A `case` clause's patterns run nothing.
-		if (segment.role === "casePattern") return resolved(Option.none(), []);
-		if (segment.role === "conditional") {
-			// A `[[ … ]]`'s later operands, to its `]]`, then whatever runs after it.
-			let close = 0;
-			while (close < words.length && keyword(words[close]) !== "]]") close += 1;
-			for (let k = 0; k <= close && k < words.length; k += 1) evaluated.push(words[k] as ShellWord);
-			if (close >= words.length - 1) return resolved(Option.none(), []);
-			from = close + 1;
-		}
-		const prefixes = prefixesOf(segment);
-		let index = skipPrefix(words, from, evaluated, prefixes);
-		for (;;) {
-			const word = words[index];
-			if (word === undefined) {
-				// Nothing named a command: a `[[ … ]]` or `((…))` skipped on the
-				// way is the command, since bash evaluates it.
-				for (let k = from; k < words.length; k += 1) {
-					const test = conditionalName(words[k]);
-					if (test !== undefined) return resolved(Option.some(test), words.slice(k + 1));
-				}
-				return resolved(Option.none(), []);
-			}
-			const literal = word.literal;
-			if (Option.isNone(literal)) return resolved(Option.none(), words.slice(index));
-			const spec = WRAPPERS.get(basename(literal.value));
-			if (spec === undefined) return resolved(literal, words.slice(index + 1));
-			let step = skipOptions(words, index + 1, spec);
-			while (step.kind === "split") {
-				splits += 1;
-				const split = splits > MAX_SPLITS ? undefined : splitWords(step);
-				if (split === undefined) step = { kind: "unknown", index: step.index };
-				else {
-					// `env` reads its options again from the split words.
-					words = split.concat(words.slice(step.next));
-					step = skipOptions(words, 0, spec);
-				}
-			}
-			if (step.kind === "keep") return resolved(literal, words.slice(index + 1));
-			wrappers.push(literal.value);
-			if (step.kind === "unknown") return resolved(Option.none(), words.slice(step.index));
-			// `time` is a reserved word timing a whole pipeline: `time { git commit; }`.
-			from = step.index;
-			index = basename(literal.value) === "time" ? skipPrefix(words, step.index, evaluated, prefixes) : step.index;
-		}
+		const { command, words } = resolve(segment, segment.words);
+		const held = descriptorWords(segment);
+		const named = segment.redirections.flatMap(variableWord);
+		if (held.size === 0 && named.length === 0) return command;
+		// bash since 4.1 takes `{fd}<` for a redirection, and other shells for a
+		// word. When that changes which word is the command, it has no name.
+		const without = resolve(
+			segment,
+			segment.words.filter((each) => !held.has(each)),
+		).words;
+		const every = resolve(
+			segment,
+			[...segment.words, ...named].sort((a, b) => a.start - b.start),
+		).words;
+		// Where the name itself is the command, the other shells find none to run.
+		const harmless = every[0] !== undefined && named.includes(every[0]);
+		if (sameWord(words[0], without[0]) && (harmless || sameWord(words[0], every[0]))) return command;
+		const { evaluated, wrappers } = command;
+		// No name with no arguments would say that no shell runs anything.
+		const args = [words, without, every].find((each) => each.length > 0) ?? [];
+		return ShellCommand.make({ segment, name: Option.none(), args, wrappers, evaluated });
 	}
 }
+
+/** A segment's command, and its words from the one that names it, or that may, on. */
+interface Resolved {
+	readonly command: ShellCommand;
+	readonly words: ReadonlyArray<ShellWord>;
+}
+
+/** The command `segment` runs, read from `segmentWords`. */
+const resolve = (segment: ShellSegment, segmentWords: ReadonlyArray<ShellWord>): Resolved => {
+	let words = segmentWords;
+	let splits = 0;
+	const wrappers: Array<string> = [];
+	const evaluated: Array<ShellWord> = [];
+	const resolved = (name: Option.Option<string>, args: ReadonlyArray<ShellWord>, word?: ShellWord): Resolved => ({
+		command: ShellCommand.make({ segment, name, args, wrappers, evaluated }),
+		words: word === undefined ? args : [word, ...args],
+	});
+	let from = 0;
+	// A `case` clause's patterns run nothing.
+	if (segment.role === "casePattern") return resolved(Option.none(), []);
+	if (segment.role === "conditional") {
+		// A `[[ … ]]`'s later operands, to its `]]`, then whatever runs after it.
+		let close = 0;
+		while (close < words.length && keyword(words[close]) !== "]]") close += 1;
+		for (let k = 0; k <= close && k < words.length; k += 1) evaluated.push(words[k] as ShellWord);
+		if (close >= words.length - 1) return resolved(Option.none(), []);
+		from = close + 1;
+	}
+	const prefixes = prefixesOf(segment);
+	let index = skipPrefix(words, from, evaluated, prefixes);
+	for (;;) {
+		const word = words[index];
+		if (word === undefined) {
+			// Nothing named a command: a `[[ … ]]` or `((…))` skipped on the
+			// way is the command, since bash evaluates it.
+			for (let k = from; k < words.length; k += 1) {
+				const test = conditionalName(words[k]);
+				if (test !== undefined) return resolved(Option.some(test), words.slice(k + 1), words[k]);
+			}
+			return resolved(Option.none(), []);
+		}
+		const literal = word.literal;
+		if (Option.isNone(literal)) return resolved(Option.none(), words.slice(index));
+		const spec = WRAPPERS.get(basename(literal.value));
+		if (spec === undefined) return resolved(literal, words.slice(index + 1), word);
+		let step = skipOptions(words, index + 1, spec);
+		while (step.kind === "split") {
+			splits += 1;
+			const split = splits > MAX_SPLITS ? undefined : splitWords(step);
+			if (split === undefined) step = { kind: "unknown", index: step.index };
+			else {
+				// `env` reads its options again from the split words.
+				words = split.concat(words.slice(step.next));
+				step = skipOptions(words, 0, spec);
+			}
+		}
+		if (step.kind === "keep") return resolved(literal, words.slice(index + 1), word);
+		wrappers.push(literal.value);
+		if (step.kind === "unknown") return resolved(Option.none(), words.slice(step.index));
+		// `time` is a reserved word timing a whole pipeline: `time { git commit; }`.
+		from = step.index;
+		index = basename(literal.value) === "time" ? skipPrefix(words, step.index, evaluated, prefixes) : step.index;
+	}
+};

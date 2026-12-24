@@ -1,4 +1,5 @@
 import type { PeerDependencyRules, PnpmSettings, PnpmSettingsError, VersioningConfig } from "@effected/pnpm";
+import type { SemVer } from "@effected/semver";
 import type { Option, Result } from "effect";
 import { build } from "./internal/build.js";
 import { cli } from "./internal/cli.js";
@@ -172,16 +173,18 @@ export class PnpmSettingsCatalog {
 	 * a `:peer` override replaces the range a package declares and `"-"` removes
 	 * the peer, where a rule only silences a report.
 	 *
-	 * `major` is the pnpm that will read the result. It matters for
-	 * `catalogPrune`: pnpm 12 prunes every catalog by `catalog.unused`, while
+	 * `target` is the pnpm that will read the result: its major, or its full
+	 * version. The major matters for `catalogPrune`: pnpm 12 prunes every catalog by `catalog.unused`, while
 	 * pnpm 13 prunes each catalog by its own `unused`, a form pnpm 12 refuses. The
 	 * result for every other setting reads the same on both.
 	 *
-	 * Under `12` the result is for a current pnpm 12; an older one may refuse it.
-	 * pnpm 12.23.0 fails with `ERR_PNPM_INVALID_SETTING` on `overrides` with
-	 * `rules` and on `catalog` with `entries`, which 12.24.0 reads, and 12.0.0
-	 * fails on `sideEffectsCache` as a mapping, which 12.1.0 reads. Check the
-	 * version that will read the file before you write it.
+	 * Pass the version whenever you know it. Under `12` the result is for a
+	 * current pnpm 12, and an older one may fail on it or ignore it: 12.23.0
+	 * fails on `overrides` with `rules`, and 12.12.0 ignores `nodePackageMap`.
+	 * For a version, a setting whose successor that pnpm does not read stays as
+	 * it is, with the reason `"TargetTooOld"`. The first version of each
+	 * successor is `deprecation.successorSince` on the deprecated setting's
+	 * entry. For a range, pass the lowest version it allows.
 	 *
 	 * The document is converted on its own. A value left out because it is
 	 * pnpm's default no longer overrides the same deprecated setting in a lower
@@ -205,10 +208,13 @@ export class PnpmSettingsCatalog {
 	 * ```
 	 *
 	 * @param settings - One parsed settings document.
-	 * @param major - The pnpm major that will read the result.
+	 * @param target - The pnpm that will read the result: a major or a full version.
 	 */
-	static convertDeprecated(settings: Readonly<Record<string, unknown>>, major: PnpmMajor): PnpmSettingsConversion {
-		return convertDeprecated(settings, major);
+	static convertDeprecated(
+		settings: Readonly<Record<string, unknown>>,
+		target: PnpmMajor | SemVer,
+	): PnpmSettingsConversion {
+		return convertDeprecated(settings, target);
 	}
 
 	/**

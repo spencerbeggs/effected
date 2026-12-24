@@ -57,20 +57,25 @@ const DESCRIPTOR = /^(?:[0-9]+-?|-)$/;
  *
  * @remarks
  * `fd` is the file-descriptor prefix when one is written (`2>`), `None`
- * otherwise. `target` is a {@link ShellHeredoc} for `<<` and `<<-` and a
+ * otherwise. `variable` is the name between the braces of `{fd}<file`, where
+ * the shell opens a descriptor of its own choice and stores its number in that
+ * variable: `fd`, or `a[0]` for an array element. bash 3.2, which macOS ships,
+ * reads `{fd}` as a word instead. A subscript that expands (`{a[$i]}<file`) is
+ * kept as a word too, and `variable` is `None`. `target` is a {@link ShellHeredoc} for `<<` and `<<-` and a
  * {@link ShellWord} for every other operator, discriminated on `kind`. The
  * one exception is a `<<` inside a `((` the lexer had to treat as two
  * subshells, where it may be an arithmetic shift: there it takes a word
  * target and opens no heredoc, so no line after it is hidden. A
  * redirection with nothing after it records a diagnostic, and its target is
  * an empty word holding one zero-width `opaque` part, so it has no literal.
- * `start` and `end` span the fd, the operator and the target word (a
+ * `start` and `end` span the fd or the braces, the operator and the target word (a
  * heredoc's body lies elsewhere in the source).
  *
  * @public
  */
 export class ShellRedirection extends Schema.Class<ShellRedirection>("ShellRedirection")({
 	fd: Schema.Option(Schema.Number),
+	variable: Schema.Option(Schema.String),
 	operator: ShellRedirectionOperator,
 	target: Schema.Union([ShellWord, ShellHeredoc]),
 	start: Schema.Number,

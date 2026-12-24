@@ -75,6 +75,8 @@ interface EntryInput<A> {
 	readonly envFormat?: PnpmSettingEnvFormat;
 	readonly default?: unknown;
 	readonly anchor?: string;
+	/** The first pnpm 12 that reads the object form, for a setting that has another. */
+	readonly objectFormSince?: string;
 }
 
 /** Build one catalog entry. */
@@ -90,6 +92,7 @@ export const entry = <A>(name: string, input: EntryInput<A>): PnpmSetting<A> => 
 		...(input.envFormat === undefined ? {} : { envFormat: input.envFormat }),
 		default: fallback,
 		anchor: Option.fromUndefinedOr(input.anchor),
+		objectFormSince: Option.fromUndefinedOr(input.objectFormSince),
 		majors: majorsOf(name),
 		deprecation: deprecationOf(name),
 		hook: hookOf(name, input.schema, fallback, 12),

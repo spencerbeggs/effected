@@ -12,6 +12,7 @@ export const workspace = {
 		summary: "The default catalog of version ranges that the catalog protocol resolves to.",
 		locations: ["workspace"],
 		anchor: "catalogs#default-catalog",
+		objectFormSince: "12.24.0",
 	}),
 	catalogs: entry("catalogs", {
 		schema: Schema.Record(Schema.String, StringRecord),

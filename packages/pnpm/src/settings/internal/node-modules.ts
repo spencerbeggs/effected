@@ -164,6 +164,7 @@ export const nodeModules = {
 		envFormat: "jsonOrText",
 		default: "isolated",
 		anchor: "settings/node-modules#nodelinker",
+		objectFormSince: "12.23.0",
 	}),
 	nodePackageMap: entry("nodePackageMap", {
 		schema: Schema.Struct({

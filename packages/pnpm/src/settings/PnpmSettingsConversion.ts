@@ -35,8 +35,10 @@ export interface PnpmSettingConversionFailure {
 	 * the same. `"NoSuccessor"`: nothing replaces the value. `"InvalidValue"`:
 	 * the setting, or the successor it would move into, holds a value pnpm
 	 * refuses. `"Conflict"`: the document leaves the successor nowhere to go.
+	 * `"TargetTooOld"`: the pnpm version converted for does not read the
+	 * successor yet.
 	 */
-	readonly reason: "BehaviorDiffers" | "Unverified" | "NoSuccessor" | "InvalidValue" | "Conflict";
+	readonly reason: "BehaviorDiffers" | "Unverified" | "NoSuccessor" | "InvalidValue" | "Conflict" | "TargetTooOld";
 	/** Why, in one sentence. */
 	readonly detail: string;
 }
