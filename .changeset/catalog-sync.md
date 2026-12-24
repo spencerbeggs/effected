@@ -4,11 +4,33 @@
 
 ## Maintenance
 
-### Updates 6 catalog:effected versions
+### Updates 28 catalog:effected versions
 
+- `@effected/app` ^0.52.0 -> ^0.53.0 (peer ^0.53.0)
+- `@effected/bun` ^0.3.13 -> ^0.3.14 (peer ^0.3.0)
 - `@effected/bundler` ^0.15.4 -> ^0.15.5 (peer ^0.15.0)
+- `@effected/changesets` ^0.26.0 -> ^0.26.1 (peer ^0.26.0)
 - `@effected/cli` ^0.40.2 -> ^0.40.3 (peer ^0.40.0)
+- `@effected/cli-kit` ^0.44.1 -> ^0.44.2 (peer ^0.44.0)
+- `@effected/commands` ^0.30.1 -> ^0.31.0 (peer ^0.31.0)
+- `@effected/config-file` ^0.46.0 -> ^0.46.1 (peer ^0.46.0)
 - `@effected/engine` ^0.29.2 -> ^0.29.3 (peer ^0.29.0)
+- `@effected/files` ^0.17.0 -> ^0.18.0 (peer ^0.18.0)
+- `@effected/git` ^0.50.1 -> ^0.51.0 (peer ^0.51.0)
+- `@effected/github` ^0.46.0 -> ^0.46.1 (peer ^0.46.0)
+- `@effected/github-actions` ^0.46.11 -> ^0.47.0 (peer ^0.47.0)
+- `@effected/jwt` ^0.13.4 -> ^0.13.5 (peer ^0.13.0)
+- `@effected/lockfiles` ^0.38.0 -> ^0.38.1 (peer ^0.38.0)
 - `@effected/mcp` ^0.21.24 -> ^0.21.25 (peer ^0.21.0)
-- `@effected/plugin` ^0.19.2 -> ^0.19.3 (peer ^0.19.0)
+- `@effected/memfs` ^0.37.0 -> ^0.38.0 (peer ^0.38.0)
+- `@effected/npm` ^0.41.4 -> ^0.41.5 (peer ^0.41.0)
+- `@effected/oauth` ^0.2.0 -> ^0.2.1 (peer ^0.2.0)
+- `@effected/oidc` ^0.7.4 -> ^0.7.5 (peer ^0.7.0)
+- `@effected/package-json` ^0.37.0 -> ^0.37.1 (peer ^0.37.0)
+- `@effected/plugin` ^0.19.2 -> ^0.20.0 (peer ^0.20.0)
+- `@effected/pnpm` ^0.10.0 -> ^0.10.1 (peer ^0.10.0)
+- `@effected/sbom` ^0.24.9 -> ^0.24.10 (peer ^0.24.0)
 - `@effected/schemastore` ^0.38.4 -> ^0.39.0 (peer ^0.39.0)
+- `@effected/templates` ^0.24.6 -> ^0.24.7 (peer ^0.24.0)
+- `@effected/workspaces` ^0.53.9 -> ^0.53.10 (peer ^0.53.0)
+- `@effected/xdg` ^0.39.0 -> ^0.40.0 (peer ^0.40.0)
