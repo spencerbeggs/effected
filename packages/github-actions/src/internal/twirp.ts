@@ -143,6 +143,8 @@ export const twirpCall = (options: {
 	readonly body: Record<string, unknown>;
 	/** The bound on each attempt; {@link TWIRP_ATTEMPT_TIMEOUT} when absent. */
 	readonly attemptTimeout?: Duration.Duration | undefined;
+	/** How many times a retryable failure is retried; four when absent. */
+	readonly retries?: number | undefined;
 }): Effect.Effect<TwirpResult<unknown>, TwirpFailure> => {
 	const { baseUrl, body, http, method, service, token } = options;
 	const after = options.attemptTimeout ?? TWIRP_ATTEMPT_TIMEOUT;
@@ -179,7 +181,11 @@ export const twirpCall = (options: {
 				duration: after,
 				orElse: () => Effect.fail<TwirpFailure>({ method, kind: "timeout", after }),
 			}),
-			Effect.retry({ schedule: Schedule.exponential("3 seconds", 1.5), times: RETRIES, while: isRetryable }),
+			Effect.retry({
+				schedule: Schedule.exponential("3 seconds", 1.5),
+				times: options.retries ?? RETRIES,
+				while: isRetryable,
+			}),
 		),
 	);
 };

@@ -43,6 +43,24 @@ a miss and on every hit that is not `exact`.
 and `"exists"` when the key was already taken. Both are successes; only
 `"written"` means this call's archive is in the cache.
 
+`save` looks the key up before it runs `tar`, so a taken key costs one
+request and no packing; never add a lookup of your own in front of it. A
+failed lookup is not an error: the save packs and reserves. Two jobs that
+finish together both pack, because the lookup cannot see an entry another
+job is still writing, and the loser answers `"exists"` at the reservation.
+
+Pass `save` the same `CacheKey` the restore used, not `key.key`. The lookup
+asks what a restore would find, and a ref's own entries are searched, ladder
+included, before the default branch's. A `string` carries no ladder, so a
+branch that holds an older entry of its own is told `"exists"` for the
+default branch's entry and keeps restoring the older one. `CacheKey` is a
+schema, so it survives `ActionState` from the main phase to the post phase.
+
+**A job that dies between the reservation and the end of the upload blocks
+its key for about 24 hours.** Saves of that key answer `"exists"` and
+restores miss. Change the key, for example with `withNamespace`, to get past
+it.
+
 ## Time bounds and child processes
 
 Both members take an optional last argument, `ActionCacheOptions`:

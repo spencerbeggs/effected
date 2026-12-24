@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-15T19:48:47Z
+  at: 2026-12-24T20:33:23Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -38,7 +38,7 @@ verified:
     at: 2026-12-13T19:20:05Z
 x-okfit-integrity:
   generated:
-    body: aa7fe03dffb170cc
+    body: 3b02de59d7cffcb9
   verified:
     by: human:spencer
     at: 2026-12-13T19:20:05Z
@@ -244,8 +244,14 @@ and escapes the path with `GlobPattern.escape`, and a caller passes the
 escaped text on both sides.
 
 `save` answers `"written"` when the call uploaded and finalized the entry
-and `"exists"` when the reservation hit a conflict, which is a success that
-is not this call's archive. `restore` answers `Option.none()` for a miss or
+and `"exists"` when the key was taken, which is a success that is not this
+call's archive. It looks the key up, with a `CacheKey`'s own ladder, before
+it runs `tar`: an exact hit answers `"exists"` with nothing packed, and any
+other answer, a failed lookup included, packs and then reserves, where a
+conflict answers `"exists"` too. The lookup is one attempt, and only
+`misconfigured` fails the save from it. It reserves after packing because an
+abandoned reservation holds its key for 24 hours
+([decision](../decisions/cache-save-looks-up-before-packing.md)). `restore` answers `Option.none()` for a miss or
 a hit `{ matchedKey, exact }`. `matchedKey` is `Option.none()` when the
 service named no key: the service prefix-matches the primary key as well as
 the restore keys, so an unnamed hit is never read as the primary. `exact`

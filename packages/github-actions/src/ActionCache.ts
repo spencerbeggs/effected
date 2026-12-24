@@ -243,6 +243,20 @@ export interface ActionCacheShape {
 	 * `"exists"` when the key was already taken: cache entries are immutable, so
 	 * another job having written it first is a success, but it is not this
 	 * call's archive.
+	 *
+	 * The key is looked up before anything is archived, so a key that is taken
+	 * costs one request and no `tar`. The lookup is one attempt, and a failed one
+	 * only means the paths are archived. It cannot see an entry another job is
+	 * still writing, so a job that races the winner archives its paths and then
+	 * answers `"exists"`.
+	 *
+	 * **The entry may be the default branch's or, in a pull request, the base
+	 * branch's.** The lookup asks what a `restore` of this key would find, and
+	 * answers `"exists"` only when that is an exact hit. Pass the
+	 * {@link CacheKey} the restore used, not its text: a `string` carries no
+	 * restore keys, so a branch whose own older entry comes first on the restore
+	 * keys is told `"exists"` for the default branch's entry, and its next
+	 * restore finds the older one again.
 	 */
 	readonly save: (
 		paths: ReadonlyArray<string>,
@@ -368,13 +382,24 @@ const make = (
 		);
 
 		/** The cache service, for one key and one call's attempt bound: every failure names the key. */
-		const cacheService = (key: string, attemptTimeout: Duration.Duration): CacheServiceClient<ActionCacheError> => ({
+		const cacheService = (
+			key: string,
+			attemptTimeout: Duration.Duration,
+			retries?: number,
+		): CacheServiceClient<ActionCacheError> => ({
 			call: (method, body) =>
 				Effect.gen(function* () {
 					const { baseUrl, token } = yield* backend;
-					return yield* twirpCall({ http, baseUrl, service: CACHE_SERVICE, token, method, body, attemptTimeout }).pipe(
-						Effect.mapError((failure) => new ActionCacheError({ ...twirpFailureFields(failure), key })),
-					);
+					return yield* twirpCall({
+						http,
+						baseUrl,
+						service: CACHE_SERVICE,
+						token,
+						method,
+						body,
+						attemptTimeout,
+						retries,
+					}).pipe(Effect.mapError((failure) => new ActionCacheError({ ...twirpFailureFields(failure), key })));
 				}),
 			refused: (detail) => new ActionCacheError({ reason: "refused", key, detail }),
 		});
@@ -420,6 +445,45 @@ const make = (
 				fs.makeTempDirectory({ prefix: "effected-cache-" }).pipe(Effect.mapError(archiveFailed(key))),
 				(directory) => use(path.join(directory, "cache.tar.gz"), directory),
 				(directory) => Effect.ignore(fs.remove(directory, { recursive: true, force: true })),
+			);
+
+		/**
+		 * Whether a restore of `key` would already be an exact hit, asked before a
+		 * save packs: packing a gigabyte takes minutes, and all of it is wasted on
+		 * a key that is taken.
+		 *
+		 * @remarks
+		 * Reserving first would also spare a job that races the winner, but the
+		 * service has no RPC to give a reservation back and holds an unfinished
+		 * one for 24 hours: a job cancelled while packing would block its key for
+		 * a day. See `okf/decisions/cache-save-looks-up-before-packing.md`.
+		 *
+		 * The key's own ladder goes with it. The service searches the calling
+		 * ref's entries whole, ladder included, before the default branch's, and
+		 * does not say which ref a hit came from. Without the ladder, the default
+		 * branch's exact entry would end the save of a ref whose own older entry
+		 * every restore finds first, so that ref would never get an exact hit.
+		 *
+		 * It only ever saves work, so it is one attempt and any failure is "not
+		 * known to be taken". A missing variable is the exception: the
+		 * reservation would fail on it too, after the packing.
+		 */
+		const isTaken = (
+			key: string,
+			restoreKeys: ReadonlyArray<string>,
+			version: string,
+			attemptTimeout: Duration.Duration,
+		): Effect.Effect<boolean, ActionCacheError> =>
+			lookupDownload(cacheService(key, attemptTimeout, 0), key, restoreKeys, version).pipe(
+				Effect.map(Option.exists(({ matchedKey }) => matchedKey !== undefined && isExactKey(key, matchedKey))),
+				Effect.catchIf(
+					(error) => error.reason !== "misconfigured",
+					(error) =>
+						Effect.as(
+							Effect.logDebug(`ActionCache: packing without knowing whether the key is taken (${error.reason})`),
+							false,
+						),
+				),
 			);
 
 		const moved = (key: string) =>
@@ -593,7 +657,7 @@ const make = (
 					key: string | CacheKey,
 					options?: ActionCacheOptions,
 				) {
-					const { primary } = ladder(key, undefined);
+					const { primary, fallbacks } = ladder(key, undefined);
 					yield* Effect.annotateCurrentSpan({ [Attr.cacheKeyLength]: primary.length });
 					const bounds = yield* boundsOf(options);
 					if (paths.length === 0) {
@@ -606,6 +670,9 @@ const make = (
 					const transfer = transferFor(bounds.stall);
 					const work = Effect.gen(function* () {
 						const resolved = yield* resolvePaths(paths, primary);
+						if (yield* isTaken(primary, fallbacks, version, bounds.request)) {
+							return "exists" as const;
+						}
 						return yield* withArchive(primary, (archive, scratch) =>
 							Effect.gen(function* () {
 								// The resolved list reaches tar through a MANIFEST FILE, never
@@ -634,8 +701,8 @@ const make = (
 								const size = yield* fs.stat(archive).pipe(Effect.mapError(archiveFailed(primary)));
 
 								const service = cacheService(primary, bounds.request);
-								// None: another job saved this key first, and the cache already
-								// holds what the caller wanted — but not this call's archive.
+								// None: another job holds this key. Either it finished while this
+								// one packed, or its entry is still unfinished and no lookup sees it.
 								const url = yield* reserveUpload(service, primary, version);
 								if (Option.isNone(url)) {
 									return "exists" as const;
