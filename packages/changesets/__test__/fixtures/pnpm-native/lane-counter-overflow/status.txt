@@ -1,0 +1,4 @@
+Error: ERR_PNPM_VERSIONING_PRERELEASE_OVERFLOW
+
+  × Cannot release past 1.0.0-alpha.18446744073709551615 on the "alpha" lane: its prerelease number is the largest one a version can hold.
+  help: Set the version in package.json to a lower prerelease number, or move the package to another lane.

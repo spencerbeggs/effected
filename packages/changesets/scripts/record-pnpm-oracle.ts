@@ -8,10 +8,10 @@
 // copied to a throwaway directory outside this repository (so pnpm never climbs
 // into this workspace), `pnpm change status` is run for the per-project causes,
 // then `pnpm version -r --json` for the versions, and the answers are written
-// back beside the fixture. The registry is pointed at an unreachable address, so
-// nothing ever reaches a real one.
+// back beside the fixture. The registry is a server on the loopback address that
+// has no package (404 to everything), so nothing ever reaches a real one.
 
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import {
 	cpSync,
 	existsSync,
@@ -23,6 +23,8 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,7 +51,7 @@ interface Run {
 	readonly output: string;
 }
 
-const EXPECTED_PNPM = "12.20.0";
+const EXPECTED_PNPM = "12.30.1";
 
 /**
  * The pnpm this repository pins, by absolute path. A bare `pnpm` run outside the
@@ -76,8 +78,9 @@ const pinnedPnpm = (): string => {
 };
 
 let PNPM = "";
+let REGISTRY = "";
 
-const run = (cwd: string, home: string, args: ReadonlyArray<string>): Run => {
+const run = (cwd: string, home: string, args: ReadonlyArray<string>): Promise<Run> => {
 	const env: NodeJS.ProcessEnv = {};
 	for (const [key, value] of Object.entries(process.env)) {
 		if (!/^(npm_|pnpm_)/i.test(key) && value !== undefined) env[key] = value;
@@ -87,10 +90,14 @@ const run = (cwd: string, home: string, args: ReadonlyArray<string>): Run => {
 	env.XDG_CACHE_HOME = join(home, ".cache");
 	env.XDG_DATA_HOME = join(home, ".local/share");
 	env.XDG_STATE_HOME = join(home, ".local/state");
-	// Unreachable on purpose: no case may contact a real registry.
-	env.npm_config_registry = "http://127.0.0.1:9/";
-	const result = spawnSync(PNPM, [...args], { cwd, env, encoding: "utf8" });
-	return { exitCode: result.status ?? -1, output: `${result.stdout}${result.stderr}` };
+	// pnpm reads `pnpm_config_registry`; it ignores `npm_config_registry`.
+	env.pnpm_config_registry = REGISTRY;
+	return new Promise((settle) => {
+		execFile(PNPM, [...args], { cwd, env, encoding: "utf8" }, (error, stdout, stderr) => {
+			const exitCode = error === null ? 0 : typeof error.code === "number" ? error.code : -1;
+			settle({ exitCode, output: `${stdout}${stderr}` });
+		});
+	});
 };
 
 /**
@@ -147,7 +154,7 @@ const parseStatus = (text: string) => {
 	return { releases, unparsed };
 };
 
-const recordCase = (name: string, pnpmVersion: string): void => {
+const recordCase = async (name: string, pnpmVersion: string): Promise<void> => {
 	const source = join(FIXTURES, name);
 	const scratch = realpathSync(mkdtempSync(join(tmpdir(), "pnpm-oracle-")));
 	try {
@@ -156,12 +163,16 @@ const recordCase = (name: string, pnpmVersion: string): void => {
 		mkdirSync(home);
 		cpSync(source, work, { recursive: true, filter: (path) => !RECORDED.has(path.slice(source.length + 1)) });
 
+		// No case may ask a real registry: refuse to go on unless pnpm says it will use ours.
+		const registry = (await run(work, home, ["config", "get", "registry"])).output.trim();
+		if (registry !== REGISTRY) throw new Error(`pnpm would ask ${registry}, not ${REGISTRY}`);
+
 		const preludePath = join(source, "prelude.json");
 		if (existsSync(preludePath)) {
 			const { steps } = JSON.parse(readFileSync(preludePath, "utf8")) as { steps: ReadonlyArray<Step> };
 			for (const step of steps) {
 				if ("run" in step) {
-					const result = run(work, home, step.run);
+					const result = await run(work, home, step.run);
 					if (result.exitCode !== 0) throw new Error(`prelude step ${step.run.join(" ")} failed: ${result.output}`);
 				} else if ("write" in step) {
 					writeFileSync(containedPath(work, step.write.path), step.write.content);
@@ -171,8 +182,8 @@ const recordCase = (name: string, pnpmVersion: string): void => {
 			}
 		}
 
-		const status = run(work, home, ["change", "status"]);
-		const version = run(work, home, ["version", "-r", "--json"]);
+		const status = await run(work, home, ["change", "status"]);
+		const version = await run(work, home, ["version", "-r", "--json"]);
 
 		let applied: ReadonlyArray<{ name: string; currentVersion: string; newVersion: string }> | null = null;
 		if (version.exitCode === 0) {
@@ -214,8 +225,13 @@ const recordCase = (name: string, pnpmVersion: string): void => {
 	}
 };
 
-const main = (): number => {
+const main = async (): Promise<number> => {
 	PNPM = pinnedPnpm();
+	const server = createServer((_request, response) => {
+		response.writeHead(404, { "content-type": "application/json" }).end("{}");
+	});
+	await new Promise<void>((settle) => server.listen(0, "127.0.0.1", settle));
+	REGISTRY = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 	const pnpmVersion = EXPECTED_PNPM;
 	const requested = process.argv.slice(2);
 	const cases = readdirSync(FIXTURES, { withFileTypes: true })
@@ -226,13 +242,14 @@ const main = (): number => {
 	let failures = 0;
 	for (const name of cases) {
 		try {
-			recordCase(name, pnpmVersion);
+			await recordCase(name, pnpmVersion);
 		} catch (error) {
 			failures += 1;
 			console.error(`${name}: FAILED ${error instanceof Error ? error.message : String(error)}`);
 		}
 	}
+	server.close();
 	return failures;
 };
 
-process.exitCode = main() === 0 ? 0 : 1;
+process.exitCode = (await main()) === 0 ? 0 : 1;

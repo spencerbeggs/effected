@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-22T21:03:18Z
+  at: 2026-12-23T22:37:23Z
 x-okfit-integrity:
   generated:
-    body: e2896b7f87d9bbba
+    body: 5a815f87c52f596e
 ---
 
 # package-json
@@ -136,7 +136,7 @@ Layers are exported as consts inside each concept module, memoized by reference 
 - **The read is `AtomicFile.readBytes`**, not `readText`: both share the confinement code, and only `readBytes` takes a bound and refuses a non-regular file before opening it. `maxBytes` defaults to 1 MiB and has no "off", since `readBytes` treats `Infinity` as a defect. `links: "resolve"` is forwarded because `confineTo` alone refuses every link below the root, which is every package in a pnpm `node_modules`.
 - **`field` is a non-empty path of segments**, as `modify`'s edits use, because an npm key may contain a dot. An empty path would decode the whole manifest, so the type refuses it and a cast one is a defect.
 - **Absent is `Option.none()`** at any depth, per [lookups return Option](../conventions/lookups-return-option.md). An ancestor of the wrong kind (`"okfit": "x"`) fails instead, as `modify` fails on it.
-- **Errors reuse the existing tags.** Over the bound, not a regular file, refused or unreadable is `PackageJsonReadError`; any `NotFound`, a missing parent included, is `PackageJsonNotFoundError`; not UTF-8, not JSON and not an object are `PackageJsonParseError`; a refused value is `PackageDecodeError`.
+- **Errors reuse the existing tags.** Over the bound, not a regular file, refused or unreadable is `PackageJsonReadError`, whose optional `maxBytes` is set only for the first; any `NotFound`, a missing parent included, is `PackageJsonNotFoundError`; not UTF-8, not JSON and not an object are `PackageJsonParseError`; a refused value is `PackageDecodeError`.
 - **No failure quotes the file.** V8's `SyntaxError` message does, so the parse failure carries a `PackageJsonSyntaxError` with its `reason` only. A `SchemaError` names paths and expected types and reports no input by default; the issue is wrapped in a pointer so its path starts at the top of the file.
 - **The field's nesting is capped at 256** before the schema runs, so a recursive schema over hostile input fails typed ([input hardening](../conventions/input-hardening-standards.md)). `JSON.parse` keeps the last duplicate and makes `__proto__` an own key; the walk reads own keys only.
 

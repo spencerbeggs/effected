@@ -4,7 +4,7 @@ import { WorkspacePackage } from "@effected/workspaces";
 import { Result } from "effect";
 import { VersioningCheck } from "../src/VersioningCheck.js";
 
-// `check_versioning_invariants` (.repos/pnpm/pnpm/crates/versioning/src/plan.rs:217), case by case.
+// `check_versioning_invariants` (.repos/pnpm/pnpm/crates/versioning/src/plan.rs:249), case by case.
 
 const pkg = (name: string, dir: string, version: string): WorkspacePackage =>
 	WorkspacePackage.make({
@@ -52,7 +52,7 @@ describe("VersioningCheck.check", () => {
 			{ package: "y", version: "1.1.0" },
 		]);
 		assert.match(fixed?.message ?? "", /not in lockstep: x@1.0.0, y@1.1.0/);
-		// plan.rs:257 prints the member's major and the band, low-high.
+		// plan.rs:279 prints the member's major and the band, low-high.
 		assert.strictEqual(
 			epic?.message,
 			'below is at 299.0.0, whose major 299 is outside the band 300-399 of the epic led by "lead" (major 3).',

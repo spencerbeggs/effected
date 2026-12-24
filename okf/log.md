@@ -25,6 +25,11 @@
 * Updated @effected/mcp-kit
 * Updated @effected/github REST client
 * Updated @effected/github sends every request through the application's HttpClient
+* Updated @effected/yaml
+* Updated @effected/changesets
+* Updated pnpm
+* Updated @effected/shell
+* Updated package-json
 
 ## 2026-12-22
 

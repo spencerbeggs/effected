@@ -15,18 +15,18 @@ import {
 	runStep,
 } from "./support/pnpmOracle.js";
 
-// pnpm 12.20.0 is the authority on a pnpm-native plan. Each case under
+// pnpm 12.30.1 is the authority on a pnpm-native plan. Each case under
 // fixtures/pnpm-native/ is the answer pnpm gave on an applied run (see that
 // README). The planner is held to it field for field: name, versions, the bump
 // `pnpm change status` reported, and the causes in pnpm's order
-// (`ReleaseCause`'s derived Ord, crates/versioning/src/plan.rs:56-68). A
+// (`ReleaseCause`'s derived Ord, crates/versioning/src/plan.rs:80-92). A
 // rejected case must fail VersioningError carrying the same ERR_PNPM_* code.
 //
-// Every case is planned with an empty `published`: the recorder pointed pnpm at
-// an unreachable registry, and the pnpm that ran treated that as "not
-// published" (see the fixtures README). Private projects are never probed
-// (crates/cli/src/cli_args/changelog.rs:261-264), so only `first-release`, the
-// one public case, debuts.
+// Every case is planned with an empty `published`: the recorder's registry has no
+// package. A private project is never probed unless
+// `versioning.publishedPrivatePackages` lists it
+// (crates/cli/src/cli_args/changelog.rs:359-362), so only `first-release`, the
+// one public case, and `published-private-debut` debut.
 
 const config = Schema.decodeUnknownSync(ChangesetConfig)({});
 const published: ReadonlySet<string> = new Set();
@@ -59,11 +59,11 @@ const planOrThrow = (workspace: OracleWorkspace): ReadonlyArray<AppliedRelease> 
 const cases = caseNames();
 
 it("finds every recorded pnpm-native case", () => {
-	// Twelve are recorded today; a silently empty walk would pass every loop below.
-	assert.strictEqual(cases.length, 12);
+	// Sixteen are recorded today; a silently empty walk would pass every loop below.
+	assert.strictEqual(cases.length, 16);
 });
 
-describe("ReleasePlan.assemble under pnpm, against pnpm 12.20.0", () => {
+describe("ReleasePlan.assemble under pnpm, against pnpm 12.30.1", () => {
 	for (const name of cases) {
 		it.effect(name, () =>
 			Effect.sync(() => {

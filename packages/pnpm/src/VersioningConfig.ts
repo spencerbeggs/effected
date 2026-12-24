@@ -4,15 +4,19 @@
 import { Schema } from "effect";
 
 /**
- * A release lane name as pnpm's planner reads one: anything but the reserved
- * `main`, in any letter case (`resolve_lanes`, crates/versioning/src/plan/configuration.rs:18).
- * The alphanumerics-and-hyphens, not-purely-numeric syntax is checked only by
- * the `pnpm lane` command when it assigns a lane (`check_lane_name`,
- * crates/cli/src/cli_args/lane.rs:203), so an existing file is not held to it.
+ * A release lane name as pnpm reads one: a prerelease identifier of its own,
+ * so ASCII letters, digits and hyphens and not all digits (`is_valid_lane_name`,
+ * crates/versioning/src/settings.rs:34), and not the reserved `main` in any
+ * letter case (`check_configured_lane_name`,
+ * crates/versioning/src/plan/configuration.rs:43).
  */
 const LaneName = Schema.String.check(
 	Schema.makeFilter((name: string) =>
-		name.toLowerCase() === "main" ? "`main` is the reserved default lane and cannot be assigned" : undefined,
+		name.toLowerCase() === "main"
+			? "`main` is the reserved default lane and cannot be assigned"
+			: /^[0-9A-Za-z-]+$/.test(name) && !/^[0-9]+$/.test(name)
+				? undefined
+				: "a lane name holds only letters, digits and hyphens, and is not all digits",
 	),
 );
 
@@ -44,10 +48,10 @@ export class Epic extends Schema.Class<Epic>("Epic")({
  * cap, every package on the `main` lane, `registry` changelog storage). A
  * package is named by its name or by a `./`-prefixed workspace directory, in
  * `fixed`, `ignore`, the keys of `lanes`, and an epic's selectors. A lane name
- * may be anything but `main` (in any letter case), the reserved default lane,
- * as pnpm's planner reads the block; the stricter syntax `pnpm lane` applies
- * when it assigns a lane (alphanumerics and hyphens, not purely numeric) is
- * not a reading rule. `maxBump` is one of
+ * holds only ASCII letters, digits and hyphens and is not all digits, as in a
+ * prerelease identifier, and is not `main` (in any letter case), the reserved
+ * default lane; anything else does not decode, as pnpm refuses it.
+ * `maxBump` is one of
  * `patch`, `minor` or `major`; there is no `none`. pnpm reads this block from
  * the workspace file only, never from the global config.
  *

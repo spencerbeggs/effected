@@ -8,7 +8,7 @@ import { PendingChangeset } from "../src/PendingChangesets.js";
 import { ReleasePlan } from "../src/ReleasePlan.js";
 
 // The pnpm planner's refusals and edges the oracle fixtures do not reach, each
-// cited to the pnpm 12.20.0 source it restates (.repos/pnpm/pnpm/crates/versioning/src).
+// cited to the pnpm 12.30.1 source it restates (.repos/pnpm/pnpm/crates/versioning/src).
 
 type Bump = "none" | "patch" | "minor" | "major";
 
@@ -83,7 +83,7 @@ const versioningError = (result: ReturnType<typeof assemble>) => {
 const twins = [at("util", "a/util"), at("util", "b/util", { version: "2.0.0" })];
 
 describe("pnpm refusals", () => {
-	it("a bare-list ledger entry naming a shared name is ambiguousLedgerEntry (ledger.rs:350-363)", () => {
+	it("a bare-list ledger entry naming a shared name is ambiguousLedgerEntry (ledger.rs:378-405)", () => {
 		const error = versioningError(
 			assemble(twins, [], { ledger: [LedgerEntry.make({ name: "util", version: "1.0.0", intents: ["x"] })] }),
 		);
@@ -101,7 +101,7 @@ describe("pnpm refusals", () => {
 		);
 	});
 
-	it("a shared name in a versioning setting is ambiguousPackage (project_refs.rs:242-256)", () => {
+	it("a shared name in a versioning setting is ambiguousPackage (project_refs.rs:276-290)", () => {
 		const error = versioningError(assemble(twins, [], { versioning: { ignore: ["util"] } }));
 		assert.isTrue(
 			error?.reason === "ambiguousPackage" &&
@@ -111,14 +111,14 @@ describe("pnpm refusals", () => {
 		);
 	});
 
-	it("a dependency on a shared name is ambiguousPackage naming the dependent (project_refs.rs:164-201)", () => {
+	it("a dependency on a shared name is ambiguousPackage naming the dependent (project_refs.rs:182-235)", () => {
 		const error = versioningError(
 			assemble([...twins, at("app", "app", { dependencies: { util: "workspace:^" } })], []),
 		);
 		assert.isTrue(error?.reason === "ambiguousPackage" && error.context === "Package app (./app)");
 	});
 
-	it("a project in two epics is epicOverlap (configuration.rs:165-182)", () => {
+	it("a project in two epics is epicOverlap (configuration.rs:194-211)", () => {
 		const error = versioningError(
 			assemble([at("one", "one"), at("two", "two"), at("lib", "lib", { version: "100.0.0" })], [], {
 				versioning: {
@@ -135,7 +135,7 @@ describe("pnpm refusals", () => {
 		);
 	});
 
-	it("a fixed group straddling an epic is epicFixedGroupConflict (configuration.rs:186-208)", () => {
+	it("a fixed group straddling an epic is epicFixedGroupConflict (configuration.rs:275-297)", () => {
 		const error = versioningError(
 			assemble([at("app", "app"), at("lib", "lib", { version: "100.0.0" }), at("other", "other")], [], {
 				versioning: { epics: [Epic.make({ lead: "app", packages: ["lib"] })], fixed: [["lib", "other"]] },
@@ -148,19 +148,19 @@ describe("pnpm refusals", () => {
 		);
 	});
 
-	it("a version-less project asked for a real bump is unreleasablePackage (configuration.rs:261-267)", () => {
+	it("a version-less project asked for a real bump is unreleasablePackage (configuration.rs:350-356)", () => {
 		const error = versioningError(assemble([versionless("ghost", "ghost")], [intent("one.md", { ghost: "patch" })]));
 		assert.isTrue(error?.reason === "unreleasablePackage" && error.code === "ERR_PNPM_VERSIONING_UNRELEASABLE_PACKAGE");
 	});
 
-	it("a consumed intent still resolves its keys, as resolve_intents runs before consumption (plan.rs:137)", () => {
+	it("a consumed intent still resolves its keys, as resolve_intents runs before consumption (plan.rs:161-165)", () => {
 		const result = assemble([at("lib", "lib")], [intent("old.md", { ghost: "patch" })], {
 			ledger: [LedgerEntry.make({ name: "lib", version: "1.0.0", dir: "lib", intents: ["old"] })],
 		});
 		assert.isTrue(Result.isFailure(result) && result.failure._tag === "UnknownPackageError");
 	});
 
-	it("enforceWorkspaceProtocol refuses a plain internal range as internalRange (project_refs.rs:258-274)", () => {
+	it("enforceWorkspaceProtocol refuses a plain internal range as internalRange (project_refs.rs:292-308)", () => {
 		const packages = [at("lib", "lib"), at("app", "app", { peerDependencies: { lib: "^1.0.0" } })];
 		const error = versioningError(assemble(packages, [], { enforceWorkspaceProtocol: true }));
 		assert.isTrue(
@@ -177,7 +177,7 @@ describe("pnpm refusals", () => {
 describe("pnpm propagation", () => {
 	const lib = at("lib", "lib");
 
-	it("a plain range constrains nothing: only workspace: specs materialise (versions.rs:348-360)", () => {
+	it("a plain range constrains nothing: only workspace: specs materialise (versions.rs:286-294)", () => {
 		assert.deepStrictEqual(
 			releases(
 				assemble([lib, at("app", "app", { dependencies: { lib: "^1.0.0" } })], [intent("one.md", { lib: "major" })]),
@@ -186,7 +186,7 @@ describe("pnpm propagation", () => {
 		);
 	});
 
-	it("devDependencies never ripple (plan.rs:28-32)", () => {
+	it("devDependencies never ripple (plan.rs:53-57)", () => {
 		assert.deepStrictEqual(
 			releases(
 				assemble(
@@ -230,7 +230,7 @@ describe("pnpm propagation", () => {
 		);
 	});
 
-	it("an aliased workspace:alias@range spec targets its alias (project_refs.rs:208-236)", () => {
+	it("an aliased workspace:alias@range spec targets its alias (project_refs.rs:242-270)", () => {
 		assert.deepStrictEqual(
 			releases(
 				assemble(
@@ -245,7 +245,7 @@ describe("pnpm propagation", () => {
 		);
 	});
 
-	it("a private project is a participant and releases (project_refs.rs:117-144)", () => {
+	it("a private project is a participant and releases (project_refs.rs:147-178)", () => {
 		assert.deepStrictEqual(
 			releases(assemble([at("lib", "lib", { private: true })], [intent("one.md", { lib: "patch" })])),
 			[["lib", "lib", "1.0.1", "intent"]],
@@ -266,8 +266,8 @@ describe("pnpm propagation", () => {
 
 describe("pnpm first releases", () => {
 	// `published` holds the directories whose MANIFEST version the registry has: pnpm's probe asks for
-	// exactly that version (`package.versions.contains_key(version)`, cli_args/changelog.rs:322).
-	it("a private project is never probed, so it never debuts (changelog.rs:261-264)", () => {
+	// exactly that version (`package.versions.contains_key(version)`, cli_args/changelog.rs:423).
+	it("an unlisted private project is never probed, so it never debuts (changelog.rs:359-362)", () => {
 		assert.deepStrictEqual(
 			releases(
 				assemble([at("lib", "lib", { private: true })], [intent("one.md", { lib: "minor" })], { published: new Set() }),
@@ -378,7 +378,7 @@ describe("name-keyed readers of a pnpm plan with twin releases", () => {
 	});
 });
 
-describe("pnpm codes on the intent-key errors (error.rs:37-42)", () => {
+describe("pnpm codes on the intent-key errors (error.rs:39-45)", () => {
 	it("a pnpm plan's unknown key carries ERR_PNPM_VERSIONING_UNKNOWN_PACKAGE", () => {
 		const result = assemble([at("lib", "lib")], [intent("one.md", { ghost: "patch" })]);
 		assert.isTrue(

@@ -13,7 +13,7 @@ const read = (text: string | undefined) =>
 	Ledger.read("/repo").pipe(Effect.provide(withLedger(text)), Effect.map(Option.getOrThrow));
 
 // The attributed shape, as `render_ledger` writes it (pnpm `crates/versioning/src/ledger.rs`:
-// `render_ledger_entry`, and `ledger/tests.rs:18` for the scoped, quoted key).
+// `render_ledger_entry`, and `ledger/tests.rs:23` for the scoped, quoted key).
 const TICKET = [
 	'"@example/core@1.0.0":',
 	"  dir: packages/core",
@@ -43,7 +43,7 @@ it.effect("accepts the bare id-list form (ledger.rs LedgerEntry::Ids), with no d
 	}),
 );
 
-it.effect("reads null and missing intent lists as empty (ledger/tests.rs:78)", () =>
+it.effect("reads null and missing intent lists as empty (ledger/tests.rs:83)", () =>
 	Effect.gen(function* () {
 		const ledger = yield* read(
 			"pkg@1.0.0:\nother@2.0.0:\n  dir: packages/other\npacquet@12.0.0-alpha.13:\n  dir: x\n  intents:\n",

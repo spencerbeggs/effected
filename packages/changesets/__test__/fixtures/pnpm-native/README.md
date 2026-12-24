@@ -1,7 +1,7 @@
 # pnpm-native oracle fixtures
 
 Each directory is a small pnpm workspace, hand-authored, whose
-`expected.json` records what **pnpm 12.20.0** itself answers. They are the
+`expected.json` records what **pnpm 12.30.1** itself answers. They are the
 oracle for the pnpm-native release planner, under the same rule as the
 Changesets fixtures one level up: the answer is pnpm's, never written by hand.
 
@@ -30,13 +30,15 @@ pre-state a real workflow produces is produced by pnpm and not typed by hand.
 lane); the ledger entry and the intent file left on disk are pnpm's own. The
 recorded `status` and `version` then run on that state.
 
-The registry is `http://127.0.0.1:9/` throughout, so no case can reach a real
-one. Re-record with `node scripts/record-pnpm-oracle.ts [case ...]` from the
+The registry is a server the recorder starts on the loopback address, which
+answers 404 to everything. pnpm is given it as `pnpm_config_registry` (it
+ignores `npm_config_registry`), and the recorder refuses to run a case unless
+`pnpm config get registry` names it, so no case can reach a real one. Re-record with `node scripts/record-pnpm-oracle.ts [case ...]` from the
 package directory. The recorder resolves the repository's pinned pnpm by path
 (a bare `pnpm` outside the repository is the global one, which may differ).
 
-Recorded 2026-11-12 with pnpm 12.20.0, matching the vendored source at
-`.repos/pnpm` (v12.20.0). Temporary paths in recorded messages and in
+Recorded 2026-12-23 with pnpm 12.30.1, matching the vendored source at
+`.repos/pnpm` (v12.30.1). Temporary paths in recorded messages and in
 `status.txt` are replaced by `<workspace>`.
 
 ## `expected.json`
@@ -66,7 +68,11 @@ Recorded 2026-11-12 with pnpm 12.20.0, matching the vendored source at
 | `ignore-real-bump` | An ignored package with a patch intent: `ERR_PNPM_VERSIONING_UNRELEASABLE_PACKAGE`. |
 | `fixed-lockstep` | `1.2.0` + minor in a group with a `1.0.0` member: both -> `1.3.0`; causes `fixed,intent` and `fixed`. |
 | `dependents-ripple` | A major on `@p/a` takes a private dependent through `workspace:^`: `@p/b` `1.0.0` -> `1.0.1`, cause `dependencies`. |
-| `first-release` | A public package and no reachable registry: it debuts at its manifest version, `1.0.0` -> `1.0.0`, though status still says `minor`. The ledger records the intent as consumed against `@p/a@1.0.0`. |
+| `first-release` | A public package the registry lacks: it debuts at its manifest version, `1.0.0` -> `1.0.0`, though status still says `minor`. The ledger records the intent as consumed against `@p/a@1.0.0`. |
+| `epic-cycle` | Three epics, each led by a member of the one before: `ERR_PNPM_VERSIONING_EPIC_CYCLE`, naming `@p/b -> @p/c -> @p/a -> @p/b`. |
+| `epic-nested` | A major on the outer lead re-bases the middle package, `100.4.0` -> `200.0.0`, and through it the inner one, `10000.2.1` -> `20000.0.0`, though the inner epic is declared first. |
+| `lane-counter-overflow` | A patch on `1.0.0-alpha.18446744073709551615`: `ERR_PNPM_VERSIONING_PRERELEASE_OVERFLOW`. |
+| `published-private-debut` | Two private packages the registry lacks; the one in `versioning.publishedPrivatePackages` debuts at `1.0.0`, the other bumps to `1.1.0`. |
 | `lane-prerelease-caret-dependent` | A minor on a lane package with a `workspace:^` dependent: `@p/a` `1.0.0` -> `1.1.0-alpha.0`, and the dependent ripples, `@p/b` `1.0.0` -> `1.0.1`, cause `dependencies`. A prerelease does not satisfy the materialised `^1.0.0`. |
 
 ## Where pnpm differs from what the plan expected
@@ -80,18 +86,15 @@ Recorded 2026-11-12 with pnpm 12.20.0, matching the vendored source at
   case uses a major.
 - **Rejections surface in both commands.** `pnpm change status` and
   `pnpm version -r` fail with the same code and message.
-- **Private packages skip the registry check; public ones do not.** A public
-  package is the only way to reach first-release semantics, so `first-release`
-  is the one public case.
-- **What `first-release` proves, and what it does not.** In the pnpm 12.20.0
-  CLI that recorded it, a registry that could not be reached left the package
-  unpublished, so it debuted. The vendored source does not read that way: the
-  probe propagates a send error (`.send().await.into_diagnostic()?`,
-  `crates/cli/src/cli_args/changelog.rs:308-310`), and only a 404 is "not
-  published". So the case pins "no reachable registry, so it debuts" for the
-  binary that ran. The exact-version rule (a package counts as published when
-  the registry has its manifest version, `package.versions.contains_key`,
-  changelog.rs:322) rests on the source alone; no case reaches a registry.
+- **Private packages skip the registry check; public ones do not.** So
+  `first-release`, the one public case, and `published-private-debut`, whose
+  setting puts a private package back in the check, are the two that debut.
+- **What the two debuts prove, and what they do not.** They pin that a 404 is
+  "not published", in `pnpm change status` as in `pnpm version -r`. Any other
+  failure is an error (`crates/cli/src/cli_args/changelog.rs:410-422`). The
+  exact-version rule (a package counts as published when the registry has its
+  manifest version, `package.versions.contains_key`, changelog.rs:423) rests on
+  the source alone; no case has a package in its registry.
 - **A lane prerelease leaves `workspace:^`.** `1.1.0-alpha.0` does not satisfy
   `^1.0.0`, the range `workspace:^` materialises to, so the dependent ripples
   (`lane-prerelease-caret-dependent`). That settles the prerelease rule from

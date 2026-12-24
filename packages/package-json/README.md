@@ -145,7 +145,7 @@ const profile = PackageJsonFile.readField(
 ```
 
 - The field is a path of keys, so a key containing a dot is one segment. A number indexes an array. An absent field is `Option.none()`; a present `null` goes to your schema.
-- `maxBytes` defaults to 1 MiB (1,048,576 bytes). A larger file fails `PackageJsonReadError`.
+- `maxBytes` defaults to 1 MiB (1,048,576 bytes). A larger file fails `PackageJsonReadError` with its own `maxBytes` set; no other failure sets it.
 - `confineTo` refuses every symbolic link below the root. Add `links: "resolve"` to follow links that stay inside it, which a pnpm `node_modules` needs. A refusal is a `PackageJsonReadError`.
 - Of duplicate keys the last one is read, as Node reads them. `__proto__` is an ordinary key, and inherited names are absent.
 - A file that is not JSON, or is JSON but not an object, fails `PackageJsonParseError`. A value your schema refuses, or a key on the way that holds something else than an object, fails `PackageDecodeError`. No failure quotes the file's text.
@@ -300,7 +300,7 @@ Every failure is a `Schema.TaggedError` routed with `Effect.catchTag`. Causes ar
 | Tag | Means |
 | --- | ----- |
 | `PackageJsonNotFoundError` | No file at the path. Often not an error at all: fall back, or walk up. |
-| `PackageJsonReadError` | The file is there and could not be read. Carries `path` and the structural `cause`. |
+| `PackageJsonReadError` | The file is there and could not be read. Carries `path` and the structural `cause`, and `maxBytes` when the file is over that bound. |
 | `PackageJsonParseError` | The bytes are not JSON. Carries `path` and the structural `cause`: the `SyntaxError`, or from `modify` and `readField` a `PackageJsonSyntaxError` whose `reason` also covers JSON that is not an object. |
 | `PackageDecodeError` | The JSON is not a package.json. Carries the `SchemaError` cause with its issue tree. |
 | `PackageJsonWriteError` | The write failed. Narrowed to the filesystem failure only, never an encode error. Its `cause` is `@effected/files`' `AtomicFileWriteError`, whose `operation` names the failed step, or the `PlatformError` of creating the parent directory. |

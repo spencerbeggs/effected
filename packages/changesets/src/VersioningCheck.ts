@@ -61,7 +61,7 @@ export type VersioningViolation = EpicOutOfBand | FixedOutOfStep;
  *
  * @remarks
  * A port of `check_versioning_invariants`
- * (`.repos/pnpm/pnpm/crates/versioning/src/plan.rs:217`). It looks at no
+ * (`.repos/pnpm/pnpm/crates/versioning/src/plan.rs:249`). It looks at no
  * intent and plans nothing: with no plan, an epic's band comes from its lead's
  * current major (a lead on `N.0.0-<lane>.x` is still in the band of `N-1`),
  * and every member is held to it; every fixed group must share one version.

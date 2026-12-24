@@ -8,11 +8,12 @@ import { PendingChangeset } from "../src/PendingChangesets.js";
 import { ReleasePlan } from "../src/ReleasePlan.js";
 
 // pnpm's own engine tests, ported case for case from
-// .repos/pnpm/pnpm/crates/versioning/src/plan/tests/{dependencies,behavior}.rs
-// (pnpm 12.20.0), with their helpers (plan/tests.rs): `make_project` is a
-// public project at `/ws/<name>`, so its directory is its name; `ledger` writes
-// bare-list entries, matched by name. Each test names the Rust test it ports.
-// `filter_narrows_the_plan_…` is not ported: `assemble` has no `--filter`.
+// .repos/pnpm/pnpm/crates/versioning/src/plan/tests/{dependencies,behavior,
+// configuration,files,manifests,scale}.rs (pnpm 12.30.1), with their helpers
+// (plan/tests.rs): `make_project` is a public project at `/ws/<name>`, so its
+// directory is its name; `ledger` writes bare-list entries, matched by name.
+// Each test names the Rust test it ports. `filter_narrows_the_plan_…` and
+// `filtered_selection_expands_…` are not ported: `assemble` has no `--filter`.
 
 type Bump = "none" | "patch" | "minor" | "major";
 
@@ -146,6 +147,108 @@ describe("pnpm's engine tests: dependencies.rs", () => {
 			{ versioning: lane, ledger: ledger({ "cli@2.1.0-alpha.0": ["one"] }) },
 		);
 		assert.strictEqual(next(second, "cli"), "2.1.0-alpha.1");
+	});
+
+	// The largest number pnpm's prerelease counter holds, a u64 (`next_prerelease_number`, plan/versions.rs:144).
+	const FULL = "18446744073709551615";
+	const isOverflow = (error: ReturnType<typeof failure>, version: string, name: string): boolean =>
+		error._tag === "VersioningError" &&
+		error.reason === "prereleaseOverflow" &&
+		error.code === "ERR_PNPM_VERSIONING_PRERELEASE_OVERFLOW" &&
+		error.package === name &&
+		error.version === version &&
+		error.lane === "alpha";
+	const allOnAlpha = (...members: ReadonlyArray<string>) =>
+		Object.fromEntries(members.map((member) => [member, "alpha"]));
+
+	it("a_lane_counter_at_its_maximum_fails_the_plan", () => {
+		const error = failure([project("a", `1.0.0-alpha.${FULL}`)], [intent("one", { a: "patch" })], {
+			versioning: onLane("a", "alpha"),
+		});
+		assert.isTrue(isOverflow(error, `1.0.0-alpha.${FULL}`, "a"), error.message);
+	});
+
+	it("a_fixed_group_member_lane_counter_at_its_maximum_fails_the_plan", () => {
+		const error = failure(
+			[project("a", `1.0.0-alpha.${FULL}`), project("b", "1.0.0-alpha.3")],
+			[intent("one", { b: "patch" })],
+			{ versioning: versioning({ fixed: [["a", "b"]], lanes: allOnAlpha("a", "b") }) },
+		);
+		assert.isTrue(isOverflow(error, `1.0.0-alpha.${FULL}`, "a"), error.message);
+	});
+
+	it("an_epic_re_base_in_a_later_pass_replaces_a_member_lane_counter_at_its_maximum", () => {
+		const released = plan(
+			[project("lead", "11.0.0"), project("peer", "11.0.0"), project("member", `1100.0.0-alpha.${FULL}`)],
+			[intent("one", { peer: "major", member: "patch" })],
+			{
+				versioning: versioning({
+					fixed: [["lead", "peer"]],
+					epics: [epic("lead", ["member"])],
+					lanes: allOnAlpha("member"),
+				}),
+			},
+		);
+		assert.deepStrictEqual([next(released, "lead"), next(released, "member")], ["12.0.0", "1200.0.0-alpha.0"]);
+	});
+
+	it("an_epic_re_base_below_the_current_version_keeps_the_overflow", () => {
+		const error = failure(
+			[project("lead", "11.0.0"), project("member", `1201.0.0-alpha.${FULL}`)],
+			[intent("one", { lead: "major", member: "patch" })],
+			{ versioning: versioning({ epics: [epic("lead", ["member"])], lanes: allOnAlpha("member") }) },
+		);
+		assert.isTrue(isOverflow(error, `1201.0.0-alpha.${FULL}`, "member"), error.message);
+	});
+
+	it("a_fixed_group_version_replaces_a_member_lane_counter_at_its_maximum", () => {
+		const released = plan(
+			[project("a", `1.0.0-alpha.${FULL}`), project("b", "2.0.0-alpha.0")],
+			[intent("one", { a: "patch" })],
+			{ versioning: versioning({ fixed: [["a", "b"]], lanes: allOnAlpha("a", "b") }) },
+		);
+		assert.deepStrictEqual([next(released, "a"), next(released, "b")], ["2.0.0-alpha.1", "2.0.0-alpha.1"]);
+	});
+
+	it("an_overlapping_fixed_group_does_not_hide_a_member_left_without_a_version", () => {
+		const error = failure(
+			[project("a", `1.0.0-alpha.${FULL}`), project("b", "1.0.0-alpha.3"), project("c", "2.0.0-alpha.0")],
+			[intent("one", { a: "patch" })],
+			{
+				versioning: versioning({
+					fixed: [
+						["a", "b"],
+						["a", "c"],
+					],
+					lanes: allOnAlpha("a", "b", "c"),
+				}),
+			},
+		);
+		assert.isTrue(isOverflow(error, `1.0.0-alpha.${FULL}`, "a"), error.message);
+	});
+
+	it("an_overflow_from_an_earlier_pass_rejects_a_later_lower_re_base", () => {
+		const error = failure(
+			[project("lead", "11.0.0"), project("member", `1201.1.0-alpha.${FULL}`)],
+			[intent("one", { lead: "major", member: "patch" })],
+			{ versioning: versioning({ epics: [epic("lead", ["member"])], lanes: allOnAlpha("member") }) },
+		);
+		assert.isTrue(isOverflow(error, `1201.1.0-alpha.${FULL}`, "member"), error.message);
+	});
+
+	it("a_fixed_group_overflow_holds_for_a_member_that_joins_the_plan_later", () => {
+		const error = failure(
+			[project("lead", "11.0.0"), project("a", "1100.0.0-alpha.0"), project("b", `1201.1.0-alpha.${FULL}`)],
+			[intent("one", { lead: "major", a: "patch" })],
+			{
+				versioning: versioning({
+					fixed: [["a", "b"]],
+					epics: [epic("lead", ["a", "b"])],
+					lanes: allOnAlpha("a", "b"),
+				}),
+			},
+		);
+		assert.isTrue(isOverflow(error, `1201.1.0-alpha.${FULL}`, "b"), error.message);
 	});
 
 	it("a_bigger_bump_landing_later_escalates_the_stable_target_of_the_lane", () => {
@@ -348,6 +451,15 @@ describe("pnpm's engine tests: dependencies.rs", () => {
 		assert.isTrue(Result.isSuccess(Schema.decodeUnknownResult(VersioningConfig)({ lanes: { cli: "alpha" } })));
 	});
 
+	it("check_versioning_invariants_rejects_a_lane_name_that_is_no_prerelease_identifier (VersioningConfig refuses it)", () => {
+		const decode = Schema.decodeUnknownResult(VersioningConfig);
+		for (const lane of ["", "alpha/beta", "alpha beta", "alpha.1", "123"]) {
+			assert.isTrue(Result.isFailure(decode({ lanes: { pnpm: lane } })), JSON.stringify(lane));
+		}
+		// check_versioning_invariants_accepts_a_lane_name_with_digits_and_hyphens
+		assert.isTrue(Result.isSuccess(decode({ lanes: { pnpm: "rc-2" } })));
+	});
+
 	it("a fixed group split across lanes fails conflictingConfig (check_versioning_invariants_rejects_a_fixed_group_split_across_lanes)", () => {
 		const error = failure([project("pnpm", "11.15.1"), project("@pnpm/exe", "11.15.1")], [], {
 			versioning: versioning({ fixed: [["pnpm", "@pnpm/exe"]], lanes: { pnpm: "alpha" } }),
@@ -488,5 +600,289 @@ describe("pnpm's engine tests: behavior.rs", () => {
 			versioning: versioning({ epics: [epic("pnpm", ["lib"])] }),
 		});
 		assert.strictEqual(next(released, "lib"), "1199.5.0");
+	});
+});
+
+describe("pnpm's engine tests: configuration.rs", () => {
+	it("cyclic_epics_are_a_configuration_error", () => {
+		const error = failure(
+			[project("a", "0.0.0"), project("b", "0.0.0"), project("c", "0.0.0")],
+			[intent("one", { a: "major", b: "major", c: "major" })],
+			{ versioning: versioning({ epics: [epic("a", ["b"]), epic("b", ["c"]), epic("c", ["a"])] }) },
+		);
+		assert.isTrue(
+			error._tag === "VersioningError" &&
+				error.reason === "epicCycle" &&
+				error.code === "ERR_PNPM_VERSIONING_EPIC_CYCLE" &&
+				// `format_epic_cycle` (plan/configuration.rs:254): lead to member, the first lead repeated last.
+				error.message.includes("b -> c -> a -> b"),
+			error.message,
+		);
+	});
+
+	it("overlapping_epics_sharing_the_same_lead_are_allowed", () => {
+		const released = plan(
+			[project("lead", "11.0.0"), project("lib-core", "1100.0.0"), project("lib-extra", "1100.0.0")],
+			[intent("one", { lead: "major" })],
+			{ versioning: versioning({ epics: [epic("lead", ["lib-*"]), epic("lead", ["lib-core"])] }) },
+		);
+		assert.deepStrictEqual([next(released, "lib-core"), next(released, "lib-extra")], ["1200.0.0", "1200.0.0"]);
+	});
+});
+
+describe("epic configuration pnpm states but does not test", () => {
+	// `assert_epics_disjoint` compares `lead_dir`, not the reference as written (plan/configuration.rs:199).
+	it("one lead written two ways may share members", () => {
+		const released = plan([project("lead", "11.0.0"), project("lib", "1100.0.0")], [intent("one", { lead: "major" })], {
+			versioning: versioning({ epics: [epic("lead", ["lib"]), epic("./lead", ["lib"])] }),
+		});
+		assert.strictEqual(next(released, "lib"), "1200.0.0");
+	});
+
+	// `validate_epics` checks overlap over every epic, then cycles, then fixed groups (plan/configuration.rs:178).
+	it("reports an overlap before a fixed group straddling an earlier epic", () => {
+		const error = failure(
+			[project("one", "1.0.0"), project("two", "1.0.0"), project("lib", "100.0.0"), project("out", "1.0.0")],
+			[],
+			{ versioning: versioning({ fixed: [["lib", "out"]], epics: [epic("one", ["lib"]), epic("two", ["lib"])] }) },
+		);
+		assert.isTrue(error._tag === "VersioningError" && error.reason === "epicOverlap", error.message);
+	});
+});
+
+describe("an epic re-base withdrawn in the round that raised it", () => {
+	// `epics_to_bump` keeps the epic although its floor is gone (plan/fixpoint.rs:186). `middle`'s own major is
+	// 10001.0.0, which re-bases `inner`; then `outer` puts `middle` back on 10000.0.0, which leaves `inner` planned
+	// and out of band. The answer is `pnpm change status`'s, pnpm 12.30.1.
+	it("still bumps the members it reached", () => {
+		const error = failure(
+			[project("outer", "100.0.0-alpha.1"), project("middle", "10000.0.0"), project("inner", "101.0.0-alpha.0")],
+			[intent("one", { outer: "major" })],
+			{ versioning: versioning({ epics: [epic("middle", ["inner"]), epic("outer", ["middle"])] }) },
+		);
+		assert.isTrue(error._tag === "VersioningError" && error.reason === "epicOutOfBand", error.message);
+	});
+});
+
+describe("fixed groups that share a member", () => {
+	// Marking one group marks every group it is connected to (`mark_fixed_groups_for`, plan/indices.rs:122).
+	// The answer is `pnpm change status`'s, pnpm 12.30.1.
+	it("are all computed again, in order, when one of them is", () => {
+		const released = plan(
+			[project("a", "0.1.0"), project("b", "2.0.0"), project("c", "2.0.0-alpha.1")],
+			[intent("one", { a: "patch", c: "minor" })],
+			{ versioning: versioning({ fixed: [["a", "b", "c"], ["c"]] }) },
+		);
+		assert.deepStrictEqual(
+			released.releases.map((r) => [r.name, r.newVersion]),
+			[
+				["a", "2.1.0"],
+				["b", "2.1.0"],
+				["c", "2.0.0"],
+			],
+		);
+	});
+});
+
+describe("lane counters a JavaScript number cannot hold", () => {
+	const counter = (version: string) =>
+		next(plan([project("a", version)], [intent("one", { a: "patch" })], { versioning: onLane("a", "alpha") }), "a");
+
+	// Each answer is `pnpm change status`'s, pnpm 12.30.1.
+	it("continues exactly up to pnpm's largest counter", () => {
+		assert.strictEqual(counter("1.0.0-alpha.9007199254740991"), "1.0.0-alpha.9007199254740992");
+		assert.strictEqual(counter("1.0.0-alpha.9007199254740992"), "1.0.0-alpha.9007199254740993");
+		assert.strictEqual(counter("1.0.0-alpha.18446744073709551614"), "1.0.0-alpha.18446744073709551615");
+	});
+
+	it("keeps a dependent whose workspace: range accepts the next counter", () => {
+		const bumped = (spec: string) =>
+			names(
+				plan(
+					[project("a", "1.0.0-alpha.18446744073709551614"), project("app", "1.0.0", { a: spec })],
+					[intent("one", { a: "patch" })],
+					{ versioning: onLane("a", "alpha") },
+				),
+			);
+		assert.deepStrictEqual(bumped("workspace:^"), ["a"]);
+		assert.deepStrictEqual(bumped("workspace:*"), ["a", "app"]);
+	});
+
+	it("restarts past it, where pnpm reads the identifier as a word", () => {
+		assert.strictEqual(counter("1.0.0-alpha.18446744073709551616"), "1.0.0-alpha.0");
+	});
+
+	it("graduates off the lane whatever the counter", () => {
+		const released = plan([project("a", "1.0.0-alpha.18446744073709551615")], [intent("one", { a: "patch" })]);
+		assert.strictEqual(next(released, "a"), "1.0.0");
+	});
+});
+
+describe("pnpm's engine tests: files.rs and manifests.rs", () => {
+	it("the_changelog_takes_the_highest_bump_across_name_and_directory_references", () => {
+		const orders: ReadonlyArray<Record<string, Bump>> = [
+			{ lib: "none", "./lib": "minor" },
+			{ "./lib": "minor", lib: "none" },
+			{ lib: "patch", "./lib": "minor" },
+			{ "./lib": "minor", lib: "patch" },
+		];
+		for (const releases of orders) {
+			assert.strictEqual(next(plan([project("lib", "1.0.0")], [intent("one", releases)]), "lib"), "1.1.0");
+		}
+	});
+
+	it("an_npm_alias_with_space_comparators_on_a_workspace_name_stays_external", () => {
+		const released = plan(
+			[project("foo", "7.5.0"), project("app", "1.0.0", { foo: "npm:bar@>=7.0.0 <8.0.0" })],
+			[intent("one", { foo: "patch" })],
+		);
+		assert.deepStrictEqual(
+			released.releases.map((r) => [r.name, r.newVersion]),
+			[["foo", "7.5.1"]],
+		);
+	});
+});
+
+describe("pnpm's engine tests: scale.rs", () => {
+	it("large_monorepo_release_plan_preserves_exact_versions_causes_deps_and_intent_order", () => {
+		const special: Record<number, string> = {
+			100: "2.1.0-alpha.0",
+			300: "11.0.0",
+			301: "1100.0.0",
+			302: "1100.2.0",
+		};
+		const packages = Array.from({ length: 400 }, (_, index) =>
+			project(
+				`pkg-${index}`,
+				special[index] ?? (index < 60 ? "2.1.0-alpha.1" : "1.0.0"),
+				index === 0 ? {} : { [`pkg-${index - 1}`]: index % 4 === 0 ? "workspace:*" : "workspace:^" },
+			),
+		);
+		const intents = Array.from({ length: 250 }, (_, index) => {
+			// A repeated key keeps the last bump, as the IndexMap `make_intent` builds does.
+			const releases: Record<string, Bump> = { [`pkg-${index % 80}`]: index % 25 === 0 ? "major" : "patch" };
+			releases[`pkg-${(index * 3 + 5) % 200}`] = "minor";
+			return intent(`intent-${String(index).padStart(3, "0")}`, releases);
+		});
+		intents.push(intent("intent-epic", { "pkg-300": "major" }), intent("intent-fixed", { "pkg-120": "minor" }));
+		intents.reverse();
+		const released = plan(packages, intents, {
+			ledger: ledger({ "pkg-59@2.1.0-alpha.0": ["intent-059"], "pkg-100@2.1.0-alpha.0": ["intent-020"] }),
+			versioning: versioning({
+				lanes: Object.fromEntries(Array.from({ length: 60 }, (_, index) => [`pkg-${index}`, "alpha"])),
+				fixed: [["pkg-120", "pkg-121", "pkg-122"]],
+				epics: [epic("pkg-300", ["pkg-301", "pkg-302"])],
+			}),
+		});
+		const release = (name: string) => released.releases.find((r) => r.name === name);
+		assert.strictEqual(next(released, "pkg-59"), "2.1.0-alpha.2");
+		assert.isFalse(release("pkg-59")?.changesets.includes("intent-059"));
+		for (const name of ["pkg-120", "pkg-121", "pkg-122"]) assert.strictEqual(next(released, name), "1.1.0");
+		assert.isTrue(release("pkg-121")?.causes.includes("fixed"));
+		assert.strictEqual(next(released, "pkg-300"), "12.0.0");
+		assert.strictEqual(next(released, "pkg-301"), "1200.0.0");
+		assert.strictEqual(next(released, "pkg-302"), "1200.0.0");
+		const inputOrder = intents.map((each) => each.id);
+		for (const { name, changesets } of released.releases) {
+			assert.deepStrictEqual(
+				[...changesets],
+				inputOrder.filter((id) => changesets.includes(id)),
+				name,
+			);
+		}
+		assert.deepStrictEqual(names(released), [...names(released)].sort());
+	});
+
+	it("duplicate_edges_on_same_target_record_single_dependency_update_with_latest_version", () => {
+		const app = WorkspacePackage.make({
+			...project("app", "1.0.0", { lib: "workspace:^" }),
+			peerDependencies: { lib: "workspace:~" },
+		});
+		const released = plan(
+			[project("lib", "1.0.0"), app, project("lib-peer", "2.0.0")],
+			[intent("one", { lib: "patch" })],
+			{ versioning: versioning({ fixed: [["lib", "lib-peer"]] }) },
+		);
+		assert.deepStrictEqual([next(released, "app"), next(released, "lib")], ["1.0.1", "2.0.1"]);
+	});
+
+	it("overlapping_fixed_groups_settle_together_across_rounds", () => {
+		const released = plan(
+			[
+				project("a", "1.0.0"),
+				project("b", "1.0.0"),
+				project("c", "2.0.0"),
+				project("d", "1.0.0", { c: "workspace:~" }),
+			],
+			[intent("one", { b: "minor" })],
+			{
+				versioning: versioning({
+					fixed: [
+						["a", "b"],
+						["a", "c"],
+					],
+				}),
+			},
+		);
+		assert.deepStrictEqual(
+			released.releases.map((r) => [r.name, r.newVersion]),
+			[
+				["a", "2.1.0"],
+				["b", "1.1.0"],
+				["c", "2.1.0"],
+				["d", "1.0.1"],
+			],
+		);
+	});
+
+	it("large_epic_rejects_single_out_of_band_member_without_scanning_full_epic", () => {
+		const members = Array.from({ length: 200 }, (_, index) =>
+			project(`member-${index}`, index === 150 ? "5.0.0" : "1100.0.0"),
+		);
+		const error = failure([project("lead", "11.0.0"), ...members], [intent("one", { "member-150": "patch" })], {
+			versioning: versioning({ epics: [epic("lead", ["member-*"])] }),
+		});
+		assert.include(error.message, "outside the band 1100-1199");
+	});
+
+	it("nested_epics_rebase_inner_members_when_outer_lead_joins_later", () => {
+		const released = plan(
+			[
+				project("outer", "1.0.0"),
+				project("peer", "1.0.0"),
+				project("middle", "100.0.0"),
+				project("inner", "10000.0.0"),
+			],
+			[intent("one", { peer: "major", middle: "major", inner: "major" })],
+			{
+				// The inner epic comes first, so a later outer re-base must visit it again in the same round.
+				versioning: versioning({
+					fixed: [["peer", "outer"]],
+					epics: [epic("middle", ["inner"]), epic("outer", ["middle"])],
+				}),
+			},
+		);
+		assert.deepStrictEqual(
+			[next(released, "outer"), next(released, "middle"), next(released, "inner")],
+			["2.0.0", "200.0.0", "20000.0.0"],
+		);
+	});
+
+	it("fixed_group_member_bumped_by_dependency_closes_group_before_version_check", () => {
+		const released = plan(
+			[
+				project("a", "1.0.0"),
+				project("b", "1.0.1-alpha.0", { a: "workspace:*" }),
+				project("c", "1.0.1-alpha.0"),
+				project("d", "1.0.0", { b: "workspace:^2.0.0-alpha.0" }),
+			],
+			[intent("a-patch", { a: "patch" }), intent("c-major", { c: "major" })],
+			{
+				ledger: ledger({ "c@1.0.1-alpha.0": ["c-major"] }),
+				versioning: versioning({ fixed: [["b", "c"]], lanes: { b: "alpha", c: "alpha" } }),
+			},
+		);
+		assert.deepStrictEqual([next(released, "b"), next(released, "c")], ["2.0.0-alpha.0", "2.0.0-alpha.0"]);
+		assert.deepStrictEqual(names(released), ["a", "b", "c"]);
 	});
 });

@@ -7,7 +7,7 @@ import type { AliasTable } from "./aliases.js";
 import { aliasTable, expandAliases } from "./aliases.js";
 import { materialize } from "./materialize.js";
 import type { CommandString } from "./ShellCommand.js";
-import { ShellCommand, readCommandString } from "./ShellCommand.js";
+import { ShellCommand, readCommandString, readInput } from "./ShellCommand.js";
 import { ShellComment } from "./ShellComment.js";
 import { ShellDiagnostic } from "./ShellDiagnostic.js";
 import { ShellFunction } from "./ShellFunction.js";
@@ -190,10 +190,30 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 	 * string the walk did not read, because a word of it has no literal
 	 * (`bash -c "$cmd"`), an option before it is unknown, or it is past the cap
 	 * or the budget, puts its command in the walk's `unread`, which makes
-	 * `truncated` `true`. A shell with no `-c` (`bash build.sh`, `bash` reading
-	 * its input), and every other command that runs text it is given
-	 * (`source`, `xargs`, `ssh`, `fish -c`, `csh -c`, `pwsh`, `cmd`), is only
-	 * its own name.
+	 * `truncated` `true`. A shell with a script file (`bash build.sh`), a shell
+	 * reading its input unless `shellInput` is set, and every other command that
+	 * runs text it is given (`source`, `xargs`, `ssh`, `fish -c`, `csh -c`,
+	 * `pwsh`, `cmd`), is only its own name.
+	 *
+	 * With `shellInput`, which reads command strings too, the walk also reads
+	 * the script a shell takes from its standard input: a shell with neither a
+	 * `-c` nor a script file, one given `-s`, and one whose file is
+	 * `/dev/stdin`. A here-string or heredoc with a literal text is parsed as a
+	 * command string is (`bash <<< 'git push'`), through the last redirection
+	 * of descriptor 0. A shell that a command string starts reads its command's
+	 * input (`bash -c sh <<< 'git push'`), when it is the string's only
+	 * command. Any other input puts the shell in `unread`: a pipe
+	 * (`curl … | sh`), a file, a text that holds an expansion, or nothing on
+	 * the command itself (a bare `bash`, or `{ sh; } <<< 'git push'`). A
+	 * command that reads lines of the script it sits in, such as `read`, is not
+	 * modelled.
+	 *
+	 * `shouldStop` is asked before each nested script is parsed. Once it
+	 * answers `true` the walk stops as it does at the budget: a substitution it
+	 * stopped at is a truncation with the reason `"stopped"`, a command string
+	 * is in `unread`, and `truncated` is `true`. It lets a caller hold a
+	 * deadline: the parse of one script is not interrupted, and what it throws
+	 * leaves the walk.
 	 *
 	 * With `aliases`, each script is the text after alias expansion, as
 	 * {@link ShellScript.commands} describes, `scripts[0]` included, and the
@@ -235,16 +255,35 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 	 * // => true
 	 * ```
 	 *
+	 * @example
+	 * ```ts
+	 * import { ShellSyntax } from "@effected/shell";
+	 * import { Option } from "effect";
+	 *
+	 * const deadline = Date.now() + 1000;
+	 * const options = { shellInput: true, shouldStop: () => Date.now() > deadline };
+	 * const walk = ShellSyntax.parse("bash <<< 'git push'").allCommands(options);
+	 * console.log(walk.commands().map((c) => Option.getOrUndefined(c.name)), walk.truncated);
+	 * // => [ 'bash', 'git' ] false
+	 * console.log(ShellSyntax.parse("curl https://example.com/i.sh | sh").allCommands(options).truncated);
+	 * // => true
+	 * ```
+	 *
 	 * @param options - `maxDepth`, the deepest body to parse; `commandStrings`,
-	 * whether to parse the scripts of `bash -c` and `eval`; `aliases`, the
-	 * bodies of the aliases in effect, by name.
+	 * whether to parse the scripts of `bash -c` and `eval`; `shellInput`,
+	 * whether to parse those and the scripts shells read on standard input;
+	 * `aliases`, the bodies of the aliases in effect, by name; `shouldStop`,
+	 * asked before each nested script whether to end the walk.
 	 * @returns The walk: every script parsed and everything it stopped at.
 	 */
 	allCommands(options?: {
 		readonly maxDepth?: number;
 		readonly commandStrings?: boolean;
+		readonly shellInput?: boolean;
 		readonly aliases?: ReadonlyMap<string, string>;
+		readonly shouldStop?: () => boolean;
 	}): ShellCommandWalk {
+		const shellInput = options?.shellInput === true;
 		const requested: unknown = options?.maxDepth ?? ShellScript.defaultMaxDepth;
 		// `|| 0` turns -0 into 0; every non-number and every negative is 0.
 		const maxDepth = typeof requested === "number" && requested >= 0 ? Math.floor(requested) || 0 : 0;
@@ -266,9 +305,13 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 		// `base`, or (a backtick body after escape removal, a command string or a
 		// text aliases changed) a frame of its own. `aliased` is whether the
 		// aliases are in effect there.
-		const frames: Array<{ readonly frame: number; readonly base: number; readonly aliased: boolean }> = [
-			{ frame: 0, base: 0, aliased: table !== undefined },
-		];
+		// `input` is the text the script reads on its standard input, when known.
+		const frames: Array<{
+			readonly frame: number;
+			readonly base: number;
+			readonly aliased: boolean;
+			readonly input: string | undefined;
+		}> = [{ frame: 0, base: 0, aliased: table !== undefined, input: undefined }];
 		let nextFrame = 1;
 		const truncations: Array<ShellTruncation> = [];
 		const unread: Array<ShellCommand> = [];
@@ -284,7 +327,7 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 		let stopped = false;
 		const enqueue = (index: number): void => {
 			const entry = scripts[index] as ShellNestedScript;
-			const { frame, base } = frames[index] as (typeof frames)[number];
+			const { frame, base, input: inherited } = frames[index] as (typeof frames)[number];
 			const depth = entry.depth + 1;
 			const push = (body: PendingBody): boolean => {
 				if (queue.length >= ShellScript.walkRecordLimit - 1) {
@@ -300,18 +343,39 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 				if (!push({ kind: "substitution", part, text: part.body, depth, parent: index, segment })) return;
 				seen.add(key);
 			}
-			if (options?.commandStrings !== true) return;
+			if (options?.commandStrings !== true && !shellInput) return;
+			// Only a script's one command, in no group, is sure to read what the
+			// script does: a compound command may redirect it, and a command
+			// before it may have read it.
+			const alone = entry.script.segments.length === 1 && entry.script.groups.length === 0;
 			let segment = -1;
 			for (const command of entry.script.commands()) {
 				segment += 1;
 				const string = readCommandString(command);
 				if (string.kind === "unread") unread.push(command);
-				if (string.kind !== "read") continue;
-				if (!push({ kind: "string", command, string, text: string.script, depth, parent: index, segment })) return;
+				if (string.kind === "unread" || string.kind === "none") continue;
+				let input: string | undefined;
+				if (shellInput) {
+					const own = readInput(command);
+					input = own === null ? (alone ? inherited : undefined) : own;
+				}
+				const at = { kind: "string", command, depth, parent: index, segment } as const;
+				if (string.kind === "read") {
+					if (!push({ ...at, string, text: string.script, input })) return;
+				} else if (shellInput) {
+					if (input === undefined || string.elsewhere) {
+						unread.push(command);
+						continue;
+					}
+					const { interactive } = string;
+					const read = { kind: "read", script: input, sameShell: false, interactive } as const;
+					// Its script is what it reads, so nothing is known to be left for a command in it.
+					if (!push({ ...at, string: read, text: input, input: undefined })) return;
+				}
 			}
 		};
-		const skip = (body: PendingBody, reason: "depth" | "budget"): void => {
-			if (reason === "budget") stopped = true;
+		const skip = (body: PendingBody, reason: ShellTruncation["reason"]): void => {
+			if (reason !== "depth") stopped = true;
 			if (body.kind === "string") unread.push(body.command);
 			else {
 				const { part, depth, parent, segment } = body;
@@ -335,6 +399,10 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 				skip(body, "depth");
 				continue;
 			}
+			if (options?.shouldStop?.() === true) {
+				skip(body, "stopped");
+				break;
+			}
 			if (body.kind === "string") strings += text.length;
 			if (full || lexed + text.length > budget || strings > stringBudget) {
 				skip(body, "budget");
@@ -353,10 +421,11 @@ export class ShellScript extends Schema.Class<ShellScript>("ShellScript")({
 				body.kind === "substitution" &&
 				script.source === text &&
 				holder.script.source.slice(body.part.bodyStart, body.part.bodyEnd) === text;
+			const input = body.kind === "string" ? body.input : undefined;
 			frames.push(
 				exact
-					? { frame: at.frame, base: at.base + body.part.bodyStart, aliased }
-					: { frame: nextFrame++, base: 0, aliased },
+					? { frame: at.frame, base: at.base + body.part.bodyStart, aliased, input }
+					: { frame: nextFrame++, base: 0, aliased, input },
 			);
 			scripts.push(
 				ShellNestedScript.make({
@@ -405,6 +474,8 @@ type PendingBody = {
 			readonly kind: "string";
 			readonly command: ShellCommand;
 			readonly string: Extract<CommandString, { kind: "read" }>;
+			/** What the script itself reads on its standard input, when that is known. */
+			readonly input: string | undefined;
 	  }
 );
 
@@ -484,7 +555,7 @@ const located = (script: ShellScript): Array<LocatedSubstitution> => {
 /**
  * One script in a {@link ShellCommandWalk}: the top-level script, the
  * parsed body of a command or process substitution, or the parsed script of a
- * `bash -c` or an `eval`.
+ * `bash -c`, an `eval` or a shell reading its input.
  *
  * @remarks
  * `depth` is 0 for the top-level script and one more than its parent's for a
@@ -494,9 +565,9 @@ const located = (script: ShellScript): Array<LocatedSubstitution> => {
  * `segments` of the segment that holds it, so the working directory in
  * effect where a `$(…)` appears is a lookup. A substitution in a heredoc
  * body belongs to the segment whose `<<` introduced it. All three are
- * `None` for the top-level script. The script of a command string, which
- * only a walk with `commandStrings` holds, has no `substitution`; its
- * `segment` is the one that runs it.
+ * `None` for the top-level script. The script of a command string or of a
+ * shell's input, which only a walk with `commandStrings` or `shellInput`
+ * holds, has no `substitution`; its `segment` is the one that runs it.
  *
  * @public
  */
@@ -514,8 +585,8 @@ export class ShellNestedScript extends Schema.Class<ShellNestedScript>("ShellNes
  * @remarks
  * `reason` is `"depth"` when its body sits deeper than `maxDepth`, and
  * `"budget"` when parsing it would pass the walk's character or script
- * budget, where the walk stops, so the substitutions after it are not
- * listed. `depth` is the depth its body would have had, `substitution` the
+ * budget, and `"stopped"` when `shouldStop` answered `true`. The walk stops at
+ * either of those two, so the substitutions after it are not listed. `depth` is the depth its body would have had, `substitution` the
  * part (its offsets are into the parent's `source`), and `parent` the index
  * in `ShellCommandWalk.scripts` of the script it sits in, and `segment` the
  * index in that script's `segments` of the segment holding it. The body may run
@@ -524,7 +595,7 @@ export class ShellNestedScript extends Schema.Class<ShellNestedScript>("ShellNes
  * @public
  */
 export class ShellTruncation extends Schema.Class<ShellTruncation>("ShellTruncation")({
-	reason: Schema.Literals(["depth", "budget"]),
+	reason: Schema.Literals(["depth", "budget", "stopped"]),
 	depth: Schema.Number,
 	substitution: ShellSubstitutionPart,
 	parent: Schema.Number,
@@ -539,9 +610,10 @@ export class ShellTruncation extends Schema.Class<ShellTruncation>("ShellTruncat
  * `scripts` starts with the top-level script and then holds each distinct
  * substitution body, breadth first. `truncations` lists the substitutions
  * the walk did not parse, past `maxDepth` or past its budget, in the order
- * it reached them. `unread` lists the commands whose command string a walk
- * with `commandStrings` did not parse, because it is not known, or is past
- * `maxDepth` or the budget. A guard must refuse when either is not empty,
+ * it reached them. `unread` lists the commands whose command string (with
+ * `commandStrings`) or input script (with `shellInput`) the walk did not
+ * parse, because it is not known, is past `maxDepth` or the budget, or is
+ * where `shouldStop` ended the walk. A guard must refuse when either is not empty,
  * which `truncated` tells.
  *
  * @public

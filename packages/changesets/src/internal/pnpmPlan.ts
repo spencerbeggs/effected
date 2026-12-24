@@ -1,79 +1,82 @@
 /**
  * pnpm's native release planner, a port of `assemble_release_plan`
- * (`.repos/pnpm/pnpm/crates/versioning/src/plan.rs:128`, pnpm 12.20.0) and
+ * (`.repos/pnpm/pnpm/crates/versioning/src/plan.rs:152`, pnpm 12.30.1) and
  * the modules it calls. Pure: it reads only its input and throws only the
  * private {@link Halt}, which {@link planPnpm} turns into a `Result`.
  *
  * The rules, each where pnpm states it:
  *
  * - Projects are keyed by workspace-relative directory, `normalize_project_dir`
- *   spelled (ledger.rs:356; `to_project_dir`, plan/project_refs.rs:16), so the
+ *   spelled (ledger.rs:419; `to_project_dir`, plan/project_refs.rs:27), so the
  *   root is `""`. A reference is a name, or a `./` directory
- *   (`ref_to_dirs`, plan/project_refs.rs:52); a name two projects publish
+ *   (`ref_to_dirs`, plan/project_refs.rs:82); a name two projects publish
  *   resolves to both, and every caller refuses that.
  * - A participant has a name, a semver version, and is not in
- *   `versioning.ignore` (`releasable_participants`, plan/project_refs.rs:117).
+ *   `versioning.ignore` (`releasable_participants`, plan/project_refs.rs:147).
  *   `private` does not exclude it.
  * - Internal edges are production dependencies only (`dependencies`,
  *   `optionalDependencies`, `peerDependencies`), devDependencies never
- *   (plan.rs:28-32). A `workspace:` spec names its alias target; a plain range
+ *   (plan.rs:53-57). A `workspace:` spec names its alias target; a plain range
  *   or `catalog:` spec on a workspace name is internal too
- *   (`internal_dep_target_name`, plan/project_refs.rs:208).
+ *   (`internal_dep_target_name`, plan/project_refs.rs:242).
  * - Intents resolve every key, consumed ones included: an unknown key is
  *   `UnknownPackage`, an ambiguous one `AmbiguousPackage`, and a real bump of
  *   a non-participant `UnreleasablePackage` (`resolve_intents`,
- *   plan/configuration.rs:215-269). Two keys reaching one project keep the
+ *   plan/configuration.rs:304-358). Two keys reaching one project keep the
  *   higher bump.
  * - The ledger is indexed per directory (`build_consumption_index`,
- *   ledger.rs:280): a bare-list entry resolves its name, failing
+ *   ledger.rs:314): a bare-list entry resolves its name, failing
  *   `AmbiguousLedgerEntry` when several projects publish it.
  * - An intent is pending for a project unless the ledger records it there at
- *   any version (`collect_pending_intents`, plan/propagation.rs:315); one
+ *   any version (`index_intent_releases`, plan/indices.rs:209); one
  *   recorded only at prerelease versions is lane-consumed
- *   (`collect_lane_consumed_intents`, plan/propagation.rs:341).
+ *   (plan/indices.rs:212).
  * - Seeds: each project's highest pending bump (cause `intent`), and, for a
  *   project off every lane, its highest lane-consumed bump: graduation, also
- *   cause `intent` (`seed_bumps`, plan/propagation.rs:17-49). With no
+ *   cause `intent` (`seed_bumps`, plan/propagation.rs:19-80). With no
  *   lane-consumed intent on disk, returning to `main` plans nothing.
- * - Versions (`compute_new_version`, plan/versions.rs:28): off a lane, a
+ * - Versions (`compute_new_version`, plan/versions.rs:33): off a lane, a
  *   stable version bumps; a prerelease graduates to its stable part, escalated
  *   by the cumulative bump (the planned bump widened by every lane-consumed
- *   bump, `cumulative_bump`, plan/propagation.rs:92). On a lane the target is
+ *   bump, `cumulative_bump`, plan/indices.rs:48). On a lane the target is
  *   the same stable version, suffixed `-<lane>.<n>`, where `n` continues the
  *   current prerelease on that lane and target, else resets to 0
- *   (`next_prerelease_number`, plan/versions.rs:137). A first release
+ *   (`next_prerelease_number`, plan/versions.rs:144). A first release
  *   (an unpublished directory) keeps its manifest version, or on a lane debuts
- *   at `<stable>-<lane>.0` (plan/versions.rs:45-53, 67-69).
+ *   at `<stable>-<lane>.0` (plan/versions.rs:52-60, 74-76).
  * - A fixed group shares one version: its highest current version, bumped by
  *   the group's highest cumulative bump, on the first member's lane with the
- *   highest counter (`shared_group_version`, plan/versions.rs:192).
+ *   highest counter (`shared_group_version`, plan/versions.rs:252).
  * - An epic lead releasing a new, higher stable major re-bases every member to
  *   `<major*100>.0.0` (or a lane prerelease of it), with cause `epic`
- *   (`epic_rebase_floor`, `apply_epic_band_versions`,
- *   plan/versions.rs:223-276). A prerelease lead `X.0.0-…` still counts as
+ *   (`epic_rebase_floor`, plan/epic_bands.rs:15; `rebase_epic_members`,
+ *   plan/fixpoint.rs:222); a member that leads an epic of its own re-bases that
+ *   one too, in whatever order they are declared. A prerelease lead `X.0.0-…` still counts as
  *   major `X-1`.
- * - The fixpoint (plan.rs:352-357, `propagate_bumps`,
- *   plan/propagation.rs:111): a dependent whose materialised `workspace:`
+ * - The fixpoint (`solve_fixpoint`, plan/fixpoint.rs:67; `propagate_round`,
+ *   plan/fixpoint.rs:249): a dependent whose materialised `workspace:`
  *   range no longer accepts a dependency's new version bumps `patch` (cause
  *   `dependencies`); `workspace:^` and `workspace:~` materialise against the
  *   dependency's current version, `workspace:*` and `workspace:` to it exactly
- *   (`materialize_workspace_range`, plan/versions.rs:348). A non-`workspace:`
+ *   (`materialize_workspace_range`, plan/versions.rs:286). A non-`workspace:`
  *   spec constrains nothing, so a 1.x minor never ripples through
  *   `workspace:^` and a major does. A fixed group raises every member to its
  *   highest bump (cause `fixed`).
- * - After the fixpoint: two releases of one `name@version` fail
- *   `DuplicateRelease` (plan/propagation.rs:273); then, unless a snapshot,
+ * - After the fixpoint: a lane counter already at `u64::MAX` fails
+ *   `PrereleaseOverflow`, unless a fixed group or an epic moved the project past
+ *   it (`reject_unversioned_packages`, plan/versions.rs:194); two releases of one `name@version` fail
+ *   `DuplicateRelease` (plan/propagation.rs:170); then, unless a snapshot,
  *   every epic member's new major must sit in its band (`enforce_epic_bands`,
- *   plan/versions.rs:316) and every release's effective bump (the larger of
+ *   plan/epic_bands.rs:88) and every release's effective bump (the larger of
  *   its bump and the real version distance) must not pass `maxBump`
- *   (`enforce_max_bump`, plan/versions.rs:369).
+ *   (`enforce_max_bump`, plan/versions.rs:326).
  * - A release's intents are its pending ones plus, off a lane, its
- *   lane-consumed ones (`changelog_intents`, plan/propagation.rs:246); its
+ *   lane-consumed ones (`changelog_intents`, plan/propagation.rs:143); its
  *   causes are reported sorted; releases sort by name, then directory.
- * - Configuration is validated first (`resolve_workspace`, plan.rs:175):
+ * - Configuration is validated first (`resolve_workspace`, plan.rs:193):
  *   an ambiguous name in `ignore`, `lanes`, `fixed` or an epic lead, a fixed
- *   group across lanes, an unknown epic lead, a project in two epics, and a
- *   fixed group straddling an epic.
+ *   group across lanes, an unknown epic lead, a project in two epics, epics in
+ *   a cycle, and a fixed group straddling an epic.
  *
  * Epic selectors match with pnpm's `WildcardMatcher`, whose crate is not
  * vendored; `PnpmMatcher` restates `@pnpm/matcher`, which it mirrors (`*` is
@@ -87,7 +90,6 @@
 
 import type { VersioningConfig } from "@effected/pnpm";
 import { PnpmMatcher } from "@effected/pnpm";
-import { Range, SemVer } from "@effected/semver";
 import type { WorkspacePackage } from "@effected/workspaces";
 import { Result } from "effect";
 import type { BumpType, ReleaseType } from "../BumpType.js";
@@ -97,6 +99,8 @@ import { normalizeProjectDir } from "../Ledger.js";
 import type { PendingChangeset } from "../PendingChangesets.js";
 import type { ReleaseCause } from "../ReleaseCause.js";
 import { sortCauses } from "../ReleaseCause.js";
+import type { PnpmVersion } from "./pnpmVersion.js";
+import { MAX_COUNTER, comparePnpmVersions, parsePnpmVersion, rangeAcceptsPnpm } from "./pnpmVersion.js";
 import { parseRange } from "./versions.js";
 
 type Cause = ReleaseCause;
@@ -106,6 +110,16 @@ type PnpmError = UnknownPackageError | AmbiguousPackageError | VersioningError;
 class Halt {
 	constructor(readonly failure: PnpmError) {}
 }
+
+/** What `body` returns, or the failure it halted with. */
+const settle = <A>(body: () => A): Result.Result<A, PnpmError> => {
+	try {
+		return Result.succeed(body());
+	} catch (error) {
+		if (error instanceof Halt) return Result.fail(error.failure);
+		throw error;
+	}
+};
 
 /** One planned release, keyed by its directory. */
 export interface PnpmRelease {
@@ -153,24 +167,23 @@ export const projectDir = (relativePath: string): string =>
 
 const byKey = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-const parse = (version: string): SemVer | undefined => Result.getOrUndefined(SemVer.parseResult(version));
-const mustParse = (version: string): SemVer => {
-	const parsed = parse(version);
+const mustParse = (version: string): PnpmVersion => {
+	const parsed = parsePnpmVersion(version);
 	if (parsed === undefined) throw new Error(`pnpm planner: ${version} was admitted as a participant version`);
 	return parsed;
 };
 
-const stablePart = (version: SemVer): string => `${version.major}.${version.minor}.${version.patch}`;
-const isPrerelease = (version: SemVer): boolean => version.prerelease.length > 0;
+const stablePart = (version: PnpmVersion): string => `${version.major}.${version.minor}.${version.patch}`;
+const isPrerelease = (version: PnpmVersion): boolean => version.prerelease.length > 0;
 
-const incStable = (version: SemVer, bump: BumpType): string =>
+const incStable = (version: PnpmVersion, bump: BumpType): string =>
 	bump === "major"
 		? `${version.major + 1}.0.0`
 		: bump === "minor"
 			? `${version.major}.${version.minor + 1}.0`
 			: `${version.major}.${version.minor}.${version.patch + 1}`;
 
-/** `escalate_stable_target`, plan/versions.rs:112. */
+/** `escalate_stable_target`, plan/versions.rs:118. */
 const escalate = (target: string, bump: BumpType): string => {
 	const version = mustParse(target);
 	if (bump === "major") return version.minor === 0 && version.patch === 0 ? target : `${version.major + 1}.0.0`;
@@ -178,42 +191,73 @@ const escalate = (target: string, bump: BumpType): string => {
 	return target;
 };
 
-/** `stable_target`, plan/versions.rs:80. */
-const stableTarget = (version: SemVer, bump: BumpType): string =>
+/** `stable_target`, plan/versions.rs:87. */
+const stableTarget = (version: PnpmVersion, bump: BumpType): string =>
 	isPrerelease(version) ? escalate(stablePart(version), bump) : incStable(version, bump);
 
-/** A numeric identifier compares as its digits, as pnpm matches the tag (plan/versions.rs:88-96). */
-const preTag = (version: SemVer): string | undefined => {
-	const first = version.prerelease[0];
-	return first === undefined ? undefined : String(first);
+/** `is_prerelease_on_lane`, plan/versions.rs:95. A numeric identifier compares as its digits. */
+const isOnLane = (version: PnpmVersion, lane: string): boolean =>
+	isPrerelease(version) && String(version.prerelease[0]) === lane;
+
+/** What a version is computed from: the project's name and its current version. */
+type Current = Pick<Participant, "name" | "current">;
+
+/** A lane whose counter cannot advance past `full`'s version, `LaneOverflow` (plan/versions.rs:175). */
+class LaneOverflow {
+	constructor(
+		readonly full: Current,
+		readonly lane: string,
+	) {}
+}
+
+/** `next_prerelease_number`, plan/versions.rs:144. */
+const nextPrereleaseNumber = (project: Current, target: string, lane: string): bigint | LaneOverflow => {
+	const version = mustParse(project.current);
+	if (stablePart(version) !== target || !isOnLane(version, lane)) return 0n;
+	const n = version.prerelease[1];
+	if (typeof n !== "bigint") return 0n;
+	return n === MAX_COUNTER ? new LaneOverflow(project, lane) : n + 1n;
 };
 
-/** `next_prerelease_number`, plan/versions.rs:137. */
-const nextPrereleaseNumber = (current: SemVer, target: string, lane: string): number => {
-	if (!isPrerelease(current) || stablePart(current) !== target || preTag(current) !== lane) return 0;
-	const n = current.prerelease[1];
-	return typeof n === "number" ? n + 1 : 0;
+/**
+ * `target` itself off every lane; on one, the next prerelease of it, numbered
+ * past every version in `projects` (`rebased_member_version`,
+ * plan/epic_bands.rs:41; `shared_group_version`, plan/versions.rs:274).
+ */
+const laneVersion = (
+	target: string,
+	lane: string | undefined,
+	projects: ReadonlyArray<Current>,
+): string | LaneOverflow => {
+	if (lane === undefined) return target;
+	let highest = 0n;
+	for (const project of projects) {
+		const n = nextPrereleaseNumber(project, target, lane);
+		if (n instanceof LaneOverflow) return n;
+		if (n > highest) highest = n;
+	}
+	return `${target}-${lane}.${highest}`;
 };
 
-/** `compute_new_version`, plan/versions.rs:28. */
+/** `compute_new_version`, plan/versions.rs:33. */
 const computeNewVersion = (
-	current: string,
+	project: Current,
 	bump: BumpType,
 	lane: string | undefined,
 	cumulative: BumpType,
 	firstRelease: boolean,
-): string => {
+): string | LaneOverflow => {
+	const { current } = project;
 	const version = mustParse(current);
 	if (lane === undefined) {
 		if (firstRelease) return current;
 		return isPrerelease(version) ? escalate(stablePart(version), cumulative) : incStable(version, bump);
 	}
-	if (firstRelease) return preTag(version) === lane ? current : `${stablePart(version)}-${lane}.0`;
-	const target = stableTarget(version, cumulative);
-	return `${target}-${lane}.${nextPrereleaseNumber(version, target, lane)}`;
+	if (firstRelease) return isOnLane(version, lane) ? current : `${stablePart(version)}-${lane}.0`;
+	return laneVersion(stableTarget(version, cumulative), lane, [project]);
 };
 
-/** `materialize_workspace_range`, plan/versions.rs:348. */
+/** `materialize_workspace_range`, plan/versions.rs:286. */
 const materialize = (spec: string, dependencyVersion: string): string | undefined => {
 	if (!spec.startsWith("workspace:")) return undefined;
 	const rest = spec.slice("workspace:".length);
@@ -226,14 +270,7 @@ const materialize = (spec: string, dependencyVersion: string): string | undefine
 			: range;
 };
 
-/** `range_accepts`, plan/versions.rs:362: a range or version that does not parse accepts nothing. */
-const rangeAccepts = (range: string, version: string): boolean => {
-	const parsedRange = parseRange(range);
-	const parsedVersion = parse(version);
-	return parsedRange !== undefined && parsedVersion !== undefined && Range.satisfies(parsedVersion, parsedRange);
-};
-
-/** `parse_workspace_spec_alias`, plan/project_refs.rs:222. */
+/** `parse_workspace_spec_alias`, plan/project_refs.rs:256. */
 const workspaceAlias = (rest: string): string | undefined => {
 	const at = rest.lastIndexOf("@");
 	if (at <= 0) return undefined;
@@ -262,7 +299,6 @@ interface Participant {
 	readonly dir: string;
 	readonly name: string;
 	readonly current: string;
-	readonly private: boolean;
 	internalDeps: ReadonlyArray<InternalDep>;
 }
 
@@ -285,7 +321,7 @@ interface Intent {
 
 const PROD_FIELDS = ["dependencies", "optionalDependencies", "peerDependencies"] as const;
 
-/** The workspace's projects and references, `index_project_refs` (plan/project_refs.rs:73). */
+/** The workspace's projects and references, `index_project_refs` (plan/project_refs.rs:103). */
 class Refs {
 	readonly dirs: ReadonlySet<string>;
 	private readonly byName = new Map<string, Array<string>>();
@@ -302,7 +338,7 @@ class Refs {
 		const dir = normalizeProjectDir(reference);
 		return this.dirs.has(dir) ? [dir] : [];
 	}
-	/** `resolve_config_ref` (plan/project_refs.rs:242): unknown is skipped, ambiguous fails. */
+	/** `resolve_config_ref` (plan/project_refs.rs:276): unknown is skipped, ambiguous fails. */
 	config(reference: string, setting: string): ReadonlyArray<string> {
 		const dirs = this.refToDirs(reference);
 		if (dirs.length > 1) {
@@ -319,7 +355,7 @@ class Refs {
 	}
 }
 
-/** `internal_dep_target_name`, plan/project_refs.rs:208. */
+/** `internal_dep_target_name`, plan/project_refs.rs:242. */
 const internalTarget = (alias: string, spec: string, refs: Refs): string | undefined => {
 	if (spec.startsWith("workspace:")) {
 		const target = workspaceAlias(spec.slice("workspace:".length)) ?? alias;
@@ -329,7 +365,62 @@ const internalTarget = (alias: string, spec: string, refs: Refs): string | undef
 	return spec.startsWith("catalog:") || parseRange(spec) !== undefined ? alias : undefined;
 };
 
-/** The release-structure half of `resolve_workspace` (plan.rs:175), validated against itself. */
+/**
+ * `validate_epics`, plan/configuration.rs:178: no project under two leads, then
+ * no epic below itself, then no fixed group half in an epic. Each check covers
+ * every epic before the next one starts.
+ */
+const validateEpics = (epics: ReadonlyArray<Epic>, fixed: ReadonlyArray<ReadonlyArray<string>>): void => {
+	const epicOf = new Map<string, Epic>();
+	for (const epic of epics) {
+		for (const member of epic.members) {
+			const other = epicOf.get(member);
+			if (other !== undefined && other.leadDir !== epic.leadDir) {
+				throw new Halt(
+					new VersioningError({
+						reason: "epicOverlap",
+						directories: [member],
+						lead: other.lead,
+						secondLead: epic.lead,
+					}),
+				);
+			}
+			epicOf.set(member, epic);
+		}
+	}
+	// `assert_epics_acyclic`: climb from each epic to the one its lead is a member of.
+	const settled = new Set<Epic>();
+	for (const start of epics) {
+		const climbed: Array<Epic> = [];
+		let epic: Epic | undefined = start;
+		while (epic !== undefined && !settled.has(epic)) {
+			settled.add(epic);
+			climbed.push(epic);
+			epic = epicOf.get(epic.leadDir);
+		}
+		const from = epic === undefined ? -1 : climbed.indexOf(epic);
+		if (from === -1) continue;
+		// Lead to member, the first lead repeated last (`format_epic_cycle`).
+		const leads = climbed
+			.slice(from)
+			.map((each) => each.lead)
+			.reverse();
+		throw new Halt(new VersioningError({ reason: "epicCycle", cycle: [...leads, leads[0] as string] }));
+	}
+	for (const epic of epics) {
+		for (const group of fixed) {
+			if (!group.some((dir) => epic.members.includes(dir))) continue;
+			const outsiders = group.filter((dir) => !epic.members.includes(dir));
+			if (outsiders.length > 0) {
+				throw new Halt(
+					new VersioningError({ reason: "epicFixedGroupConflict", lead: epic.lead, directories: outsiders }),
+				);
+			}
+		}
+	}
+};
+
+/** The release-structure half of `resolve_workspace` (plan.rs:193), validated against itself. */
 const resolveWorkspace = (projects: ReadonlyArray<Project>, versioning: VersioningConfig | undefined) => {
 	const refs = new Refs(projects);
 	const ignored = new Set(
@@ -337,12 +428,12 @@ const resolveWorkspace = (projects: ReadonlyArray<Project>, versioning: Versioni
 	);
 	const participants = new Map<string, Participant>();
 	for (const project of [...projects].sort((a, b) => byKey(a.dir, b.dir))) {
-		if (project.version === undefined || parse(project.version) === undefined || ignored.has(project.dir)) continue;
+		if (project.version === undefined || parsePnpmVersion(project.version) === undefined || ignored.has(project.dir))
+			continue;
 		participants.set(project.dir, {
 			dir: project.dir,
 			name: project.name,
 			current: project.version,
-			private: project.private,
 			internalDeps: [],
 		});
 	}
@@ -372,7 +463,7 @@ const resolveWorkspace = (projects: ReadonlyArray<Project>, versioning: Versioni
 
 	const lanes = new Map<string, string>();
 	for (const [reference, lane] of Object.entries(versioning?.lanes ?? {})) {
-		for (const dir of refs.config(reference, "versioning.lanes")) lanes.set(dir, lane);
+		for (const dir of refs.config(reference, "versioning.lanes")) if (participants.has(dir)) lanes.set(dir, lane);
 	}
 
 	const declaredFixed = versioning?.fixed ?? [];
@@ -408,34 +499,13 @@ const resolveWorkspace = (projects: ReadonlyArray<Project>, versioning: Versioni
 		}
 		epics.push({ lead: epic.lead, leadDir, members });
 	}
-	// `assert_epics_disjoint` and `assert_fixed_group_fits_epic`, plan/configuration.rs:165-208.
-	const epicOf = new Map<string, string>();
-	for (const epic of epics) {
-		for (const member of epic.members) {
-			const other = epicOf.get(member);
-			if (other !== undefined && other !== epic.lead) {
-				throw new Halt(
-					new VersioningError({ reason: "epicOverlap", directories: [member], lead: other, secondLead: epic.lead }),
-				);
-			}
-			epicOf.set(member, epic.lead);
-		}
-		for (const group of fixed) {
-			if (!group.some((dir) => epic.members.includes(dir))) continue;
-			const outsiders = group.filter((dir) => !epic.members.includes(dir));
-			if (outsiders.length > 0) {
-				throw new Halt(
-					new VersioningError({ reason: "epicFixedGroupConflict", lead: epic.lead, directories: outsiders }),
-				);
-			}
-		}
-	}
+	validateEpics(epics, fixed);
 	return { refs, participants, lanes, fixed, epics };
 };
 
 type Workspace = ReturnType<typeof resolveWorkspace>;
 
-/** `resolve_intents`, plan/configuration.rs:215. */
+/** `resolve_intents`, plan/configuration.rs:304. */
 const resolveIntents = (changesets: ReadonlyArray<PendingChangeset>, workspace: Workspace): ReadonlyArray<Intent> =>
 	changesets.map((changeset) => {
 		const bumps = new Map<string, ReleaseType>();
@@ -477,7 +547,7 @@ interface Consumption {
 	readonly prereleaseOnly: ReadonlySet<string>;
 }
 
-/** `build_consumption_index`, ledger.rs:280. */
+/** `build_consumption_index`, ledger.rs:314. */
 const consumptionIndex = (ledger: Ledger | undefined, refs: Refs): ReadonlyMap<string, Consumption> => {
 	const stable = new Map<string, Set<string>>();
 	const prerelease = new Map<string, Set<string>>();
@@ -525,7 +595,7 @@ interface Assembly {
 	readonly snapshotSuffix: string | undefined;
 }
 
-/** `bump_at_least`, plan/propagation.rs:290: true when it inserted or raised. */
+/** `bump_at_least`, plan/propagation.rs:187: true when it inserted or raised. */
 const bumpAtLeast = (state: Map<string, BumpState>, dir: string, bump: BumpType, cause: Cause): boolean => {
 	const existing = state.get(dir);
 	if (existing === undefined) {
@@ -540,7 +610,24 @@ const bumpAtLeast = (state: Map<string, BumpState>, dir: string, bump: BumpType,
 	return false;
 };
 
-/** `assemble`, plan.rs:339, for one set of unpublished directories. */
+/**
+ * The fixed groups a dirty project is in, and every group connected to one of
+ * them by a shared member (`mark_fixed_groups_for`, plan/indices.rs:122).
+ */
+const connectedGroups = (
+	groups: ReadonlyArray<ReadonlyArray<string>>,
+	dirty: ReadonlySet<string>,
+): ReadonlyArray<ReadonlyArray<string>> => {
+	const reached = new Set(dirty);
+	let size: number;
+	do {
+		size = reached.size;
+		for (const group of groups) if (group.some((dir) => reached.has(dir))) for (const dir of group) reached.add(dir);
+	} while (reached.size > size);
+	return groups.filter((group) => group.some((dir) => reached.has(dir)));
+};
+
+/** `assemble`, plan.rs:357, for one set of unpublished directories. */
 const assembleOnce = (ctx: Assembly, unpublished: ReadonlySet<string>): ReadonlyArray<PnpmRelease> => {
 	const { workspace, intents, consumption } = ctx;
 	const dirs = [...workspace.participants.keys()];
@@ -577,76 +664,101 @@ const assembleOnce = (ctx: Assembly, unpublished: ReadonlySet<string>): Readonly
 
 	const rebaseFloor = (epic: Epic, next: ReadonlyMap<string, string>): number | undefined => {
 		const lead = next.get(epic.leadDir);
-		const leadVersion = lead === undefined ? undefined : parse(lead);
+		const leadVersion = lead === undefined ? undefined : parsePnpmVersion(lead);
 		if (leadVersion === undefined || isPrerelease(leadVersion)) return undefined;
 		const currentMajor = leadBandMajor(mustParse(participant(epic.leadDir).current));
 		return leadVersion.major > currentMajor ? leadVersion.major * 100 : undefined;
 	};
 
-	const computeVersions = (): Map<string, string> => {
-		const next = new Map<string, string>();
-		for (const dir of [...state.keys()].sort(byKey)) {
-			const entry = state.get(dir) as BumpState;
-			next.set(
-				dir,
-				computeNewVersion(
-					participant(dir).current,
-					entry.bump,
-					workspace.lanes.get(dir),
-					cumulative(dir, entry.bump),
-					unpublished.has(dir),
-				),
-			);
+	const next = new Map<string, string>();
+	const floors = new Map<Epic, number>();
+	const unversioned = new Map<string, LaneOverflow>();
+
+	/**
+	 * One round of `solve_fixpoint` (plan/fixpoint.rs:67): versions for the
+	 * projects whose bump changed, then the fixed groups and epics they reach. A
+	 * version no change reaches stands from the round that set it, as in pnpm.
+	 * Returns the epics whose floor moved, a floor withdrawn later in the round
+	 * included (`epics_to_bump`, plan/fixpoint.rs:186).
+	 */
+	const applyVersions = (dirty: ReadonlySet<string>): ReadonlySet<Epic> => {
+		const rebased = new Set<Epic>();
+		const touched = new Set<string>();
+		const setVersion = (dir: string, version: string | LaneOverflow): void => {
+			touched.add(dir);
+			if (version instanceof LaneOverflow) {
+				next.delete(dir);
+				unversioned.set(dir, version);
+			} else next.set(dir, version);
+		};
+		for (const dir of dirty) {
+			const { bump } = state.get(dir) as BumpState;
+			const lane = workspace.lanes.get(dir);
+			setVersion(dir, computeNewVersion(participant(dir), bump, lane, cumulative(dir, bump), unpublished.has(dir)));
 		}
-		// `apply_fixed_group_versions`, plan/versions.rs:157.
-		for (const group of workspace.fixed) {
+		// `apply_dirty_fixed_groups`, plan/fixpoint.rs:115.
+		for (const group of connectedGroups(workspace.fixed, dirty)) {
 			let groupBump: BumpType | undefined;
 			for (const dir of group) {
 				const entry = state.get(dir);
 				if (entry !== undefined) groupBump = maxBump(groupBump, cumulative(dir, entry.bump));
 			}
-			if (groupBump === undefined || group.length === 0) continue;
-			const highestCurrent = group
-				.map((dir) => mustParse(participant(dir).current))
-				.reduce((high, version) => (version.gt(high) ? version : high));
-			const target = stableTarget(highestCurrent, groupBump);
-			const lane = workspace.lanes.get(group[0] as string);
-			const shared =
-				lane === undefined
-					? target
-					: `${target}-${lane}.${Math.max(...group.map((dir) => nextPrereleaseNumber(mustParse(participant(dir).current), target, lane)))}`;
-			for (const dir of group) if (state.has(dir)) next.set(dir, shared);
+			if (groupBump === undefined) continue;
+			const members = group.map(participant);
+			const highestCurrent = members
+				.map((member) => mustParse(member.current))
+				.reduce((high, version) => (comparePnpmVersions(version, high) > 0 ? version : high));
+			const shared = laneVersion(
+				stableTarget(highestCurrent, groupBump),
+				workspace.lanes.get(group[0] as string),
+				members,
+			);
+			// An overflow holds for every member, one that joins the plan later included.
+			for (const dir of group) if (shared instanceof LaneOverflow || state.has(dir)) setVersion(dir, shared);
 		}
-		// `apply_epic_band_versions`, plan/versions.rs:248.
-		for (const epic of workspace.epics) {
+		// `apply_dirty_epics`, plan/fixpoint.rs:169: a re-based lead sends its own epics round again.
+		const pendingEpics = new Set(workspace.epics.keys());
+		while (pendingEpics.size > 0) {
+			const index = Math.min(...pendingEpics);
+			pendingEpics.delete(index);
+			const epic = workspace.epics[index] as Epic;
 			const floor = rebaseFloor(epic, next);
-			if (floor === undefined) continue;
-			const target = `${floor}.0.0`;
+			const floorChanged = floor !== floors.get(epic);
+			if (floor === undefined) {
+				floors.delete(epic);
+				continue;
+			}
+			floors.set(epic, floor);
+			if (floorChanged) rebased.add(epic);
 			for (const member of epic.members) {
-				if (!state.has(member)) continue;
-				const lane = workspace.lanes.get(member);
-				next.set(
-					member,
-					lane === undefined
-						? target
-						: `${target}-${lane}.${nextPrereleaseNumber(mustParse(participant(member).current), target, lane)}`,
-				);
+				if (!state.has(member) || !(floorChanged || touched.has(member))) continue;
+				const before = next.get(member);
+				setVersion(member, laneVersion(`${floor}.0.0`, workspace.lanes.get(member), [participant(member)]));
+				if (next.get(member) === before) continue;
+				workspace.epics.forEach((led, ledIndex) => {
+					if (led.leadDir === member) pendingEpics.add(ledIndex);
+				});
 			}
 		}
-		return next;
+		return rebased;
 	};
 
-	const propagate = (next: ReadonlyMap<string, string>): boolean => {
-		let changed = false;
+	/** `propagate_round`, plan/fixpoint.rs:249: the projects whose bump it raised. */
+	const propagate = (rebased: ReadonlySet<Epic>): ReadonlySet<string> => {
+		const raised = new Set<string>();
+		const raise = (dir: string, bump: BumpType, cause: Cause): void => {
+			if (bumpAtLeast(state, dir, bump, cause)) raised.add(dir);
+		};
 		for (const dependent of workspace.participants.values()) {
 			for (const dep of dependent.internalDeps) {
 				const targetNew = next.get(dep.targetDir);
 				if (targetNew === undefined) continue;
 				const range = materialize(dep.spec, participant(dep.targetDir).current);
-				if (range === undefined || rangeAccepts(range, targetNew)) continue;
-				changed = bumpAtLeast(state, dependent.dir, "patch", "dependencies") || changed;
+				if (range === undefined || rangeAcceptsPnpm(range, targetNew)) continue;
+				raise(dependent.dir, "patch", "dependencies");
 			}
 		}
+		for (const epic of rebased) for (const member of epic.members) raise(member, "major", "epic");
 		for (const group of workspace.fixed) {
 			let groupBump: BumpType | undefined;
 			for (const dir of group) {
@@ -654,17 +766,30 @@ const assembleOnce = (ctx: Assembly, unpublished: ReadonlySet<string>): Readonly
 				if (entry !== undefined) groupBump = maxBump(groupBump, entry.bump);
 			}
 			if (groupBump === undefined) continue;
-			for (const dir of group) changed = bumpAtLeast(state, dir, groupBump, "fixed") || changed;
+			for (const dir of group) raise(dir, groupBump, "fixed");
 		}
-		for (const epic of workspace.epics) {
-			if (rebaseFloor(epic, next) === undefined) continue;
-			for (const member of epic.members) changed = bumpAtLeast(state, member, "major", "epic") || changed;
-		}
-		return changed;
+		return raised;
 	};
 
-	let next = computeVersions();
-	while (propagate(next)) next = computeVersions();
+	let dirty: ReadonlySet<string> = new Set(state.keys());
+	while (dirty.size > 0) dirty = propagate(applyVersions(dirty));
+
+	// `reject_unversioned_packages`, plan/versions.rs:194: an overflow stands unless a later version passed it.
+	for (const dir of [...state.keys()].sort(byKey)) {
+		const overflow = unversioned.get(dir);
+		if (overflow === undefined) continue;
+		const version = next.get(dir);
+		if (version !== undefined && comparePnpmVersions(mustParse(version), mustParse(participant(dir).current)) > 0)
+			continue;
+		throw new Halt(
+			new VersioningError({
+				reason: "prereleaseOverflow",
+				package: overflow.full.name,
+				version: overflow.full.current,
+				lane: overflow.lane,
+			}),
+		);
+	}
 
 	const releases: Array<PnpmRelease> = [...state.keys()].sort(byKey).map((dir) => {
 		const entry = state.get(dir) as BumpState;
@@ -681,7 +806,7 @@ const assembleOnce = (ctx: Assembly, unpublished: ReadonlySet<string>): Readonly
 	});
 	releases.sort((a, b) => byKey(a.name, b.name) || byKey(a.dir, b.dir));
 
-	// `assert_no_duplicate_release_identity`, plan/propagation.rs:273.
+	// `assert_no_duplicate_release_identity`, plan/propagation.rs:170.
 	const identities = new Map<string, string>();
 	for (const release of releases) {
 		const identity = `${release.name}@${release.newVersion}`;
@@ -706,12 +831,12 @@ const assembleOnce = (ctx: Assembly, unpublished: ReadonlySet<string>): Readonly
 	return releases;
 };
 
-/** `epic_lead_band_major`, plan/versions.rs:237: a lead on `N.0.0-<lane>.x` is still in the band of `N-1`. */
-const leadBandMajor = (lead: SemVer): number =>
+/** `epic_lead_band_major`, plan/epic_bands.rs:31: a lead on `N.0.0-<lane>.x` is still in the band of `N-1`. */
+const leadBandMajor = (lead: PnpmVersion): number =>
 	isPrerelease(lead) && lead.minor === 0 && lead.patch === 0 ? Math.max(0, lead.major - 1) : lead.major;
 
 /**
- * The major an epic's band derives from, `epic_band` (plan/versions.rs:295): the
+ * The major an epic's band derives from, `epic_band` (plan/epic_bands.rs:70): the
  * re-base floor's when the lead crosses to a new stable major, else the lead's
  * current. Planning and {@link checkPnpm} both read it here.
  */
@@ -720,7 +845,7 @@ const epicBandMajor = (workspace: Workspace, epic: Epic, floor: number | undefin
 		? floor / 100
 		: leadBandMajor(mustParse((workspace.participants.get(epic.leadDir) as Participant).current));
 
-/** `enforce_epic_bands`, plan/versions.rs:316. */
+/** `enforce_epic_bands`, plan/epic_bands.rs:88. */
 const enforceEpicBands = (
 	workspace: Workspace,
 	next: ReadonlyMap<string, string>,
@@ -748,13 +873,13 @@ const enforceEpicBands = (
 	}
 };
 
-/** `enforce_max_bump` and `effective_bump_class`, plan/versions.rs:369-436. */
+/** `enforce_max_bump` and `effective_bump_class`, plan/versions.rs:326-393. */
 const enforceMaxBump = (releases: ReadonlyArray<PnpmRelease>, ctx: Assembly): void => {
 	const cap = ctx.versioning?.maxBump;
 	if (cap === undefined) return;
 	for (const release of releases) {
-		const current = parse(release.oldVersion);
-		const next = parse(release.newVersion);
+		const current = parsePnpmVersion(release.oldVersion);
+		const next = parsePnpmVersion(release.newVersion);
 		let effective: BumpType = release.type;
 		if (current !== undefined && next !== undefined) {
 			const distance: BumpType | undefined =
@@ -768,7 +893,7 @@ const enforceMaxBump = (releases: ReadonlyArray<PnpmRelease>, ctx: Assembly): vo
 			if (distance !== undefined) effective = maxBump(effective, distance);
 		}
 		if (BUMP_ORDER[effective] <= BUMP_ORDER[cap]) continue;
-		// pnpm reads every key of each consumed intent, not only this release's (plan/versions.rs:381-389).
+		// pnpm reads every key of each consumed intent, not only this release's (plan/versions.rs:338-346).
 		const files = ctx.intents
 			.filter(
 				(intent) =>
@@ -788,6 +913,27 @@ const enforceMaxBump = (releases: ReadonlyArray<PnpmRelease>, ctx: Assembly): vo
 	}
 };
 
+/**
+ * The private projects `versioning.publishedPrivatePackages` does not list,
+ * which the registry is never asked about (`unpublished_private_project_dirs`,
+ * plan/project_refs.rs:35).
+ */
+const unprobedDirs = (projects: ReadonlyArray<Project>, versioning: VersioningConfig | undefined) => {
+	const refs = new Refs(projects);
+	const listed = new Set(
+		(versioning?.publishedPrivatePackages ?? []).flatMap((reference) =>
+			refs.config(reference, "versioning.publishedPrivatePackages"),
+		),
+	);
+	return new Set(projects.filter((project) => project.private && !listed.has(project.dir)).map(({ dir }) => dir));
+};
+
+/** {@link unprobedDirs} for `ReleasePlan.read`, which asks the registry itself. */
+export const unprobedPnpmDirs = (
+	packages: ReadonlyArray<WorkspacePackage>,
+	versioning: VersioningConfig | undefined,
+): Result.Result<ReadonlySet<string>, PnpmError> => settle(() => unprobedDirs(packages.map(toProject), versioning));
+
 /** A workspace package as the planner reads a project. */
 const toProject = (pkg: WorkspacePackage): Project => ({
 	dir: projectDir(pkg.relativePath),
@@ -799,17 +945,19 @@ const toProject = (pkg: WorkspacePackage): Project => ({
 
 /**
  * Plan a pnpm-native release. With `published` the plan is made twice, as
- * `pnpm version -r` makes it (crates/cli/src/cli_args/version/release.rs:86-115):
+ * `pnpm version -r` makes it (crates/cli/src/cli_args/version/release.rs:115-151):
  * once with nothing unpublished, then again with every public release of that
  * first plan whose directory `published` lacks treated as a first release
- * (`unpublished_release_dirs`, crates/cli/src/cli_args/changelog.rs:251). pnpm's
+ * (`unpublished_release_dirs`, crates/cli/src/cli_args/changelog.rs:349). pnpm's
  * probe asks whether the registry has exactly the manifest version
- * (`package.versions.contains_key(version)`, changelog.rs:322), which is what
+ * (`package.versions.contains_key(version)`, changelog.rs:423), which is what
  * a directory's membership means.
  */
-export const planPnpm = (input: PnpmPlanInput): Result.Result<PnpmPlan, PnpmError> => {
-	try {
+export const planPnpm = (input: PnpmPlanInput): Result.Result<PnpmPlan, PnpmError> =>
+	settle(() => {
 		const projects: ReadonlyArray<Project> = input.packages.map(toProject);
+		const published = input.unpublished === undefined ? input.published : undefined;
+		const unprobed = published === undefined ? undefined : unprobedDirs(projects, input.versioning);
 		const workspace = resolveWorkspace(projects, input.versioning);
 		// pnpm reads only `.changeset/*.md`; `.changeset/pre/` is the Changesets CLI's.
 		const changesets = input.changesets.filter((changeset) => !changeset.file.startsWith("pre/"));
@@ -835,25 +983,18 @@ export const planPnpm = (input: PnpmPlanInput): Result.Result<PnpmPlan, PnpmErro
 			versioning: input.versioning,
 			snapshotSuffix: input.snapshotSuffix,
 		};
-		const unpublishedGiven = input.unpublished;
-		let releases = assembleOnce(ctx, unpublishedGiven ?? new Set());
-		const published = unpublishedGiven === undefined ? input.published : undefined;
+		let releases = assembleOnce(ctx, input.unpublished ?? new Set());
 		if (published !== undefined) {
 			const unpublished = new Set(
 				releases
-					.filter((release) => !(workspace.participants.get(release.dir) as Participant).private)
-					.filter((release) => !published.has(release.dir))
+					.filter((release) => !published.has(release.dir) && unprobed?.has(release.dir) !== true)
 					.map((release) => release.dir),
 			);
 			if (unpublished.size > 0) releases = assembleOnce(ctx, unpublished);
 		}
 		const consumedIds = new Set(releases.flatMap((release) => release.changesets));
-		return Result.succeed({ releases, consumed: changesets.filter((changeset) => consumedIds.has(changeset.id)) });
-	} catch (error) {
-		if (error instanceof Halt) return Result.fail(error.failure);
-		throw error;
-	}
-};
+		return { releases, consumed: changesets.filter((changeset) => consumedIds.has(changeset.id)) };
+	});
 
 /** One committed-version invariant the workspace breaks, before any plan. */
 export type PnpmViolation =
@@ -872,12 +1013,12 @@ export type PnpmViolation =
 	  };
 
 /**
- * `check_versioning_invariants` (plan.rs:217): the committed versions against the
+ * `check_versioning_invariants` (plan.rs:249): the committed versions against the
  * epic bands and fixed groups `versioning` declares. A configuration pnpm
  * refuses fails first, as `resolve_workspace` fails it; otherwise every
  * violation is returned, epic members first in directory order, then fixed
  * groups in declaration order. With no plan the band comes from the lead's
- * current major (`push_epic_band_violations`, plan.rs:249).
+ * current major (`push_epic_band_violations`, plan.rs:264).
  */
 export const checkPnpm = (input: {
 	readonly packages: ReadonlyArray<WorkspacePackage>;

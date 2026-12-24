@@ -2,7 +2,7 @@
 // definition, pinned side by side. Each row cites the source it was read from:
 //   npm  = workspaces/config/lib/definitions/definitions.js (npm 12.2.2 and
 //          11.21.2) and workspaces/config/lib/index.js;
-//   pnpm = pnpm 12.20.0: pnpm/crates/config (settings.rs, defaults.rs,
+//   pnpm = pnpm 12.30.1: pnpm/crates/config (settings.rs, defaults.rs,
 //          env_overlay.rs) and pnpm/docs/settings/*.md.
 // The npm values are copied here, never read from an npm checkout.
 
@@ -71,13 +71,13 @@ describe("defaults that differ", () => {
 	const NPM_MAXSOCKETS = 15;
 
 	it("fetch-timeout: npm 300000, pnpm 60000", () => {
-		// pnpm 12.20.0: crates/config/src/settings.rs:1020 and docs/settings/network.md:148.
+		// pnpm 12.30.1: crates/config/src/settings.rs:1122 and docs/settings/network.md:148.
 		assert.strictEqual(NPM_FETCH_TIMEOUT, 300000);
 		assert.deepStrictEqual(PnpmSettingsCatalog.entries.fetchTimeout.default, Option.some(60000));
 	});
 
 	it("maxsockets: npm 15, pnpm has no default", () => {
-		// pnpm 12.20.0: settings.rs:1017 (`max_sockets: Option<usize>`, `None` by
+		// pnpm 12.30.1: settings.rs:1115 (`max_sockets: Option<usize>`, `None` by
 		// default) and docs/settings/network.md:67, "Default: unset". The 50 in
 		// those docs is a cap applied to proxied connections when unset, not a
 		// default value of the setting.
@@ -106,7 +106,7 @@ describe("proxy=false", () => {
 
 describe("per-registry TLS", () => {
 	// npm reads only the `certfile`/`keyfile` pair (npm-registry-fetch
-	// regFromURI); pnpm 12.20.0 reads all six keys (pickSettingByUrl).
+	// regFromURI); pnpm 12.30.1 reads all six keys (pickSettingByUrl).
 	const all = npmConfig(
 		[
 			"//reg.example.com/:ca=PEM-CA",

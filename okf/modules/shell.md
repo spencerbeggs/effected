@@ -27,10 +27,10 @@ sources:
     title: "GNU Bash Reference Manual: shell syntax, quoting, expansions, redirections"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-22T23:07:31Z
+  at: 2026-12-23T23:27:19Z
 x-okfit-integrity:
   generated:
-    body: a84484f45e4bd698
+    body: e14eda9dd5d117e0
 ---
 
 # @effected/shell
@@ -119,7 +119,7 @@ this package takes no edge for it.
 | Module | Exports | Concept |
 | --- | --- | --- |
 | `ShellSyntax` | `ShellSyntax` | `parse(input): ShellScript`, total and synchronous; `parseEffect(input)`, the same behind the `ShellSyntax.parseEffect` span with no failure channel. |
-| `ShellScript` | `ShellScript`, `ShellCommandWalk`, `ShellNestedScript`, `ShellTruncation` | `source`, `segments`, `groups`, `comments`, `diagnostics`; `commands()` resolves each segment to a `ShellCommand`; `substitutions()` lists every command and process substitution at this level in source order; `commands({ aliases })` and `allCommands({ commandStrings, aliases })` read more; `allCommands({ maxDepth })` parses every distinct substitution body to `maxDepth` (default `ShellScript.defaultMaxDepth`, 16), within an enforced budget (`walkCharacterLimit`, `walkRecordLimit`), into a `ShellCommandWalk`: `scripts` (a `ShellNestedScript` per parsed script, breadth first, with `depth`, `script`, `substitution`, `parent` and `segment`, the index of the parent segment holding the substitution), `truncations` (a `ShellTruncation` per substitution not parsed, with `reason` `"depth"` or `"budget"`, `depth`, `substitution`, `parent` and `segment`), `truncated`, and `commands()` across every script. |
+| `ShellScript` | `ShellScript`, `ShellCommandWalk`, `ShellNestedScript`, `ShellTruncation` | `source`, `segments`, `groups`, `comments`, `diagnostics`; `commands()` resolves each segment to a `ShellCommand`; `substitutions()` lists every command and process substitution at this level in source order; `commands({ aliases })` and `allCommands({ commandStrings, shellInput, aliases, shouldStop })` read more; `allCommands({ maxDepth })` parses every distinct substitution body to `maxDepth` (default `ShellScript.defaultMaxDepth`, 16), within an enforced budget (`walkCharacterLimit`, `walkRecordLimit`), into a `ShellCommandWalk`: `scripts` (a `ShellNestedScript` per parsed script, breadth first, with `depth`, `script`, `substitution`, `parent` and `segment`, the index of the parent segment holding the substitution), `truncations` (a `ShellTruncation` per substitution not parsed, with `reason` `"depth"` or `"budget"`, `depth`, `substitution`, `parent` and `segment`), `truncated`, and `commands()` across every script. |
 | `ShellSegment` | `ShellSegment`, `ShellOperator`, `ShellSegmentRole` | One simple command: `words`, `assignments` (leading `FOO=1` prefixes), `redirections`, `operator: Option<ShellOperator>` joining it to the next segment, `groupDepth` (parenthesis nesting), `group: Option<number>` (the innermost `( … )`, an index into `ShellScript.groups`), `role` (`"command"`, `"conditional"` for a `[[ … ]]`'s operands after a split, `"casePattern"`), `inPipeline`, `background`, `start`, `end`; a `heredocs` getter. |
 | `ShellGroup` | `ShellGroup` | One `( … )` subshell: `start`, `end`, `parent: Option<number>`, `closed`. Groups are numbered in opening order, so a parent precedes its children. |
 | `ShellWord` | `ShellWord` | `start`, `end`, `raw`, `parts`; the derived `joined` (`raw` without the backslash-newlines bash removes, kept only inside a top-level `'…'` or `$'…'` part) and `literal: Option<string>` with ANSI-C escapes decoded; the static `literalWith(word, vars, { context? })` substitutes known plain variables, `context` `"assignment"` (type `ShellWordContext`) reading an assignment's value, which bash neither splits nor globs. |
@@ -353,6 +353,24 @@ answer is more scripts in the walk, under the same depth cap and budget. A
 string that is not known goes in the walk's `unread`, which makes it
 `truncated`. It is opt-in, since a caller that walks
 `ShellCommand.commandString` itself would read each script twice.
+
+**A shell's input** is read by `allCommands({ shellInput: true })`, which
+turns `commandStrings` on: a shell that a command string starts can read the
+command's own input, so a guard that asks for one needs the other. It is a
+second option because it refuses more: a pipe into a shell (`curl … | sh`) and
+a bare `bash` go in `unread`. The input is known only from the last
+redirection of descriptor 0 on the command itself, or, for the one command of
+a command string, from the command that runs the string. Everything else
+(a redirected `{ … }` or function, an `exec` before it, a command that may
+have read some of it) is unknown rather than guessed. So is a script file that
+names another descriptor, as `/dev/fd/3` and `<(…)` do. A `{fd}<` beside a
+shell or `eval` makes it unread, since bash 5.3 reads a descriptor's name
+there and bash 3.2 reads an argument. What a `read` inside
+the script takes from it is not modelled.
+
+**`shouldStop`** is asked before each nested script, never inside one parse,
+so a caller holds its own deadline and the walk stays synchronous and pure. A
+stopped walk is `truncated`.
 
 **Aliases** are a caller's `ReadonlyMap` of name to body, and rewrite the text
 before one parse, as bash does while it tokenizes. That is sound only for a

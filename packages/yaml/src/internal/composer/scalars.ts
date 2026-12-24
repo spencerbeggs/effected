@@ -7,6 +7,7 @@
 import type { ScalarStyle } from "../../YamlNode.js";
 import { YamlScalar } from "../../YamlNode.js";
 import type { CstNode } from "../cst.js";
+import { isDocumentStartDash } from "../line-breaks.js";
 import { registerAnchor } from "./anchors.js";
 import { rawCommentText } from "./comments.js";
 import type { ComposerState, NodeMeta } from "./state.js";
@@ -706,12 +707,12 @@ export function findValueSepOffset(children: readonly CstNode[], startIdx: numbe
 	return -1;
 }
 
-/** Check if a ":" value-sep exists between startIdx (inclusive) and endIdx (exclusive). */
-export function hasValueSepBetween(children: readonly CstNode[], startIdx: number, endIdx: number): boolean {
+/** Check if a ":" or "?" indicator exists between startIdx (inclusive) and endIdx (exclusive). */
+export function hasEntryIndicatorBetween(children: readonly CstNode[], startIdx: number, endIdx: number): boolean {
 	for (let j = startIdx; j < endIdx; j++) {
 		const c = children[j];
 		if (!c) continue;
-		if (c.type === "whitespace" && c.source === ":") return true;
+		if (c.type === "whitespace" && (c.source === ":" || c.source === "?")) return true;
 	}
 	return false;
 }
@@ -778,27 +779,6 @@ export function findNextContentInList(
 		return { node: c, idx: j };
 	}
 	return null;
-}
-
-export function findFirstContent(children: readonly CstNode[]): CstNode | undefined {
-	for (const c of children) {
-		if (!c) continue;
-		if (c.type === "whitespace" && c.source.trim() === "") continue;
-		if (c.type === "newline") continue;
-		return c;
-	}
-	return undefined;
-}
-
-export function findLastContent(children: readonly CstNode[]): CstNode | undefined {
-	for (let i = children.length - 1; i >= 0; i--) {
-		const c = children[i];
-		if (!c) continue;
-		if (c.type === "whitespace" && c.source.trim() === "") continue;
-		if (c.type === "newline") continue;
-		return c;
-	}
-	return undefined;
 }
 
 /**
@@ -891,24 +871,6 @@ function findParentIndent(fullText: string, indicatorOffset: number): number {
 		scanBack--;
 	}
 	return 0;
-}
-
-/**
- * True when the `-` at `pos` belongs to a `---` document-start marker. The
- * marker opens a document at the top level, so a block scalar after it has
- * the root's parent indent, 0. Taking its last `-` for a sequence entry put
- * the parent at column 2: `---\n>1\n #:a` decoded to `""` where `>1\n #:a`
- * decodes to `"#:a\n"`, and inserting the marker (`document-start`'s fix)
- * changed the value.
- */
-function isDocumentStartDash(text: string, pos: number): boolean {
-	let lineStart = pos;
-	while (lineStart > 0 && text[lineStart - 1] !== "\n" && text[lineStart - 1] !== "\r") {
-		lineStart--;
-	}
-	if (pos - lineStart > 2 || !text.startsWith("---", lineStart)) return false;
-	const after = text[lineStart + 3];
-	return after === undefined || after === " " || after === "\t" || after === "\n" || after === "\r";
 }
 
 /** Find the column of a character on its line. */

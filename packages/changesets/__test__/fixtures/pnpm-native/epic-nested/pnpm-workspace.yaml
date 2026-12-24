@@ -1,0 +1,11 @@
+packages:
+  - packages/*
+
+versioning:
+  epics:
+    - lead: '@p/middle'
+      packages:
+        - '@p/inner'
+    - lead: '@p/outer'
+      packages:
+        - '@p/middle'

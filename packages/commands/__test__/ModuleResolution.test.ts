@@ -237,6 +237,20 @@ describe("ModuleResolution.loadOptional", () => {
 		}),
 	);
 
+	it.effect("a thrown value whose `code` cannot be read is a load failure with no code", () =>
+		Effect.gen(function* () {
+			const thrown = Object.defineProperty(new Error("hostile"), "code", {
+				get: () => {
+					throw new Error("getter");
+				},
+			});
+			const error = yield* Effect.flip(
+				ModuleResolution.loadOptional("effect", { from: PKG, importer: () => Promise.reject(thrown) }),
+			);
+			assert.deepStrictEqual([error.reason, error.code], ["loadFailed", undefined]);
+		}),
+	);
+
 	it.effect("no default rendering of the failure holds what the module threw; underlying does", () =>
 		Effect.gen(function* () {
 			const secret = "/Users/me/private/install/sdk.node";

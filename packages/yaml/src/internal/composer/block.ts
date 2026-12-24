@@ -26,14 +26,12 @@ import {
 	classifyPlainNumeric,
 	collectMultilineKey,
 	collectMultilinePlainScalar,
-	findFirstContent,
-	findLastContent,
 	findNextContentInList,
 	findNextSignificantChild,
 	findValueSepOffset,
 	getScalarStyle,
+	hasEntryIndicatorBetween,
 	hasValueSepAfterInList,
-	hasValueSepBetween,
 	hasValueSepThroughPlainScalars,
 	makeEmptyScalar,
 	makeScalar,
@@ -221,11 +219,6 @@ export function flattenBlockMapChildren(
 	let sawNewlineSincePending = false;
 	let afterValueSep = false;
 	let lastValueSepOffset = -1;
-	// An explicit entry (`? key`) whose value indicator has not arrived, and
-	// whether the last `:` was that indicator: the one that opens the line
-	// after a `?` entry, as against the separator of an implicit key.
-	let awaitingExplicitValue = false;
-	let lastValueSepIsExplicitValue = false;
 	let lastKeyColumn = externalKeyColumn ?? -1;
 	let lastKeyOffset = externalKeyOffset ?? -1;
 	// Whether `lastKeyColumn` originated from an externally-provided first key
@@ -238,6 +231,17 @@ export function flattenBlockMapChildren(
 	// of `?`, not of the key scalar. Track it so the next key uses the right
 	// column for indentation validation. Reset after the key is consumed.
 	let pendingExplicitKeyCol = -1;
+	// Offset just past a `?` whose key has not arrived; -1 otherwise.
+	let emptyExplicitKeyOffset = -1;
+
+	// A `?` with no content before the next entry has an EMPTY key, which
+	// takes the properties written after the `?` (`? &x`).
+	function flushEmptyExplicitKey(): void {
+		if (emptyExplicitKeyOffset < 0) return;
+		const scalar = makeEmptyScalar(combinedPending(), emptyExplicitKeyOffset, state);
+		resetAllMeta();
+		pushNode(scalar);
+	}
 
 	// If we have pending meta and a newline has been seen since it was set, the
 	// pending meta applies to the surrounding context (outer container) and any
@@ -253,6 +257,27 @@ export function flattenBlockMapChildren(
 			pendingMeta = {};
 		}
 		sawNewlineSincePending = false;
+	}
+
+	// The next property belongs to the key it opens, so an entry still waiting
+	// for its value ends empty, with the properties written after its `:`.
+	function endEntryBeforeKey(): void {
+		if (!afterValueSep) return;
+		const valueMeta = combinedPending();
+		if (hasMeta(valueMeta)) pushNode(makeEmptyScalar(valueMeta, lastValueSepOffset + 1, state));
+		resetAllMeta();
+		afterValueSep = false;
+	}
+
+	// A `?` opens the next entry, so one still waiting for its value ends empty.
+	// The key after the `?` may have no `:` to show it is a key, so the empty
+	// value is recorded, right after its `:` and ahead of any comment since.
+	function endEntryBeforeExplicitKey(): void {
+		if (!afterValueSep) return;
+		const node = makeEmptyScalar(combinedPending(), lastValueSepOffset + 1, state);
+		resetAllMeta();
+		items.splice(items.findLastIndex((item) => item.kind === "value-sep") + 1, 0, { kind: "node", node });
+		afterValueSep = false;
 	}
 
 	function combinedPending(): NodeMeta {
@@ -281,6 +306,21 @@ export function flattenBlockMapChildren(
 		}
 	}
 
+	function rejectAfterKeyOnLine(offset: number, length: number): void {
+		const previous = items.at(-1)?.node;
+		if (afterValueSep || previous === undefined || previous.length === 0) return;
+		// A collection's span can run into the indentation of the line below it.
+		let end = previous.offset + previous.length - 1;
+		while (end > previous.offset && /\s/.test(state.text[end] ?? "")) end--;
+		if (!sameLine(state.text, end, offset)) return;
+		state.errors.push({
+			code: "UnexpectedToken",
+			message: "Unexpected content after a mapping entry on the same line",
+			offset,
+			length,
+		});
+	}
+
 	function pushNode(node: YamlNode, nodeOffset?: number) {
 		// Track key column/offset when pushing in key position (before value-sep)
 		if (!afterValueSep && nodeOffset !== undefined && nodeOffset >= 0) {
@@ -291,6 +331,10 @@ export function flattenBlockMapChildren(
 			lastKeyOffset = nodeOffset;
 		}
 		pendingExplicitKeyCol = -1;
+		emptyExplicitKeyOffset = -1;
+		// Two nodes on one line with no indicator between them are not entries
+		// of a mapping (`? [a]b`).
+		if (node.length > 0) rejectAfterKeyOnLine(node.offset, node.length);
 		items.push({ kind: "node", node });
 		// Re-inject comments that escaped a nested compose (their column was
 		// shallower than the nested collection's content) into THIS level's
@@ -318,6 +362,22 @@ export function flattenBlockMapChildren(
 			continue;
 		}
 
+		// The next entry of this mapping: another `?`, or content no deeper than
+		// the `?` that is still waiting for its key. A block sequence is the
+		// exception: at the column of the `?` it is that key (`?\n- a`).
+		if (
+			emptyExplicitKeyOffset >= 0 &&
+			(isExplicitKeyIndicator(child) ||
+				(child.type !== "newline" &&
+					child.type !== "comment" &&
+					child.type !== "whitespace" &&
+					child.type !== "block-seq" &&
+					child.length > 0 &&
+					lineCol(state.text, child.offset).column <= pendingExplicitKeyCol))
+		) {
+			flushEmptyExplicitKey();
+		}
+
 		if (child.type === "newline") {
 			if (hasMeta(pendingMeta)) sawNewlineSincePending = true;
 			continue;
@@ -329,51 +389,22 @@ export function flattenBlockMapChildren(
 				// matching `:` at the same column as `?`; if no such `:`
 				// exists, the rest of the mapping scope is the key.
 				const qCol = lineCol(state.text, child.offset).column;
-				// YAML 1.2.2 8.2.2: the value of an implicit key that shares its
-				// line is a flow node or a scalar, so a block mapping cannot
-				// open there (`a: ? b`, `: ? :`). After the `:` that opens the
-				// value line of an explicit entry it can: that is the compact
-				// form (`? a\n: ? b\n  : c`).
-				if (
-					lastValueSepOffset >= 0 &&
-					!lastValueSepIsExplicitValue &&
-					sameLine(state.text, lastValueSepOffset, child.offset)
-				) {
+				// YAML 1.2.2 8.2.2: an entry opens its line. The value of an
+				// implicit key that shares its line is a flow node or a scalar, so
+				// a block mapping cannot open there (`a: ? b`). Behind a `-`, a `?`
+				// or an explicit entry's `:` one can, and there the parser gives it
+				// a node of its own, whose first child is this `?`.
+				if (items.length > 0 && hasNonWhitespaceBeforeOnLine(state.text, child.offset)) {
 					state.errors.push({
 						code: "UnexpectedToken",
-						message: "Explicit key on same line as an implicit key's value indicator",
+						message: "Explicit key indicator inside another entry's line",
 						offset: child.offset,
 						length: child.length,
 					});
 				}
-				awaitingExplicitValue = true;
+				endEntryBeforeExplicitKey();
 				pendingExplicitKeyCol = qCol;
-				afterValueSep = false;
-				// Detect inline-implicit-map keys (M2N8/00, M2N8/01): when
-				// there's no matching `:` at `qCol` but there IS a `:` at a
-				// deeper column, the entire slice forms a compact inline
-				// implicit map that IS the explicit key.
-				const lookahead = scanExplicitKeyShape(children, i, qCol, state.text);
-				if (lookahead.kind === "inline-implicit-map") {
-					const sliceChildren = children.slice(i + 1, lookahead.endIdx);
-					const innerItems = flattenBlockMapChildren(sliceChildren, state);
-					const innerPairs: YamlPair[] = [];
-					const innerTrailing = buildPairs(innerItems, innerPairs, state.text);
-					const firstC = findFirstContent(sliceChildren);
-					const lastC = findLastContent(sliceChildren);
-					const innerOffset = firstC ? firstC.offset : child.offset;
-					const innerEnd = lastC ? lastC.offset + lastC.length : child.offset + child.length;
-					const innerMap = new YamlMap({
-						items: innerPairs,
-						style: "block" as CollectionStyle,
-						offset: innerOffset,
-						length: innerEnd - innerOffset,
-						...(innerTrailing !== undefined ? { comment: innerTrailing } : {}),
-					});
-					pushNode(innerMap, innerOffset);
-					i = lookahead.endIdx - 1; // outer loop will i++ to endIdx (skip the slice)
-					continue;
-				}
+				emptyExplicitKeyOffset = child.offset + child.length;
 				continue;
 			}
 			if (child.source === ":") {
@@ -391,14 +422,14 @@ export function flattenBlockMapChildren(
 					pushNode(scalar);
 				}
 				items.push({ kind: "value-sep", offset: child.offset });
+				emptyExplicitKeyOffset = -1;
 				afterValueSep = true;
 				lastValueSepOffset = child.offset;
-				lastValueSepIsExplicitValue = awaitingExplicitValue && !hasNonWhitespaceBeforeOnLine(state.text, child.offset);
-				awaitingExplicitValue = false;
 			}
 			// Check for sequence entry on same line as value-sep (5U3A: `key: - a`).
 			// Only flag for implicit key mappings (has a key scalar on the same line
 			// before ":"), not explicit mappings (? key\n: - value) where this is valid.
+			if (child.source === "-") rejectAfterKeyOnLine(child.offset, child.length);
 			if (
 				child.source === "-" &&
 				lastValueSepOffset >= 0 &&
@@ -443,7 +474,9 @@ export function flattenBlockMapChildren(
 			// (different line from the `:` indicator) must be at a column
 			// strictly greater than the parent key's column. Per YAML 1.2 §8.1.2,
 			// properties before a block collection must be at indent n+1.
+			if (opensKeyOnLine(children, i, state, lastKeyColumn)) endEntryBeforeKey();
 			validatePropertyContinuationColumn(child, state, afterValueSep, lastValueSepOffset, lastKeyColumn);
+			validatePropertyNotBeforeExplicitKey(child, children, i, state);
 			// If we already have pending meta and a newline was seen since, the
 			// existing pending meta belongs to the outer container (it was on the
 			// same line as the value indicator). Move it to outerMeta so the new
@@ -453,7 +486,9 @@ export function flattenBlockMapChildren(
 			continue;
 		}
 		if (child.type === "tag") {
+			if (opensKeyOnLine(children, i, state, lastKeyColumn)) endEntryBeforeKey();
 			validatePropertyContinuationColumn(child, state, afterValueSep, lastValueSepOffset, lastKeyColumn);
+			validatePropertyNotBeforeExplicitKey(child, children, i, state);
 			commitOuterIfNewlineSeen();
 			setTag(pendingMeta, child);
 			continue;
@@ -516,7 +551,7 @@ export function flattenBlockMapChildren(
 			// block-map — in that case, the scalar is a key at the current level
 			// and the block-map is its value (e.g., `mapping:\n  ? sky\n  : blue`).
 			const nextContent = findNextContentInList(children, i + 1);
-			if (nextContent?.node.type === "block-map" && !hasValueSepBetween(children, i + 1, nextContent.idx)) {
+			if (nextContent?.node.type === "block-map" && !hasEntryIndicatorBetween(children, i + 1, nextContent.idx)) {
 				// The scalar is the first key of the nested mapping. Anchor/tag
 				// that came BEFORE a newline (outerMeta) belong to the new map;
 				// anchor/tag that came AFTER the newline (pendingMeta), on the
@@ -629,11 +664,12 @@ export function flattenBlockMapChildren(
 						break;
 					}
 					if (isLineStart) {
-						let precededByIndicator = false;
+						// A `?` still waiting for its key, or a "-" behind it.
+						let precededByIndicator = pendingExplicitKeyCol >= 0;
 						for (let p = i - 1; p >= 0; p--) {
 							const prev = children[p];
 							if (!prev) continue;
-							if (prev.type === "whitespace" && (prev.source === "-" || prev.source === "?")) {
+							if (prev.type === "whitespace" && prev.source === "-") {
 								precededByIndicator = true;
 								break;
 							}
@@ -660,7 +696,15 @@ export function flattenBlockMapChildren(
 					lastKeyOffset >= 0 &&
 					lastValueSepOffset >= 0 &&
 					sameLine(state.text, lastKeyOffset, lastValueSepOffset);
-				const minContCol = isImplicitMapping ? lastKeyColumn + 1 : undefined;
+				// A `:` that opens its line (an explicit entry's, or an empty key's)
+				// sits at the mapping's own column, so it is the bound there.
+				const opensOnValueSep =
+					isValuePosition && lastValueSepOffset >= 0 && !hasNonWhitespaceBeforeOnLine(state.text, lastValueSepOffset);
+				const minContCol = isImplicitMapping
+					? lastKeyColumn + 1
+					: opensOnValueSep
+						? lineCol(state.text, lastValueSepOffset).column + 1
+						: undefined;
 				const { value, nextIdx, partsCount, endOffset } = collectMultilinePlainScalar(
 					children,
 					i,
@@ -840,10 +884,20 @@ export function flattenBlockMapChildren(
 			if (isValue) checkTrailingContentOnSameLine(children, i + 1, child, state);
 		}
 	}
+	flushEmptyExplicitKey();
 	// Flush trailing pending tag/anchor as empty scalar
 	const trailingMeta = combinedPending();
 	if (hasMeta(trailingMeta)) {
 		const last = children.at(-1);
+		const property = children.findLast((c) => c.type === "anchor" || c.type === "tag");
+		if (!afterValueSep && items.length > 0 && property !== undefined) {
+			state.errors.push({
+				code: "UnexpectedToken",
+				message: "An anchor or tag after the last mapping entry has no node",
+				offset: property.offset,
+				length: property.length,
+			});
+		}
 		const scalar = makeEmptyScalar(trailingMeta, last !== undefined ? last.offset + last.length : 0, state);
 		items.push({ kind: "node", node: scalar });
 	}
@@ -1331,61 +1385,6 @@ export function checkDuplicateKeys(pairs: YamlPair[], state: ComposerState): voi
 }
 
 /**
- * Inspect the slice of children after a `?` indicator to decide how the
- * explicit key should be composed.
- *
- * - `terminated` — found a matching `:` at `qCol`; the key is the slice
- *   between `?` and that `:`. Existing per-node logic handles this.
- * - `inline-implicit-map` — no matching `:` at `qCol`, but the slice
- *   contains a `:` at a deeper column. The whole slice is a compact
- *   inline implicit-map key (M2N8/00, M2N8/01).
- * - `simple` — no internal `:` at all; the next content node is the
- *   single key (KK5P, M5DY block-seq keys; plain scalar keys).
- */
-function scanExplicitKeyShape(
-	children: readonly CstNode[],
-	qIdx: number,
-	qCol: number,
-	text: string,
-): { kind: "terminated"; matchIdx: number } | { kind: "inline-implicit-map"; endIdx: number } | { kind: "simple" } {
-	const qChild = children[qIdx];
-	const qLine = qChild ? lineCol(text, qChild.offset).line : -1;
-	let inlineColonOnQLine = false;
-	let endIdx = children.length;
-	for (let j = qIdx + 1; j < children.length; j++) {
-		const c = children[j];
-		if (!c) continue;
-		if (c.type === "whitespace" && c.source === ":") {
-			const cCol = lineCol(text, c.offset).column;
-			// The value indicator of an explicit entry opens its line. A `:` that
-			// merely lands on the `?` column behind other content (`:  :` against
-			// `: :`) is a separator inside that line: how many spaces precede it
-			// must not decide the structure.
-			if (cCol === qCol && !hasNonWhitespaceBeforeOnLine(text, c.offset)) {
-				return { kind: "terminated", matchIdx: j };
-			}
-			// Only count as an inline-implicit-map indicator if it's on the
-			// same line as `?`. A `:` on a later line is a sibling pair's
-			// implicit-key separator, not part of the explicit key (7W2P,
-			// ZWK4).
-			const cLine = lineCol(text, c.offset).line;
-			if (cLine === qLine) inlineColonOnQLine = true;
-		}
-		// Stop scanning once we hit a sibling `?` at the same column — a new
-		// explicit key starts there.
-		if (c.type === "whitespace" && c.source === "?") {
-			const cCol = lineCol(text, c.offset).column;
-			if (cCol === qCol) {
-				endIdx = j;
-				break;
-			}
-		}
-	}
-	if (inlineColonOnQLine) return { kind: "inline-implicit-map", endIdx };
-	return { kind: "simple" };
-}
-
-/**
  * Returns true if a value at the given offset was introduced by a `?`
  * explicit-key indicator. Scans backward through whitespace and newlines
  * looking for a `?` at the start of a line (not part of a scalar).
@@ -1586,7 +1585,7 @@ function validateNoDoubleAnchorOnScalar(
 	// Skip when the scalar is a key (followed by `:` or by a block-map sibling).
 	if (hasValueSepAfterInList(children, idx + 1)) return;
 	const nextContent = findNextContentInList(children, idx + 1);
-	if (nextContent?.node.type === "block-map" && !hasValueSepBetween(children, idx + 1, nextContent.idx)) {
+	if (nextContent?.node.type === "block-map" && !hasEntryIndicatorBetween(children, idx + 1, nextContent.idx)) {
 		return;
 	}
 	state.errors.push({
@@ -1637,6 +1636,42 @@ function validateNoTabAfterContinuationValueSep(
 	}
 }
 
+/** Whether a CST node is the `?` explicit-key indicator. */
+function isExplicitKeyIndicator(node: CstNode): boolean {
+	return node.type === "whitespace" && node.source === "?";
+}
+
+/**
+ * An anchor or tag cannot sit on the line of the `?` that opens a block
+ * mapping (`&x ? a`): on that line only the entry's own key can take a
+ * property, and it goes after the `?`. The mapping's properties go on a line
+ * of their own.
+ */
+export function validatePropertyNotBeforeExplicitKey(
+	property: CstNode,
+	children: readonly CstNode[],
+	idx: number,
+	state: ComposerState,
+): void {
+	for (let j = idx + 1; j < children.length; j++) {
+		const next = children[j];
+		if (!next || next.length === 0) continue;
+		// The next property looks for the same `?`: a look past it here would make a run of them quadratic.
+		if (next.type === "anchor" || next.type === "tag") return;
+		if (next.type === "whitespace" && next.source.trim() === "") continue;
+		const first = next.type === "block-map" ? next.children?.find((c) => c.source.trim() !== "") : next;
+		if (first !== undefined && isExplicitKeyIndicator(first) && sameLine(state.text, property.offset, first.offset)) {
+			state.errors.push({
+				code: "UnexpectedToken",
+				message: "An anchor or tag cannot precede the '?' indicator on its line",
+				offset: property.offset,
+				length: property.length,
+			});
+		}
+		return;
+	}
+}
+
 /**
  * Returns true when the upcoming "-" indicator is preceded (after only
  * whitespace/newlines) by either an empty block-seq placeholder or a
@@ -1651,6 +1686,34 @@ function precededByExplicitKeyMarker(children: readonly CstNode[], idx: number):
 		if (c.type === "block-seq" && c.length === 0) return true;
 		if (c.type === "block-map" && c.source.trimEnd() === "?") return true;
 		return false;
+	}
+	return false;
+}
+
+/**
+ * True when the property at `idx` stands at the mapping's key column and a key
+ * follows it on its line (`a:\n&x b: 1`): it belongs to that key, so the entry
+ * above has an empty value.
+ */
+function opensKeyOnLine(children: readonly CstNode[], idx: number, state: ComposerState, keyColumn: number): boolean {
+	const property = children[idx];
+	if (!property || lineCol(state.text, property.offset).column !== keyColumn) return false;
+	let sawKey = false;
+	// Each step reads only the text since the last one, so a run of properties is read once.
+	let from = property.offset;
+	for (let j = idx + 1; j < children.length; j++) {
+		const next = children[j];
+		if (!next || next.length === 0) continue;
+		if (!sameLine(state.text, from, next.offset)) return false;
+		from = next.offset;
+		if (next.type === "anchor" || next.type === "tag") continue;
+		if (next.type === "whitespace") {
+			if (next.source === ":") return true;
+			if (next.source.trim() === "") continue;
+			return false;
+		}
+		if (sawKey) return false;
+		sawKey = true;
 	}
 	return false;
 }
@@ -1826,10 +1889,12 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 			continue;
 		}
 		if (child.type === "anchor") {
+			validatePropertyNotBeforeExplicitKey(child, children, ci, state);
 			setAnchor(pendingMeta, getAnchorName(child, state.text), child);
 			continue;
 		}
 		if (child.type === "tag") {
+			validatePropertyNotBeforeExplicitKey(child, children, ci, state);
 			setTag(pendingMeta, child);
 			continue;
 		}

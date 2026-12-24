@@ -1,0 +1,14 @@
+packages:
+  - packages/*
+
+versioning:
+  epics:
+    - lead: '@p/a'
+      packages:
+        - '@p/b'
+    - lead: '@p/b'
+      packages:
+        - '@p/c'
+    - lead: '@p/c'
+      packages:
+        - '@p/a'

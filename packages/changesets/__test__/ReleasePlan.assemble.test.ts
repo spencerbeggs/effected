@@ -569,7 +569,7 @@ describe("ReleasePlan.assemble", () => {
 		});
 
 		it("plans a ./dir key naming one of two same-named packages, keyed by its directory", () => {
-			// pnpm keys a plan by directory (`PlannedRelease.dir`, crates/versioning/src/plan.rs:79-80), so
+			// pnpm keys a plan by directory (`PlannedRelease.dir`, crates/versioning/src/plan.rs:103-104), so
 			// a `./dir` key releases exactly the project it names and never its twin.
 			const twins = [at("util", "a/util", "1.0.0"), at("util", "b/util", "2.0.0")];
 			const result = pnpmPlan(twins, { "./a/util": "patch", "./b/util": "minor" });
