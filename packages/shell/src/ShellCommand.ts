@@ -1124,7 +1124,9 @@ export class ShellCommand extends Schema.Class<ShellCommand>("ShellCommand")({
 		).words;
 		// Where the name itself is the command, the other shells find none to run.
 		const harmless = every[0] !== undefined && named.includes(every[0]);
-		if (sameWord(words[0], without[0]) && (harmless || sameWord(words[0], every[0]))) return command;
+		const agreed = sameWord(words[0], without[0]) && (harmless || sameWord(words[0], every[0]));
+		// Nor has it one when an argument may be a descriptor: `git {a[$i]}<file push`.
+		if (agreed && !words.some((word) => held.has(word))) return command;
 		const { evaluated, wrappers } = command;
 		// No name with no arguments would say that no shell runs anything.
 		const args = [words, without, every].find((each) => each.length > 0) ?? [];

@@ -108,6 +108,21 @@ describe("a redirection that names its descriptor", () => {
 		assert.deepStrictEqual([name, found], [null, args]);
 	});
 
+	// bash 5.3 passes only `push`, so the words cannot say which argument is the subcommand.
+	it.each<readonly [string, ReadonlyArray<string>]>([
+		['git {a[$"0"]}</dev/null push', ["git", '{a[$"0"]}', "push"]],
+		["git {a[$i]}</dev/null push", ["git", "{a[$i]}", "push"]],
+		["git push {a[$i]}</dev/null", ["git", "push", "{a[$i]}"]],
+		["env git {a[$i]}</dev/null push", ["git", "{a[$i]}", "push"]],
+	])("%j has no name, since an argument may be a descriptor", (input, args) => {
+		const { name, args: found } = read(input);
+		assert.deepStrictEqual([name, found], [null, args]);
+	});
+
+	it("keeps the name when the word before a redirection is an ordinary argument", () => {
+		assert.strictEqual(read("git {a[$i]} </dev/null push").name, "git");
+	});
+
 	it.each(["exec {fd}</dev/null", "exec {fd}<&-", "env {fd}</dev/null", "{fd}</dev/null", "env -u {fd}</dev/null"])(
 		"%j runs nothing",
 		(input) => {

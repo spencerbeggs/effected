@@ -908,6 +908,9 @@ describe("bash's evaluators of quoted text are reported, not hidden", () => {
 			`x='a[$(git commit)]'; echo \${a[x]}`,
 			`a=abc; x='a[$(git commit)]'; echo \${a:x}`,
 			"x='a[$(git commit)]'; a[x]=2",
+			"x='a[$(git commit)]'; {a[x]}</dev/null ls",
+			"x='a[$(git commit)]'; echo {a[1+x]}>out",
+			'git {a[$"0"]}</dev/null commit',
 			"x='a[$(git commit)]'; [[ x -eq 0 ]]",
 			"if [[ x -eq 0 ]] then git status; fi",
 			"if (( x )) then git status; fi",
@@ -933,6 +936,10 @@ describe("bash's evaluators of quoted text are reported, not hidden", () => {
 			"echo $(( 1 + 2 ))",
 			`x='a[$(git commit)]'; echo "\${x@Q}" \${x:-1} $x`,
 			`echo \${a[0]} \${#a[@]} \${a[@]}`,
+			"{a[0]}</dev/null git status {fd}<x",
+			"FOO=1",
+			"> out",
+			"{fd}</dev/null",
 			"export FOO= BAR=1",
 			"declare -a x",
 		]) {
@@ -2354,6 +2361,10 @@ const evaluatesText = (command: ShellCommand): boolean => {
 	for (const { name, value } of segment.assignments) {
 		if (subscriptOverAName(name)) return true;
 		if (value.joined.startsWith("(") && subscriptOverAName(value.joined)) return true;
+	}
+	// A descriptor stored in an array element: `{a[x]}<file`.
+	for (const { variable } of segment.redirections) {
+		if (subscriptOverAName(Option.getOrElse(variable, () => ""))) return true;
 	}
 	const name = Option.getOrUndefined(command.name);
 	const base = name === undefined ? undefined : baseName(name);
