@@ -4,6 +4,7 @@ import {
 	Deferred,
 	Effect,
 	Function as Fn,
+	Option,
 	PlatformError,
 	Redacted,
 	Ref,
@@ -169,6 +170,23 @@ export interface RunStreamOptions extends Omit<RunOptions, "maxOutputBytes"> {
 	 * until its break arrives, so this bounds what the stream holds whatever the child writes.
 	 */
 	readonly maxLineBytes?: number | undefined;
+}
+
+/**
+ * Policy for one {@link Run.detachSettled}.
+ *
+ * @public
+ */
+export interface RunDetachSettledOptions {
+	/**
+	 * How long a child that has not ended is watched before it counts as started.
+	 *
+	 * @remarks
+	 * Counted from the spawn, on the Effect `Clock`, so a `TestClock` drives it. A child that ends sooner is answered at
+	 * once, so only one that keeps running costs the caller the whole window. There is no default: a helper that opens a
+	 * browser and a server that binds a port cannot share one.
+	 */
+	readonly settle: Duration.Input;
 }
 
 /**
@@ -553,6 +571,14 @@ export type RunStreamError =
  */
 export type RunSpawnError = CommandFailedErrorOf<"spawn">;
 
+/**
+ * How {@link Run.detachSettled} can fail: the process could not be started, or its exit could not be read
+ * (`"spawn"`), or it ended within the settle window by a non-zero exit (`"nonZero"`) or a signal (`"signaled"`).
+ *
+ * @public
+ */
+export type RunDetachSettledError = CommandFailedErrorOf<"nonZero" | "signaled" | "spawn">;
+
 /** A {@link CommandFailedError} typed by the literal `kind` it was built with. */
 const failedOf = <K extends CommandFailedError["kind"]>(
 	fields: ConstructorParameters<typeof CommandFailedError>[0] & { readonly kind: K },
@@ -805,6 +831,25 @@ const spanCommand = (command: ChildProcess.Command): string => {
 	return `${spanCommand(command.left)} | ${spanCommand(command.right)}`;
 };
 
+/** The standard streams of a child whose handle nobody keeps, so no pipe to it has a reader or a writer. */
+const UNREAD = { stdin: "ignore", stdout: "ignore", stderr: "ignore" } as const;
+
+/**
+ * `command` with each stream of `streams` it leaves unset filled in. In a pipeline that is the first command's stdin
+ * and the last one's stdout and stderr: the pipes between are core's.
+ */
+const ignoringUnset = (command: ChildProcess.Command, streams: Partial<typeof UNREAD>): ChildProcess.Command => {
+	if (ChildProcess.isStandardCommand(command)) {
+		return ChildProcess.make(command.command, command.args, { ...streams, ...command.options });
+	}
+	const { stdin, ...outputs } = streams;
+	return ChildProcess.pipeTo(
+		ignoringUnset(command.left, stdin === undefined ? {} : { stdin }),
+		ignoringUnset(command.right, outputs),
+		command.options,
+	);
+};
+
 /** Span attributes: what ran and how many arguments — never the arguments. */
 const annotate = (command: ChildProcess.Command): Effect.Effect<void> =>
 	Effect.annotateCurrentSpan({
@@ -813,10 +858,11 @@ const annotate = (command: ChildProcess.Command): Effect.Effect<void> =>
 	});
 
 /**
- * How a streamed child's exit fails the stream, or `undefined` for a zero exit. It carries none of the child's
- * output: the stream emitted that already, and a tail kept here could open mid-secret, past what redaction matches.
+ * How the exit of a child whose output was not kept fails, or `undefined` for a zero exit. It carries none of that
+ * output: `Run.stream` emitted it already, and a tail kept here could open mid-secret, past what redaction matches;
+ * `Run.detachSettled` never reads it.
  */
-const streamExitError = (
+const exitError = (
 	command: ChildProcess.Command,
 	status: ChildProcessSpawner.ExitStatus,
 	secrets: ReadonlyArray<Redacted.Redacted<string>> | undefined,
@@ -916,7 +962,7 @@ const streamed = (
 				// The timeout claimed the child first: the stream is a timeout however the child then ended.
 				if (!(yield* claim)) return yield* deadline;
 				yield* Effect.ignore(observeExit(handle, start));
-				const failed = streamExitError(command, status, options?.redact);
+				const failed = exitError(command, status, options?.redact);
 				if (failed !== undefined) return yield* Effect.fail(failed);
 			}),
 		);
@@ -1457,7 +1503,21 @@ export class Run {
 	 * Unrefs the child **before** this scope closes, so it survives the
 	 * caller's scope closing — the Node backend's release skips the kill for an
 	 * unref'd child, and reversing that order kills it with the scope instead.
-	 * Fails with {@link CommandFailedError} if the process never starts.
+	 * Fails with {@link CommandFailedError} if the process never starts. A child
+	 * that starts and fails at once is not seen here: use
+	 * {@link Run.detachSettled}.
+	 *
+	 * **The error holds the command's arguments.** `args`, and the `message`
+	 * that renders them, have only the values of flags that look like secrets
+	 * removed, and `cause`, the platform's own failure, can hold the whole
+	 * command line as it was passed. The member's span ends with both. A
+	 * sensitive argument, a URL with a token in it included, belongs in the
+	 * command as a `Redacted`, which none of the three shows. A shell string is
+	 * the `command` itself, and is held whole.
+	 *
+	 * Set the command's `stdin`, `stdout` and `stderr` to `"ignore"` or to a file
+	 * descriptor. Core's default is a pipe, which nothing here reads: a child
+	 * that fills it blocks, and Node does not exit while the child holds it open.
 	 */
 	static readonly detach: (
 		command: ChildProcess.Command,
@@ -1477,6 +1537,73 @@ export class Run {
 					return handle.pid;
 				}),
 			).pipe(Effect.catch((error) => Effect.fail(CommandFailedError.spawn(command, error))));
+		}, veiled),
+	);
+
+	/**
+	 * Starts `command`, reports a failure that comes at once, and otherwise leaves the child running: {@link Run.detach}
+	 * for a caller that must know the child did not fail straight away, such as one that opens a browser.
+	 *
+	 * @remarks
+	 * The child is watched for {@link RunDetachSettledOptions.settle}, and whichever comes first decides:
+	 *
+	 * - it exits zero: `Option.none()`. It did its work, and there is no process left to name;
+	 * - it exits non-zero, or a signal ends it: {@link CommandFailedError} of kind `"nonZero"` (with `exitCode`) or
+	 *   `"signaled"` (with `signal`);
+	 * - the window passes: `Option.some(pid)`. The child runs on, and how it ends later is not reported.
+	 *
+	 * A process that never starts is kind `"spawn"`. Still running is not proof that the child works; ask it, where it
+	 * can answer.
+	 *
+	 * The child is unref'd as soon as it starts, so neither this effect's end nor the program's ends it, and an
+	 * interruption during the window leaves it running too.
+	 *
+	 * **Nothing the child writes is read or reported.** A `stdin`, `stdout` or `stderr` the command leaves unset is
+	 * `"ignore"` here, not core's default pipe: nobody would read that pipe, so a child that filled it would block, and
+	 * Node does not exit while the child holds it open. To keep the output, set `stdout` and `stderr` to the descriptor
+	 * of an open file.
+	 *
+	 * **The error holds the command's arguments**, exactly as {@link Run.detach}'s does: pass a sensitive one as a
+	 * `Redacted`.
+	 *
+	 * @example
+	 * ```ts
+	 * import { Run } from "@effected/commands";
+	 * import { Effect, Redacted } from "effect";
+	 * import { ChildProcess } from "effect/process";
+	 *
+	 * const open = (url: string) =>
+	 *   Run.detachSettled(ChildProcess.make("xdg-open", [Redacted.make(url)]), { settle: "3 seconds" }).pipe(
+	 *     Effect.catchTag("CommandFailedError", (error) => Effect.logWarning(`no browser was opened (${error.kind})`)),
+	 *   );
+	 * ```
+	 */
+	static readonly detachSettled: (
+		command: ChildProcess.Command,
+		options: RunDetachSettledOptions,
+	) => Effect.Effect<
+		Option.Option<ChildProcessSpawner.ProcessId>,
+		RunDetachSettledError,
+		ChildProcessSpawner.ChildProcessSpawner
+	> = unveiled(
+		Effect.fn("effected.commands.Run.detachSettled")(function* (
+			command: ChildProcess.Command,
+			options: RunDetachSettledOptions,
+		) {
+			yield* annotate(command);
+			const [pid, status] = yield* Effect.scoped(
+				Effect.gen(function* () {
+					const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+					const handle = yield* spawner.spawn(ignoringUnset(command, UNREAD));
+					// At once, not when the window passes: the Node backend ends what is left of a referenced child's process
+					// group when the scope closes, even after a clean exit, and that can be what the child was run to start.
+					yield* Effect.asVoid(handle.unref);
+					return [handle.pid, yield* Effect.timeoutOption(handle.exitStatus, options.settle)] as const;
+				}),
+			).pipe(Effect.catch((error) => Effect.fail(CommandFailedError.spawn(command, error))));
+			if (Option.isNone(status)) return Option.some(pid);
+			const failure = exitError(command, status.value, undefined);
+			return failure === undefined ? Option.none() : yield* Effect.fail(failure);
 		}, veiled),
 	);
 

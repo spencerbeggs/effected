@@ -27,9 +27,9 @@ export type AppError = XdgEnvError | AppDirsError | StoreError | StoreMigrationE
  * Options for {@link App.layer}.
  *
  * @remarks
- * The `AppDirsOptions` fields — `namespace`, `native`, `fallbackDir`, `dirs` —
- * are pass-through: they mean exactly what `@effected/xdg` documents,
- * including the five-level precedence ladder.
+ * The `AppDirsOptions` fields — `namespace`, `native`, `specDefaults`,
+ * `fallbackDir`, `dirs` — are pass-through: they mean exactly what
+ * `@effected/xdg` documents, including the six-level precedence ladder.
  *
  * @public
  */
@@ -173,8 +173,8 @@ export class App {
 	 * The error channel is `XdgEnvError` alone — an unset home directory (`HOME`,
 	 * or on `win32` `USERPROFILE` then `HOME`) — and `R` is
 	 * the `FileSystem` and `Path` a platform layer supplies once. `options` is
-	 * `AppDirsOptions` pass-through: `namespace`, `native`, `fallbackDir` and
-	 * `dirs` mean exactly what `@effected/xdg` documents.
+	 * `AppDirsOptions` pass-through: `namespace`, `native`, `specDefaults`,
+	 * `fallbackDir` and `dirs` mean exactly what `@effected/xdg` documents.
 	 *
 	 * This is a layer-returning function: bind the result to a `const` once and
 	 * reuse that binding.

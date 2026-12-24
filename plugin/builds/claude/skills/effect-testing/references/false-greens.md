@@ -806,7 +806,7 @@ test pass that should have failed. The control that proves a guard is not
 simply refusing everything is exactly the test a leaked spy silently subverts.
 
 Acquire and release the spy instead, so the runtime owns the restore on every
-exit path (`packages/github-actions/__test__/DetachedProcess.test.ts:55-63`):
+exit path (`packages/github-actions/__test__/DetachedProcess.test.ts:62-70`):
 
 ```ts
 import { assert, it } from "@effect/vitest";
@@ -876,18 +876,17 @@ may legitimately have set it, and clobbering that hides a real failure.
 A test can fail *correctly*, be reported *correctly*, and still leave a live
 defect that no assertion can see — because the throw happens **asynchronously,
 after** the reporting. A Node `ChildProcess` with no `error` listener re-emits
-the event as an uncaught exception; in the `@effected/github-actions`
-detached-spawn work that meant a missing binary would take down the **action**
-rather than failing the call, while the suite showed **15 green tests** and a
-correctly-reported failure for the very case that produced it. Only the
-reporter's `unhandledErrors` field showed it.
+the event as an uncaught exception, so code that spawns through
+`node:child_process` by hand and lets go of the child can take down the whole
+process on a missing binary, while every test passes and the case that produced
+it is reported as a correct failure. Only the reporter's `unhandledErrors` field
+shows it.
 
-The fix there was a documented no-op listener at the point the parent
-deliberately lets go of the child (`packages/github-actions/src/DetachedProcess.ts:323-329`);
-the durable lesson is the reading habit. **A run with `unhandledErrors`
-non-empty is not a clean run**, whatever the Tests line says — treat it exactly
-like `0 tests passed`: a signal the reporter is telling you something the pass
-count structurally cannot.
+Spawn through core's `ChildProcessSpawner`, which turns a failed start into a
+typed failure. The durable lesson is the reading habit. **A run with
+`unhandledErrors` non-empty is not a clean run**, whatever the Tests line says —
+treat it exactly like `0 tests passed`: a signal the reporter is telling you
+something the pass count structurally cannot.
 
 ## Timing gates under coverage lie
 

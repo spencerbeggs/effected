@@ -124,7 +124,19 @@ const settle = AtomicFile.withLock("/work/repo/.git/settle.lock", Effect.log("se
 });
 ```
 
-Without `owner`, a dead holder's lock is held until it ages out. There is no heartbeat: a holder still running after `staleAfter` loses the lock, so set it above the longest the work can take. Time is read from `Clock`.
+Without `owner`, a dead holder's lock is held until it ages out. Time is read from `Clock`.
+
+A lock's age is counted from when it was taken, so a holder still running after `staleAfter` loses it. Set `refreshEvery` when the work can run that long: the lock is dated again at that interval while the effect runs.
+
+```ts
+const long = AtomicFile.withLock("/work/repo/.git/settle.lock", Effect.log("settling"), {
+  owner: nodeProcessLiveness,
+  staleAfter: "15 minutes",
+  refreshEvery: "5 minutes",
+});
+```
+
+It must be shorter than `staleAfter`, and every caller judges the lock by its own `staleAfter`, so keep it well below the shortest one in use. An effect that computes without yielding, or a suspended process, is not refreshed.
 
 ## Reading a file untrusted input names
 
@@ -213,7 +225,7 @@ The kit's own writers built on `AtomicFile.write` **follow** links by default, a
 
 ## Replacing a directory atomically
 
-`AtomicDirectory.write(root, files)` replaces the directory at `root` with exactly `files` (any iterable of relative path and content pairs: a `Map`, tuples, `Object.entries(record)`), so a reader sees the old tree or the new one and never a partial write. It needs `FileSystem` and `Path` from your platform layer:
+`AtomicDirectory.write(root, files, options?)` replaces the directory at `root` with exactly `files` (any iterable of relative path and content pairs: a `Map`, tuples, `Object.entries(record)`), so a reader sees the old tree or the new one and never a partial write. It needs `FileSystem` and `Path` from your platform layer:
 
 ```ts
 import { AtomicDirectory } from "@effected/files";
@@ -228,13 +240,27 @@ It stages in the sibling `.<name>.staging` (same parent, so every `rename` stays
 
 `root` is normalised first, and one whose basename is `.` or `..` is refused, as is a file path that is empty, absolute or climbs out of the directory, all before anything is touched. Failures are `AtomicDirectoryError`, which carries an `operation` of `validate`, `clear`, `stage`, `write`, `promote` or `cleanup`, the `path` it was working on and the structural `cause`. A `write` failure leaves the live tree untouched; a `promote` failure can leave it absent, and the next call recovers; a `cleanup` failure means the new tree is live and only the old one is left over.
 
+## Surviving a power loss
+
+The content of a file is always synced before it is put in place, but by default its directory is not, so a power loss can bring the old file back. `{ syncDirectory: true }` on `AtomicFile.write`, `AtomicFile.create`, `AtomicFile.update` and `AtomicDirectory.write` syncs the directory that holds the target too.
+
+```ts
+yield* AtomicFile.write("/home/me/.local/share/app/token.json", text, { mode: 0o600, syncDirectory: true });
+```
+
+- **A failure has `replaced: true`** on the error: the target already holds the new content, and only its durability is unknown.
+- **`AtomicDirectory.write` syncs nothing by default**, not even the content of its files. With the option it syncs every file and directory of the new tree before the swap, and the directory that holds `root` after it. When that last sync fails, the old tree is kept in `.<name>.old` until the next call.
+- **A link that is written through directly** is not synced, with the option or without it.
+- **Windows cannot sync a file or a directory this way**, so the option fails there. `AtomicDirectory.write` then fails before `root` changes.
+- Only the directory that holds the target is synced. One created just before the write can itself be lost.
+
 ## Limits
 
 - The directory needs write permission. A read-only directory fails, with no non-atomic fallback.
 - A read-only target is refused with `PermissionDenied` before any temp is created, as a plain write would. The check asks the platform, so root bypasses it, as it does a plain write.
 - A hard link is broken: other names for the old inode keep the old content.
 - A rename creates a new inode, so ownership, ACLs and extended attributes are not kept.
-- The directory is not synced, so the rename itself may not survive power loss.
+- The directory is not synced by default, so the rename itself may not survive power loss. Pass `{ syncDirectory: true }` to `AtomicFile.write`, `create`, `update` or `AtomicDirectory.write`; see [Surviving a power loss](#surviving-a-power-loss).
 - A killed process can leave a `.effected-*.tmp` file beside the target.
 - Under the default `links: "follow"`, a link `realPath` cannot follow (dangling, or with a symlink before `..` in its text where `realPath` applies that text lexically) is written through directly, without atomicity. `links: "replace"` has no such case.
 - Windows can refuse the rename while a reader holds the file.

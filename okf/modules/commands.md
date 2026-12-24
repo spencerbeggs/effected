@@ -43,10 +43,10 @@ sources:
     resource: ../../packages/commands/src/internal/veil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-22T22:37:36Z
+  at: 2026-12-24T19:41:38Z
 x-okfit-integrity:
   generated:
-    body: 96ee4488acb352b1
+    body: 3c8d27d39fb9f643
 ---
 
 # @effected/commands
@@ -424,14 +424,54 @@ the ordering *is* the point: reversed, the child dies with the scope. An
 e2e pair pins it both ways, because the survival half alone would pass
 even if scope close never killed anything.
 
-Two halves of a detached child's lifecycle are deliberately not here:
-signalling a bare pid later (no handle survives an Actions `main` → `post`
+`detach` passes the command's stdio on as it is, and core's default is a
+pipe nothing here reads. A child that fills it blocks, and Node does not exit
+while the child holds it open, so a caller sets `stdin`, `stdout` and
+`stderr` to `"ignore"` or to a file descriptor. The member's TSDoc says so.
+
+One half of a detached child's lifecycle is deliberately not here:
+signalling a bare pid later. No handle survives an Actions `main` → `post`
 boundary, and it needs `node:process.kill`, which a boundary package may
-not import) and routing a detached child's output to a log file (core's
-`CommandOptions` accepts only `"pipe" | "inherit" | "ignore" |
-"overlapped" | Sink`, and the Node backend maps a `Sink` to `"pipe"`,
-defeating detachment — a recorded upstream gap). Both belong to
-`@effected/github-actions`, which is licensed for `node:` imports.
+not import. It belongs to `@effected/github-actions`, which is licensed for
+`node:` imports. Routing a detached child's output to a log file needs no
+member: core's `CommandOptions` takes a caller-owned descriptor for `stdin`,
+`stdout` and `stderr`, and only opening the file is the caller's.
+
+### `Run.detachSettled` reports a failure that comes at once
+
+`detach` never looks at the child again, so a helper that starts and fails
+straight away (`xdg-open` with no display) reads as a success.
+`Run.detachSettled(command, { settle })` watches the child for `settle`, on
+the Effect `Clock`, and the first of its exit and the window decides:
+
+- a zero exit answers `Option.none()`, because the pid names nothing any more
+  and a caller that kept it could signal a stranger;
+- a non-zero exit fails `"nonZero"` and a signal `"signaled"`, with no captured
+  stream;
+- the window answers `Option.some(pid)` and the child runs on.
+
+`settle` is required: no default fits both a browser helper and a server. The
+child is unref'd as soon as it starts rather than when the window passes,
+because the Node backend ends what is left of a referenced child's process
+group when the scope closes, even after a clean exit, and that can be the very
+thing the child was run to start. So an interruption during the window leaves
+the child running.
+
+A standard stream the command leaves unset is `"ignore"` here, for the reason
+given for `detach` above; in a pipeline that is the first command's stdin and
+the last one's stdout and stderr. `detach` keeps core's default because
+changing it would change what existing callers get.
+
+### A failed start's error holds the arguments
+
+The `"spawn"` error of every member holds the command's arguments: `args` and
+`message` after redaction, and `cause`, the platform's `PlatformError`, with
+the whole command line as it was passed, in its `pathOrDescriptor` and in the
+`spawnargs` of the Node error under it. `RunOptions.redact` and the
+secret-flag heuristic do not reach `cause`, and the span's stand-in keeps it.
+Only an argument passed as a `Redacted` is absent from all three: the backend
+renders it as a placeholder. `Run.detach` and `Run.detachSettled` say so, and
+an e2e test pins it.
 
 ## Errors
 
@@ -622,6 +662,7 @@ is an exported alias per member, a union with one member per kind, built from
 | `jsonLine` | `RunJsonLineError` | `spawn`, `signaled`, `timeout` | all three |
 | `stream` | `RunStreamError` | all four | `tooLarge` |
 | `detach` | `RunSpawnError` | `spawn` | none |
+| `detachSettled` | `RunDetachSettledError` | `nonZero`, `signaled`, `spawn` | none |
 
 `Run.succeeds` never fails, and the static factories narrow the same way
 (`CommandFailedError.nonZero` answers `CommandFailedErrorOf<"nonZero">`). The
@@ -1183,8 +1224,8 @@ and dying beats a silently wrong answer.
   `ToolDiscovery`.** The first is inverted to `LocalExec`; the second is
   unnecessary, because probing by spawn answers whether a tool is here.
   `ExecutableLookup` reads `PATH` for the other question, which file it names.
-- **No process supervision, no readiness polling.** `detach` hands back a
-  pid and stops. `runBounded` signals only the child it spawned itself,
+- **No process supervision, no readiness polling.** `detach` and
+  `detachSettled` hand back a pid and stop. `runBounded` signals only the child it spawned itself,
   inside the one call that owns it. The reap half and the poll-until-predicate helper are
   `@effected/github-actions`'. `RunOnce`'s signal-0 liveness probe is not
   supervision: it only asks whether a lock owner exists.
@@ -1222,7 +1263,7 @@ child a signal ended counts `signal`, read from its exit status) and
 executable, a permission refusal) counts as `spawn_failed` and records no
 duration. `Run.stream` counts its child once, by the exit it read at the
 end or by how the stop ended a child its consumer abandoned; `Run.detach`
-records nothing (see
+and `Run.detachSettled` record nothing (see
 [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md)).
 The stop of a timed-out or over-limit child is one more span at Debug,
 `effected.commands.deadline.stopChild`, annotated with `stop_reason` and

@@ -1,11 +1,14 @@
 import { createHmac, createPublicKey, generateKeyPairSync, sign as nodeSign, verify as nodeVerify } from "node:crypto";
+import { inspect } from "node:util";
 import { assert, layer } from "@effect/vitest";
-import { Effect, Result, Schema } from "effect";
+import { SpanCapture } from "@effected/testing";
+import { Effect, Exit, Option, Result, Schema } from "effect";
 import { CryptoError, Signature } from "effect/crypto";
 import * as Base64Url from "effect/encoding/Base64Url";
 import { Jwk as CoreJwk } from "effect/jose";
 import { Jwk } from "../src/Jwk.js";
 import { Jws } from "../src/Jws.js";
+import { Jwt } from "../src/Jwt.js";
 import { JwtError } from "../src/JwtError.js";
 import { JwtKey } from "../src/JwtKey.js";
 import { CryptoLive } from "./crypto.js";
@@ -381,4 +384,47 @@ layer(CryptoLive, { buildPerTest: true })("Jws backend failures", (it) => {
 			assert.include(error.message, "Signature.verify: Unsupported");
 		}),
 	);
+});
+
+layer(CryptoLive, { buildPerTest: true })("Jws.sign's span", (it) => {
+	const MARKER = "marker-7f3a";
+
+	for (const [name, sign] of [
+		["Jws.sign", Jws.sign],
+		["Jwt.sign", Jwt.sign],
+	] as const) {
+		it.effect(`${name} answers the token and ends its span without it`, () =>
+			Effect.gen(function* () {
+				const pair = yield* JwtKey.generate("ES256", { kid: "k1" });
+				const { exit, spans } = yield* SpanCapture.run(sign({ sub: MARKER }, pair.signing));
+				if (!Exit.isSuccess(exit)) return assert.fail("the token was not signed");
+				const token = exit.value;
+				assert.strictEqual(typeof token, "string", "the caller receives a plain string");
+				const verified = yield* Jws.verify(token, pair.verification);
+				assert.deepStrictEqual(verified.payload, { sub: MARKER });
+
+				const span = spans.find((candidate) => candidate.name === "effected.jwt.Jws.sign");
+				if (span === undefined) return assert.fail("no sign span");
+				assert.strictEqual(span.outcome, "success");
+				assert.isTrue(Option.isSome(span.exit), "control: the span has an exit to search");
+				const written = [
+					...[true, false].map((customInspect) =>
+						inspect(span, {
+							depth: null,
+							showHidden: true,
+							customInspect,
+							maxArrayLength: null,
+							maxStringLength: null,
+						}),
+					),
+					JSON.stringify([[...span.attributes], span.exit]),
+				].join("\n");
+				assert.include(written, "Success", "control: the exit is in what is searched");
+				for (const secret of [token, ...parts(token), MARKER]) {
+					assert.isAbove(secret.length, 0);
+					assert.notInclude(written, secret);
+				}
+			}),
+		);
+	}
 });

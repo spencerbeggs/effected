@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T16:51:52Z
+  at: 2026-12-24T19:41:38Z
 x-okfit-integrity:
   generated:
-    body: 1bf6598511ae7a15
+    body: 79abf3f78600b623
 ---
 
 # github-actions
@@ -57,9 +57,12 @@ hashes a stream, and the synchronous digests behind `CacheKey`, which
 would become effectful with `Digest.Digest` in `R` if moved. Those are the
 recorded per-site verdicts of effected#767. HMAC is no longer here: the
 S3 blob store signs through [`crypto`](crypto.md)'s `SigV4`;
-`node:child_process` and `node:fs` in `DetachedProcess.ts`
-for the fd-level detached spawn, plus `process.kill` for reaping a bare
-pid. Everything else goes through a core contract: `ToolInstaller`
+`node:fs` in `DetachedProcess.ts` to open the log file whose descriptor a
+detached child writes to, plus `process.kill` for reaping a bare pid. The
+detached spawn itself is core's: `DetachedProcess.spawn` hands the descriptor
+to core's Node spawner, which it provides for itself, so its `R` stays empty
+and a caller's spawner that cannot take a descriptor (core's proxy-process
+layer) is never used. Everything else goes through a core contract: `ToolInstaller`
 downloads over `HttpClient` and extracts over `ChildProcessSpawner` in
 `R`, the artifact and tool archives are `zip`/`unzip`/`tar` commands
 spelled in `internal/archiveCommands.ts` and the cache's `tar` in
@@ -386,7 +389,9 @@ and `OidcTokenIssuer`) send through `internal/outbound.ts`'s
 response headers arrive (a download streams to disk after the attempt), and
 every retry the Twirp client, the blob transport and the tool download
 perform counts in `effected.github_actions.http.retries`. No trace context
-reaches any of those hosts; core's own client span still records.
+reaches any of those hosts; core's own client span still records, except
+for the OIDC token request, whose response is the token: `OidcTokenIssuer`
+turns tracing off around it, and its own span times the request.
 `DetachedProcess.httpProbe` runs on the ambient client with propagation off
 and is not counted: it polls the action's own child. The HTTP helpers live
 in `internal/outbound.ts`, apart from `metrics.ts`, so a module that records

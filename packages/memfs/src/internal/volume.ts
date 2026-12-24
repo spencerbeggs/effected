@@ -56,6 +56,10 @@
 //   fails ENXIO (open with any flag, readFile, writeFile, truncate, copyFile
 //   from or onto it, `copy` of it); namespace operations treat it as any
 //   non-directory.
+// - File identity: `VolumeEntrySnapshot.ino` and `VOLUME_DEVICE` give the
+//   inspection view and the ports the `dev` and `ino` that `stat` reports.
+// - Directory descriptors: a directory opens with flag `r`, as on the host, so
+//   `stat` and `sync` work on its handle. Upstream refused it at `open`.
 
 import type { Cause } from "effect";
 import {
@@ -791,12 +795,14 @@ const allocateBytes = (length: number, fd: FileDescriptor, method: string) =>
 		catch: () => volumeLimit(method, fd, "Unable to allocate file bytes"),
 	});
 
-const getOpenFile = (
+// KIT EXTENSION (directory descriptors): the entry behind a descriptor, a file
+// or a directory. `stat` and `sync` answer for either.
+const getOpenEntry = (
 	state: State,
 	fd: FileDescriptor,
 	method: string,
 	access?: "readable" | "writable",
-): Effect.Effect<readonly [OpenFileDescriptor, FileInode], PlatformError> =>
+): Effect.Effect<readonly [OpenFileDescriptor, FileInode | DirectoryInode], PlatformError> =>
 	Effect.suspend(() => {
 		const descriptor = Option.getOrUndefined(HashMap.get(state.descriptors, fd));
 		if (descriptor === undefined) {
@@ -807,11 +813,25 @@ const getOpenFile = (
 			return Effect.fail(descriptorError(fd, method, code, `File descriptor is not ${access}`));
 		}
 		const entry = findInode(state, descriptor.inode);
-		if (entry === undefined || entry._tag !== "File") {
-			return Effect.fail(descriptorError(fd, method, "EISDIR", "File descriptor does not refer to a file"));
+		if (entry === undefined || (entry._tag !== "File" && entry._tag !== "Directory")) {
+			return Effect.die(new Error("MemoryFileSystem: an open descriptor refers to no file or directory"));
 		}
 		return Effect.succeed([descriptor, entry]);
 	});
+
+// The access check above runs first, so a directory, only ever open for
+// reading, answers EBADF to a write and EINVAL to a truncate as node does.
+const getOpenFile = (
+	state: State,
+	fd: FileDescriptor,
+	method: string,
+	access: "readable" | "writable",
+): Effect.Effect<readonly [OpenFileDescriptor, FileInode], PlatformError> =>
+	Effect.flatMap(getOpenEntry(state, fd, method, access), ([descriptor, entry]) =>
+		entry._tag === "File"
+			? Effect.succeed([descriptor, entry] as const)
+			: Effect.fail(descriptorError(fd, method, "EISDIR", "File descriptor refers to a directory")),
+	);
 
 const withSystemErrorPath = (error: PlatformError, method: string, path: string): PlatformError =>
 	error.reason._tag === "BadArgument"
@@ -1849,7 +1869,7 @@ const openDescriptorUnlocked: (
 		}
 		const mode = openMode(flag);
 		yield* validateMode("open", options?.mode);
-		let entry: FileInode | undefined;
+		let entry: FileInode | DirectoryInode | undefined;
 		let candidatePath = path;
 		let nextState = state;
 
@@ -1890,11 +1910,16 @@ const openDescriptorUnlocked: (
 				if (resolved.success.entry._tag === "Special") {
 					return yield* noDevice("open", path);
 				}
-				if (resolved.success.entry._tag !== "File") {
+				// KIT EXTENSION (directory descriptors): a directory opens for reading
+				// only. A flag that asks to write is EISDIR.
+				if (
+					resolved.success.entry._tag === "SymbolicLink" ||
+					(resolved.success.entry._tag === "Directory" && mode.writable)
+				) {
 					return yield* badResource("open", path, "EISDIR");
 				}
 				entry = resolved.success.entry;
-				if (mode.truncate) {
+				if (entry._tag === "File" && mode.truncate) {
 					const now = yield* DateTime.now;
 					entry = {
 						...entry,
@@ -2012,13 +2037,18 @@ const closeDescriptor = Effect.fnUntraced(function* (volume: Volume, fd: FileDes
 	);
 });
 
+// KIT EXTENSION (file identity): the one device number of every entry, shared
+// by `stat` and the inspection view so the two cannot disagree.
+/** @internal */
+export const VOLUME_DEVICE = 0;
+
 const fileInfo = (entry: InodeEntry): FileSystem.File.Info => ({
 	// KIT EXTENSION (special entries): a special entry reports its kind.
 	type: entryType(entry),
 	mtime: Option.some(DateTime.toDateUtc(entry.mtime)),
 	atime: Option.some(DateTime.toDateUtc(entry.atime)),
 	birthtime: Option.some(DateTime.toDateUtc(entry.birthtime)),
-	dev: 0n,
+	dev: BigInt(VOLUME_DEVICE),
 	ino: Option.some(BigInt(entry.ino)),
 	mode: entry.mode,
 	nlink: Option.some(BigInt(entry.nlink)),
@@ -2047,14 +2077,13 @@ const readDescriptorUnlocked = Effect.fnUntraced(function* (
 	method: string,
 	explicit?: bigint | undefined,
 ) {
-	const [descriptor, entry] = yield* getOpenFile(state, fd, method, "readable");
+	// KIT EXTENSION (directory descriptors): node answers an empty read without
+	// a syscall, so it succeeds on a directory too.
 	if (length === 0) {
-		return {
-			state,
-			bytes: entry.data.subarray(0, 0),
-			size: 0,
-		};
+		yield* getOpenEntry(state, fd, method, "readable");
+		return { state, bytes: new Uint8Array(0), size: 0 };
 	}
+	const [descriptor, entry] = yield* getOpenFile(state, fd, method, "readable");
 	const position = Number(explicit ?? descriptor.position);
 	if (!Number.isSafeInteger(position) || position < 0) {
 		return yield* volumeLimit(method, fd, "Invalid file position");
@@ -2177,12 +2206,12 @@ class MemoryFile implements FileSystem.File {
 
 	get stat(): Effect.Effect<FileSystem.File.Info, PlatformError> {
 		return this.volume.withState((state) =>
-			Effect.map(getOpenFile(state, this.fd, "stat"), ([, entry]) => fileInfo(entry)),
+			Effect.map(getOpenEntry(state, this.fd, "stat"), ([, entry]) => fileInfo(entry)),
 		);
 	}
 
 	get sync(): Effect.Effect<void, PlatformError> {
-		return this.volume.withState((state) => Effect.asVoid(getOpenFile(state, this.fd, "sync")));
+		return this.volume.withState((state) => Effect.asVoid(getOpenEntry(state, this.fd, "sync")));
 	}
 
 	seek(offset: bigint, from: FileSystem.SeekMode): Effect.Effect<bigint, PlatformError> {
@@ -2865,6 +2894,8 @@ export interface VolumeEntrySnapshot {
 	readonly target: string | undefined;
 	// KIT EXTENSION (entry size): file byte length, symlink target UTF-8 length, 0 for a directory.
 	readonly size: number;
+	// KIT EXTENSION (file identity): the inode number `stat` reports. `nextInode` only grows, so a removed entry's is never reused.
+	readonly ino: number;
 }
 
 const encoder = new TextEncoder();
@@ -2877,6 +2908,7 @@ const snapshotOf = (path: string, entry: InodeEntry): VolumeEntrySnapshot => ({
 	target: entry._tag === "SymbolicLink" ? entry.target : undefined,
 	size:
 		entry._tag === "File" ? entry.data.length : entry._tag === "SymbolicLink" ? encoder.encode(entry.target).length : 0,
+	ino: entry.ino,
 });
 
 const collectEntrySnapshots = (state: State): Array<VolumeEntrySnapshot> => {

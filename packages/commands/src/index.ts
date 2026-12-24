@@ -54,6 +54,8 @@ export type {
 	CommandFailedErrorOf,
 	CommandOutputErrorOf,
 	RunCollectError,
+	RunDetachSettledError,
+	RunDetachSettledOptions,
 	RunJsonError,
 	RunJsonLineError,
 	RunOptions,

@@ -18,19 +18,21 @@ sources:
     resource: https://github.com/spencerbeggs/effected/issues/1041
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-05T16:58:35Z
+  at: 2026-12-24T19:14:59Z
 x-okfit-integrity:
   generated:
-    body: d5655129894d74ae
+    body: 6bb8b80f9f91e230
   verified:
     by: human:spencer
-    at: 2026-11-05T17:32:05Z
-    content: 674df15ab0df202d
+    at: 2026-12-24T19:14:59Z
+    content: df8235d3cd24c8eb
 verified:
   - by: human:spencer
     at: 2026-10-25T20:04:29Z
   - by: human:spencer
     at: 2026-11-05T17:32:05Z
+  - by: human:spencer
+    at: 2026-12-24T19:14:59Z
 ---
 
 # xdg stays independent of core UserDirectories
@@ -76,7 +78,8 @@ native rung and the runtime directory all derive from it.
 **Rebuild `AppDirs` on `UserDirectories`.** Core returns one merged answer per
 kind and does not say whether it came from the XDG variable or the native
 directory, so xdg's precedence ladder — override, XDG, native when opted in,
-`fallbackDir`, `~/.<namespace>` — cannot be layered over it.[^xdg-appdirs] Core
+the specification's default when opted in, `fallbackDir`, `~/.<namespace>` —
+cannot be layered over it.[^xdg-appdirs] Core
 also re-reads the environment per call with a `PlatformError` channel, which
 would break the resolve-once, infallible `dirs` contract that
 `XdgConfig.savePath`'s `never` channel depends on.
@@ -101,7 +104,7 @@ decision only if core grows search paths or exposes the per-rung inputs.
     `UserDirectories`.
 [^xdg-source]: `packages/xdg/src/Xdg.ts` — `Xdg.layer`, `isAbsoluteFor` and
     `splitDirs`.
-[^xdg-appdirs]: `packages/xdg/src/AppDirs.ts` — `resolveDir`, the five-rung
+[^xdg-appdirs]: `packages/xdg/src/AppDirs.ts` — `resolveDir`, the six-rung
     ladder.
 [^xdg-parity-test]: `packages/xdg/__test__/CoreParity.test.ts` — the parity
     oracle.

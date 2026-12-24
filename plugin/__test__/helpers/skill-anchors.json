@@ -675,11 +675,11 @@
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",
-			"anchor": "packages/github-actions/__test__/DetachedProcess.test.ts:55-63",
+			"anchor": "packages/github-actions/__test__/DetachedProcess.test.ts:62-70",
 			"source": "repo:packages/github-actions/__test__/DetachedProcess.test.ts",
 			"symbols": {
-				"55": "const withKillSpy = ",
-				"63": "^\t);$"
+				"62": "const withKillSpy = ",
+				"70": "^\t);$"
 			}
 		},
 		{
@@ -690,16 +690,6 @@
 				"71": "const previousExit = process.exitCode",
 				"80": "process.exitCode = previousExit"
 			}
-		},
-		{
-			"file": "effect-testing/references/false-greens.md",
-			"anchor": "packages/github-actions/src/DetachedProcess.ts:323-329",
-			"source": "repo:packages/github-actions/src/DetachedProcess.ts",
-			"symbols": {
-				"323": "A `ChildProcess` with no `error` listener",
-				"329": "child.on(\"error\", () => {})"
-			},
-			"comment": true
 		},
 		{
 			"file": "effect-testing/references/false-greens.md",

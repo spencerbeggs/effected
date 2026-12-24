@@ -18,9 +18,9 @@
 | `IN_TOTO_PAYLOAD_TYPE` | Variable | The DSSE payload type for an in-toto statement, per the GitHub attestations specification. | dsse payload type for an in-toto statement, github attestations media type |
 | `IN_TOTO_STATEMENT_V1` | Variable | The in-toto Statement v1 type URI, stamped onto every statement this package emits. | in-toto statement v1 type uri stamped onto every statement |
 | `InTotoStatement` | Class | An in-toto Statement v1. | build an in-toto attestation statement, wrap a subject and predicate for signing |
-| `InTotoStatementInput` | Interface | Input to `(InTotoStatement:class).of`. | |
+| `InTotoStatementInput` | Interface | Input to `InTotoStatement.of`. | |
 | `InTotoSubject` | Class | A content-addressed artifact an attestation is about. | the artifact an attestation is about, name plus algorithm-to-digest map |
-| `InTotoSubjectInput` | Interface | Input to `(InTotoStatement:class).forSubject`. | |
+| `InTotoSubjectInput` | Interface | Input to `InTotoStatement.forSubject`. | |
 | `InvalidSha256DigestError` | Class | Raised when a string is not a SHA-256 digest. | handle malformed sha-256 digest input, typed digest validation failure |
 | `NtiaElement` | Class | One element's verdict. | one ntia minimum element's pass/fail verdict on an sbom |
 | `NtiaElementId` | Variable + TypeAlias | The seven NTIA minimum elements, by stable identifier. | the seven ntia minimum element identifiers |
@@ -38,7 +38,7 @@
 | `SbomMetadataSource` | Class | Derivation of CycloneDX metadata from a `package.json` manifest. | derive sbom metadata from a package.json manifest, npm purl, root component |
 | `SbomWriteError` | Class | Raised when a BOM cannot be written to disk. | handle failure writing an sbom to disk, filesystem write failure |
 | `Sha256Digest` | Variable + TypeAlias | A SHA-256 digest as 64 lowercase hexadecimal characters, without an algorithm prefix. | validate and normalize a sha-256 digest, strip sha256: prefix, lowercase hex |
-| `Sha256DigestStatics` | Interface | Statics attached to the `(Sha256Digest:variable)` schema. | |
+| `Sha256DigestStatics` | Interface | Statics attached to the `Sha256Digest` schema. | |
 | `SigningError` | Class | Raised when a statement cannot be signed. | handle sigstore signing failure, identity certificate transparency log or bundle step |
 | `SigningErrorKind` | Variable + TypeAlias | Which step of signing failed. | which sigstore signing step failed, identity certificate transparency log bundle |
 | `SigstoreBundle` | Class | A signed Sigstore bundle: the wire form of an attestation. | the signed dsse bundle wire form, sigstore attestation result value |

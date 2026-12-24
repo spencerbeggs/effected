@@ -1,5 +1,6 @@
+import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import { Deferred, Effect, Exit, Fiber, Latch, Option, Tracer } from "effect";
+import { Deferred, Effect, Exit, Fiber, Latch, Option, Result, Tracer } from "effect";
 import type { CapturedSpan } from "../src/SpanCapture.js";
 import { SpanCapture } from "../src/SpanCapture.js";
 
@@ -296,6 +297,7 @@ describe("SpanCapture.ancestors", () => {
 			sampled: true,
 			attributes: new Map(),
 			outcome: "success",
+			exit: Option.some(Exit.void),
 			timesEnded: 1,
 		});
 		const a = span("a", "1", "2");
@@ -306,6 +308,64 @@ describe("SpanCapture.ancestors", () => {
 		const self = span("self", "9", "9");
 		assert.deepStrictEqual(SpanCapture.ancestors([self], self), []);
 	});
+});
+
+describe("SpanCapture exit", () => {
+	const SECRET = "s3cret-value";
+	/** Everything a reader of the span's exit can find in it. */
+	const printed = (span: CapturedSpan | undefined) => inspect(span?.exit, { depth: null, showHidden: true });
+
+	it.effect("holds the value a span succeeded with and the whole cause it failed with", () =>
+		Effect.gen(function* () {
+			const exitOf = (effect: Effect.Effect<unknown, unknown>) =>
+				SpanCapture.run(effect.pipe(Effect.withSpan("s"))).pipe(
+					Effect.map(({ spans }) => Option.getOrThrow(Option.flatMap(Option.fromUndefinedOr(spans[0]), (s) => s.exit))),
+				);
+			assert.deepStrictEqual(yield* exitOf(Effect.succeed({ id: 1 })), Exit.succeed({ id: 1 }));
+			// Core annotates a cause with the span it passed through, so the reasons are compared, not the whole exit.
+			assert.deepStrictEqual(Exit.findErrorOption(yield* exitOf(Effect.fail("boom"))), Option.some("boom"));
+			assert.strictEqual(Result.getOrThrow(Exit.findDefect(yield* exitOf(Effect.die("defect")))), "defect");
+		}),
+	);
+
+	it.effect("tells a span that ended with a secret from one that did not, though the caller holds it in both", () =>
+		Effect.gen(function* () {
+			const inside = yield* SpanCapture.run(Effect.succeed({ token: SECRET }).pipe(Effect.withSpan("s")));
+			const outside = yield* SpanCapture.run(
+				Effect.succeed({ token: "hidden" }).pipe(Effect.withSpan("s"), Effect.as({ token: SECRET })),
+			);
+			assert.deepStrictEqual(inside.exit, outside.exit);
+			assert.include(printed(inside.spans[0]), SECRET);
+			assert.notInclude(printed(outside.spans[0]), SECRET);
+			// The search above read a real exit, not an empty one.
+			assert.include(printed(outside.spans[0]), "hidden");
+
+			const failed = yield* SpanCapture.run(
+				Effect.fail(Object.assign(new Error("refused"), { body: SECRET })).pipe(Effect.withSpan("s")),
+			);
+			assert.include(printed(failed.spans[0]), SECRET, "a field its message leaves out");
+		}),
+	);
+
+	it.effect("is none while the span is open and inside its first end, and keeps the first exit", () =>
+		Effect.gen(function* () {
+			const seen: Array<CapturedSpan["exit"]> = [];
+			const { spans } = yield* SpanCapture.run(
+				Effect.gen(function* () {
+					yield* Effect.makeSpan("open");
+					const twice = yield* Effect.makeSpan("twice");
+					twice.end(1n, Exit.succeed("first"));
+					twice.end(2n, Exit.fail("late"));
+				}),
+				{ onEnd: (span) => seen.push(span.exit) },
+			);
+			assert.deepStrictEqual(seen, [Option.none(), Option.some(Exit.succeed("first"))]);
+			assert.deepStrictEqual(
+				spans.map((span) => span.exit),
+				[Option.none(), Option.some(Exit.succeed("first"))],
+			);
+		}),
+	);
 });
 
 describe("SpanCapture timesEnded", () => {

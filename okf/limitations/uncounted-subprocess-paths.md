@@ -1,7 +1,7 @@
 ---
 type: Limitation
 title: Some subprocess paths record no spawn metric
-description: "The spawn.count and spawn.duration metrics count only the spawns the kit starts and waits on through its observed spawn and exit; Run.detach, github-actions' DetachedProcess and PackageManagerInstaller and oauth's Browser.open record nothing."
+description: "The spawn.count and spawn.duration metrics count only the spawns the kit starts and waits on through its observed spawn and exit; Run.detach, Run.detachSettled, github-actions' DetachedProcess and PackageManagerInstaller and oauth's Browser.open record nothing."
 status: draft
 x-okfit-bounds: ../modules/commands.md
 tags:
@@ -19,10 +19,10 @@ sources:
     resource: ../../packages/oauth/src/Browser.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T08:08:50Z
+  at: 2026-12-24T19:41:38Z
 x-okfit-integrity:
   generated:
-    body: 8307ecbdee3911e1
+    body: 412dd50be045b315
 ---
 
 # Some subprocess paths record no spawn metric
@@ -42,12 +42,13 @@ runner (its availability probe included), and `github-actions`'
 `ActionLogger.command` and `spawnOnce`. A process started any other way is
 not counted, whether it runs or fails to start:[^commands-metrics]
 
-- `Run.detach` in `commands`, which unrefs the child and returns its
-  pid.[^commands-run] (`Run.stream` reads its child's exit itself and
+- `Run.detach` in `commands`, which unrefs the child and returns its pid, and
+  `Run.detachSettled`, which waits for an early exit first and may leave the
+  child running.[^commands-run] (`Run.stream` reads its child's exit itself and
   counts it once, by that exit or by how its stop ended a child the
   consumer abandoned.)
-- In `github-actions`, `DetachedProcess`, which spawns through
-  `node:child_process` directly, and `PackageManagerInstaller`'s
+- In `github-actions`, `DetachedProcess`, which spawns through core's Node
+  spawner and never waits, and `PackageManagerInstaller`'s
   `npm --version` probe, which uses the spawner's `string`
   helper.[^gha-detached][^gha-installer]
 - In `oauth`, `Browser.open`, which spawns the platform's browser helper
@@ -89,13 +90,15 @@ what `exit_class` describes. Counting the rest would take a wrapper on each
 path: a spawn through the observed seam for the `npm --version` probe. `Run.detach` could
 count a failed start through `observeSpawn`, but a detached child has no
 exit to count, so its failures would have no successes beside them; it is
-left uncounted rather than half counted. A class for an output-size failure
+left uncounted rather than half counted. `Run.detachSettled` sees some
+exits, but a child still running when its window passes has none, and
+`cancelled` would misname it. A class for an output-size failure
 would be a value only `commands` can emit, which is an owner call on the
 tag's closed value set.
 
 [^commands-metrics]: `packages/commands/src/internal/metrics.ts` —
     `observeSpawn`, `observeExit` and their classes.
-[^commands-run]: `packages/commands/src/Run.ts` — `detach`.
+[^commands-run]: `packages/commands/src/Run.ts` — `detach`, `detachSettled`.
 [^gha-detached]: `packages/github-actions/src/DetachedProcess.ts`
 [^gha-installer]: `packages/github-actions/src/PackageManagerInstaller.ts`
 [^oauth-browser]: `packages/oauth/src/Browser.ts`

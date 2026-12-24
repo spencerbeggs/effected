@@ -68,7 +68,7 @@ const resolved = (options: AppDirsOptions, paths: XdgPaths, platform: XdgPlatfor
 	);
 
 describe("AppDirs", () => {
-	describe("the five-level precedence", () => {
+	describe("the six-level precedence", () => {
 		// Each rung is tested with every HIGHER rung absent and every LOWER rung
 		// PRESENT, so a rung that silently stopped doing anything would be caught by
 		// the value falling through to the rung below it.
@@ -125,7 +125,51 @@ describe("AppDirs", () => {
 			}),
 		);
 
-		it.effect("4. the fallback dir beats the dot-dir, and all four kinds collapse to it", () =>
+		// The specification's defaults: `$HOME/.config`, `$HOME/.local/share`, `$HOME/.cache`, `$HOME/.local/state`.
+		const spec = {
+			config: "/home/ada/.config/myapp",
+			data: "/home/ada/.local/share/myapp",
+			cache: "/home/ada/.cache/myapp",
+			state: "/home/ada/.local/state/myapp",
+		};
+		const kinds = ({ config, data, cache, state }: typeof spec) => ({ config, data, cache, state });
+
+		it.effect("4. specDefaults gives each kind the specification's own directory, beating the fallback", () =>
+			Effect.gen(function* () {
+				const dirs = yield* resolved({ namespace: "myapp", specDefaults: true, fallbackDir: ".fb" }, xdgPaths());
+				assert.deepStrictEqual(kinds(dirs), spec);
+				assert.strictEqual(dirs.configSearchPath[0], spec.config);
+				assert.strictEqual(dirs.dataSearchPath[0], spec.data);
+			}),
+		);
+
+		it.effect("4b. specDefaults fills only the kinds no higher rung answers", () =>
+			Effect.gen(function* () {
+				const dirs = yield* resolved(
+					{ namespace: "myapp", specDefaults: true, dirs: { config: "/explicit" } },
+					xdgPaths({ dataHome: "/xdg-data" }),
+				);
+				assert.deepStrictEqual(kinds(dirs), { ...spec, config: "/explicit", data: "/xdg-data/myapp" });
+			}),
+		);
+
+		it.effect("4c. the native dir beats specDefaults, which applies on darwin without it", () =>
+			Effect.gen(function* () {
+				const native = yield* resolved({ namespace: "myapp", native: true, specDefaults: true }, xdgPaths(), "darwin");
+				assert.strictEqual(native.data, "/home/ada/Library/Application Support/myapp");
+				const plain = yield* resolved({ namespace: "myapp", specDefaults: true }, xdgPaths(), "darwin");
+				assert.deepStrictEqual(kinds(plain), spec);
+			}),
+		);
+
+		it.effect("4d. specDefaults: false leaves the fallback in charge", () =>
+			Effect.gen(function* () {
+				const dirs = yield* resolved({ namespace: "myapp", specDefaults: false, fallbackDir: ".fb" }, xdgPaths());
+				assert.strictEqual(dirs.data, "/home/ada/.fb");
+			}),
+		);
+
+		it.effect("5. the fallback dir beats the dot-dir, and all four kinds collapse to it", () =>
 			Effect.gen(function* () {
 				const dirs = yield* resolved({ namespace: "myapp", fallbackDir: ".myapp" }, xdgPaths());
 				assert.strictEqual(dirs.config, "/home/ada/.myapp");
@@ -135,7 +179,7 @@ describe("AppDirs", () => {
 			}),
 		);
 
-		it.effect("5. $HOME/.<namespace> is the floor", () =>
+		it.effect("6. $HOME/.<namespace> is the floor", () =>
 			Effect.gen(function* () {
 				const dirs = yield* resolved({ namespace: "myapp" }, xdgPaths());
 				assert.strictEqual(dirs.config, "/home/ada/.myapp");
@@ -167,6 +211,8 @@ describe("AppDirs", () => {
 			Effect.gen(function* () {
 				const dirs = yield* resolved({ namespace: "myapp", fallbackDir: ".myapp" }, xdgPaths());
 				assert.isUndefined(dirs.runtime);
+				// The specification defines no runtime default either.
+				assert.isUndefined((yield* resolved({ namespace: "myapp", specDefaults: true }, xdgPaths())).runtime);
 			}),
 		);
 

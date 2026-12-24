@@ -5,6 +5,7 @@
 
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { causeMessage } from "./internal/causeMessage.js";
+import { syncEntry } from "./internal/syncEntry.js";
 
 /**
  * The file set {@link AtomicDirectory.write} lays down: pairs of a path
@@ -20,6 +21,32 @@ import { causeMessage } from "./internal/causeMessage.js";
 export type AtomicDirectoryFiles = Iterable<readonly [path: string, content: string | Uint8Array]>;
 
 /**
+ * Options for {@link AtomicDirectory.write}.
+ *
+ * @public
+ */
+export interface AtomicDirectoryOptions {
+	/**
+	 * `true` syncs the new tree and the directory that holds `root`, so the replacement survives a power loss once the
+	 * write has succeeded. Unset, nothing is synced, and a power loss can lose the new tree or leave its files empty.
+	 *
+	 * @remarks
+	 * Every file in staging is synced, then every directory there, before the first rename. The parent of `root` is
+	 * synced after the second rename, which covers both, and before the old tree is removed. So the write costs one sync
+	 * for each file and directory, and the parent must be readable.
+	 *
+	 * A failure to sync the new tree is `operation: "write"`, and `root` is untouched. A failure to sync the parent is
+	 * `operation: "promote"` with `replaced: true`: the new tree is live, and the old one is kept in `.<name>.old` until
+	 * the next call removes it. Windows cannot sync a file or a directory opened for reading, so the option fails there
+	 * before `root` changes, with `operation: "write"`.
+	 *
+	 * Only the parent of `root` is synced, not the directories above it: a parent this write had to create can itself be
+	 * lost.
+	 */
+	readonly syncDirectory?: boolean;
+}
+
+/**
  * {@link AtomicDirectory.write} could not lay down or promote a directory.
  *
  * @remarks
@@ -32,8 +59,11 @@ export type AtomicDirectoryFiles = Iterable<readonly [path: string, content: str
  *   could not be removed. The live directory is untouched.
  * - `stage` — the staging directory could not be created.
  * - `write` — a file, or one of its parent directories, could not be
- *   written into staging. The live directory is untouched.
- * - `promote` — one of the two renames failed. If the first (live to
+ *   written into staging, or synced there under
+ *   {@link AtomicDirectoryOptions.syncDirectory}. The live directory is
+ *   untouched.
+ * - `promote` — one of the two renames failed, or, with `replaced: true`,
+ *   both succeeded and the sync of the directory that holds `root` failed. If the first (live to
  *   `.<name>.old`) failed, the live directory is untouched; if the second
  *   (staging to live) failed, the live directory is absent, with the old
  *   tree complete in `.<name>.old` and the new one complete in staging.
@@ -53,6 +83,12 @@ export type AtomicDirectoryFiles = Iterable<readonly [path: string, content: str
 export class AtomicDirectoryError extends Schema.TaggedError<AtomicDirectoryError>()("AtomicDirectoryError", {
 	/** The step that failed. */
 	operation: Schema.Literals(["validate", "clear", "stage", "write", "promote", "cleanup"]),
+	/**
+	 * `true` when the new tree is already live and complete and only {@link AtomicDirectoryOptions.syncDirectory}'s sync
+	 * of the directory that holds it failed, so the replacement may not survive a power loss. The old tree is still in
+	 * `.<name>.old`. Absent for every other failure.
+	 */
+	replaced: Schema.optionalKey(Schema.Literal(true)),
 	/** The path the step was working on. */
 	path: Schema.String,
 	/** The underlying failure, preserved structurally. */
@@ -60,7 +96,11 @@ export class AtomicDirectoryError extends Schema.TaggedError<AtomicDirectoryErro
 }) {
 	override get message(): string {
 		const detail = causeMessage(this.cause);
-		const head = `atomic directory ${this.operation} failed for ${JSON.stringify(this.path)}`;
+		const at = JSON.stringify(this.path);
+		const head =
+			this.replaced === true
+				? `the directory was replaced, but syncing ${at} failed`
+				: `atomic directory ${this.operation} failed for ${at}`;
 		return detail === undefined ? head : `${head}: ${detail}`;
 	}
 }
@@ -106,6 +146,11 @@ export class AtomicDirectory {
 	 * 4. Each file is written into staging, creating its parent directories.
 	 * 5. The live directory, if present, is renamed to `.<name>.old`, staging
 	 *    is renamed into its place, and then `.<name>.old` is removed.
+	 *
+	 * **Power loss.** Nothing is synced by default, not even the files'
+	 * content. Pass `{ syncDirectory: true }` to sync the staged tree before
+	 * step 5 and the directory that holds `root` between its second rename and
+	 * its removal; see {@link AtomicDirectoryOptions.syncDirectory}.
 	 *
 	 * **Same filesystem.** Staging and the old tree are siblings precisely so
 	 * both renames stay on one filesystem, where each is atomic. A `root`
@@ -158,15 +203,17 @@ export class AtomicDirectory {
 	 *
 	 * @param root - The directory to replace.
 	 * @param files - The complete new contents, as relative path and content pairs.
+	 * @param options - Whether the new tree and the directory that holds `root` are synced.
 	 * @returns An `Effect` that completes once `root` holds exactly `files`,
 	 * or fails with {@link AtomicDirectoryError}.
 	 */
 	static readonly write: (
 		root: string,
 		files: AtomicDirectoryFiles,
+		options?: AtomicDirectoryOptions,
 	) => Effect.Effect<void, AtomicDirectoryError, FileSystem.FileSystem | Path.Path> = Effect.fn(
 		"effected.files.AtomicDirectory.write",
-	)(function* (root: string, files: AtomicDirectoryFiles) {
+	)(function* (root: string, files: AtomicDirectoryFiles, options?: AtomicDirectoryOptions) {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 
@@ -232,6 +279,19 @@ export class AtomicDirectory {
 				step("write", full),
 			);
 		}
+		if (options?.syncDirectory === true) {
+			// The tree must be durable before its name is: the other way round a power loss could leave `root` with empty files.
+			const written = new Set<string>();
+			const directories = new Set([staging]);
+			for (const [relative] of entries) {
+				const full = path.join(staging, relative);
+				written.add(full);
+				for (let above = path.dirname(full); !directories.has(above); above = path.dirname(above)) {
+					directories.add(above);
+				}
+			}
+			for (const entry of [...written, ...directories]) yield* syncEntry(fs, entry).pipe(step("write", entry));
+		}
 		// One unit: an interrupt between the two renames would strand `root` absent.
 		yield* Effect.uninterruptible(
 			Effect.gen(function* () {
@@ -241,6 +301,16 @@ export class AtomicDirectory {
 				yield* fs.rename(staging, target).pipe(step("promote", target));
 			}),
 		);
+		if (options?.syncDirectory === true) {
+			// Both renames are entries in the parent. It is synced before the old tree goes, so a power loss that undoes the
+			// renames still finds one whole tree.
+			const parent = path.dirname(target);
+			yield* syncEntry(fs, parent).pipe(
+				Effect.mapError(
+					(cause) => new AtomicDirectoryError({ operation: "promote", replaced: true, path: parent, cause }),
+				),
+			);
+		}
 		yield* fs.remove(retired, { recursive: true, force: true }).pipe(step("cleanup", retired));
 	});
 }

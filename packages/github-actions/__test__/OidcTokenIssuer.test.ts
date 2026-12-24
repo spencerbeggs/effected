@@ -1,7 +1,10 @@
 import { Buffer } from "node:buffer";
+import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { ActionsOidcClaims, ActionsOidcClaimsFromWire } from "@effected/github";
-import { Effect, Layer, Redacted, Schema } from "effect";
+import type { CapturedSpan } from "@effected/testing";
+import { SpanCapture } from "@effected/testing";
+import { Cause, Effect, Exit, Layer, Option, Redacted, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 import {
 	ActionEnvironment,
@@ -628,4 +631,102 @@ describe("OidcTokenError", () => {
 			}),
 		);
 	});
+});
+
+describe("OidcTokenIssuer's spans", () => {
+	const TOKEN = "effected.github_actions.OidcTokenIssuer.token";
+	const CLAIMS_SPAN = "effected.github_actions.OidcTokenIssuer.claims";
+
+	/** The spans of these names, every one of which must be there and ended. */
+	const named = (spans: ReadonlyArray<CapturedSpan>, names: ReadonlyArray<string>): ReadonlyArray<CapturedSpan> =>
+		names.map((name) => {
+			const span = spans.find((candidate) => candidate.name === name);
+			if (span === undefined || Option.isNone(span.exit)) return assert.fail(`${name} did not end`);
+			return span;
+		});
+
+	/** Everything a tracer could render from a span: its attributes and the whole object it ended with. */
+	const written = (span: CapturedSpan): string => {
+		const exit = Option.getOrThrow(span.exit);
+		return [
+			...[true, false].map((customInspect) =>
+				inspect(span, { depth: null, showHidden: true, customInspect, maxArrayLength: null, maxStringLength: null }),
+			),
+			JSON.stringify([[...span.attributes], exit]),
+			...(Exit.isFailure(exit) ? [Cause.pretty(exit.cause)] : []),
+		].join("\n");
+	};
+
+	const assertAbsent = (spans: ReadonlyArray<CapturedSpan>, jwt: string, name = ""): void => {
+		for (const span of spans) {
+			for (const secret of [jwt, ...jwt.split(".")]) assert.notInclude(written(span), secret, `${name} ${span.name}`);
+		}
+	};
+
+	it.effect("token answers the JWT and ends its span without it", () =>
+		Effect.gen(function* () {
+			const jwt = jwtFor(CLAIMS, "c2lnbmF0dXJl");
+			const { exit, spans } = yield* SpanCapture.run(OidcTokenIssuer.use((issuer) => issuer.token("sigstore"))).pipe(
+				Effect.provide(live(answering(jwt))),
+			);
+			if (!Exit.isSuccess(exit)) return assert.fail("no token was issued");
+			assert.strictEqual(Redacted.value(exit.value), jwt);
+			const ended = named(spans, [TOKEN]);
+			assert.strictEqual(ended[0]?.outcome, "success");
+			assertAbsent(ended, jwt);
+			// Core names its client span for the method. It would end with the response that holds the token, so the
+			// request records none.
+			assert.notInclude(
+				spans.map((span) => span.name),
+				"GET",
+			);
+		}),
+	);
+
+	it.effect("claims ends its span with the claims, and neither its span nor the token's holds the JWT", () =>
+		Effect.gen(function* () {
+			const jwt = jwtFor(CLAIMS, "c2lnbmF0dXJl");
+			const { exit, spans } = yield* SpanCapture.run(OidcTokenIssuer.use((issuer) => issuer.claims())).pipe(
+				Effect.provide(live(answering(jwt))),
+			);
+			if (!Exit.isSuccess(exit)) return assert.fail("no claims were read");
+			assert.deepStrictEqual(exit.value, CLAIMS);
+			const ended = named(spans, [CLAIMS_SPAN, TOKEN]);
+			assert.include(
+				written(ended[0] ?? assert.fail("no span")),
+				CLAIMS.jobWorkflowRef,
+				"control: the exit is searched",
+			);
+			assert.deepStrictEqual(ended[1]?.parent, Option.some(CLAIMS_SPAN));
+			assertAbsent(ended, jwt);
+		}),
+	);
+
+	it.effect("a failure after the token arrived ends no span with it", () =>
+		Effect.gen(function* () {
+			const jwt = jwtFor(CLAIMS, "c2lnbmF0dXJl");
+			const text =
+				(body: string): typeof globalThis.fetch =>
+				async () =>
+					new Response(body, { status: 200, headers: { "content-type": "application/json" } });
+			// Without its signature, so the token no longer splits into three.
+			const cut = `${jwt.split(".")[0]}.${jwt.split(".")[1]}`;
+			const cases: ReadonlyArray<readonly [string, string, string, typeof globalThis.fetch]> = [
+				["an envelope with a bad field", "malformedResponse", jwt, async () => json({ value: jwt, count: "one" })],
+				["an envelope that is not JSON", "malformedResponse", jwt, text(jwt)],
+				["a token that is not a JWT", "malformedToken", cut, answering(cut)],
+				["a payload without the claims", "missingClaims", jwtFor({ ref: "main" }), answering(jwtFor({ ref: "main" }))],
+			];
+			for (const [name, reason, token, fake] of cases) {
+				const { exit, spans } = yield* SpanCapture.run(OidcTokenIssuer.use((issuer) => issuer.claims())).pipe(
+					Effect.provide(live(fake)),
+				);
+				const error = Option.getOrUndefined(Exit.findErrorOption(exit));
+				assert.strictEqual(error?.reason, reason, name);
+				const ended = named(spans, [CLAIMS_SPAN, TOKEN]);
+				assert.strictEqual(ended[0]?.outcome, "failure", name);
+				assertAbsent(ended, token, name);
+			}
+		}),
+	);
 });

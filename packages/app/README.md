@@ -116,7 +116,7 @@ Four services, one platform import, one namespace typed once, and every failure 
 | Cache database | `$XDG_CACHE_HOME/myapp` — `~/.cache/myapp` | `cache.db` |
 | Config file | `$XDG_CONFIG_HOME/myapp` — `~/.config/myapp` | your `filename` |
 
-`AppOptions` is [`@effected/xdg`](../xdg)'s `AppDirsOptions` straight through — `namespace`, `native`, `fallbackDir` and `dirs` mean there exactly what they mean here, five-rung precedence ladder included, and this package re-documents none of it.
+`AppOptions` is [`@effected/xdg`](../xdg)'s `AppDirsOptions` straight through — `namespace`, `native`, `specDefaults`, `fallbackDir` and `dirs` mean there exactly what they mean here, six-rung precedence ladder included, and this package re-documents none of it.
 
 `AppStore` and `AppCache` take a `directory` (`"state"`, `"data"` or `"cache"`; defaults as above) and an optional relative `subdir` under it, created with `mkdir -p` before the database opens — so `{ directory: "data", subdir: "projects/abc123", filename: "data.db" }` lands at `~/.local/share/myapp/projects/abc123/data.db`. A `subdir` that cannot be created fails on the same typed `AppDirsError` as the directory itself; because of that `mkdir`, the database layers need `FileSystem` as well as `AppDirs` and `Path`.
 

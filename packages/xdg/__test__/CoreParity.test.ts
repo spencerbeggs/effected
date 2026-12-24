@@ -9,12 +9,13 @@ import { AppDirs, CurrentPlatform, Xdg } from "../src/index.js";
 /**
  * A differential oracle against core's `UserDirectories`, over the subset where
  * the two are AGREED to resolve the same directories: an absolute `XDG_*_HOME`
- * on any platform, and the darwin native directories with `native: true`.
+ * on any platform, the native directories with `native: true`, and the
+ * specification's own defaults on Linux with `specDefaults: true`.
  *
  * Tracks a module core marks `@stability unstable`. A failure here means core
  * moved, not necessarily that xdg is wrong — read the change, then update this
  * oracle or xdg on purpose. Where the two deliberately differ (xdg's `~/.<ns>`
- * floor on Linux, its eager failure on a missing home, its `*_DIRS` search
+ * floor on Linux without `specDefaults`, its eager failure on a missing home, its `*_DIRS` search
  * paths) there is no row: see the okf decision
  * `xdg-stays-independent-of-core-userdirectories`.
  *
@@ -52,7 +53,7 @@ const compare = (platform: XdgPlatform, env: Record<string, string>) =>
 		return { coreDirs, xdgDirs: { config: xdg.config, data: xdg.data, cache: xdg.cache, state: xdg.state } };
 	}).pipe(
 		Effect.provide(
-			AppDirs.layer({ namespace: "myapp", native: true }).pipe(
+			AppDirs.layer({ namespace: "myapp", native: true, specDefaults: true }).pipe(
 				Layer.provide(Xdg.layer),
 				Layer.provide(
 					Layer.mergeAll(
@@ -89,6 +90,15 @@ describe("parity with core UserDirectories (unstable core module)", () => {
 				XDG_STATE_HOME: "/x/state",
 			});
 			assert.deepStrictEqual(xdgDirs, coreDirs);
+		}),
+	);
+
+	it.effect("the specification's defaults agree on linux with every variable unset", () =>
+		Effect.gen(function* () {
+			const { coreDirs, xdgDirs } = yield* compare("linux", { HOME: "/home/ada" });
+			assert.deepStrictEqual(xdgDirs, coreDirs);
+			// Non-vacuity: four kinds, four directories.
+			assert.strictEqual(new Set(Object.values(xdgDirs)).size, 4);
 		}),
 	);
 

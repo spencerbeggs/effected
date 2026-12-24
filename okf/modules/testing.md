@@ -53,10 +53,10 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-22T22:37:36Z
+  at: 2026-12-24T19:41:38Z
 x-okfit-integrity:
   generated:
-    body: 39e82828e4fa02b7
+    body: 874ebe1413b79ea7
 ---
 
 # @effected/testing
@@ -214,7 +214,10 @@ another, such as `"server"`), `sampled`
 (core's decision, so it reflects
 `Tracer.MinimumTraceLevel`), `attributes` and `outcome`: `"success"`,
 `"failure"`, `"defect"`, `"interrupt"`, or `"unended"` for a span nothing
-has ended. `timesEnded` counts the ends: core's span ignores every end after
+has ended. `exit` is the exit itself, `Option.none()` while the span is open:
+the same object an exporter is given, so a test that a secret is absent from
+what a span ended with needs no tracer of its own. A span's events are not
+captured. `timesEnded` counts the ends: core's span ignores every end after
 the first, so a second one shows nowhere else.
 
 `SpanCapture.run(effect, options?)` and `SpanCapture.layerWith(options)`
@@ -222,7 +225,7 @@ take `SpanCaptureOptions`, whose `onEnd` is a synchronous callback run inside
 every captured span's `end`, a second end included, before the capture records
 that end (`SpanCapture.layer` is `layerWith({})`). It is given the span's
 `CapturedSpan` as it stood just before: `timesEnded` is the count before this
-end and `outcome` is `"unended"` on a first one. A throw from it leaves the
+end, and on a first one `outcome` is `"unended"` and `exit` is none. A throw from it leaves the
 capture whole: the end is recorded in a `finally`, then the error is thrown on
 from `end`, and under core's own span ending the program dies with it. It is
 how a test acts at the instant a span ends (okfit's A30, which retired its

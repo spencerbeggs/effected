@@ -485,17 +485,105 @@ const cases: ReadonlyArray<Case> = [
 		run: (fs, p) => fs.open(p("dir"), { flag: "w" }),
 		expect: fail("BadResource", "open", "EISDIR"),
 	},
-	// Known divergence: node opens a directory read-only and fails on the first
-	// read; memfs refuses at open. The tag and code agree, the method does not.
 	{
-		name: "open a directory for reading",
-		run: (fs, p) => fs.open(p("dir"), { flag: "r" }),
-		expect: { memory: fail("BadResource", "open", "EISDIR"), node: "success" },
+		name: "open a directory for reading and writing",
+		run: (fs, p) => fs.open(p("dir"), { flag: "r+" }),
+		expect: fail("BadResource", "open", "EISDIR"),
+	},
+	{
+		name: "open a directory for appending",
+		run: (fs, p) => fs.open(p("dir"), { flag: "a" }),
+		expect: fail("BadResource", "open", "EISDIR"),
+	},
+	{
+		name: "open a directory for an exclusive create",
+		run: (fs, p) => fs.open(p("dir"), { flag: "wx" }),
+		expect: fail("AlreadyExists", "open", "EEXIST"),
+	},
+	// A directory opens for reading only, through a link or a trailing slash too.
+	// Its handle answers `stat`, `sync`, `seek` and an empty read; the rest fail.
+	{
+		name: "sync a directory opened for reading",
+		run: (fs, p) => withHandle(fs, p("dir"), "r", (h) => h.sync),
+		expect: "success",
+	},
+	{
+		name: "stat a directory handle",
+		run: (fs, p) =>
+			withHandle(fs, p("dirsym"), "r", (h) =>
+				Effect.zip(h.stat, fs.stat(p("dir"))).pipe(
+					Effect.map(([opened, named]) => [opened.type, opened.dev === named.dev, opened.ino, named.ino] as const),
+				),
+			),
+		expect: "success",
+		check: (value) =>
+			Effect.sync(() => {
+				const [type, sameDevice, opened, named] = value as readonly [string, boolean, unknown, unknown];
+				assert.strictEqual(type, "Directory");
+				assert.isTrue(sameDevice);
+				assert.deepStrictEqual(opened, named);
+			}),
+	},
+	{
+		name: "seek and read nothing on a directory handle",
+		run: (fs, p) =>
+			withHandle(fs, `${p("dir")}/`, "r", (h) =>
+				Effect.all([h.seek(BigInt(4), "start"), h.read(new Uint8Array(0)), h.readAlloc(0)]),
+			),
+		expect: "success",
+		check: (value) =>
+			Effect.sync(() => {
+				assert.deepStrictEqual<unknown>(value, [BigInt(4), 0, Option.none()]);
+			}),
+	},
+	{
+		name: "read from a directory handle",
+		run: (fs, p) => withHandle(fs, p("dir"), "r", (h) => h.read(new Uint8Array(4))),
+		expect: fail("BadResource", "read", "EISDIR"),
+	},
+	{
+		name: "read at a position from a directory handle",
+		run: (fs, p) => withHandle(fs, p("dir"), "r", (h) => h.read(new Uint8Array(4), { position: BigInt(0) })),
+		expect: fail("BadResource", "read", "EISDIR"),
+	},
+	{
+		name: "readAlloc from a directory handle",
+		run: (fs, p) => withHandle(fs, p("dir"), "r", (h) => h.readAlloc(4)),
+		expect: fail("BadResource", "readAlloc", "EISDIR"),
+	},
+	{
+		name: "write to a directory handle",
+		run: (fs, p) => withHandle(fs, p("dir"), "r", (h) => h.write(bytes)),
+		expect: fail("Unknown", "write", "EBADF"),
+	},
+	{
+		name: "writeAll to a directory handle",
+		run: (fs, p) => withHandle(fs, p("dir"), "r", (h) => h.writeAll(bytes)),
+		expect: fail("Unknown", "writeAll", "EBADF"),
+	},
+	{
+		name: "truncate a directory handle",
+		run: (fs, p) => withHandle(fs, p("dir"), "r", (h) => h.truncate(0)),
+		expect: fail("Unknown", "truncate", "EINVAL"),
+	},
+	{
+		name: "sync and stat a handle of a directory removed since",
+		run: (fs, p) =>
+			withHandle(fs, p("dir"), "r", (h) =>
+				fs.remove(p("dir"), { recursive: true }).pipe(Effect.andThen(h.sync), Effect.andThen(h.stat)),
+			),
+		expect: "success",
+		afterward: (fs, p) => Effect.map(fs.exists(p("dir")), (exists) => assert.isFalse(exists)),
+	},
+	{
+		name: "sync a closed directory handle",
+		run: (fs, p) => Effect.flatMap(closedHandle(fs, p("dir")), (h) => h.sync),
+		expect: fail("Unknown", "sync", "EBADF"),
 	},
 	{
 		name: "stream a directory",
 		run: (fs, p) => Stream.runDrain(fs.stream(p("dir"))),
-		expect: { memory: fail("BadResource", "open", "EISDIR"), node: fail("BadResource", "readAlloc", "EISDIR") },
+		expect: fail("BadResource", "readAlloc", "EISDIR"),
 	},
 	{
 		name: "read from a write-only handle",

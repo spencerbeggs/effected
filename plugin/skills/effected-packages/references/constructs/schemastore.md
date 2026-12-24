@@ -23,7 +23,7 @@
 | `DocumentDiff` | Class | Classifies the difference between two emitted schema documents by meaning: identical, documentation-only, or a change to the validation contract. | diff two schema documents, classify annotation-only vs contract change, decide new version, name each changed keyword |
 | `DocumentLint` | Class | Owned structural checks over an assembled `StoreDocument` — the always-available half of the validation story (a real-engine gate like ajv strict mode stays at the consumer's edge): | structural lint over an assembled schema document, unresolved $ref check, unknown keyword check |
 | `DocumentLintFinding` | Class | A structural lint finding over an assembled document: a value in a report, never an error channel — a document with findings is still a document, and the consumer decides what a finding gates. | lint finding value for a schema document structural check |
-| `DriftEnforcement` | TypeAlias | Whether `SchemaPipeline.run` enforces each target's `(SchemaTarget:interface).changes` rules. | |
+| `DriftEnforcement` | TypeAlias | Whether `SchemaPipeline.run` enforces each target's `SchemaTarget.changes` rules. | |
 | `DriftOptions` | Interface | The drift settings a config gets when it says nothing. | |
 | `DriftPolicy` | Class | Decides what a build does with one target's change, under the `ChangeRules` the target is held to. | decide write bump or refuse for a schema change under its drift rules, open semantic strict presets, resolve and override rules |
 | `DriftPreset` | TypeAlias | A named set of `ChangeRules`: | |
@@ -50,7 +50,7 @@
 | `PipelineFinding` | Class | One problem found while emitting a target, from either gate, normalized so a single policy predicate can judge both. | normalized lint or validator finding surfaced by the schema pipeline |
 | `PipelineResult` | Interface | What the pipeline did with one target. | |
 | `RefusedSchemaChange` | Class | One document whose change its `changes` rules do not let write: an annotation edit or a contract change, held to a bump or refused outright. Each entry of `SchemaChangeRefusedError`'s `targets`. | one schema target its drift rules refuse, an annotation edit or contract change held to a bump or refused outright |
-| `ResolvedSchema` | Interface | One `defineConfig` schema entry, resolved: the `(SchemaTarget:interface)` to generate, its frozen predecessor versions, its effective drift tolerance, and its assembled catalog entry, if any. | |
+| `ResolvedSchema` | Interface | One `defineConfig` schema entry, resolved: the `SchemaTarget` to generate, its frozen predecessor versions, its effective drift tolerance, and its assembled catalog entry, if any. | |
 | `SCHEMASTORE_CATALOG_BASE` | Variable | The host SchemaStore's `catalog.json` points `url` at. | the www host constant a schemastore catalog.json entry url points at |
 | `SCHEMASTORE_ID_BASE` | Variable | The host SchemaStore-hosted documents declare in `$id`. | the json host constant a schemastore-hosted document declares in $id |
 | `SchemaChange` | TypeAlias | What differs between two schema documents: | |
@@ -82,7 +82,7 @@
 | `StructWithAdditional` | Function + Interface | A struct whose undeclared keys have a schema of their own: "these keys, plus any other key that holds a table". | a struct plus any other key with its own schema, additionalProperties as a schema, declared keys and a table for the rest |
 | `UndeclaredAnnotationKeyError` | Class | Indicates that a caller-supplied `includeAnnotationKey` admitted an annotation key outside the declared keyword families (`KeywordFamilies`), or that a `StoreDocumentOptions.rootAnnotations` override names a key outside the admitted set (the standard annotation keywords plus the declared families). | refuse an annotation key outside the declared language-server families, fail a schemastore document build naming every offending key, gate includeAnnotationKey |
 | `ValidationFinding` | Class | One problem a validation engine found with a document: a value in a report, never an error channel — the consumer decides what a finding gates. | one ajv validation problem in a document, a value never an error |
-| `WithAdditional` | TypeAlias | One side of a `(StructWithAdditional:interface)`: the declared keys with their own types, and an index signature for the others. | |
+| `WithAdditional` | TypeAlias | One side of a `StructWithAdditional`: the declared keys with their own types, and an index signature for the others. | |
 | `WriteChange` | TypeAlias | How the document being written relates to what was already on disk: `SchemaChange` plus `"created"` for a file that did not exist, so there was nothing to compare against. | |
 | `WriteOutcome` | TypeAlias | What `SchemaFileShape.write` did to the filesystem: `"written"` when it wrote, `"unchanged"` when it left the file alone — reported as a value so the caller decides what to surface, never a log. | |
 | `WriteResult` | Interface | The result of `SchemaFileShape.write`: what happened to the file, and what the difference MEANT. | |

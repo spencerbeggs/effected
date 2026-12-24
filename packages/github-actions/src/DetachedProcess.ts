@@ -1,9 +1,11 @@
-import { spawn as spawnChild } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
-import type { Duration } from "effect";
-import { Effect, Schedule, Schema } from "effect";
+import * as NodeChildProcessSpawner from "@effect/platform-node/NodeChildProcessSpawner";
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
+import * as NodePath from "@effect/platform-node/NodePath";
+import type { Duration, PlatformError } from "effect";
+import { Effect, Layer, Schedule, Schema } from "effect";
 import { HttpClient } from "effect/http";
-import { ChildProcessSpawner } from "effect/process";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { isErrno } from "./internal/fsProbe.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
@@ -172,11 +174,8 @@ export interface DetachedSpawnOptions {
 	 * Where the child's stdout and stderr go, opened for append.
 	 *
 	 * @remarks
-	 * A file **descriptor**, not a pipe. An in-process pipe would keep the parent
-	 * attached to the child and defeat the detachment, which is the upstream
-	 * limitation this module exists to work around — core's `CommandOptions.stdout`
-	 * maps to a pipe, and so do its additional fds. If core grows fd routing this
-	 * becomes a thin adapter over it.
+	 * The child is handed the file's **descriptor**, not a pipe. A pipe would keep
+	 * the parent attached to the child and defeat the detachment.
 	 */
 	readonly logFile: string;
 	/** The working directory. */
@@ -257,6 +256,30 @@ export interface DetachedProcessOps {
 	readonly reap: (pid: number, signal?: NodeJS.Signals) => Effect.Effect<boolean, DetachedProcessError>;
 }
 
+/**
+ * Core's own Node spawner, which starts the child itself.
+ *
+ * @remarks
+ * Provided here rather than required in `R`: the child must be a direct one whose stdio is a descriptor this process
+ * holds, and a spawner in the caller's context may be one that cannot take a descriptor (core's proxy-process layer).
+ */
+const directSpawner = NodeChildProcessSpawner.layer.pipe(
+	Layer.provide(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer)),
+);
+
+/**
+ * What a failed start reports as its `cause`: the program and why, by the platform's tag and errno code.
+ *
+ * @remarks
+ * Not the platform's error itself, which holds the child's whole command line, arguments included, where the span
+ * and any log of this failure would carry them.
+ */
+const notStarted = (command: string, { reason }: PlatformError.PlatformError): Error => {
+	const code = (reason.cause as NodeJS.ErrnoException | undefined)?.code;
+	const why = reason._tag === "BadArgument" ? reason.description : code;
+	return new Error(`"${command}" produced no process id (${why ?? reason._tag})`);
+};
+
 /** See {@link DetachedProcess.makeTestOps}: an unstubbed member dies naming itself. */
 const dies = unstubbed("DetachedProcess.makeTestOps");
 
@@ -306,43 +329,40 @@ export class DetachedProcess {
 	static readonly spawn = Effect.fn("effected.github_actions.DetachedProcess.spawn")(function* (
 		options: DetachedSpawnOptions,
 	) {
-		const descriptor = yield* Effect.try({
-			try: () => openSync(options.logFile, "a"),
-			catch: (cause) => new DetachedLogUnavailableError({ path: options.logFile, cause }),
-		});
-
-		const pid = yield* Effect.try({
-			try: () => {
-				try {
-					const child = spawnChild(options.command, [...(options.args ?? [])], {
-						...(options.cwd === undefined ? {} : { cwd: options.cwd }),
-						env: { ...(options.base ?? process.env), ...options.env },
-						detached: true,
-						stdio: ["ignore", descriptor, descriptor],
-					});
-					// A `ChildProcess` with no `error` listener re-throws the event, so a
-					// missing binary would take down the ACTION rather than failing this
-					// call — the emit is asynchronous and lands after the guard below has
-					// already reported the failure properly. The parent has deliberately
-					// let go of this child, so there is nothing left for it to do with
-					// the event except not die of it.
-					child.on("error", () => {});
-					child.unref();
-					if (child.pid === undefined) {
-						throw new Error(`"${options.command}" produced no process id`);
-					}
+		const pid = yield* Effect.acquireUseRelease(
+			Effect.try({
+				try: () => openSync(options.logFile, "a"),
+				catch: (cause) => new DetachedLogUnavailableError({ path: options.logFile, cause }),
+			}),
+			(descriptor) =>
+				Effect.gen(function* () {
+					const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+					const child = yield* spawner.spawn(
+						ChildProcess.make(options.command, [...(options.args ?? [])], {
+							...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+							env: { ...(options.base ?? process.env), ...options.env },
+							// The line above is the whole environment.
+							extendEnv: false,
+							detached: true,
+							stdin: "ignore",
+							stdout: descriptor,
+							stderr: descriptor,
+						}),
+					);
+					// Before the scope closes: its release ends a child that is still referenced.
+					yield* Effect.asVoid(child.unref);
 					return child.pid;
-				} finally {
-					closeSync(descriptor);
-				}
-			},
-			catch: (cause) => new DetachedSpawnFailedError({ cause }),
-		});
+				}).pipe(
+					Effect.scoped,
+					Effect.provide(directSpawner),
+					Effect.mapError((error) => new DetachedSpawnFailedError({ cause: notStarted(options.command, error) })),
+				),
+			(descriptor) => Effect.sync(() => closeSync(descriptor)),
+			// Whole: an interruption between the start and the unref would end a child the caller was never told about.
+		).pipe(Effect.uninterruptible);
 
 		yield* Effect.annotateCurrentSpan({ [Attr.processId]: pid });
-		// Core's nominal constructor: no runtime check, which is correct here
-		// because the operating system just handed us the number.
-		return ChildProcessSpawner.ProcessId(pid);
+		return pid;
 	});
 
 	/**

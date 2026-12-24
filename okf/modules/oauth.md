@@ -44,7 +44,7 @@ sources:
     title: "NodeChildProcessSpawner in @effect/platform-node-shared 4.2.1: releaseProcess and unref"
   - id: commands-run
     resource: ../../packages/commands/src/Run.ts
-    title: "Run.detach, which answers a pid and no exit"
+    title: "Run.detach, which answers a pid and no exit, and Run.detachSettled, which watches for an early one"
   - id: keychain-probe
     resource: conversation with the repository owner
     title: "The keychain programs tried on macOS 27.3.1 and in a debian:stable-slim container, on throwaway items"
@@ -66,10 +66,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-24T02:58:12Z
+  at: 2026-12-24T19:41:38Z
 x-okfit-integrity:
   generated:
-    body: 2a86a0a0109eda84
+    body: 6cccae8f097c0574
 ---
 
 # `@effected/oauth`
@@ -180,7 +180,7 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 - Windows looks for a bare program name in the current directory before `PATH`, where a cloned repository may have put a `rundll32.exe`. So the path is absolute, and without a `SystemRoot` that starts with a drive nothing runs and it is `not_opened`. It is read, as `SystemRoot` or else `SYSTEMROOT` since a worker thread's copy of the environment minds the case, from the process's environment and not through `Config`, whose provider may read a project's file. `xdg-open` has no fixed place and comes from `PATH`; a relative entry there is the user's own setting.
 - The helper's exit is watched for 3 seconds. Not started, a non-zero exit or a signal is `not_opened`; still running is opened.
 - The child is unreferenced as soon as it has started, before its exit is known, and cannot be interrupted before that. The Node spawner ends a referenced child's process group when the scope closes, even after exit 0, and that group can hold the browser that `xdg-open` started.[^node-spawner] An unreferenced child is left alone. It is `detached` on every platform, which keeps it out of the terminal's Ctrl-C.
-- It uses core's spawner directly. `Run.detach` leaves a child running but answers only its pid, and its error and span would hold the arguments; every other member of `Run` ends the child it gives up on.[^commands-run]
+- It uses core's spawner directly. `Run.detachSettled` reports a child that fails at once and leaves one that is still running, which is what `Browser.open` needs, but `Browser.open` does not use it yet. Its error and span hold the arguments unless the URL is passed as a `Redacted`.[^commands-run]
 - `rundll32` was not tried on a real Windows machine.
 - Neither `BrowserError` nor the span holds the URL. The spawner's own error names the arguments, so it is not kept as a cause.
 
@@ -190,7 +190,7 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 
 **The file.** Version 1 has two forms: `protection: "file"` with the tokens in the clear, and `protection: "keychain"` with a nonce and the AES-256-GCM ciphertext. Its additional data is the JSON array of the version, the form and the file's name, so none of them can be changed. Each write takes a new nonce.
 
-- It is written by `AtomicFile.write` with `mode: 0o600`, which gives the temporary file its mode before the first byte and syncs it before the rename.[^files-atomic] `files` has no form that syncs the directory, so a power failure right after a write can bring the old record back.
+- It is written by `AtomicFile.write` with `mode: 0o600`, which gives the temporary file its mode before the first byte and syncs it before the rename.[^files-atomic] The store does not pass `syncDirectory`, which would sync the directory too, so a power failure right after a write can bring the old record back.
 - `links: "replace"` keeps a planted link from redirecting the write: the new file takes the link's place. `confineTo` would add nothing, as no directory lies between the store's and the file, and it refuses every write on a file system without inode numbers.
 - The store makes its directory with 0700 and its parents as usual, and leaves one that exists alone. It tightens its own file whenever it looks at it and finds it looser, as far as that is allowed. On Windows only the directory's own permissions protect the file.
 - A file that is `malformed` or of a `newer_version` is never replaced by `write`. Only `clear` removes it.
@@ -239,7 +239,7 @@ On 2026-12-23 a person ran the built package on macOS with `TokenStore.layer`, a
 **The lock** is `AtomicFile.withLock` on `<file>.lock`, for processes and fibers alike. `layerMemory` has one of its own: a wait for it ends as `busy` after the same 90 seconds, but it has no age, and nothing takes it from its holder. What the first three points below say is of the file layers alone. `read`, `write` and `clear` do not take it. What the effect under it answers goes around the lock's spans, which would otherwise end with it.
 
 - It is stale at once when its holder's process is gone, and otherwise when it is 24 hours old or dated 24 hours ahead of the clock. Without a limit, a holder that crashed and whose process id is in use again, or whose host was renamed, would leave the store busy for good.
-- The limit is long because the lock has no heartbeat and a second use of a refresh token would end the sign-in: a laptop that sleeps in the middle of a refresh wakes with an old lock and a live holder. The longest holder that stays awake needs under 4 minutes: 65 seconds of refresh, and up to five keychain calls of 32 seconds each.
+- The limit is long because the store does not refresh its lock (`withLock`'s `refreshEvery`) and a second use of a refresh token would end the sign-in: a laptop that sleeps in the middle of a refresh wakes with an old lock and a live holder. The longest holder that stays awake needs under 4 minutes: 65 seconds of refresh, and up to five keychain calls of 32 seconds each.
 - The price: a holder suspended for longer than a day can lose the lock while it is alive, and is not told. So `pending` has an `id`, by which a holder that resumes sees whether the stored record is still its own. The store only keeps it.
 - A wait ends as `busy` after 90 seconds. That is longer than a refresh with a keychain that answers, and shorter than one whose keychain calls run into their limits. The caller can ask again, and nothing is lost.
 
@@ -343,4 +343,4 @@ What it leaves out is listed in its TSDoc: registration, client secrets, `resour
 [^node-spawner]: `@effect/platform-node-shared` 4.2.1, `src/NodeChildProcessSpawner.ts` — `releaseProcess`, `unref`
 [^keychain-probe]: conversation with the repository owner
 [^files-atomic]: `packages/files/src/AtomicFile.ts` — `write`, `withLock`
-[^commands-run]: `packages/commands/src/Run.ts` — `detach`
+[^commands-run]: `packages/commands/src/Run.ts` — `detach`, `detachSettled`

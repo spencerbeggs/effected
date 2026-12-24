@@ -93,8 +93,7 @@ import { MetricSnapshot, OtlpCollector, SpanCapture } from "@effected/plugin/tes
 ```
 
 Assert the spans and metrics a program emits. Never hand-write a `Tracer.make`
-or a registry helper for this. The one exception is a test of what a span's exit
-holds, which `SpanCapture` does not keep
+or a registry helper for this, a test of what a span's exit holds included
 ([span exits](../../effect-testing/references/span-exits.md)).
 
 - **`SpanCapture.run(effect)`** — `Effect<{ exit, spans }, never, R>`. Runs the
@@ -113,7 +112,8 @@ holds, which `SpanCapture` does not keep
   name in `parent`), `kind` (the span's `Tracer.SpanKind`, `"internal"` unless
   it was started with another, such as `"server"`), `sampled` (core's decision, so it
   reflects `Tracer.MinimumTraceLevel` and the span's `level`), `attributes` (a
-  `ReadonlyMap`), `outcome` and `timesEnded` (how many times the span was ended;
+  `ReadonlyMap`), `outcome`, `exit` (`Option<Exit>`, the object an exporter is
+  given, `Option.none()` while the span is open) and `timesEnded` (how many times the span was ended;
   core's span ignores every end after the first, so "ended exactly once" is
   `timesEnded === 1`).
 - **`SpanCapture.run(effect, { onEnd })`** and **`SpanCapture.layerWith({ onEnd })`**

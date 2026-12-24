@@ -1,4 +1,5 @@
-// AtomicFile.write's `mode`: the bits the written file ends with, and that no byte is ever in a file with other bits.
+// `mode` on AtomicFile.write and AtomicFile.update: the bits the written file ends with, and that no byte is ever in a
+// file with other bits.
 
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
@@ -296,4 +297,60 @@ describe("AtomicFile.write mode", () => {
 			),
 		);
 	}
+});
+
+describe("AtomicFile.update mode", () => {
+	const LOOSE: MemoryFileSystemSeed = { [TARGET]: MemoryFileSystem.file("old", { mode: 0o644 }) };
+	const append = (text: string) => Effect.succeed(`${text}+`);
+
+	for (const [what, options, bits] of [
+		["tightens an existing file", { mode: 0o600 }, 0o600],
+		["tightens a confined one", { mode: 0o600, confineTo: "/work" }, 0o600],
+		["unset, keeps the file's bits", {}, 0o644],
+	] as const) {
+		it.effect(what, () =>
+			Effect.gen(function* () {
+				yield* AtomicFile.update(TARGET, append, options);
+				assert.strictEqual(yield* bitsOf(TARGET), bits);
+				assert.strictEqual((yield* MemoryFileSystem.Volume).text(TARGET), "old+");
+			}).pipe(Effect.provide(MemoryFileSystem.layerWithPath(LOOSE))),
+		);
+	}
+
+	it.effect("mayCreate: a new file gets the mode", () =>
+		Effect.gen(function* () {
+			yield* AtomicFile.update(TARGET, () => Effect.succeed("new"), { mayCreate: true, mode: 0o600 });
+			assert.strictEqual(yield* bitsOf(TARGET), 0o600);
+		}).pipe(Effect.provide(MemoryFileSystem.layerWithPath({ "/work": MemoryFileSystem.directory() }))),
+	);
+
+	it.effect("the temp has the mode before its first byte", () => {
+		const { writes, faults } = watching((mode) => mode & 0o400);
+		return Effect.gen(function* () {
+			yield* AtomicFile.update(TARGET, append, { mode: 0o600 });
+			assert.lengthOf(writes, 1);
+			assert.match(writes[0]?.path ?? "", TEMP);
+			assert.strictEqual(writes[0]?.bits, 0o600);
+			assert.strictEqual(yield* bitsOf(TARGET), 0o600);
+		}).pipe(Effect.provide(MemoryFileSystem.layerWithPath(LOOSE, { faults })));
+	});
+
+	it.effect("a mode that is not permission bits is a defect before the lock is taken or the file read", () =>
+		Effect.gen(function* () {
+			let ran = false;
+			const exit = yield* Effect.exit(
+				AtomicFile.update(
+					TARGET,
+					(text) => {
+						ran = true;
+						return Effect.succeed(text);
+					},
+					{ mode: 0o10000 },
+				),
+			);
+			assert.isTrue(Exit.hasDies(exit));
+			assert.isFalse(ran);
+			assert.deepStrictEqual((yield* MemoryFileSystem.Volume).readDirectory("/work"), ["tokens.json"]);
+		}).pipe(Effect.provide(MemoryFileSystem.layerWithPath(LOOSE))),
+	);
 });

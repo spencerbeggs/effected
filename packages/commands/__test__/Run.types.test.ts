@@ -7,6 +7,7 @@ import type {
 	CommandFailedErrorOf,
 	CommandOutputErrorOf,
 	RunCollectError,
+	RunDetachSettledError,
 	RunJsonError,
 	RunJsonLineError,
 	RunSpawnError,
@@ -46,6 +47,7 @@ assertSame<
 >();
 assertSame<ErrorOf<ReturnType<typeof Run.succeeds>>, never>();
 assertSame<ErrorOf<ReturnType<typeof Run.detach>>, RunSpawnError>();
+assertSame<ErrorOf<ReturnType<typeof Run.detachSettled>>, RunDetachSettledError>();
 assertSame<
 	ReturnType<typeof Run.stream> extends Stream.Stream<infer _A, infer E, infer _R> ? E : never,
 	RunStreamError
@@ -65,6 +67,8 @@ assertSame<FailedKinds<RunStreamError>, "nonZero" | "spawn" | "signaled" | "time
 assertSame<OutputKinds<RunStreamError>, "tooLarge">();
 assertSame<FailedKinds<RunSpawnError>, "spawn">();
 assertSame<OutputKinds<RunSpawnError>, never>();
+assertSame<FailedKinds<RunDetachSettledError>, "nonZero" | "signaled" | "spawn">();
+assertSame<OutputKinds<RunDetachSettledError>, never>();
 
 // The control: the narrowing is real, not the full class under another name.
 assertNotSame<RunCollectError, CommandFailedError | CommandOutputError>();

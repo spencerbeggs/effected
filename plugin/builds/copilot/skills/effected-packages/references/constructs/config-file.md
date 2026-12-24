@@ -44,8 +44,8 @@
 | `ConfigValidationError` | Class | Indicates that parsed config content did not satisfy the schema, or that a caller-supplied `validate` rejected it. | handle a config document failing schema validation or a custom check |
 | `ConfigVersionError` | Class | The default `version access` could not read a version: the parsed config is not an object, or it has no numeric top-level `version`. | cause of a read-version migration failure: parsed config not an object or no numeric version field |
 | `ConfigWriteError` | TypeAlias | The failure modes of encoding and writing one known path. | |
-| `EncryptedCodec` | Function | Wrap any `(ConfigCodec:interface)` with AES-GCM encryption. | wrap a config codec with aes-gcm encryption at rest |
-| `EncryptedCodecKey` | Variable + TypeAlias | Convenience constructors for `(EncryptedCodecKey:type)`. | supply a crypto key or derive one from a passphrase for encrypted config |
+| `EncryptedCodec` | Function | Wrap any `ConfigCodec` with AES-GCM encryption. | wrap a config codec with aes-gcm encryption at rest |
+| `EncryptedCodecKey` | Variable + TypeAlias | Convenience constructors for `EncryptedCodecKey`. | supply a crypto key or derive one from a passphrase for encrypted config |
 | `JsonCodec` | Variable | A `ConfigCodec` backed by the host `JSON` global: plain JSON as configuration file content. | parse and stringify config as plain json, no parsing engine dependency |
 | `JsoncCodec` | Variable | A `ConfigCodec` backed by `@effected/jsonc`: JSON with comments and trailing commas. | from `@effected/config-file/jsonc` — parse and stringify config as jsonc, comments and trailing commas allowed |
 | `LayerConfigProviderOptions` | Interface | Options for `layerConfigProvider`. | |

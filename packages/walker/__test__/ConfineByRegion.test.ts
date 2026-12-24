@@ -786,9 +786,13 @@ describe("a region's own path", () => {
 				lstat: (path) => denySync("lstat", denied)(path) ?? volume.sync.lstat(path),
 			};
 			assert.deepStrictEqual(viaSync("/own/x", regions, { fileSystem, path: posix }), expected);
-			// The port has no identity, so the region's real path is asked for too.
+			// A port with no identity, so the region's real path is asked for too.
 			const unresolved: WalkerSyncFileSystem = {
 				...volume.sync,
+				lstat: (path) => {
+					const { dev: _dev, ino: _ino, ...stats } = volume.sync.lstat(path);
+					return stats;
+				},
 				realPath: (path) => denySync("realpath", denied)(path) ?? volume.sync.realPath(path),
 			};
 			assert.deepStrictEqual(viaSync("/own/x", regions, { fileSystem: unresolved, path: posix }), expected);

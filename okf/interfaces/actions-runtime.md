@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T16:51:52Z
+  at: 2026-12-24T19:41:38Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:31.377Z
@@ -32,7 +32,7 @@ verified:
     at: 2026-12-10T15:37:14Z
 x-okfit-integrity:
   generated:
-    body: dfdff6aeb2e4034b
+    body: b799fc70b3844efd
   verified:
     by: human:spencer
     at: 2026-12-10T15:37:14Z
@@ -335,9 +335,11 @@ pid `0` hits the entire process group and `-1` hits every process the
 user owns, so a pid round-tripped through the runner's plaintext state
 file that decodes to `0` would, unguarded, kill the runner. Reaping
 refuses any non-positive pid as a typed failure on the way in **and** the
-way out of state. The fd-level detached spawn and `process.kill` are both
-sanctioned `node:` imports here because core cannot route a detached
-child's stdio to a file descriptor. The pid guard is deliberately a
+way out of state. `process.kill` is sanctioned here because core signals only
+a process it holds a handle to. The detached spawn goes through core's Node
+spawner, with the log file's descriptor as the child's stdout and stderr. A
+failed start names the program and the platform's error code, and none of the
+child's arguments. The pid guard is deliberately a
 runtime check on a plain `number` rather than a brand: the value arrives
 as text from another process, so the type system stopped applying the
 moment it crossed that boundary. `ProcessId`, the schema that refuses the

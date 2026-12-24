@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T19:40:29Z
+  at: 2026-12-24T19:41:38Z
 x-okfit-integrity:
   generated:
-    body: 8db0cc18f54a13b3
+    body: 4d528f9cc6350fd6
 ---
 
 # `@effected/files`
@@ -31,6 +31,7 @@ interface AtomicFileOptions {
   readonly links?: "follow" | "replace"; // default "follow"; unset under confineTo refuses a link
   readonly confineTo?: string; // a root the write must stay inside
   readonly mode?: number; // the written file's bits, new or existing; unset keeps an existing file's
+  readonly syncDirectory?: boolean; // true syncs the target's directory after the rename
 }
 
 AtomicFile.write(target: string, content: string | Uint8Array, options?: AtomicFileOptions):
@@ -38,7 +39,7 @@ AtomicFile.write(target: string, content: string | Uint8Array, options?: AtomicF
 
 type AtomicFileWriteStep =
   | "confine" | "resolve" | "stat" | "access" | "open" | "write" | "sync" | "chmod" | "rename" | "write-through";
-// AtomicFileWriteError { operation: AtomicFileWriteStep, path: string (target as passed), cause: PlatformError }
+// AtomicFileWriteError { operation: AtomicFileWriteStep, replaced?: true (only syncing the directory failed), path: string (target as passed), cause: PlatformError }
 
 interface AtomicFileConfineOptions {
   readonly confineTo: string;
@@ -97,12 +98,14 @@ interface AtomicFileLockOptions {
 interface AtomicFileUpdateOptions {
   readonly confineTo?: string; // the read, the write and the lock stay inside
   readonly mayCreate?: boolean; // default false: an absent target fails AtomicFileGoneError
+  readonly mode?: number; // the written file's bits, as on write
+  readonly syncDirectory?: boolean; // as on write
   readonly lock?: AtomicFileLockOptions;
 }
 type AtomicFileUpdateStep = "lock" | "read" | "write";
 type AtomicFileUpdateError =
   | AtomicFileStepError | AtomicFileLockedError | AtomicFileLockConflictError | AtomicFileChangedError | AtomicFileGoneError;
-// AtomicFileStepError { operation: AtomicFileUpdateStep, innerOperation?: AtomicFileWriteStep | AtomicFileReadStep, path, cause: PlatformError },
+// AtomicFileStepError { operation: AtomicFileUpdateStep, innerOperation?: AtomicFileWriteStep | AtomicFileReadStep, replaced?: true, path, cause: PlatformError },
 // AtomicFileLockedError { path, lock },
 // AtomicFileLockConflictError { path, lock, entry: File.Type other than "File" }, AtomicFileChangedError { path },
 // AtomicFileGoneError { path }: tagged Schema errors
@@ -117,9 +120,9 @@ AtomicFile.update<E, R>(target: string, transform: (text: Option.Option<string>)
   options: AtomicFileUpdateCreateOptions):
   Effect.Effect<void, E | AtomicFileUpdateError, R | FileSystem.FileSystem | Path.Path>
 
-interface AtomicFileCreateOptions { readonly confineTo?: string; readonly mode?: number }
+interface AtomicFileCreateOptions { readonly confineTo?: string; readonly mode?: number; readonly syncDirectory?: boolean }
 type AtomicFileCreateStep = "confine" | "open" | "write" | "sync" | "chmod" | "link";
-// AtomicFileCreateError { operation: AtomicFileCreateStep, path, cause: PlatformError }, AtomicFileExistsError { path }
+// AtomicFileCreateError { operation: AtomicFileCreateStep, replaced?: true, path, cause: PlatformError }, AtomicFileExistsError { path }
 
 AtomicFile.create(target: string, content: string | Uint8Array, options?: AtomicFileCreateOptions):
   Effect.Effect<void, AtomicFileCreateError | AtomicFileExistsError, FileSystem.FileSystem | Path.Path>
@@ -148,6 +151,7 @@ interface AtomicFileWithLockOptions {
   readonly confineTo?: string;
   readonly owner?: AtomicFileLockOwner; // unset: pid 0 recorded, nothing probed
   readonly staleAfter?: Duration.Input; // default 15 minutes
+  readonly refreshEvery?: Duration.Input; // unset: the lock is never dated again; shorter than staleAfter
   readonly clockSkew?: Duration.Input; // default 60 seconds
   readonly timeout?: Duration.Input; // unset: no wait
   readonly retry?: Schedule.Schedule<unknown>; // default Schedule.spaced(25 millis), only with timeout
@@ -214,7 +218,12 @@ The `FileSystem` call order is in its TSDoc and pinned in `__test__/AtomicFile.c
 - **The lock records its holder.** It is created with `create` and holds `{ pid, host?, at, token }` as JSON: the process id and host from `options.owner`, the time from `Clock.currentTimeMillis`, and a random token. Because `create` is atomic, a reader never sees it half written.
 - **A lock is stale** when it is older than `staleAfter` (15 minutes), dated further ahead than `clockSkew` (60 seconds), or its holder is known to be gone. The age is counted from the record's `at`.
 - **Any lock record is judged by its content, with or without a token** (#1582). A record is a JSON object with a numeric `pid`, a finite numeric `at` and, when present, a string `host`. This package's own carries a string `token`; a record without one, as another tool or an older hand-rolled lock writes it, counts when its `pid` is a positive safe integer. Such a record is aged from `at`, its pid is probed under the same host rule, and it is reported as the busy error's `holder`. Every other file (empty, not JSON, truncated at the 4096-byte read, or a record without a token whose `pid` is `0`, negative, fractional or unsafe) is judged by its modification time under the first two rules, is never probed and reports no holder. The stricter `pid` rule applies only without a token: this package's own record may hold `0`, which means taken without an `owner`, and a foreign `{ pid: 0, at }` names no process and gives no reason to trust its `at`.
-- **Age wins over a running holder.** There is no heartbeat, so a holder still running after `staleAfter` loses the lock and is not told. A caller sets `staleAfter` above the longest the work can take, or to `Duration.infinity` to rely on the probe alone. This matches okfit's rule.
+- **Age wins over a running holder.** A holder still running after `staleAfter` loses the lock and is not told. A caller sets `refreshEvery`, or sets `staleAfter` above the longest the work can take, or to `Duration.infinity` to rely on the probe alone. This matches okfit's rule.
+- **`refreshEvery` dates the lock again while the effect runs** (#1806). It is unset by default, and a value that is not between zero and `staleAfter` is a defect.
+  - **It writes through the handle it read the token from.** The lock is opened `r+`, and only a file that carries this call's token is written. A lock taken over in between is the file the taker renamed away, so the new holder's lock is never touched. A write by path, or a temp and a rename, could replace it.
+  - **The record is overwritten in one write that never shortens the file**, spaces filling the rest, so a reader never finds the lock empty. A taker that judged the old bytes stale compares bytes under its guard and stops.
+  - **The refresh ends before the release.** Its fiber sits in the lock's own scope, taken after the lock, so it is stopped and awaited first on every exit, and a refresh that has started is not interrupted.
+  - **A failed refresh is ignored** and the next is made as usual. Lost ownership stays untold, as without the option.
 - **The process facts are an option, not a service.** The package reads no `process`. `owner` is `{ pid, host?, isAlive }`, structurally the `ProcessLivenessShape` that [`@effected/commands`](commands.md) already declares, so `nodeProcessLiveness` from `@effected/commands/node-sync`, or the value of its `ProcessLiveness` service, is passed as is. Requiring that service in `R` would make `commands` a peer of this package and of every package that depends on it, and declaring a second tag here would re-declare a kit contract. Without `owner` the lock records process id `0` and nothing is probed.
 - **A process id is probed only on its own host.** A lock recorded on another host is judged by age alone, as `RunOnce` does. A process id that is not a positive safe integer is never probed, and a probe that throws settles nothing.
 - **Takeover lets one taker win.** Takers create a guard, `<lock>.takeover`, with `create`; a guard whose own holder is stale is removed and the pass retried. Under the guard the lock is read again and must hold the judged bytes. It is renamed to `<lock>.<token>.stale`, which the filesystem grants to one caller, and read back: if those are not the judged bytes, a new holder created its lock since the last look, so the file is linked back and the call fails busy. Then the stale file is removed and the lock created, exclusively again.
@@ -262,7 +271,8 @@ Under `links: "follow"`:
 4. In a scope, open the temp with flag `wx` and the mode from step 2 if there is one, `chmod` it when `mode` was passed, write all the bytes, and sync. A string is encoded as UTF-8.
 5. When a mode exists, `chmod` the temp, because the mode given to `open` is subject to umask.
 6. Rename the temp over the final path.
-7. Once `open` has succeeded, any failure or interruption in steps 4 to 6 removes the temp and keeps the original cause. A failed `open` removes nothing, so a name collision fails `AlreadyExists` and leaves the other writer's file alone. The open and the arming of this cleanup are one uninterruptible step, so an interrupt cannot leak the temp between them.
+7. Under `syncDirectory`, open the final path's directory for reading and sync it.
+8. Once `open` has succeeded, any failure or interruption in steps 4 to 6 removes the temp and keeps the original cause. A failed `open` removes nothing, so a name collision fails `AlreadyExists` and leaves the other writer's file alone. The open and the arming of this cleanup are one uninterruptible step, so an interrupt cannot leak the temp between them.
 
 ## A chosen mode
 
@@ -272,6 +282,21 @@ Under `links: "follow"`:
 - **They are set again after the sync.** A write by an unprivileged process clears setuid and setgid, so one `chmod` before the write would lose those bits.
 - **The write-through keeps the rule.** A link `realPath` cannot follow may lead to a file that exists with looser bits, and neither `open`'s mode nor `writeFile`'s changes those. So with `mode` the file is opened, given the bits, emptied, written, and given them again, all under `operation: "write-through"`. The bits come before the emptying, so a `chmod` that is refused there leaves the old content. The `open` is `r+`, and a second one with `w` where nothing exists: `r+` neither empties the file nor appends, and Windows refuses to truncate a file that was opened to append. The file must therefore be readable too. A process that already had that file open can still read the new content. `links: "replace"` has no such path.
 - **The `access` check does not change.** A target the caller may not write is refused whatever `mode` says.
+
+`AtomicFile.update` takes the same `mode` for the file it writes (#1806). It is checked before the lock is taken. The lock file is empty and gets the platform's default bits.
+
+## Syncing the directory
+
+`{ syncDirectory: true }` makes the rename itself survive a power loss (#1806). Core `FileSystem` has no call for it, but an `open` of the directory with `r` and the handle's `sync` do it on a POSIX host, so nothing here imports `node:fs`.
+
+- **A failure is reported, not swallowed.** It comes after the rename, so the error is `operation: "sync"` with `replaced: true`: the target holds the new content and only its durability is unknown. A step of its own would widen `AtomicFileWriteStep` and break an exhaustive match.
+- **Windows** cannot sync a directory opened for reading, so the option fails there and is never skipped in silence. A caller that runs on both decides by platform.
+- **The write-through of a link `realPath` cannot follow syncs nothing**, with the option or without it.
+- **`create` has no rename**, so the directory is synced after the hard link and the removal of the temp, and that covers both. The error's field is `replaced` there too, so one name means "the target holds the new content" everywhere. A second `create` after such a failure finds the file and fails `AtomicFileExistsError`.
+- **`update` passes it to its write.** The sync runs while the lock is held, and a failure is `AtomicFileStepError` at `"write"` with `innerOperation: "sync"` and `replaced: true`.
+- **`AtomicDirectory.write` syncs the tree, then the parent of `root`.** Both renames are entries in that parent, so one sync after the second covers them. It runs before `.<name>.old` is removed, so a power loss that undoes the renames still finds a whole tree. Without the option nothing is synced, not even the files' content, so the parent alone would not be enough: a durable name could lead to empty files. Every staged file and directory is therefore synced before the first rename.
+  - A failure in the tree is `write`, with `root` untouched. Windows fails here.
+  - A failure of the parent is `promote` with `replaced: true`, and `.<name>.old` stays until the next call. It is not `cleanup`, which a caller may treat as success.
 
 ## The opened file and the one at its path
 
@@ -314,7 +339,7 @@ The tests stage each swap from a fault: after the temp's `open` (a parent direct
 - A read-only target is refused: an existing target must pass `access` with `writable` before any temp is created, so a file the caller may not write fails `PermissionDenied` as a plain write would. The platform decides, never the mode bits, and root bypasses it as it does a plain write.
 - A hard link to the target is broken: the name gets a new inode and the other names keep the old content.
 - A rename creates a new inode, so ownership, ACLs and extended attributes are not kept.
-- The directory is not synced, so the rename itself may not survive power loss.
+- The directory is not synced without `syncDirectory`, so the rename itself may then not survive power loss.
 - A killed process can leave a `.effected-*.tmp` behind. Nothing sweeps it.
 - Under `"follow"`, a link `realPath` cannot follow (dangling, or with a symlink before `..` in its text where `realPath` applies that text lexically) is written through directly, without atomicity. Such a `realPath` answers `NotFound` for the second shape even when the destination exists, and that case has old content a crash can truncate. Node 26.15.0 on macOS does not: `realpath`, its sync, promise and native forms all follow `alias/../landing`, so there that link is written atomically.
 - Windows can refuse the rename while a reader holds the file.
@@ -341,7 +366,7 @@ Each forwarding writer is pinned on memfs in both modes.
 
 ## AtomicDirectory
 
-`AtomicDirectory.write(root, files)` replaces a directory with exactly a file set, staging in the sibling `.<name>.staging` and swapping it into place with two renames (live to `.<name>.old`, staging to live, then removing `.<name>.old`): the on-disk counterpart for consumers that cache whole trees (a type registry's per-package directory). It requires `FileSystem` and `Path` in `R` and adds no dependency. The siblings are load-bearing (elsewhere, a `rename` crosses filesystems and stops being atomic), as are clearing both leftovers first and creating staging even for an empty set. `root` is normalised and a basename of `.` or `..` is refused; every file path is validated before any IO. The old tree is removed only after it has left `root`, so no reader sees a half-deleted tree. The window between the two renames is documented: a reader sees absence, never a partial tree, and a crash there leaves both trees whole for the next call to clear. The fixed sibling names mean one writer per root. Failures are the tagged `AtomicDirectoryError` with `operation` `validate`, `clear`, `stage`, `write`, `promote` or `cleanup` (new tree live, old one not yet removed). Its `causeMessage` is a verbatim copy of the kit's, per [error standards](../conventions/error-standards.md).
+`AtomicDirectory.write(root, files, options?)` replaces a directory with exactly a file set, staging in the sibling `.<name>.staging` and swapping it into place with two renames (live to `.<name>.old`, staging to live, then removing `.<name>.old`): the on-disk counterpart for consumers that cache whole trees (a type registry's per-package directory). It requires `FileSystem` and `Path` in `R` and adds no dependency. The siblings are load-bearing (elsewhere, a `rename` crosses filesystems and stops being atomic), as are clearing both leftovers first and creating staging even for an empty set. `root` is normalised and a basename of `.` or `..` is refused; every file path is validated before any IO. The old tree is removed only after it has left `root`, so no reader sees a half-deleted tree. The window between the two renames is documented: a reader sees absence, never a partial tree, and a crash there leaves both trees whole for the next call to clear. The fixed sibling names mean one writer per root. Failures are the tagged `AtomicDirectoryError` with `operation` `validate`, `clear`, `stage`, `write`, `promote` or `cleanup` (new tree live, old one not yet removed). Its `causeMessage` is a verbatim copy of the kit's, per [error standards](../conventions/error-standards.md).
 
 ## Layout
 

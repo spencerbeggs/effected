@@ -10,7 +10,8 @@ import { outbound } from "./metrics.js";
  * @remarks
  * Internal: the package index does not re-export it. Every host is a third party to the run (the Actions results
  * backend, its blob store, an S3-compatible store, a download host, the OIDC token endpoint), and `b3` and
- * `traceparent` would hand it this run's trace and span ids. The client span is still recorded locally. Bodies are read
+ * `traceparent` would hand it this run's trace and span ids. The client span is still recorded locally, except where a caller
+ * turns tracing off around a request whose response is a credential (the OIDC token). Bodies are read
  * after the attempt (a download streams to disk), so the duration excludes them.
  *
  * It lives apart from `metrics.ts` so a module that records only spawns (`ActionLogger`, `ChildSpawn`) never reaches

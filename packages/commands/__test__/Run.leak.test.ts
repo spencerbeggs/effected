@@ -371,6 +371,17 @@ describe("no effected.commands span receives what a child printed", () => {
 		}),
 	);
 
+	it.effect("Run.detachSettled, a child that ended well and one that failed", () =>
+		Effect.gen(function* () {
+			const settled = (result: ScriptResult) =>
+				record(Run.detachSettled(command, { settle: "1 second" }).pipe(Effect.provide(scripted(result))));
+			assertClean(yield* settled({ stdout: MARK }), "effected.commands.Run.detachSettled", false);
+			const failed = yield* settled({ stdout: MARK, stderr: MARK, exit: 1 });
+			assertClean(failed, "effected.commands.Run.detachSettled", false);
+			assert.isTrue(Exit.isFailure(failed.exit));
+		}),
+	);
+
 	it.effect("Run.stream opens no span, and its lines reach the caller", () =>
 		Effect.gen(function* () {
 			const recorded = yield* record(

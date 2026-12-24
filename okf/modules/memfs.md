@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-22T22:37:36Z
+  at: 2026-12-24T19:41:38Z
 x-okfit-integrity:
   generated:
-    body: 040ad085a1999202
+    body: 0fc6977820e402a3
 ---
 
 # @effected/memfs
@@ -406,6 +406,10 @@ Semantics, documented rather than incidental:
   `undefined` for it; `isDirectory` is literal (a link to a directory is
   `false`), a deliberate divergence from `statSync(p).isDirectory()`.
   `readLink` and `lstat` are the literal probes.
+- **`lstat` reports `dev` and `ino`**, the values `stat` puts in
+  `File.Info`, as numbers; the ports' `stat` and `lstat` pass them on, so a
+  check that a path still names an open file can be tested
+  ([ledger entry 22](#adaptation-ledger)).
 - **Hard links fan out**: one entry per directory entry.
 - **Query paths normalize lexically only** (`//`, `.`, `..`, relative
   paths from `/`); normalization never touches the volume.
@@ -790,8 +794,7 @@ authoritative list.
     disclaimed: `copy` without `overwrite` fails `AlreadyExists` where
     `fs.cp` silently keeps the destination and merges into an existing
     directory; `copy` does not create a missing destination parent;
-    a read-only `open` of a directory fails at `open` where node fails
-    at the first `read`/`readAlloc` with the same tag and code; a
+    a
     two-path operation reports the path the conflict concerns where
     the node adapter always reports its first argument; `description`
     stays set where node's is undefined. The upstream memory-specific
@@ -1091,6 +1094,29 @@ authoritative list.
       memfs, both forms, via `NormalizationInsensitive.test.ts`.
       `@effected/git`'s `GitWouldOverwrite.test.ts` uses the option for its
       `core.precomposeunicode` case in place of an `lstat` fault.
+21. **Directory descriptors** (#1809) — fenced `KIT EXTENSION (directory
+    descriptors)` sites in `volume.ts`. The upstream engine refused a
+    directory at `open`; the host opens one with flag `r`, which is how a
+    program makes a rename durable (`open` the directory, `sync` it). So
+    does the volume now: `stat`, `sync` (nothing to do), `seek` and an
+    empty read succeed, `read`/`readAlloc` fail `EISDIR` (as does
+    `stream`, on its first read), `write` `EBADF`, `truncate` `EINVAL`,
+    and a flag that writes is still `EISDIR` at `open` (`EEXIST` when
+    exclusive). A handle outlives its directory's removal. Every row runs
+    against the host in `ErrnoParityContract.ts`. Windows, where syncing a
+    directory opened for reading fails, is not modelled.
+22. **File identity** (#1809) — fenced `KIT EXTENSION (file identity)`
+    sites in `volume.ts`. The engine already put an inode in `File.Info`;
+    the entry snapshot now carries it too, and one `VOLUME_DEVICE` constant
+    feeds both, so the service, the view and the ports cannot disagree.
+    - An inode belongs to the entry: rename and write keep it, hard links
+      share it, a link has its own. The counter only grows, so a removed
+      entry's number is never reused, where a host may reuse a freed one: a
+      test cannot reproduce inode reuse.
+    - `dev` is `0` in every volume, the value `File.Info` always had, so
+      `dev` and `ino` do not tell two volumes apart.
+    - **Proof**: `FileIdentity.test.ts`, and the same relations diffed
+      against the host in `integration/file-identity.int.test.ts`.
 
 ## Superseded: opt-in `Volume`, no type widening
 

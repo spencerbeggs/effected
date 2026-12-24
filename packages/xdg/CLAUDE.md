@@ -42,11 +42,12 @@ Three consequences, and they are why the design holds together:
 
 ## Invariants
 
-- **The five-level precedence** per directory kind: explicit override → XDG env
-  var namespaced → native dir (`native: true` only) → `<home>/<fallbackDir>` →
-  `<home>/.<namespace>`. Rungs 4 and 5 are deliberately **not** the XDG spec's
-  per-kind defaults (`~/.config`, `~/.local/share`); that is inherited v3
-  behaviour, and a caller wanting spec defaults passes them as `dirs` overrides.
+- **The six-level precedence** per directory kind: explicit override → XDG env
+  var namespaced → native dir (`native: true` only) → the XDG spec's per-kind
+  default namespaced (`specDefaults: true` only: `~/.config`, `~/.local/share`,
+  `~/.cache`, `~/.local/state`) → `<home>/<fallbackDir>` → `<home>/.<namespace>`.
+  `specDefaults` answers for all four kinds, so `fallbackDir` is dead beside it.
+  It stays opt-in: flipping it on moves an existing application's directories.
 - **A relative XDG value is ignored**, per the spec: `Xdg.layer` drops a relative
   `XDG_*_HOME`, `XDG_RUNTIME_DIR` or `*_DIRS` entry as though unset (an emptied
   `*_DIRS` takes the spec default). `XDG_*` uses the platform's absolute rule;
@@ -130,7 +131,7 @@ would be a one-element loop and the walker edge would be ceremony.
 
 ## Testing and building
 
-104 tests in `__test__/`, `@effect/vitest`, `assert.*` — never `expect`.
+Tests in `__test__/`, `@effect/vitest`, `assert.*` — never `expect`.
 
 ```bash
 pnpm vitest run packages/xdg

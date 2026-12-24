@@ -219,6 +219,39 @@ describe("CommitMessage.parse — body and footers", () => {
 		assert.deepStrictEqual(message.footers, []);
 	});
 
+	// git 2.56's rule, asserted here too because the parity suite cannot assert it under an older git.
+	it("does not read a line whose first separator opens `://`, with no space before it, as a trailer", () => {
+		for (const line of ["https://example.com", "BREAKING-CHANGE://x"]) {
+			const message = parse(`feat: x\n\n${line}`);
+			assert.deepStrictEqual(message.footers, [], line);
+			assert.strictEqual(message.body?.text, line);
+		}
+		for (const line of ["https ://example.com", "https\t://example.com", "https: //example.com"]) {
+			assert.deepStrictEqual(
+				parse(`feat: x\n\n${line}`).footers.map((footer) => `${footer.token}|${footer.value}`),
+				["https|//example.com"],
+				line,
+			);
+		}
+	});
+
+	it("counts a URL line in the block as any other line that is no trailer", () => {
+		assert.deepStrictEqual(parse("feat: x\n\nhttps://example.com\nRefs: 1").footers, []);
+		const signed = parse("feat: x\n\nhttps://example.com\nSigned-off-by: A <a@b>");
+		assert.strictEqual(signed.body?.text, "https://example.com");
+		assert.deepStrictEqual(
+			signed.footers.map((footer) => footer.token),
+			["Signed-off-by"],
+		);
+	});
+
+	it("trims a footer's value of git's white space only", () => {
+		for (const space of ["\v", "\f", "\u00a0"]) {
+			const message = parse(`feat: x\n\nToken: \t ${space}a${space}\n ${space}b${space}`);
+			assert.strictEqual(message.footers[0]?.value, `${space}a${space} ${space}b${space}`);
+		}
+	});
+
 	it("matches footer tokens case-insensitively", () => {
 		const message = parse("fix: x\n\nsigned-off-by: A <a@b>\nSIGNED-OFF-BY: B <b@c>");
 		assert.deepStrictEqual(
