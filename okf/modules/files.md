@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T19:41:38Z
+  at: 2026-12-24T21:24:11Z
 x-okfit-integrity:
   generated:
-    body: 4d528f9cc6350fd6
+    body: 051f88abeeaea88c
 ---
 
 # `@effected/files`
@@ -190,8 +190,8 @@ AtomicFile.withLock<A, E, R>(lock: string, effect: Effect.Effect<A, E, R>, optio
 
 `AtomicFile.update(target, transform, options?)` is the read, transform and `AtomicFile.write` that okfit hand-rolled, with the lost-update race closed between cooperating writers. Two plain read-transform-write runs that overlap both read the same bytes, and the second rename discards the first writer's edit.
 
-- **The lock is an exclusive-create sibling.** `writeFile` of `<target>.lock` (or `lock.path`) with flag `wx` succeeds for exactly one writer. Only `AlreadyExists` is retried, every 25 milliseconds by default (`lock.retry`), bounded to five seconds by `Schedule.upTo` (`lock.timeout`), and the wait reads `Clock`, so tests drive it with `TestClock`. A lock still held fails `AtomicFileLockedError { path, lock }` before anything is read. Under `confineTo` the lock path runs `checkConfined` first.
-- **Only a regular file is a held lock** (#1492). After each `AlreadyExists` the lock path is `lstat`ed: a regular file is retried, nothing (released in between) is retried, and any other entry (a directory, a symbolic link, dangling or not, a FIFO, a socket, a device) fails `AtomicFileLockConflictError { entry }` at once instead of waiting out the timeout as `AtomicFileLockedError`. Under `confineTo`, `checkConfined`'s `linked-target` refusal of the lock path maps to the same `entry: "SymbolicLink"`, so the answer does not depend on confinement; its other refusals stay `AtomicFileStepError { operation: "lock" }` with the `PermissionDenied` cause.
+- **The lock is an exclusive-create sibling.** `writeFile` of `<target>.lock` (or `lock.path`) with flag `wx` succeeds for exactly one writer. Only `AlreadyExists` is retried, every 25 milliseconds by default (`lock.retry`), bounded to five seconds by `Schedule.upTo` (`lock.timeout`), and the wait reads `Clock`, so tests drive it with `TestClock`. A lock still held fails `AtomicFileLockedError { path, lock }` before anything is read. Under `confineTo` the lock path is checked before each attempt to create it and again before its removal, by the helper `withLock` uses. The lock carries no token, so only that check tells it from another holder's once a directory above it is a link. A refused removal is ignored and leaves the lock where its directory went; `update` never breaks a lock, so a person removes it.
+- **Only a regular file is a held lock** (#1492). After each `AlreadyExists` the lock path is `lstat`ed: a regular file is retried, nothing (released in between) is retried, and any other entry (a directory, a symbolic link, dangling or not, a FIFO, a socket, a device) fails `AtomicFileLockConflictError { entry }` at once instead of waiting out the timeout as `AtomicFileLockedError`. Under `confineTo`, the check's `linked-target` refusal of the lock path maps to the same `entry: "SymbolicLink"`, so the answer does not depend on confinement; its other refusals stay `AtomicFileStepError { operation: "lock" }` with the `PermissionDenied` cause.
 - **The lock is released on every exit.** A finalizer removes it on success, on any failure (the transform's own included) and on interruption, and the wait is interruptible. A lock this update did not create is never removed. It is not reentrant: a transform that updates the same file waits on its own lock and fails `AtomicFileLockedError`.
 - **No stale-lock breaking.** The lock records no holder (an empty file: no pid, host or time), so a process that died holding it leaves a file no later update can tell from a live holder's, and every later update waits out its timeout and fails `AtomicFileLockedError` naming it until someone removes it. Breaking a lock by age or pid would let two writers in at once, the race the lock exists to close; the caller decides, with `lock` in hand.
 - **The read and write are the existing entry points.** The text is read as `readText` reads it (BOM kept as `U+FEFF`) and written through `write` with its temp, rename, link and confinement rules. The transform's result is always written, even when it equals the text read.
@@ -215,6 +215,8 @@ The `FileSystem` call order is in its TSDoc and pinned in `__test__/AtomicFile.c
 
 `AtomicFile.withLock(lock, effect, options?)` (#1560) runs an effect while holding a lock file and replaces okfit's `withCheckoutLock`. It is separate from `update`'s lock, which stays an empty file that is never broken.
 
+**Under `confineTo` the lock path is checked again, not once.** The check runs on every pass of the wait and before each refresh, rename, link and remove, on the plan made at the start. A directory above the lock that became a link since is refused: `AtomicFileLockError` with `operation: "confine"` while the lock is being taken. A refused refresh or release is ignored, so the effect's result stands and the lock file stays where its directory went, until it is stale. A swap between a check and the operation it guards stays open, as everywhere in this package.
+
 - **The lock records its holder.** It is created with `create` and holds `{ pid, host?, at, token }` as JSON: the process id and host from `options.owner`, the time from `Clock.currentTimeMillis`, and a random token. Because `create` is atomic, a reader never sees it half written.
 - **A lock is stale** when it is older than `staleAfter` (15 minutes), dated further ahead than `clockSkew` (60 seconds), or its holder is known to be gone. The age is counted from the record's `at`.
 - **Any lock record is judged by its content, with or without a token** (#1582). A record is a JSON object with a numeric `pid`, a finite numeric `at` and, when present, a string `host`. This package's own carries a string `token`; a record without one, as another tool or an older hand-rolled lock writes it, counts when its `pid` is a positive safe integer. Such a record is aged from `at`, its pid is probed under the same host rule, and it is reported as the busy error's `holder`. Every other file (empty, not JSON, truncated at the 4096-byte read, or a record without a token whose `pid` is `0`, negative, fractional or unsafe) is judged by its modification time under the first two rules, is never probed and reports no holder. The stricter `pid` rule applies only without a token: this package's own record may hold `0`, which means taken without an `owner`, and a foreign `{ pid: 0, at }` names no process and gives no reason to trust its `at`.
@@ -227,7 +229,8 @@ The `FileSystem` call order is in its TSDoc and pinned in `__test__/AtomicFile.c
 - **The process facts are an option, not a service.** The package reads no `process`. `owner` is `{ pid, host?, isAlive }`, structurally the `ProcessLivenessShape` that [`@effected/commands`](commands.md) already declares, so `nodeProcessLiveness` from `@effected/commands/node-sync`, or the value of its `ProcessLiveness` service, is passed as is. Requiring that service in `R` would make `commands` a peer of this package and of every package that depends on it, and declaring a second tag here would re-declare a kit contract. Without `owner` the lock records process id `0` and nothing is probed.
 - **A process id is probed only on its own host.** A lock recorded on another host is judged by age alone, as `RunOnce` does. A process id that is not a positive safe integer is never probed, and a probe that throws settles nothing.
 - **Takeover lets one taker win.** Takers create a guard, `<lock>.takeover`, with `create`; a guard whose own holder is stale is removed and the pass retried. Under the guard the lock is read again and must hold the judged bytes. It is renamed to `<lock>.<token>.stale`, which the filesystem grants to one caller, and read back: if those are not the judged bytes, a new holder created its lock since the last look, so the file is linked back and the call fails busy. Then the stale file is removed and the lock created, exclusively again.
-- **What stays open.** A third caller that creates the lock after a live one was renamed away and before it is linked back holds it alongside its rightful holder. Core `FileSystem` has no compare-and-swap. okfit's guard had the same window; the single guard name and a guard that records its holder are the improvements.
+- **What stays open.** A third caller that creates the lock after a live one was renamed away and before it is linked back holds it alongside its rightful holder. The link back can also be refused under `confineTo`, or fail. The call then fails `AtomicFileLockError` (`"confine"` or `"takeover"`) and the lock's name is free, so another caller can take it while the captured holder runs, and that holder is not told. Core `FileSystem` has no compare-and-swap. okfit's guard had the same window; the single guard name and a guard that records its holder are the improvements.
+- **A captured record that could not be put back is never deleted.** The claimed file is removed only when its bytes are the ones judged stale, or once the link back was made. In every other case `<lock>.<token>.stale` stays, and nothing removes it. The link back keeps its confinement check: its two names share a parent, so it could only undo this call's own rename, but in a directory that has left the root that is still a change outside it.
 - **Release checks the token.** The finalizer removes the lock only when it still carries this call's token, so a lock taken over in the meantime is left to its new holder. A record with no token is never this call's own: the token compared is always a string, so an absent one cannot match. Takeover never compares tokens: it compares the judged bytes, so a record without a token is guarded exactly as one with. A failed release is ignored.
 - **No wait by default.** A held lock fails `AtomicFileLockBusyError { lock, holder? }` at once; `timeout` bounds a retry (`retry`, every 25 milliseconds) with `Schedule.upTo`. The look comes before the create, so a held lock costs an `lstat` and a bounded `open` and writes no temp.
 - **The lock has its own scope.** It is held in a `Scope` made for it, so an effect that requires `Scope` keeps its caller's. Each attempt to take the lock is uninterruptible and the wait between attempts is not.
@@ -370,4 +373,30 @@ Each forwarding writer is pinned on memfs in both modes.
 
 ## Layout
 
-Three static classes, `OpenFile` in `src/OpenFile.ts`, `AtomicFile` (its writes, `checkConfined`, `checkReadable`, `makeParents`, `readText`, `readBytes`, `readPrefix`, `create`, `withLock` and `update`, with `AtomicFileWriteError`, `AtomicFileReadError`, the five update errors, and the create, bytes and lock errors) in `src/AtomicFile.ts` and `AtomicDirectory` (with `AtomicDirectoryError`) in `src/AtomicDirectory.ts`, re-exported from `src/index.ts`, following the [module-per-concept layout](../conventions/module-per-concept-layout.md). `src/internal/causeMessage.ts` serves the directory error's and the three `AtomicFile` step errors' messages. Each write and read step has a fault-injected case in `__test__/AtomicFile.errors.test.ts`.
+Three static classes, `OpenFile` in `src/OpenFile.ts`, `AtomicFile` in `src/AtomicFile.ts` and `AtomicDirectory` (with `AtomicDirectoryError`) in `src/AtomicDirectory.ts`, exported from `src/index.ts`, following the [module-per-concept layout](../conventions/module-per-concept-layout.md). `src/internal/causeMessage.ts` serves the directory error's and the `AtomicFile` step errors' messages. Each write and read step has a fault-injected case in `__test__/AtomicFile.errors.test.ts`.
+
+`src/AtomicFile.ts` keeps the class and its TSDoc contracts. The options, answers, unions and error classes are in one public module per concern, which `src/index.ts` exports directly:
+
+| Module | Holds |
+| --- | --- |
+| `AtomicFileConfinement.ts` | the vocabulary of `confineTo`: the checks' options and answers, the refusal reasons; types only |
+| `AtomicFileWrite.ts`, `AtomicFileCreate.ts`, `AtomicFileUpdate.ts` | the options, steps and errors of `write`, `create` and `update` |
+| `AtomicFileRead.ts` | those of `readText`, `readBytes` and `readPrefix` |
+| `AtomicFileLock.ts` | those of `withLock`, and `AtomicFileLockConflictError`, which `update` raises too |
+
+The bodies are in `src/internal/atomicFile/`, split by concern and imported one by one, with no barrel:
+
+| Module | Holds |
+| --- | --- |
+| `write.ts`, `create.ts`, `update.ts` | the bodies of `write`, `create` and `update` |
+| `readText.ts`, `checkConfined.ts` | the bodies and spans of `readText`, which `update` runs too, and `checkConfined` |
+| `confinedLock.ts` | the check a confined lock path repeats, for `withLock` and `update` |
+| `lock.ts` | `withLock`'s body: the lock record, staleness, takeover and refresh |
+| `readBounded.ts` | the one body of `readBytes` and `readPrefix` |
+| `cappedRead.ts` | reads of an open file up to a cap, and the open that takes only a regular file |
+| `confinement.ts` | the confinement engine: planning, landing, reporting a refusal, creating missing parents |
+| `openedFile.ts` | whether an opened file is the one that was checked, and a read's second attempt |
+| `refusal.ts` | building a refusal's `PlatformError` and reading its cause back |
+| `validate.ts`, `absent.ts`, `sameBytes.ts`, `withCause.ts` | option defects, `NotFound` as absence, byte equality, a step error's message |
+
+Only `src/index.ts` imports `AtomicFile.ts`, and the import graph has no cycle, types included.

@@ -502,40 +502,44 @@ describe("AtomicFile.update call order", () => {
 		}).pipe(Effect.provide(layer));
 	});
 
-	it.effect("confined: checkConfined of the lock first, and the write's last check after the readFile", () => {
-		const { calls, layer } = recording({ [NESTED]: "old" });
-		return Effect.gen(function* () {
-			yield* AtomicFile.update(NESTED, () => Effect.succeed("new"), { confineTo: ROOT });
-			const lockCheck = ["lstat /root/sub", "realPath /root/sub", `lstat ${NESTED}.lock`];
-			assert.deepStrictEqual(calls, [
-				`realPath ${ROOT}`,
-				...lockCheck,
-				`writeFile ${NESTED}.lock`,
-				`realPath ${ROOT}`,
-				...check,
-				`open ${NESTED}`,
-				LOCATED,
-				...check,
-				`realPath ${ROOT}`,
-				...check,
-				`lstat ${NESTED}`,
-				`access ${NESTED}`,
-				...check,
-				"open /root/sub/TEMP",
-				LOCATED,
-				...check,
-				TEMP_AT_PATH,
-				"writeAll",
-				"sync",
-				...check,
-				"chmod /root/sub/TEMP",
-				`readFile ${NESTED}`,
-				...check,
-				`rename /root/sub/TEMP ${NESTED}`,
-				`remove ${NESTED}.lock`,
-			]);
-		}).pipe(Effect.provide(layer));
-	});
+	it.effect(
+		"confined: the lock checked before its create and its removal, the write's last check after the readFile",
+		() => {
+			const { calls, layer } = recording({ [NESTED]: "old" });
+			return Effect.gen(function* () {
+				yield* AtomicFile.update(NESTED, () => Effect.succeed("new"), { confineTo: ROOT });
+				const lockCheck = ["lstat /root/sub", "realPath /root/sub", `lstat ${NESTED}.lock`];
+				assert.deepStrictEqual(calls, [
+					`realPath ${ROOT}`,
+					...lockCheck,
+					`writeFile ${NESTED}.lock`,
+					`realPath ${ROOT}`,
+					...check,
+					`open ${NESTED}`,
+					LOCATED,
+					...check,
+					`realPath ${ROOT}`,
+					...check,
+					`lstat ${NESTED}`,
+					`access ${NESTED}`,
+					...check,
+					"open /root/sub/TEMP",
+					LOCATED,
+					...check,
+					TEMP_AT_PATH,
+					"writeAll",
+					"sync",
+					...check,
+					"chmod /root/sub/TEMP",
+					`readFile ${NESTED}`,
+					...check,
+					`rename /root/sub/TEMP ${NESTED}`,
+					...lockCheck,
+					`remove ${NESTED}.lock`,
+				]);
+			}).pipe(Effect.provide(layer));
+		},
+	);
 
 	it.effect("a taken lock path: the lstat after the failed create, and nothing more for a non-lock entry", () => {
 		const { calls, layer } = recording({ [TARGET]: "old", [`${TARGET}.lock`]: MemoryFileSystem.directory() });
@@ -679,6 +683,26 @@ describe("AtomicFile.withLock call order", () => {
 				"effect",
 				`lstat ${LOCK}`,
 				`open ${LOCK}`,
+				`remove ${LOCK}`,
+			]);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect("under confineTo: the check before the look, and again before the remove", () => {
+		const { calls, layer } = recording({ "/work": MemoryFileSystem.directory() });
+		const check = ["realPath /work", `lstat ${LOCK}`];
+		return Effect.gen(function* () {
+			yield* AtomicFile.withLock(
+				LOCK,
+				Effect.sync(() => void calls.push("effect")),
+				{ confineTo: "/work" },
+			);
+			assert.deepStrictEqual(calls.slice(0, 4), ["realPath /work", ...check, `lstat ${LOCK}`]);
+			assert.deepStrictEqual(calls.slice(calls.indexOf("effect")), [
+				"effect",
+				`lstat ${LOCK}`,
+				`open ${LOCK}`,
+				...check,
 				`remove ${LOCK}`,
 			]);
 		}).pipe(Effect.provide(layer));
