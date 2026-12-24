@@ -122,9 +122,14 @@ export interface TestActionCacheServiceShape {
 	/** A snapshot of every RPC method called with the right bearer, in arrival order. */
 	readonly calls: () => ReadonlyArray<string>;
 	/**
-	 * Answer the next `count` lookups as a miss whatever the double holds: the
-	 * shape of another job saving the key between this job's restore and its
-	 * save, which then answers `"exists"`.
+	 * Answer the next `count` lookups as a miss whatever the double holds.
+	 *
+	 * @remarks
+	 * A restore is one lookup, and a save makes one before it archives. So `1`
+	 * before a restore is another job saving the key between this job's restore
+	 * and its save, which then answers `"exists"` without archiving. `2` covers
+	 * the save's lookup as well: the other job had not finished by then, and the
+	 * save archives its paths before the reservation answers `"exists"`.
 	 */
 	readonly missNextLookups: (count: number) => void;
 }

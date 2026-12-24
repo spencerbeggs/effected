@@ -4,7 +4,7 @@ import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
-import type { TestActionCacheServiceEnv, TestActionCacheServiceShape } from "../src/index.js";
+import type { ActionCacheSaveOptions, TestActionCacheServiceEnv, TestActionCacheServiceShape } from "../src/index.js";
 import { ActionCache, ActionEnvironment, CacheKey, TestActionCacheService } from "../src/index.js";
 
 /** The live cache over the double: real path resolution, real `tar`, real Twirp and blob transfer. */
@@ -45,8 +45,14 @@ describe("TestActionCacheService under the live ActionCache", () => {
 					assert.strictEqual(readFileSync(join(store, "a.txt"), "utf8"), "first");
 					assert.deepStrictEqual(
 						service.calls(),
-						["CreateCacheEntry", "FinalizeCacheEntryUpload", "CreateCacheEntry", "GetCacheEntryDownloadURL"],
-						"the second save stops at the 409",
+						[
+							"GetCacheEntryDownloadURL",
+							"CreateCacheEntry",
+							"FinalizeCacheEntryUpload",
+							"GetCacheEntryDownloadURL",
+							"GetCacheEntryDownloadURL",
+						],
+						"the second save stops at its lookup",
 					);
 					const [entry] = service.entries();
 					assert.isTrue(entry?.finalized);
@@ -90,7 +96,12 @@ describe("TestActionCacheService under the live ActionCache", () => {
 					service.missNextLookups(1);
 					assert.isTrue(Option.isNone(yield* cache.restore([store], "k")), "another job's save is not seen");
 					assert.strictEqual(yield* cache.save([store], "k"), "exists");
+					assert.strictEqual(service.calls().at(-1), "GetCacheEntryDownloadURL", "the save's lookup saw it");
 					assert.isTrue(Option.isSome(yield* cache.restore([store], "k")), "the forced miss was one lookup");
+					// A save's lookup is one too: missing it is the winner that had not finished yet.
+					service.missNextLookups(1);
+					assert.strictEqual(yield* cache.save([store], "k"), "exists");
+					assert.strictEqual(service.calls().at(-1), "CreateCacheEntry", "the save stopped at the 409");
 				}).pipe(Effect.provide(liveOver(service)));
 			}),
 		),
@@ -117,7 +128,13 @@ describe("TestActionCacheService scopes entries by ref", () => {
 	const SIBLING = "refs/heads/sibling";
 
 	/** Save `content` under `key` from `ref`, then empty the store. */
-	const saveFrom = (service: TestActionCacheServiceShape, ref: string, store: string, key: string, content: string) =>
+	const saveFrom = (
+		service: TestActionCacheServiceShape,
+		ref: string,
+		store: string,
+		key: string | CacheKey,
+		content: string,
+	) =>
 		Effect.gen(function* () {
 			writeFileSync(join(store, "a.txt"), content);
 			const saved = yield* Effect.flatMap(ActionCache, (cache) => cache.save([store], key)).pipe(
@@ -188,12 +205,18 @@ describe("TestActionCacheService scopes entries by ref", () => {
 				assert.strictEqual(yield* saveFrom(service, TRUNK, store, "tree-1", "trunk one"), "written");
 				assert.strictEqual(yield* saveFrom(service, TRUNK, store, "tree-2", "trunk two"), "written");
 				assert.strictEqual(yield* saveFrom(service, FEATURE, store, "tree-0", "feature older"), "written");
-				assert.strictEqual(yield* saveFrom(service, FEATURE, store, "tree-1", "feature one"), "written");
+				// The ref's own older entry outranks the default branch's exact one on this key's ladder,
+				// so a restore would not have found "tree-1" and the save writes the ref's own.
+				const key = CacheKey.of("tree", "1");
+				assert.strictEqual(yield* saveFrom(service, FEATURE, store, key, "feature one"), "written");
 				assert.strictEqual(
-					yield* saveFrom(service, FEATURE, store, "tree-1", "again"),
+					yield* saveFrom(service, FEATURE, store, key, "again"),
 					"exists",
 					"the ref's own entry is taken",
 				);
+
+				// With no older entry of its own, a ref already restores the default branch's exact entry.
+				assert.strictEqual(yield* saveFrom(service, SIBLING, store, key, "sibling one"), "exists");
 
 				assert.strictEqual((yield* restoreFrom(service, FEATURE, store, "tree-1"))?.content, "feature one");
 				assert.strictEqual((yield* restoreFrom(service, SIBLING, store, "tree-1"))?.content, "trunk one");
@@ -206,6 +229,33 @@ describe("TestActionCacheService scopes entries by ref", () => {
 					matched: "tree-2",
 					content: "trunk two",
 				});
+			}),
+		),
+	);
+
+	it.live("a string key saves past the default branch's entry only when it brings the ladder", () =>
+		withStore((store) =>
+			Effect.gen(function* () {
+				const service = yield* TestActionCacheService.make();
+				const LADDER = { restoreKeys: ["tree-"] };
+				const save = (options?: ActionCacheSaveOptions) =>
+					Effect.flatMap(ActionCache, (cache) => cache.save([store], "tree-new", options)).pipe(
+						Effect.provide(liveOver(service, service.envAt(FEATURE))),
+					);
+				assert.strictEqual(yield* saveFrom(service, FEATURE, store, "tree-old", "feature old"), "written");
+				assert.strictEqual(yield* saveFrom(service, service.defaultBranch, store, "tree-new", "main new"), "written");
+				// What the job sees: its own older entry, found on the ladder before main's exact one.
+				assert.strictEqual((yield* restoreFrom(service, FEATURE, store, "tree-new", ["tree-"]))?.matched, "tree-old");
+
+				// The key's text alone finds main's exact entry, and so does an empty ladder.
+				assert.strictEqual(yield* save(), "exists");
+				assert.strictEqual(yield* save({ restoreKeys: [] }), "exists");
+				assert.lengthOf(service.entries(), 2);
+
+				assert.strictEqual(yield* save(LADDER), "written");
+				assert.deepInclude(service.entries().at(-1), { key: "tree-new", ref: FEATURE, finalized: true });
+				assert.strictEqual((yield* restoreFrom(service, FEATURE, store, "tree-new", ["tree-"]))?.matched, "tree-new");
+				assert.strictEqual(yield* save(LADDER), "exists", "the ref's own exact entry comes before the ladder");
 			}),
 		),
 	);

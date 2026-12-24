@@ -11,6 +11,7 @@
 | `ActionCacheHit` | Interface | What `ActionCacheShape.restore` found. | |
 | `ActionCacheOptions` | Interface | The time bounds of one `ActionCacheShape.save` or `ActionCacheShape.restore` call. | |
 | `ActionCacheRestoreOptions` | Interface | The options of one `ActionCacheShape.restore` call: the restore-key ladder and the time bounds. | |
+| `ActionCacheSaveOptions` | Interface | The options of one `ActionCacheShape.save` call: the restore-key ladder its lookup goes through and the time bounds. | |
 | `ActionCacheShape` | Interface | The members of the `ActionCache` service: `save` a set of paths under a key and `restore` them in a later job. | |
 | `ActionCommandExit` | Interface | What `ActionLogger.command` resolves with when it collects nothing. | |
 | `ActionCommandOptions` | Interface | How `ActionLogger.command` runs a child. | |

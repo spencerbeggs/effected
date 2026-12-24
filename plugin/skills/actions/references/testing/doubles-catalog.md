@@ -166,8 +166,11 @@ default is a real answer or a fabrication wearing a real answer's shape.
   finds only a finalized entry, and the primary key counts as a prefix as on
   the real service. `entries()` and `calls()` snapshot what the double holds
   and was asked; `missNextLookups(count)` answers the next lookups as a miss
-  whatever it holds, the shape of another job saving the key between this job's
-  restore and its save, which then answers `"exists"`. For an action running as
+  whatever it holds. A restore is one lookup and a save makes one before it
+  packs: `1` before a restore is another job saving the key between the two, so
+  the save answers `"exists"` without packing, and `2` is a job still writing at
+  the save's lookup, so the save packs and answers `"exists"` at the
+  reservation. For an action running as
   a separate process, mount `service.handle` on a server of your own and point
   the variables at it with `service.envFor(origin)`.
 - **`PackageManagerInstaller.layerTestOnDisk(overrides, { root, cached })`**

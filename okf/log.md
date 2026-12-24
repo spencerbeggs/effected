@@ -23,6 +23,8 @@
 * Updated npm
 * Updated xdg
 * Updated xdg stays independent of core UserDirectories
+* Added ActionCache.save looks the key up before it packs, and still reserves after
+* Updated actions-storage
 
 ## 2026-12-23
 
