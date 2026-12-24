@@ -840,7 +840,11 @@ const UNREAD = { stdin: "ignore", stdout: "ignore", stderr: "ignore" } as const;
  */
 const ignoringUnset = (command: ChildProcess.Command, streams: Partial<typeof UNREAD>): ChildProcess.Command => {
 	if (ChildProcess.isStandardCommand(command)) {
-		return ChildProcess.make(command.command, command.args, { ...streams, ...command.options });
+		// A stream present but `undefined` counts as unset: spread last, it would put core's default pipe back.
+		const filled = Object.fromEntries(
+			Object.entries(streams).filter(([stream]) => command.options[stream as keyof typeof UNREAD] === undefined),
+		);
+		return ChildProcess.make(command.command, command.args, { ...command.options, ...filled });
 	}
 	const { stdin, ...outputs } = streams;
 	return ChildProcess.pipeTo(

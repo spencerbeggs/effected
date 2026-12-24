@@ -466,6 +466,15 @@ describe("Run.detachSettled lifecycle", () => {
 				// 1 MiB is past any pipe's buffer: over core's default pipe the write blocks and the child never exits.
 				const loud = node("require('node:fs').writeSync(1, 'x'.repeat(1 << 20)); process.exit(0)");
 				assert.isTrue(Option.isNone(yield* live(Run.detachSettled(loud, { settle: "10 seconds" }))));
+				// A stream present but `undefined` is unset too, so it gets no pipe either.
+				const unset = ChildProcess.make(
+					process.execPath,
+					["-e", "require('node:fs').writeSync(1, 'x'.repeat(1 << 20))"],
+					{
+						stdout: undefined,
+					},
+				);
+				assert.isTrue(Option.isNone(yield* live(Run.detachSettled(unset, { settle: "10 seconds" }))));
 
 				const answer = yield* live(Run.detachSettled(node("setTimeout(() => {}, 60_000)"), { settle: "100 millis" }));
 				if (Option.isNone(answer)) return assert.fail("the child ended before the window passed");

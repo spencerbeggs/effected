@@ -4,7 +4,7 @@
 // are the host's own, so only equalities are compared. A removed file's inode
 // is left out: a host may reuse it, and memfs never does.
 import { lstatSync, statSync } from "node:fs";
-import { NodeFileSystem } from "@effect/platform-node";
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem } from "effect";
 import { MemoryFileSystem } from "../../src/index.js";
