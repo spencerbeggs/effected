@@ -14,6 +14,7 @@ only the instance specific to `@effected/github-actions`, `@effected/github`,
 | --- | --- | --- |
 | `makeTest(overrides?)` / `layerTest(overrides?)` | every service in the four packages | Building a partial double where every unstubbed member dies when run, naming itself; `ActionCache.makeTest`'s `restore` is the exception and answers a miss |
 | `GitHubClient.layerFixture(fixtures)` | `@effected/github` | Recording canned responses — paginated ones through the same engine the live client uses — and **asserting the params a method sent**, not only the route it hit |
+| `TestArtifactServer.make({ artifacts })` | `@effected/github` | Running the real `WorkflowArtifact.download` against GitHub's API and its storage host in memory |
 | The scripted-`fetch` harness | `@effected/github`'s test suite | Driving the *real* client end to end against canned HTTP |
 | `BlobStore.layerMemory` | `@effected/github-actions` | A real-framing in-memory blob store, not a stub |
 | `OidcTokenIssuer.layerFor(claims)` | `@effected/github-actions` | A real, decodable unsigned JWT double |

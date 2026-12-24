@@ -633,6 +633,13 @@ export class GitHubApp extends Context.Service<GitHubApp, GitHubAppShape>()("@ef
 	 * `GitHubError { kind: "unauthorized" }` carrying the `GitHubAppError` as
 	 * its cause, as with {@link GitHubApp.clientLayer}.
 	 *
+	 * The layer reads `appId` and `privateKey` from `credentials` again for
+	 * each signature, so a key can be rotated without a new layer: give an
+	 * object whose `privateKey` is a getter, or assign to it. The JWT in use
+	 * is kept until it is due to be re-signed, so keep the old key valid for
+	 * nine minutes after the change. {@link GitHubApp.clientLayer} copies its
+	 * request instead.
+	 *
 	 * @example
 	 * ```ts
 	 * import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -824,6 +831,10 @@ export interface GitHubAppShape {
 	 * @remarks
 	 * `installationId` is used when given; otherwise the installation is
 	 * discovered from `owner`, or from the app's only installation.
+	 *
+	 * The request that mints has no span of its own, only this method's: a
+	 * tracer can read what a span ended with, and that would be GitHub's reply
+	 * with the raw token.
 	 */
 	readonly token: (request: TokenRequest) => Effect.Effect<InstallationToken, GitHubAppError>;
 	/**
@@ -1050,10 +1061,12 @@ const dies = unstubbed("GitHubApp.makeTest");
 /** Mint an app JWT: iat 60 s in the past (clock drift), exp 9 minutes after now (GitHub caps at 10). */
 const mintJwt = (credentials: AppCredentials): Effect.Effect<RotatingCredential, GitHubAppError, Signature.Signature> =>
 	Effect.gen(function* () {
-		const key = yield* JwtKey.fromPkcs8Pem(credentials.privateKey, { alg: "RS256" });
+		// Read together: `appClientLayer` signs with whatever the caller's object holds now, and a wait comes next.
+		const { appId, privateKey } = credentials;
+		const key = yield* JwtKey.fromPkcs8Pem(privateKey, { alg: "RS256" });
 		const now = Math.floor((yield* Clock.currentTimeMillis) / 1000);
 		const exp = now + 9 * 60;
-		const token = yield* Jwt.sign({ iat: now - 60, exp, iss: credentials.appId }, key);
+		const token = yield* Jwt.sign({ iat: now - 60, exp, iss: appId }, key);
 		return { token: Redacted.make(token), expiresAtMillis: exp * 1000 };
 	}).pipe(Effect.catchTag("JwtError", (error) => Effect.fail(GitHubAppError.of("jwt", error.detail, error))));
 
@@ -1120,16 +1133,22 @@ function makeAppWith(
 	const installations = Effect.fn("effected.github.GitHubApp.installations")(function* (credentials: AppCredentials) {
 		const client = yield* asApp(credentials, options);
 		const raw = yield* client.paginate("GET /app/installations", {}).pipe(Effect.catch(appFailure("installation")));
-		return raw.map((entry) => {
-			const account: Record<string, unknown> | undefined = entry.account ?? undefined;
-			return Installation.make({
-				id: numericId(entry.id),
-				...(account !== undefined && typeof account.login === "string" ? { account: account.login } : {}),
-				...readField("accountType", Schema.String, account?.type),
-				...readField("accountId", Schema.Int, typeof account?.id === "bigint" ? numericId(account.id) : account?.id),
-				...readField("suspendedAt", SuspendedAt, entry.suspended_at),
-				...readField("updatedAt", Schema.DateTimeUtcFromString, entry.updated_at),
-			});
+		return yield* Effect.forEach(raw, (reply) => {
+			const entry = fieldsOf(reply);
+			const account = fieldsOf(entry.account);
+			const id = readId(entry.id);
+			return isId(id)
+				? Effect.succeed(
+						Installation.make({
+							id,
+							...readField("account", Schema.String, account.login),
+							...readField("accountType", Schema.String, account.type),
+							...readField("accountId", Schema.Int, readId(account.id)),
+							...readField("suspendedAt", SuspendedAt, entry.suspended_at),
+							...readField("updatedAt", Schema.DateTimeUtcFromString, entry.updated_at),
+						}),
+					)
+				: GitHubAppError.of("installation", "GitHub returned an installation without a usable id");
 		});
 	});
 
@@ -1174,12 +1193,18 @@ function makeAppWith(
 				// octokit types every permission by name; GitHub adds names, and refuses one it does not know.
 				...(permissions !== undefined ? { permissions: permissions as AppPermissions } : {}),
 			})
-			.pipe(Effect.catch(mintFailure));
+			.pipe(
+				// The client's span ends with the reply, and core's with the response that holds its text: the raw token in
+				// both. So neither is recorded, and this method's own span is what times the request.
+				Effect.withTracerEnabled(false),
+				Effect.catch(mintFailure),
+			);
+		const reply = fieldsOf(minted);
 		return yield* Schema.decodeUnknownEffect(InstallationToken)({
-			token: minted.token,
-			expiresAt: minted.expires_at,
+			token: reply.token,
+			expiresAt: reply.expires_at,
 			installationId,
-			permissions: normalizePermissions(minted.permissions),
+			permissions: normalizePermissions(reply.permissions),
 		}).pipe(
 			Effect.catchTag("SchemaError", (error) =>
 				Effect.fail(GitHubAppError.of("token", "GitHub returned an unexpected token payload", error)),
@@ -1200,11 +1225,12 @@ function makeAppWith(
 	) {
 		const appClient = yield* asApp(request, options);
 		const app = yield* appClient.request("GET /app", {}).pipe(Effect.catch(appFailure("identity")));
-		if (app === null) {
-			return yield* Effect.fail(GitHubAppError.of("identity", "GET /app returned no app"));
+		const fields = fieldsOf(app);
+		const slug = fields.slug ?? "";
+		const { name } = fields;
+		if (typeof slug !== "string" || typeof name !== "string") {
+			return yield* GitHubAppError.of("identity", "GitHub returned an unexpected app");
 		}
-		const slug = app.slug ?? "";
-		const name = app.name;
 		// `GET /users/{slug}[bot]` rejects an app JWT, so this bears the
 		// installation token when one was supplied and otherwise runs
 		// unauthenticated — 60 requests per hour per IP.
@@ -1213,7 +1239,7 @@ function makeAppWith(
 		return AppIdentity.make({
 			slug,
 			name,
-			...(Option.isSome(user) ? { userId: numericId(user.value.id) } : {}),
+			...readField("userId", Schema.Int, readId(fieldsOf(Option.getOrUndefined(user)).id)),
 		});
 	});
 
@@ -1223,12 +1249,8 @@ function makeAppWith(
 		const user = yield* client
 			.request("GET /users/{username}", { username: `${request.slug}[bot]` })
 			.pipe(Effect.catch(appFailure("identity")));
-		// A body that is not an object goes to the decoder as it is, so it fails
-		// identity-kind rather than throwing while `id` is read.
-		const raw: unknown = user;
-		return yield* Schema.decodeUnknownEffect(BotUser)(
-			typeof raw === "object" && raw !== null ? { id: numericId(user.id), login: user.login } : raw,
-		).pipe(
+		const { id, login } = fieldsOf(user);
+		return yield* Schema.decodeUnknownEffect(BotUser)({ id: readId(id), login }).pipe(
 			Effect.catchTag("SchemaError", (error) =>
 				Effect.fail(GitHubAppError.of("identity", "GitHub returned an unexpected bot user", error)),
 			),
@@ -1238,11 +1260,20 @@ function makeAppWith(
 	return { token, scopedToken, revoke, identity, botUser, installations, cachedToken: makeCachedToken(token) };
 }
 
+/**
+ * The fields of a reply, none for one that is not an object. A 2xx reply can be anything, whatever its type says, and
+ * a field read off `null` would be a defect.
+ */
+const fieldsOf = (reply: unknown): Readonly<Record<string, unknown>> =>
+	typeof reply === "object" && reply !== null ? (reply as Record<string, unknown>) : {};
+
+/** An id as a number where octokit's type allows a bigint, and any other value as it is, for a schema to judge. */
+const readId = (id: unknown): unknown => (typeof id === "bigint" ? numericId(id) : id);
+
 /** GitHub's permission values are strings; anything else is not a permission. */
 const normalizePermissions = (raw: unknown): Record<string, string> => {
-	if (typeof raw !== "object" || raw === null) return {};
 	const out: Record<string, string> = {};
-	for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+	for (const [key, value] of Object.entries(fieldsOf(raw))) {
 		if (typeof value === "string") out[key] = value;
 	}
 	return out;

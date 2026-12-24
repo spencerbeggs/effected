@@ -775,8 +775,8 @@ describe("TestAuthServer", () => {
 				]);
 				const same = { clientId: CLIENT_ID, scope: "read", resource: RESOURCE, expiresIn: 60 };
 				assert.deepStrictEqual<unknown>(grants, [
-					{ operation: "exchange", ...same, issuedAt: 10_000 },
-					{ operation: "refresh", ...same, issuedAt: 70_000 },
+					{ operation: "exchange", ...same, issuedAt: 10_000, count: 1 },
+					{ operation: "refresh", ...same, issuedAt: 70_000, count: 2 },
 				]);
 				assert.deepStrictEqual(yield* operations(server), ["exchange", "refresh", "revoke"]);
 				const error = yield* Effect.flip(client.refresh({ tokens: next }));
@@ -858,6 +858,28 @@ describe("TestAuthServer", () => {
 		}),
 	);
 
+	it.effect("counts the grants for accessToken over every sign-in, and counts none that was not made", () =>
+		Effect.gen(function* () {
+			const counts: Array<number> = [];
+			const server = TestAuthServer.make({
+				accessToken: ({ count }) => {
+					counts.push(count);
+					if (counts.length === 2) throw new Error("the test's own error");
+					return `test-${count}`;
+				},
+			});
+			const one = yield* signIn(server);
+			yield* Effect.exit(one.client.refresh({ tokens: one.tokens }));
+			const next = yield* one.client.refresh({ tokens: one.tokens });
+			const other = yield* signIn(server);
+			assert.deepStrictEqual(counts, [1, 2, 2, 3]);
+			assert.deepStrictEqual(
+				[one.tokens, next, other.tokens].map((tokens) => Redacted.value(tokens.accessToken)),
+				["test-1", "test-2", "test-3"],
+			);
+		}),
+	);
+
 	for (const [what, bad, says] of [
 		["throws", () => assert.fail("the test's own error"), "the test's own error"],
 		["answers an empty text", () => "", "TestAuthServer: `accessToken`"],
@@ -932,7 +954,9 @@ describe("TestAuthServer", () => {
 				Effect.provide(server.layer),
 			);
 			yield* client.exchange(yield* consent(server, client));
-			assert.deepStrictEqual(grants, [{ operation: "exchange", clientId: CLIENT_ID, expiresIn: 3_600, issuedAt: 0 }]);
+			assert.deepStrictEqual(grants, [
+				{ operation: "exchange", clientId: CLIENT_ID, expiresIn: 3_600, issuedAt: 0, count: 1 },
+			]);
 		}),
 	);
 

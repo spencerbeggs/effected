@@ -181,7 +181,8 @@ tempted to reach for `as`.
     release.
   - **`GitHubApp.appClientLayer(credentials, options?)`** — authenticated as
     the app itself with an App JWT (signed locally, re-signed a minute before
-    its nine-minute expiry, nothing to revoke). It reaches only `/app`, `/app/*`
+    its nine-minute expiry, nothing to revoke). It reads `credentials` again for
+    each signature, so a changed key needs no new layer. It reaches only `/app`, `/app/*`
     and the three JWT-only `…/installation` lookups — a webhook redelivery
     sweep is the motivating use, typed by the `AuthenticatedApp` service:
     `layer` over this client gives `get()` → `AppInfo` (`id`, `slug?`,
@@ -404,7 +405,8 @@ tempted to reach for `as`.
   GitHub answers is in no error, log or span. **Do not hand-roll this with
   `GitHubClient.request`**: it follows the redirect, reads the body with no limit
   and leaves its HTTP spans on. The `HttpClient` must not be wrapped in
-  `HttpClient.followRedirects`. Inside the run itself, use `Artifact` from
+  `HttpClient.followRedirects`. In a test, use `TestArtifactServer`
+  ([below](#testing-machinery)). Inside the run itself, use `Artifact` from
   `@effected/github-actions`.
 - **`WorkflowDispatch`** — `dispatch(workflow, ref, inputs?)`,
   `dispatchWithRun(workflow, ref, inputs?)` → `Option<DispatchedRun>` (`None` on
@@ -480,6 +482,16 @@ better choice when the test is about what GitHub actually answers.
 member) merged with the same-named interface that types the fixtures table;
 `typeof GitHubFixtures` is `"function"`, and nothing is gained by spreading or
 serializing it.
+
+`layerFixture` and `makeTest` clients have no download, so
+`WorkflowArtifact.download` dies over them. To run it for real, provide
+**`TestArtifactServer.make({ artifacts, baseUrl? })`**'s `layer` as the
+`HttpClient` under `GitHubClient.layerFromToken`. `artifacts` maps an id to its
+answers in order, the last one repeated: `{ bytes, declareLength? }`,
+`{ storage: 503 }` for a refusal by the storage host, or
+`{ api: 410, headers?, message? }` for one by GitHub. `requests` lists each
+request's `host`, `artifactId`, `url` and `headers`: assert that no `storage`
+one has `authorization`. The default retry policy waits on the `Clock`.
 
 ## Gotchas
 

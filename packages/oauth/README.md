@@ -297,7 +297,7 @@ A caller of `OAuthClient.refresh` lets one refresh run at a time, passes `save`,
 
 ## Testing
 
-`TestAuthServer` rotates refresh tokens and ends a sign-in on a second use, as a strict issuer does. `next` sets what happens to one request. For a client with settings of its own, give the server the same `issuer` and `endpoints`, and with `accessToken` the text of its tokens, such as a JWT whose claims your `validate` reads. With `issuerInCallback` it names its issuer in the callback, and `authorize` answers `iss` for you to pass on.
+`TestAuthServer` rotates refresh tokens and ends a sign-in on a second use, as a strict issuer does. `next` sets what happens to one request. For a client with settings of its own, give the server the same `issuer` and `endpoints`, and with `accessToken` the text of its tokens, such as a JWT whose claims your `validate` reads. The grant it is given has a `count`, for a text of its own per grant. With `issuerInCallback` it names its issuer in the callback, and `authorize` answers `iss` for you to pass on.
 
 ```ts
 import { OAuthClient } from "@effected/oauth";

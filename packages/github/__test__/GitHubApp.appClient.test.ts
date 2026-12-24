@@ -1,4 +1,4 @@
-import { generateKeyPairSync } from "node:crypto";
+import { generateKeyPairSync, verify } from "node:crypto";
 import { assert, layer } from "@effect/vitest";
 import { Duration, Effect, Layer, Redacted } from "effect";
 import { CryptoError, Signature } from "effect/crypto";
@@ -91,6 +91,43 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.appClientLayer", (it) => {
 				assert.strictEqual(claimsOf(rotated).iat, NOW_MILLIS / 1000 + 9 * 60 - 60);
 			}),
 		),
+	);
+
+	it.effect("reads the credentials again for each signature, so a changed key is used from the next one", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(NOW_MILLIS);
+			const next = generateKeyPairSync("rsa", {
+				modulusLength: 2048,
+				privateKeyEncoding: { type: "pkcs8", format: "pem" },
+				publicKeyEncoding: { type: "spki", format: "pem" },
+			});
+			const credentials = { ...CREDENTIALS };
+			const script = scriptedFetch([DELIVERIES]);
+			const list = Effect.flatMap(GitHubClient, (client) => client.request("GET /app/hook/deliveries", {}));
+			yield* Effect.gen(function* () {
+				yield* list;
+				credentials.appId = "Iv1.next";
+				credentials.privateKey = Redacted.make(next.privateKey);
+				// The JWT it holds is still good, so nothing is signed yet.
+				yield* list;
+				yield* TestClock.adjust("9 minutes");
+				yield* list;
+			}).pipe(
+				Effect.provide(
+					GitHubApp.appClientLayer(credentials, { retry: "off" }).pipe(Layer.provide(fetchClient(script.fetch))),
+				),
+			);
+			const signedByNext = [0, 1, 2].map((index) => {
+				const [header, payload, signature = ""] = bearerOf(script, index).split(".");
+				const signed = Buffer.from(`${header}.${payload}`);
+				return verify("RSA-SHA256", signed, next.publicKey, Buffer.from(signature, "base64url"));
+			});
+			assert.deepStrictEqual(signedByNext, [false, false, true]);
+			const issuers = [0, 1, 2].map(
+				(index) => JSON.parse(Buffer.from(bearerOf(script, index).split(".")[1] ?? "", "base64url").toString()).iss,
+			);
+			assert.deepStrictEqual(issuers, ["Iv1.appclient", "Iv1.appclient", "Iv1.next"]);
+		}),
 	);
 
 	it.effect("fails construction with a jwt GitHubAppError on a malformed key", () =>

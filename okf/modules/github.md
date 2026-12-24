@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T15:48:14Z
+  at: 2026-12-24T02:58:12Z
 x-okfit-integrity:
   generated:
-    body: 8d8bf50eb6e7d43e
+    body: ac3f97b6ba572266
 ---
 
 # @effected/github
@@ -480,6 +480,13 @@ runnable anywhere.
   github.com's REST root) with the same `kind: "rejected"` error, through
   the shared `src/internal/confinement.ts`; a refused call is not recorded
   in `requested`. See [the REST client](../interfaces/github-rest-client.md).
+- `TestArtifactServer` is an `HttpClient` for `WorkflowArtifact.download`
+  alone: the API route and the storage host it redirects to, in memory, with
+  the requests recorded. It is not a table in `layerFixture`, because a client
+  double has no transport, and the redirect, the retry with a new address, the
+  size limit and the rule that storage gets no token are the transport's. Its
+  script has an answer per request (`bytes`, `storage` or `api`), so a test
+  names a case and not two responses.
 - One recorded-fixture client double (`GitHubClient.layerFixture`) exists
   and reimplements nothing: it pages recorded arrays through the same
   pagination engine the live layer uses and records the page requests it

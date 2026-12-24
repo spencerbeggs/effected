@@ -4,6 +4,10 @@
 
 * Updated @effected/shell
 * Updated pnpm
+* Updated @effected/github
+* Updated @effected/github App authentication
+* Updated @effected/github REST client
+* Updated @effected/oauth
 
 ## 2026-12-23
 

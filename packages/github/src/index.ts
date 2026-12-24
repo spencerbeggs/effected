@@ -258,6 +258,12 @@ export {
 	UpdateRule,
 } from "./Ruleset.js";
 export {
+	type TestArtifactAnswer,
+	type TestArtifactRequest,
+	TestArtifactServer,
+	type TestArtifactServerOptions,
+} from "./TestArtifactServer.js";
+export {
 	ExtraPermission,
 	PermissionGap,
 	PermissionLevel,

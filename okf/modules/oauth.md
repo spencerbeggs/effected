@@ -66,10 +66,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-23T17:39:23Z
+  at: 2026-12-24T02:58:12Z
 x-okfit-integrity:
   generated:
-    body: 267742388ac7d66d
+    body: 2a86a0a0109eda84
 ---
 
 # `@effected/oauth`
@@ -247,7 +247,7 @@ On 2026-12-23 a person ran the built package on macOS with `TokenStore.layer`, a
 
 `Session` puts the client, the callback, the browser and the store together. The one thing it must never do is send a refresh token that the issuer has spent, since that ends the whole sign-in. `make` needs a `TokenStore` alone.
 
-A store in a file and the client each carry their issuer, client id and `resource`, and `make` dies where they differ: the program would store the tokens of one sign-in as another's. It is a defect because it is a mistake in the program, and it names the fields and no value, since an issuer may hold a password. Both are compared by the values that name the store's file, so exactly the pairs that share a file pass, and an empty `resource` is not a missing one. They are carried under a symbol, redacted, so the public types do not show them and a copy such as `{ ...store }` keeps them. The symbol is a registered one, so two installed copies of the package compare as well, and so are those of the check before a sign-in and of the issuer a callback must come from. What each carries is therefore a contract between versions: its key ends in a number that changes with the shape, and a value of another shape counts as none. Two copies that do not share one `effect` cannot open each other's identity, so nothing is compared there. `layerMemory` and a caller's own store carry none and take any client.
+A store in a file and the client each carry their issuer, client id and `resource`, and `make` dies where they differ: the program would store the tokens of one sign-in as another's. It is a defect because it is a mistake in the program, and it names the fields and no value, since an issuer may hold a password. Both are compared by the values that name the store's file, so exactly the pairs that share a file pass, and an empty `resource` is not a missing one. They are carried under a symbol, redacted, so the public types do not show them and a copy such as `{ ...store }` keeps them. The symbol is a registered one, so two installed copies of the package compare as well, and so are those of the check before a sign-in and of the issuer a callback must come from. What each carries is therefore a contract between versions: its key ends in a number that changes with the shape, and a value of another shape counts as none. Two copies that do not share one `effect` cannot open each other's identity, so nothing is compared there. The store and the client themselves are trusted: they come from the program, whose code runs in the same process, so a getter or proxy of theirs that throws is a defect, and `mark.ts` does not guard against one. `layerMemory` and a caller's own store carry none and take any client.
 
 `accessToken` and `refused` need nothing more, and only `signIn` needs `SecureRandom` and `Digest`, and `ChildProcessSpawner` where the caller opens nothing itself.
 
@@ -319,7 +319,7 @@ The stored record is in one of these states. **Good** means that the access toke
 - `refuse` is 401 `invalid_client`: a code that the client reads neither as an ended sign-in nor, on a revocation, as a token already gone.
 - `issuer` and `endpoints` are held to the client's own rule for them, and `make` throws where one fails it. Without a given `revocation` neither the server nor its metadata has one. `token` and `revocation` at one address are refused, also where only a query differs, because a request is matched by origin and path and could be for either. `authorization` may equal one of them. A query of `token` or `revocation` must come with each request; that of `authorization` is not checked.
 - `issuerInCallback` has `authorize` answer `iss` and the metadata announce it, by default as the given `endpoints` say and otherwise not. A default of yes would refuse the callback of every test that builds it from `code` and `state` alone.
-- `accessToken` makes the text of each access token from what was consented to and the time. The server keeps none of them and finds a sign-in by its refresh tokens alone, so a repeated text means nothing to it. A real issuer may end the sign-in when an access token is revoked. The text is made before anything is spent, so where `accessToken` throws or answers an empty text the request dies and its code or refresh token is still good.
+- `accessToken` makes the text of each access token from what was consented to, the time and `count`, the number of the grant over every sign-in. The number is used up only by a grant that is made. The server keeps none of them and finds a sign-in by its refresh tokens alone, so a repeated text means nothing to it. A real issuer may end the sign-in when an access token is revoked. The text is made before anything is spent, so where `accessToken` throws or answers an empty text the request dies and its code or refresh token is still good.
 - Its codes and tokens are counted, not random, unless `accessToken` makes the latter, and `requests` shows them in the clear.
 
 What it leaves out is listed in its TSDoc: registration, client secrets, `resource` and `scope` on a token request, which are recorded and not looked at, an API that checks access tokens, and any age of codes and refresh tokens.

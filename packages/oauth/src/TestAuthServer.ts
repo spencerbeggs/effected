@@ -24,6 +24,12 @@ export interface TestAuthGrant {
 	readonly expiresIn: number;
 	/** The time of the grant by the `Clock`, in milliseconds since the epoch. */
 	readonly issuedAt: number;
+	/**
+	 * Which grant of the server this is, from 1 and over every sign-in, for a
+	 * text of its own such as `token-${count}`. A grant that `accessToken`
+	 * refused by throwing was not made, so the next has the same number.
+	 */
+	readonly count: number;
 }
 
 /**
@@ -436,9 +442,10 @@ export class TestAuthServer {
 		const grant = (operation: TestAuthGrant["operation"], signIn: SignIn, now: number) => {
 			const { clientId, scope, resource } = signIn;
 			// First of all: where it throws or answers no text, nothing is spent and no number is used.
+			const count = grants + 1;
 			const text =
 				accessToken === undefined
-					? `test-access-token-${grants + 1}`
+					? `test-access-token-${count}`
 					: accessToken({
 							operation,
 							clientId,
@@ -446,10 +453,11 @@ export class TestAuthServer {
 							...(resource === null ? {} : { resource }),
 							expiresIn,
 							issuedAt: now,
+							count,
 						});
 			if (!text) throw new Error("TestAuthServer: `accessToken` answered an empty text");
-			grants += 1;
-			const refreshToken = `test-refresh-token-${grants}`;
+			grants = count;
+			const refreshToken = `test-refresh-token-${count}`;
 			refreshTokens.set(refreshToken, { signIn, spentAt: undefined, resent: false });
 			return Response.json({
 				access_token: text,

@@ -482,12 +482,19 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 							try: () => {
 								const data = normalizePage(answer.data);
 								url = nextPageUrl(answer, defaults.baseUrl);
-								return Option.some(data as ReadonlyArray<A>);
+								return data;
 							},
 							catch: (error): Failure => ({ _tag: "Transport", failure: new PageUrlFailure(error) }),
 						}),
 					),
+					Effect.flatMap((data) =>
+						// Read as an empty page, it would say that there is nothing, which GitHub did not.
+						Array.isArray(data)
+							? Effect.succeed(Option.some(data as ReadonlyArray<A>))
+							: Effect.fail(GitHubError.decode(operation, "the page is not a list")),
+					),
 					Effect.catch((failure) => {
+						if (failure._tag === "GitHubError") return Effect.fail(failure);
 						if (failure._tag === "Answer" && failure.answer.status === 409) {
 							url = undefined;
 							return Effect.succeed(Option.some<ReadonlyArray<A>>([]));
@@ -541,20 +548,23 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 	});
 
 /**
- * A page's items: the array itself, or the one array a search-shaped or
- * comparison envelope carries (its first key once the count fields are set
- * aside). An empty body, or an envelope with no array, is an empty page.
+ * A page's items: the array itself, or the array an envelope carries. A
+ * comparison has its files beside its `commits`, so those go by name, and an
+ * envelope with several arrays yields its first key once the count fields are
+ * set aside. An empty body, or an envelope of counts alone, is an empty page.
+ * Anything else is answered as it is, for the caller to refuse.
  */
 const normalizePage = (data: unknown): unknown => {
-	if (!data) return [];
-	if (typeof data !== "object") return data;
+	if (data === "") return [];
+	if (typeof data !== "object" || data === null || Array.isArray(data)) return data;
 	const record = data as Record<string, unknown>;
-	const envelope = ("total_count" in record || "total_commits" in record) && !("url" in record);
-	if (!envelope) return data;
-	const rest = Object.keys(record).filter(
-		(key) => !["incomplete_results", "repository_selection", "total_count", "total_commits"].includes(key),
+	if ("total_commits" in record) return record.commits ?? [];
+	const arrays = Object.values(record).filter(Array.isArray);
+	if (arrays.length === 1) return arrays[0];
+	if (!("total_count" in record)) return data;
+	const [namespace] = Object.keys(record).filter(
+		(key) => !["incomplete_results", "repository_selection", "total_count"].includes(key),
 	);
-	const namespace = rest[0];
 	return namespace === undefined ? [] : record[namespace];
 };
 

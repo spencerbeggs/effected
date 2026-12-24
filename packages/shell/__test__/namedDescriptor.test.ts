@@ -108,6 +108,21 @@ describe("a redirection that names its descriptor", () => {
 		assert.deepStrictEqual([name, found], [null, args]);
 	});
 
+	// bash 5.3 passes only `push`, so the words cannot say which argument is the subcommand.
+	it.each<readonly [string, ReadonlyArray<string>]>([
+		['git {a[$"0"]}</dev/null push', ["git", '{a[$"0"]}', "push"]],
+		["git {a[$i]}</dev/null push", ["git", "{a[$i]}", "push"]],
+		["git push {a[$i]}</dev/null", ["git", "push", "{a[$i]}"]],
+		["env git {a[$i]}</dev/null push", ["git", "{a[$i]}", "push"]],
+	])("%j has no name, since an argument may be a descriptor", (input, args) => {
+		const { name, args: found } = read(input);
+		assert.deepStrictEqual([name, found], [null, args]);
+	});
+
+	it("keeps the name when the word before a redirection is an ordinary argument", () => {
+		assert.strictEqual(read("git {a[$i]} </dev/null push").name, "git");
+	});
+
 	it.each(["exec {fd}</dev/null", "exec {fd}<&-", "env {fd}</dev/null", "{fd}</dev/null", "env -u {fd}</dev/null"])(
 		"%j runs nothing",
 		(input) => {
@@ -138,6 +153,34 @@ describe("a redirection that names its descriptor", () => {
 		const codes = ShellSyntax.parse(input).diagnostics.map(({ code }) => code);
 		assert.include(codes, "QuotedSubstitutionInExpansion");
 	});
+
+	// The command lost its name to the descriptor, so the walk must still say that it did not read the string.
+	it.each([
+		"bash -c 'git push' {a[$i]}</dev/null",
+		"bash {a[$i]}</dev/null -c 'git push'",
+		"sudo /bin/bash -c 'git push' {a[$i]}</dev/null",
+		"eval 'git push' {a[$i]}<f",
+		"eval 'git push' {fd}<f",
+		"{a[$i]}<f eval 'git push'",
+		"{a[$i]}<f bash -c 'git push'",
+		"sudo -u {fd}<f root bash -c 'git push'",
+	])("%j leaves its command string unread", (input) => {
+		const walk = ShellSyntax.parse(input).allCommands({ commandStrings: true });
+		assert.isTrue(walk.truncated);
+		assert.strictEqual(walk.unread.length, 1);
+	});
+
+	it("leaves a shell's input unread when an argument may be a descriptor", () => {
+		const input = "bash {a[$i]}<<E\ngit push\nE";
+		assert.isTrue(ShellSyntax.parse(input).allCommands({ shellInput: true }).truncated);
+	});
+
+	it.each(["git {a[$i]}<f push", "echo bash {a[$i]}<f", "{a[$i]}<f git commit -m eval"])(
+		"control: %j runs no command string",
+		(input) => {
+			assert.isFalse(ShellSyntax.parse(input).allCommands({ shellInput: true }).truncated);
+		},
+	);
 
 	it("reports nothing for a word that is no descriptor, or a subscript that is static", () => {
 		for (const input of ["echo {a['$x']} </dev/null", "{a['x y']}</dev/null ls", "{a[$x]}</dev/null ls"]) {
