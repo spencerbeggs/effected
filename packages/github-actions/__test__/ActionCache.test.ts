@@ -10,7 +10,7 @@ import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Layer, Option, Redact
 import { FetchHttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import type { FileBlobTransfer } from "../src/index.js";
+import type { ActionCacheSaveOptions, FileBlobTransfer } from "../src/index.js";
 import { ActionCache, ActionCacheError, BlobTransferError, CacheKey } from "../src/index.js";
 import { json, resultsEnv, settle, twirpFetch } from "./results.js";
 
@@ -47,9 +47,50 @@ const fileTransfer = () => {
 	return { blobs, transfer };
 };
 
+/** The real spawner, recording each spawn's argv — and, when a `-T` flag is present, the named manifest's content AT SPAWN TIME, before the scratch directory is removed. */
+const spyingSpawner = () => {
+	const spawns: Array<{
+		readonly command: string;
+		readonly args: ReadonlyArray<string>;
+		readonly forceKillAfter: unknown;
+		readonly manifest?: string;
+	}> = [];
+	const layer = Layer.effect(
+		ChildProcessSpawner.ChildProcessSpawner,
+		Effect.gen(function* () {
+			const real = yield* ChildProcessSpawner.ChildProcessSpawner;
+			return {
+				...real,
+				spawn: (...spawnArgs: Parameters<typeof real.spawn>) => {
+					const [command] = spawnArgs;
+					if ("args" in command) {
+						const args = command.args.map((word) => (typeof word === "string" ? word : Redacted.value(word)));
+						const flag = args.indexOf("-T");
+						const manifestPath = flag === -1 ? undefined : args[flag + 1];
+						spawns.push({
+							command: command.command,
+							args,
+							forceKillAfter: command.options.forceKillAfter,
+							...(manifestPath === undefined ? {} : { manifest: readFileSync(manifestPath, "utf8") }),
+						});
+					}
+					return real.spawn(...spawnArgs);
+				},
+			};
+		}),
+	).pipe(Layer.provide(NodeServices.layer));
+	return { spawns, layer };
+};
+
 /** The real filesystem and the real `tar`, over a stubbed backend and transport. */
-const live = (fetch: typeof globalThis.fetch, transfer: FileBlobTransfer, env: Readonly<Record<string, string>> = {}) =>
+const live = (
+	fetch: typeof globalThis.fetch,
+	transfer: FileBlobTransfer,
+	env: Readonly<Record<string, string>> = {},
+	spawner: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner> = NodeServices.layer,
+) =>
 	ActionCache.layerWith(transfer).pipe(
+		Layer.provide(spawner),
 		Layer.provide(
 			Layer.mergeAll(
 				resultsEnv(env),
@@ -83,7 +124,9 @@ describe("ActionCache", () => {
 				const { fetch } = twirpFetch({
 					CreateCacheEntry: () => json({ ok: true, signedUploadUrl: url }),
 					FinalizeCacheEntryUpload: () => json({ ok: true }),
-					GetCacheEntryDownloadURL: () => json({ ok: true, signedDownloadUrl: url, matched_key: "the-key" }),
+					// The save looks the key up before it packs, and misses.
+					GetCacheEntryDownloadURL: (_body, index) =>
+						json(index === 0 ? { ok: false } : { ok: true, signedDownloadUrl: url, matched_key: "the-key" }),
 				});
 
 				const { matched, saved } = yield* Effect.gen(function* () {
@@ -310,7 +353,8 @@ describe("ActionCache", () => {
 				const { fetch } = twirpFetch({
 					CreateCacheEntry: () => json({ ok: true, signedUploadUrl: url }),
 					FinalizeCacheEntryUpload: () => json({ ok: true }),
-					GetCacheEntryDownloadURL: () => json({ ok: true, signedDownloadUrl: url, matchedKey: "LINUX-key" }),
+					GetCacheEntryDownloadURL: (_body, index) =>
+						json(index === 0 ? { ok: false } : { ok: true, signedDownloadUrl: url, matchedKey: "LINUX-key" }),
 				});
 				const scope = live(fetch, transfer);
 				yield* Effect.flatMap(ActionCache, (cache) => cache.save([file], "Linux-key")).pipe(Effect.provide(scope));
@@ -376,7 +420,10 @@ describe("ActionCache", () => {
 				const file = join(root, "f.txt");
 				writeFileSync(file, "x");
 				const { blobs, transfer } = fileTransfer();
-				const { calls, fetch } = twirpFetch({ CreateCacheEntry: () => new Response(null, { status: 409 }) });
+				const { calls, fetch } = twirpFetch({
+					GetCacheEntryDownloadURL: () => json({ ok: false }),
+					CreateCacheEntry: () => new Response(null, { status: 409 }),
+				});
 				const saved = yield* Effect.flatMap(ActionCache, (cache) => cache.save([file], "k")).pipe(
 					Effect.provide(live(fetch, transfer)),
 				);
@@ -384,7 +431,10 @@ describe("ActionCache", () => {
 				// would claim an entry another job wrote.
 				assert.strictEqual(saved, "exists");
 				assert.strictEqual(blobs.size, 0);
-				assert.lengthOf(calls, 1);
+				assert.deepStrictEqual(
+					calls.map((call) => call.method),
+					["GetCacheEntryDownloadURL", "CreateCacheEntry"],
+				);
 			}),
 		),
 	);
@@ -615,41 +665,6 @@ describe("ActionCache", () => {
 			),
 		);
 
-		/** The real spawner, recording each spawn's argv — and, when a `-T` flag is present, the named manifest's content AT SPAWN TIME, before the scratch directory is removed. */
-		const spyingSpawner = () => {
-			const spawns: Array<{
-				readonly command: string;
-				readonly args: ReadonlyArray<string>;
-				readonly forceKillAfter: unknown;
-				readonly manifest?: string;
-			}> = [];
-			const layer = Layer.effect(
-				ChildProcessSpawner.ChildProcessSpawner,
-				Effect.gen(function* () {
-					const real = yield* ChildProcessSpawner.ChildProcessSpawner;
-					return {
-						...real,
-						spawn: (...spawnArgs: Parameters<typeof real.spawn>) => {
-							const [command] = spawnArgs;
-							if ("args" in command) {
-								const args = command.args.map((word) => (typeof word === "string" ? word : Redacted.value(word)));
-								const flag = args.indexOf("-T");
-								const manifestPath = flag === -1 ? undefined : args[flag + 1];
-								spawns.push({
-									command: command.command,
-									args,
-									forceKillAfter: command.options.forceKillAfter,
-									...(manifestPath === undefined ? {} : { manifest: readFileSync(manifestPath, "utf8") }),
-								});
-							}
-							return real.spawn(...spawnArgs);
-						},
-					};
-				}),
-			).pipe(Layer.provide(NodeServices.layer));
-			return { spawns, layer };
-		};
-
 		/** The real FileSystem with a live `readDirectory` call counter. */
 		const countingFileSystem = () => {
 			let reads = 0;
@@ -696,16 +711,7 @@ describe("ActionCache", () => {
 						const { transfer } = fileTransfer();
 						const { fetch } = backend();
 						const spy = spyingSpawner();
-						const scope = ActionCache.layerWith(transfer).pipe(
-							Layer.provide(spy.layer),
-							Layer.provide(
-								Layer.mergeAll(
-									resultsEnv({}),
-									NodeServices.layer,
-									FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(fetch))),
-								),
-							),
-						);
+						const scope = live(fetch, transfer, {}, spy.layer);
 						const pattern = `${deep}/*`;
 						yield* Effect.flatMap(ActionCache, (cache) => cache.save([pattern], "k")).pipe(Effect.provide(scope));
 						rmSync(deep, { recursive: true });
@@ -800,16 +806,7 @@ describe("ActionCache", () => {
 					const { transfer } = fileTransfer();
 					const { fetch } = backend();
 					const spy = spyingSpawner();
-					const scope = ActionCache.layerWith(transfer).pipe(
-						Layer.provide(spy.layer),
-						Layer.provide(
-							Layer.mergeAll(
-								resultsEnv({}),
-								NodeServices.layer,
-								FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(fetch))),
-							),
-						),
-					);
+					const scope = live(fetch, transfer, {}, spy.layer);
 					yield* Effect.flatMap(ActionCache, (cache) => cache.save([file], "k")).pipe(Effect.provide(scope));
 					yield* Effect.flatMap(ActionCache, (cache) => cache.restore([file], "k")).pipe(Effect.provide(scope));
 					const tars = spy.spawns.filter((spawn) => spawn.command === "tar");
@@ -849,6 +846,180 @@ describe("ActionCache", () => {
 					assert.strictEqual(readFileSync(join(store, "entry.txt"), "utf8"), "stored");
 				}),
 			),
+		);
+	});
+
+	describe("the lookup before packing", () => {
+		const url = "https://blob.example/lookup";
+		const uploads = {
+			CreateCacheEntry: () => json({ ok: true, signedUploadUrl: url }),
+			FinalizeCacheEntryUpload: () => json({ ok: true }),
+		};
+		const hit = (matchedKey?: string) =>
+			json({ ok: true, signedDownloadUrl: url, ...(matchedKey === undefined ? {} : { matchedKey }) });
+
+		/** Save one file under `key` over `handlers`: the answer, the RPCs in order, and every `tar` that ran. */
+		const saveOver = (
+			handlers: Parameters<typeof twirpFetch>[0],
+			key: string | CacheKey,
+			env: Readonly<Record<string, string>> = {},
+			options?: ActionCacheSaveOptions,
+		) =>
+			withScratch((root) =>
+				Effect.gen(function* () {
+					const file = join(root, "payload.txt");
+					writeFileSync(file, "packed");
+					const { transfer } = fileTransfer();
+					const { calls, fetch } = twirpFetch(handlers);
+					const spy = spyingSpawner();
+					const exit = yield* Effect.exit(
+						Effect.flatMap(ActionCache, (cache) => cache.save([file], key, options)).pipe(
+							Effect.provide(live(fetch, transfer, env, spy.layer)),
+						),
+					);
+					return { exit, file, calls, methods: calls.map((call) => call.method), packs: spy.spawns.length };
+				}),
+			);
+
+		it.effect("never packs for a key that is taken, and packs for one that is free", () =>
+			Effect.gen(function* () {
+				const handlers = {
+					...uploads,
+					GetCacheEntryDownloadURL: (body: Record<string, unknown>) =>
+						body.key === "taken" ? hit("taken") : json({ ok: false }),
+				};
+				const taken = yield* saveOver(handlers, "taken");
+				assert.deepStrictEqual(taken.exit, Exit.succeed("exists"));
+				assert.strictEqual(taken.packs, 0, "a taken key must not cost an archive");
+				assert.deepStrictEqual(taken.methods, ["GetCacheEntryDownloadURL"]);
+				// Looked up under the version the entry is saved and restored under.
+				assert.strictEqual(taken.calls[0]?.body.version, versionOf([taken.file]));
+
+				// The control: the same recorder sees the archive of a free key.
+				const free = yield* saveOver(handlers, "free");
+				assert.deepStrictEqual(free.exit, Exit.succeed("written"));
+				assert.strictEqual(free.packs, 1);
+				assert.deepStrictEqual(free.methods, [
+					"GetCacheEntryDownloadURL",
+					"CreateCacheEntry",
+					"FinalizeCacheEntryUpload",
+				]);
+			}),
+		);
+
+		it.effect("packs when the lookup found another key, or one the service did not name", () =>
+			Effect.gen(function* () {
+				const key = CacheKey.of("Linux", "pnpm-store", "abc123");
+				const partial = yield* saveOver(
+					{ ...uploads, GetCacheEntryDownloadURL: () => hit("Linux-pnpm-store-older") },
+					key,
+				);
+				assert.deepStrictEqual(partial.exit, Exit.succeed("written"));
+				assert.strictEqual(partial.packs, 1);
+				// The key's own ladder goes with it: a ref whose own older entry outranks the default
+				// branch's exact one would restore the older entry, so it still owes the save.
+				assert.strictEqual(partial.methods[0], "GetCacheEntryDownloadURL");
+				assert.deepStrictEqual(partial.calls[0]?.body.restore_keys, [...key.restoreKeys]);
+
+				const unnamed = yield* saveOver({ ...uploads, GetCacheEntryDownloadURL: () => hit() }, "k");
+				assert.deepStrictEqual(unnamed.exit, Exit.succeed("written"));
+				assert.strictEqual(unnamed.packs, 1);
+			}),
+		);
+
+		it.effect("sends the options' restore keys in place of the key's own ladder, as restore does", () =>
+			Effect.gen(function* () {
+				const key = CacheKey.of("Linux", "pnpm-store", "abc123");
+				const handlers = { ...uploads, GetCacheEntryDownloadURL: () => json({ ok: false }) };
+				const sent = (from: string | CacheKey, options?: ActionCacheSaveOptions) =>
+					Effect.map(saveOver(handlers, from, {}, options), ({ calls }) => calls[0]?.body.restore_keys);
+				assert.deepStrictEqual(yield* sent("plain"), []);
+				assert.deepStrictEqual(yield* sent("plain", { restoreKeys: ["pla"] }), ["pla"]);
+				assert.deepStrictEqual(yield* sent(key, { restoreKeys: ["Linux-"] }), ["Linux-"]);
+				assert.deepStrictEqual(yield* sent(key, { restoreKeys: [] }), []);
+				// A timeout alone keeps the key's own ladder.
+				assert.deepStrictEqual(yield* sent(key, { timeout: "1 minute" }), ["Linux-pnpm-store-", "Linux-"]);
+			}),
+		);
+
+		it.effect("packs when the lookup is refused, asking only once", () =>
+			Effect.gen(function* () {
+				// 503 is retryable everywhere else; here a retry would sleep on the virtual clock and hang.
+				for (const status of [503, 403]) {
+					const saved = yield* saveOver(
+						{ ...uploads, GetCacheEntryDownloadURL: () => new Response(null, { status }) },
+						"k",
+					);
+					assert.deepStrictEqual(saved.exit, Exit.succeed("written"));
+					assert.strictEqual(saved.packs, 1);
+					assert.deepStrictEqual(saved.methods, [
+						"GetCacheEntryDownloadURL",
+						"CreateCacheEntry",
+						"FinalizeCacheEntryUpload",
+					]);
+				}
+			}),
+		);
+
+		it.effect("packs when the lookup never answers, after one request bound", () =>
+			withScratch((root) =>
+				Effect.gen(function* () {
+					const file = join(root, "payload.txt");
+					writeFileSync(file, "packed");
+					const { transfer } = fileTransfer();
+					const { calls, fetch } = twirpFetch(uploads);
+					let lookups = 0;
+					const silentLookup: typeof globalThis.fetch = (input, init) =>
+						String(input).endsWith("/GetCacheEntryDownloadURL")
+							? new Promise<Response>((_resolve, reject) => {
+									lookups += 1;
+									init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+								})
+							: fetch(input, init);
+					const fiber = yield* Effect.forkChild(
+						Effect.flatMap(ActionCache, (cache) => cache.save([file], "k")).pipe(
+							Effect.provide(live(silentLookup, transfer)),
+						),
+					);
+					for (let poll = 0; poll < 2_000 && lookups === 0; poll += 1) {
+						yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 5)));
+					}
+					assert.strictEqual(lookups, 1, "the lookup never went out");
+					yield* TestClock.adjust("30 seconds");
+					assert.strictEqual(yield* Fiber.join(fiber), "written");
+					assert.strictEqual(lookups, 1);
+					assert.deepStrictEqual(
+						calls.map((call) => call.method),
+						["CreateCacheEntry", "FinalizeCacheEntryUpload"],
+					);
+				}),
+			),
+		);
+
+		it.effect("answers exists at the reservation when the winner had not finished at the lookup", () =>
+			Effect.gen(function* () {
+				const raced = yield* saveOver(
+					{
+						GetCacheEntryDownloadURL: () => json({ ok: false }),
+						CreateCacheEntry: () => new Response(null, { status: 409 }),
+					},
+					"k",
+				);
+				assert.deepStrictEqual(raced.exit, Exit.succeed("exists"));
+				assert.strictEqual(raced.packs, 1, "the lookup cannot see an unfinished entry");
+				assert.deepStrictEqual(raced.methods, ["GetCacheEntryDownloadURL", "CreateCacheEntry"]);
+			}),
+		);
+
+		it.effect("fails misconfigured before it packs", () =>
+			Effect.gen(function* () {
+				const outside = yield* saveOver(uploads, "k", { ACTIONS_RESULTS_URL: "" });
+				const error = Exit.isFailure(outside.exit)
+					? Option.getOrUndefined(Cause.findErrorOption(outside.exit.cause))
+					: undefined;
+				assert.strictEqual(error?.reason, "misconfigured");
+				assert.strictEqual(outside.packs, 0);
+			}),
 		);
 	});
 
@@ -920,11 +1091,11 @@ describe("ActionCache", () => {
 			}),
 		);
 
-		it.effect("bounds save the same way, after its real archive step", () =>
+		it.effect("bounds save the same way", () =>
 			withScratch((root) =>
 				Effect.gen(function* () {
-					// save archives with the real tar before it reaches the backend, so
-					// the virtual clock moves only once the reservation is in flight.
+					// save reads the real disk before it reaches the backend, so the
+					// virtual clock moves only once its lookup is in flight.
 					const file = join(root, "payload.txt");
 					writeFileSync(file, "kept");
 					const { fetch, requests } = silent();
@@ -937,7 +1108,7 @@ describe("ActionCache", () => {
 					for (let poll = 0; poll < 2_000 && requests() === 0; poll += 1) {
 						yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 5)));
 					}
-					assert.strictEqual(requests(), 1, "the reservation never went out");
+					assert.strictEqual(requests(), 1, "the lookup never went out");
 					for (let step = 0; step < 4; step += 1) {
 						yield* TestClock.adjust("15 seconds");
 					}

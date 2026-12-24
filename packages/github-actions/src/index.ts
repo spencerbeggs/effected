@@ -37,6 +37,7 @@ export {
 	type ActionCacheHit,
 	type ActionCacheOptions,
 	type ActionCacheRestoreOptions,
+	type ActionCacheSaveOptions,
 	type ActionCacheShape,
 } from "./ActionCache.js";
 export {
