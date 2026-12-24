@@ -684,6 +684,26 @@ describe("AtomicFile.withLock call order", () => {
 		}).pipe(Effect.provide(layer));
 	});
 
+	it.effect("under confineTo: the check before the look, and again before the remove", () => {
+		const { calls, layer } = recording({ "/work": MemoryFileSystem.directory() });
+		const check = ["realPath /work", `lstat ${LOCK}`];
+		return Effect.gen(function* () {
+			yield* AtomicFile.withLock(
+				LOCK,
+				Effect.sync(() => void calls.push("effect")),
+				{ confineTo: "/work" },
+			);
+			assert.deepStrictEqual(calls.slice(0, 4), ["realPath /work", ...check, `lstat ${LOCK}`]);
+			assert.deepStrictEqual(calls.slice(calls.indexOf("effect")), [
+				"effect",
+				`lstat ${LOCK}`,
+				`open ${LOCK}`,
+				...check,
+				`remove ${LOCK}`,
+			]);
+		}).pipe(Effect.provide(layer));
+	});
+
 	it.effect("a held lock: lstat and open of the lock to judge it, and no temp", () => {
 		const { calls, layer } = recording({ [LOCK]: JSON.stringify({ pid: 0, at: 0, token: "theirs" }) });
 		return Effect.gen(function* () {

@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T19:41:38Z
+  at: 2026-12-24T20:37:53Z
 x-okfit-integrity:
   generated:
-    body: 4d528f9cc6350fd6
+    body: 197c7fe4ace32479
 ---
 
 # `@effected/files`
@@ -215,6 +215,8 @@ The `FileSystem` call order is in its TSDoc and pinned in `__test__/AtomicFile.c
 
 `AtomicFile.withLock(lock, effect, options?)` (#1560) runs an effect while holding a lock file and replaces okfit's `withCheckoutLock`. It is separate from `update`'s lock, which stays an empty file that is never broken.
 
+**Under `confineTo` the lock path is checked again, not once.** The check runs on every pass of the wait and before each refresh, rename, link and remove, on the plan made at the start. A directory above the lock that became a link since is refused: `AtomicFileLockError` with `operation: "confine"` while the lock is being taken. A refused refresh or release is ignored, so the effect's result stands and the lock file stays where its directory went, until it is stale. A swap between a check and the operation it guards stays open, as everywhere in this package.
+
 - **The lock records its holder.** It is created with `create` and holds `{ pid, host?, at, token }` as JSON: the process id and host from `options.owner`, the time from `Clock.currentTimeMillis`, and a random token. Because `create` is atomic, a reader never sees it half written.
 - **A lock is stale** when it is older than `staleAfter` (15 minutes), dated further ahead than `clockSkew` (60 seconds), or its holder is known to be gone. The age is counted from the record's `at`.
 - **Any lock record is judged by its content, with or without a token** (#1582). A record is a JSON object with a numeric `pid`, a finite numeric `at` and, when present, a string `host`. This package's own carries a string `token`; a record without one, as another tool or an older hand-rolled lock writes it, counts when its `pid` is a positive safe integer. Such a record is aged from `at`, its pid is probed under the same host rule, and it is reported as the busy error's `holder`. Every other file (empty, not JSON, truncated at the 4096-byte read, or a record without a token whose `pid` is `0`, negative, fractional or unsafe) is judged by its modification time under the first two rules, is never probed and reports no holder. The stricter `pid` rule applies only without a token: this package's own record may hold `0`, which means taken without an `owner`, and a foreign `{ pid: 0, at }` names no process and gives no reason to trust its `at`.
@@ -370,4 +372,29 @@ Each forwarding writer is pinned on memfs in both modes.
 
 ## Layout
 
-Three static classes, `OpenFile` in `src/OpenFile.ts`, `AtomicFile` (its writes, `checkConfined`, `checkReadable`, `makeParents`, `readText`, `readBytes`, `readPrefix`, `create`, `withLock` and `update`, with `AtomicFileWriteError`, `AtomicFileReadError`, the five update errors, and the create, bytes and lock errors) in `src/AtomicFile.ts` and `AtomicDirectory` (with `AtomicDirectoryError`) in `src/AtomicDirectory.ts`, re-exported from `src/index.ts`, following the [module-per-concept layout](../conventions/module-per-concept-layout.md). `src/internal/causeMessage.ts` serves the directory error's and the three `AtomicFile` step errors' messages. Each write and read step has a fault-injected case in `__test__/AtomicFile.errors.test.ts`.
+Three static classes, `OpenFile` in `src/OpenFile.ts`, `AtomicFile` in `src/AtomicFile.ts` and `AtomicDirectory` (with `AtomicDirectoryError`) in `src/AtomicDirectory.ts`, exported from `src/index.ts`, following the [module-per-concept layout](../conventions/module-per-concept-layout.md). `src/internal/causeMessage.ts` serves the directory error's and the `AtomicFile` step errors' messages. Each write and read step has a fault-injected case in `__test__/AtomicFile.errors.test.ts`.
+
+`src/AtomicFile.ts` keeps the class and its TSDoc contracts. The options, answers, unions and error classes are in one public module per concern, which `src/index.ts` exports directly:
+
+| Module | Holds |
+| --- | --- |
+| `AtomicFileConfinement.ts` | the vocabulary of `confineTo`: the checks' options and answers, the refusal reasons; types only |
+| `AtomicFileWrite.ts`, `AtomicFileCreate.ts`, `AtomicFileUpdate.ts` | the options, steps and errors of `write`, `create` and `update` |
+| `AtomicFileRead.ts` | those of `readText`, `readBytes` and `readPrefix` |
+| `AtomicFileLock.ts` | those of `withLock`, and `AtomicFileLockConflictError`, which `update` raises too |
+
+The bodies are in `src/internal/atomicFile/`, split by concern and imported one by one, with no barrel:
+
+| Module | Holds |
+| --- | --- |
+| `write.ts`, `create.ts`, `update.ts` | the bodies of `write`, `create` and `update` |
+| `readText.ts`, `checkConfined.ts` | the bodies and spans of `readText` and `checkConfined`, which `update` runs too |
+| `lock.ts` | `withLock`'s body: the lock record, staleness, takeover and refresh |
+| `readBounded.ts` | the one body of `readBytes` and `readPrefix` |
+| `cappedRead.ts` | reads of an open file up to a cap, and the open that takes only a regular file |
+| `confinement.ts` | the confinement engine: planning, landing, reporting a refusal, creating missing parents |
+| `openedFile.ts` | whether an opened file is the one that was checked, and a read's second attempt |
+| `refusal.ts` | building a refusal's `PlatformError` and reading its cause back |
+| `validate.ts`, `absent.ts`, `sameBytes.ts`, `withCause.ts` | option defects, `NotFound` as absence, byte equality, a step error's message |
+
+Only `src/index.ts` imports `AtomicFile.ts`, and the import graph has no cycle, types included.

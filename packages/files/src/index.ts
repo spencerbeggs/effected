@@ -31,51 +31,57 @@ export {
 	type AtomicDirectoryFiles,
 	type AtomicDirectoryOptions,
 } from "./AtomicDirectory.js";
+export { AtomicFile } from "./AtomicFile.js";
+export type {
+	AtomicFileAbsent,
+	AtomicFileConfineOptions,
+	AtomicFileConfinement,
+	AtomicFileConfinementReason,
+	AtomicFileLinkLeads,
+	AtomicFileParentsOptions,
+	AtomicFileReadRefusalReason,
+	AtomicFileReadableOptions,
+	AtomicFileRefusalReason,
+} from "./AtomicFileConfinement.js";
 export {
-	AtomicFile,
-	type AtomicFileAbsent,
-	type AtomicFileBytes,
-	AtomicFileBytesError,
-	type AtomicFileBytesStep,
-	AtomicFileChangedError,
-	type AtomicFileConfineOptions,
-	type AtomicFileConfinement,
-	type AtomicFileConfinementReason,
 	AtomicFileCreateError,
 	type AtomicFileCreateOptions,
 	type AtomicFileCreateStep,
 	AtomicFileExistsError,
-	AtomicFileGoneError,
-	type AtomicFileLinkLeads,
+} from "./AtomicFileCreate.js";
+export {
 	AtomicFileLockBusyError,
 	AtomicFileLockConflictError,
 	AtomicFileLockError,
 	type AtomicFileLockHolder,
-	type AtomicFileLockOptions,
 	type AtomicFileLockOwner,
 	type AtomicFileLockStep,
-	AtomicFileLockedError,
+	type AtomicFileWithLockError,
+	type AtomicFileWithLockOptions,
+} from "./AtomicFileLock.js";
+export {
+	type AtomicFileBytes,
+	AtomicFileBytesError,
+	type AtomicFileBytesStep,
 	AtomicFileNotRegularError,
-	type AtomicFileOptions,
-	type AtomicFileParentsOptions,
 	type AtomicFilePrefix,
 	type AtomicFileReadBytesOptions,
 	AtomicFileReadError,
 	type AtomicFileReadOptions,
-	type AtomicFileReadRefusalReason,
 	type AtomicFileReadStep,
-	type AtomicFileReadableOptions,
-	type AtomicFileRefusalReason,
-	AtomicFileStepError,
 	type AtomicFileText,
+} from "./AtomicFileRead.js";
+export {
+	AtomicFileChangedError,
+	AtomicFileGoneError,
+	type AtomicFileLockOptions,
+	AtomicFileLockedError,
+	AtomicFileStepError,
 	type AtomicFileUpdateCreateOptions,
 	type AtomicFileUpdateError,
 	type AtomicFileUpdateExistingOptions,
 	type AtomicFileUpdateOptions,
 	type AtomicFileUpdateStep,
-	type AtomicFileWithLockError,
-	type AtomicFileWithLockOptions,
-	AtomicFileWriteError,
-	type AtomicFileWriteStep,
-} from "./AtomicFile.js";
+} from "./AtomicFileUpdate.js";
+export { type AtomicFileOptions, AtomicFileWriteError, type AtomicFileWriteStep } from "./AtomicFileWrite.js";
 export { OpenFile } from "./OpenFile.js";

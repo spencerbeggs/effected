@@ -5,7 +5,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Deferred, Effect, Fiber, FileSystem, PlatformError, Result } from "effect";
+import { Cause, Deferred, Effect, Exit, Fiber, FileSystem, PlatformError, Result } from "effect";
 import { TestClock } from "effect/testing";
 import type { AtomicFileLockOwner } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
@@ -775,6 +775,26 @@ describe("AtomicFile.withLock", () => {
 			),
 		);
 	});
+
+	for (const [what, seed] of [
+		["the lock is free", WORK],
+		["another process holds the lock", { [LOCK]: held({ pid: 200, host: "here", at: 0 }) }],
+	] as const) {
+		it.effect(`a mode that is not permission bits is a defect while ${what}`, () =>
+			Effect.gen(function* () {
+				const before = yield* left;
+				const exit = yield* Effect.exit(AtomicFile.withLock(LOCK, Effect.void, { owner: owner(), mode: -1 }));
+				assert.isTrue(Exit.isFailure(exit));
+				if (!Exit.isFailure(exit)) return;
+				assert.isTrue(Cause.hasDies(exit.cause));
+				assert.include(
+					Cause.pretty(exit.cause),
+					"AtomicFile.withLock: mode must be an integer from 0 to 0o7777, received -1",
+				);
+				assert.deepStrictEqual(yield* left, before);
+			}).pipe(Effect.provide(seeded(seed))),
+		);
+	}
 
 	it.effect("a filesystem failure creating the lock fails AtomicFileLockError at create, its cause kept", () => {
 		const injected = PlatformError.systemError({
