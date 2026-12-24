@@ -53,6 +53,7 @@ describe("ShellScript.allCommands with shellInput", () => {
 		["bash build.sh <<< 'git push'", ["bash"]],
 		["cat <<< 'git push'", ["cat"]],
 		["bash dev/build.sh", ["bash"]],
+		["bash proc/fd/build.sh", ["bash"]],
 		["bash '{fd}'< /dev/null", ["bash"]],
 		["bash --version", ["bash"]],
 		["bash < /dev/null", ["bash"]],

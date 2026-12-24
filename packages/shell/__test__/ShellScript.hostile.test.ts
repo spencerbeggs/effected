@@ -53,6 +53,21 @@ describe("ShellScript.allCommands on hostile input", () => {
 		assert.isBelow(ratio, LINEAR);
 	});
 
+	// The name is compared with the files that stand for a descriptor, `/proc/self/fd/0` among them.
+	it.each(["/proc", "/dev", "/fd", "/proc/fd", "/..", "/."])(
+		"stays linear in a shell's script file name: %s",
+		(part) => {
+			const { ratio } = Growth.measure(
+				(size) => {
+					const script = ShellSyntax.parse(`bash ${part.repeat(Math.floor(size / part.length))}`);
+					return () => script.allCommands({ shellInput: true });
+				},
+				{ from: 16_384, bound: LINEAR },
+			);
+			assert.isBelow(ratio, LINEAR);
+		},
+	);
+
 	it("stays linear over shells that read their input, each with many redirections", () => {
 		const { ratio } = Growth.measure(
 			(size) => {

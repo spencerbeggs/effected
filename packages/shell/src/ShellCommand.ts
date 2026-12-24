@@ -372,8 +372,18 @@ const INPUT_FILES: ReadonlySet<string> = new Set([
 	"/proc/thread-self/fd/0",
 ]);
 
-/** A normalized path that names a descriptor, from the root or from an unknown directory. */
-const DESCRIPTOR_FILE = /(?:^|\/)(?:dev\/stdin$|dev\/fd\/|proc\/.*\/fd\/)/;
+/**
+ * Whether a normalized path names a descriptor, from the root or from an
+ * unknown directory: `dev/stdin`, `dev/fd/N`, or an `fd/N` below a process's
+ * directory in `proc`. Read by segment, since a pattern for the last one
+ * retries at every `proc` and is quadratic.
+ */
+const namesDescriptorFile = (path: string): boolean => {
+	if (/(?:^|\/)dev\/(?:stdin$|fd\/)/.test(path)) return true;
+	const segments = path.split("/");
+	const proc = segments.indexOf("proc");
+	return proc !== -1 && segments.lastIndexOf("fd", segments.length - 2) > proc + 1;
+};
 
 /** `path` without its empty, `.` and `..` segments, as far as its text says. */
 const normalized = (path: string): string => {
@@ -397,7 +407,7 @@ const descriptorFile = (word: ShellWord, name: string | undefined): "input" | "e
 	}
 	const path = normalized(name);
 	if (INPUT_FILES.has(path)) return "input";
-	return DESCRIPTOR_FILE.test(path) ? "elsewhere" : undefined;
+	return namesDescriptorFile(path) ? "elsewhere" : undefined;
 };
 
 const DESCRIPTOR_NAME = /^\{[A-Za-z_]\w*(?:\[.*\])?\}$/;
