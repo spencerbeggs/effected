@@ -4,7 +4,7 @@ import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
-import type { TestActionCacheServiceEnv, TestActionCacheServiceShape } from "../src/index.js";
+import type { ActionCacheSaveOptions, TestActionCacheServiceEnv, TestActionCacheServiceShape } from "../src/index.js";
 import { ActionCache, ActionEnvironment, CacheKey, TestActionCacheService } from "../src/index.js";
 
 /** The live cache over the double: real path resolution, real `tar`, real Twirp and blob transfer. */
@@ -229,6 +229,33 @@ describe("TestActionCacheService scopes entries by ref", () => {
 					matched: "tree-2",
 					content: "trunk two",
 				});
+			}),
+		),
+	);
+
+	it.live("a string key saves past the default branch's entry only when it brings the ladder", () =>
+		withStore((store) =>
+			Effect.gen(function* () {
+				const service = yield* TestActionCacheService.make();
+				const LADDER = { restoreKeys: ["tree-"] };
+				const save = (options?: ActionCacheSaveOptions) =>
+					Effect.flatMap(ActionCache, (cache) => cache.save([store], "tree-new", options)).pipe(
+						Effect.provide(liveOver(service, service.envAt(FEATURE))),
+					);
+				assert.strictEqual(yield* saveFrom(service, FEATURE, store, "tree-old", "feature old"), "written");
+				assert.strictEqual(yield* saveFrom(service, service.defaultBranch, store, "tree-new", "main new"), "written");
+				// What the job sees: its own older entry, found on the ladder before main's exact one.
+				assert.strictEqual((yield* restoreFrom(service, FEATURE, store, "tree-new", ["tree-"]))?.matched, "tree-old");
+
+				// The key's text alone finds main's exact entry, and so does an empty ladder.
+				assert.strictEqual(yield* save(), "exists");
+				assert.strictEqual(yield* save({ restoreKeys: [] }), "exists");
+				assert.lengthOf(service.entries(), 2);
+
+				assert.strictEqual(yield* save(LADDER), "written");
+				assert.deepInclude(service.entries().at(-1), { key: "tree-new", ref: FEATURE, finalized: true });
+				assert.strictEqual((yield* restoreFrom(service, FEATURE, store, "tree-new", ["tree-"]))?.matched, "tree-new");
+				assert.strictEqual(yield* save(LADDER), "exists", "the ref's own exact entry comes before the ladder");
 			}),
 		),
 	);

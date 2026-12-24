@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T20:33:23Z
+  at: 2026-12-24T20:44:13Z
 x-okfit-integrity:
   generated:
-    body: 713bda1c57f8c1e9
+    body: 94c06c3c927a3638
 ---
 
 # github-actions
@@ -638,6 +638,8 @@ The doubles worth knowing before writing a test:
   `restore` as a miss and still die on an unstubbed `save`: a cold cache is
   what the live service answers most often and a caller must already handle
   it, where an unstubbed write would report a save that did not happen.
+  `save` takes `restoreKeys` as `restore` does, for the lookup it makes before
+  it packs ([decision](../decisions/cache-save-looks-up-before-packing.md)).
 - `TestActionCacheService.make` is the other end of the cache: an in-memory
   Actions cache service (the Twirp RPCs and the signed blob urls) for a test of
   the **live** `ActionCache.layer`. `env`, `envAt(ref)` and `envFor(origin, ref?)` give the two

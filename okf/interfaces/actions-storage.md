@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T20:33:23Z
+  at: 2026-12-24T20:44:13Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -38,7 +38,7 @@ verified:
     at: 2026-12-13T19:20:05Z
 x-okfit-integrity:
   generated:
-    body: 3b02de59d7cffcb9
+    body: e196304936bb6fe7
   verified:
     by: human:spencer
     at: 2026-12-13T19:20:05Z
@@ -245,8 +245,8 @@ escaped text on both sides.
 
 `save` answers `"written"` when the call uploaded and finalized the entry
 and `"exists"` when the key was taken, which is a success that is not this
-call's archive. It looks the key up, with a `CacheKey`'s own ladder, before
-it runs `tar`: an exact hit answers `"exists"` with nothing packed, and any
+call's archive. It looks the key up, with the key's own ladder or the
+`restoreKeys` option in its place, before it runs `tar`: an exact hit answers `"exists"` with nothing packed, and any
 other answer, a failed lookup included, packs and then reserves, where a
 conflict answers `"exists"` too. The lookup is one attempt, and only
 `misconfigured` fails the save from it. It reserves after packing because an
@@ -258,9 +258,10 @@ the restore keys, so an unnamed hit is never read as the primary. `exact`
 compares a named key with the primary as `actions/cache`'s `isExactKeyMatch`
 does (`localeCompare` with `sensitivity: "accent"`, so case is ignored).
 
-Both members take `ActionCacheOptions` as their last argument;
-`restore`'s is `ActionCacheRestoreOptions`, which adds `restoreKeys` to
-replace the key's own ladder (`[]` sends none), so a timeout never needs a
+Both members take the time bounds of `ActionCacheOptions` as their last
+argument. `restore`'s is `ActionCacheRestoreOptions` and `save`'s is
+`ActionCacheSaveOptions`; each adds `restoreKeys`, which replaces the key's
+own ladder whole (`[]` sends none), so a timeout never needs a
 placeholder restore-key list. `timeout` bounds the whole call,
 has no default and fails `timedOut`; `requestTimeout` replaces the RPC
 attempt bound and `stallTimeout` the transfer stall bound, the latter only

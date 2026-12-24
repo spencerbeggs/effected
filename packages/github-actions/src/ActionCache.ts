@@ -178,6 +178,31 @@ export interface ActionCacheRestoreOptions extends ActionCacheOptions {
 }
 
 /**
+ * The options of one {@link ActionCacheShape.save} call: the restore-key ladder
+ * its lookup goes through and the time bounds.
+ *
+ * @public
+ */
+export interface ActionCacheSaveOptions extends ActionCacheOptions {
+	/**
+	 * The restore keys the matching restore fell back through, most specific
+	 * first, in place of the key's own.
+	 *
+	 * @remarks
+	 * The rule is {@link ActionCacheRestoreOptions.restoreKeys}'s: absent means
+	 * the key's own ladder, a {@link CacheKey}'s `restoreKeys` or none for a
+	 * `string` key. Given, it replaces that ladder whole, and an empty list means
+	 * none.
+	 *
+	 * They only steer the lookup a save makes before it archives. The entry is
+	 * always stored under the key itself, and only an exact hit on that key
+	 * answers `"exists"`. Give a `string` key the ladder its restore used, and a
+	 * branch whose own older entry that restore finds first still saves.
+	 */
+	readonly restoreKeys?: ReadonlyArray<string> | undefined;
+}
+
+/**
  * What {@link ActionCacheShape.restore} found.
  *
  * @public
@@ -252,16 +277,17 @@ export interface ActionCacheShape {
 	 *
 	 * **The entry may be the default branch's or, in a pull request, the base
 	 * branch's.** The lookup asks what a `restore` of this key would find, and
-	 * answers `"exists"` only when that is an exact hit. Pass the
-	 * {@link CacheKey} the restore used, not its text: a `string` carries no
-	 * restore keys, so a branch whose own older entry comes first on the restore
-	 * keys is told `"exists"` for the default branch's entry, and its next
-	 * restore finds the older one again.
+	 * answers `"exists"` only when that is an exact hit. Give it the ladder the
+	 * restore used: pass the same {@link CacheKey}, or a `string` key with
+	 * {@link ActionCacheSaveOptions.restoreKeys}. A `string` alone carries no
+	 * restore keys, so a branch whose own older entry comes first on them is
+	 * told `"exists"` for the default branch's entry, and its next restore finds
+	 * the older one again.
 	 */
 	readonly save: (
 		paths: ReadonlyArray<string>,
 		key: string | CacheKey,
-		options?: ActionCacheOptions,
+		options?: ActionCacheSaveOptions,
 	) => Effect.Effect<"written" | "exists", ActionCacheError>;
 	/**
 	 * Restore `paths` from the first entry that matches, and answer with what
@@ -458,7 +484,7 @@ const make = (
 		 * one for 24 hours: a job cancelled while packing would block its key for
 		 * a day. See `okf/decisions/cache-save-looks-up-before-packing.md`.
 		 *
-		 * The key's own ladder goes with it. The service searches the calling
+		 * The ladder a restore would use goes with it. The service searches the calling
 		 * ref's entries whole, ladder included, before the default branch's, and
 		 * does not say which ref a hit came from. Without the ladder, the default
 		 * branch's exact entry would end the save of a ref whose own older entry
@@ -655,9 +681,9 @@ const make = (
 				Effect.fn("effected.github_actions.ActionCache.save")(function* (
 					paths: ReadonlyArray<string>,
 					key: string | CacheKey,
-					options?: ActionCacheOptions,
+					options?: ActionCacheSaveOptions,
 				) {
-					const { primary, fallbacks } = ladder(key, undefined);
+					const { primary, fallbacks } = ladder(key, options?.restoreKeys);
 					yield* Effect.annotateCurrentSpan({ [Attr.cacheKeyLength]: primary.length });
 					const bounds = yield* boundsOf(options);
 					if (paths.length === 0) {

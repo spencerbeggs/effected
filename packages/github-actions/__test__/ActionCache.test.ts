@@ -10,7 +10,7 @@ import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Layer, Option, Redact
 import { FetchHttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import type { FileBlobTransfer } from "../src/index.js";
+import type { ActionCacheSaveOptions, FileBlobTransfer } from "../src/index.js";
 import { ActionCache, ActionCacheError, BlobTransferError, CacheKey } from "../src/index.js";
 import { json, resultsEnv, settle, twirpFetch } from "./results.js";
 
@@ -863,6 +863,7 @@ describe("ActionCache", () => {
 			handlers: Parameters<typeof twirpFetch>[0],
 			key: string | CacheKey,
 			env: Readonly<Record<string, string>> = {},
+			options?: ActionCacheSaveOptions,
 		) =>
 			withScratch((root) =>
 				Effect.gen(function* () {
@@ -872,7 +873,7 @@ describe("ActionCache", () => {
 					const { calls, fetch } = twirpFetch(handlers);
 					const spy = spyingSpawner();
 					const exit = yield* Effect.exit(
-						Effect.flatMap(ActionCache, (cache) => cache.save([file], key)).pipe(
+						Effect.flatMap(ActionCache, (cache) => cache.save([file], key, options)).pipe(
 							Effect.provide(live(fetch, transfer, env, spy.layer)),
 						),
 					);
@@ -923,6 +924,21 @@ describe("ActionCache", () => {
 				const unnamed = yield* saveOver({ ...uploads, GetCacheEntryDownloadURL: () => hit() }, "k");
 				assert.deepStrictEqual(unnamed.exit, Exit.succeed("written"));
 				assert.strictEqual(unnamed.packs, 1);
+			}),
+		);
+
+		it.effect("sends the options' restore keys in place of the key's own ladder, as restore does", () =>
+			Effect.gen(function* () {
+				const key = CacheKey.of("Linux", "pnpm-store", "abc123");
+				const handlers = { ...uploads, GetCacheEntryDownloadURL: () => json({ ok: false }) };
+				const sent = (from: string | CacheKey, options?: ActionCacheSaveOptions) =>
+					Effect.map(saveOver(handlers, from, {}, options), ({ calls }) => calls[0]?.body.restore_keys);
+				assert.deepStrictEqual(yield* sent("plain"), []);
+				assert.deepStrictEqual(yield* sent("plain", { restoreKeys: ["pla"] }), ["pla"]);
+				assert.deepStrictEqual(yield* sent(key, { restoreKeys: ["Linux-"] }), ["Linux-"]);
+				assert.deepStrictEqual(yield* sent(key, { restoreKeys: [] }), []);
+				// A timeout alone keeps the key's own ladder.
+				assert.deepStrictEqual(yield* sent(key, { timeout: "1 minute" }), ["Linux-pnpm-store-", "Linux-"]);
 			}),
 		);
 

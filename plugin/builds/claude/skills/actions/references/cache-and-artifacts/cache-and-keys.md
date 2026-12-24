@@ -49,12 +49,20 @@ failed lookup is not an error: the save packs and reserves. Two jobs that
 finish together both pack, because the lookup cannot see an entry another
 job is still writing, and the loser answers `"exists"` at the reservation.
 
-Pass `save` the same `CacheKey` the restore used, not `key.key`. The lookup
-asks what a restore would find, and a ref's own entries are searched, ladder
-included, before the default branch's. A `string` carries no ladder, so a
-branch that holds an older entry of its own is told `"exists"` for the
-default branch's entry and keeps restoring the older one. `CacheKey` is a
-schema, so it survives `ActionState` from the main phase to the post phase.
+Give `save` the ladder the restore used. The lookup asks what a restore
+would find, and a ref's own entries are searched, ladder included, before
+the default branch's. A `string` alone carries no ladder, so a branch that
+holds an older entry of its own is told `"exists"` for the default branch's
+entry and keeps restoring the older one. Two ways to give it:
+
+- Pass the same `CacheKey`. It is a schema, so it survives `ActionState` from
+  the main phase to the post phase.
+- Pass `restoreKeys` beside a `string` key:
+  `cache.save(paths, primaryKey, { restoreKeys })`. The rule is `restore`'s:
+  the option replaces a `CacheKey`'s own ladder whole, and `[]` means none.
+
+The ladder only steers the lookup. The entry is stored under the key itself,
+and only an exact hit on that key answers `"exists"`.
 
 **A job that dies between the reservation and the end of the upload blocks
 its key for about 24 hours.** Saves of that key answer `"exists"` and
@@ -63,7 +71,8 @@ it.
 
 ## Time bounds and child processes
 
-Both members take an optional last argument, `ActionCacheOptions`:
+Both members take an optional last argument. Beside `restoreKeys` it holds the
+time bounds of `ActionCacheOptions`:
 
 - `timeout` bounds the whole call and has no default. Past it the call
   fails `ActionCacheError` reason `timedOut`.

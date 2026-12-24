@@ -9,6 +9,10 @@ tags:
 sources:
   - id: issue-1824
     resource: https://github.com/spencerbeggs/effected/issues/1824
+  - id: owner-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2026-12-24T00:00:00Z"
   - id: hold-24h
     resource: https://github.com/actions/cache/issues/1612
   - id: hold-2020
@@ -25,10 +29,10 @@ sources:
     resource: ../../packages/github-actions/src/ActionCache.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T20:33:23Z
+  at: 2026-12-24T20:44:13Z
 x-okfit-integrity:
   generated:
-    body: ecda25cfb9cd5ab9
+    body: b5150df98d588658
 ---
 
 # ActionCache.save looks the key up before it packs, and still reserves after
@@ -61,13 +65,18 @@ No GitHub document promises either.
 - **`save` calls `GetCacheEntryDownloadURL` before `tar`.** An exact hit answers
   `"exists"` with nothing packed. Anything else packs, then reserves, uploads and
   finalizes as before.[^action-cache-ts]
-- **The key's own restore-key ladder goes with the lookup.** The service searches
+- **The restore-key ladder goes with the lookup.** The service searches
   the calling ref whole, ladder included, before the default
   branch.[^search-order] It does not say which ref a hit came from. With the
   ladder, an exact hit means a restore of the key would be exact too, so a copy
   on this ref would add nothing. Without it, a ref whose own older entry comes
   first would be told `"exists"` for the default branch's entry on every run
   and never get an exact hit.
+- **`save` takes `restoreKeys`, under `restore`'s rule.** Absent, the ladder is
+  the `CacheKey`'s own, and none for a `string`. Given, it replaces that ladder
+  whole and `[]` means none, so the option wins over the key. Refusing the pair
+  was rejected: `restore` overrides, and the two calls have to agree on the
+  ladder. The repository owner approved the option on 2026-12-24.[^owner-ruling]
 - **The lookup is one attempt and best effort.** A refused, malformed or timed-out
   lookup packs. `misconfigured` fails at once, because the reservation would
   fail on the same missing variable after the packing.
@@ -76,8 +85,9 @@ No GitHub document promises either.
 
 - Jobs that race the winner still pack and then answer `"exists"`: the lookup
   cannot see an unfinished entry.
-- A `string` key carries no ladder, so the older-entry case above still exists
-  for it. A caller avoids it by passing the `CacheKey` it restored with.
+- A `string` key with no `restoreKeys` carries no ladder, so the older-entry
+  case above still exists for it. A caller avoids it by passing the `CacheKey`
+  it restored with, or the ladder as `restoreKeys`.
 - Every save makes one more RPC.
 
 ## Rejected
@@ -98,3 +108,4 @@ No GitHub document promises either.
 [^upload-url-log]: A step-debug log of a GitHub-hosted job on 2025-04-15; the signature is masked.
 [^search-order]: GitHub's dependency caching reference, on the search order.
 [^action-cache-ts]: `isTaken` and `save`.
+[^owner-ruling]: Relayed by the session coordinating issue 1824.
