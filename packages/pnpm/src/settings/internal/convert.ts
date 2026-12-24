@@ -1,4 +1,5 @@
-import { Predicate } from "effect";
+import { SemVer } from "@effected/semver";
+import { Option, Predicate, Result } from "effect";
 import { booleanFromValue } from "../../internal/coerce.js";
 import type { PnpmMajor } from "../PnpmSetting.js";
 import type {
@@ -6,6 +7,7 @@ import type {
 	PnpmSettingConversionFailure,
 	PnpmSettingsConversion,
 } from "../PnpmSettingsConversion.js";
+import { deprecationOf } from "./deprecations.js";
 import { REMOVED_IN_13 } from "./majors.js";
 
 type Settings = Readonly<Record<string, unknown>>;
@@ -267,8 +269,16 @@ const RULES: ReadonlyArray<readonly [setting: string, rule: Rule]> = [
 const ruled: ReadonlySet<string> = new Set(RULES.map(([setting]) => setting));
 const REMOVED_ONLY = REMOVED_IN_13.filter((setting) => !ruled.has(setting));
 
+/** The first pnpm that reads `setting`'s successor, when `target` is older than it. */
+const tooOldFor = (setting: string, target: PnpmMajor | SemVer): string | undefined => {
+	if (typeof target === "number") return undefined;
+	const since = Option.getOrUndefined(Option.flatMap(deprecationOf(setting), (found) => found.successorSince));
+	return since === undefined || target.gte(Result.getOrThrow(SemVer.parseResult(since))) ? undefined : since;
+};
+
 /** `PnpmSettingsCatalog.convertDeprecated`. */
-export const convertDeprecated = (settings: Settings, major: PnpmMajor): PnpmSettingsConversion => {
+export const convertDeprecated = (settings: Settings, target: PnpmMajor | SemVer): PnpmSettingsConversion => {
+	const major: PnpmMajor = typeof target === "number" ? target : target.major >= 13 ? 13 : 12;
 	let current: Settings = { ...settings };
 	const converted: Array<PnpmSettingConversion> = [];
 	const unconverted: Array<PnpmSettingConversionFailure> = [];
@@ -278,6 +288,15 @@ export const convertDeprecated = (settings: Settings, major: PnpmMajor): PnpmSet
 		const result = rule(value, current, major);
 		if ("reason" in result) {
 			unconverted.push({ setting, reason: result.reason, detail: result.detail });
+			continue;
+		}
+		const since = result.outcome === "moved" ? tooOldFor(setting, target) : undefined;
+		if (since !== undefined) {
+			unconverted.push({
+				setting,
+				reason: "TargetTooOld",
+				detail: `pnpm ${since} is the first to read ${result.to.map((to) => `\`${to}\``).join(" and ")}.`,
+			});
 			continue;
 		}
 		const { [setting]: _, ...rest } = current;

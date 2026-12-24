@@ -195,6 +195,7 @@ export const build = {
 		locations: ["workspace", "env"],
 		envFormat: "json",
 		anchor: "cli/patch#patcheddependencies",
+		objectFormSince: "12.30.0",
 	}),
 	patchesDir: entry("patchesDir", {
 		schema: Str,
@@ -220,6 +221,7 @@ export const build = {
 		summary: "What each dependency may do: run its build, and link agent skills.",
 		locations: ["workspace"],
 		anchor: "settings/build#permissions",
+		objectFormSince: "12.24.0",
 	}),
 	pnpmfile: entry("pnpmfile", {
 		schema: Schema.Union([Str, StringArray]),
@@ -258,6 +260,7 @@ export const build = {
 		envFormat: "json",
 		default: true,
 		anchor: "settings/build#sideeffectscache",
+		objectFormSince: "12.1.0",
 	}),
 	sideEffectsCacheReadonly: entry("sideEffectsCacheReadonly", {
 		schema: Bool,

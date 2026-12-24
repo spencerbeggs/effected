@@ -73,6 +73,7 @@ export const store = {
 		envFormat: "json",
 		default: true,
 		anchor: "settings/store#lockfile",
+		objectFormSince: "12.10.0",
 	}),
 	lockfileDir: entry("lockfileDir", {
 		schema: Str,

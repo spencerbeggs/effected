@@ -3,6 +3,7 @@
 ## 2026-12-24
 
 * Updated @effected/shell
+* Updated pnpm
 
 ## 2026-12-23
 

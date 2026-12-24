@@ -99,6 +99,12 @@ export interface PnpmSettingDeprecation {
 	readonly successor: Option.Option<string>;
 	/** Whether the successor does the same thing. */
 	readonly successorBehavior: PnpmSettingSuccessorBehavior;
+	/**
+	 * The first pnpm 12 version that reads the successor: `12.24.0` for
+	 * `overrides.unused`. An older one fails on it or ignores it. `None` when
+	 * there is no successor, or its first version is not established.
+	 */
+	readonly successorSince: Option.Option<string>;
 	/** Values pnpm 12 reads without reporting the setting as deprecated. */
 	readonly unreportedValues: ReadonlyArray<unknown>;
 }
@@ -226,6 +232,14 @@ export interface PnpmSetting<A> {
 	 * flag.
 	 */
 	readonly anchor: Option.Option<string>;
+	/**
+	 * The first pnpm 12 version that reads the setting written as an object of
+	 * named options, for a setting that also takes a plain value or a map:
+	 * `12.24.0` for `overrides` with `rules`. An older one fails on the object
+	 * or ignores the setting. An option inside the object may be newer still, as
+	 * `lockfile.format` is. `None` for a setting with one form.
+	 */
+	readonly objectFormSince: Option.Option<string>;
 	/** The pnpm majors that read the setting from any source; empty when none does. */
 	readonly majors: ReadonlyArray<PnpmMajor>;
 	/** What pnpm says about the setting, when a major deprecated or removed it. */
