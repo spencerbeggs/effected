@@ -570,7 +570,7 @@ const syncCatalog = Effect.fn("effected.engine.Runner.syncCatalog", { level: "De
  * flags. Both modes share one `SchemaFile`; the single `writing` predicate
  * (`mode === "build" && !refused`) gates every write, schemas and the
  * catalog files alike. Under `onDrift: "warn"` drifting schemas are written
- * and keep their `"drift"` verdict for the renderer to shout about.
+ * (`would-write` under `check`) and keep their `"drift"` verdict for the renderer to shout about.
  *
  * **A document whose `change` is not `none` carries a {@link DocumentDiff}**,
  * from the text the check read to the text a build writes, both in the kit's
@@ -777,7 +777,8 @@ export class Runner {
 				? "gate-failed"
 				: written !== undefined
 					? (written[i] as PipelineResult).outcome
-					: verdict === "drift"
+					: // Under `onDrift: "warn"` nothing is refused, so a drifting schema is one a build would write.
+						verdict === "drift" && refused
 						? "drift"
 						: pendingOutcome(check.wouldWrite, refused);
 			return SchemaReport.make({

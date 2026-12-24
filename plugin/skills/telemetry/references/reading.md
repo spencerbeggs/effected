@@ -31,10 +31,26 @@ a release that renames one says so.
 
 ## What a span's exit holds
 
-A span ends with its effect's exit, and the exit of a success holds the value the effect produced. Core's OTLP
-exporter writes a status for a success and no value, and `TelemetryRedaction.layer` rewrites failures only and passes
-a success through as it is. A tracer of your own, or a bridge to another backend, that serializes or inspects
-`span.status.exit` reads the value. These kit spans end with content that can be sensitive:
+A span ends with its effect's exit. The exit of a success holds the value the effect produced, and the exit of a
+failure holds the live error, which for core's HTTP client span holds the request and its `authorization` header.
+Core's OTLP exporter writes a status for a success and no value.
+
+A tracer in the layer a kit carrier is handed receives neither. The carriers are `CliRuntime.main`,
+`ProcessTelemetry.make` (and so `McpTelemetry.make` and a Language Server) and `Action.run`:
+
+- A success ends with no value.
+- A failure ends with a plain record per error: its name, message, stack and the tag of its `reason`, never the error
+  itself.
+- An exit that is only an interruption is unchanged.
+- `TelemetryRedaction.layer` and `TelemetryRedaction.tracer` drop the success value too, rewrite the message and
+  stack, and keep the `reason` tag, which core's exporters send as `effect.error.reason`. A carrier leaves a tracer
+  they wrapped alone, so your redactor reads the live error, once.
+- An error message that quotes a secret is still exported, unless a redactor rewrites it.
+
+A tracer of your own, or a bridge to another backend, that is installed without a carrier, or in a layer other than
+the one the carrier is handed (`CliRuntime.main`'s `platform`, a layer the program provides), reads the whole exit
+when it serializes or inspects `span.status.exit`. Wrap its layer in `TelemetryRedaction.withoutValues` from
+`@effected/kit`. Without that, these kit spans end with content that can be sensitive:
 
 | Span | What a success holds |
 | :-- | :-- |
@@ -55,9 +71,11 @@ a success through as it is. A tracer of your own, or a bridge to another backend
 `effected.files.AtomicFile.withLock`, `effected.kit.Exclusive.run`, `effected.lsp.LspTrace.request` and
 `effected.mcp_kit.ToolReplay.wrap` wrap an effect of yours and end with whatever it produces.
 
-The table is not every span that returns data. Treat the exit of any span as content:
+The table is not every span that returns data. For a tracer no carrier covers, treat the exit of any span as
+content:
 
-- In your own tracer, record `exit._tag` and the cause, never the value.
+- In your own tracer, record `exit._tag` and each error's name, never the value and never the cause itself. The cause
+  holds the live error, which can hold a request and its credentials.
 - Before you hand spans to a tracer that records results, run the sensitive call under
   `Effect.withTracerEnabled(false)`, inside a span of your own that ends with nothing sensitive.
 - A value held as `Redacted` renders as `<redacted>`. A plain string does not.

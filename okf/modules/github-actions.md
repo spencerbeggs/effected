@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T20:44:13Z
+  at: 2026-12-24T22:35:13Z
 x-okfit-integrity:
   generated:
-    body: 94c06c3c927a3638
+    body: 3e6d9e2783681ba7
 ---
 
 # github-actions
@@ -429,7 +429,11 @@ and the exit code) inside the scope, then closes the scope with the run's
 real exit, so an exporter's flush sees every span and a finalizer that
 branches on the exit sees a failure. A release that fails prints one
 `::warning::` and leaves the exit code unchanged; telemetry must never fail
-a run. GitHub API clients (`GitHubToken.clientLayer`) send through the
+a run. A tracer the layer installs is handed no live value in the exit a
+span ends with (`internal/spanResults.ts`, no opt-out): a success is empty,
+and a failure holds each error's text in place of the error. It is a copy of
+`kit`'s `TelemetryRedaction.withoutValues`, because this package takes no
+edge to `kit`; the root `span-results-copies` test holds the two together. GitHub API clients (`GitHubToken.clientLayer`) send through the
 runtime's `HttpClient`, which `ActionRuntime.layer` already provides;
 `ClientLayerOptions` has no `fetch` option.
 
@@ -440,7 +444,12 @@ window, live and unfolded past it, never folded on failure), and
 `ActionLogger.command` runs a child process into the current step's detail,
 collecting its output unless `collect: false` and failing typed with
 `CommandOutputLimitError` when one collected stream outgrows what a string
-can hold. A logged line longer than 1 MiB is cut into pieces, each later one marked `↪` and a space,
+can hold. A failure of the spawner says no more of the command than the
+`$ …` line does (`internal/commandFailure.ts`): the error shows `display`
+when it was given and the same command line otherwise, and its cause names
+the program (or `display`) and the errno `code`, never an argument. The
+mapping sits inside the spawn's scope, because a finalizer that dies there
+turns the failure into a defect no outer handler sees. A logged line longer than 1 MiB is cut into pieces, each later one marked `↪` and a space,
 never refused, so `collect: false` stays bounded by that line limit.
 `group` remains the raw collapsible the runner allows one of at a time (a
 nested call writes a `▸ <name>` header line, since a second `::group::` would

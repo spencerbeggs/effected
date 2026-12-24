@@ -48,6 +48,9 @@ it.effect("the span's exit holds none of the output", () =>
 - **A success holds the value.** The exit of a span that succeeded carries what the effect produced, so a test that
   proves a secret stays out of spans reads the success exit too. The telemetry skill lists
   [the kit spans whose success holds content](../../telemetry/references/reading.md#what-a-spans-exit-holds).
+  That is what `SpanCapture.run` records. A capture passed as a carrier's telemetry layer sees what the carrier hands
+  any tracer: a success with no value, and a failure holding each error's name, message, stack and reason tag in place
+  of the error.
 - **Put a URL's secret in the path too.** `effect/http` replaces the value of a query parameter named in
   `UrlParams.CurrentRedactedNames` with `REDACTED` in `url.full`, `url.query` and its rendering of a request or an
   `HttpClientError`. The default names are `X-Amz-Signature`, `X-Amz-Credential`, `X-Amz-Security-Token`,

@@ -442,6 +442,24 @@ describe("SchemaRun.run", () => {
 		}).pipe(Effect.provide(volume({ ...seedConfig, [DOC_PATH]: emitted(Fixture) }))),
 	);
 
+	// No catalog here, so nothing but the drifted document can make the tree stale.
+	it.effect("a check whose only change is drift under onDrift warn is verdict stale", () =>
+		Effect.gen(function* () {
+			const config = defineConfig({
+				name: "test",
+				outputDir: "schemas",
+				baseUrl: BASE,
+				schemas: { app: { schema: Changed } },
+			});
+			const warned = yield* SchemaRun.run(input({ onDrift: "warn" }), deps(config));
+			assert.isUndefined(warned.report.catalog);
+			assert.strictEqual(warned.verdict, "stale", "a build would write the document");
+			assert.strictEqual(warned.report.schemas[0]?.outcome, "would-write");
+			assert.strictEqual(warned.report.schemas[0]?.verdict, "drift");
+			assert.isTrue(warned.report.drifted);
+		}).pipe(Effect.provide(volume({ ...seedConfig, [DOC_PATH]: emitted(Fixture) }))),
+	);
+
 	it.effect("a blocked merged catalog is verdict catalog-blocked under both modes", () =>
 		Effect.gen(function* () {
 			const config = defineConfig({

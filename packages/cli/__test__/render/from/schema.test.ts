@@ -139,18 +139,17 @@ describe("fromSchemaRun", () => {
 		);
 	});
 
-	it("a drift written under --on-drift=warn is a warning, and the run still passes", () => {
+	it("a drift let through by --on-drift=warn is a warning, whether written or found by a check", () => {
 		const warned = schema("w", { change: "contract", verdict: "drift", action: "bump", outcome: "written" });
 		const built = view(report({ onDrift: "warn", schemas: [warned], drifted: true }));
 		assert.deepStrictEqual(texts(built.issues), ["w: contract drift written under --on-drift=warn"]);
 		assert.strictEqual(built.issues[0]?.level, "warning");
 		assert.deepStrictEqual([built.verdict.tone, built.verdict.label], ["warning", "built 1 schema"]);
 		const checked = view(
-			// A check keeps the outcome `drift` under `warn`, and answers stale: a build would write it.
 			report({
 				mode: "check",
 				onDrift: "warn",
-				schemas: [SchemaReport.make({ ...warned, outcome: "drift" })],
+				schemas: [SchemaReport.make({ ...warned, outcome: "would-write" })],
 				drifted: true,
 			}),
 			"stale",
@@ -160,6 +159,7 @@ describe("fromSchemaRun", () => {
 			[["warning", "w: contract drift would write under --on-drift=warn"]],
 		);
 		assert.deepStrictEqual(checked.hints, ["run: effected schema build"]);
+		assert.strictEqual(checked.verdict.counts, "1 would write");
 	});
 
 	it("a gate failure lists its findings as issues, a blocking one as an error", () => {

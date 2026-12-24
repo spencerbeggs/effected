@@ -82,9 +82,10 @@ each `written`, `would write` and `DRIFT` line the report names up to ten
 changed keywords (`removed description (annotation) at
 /properties/name/description`), from `DocumentDiff.changes`.
 
-Exit codes: `0` success (including drift under `onDrift: "warn"`); `1` drift
-under `error`, a gate failure, a blocked catalog merge, a stale or orphaned
-output under `check`, or a payload that does not conform; `2` config not found
+Exit codes: `0` success (including drift a `build` writes under
+`onDrift: "warn"`); `1` drift under `error`, a gate failure, a blocked catalog
+merge, a stale or orphaned output under `check` (a drifted document under
+`onDrift: "warn"` included), or a payload that does not conform; `2` config not found
 or failed to load, a version mismatch, or an unreadable payload; `3`
 infrastructure failure; `64` usage error. Failures arrive on stderr as the
 `@effected/cli-kit` standard report; gate on the exit code.

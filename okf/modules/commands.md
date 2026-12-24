@@ -43,10 +43,10 @@ sources:
     resource: ../../packages/commands/src/internal/veil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T19:41:38Z
+  at: 2026-12-24T22:35:13Z
 x-okfit-integrity:
   generated:
-    body: 3c8d27d39fb9f643
+    body: 6264c9562ebf27ae
 ---
 
 # @effected/commands
@@ -424,10 +424,15 @@ the ordering *is* the point: reversed, the child dies with the scope. An
 e2e pair pins it both ways, because the survival half alone would pass
 even if scope close never killed anything.
 
-`detach` passes the command's stdio on as it is, and core's default is a
-pipe nothing here reads. A child that fills it blocks, and Node does not exit
-while the child holds it open, so a caller sets `stdin`, `stdout` and
-`stderr` to `"ignore"` or to a file descriptor. The member's TSDoc says so.
+A standard stream the command leaves unset, or sets to `undefined`, is
+`"ignore"` and not core's default pipe, for `detach` and `detachSettled`
+alike; in a pipeline that is the first command's stdin and the last one's
+stdout and stderr. Neither member hands the handle back, so nobody could read
+that pipe: a child that filled it would block, and `unref` covers the process
+and not its pipes, so Node would not exit while the child held them open. A
+stream the command sets is passed on as it is, a `"pipe"` with both of those
+costs included. `__test__/e2e/Run.e2e.test.ts` pins it with a child that writes
+past the buffer and with a program that must end before its child does.
 
 One half of a detached child's lifecycle is deliberately not here:
 signalling a bare pid later. No handle survives an Actions `main` → `post`
@@ -457,21 +462,40 @@ group when the scope closes, even after a clean exit, and that can be the very
 thing the child was run to start. So an interruption during the window leaves
 the child running.
 
-A standard stream the command leaves unset is `"ignore"` here, for the reason
-given for `detach` above; in a pipeline that is the first command's stdin and
-the last one's stdout and stderr. `detach` keeps core's default because
-changing it would change what existing callers get.
+### A failed start's error shows a plain argument and no declared secret
 
-### A failed start's error holds the arguments
+The platform's error for a process that could not start repeats the command
+line as it was given: core's `PlatformError` in its `pathOrDescriptor` and so
+its message, shell-quoted, and Node's error under it in `spawnargs`. So the
+`cause` a `"spawn"` error keeps is never that object. `internal/spawnCause.ts`
+rebuilds it at the two places that absorb one, `CommandFailedError.spawn` (every
+`Run` member) and `RunOnce.commandSync`, and the rule is that `cause` shows no
+more of the command than `command` and `args` do. An argument no rule matches is
+in all of them; the value of a `Redacted` argument, a `redact` match and the
+value of a secret-looking flag are in none, spans included, because the span's
+stand-in keeps this `cause`.
 
-The `"spawn"` error of every member holds the command's arguments: `args` and
-`message` after redaction, and `cause`, the platform's `PlatformError`, with
-the whole command line as it was passed, in its `pathOrDescriptor` and in the
-`spawnargs` of the Node error under it. `RunOptions.redact` and the
-secret-flag heuristic do not reach `cause`, and the span's stand-in keeps it.
-Only an argument passed as a `Redacted` is absent from all three: the backend
-renders it as a placeholder. `Run.detach` and `Run.detachSettled` say so, and
-an e2e test pins it.
+- **It rebuilds rather than edits.** `pathOrDescriptor` becomes the error's own
+  scrubbed argv. Matching secrets against the platform's text would miss one
+  holding a quote or a line break, which the shell quoting splits.
+- **What a caller branches on stays:** the `PlatformError` class, the reason's
+  tag, module, method and description, and the thrown error's message, stack,
+  `code`, `errno`, `syscall` and `path`. So `notFound` reads as before. Every
+  other field goes, `spawnargs` and a nested `cause` with it, and the copy's
+  class is `Error`'s. For `ERR_INVALID_ARG_VALUE` the message loses its
+  `Received …` tail, where Node quotes the refused argument escaped.
+- **A failed start can be a defect.** A finalizer that dies beside it makes core
+  elect the raw `PlatformError` to a `Die`, which no typed handler sees, so the
+  classifier rebuilds a platform error among the defects too and leaves it one.
+- **`redact` reaches `command` as well,** on every kind of failure, because a
+  shell string is the command. `Run.detach` and `Run.detachSettled` take no
+  options, so a `Redacted` argument is their only declared secret.
+
+`runBounded` is outside this: it loads no Effect, takes no secrets and hands
+back Node's error unchanged, `spawnargs` included.
+`__test__/e2e/SpawnFailure.e2e.test.ts` searches the caller's exit and every span
+of each member over the real spawner, and `__test__/spawnCause.test.ts` covers
+the errors that spawner does not raise.
 
 ## Errors
 

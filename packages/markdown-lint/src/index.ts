@@ -24,7 +24,14 @@ export type { LintRange } from "./LintDiagnostic.js";
 export { LintDiagnostic, LintFixInfo } from "./LintDiagnostic.js";
 export type { LintCheck } from "./LintRule.js";
 export { LintRule } from "./LintRule.js";
-export type { MarkdownLintDocumentOptions, MarkdownLintOptions } from "./MarkdownLint.js";
+export type {
+	MarkdownLintDocumentOptions,
+	MarkdownLintFixOptions,
+	MarkdownLintFixReport,
+	MarkdownLintOptions,
+	MarkdownLintWithheldFix,
+	MarkdownLintWithheldReason,
+} from "./MarkdownLint.js";
 export { MarkdownLint } from "./MarkdownLint.js";
 export type {
 	MarkdownlintAdapterOptions,

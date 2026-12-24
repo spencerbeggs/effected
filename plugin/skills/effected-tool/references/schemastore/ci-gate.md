@@ -189,8 +189,8 @@ the CLI document into the class.
 
 | code | meaning |
 | --- | --- |
-| `0` | success, including drift under `--on-drift=warn` |
-| `1` | drift under `--on-drift=error` (including, with no `drift` stated, a contract change to an unversioned or prerelease schema, which the default `semantic` rules refuse), a gate failure (lint warning, ajv strict finding), a missing frozen version (`FrozenVersionMissingError`), a merged catalog blocked by a `url` or `name` advertised twice or an invalid slice (`CatalogMergeError`), or — for `check` — any document `build` would write (the slice and merged catalog included) or an orphaned output (a catalog slice no schema declares, a merged catalog with no slice left, a document an `appendVersion` or `layout` rename left behind) |
+| `0` | success, including drift a `build` writes under `--on-drift=warn` |
+| `1` | drift under `--on-drift=error` (including, with no `drift` stated, a contract change to an unversioned or prerelease schema, which the default `semantic` rules refuse), a gate failure (lint warning, ajv strict finding), a missing frozen version (`FrozenVersionMissingError`), a merged catalog blocked by a `url` or `name` advertised twice or an invalid slice (`CatalogMergeError`), or — for `check` — any document `build` would write (a drifted one under `--on-drift=warn`, the slice and merged catalog included) or an orphaned output (a catalog slice no schema declares, a merged catalog with no slice left, a document an `appendVersion` or `layout` rename left behind) |
 | `2` | config not found, failed to load, failed `defineConfig` validation (a leftover `published` key or `drift: "allow"` among them), or a `catalogDir` that is a file or cannot be listed (`CatalogDirError`, before anything is written) |
 | `3` | infrastructure failure |
 | `64` | usage error (an unknown flag, a bad literal, `--force` beside a `--drift` other than `open`, `--quiet` beside `--verbose`, or `--wizard` on a run that is not interactive: the kit's prompt-gated flag is left out of help and rejected there) |
@@ -278,9 +278,12 @@ drift or gate finding.
 - `action` — `write` | `bump` | `refuse`, what the rules call for. A `bump`
   on a schema with no pinned version is reported as `refuse`.
 - `verdict` — `write` | `drift`; `drift` exactly when `action` is not
-  `write`. A schema written under `--on-drift=warn` keeps `drift`.
+  `write`. A schema written under `--on-drift=warn` keeps `drift`, and so
+  does one `check` reports as `would-write` there.
 - `outcome` — `written` | `unchanged` | `would-write` | `drift` | `held` |
-  `gate-failed`. `outcome` is the authoritative "was/would the file be
+  `gate-failed`. Under `--on-drift=warn`, `check` reports a drifted document
+  a build would write as `would-write`, and the run's verdict is `stale` at
+  exit `1`. `outcome` is the authoritative "was/would the file be
   touched" answer; never infer it from `change`.
 - `nextVersion` — present when `action` is `bump`, and for any `contract`
   change on a PINNED (non-prerelease) versioned schema even where the rules

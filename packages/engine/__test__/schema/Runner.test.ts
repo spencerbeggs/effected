@@ -522,12 +522,17 @@ describe("Runner.run", () => {
 		}).pipe(Effect.provide(layers({ ...frozenSeed, [PINNED_PATH]: emitted(Wider, PINNED_ID) }))),
 	);
 
-	// The contrast: under `onDrift: "warn"` a build is not refused, so
-	// `check` reports `would-write` for the clean sibling and the catalog.
-	it.effect("in check mode one drifting schema under onDrift warn leaves the clean one would-write", () =>
+	// The contrast: under `onDrift: "warn"` a build is not refused, so `check`
+	// reports `would-write` for the drifting schema, its clean sibling and the
+	// catalog alike. The drift stays on the schema's `verdict`.
+	it.effect("in check mode one drifting schema under onDrift warn would be written, like the clean one", () =>
 		Effect.gen(function* () {
 			const report = yield* Runner.run(twoSchemas(), options("check", { onDrift: "warn" }));
-			assert.strictEqual(byId(report, PINNED_ID).outcome, "drift");
+			const drifting = byId(report, PINNED_ID);
+			assert.strictEqual(drifting.outcome, "would-write");
+			assert.strictEqual(drifting.verdict, "drift");
+			assert.strictEqual(drifting.action, "bump");
+			assert.isTrue(report.drifted);
 			assert.strictEqual(byId(report, PLAIN_ID).outcome, "would-write");
 			assertCatalog(report, "would-write");
 			assert.isFalse(report.wrote);

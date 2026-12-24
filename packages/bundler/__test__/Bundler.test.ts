@@ -1095,12 +1095,19 @@ describe("Bundler.build meta pass", () => {
 		}),
 	);
 
-	it.effect("does not read next versions when optimistic is off", () =>
+	it.effect("reads next versions for the local manifest alone when optimistic is off", () =>
 		Effect.gen(function* () {
-			const run = overRealPass({ config: { meta: { optimistic: false } }, options: { ci: false } });
-			yield* buildIn(run.options);
-			assert.deepStrictEqual(run.nextVersionReads, []);
-			assert.isUndefined(run.generated[0]?.manifestTransform);
+			const config = { meta: { optimistic: false } };
+			const local = overRealPass({ config, options: { ci: false } });
+			yield* buildIn(local.options);
+			assert.deepStrictEqual(local.nextVersionReads, ["/abs/pkg"]);
+			// The model then takes no next version, and not the manifest's marked one either.
+			assert.deepStrictEqual(local.generated[0]?.manifestTransform?.({ version: "1.2.3+next.1.0.0" }), {
+				version: "1.2.3",
+			});
+			const ci = overRealPass({ config, options: { ci: true } });
+			yield* buildIn(ci.options);
+			assert.deepStrictEqual(ci.nextVersionReads, []);
 		}),
 	);
 
@@ -1111,12 +1118,15 @@ describe("Bundler.build meta pass", () => {
 			vi.stubEnv("CI", "true");
 			const local = overRealPass({ config: { meta: {} }, options: { ci: false } });
 			yield* buildIn(local.options);
-			assert.deepStrictEqual(local.nextVersionReads, ["/abs/pkg"]);
+			// Once for the emitted manifest, once for the model.
+			assert.deepStrictEqual(local.nextVersionReads, ["/abs/pkg", "/abs/pkg"]);
+			assert.isDefined(local.generated[0]?.manifestTransform);
 			vi.stubEnv("CI", undefined);
 			vi.stubEnv("GITHUB_ACTIONS", undefined);
 			const ci = overRealPass({ config: { meta: {} }, options: { ci: true } });
 			yield* buildIn(ci.options);
 			assert.deepStrictEqual(ci.nextVersionReads, []);
+			assert.isUndefined(ci.generated[0]?.manifestTransform);
 		}),
 	);
 
@@ -1228,6 +1238,27 @@ describe("Bundler.build exe", () => {
 			const manifest = readManifest(handle, cwd);
 			assert.strictEqual((manifest.exports as Record<string, unknown>)["."], "./bin/p-darwin-arm64");
 			assert.deepStrictEqual(manifest.files, ["bin/p-darwin-arm64"]);
+		}),
+	);
+
+	it.effect("marks a bumped exe-only package's manifest with the next version, and not under CI", () =>
+		Effect.gen(function* () {
+			const pkg = exePkg();
+			const versions = new Map([[String(pkg.name), "9.0.0"]]);
+			const versionOf = (ci: boolean) =>
+				Effect.gen(function* () {
+					const { handle, cwd } = volume();
+					const h = harness({
+						pkg,
+						config: { exe: { fileName: "p" } },
+						options: { cwd, noExe: true, ci },
+						seams: { resolveNextVersions: async () => ({ versions }) },
+					});
+					yield* buildIn(h.options, handle.layer);
+					return readManifest(handle, cwd).version;
+				});
+			assert.strictEqual(yield* versionOf(true), pkg.version);
+			assert.strictEqual(yield* versionOf(false), `${pkg.version}+next.9.0.0`);
 		}),
 	);
 
@@ -1385,6 +1416,25 @@ describe("Bundler.build manifest set and the built condition", () => {
 			const { versions } = yield* Effect.promise(() => resolve("/abs/pkg"));
 			assert.strictEqual(versions.get("@modules/versioned"), "1.1.0");
 			assert.strictEqual(versions.get("@modules/versioned-v1"), "1.1.0");
+		}),
+	);
+
+	it.effect("reads no next version under CI, and hands a local build the marked one beside the plain one", () =>
+		Effect.gen(function* () {
+			const reads: Array<string> = [];
+			const resolveNextVersions = async (cwd: string) => {
+				reads.push(cwd);
+				return { versions: new Map([["base", "1.3.0"]]) };
+			};
+			const ci = harness({ options: { ci: true }, seams: { resolveNextVersions } });
+			yield* buildIn(ci.options);
+			assert.deepStrictEqual(reads, []);
+			assert.isFalse("manifestVersion" in firstBuild(ci.builds));
+			const local = harness({ config: { meta: {} }, seams: { resolveNextVersions } });
+			yield* buildIn(local.options);
+			assert.deepStrictEqual(reads, ["/abs/pkg"]);
+			assert.deepInclude(firstBuild(local.builds), { version: "1.2.3", manifestVersion: "1.2.3+next.1.3.0" });
+			assert.strictEqual(local.metas[0]?.version, "1.2.3");
 		}),
 	);
 

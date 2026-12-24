@@ -10,6 +10,7 @@
 import { Clock, Context, Duration, Effect, Exit, FileSystem, Layer, Option, Random, Redacted, Result } from "effect";
 import type { MachineConfig, MachineOutcome, Request, Responses } from "./internal/runOnceMachine.js";
 import { runOnceMachine, validate } from "./internal/runOnceMachine.js";
+import { describe } from "./internal/spawnCause.js";
 import { Attr } from "./internal/telemetry.js";
 import { unveil, veil } from "./internal/veil.js";
 import { Redaction } from "./Redaction.js";
@@ -328,7 +329,7 @@ export interface RunOnceCommand {
 	 * itself; ignored on other platforms by `nodeRunSync`.
 	 */
 	readonly windowsVerbatimArguments?: boolean | undefined;
-	/** Secrets scrubbed from the argv and the captured output of a failure. */
+	/** Secrets scrubbed from the argv, the captured output and the `cause` of a failure. */
 	readonly redact?: ReadonlyArray<Redacted.Redacted<string>> | undefined;
 }
 
@@ -585,8 +586,10 @@ export class RunOnce {
 	 * ended it (`signal` set from the runner's result), `"nonZero"` when it
 	 * exited non-zero, or ended with no exit code and no signal the runner could
 	 * name (no `exitCode` then) — carrying the redacted argv and, under
-	 * `"capture"`, the trailing output of both streams, redacted. A failure
-	 * leaves no done marker.
+	 * `"capture"`, the trailing output of both streams, redacted. A `"spawn"`
+	 * failure's `cause` is a copy of the runner's error: its message, stack and
+	 * errno facts (`code`, `errno`, `syscall`, `path`), scrubbed as the argv is,
+	 * and no other field. A failure leaves no done marker.
 	 */
 	static readonly commandSync = (
 		options: RunOnceOptions,
@@ -599,7 +602,8 @@ export class RunOnce {
 		if (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 1) {
 			throw new Error(`RunOnce: maxOutputBytes must be a positive integer, received ${maxOutputBytes}`);
 		}
-		const safeArgs = Redaction.scrubArgs(Redaction.applyArgs(args, secrets));
+		const described = describe(executable, args, secrets);
+		const ran = { command: described.command, args: described.args };
 		// Redact BEFORE the final cut: ask the runner for enough extra trailing
 		// bytes that any secret overlapping the kept window lies whole inside
 		// what was fetched, scrub that, then keep the last `maxOutputBytes`. A
@@ -620,21 +624,18 @@ export class RunOnce {
 			} catch (cause) {
 				// A runner that throws (an argument the platform refuses outright)
 				// is a process that could not start.
-				return Result.fail(new CommandFailedError({ kind: "spawn", command: executable, args: safeArgs, cause }));
+				return Result.fail(new CommandFailedError({ kind: "spawn", ...ran, cause: described.cause(cause) }));
 			}
 			result = { ...result, stdout: scrub(result.stdout), stderr: scrub(result.stderr) };
 			if (result.error !== undefined) {
-				return Result.fail(
-					new CommandFailedError({ kind: "spawn", command: executable, args: safeArgs, cause: result.error }),
-				);
+				return Result.fail(new CommandFailedError({ kind: "spawn", ...ran, cause: described.cause(result.error) }));
 			}
 			if (result.status === 0) return Result.succeed(result);
 			if (result.status === null && result.signal !== undefined) {
 				return Result.fail(
 					new CommandFailedError({
 						kind: "signaled",
-						command: executable,
-						args: safeArgs,
+						...ran,
 						signal: result.signal,
 						stdout: result.stdout,
 						stderr: result.stderr,
@@ -644,8 +645,7 @@ export class RunOnce {
 			return Result.fail(
 				new CommandFailedError({
 					kind: "nonZero",
-					command: executable,
-					args: safeArgs,
+					...ran,
 					...(result.status === null ? {} : { exitCode: result.status }),
 					stdout: result.stdout,
 					stderr: result.stderr,

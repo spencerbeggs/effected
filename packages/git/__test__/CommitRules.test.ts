@@ -103,6 +103,66 @@ describe("built-in rules", () => {
 		assert.deepStrictEqual(findings(CommitRules.footerMaxLineLength(), GOOD), []);
 	});
 
+	it("body-max-line-length and footer-max-line-length: exempt a line holding an http(s) URL", () => {
+		const long = "x".repeat(100);
+		const body = `fix: y\n\nhttps://example.com/${long}\nSee <http://example.com/${long}> for why.\n${long} https://a.example`;
+		assert.deepStrictEqual(findings(CommitRules.bodyMaxLineLength(), body), []);
+		const footer = `fix: y\n\nRefs: https://example.com/${long}\n  see http://example.com/${long}`;
+		assert.deepStrictEqual(findings(CommitRules.footerMaxLineLength(), footer), []);
+	});
+
+	it("the URL exemption is commitlint's: lower-case http(s) at a word boundary, with something after it", () => {
+		const long = "x".repeat(100);
+		for (const near of [
+			`HTTPS://example.com/${long}`,
+			`ftp://example.com/${long}`,
+			`www.example.com/${long}`,
+			`seehttps://example.com/${long}`,
+			`${long} https:// example.com`,
+		]) {
+			const expected = `current length is ${near.length}`;
+			assert.deepStrictEqual(findings(CommitRules.bodyMaxLineLength(), `fix: y\n\n${near}`), [
+				`body-max-line-length|error|3|body's lines must not be longer than 100 characters, ${expected}`,
+			]);
+			assert.deepStrictEqual(findings(CommitRules.footerMaxLineLength(), `fix: y\n\nRefs: a\n  ${near}`), [
+				`footer-max-line-length|error|4|footer's lines must not be longer than 100 characters, current length is ${near.length + 2}`,
+			]);
+		}
+	});
+
+	it("body-max-line-length and footer-max-line-length: exempt a `Token: Name <email>` trailer line", () => {
+		const name = "x".repeat(100);
+		const trailers = `Signed-off-by: ${name} <ada@example.com>\nCo-authored-by: ${name} <grace@example.com>`;
+		assert.deepStrictEqual(findings(CommitRules.footerMaxLineLength(), `fix: y\n\n${trailers}`), []);
+		assert.deepStrictEqual(findings(CommitRules.bodyMaxLineLength(), `fix: y\n\n${trailers}\n\nprose`), []);
+	});
+
+	it("the trailer exemption is commitlint's: a `Token:` head and an angle-bracketed address that ends the line", () => {
+		const long = "x".repeat(100);
+		for (const near of [
+			`Signed-off-by: ${long} ada@example.com`,
+			`Signed-off-by: ${long} <ada @example.com>`,
+			`Signed-off-by: ${long} <ada@example.com> and more`,
+			`Signed off by: ${long} <ada@example.com>`,
+			`${long} <ada@example.com>`,
+			`Ask <ada@example.com> about ${long}`,
+		]) {
+			assert.deepStrictEqual(findings(CommitRules.bodyMaxLineLength(), `fix: y\n\n${near}\n\nprose`), [
+				`body-max-line-length|error|3|body's lines must not be longer than 100 characters, current length is ${near.length}`,
+			]);
+			assert.deepStrictEqual(findings(CommitRules.footerMaxLineLength(), `fix: y\n\nRefs: a\n  ${near}`), [
+				`footer-max-line-length|error|4|footer's lines must not be longer than 100 characters, current length is ${near.length + 2}`,
+			]);
+		}
+	});
+
+	it("header-max-length: a URL exempts nothing", () => {
+		assert.strictEqual(
+			findings(CommitRules.headerMaxLength(), `fix: https://example.com/${"x".repeat(100)}`).length,
+			1,
+		);
+	});
+
 	it("signed-off-by: requires the trailer, matched case-insensitively", () => {
 		assert.deepStrictEqual(findings(CommitRules.signedOffBy(), "fix: y\n\nbody"), [
 			"signed-off-by|error|3|message must be signed off: add a Signed-off-by trailer",

@@ -33,6 +33,7 @@ import type { LintRule } from "../src/LintRule.js";
 import { MarkdownLint } from "../src/MarkdownLint.js";
 import { rules } from "../src/rules/all.js";
 import { MD009 } from "../src/rules/MD009.js";
+import { MD010 } from "../src/rules/MD010.js";
 import { MD034 } from "../src/rules/MD034.js";
 import { MD049 } from "../src/rules/MD049.js";
 import { MD051 } from "../src/rules/MD051.js";
@@ -339,6 +340,51 @@ describe("hostile inputs to applyFixes", () => {
 			const found = MarkdownLint.lint(text, [MD009]);
 			return () => MarkdownLint.applyFixes(text, found);
 		}, 90_000);
+	});
+});
+
+// The content check parses the fixed text again: once when it keeps every fix, and at most 128 times however many fixes
+// it withholds, so its work follows the text either way.
+describe("hostile inputs to fixReport", () => {
+	it("checks 20,000 fixes that lose nothing in time linear in the fixes", () => {
+		const make = (count: number) => {
+			const source = `# T\n\n${"trailing spaces   \n\n".repeat(count)}`;
+			const findings = MarkdownLint.lint(source, [MD009]);
+			return () => MarkdownLint.fixReport(source, findings);
+		};
+		assert.lengthOf(make(20_000)().withheld, 0);
+		linear(make, 20_000);
+	});
+
+	it("stops at its trial budget when 4,000 fixes all lose content, in time linear in the text", () => {
+		const make = (count: number) => {
+			const source = "text\n\n\tcode\n\n".repeat(count);
+			const findings = MarkdownLint.lint(source, [MD010]);
+			return () => MarkdownLint.fixReport(source, findings);
+		};
+		assert.lengthOf(make(4_000)().withheld, 4_000);
+		linear(make, 4_000);
+	});
+
+	// 40,000 references to one 40,000-character URL would spell out 1.6 billion characters, one definition per reference.
+	it("reads a long definition once for all its references, in time linear in the text", () => {
+		linear((count) => {
+			const source = `${"[a][r] ".repeat(count)}.\n\n[r]: /${"u".repeat(count)}\n\nx   \n`;
+			const findings = MarkdownLint.lint(source, [MD009]);
+			assert.lengthOf(findings, 1);
+			return () => MarkdownLint.fixReport(source, findings);
+		}, 40_000);
+	});
+
+	it("reads runs of links, code spans and markers in time linear in the text", () => {
+		for (const unit of ["![b](/u#x) `c` ", "`-` * ", "########"]) {
+			linear((count) => {
+				const source = `${unit.repeat(count)}.\n\nx   \n`;
+				const findings = MarkdownLint.lint(source, [MD009]);
+				assert.lengthOf(findings, 1);
+				return () => MarkdownLint.fixReport(source, findings);
+			}, 20_000);
+		}
 	});
 });
 

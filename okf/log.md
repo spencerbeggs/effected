@@ -25,6 +25,15 @@
 * Updated xdg stays independent of core UserDirectories
 * Added ActionCache.save looks the key up before it packs, and still reserves after
 * Updated actions-storage
+* Updated @effected/cli-kit
+* Updated @effected/kit
+* Updated @effected/markdown-lint
+* Updated @effected/mcp-kit
+* Updated Every git constructor and error path carries the redaction mask
+* Updated Observability standards
+* Updated The build artifacts: dist/prod, targets.json, issues.json and the journals
+* Updated The effected schema commands: build, check and validate
+* Updated git
 
 ## 2026-12-23
 

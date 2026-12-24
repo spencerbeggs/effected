@@ -522,15 +522,17 @@ const staleSchemastore = (result: PackedInstallResult) =>
 		yield* fs.writeFileString(manifestPath, JSON.stringify({ ...manifest, version: STALE_VERSION }));
 		const stampPath = `${directory}/package/internal/version.js`;
 		const stamp = yield* fs.readFileString(stampPath);
-		assert.include(stamp, `"${manifest.version}"`, "the built stamp is a literal this can rewrite");
-		yield* fs.writeFileString(stampPath, stamp.replaceAll(`"${manifest.version}"`, `"${STALE_VERSION}"`));
+		// A local build of a bumped package marks its manifest `+next.<version>`; the stamp keeps the plain version.
+		const tool = manifest.version.replace(/\+next\..*$/, "");
+		assert.include(stamp, `"${tool}"`, "the built stamp is a literal this can rewrite");
+		yield* fs.writeFileString(stampPath, stamp.replaceAll(`"${tool}"`, `"${STALE_VERSION}"`));
 		const stale = `${result.scratch}/stale-schemastore.tgz`;
 		// `--no-xattrs`: macOS bsdtar stores a file's extended attributes (the
 		// `com.apple.provenance` a write here carries) as binary PAX headers, and
 		// pnpm refuses the tarball ("PAX extended header is not UTF-8"). GNU tar
 		// takes the flag too.
 		yield* tar(["--no-xattrs", "-czf", stale, "-C", directory, "package"]);
-		return { stale, tool: manifest.version };
+		return { stale, tool };
 	});
 
 /**

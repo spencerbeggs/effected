@@ -44,14 +44,20 @@ sources:
     last_modified: "2026-12-14T00:00:00Z"
   - id: http-metrics
     resource: ../../packages/http/src/HttpMetrics.ts
+  - id: span-results
+    resource: ../../__test__/span-results-copies.test.ts
+  - id: owner-ruling-span-values
+    resource: https://github.com/spencerbeggs/effected/issues/1818
+    author: human:spencer
+    last_modified: "2026-12-24T00:00:00Z"
   - id: spawn-metrics-copies
     resource: ../../__test__/spawn-metrics-copies.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T18:27:13Z
+  at: 2026-12-24T22:35:13Z
 x-okfit-integrity:
   generated:
-    body: 1592f31d1344b0c8
+    body: 4fb0ff36f276595f
 ---
 
 # Observability standards
@@ -378,6 +384,32 @@ rare and low-level, not a default performance optimization.
 - Strip userinfo, query strings and fragments from URLs. Prefer
   `url.template`.
 - Error attributes carry the tag and a fixed message.
+- **Through a carrier, no live value reaches the exit a span ends
+  with.**[^owner-ruling-span-values] A success ends with `Exit.void`, and a
+  failure holds each error's name, message, stack trace and `reason` tag as a
+  plain object in place of the error. Each carrier applies this to the tracer
+  of the layer it is handed: `cli-kit`'s `CliRuntime.main` and `kit`'s
+  `ProcessTelemetry.make` (and through it `mcp-kit`'s `McpTelemetry.make` and
+  a Language Server) with `kit`'s `TelemetryRedaction.withoutValues`, and
+  `github-actions`' `Action.run` with a copy of the rule in its own
+  `internal/spanResults.ts`, because it takes no edge to `kit`. The root
+  `span-results-copies` test runs both over one table of exits and fails when
+  they differ.[^span-results] The rule has no opt-out and covers every span
+  the tracer is given: the kit's, the application's, and core's HTTP client
+  span, whose response and whose `HttpClientError` both hold the live request
+  and its `authorization` header. Status, timing, attributes, events, links
+  and an interrupt-only exit are unchanged, and core's OTLP exporter sends
+  what it sent before.
+  - A tracer the application wrapped in `TelemetryRedaction.layer` is left
+    alone, so its redactor reads the program's own error and runs once.
+  - The text of a failure is still exported: a message that quotes a secret
+    or a path carries it. `TelemetryRedaction.layer` redacts that.
+  - It does not cover a tracer installed without a carrier, one installed in
+    another layer of a carrier (`CliRuntime.main`'s `platform`, a layer the
+    program itself provides), a tracer's own `context` hook, which sees the
+    running fiber, or the live cause a logger is handed. A library therefore
+    still keeps a credential out of its own span: the subprocess rule below
+    stands, and a credential mint runs its request with tracing off.
 - **No span exit holds what a child process printed.**[^owner-ruling-output]
   Two halves, both required:
   - An error's `message` never carries subprocess output. The output stays
@@ -528,6 +560,14 @@ one is a minor. A refactor with identical telemetry output is a patch.
     ruling forbade; `github-actions`' own HTTP clients join the outbound
     family; the subprocess module stays copied, held by a root drift test;
     `http.duration` keeps its two meanings.
+[^span-results]: `__test__/span-results-copies.test.ts`, over
+    `packages/kit/src/TelemetryRedaction.ts` and
+    `packages/github-actions/src/internal/spanResults.ts`.
+[^owner-ruling-span-values]: Owner's ruling on
+    [#1818](https://github.com/spencerbeggs/effected/issues/1818),
+    2026-12-24: the carriers strip failed spans by default as well as
+    successful ones, and `github-actions` keeps its copy, held by a drift
+    test.
 [^http-metrics]: `packages/http/src/HttpMetrics.ts` — `HttpInstruments`,
     `HttpMetrics.instrument`, `instrumentWithBody`, `observeAttempt`,
     `recordRetry`, `methodTag` and `statusClass`.

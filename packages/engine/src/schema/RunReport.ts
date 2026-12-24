@@ -71,9 +71,11 @@ export class RunOverride extends Schema.Class<RunOverride>("RunOverride")({
  * What the run did with one schema.
  *
  * - `written` / `unchanged` — the `build` outcomes when the run wrote.
- * - `would-write` — `check` mode: a build would touch the file.
- * - `drift` — the drift policy refused it (and, under `onDrift: "error"`,
- *   held everything else).
+ * - `would-write` — `check` mode: a build would touch the file, a drifting
+ *   one under `onDrift: "warn"` included.
+ * - `drift` — a schema whose rules do not let it write, in a run that wrote
+ *   nothing: `onDrift: "error"` refused it and held everything else, or a
+ *   sibling failed its gate.
  * - `held` — the run wrote nothing because ANOTHER schema failed its gate
  *   or drifted under `onDrift: "error"`; this one was clean and would
  *   otherwise have been written. Reported by both modes: `check` reports
@@ -105,7 +107,7 @@ export class SchemaReport extends Schema.Class<SchemaReport>("SchemaReport")({
 	 * `refuse`, since there is nothing to bump.
 	 */
 	action: Schema.Literals(["write", "bump", "refuse"]),
-	/** `drift` exactly when `action` is not `write`; a written schema under `onDrift: "warn"` keeps `"drift"`. */
+	/** `drift` exactly when `action` is not `write`; under `onDrift: "warn"` a schema that is written, or would be, keeps `"drift"`. */
 	verdict: Schema.Literals(["write", "drift"]),
 	outcome: Schema.Literals(["written", "unchanged", "would-write", "drift", "held", "gate-failed"]),
 	/**

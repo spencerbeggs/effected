@@ -368,6 +368,10 @@ export interface MainOptions<RP, EP> extends ReportFailuresOptions {
 	 * A failure while releasing it changes nothing about the run's output or its exit code: it is logged at `Debug` and
 	 * dropped. The layer is released when the program is interrupted, too.
 	 *
+	 * The layer's tracer is handed no live value in the exit a span ends with, whichever library opened the span: a
+	 * success is empty, and a failure holds each error's name, message, stack trace and `reason` tag in place of the
+	 * error. Wrap the layer in `TelemetryRedaction.layer` from `@effected/kit` to redact that text too.
+	 *
 	 * Which spans it is told of as sampled is the program's `Tracer.MinimumTraceLevel`. A level this layer sets is left
 	 * in force unless `env.trace` sets one, which wins.
 	 *
@@ -948,7 +952,13 @@ export class CliRuntime {
 		const report = CliRuntime.reportFailures(options);
 		// Built over the platform it shares with the program: the build runs first, so the platform's provide inside reuses it.
 		const telemetry =
-			options.telemetry === undefined ? undefined : Layer.provide(telemetryLayer(options.telemetry), options.platform);
+			options.telemetry === undefined
+				? undefined
+				: Layer.provide(
+						// Its tracer is handed no live value or error in the exit a span ends with.
+						TelemetryRedaction.withoutValues(telemetryLayer(options.telemetry)),
+						options.platform,
+					);
 		// The carrier, when the bin says how it was installed: provided to the program, and named by `--version`.
 		const carried = options.distribution === undefined ? program : withCarrier(program, options.distribution);
 		const run = Effect.gen(function* () {

@@ -6,16 +6,23 @@
 // interaction that `Run.detach` rests on. Nothing here re-tests classification
 // logic — that lives in the unit suite over a scripted spawner.
 
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { SpawnFaults } from "@effected/testing";
+import { SourceProcess, SpawnFaults } from "@effected/testing";
 import { Cause, Deferred, Effect, Exit, Fiber, Option, Redacted, Schema, Sink, Stdio, Stream, Tracer } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { CommandFailedError, CommandOutputError, Run } from "../../src/Run.js";
 
 /** The real platform services, built once for the file. */
 const Platform = NodeServices.layer;
+
+/** A program that detaches a child and has nothing left to do. */
+const detachParent = fileURLToPath(new URL("./fixtures/detach-parent.ts", import.meta.url));
 
 /** Runs a program against the real spawner. */
 const live = <A, E>(program: Effect.Effect<A, E, ChildProcessSpawner.ChildProcessSpawner>): Effect.Effect<A, E> =>
@@ -455,6 +462,68 @@ describe("Run.detach lifecycle", () => {
 				assert.isFalse(isAlive(Number(pid)), "a referenced child must not survive its scope");
 			}),
 		15_000,
+	);
+});
+
+describe("Run.detach and a stream the command leaves unset", () => {
+	/** Kills `pid` if it still runs. */
+	const reap = (pid: number) =>
+		Effect.sync(() => {
+			try {
+				process.kill(pid, "SIGKILL");
+			} catch {
+				// already gone
+			}
+		});
+
+	it.effect(
+		"a child that writes past any pipe's buffer finishes, with nobody reading",
+		() =>
+			Effect.gen(function* () {
+				const dir = yield* Effect.acquireRelease(
+					Effect.sync(() => mkdtempSync(join(tmpdir(), "effected-detach-"))),
+					(path) => Effect.sync(() => rmSync(path, { recursive: true, force: true })),
+				);
+				const marker = join(dir, "done");
+				// The write is synchronous, so over a pipe nobody reads the child stops there and never writes its marker.
+				const script = `const fs = require("node:fs"); fs.writeSync(1, "x".repeat(1 << 20)); fs.writeFileSync(${JSON.stringify(marker)}, "")`;
+				yield* Effect.acquireRelease(live(Run.detach(node(script))), (pid) => reap(Number(pid)));
+				// Bounded, so a blocked child fails the assertion rather than the test's deadline.
+				for (let turn = 0; turn < 200 && !existsSync(marker); turn++) yield* realDelay(50);
+				assert.isTrue(existsSync(marker), "the child never got past its write");
+			}),
+		30_000,
+	);
+
+	/** Whether the child `detach-parent.ts` detached is still alive once that program itself has ended. */
+	const outlivesParent = (life: number, ...stdout: ReadonlyArray<string>) =>
+		Effect.gen(function* () {
+			const parent = yield* SourceProcess.run(detachParent, { args: [String(life), ...stdout] });
+			assert.strictEqual(parent.exitCode, 0, parent.stderr);
+			const pid = Number(parent.stdout.trim());
+			assert.isAbove(pid, 0);
+			const alive = isAlive(pid);
+			yield* reap(pid);
+			return alive;
+		}).pipe(Effect.provide(Platform));
+
+	it.effect(
+		"the caller's program ends while the child still runs",
+		() =>
+			Effect.gen(function* () {
+				// Held open by a pipe, the program would end only after the child had.
+				assert.isTrue(yield* outlivesParent(15_000), "the program ended only once its detached child had");
+			}),
+		60_000,
+	);
+
+	it.effect(
+		"a stream set to a pipe is still a pipe, and still holds the program open",
+		() =>
+			Effect.gen(function* () {
+				assert.isFalse(yield* outlivesParent(1_000, "pipe"));
+			}),
+		60_000,
 	);
 });
 

@@ -23,4 +23,4 @@ const open = (url: string) =>
 
 ## Documentation
 
-- `Run.detach` now states that its error's `cause` can hold the whole command line, and that the span ends with it. Pass a sensitive argument as a `Redacted`
+- `Run.detach` now states that its error holds the command's arguments, and that the span ends with them. Pass a sensitive argument as a `Redacted`

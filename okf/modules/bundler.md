@@ -27,10 +27,10 @@ sources:
     title: "The source-sibling spike, run with EFFECTED_SPIKE=1"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T17:55:15Z
+  at: 2026-12-24T22:35:13Z
 x-okfit-integrity:
   generated:
-    body: dab8920e6d0768e0
+    body: 1f1cc747c86d03cf
 ---
 
 # @effected/bundler
@@ -64,7 +64,7 @@ Module-per-concept under `src/` groups, with `Bundler.ts` the orchestrator over 
 | `exe/` | single-executable (SEA) builds |
 | `report/` | the issue collector, `issues.json`, and `progress.ts`: `BundlerProgress`, the internal `PassTracker` that emits it, and `PassTracking`, the part of it a `buildTargetGroups` seam is handed |
 | `journal/` | the two `.cache/effected/*.jsonl` journals, the `build` and `action` events, and `BuildJournal.previous` |
-| `changesets/` | optimistic next versions through `@effected/changesets` |
+| `changesets/` | next versions through `@effected/changesets`, for the optimistic API model and [a local build's manifest](../interfaces/build-artifacts.md#the-next-version-in-a-local-manifest) |
 | `action/` | GitHub Action builds on rolldown, and `progress.ts`: `ActionProgress`. `ActionManifestPath.ts` resolves the `[action] manifest` key (confined to the workspace root by `@effected/walker`'s `confineReal`, failing `ManifestPathError`), checks its `runs` paths from its own directory, and writes the persisted copy with those paths rewritten through `@effected/yaml`'s `YamlFormat` ([the manifest](../interfaces/effected-toml.md#the-action-manifest)) |
 
 ## Progress and the report's numbers
@@ -166,6 +166,23 @@ The edge this leaves: **a sibling's public function whose return type its entry 
 
 The kit's own gate also catches this class: each package builds after `types:check:src`, a typecheck without `__test__` with `declaration` on, which reports TS2883. A typecheck that includes tests can hide it, because a test importing the package the inferred type names makes the name reachable. The bundler check covers a consumer with no such gate. The full kit built with no `inferred-any-export` on 2026-12-06, and no per-module declaration in it is typed `any`.[^inferred-any-e2e]
 
+## The `.cjs` of a dual package
+
+**With `format = ["esm", "cjs"]` the declaration pass writes the published `.cjs`, over the JS pass's.** tsdown's `dtsOnly` drops only the ES module chunks. The two files differ: the JS pass emits one file per module, the declaration pass one bundled file per entry. So the pass is given what decides that file's bytes in the JS pass: `minify`, the version stamp that keeps an inlined package's own version, the interop plugins and the control-byte escape. Without the first two, a minified package shipped an unminified `index.cjs`, and a package inlined by `bundle` reported the bundling package's version there while `index.js` reported its own.
+
+- **Dropping the re-emitted `.cjs` was rejected:** the per-module file would take its place, changing what every dual package publishes.
+- `minify` is passed only when it is on. An explicit `false` replaces tsdown's `dce-only` default and rewrites unminified output.
+- Declarations are byte-identical with it on and off, since tsdown minifies none.
+
+## Control bytes in a package
+
+**A package build escapes raw control bytes in every JS and declaration file it writes, minified or not** (#1820). Rolldown prints some controls raw in any mode: `"\x01"` and `"\x7f"` came out as bytes in `index.js`, `index.cjs` and a loose file with `minify` off and on, and the declaration pass printed `"\x1b["` raw in a literal type. `passes/escape-controls-plugin.ts`, the plugin [the action bundle](#action-bundle-spike) uses, therefore runs in the JS, declaration and loose-file passes, after the configured plugins.
+
+- **The declaration pass needs it for more than declarations.** Under a dual format it writes the `.cjs` again over the JS pass's. tsdown emits the `.d.cts` from a separate build that takes no `plugins`, so the pass adds the plugin there through `inputOptions`.
+- **What has no escape is a warning, `bundle-control-bytes`.** A comment and a tagged template's text keep their bytes. Each group reports one warning per file, from the last pass that wrote it, so the offsets are the published file's. A chunk rolldown's parser refuses keeps its bytes and is reported the same way.
+- **It is never fatal, under `ci: true` either.** The two `ciFatal` codes mean the published types are wrong. Here the package works, the byte may sit in a dependency's licence comment, and a package build has no allow list for it, so a fatal finding could leave an author no way to release. It follows `exports-pattern-unmatched`.
+- The SEA binary and files copied from `public/` or by `copy` are not read.
+
 ## Action bundle spike
 
 **Verdict, measured 2026-11-06, spike closed: rolldown bundles silk-release-action's five entries, one self-contained ESM file each, smaller than rspack and with the same runtime behaviour as far as a run can get. It takes one setting that its default gets wrong silently: `resolve.mainFields` must lead with `module`.** The spike is `packages/bundler/__test__/e2e/action-spike.e2e.test.ts`, opt-in through `EFFECTED_ACTION_SPIKE`.
@@ -194,7 +211,7 @@ Every bundle imports from a directory outside the checkout with no `GITHUB_*` va
 - **One build per entry**, with `codeSplitting: false`, plus `dist/package.json` holding `{ "type": "module" }`.
 - **`ignore` as a `resolveId` and `load` plugin.** A virtual module needs no stub file on disk. Both stubs reached `main` and neither loaded at import. A package imported statically rather than through a guarded `require` or `import()` would throw at load.
 - **`comments: { legal: true, annotation: false, jsdoc: false }`.** It keeps license banners inline, 4 `/*!` blocks in `main` against rspack's 3, with no sidecar file to fold back. `legalComments` is deprecated in favor of it. Comments marked `@preserve`, such as `v8 ignore` ones, stay too, as they do under rspack.
-- **Raw control bytes escaped after minification.** Rolldown's printer and minifier write control characters raw, however the source builds them. `action/escape-controls-plugin.ts` rewrites those in literals to `\xNN` in `generateBundle`, which sees each chunk as minified and its map as the asset to be written, so no `renderChunk` hook would do: that one runs before the minifier. It finds the literals with rolldown's own parser, only when the chunk holds such a byte, and shifts the map's columns, counting lines by every ECMAScript line terminator as rolldown does. `Bundler.build`'s tsdown passes carry no such step.
+- **Raw control bytes escaped after minification.** Rolldown's printer and minifier write control characters raw, however the source builds them. `passes/escape-controls-plugin.ts` rewrites those in literals to `\xNN` in `generateBundle`, which sees each chunk as minified and its map as the asset to be written, so no `renderChunk` hook would do: that one runs before the minifier. It finds the literals with rolldown's own parser, only when the chunk holds such a byte, and shifts the map's columns, counting lines by every ECMAScript line terminator as rolldown does. The package passes run it too ([control bytes in a package](#control-bytes-in-a-package)).
 - **Circular-dependency checks off, or filtered to first-party modules.** Turned on, they report only third-party cycles here.
 
 Three rspack workarounds have no counterpart. A CJS `require` of a builtin goes through `createRequire(import.meta.url)` and has real CommonJS semantics, `import.meta.url` stays a runtime expression, and a computed `import()` stays native, which is why `[action.build]` has no `nativeDynamicImports`. The fixture runs all three.

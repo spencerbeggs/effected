@@ -123,7 +123,21 @@ const everything = MarkdownLint.lint(source, rules);
 if (uncovered.length > 0) console.log(`not checked: ${uncovered.join(", ")}`);
 ```
 
-`MarkdownLint.applyFixes(source, findings)` applies the findings' fixes the way `markdownlint-cli2 --fix` does, including its line-ending normalization.
+`MarkdownLint.applyFixes(source, findings)` applies the findings' fixes the way `markdownlint-cli2 --fix` does, including its line-ending normalization. Like markdownlint, it does not check what a fix does to the document, and a few of markdownlint's own fixes lose content: `MD010` turns the tab of a tab-indented code block into one space, which makes the code a paragraph.
+
+`MarkdownLint.fixReport(source, findings)` applies the same fixes, parses the result again and withholds each fix that would lose content:
+
+```ts
+import { MD010 } from "@effected/markdown-lint/rules";
+
+const source = "a\tb\n\n\tcode();\n";
+const { text, withheld } = MarkdownLint.fixReport(source, MarkdownLint.lint(source, [MD010]));
+// text: "a b\n\n\tcode();\n"
+console.log(withheld.map(({ diagnostic, reason }) => [diagnostic.ruleNames[0], diagnostic.lineNumber, reason]));
+// [ [ "MD010", 3, "content-change" ] ]
+```
+
+It keeps the front matter, every word in order and the kind of text it is in (prose, inline code, code block, HTML), and every link and image destination. Structure, punctuation, white space and letter case are not compared, because rules change them on purpose. A custom rule whose fix changes words is therefore withheld: apply it with `applyFixes`. Pass `dialect` and `frontmatter` as you passed them to `lint`.
 
 ## Read config files
 
@@ -165,7 +179,7 @@ markdownlint-cli2's own options files (`.markdownlint-cli2.*`) and JavaScript co
 - `LintContext` / `LintReport` / `LintFrontmatter` — what a check reads, and what it reports through `context.diagnostic`.
 - `LintDiagnostic` / `LintFixInfo` / `LintRange` — one finding, in markdownlint's `onError` fields.
 - `PositionMapping` — offsets to `lineNumber`, `column`, `range` and `fixInfo`, and `lineStart(lineNumber)`; `of(source)` or `fromDocument(document)`.
-- `MarkdownLint` — `lint`, `lintDocument`, `lintEffect` and `applyFixes`, the programmatic host, with `MarkdownLintOptions` (`name`, `dialect`, `frontmatter`, `config`, `noInlineConfig`) and `MarkdownLintDocumentOptions`.
+- `MarkdownLint` — `lint`, `lintDocument`, `lintEffect`, `applyFixes` and `fixReport`, the programmatic host, with `MarkdownLintOptions` (`name`, `dialect`, `frontmatter`, `config`, `noInlineConfig`) and `MarkdownLintDocumentOptions`.
 - `LintConfig` / `InlineDirectives` — markdownlint's configuration object and inline comments, resolved per rule and per line; `LintSeverity`, `LintConfigRecord`, `EffectiveLintConfig`.
 - `MarkdownlintAdapter` — `rule` and `rules`, to markdownlint custom rules, with `MarkdownlintAdapterOptions` and the structural markdownlint types (`MarkdownlintRule`, `MarkdownlintRuleParams`, `MarkdownlintOnError`, `MarkdownlintErrorInfo`, `MarkdownlintFixInfo`).
 

@@ -60,6 +60,10 @@ export interface McpTelemetryOptions<ROut, E> {
  * A logger the layer adds by merging with the installed ones, as core's OTLP logger does, merges with Effect's default
  * loggers, not the server's: pass the server's own as {@link McpTelemetryOptions.loggers}.
  *
+ * The layer's tracer is handed no live value in the exit a span ends with, whichever library opened the span: a success
+ * is empty, and a failure holds each error's text in place of the error. Wrap the layer in `TelemetryRedaction.layer`
+ * from `@effected/kit` to redact that text too.
+ *
  * One helper serves one server: bind the result to a `const` once, at module level. A second build of
  * {@link McpTelemetry.layer}, while the first is open (in a second memo map, as `Layer.fresh` or a second harness
  * makes), after it was released, or after it failed, dies with a defect that says to call {@link McpTelemetry.make}

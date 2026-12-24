@@ -3,9 +3,9 @@ import { Yaml } from "@effected/yaml";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
 import type { ActionConfig } from "../config/ActionConfig.js";
+import { describeControlBytes } from "../internal/control-bytes.js";
 import { ActionManifestPath } from "./ActionManifestPath.js";
 import { ActionYml } from "./ActionYml.js";
-import { hexEscape, isControlByte } from "./control-bytes.js";
 import { invalidWorkerName, workerSource } from "./entries.js";
 import type { ValidationErrorCode, ValidationWarningCode } from "./validation-codes.js";
 
@@ -73,37 +73,6 @@ const parseSize = (size: string): number | undefined => {
 const formatBytes = (bytes: number): string => {
 	if (bytes < 1024) return `${bytes} B`;
 	return bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-};
-
-/** How many offsets a control-byte warning names, and how many of them it quotes. */
-const MAX_OFFSETS = 10;
-const MAX_EXCERPTS = 3;
-/** How many bytes of context an excerpt takes on each side of the byte. */
-const EXCERPT_RADIUS = 32;
-
-/** A control's name for a message: `NUL`, else `U+001B` and the like. */
-const controlName = (byte: number): string =>
-	byte === 0 ? "NUL" : `U+${byte.toString(16).toUpperCase().padStart(4, "0")}`;
-
-/** Every C0 control and DEL in `text` written as a visible escape, so an excerpt is one printable line. */
-const visible = (text: string): string =>
-	text.replace(
-		// biome-ignore lint/suspicious/noControlCharactersInRegex: the controls are what it makes visible
-		/[\u0000-\u001f\u007f]/g,
-		(char) => hexEscape(char.charCodeAt(0)),
-	);
-
-/**
- * The text around the byte at `offset`, cut on UTF-8 character boundaries. A C0 byte is never part of a multi-byte
- * sequence, so the offset itself is always a boundary.
- */
-const excerpt = (bytes: Uint8Array, offset: number): string => {
-	const isContinuation = (at: number): boolean => ((bytes[at] ?? 0) & 0xc0) === 0x80;
-	let start = Math.max(0, offset - EXCERPT_RADIUS);
-	while (start < offset && isContinuation(start)) start++;
-	let end = Math.min(bytes.length, offset + EXCERPT_RADIUS + 1);
-	while (end < bytes.length && isContinuation(end)) end++;
-	return visible(new TextDecoder().decode(bytes.subarray(start, end)));
 };
 
 /** A finding under a code `validation-codes.ts` lists, which is what keeps `validation.allow`'s keys complete. */
@@ -398,31 +367,12 @@ export class ActionValidation {
 		bundles: ReadonlyArray<{ readonly entry: string; readonly outputPath: string; readonly bytes: Uint8Array }>,
 	): ReadonlyArray<ValidationIssue> {
 		return bundles.flatMap((bundle) => {
-			// One pass: every offset counted, the first MAX_OFFSETS described with their 1-based line and byte column.
-			const listed: Array<string> = [];
-			let found = 0;
-			let line = 1;
-			let lineStart = 0;
-			for (let at = 0; at < bundle.bytes.length; at++) {
-				const byte = bundle.bytes[at] ?? 0x20;
-				if (byte === 0x0a) {
-					line++;
-					lineStart = at + 1;
-				} else if (isControlByte(byte)) {
-					if (found < MAX_OFFSETS) {
-						const where = `${controlName(byte)} at byte ${at} (line ${line}, column ${at - lineStart + 1})`;
-						listed.push(found < MAX_EXCERPTS ? `${where} in "${excerpt(bundle.bytes, at)}"` : where);
-					}
-					found++;
-				}
-			}
-			if (found === 0) return [];
-			const more = found > MAX_OFFSETS ? `; and ${found - MAX_OFFSETS} more` : "";
-			const count = `${found} raw control byte${found === 1 ? "" : "s"}`;
+			const found = describeControlBytes(bundle.bytes);
+			if (found === undefined) return [];
 			return [
 				issue(
 					"BUNDLE_CONTROL_BYTES",
-					`Bundle '${bundle.entry}' holds ${count} the build could not escape, which git and text tools may refuse: ${listed.join("; ")}${more}`,
+					`Bundle '${bundle.entry}' holds ${found.count} the build could not escape, which git and text tools may refuse: ${found.where}`,
 					bundle.outputPath,
 					"The build escapes a control character in a string, an untagged template and a regular expression, so this one is in a comment or a tagged template's text: take it out of the comment, or pass it to the template as a substitution. If a dependency holds it, allow the code under [action.validation.allow]",
 				),

@@ -75,7 +75,11 @@
 | `MD060` | Variable | MD060 `table-column-style`: table pipes are used consistently. | from `@effected/markdown-lint/rules` — table-column-style, table column style, pipe alignment, aligned compact tight |
 | `MarkdownLint` | Class | The programmatic lint host: run `LintRule`s over markdown and collect their `LintDiagnostic`s. Not instantiable. | lint markdown programmatically without markdownlint, run rules over a string or parsed document |
 | `MarkdownLintDocumentOptions` | Interface | Options for `MarkdownLint.lintDocument`. | |
+| `MarkdownLintFixOptions` | Interface | Options for `MarkdownLint.fixReport`: how the findings' source was read, so the check reads it the same way. | |
+| `MarkdownLintFixReport` | Interface | What `MarkdownLint.fixReport` did: the fixed `text`, and the fixes it `withheld`, in the order their findings were given. | |
 | `MarkdownLintOptions` | Interface | Options for `MarkdownLint.lint`. | |
+| `MarkdownLintWithheldFix` | Interface | A fix `MarkdownLint.fixReport` did not apply: the finding that carries it, and the reason. | |
+| `MarkdownLintWithheldReason` | TypeAlias | Why `MarkdownLint.fixReport` left a fix out. `"content-change"`: applying it on top of the fixes already kept loses content. `"unverified"`: the re-parse budget ran out before it could be checked, or the source itself does not parse. | |
 | `MarkdownlintAdapter` | Class | Run `LintRule`s inside markdownlint. Not instantiable. | run a kit lint rule inside markdownlint-cli2 or vs code as a custom rule |
 | `MarkdownlintAdapterOptions` | Interface | Options for `MarkdownlintAdapter.rule`. | |
 | `MarkdownlintConfigError` | Class | A markdownlint configuration file could not be read or resolved. | from `@effected/markdown-lint/config` — markdownlint config read failure, unreadable parse extends-cycle too-large unsupported |

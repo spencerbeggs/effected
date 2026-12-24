@@ -75,7 +75,10 @@ level from an environment variable for any entry point.
 - Never record content, tokens or filesystem paths in your own attributes. The kit records none, and an exporter ships
   every attribute off the machine.
 - A successful span's exit holds the value its effect produced, and some kit spans produce file contents, response
-  bodies or tokens. Core's OTLP exporter sends no value. Before you install a tracer or a bridge that records results,
+  bodies or tokens; a failed span's exit holds the live error. Core's OTLP exporter sends no value. A tracer in the
+  layer you hand a carrier receives neither: a success ends with no value, and a failure with each error's name,
+  message, stack and reason tag in place of the error. Before you install a tracer or a bridge that records results
+  without a carrier, or in another layer, wrap its layer in `TelemetryRedaction.withoutValues` from `@effected/kit` and
   read [what a span's exit holds](references/reading.md#what-a-spans-exit-holds).
 - A failed span exports its error's message as its status message, and the message and stack trace again as an
   `exception` event; a log line that carries a cause exports them too. Both often name an absolute path. Wrap the

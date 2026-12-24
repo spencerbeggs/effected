@@ -523,7 +523,10 @@ describe("RunOnce.commandSync", () => {
 		assert.isTrue(Result.isFailure(result));
 		if (Result.isFailure(result)) {
 			assert.strictEqual(result.failure.kind, "spawn");
-			assert.strictEqual(result.failure.cause, timedOut);
+			// A scrubbed copy: the runner's own error can hold the argv.
+			const cause = result.failure.cause as NodeJS.ErrnoException;
+			assert.strictEqual(cause.code, "ETIMEDOUT");
+			assert.strictEqual(cause.message, timedOut.message);
 		}
 	});
 });

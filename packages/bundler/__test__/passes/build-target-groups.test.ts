@@ -292,7 +292,7 @@ describe("buildTargetGroups", () => {
 		);
 	}, 30_000); // real fs (mkdtemp + manifest read) can starve past the 5s default under full-suite load
 
-	it("never sets rolldown inputOptions on any pass (JSX is applied via the tsconfig, issue #170)", async () => {
+	it("sets no rolldown inputOptions on an ESM build (JSX is applied via the tsconfig, issue #170)", async () => {
 		const captured: Array<{ inputOptions: unknown }> = [];
 		const build = (async (cfg: { inputOptions?: unknown }) => {
 			captured.push({ inputOptions: cfg.inputOptions });
@@ -307,7 +307,8 @@ describe("buildTargetGroups", () => {
 			build,
 		});
 		// A top-level `jsx` in rolldown inputOptions is invalid ("Expected never"); the build must
-		// never forward one — every pass leaves inputOptions undefined.
+		// never forward one — every pass leaves inputOptions undefined. A dual build sets it on the dts pass, only to
+		// reach tsdown's own `.d.cts` build with a plugin.
 		assert.isAbove(captured.length, 0);
 		for (const c of captured) assert.isUndefined(c.inputOptions);
 	});

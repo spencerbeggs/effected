@@ -29,7 +29,7 @@ sources:
   - id: action-builder
     resource: ../../packages/bundler/src/action/ActionBuilder.ts
   - id: escape-controls
-    resource: ../../packages/bundler/src/action/escape-controls-plugin.ts
+    resource: ../../packages/bundler/src/passes/escape-controls-plugin.ts
   - id: build-watch
     resource: ../../packages/engine/src/build/BuildWatch.ts
   - id: cli-watch
@@ -42,10 +42,10 @@ sources:
     resource: ../../packages/cli/src/render/issues.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T17:55:15Z
+  at: 2026-12-24T22:35:13Z
 x-okfit-integrity:
   generated:
-    body: 435386f8be02d901
+    body: a5e37f114aba9f20
 ---
 
 # The effected build commands: package build, action build and action init
@@ -242,7 +242,7 @@ The tools resolve `cwd` against the workspace root, refuse a `cwd` outside it on
 [^action-init]: `packages/engine/src/build/ActionInit.ts`: the files, the refusal, and what `package.json` supplies.
 [^action-init-execute]: `packages/cli/src/commands/action/execute-init.ts`: the report and every exit code.
 [^action-builder]: `packages/bundler/src/action/ActionBuilder.ts`: the step order, strict mode, and what a failed step leaves behind.
-[^escape-controls]: `packages/bundler/src/action/escape-controls-plugin.ts`: what is rewritten, what is left, and the source map.
+[^escape-controls]: `packages/bundler/src/passes/escape-controls-plugin.ts`: what is rewritten, what is left, and the source map.
 [^package-tool]: `packages/mcp/src/tools/package.ts`: the parameters, the lane, the timeout and the refusals.
 [^action-tool]: `packages/mcp/src/tools/action.ts`: the `persist` default and the refusals.
 [^build-watch]: `packages/engine/src/build/BuildWatch.ts`: the watch set, the exclusions, the debounce and the follow-up run.

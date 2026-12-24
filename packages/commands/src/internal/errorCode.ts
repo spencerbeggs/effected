@@ -2,17 +2,20 @@
 // the resolution and filesystem code that branches on one. Platform-free.
 
 /**
- * The `code` property of `error` when it is an object carrying one; `undefined` otherwise. Total: anything can be
- * thrown, so a `code` getter that throws, or a revoked proxy, has no code.
+ * The `key` property of `value` when it is an object; `undefined` otherwise. Total: anything can be thrown, so a
+ * getter that throws, or a revoked proxy, reads as `undefined`.
  */
-export const errorCode = (error: unknown): unknown => {
-	if (typeof error !== "object" || error === null) return undefined;
+export const readField = (value: unknown, key: string): unknown => {
+	if (typeof value !== "object" || value === null) return undefined;
 	try {
-		return (error as { readonly code?: unknown }).code;
+		return (value as Readonly<Record<string, unknown>>)[key];
 	} catch {
 		return undefined;
 	}
 };
+
+/** The `code` property of `error`, read as {@link readField} reads one. */
+export const errorCode = (error: unknown): unknown => readField(error, "code");
 
 /** An error-code constant (`ERR_DLOPEN_FAILED`): bounded and upper-case, so no path or prose a module sets passes. */
 const ERROR_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;

@@ -143,13 +143,9 @@ const catalogGroup = (report: RunReport, cwd: string): ReadonlyArray<Group> => {
 	return rows.length > 0 ? [{ id: "catalog", title: "catalog", list: { skippedNoun: "unchanged" }, rows }] : [];
 };
 
-/** Whether drift is let through: `--on-drift=warn`, and no failed gate, which stops every write. */
-const warnsOnDrift = (report: RunReport): boolean => report.onDrift === "warn" && !report.gateFailed;
-
 const issuesOf = (report: RunReport, cwd: string): ReadonlyArray<Issue> => {
 	const at = (file: string) => ({ file: shown(cwd, file), link: { file: onDisk(cwd, file) } });
 	const merged = report.catalog?.merged;
-	const warned = warnsOnDrift(report);
 	return [
 		...report.schemas.flatMap((schema): ReadonlyArray<Issue> => {
 			if (schema.outcome === "gate-failed") {
@@ -161,17 +157,6 @@ const issuesOf = (report: RunReport, cwd: string): ReadonlyArray<Issue> => {
 					text: `${schema.name} at "${finding.path}": ${finding.message}`,
 				}));
 			}
-			// Before the refusal below: a check keeps the outcome `drift` under `warn`, though a build would write it.
-			if (warned && schema.verdict === "drift") {
-				return [
-					{
-						level: "warning",
-						source: "schema",
-						...at(schema.path),
-						text: `${schema.name}: ${schema.change} drift ${report.mode === "build" ? "written" : "would write"} under --on-drift=warn`,
-					},
-				];
-			}
 			if (schema.outcome === "drift") {
 				return [
 					{
@@ -179,6 +164,17 @@ const issuesOf = (report: RunReport, cwd: string): ReadonlyArray<Issue> => {
 						source: "schema",
 						...at(schema.path),
 						text: `${schema.name}: ${schema.change} change${schema.version !== undefined ? ` at ${schema.version}` : ""}, ${driftAction(schema)}`,
+					},
+				];
+			}
+			// Drift that was not refused is drift `--on-drift=warn` let through.
+			if (schema.verdict === "drift") {
+				return [
+					{
+						level: "warning",
+						source: "schema",
+						...at(schema.path),
+						text: `${schema.name}: ${schema.change} drift ${OUTCOME[schema.outcome].label} under --on-drift=warn`,
 					},
 				];
 			}
@@ -334,17 +330,13 @@ export const fromSchemaRun = (
 	const { report, verdict } = result;
 	const { cwd } = options;
 	const issues = issuesOf(report, cwd);
-	const drifted = warnsOnDrift(report) ? [] : report.schemas.filter((schema) => schema.outcome === "drift");
+	const drifted = report.schemas.filter((schema) => schema.outcome === "drift");
 	const kinds = [...new Set(drifted.map((schema) => schema.change))].filter(
 		(change) => change === "annotations" || change === "contract",
 	);
 	const failed = verdict !== "ok";
 	const stale = staleOf(report);
-	const wouldWrite =
-		stale.catalog > 0 ||
-		report.schemas.some(
-			(schema) => schema.outcome === "would-write" || (schema.outcome === "drift" && warnsOnDrift(report)),
-		);
+	const wouldWrite = stale.catalog > 0 || report.schemas.some((schema) => schema.outcome === "would-write");
 	return {
 		...header(report.mode, report.configPath, cwd),
 		timestamp: options.startedAt,

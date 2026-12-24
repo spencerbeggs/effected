@@ -131,7 +131,8 @@ export function checkCarrier(root: string): Verdict {
 	const builtManifest = join(carrierDir, "dist/prod/npm/pkg/package.json");
 	const builtVersion = readJson<Manifest>(builtManifest)?.version;
 	if (builtVersion === undefined) reasons.push(`no built manifest at ${relative(root, builtManifest)}`);
-	else if (builtVersion !== sourceVersion)
+	// A local build of a bumped package adds the next version as build metadata: `0.17.0+next.0.18.0`.
+	else if (builtVersion.replace(/\+next\..*$/, "") !== sourceVersion)
 		reasons.push(`built version ${builtVersion} is not the source version ${sourceVersion ?? "(none)"}`);
 
 	const issuesFile = join(carrierDir, "dist/prod/issues.json");

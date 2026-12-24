@@ -6,6 +6,7 @@ import type { MarkdownDialect, MarkdownDocument } from "@effected/markdown";
 import { MarkdownEdit } from "@effected/markdown";
 import { Effect, Option, Result } from "effect";
 import { applyFixes as applyFixesPolicy } from "./internal/apply-fixes.js";
+import { settleFixes } from "./internal/content.js";
 import { alignedReading, lintReading, parseSettings, readSource } from "./internal/host.js";
 import { frontMatterLineCount, maskContent, splitLines } from "./internal/reading.js";
 import type { LintConfigRecord } from "./LintConfig.js";
@@ -86,6 +87,51 @@ export interface MarkdownLintDocumentOptions {
 	 * commonmark passes `dialect: "commonmark"`.
 	 */
 	readonly dialect?: MarkdownDialect;
+}
+
+/**
+ * Options for {@link MarkdownLint.fixReport}: how the findings' source was
+ * read, so the check reads it the same way.
+ *
+ * @public
+ */
+export interface MarkdownLintFixOptions {
+	/** The dialect to parse with; defaults to `"gfm"`, as {@link MarkdownLint.lint} does. */
+	readonly dialect?: MarkdownDialect;
+	/** Read markdownlint's front matter block as front matter; defaults to `true`, as {@link MarkdownLint.lint} does. */
+	readonly frontmatter?: boolean;
+}
+
+/**
+ * Why {@link MarkdownLint.fixReport} left a fix out. `"content-change"`:
+ * applying it on top of the fixes already kept loses content.
+ * `"unverified"`: the re-parse budget ran out before it could be checked, or
+ * the source itself does not parse.
+ *
+ * @public
+ */
+export type MarkdownLintWithheldReason = "content-change" | "unverified";
+
+/**
+ * A fix {@link MarkdownLint.fixReport} did not apply: the finding that carries
+ * it, and the reason.
+ *
+ * @public
+ */
+export interface MarkdownLintWithheldFix {
+	readonly diagnostic: LintDiagnostic;
+	readonly reason: MarkdownLintWithheldReason;
+}
+
+/**
+ * What {@link MarkdownLint.fixReport} did: the fixed `text`, and the fixes it
+ * `withheld`, in the order their findings were given.
+ *
+ * @public
+ */
+export interface MarkdownLintFixReport {
+	readonly text: string;
+	readonly withheld: ReadonlyArray<MarkdownLintWithheldFix>;
 }
 
 const runOf = (options: MarkdownLintDocumentOptions | undefined) => ({
@@ -259,12 +305,71 @@ export class MarkdownLint {
 	 * {@link MarkdownLint.lint} reports them, byte order mark included, which
 	 * is kept. Pure and synchronous.
 	 *
+	 * Like markdownlint, it does not check what a fix does to the document, and
+	 * some of markdownlint's own fixes lose content: MD010 turns the tab of a
+	 * tab-indented code block into one space, which makes the code a paragraph.
+	 * {@link MarkdownLint.fixReport} withholds those.
+	 *
 	 * @param source - The text the findings were reported on.
 	 * @param findings - The findings, from any number of rules, in any order.
 	 * @returns The fixed text.
 	 */
 	static applyFixes(source: string, findings: ReadonlyArray<LintDiagnostic>): string {
 		return applyFixesPolicy(source, findings);
+	}
+
+	/**
+	 * Apply findings' fixes as {@link MarkdownLint.applyFixes} does, but
+	 * withhold each one that would lose content, and report which.
+	 *
+	 * @remarks
+	 * The fixed text is parsed again and compared with the source. It keeps:
+	 *
+	 * - the front matter, but for blank lines after it;
+	 * - every word, in order, and the kind of text it is in: prose, inline
+	 *   code, a code block (with its info string) or raw HTML, comments
+	 *   included. Prose counts image descriptions, link titles, and the
+	 *   destination of a link whose text is not that destination;
+	 * - every link and image destination, in order. A fix may add one.
+	 *
+	 * Rules change the rest on purpose, so it is not compared: the document's
+	 * structure (headings, lists, tables, emphasis, hard breaks), punctuation,
+	 * white space, the case of words and of a link's fragment, and definitions
+	 * nothing refers to. A custom rule whose fix changes words, or adds them,
+	 * has that fix withheld: apply it with {@link MarkdownLint.applyFixes}.
+	 *
+	 * When the fixes together lose content, the set is halved until the fixes
+	 * responsible are found, and only those are withheld, as
+	 * `"content-change"`. `n` fixes cost at most `min(2n - 1, 128)` trial
+	 * parses, one when nothing is lost; a fix not reached within that bound is
+	 * withheld as `"unverified"`, and so is every fix of a source the parser
+	 * refuses.
+	 *
+	 * `text` is always what {@link MarkdownLint.applyFixes} makes of the
+	 * findings not withheld, one line ending throughout included, so with none
+	 * withheld it is markdownlint's own result. A fix that lost its place to
+	 * another under markdownlint's policy is not listed: lint the result again
+	 * to find it. Pure, synchronous and total.
+	 *
+	 * @param source - The text the findings were reported on.
+	 * @param findings - The findings, from any number of rules, in any order.
+	 * @param options - The dialect and front matter setting the source was linted with.
+	 * @returns The fixed text and the withheld fixes.
+	 */
+	static fixReport(
+		source: string,
+		findings: ReadonlyArray<LintDiagnostic>,
+		options?: MarkdownLintFixOptions,
+	): MarkdownLintFixReport {
+		const verdicts = settleFixes(source, findings, parseSettings(options));
+		const kept: Array<LintDiagnostic> = [];
+		const withheld: Array<MarkdownLintWithheldFix> = [];
+		findings.forEach((diagnostic, index) => {
+			const verdict = verdicts[index] ?? "unverified";
+			if (verdict === "applied") kept.push(diagnostic);
+			else withheld.push({ diagnostic, reason: verdict });
+		});
+		return { text: applyFixesPolicy(source, kept), withheld };
 	}
 
 	/**

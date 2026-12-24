@@ -31,6 +31,8 @@ export interface BuildEmittedManifestOptions {
 	readonly drop?: ReadonlyArray<string> | undefined;
 	/** Top-level string keys written over the emitted manifest after `drop`; `name` is carried by `targetGroup`. */
 	readonly set?: Readonly<Record<string, string>> | undefined;
+	/** The version the emitted manifest states instead of the source manifest's own. */
+	readonly version?: string | undefined;
 	/** Which exports emit dual import/require conditions. boolean (uniform) or a Set of export keys (per-entry). */
 	readonly dual?: DualExports | undefined;
 	/** Export keys built into a `<key>/index.*` subdir (e.g. an RSPress `./runtime`). */
@@ -96,7 +98,11 @@ export const buildEmittedManifest: (
 		// A package the build inlined is not installed: the published files hold its code.
 		if (options.bundled !== undefined) base = pruneBundled(base, options.bundled);
 		// Apply the declarative rename so the drop step and the emitted manifest both see it.
-		base = { ...base, name: targetGroup.name };
+		base = {
+			...base,
+			name: targetGroup.name,
+			...(options.version !== undefined ? { version: options.version } : {}),
+		};
 		return transformManifest(base, {
 			// `set` applies whether or not a drop list was passed; the standard stripping still runs only with one.
 			transform:
@@ -118,6 +124,8 @@ export interface EmitManifestOptions {
 	readonly drop?: ReadonlyArray<string> | undefined;
 	/** Top-level string keys written over the emitted manifest after `drop`; `name` is carried by `targetGroup`. */
 	readonly set?: Readonly<Record<string, string>> | undefined;
+	/** The version the emitted manifest states instead of the source manifest's own. */
+	readonly version?: string | undefined;
 	/** Source package dir to read package.json/LICENSE/README from. */
 	readonly sourceDir: string;
 	/** Which exports emit dual import/require conditions. boolean (uniform) or a Set of export keys (per-entry). */
@@ -171,6 +179,7 @@ const emitManifestWith = (
 						devManifest: options.devManifest ?? "preserve",
 						drop: options.drop,
 						set: options.set,
+						version: options.version,
 						dual: options.dual,
 						subdirExports: options.subdirExports,
 						exeRewrite: options.exeRewrite,

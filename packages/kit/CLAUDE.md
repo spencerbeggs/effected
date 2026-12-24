@@ -174,7 +174,13 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   `exportAs` for a carrier whose failure report is a log message, which cli-kit's `CliRuntime` uses) and the
   `TelemetryFailure`, `TelemetryFailureReplacement`, `TelemetryRedactor` and `TelemetryRedactionOptions` types: an
   application's telemetry layer with its tracer and the loggers it adds rewriting each error of a failure before
-  export (#1611). It replaces only each span's `end`, on the inner span, never the span object. The loggers it wraps
+  export (#1611), and each success emptied. `withoutValues` is the same rewriting with a redactor that keeps each error's
+  text, so only the live value and the live error go (#1818): `ProcessTelemetry.make` and cli-kit's `CliRuntime.main`
+  apply it to whatever layer they are handed, and `github-actions` has a copy (`src/internal/spanResults.ts`), having
+  no edge to this package. The root `__test__/span-results-copies.test.ts` fails when the two differ. `layer` and
+  `tracer` mark their tracer with a registered symbol both copies read, so an application's redactor is never handed a
+  stand-in. `TelemetryRedaction.results.test.ts` holds it, the Language Server wiring and OTLP fidelity included.
+  The module replaces only each span's `end`, on the inner span, never the span object. The loggers it wraps
   are those in the layer's output that were not installed where it was built, plus core's `Logger.tracerLogger` by
   identity in the layer's own set (its span events carry the printed cause; PR #1620 review). A layer that adds no
   logger provides none; its tracer rewrites the `effect.cause` attribute of any event a wrapped logger did not

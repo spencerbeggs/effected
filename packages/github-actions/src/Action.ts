@@ -10,6 +10,7 @@ import { ActionInput } from "./ActionInput.js";
 import { ActionLogger } from "./ActionLogger.js";
 import { ActionOutputs } from "./ActionOutputs.js";
 import { ActionState } from "./ActionState.js";
+import { withoutSpanValues } from "./internal/spanResults.js";
 
 /**
  * Everything {@link ActionRuntime.layer} provides.
@@ -131,6 +132,11 @@ export interface ActionRunOptions<R> {
 	 * `mergeWithExisting: true`) rather than replace them, or the workflow-command
 	 * rendering is lost. Set the trace level with core's `Tracer.MinimumTraceLevel`
 	 * in the same layer; `Action.run` leaves it alone.
+	 *
+	 * A tracer the layer installs is handed no live value in the exit a span ends
+	 * with, whichever library opened the span: a success is empty, and a failure
+	 * holds each error's name, message, stack trace and `reason` tag in place of the
+	 * error, whose request headers a failed HTTP call would otherwise carry.
 	 */
 	readonly layer?: Layer.Layer<R, never, ActionServices> | undefined;
 	/**
@@ -393,7 +399,8 @@ export class Action {
 		program: Effect.Effect<void, E, ActionServices | R>,
 		options: ActionRunOptions<R> = {},
 	): Promise<void> => {
-		const extra = options.layer;
+		// A tracer it installs is handed no live value or error in the exit a span ends with.
+		const extra = options.layer === undefined ? undefined : withoutSpanValues(options.layer);
 		const composed =
 			extra === undefined
 				? ActionRuntime.layer

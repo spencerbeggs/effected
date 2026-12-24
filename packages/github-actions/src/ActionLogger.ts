@@ -23,6 +23,7 @@ import type { ChildProcess } from "effect/process";
 import { ChildProcessSpawner, CommandLine } from "effect/process";
 import { ActionEnvironment } from "./ActionEnvironment.js";
 import * as CappedLines from "./internal/cappedLines.js";
+import { commandFailure } from "./internal/commandFailure.js";
 import { outputShows } from "./internal/failureOutput.js";
 import { observeExit, observeSpawn, spawnStart } from "./internal/metrics.js";
 import type { StepFrame, StepOutcome } from "./internal/stepLog.js";
@@ -50,7 +51,7 @@ const LINE_LIMIT = 1_048_576;
  * @public
  */
 export interface ActionCommandOptions {
-	/** The text written after `$ ` in place of the command line. */
+	/** The text written after `$ ` in place of the command line. A failure shows it in the same place. */
 	readonly display?: string;
 	/**
 	 * How long reading continues after the child exits. Defaults to 10 seconds.
@@ -577,13 +578,14 @@ export const runCommand = (
 	ActionCommandExit | ActionCommandResult,
 	PlatformError.PlatformError | CommandOutputLimitError,
 	ChildProcessSpawner.ChildProcessSpawner
-> =>
-	Effect.scoped(
+> => {
+	const line = options?.display ?? commandLine(command);
+	return Effect.scoped(
 		Effect.gen(function* () {
 			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 			const collect = options?.collect !== false;
 			const drain = Duration.fromInputUnsafe(options?.drain ?? COMMAND_DRAIN);
-			yield* Effect.logInfo(`$ ${options?.display ?? commandLine(command)}`);
+			yield* Effect.logInfo(`$ ${line}`);
 			// The child's lines are its output, so they go to the runner through `Console`, never through Effect's
 			// logger: core's `tracerLogger` would make each one an event of the span the call runs in. A step captures
 			// a `Console` line as detail just as it does a log line, and they show when an Info line would.
@@ -624,8 +626,14 @@ export const runCommand = (
 			return collect
 				? { exitCode, stdout: collected.stdout.join(""), stderr: collected.stderr.join("") }
 				: { exitCode };
-		}),
+		}).pipe(
+			// Inside the scope: a finalizer that dies turns the failure into a defect, which no handler outside would see.
+			Effect.mapError((error) =>
+				error._tag === "PlatformError" ? commandFailure(error, command, line, options?.display) : error,
+			),
+		),
 	);
+};
 
 /** The window a step declares by default. */
 const DEFAULT_WINDOW = "30 seconds";
@@ -895,6 +903,12 @@ export class ActionLogger extends Context.Service<ActionLogger, ActionLoggerShap
 	 * Fails with `PlatformError` when the spawn fails, when reading the child's output or its exit status fails after it
 	 * started, or when the child is ended by a signal; with {@link CommandOutputLimitError} when one stream outgrows
 	 * what a string can hold. A non-zero exit is never an error.
+	 *
+	 * A `PlatformError` of the spawner says no more of the command than the `$ <display>` line does: with `display` it
+	 * shows that text alone, and without it the same command line, `Redacted` arguments hidden. Its `cause` is an `Error`
+	 * that names the program (the `display` text, when given) and the errno, kept as `code`, or the signal that ended the
+	 * child, and no argument. Without `display`, an argument that is not `Redacted` shows in the log and in the message,
+	 * so make a secret one `Redacted`, or pass `display`.
 	 */
 	static command(
 		command: ChildProcess.Command,

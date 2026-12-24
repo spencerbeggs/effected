@@ -1817,6 +1817,17 @@ const parseSparseSetWarnings = (
 };
 
 /**
+ * `error`'s message, with the masked `args` where core quotes the command line it could not start: core escapes a quote
+ * or a backslash there, so a secret holding one no longer reads as the exact text the masks look for.
+ */
+const spawnFailureMessage = (error: PlatformError.PlatformError, args: ReadonlyArray<string>): string => {
+	const commandLine = error.reason._tag === "BadArgument" ? undefined : error.reason.pathOrDescriptor;
+	return commandLine === undefined
+		? error.message
+		: error.message.split(String(commandLine)).join(`git ${args.join(" ")}`);
+};
+
+/**
  * Classifies one completed run (or spawn-level `PlatformError`) against
  * git's stderr taxonomy. Written once — every `Git` method funnels through
  * this before deciding its own return value.
@@ -1842,7 +1853,7 @@ const classify = (
 		const detail =
 			outcome.reason._tag === "NotFound"
 				? "git is not installed (or the working directory does not exist)"
-				: `spawn failed: ${outcome.reason._tag}: ${outcome.message}`;
+				: `spawn failed: ${outcome.reason._tag}: ${spawnFailureMessage(outcome, args)}`;
 		// The platform's own message names the command and may name a path: the display line keeps the reason alone.
 		const displayDetail =
 			outcome.reason._tag === "NotFound"
@@ -3623,7 +3634,8 @@ const transcript = (
 		} else if (outcome instanceof PlatformError.PlatformError) {
 			// No process ran, so this is the platform's account of the spawn, not git's output.
 			exitCode = "spawn-failed";
-			lines.push(`spawn failed: ${outcome.reason._tag}: ${maskCredentialsInText(invocation.scrub(outcome.message))}`);
+			const message = spawnFailureMessage(outcome, invocation.redactedArgs);
+			lines.push(`spawn failed: ${outcome.reason._tag}: ${maskCredentialsInText(invocation.scrub(message))}`);
 		} else {
 			exitCode = outcome.exitCode;
 			if (outcome.bytes !== undefined && outcome.bytes.length > 0) {

@@ -32,10 +32,10 @@ sources:
     resource: ../../packages/cli/src/render/Lines.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T05:34:41Z
+  at: 2026-12-24T22:35:13Z
 x-okfit-integrity:
   generated:
-    body: 7f70fc8c8c4b08ac
+    body: 1b9b464c9d0a15d2
 ---
 
 # The effected schema commands: build, check and validate
@@ -169,7 +169,9 @@ two never both hold a write. A schema whose action is not `write` is **drift**.
   is an issue in the report, on stdout with the rest of it and annotated in a CI
   log; it is not a separate stderr line. This is the posture for an automated
   dependency-bump workflow, where the bump should land and the summary should
-  shout.
+  shout. Under `check` nothing is refused either, so a drifting schema's outcome
+  is `would-write`, with the drift on its `verdict`: the check is stale and
+  exits `1`, because a build would write the document.
 
 **Gate failures are not drift**: lint warnings and ajv strict-mode findings fail
 both commands regardless of `onDrift` or the rules, because a document the
@@ -227,7 +229,8 @@ unpublished and wrote it. A config that wants the old behaviour says
   `SchemaFile`, and `Runner` gates every write on a single `writing` predicate
   (`mode === "build" && !refused`). Because `check` reports what `build` would
   do, it also reports `held` for the clean siblings of a gate failure or a refused
-  drift.
+  drift, and `drift` only for a schema in a run that would write nothing. A
+  drifting schema beside a failed gate keeps `drift` under `warn` too.
 - A merged catalog that cannot be assembled, a catalog URL or entry name
   advertised more than once or a slice that is not a catalog entry array, fails
   both modes with `CatalogMergeError` (exit `1`, after the gate and drift
@@ -262,8 +265,8 @@ unpublished and wrote it. A config that wants the old behaviour says
 
 | code | meaning |
 | ------ | -------------------------------------------------------------------------- |
-| 0 | success, including drift under `onDrift: warn` |
-| 1 | drift under `onDrift: error`, a gate failure, a missing frozen version (`FrozenVersionMissingError`), a frozen file without its derived `$id` (`FrozenVersionIdMismatchError`), a blocked merged catalog (`CatalogMergeError`), for `check` any document `build` would write (a catalog slice or the merged catalog included), an orphaned slice or merged catalog, or an orphaned document, or for `validate` a payload that does not conform (`ValidationFailedError`, one finding per problem) |
+| 0 | success, including drift a `build` writes under `onDrift: warn` |
+| 1 | drift under `onDrift: error`, a gate failure, a missing frozen version (`FrozenVersionMissingError`), a frozen file without its derived `$id` (`FrozenVersionIdMismatchError`), a blocked merged catalog (`CatalogMergeError`), for `check` any document `build` would write (drift under `onDrift: warn`, a catalog slice or the merged catalog included), an orphaned slice or merged catalog, or an orphaned document, or for `validate` a payload that does not conform (`ValidationFailedError`, one finding per problem) |
 | 2 | the run could not start: config not found (`NoConfigError`) or failed to load or validate (`ConfigLoadError`), a `catalogDir` that is a file or cannot be listed (`CatalogDirError`), a version mismatch the run refused (`VersionMismatchError`), a schema that cannot become a document because it would not convert, carries an undeclared annotation key, nests too deeply or generates something that is not JSON (`SchemaConfigError`), or for `validate` a payload that cannot be read or parsed (`PayloadError`) or a schema reference that resolves to no readable document, or to one of an unsupported JSON Schema draft (`SchemaResolutionError`) |
 | 3 | infrastructure failure (`SchemaRunError`): a file that could not be read or written, or a validation engine that could not run, for `validate` one that cannot compile the document |
 | 64 | usage error: `ShowHelp` carrying parse errors, `--quiet` with `--verbose` (`ConflictingLevelError`), `--force` with an explicit non-`open` `--drift` (`ConflictingFlagsError`), a `validate` payload naming no `$schema` with no `--schema` given (`MissingSchemaRefError`), or `--wizard` on a run that is not interactive |
@@ -400,8 +403,8 @@ schema commands put in it.[^view]
   failed`, `drift`, `catalog blocked` or `stale`, with the wall time the CLI
   measured around the run and the counts by outcome (`2 written, 1 unchanged`),
   plus catalog documents that would write and orphans. `check` under
-  `--on-drift=warn` keeps `drift` on the row and reports it as a warning with
-  the `run: effected schema build` hint.
+  `--on-drift=warn` shows a drifting schema as `would write`, with the drift
+  beside it as a warning and the `run: effected schema build` hint.
 - **Verbose blocks.** `--verbose` adds a `config` block (the drift preset and
   `--allow` a flag forced, or `per schema (config)`, and `on-drift`), a `rules`
   block (each schema's rules as a preset's name or spelled out, and its frozen

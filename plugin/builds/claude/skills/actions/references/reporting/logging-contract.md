@@ -142,7 +142,12 @@ const program = Effect.gen(function* () {
   fails with `PlatformError` when the spawn fails, when reading the output or
   the exit status fails after it started, or when a signal ends the child; a
   collecting call also fails with `CommandOutputLimitError` when one stream
-  outgrows what a string can hold. A non-zero exit is never an error. To bound
+  outgrows what a string can hold. A non-zero exit is never an error. A
+  spawner's `PlatformError` shows the `display` text when you gave one and
+  otherwise exactly the logged `$ …` line, never more; its cause holds the
+  program (or the `display` text) and the errno `code`, and no argument. An
+  argument that is not `Redacted` shows in that line and in the error, so make
+  a secret argument `Redacted`, or hide the line with `display`. To bound
   the run, wrap it in `Effect.timeout`: the interruption closes its scope,
   which stops the child's process group with the command's own `killSignal`
   and `forceKillAfter`. A command with no `forceKillAfter` waits on a child
