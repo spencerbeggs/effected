@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubApp.ts
 tags: [bundle, security]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T17:25:14Z
+  at: 2026-12-24T02:58:12Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:25.629Z
@@ -30,7 +30,7 @@ verified:
     at: 2026-12-23T19:01:50Z
 x-okfit-integrity:
   generated:
-    body: 4febadee36996d86
+    body: 8b90bff66148c98b
   verified:
     by: human:spencer
     at: 2026-12-23T19:01:50Z
@@ -108,7 +108,10 @@ header `{"alg":"RS256","typ":"JWT"}`, claims `iat`, `exp`, `iss` in that order.
   revokes the token it replaces; revokes the last on release.
 - **As the app itself** (`GitHubApp.appClientLayer`): an App JWT, signed
   locally (building the layer makes no request), lives nine minutes and is
-  re-signed a minute before expiry; nothing to revoke. It authenticates only
+  re-signed a minute before expiry; nothing to revoke. It reads the caller's
+  credentials again for each signature, on purpose: a changed key is used from
+  the next one, with no new layer. The old key must stay valid for the nine
+  minutes a JWT it signed may still be sent. It authenticates only
   `/app`, `/app/*` and the three JWT-only installation lookups
   (`/repos/{owner}/{repo}/installation`, `/orgs/{org}/installation`,
   `/users/{username}/installation`); installation-scoped routes answer 401.
@@ -218,6 +221,21 @@ The cache keeps scopes apart, and does not depend on the store for it:
   not on the key.
 
 The scope is in no span attribute and no log.
+
+**A minted token is in no span's result.** The mint request runs with tracing
+off, so `effected.github.GitHubApp.token` is the span that times it. Two spans
+would otherwise end with the reply: `GitHubClient.request` with its data, and
+core's client span with the response, whose text core keeps. Metrics still
+count the request. A caller that mints through `GitHubClient.request` itself
+gets both spans. Of any other request, core's client span ends with a response
+that holds the request, its `authorization` header included; core redacts the
+header in the span's attributes only. The OTLP exporter sends no result.
+
+**A success reply that is not what GitHub documents is a `GitHubAppError`**,
+never a defect: `token` for a mint, `installation` for a reply that is no list
+or has an entry with no usable id, `identity` for the app or its bot user. Replies are read
+as unknown, whatever octokit's types say. `GitHubApp.identity` leaves out a bot
+user it cannot read, as it does one it cannot fetch.
 
 ## Verifying Actions OIDC tokens
 

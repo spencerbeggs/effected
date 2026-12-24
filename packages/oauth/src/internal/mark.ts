@@ -12,7 +12,10 @@ export const markOf = <A>(key: string, isShape: (value: unknown) => value is A) 
 	return {
 		/** `target` itself, marked with `value`. */
 		set: <T extends object>(target: T, value: A): T => Object.assign(target, { [symbol]: Redacted.make(value) }),
-		/** The mark of `target`. Another version may have put it there, so one of another shape counts as none. */
+		/**
+		 * The mark of `target`. Another version may have put it there, so one of another shape counts as none. `target`
+		 * itself is the program's own store or client and is trusted: a getter or proxy of it that throws is a defect.
+		 */
 		get: (target: object): A | undefined => {
 			const marked = (target as { readonly [symbol]?: unknown })[symbol];
 			if (!Redacted.isRedacted(marked)) return undefined;

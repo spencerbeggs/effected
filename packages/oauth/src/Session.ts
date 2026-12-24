@@ -87,6 +87,9 @@ export interface SessionOptions<E> {
 	 *
 	 * Wrap a client as `{ ...client, refresh }`. One rebuilt member by member has
 	 * no issuer to check a callback against, so `signIn` takes any issuer's.
+	 *
+	 * The client and the store are the program's own and are trusted: a getter
+	 * or proxy of theirs that throws is a defect here.
 	 */
 	readonly client: OAuthClient<NoInfer<E>> & {
 		// The one place `E` is read from. Each entry point has declarations of its own, so a client from the root is matched

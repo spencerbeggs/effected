@@ -146,6 +146,74 @@ describe("the Link-header walk", () => {
 		),
 	);
 
+	it.effect("a comparison as GitHub sends it, with addresses and files beside the commits, yields the commits", () =>
+		withClient(
+			[
+				{
+					status: 200,
+					body: {
+						url: "https://api.github.com/repos/acme/widget/compare/a...b",
+						status: "ahead",
+						total_commits: 1,
+						commits: [{ sha: "a" }],
+						files: [{ filename: "x" }],
+					},
+				},
+			],
+			(client) =>
+				Effect.gen(function* () {
+					const commits = yield* client.paginate("GET /repos/{owner}/{repo}/compare/{basehead}", {
+						...COORDS,
+						basehead: "a...b",
+					});
+					assert.deepStrictEqual(
+						commits.map((commit) => commit.sha),
+						["a"],
+					);
+				}),
+		),
+	);
+
+	it.effect("an envelope with addresses or another count beside its one array yields that array", () =>
+		withClient(
+			[
+				{
+					status: 200,
+					body: { state: "success", statuses: [{ id: 1 }], sha: "a", total_count: 1, repository: {}, url: "https://x" },
+				},
+				{ status: 200, body: { total_seats: 1, seats: [{ plan_type: "business" }] } },
+			],
+			(client) =>
+				Effect.gen(function* () {
+					const statuses = yield* client.paginate("GET /repos/{owner}/{repo}/commits/{ref}/status", {
+						...COORDS,
+						ref: "a",
+					});
+					assert.deepStrictEqual<unknown>(statuses, [{ id: 1 }]);
+					const seats = yield* client.paginate("GET /orgs/{org}/copilot/billing/seats", { org: "acme" });
+					assert.deepStrictEqual<unknown>(seats, [{ plan_type: "business" }]);
+				}),
+		),
+	);
+
+	it.effect("a success reply that holds no list fails the walk instead of reading as an empty one", () =>
+		Effect.gen(function* () {
+			for (const body of [null, 5, "text", {}, { message: "x" }, { total_count: 1, items: null }]) {
+				yield* withClient([{ status: 200, body }], (client) =>
+					Effect.gen(function* () {
+						const error = yield* Effect.flip(client.paginate("GET /repos/{owner}/{repo}/commits", COORDS));
+						assert.strictEqual(error.kind, "decode", JSON.stringify(body));
+					}),
+				);
+			}
+			yield* withClient([{ status: 204 }], (client) =>
+				Effect.gen(function* () {
+					assert.deepStrictEqual(yield* client.paginate("GET /repos/{owner}/{repo}/commits", COORDS), []);
+				}),
+			);
+		}),
+	);
+
 	it.effect("a 409 (an empty repository's commit listing) ends the walk empty, not failed", () =>
 		withClient([{ status: 409, body: { message: "Git Repository is empty." } }], (client, script) =>
 			Effect.gen(function* () {

@@ -860,6 +860,7 @@
 		"TreeEntry": "a file, directory or submodule of a git tree: path, mode, type, sha, size",
 		"TreeTruncatedError": "github cut off a recursive tree listing, too many entries",
 		"LabelInfo": "a repository label's name, color and description",
+		"TestArtifactServer": "fake github api and artifact storage host for a test, download with a redirect, a refusal, a retry or a size limit",
 		"WorkflowArtifact": "download a workflow run's artifact zip by id with a size limit, from outside the run",
 		"WorkflowRunStatus": "a workflow run's id status conclusion run attempt and triggering actor, whether a dispatched run has finished",
 		"paginateConnection": "page through a graphql connection by cursor, collect every node, pageInfo endCursor, graphql pagination",

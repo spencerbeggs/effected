@@ -391,6 +391,26 @@ const TestClient = GitHubClient.layerFixture(fixtures);
 - **A recorded `GitHubError` value is the response.** That is how a suite stubs a 404, a 422 or a rate limit deliberately. Leaning on a route's absence says only "unwired"; a recorded error says which route fails and why.
 - **`fixtures.requested` records every call.** Each `RecordedCall` carries the `kind` of surface used, the `route` (the document name for `graphql`), the `params` the call was made with, and `perPage` for a paginated read. Params are what let a test assert what a method *sent*, which is the question any normalising write turns on.
 
+`WorkflowArtifact.download` goes to a second host, which neither double reaches. `TestArtifactServer` is an `HttpClient` with both hosts in memory, so a test runs the real redirect, retries and size limit:
+
+```ts
+import { GitHubClient, TestArtifactServer, WorkflowArtifact } from "@effected/github";
+import { Layer, Redacted } from "effect";
+
+const server = TestArtifactServer.make({
+  artifacts: {
+    77: [{ storage: 503 }, { bytes: Uint8Array.of(1, 2, 3) }], // refused once, then the bytes
+    78: [{ api: 410 }], // expired
+  },
+});
+const TestArtifacts = WorkflowArtifact.layer.pipe(
+  Layer.provide(GitHubClient.layerFromToken({ token: Redacted.make("test-token") })),
+  Layer.provide(server.layer),
+);
+```
+
+`server.requests` has every request with its host and headers, to assert that storage never got the token. The default retry policy waits, so drive `TestClock` in a test of a retry.
+
 ## Features
 
 - `GitHubClient` — the typed transport: `request`, `requestDecoded` (a mandatory-schema escape hatch for routes outside the generated map), `paginate` / `paginateStream`, `graphql`, and `rateLimit` (observation only — nothing here throttles on your behalf).

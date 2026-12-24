@@ -8,7 +8,7 @@ resource: ../../packages/github/src/Rest.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T20:17:14Z
+  at: 2026-12-24T02:58:12Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:33.163Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: f7fc65038de9baf7
+    body: 98ae5185554f6c42
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -403,10 +403,12 @@ in `src/internal/transport.ts`, over core's `Headers.parseLink`), a port of
 the paginate plugin's iterator: its cursor advances only on success, so
 wrapping it in the retry re-requests a failed page rather than skipping it,
 and it carries a compare endpoint's `page` continuation (until
-`page * per_page` reaches `total_commits`), the envelope normalization (a
-search-shaped or installation payload yields its inner array, and an
-envelope with none an empty page), and the empty-repository 409, which ends
-the walk empty. `__test__/pageWalk.test.ts` pins each. The page bound and
+`page * per_page` reaches `total_commits`), the envelope normalization (an
+envelope yields its one array, a comparison its `commits`, and an envelope of
+counts alone an empty page), and the empty-repository 409, which ends
+the walk empty. Unlike the plugin, it fails `decode` on a success reply that
+holds no list, which would otherwise read as an empty one.
+`__test__/pageWalk.test.ts` pins each. The page bound and
 header capture live in the engine.
 
 There is exactly one pagination implementation

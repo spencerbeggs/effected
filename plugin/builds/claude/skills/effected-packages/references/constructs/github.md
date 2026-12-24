@@ -206,6 +206,10 @@
 | `SemverTag` | Class | A tag whose name carries a version. | a tag whose name carries a parsed semantic version, tag sha and version together |
 | `StorageRecordInput` | Class | What to record about a published artifact. | what to record about a published artifact's location, name digest registry and repository |
 | `TagRef` | Class | A tag and the commit it ultimately points at. | a tag name and the sha it dereferences to, annotated tag |
+| `TestArtifactAnswer` | TypeAlias | What a `TestArtifactServer` does with one request for an artifact. | |
+| `TestArtifactRequest` | Interface | One request that arrived at a `TestArtifactServer`. | |
+| `TestArtifactServer` | Class | GitHub's API and the storage host of its workflow artifacts, in memory and behind an `HttpClient`, for tests of a program that downloads one with `WorkflowArtifact.download`. | fake github api and artifact storage host for a test, download with a redirect, a refusal, a retry or a size limit |
+| `TestArtifactServerOptions` | Interface | The artifacts a `TestArtifactServer` has. | |
 | `TokenPermissionError` | Class | A token asked for access it does not have, or has access it did not ask for. | a token lacks access it needs, or holds access it never requested |
 | `TokenPermissions` | Class | The permissions a token was granted, and what they satisfy. | compare a token's granted permissions against a requirement, assert sufficient scopes |
 | `TokenRequest` | Interface | What to mint an installation token for. | |
