@@ -154,11 +154,29 @@ export interface AppDirsOptions {
 	 */
 	readonly native?: boolean;
 	/**
+	 * Default each kind to its own directory from the XDG Base Directory
+	 * specification: `<home>/.config/<namespace>` for config,
+	 * `<home>/.local/share/<namespace>` for data, `<home>/.cache/<namespace>` for
+	 * cache and `<home>/.local/state/<namespace>` for state. Defaults to `false`.
+	 *
+	 * @remarks
+	 * Consulted per kind, on every platform, when no explicit override, no XDG
+	 * variable and no native directory applies. It answers for all four kinds, so
+	 * `fallbackDir` has no effect beside it. The runtime directory has no default
+	 * in the specification and stays absent.
+	 *
+	 * Turning it on for an application that already stores files moves the
+	 * directories: nothing is migrated from `<home>/.<namespace>` or
+	 * `<home>/<fallbackDir>`.
+	 */
+	readonly specDefaults?: boolean;
+	/**
 	 * A single dot-directory under the home directory that all four kinds collapse to.
 	 *
 	 * @remarks
 	 * Relative to the home directory (`XdgPaths.home`: `$HOME`, or on `win32`
 	 * `%USERPROFILE%` then `$HOME`): `fallbackDir: ".myapp"` gives `<home>/.myapp`.
+	 * Not consulted when `specDefaults` is `true`.
 	 */
 	readonly fallbackDir?: string;
 	/** Absolute per-kind overrides. */
@@ -202,33 +220,48 @@ export interface AppDirsShape {
 }
 
 /**
- * Resolve one directory kind through the five-level precedence.
+ * The directory the XDG Base Directory specification gives each kind when its
+ * variable is unset, as segments under the home directory.
+ */
+const SPEC_DEFAULTS = {
+	config: [".config"],
+	data: [".local", "share"],
+	cache: [".cache"],
+	state: [".local", "state"],
+} as const;
+
+/**
+ * Resolve one directory kind through the six-level precedence.
  *
  * 1. an explicit `dirs.<kind>` override;
  * 2. the XDG environment variable, namespaced (`$XDG_CONFIG_HOME/<ns>`) — only
  *    ever absolute, because `Xdg.layer` ignores a relative value;
  * 3. the native directory, when `native: true` and the platform has one;
- * 4. `<home>/<fallbackDir>` — all four kinds collapse to the one directory;
- * 5. `<home>/.<namespace>`.
+ * 4. the specification's own default for the kind, namespaced, when
+ *    `specDefaults: true`;
+ * 5. `<home>/<fallbackDir>` — all four kinds collapse to the one directory;
+ * 6. `<home>/.<namespace>`.
  *
  * `<home>` is `XdgPaths.home`: `$HOME`, or on `win32` `%USERPROFILE%` then `$HOME`.
  *
- * Rungs 4 and 5 are deliberately **not** the XDG spec's per-kind defaults
- * (`~/.config`, `~/.local/share`, …): a CLI wanting spec defaults passes them as
- * `dirs` overrides.
+ * Rung 4 answers for every kind, so rungs 5 and 6 are reached only without it.
+ * They are deliberately **not** the XDG spec's per-kind defaults, which is why
+ * rung 4 is opt-in.
  */
 const resolveDir = (input: {
 	readonly override: string | undefined;
 	readonly xdgHome: string | undefined;
 	readonly native: Option.Option<string>;
+	readonly specDefault: ReadonlyArray<string>;
 	readonly options: AppDirsOptions;
 	readonly home: string;
 	readonly path: Path.Path;
 }): string => {
-	const { override, xdgHome, native, options, home, path } = input;
+	const { override, xdgHome, native, specDefault, options, home, path } = input;
 	if (override !== undefined) return override;
 	if (xdgHome !== undefined) return path.join(xdgHome, options.namespace);
 	if (Option.isSome(native)) return native.value;
+	if (options.specDefaults === true) return path.join(home, ...specDefault, options.namespace);
 	if (options.fallbackDir !== undefined) return path.join(home, options.fallbackDir);
 	return path.join(home, `.${options.namespace}`);
 };
@@ -244,20 +277,21 @@ const resolveAll = (options: AppDirsOptions, paths: XdgPaths, platform: XdgPlatf
 		? NativeDirs.resolve({ platform, namespace: options.namespace, paths, path })
 		: Option.none<NativeDirs>();
 
-	const forKind = (xdgHome: string | undefined, nativeDir: (n: NativeDirs) => string, override: string | undefined) =>
+	const forKind = (kind: Exclude<AppDirKind, "runtime">, xdgHome: string | undefined) =>
 		resolveDir({
-			override,
+			override: options.dirs?.[kind],
 			xdgHome,
-			native: Option.map(native, nativeDir),
+			native: Option.map(native, (dirs) => dirs[kind]),
+			specDefault: SPEC_DEFAULTS[kind],
 			options,
 			home: paths.home,
 			path,
 		});
 
-	const config = forKind(paths.configHome, (n) => n.config, options.dirs?.config);
-	const data = forKind(paths.dataHome, (n) => n.data, options.dirs?.data);
-	const cache = forKind(paths.cacheHome, (n) => n.cache, options.dirs?.cache);
-	const state = forKind(paths.stateHome, (n) => n.state, options.dirs?.state);
+	const config = forKind("config", paths.configHome);
+	const data = forKind("data", paths.dataHome);
+	const cache = forKind("cache", paths.cacheHome);
+	const state = forKind("state", paths.stateHome);
 
 	// The runtime directory has no fallback ladder: an override, or `$XDG_RUNTIME_DIR`
 	// namespaced, or nothing at all.

@@ -28,12 +28,21 @@
 //     specification's `Refs #123` reads as a trailer. A line that opens with
 //     whitespace continues the trailer above it. `BREAKING CHANGE` is the one
 //     token with a space in it, as the specification allows.
+//   - As git 2.56 does (find_separator), a line is no trailer when its first
+//     separator is the `:` of `://` and no space or tab comes before it, so a
+//     bare URL such as `https://example.com` stays prose.
 
 import { Schema } from "effect";
 
 /** git's isspace: space, tab, LF and CR. Not `\v` or `\f`. */
 const isGitSpace = (char: string | undefined): boolean =>
 	char === " " || char === "\t" || char === "\n" || char === "\r";
+
+const ltrim = (text: string): string => {
+	let start = 0;
+	while (start < text.length && isGitSpace(text[start])) start++;
+	return start === 0 ? text : text.slice(start);
+};
 
 const rtrim = (text: string): string => {
 	let end = text.length;
@@ -46,7 +55,10 @@ const SCISSORS = " ------------------------ >8 ------------------------";
 /** The prefixes git writes itself, which let a trailer block hold other lines (trailer.c git_generated_prefixes). */
 const GIT_GENERATED_PREFIXES: ReadonlyArray<string> = ["Signed-off-by: ", "(cherry picked from commit "];
 
-const BREAKING_TOKENS: ReadonlyArray<string> = ["BREAKING CHANGE", "BREAKING-CHANGE"];
+/** The one token with a space in it. */
+const BREAKING_CHANGE = "BREAKING CHANGE";
+
+const BREAKING_TOKENS: ReadonlyArray<string> = [BREAKING_CHANGE, "BREAKING-CHANGE"];
 
 const isTokenChar = (code: number): boolean =>
 	(code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 45;
@@ -56,20 +68,20 @@ const isWordChar = (code: number): boolean =>
 
 /**
  * Where a trailer line's separator sits, or -1: git's find_separator over the separators `:` and `#`, plus the
- * specification's `BREAKING CHANGE` token, whose space git's grammar refuses.
+ * specification's `BREAKING CHANGE` token, whose space git's grammar refuses. `BREAKING-CHANGE` is a token to git too,
+ * so git's rules read it.
  */
 const findSeparator = (line: string): number => {
-	for (const token of BREAKING_TOKENS) {
-		if (line.startsWith(token)) {
-			let at = token.length;
-			while (line[at] === " " || line[at] === "\t") at++;
-			if (line[at] === ":" || line[at] === "#") return at;
-		}
+	if (line.startsWith(BREAKING_CHANGE)) {
+		let at = BREAKING_CHANGE.length;
+		while (line[at] === " " || line[at] === "\t") at++;
+		if (line[at] === ":" || line[at] === "#") return at;
 	}
 	let whitespace = false;
 	for (let at = 0; at < line.length; at++) {
 		const char = line[at];
-		if (char === ":" || char === "#") return at;
+		// git's guard against reading a URL as a trailer.
+		if (char === ":" || char === "#") return !whitespace && line.startsWith("://", at) ? -1 : at;
 		if (!whitespace && isTokenChar(line.charCodeAt(at))) continue;
 		if (at !== 0 && (char === " " || char === "\t")) {
 			whitespace = true;
@@ -165,7 +177,8 @@ export class CommitBody extends Schema.Class<CommitBody>("CommitBody")({
  *
  * @remarks
  * `value` is unfolded as `git interpret-trailers --unfold` does: each continuation line is trimmed and joined to
- * the line above with one space.
+ * the line above with one space. Trimming removes only what git counts as white space (space, tab, LF and CR), so a
+ * vertical tab, a form feed or a no-break space stays in the value.
  *
  * @public
  */
@@ -299,14 +312,15 @@ const readFooters = (lines: ReadonlyArray<CommitLine>, start: number): Array<Foo
 			current = {
 				token: rtrim(entry.text.slice(0, at)),
 				separator: entry.text[at] === "#" ? "#" : ":",
-				parts: [entry.text.slice(at + 1).trim()],
+				// A cleaned line has no white space at its end, so only the start is left to trim.
+				parts: [ltrim(entry.text.slice(at + 1))],
 				line: entry.line,
 				index,
 				endLine: entry.line,
 			};
 			footers.push(current);
 		} else if (current !== undefined && isGitSpace(entry.text[0])) {
-			current.parts.push(entry.text.trim());
+			current.parts.push(ltrim(entry.text));
 			current.endLine = entry.line;
 		} else {
 			// A line git counts into the block that is no trailer, such as `(cherry picked from commit …)`: it is not

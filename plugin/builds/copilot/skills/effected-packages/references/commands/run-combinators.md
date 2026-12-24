@@ -6,7 +6,7 @@ output, tuning `RunOptions`, or classifying a `CommandFailedError`/
 
 ## The combinator table
 
-All ten combinators take a core `ChildProcess.Command` plus optional
+Every combinator below takes a core `ChildProcess.Command` plus optional
 `RunOptions`, and require `ChildProcessSpawner` in `R` (`collectTee`
 additionally requires `Stdio`):
 
@@ -22,6 +22,7 @@ additionally requires `Stdio`):
 | `Run.succeeds` | did it run and exit zero? | never fails — answers `false` |
 | `Run.stream` | decoded stdout lines as they arrive, each bounded by `maxLineBytes` | typed `CommandFailedError` at the stream's end, after every line |
 | `Run.detach` | spawn, unref, return the pid | never reported: it fails only if it never started |
+| `Run.detachSettled` | `Option` of the pid, after watching the child for `settle` | typed `CommandFailedError`, if it ends within the window |
 
 If a consumer still writes `JSON.parse(output.stdout) as X`, reach for
 `Run.json` instead — it decodes through a `Schema.Codec` and distinguishes
@@ -101,10 +102,40 @@ alone can't pass by accident.
 no handle survives an Actions main→post process boundary, and the signal
 call needs a process-global import a boundary package may not take; home is
 `@effected/github-actions`'s `DetachedProcess`, see [action state and secrets](../../../actions/references/state-and-secrets.md).
-Routing a detached child's output to a log file has no home here
-either — core's stdio options don't support both detachment and a sink
-destination together; this is an upstream gap, not a hole to patch with a
-backend in this package.
+A detached child's output goes to a log file with core alone: `stdout` and
+`stderr` on `ChildProcess.CommandOptions` take the descriptor of a file you
+opened, which the command hands to the child. Close your own copy once the child
+has started. `DetachedProcess.spawn` in `@effected/github-actions` does exactly
+this.
+
+### `Run.detachSettled`: did it fail at once?
+
+`Run.detach` never sees a child that starts and fails straight away.
+`Run.detachSettled(command, { settle })` watches it for `settle` (required, read
+on the `Clock`), and answers whichever comes first: exit zero is `Option.none()`;
+a non-zero exit or a signal is `CommandFailedError` of kind `"nonZero"` or
+`"signaled"`; still running at the end of the window is `Option.some(pid)`, and
+how it ends later is not reported. A process that never starts is `"spawn"`.
+Still running is not proof the child works. It unrefs as soon as the child
+starts, so an interruption during the window leaves the child running too. A
+`stdin`, `stdout` or `stderr` the command leaves unset is `"ignore"`, and nothing
+the child writes is read; `Run.detach` does not do this, so set all three there.
+
+```ts
+const open = (url: string) =>
+  Run.detachSettled(ChildProcess.make("xdg-open", [Redacted.make(url)]), { settle: "3 seconds" }).pipe(
+    Effect.catchTag("CommandFailedError", (error) => Effect.logWarning(`no browser was opened (${error.kind})`)),
+  );
+```
+
+### A detach error holds the command's arguments
+
+For both `detach` and `detachSettled`, the error's `args`, and the `message` that
+renders them, have only the values of flags that look like secrets removed, and
+its `cause` (a spawn failure's) can hold the whole command line. The member's span
+ends with the same. Pass a sensitive argument, a URL with a token in it included,
+as a `Redacted`, which none of the three shows. A shell string is the `command`
+itself and is held whole.
 
 ## Trap 5 — `RunOptions` carries only what a core `Command` cannot
 
@@ -374,6 +405,7 @@ instances: `catchTag`, `instanceof` and every field work as before.
 | `jsonLine` | `RunJsonLineError` | `spawn`, `signaled`, `timeout` | all three |
 | `stream` | `RunStreamError` | all four | `tooLarge` |
 | `detach` | `RunSpawnError` | `spawn` | none |
+| `detachSettled` | `RunDetachSettledError` | `spawn`, `nonZero`, `signaled` | none |
 
 `Run.succeeds` never fails. `timeout` is raised only when the run sets `RunOptions.timeout`. The static
 factories narrow the same way: `CommandFailedError.nonZero` answers

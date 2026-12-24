@@ -10,4 +10,4 @@
 | `IdentityTokenError` | Class | Raised when an identity token cannot be obtained. | handle failure obtaining an oidc identity token for an audience |
 | `IdentityTokenShape` | Interface | The contract: one method, one audience, one redacted token. | |
 | `Oidc` | Class | Read and verify OpenID Connect ID tokens. | verify an openid connect id token against its issuer's discovered jwks, decode a trusted token's claims unverified |
-| `OidcVerifyOptions` | Interface | Options for `(Oidc:class).verify`. | |
+| `OidcVerifyOptions` | Interface | Options for `Oidc.verify`. | |

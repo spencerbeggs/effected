@@ -26,7 +26,41 @@ a release that renames one says so.
 - On a failure, `error.type` is the tagged error's tag.
 - The kit records no filesystem location: no working directory, file or directory path. A path inside a repository,
   such as a git pathspec or a GitHub content path, can appear.
-- The kit never records document text, file contents, environment or config values, tokens or headers.
+- No kit attribute holds document text, file contents, environment or config values, tokens or headers. A span's
+  exit is another matter: see [what a span's exit holds](#what-a-spans-exit-holds).
+
+## What a span's exit holds
+
+A span ends with its effect's exit, and the exit of a success holds the value the effect produced. Core's OTLP
+exporter writes a status for a success and no value, and `TelemetryRedaction.layer` rewrites failures only and passes
+a success through as it is. A tracer of your own, or a bridge to another backend, that serializes or inspects
+`span.status.exit` reads the value. These kit spans end with content that can be sensitive:
+
+| Span | What a success holds |
+| :-- | :-- |
+| `effected.files.AtomicFile.readText`, `.readFileStringOption` | The file's text |
+| `effected.files.AtomicFile.readBytes`, `.readPrefix` | The file's bytes |
+| `effected.http.ResponseBody.readLimitedText`, `.readLimited` | The response body, as text or bytes |
+| `effected.github.GitHubClient.request`, `.requestDecoded`, `.paginate`, `.graphql` | The API's response data |
+| `effected.github.GitHubContent.getFile` | The repository file's text |
+| `effected.github.WorkflowArtifact.download` | The artifact archive's bytes |
+| `effected.crypto.SigV4.sign` | The signed request headers, `authorization` among them |
+| `effected.crypto.Hmac.sign` | The MAC |
+| `effected.webhooks.SharedSecret.attest` | The attested value, which verifies for that one body |
+| `effected.s3.S3Client.get` | The object's body |
+| `effected.env.ShellExports.parse` | The environment values |
+| `effected.config_file.ConfigFile.loadFrom`, `.load`, `.loadOrDefault`, `.read`, `.readAll` | The decoded configuration |
+| `effected.jsonc.Jsonc.parse`, `effected.yaml.Yaml.parse`, `effected.toml.Toml.parse`, `effected.markdown.Markdown.parse` | The parsed document |
+
+`effected.files.AtomicFile.withLock`, `effected.kit.Exclusive.run`, `effected.lsp.LspTrace.request` and
+`effected.mcp_kit.ToolReplay.wrap` wrap an effect of yours and end with whatever it produces.
+
+The table is not every span that returns data. Treat the exit of any span as content:
+
+- In your own tracer, record `exit._tag` and the cause, never the value.
+- Before you hand spans to a tracer that records results, run the sensitive call under
+  `Effect.withTracerEnabled(false)`, inside a span of your own that ends with nothing sensitive.
+- A value held as `Redacted` renders as `<redacted>`. A plain string does not.
 
 ## Levels and the trace's detail
 

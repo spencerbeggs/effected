@@ -74,6 +74,9 @@ level from an environment variable for any entry point.
   missing span reads as work that never ran.
 - Never record content, tokens or filesystem paths in your own attributes. The kit records none, and an exporter ships
   every attribute off the machine.
+- A successful span's exit holds the value its effect produced, and some kit spans produce file contents, response
+  bodies or tokens. Core's OTLP exporter sends no value. Before you install a tracer or a bridge that records results,
+  read [what a span's exit holds](references/reading.md#what-a-spans-exit-holds).
 - A failed span exports its error's message as its status message, and the message and stack trace again as an
   `exception` event; a log line that carries a cause exports them too. Both often name an absolute path. Wrap the
   layer you hand the carrier in `TelemetryRedaction.layer` from `@effected/kit` to export each error's name alone, or
@@ -111,7 +114,7 @@ level from an environment variable for any entry point.
 | [mcp.md](references/mcp.md) | Wiring telemetry into an MCP server, keeping its own logger beside the OTLP logger, surviving a malformed `OTEL_*` value, or flushing it before `McpGuard` ends the process after a crash |
 | [lsp.md](references/lsp.md) | Wiring telemetry into a Language Server on `@effected/lsp` or any server under `ProcessGuard`, flushing it before the guard ends the process, giving each request or notification a span of its own with `LspTrace`, or reading its trace level from an environment variable |
 | [actions.md](references/actions.md) | Wiring telemetry into a GitHub Action on `Action.run`, or setting an action's trace level |
-| [reading.md](references/reading.md) | Building a dashboard or alert on the kit's spans and metrics, quietening its trace, naming your spans, or testing them |
+| [reading.md](references/reading.md) | Building a dashboard or alert on the kit's spans and metrics, quietening its trace, naming your spans, testing them, or installing a tracer that records a span's result |
 
 The effect skill's [OTLP export page](../effect/references/observability/otlp-export.md) covers what core's exporter
 and HTTP spans do on their own: export intervals, URL redaction and trace-context propagation.

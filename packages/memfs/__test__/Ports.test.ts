@@ -15,7 +15,9 @@ describe("volume.lstat", () => {
 	it.effect("is literal: a link reports symlink, never its target", () =>
 		Effect.gen(function* () {
 			const { volume } = yield* seeded;
-			assert.deepStrictEqual(volume.lstat("/d/f.txt"), { kind: "file", mtimeMs: 1_000, size: 3 });
+			const { ino, ...rest } = volume.lstat("/d/f.txt") ?? assert.fail("/d/f.txt is seeded");
+			assert.isAbove(ino, 0);
+			assert.deepStrictEqual(rest, { kind: "file", mtimeMs: 1_000, size: 3, dev: 0 });
 			assert.strictEqual(volume.lstat("/d/link")?.kind, "symlink");
 			assert.strictEqual(volume.lstat("/d/link")?.size, "/d/f.txt".length);
 			assert.strictEqual(volume.lstat("/d/empty")?.kind, "directory");
@@ -883,6 +885,8 @@ describe('port pathStyle: "win32"', () => {
 				],
 			);
 			assert.deepStrictEqual(Object.keys(sync.stat("C:\\repo")).sort(), [
+				"dev",
+				"ino",
 				"isBlockDevice",
 				"isCharacterDevice",
 				"isDirectory",

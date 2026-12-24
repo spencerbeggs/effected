@@ -10,7 +10,7 @@ import { inspect } from "node:util";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { SpawnFaults } from "@effected/testing";
-import { Cause, Deferred, Effect, Exit, Fiber, Schema, Sink, Stdio, Stream, Tracer } from "effect";
+import { Cause, Deferred, Effect, Exit, Fiber, Option, Redacted, Schema, Sink, Stdio, Stream, Tracer } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { CommandFailedError, CommandOutputError, Run } from "../../src/Run.js";
 
@@ -456,6 +456,76 @@ describe("Run.detach lifecycle", () => {
 			}),
 		15_000,
 	);
+});
+
+describe("Run.detachSettled lifecycle", () => {
+	it.live(
+		"a child that outlasts the window survives it, unblocked by output nobody reads",
+		() =>
+			Effect.gen(function* () {
+				// 1 MiB is past any pipe's buffer: over core's default pipe the write blocks and the child never exits.
+				const loud = node("require('node:fs').writeSync(1, 'x'.repeat(1 << 20)); process.exit(0)");
+				assert.isTrue(Option.isNone(yield* live(Run.detachSettled(loud, { settle: "10 seconds" }))));
+				// A stream present but `undefined` is unset too, so it gets no pipe either.
+				const unset = ChildProcess.make(
+					process.execPath,
+					["-e", "require('node:fs').writeSync(1, 'x'.repeat(1 << 20))"],
+					{
+						stdout: undefined,
+					},
+				);
+				assert.isTrue(Option.isNone(yield* live(Run.detachSettled(unset, { settle: "10 seconds" }))));
+
+				const answer = yield* live(Run.detachSettled(node("setTimeout(() => {}, 60_000)"), { settle: "100 millis" }));
+				if (Option.isNone(answer)) return assert.fail("the child ended before the window passed");
+				const pid = Number(answer.value);
+				try {
+					yield* realDelay(250);
+					assert.isTrue(isAlive(pid), "the child must run on after the window");
+				} finally {
+					try {
+						process.kill(pid, "SIGKILL");
+					} catch {
+						// already gone
+					}
+				}
+			}),
+		20_000,
+	);
+
+	// Under `it.effect` nothing advances the clock, so only the child's own exit can answer.
+	it.effect("a child that starts and then fails is reported by its real exit code", () =>
+		Effect.gen(function* () {
+			const command = node("setTimeout(() => process.exit(3), 50)");
+			const error = yield* Effect.flip(live(Run.detachSettled(command, { settle: "3 seconds" })));
+			assert.strictEqual(error.kind, "nonZero");
+			assert.strictEqual(error.exitCode, 3);
+		}),
+	);
+});
+
+describe("the arguments on a failed start's error", () => {
+	// What the TSDoc of `Run.detach` and `Run.detachSettled` says: a plain argument is on the error, a `Redacted` is not.
+	const missing = (args: ReadonlyArray<string | Redacted.Redacted<string>>) =>
+		ChildProcess.make("no-such-executable-effected", args);
+	type Start = (
+		command: ChildProcess.Command,
+	) => Effect.Effect<unknown, CommandFailedError, ChildProcessSpawner.ChildProcessSpawner>;
+	const members: ReadonlyArray<readonly [string, Start]> = [
+		["detach", (command: ChildProcess.Command) => Run.detach(command)],
+		["detachSettled", (command: ChildProcess.Command) => Run.detachSettled(command, { settle: "1 second" })],
+	];
+	for (const [name, run] of members) {
+		it.effect(`Run.${name} holds a plain argument and never a Redacted one`, () =>
+			Effect.gen(function* () {
+				const plain = yield* Effect.flip(live(run(missing(["PLAIN-ARGUMENT"]))));
+				assert.include(plain.message, "PLAIN-ARGUMENT");
+				assert.include(inspect(plain.cause, { depth: null }), "PLAIN-ARGUMENT");
+				const redacted = yield* Effect.flip(live(run(missing([Redacted.make("HIDDEN-ARGUMENT")]))));
+				assert.notInclude(inspect(redacted, { depth: null, showHidden: true }), "HIDDEN-ARGUMENT");
+			}),
+		);
+	}
 });
 
 describe("the bounded-stdout recipe on Run.collect", () => {

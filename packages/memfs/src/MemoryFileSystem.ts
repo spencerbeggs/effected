@@ -161,6 +161,24 @@ export interface MemoryFileSystemVolumeStat {
 	readonly mtimeMs: number;
 	/** File byte length, symlink target UTF-8 byte length, or `0` for a directory or special entry. */
 	readonly size: number;
+	/**
+	 * The device number: one constant for the whole volume, the `File.Info.dev`
+	 * the `FileSystem` service reports. Two volumes answer the same number, so
+	 * it does not tell entries of different volumes apart.
+	 */
+	readonly dev: number;
+	/**
+	 * The entry's inode number, the `File.Info.ino` the `FileSystem` service
+	 * reports.
+	 *
+	 * @remarks
+	 * It belongs to the entry, not to the path: it survives a rename and a
+	 * write, every hard link to a file shares it, and an entry created where
+	 * another was removed gets a new one. A number is never reused within a
+	 * volume, where a real filesystem may hand a freed one to the next file. A
+	 * symbolic link has its own, different from its target's.
+	 */
+	readonly ino: number;
 }
 
 /**
@@ -306,6 +324,19 @@ export interface MemoryFileSystemPortStats {
 	readonly mtimeMs: number;
 	/** File byte length, symlink target UTF-8 byte length, or `0` for a directory or special entry. */
 	readonly size: number;
+	/**
+	 * The device number: one constant for the whole volume, the `File.Info.dev`
+	 * the `FileSystem` service reports. Two volumes answer the same number, so
+	 * it does not tell entries of different volumes apart.
+	 */
+	readonly dev: number;
+	/**
+	 * The inode number of the entry reached, with the guarantees
+	 * {@link MemoryFileSystemVolumeStat.ino} states: equal `dev` and `ino` mean
+	 * the same entry. `stat` answers a link's target's and `lstat` the link's
+	 * own.
+	 */
+	readonly ino: number;
 }
 
 /**

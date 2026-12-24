@@ -34,6 +34,8 @@ const portStats = (s: MemoryFileSystemVolumeStat): MemoryFileSystemPortStats => 
 	...kindPredicates(s),
 	mtimeMs: s.mtimeMs,
 	size: s.size,
+	dev: s.dev,
+	ino: s.ino,
 });
 
 const statOf = (volume: MemoryFileSystemVolume, path: string, syscall: "stat" | "lstat", follow: boolean) => {

@@ -9,6 +9,7 @@ import { ActionEnvironment } from "./ActionEnvironment.js";
 import { ActionOutputs } from "./ActionOutputs.js";
 import { outboundClient } from "./internal/outbound.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import { unveil, veil } from "./internal/veil.js";
 import { Secret } from "./Secret.js";
 
 /**
@@ -328,6 +329,13 @@ export interface OidcTokenIssuerShape {
 }
 
 /**
+ * Keeps the raw JWT out of the span that issues it: the span ends with a stand-in, and the caller still receives the
+ * token. A span ends with what its effect answers, and a tracer can read it. Each failure passes as
+ * it is: none holds the token, though the cause for a body that is not JSON quotes a few characters of that body.
+ */
+const veiled = veil((error) => error);
+
+/**
  * The live issuer, registering every token it is issued through `mask` before anything else sees it.
  *
  * @remarks
@@ -358,7 +366,9 @@ const make = (mask: (token: Redacted.Redacted<string>) => Effect.Effect<void>) =
 		 * it, once per token, before anything downstream can decode, fail on or
 		 * declassify it.
 		 */
-		const issue = Effect.fn("effected.github_actions.OidcTokenIssuer.token")(function* (audience?: string) {
+		const issueInSpan = Effect.fn("effected.github_actions.OidcTokenIssuer.token")(function* (
+			audience: string | undefined,
+		) {
 			const bearer = yield* required(REQUEST_TOKEN);
 			const base = yield* required(REQUEST_URL);
 			// The runner's URL already carries a query string, so the audience is
@@ -370,6 +380,9 @@ const make = (mask: (token: Redacted.Redacted<string>) => Effect.Effect<void>) =
 				// Every kept cause is redacted: core's error holds the live request,
 				// the runner's request token included, as a readable field.
 				.pipe(
+					// Core's client span ends with the response, whose text is the token, and with the request that carries
+					// the runner's own token. So it is not recorded, and this method's span is what times the request.
+					Effect.withTracerEnabled(false),
 					Effect.mapError((cause) => new OidcTokenError({ reason: "unreachable", cause: HttpRedaction.cause(cause) })),
 				);
 
@@ -384,7 +397,8 @@ const make = (mask: (token: Redacted.Redacted<string>) => Effect.Effect<void>) =
 			);
 			yield* mask(Redacted.make(envelope.value));
 			return envelope.value;
-		});
+		}, veiled);
+		const issue = (audience?: string) => unveil(issueInSpan(audience));
 
 		return {
 			token: (audience?: string) => Effect.map(issue(audience), Redacted.make),

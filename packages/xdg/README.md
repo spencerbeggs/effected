@@ -76,17 +76,18 @@ Effect.runPromise(program.pipe(Effect.provide(AppDirsLive)));
 
 ## Precedence
 
-Each of `config`, `data`, `cache` and `state` resolves through five rungs, first match wins:
+Each of `config`, `data`, `cache` and `state` resolves through six rungs, first match wins:
 
 1. an explicit `dirs.<kind>` override — an absolute path, and it wins outright;
 2. the XDG variable, namespaced: `$XDG_CONFIG_HOME/<namespace>`;
 3. the OS-native directory, when `native: true` and the platform has one;
-4. `<home>/<fallbackDir>` — all four kinds collapse into that one directory;
-5. `<home>/.<namespace>`.
+4. the specification's own default for the kind, namespaced, when `specDefaults: true`: `<home>/.config/<namespace>`, `<home>/.local/share/<namespace>`, `<home>/.cache/<namespace>` or `<home>/.local/state/<namespace>`;
+5. `<home>/<fallbackDir>` — all four kinds collapse into that one directory;
+6. `<home>/.<namespace>`.
 
 `<home>` is `$HOME`, or on Windows `%USERPROFILE%` then `$HOME`.
 
-Rungs 4 and 5 are deliberately not the spec's per-kind defaults (`~/.config`, `~/.local/share`): an application that wants those passes them as `dirs` overrides. The runtime directory skips the ladder entirely — an override, or `$XDG_RUNTIME_DIR/<namespace>`, or nothing.
+`specDefaults` answers for all four kinds, so `fallbackDir` has no effect beside it. It is off by default, and turning it on moves the directories of an application that already stores files under rung 5 or 6: nothing is migrated. The runtime directory skips the ladder entirely — an override, or `$XDG_RUNTIME_DIR/<namespace>`, or nothing.
 
 `NativeDirs.resolve` is pure — platform, namespace, environment and `Path` all arrive as parameters — so the whole matrix is testable with no filesystem and no `process.platform` read. On macOS `config`, `data` and `state` collapse to `~/Library/Application Support/<ns>` while `cache` stays under `~/Library/Caches/<ns>`; on Windows they split across `%APPDATA%` and `%LOCALAPPDATA%`. Everywhere else it returns `Option.none()`, because on Linux XDG *is* the native convention and there is nothing to override.
 

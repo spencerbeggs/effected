@@ -120,6 +120,8 @@ const program = Effect.gen(function* () {
 
 `snapshot()`, `text(path)`, `bytes(path)`, `has(path)` and `paths()` cover file contents; `readDirectory(path)`, `isDirectory(path)`, `mtime(path)`, `readLink(path)` and `lstat(path)` cover structure and timing. All of them are **literal**: a symbolic link is listed by its own name and never followed — not even in the middle of a path — so a link pointing at a directory answers `isDirectory` with `false`, a deliberate divergence from `statSync(p).isDirectory()`, which resolves the link first. A point query costs one lookup per path component; only `snapshot()` and `paths()` walk the tree.
 
+`lstat(path)` also reports `dev` and `ino`, the numbers the `FileSystem` service's `stat` reports. An inode number belongs to the entry rather than to its path: a rename and a write keep it, a hard link shares it, and a file created where another was removed gets a new one, never reused in the volume. `dev` is one constant, so it does not tell two volumes apart.
+
 Absence is reported as `undefined` rather than an empty value, and the distinction is the point: `[]` is a genuinely empty directory, `0` is a file modified at the epoch, and a signature built over mtimes must not read an absent file as one modified in 1970.
 
 ## The handle
@@ -222,6 +224,8 @@ const program = Effect.gen(function* () {
   // throws: "ENOENT: no such file or directory, open '/repo/nothing.json'"
 });
 ```
+
+`stat` and `lstat` carry `dev` and `ino`, so a check that a path still names the file it opened can run against a volume: rename another file over the path and the inode changes.
 
 Port members are standalone functions, not methods: pass `sync.readFile` as a callback without binding.
 
@@ -517,7 +521,7 @@ So `readLink` on a regular file fails `Unknown` with `EINVAL`, not `BadResource`
 
 Where Linux and macOS disagree, the Linux errno is modelled: `copyFile` from a directory and creating a file at a new `path/` both fail `BadResource`/`EISDIR` (macOS: `Unknown`/`ENOTSUP` and `NotFound`/`ENOENT`). Unlike node's `ErrnoException`, the `cause` carries only `code` (and `path` for a path operation) — no `errno` number, no `syscall` and no `dest` — and `reason.syscall` is never set on an Effect failure; only the ports' and the handle's thrown errors carry `syscall`. A limit of the in-memory model itself (nesting depth, allocation) fails `BadResource` with no `cause`.
 
-Three divergences are deliberate and pinned by the differential test: `copy` without `overwrite` fails `AlreadyExists` where node silently keeps the existing destination, `copy` does not create a missing destination parent, and opening a directory read-only fails at `open` (`BadResource`/`EISDIR`) where node fails at the first read with the same tag. For a two-path operation (`rename`, `copy`, `copyFile`, `link`, `symlink`) node reports the first path as `pathOrDescriptor`, and memfs reports the path the conflict concerns.
+Two divergences are deliberate and pinned by the differential test: `copy` without `overwrite` fails `AlreadyExists` where node silently keeps the existing destination, and `copy` does not create a missing destination parent. A directory opens with flag `r`, as on a real disk: `stat` and `sync` answer for its handle, `sync` with nothing to do, while a read fails `BadResource`/`EISDIR`, a write `Unknown`/`EBADF` and a truncate `Unknown`/`EINVAL`. Any flag that writes fails at `open`. For a two-path operation (`rename`, `copy`, `copyFile`, `link`, `symlink`) node reports the first path as `pathOrDescriptor`, and memfs reports the path the conflict concerns.
 
 ## Migrating from temp directories or hand-rolled doubles
 

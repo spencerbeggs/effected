@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/xdg/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-06T20:09:15Z
+  at: 2026-12-24T19:41:38Z
 x-okfit-integrity:
   generated:
-    body: dc1446eb76c1dc8d
+    body: 56d645d35eb45fcd
 ---
 
 # xdg
@@ -175,17 +175,24 @@ failure that could hide behind it, a missing home directory, surfaces on the
 is also the only way the config-file save path fits config-file's
 `defaultPath` slot without an `orDie`.
 
-The **five-level precedence** per directory kind:
+The **six-level precedence** per directory kind:
 
 1. an explicit per-kind override;
 2. the XDG environment variable, namespaced;
 3. the native directory, when native mode is on and the platform has one;
-4. a single dot-directory under the home directory that all four kinds
-   collapse to;
-5. `<home>/.<namespace>`.
+4. the XDG spec's own default for the kind, namespaced, when `specDefaults`
+   is on: `~/.config`, `~/.local/share`, `~/.cache` or `~/.local/state`;
+5. `fallbackDir`, a single dot-directory under the home directory that all
+   four kinds collapse to;
+6. `<home>/.<namespace>`.
 
-Rungs 4 and 5 are **not** the XDG spec's per-kind defaults — a caller
-wanting spec defaults passes them as per-kind overrides. Native mode
+Rungs 5 and 6 are **not** the spec's per-kind defaults, so rung 4 is an
+option: turning it on moves an existing application's directories. It answers
+for every kind on every platform, so `fallbackDir` has no effect beside it: a
+per-kind answer is more specific than one shared directory. The runtime
+directory has no spec default and stays absent. With every variable unset on
+Linux the rung matches core's `UserDirectories`, pinned in
+`CoreParity.test.ts`. Native mode
 defaults **off**, because creating a native directory commits an
 application to a location; the `ensure*` operations `mkdir -p` and
 return the path, with the runtime one `Option`-returning since a runtime

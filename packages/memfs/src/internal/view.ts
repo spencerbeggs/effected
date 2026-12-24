@@ -6,6 +6,7 @@
 import type { MemoryFileSystemVolume } from "../MemoryFileSystem.js";
 import { normalizeAbsolute } from "./seed.js";
 import type { InspectableFileSystem } from "./volume.js";
+import { VOLUME_DEVICE } from "./volume.js";
 
 const decoder = new TextDecoder();
 
@@ -44,13 +45,14 @@ export const makeVolumeService = (engine: InspectableFileSystem): MemoryFileSyst
 		lstat: (path) => {
 			const entry = at(path);
 			if (entry === undefined) return undefined;
+			const shared = { mtimeMs: entry.mtime, size: entry.size, dev: VOLUME_DEVICE, ino: entry.ino };
 			// KIT EXTENSION (special entries): a device, FIFO or socket is
 			// `"special"`, carrying its type.
 			if (entry.type === "File" || entry.type === "Directory" || entry.type === "SymbolicLink") {
 				const kind = entry.type === "File" ? "file" : entry.type === "Directory" ? "directory" : "symlink";
-				return { kind, mtimeMs: entry.mtime, size: entry.size };
+				return { kind, ...shared };
 			}
-			return { kind: "special", special: entry.type, mtimeMs: entry.mtime, size: entry.size };
+			return { kind: "special", special: entry.type, ...shared };
 		},
 	};
 };

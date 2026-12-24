@@ -15,6 +15,11 @@
 // Without it, every package is read — so every package's model must be
 // current (effected#839).
 //
+// check also warns, on stderr and without changing the exit code, about each
+// value-kind export name that two or more of the packages it read export and
+// that ALLOWED_DUPLICATES does not cover. Only a run without --only reads
+// every package, so only that run sees the whole kit.
+//
 // Exit codes: 0 ok; 1 annotation problems (stale entries, or --require-intent
 // unmet) or a usage error; 2 missing doc models ("build first"); 3 stale doc
 // models (a package's src/ is newer than its model).
@@ -24,6 +29,49 @@ import { fileURLToPath } from "node:url";
 
 const VALUE_KINDS = new Set(["Class", "Variable", "Function", "Enum"]);
 const KIND_ORDER = ["Class", "Variable", "Function", "Enum", "Namespace", "Interface", "TypeAlias"];
+
+// Export names two or more packages are meant to share. An entry covers exactly
+// the packages (directory names) it lists, so a further package taking the name
+// is reported again.
+interface AllowedDuplicate {
+	readonly packages: readonly string[];
+	readonly reason: string;
+}
+
+const reExports = (names: readonly string[], packages: readonly string[], reason: string) =>
+	names.map((name): [string, AllowedDuplicate] => [name, { packages, reason }]);
+
+const ALLOWED_DUPLICATES: Readonly<Record<string, AllowedDuplicate>> = Object.fromEntries([
+	...reExports(
+		[
+			"CatalogEntry",
+			"CatalogLintFinding",
+			"ChangeRules",
+			"DriftPolicy",
+			"HostedSchema",
+			"InvalidSchemaVersionError",
+			"KeywordFamilies",
+			"SCHEMASTORE_CATALOG_BASE",
+			"SCHEMASTORE_ID_BASE",
+			"SchemaTarget",
+			"SchemaVersion",
+			"SchemaVersioning",
+			"SchemastoreVersion",
+		],
+		["plugin", "schemastore"],
+		"the carrier re-exports the schemastore config authoring surface (okf/modules/plugin.md)",
+	),
+	...reExports(
+		["InstanceFinding", "InstanceValidator", "InstanceValidatorError"],
+		["plugin", "schemastore"],
+		"the carrier's ./testing/schema entry re-exports the validator contract (okf/modules/plugin.md)",
+	),
+	...reExports(
+		["AjvInstanceValidator"],
+		["engine", "plugin"],
+		"the carrier's ./testing/schema entry re-exports the engine's validator (okf/modules/plugin.md)",
+	),
+]);
 
 interface ApiMember {
 	readonly kind: string;
@@ -168,7 +216,10 @@ const selectPackages = (packages: readonly Pkg[], only: string | boolean | undef
 };
 
 // {@link Target} -> `Target`; {@link Target | label} / {@link Target|label} -> `label`.
+// A declaration-reference selector in the target is dropped: `(Name:class)` and
+// `(name:1)` print the name, `(Name:class).member` prints `Name.member`.
 const LINK_RE = /\{@link\s+([^\s|}]+)(?:\s*\|\s*([^}]+))?\}/g;
+const SELECTOR_RE = /\(([^()\s:]+):[A-Za-z0-9_]+\)/g;
 
 // First paragraph of a TSDoc comment: strip the frame, stop at the first
 // blank line, block tag, or code fence. Link macros unwrap to a backticked
@@ -186,7 +237,11 @@ const summaryOf = (doc: string | undefined): string => {
 	}
 	return summary
 		.join(" ")
-		.replace(LINK_RE, (_match, target: string, label: string | undefined) => `\`${(label ?? target).trim()}\``)
+		.replace(
+			LINK_RE,
+			(_match, target: string, label: string | undefined) =>
+				`\`${(label ?? target.replace(SELECTOR_RE, "$1")).trim()}\``,
+		)
 		.replace(/\\/g, "\\\\")
 		.replace(/\|/g, "\\|");
 };
@@ -263,6 +318,24 @@ const readAnnotations = (path: string): Annotations => {
 		}
 	}
 	return normalized;
+};
+
+const duplicateNames = (
+	rowsByPkg: ReadonlyMap<string, readonly Row[]>,
+): readonly (readonly [string, readonly string[]])[] => {
+	const owners = new Map<string, string[]>();
+	for (const [pkg, rows] of rowsByPkg) {
+		for (const row of rows) {
+			if (row.required) owners.set(row.name, [...(owners.get(row.name) ?? []), pkg]);
+		}
+	}
+	return [...owners.entries()]
+		.filter(([name, dirs]) => {
+			if (dirs.length < 2) return false;
+			const allowed = Object.hasOwn(ALLOWED_DUPLICATES, name) ? ALLOWED_DUPLICATES[name].packages : [];
+			return !dirs.every((dir) => allowed.includes(dir));
+		})
+		.sort(([a], [b]) => (a < b ? -1 : 1));
 };
 
 const main = () => {
@@ -390,6 +463,10 @@ const main = () => {
 				console.error("Author them in plugin/scripts/construct-annotations.json (see .claude/skills/constructs).");
 				failed = true;
 			}
+		}
+		for (const [name, dirs] of duplicateNames(rowsByPkg)) {
+			const owners = dirs.map((dir) => nameByDir.get(dir) ?? dir).join(", ");
+			console.error(`warning: duplicate export name \`${name}\`: ${owners}`);
 		}
 		process.exit(failed ? 1 : 0);
 	}

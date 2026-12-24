@@ -1,12 +1,16 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Fiber, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
+import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { afterEach, vi } from "vitest";
 import {
@@ -18,6 +22,9 @@ import {
 	InvalidPidError,
 	ProcessId,
 } from "../src/index.js";
+
+/** This package's directory, from which a spawned script resolves `effect` as the source does. */
+const PACKAGE = fileURLToPath(new URL("..", import.meta.url));
 
 /** A fresh scratch directory per use, removed by the test that made it. */
 const scratch = () => mkdtempSync(join(tmpdir(), "effected-detached-"));
@@ -479,6 +486,81 @@ describe("DetachedProcess", () => {
 				assert.isTrue(wrote, "the child must have printed its environment");
 				const seen = JSON.parse(readFileSync(logFile, "utf8")) as Record<string, string>;
 				assert.strictEqual(seen.KEY, "from-env");
+			}).pipe(Effect.ensuring(Effect.sync(() => rmSync(directory, { recursive: true, force: true }))));
+		});
+
+		it.live(
+			"the child leads its own group and writes on after the process that started it has exited",
+			() => {
+				const directory = scratch();
+				const logFile = join(directory, "child.log");
+				// The starter is its own process and exits without ending itself: a child still attached to it (a pipe, a
+				// reference) would hold it open, and one its exit ended would never write the second line. The child waits for
+				// a file made only once the starter is gone, so no line can be early.
+				const gone = join(directory, "starter-is-gone");
+				const child = [
+					"const fs = require('node:fs');",
+					"console.log('started');",
+					`const timer = setInterval(() => { if (fs.existsSync(${JSON.stringify(gone)})) { clearInterval(timer); console.error('after'); } }, 20);`,
+					"setTimeout(() => process.exit(1), 30000).unref();",
+				].join("\n");
+				const starter = [
+					`import { DetachedProcess } from ${JSON.stringify(new URL("../src/DetachedProcess.ts", import.meta.url).href)};`,
+					'import { Effect } from "effect";',
+					`const pid = await Effect.runPromise(DetachedProcess.spawn(${JSON.stringify({ command: process.execPath, args: ["-e", child], logFile })}));`,
+					"process.stdout.write(String(pid));",
+				].join("\n");
+				return Effect.gen(function* () {
+					const run = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", starter], {
+						cwd: PACKAGE,
+						encoding: "utf8",
+						timeout: 30_000,
+					});
+					assert.strictEqual(run.status, 0, run.stderr);
+					const pid = Number(run.stdout);
+					assert.isTrue(alive(pid), "the child must outlive its starter");
+					assert.doesNotThrow(() => process.kill(-pid, 0), "the child must lead a process group of its own");
+					writeFileSync(gone, "");
+					const wrote = yield* Effect.promise(() => eventually(() => readFileSync(logFile, "utf8").includes("after")));
+					assert.isTrue(wrote, "the child must still write to the log");
+					assert.strictEqual(readFileSync(logFile, "utf8"), "started\nafter\n");
+				}).pipe(Effect.ensuring(Effect.sync(() => rmSync(directory, { recursive: true, force: true }))));
+			},
+			45_000,
+		);
+
+		it.live("needs nothing in its context, and runs without a spawner of the caller's", () => {
+			const directory = scratch();
+			// A spawner in scope is not used: the child needs a direct one that takes a descriptor.
+			const refusing = ChildProcessSpawner.make(() => Effect.die("the caller's spawner was used"));
+			return Effect.gen(function* () {
+				const pid = yield* DetachedProcess.spawn({
+					command: process.execPath,
+					args: ["-e", ""],
+					logFile: join(directory, "child.log"),
+				});
+				assert.isAbove(pid, 0);
+			}).pipe(
+				Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, refusing),
+				Effect.ensuring(Effect.sync(() => rmSync(directory, { recursive: true, force: true }))),
+			);
+		});
+
+		it.live("a failed start names the program and why, and none of its arguments", () => {
+			const directory = scratch();
+			return Effect.gen(function* () {
+				const command = join(directory, "no-such-binary");
+				const error = yield* Effect.flip(
+					DetachedProcess.spawn({
+						command,
+						args: ["--token", "SECRET-ARGUMENT"],
+						logFile: join(directory, "child.log"),
+					}),
+				);
+				const text = inspect(error, { depth: null, showHidden: true });
+				assert.include(text, command);
+				assert.include(text, "ENOENT");
+				assert.notInclude(text, "SECRET-ARGUMENT");
 			}).pipe(Effect.ensuring(Effect.sync(() => rmSync(directory, { recursive: true, force: true }))));
 		});
 

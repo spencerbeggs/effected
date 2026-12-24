@@ -15,6 +15,7 @@ import {
 	Clock,
 	Duration,
 	Effect,
+	Fiber,
 	FileSystem,
 	Option,
 	Path,
@@ -28,6 +29,7 @@ import {
 } from "effect";
 import { causeMessage } from "./internal/causeMessage.js";
 import { truePathOf } from "./internal/openFile.js";
+import { syncEntry } from "./internal/syncEntry.js";
 
 /**
  * Options for {@link AtomicFile.write}.
@@ -151,6 +153,22 @@ export interface AtomicFileOptions {
 	 * A value that is not an integer from `0` to `0o7777` is a defect.
 	 */
 	readonly mode?: number;
+	/**
+	 * `true` also syncs the target's directory after the rename, so the new content survives a power loss once the
+	 * write has succeeded. Unset, the file's content is synced but the rename is not, and a power loss can bring the
+	 * old file back.
+	 *
+	 * @remarks
+	 * The directory is opened for reading and synced, so it must be readable as well as writable. This happens after the
+	 * rename: a failure is an {@link AtomicFileWriteError} with `operation: "sync"` and `replaced: true`, and the target
+	 * already holds the new content. Windows cannot sync a directory opened for reading, so the option fails that way
+	 * there.
+	 *
+	 * Only the directory that holds the file is synced, not the ones above it: a directory created just before the write
+	 * can itself be lost. Under `links: "follow"`, a link `realPath` cannot follow is written through directly, and that
+	 * write syncs nothing, with or without this option. `links: "replace"` has no such case.
+	 */
+	readonly syncDirectory?: boolean;
 }
 
 /**
@@ -637,6 +655,24 @@ export interface AtomicFileUpdateOptions {
 	 * whatever it returns.
 	 */
 	readonly mayCreate?: boolean;
+	/**
+	 * The written file's permission bits, such as `0o600`, as {@link AtomicFileOptions.mode}. Unset, an existing file
+	 * keeps its bits and a new one gets the platform's default.
+	 *
+	 * @remarks
+	 * They are the written file's alone: the file is read whatever its bits are, and the lock file, which is empty, is
+	 * created with the platform's default.
+	 */
+	readonly mode?: number;
+	/**
+	 * `true` also syncs the target's directory after the rename, as {@link AtomicFileOptions.syncDirectory}: the same
+	 * limits, and the same exception for a link that is written through directly.
+	 *
+	 * @remarks
+	 * A failure is an {@link AtomicFileStepError} with `operation: "write"`, `innerOperation: "sync"` and
+	 * `replaced: true`: the target already holds the transform's text. The directory is synced while the lock is held.
+	 */
+	readonly syncDirectory?: boolean;
 	/** The lock file and how long to wait for it. */
 	readonly lock?: AtomicFileLockOptions;
 }
@@ -813,8 +849,9 @@ export type AtomicFileUpdateStep = "lock" | "read" | "write";
  * `innerOperation: "rename"` is a failed rename, `"read"` with `"decode"` a file that is not UTF-8. It is absent for
  * every `"lock"` failure and for the read of the target just before the rename, which are `update`'s own calls.
  *
- * Nothing was written: a failure in `"lock"` or `"read"` comes before the transform runs, and one in `"write"`
- * removes the temp file before the rename, as `AtomicFile.write` does. The transform's own error is never wrapped,
+ * Nothing was written, unless `replaced` is `true`: a failure in `"lock"` or `"read"` comes before the transform runs,
+ * and one in `"write"` removes the temp file before the rename, as `AtomicFile.write` does. With `replaced: true` only
+ * the sync of the directory failed, and the target holds the transform's text. The transform's own error is never wrapped,
  * even when it is a `PlatformError` too.
  *
  * @public
@@ -842,14 +879,25 @@ export class AtomicFileStepError extends Schema.TaggedError<AtomicFileStepError>
 			"decode",
 		]),
 	),
+	/**
+	 * `true` when the target already holds the transform's text and only {@link AtomicFileUpdateOptions.syncDirectory}'s
+	 * sync of its directory failed, as {@link AtomicFileWriteError}'s `replaced`. Absent for every other failure.
+	 */
+	replaced: Schema.optionalKey(Schema.Literal(true)),
 	/** The file being updated, as passed. */
 	path: Schema.String,
 	/** The `PlatformError` the step failed with, unchanged. */
 	cause: Schema.instanceOf(PlatformError.PlatformError),
 }) {
 	override get message(): string {
+		const file = JSON.stringify(this.path);
 		const at = this.innerOperation === undefined ? "" : ` at ${this.innerOperation}`;
-		return withCause(`atomic file update ${this.operation} failed${at} for ${JSON.stringify(this.path)}`, this.cause);
+		return withCause(
+			this.replaced === true
+				? `${file} was updated, but syncing its directory failed`
+				: `atomic file update ${this.operation} failed${at} for ${file}`,
+			this.cause,
+		);
 	}
 
 	/**
@@ -950,7 +998,8 @@ export type AtomicFileUpdateError =
  * - `"open"`: the exclusive create of the temp file beside the target. Unconfined, an absent parent directory is a
  *   `NotFound` here, a directory the caller may not write is `PermissionDenied`, and a taken temp name is
  *   `AlreadyExists`.
- * - `"write"`, `"sync"`: writing the bytes to the temp, and syncing it.
+ * - `"write"`, `"sync"`: writing the bytes to the temp, and syncing it. Under {@link AtomicFileOptions.syncDirectory},
+ *   `"sync"` is also the sync of the target's directory after the rename, and the error then has `replaced: true`.
  * - `"chmod"`: setting {@link AtomicFileOptions.mode}, or the existing file's permission bits, on the temp.
  * - `"rename"`: the rename of the temp over the target; a temp or directory removed or moved since the `open` fails
  *   here.
@@ -975,7 +1024,8 @@ export type AtomicFileWriteStep =
  * field of the original, so `cause.reason._tag`, `module`, `method`, `pathOrDescriptor` (the path the failed call
  * named, the temp's for `"open"` through `"rename"`) and `description` still narrow and read as before.
  *
- * The target was not changed, except by `"write-through"`, which writes in place and can leave it partly written.
+ * The target was not changed, with two exceptions: `"write-through"` writes in place and can leave it partly written,
+ * and an error with `replaced: true` came after the rename, so the target holds the new content.
  *
  * @public
  */
@@ -993,13 +1043,24 @@ export class AtomicFileWriteError extends Schema.TaggedError<AtomicFileWriteErro
 		"rename",
 		"write-through",
 	]),
+	/**
+	 * `true` when the target already holds the new content and only {@link AtomicFileOptions.syncDirectory}'s sync of
+	 * its directory failed, so the write may not survive a power loss. Absent for every other failure.
+	 */
+	replaced: Schema.optionalKey(Schema.Literal(true)),
 	/** The file being written, as passed. */
 	path: Schema.String,
 	/** The `PlatformError` the step failed with, unchanged. */
 	cause: Schema.instanceOf(PlatformError.PlatformError),
 }) {
 	override get message(): string {
-		return withCause(`atomic file write failed at ${this.operation} for ${JSON.stringify(this.path)}`, this.cause);
+		const file = JSON.stringify(this.path);
+		return withCause(
+			this.replaced === true
+				? `${file} was replaced, but syncing its directory failed`
+				: `atomic file write failed at ${this.operation} for ${file}`,
+			this.cause,
+		);
 	}
 
 	/**
@@ -1147,6 +1208,18 @@ export interface AtomicFileCreateOptions {
 	 * value that is not an integer from `0` to `0o7777` is a defect.
 	 */
 	readonly mode?: number;
+	/**
+	 * `true` also syncs the target's directory once the file is there, so the new name survives a power loss when the
+	 * create has succeeded. Unset, the file's content is synced but its name is not.
+	 *
+	 * @remarks
+	 * It is {@link AtomicFileOptions.syncDirectory} for a create, which has no rename: the directory is synced after the
+	 * `link` that publishes the file and the removal of the temp. A failure is an {@link AtomicFileCreateError} with
+	 * `operation: "sync"` and `replaced: true`, and the file exists with its whole content, so creating it again fails
+	 * {@link AtomicFileExistsError}. Windows cannot sync a directory opened for reading, so the option fails that way
+	 * there.
+	 */
+	readonly syncDirectory?: boolean;
 }
 
 /**
@@ -1156,7 +1229,9 @@ export interface AtomicFileCreateOptions {
  * - `"confine"`: under `confineTo`, the root's `realPath` and every run of the confinement check, a refusal included.
  * - `"open"`: the exclusive create of the temp file beside the target. An absent parent directory is a `NotFound`
  *   here, a directory the caller may not write is `PermissionDenied`.
- * - `"write"`, `"sync"`: writing the bytes to the temp, and syncing it.
+ * - `"write"`, `"sync"`: writing the bytes to the temp, and syncing it. Under
+ *   {@link AtomicFileCreateOptions.syncDirectory}, `"sync"` is also the sync of the target's directory after the `link`,
+ *   and the error then has `replaced: true`.
  * - `"chmod"`: setting `mode` on the temp.
  * - `"link"`: the hard link that publishes the temp under the target's name, for any failure other than the target
  *   existing. A filesystem without hard links fails here.
@@ -1170,20 +1245,33 @@ export type AtomicFileCreateStep = "confine" | "open" | "write" | "sync" | "chmo
  * the target as passed, and `cause` is the `PlatformError` the step failed with, unchanged.
  *
  * @remarks
- * Nothing was created at the target. An existing target is not this error: it is {@link AtomicFileExistsError}.
+ * Nothing was created at the target, unless `replaced` is `true`: the file is then there with its whole content. An
+ * existing target is not this error: it is {@link AtomicFileExistsError}.
  *
  * @public
  */
 export class AtomicFileCreateError extends Schema.TaggedError<AtomicFileCreateError>()("AtomicFileCreateError", {
 	/** The step that failed. */
 	operation: Schema.Literals(["confine", "open", "write", "sync", "chmod", "link"]),
+	/**
+	 * `true` when the target already holds the new content and only {@link AtomicFileCreateOptions.syncDirectory}'s sync
+	 * of its directory failed, so the file may not survive a power loss. Absent for every other failure. The name is the
+	 * one {@link AtomicFileWriteError} uses; nothing was there to replace.
+	 */
+	replaced: Schema.optionalKey(Schema.Literal(true)),
 	/** The file being created, as passed. */
 	path: Schema.String,
 	/** The `PlatformError` the step failed with, unchanged. */
 	cause: Schema.instanceOf(PlatformError.PlatformError),
 }) {
 	override get message(): string {
-		return withCause(`atomic file create failed at ${this.operation} for ${JSON.stringify(this.path)}`, this.cause);
+		const file = JSON.stringify(this.path);
+		return withCause(
+			this.replaced === true
+				? `${file} was created, but syncing its directory failed`
+				: `atomic file create failed at ${this.operation} for ${file}`,
+			this.cause,
+		);
 	}
 
 	/**
@@ -1472,7 +1560,10 @@ export interface AtomicFileLockHolder {
 	readonly pid: number;
 	/** The holder's host name, when it recorded one. */
 	readonly host?: string;
-	/** When the lock was taken, in epoch milliseconds by the holder's clock. */
+	/**
+	 * When the lock was taken, or last refreshed under {@link AtomicFileWithLockOptions.refreshEvery}, in epoch
+	 * milliseconds by the holder's clock.
+	 */
 	readonly at: number;
 }
 
@@ -1501,9 +1592,10 @@ export interface AtomicFileWithLockOptions {
 	 * How old a lock may be before it is stale and may be taken over. Defaults to 15 minutes.
 	 *
 	 * @remarks
-	 * The age is the time since the lock was taken, read from `Clock`; there is no heartbeat. So a holder that is
-	 * still running after this long loses the lock to the next caller and is not told: set it above the longest the
-	 * work can take, or to `Duration.infinity` to rely on the `owner` probe alone.
+	 * The age is the time since the lock was taken, or last refreshed under `refreshEvery`, read from `Clock`. A
+	 * holder that does not refresh and is still running after this long loses the lock to the next caller and is not
+	 * told: set `refreshEvery`, or set this above the longest the work can take, or to `Duration.infinity` to rely on
+	 * the `owner` probe alone.
 	 *
 	 * A lock file is judged by its content when it holds a lock record: a JSON object with a numeric `pid`, a finite
 	 * numeric `at` (epoch milliseconds) and, when it has one, a string `host`. The age is then counted from `at`.
@@ -1513,6 +1605,24 @@ export interface AtomicFileWithLockOptions {
 	 * modification time instead, and its holder is never probed.
 	 */
 	readonly staleAfter?: Duration.Input;
+	/**
+	 * How often to write the current time into the lock while the effect runs, so a holder that runs longer than
+	 * `staleAfter` keeps it. Unset, the lock is never refreshed.
+	 *
+	 * @remarks
+	 * Every caller judges the lock by its own `staleAfter`, so set this well below the shortest one in use; a third of
+	 * it leaves room for a refresh that comes late or fails. The refresh runs on a fiber of its own, which is stopped
+	 * before the lock is released, however the effect ends. It needs the event loop: an effect that computes for
+	 * longer than `staleAfter` without yielding, or a process that is suspended that long, is not refreshed in time.
+	 *
+	 * Each refresh opens the lock for reading and writing and changes it only while it still carries this call's
+	 * token, so a lock that was taken over is left to its new holder, and the effect is not told. A refresh that fails
+	 * is ignored and the next one is made as usual; a lock `mode` that denies its owner reading or writing makes every
+	 * one fail.
+	 *
+	 * A value that is not longer than zero, or not shorter than `staleAfter`, is a defect.
+	 */
+	readonly refreshEvery?: Duration.Input;
 	/**
 	 * How far ahead of now a lock's time may be before it is stale. Defaults to 60 seconds.
 	 *
@@ -1779,8 +1889,9 @@ export class AtomicFile {
 	 *   there is no non-atomic fallback.
 	 * - A hard link is broken: the target's name gets a new inode, and other names
 	 *   for the old one keep the old content.
-	 * - The directory is not synced, so the rename itself may not survive power
-	 *   loss.
+	 * - The directory is not synced unless
+	 *   {@link AtomicFileOptions.syncDirectory} is set, so without it the rename
+	 *   itself may not survive power loss.
 	 * - A rename creates a new inode, so ownership, ACLs and extended attributes
 	 *   of the old file are not kept.
 	 * - A killed process can leave a `.effected-*.tmp` file behind.
@@ -1817,12 +1928,17 @@ export class AtomicFile {
 	 *   (its failure ignored), `check`, `lstat` of the temp, `writeAll`, `sync`,
 	 *   `check`, `chmod`, `check`, `rename`.
 	 *
-	 * Any failure after `open` succeeded ends with `remove` of the temp.
+	 * With `syncDirectory` set, `open` of the target's directory and `sync` of
+	 * it follow the `rename`; a write through a link makes neither call.
+	 *
+	 * Any failure after `open` succeeded and before the `rename` did ends with
+	 * `remove` of the temp.
 	 *
 	 * @param target - The file to replace or create.
 	 * @param content - The complete new content.
 	 * @param options - How a symbolic link at `target` is treated, the root a
-	 * confined write must stay inside, and the file's permission bits.
+	 * confined write must stay inside, the file's permission bits, and whether
+	 * the directory is synced.
 	 * @returns An `Effect` that completes once `target` holds `content`, or fails
 	 * with an {@link AtomicFileWriteError} naming the step that failed, or the
 	 * confinement check that refused it, its `PlatformError` as the `cause`.
@@ -2352,7 +2468,8 @@ export class AtomicFile {
 	 *
 	 * - The filesystem must support hard links. One that does not fails `operation: "link"`; there is no fallback to
 	 *   a non-atomic create.
-	 * - The directory is not synced, so the new name may not survive power loss.
+	 * - The directory is not synced unless {@link AtomicFileCreateOptions.syncDirectory} is set, so without it the new
+	 *   name may not survive power loss.
 	 * - A killed process can leave a `.effected-*.tmp` file behind.
 	 * - An interruption that lands after the `link` leaves the file created.
 	 *
@@ -2364,9 +2481,12 @@ export class AtomicFile {
 	 * - Confined: `realPath(root)`, `check`, `open`, `readLink` of `/proc/self/fd/<descriptor>` (its failure ignored),
 	 *   `check`, `lstat` of the temp, `writeAll`, `sync`, `check`, `chmod`, `check`, `link`, `remove`.
 	 *
+	 * With `syncDirectory` set, `open` of the target's directory and `sync` of it come last.
+	 *
 	 * @param target - The file to create.
 	 * @param content - The complete content.
-	 * @param options - The root a confined create must stay inside, and the new file's permission bits.
+	 * @param options - The root a confined create must stay inside, the new file's permission bits, and whether the
+	 * directory is synced.
 	 * @returns An `Effect` that completes once `target` exists holding `content`, or fails with
 	 * {@link AtomicFileExistsError} when an entry is already there, or an {@link AtomicFileCreateError} naming the
 	 * step that failed.
@@ -2518,7 +2638,7 @@ export class AtomicFile {
 	 *
 	 * **A lock is stale**, and is taken over, when any of these holds:
 	 *
-	 * - it was taken longer ago than `staleAfter` (15 minutes by default);
+	 * - it was taken, or last refreshed, longer ago than `staleAfter` (15 minutes by default);
 	 * - it is dated further ahead of now than `clockSkew` (60 seconds by default);
 	 * - `owner` is given, the lock records a process id on this host (or no host), and `owner.isAlive` answers
 	 *   `false` for it.
@@ -2540,6 +2660,10 @@ export class AtomicFile {
 	 * live one was renamed away, and before it is linked back, holds it alongside its rightful holder. Core
 	 * `FileSystem` has no compare-and-swap to close it.
 	 *
+	 * **A holder that may run longer than `staleAfter` refreshes the lock** with `refreshEvery`, which writes the
+	 * current time into it at that interval while the effect runs. Without it the lock's age is counted from when it
+	 * was taken.
+	 *
 	 * **The lock is released when the effect ends**, by success, by any failure or by interruption: a finalizer
 	 * removes the lock file if it still carries this call's token, so a lock that was taken over in the meantime
 	 * (this holder outlived `staleAfter`) is left to its new holder. A failed release is ignored. The wait for a
@@ -2557,8 +2681,9 @@ export class AtomicFile {
 	 *
 	 * The `FileSystem` calls when the lock is free, in order: under `confineTo`, `realPath(root)` and the
 	 * confinement check; `lstat` of the lock, which finds nothing; {@link AtomicFile.create}'s calls for the lock;
-	 * the effect; then `lstat` and `open` of the lock to read its token, and `remove` of it. A lock that is held is
-	 * judged from `lstat` and `open` of it alone.
+	 * the effect; then `lstat` and `open` of the lock to read its token, and `remove` of it. Each refresh under
+	 * `refreshEvery` is `lstat` and `open` of the lock. A lock that is held is judged from `lstat` and `open` of it
+	 * alone.
 	 *
 	 * @example
 	 * ```ts
@@ -2577,7 +2702,8 @@ export class AtomicFile {
 	 * @typeParam R - The effect's requirements.
 	 * @param lock - The lock file. Its directory must exist.
 	 * @param effect - The work to run while the lock is held.
-	 * @param options - The holder's identity, when a lock is stale, how long to wait, and the root to stay inside.
+	 * @param options - The holder's identity, when a lock is stale, how often to refresh it, how long to wait, and the
+	 * root to stay inside.
 	 * @returns An `Effect` of the effect's result, or its error, or an {@link AtomicFileWithLockError} when the lock
 	 * could not be taken.
 	 */
@@ -2630,8 +2756,8 @@ export class AtomicFile {
 	 * of the lock with flag `wx`, and after each attempt that fails `AlreadyExists`, `lstat` of the lock, again on
 	 * each retry while that finds a regular file or nothing; `AtomicFile.readText`'s calls;
 	 * the transform; `AtomicFile.write`'s calls, with `readFile` of the path the rename replaces just before the
-	 * write's last check and its `rename` (or before the write-through `writeFile` of a dangling link); then `remove`
-	 * of the lock.
+	 * write's last check and its `rename` (or before the write-through `writeFile` of a dangling link), and under
+	 * `syncDirectory` its `open` and `sync` of the directory; then `remove` of the lock.
 	 *
 	 * @example
 	 * ```ts
@@ -2652,7 +2778,8 @@ export class AtomicFile {
 	 * @typeParam R - The transform's requirements.
 	 * @param target - The file to update. It must exist: an absent file fails {@link AtomicFileGoneError}.
 	 * @param transform - Computes the new text from the current text. It runs while the lock is held.
-	 * @param options - The root to stay inside and the lock to take. `mayCreate` is unset or `false` here.
+	 * @param options - The root to stay inside, the written file's permission bits, whether its directory is synced and
+	 * the lock to take. `mayCreate` is unset or `false` here.
 	 * @returns An `Effect` that completes once `target` holds the transform's text, or fails with the transform's
 	 * error or an {@link AtomicFileUpdateError}.
 	 */
@@ -2688,7 +2815,8 @@ export class AtomicFile {
 	 * @typeParam R - The transform's requirements.
 	 * @param target - The file to update or create.
 	 * @param transform - Computes the new text from the current text, or from `Option.none()` when there is no file.
-	 * @param options - `mayCreate: true`, and the root to stay inside and the lock to take.
+	 * @param options - `mayCreate: true`, and the root to stay inside, the written file's permission bits, whether its
+	 * directory is synced and the lock to take.
 	 * @returns An `Effect` that completes once `target` holds the transform's text, or fails with the transform's
 	 * error or an {@link AtomicFileUpdateError}.
 	 */
@@ -2858,6 +2986,16 @@ const writeWith = <E = never>(
 			yield* confined;
 			yield* at("rename", fs.rename(temp, final));
 		}).pipe(Effect.onError(() => (opened ? fs.remove(temp, { force: true }).pipe(Effect.ignore) : Effect.void)));
+
+		// The rename is an entry in the directory, so only the directory's own sync makes it durable. It has happened by
+		// now, so a failure here says the target was replaced.
+		if (options?.syncDirectory === true) {
+			yield* syncEntry(fs, path.dirname(final)).pipe(
+				Effect.mapError((cause) =>
+					AtomicFileWriteError.make({ operation: "sync", replaced: true, path: target, cause }),
+				),
+			);
+		}
 	});
 
 /** Whether two byte strings are equal. */
@@ -2895,7 +3033,14 @@ const updateWith = <E, R>(
 			);
 		}
 		yield* validate("AtomicFile.update", confineTo, undefined);
+		const mode = options?.mode;
+		yield* validateMode("AtomicFile.update", mode);
 		const confine = typeof confineTo === "string" ? { confineTo } : undefined;
+		const written: AtomicFileOptions = {
+			...confine,
+			...(mode === undefined ? {} : { mode }),
+			syncDirectory: options?.syncDirectory === true,
+		};
 		const fs = yield* FileSystem.FileSystem;
 		const lock = options?.lock?.path ?? `${target}.lock`;
 
@@ -2918,6 +3063,7 @@ const updateWith = <E, R>(
 						? AtomicFileStepError.make({
 								operation,
 								innerOperation: error.operation,
+								...(error instanceof AtomicFileWriteError && error.replaced === true ? { replaced: true } : {}),
 								path: target,
 								cause: error.cause,
 							})
@@ -2977,7 +3123,7 @@ const updateWith = <E, R>(
 		const expected = Option.map(read, (text) => new TextEncoder().encode(text));
 		yield* inStep(
 			"write",
-			writeWith(target, next, confine, (final) =>
+			writeWith(target, next, written, (final) =>
 				inStep("write", absentAsNone(fs.readFile(final))).pipe(
 					Effect.flatMap((now): Effect.Effect<void, AtomicFileChangedError | AtomicFileGoneError> => {
 						if (Option.isNone(now)) {
@@ -3142,7 +3288,8 @@ const fill = <E>(read: (into: Uint8Array) => Effect.Effect<number, E>, length: n
  * before a byte is read, which refuses one swapped in after the first examination once it is open. One byte past the cap is asked for, which is how `truncated` is known without trusting the reported
  * size. `at` names the step a filesystem failure came from, `checked` may refuse the open handle before it is read, and
  * `settled` may refuse the answer after it: it runs once on every answer, while the file is still open, with what the
- * handle's own `stat` said, or nothing when no handle was asked.
+ * handle's own `stat` said, or nothing when no handle was asked, and the open handle with the bytes read when there are
+ * any. `flag` opens the file for writing too, for a `settled` that writes to it.
  * Under `prefix` (`readPrefix`'s read) nothing past the cap or the reported size is asked for, and `truncated` says
  * only that fewer bytes came back than the size reported.
  */
@@ -3159,10 +3306,15 @@ const readCapped = <E>(
 		checked = () => Effect.void,
 		settled = () => Effect.void,
 		prefix = false,
+		flag = "r",
 	}: {
 		readonly checked?: (handle: FileSystem.File) => Effect.Effect<void, E>;
-		readonly settled?: (opened?: FileSystem.File.Info) => Effect.Effect<void, E>;
+		readonly settled?: (
+			opened?: FileSystem.File.Info,
+			read?: { readonly handle: FileSystem.File; readonly bytes: Uint8Array },
+		) => Effect.Effect<void, E>;
 		readonly prefix?: boolean;
+		readonly flag?: "r" | "r+";
 	} = {},
 ): Effect.Effect<Capped, E> =>
 	Effect.gen(function* () {
@@ -3172,14 +3324,14 @@ const readCapped = <E>(
 		if (before.type !== "File") return yield* notRegular(before.type);
 		return yield* Effect.scoped(
 			Effect.gen(function* () {
-				const plain = fs.open(file, { flag: "r" });
+				const plain = fs.open(file, { flag });
 				// Windows has no such flag, and Effect's Node file system refuses it there before it opens anything: the name is
 				// examined again once the file is open instead, which misses only a link put there and taken away in between.
 				const [handle, flagged] = yield* at(
 					"open",
 					follow
 						? Effect.map(plain, (opened) => [opened, true] as const)
-						: fs.open(file, { flag: "r", noFollow: true }).pipe(
+						: fs.open(file, { flag, noFollow: true }).pipe(
 								Effect.map((opened) => [opened, true] as const),
 								Effect.catchIf(
 									(error) => error.reason._tag === "BadArgument",
@@ -3197,11 +3349,11 @@ const readCapped = <E>(
 				const size = Number(info.size);
 				if (prefix) {
 					const bytes = yield* fill((into) => at("read", handle.read(into)), Math.min(size, maxBytes));
-					yield* settled(info);
+					yield* settled(info, { handle, bytes });
 					return { _tag: "Bytes", bytes, truncated: bytes.length < size, size, mtime: info.mtime } as const;
 				}
 				const { bytes, total } = yield* drain((ask) => at("read", handle.readAlloc(ask)), maxBytes, size);
-				yield* settled(info);
+				yield* settled(info, { handle, bytes });
 				return { _tag: "Bytes", bytes, truncated: total > maxBytes, size, mtime: info.mtime } as const;
 			}),
 		);
@@ -3299,6 +3451,15 @@ const createWith = (
 				Effect.suspend(() => (opened ? fs.remove(temp, { force: true }).pipe(Effect.ignore) : Effect.void)),
 			),
 		);
+
+		// As in the write: the file is there by now, so a failure here says so.
+		if (options?.syncDirectory === true) {
+			yield* syncEntry(fs, path.dirname(final)).pipe(
+				Effect.mapError((cause) =>
+					AtomicFileCreateError.make({ operation: "sync", replaced: true, path: target, cause }),
+				),
+			);
+		}
 	});
 
 /** The most of a lock file that is read: this package's own is far shorter, and a longer one is not a lock it wrote. */
@@ -3388,6 +3549,13 @@ const withLockWith = <A, E, R>(
 			staleAfter: Duration.toMillis(options?.staleAfter ?? "15 minutes"),
 			clockSkew: Duration.toMillis(options?.clockSkew ?? "60 seconds"),
 		};
+		const refreshEvery = options?.refreshEvery === undefined ? undefined : Duration.toMillis(options.refreshEvery);
+		// Written so that NaN fails it too.
+		if (refreshEvery !== undefined && !(refreshEvery > 0 && refreshEvery < limits.staleAfter)) {
+			return yield* Effect.die(
+				new Error("AtomicFile.withLock: refreshEvery must be longer than zero and shorter than staleAfter"),
+			);
+		}
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 
@@ -3422,22 +3590,21 @@ const withLockWith = <A, E, R>(
 		]);
 		const token = draws.map((draw) => draw.toString(36)).join("");
 
+		/** This call's lock record, dated `at`. */
+		const record = (at: number): string =>
+			JSON.stringify({
+				pid: owner?.pid ?? 0,
+				...(owner?.host === undefined ? {} : { host: owner.host }),
+				at,
+				token,
+			});
+		/** Whether a lock file's bytes are this call's own record. `token` is a string, so one without a token never is. */
+		const mine = (bytes: Uint8Array): boolean => parseHeld(bytes)?.token === token;
+
 		/** Create `entry` exclusively holding this call's record; `false` when something is already there. */
 		const claim = (entry: string, operation: "create" | "takeover") =>
 			Clock.currentTimeMillis.pipe(
-				Effect.flatMap((now) =>
-					createWith(
-						"withLock",
-						entry,
-						JSON.stringify({
-							pid: owner?.pid ?? 0,
-							...(owner?.host === undefined ? {} : { host: owner.host }),
-							at: now,
-							token,
-						}),
-						createOptions,
-					),
-				),
+				Effect.flatMap((now) => createWith("withLock", entry, record(now), createOptions)),
 				Effect.as(true),
 				Effect.catchTag("AtomicFileExistsError", () => Effect.succeed(false)),
 				Effect.mapError((error) =>
@@ -3480,14 +3647,11 @@ const withLockWith = <A, E, R>(
 					: ({ _tag: "Live", holder: undefined } as const satisfies LockVerdict);
 			});
 
-		/**
-		 * Remove `entry` if it still carries this call's token; a failure is ignored. `token` is always a string, so a
-		 * record with no token never matches it.
-		 */
+		/** Remove `entry` if it still carries this call's token; a failure is ignored. */
 		const releaseMine = (entry: string) =>
 			readLock(entry, "inspect").pipe(
 				Effect.flatMap((read) =>
-					Option.exists(read, (found) => !found.truncated && parseHeld(found.bytes)?.token === token)
+					Option.exists(read, (found) => !found.truncated && mine(found.bytes))
 						? fs.remove(entry, { force: true })
 						: Effect.void,
 				),
@@ -3540,6 +3704,33 @@ const withLockWith = <A, E, R>(
 			return yield* busy();
 		});
 
+		/**
+		 * Date the lock now, if it is still this call's. The token is read and the record written through one handle, so a
+		 * lock that is taken over in between is the renamed file this writes to, never the new holder's. The record is
+		 * overwritten in one write that never shortens the file, spaces filling the rest, so a reader never finds it empty.
+		 * Uninterruptible, so the release waits for a write that has started.
+		 */
+		const refresh = readCapped(
+			fs,
+			file,
+			LOCK_BYTES,
+			false,
+			<B, R2>(_step: string, step: Effect.Effect<B, PlatformError.PlatformError, R2>) => step,
+			{
+				flag: "r+",
+				settled: (_info, read) =>
+					read === undefined || !mine(read.bytes)
+						? Effect.void
+						: Effect.gen(function* () {
+								const next = new TextEncoder().encode(record(yield* Clock.currentTimeMillis));
+								const padded = new Uint8Array(Math.max(next.length, read.bytes.length)).fill(0x20);
+								padded.set(next);
+								yield* read.handle.seek(0n, "start");
+								yield* read.handle.writeAll(padded);
+							}),
+			},
+		).pipe(Effect.ignore, Effect.uninterruptible);
+
 		// acquireRelease arms the release in the same uninterruptible step as the attempt that took the lock. The retry sits
 		// outside it, so the wait stays interruptible, and the scope is this call's own, so the effect's is left alone.
 		const held = Effect.acquireRelease(acquire, () => releaseMine(file));
@@ -3553,9 +3744,20 @@ const withLockWith = <A, E, R>(
 							while: (error) => error._tag === "AtomicFileLockBusyError",
 						}),
 					);
+		// Acquired after the lock, so the scope stops it, and waits for it to end, before it releases the lock.
+		const refreshed =
+			refreshEvery === undefined
+				? waited
+				: Effect.andThen(
+						waited,
+						Effect.acquireRelease(
+							Effect.forkDetach(refresh.pipe(Effect.delay(refreshEvery), Effect.forever)),
+							Fiber.interrupt,
+						),
+					);
 		return yield* Effect.acquireUseRelease(
 			Scope.make(),
-			(scope) => Effect.andThen(Scope.provide(waited, scope), effect),
+			(scope) => Effect.andThen(Scope.provide(refreshed, scope), effect),
 			(scope, exit) => Scope.close(scope, exit),
 		);
 	});

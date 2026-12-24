@@ -16,8 +16,14 @@ import { CLIENT_ID, REDIRECT_URI } from "./support/client.js";
 import { agedLock } from "./support/lock.js";
 import { Crypto } from "./support/store.js";
 
-/** Seeds count up from 1, so the sample is the first of the full run and a seed in a message replays its case. */
-const SEEDS = Depth.pick({ sample: 120, full: 2_000 });
+/**
+ * Seeds count up from 1, so the sample is the first of the full run and a seed in a message replays its case.
+ *
+ * A seed costs about 70 ms of CPU and some 2,300 turns of the event loop, one for each sleep the test clock wakes, so
+ * on a busy machine the run waits for the CPU many times longer than it uses it. The sample is therefore small. Each
+ * thing that `happened` must hold is in at least 9 of the first 60 seeds, and all are there by seed 9.
+ */
+const SEEDS = Depth.pick({ sample: 60, full: 2_000 });
 const TIMEOUT = Depth.pick({ sample: 60_000, full: 600_000 });
 const STEPS = 30;
 const SIGN_INS = 6;

@@ -12,6 +12,17 @@
 * Updated @effected/schemastore
 * Updated The effected build commands: package build, action build and action init
 * Updated effected.toml: the build config's tables, defaults and discovery
+* Updated @effected/commands
+* Updated @effected/files
+* Updated @effected/memfs
+* Updated @effected/testing
+* Updated Add a workspace package
+* Updated Some subprocess paths record no spawn metric
+* Updated actions-runtime
+* Updated github-actions
+* Updated npm
+* Updated xdg
+* Updated xdg stays independent of core UserDirectories
 
 ## 2026-12-23
 

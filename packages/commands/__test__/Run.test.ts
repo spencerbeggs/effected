@@ -1,8 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { PlatformError } from "effect";
-import { Effect, Fiber, Redacted, Schema, Sink, Stdio, Stream } from "effect";
-import type { ChildProcessSpawner } from "effect/process";
-import { ChildProcess } from "effect/process";
+import { Effect, Fiber, Option, Redacted, Schema, Sink, Stdio, Stream } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { CommandFailedError, CommandOutput, CommandOutputError, Run } from "../src/Run.js";
 import type { ScriptResult } from "../src/ScriptedSpawner.js";
@@ -763,6 +762,104 @@ describe("Run.detach", () => {
 			if (error instanceof CommandFailedError) {
 				assert.strictEqual(error.kind, "spawn");
 			}
+		}),
+	);
+});
+
+describe("Run.detachSettled", () => {
+	const settle = { settle: "3 seconds" } as const;
+
+	it.effect("a child still running when the window passes is left running, and answers its pid", () =>
+		Effect.gen(function* () {
+			const spawner = ScriptedSpawner.make(() => ({ hang: true }));
+			const fiber = yield* Effect.forkChild(Effect.provide(Run.detachSettled(cmd("browser"), settle), spawner.layer));
+			yield* TestClock.adjust("2999 millis");
+			assert.isUndefined(fiber.pollUnsafe(), "it answered before the window passed");
+			assert.isTrue(spawner.spawns[0]?.unrefed, "unref must run at the start, not when the window passes");
+			yield* TestClock.adjust("1 millis");
+			assert.deepStrictEqual(Option.map(yield* Fiber.join(fiber), Number), Option.some(4242));
+			assert.deepStrictEqual(spawner.spawns[0]?.kills, []);
+		}),
+	);
+
+	// No clock is advanced below: an answer that waited for the window would hang the test.
+	it.effect("a child that exits zero answers none, at once", () =>
+		Effect.gen(function* () {
+			const answer = yield* withScript(
+				() => Run.detachSettled(cmd("browser"), settle),
+				() => ({ exit: 0 }),
+			);
+			assert.isTrue(Option.isNone(answer));
+		}),
+	);
+
+	it.effect("a child that exits non-zero fails at once, with no output on the error", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				withScript(
+					() => Run.detachSettled(cmd("browser", ["url"]), settle),
+					() => ({ exit: 4, stderr: "no display" }),
+				),
+			);
+			assert.strictEqual(error.kind, "nonZero");
+			assert.strictEqual(error.exitCode, 4);
+			assert.deepStrictEqual(error.args, ["url"]);
+			assert.isUndefined(error.stderr);
+		}),
+	);
+
+	it.effect("a child a signal ended fails as signaled, and one that never started as spawn", () =>
+		Effect.gen(function* () {
+			const signaled = yield* Effect.flip(
+				withScript(
+					() => Run.detachSettled(cmd(), settle),
+					() => ({ signal: "SIGSEGV" }),
+				),
+			);
+			assert.strictEqual(signaled.kind, "signaled");
+			assert.strictEqual(signaled.signal, "SIGSEGV");
+			const missing = yield* Effect.flip(
+				withScript(
+					() => Run.detachSettled(cmd("missing"), settle),
+					() => ScriptedSpawner.notFound("missing"),
+				),
+			);
+			assert.strictEqual(missing.kind, "spawn");
+			assert.isTrue(missing.notFound);
+		}),
+	);
+
+	it.effect("a stream the command leaves unset is ignored, and one it sets is kept", () =>
+		Effect.gen(function* () {
+			const spawner = ScriptedSpawner.make(() => ({}));
+			const command = ChildProcess.make("tool", [], { stdout: 7, cwd: "/repo" });
+			yield* Effect.provide(Run.detachSettled(command, settle), spawner.layer);
+			assert.deepStrictEqual(spawner.spawns[0]?.options, {
+				stdin: "ignore",
+				stdout: 7,
+				stderr: "ignore",
+				cwd: "/repo",
+			});
+		}),
+	);
+
+	it.effect("a pipeline keeps its inner pipes: only its two ends are ignored", () =>
+		Effect.gen(function* () {
+			let received: ChildProcess.Command | undefined;
+			const refusing = ChildProcessSpawner.make((command) => {
+				received = command;
+				return Effect.fail(ScriptedSpawner.notFound("a"));
+			});
+			const pipeline = cmd("a").pipe(ChildProcess.pipeTo(cmd("b")), ChildProcess.pipeTo(cmd("c")));
+			yield* Effect.flip(
+				Effect.provideService(Run.detachSettled(pipeline, settle), ChildProcessSpawner.ChildProcessSpawner, refusing),
+			);
+			const stages = (command: ChildProcess.Command): ReadonlyArray<unknown> =>
+				ChildProcess.isStandardCommand(command)
+					? [command.options]
+					: [...stages(command.left), ...stages(command.right)];
+			if (received === undefined) return assert.fail("nothing was spawned");
+			assert.deepStrictEqual(stages(received), [{ stdin: "ignore" }, {}, { stdout: "ignore", stderr: "ignore" }]);
 		}),
 	);
 });

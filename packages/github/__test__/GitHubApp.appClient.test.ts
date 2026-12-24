@@ -1,5 +1,7 @@
 import { generateKeyPairSync, verify } from "node:crypto";
+import { inspect } from "node:util";
 import { assert, layer } from "@effect/vitest";
+import { SpanCapture } from "@effected/testing";
 import { Duration, Effect, Layer, Redacted } from "effect";
 import { CryptoError, Signature } from "effect/crypto";
 import { TestClock } from "effect/testing";
@@ -74,6 +76,40 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.appClientLayer", (it) => {
 				assert.strictEqual(claims.iat, NOW_MILLIS / 1000 - 60);
 			}),
 		),
+	);
+
+	it.effect("signs the JWT in a span that ends without it", () =>
+		Effect.gen(function* () {
+			const script = scriptedFetch([DELIVERIES]);
+			const { spans } = yield* SpanCapture.run(
+				Effect.flatMap(GitHubClient, (client) => client.request("GET /app/hook/deliveries", {})).pipe(
+					Effect.provide(
+						GitHubApp.appClientLayer(CREDENTIALS, { retry: "off" }).pipe(Layer.provide(fetchClient(script.fetch))),
+					),
+				),
+			);
+			const jwt = bearerOf(script, 0);
+			const signed = spans.filter((span) => span.name === "effected.jwt.Jws.sign");
+			assert.deepStrictEqual(
+				signed.map((span) => span.outcome),
+				["success"],
+				"control: the JWT was signed once, in a span that ended",
+			);
+			const written = [
+				...[true, false].map((customInspect) =>
+					inspect(signed, {
+						depth: null,
+						showHidden: true,
+						customInspect,
+						maxArrayLength: null,
+						maxStringLength: null,
+					}),
+				),
+				JSON.stringify(signed.map((span) => [[...span.attributes], span.exit])),
+			].join("\n");
+			assert.include(written, "Success", "control: the exit is in what is searched");
+			for (const secret of [jwt, ...jwt.split(".")]) assert.notInclude(written, secret);
+		}),
 	);
 
 	it.effect("reuses the JWT while it is fresh and re-signs once it is within a minute of expiry", () =>

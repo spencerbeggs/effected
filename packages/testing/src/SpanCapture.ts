@@ -44,6 +44,16 @@ export interface CapturedSpan {
 	/** How the span ended, or `"unended"` when it has not. A span ended more than once has its first outcome. */
 	readonly outcome: SpanOutcome;
 	/**
+	 * The exit the span ended with, the same object an exporter is given, and `Option.none()` while it is open. A span
+	 * ended more than once has its first exit.
+	 *
+	 * @remarks
+	 * It holds the value the span's effect succeeded with or the whole cause it failed with, so a test can prove that a
+	 * secret is in neither. Search the whole object, as `util.inspect` with `depth: null` and `showHidden: true` prints
+	 * it, since a failure's message can leave out what its fields hold.
+	 */
+	readonly exit: Option.Option<Exit.Exit<unknown, unknown>>;
+	/**
 	 * How many times the span was ended. A higher count than `1` is code that ends a span by hand more than it should:
 	 * core's own span ignores every end after the first, and another tracer's may export the span again.
 	 */
@@ -87,10 +97,11 @@ export interface SpanCaptureOptions {
 	 *
 	 * @remarks
 	 * It is given the span as it stood just before this end: `timesEnded` is the count before it, so `0` on a first
-	 * end, and `outcome` is `"unended"` there. It runs on every call to `end`, a second one included, which then sees
-	 * `timesEnded` `1` and the first end's outcome. It runs synchronously in the fiber that ends the span. When it
-	 * throws, the end is recorded all the same, the count and the outcome as if it had returned, and the error is
-	 * thrown on from `end`; under core's own span ending, the program whose span it was then dies with it.
+	 * end, and there `outcome` is `"unended"` and `exit` is none. It runs on every call to `end`, a second one
+	 * included, which then sees `timesEnded` `1` and the first end's outcome. It runs synchronously in the fiber that
+	 * ends the span. When it throws, the end is recorded all the same, the count and the outcome as if it had
+	 * returned, and the error is thrown on from `end`; under core's own span ending, the program whose span it was
+	 * then dies with it.
 	 */
 	readonly onEnd?: (span: CapturedSpan) => void;
 }
@@ -127,6 +138,7 @@ const snapshot = (span: CountedSpan): CapturedSpan => ({
 	sampled: span.sampled,
 	attributes: new Map(span.attributes),
 	outcome: outcomeOf(span),
+	exit: span.status._tag === "Ended" ? Option.some(span.status.exit) : Option.none(),
 	timesEnded: span.timesEnded,
 });
 
@@ -157,8 +169,8 @@ const makeCapture = (
 };
 
 /**
- * Captures the spans a program emits, so a test can assert on their names, kinds, attributes, parents and outcomes.
- * Imported from `@effected/plugin/testing`.
+ * Captures the spans a program emits, so a test can assert on their names, kinds, attributes, parents, outcomes and
+ * exits. Imported from `@effected/plugin/testing`.
  *
  * @remarks
  * Two forms over one capturing tracer:

@@ -62,7 +62,9 @@ const decodeUnverified = (token: string): Result.Result<DecodedJws, JwtError> =>
 		),
 	);
 
-const sign = Effect.fn("effected.jwt.Jws.sign")(function* (
+// A span ends with what its effect answers, and a tracer can read it. The token is a credential, so this span ends with
+// it `Redacted`, as core answers it, and `sign` unwraps it only once the span has ended.
+const signRedacted = Effect.fn("effected.jwt.Jws.sign")(function* (
 	payload: unknown,
 	key: SigningKey,
 	header?: Readonly<Record<string, unknown>>,
@@ -89,11 +91,17 @@ const sign = Effect.fn("effected.jwt.Jws.sign")(function* (
 		return yield* JwtError.of("malformed", "the payload is not representable as JSON", { cause });
 	}
 	if (json === undefined) return yield* JwtError.of("malformed", "the payload is not representable as JSON");
-	const token = yield* CoreJws.sign(new TextEncoder().encode(json), key, fields as CoreJws.Header).pipe(
+	return yield* CoreJws.sign(new TextEncoder().encode(json), key, fields as CoreJws.Header).pipe(
 		Effect.mapError((error) => toJwtError(error)),
 	);
-	return Redacted.value(token);
 });
+
+const sign = (
+	payload: unknown,
+	key: SigningKey,
+	header?: Readonly<Record<string, unknown>>,
+): Effect.Effect<string, JwtError, Signature.Signature> =>
+	Effect.map(signRedacted(payload, key, header), Redacted.value);
 
 const verify = <R = never>(
 	token: string,

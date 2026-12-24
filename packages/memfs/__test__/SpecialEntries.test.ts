@@ -155,11 +155,14 @@ describe("MemoryFileSystem.special", () => {
 describe("special entries in the inspection view", () => {
 	it("the view's lstat says special and names the type; snapshot and paths omit it", () => {
 		const { volume } = MemoryFileSystem.makeSync(SEED);
-		assert.deepStrictEqual(volume.lstat("/dev/null"), {
+		const { ino, ...rest } = volume.lstat("/dev/null") ?? assert.fail("/dev/null is seeded");
+		assert.isAbove(ino, 0);
+		assert.deepStrictEqual(rest, {
 			kind: "special",
 			special: "CharacterDevice",
 			mtimeMs: volume.mtime("/dev/null") ?? -1,
 			size: 0,
+			dev: 0,
 		});
 		assert.strictEqual(volume.lstat("/proj/notes.md")?.kind, "symlink");
 		assert.isTrue(volume.has("/proj/sock"));

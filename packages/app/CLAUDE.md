@@ -216,8 +216,8 @@ composition defect; do not reorder the two.
   to hold the map — the one thing this package never defines. N stores are N
   bound `layerAs` consts, composed by the application.
 - **`AppOptions` is `AppDirsOptions` pass-through.** `namespace`, `native`,
-  `fallbackDir`, `dirs` mean what xdg says they mean, five-level precedence
-  ladder included. This package re-documents none of it.
+  `specDefaults`, `fallbackDir`, `dirs` mean what xdg says they mean, six-level
+  precedence ladder included. This package re-documents none of it.
 - **`location` resolves without creating.** `AppStore.location(options)` /
   `AppCache.location(options?)` return `Effect<string, never, AppDirs | Path>`.
   `R` deliberately has no `FileSystem`: if it needed one, it would be doing IO

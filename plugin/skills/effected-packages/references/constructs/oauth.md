@@ -37,4 +37,4 @@
 | `TokenStore` | Class | Keeps one person's sign-in, for one issuer, client and resource, where several processes share it. | from `@effected/oauth/node` — store login tokens on disk privately, encrypt credentials with the system keychain, share a login between processes, lock |
 | `TokenStoreError` | Class | The store could not do what was asked. What it kept is as it was before, apart from a `clear`. | from `@effected/oauth/node` — handle a locked keychain, a damaged or newer credentials file, a busy lock |
 | `TokenStoreOptions` | Interface | Which sign-in a `TokenStore` keeps, and where. | from `@effected/oauth/node` |
-| `TokenStoreShape` | Interface | The operations of a `(TokenStore:class)`. | from `@effected/oauth/node` |
+| `TokenStoreShape` | Interface | The operations of a `TokenStore`. | from `@effected/oauth/node` |

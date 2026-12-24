@@ -5,10 +5,10 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `Change` | Interface | One source set to one value, for `commit`. Opaque; built only by `(FactGraph:variable)`'s `set`. | |
+| `Change` | Interface | One source set to one value, for `commit`. Opaque; built only by `FactGraph`'s `set`. | |
 | `CommitResult` | Interface | What a commit did. | |
 | `Compute` | TypeAlias | A fact's compute function: synchronous, and reading the graph only through `read`. | |
-| `Fact` | Interface | A named derived value of a `(FactGraph:interface)`. An opaque handle: pass it to the graph that issued it. | |
+| `Fact` | Interface | A named derived value of a `FactGraph`. An opaque handle: pass it to the graph that issued it. | |
 | `FactCycle` | Class | A fact that reads itself, directly or through other facts: the `cause` of the `FactFailure` it leads to. | tell that memoized values read each other in a loop, circular dependency between derived values |
 | `FactFailure` | Class | A fact whose compute function threw, or that read a fact that had failed. | handle a derived value whose compute function threw, find which fact failed first behind a failed read |
 | `FactGraph` | Variable + Interface | Makes fact graphs and the changes they commit, and labels their nodes. | memoize derived values and recompute only what a change reaches, incremental computation, dependency graph of derived values, invalidate cached results when an input changes, early cutoff when a result is unchanged, per-document analysis in a language server, configure effect reactivity Atom and AtomRegistry as a derivation graph, keyed family of memoized values |
@@ -18,7 +18,7 @@
 | `Read` | TypeAlias | Reads a node from inside a fact's compute function and records the dependency. | |
 | `Recomputed` | Interface | One run of a compute function, named by the fact and its family key. | |
 | `SnapshotNode` | Interface | One node of a graph's snapshot. | |
-| `Source` | Interface | A named input of a `(FactGraph:interface)`. An opaque handle: pass it to the graph that issued it. | |
+| `Source` | Interface | A named input of a `FactGraph`. An opaque handle: pass it to the graph that issued it. | |
 | `SourceFamily` | Interface | Sources of one shape, one per key, each created on first use and removed explicitly. A member takes the name `name[key]` in its graph. | |
 | `UsageReason` | TypeAlias | Why a caller broke the fact graph's contract. | |
 | `Watch` | Interface | What a graph's `watch` noted since it was last taken. | |

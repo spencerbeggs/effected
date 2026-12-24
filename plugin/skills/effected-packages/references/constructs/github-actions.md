@@ -12,9 +12,9 @@
 | `ActionCacheOptions` | Interface | The time bounds of one `ActionCacheShape.save` or `ActionCacheShape.restore` call. | |
 | `ActionCacheRestoreOptions` | Interface | The options of one `ActionCacheShape.restore` call: the restore-key ladder and the time bounds. | |
 | `ActionCacheShape` | Interface | The members of the `ActionCache` service: `save` a set of paths under a key and `restore` them in a later job. | |
-| `ActionCommandExit` | Interface | What `ActionLogger.(command:1)` resolves with when it collects nothing. | |
-| `ActionCommandOptions` | Interface | How `ActionLogger.(command:1)` runs a child. | |
-| `ActionCommandResult` | Interface | What `ActionLogger.(command:1)` resolves with when it collects the output, as it does by default. | |
+| `ActionCommandExit` | Interface | What `ActionLogger.command` resolves with when it collects nothing. | |
+| `ActionCommandOptions` | Interface | How `ActionLogger.command` runs a child. | |
+| `ActionCommandResult` | Interface | What `ActionLogger.command` resolves with when it collects the output, as it does by default. | |
 | `ActionEnvironment` | Class | The runner environment an action is executing inside. | read `GITHUB_*` and `RUNNER_*` variables, process.env access for an action, list every environment variable, step debug mode, read only some context fields, pick workspace or runner temp |
 | `ActionEnvironmentError` | Class | Raised when the runner environment does not say what an action needs. | handle a missing or malformed runner environment variable |
 | `ActionEnvironmentShape` | Interface | The members of the `ActionEnvironment` service: variable lookup, the `GITHUB_*` and `RUNNER_*` contexts, the event payload and scoped overrides. | |
@@ -106,7 +106,7 @@
 | `ChildSpawnIsolatedOptions` | TypeAlias | What `ChildSpawn.isolated` takes: `ChildSpawnOptions`, or the same without `cwd` and with `scratchCwd: true`. | |
 | `ChildSpawnOptions` | Interface | What `ChildSpawn.options` builds a child's command options from. | |
 | `ClientLayerOptions` | Interface | How to build a client from a persisted token. | |
-| `CommandOutputLimitError` | Class | Raised when one stream of a collecting `ActionLogger.(command:1)` outgrows what a string can hold. | a logged command wrote more output than one string can hold, collected stdout or stderr past the limit |
+| `CommandOutputLimitError` | Class | Raised when one stream of a collecting `ActionLogger.command` outgrows what a string can hold. | a logged command wrote more output than one string can hold, collected stdout or stderr past the limit |
 | `DataBlobTransfer` | Interface | Moving in-memory bytes to and from a signed blob url. | |
 | `DetachedLogUnavailableError` | Class | Raised when the log file for a detached child's output cannot be opened. | handle a detached child's log file that could not be opened |
 | `DetachedNotReadyError` | Class | Raised when the readiness probe never held. | handle a detached child readiness probe that never succeeded |
@@ -147,11 +147,11 @@
 | `ManagedDocumentSource` | Interface | Options identifying a managed document inside a text that may not carry one yet. | |
 | `NotABlobEnvelopeError` | Class | Raised when bytes cannot be read as an envelope. | handle bytes that are not a recognizable blob envelope, legacy unframed blob |
 | `OidcTokenError` | Variable + TypeAlias | Raised when an OIDC token cannot be issued or read. Called with `new`, it builds the member its `reason` names, and `instanceof` holds for both members. See `OidcTokenErrorConstructor`. | handle an OIDC token that could not be minted or decoded, missing id-token permission, build either member by reason, instanceof, retry only a transient failure such as 429 or 5xx, classify an HTTP status as transient, union schema to embed in an own error schema |
-| `OidcTokenErrorConstructor` | Interface | The value side of `(OidcTokenError:type)`: a constructor that builds the member its `reason` names, an `instanceof` test for either member, and the kit's retry classification. | |
-| `OidcTokenFailedError` | Class | An `(OidcTokenError:type)` for every reason but `refused`: the token was not issued, or was issued and could not be read. | OIDC token service unavailable or unreachable, missing id-token permission, malformed response or token, missing claims |
+| `OidcTokenErrorConstructor` | Interface | The value side of `OidcTokenError`: a constructor that builds the member its `reason` names, an `instanceof` test for either member, and the kit's retry classification. | |
+| `OidcTokenFailedError` | Class | An `OidcTokenError` for every reason but `refused`: the token was not issued, or was issued and could not be read. | OIDC token service unavailable or unreachable, missing id-token permission, malformed response or token, missing claims |
 | `OidcTokenIssuer` | Class | The runner's OIDC token service. | mint runner oidc token for audience, masked at issuance, read claims unverified as ActionsOidcClaims, recording test double with or without claims, issue a token without the add-mask line for an action whose stdout other processes write to |
-| `OidcTokenIssuerShape` | Interface | The members of the `OidcTokenIssuer` service: request an ID `token` and read its decoded `claims`, both failing with `(OidcTokenError:type)`. | |
-| `OidcTokenRefusedError` | Class | An `(OidcTokenError:type)` whose token service answered with a status outside 2xx: `reason` is `refused` and `status` is always set. | token service refused the OIDC request with an HTTP status, 403 permission or 429 rate limit |
+| `OidcTokenIssuerShape` | Interface | The members of the `OidcTokenIssuer` service: request an ID `token` and read its decoded `claims`, both failing with `OidcTokenError`. | |
+| `OidcTokenRefusedError` | Class | An `OidcTokenError` whose token service answered with a status outside 2xx: `reason` is `refused` and `status` is always set. | token service refused the OIDC request with an HTTP status, 403 permission or 429 rate limit |
 | `OutputEncodeError` | Class | Raised when a value did not satisfy its schema. | handle a value that did not satisfy its schema while publishing a JSON output |
 | `PackageManagerEntry` | Interface | The tool-cache entry a `PackageManagerInstallerShape.install` call is about to answer, as its `verify` sees it. | |
 | `PackageManagerInstallFailedError` | Class | A package manager install error for every reason that is not about an integrity: the install failed, and no `artifact` is named. | handle a package manager install failure that is not about integrity: download, extract, cache, layout or unsupported platform, no artifact named |

@@ -7,7 +7,7 @@
 | --- | --- | --- | --- |
 | `BUNDLE_MANIFEST_FILENAME` | Variable | The sidecar manifest's file name inside a bundle folder. | file name of the docs sidecar, bundle.json, inside a meta bundle |
 | `BundleManifest` | Variable + TypeAlias | The versioned `bundle.json` sidecar manifest — bundle layer 3. | bundle.json schema, metadata a docs site reads for a package api bundle, decode emitted sidecar |
-| `BundleManifestError` | Class | Raised when a present `bundle.json` cannot be parsed or does not satisfy the `(BundleManifest:variable)` schema. | unparseable or invalid bundle.json sidecar failure |
+| `BundleManifestError` | Class | Raised when a present `bundle.json` cannot be parsed or does not satisfy the `BundleManifest` schema. | unparseable or invalid bundle.json sidecar failure |
 | `KNOWN_REGISTRY_TYPES` | Variable | The registry protocol families this reader knows how to do more than link to. `"npm"` means an npm-compatible registry — install commands and tarball fetching work against any instance of it — and `"jsr"` the jsr protocol. | registry protocol families supported beyond a link, npm and jsr |
 | `KnownRegistryType` | TypeAlias | A registry protocol family this reader recognizes. | |
 | `MANIFEST_SPEC` | Variable | The manifest spec version this package reads and writes. | spec version of bundle.json this package reads and writes |
@@ -17,7 +17,7 @@
 | `ProjectIdentity` | Variable + TypeAlias | The inherited project tier, flattened into the emitted manifest by the bundler (a fetched bundle has no parent directory to walk). Kept nested — structurally distinguishable from the leaf fields — because provenance is load-bearing for override detection. | project display name and tagline in a docs manifest, schema |
 | `RegistryRef` | Variable + TypeAlias | One registry the documented package is published to. | one registry a package publishes to, type, label and url, schema |
 | `SbomRef` | Variable + TypeAlias | A pointer to the bundle's SBOM, computed by the bundler at publish and served as a downloadable static asset. | point a docs manifest at an sbom file, path and format, schema |
-| `decodeBundleManifest` | Function | Decode an unknown value into a `(BundleManifest:type)`. | validate an unknown value as a docs manifest, parse bundle.json |
-| `decodeManifestSource` | Function | Decode an unknown value into a `(ManifestSource:type)`. | validate an unknown value as a bundle.json source tier |
-| `encodeBundleManifest` | Function | Encode a `(BundleManifest:type)` into the JSON-ready value a writer serializes as `bundle.json`. | serialize a docs manifest to json-ready value, write bundle.json |
+| `decodeBundleManifest` | Function | Decode an unknown value into a `BundleManifest`. | validate an unknown value as a docs manifest, parse bundle.json |
+| `decodeManifestSource` | Function | Decode an unknown value into a `ManifestSource`. | validate an unknown value as a bundle.json source tier |
+| `encodeBundleManifest` | Function | Encode a `BundleManifest` into the JSON-ready value a writer serializes as `bundle.json`. | serialize a docs manifest to json-ready value, write bundle.json |
 | `isKnownRegistryType` | Function | Whether a registry `type` value is a protocol family this reader recognizes. `false` means the registry entry should degrade to link-only rendering — it is never a validation failure. | check a registry type is recognized, otherwise degrade to link-only |

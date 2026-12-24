@@ -25,7 +25,12 @@
  * @packageDocumentation
  */
 
-export { AtomicDirectory, AtomicDirectoryError, type AtomicDirectoryFiles } from "./AtomicDirectory.js";
+export {
+	AtomicDirectory,
+	AtomicDirectoryError,
+	type AtomicDirectoryFiles,
+	type AtomicDirectoryOptions,
+} from "./AtomicDirectory.js";
 export {
 	AtomicFile,
 	type AtomicFileAbsent,

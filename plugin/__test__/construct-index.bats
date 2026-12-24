@@ -288,3 +288,48 @@ _age_model() { # $1 = package: its model now predates its src/
 		--annotations "$FIXTURES/constructs-annotations.json"
 	[ "$status" -eq 0 ]
 }
+
+# --- link selectors and duplicate export names (effected#1808) ---------------
+
+# $1 = repo, $2 = package directory, $3 = the model's members as a JSON array
+_fixture_pkg() {
+	mkdir -p "$1/$2/dist/prod/npm/meta"
+	printf '{"name":"@effected/%s","exports":{".":"./src/index.ts"},"publishConfig":{"access":"public"}}\n' "$2" > "$1/$2/package.json"
+	printf '{"members":[{"kind":"EntryPoint","name":"","members":%s}]}\n' "$3" > "$1/$2/dist/prod/npm/meta/$2.api.json"
+}
+
+@test "a link with a declaration-reference selector prints the name alone, keeping a member path and a label" {
+	local repo="$BATS_TEST_TMPDIR/links"
+	local doc='/** A {@link (Cls:class)}, {@link (Face:interface)}, {@link (Alias:type)}, {@link (Space:namespace)}, {@link (Value:variable)}, {@link (run:function)}, {@link (over:1)}, {@link (Member:class).member}, {@link Outer.(inner:instance)}, {@link (Bare:class) | a label} and {@link Plain.path}. */'
+	_fixture_pkg "$repo" links "[{\"kind\":\"Function\",\"name\":\"linked\",\"docComment\":\"$doc\"}]"
+	run node "$GEN" generate --packages "$repo" \
+		--annotations "$FIXTURES/constructs-annotations.json" --out "$BATS_TEST_TMPDIR/out-links"
+	[ "$status" -eq 0 ]
+	grep -qF 'A `Cls`, `Face`, `Alias`, `Space`, `Value`, `run`, `over`, `Member.member`, `Outer.inner`, `a label` and `Plain.path`.' "$BATS_TEST_TMPDIR/out-links/links.md"
+}
+
+@test "check warns about a value export name two packages share, and still passes" {
+	local repo="$BATS_TEST_TMPDIR/dups"
+	_fixture_pkg "$repo" one '[{"kind":"Function","name":"shared"},{"kind":"Interface","name":"Shape"}]'
+	_fixture_pkg "$repo" two '[{"kind":"Class","name":"shared"},{"kind":"Interface","name":"Shape"}]'
+	printf '{}\n' > "$BATS_TEST_TMPDIR/none.json"
+	run node "$GEN" check --packages "$repo" --annotations "$BATS_TEST_TMPDIR/none.json"
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'warning: duplicate export name `shared`: @effected/one, @effected/two'* ]]
+	# a name that is a type alone in both is not a value export
+	[[ "$output" != *"Shape"* ]]
+}
+
+@test "check is silent about an allowed duplicate until a further package takes the name" {
+	local repo="$BATS_TEST_TMPDIR/allowed"
+	local members='[{"kind":"Class","name":"HostedSchema"}]'
+	_fixture_pkg "$repo" plugin "$members"
+	_fixture_pkg "$repo" schemastore "$members"
+	printf '{}\n' > "$BATS_TEST_TMPDIR/none.json"
+	run node "$GEN" check --packages "$repo" --annotations "$BATS_TEST_TMPDIR/none.json"
+	[ "$status" -eq 0 ]
+	[[ "$output" != *"duplicate export name"* ]]
+	_fixture_pkg "$repo" third "$members"
+	run node "$GEN" check --packages "$repo" --annotations "$BATS_TEST_TMPDIR/none.json"
+	[[ "$output" == *'duplicate export name `HostedSchema`: @effected/plugin, @effected/schemastore, @effected/third'* ]]
+}
