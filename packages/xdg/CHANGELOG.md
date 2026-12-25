@@ -1,5 +1,34 @@
 # @effected/xdg
 
+## 0.40.0
+
+### Features
+
+#### `specDefaults`
+
+- `AppDirsOptions.specDefaults` gives each directory kind the XDG Base Directory specification's own default when no override, XDG variable or native directory applies: `~/.config`, `~/.local/share`, `~/.cache` and `~/.local/state`, each followed by the namespace. It is off by default, and `fallbackDir` has no effect beside it.
+
+```ts
+import type { AppDirsOptions } from "@effected/xdg";
+
+const options: AppDirsOptions = { namespace: "myapp", specDefaults: true };
+```
+
+- Turning it on for an application that already stores files moves its directories, and nothing is migrated. [#1819][#1819]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | dependency | updated | 0.46.0 | 0.46.1 |
+| @effected/walker | dependency | updated | 0.40.0 | 0.40.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1819]: https://github.com/spencerbeggs/effected/pull/1819
+
 ## 0.39.0
 
 ### Breaking Changes

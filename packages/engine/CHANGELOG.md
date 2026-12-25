@@ -1,5 +1,32 @@
 # @effected/engine
 
+## 0.30.0
+
+### Breaking Changes
+
+#### `schema check` under `warn` reports drift as stale
+
+- A schema run under `onDrift: "warn"` in check mode now reports a drifted document that a build would write with the outcome `would-write`, not `drift`. The run's verdict is then `stale`, and the stale count includes that document. The schema's own `verdict` stays `drift`, and a build is unchanged.
+
+- **Migration:** code that found drifted documents by `outcome === "drift"` under `warn` must read the schema's `verdict` instead. A check that should pass must have the documents built first. [#1829][#1829]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bundler | dependency | updated | 0.15.4 | 0.16.0 |
+| @effected/files | dependency | updated | 0.17.0 | 0.18.0 |
+| @effected/jsonl | dependency | updated | 0.22.0 | 0.22.0 |
+| @effected/kit | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/schemastore | dependency | updated | 0.38.4 | 0.39.0 |
+| @effected/workspaces | dependency | updated | 0.53.9 | 0.53.10 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1829]: https://github.com/spencerbeggs/effected/pull/1829
+
 ## 0.29.2
 
 ### Dependencies

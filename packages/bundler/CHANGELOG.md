@@ -1,5 +1,48 @@
 # @effected/bundler
 
+## 0.16.0
+
+### Features
+
+#### Local builds mark the next version
+
+- A local (non-CI) build of a package that a pending changeset bumps now writes the next version as build metadata in the emitted manifest's `version`, such as `0.44.0+next.0.45.0`. Compare versions as SemVer, or strip `+next.` and what follows. The JavaScript, declarations, `targets.json` and API model are the same as a CI build's.
+
+- The new optional `version` option of `BuildEmittedManifestOptions`, `EmitManifestOptions` and `RunMetaPassOptions`, and `manifestVersion` of `BuildTargetGroupsOptions`, set this value.
+
+### Bug Fixes
+
+- `effected package build` now writes a control character in a string, an untagged template, a regular expression or a literal type as a `\xNN` escape, in every JavaScript and declaration file, minified or not. What it cannot escape is reported as the non-fatal warning `bundle-control-bytes`
+- The `.cjs` file of a dual-format package is now minified when `minify` is set, and keeps an inlined package's own version [#1829][#1829]
+
+* `effected action build` no longer fails a strict or CI build with `BUNDLE_CONTROL_BYTES` when a bundled dependency's literal ends up holding a raw control character, as happened to any action bundling `@effected/git`. The minifier can fold `String.fromCodePoint(30)` back into a literal holding the raw byte, which no source change could prevent
+* Bundles now spell every control character other than tab, newline and CR, and DEL, in a string, an untagged template or a regular expression as a `\xNN` escape, and the source map is adjusted to match. A regular expression that held the raw byte matches the same text, but its `source` now shows the escape
+* `BUNDLE_CONTROL_BYTES` now reports only what cannot be escaped, a comment or the text of a tagged template, and its message and hint say how to fix each [#1816][#1816]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/config-file | dependency | updated | 0.46.0 | 0.46.1 |
+| @effected/env | dependency | updated | 0.15.1 | 0.15.1 |
+| @effected/files | dependency | updated | 0.17.0 | 0.18.0 |
+| @effected/images | dependency | updated | 0.13.1 | 0.13.1 |
+| @effected/jsonl | dependency | updated | 0.22.0 | 0.22.0 |
+| @effected/npm | dependency | updated | 0.41.4 | 0.41.5 |
+| @effected/package-json | dependency | updated | 0.37.0 | 0.37.1 |
+| @effected/tsconfig-json | dependency | updated | 0.33.0 | 0.33.0 |
+| @effected/walker | dependency | updated | 0.40.0 | 0.40.0 |
+| @effected/workspaces | dependency | updated | 0.53.9 | 0.53.10 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1816]: https://github.com/spencerbeggs/effected/pull/1816
+
+[#1829]: https://github.com/spencerbeggs/effected/pull/1829
+
 ## 0.15.4
 
 ### Dependencies

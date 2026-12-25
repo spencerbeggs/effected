@@ -1,5 +1,76 @@
 # @effected/github-actions
 
+## 0.47.0
+
+### Breaking Changes
+
+#### `DetachedProcess.spawn` is asynchronous
+
+- `DetachedProcess.spawn` now starts the child through core's Node `ChildProcessSpawner`, so it can no longer be run with `Effect.runSync`. Its type does not change: it still requires no services, and a spawner in your context is not used.
+
+- A failed start still fails `DetachedSpawnFailedError`. Its `cause` is now an `Error` that names the program and the platform's error code, such as `ENOENT`, and holds none of the arguments.
+
+- **Migration:** run it with `Effect.runPromise`, or compose it into the program you already run. Code that read other fields from the error's `cause` must stop.
+
+#### No HTTP client span for the OIDC token request
+
+- `OidcTokenIssuer` turns tracing off around the token request, because that span ended with the token. A dashboard or alert that reads the HTTP client span for this request no longer receives it.
+
+- **Migration:** read the `effected.github_actions.OidcTokenIssuer.token` span, which still times the request.
+
+#### `Action.run` no longer hands its tracer live values
+
+- A tracer installed by the `layer` option of `Action.run` now receives a stripped exit for every span. A success carries no value. A failure carries, in place of each error, a plain record of its name, message, stack trace and `reason` tag, so the request headers of a failed HTTP call no longer reach the tracer.
+
+- **Migration:** such a tracer can no longer use `instanceof`, `_tag` or custom fields on a span's error, or read a success value. Read the name, message or `reason` tag instead. A test that passes `SpanCapture.layer` here sees the stripped exits.
+
+### Features
+
+#### `restoreKeys` on `ActionCache.save`
+
+- `save` takes the restore keys its matching restore used, as `restore` does: `cache.save(paths, "store-linux-abc", { restoreKeys: ["store-linux-"] })`. They steer the lookup a save now makes before it archives, so a branch whose restore finds its own older entry first still saves the new one under a plain `string` key.
+
+- The option replaces a `CacheKey`'s own ladder whole, and an empty list means none. The entry is always stored under the key itself. The options type is `ActionCacheSaveOptions`; every existing call compiles unchanged.
+
+### Bug Fixes
+
+- **Security:** the `effected.github_actions.OidcTokenIssuer.token` span no longer ends with the raw OIDC token, and no HTTP client span records the request or its response. An application that exported traces was sending the token to its tracing backend [#1819][#1819]
+
+* When `ActionLogger.command` cannot start or finish its child, the `PlatformError` now shows no more of the command than the logged ` $  ` line: the `display` text when given, otherwise the same command line
+* That error's `cause` now holds only the program (or the `display` text) and the errno, without Node's `spawnargs`, `path` or `syscall`. A child ended by a signal has the signal's name in the message [#1829][#1829]
+
+### Performance
+
+- `ActionCache.save` looks its key up before it archives the paths, so a key another job already saved answers `"exists"` after one request instead of after packing the whole tree. A failed lookup only means the paths are archived as before, and two jobs that finish at the same moment still both archive
+- A `save` with no results backend configured fails `misconfigured` before it archives the paths, not after
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/git | dependency | updated | 0.50.1 | 0.51.0 |
+| @effected/github | dependency | updated | 0.46.0 | 0.46.1 |
+| @effected/jwt | dependency | updated | 0.13.4 | 0.13.5 |
+| @effected/npm | dependency | updated | 0.41.4 | 0.41.5 |
+| @effected/oidc | dependency | updated | 0.7.4 | 0.7.5 |
+| @effected/sbom | dependency | updated | 0.24.9 | 0.24.10 |
+| @effected/templates | dependency | updated | 0.24.6 | 0.24.7 |
+
+### Other
+
+- `"exists"` can now name an entry on the default branch, or a pull request's base branch, when a restore of the key would already hit it exactly. A save used to write a second copy on its own branch. Pass `save` the `CacheKey` the restore used, or `restoreKeys` beside a `string` key, so a branch with an older entry of its own still gets the new one
+- Every `save` makes one `GetCacheEntryDownloadURL` request first, so a test that asserts `TestActionCacheService`'s `calls()`, or arms `missNextLookups`, sees one lookup more [#1828][#1828]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1819]: https://github.com/spencerbeggs/effected/pull/1819
+
+[#1828]: https://github.com/spencerbeggs/effected/pull/1828
+
+[#1829]: https://github.com/spencerbeggs/effected/pull/1829
+
 ## 0.46.11
 
 ### Dependencies

@@ -1,5 +1,52 @@
 # @effected/commands
 
+## 0.31.0
+
+### Breaking Changes
+
+#### `Run.detach` ignores the streams you leave unset
+
+- `Run.detach` now sets each of `stdin`, `stdout` and `stderr` that the command leaves unset to `"ignore"`, not a pipe. Nothing read that pipe, so a child that filled it blocked, and the program could not exit while the child held it open. In a pipeline this applies to the first command's `stdin` and the last one's `stdout` and `stderr`. A stream you set is passed on as it is.
+
+- **Migration:** set `"pipe"` explicitly if the child waits on an open `stdin`, or if your own spawner reads the handle.
+
+### Features
+
+#### `Run.detachSettled`
+
+- `Run.detachSettled(command, { settle })` starts a process, reports a failure that comes within the `settle` window, and otherwise leaves the child running. Use it where `Run.detach` is not enough because a child that starts and fails at once must be noticed, such as a helper that opens a browser.
+
+- It succeeds with `Option.some(pid)` for a child still running when the window passes, and `Option.none()` for one that already exited zero. It fails with a `CommandFailedError` when the process cannot start, exits non-zero or is ended by a signal. A standard stream the command leaves unset is ignored. The new types are `RunDetachSettledOptions` and `RunDetachSettledError`, and the span is `effected.commands.Run.detachSettled`.
+
+```ts
+import { Run } from "@effected/commands";
+import { Effect, Redacted } from "effect";
+import { ChildProcess } from "effect/process";
+
+const open = (url: string) =>
+  Run.detachSettled(ChildProcess.make("xdg-open", [Redacted.make(url)]), { settle: "3 seconds" }).pipe(
+    Effect.catchTag("CommandFailedError", (error) => Effect.logWarning(`no browser was opened (${error.kind})`)),
+  );
+```
+
+### Bug Fixes
+
+- A failed start's `cause`, on every `Run` member and on `RunOnce.commandSync`, now shows no more of the command than `command` and `args`: `redact` matches, `Redacted` arguments and the values of secret-looking flags are scrubbed from it
+- The `cause` is now a rebuilt copy. Node's `spawnargs` and other extra fields are gone, and the inner error is a plain `Error` that keeps `name`, `message`, `stack`, `code`, `errno`, `syscall` and `path`
+- `redact` now also scrubs the error's `command`, for every kind of failure [#1829][#1829]
+
+### Documentation
+
+- `Run.detach` now states that its error holds the command's arguments, and that the span ends with them. Pass a sensitive argument as a `Redacted` [#1819][#1819]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1819]: https://github.com/spencerbeggs/effected/pull/1819
+
+[#1829]: https://github.com/spencerbeggs/effected/pull/1829
+
 ## 0.30.1
 
 ### Bug Fixes

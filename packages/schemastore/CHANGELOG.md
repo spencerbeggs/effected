@@ -1,5 +1,36 @@
 # @effected/schemastore
 
+## 0.39.0
+
+### Features
+
+#### `annotateEncodedKey`
+
+- A generated JSON Schema document describes the encoded side of a schema, while `annotateKey` annotates the decoded side. A `description` on a key whose schema has an encoding, such as a `Schema.Class` or `NumberFromString`, was therefore missing from the document. The new `annotateEncodedKey` annotates the encoded side of a struct key or tuple element:
+
+```ts
+import { annotateEncodedKey } from "@effected/schemastore";
+import { Schema } from "effect";
+
+const Config = Schema.Struct({
+  retries: Schema.NumberFromString.pipe(annotateEncodedKey({ description: "How many times to retry" })),
+});
+```
+
+- Keep `messageMissingKey` on `annotateKey`, which is what decoding reports. [#1816][#1816]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.17.0 | 0.18.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1816]: https://github.com/spencerbeggs/effected/pull/1816
+
 ## 0.38.4
 
 ### Bug Fixes

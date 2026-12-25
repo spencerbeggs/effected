@@ -1,5 +1,28 @@
 # @effected/changesets
 
+## 0.27.0
+
+### Breaking Changes
+
+- Requires `@effected/markdown-lint` 0.6.0 (`peerDependencies`: `^0.6.0`), a breaking release from 0.5.9. A consumer still on 0.5.9 cannot install this version beside it, so this release leaves its own version line too.
+
+- To upgrade, move `@effected/markdown-lint` to 0.6.0 in the same install as this release. [#1829][#1829]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/markdown-lint | dependency | updated | 0.5.9 | 0.6.0 |
+| @effected/npm | dependency | updated | 0.41.4 | 0.41.5 |
+| @effected/pnpm | dependency | updated | 0.10.0 | 0.10.1 |
+| @effected/workspaces | dependency | updated | 0.53.9 | 0.53.10 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1829]: https://github.com/spencerbeggs/effected/pull/1829
+
 ## 0.26.0
 
 ### Breaking Changes

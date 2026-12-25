@@ -1,5 +1,14 @@
 # @effected/oauth
 
+## 0.2.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/commands | dependency | updated | 0.30.1 | 0.31.0 |
+| @effected/files | dependency | updated | 0.17.0 | 0.18.0 |
+
 ## 0.2.0
 
 ### Features

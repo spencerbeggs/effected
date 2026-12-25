@@ -1,5 +1,14 @@
 # @effected/github
 
+## 0.46.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/jwt | dependency | updated | 0.13.4 | 0.13.5 |
+| @effected/oidc | dependency | updated | 0.7.4 | 0.7.5 |
+
 ## 0.46.0
 
 ### Features

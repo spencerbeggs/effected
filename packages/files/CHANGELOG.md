@@ -1,5 +1,48 @@
 # @effected/files
 
+## 0.18.0
+
+### Features
+
+#### Durable writes with `syncDirectory`
+
+- `AtomicFile.write`, `AtomicFile.create`, `AtomicFile.update` and `AtomicDirectory.write` take `syncDirectory`, so that a successful write also survives a power loss. It is off by default. `AtomicDirectory.write` takes it in a new third argument, typed by the new `AtomicDirectoryOptions`, and syncs the new tree as well as the directory that holds it.
+
+```ts
+import { AtomicDirectory, AtomicFile } from "@effected/files";
+import { Effect } from "effect";
+
+const save = Effect.gen(function* () {
+  yield* AtomicFile.write("/var/app/state.json", "{}", { syncDirectory: true });
+  yield* AtomicDirectory.write("/var/app/cache", [["index.txt", "a"]], { syncDirectory: true });
+});
+```
+
+- When only the sync of the directory fails after the target is already in place, the error carries `replaced: true`: the new content is there, but it may not survive a power loss. Windows cannot sync a directory opened for reading, so the option fails there.
+
+#### Lock refresh
+
+- `AtomicFile.withLock` takes `refreshEvery`, which writes the current time into the lock at that interval while the effect runs, so a holder that runs longer than `staleAfter` keeps it. It must be longer than zero and shorter than `staleAfter`.
+
+#### `mode` on `AtomicFile.update`
+
+- `AtomicFile.update` takes `mode`, the written file's permission bits, as `AtomicFile.write` does. [#1819][#1819]
+
+### Bug Fixes
+
+- `AtomicFile.withLock` under `confineTo` no longer changes a file outside the root when a directory above the lock becomes a link after the lock path was checked. The check now runs again on each look at a held lock and before each refresh, rename, link and remove. While the lock is being taken a refusal fails `AtomicFileLockError` with `operation: "confine"`. A refused refresh or release does nothing: the effect's result stands, and the lock file stays where its directory went until it is stale
+- `AtomicFile.update` under `confineTo` no longer deletes another holder's lock, or creates its own, outside the root when a directory above the lock becomes a link during the update. The lock path is checked again before each attempt to create the lock and before its removal. A refused attempt fails `AtomicFileStepError` with `operation: "lock"`; a refused removal leaves the lock file where its directory went. An `update` trace no longer holds an `effected.files.AtomicFile.checkConfined` child span
+- `AtomicFile.withLock` no longer deletes a running holder's lock record when it captured that lock during a stale takeover and could not link it back. The call fails `AtomicFileLockError` and keeps the record as `<lock>.<token>.stale`. It used to remove the record, and could then take the lock while that holder ran
+- `AtomicFile.withLock` rejects a `mode` that is not permission bits as a defect whether or not the lock is held. A held lock used to hide it behind `AtomicFileLockBusyError` [#1826][#1826]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1819]: https://github.com/spencerbeggs/effected/pull/1819
+
+[#1826]: https://github.com/spencerbeggs/effected/pull/1826
+
 ## 0.17.0
 
 ### Features

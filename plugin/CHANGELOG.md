@@ -1,5 +1,45 @@
 # @effected/ai-plugins
 
+## 0.65.1
+
+### Bug Fixes
+
+- The `upgrade` skill's entry for the renamed pnpm lanes no longer matches words that only end in `lanes:`, such as `planes:`. Refs [#1815][#1815]
+
+* The construct index prints a linked class or function by its name, without the TSDoc declaration selector
+
+### Documentation
+
+- The `actions` skill's cache pages say that `ActionCache.save` looks its key up before packing, and when to pass `restoreKeys` with a plain string key [#1828][#1828]
+
+* The `actions` skill describes how `effected action build` escapes control characters, and no longer says that building one at run time keeps it out of a bundle
+* The `effect` skill's house style says what that rule does and does not guarantee
+* The `effect` skill's Schema references check that an export exists in the installed declarations, since a runtime `typeof` test misses type-only exports
+* The schema generation and document authoring pages explain when to use `annotateEncodedKey` instead of `annotateKey`
+* The `upgrade` skill's ledger gains entries for the escaped action bundles and for `annotateEncodedKey` [#1816][#1816]
+
+- The `effected-packages` skill covers durable atomic writes and lock refresh, `Run.detachSettled`, the `specDefaults` option and the file identity `@effected/memfs` reports
+- The `effect-testing` skill proves what a span ends with by reading each captured span's `exit`
+- The `telemetry` skill adds what a span's exit holds, and so what an exporter receives
+- The `upgrade` skill's ledger gains entries for the breaking changes and new options of this release [#1819][#1819]
+
+* The skills cover what a carrier's tracer now receives from a span, the `Run.detach` stream default and the `cause` of a failed start, `ActionLogger.command` errors, `schema check` under `warn`, `MarkdownLint.fixReport`, the `bundle-control-bytes` warning and the `+next` version, and the construct index is updated
+* The upgrade ledger has entries for the breaking changes [#1829][#1829]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1815]: https://github.com/spencerbeggs/effected/issues/1815
+
+[#1816]: https://github.com/spencerbeggs/effected/pull/1816
+
+[#1819]: https://github.com/spencerbeggs/effected/pull/1819
+
+[#1828]: https://github.com/spencerbeggs/effected/pull/1828
+
+[#1829]: https://github.com/spencerbeggs/effected/pull/1829
+
 ## 0.65.0
 
 ### Features
