@@ -89,6 +89,11 @@ describe("carrier freshness", () => {
 		assert.include(report, REMEDY);
 	});
 
+	it("passes a local build marked with the next version a changeset gives the carrier", () => {
+		const verdict = checkCarrier(workspace(CHAIN, { version: "0.1.0+next.0.2.0", generatedAt: BUILT }));
+		assert.strictEqual(verdict._tag, "Fresh");
+	});
+
 	it("fails a build whose version is not the source version", () => {
 		const verdict = checkCarrier(workspace(CHAIN, { version: "0.0.9", generatedAt: BUILT }));
 		assert.strictEqual(verdict._tag, "Stale");

@@ -269,6 +269,13 @@ const lengthOf = (text: string): number => {
 	return count;
 };
 
+// commitlint's line-length exemptions (`@commitlint/ensure`'s `max-line-length`), same expressions and flags: a URL
+// cannot be wrapped, and neither can a trailer naming a person, such as `Co-authored-by`.
+const URL_IN_LINE = /\bhttps?:\/\/\S+/;
+const TRAILER_WITH_EMAIL = /^[\w-]+:\s.*<[^<>\s@]+@[^<>\s@]+>\s*$/;
+
+const isExemptFromLineLength = (line: string): boolean => URL_IN_LINE.test(line) || TRAILER_WITH_EMAIL.test(line);
+
 const normalizeIdentity = (text: string): string => text.trim().replace(/\s+/gu, " ").toLowerCase();
 
 const assertLimit = (rule: string, max: number): void => {
@@ -367,7 +374,7 @@ const bodyMaxLineLength = (max = 100): CommitRule => {
 			if (message.body === undefined) return;
 			for (const entry of message.linesBetween(message.body.line, message.body.endLine)) {
 				const length = lengthOf(entry.text);
-				if (length > max) {
+				if (length > max && !isExemptFromLineLength(entry.text)) {
 					yield {
 						message: `body's lines must not be longer than ${max} characters, current length is ${length}`,
 						line: entry.line,
@@ -404,7 +411,7 @@ const footerMaxLineLength = (max = 100): CommitRule => {
 				if (footer === undefined) return;
 				if (entry.line < footer.line) continue;
 				const length = lengthOf(entry.text);
-				if (length > max) {
+				if (length > max && !isExemptFromLineLength(entry.text)) {
 					yield {
 						message: `footer's lines must not be longer than ${max} characters, current length is ${length}`,
 						line: entry.line,
@@ -470,8 +477,9 @@ const conventional = (options?: CommitConventionalOptions): ReadonlyArray<Commit
  * {@link CommitRules.conventional} is `@commitlint/config-conventional`'s set at its severities: `type-enum`,
  * `type-empty`, `subject-empty`, `subject-full-stop`, `header-max-length` (100), `body-max-line-length` (100) and
  * `footer-max-line-length` (100) are errors, `body-leading-blank` and `footer-leading-blank` warnings. Lengths count
- * code points. Not ported: `subject-case`, `type-case`, `header-trim` and commitlint's default ignores (merge,
- * revert, `fixup!` and `squash!` headers).
+ * code points. As in commitlint, `body-max-line-length` and `footer-max-line-length` skip, however long, a line
+ * holding an `http://` or `https://` URL and a `Token: Name <email>` trailer line. Not ported: `subject-case`,
+ * `type-case`, `header-trim` and commitlint's default ignores (merge, revert, `fixup!` and `squash!` headers).
  *
  * Served from `@effected/git/commit`, which imports `effect` and `@effected/source` and no `node:` module.
  *
@@ -576,13 +584,19 @@ export class CommitRules {
 	/** `body-leading-blank` (warning): a blank line separates the body from the header. */
 	static readonly bodyLeadingBlank: () => CommitRule = bodyLeadingBlank;
 
-	/** `body-max-line-length` (error): every body line is at most `max` code points, 100 by default. */
+	/**
+	 * `body-max-line-length` (error): every body line is at most `max` code points, 100 by default. A line holding
+	 * an `http://` or `https://` URL is exempt, as is a `Token: Name <email>` trailer line.
+	 */
 	static readonly bodyMaxLineLength: (max?: number) => CommitRule = bodyMaxLineLength;
 
 	/** `footer-leading-blank` (warning): a blank line comes before the first footer. */
 	static readonly footerLeadingBlank: () => CommitRule = footerLeadingBlank;
 
-	/** `footer-max-line-length` (error): every footer line, continuations included, is at most `max` code points. */
+	/**
+	 * `footer-max-line-length` (error): every footer line, continuations included, is at most `max` code points. A
+	 * line holding an `http://` or `https://` URL is exempt, as is a `Token: Name <email>` trailer line.
+	 */
 	static readonly footerMaxLineLength: (max?: number) => CommitRule = footerMaxLineLength;
 
 	/**

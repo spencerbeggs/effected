@@ -115,7 +115,9 @@ exists on disk but never regenerates:
   drift rules, or re-run with `--allow=<kind>` or `--force`.
 - `warn` — write anyway, exit `0`, one `warn` line per drifting schema in
   the report. This is the posture for an automated dependency-bump workflow,
-  where the bump should land and the summary should shout.
+  where the bump should land and the summary should shout. `check` writes
+  nothing: it reports the drifting schema as `would-write`, and its verdict
+  is `stale` at exit `1`.
 
 ## Reading the report
 

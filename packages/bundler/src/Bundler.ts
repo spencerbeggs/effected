@@ -29,6 +29,7 @@ import { unmatchedExportPatterns } from "./manifest/export-patterns.js";
 import { emittedPackageName, validateManifestSet } from "./manifest/manifest-set.js";
 import type { Json } from "./manifest/transform.js";
 import { assertBuildableConditionExports } from "./manifest/transform.js";
+import { markedVersion } from "./manifest/version-marker.js";
 import type { OgImageGenerator } from "./meta/bundle-config.js";
 import { bundleMetaOptionsOf } from "./meta/bundle-config.js";
 import type { MetaOptions } from "./meta/config.js";
@@ -163,7 +164,10 @@ export interface BundlerBuildOptions {
 	readonly onProgress?: (event: BundlerProgress) => Effect.Effect<void>;
 	/** Rolldown plugins added to the JS and declaration passes, already loaded. */
 	readonly plugins: ReadonlyArray<Plugin>;
-	/** Whether this build runs under CI. Resolves an `"auto"` optimistic meta setting, and read from nothing else. */
+	/**
+	 * Whether this build runs under CI, and read from nothing else. Resolves an `"auto"` optimistic meta setting. When
+	 * false, the emitted manifest of a package a pending changeset bumps states the next version as build metadata.
+	 */
 	readonly ci: boolean;
 	/** Replaces side effects, for tests. */
 	readonly seams?: Partial<BundlerSeams>;
@@ -364,18 +368,24 @@ const readEmittedExports = (
 	);
 
 /**
+ * The next-version read, promise-shaped as its seam and the meta pass take it: the real one runs on the build's own
+ * services.
+ */
+const nextVersionsRead = (
+	seam: BundlerSeams["resolveNextVersions"] | undefined,
+	run: <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>) => Promise<A>,
+): BundlerSeams["resolveNextVersions"] =>
+	seam ?? ((cwd) => import("./changesets/next-versions.js").then((module) => run(module.resolveNextVersions(cwd))));
+
+/**
  * The optimistic next-version read for a package `set.name` renames: changesets key the release by the workspace
  * package's own name, so the emitted name takes that entry's version.
  */
 function aliasNextVersions(
-	seam: BundlerSeams["resolveNextVersions"] | undefined,
+	read: BundlerSeams["resolveNextVersions"],
 	sourceName: string,
 	emittedName: string,
-	run: <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>) => Promise<A>,
 ): BundlerSeams["resolveNextVersions"] {
-	// The meta pass takes this promise-shaped, so the real read runs on the build's own services.
-	const read: BundlerSeams["resolveNextVersions"] =
-		seam ?? ((cwd) => import("./changesets/next-versions.js").then((module) => run(module.resolveNextVersions(cwd))));
 	return async (cwd) => {
 		const { versions } = await read(cwd);
 		const own = versions.get(sourceName);
@@ -605,6 +615,15 @@ const runBuild = Effect.fnUntraced(function* (
 				groups: groups.map((g) => ({ id: g.id, passes: plannedPasses })),
 				meta: runsMeta,
 			});
+			// A local build of a package a pending changeset bumps says so in the manifest it emits, and nowhere else: the
+			// JS keeps the version a CI build stamps, and a CI build is what publishes.
+			const readNextVersions = nextVersionsRead(seams.resolveNextVersions, Effect.runPromiseWith(services));
+			const manifestVersion = options.ci
+				? undefined
+				: markedVersion(
+						sourcePkg.version,
+						(yield* Effect.promise(() => readNextVersions(cwd))).versions.get(sourceName),
+					);
 			if (hasJsEntries || config.exe === undefined) {
 				progress.phase = "js";
 				const buildOptions: BuildTargetGroupsOptions = {
@@ -618,6 +637,7 @@ const runBuild = Effect.fnUntraced(function* (
 					// Always passed, the empty list included: the manifest's standard stripping runs only when it is set.
 					drop: config.manifest.drop,
 					...(Object.keys(config.manifest.set).length > 0 ? { set: config.manifest.set } : {}),
+					...(manifestVersion !== undefined ? { manifestVersion } : {}),
 					format: config.format,
 					emitDts: config.emitDts,
 					emitDeclarations: true,
@@ -670,16 +690,12 @@ const runBuild = Effect.fnUntraced(function* (
 					meta: { ...meta, ...(bundleMeta !== undefined ? { bundle: bundleMeta } : {}) },
 					collector,
 					ci: options.ci,
+					...(manifestVersion !== undefined ? { version } : {}),
 					targets: resolution.targets,
 					...(seams.generateMeta !== undefined ? { generateMeta: seams.generateMeta } : {}),
 					...(packageName !== sourceName
 						? {
-								resolveNextVersions: aliasNextVersions(
-									seams.resolveNextVersions,
-									sourceName,
-									packageName,
-									Effect.runPromiseWith(services),
-								),
+								resolveNextVersions: aliasNextVersions(readNextVersions, sourceName, packageName),
 							}
 						: seams.resolveNextVersions !== undefined
 							? { resolveNextVersions: seams.resolveNextVersions }
@@ -729,6 +745,7 @@ const runBuild = Effect.fnUntraced(function* (
 							devManifest: "preserve",
 							drop: config.manifest.drop,
 							set: config.manifest.set,
+							version: manifestVersion,
 							exeRewrite,
 						});
 						yield* fs.makeDirectory(outDir, { recursive: true });

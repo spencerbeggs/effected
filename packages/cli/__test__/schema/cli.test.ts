@@ -324,8 +324,29 @@ describe("effected schema", () => {
 			assert.strictEqual(code, 1);
 			assert.include(report(err), "StaleError");
 			assert.strictEqual(volume.text(BASIC_PATH), emitted(Wider, BASIC_ID), "check never writes");
+			assert.isTrue(has(out, "✗ basic", "contract", "would write", BASIC), text(out));
 			assert.isTrue(has(out, "✗ merged", "would write", CATALOG), text(out));
 			assert.isTrue(has(out, "warn", BASIC, "basic: contract drift would write under --on-drift=warn"), text(out));
+			// The document, its catalog slice and the merged catalog: everything a build would write is counted.
+			assert.include(report(err), "3 document(s) are stale");
+			assert.include(out, "run: effected schema build");
+		}),
+	);
+
+	it.effect("check --on-drift=warn fails stale when a drifted document is all a build would write", () =>
+		Effect.gen(function* () {
+			// A build puts the catalog in place, then the document alone goes back to its predecessor.
+			const built = yield* runCli(schema("build"), { deps, seed: { [CONFIG_PATH]: "" } });
+			const seed = {
+				...Object.fromEntries(built.volume.paths().map((path) => [path, built.volume.text(path) ?? ""])),
+				...driftedSeed,
+			};
+			const { code, out, err } = yield* runCli(schema("check", "--on-drift=warn"), { deps, seed });
+			assert.isFalse(has(out, "✗ merged"), text(out));
+			assert.isTrue(has(out, "✗ basic", "contract", "would write", BASIC), text(out));
+			assert.strictEqual(code, 1, text(out));
+			assert.include(report(err), "1 document(s) are stale");
+			assert.match(out.at(-1) ?? "", /^✗ stale in [\d.]+m?s: 1 would write$/);
 		}),
 	);
 

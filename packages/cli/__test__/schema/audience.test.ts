@@ -88,7 +88,7 @@ describe("effected schema by audience", () => {
 				FORCE_COLOR: "3",
 			});
 			assert.strictEqual(result.mounts, 0);
-			assert.match(result.stdout, /basic .*drift .*schemas\/basic-1\.0\.json/);
+			assert.match(result.stdout, /basic .*would write .*schemas\/basic-1\.0\.json/);
 			assert.notInclude(result.stdout, "✗", "an agent reads ASCII");
 			assert.notInclude(result.stdout, ANSI);
 		}),

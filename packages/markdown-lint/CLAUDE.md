@@ -4,7 +4,7 @@ A markdownlint-compatible lint rule shape over `@effected/markdown` trees: a `Li
 
 **Tier: boundary.** The root, `./rules` and `./rules/all` perform no IO; `./config` reads files through core `FileSystem` and `Path`, required in `R`. Three regular dependencies: `@effected/markdown` (`workspace:^`), and `@effected/jsonc` and `@effected/yaml` (`workspace:^`), which only `./config` imports; the `effect` peer; zero external runtime dependencies. `LineIndex` comes through `@effected/markdown`'s re-export; never add a direct `@effected/source` edge.
 
-**Design docs:** `okf/modules/markdown-lint.md` — Load when: changing the surface, the mapping, the adapter's numbering, a rule port, the config reader, a recorded divergence or the test corpus. `okf/decisions/markdown-lint-package.md` — Load when: tempted to move the lint shape into `@effected/markdown`, import markdownlint, or read micromark tokens. `okf/decisions/markdown-lint-targets-markdownlint.md` — Load when: asked to read `.markdownlint-cli2.*` files, model cli2 `overrides` or `customRules`, or fold the package into `@effected/markdown/lint`.
+**Design docs:** `okf/modules/markdown-lint.md` — Load when: changing the surface, the mapping, the adapter's numbering, a rule port, the config reader, a recorded divergence, what `fixReport` withholds or the test corpus. `okf/decisions/markdown-lint-package.md` — Load when: tempted to move the lint shape into `@effected/markdown`, import markdownlint, or read micromark tokens. `okf/decisions/markdown-lint-targets-markdownlint.md` — Load when: asked to read `.markdownlint-cli2.*` files, model cli2 `overrides` or `customRules`, or fold the package into `@effected/markdown/lint`.
 
 ## Rules that are load-bearing
 
@@ -14,6 +14,7 @@ A markdownlint-compatible lint rule shape over `@effected/markdown` trees: a `Li
 - **`LintRule.make` validates to markdownlint's custom-rule validation.** A metadata rule markdownlint would refuse must throw at `make`.
 - **Both hosts report a parse refusal as one finding per rule.** Neither throws on input.
 - **The root never reaches a rule module, `./config`, `node:` or a format engine.** `rules-metadata.test.ts`'s root-purity gate walks the source import graph. Subpaths name root types through `import type * as Lint from "@effected/markdown-lint"` and import values relatively; `effected.toml`'s `dtsExternals` and its suppression scoped to the three subpath entries depend on that, and `subpaths.test.ts` pins the declarations.
+- **`applyFixes` is markdownlint's own policy, losses included; `fixReport` is the checked path.** Never put a guard in `applyFixes`: the differential harness holds it to markdownlint's text. The content invariant and its search live in `src/internal/content.ts`, stated in the module concept.
 - **A rule port matches markdownlint finding for finding.** Every rule test runs the differential harness (`__test__/helpers/differential.ts`) over the vendored corpus (its sample on a pull request, all of it at full depth) and asserts its exact divergence list; a divergence is fixed, or pinned there and recorded by name in the module concept, never silent. Port metadata must equal the installed markdownlint's (`rules-metadata.test.ts`).
 
 ## Tests

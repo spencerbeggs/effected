@@ -2,18 +2,18 @@ import { SourceMap } from "node:module";
 import { assert, describe, it } from "@effect/vitest";
 import type { OutputAsset, OutputBundle, OutputChunk } from "rolldown";
 import { rolldown } from "rolldown";
-import { escapeControlsPlugin } from "../../src/action/escape-controls-plugin.js";
+import { escapeControlsPlugin } from "../../src/passes/escape-controls-plugin.js";
 
 const c = (code: number): string => String.fromCodePoint(code);
 
 /** What the plugin makes of a chunk whose final code is `code`, exactly as given, whatever rolldown would print. */
-const escaped = async (code: string): Promise<string> => {
-	const chunk = { type: "chunk", fileName: "main.js", code, sourcemapFileName: null } as unknown as OutputChunk;
+const escaped = async (code: string, fileName = "main.js", format = "esm"): Promise<string> => {
+	const chunk = { type: "chunk", fileName, code, sourcemapFileName: null } as unknown as OutputChunk;
 	const hook = escapeControlsPlugin().generateBundle as (
 		options: unknown,
 		bundle: OutputBundle,
 	) => void | Promise<void>;
-	await hook({}, { "main.js": chunk });
+	await hook({ format }, { [fileName]: chunk });
 	return chunk.code;
 };
 
@@ -57,6 +57,30 @@ describe("escapeControlsPlugin", () => {
 	it("leaves a comment and a tagged template's text, and escapes the substitutions inside one", async () => {
 		const code = `/* ${c(1)} */ f(tag\`${c(2)}\${"${c(3)}" + \`${c(4)}\`}${c(5)}\`);`;
 		assert.strictEqual(await escaped(code), `/* ${c(1)} */ f(tag\`${c(2)}\${"\\x03" + \`\\x04\`}${c(5)}\`);`);
+	});
+
+	it("reads a declaration file, and leaves its comments", async () => {
+		const declared = (one: string, two: string, three: string) =>
+			`/** ${c(1)} */\nexport type T = "${one}" | \`a${two}\${string}\`;\nexport declare const x = "${three}[";`;
+		for (const fileName of ["index.d.ts", "index.d.cts", "index.d.mts"]) {
+			assert.strictEqual(
+				await escaped(declared(c(1), c(0x7f), c(0x1b)), fileName),
+				declared("\\x01", "\\x7f", "\\x1b"),
+				fileName,
+			);
+		}
+	});
+
+	it("reads a CommonJS chunk as sloppy code", async () => {
+		assert.strictEqual(
+			await escaped(`x = 010; y = "${c(1)}"; return;`, "main.cjs", "cjs"),
+			`x = 010; y = "\\x01"; return;`,
+		);
+	});
+
+	it("leaves a chunk the parser refuses as it is", async () => {
+		const code = `x = <b a="${c(1)}" />;`;
+		assert.strictEqual(await escaped(code), code);
 	});
 
 	it("escapes a literal holding more controls than a call can take arguments", async () => {

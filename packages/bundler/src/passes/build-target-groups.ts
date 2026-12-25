@@ -2,7 +2,7 @@
 import type { DescendError } from "@effected/walker";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Path } from "effect";
-import type { Plugin } from "rolldown";
+import type { InputOptions, Plugin } from "rolldown";
 import type { CopyEntry } from "../config/BuildConfig.js";
 import { packageNameOf, resolveBundledSiblings, siblingPaths } from "../dts/bundled-siblings.js";
 import { analyzeReexportBarrel, collectExportNames, renderReexportStub } from "../dts/reexport-stub.js";
@@ -10,6 +10,8 @@ import { writeDtsEmitTsconfig } from "../dts/resolved-tsconfig.js";
 import { extractAmbientDts } from "../entries/ambient-dts.js";
 import type { PackageJsonLike } from "../entries/extract.js";
 import type { ConfigValidationError } from "../errors.js";
+import type { ControlBytes } from "../internal/control-bytes.js";
+import { describeControlBytes } from "../internal/control-bytes.js";
 import type { TargetGroupRef } from "../manifest/emit-manifest.js";
 import { emitManifest } from "../manifest/emit-manifest.js";
 import type { DualExports, ExeRewrite } from "../manifest/transform.js";
@@ -21,6 +23,7 @@ import { createTimer } from "../report/timer.js";
 import { createTsdownLogger } from "../report/tsdown-logger.js";
 import { bundlePatterns, bundledEverywhere } from "./bundled-deps.js";
 import { cjsDefaultInterop } from "./cjs-default-interop.js";
+import { escapeControlsPlugin } from "./escape-controls-plugin.js";
 import type { NormalizedLooseFile } from "./loose-files.js";
 import { nodeBuiltinDefaultInterop } from "./node-builtin-default-interop.js";
 import { stampVersions } from "./stamp-versions.js";
@@ -144,6 +147,8 @@ export interface BuildTargetGroupsOptions {
 	readonly drop?: ReadonlyArray<string> | undefined;
 	/** Top-level string keys written over every emitted manifest after `drop`; `name` is carried by each group. */
 	readonly set?: Readonly<Record<string, string>> | undefined;
+	/** The version every emitted manifest states instead of the source manifest's own; `version` still feeds `define`. */
+	readonly manifestVersion?: string | undefined;
 	/**
 	 * Extra rolldown plugins, forwarded to BOTH the JS pass and the dts-only pass. A plugin
 	 * with JS-lifecycle side effects (asset emitters, banner injectors) runs in both passes;
@@ -274,7 +279,7 @@ export const buildTargetGroups: (
 > = Effect.fnUntraced(function* (options: BuildTargetGroupsOptions) {
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
-	const { dirname, isAbsolute, join } = path;
+	const { dirname, isAbsolute, join, relative, sep } = path;
 	const build: TsdownBuild =
 		options.build ?? ((yield* Effect.promise(() => import("tsdown"))).build as unknown as TsdownBuild);
 	const publicDir = join(options.cwd, "public");
@@ -364,6 +369,17 @@ export const buildTargetGroups: (
 	for (const group of options.groups) {
 		// One set per group: every partition writes into the group's pkg/, and the last pass writes the whole set.
 		const licensesFound = new Map<string, InlinedPackage>();
+		const groupOutDir = outDirFor(options.cwd, group.id);
+		// What the escape left raw, by published file. The dts pass writes a dual build's .cjs again, so the last pass to
+		// write a file has the say.
+		const controlsLeft = new Map<string, ControlBytes>();
+		const escapeControls = (outDir: string): Plugin =>
+			escapeControlsPlugin((fileName, code) => {
+				const file = relative(groupOutDir, join(outDir, fileName)).split(sep).join("/");
+				const left = describeControlBytes(new TextEncoder().encode(code));
+				if (left === undefined) controlsLeft.delete(file);
+				else controlsLeft.set(file, left);
+			});
 		if (collector !== undefined) collector.registerGroup(group.id, Object.keys(options.entry));
 
 		// Partition 0 is the base (options-level config); the rest come from options.overrides.
@@ -441,6 +457,7 @@ export const buildTargetGroups: (
 						devManifest: options.devManifest,
 						drop: options.drop,
 						...(options.set !== undefined ? { set: options.set } : {}),
+						...(options.manifestVersion !== undefined ? { version: options.manifestVersion } : {}),
 						sourceDir: options.cwd,
 						dual: options.dualExports ?? js.format.includes("cjs"),
 						emitDts: options.emitDts !== false,
@@ -500,6 +517,7 @@ export const buildTargetGroups: (
 						...(manifestPlugin ? [manifestPlugin] : []),
 						...(js.format.includes("cjs") ? [nodeBuiltinDefaultInterop(), cjsDefaultInterop()] : []),
 						...(options.extraPlugins ?? []),
+						escapeControls(partOutDir),
 						// The cjs branch above installs cjsDefaultInterop(), which makes rolldown's
 						// MIXED_EXPORTS warning moot for this pass — suppress it wherever that footer
 						// lands (here, the dts pass, and a cjs loose file) and nowhere else.
@@ -642,6 +660,7 @@ export const buildTargetGroups: (
 							platform: dts.platform,
 							sourcemap: dts.sourcemap,
 							unbundle: dts.unbundle,
+							...(js.minify && dts.format.includes("cjs") ? { minify: true } : {}),
 							clean: false,
 							fixedExtension: dts.fixedExtension,
 							dts: dts.dts,
@@ -650,15 +669,29 @@ export const buildTargetGroups: (
 							...instrument(group.id),
 							...dtsDeps,
 							// The dts pass runs declarations-only, but for dual format tsdown still RE-EMITS the
-							// `.cjs` JS chunk in this pass, overwriting the JS pass's footer'd `.cjs` with a
-							// footer-less one (verified). Re-attach the interop plugins here so the footer lands on
-							// the FINAL `.cjs` (this is the chunk that inlines vendor deps like vfile). Fresh plugin
-							// instances per entry-build — rolldown plugin factories are not safe to reuse across builds.
+							// `.cjs` JS chunk in this pass, overwriting the JS pass's `.cjs` (verified): this pass writes the
+							// published one, bundled into a single file per entry. So it takes what decides that file's bytes
+							// from the JS pass: `minify` above (tsdown applies it to no declaration), the stamp that keeps an
+							// inlined package's own version, and the interop plugins whose footer belongs on the FINAL
+							// `.cjs`. Fresh interop instances per entry-build — rolldown plugin factories are not safe to
+							// reuse across builds; the stamp holds only a cache of the versions it read.
 							plugins: [
-								...(dts.format.includes("cjs") ? [nodeBuiltinDefaultInterop(), cjsDefaultInterop()] : []),
+								...(dts.format.includes("cjs") ? [stampPlugin, nodeBuiltinDefaultInterop(), cjsDefaultInterop()] : []),
 								...(options.extraPlugins ?? []),
+								escapeControls(partOutDir),
 								...metricsPlugins(group.id, "dts", dts.format.includes("cjs")),
 							],
+							// tsdown emits the `.d.cts` from a build of its own that takes no `plugins`.
+							...(dts.format.includes("cjs")
+								? {
+										inputOptions: (
+											input: InputOptions,
+											_format: unknown,
+											{ cjsDts }: { readonly cjsDts: boolean },
+										): InputOptions =>
+											cjsDts ? { ...input, plugins: [input.plugins, escapeControls(partOutDir)] } : input,
+									}
+								: {}),
 						});
 					}
 				}),
@@ -732,7 +765,6 @@ export const buildTargetGroups: (
 		// Loose files: one extra single-entry, bundled, no-dts, no-manifest pass each, into the
 		// same pkg/ outDir. They are outside the exports graph (no manifest entry, no dts, no
 		// meta). clean:false always — the base partition already owns/cleaned the outDir.
-		const looseOutDir = outDirFor(options.cwd, group.id);
 		const isProdGroup = group.id !== "dev";
 		const looseDeps = {
 			...(options.externals?.length ? { neverBundle: options.externals } : {}),
@@ -754,7 +786,7 @@ export const buildTargetGroups: (
 					config: false,
 					cwd: options.cwd,
 					entry: { [lf.entryName]: lf.source },
-					outDir: looseOutDir,
+					outDir: groupOutDir,
 					format: [lf.format],
 					platform: "node",
 					sourcemap: !isProdGroup,
@@ -777,13 +809,22 @@ export const buildTargetGroups: (
 						looseLicenses,
 						...(hasCjs ? [nodeBuiltinDefaultInterop(), cjsDefaultInterop()] : []),
 						...(options.extraPlugins ?? []),
+						escapeControls(groupOutDir),
 						...metricsPlugins(group.id, "loose", hasCjs),
 					],
 				}),
 			);
 		}
 
-		const groupOutDir = outDirFor(options.cwd, group.id);
+		for (const [file, { count, where }] of controlsLeft) {
+			collector?.recordWarning(group.id, {
+				source: "rolldown",
+				level: "warn",
+				code: "bundle-control-bytes",
+				text: `"${file}" holds ${count} the build could not escape, which git and text tools may refuse: ${where}. The build escapes a control character in a string, an untagged template and a regular expression, so this one is most likely in a comment or a tagged template's text: take it out of the comment, or pass it to the template as a substitution.`,
+			});
+		}
+
 		// The notice beside the group's manifest names every package any pass inlined. A pass emits the set it has seen
 		// into its own outDir, so an outSubdir partition's packages would otherwise reach only its subdirectory's copy.
 		if (licensesFound.size > 0) {

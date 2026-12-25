@@ -40,6 +40,8 @@ interface RunResult {
 	readonly versionMismatch?: { readonly message: string };
 	readonly report: {
 		readonly schemas: ReadonlyArray<{
+			readonly outcome?: string;
+			readonly verdict?: string;
 			readonly diff?: {
 				readonly hunks: ReadonlyArray<{ readonly lines: ReadonlyArray<unknown> }>;
 				readonly unified: string;
@@ -130,6 +132,22 @@ describe("schema tools", () => {
 				volume.paths().filter((path) => path.startsWith("/repo/schemas/catalog")),
 				[],
 			);
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("schema_check with onDrift 'warn' answers a drifted document as would-write and stale", () =>
+		Effect.gen(function* () {
+			const before = emitted(Fixture);
+			const { harness, volume } = yield* serve({
+				seed: { [`${ROOT}/pnpm-workspace.yaml`]: "", [CONFIG_PATH]: "", [DOC_PATH]: before },
+				config: configOf(Changed),
+			});
+			const refused = runOf(resultOf(yield* harness.callTool("schema_check", { drift: "strict" })));
+			assert.deepStrictEqual([refused.verdict, refused.report.schemas[0]?.outcome], ["drift", "drift"]);
+			const warned = runOf(resultOf(yield* harness.callTool("schema_check", { drift: "strict", onDrift: "warn" })));
+			const [document] = warned.report.schemas;
+			assert.deepStrictEqual([warned.verdict, document?.outcome, document?.verdict], ["stale", "would-write", "drift"]);
+			assert.strictEqual(volume.text(DOC_PATH), before);
 		}).pipe(Effect.scoped),
 	);
 

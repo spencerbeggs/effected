@@ -1,4 +1,4 @@
-import type { Duration, Scope } from "effect";
+import type { Duration, Redacted, Scope } from "effect";
 import {
 	Data,
 	Deferred,
@@ -6,7 +6,6 @@ import {
 	Function as Fn,
 	Option,
 	PlatformError,
-	Redacted,
 	Ref,
 	Result,
 	Schema,
@@ -19,6 +18,8 @@ import type { StopPolicy, StopReason, Stopped } from "./internal/deadline.js";
 import { DeadlineExceeded, stopChild, superviseChild } from "./internal/deadline.js";
 import { boundedLines } from "./internal/lines.js";
 import { observeExit, observeSpawn, spawnStart } from "./internal/metrics.js";
+import type { Described } from "./internal/spawnCause.js";
+import { describe } from "./internal/spawnCause.js";
 import { Attr } from "./internal/telemetry.js";
 import { catchCauseAlways, mapCauseValues, unveiled, veil } from "./internal/veil.js";
 import { REDACTED, Redaction } from "./Redaction.js";
@@ -129,7 +130,9 @@ export interface RunOptions {
 	 * @remarks
 	 * Matching is by exact value, so a secret is removed wherever it appears —
 	 * whichever flag carried it, and inside a larger string. The flag heuristic
-	 * in {@link Redaction.scrubArgs} runs in addition, never instead.
+	 * in {@link Redaction.scrubArgs} runs in addition, never instead. On an error
+	 * that covers `command` (a shell string included), `args`, the captured
+	 * streams and a failed start's `cause`.
 	 */
 	readonly redact?: ReadonlyArray<Redacted.Redacted<string>> | undefined;
 	/**
@@ -208,28 +211,26 @@ export class CommandOutput extends Schema.Class<CommandOutput>("CommandOutput")(
 	}
 }
 
-/** The executable and argv an error should report for `command`. */
-const describeCommand = (command: ChildProcess.Command): { command: string; args: ReadonlyArray<string> } => {
-	if (ChildProcess.isStandardCommand(command)) {
-		// A `Redacted` argument is already a declared secret: its value never enters
-		// the described argv, so no error, span or log can carry it.
-		return {
-			command: command.command,
-			args: command.args.map((arg) => (Redacted.isRedacted(arg) ? REDACTED : arg)),
-		};
-	}
-	const left = describeCommand(command.left);
-	const right = describeCommand(command.right);
-	// A pipeline has no single argv; report the shape so the message still names
-	// what ran, with both sides' arguments dropped rather than merged.
-	return { command: `${left.command} | ${right.command}`, args: [] };
+/** What an error may say about `command`: its program, its arguments and the platform's failure to start it, scrubbed. */
+const describeCommand = (
+	command: ChildProcess.Command,
+	secrets?: ReadonlyArray<Redacted.Redacted<string>> | undefined,
+): Described => {
+	if (ChildProcess.isStandardCommand(command)) return describe(command.command, command.args, secrets);
+	// A pipeline has no single argv: the error names what ran, with every part's arguments dropped rather than merged.
+	const parts = partsOf(command);
+	const programs = parts.map((part) => part.command).join(" | ");
+	return describe(
+		programs,
+		[],
+		secrets,
+		parts.flatMap((part) => part.args),
+	);
 };
 
-/** argv as an error should store it: declared secrets removed, then the flag heuristic. */
-const safeArgs = (
-	args: ReadonlyArray<string>,
-	secrets: ReadonlyArray<Redacted.Redacted<string>> | undefined,
-): ReadonlyArray<string> => Redaction.scrubArgs(Redaction.applyArgs(args, secrets ?? []));
+/** The commands of a pipeline, first to last; a standard command is its own only one. */
+const partsOf = (command: ChildProcess.Command): ReadonlyArray<ChildProcess.StandardCommand> =>
+	ChildProcess.isStandardCommand(command) ? [command] : [...partsOf(command.left), ...partsOf(command.right)];
 
 /** Captured text as an error should store it. */
 const safeText = (text: string, secrets: ReadonlyArray<Redacted.Redacted<string>> | undefined): string =>
@@ -254,7 +255,10 @@ const tail = (text: string): string => {
  * retry and fallback logic branches on `kind`; nothing in this package asks a
  * caller to match on prose.
  *
- * `args` is **always** stored redacted.
+ * `args` is **always** stored redacted. For `"spawn"`, `cause` is a copy of the platform's `PlatformError`, with the
+ * same reason tag, module, method, description and errno facts (`code`, `errno`, `syscall`, `path`), and shows no more
+ * of the command line than `command` and `args` do: Node's `spawnargs` is not in it. A plain argument no rule matches
+ * is in both. A sensitive one belongs in the command as a `Redacted`, or in {@link RunOptions.redact}.
  *
  * The captured `stdout` and `stderr` reach the caller and no span: a `Run` member's span ends with a stand-in of
  * this error, the same `_tag`, `kind`, `command`, `args`, `exitCode` and `signal` with no captured stream, so a tracer
@@ -276,7 +280,7 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 	stderr: Schema.optionalKey(Schema.String),
 	/** Captured standard output, redacted, when the process ran. */
 	stdout: Schema.optionalKey(Schema.String),
-	/** The absorbed platform failure, for `"spawn"`. */
+	/** The absorbed platform failure, for `"spawn"`, showing no more of the command line than `args` does. */
 	cause: Schema.optionalKey(Schema.Defect()),
 	/**
 	 * The signal that ended the child: always set for `"signaled"`, and for `"timeout"` when the stopped child was
@@ -296,29 +300,29 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 		output: CommandOutput,
 		secrets?: ReadonlyArray<Redacted.Redacted<string>> | undefined,
 	): CommandFailedErrorOf<"nonZero"> => {
-		const described = describeCommand(command);
+		const described = describeCommand(command, secrets);
 		return failedOf({
 			kind: "nonZero",
 			command: described.command,
-			args: safeArgs(described.args, secrets),
+			args: described.args,
 			exitCode: output.exitCode,
 			stderr: output.stderr,
 			stdout: output.stdout,
 		});
 	};
 
-	/** The process never started. */
+	/** The process never started. `cause` is stored as a copy, scrubbed as `args` is. */
 	static readonly spawn = (
 		command: ChildProcess.Command,
 		cause: PlatformError.PlatformError,
 		secrets?: ReadonlyArray<Redacted.Redacted<string>> | undefined,
 	): CommandFailedErrorOf<"spawn"> => {
-		const described = describeCommand(command);
+		const described = describeCommand(command, secrets);
 		return failedOf({
 			kind: "spawn",
 			command: described.command,
-			args: safeArgs(described.args, secrets),
-			cause,
+			args: described.args,
+			cause: described.cause(cause),
 		});
 	};
 
@@ -333,11 +337,11 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 		ended: { readonly signal: string; readonly stdout: string; readonly stderr: string },
 		secrets?: ReadonlyArray<Redacted.Redacted<string>> | undefined,
 	): CommandFailedErrorOf<"signaled"> => {
-		const described = describeCommand(command);
+		const described = describeCommand(command, secrets);
 		return failedOf({
 			kind: "signaled",
 			command: described.command,
-			args: safeArgs(described.args, secrets),
+			args: described.args,
 			signal: ended.signal,
 			stderr: safeText(ended.stderr, secrets),
 			stdout: safeText(ended.stdout, secrets),
@@ -361,11 +365,11 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 			readonly escalated?: boolean | undefined;
 		},
 	): CommandFailedErrorOf<"timeout"> => {
-		const described = describeCommand(command);
+		const described = describeCommand(command, secrets);
 		return failedOf({
 			kind: "timeout",
 			command: described.command,
-			args: safeArgs(described.args, secrets),
+			args: described.args,
 			...(ended?.exitCode === undefined ? {} : { exitCode: ended.exitCode }),
 			...(ended?.signal === undefined ? {} : { signal: ended.signal }),
 			...(ended?.escalated === undefined ? {} : { escalated: ended.escalated }),
@@ -770,16 +774,24 @@ const classify = <A>(
 	);
 };
 
+/** `classify` for a child nobody collects from, whose only raw failure is the platform's. */
+const classifySpawn = <A>(
+	command: ChildProcess.Command,
+	raw: Effect.Effect<A, PlatformError.PlatformError, ChildProcessSpawner.ChildProcessSpawner>,
+): Effect.Effect<A, RunSpawnError, ChildProcessSpawner.ChildProcessSpawner> =>
+	classify(command, undefined, raw) as Effect.Effect<A, RunSpawnError, ChildProcessSpawner.ChildProcessSpawner>;
+
 /**
  * One raw failure mode (or a defect, when `defect` is set) in this package's taxonomy: `classify`'s mapping, which
- * `Run.stream` applies to its own failures too. A defect it does not recognise passes as it is; any other typed
- * failure is the spawner's and becomes kind `"spawn"`.
+ * `Run.stream` applies to its own failures too. Any typed failure it does not recognise is the spawner's and becomes
+ * kind `"spawn"`. A defect it does not recognise stays what it is, but a platform error among them is rebuilt as that
+ * kind's `cause` is: core elects a failed start to a defect when a finalizer dies beside it.
  */
 const classifier = (
 	command: ChildProcess.Command,
 	options: Pick<RunOptions, "redact"> | undefined,
 ): ((value: unknown, defect: boolean) => unknown) => {
-	const described = describeCommand(command);
+	const described = describeCommand(command, options?.redact);
 	return (value, defect) =>
 		value instanceof OutputTooLarge
 			? outputOf({ kind: "tooLarge", command: described.command, cause: value })
@@ -792,7 +804,9 @@ const classifier = (
 							options?.redact,
 						)
 					: defect
-						? value
+						? PlatformError.isPlatformError(value)
+							? described.cause(value)
+							: value
 						: CommandFailedError.spawn(command, value as PlatformError.PlatformError, options?.redact);
 };
 
@@ -872,8 +886,8 @@ const exitError = (
 	secrets: ReadonlyArray<Redacted.Redacted<string>> | undefined,
 ): CommandFailedErrorOf<"nonZero" | "signaled"> | undefined => {
 	if (status._tag === "Exited" && Number(status.code) === 0) return undefined;
-	const described = describeCommand(command);
-	const base = { command: described.command, args: safeArgs(described.args, secrets) };
+	const { command: program, args } = describeCommand(command, secrets);
+	const base = { command: program, args };
 	return status._tag === "Signaled"
 		? failedOf({ kind: "signaled", ...base, signal: status.signal })
 		: failedOf({ kind: "nonZero", ...base, exitCode: Number(status.code) });
@@ -1290,7 +1304,7 @@ export class Run {
 			options?: RunOptions,
 		) {
 			yield* annotate(command);
-			const described = describeCommand(command);
+			const described = describeCommand(command, options?.redact);
 			const output = yield* collectClassified(command, options, undefined);
 			const checked = yield* requireZero(command, output, options);
 			const parsed = yield* Effect.try({
@@ -1356,7 +1370,7 @@ export class Run {
 			options?: RunOptions,
 		) {
 			yield* annotate(command);
-			const described = describeCommand(command);
+			const described = describeCommand(command, options?.redact);
 			const output = yield* collectClassified(command, options, undefined);
 			// The run's context travels on every output error: when the payload line is
 			// missing or unusable, the exit code and captured streams (already redacted
@@ -1511,36 +1525,42 @@ export class Run {
 	 * that starts and fails at once is not seen here: use
 	 * {@link Run.detachSettled}.
 	 *
-	 * **The error holds the command's arguments.** `args`, and the `message`
-	 * that renders them, have only the values of flags that look like secrets
-	 * removed, and `cause`, the platform's own failure, can hold the whole
-	 * command line as it was passed. The member's span ends with both. A
-	 * sensitive argument, a URL with a token in it included, belongs in the
-	 * command as a `Redacted`, which none of the three shows. A shell string is
+	 * **The error holds the command's arguments.** `args`, the `message` that
+	 * renders them and `cause`, a copy of the platform's failure that shows no
+	 * more of the command than they do, have only the values of flags that look
+	 * like secrets removed, and the member's span ends with all three. A sensitive argument, a URL with a token in it included, belongs
+	 * in the command as a `Redacted`, which none of them shows. A shell string is
 	 * the `command` itself, and is held whole.
 	 *
-	 * Set the command's `stdin`, `stdout` and `stderr` to `"ignore"` or to a file
-	 * descriptor. Core's default is a pipe, which nothing here reads: a child
-	 * that fills it blocks, and Node does not exit while the child holds it open.
+	 * **Nothing the child writes is read.** A `stdin`, `stdout` or `stderr` the
+	 * command leaves unset is `"ignore"` here, not core's default pipe, and in a
+	 * pipeline that is the first command's stdin and the last one's stdout and
+	 * stderr. To keep the output, set `stdout` and `stderr` to the descriptor of
+	 * an open file. A stream the command sets is passed on as it is; a `"pipe"`
+	 * has no reader here, so a child that fills it blocks, and Node does not exit
+	 * while the child holds it open.
 	 */
 	static readonly detach: (
 		command: ChildProcess.Command,
 	) => Effect.Effect<ChildProcessSpawner.ProcessId, RunSpawnError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
 		Effect.fn("effected.commands.Run.detach")(function* (command: ChildProcess.Command) {
 			yield* annotate(command);
-			return yield* Effect.scoped(
-				Effect.gen(function* () {
-					const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-					const handle = yield* spawner.spawn(command);
-					// Order is the whole point of this helper: the Node backend's release
-					// checks an `isReferenced` flag and does NOT kill an unref'd child, so
-					// unref must run BEFORE this scope closes. Reversed, the child dies
-					// with the scope and nothing outlives the process.
-					// `unref` answers with the effect that would re-reference the child. Nothing here wants it.
-					yield* Effect.asVoid(handle.unref);
-					return handle.pid;
-				}),
-			).pipe(Effect.catch((error) => Effect.fail(CommandFailedError.spawn(command, error))));
+			return yield* classifySpawn(
+				command,
+				Effect.scoped(
+					Effect.gen(function* () {
+						const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+						const handle = yield* spawner.spawn(ignoringUnset(command, UNREAD));
+						// Order is the whole point of this helper: the Node backend's release
+						// checks an `isReferenced` flag and does NOT kill an unref'd child, so
+						// unref must run BEFORE this scope closes. Reversed, the child dies
+						// with the scope and nothing outlives the process.
+						// `unref` answers with the effect that would re-reference the child. Nothing here wants it.
+						yield* Effect.asVoid(handle.unref);
+						return handle.pid;
+					}),
+				),
+			);
 		}, veiled),
 	);
 
@@ -1563,9 +1583,8 @@ export class Run {
 	 * interruption during the window leaves it running too.
 	 *
 	 * **Nothing the child writes is read or reported.** A `stdin`, `stdout` or `stderr` the command leaves unset is
-	 * `"ignore"` here, not core's default pipe: nobody would read that pipe, so a child that filled it would block, and
-	 * Node does not exit while the child holds it open. To keep the output, set `stdout` and `stderr` to the descriptor
-	 * of an open file.
+	 * `"ignore"`, exactly as {@link Run.detach} has it. To keep the output, set `stdout` and `stderr` to the descriptor of
+	 * an open file.
 	 *
 	 * **The error holds the command's arguments**, exactly as {@link Run.detach}'s does: pass a sensitive one as a
 	 * `Redacted`.
@@ -1595,16 +1614,19 @@ export class Run {
 			options: RunDetachSettledOptions,
 		) {
 			yield* annotate(command);
-			const [pid, status] = yield* Effect.scoped(
-				Effect.gen(function* () {
-					const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-					const handle = yield* spawner.spawn(ignoringUnset(command, UNREAD));
-					// At once, not when the window passes: the Node backend ends what is left of a referenced child's process
-					// group when the scope closes, even after a clean exit, and that can be what the child was run to start.
-					yield* Effect.asVoid(handle.unref);
-					return [handle.pid, yield* Effect.timeoutOption(handle.exitStatus, options.settle)] as const;
-				}),
-			).pipe(Effect.catch((error) => Effect.fail(CommandFailedError.spawn(command, error))));
+			const [pid, status] = yield* classifySpawn(
+				command,
+				Effect.scoped(
+					Effect.gen(function* () {
+						const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+						const handle = yield* spawner.spawn(ignoringUnset(command, UNREAD));
+						// At once, not when the window passes: the Node backend ends what is left of a referenced child's process
+						// group when the scope closes, even after a clean exit, and that can be what the child was run to start.
+						yield* Effect.asVoid(handle.unref);
+						return [handle.pid, yield* Effect.timeoutOption(handle.exitStatus, options.settle)] as const;
+					}),
+				),
+			);
 			if (Option.isNone(status)) return Option.some(pid);
 			const failure = exitError(command, status.value, undefined);
 			return failure === undefined ? Option.none() : yield* Effect.fail(failure);

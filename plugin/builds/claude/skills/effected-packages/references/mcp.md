@@ -72,9 +72,9 @@ declared here and again by `@effected/plugin`. Shared logic belongs in
   on every call. A `.mjs`, `.cjs` or `.js` config under `"type": "module"`, and a
   sibling package's built output, need a server restart to pick up an edit.
 - The result is not the CLI's `--format=json` document. The MCP `report` is the
-  `RunReport` class encoding (`onDrift` and `policy` flat; `frozen`, `conflicts`
+  `RunReport` class encoding (`onDrift` and `override` flat; `frozen`, `conflicts`
   and `invalid` always present), where the CLI document nests
-  `drift: { onDrift, policy? }` and omits empty arrays. `RunReport.Json`
+  `drift: { onDrift, override? }` and omits empty arrays. `RunReport.Json`
   decodes the CLI document into the class.
 - `validate` findings carry `location: { file, line, column }`, one-based,
   whenever the payload parses.

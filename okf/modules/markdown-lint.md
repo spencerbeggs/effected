@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/markdown-lint/__test__/inputs.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-28T04:14:57Z
+  at: 2026-12-24T22:35:13Z
 x-okfit-integrity:
   generated:
-    body: ac06b5d69a6419b8
+    body: 0bb477b008cdc9fe
 ---
 
 # `@effected/markdown-lint`
@@ -155,7 +155,10 @@ context construction and rule run both hosts share, which is what makes
   the one to its right skipped, a whole-line delete taking its line's other
   fixes; then, as markdownlint does, every line break in the result is
   rewritten to the source's most common ending, so a mixed-ending file comes
-  back with one ending), and
+  back with one ending),
+  `fixReport(source, findings, options)`, `applyFixes` with each fix that
+  would lose content withheld and named (see
+  [Fixes and a document's content](#fixes-and-a-documents-content)), and
   `lintEffect`, the `Effect` under a `MarkdownLint.lint` span defined in
   terms of `lint`. Options (`MarkdownLintOptions`): `name`, `dialect`,
   `frontmatter`, `config` and `noInlineConfig`. Defaults: gfm, frontmatter
@@ -212,6 +215,57 @@ thematic break and what follows. The text before masking is not on
 `LintContext`: only the reader of an HTML block that is one comment needs
 it (markdownlint reads that comment before masking it), the host records it
 internally, and under markdownlint it equals the masked text.
+
+## Fixes and a document's content
+
+`applyFixes` is markdownlint's own policy, byte for byte, and markdownlint
+checks nothing about what a fix does to the document. Some of its fixes lose
+content: MD010 turns the tab of a tab-indented code block into one space, so
+the code becomes a paragraph. `MarkdownLint.fixReport` is the checked path: it
+applies the same policy, parses the result again, and withholds each fix that
+loses content, as `YamlLint.fixReport` does for a changed value.
+
+The invariant is not tree equality, because rules change the tree on purpose.
+The result keeps:
+
+- the front matter, but for the blank lines markdownlint counts into it;
+- every word in order, with the kind of text it is in: prose, inline code, a
+  code block with its info string, or raw HTML, comments included as written.
+  Prose counts image descriptions, link titles, and the destination of a link
+  whose text is not that destination;
+- every resolved link and image destination, in order. A fix may add one, as
+  MD011 and MD034 do.
+
+It does not compare structure (headings, lists, tables, emphasis, hard
+breaks), punctuation, white space, the case of words or of a link's fragment,
+or definitions nothing refers to. A custom rule whose fix changes words is
+withheld; `applyFixes` is where that rule's caller goes.
+
+`src/internal/content.ts` holds both the reading and the search, which halves
+the set as the YAML guard does: at most `min(2n - 1, 128)` trial parses, one
+when nothing is lost, and past the bound a fix is withheld as `"unverified"`.
+So is every fix of a source the parser refuses. A definition is read once for
+all its references and a text over 64 characters is compared by a short name,
+or many references to one long URL would be quadratic
+(`inputs.hostile.test.ts`).
+
+Over the corpus five rules have fixes withheld, pinned per rule in
+`fix-content.parity.test.ts`: MD010 (15), MD029 (2, a `0.` that cannot
+interrupt a paragraph), MD054 (54: a dropped title or text, a lost `mailto:`),
+MD037 (5) and MD011 (2). Six are over-cautious, MD011's two and four of
+MD037's: a marker beside a word reads as a word break, which is what catches
+MD037 joining `words* with asterisks*`.
+
+Why a second entry point rather than a guard in `applyFixes`, or a flag on it:
+
+- **A guard in `applyFixes`** would break its parity with `markdownlint --fix`,
+  which the differential harness holds it to.
+- **A flag** is what
+  [the format convention's P1](../conventions/format-package-convention.md)
+  bans, and the withheld fixes need a different return type.
+- **A per-rule declaration of allowed node changes** was not needed: one
+  invariant fits all the built-in rules, and a declaration would be one more
+  thing for a custom rule to get wrong.
 
 ## Configuration
 
@@ -961,7 +1015,8 @@ plain synchronous function; no logging, no metrics.
   kept for parity, not a divergence: both engines apply the same text,
   pinned in `MD054.parity.test.ts`. The two CodeQL "incomplete string escaping"
   alerts on those escaping lines in `MD054.ts` are dismissed for this
-  reason; moving the lines could reopen them.
+  reason; moving the lines could reopen them. `MarkdownLint.fixReport`
+  withholds all three.
 - Fixes from several findings can meet (MD022's two headings asking for the
   blank line between them). `MarkdownEdit.applyAll` applies every edit and
   refuses an overlap; apply findings with `MarkdownLint.applyFixes`, which

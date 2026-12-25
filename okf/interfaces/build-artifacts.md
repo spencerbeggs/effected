@@ -32,10 +32,10 @@ sources:
     resource: ../../packages/engine/src/build/ActionRun.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T04:58:41Z
+  at: 2026-12-24T22:35:13Z
 x-okfit-integrity:
   generated:
-    body: 92193ad0bf0f223b
+    body: 122cba35f60c9dcb
 ---
 
 # The build artifacts: dist/prod, targets.json, issues.json and the journals
@@ -67,6 +67,19 @@ A group is one distinct published name, from `publishConfig.targets`; with none 
 
 `meta` holds three files every time it exists: `<unscoped>.api.json`, the final `package.json` and a portable `tsconfig.json`. **`bundle.json` and `og/` are conditional, and a build removes a previous build's copies first,** so a package that stops producing them stops advertising them; it also deletes a leftover `tsdoctor.json`, the sidecar's former name, and never writes one.[^generate] There is no `meta` at all under `meta = false`, under `emitDts = false`, or for an exe-only package. `bundle.json` is decoded by readers outside this repository, and its fields grow additively.
 
+### The next version in a local manifest
+
+**A local build of a package a pending changeset bumps writes `<version>+next.<next>` in `pkg/package.json`, such as `0.44.0+next.0.45.0`** (#1645). A package linked from `dist/prod` otherwise claims a version already on the registry while holding unreleased work. Nothing else a build writes carries it:
+
+- A CI build never adds it, and CI is what publishes. `ci` is the bundler's input, so nothing reads the environment for this.
+- The JS, `process.env.__PACKAGE_VERSION__`, a sibling's resolved `workspace:` range and `targets.json` keep the plain version. With `meta.optimistic` off, a local build and a CI build of one source differ in that one field.
+- `meta/package.json` keeps its own rule: the plain next version when optimistic, the source version when not.
+- A package with no bump, no `version`, or build metadata of its own is written as it is.
+
+SemVer ignores build metadata when it matches, so `^0.44.0`, `~0.44.0`, an exact `0.44.0` and a peer range all accept it, where `0.45.0` satisfies none of them. npm, pnpm and bun install a tarball or an override holding it. `npm pack` keeps it; `pnpm pack` and `npm publish` strip it. **A reader must not compare this field as a string with a source manifest's version or the built JS's stamp:** remove a `+next.` suffix first, or compare as SemVer.
+
+**It can be stale after a changeset edit,** because [the build task does not hash changesets](../decisions/build-task-hash-inputs.md): a cached `dist` keeps the marker, or the lack of one, that it was built with. `pnpm build --filter <pkg> --force` refreshes it, and a release's own version bump always misses the cache.
+
 ## `targets.json`
 
 `{ groups, targets }`: each group is `{ id, name, dir }`, and each target `{ id, group, name, registry, releases, provenance? }`, with `releases` always written and `all` when undeclared.[^targets-config] It is written after the JS and declaration passes, so a build that fails earlier leaves none of its own.[^targets-binding]
@@ -81,6 +94,7 @@ A group is one distinct published name, from `publishConfig.targets`; with none 
 
 - `failure` is `{ name?, message }`, present only when `buildOk` is false, with `message` truncated to 2000 characters.
 - Each diagnostic is `{ source, level, text, code?, ciFatal?, file?, line?, column? }`, de-duplicated across groups. `source` is `tsdown`, `rolldown`, `api-extractor`, `meta` or `config`. `ciFatal: true` marks a warning that is an error under CI: `ae-forgotten-export` and `inferred-any-export`.
+- `bundle-control-bytes` (`rolldown`, never fatal) names a JS or declaration file in `pkg` that holds a raw control byte the build could not escape, in a comment or a tagged template's text. [Every other one is written as an escape](../modules/bundler.md#control-bytes-in-a-package).
 - `target` is `prod` from this build. The schema still admits `dev`.
 - **It is written on both terminal paths,** success and failure, by atomic rename, so a concurrent reader sees the previous artifact or the whole new one.
 - **Freshness is a timestamp.** `generatedAt` must postdate your last source edit, because [a turbo cache hit replays a clean log](../gotchas/turbo-cache-hit-replays-clean-log.md) and restores this file with it. A failed artifact write is swallowed so that it cannot mask the build's outcome, and the engine therefore never trusts a file stamped before the build started: it rebuilds the answer as `buildOk: false`.[^build-run]

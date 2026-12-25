@@ -19,6 +19,10 @@ copy = ["../../schemas", { from = "assets/*.png", to = "img" }]
 
 **An `exports` or `bin` target naming no emitted file warns `exports-pattern-unmatched`** (`source: "config"`) without failing the build: a pattern such as `./schemas/*.json` matching nothing, or a literal path that does not exist. An `exports` `*` spans `/` (Node semantics), so a wrongly nested copy still satisfies the pattern; list `dist/prod/<group>/pkg` to confirm the layout.
 
+**A control character is written as `\xNN` in every JS and declaration file**, wherever it sits in a string, an untagged template, a regular expression or a literal type. One the build cannot escape, in a comment or a tagged template's text, warns `bundle-control-bytes` (`source: "rolldown"`) for that file without failing the build, under CI too.
+
+**A local build of a package a pending changeset bumps writes `<version>+next.<next>`**, such as `0.44.0+next.0.45.0`, as the `version` of `pkg/package.json`; a CI build writes the plain version. Compare that field as SemVer, or strip the `+next.` suffix first, never as a string.
+
 ## Literal exports and their sources
 
 Export from source and the build rewrites the target to what it emits: `"./foo": "./src/foo.ts"`. A literal target written as the built file, `./dist/foo.js`, is built from `./src/foo.ts` and published at the emitted name. These fail `ConfigValidationError` before any pass, so write one literal export per entry instead:

@@ -98,9 +98,9 @@ is the version the tool carries.
   the catalog URL and the file name; `Schema.Literal(hosted.$id)` in the
   app and `{ schema, hosted }` in the config, keyed by `hosted.name`, so the
   two cannot disagree. Before you write `$schema` from the application, load [references/config.md](schemastore/config.md).
-- **Run `schema:check` in CI and read its exit code.** `0` is clean (or drift
-  under `--on-drift=warn`), `1` is drift, a gate failure, or a stale document
-  a build would write, `2` is a config problem or a schema that cannot become
+- **Run `schema:check` in CI and read its exit code.** `0` is clean, `1` is
+  drift, a gate failure, or a stale document a build would write (a drifted
+  one under `--on-drift=warn` included), `2` is a config problem or a schema that cannot become
   a document, `3` is a file or a validation engine that failed the run, `64` is a usage error. Before you wire `schema:check` into CI, load [references/ci-gate.md](schemastore/ci-gate.md).
 - **Let an agent use the `schema_*` tools instead of shelling out.**
   `schema_check` and `schema_validate` are read-only and `schema_build`

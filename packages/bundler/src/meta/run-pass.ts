@@ -34,6 +34,8 @@ export interface RunMetaPassOptions {
 	readonly meta: MetaOptions;
 	readonly collector: BuildCollector;
 	readonly ci: boolean;
+	/** The version the model's `package.json` states when it takes no next version. Defaults to the emitted manifest's. */
+	readonly version?: string | undefined;
 	/** Injectable for tests; defaults to the real generateMeta. */
 	readonly generateMeta?: (o: GenerateMetaOptions) => Promise<MetaResult>;
 	/** Injectable for tests; defaults to the real resolveNextVersions. Only called when optimistic. */
@@ -101,9 +103,16 @@ export const runMetaPass: (o: RunMetaPassOptions) => Effect.Effect<void, unknown
 				? yield* fromPromise(() => resolveNext(o.cwd))
 				: yield* realResolveNextVersions(o.cwd)
 			: undefined;
-		const manifestTransform = nextVersions
-			? (m: Record<string, unknown>) => rewriteMetaVersions(m, nextVersions.versions, o.packageName)
-			: undefined;
+		const { version } = o;
+		const manifestTransform =
+			nextVersions !== undefined || version !== undefined
+				? (m: Record<string, unknown>) =>
+						rewriteMetaVersions(
+							version !== undefined ? { ...m, version } : m,
+							nextVersions?.versions ?? new Map<string, string>(),
+							o.packageName,
+						)
+				: undefined;
 
 		// The bundle.json source tiers are per package, not per group: load them once. A present but
 		// invalid file fails the build here, before any group's meta bundle is written.

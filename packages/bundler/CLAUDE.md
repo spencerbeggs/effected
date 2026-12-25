@@ -18,12 +18,14 @@ Load when changing the public API, a load-bearing output, or the seams.
 - `targets/`: publish targets and `targets.json`.
 - `passes/`, `dts/`, `tsconfig/`, `jsx/`: the tsdown passes, and the tsconfigs they run on.
 - `meta/`: API Extractor, `generateMeta`, `runMetaPass`, composing and emitting `bundle.json` from its source tiers, Open Graph images. The `BundleManifest` schema itself lives in `@effected/manifest` (pure, `effect`-only), which `src/index.ts` re-exports name for name; never move it back, or a doc-site reader installs the toolchain (`@./okf/decisions/manifest-package.md`).
-- `changesets/`: optimistic next versions through `@effected/changesets`.
+- `changesets/`: next versions through `@effected/changesets`, for the optimistic API model and for `manifest/version-marker.ts`, which writes `0.44.0+next.0.45.0` in the manifest of a local build of a bumped package. Never under `ci`, and nowhere but that `version`: the JS stays a CI build's.
 - `exe/`: single-executable builds.
 - `report/`: the collector and `issues.json`.
 - `journal/`: `BuildJournal` and `IssueJournal`, the workspace root's `.cache/effected/*.jsonl`. `layerAt(root)` creates the directory and the file, because `Journal.append` refuses a missing file; `BuildJournal.layerReadAt(root)` opens the journal as it is and creates neither, for a reader that must write nothing (an `action build --check`). A record derives from `issues.json`, and the engine writes it, not `Bundler.build`. A `build` line carries optional `sizes` (one `GroupSize` per target group) and an `action` line carries each entry's; `BuildJournal.previous` reads the last successful one of a kind, for a front end's size delta, and answers none over a missing journal.
 - `public/assets/`: the Open Graph card's font, copied to the package root.
-- `action/`: GitHub Action builds. `ActionBuilder` orders `ActionValidation`, `ActionBundle` and `PersistLocal`; `ActionYml` is the schema of `action.yml`. `import-check.ts` is the post-build load check. `escape-controls-plugin.ts` writes each raw control byte the minified chunk holds in a string, an untagged template or a regular expression as `\xNN`, and shifts the source map with it; `BUNDLE_CONTROL_BYTES` reports what is left, in a comment or a tagged template.
+- `action/`: GitHub Action builds. `ActionBuilder` orders `ActionValidation`, `ActionBundle` and `PersistLocal`; `ActionYml` is the schema of `action.yml`. `import-check.ts` is the post-build load check. `BUNDLE_CONTROL_BYTES` reports what `passes/escape-controls-plugin.ts` left raw.
+- `passes/build-target-groups.ts`: under a dual format the declaration pass writes the published `.cjs` over the JS pass's, so an option or plugin that decides JS bytes goes to both passes.
+- `passes/escape-controls-plugin.ts`, shared by the action bundle and the package's JS, declaration and loose-file passes, writes each raw control byte a chunk holds in a string, an untagged template or a regular expression as `\xNN`, and shifts the source map with it. What is left, in a comment or a tagged template, is a package build's `bundle-control-bytes` warning, never fatal.
 
 ## Load-bearing outputs
 
@@ -51,7 +53,7 @@ An exe package's SEA compiles on any host, for its declared target: `@tsdown/exe
 
 `runMetaPass` and `runExeBuild` load on first use. `runMetaPass` and `generateMeta` stay off the root as values, because a re-export would load API Extractor and its TypeScript on every import; `__test__/entrypoints.test.ts` pins that.
 
-`ci` is an input, and it resolves an `"auto"` optimistic setting. Nothing here reads `process.env.CI` on that path. This module writes nothing to stdout: rendering belongs to the caller, which follows a build through `BundlerBuildOptions.onProgress` (`BundlerProgress` in `report/progress.ts`: `Planned` once, then one `PassStarted` and one `PassDone` per group and pass, the meta pass under group `""`) and an action build through `ActionProgress` (`action/progress.ts`). A callback that fails or dies does not fail the build.
+`ci` is an input: it resolves an `"auto"` optimistic setting and turns the manifest's next-version marker off. Nothing here reads `process.env.CI` on that path. This module writes nothing to stdout: rendering belongs to the caller, which follows a build through `BundlerBuildOptions.onProgress` (`BundlerProgress` in `report/progress.ts`: `Planned` once, then one `PassStarted` and one `PassDone` per group and pass, the meta pass under group `""`) and an action build through `ActionProgress` (`action/progress.ts`). A callback that fails or dies does not fail the build.
 
 ## Limits
 

@@ -1,6 +1,7 @@
 import { decode, encode } from "@jridgewell/sourcemap-codec";
 import type { Plugin } from "rolldown";
-import { hexEscape, isControlByte } from "./control-bytes.js";
+import type { ParserOptions } from "rolldown/parseAst";
+import { hexEscape, isControlByte } from "../internal/control-bytes.js";
 
 /** One replacement in a chunk, as UTF-16 offsets. */
 interface Edit {
@@ -38,7 +39,7 @@ const addEdits = (
  * `\xNN` escape, in order. A comment and a tagged template's text keep theirs: one has no escapes, and the other's raw
  * value would change.
  */
-const controlEdits = async (code: string): Promise<ReadonlyArray<Edit>> => {
+const controlEdits = async (code: string, options: ParserOptions): Promise<ReadonlyArray<Edit>> => {
 	const [{ parseAst }, { Visitor }] = await Promise.all([import("rolldown/parseAst"), import("rolldown/utils")]);
 	const edits: Array<Edit> = [];
 	const tagged = new Set<unknown>();
@@ -51,7 +52,7 @@ const controlEdits = async (code: string): Promise<ReadonlyArray<Edit>> => {
 		TemplateElement: (node) => {
 			if (!tagged.has(node)) addEdits(edits, code, node);
 		},
-	}).visit(parseAst(code));
+	}).visit(parseAst(code, options));
 	return edits.sort((a, b) => a.start - b.start);
 };
 
@@ -86,31 +87,42 @@ const shiftMappings = (mappings: string, code: string, edits: ReadonlyArray<Edit
 	return encode(lines);
 };
 
+/** How a chunk reads: a declaration file as one, and CommonJS as sloppy code, whose octals a module would refuse. */
+const parserOptionsFor = (fileName: string, format: string | undefined): ParserOptions =>
+	/\.d\.[cm]?ts$/.test(fileName) ? { lang: "dts" } : format === "cjs" ? { sourceType: "commonjs" } : {};
+
 /**
  * Writes each raw control byte in a chunk's literals as an escape, and moves the chunk's source map with it.
  *
  * @remarks
  * Rolldown prints some control characters as raw bytes whatever the source spelled, and its minifier folds a
- * `String.fromCodePoint(30)` into a template holding the byte, so neither a source nor an option prevents it. A NUL
- * makes git treat the committed bundle as binary, and a text lint refuses the others. `generateBundle` sees each chunk
- * as minified, and its source map as the asset that is written.
+ * `String.fromCodePoint(30)` into a template holding the byte, so neither a source nor an option prevents it. The
+ * declaration pass does the same to a literal type. A NUL makes git treat the file as binary, and a text lint refuses
+ * the others. `generateBundle` sees each chunk as minified, and its source map as the asset that is written.
+ *
+ * @param onChunk - Told each chunk's file name and final code, for a caller that reports what is left raw.
  */
-export const escapeControlsPlugin = (): Plugin => ({
-	name: "effected-action-escape-controls",
-	async generateBundle(_options, bundle) {
+export const escapeControlsPlugin = (onChunk?: (fileName: string, code: string) => void): Plugin => ({
+	name: "effected:escape-controls",
+	async generateBundle(output, bundle) {
 		for (const chunk of Object.values(bundle)) {
 			if (chunk.type !== "chunk") continue;
 			const { code } = chunk;
 			// Parsing is the cost, and most bundles hold no such byte.
-			if (!holdsControl(code)) continue;
-			const edits = await controlEdits(code);
-			if (edits.length === 0) continue;
-			chunk.code = applyEdits(code, edits);
-			const map = chunk.sourcemapFileName == null ? undefined : bundle[chunk.sourcemapFileName];
-			if (map?.type !== "asset") continue;
-			const json = typeof map.source === "string" ? map.source : new TextDecoder().decode(map.source);
-			const parsed = JSON.parse(json) as { readonly mappings: string };
-			map.source = JSON.stringify({ ...parsed, mappings: shiftMappings(parsed.mappings, code, edits) });
+			const edits = holdsControl(code)
+				? // A chunk the parser refuses, such as preserved JSX, keeps its bytes for the caller to report.
+					await controlEdits(code, parserOptionsFor(chunk.fileName, output.format)).catch(() => [])
+				: [];
+			if (edits.length > 0) {
+				chunk.code = applyEdits(code, edits);
+				const map = chunk.sourcemapFileName == null ? undefined : bundle[chunk.sourcemapFileName];
+				if (map?.type === "asset") {
+					const json = typeof map.source === "string" ? map.source : new TextDecoder().decode(map.source);
+					const parsed = JSON.parse(json) as { readonly mappings: string };
+					map.source = JSON.stringify({ ...parsed, mappings: shiftMappings(parsed.mappings, code, edits) });
+				}
+			}
+			onChunk?.(chunk.fileName, chunk.code);
 		}
 	},
 });

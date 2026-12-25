@@ -3,6 +3,7 @@ import type { PlatformError } from "effect";
 import { Effect, Fiber, Option, Redacted, Schema, Sink, Stdio, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
+import type { RunDetachSettledError } from "../src/Run.js";
 import { CommandFailedError, CommandOutput, CommandOutputError, Run } from "../src/Run.js";
 import type { ScriptResult } from "../src/ScriptedSpawner.js";
 import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
@@ -828,40 +829,54 @@ describe("Run.detachSettled", () => {
 			assert.isTrue(missing.notFound);
 		}),
 	);
+});
 
-	it.effect("a stream the command leaves unset is ignored, and one it sets is kept", () =>
-		Effect.gen(function* () {
-			const spawner = ScriptedSpawner.make(() => ({}));
-			const command = ChildProcess.make("tool", [], { stdout: 7, cwd: "/repo" });
-			yield* Effect.provide(Run.detachSettled(command, settle), spawner.layer);
-			assert.deepStrictEqual(spawner.spawns[0]?.options, {
-				stdin: "ignore",
-				stdout: 7,
-				stderr: "ignore",
-				cwd: "/repo",
-			});
-		}),
-	);
+describe("the standard streams of a detached child", () => {
+	type Start = (
+		command: ChildProcess.Command,
+	) => Effect.Effect<unknown, RunDetachSettledError, ChildProcessSpawner.ChildProcessSpawner>;
+	const members: ReadonlyArray<readonly [string, Start]> = [
+		["detach", (command) => Run.detach(command)],
+		["detachSettled", (command) => Run.detachSettled(command, { settle: "3 seconds" })],
+	];
+	for (const [name, start] of members) {
+		it.effect(`Run.${name}: a stream the command leaves unset is ignored, and one it sets is kept`, () =>
+			Effect.gen(function* () {
+				const spawner = ScriptedSpawner.make(() => ({}));
+				const optionsOf = (options: ChildProcess.CommandOptions) =>
+					Effect.gen(function* () {
+						yield* Effect.provide(start(ChildProcess.make("tool", [], options)), spawner.layer);
+						return spawner.spawns.at(-1)?.options;
+					});
+				assert.deepStrictEqual(yield* optionsOf({ stdin: undefined, stdout: 7, cwd: "/repo" }), {
+					stdin: "ignore",
+					stdout: 7,
+					stderr: "ignore",
+					cwd: "/repo",
+				});
+				const explicit = { stdin: "pipe", stdout: "pipe", stderr: "inherit" } as const;
+				assert.deepStrictEqual(yield* optionsOf(explicit), explicit);
+			}),
+		);
 
-	it.effect("a pipeline keeps its inner pipes: only its two ends are ignored", () =>
-		Effect.gen(function* () {
-			let received: ChildProcess.Command | undefined;
-			const refusing = ChildProcessSpawner.make((command) => {
-				received = command;
-				return Effect.fail(ScriptedSpawner.notFound("a"));
-			});
-			const pipeline = cmd("a").pipe(ChildProcess.pipeTo(cmd("b")), ChildProcess.pipeTo(cmd("c")));
-			yield* Effect.flip(
-				Effect.provideService(Run.detachSettled(pipeline, settle), ChildProcessSpawner.ChildProcessSpawner, refusing),
-			);
-			const stages = (command: ChildProcess.Command): ReadonlyArray<unknown> =>
-				ChildProcess.isStandardCommand(command)
-					? [command.options]
-					: [...stages(command.left), ...stages(command.right)];
-			if (received === undefined) return assert.fail("nothing was spawned");
-			assert.deepStrictEqual(stages(received), [{ stdin: "ignore" }, {}, { stdout: "ignore", stderr: "ignore" }]);
-		}),
-	);
+		it.effect(`Run.${name}: a pipeline keeps its inner pipes, and only its two ends are ignored`, () =>
+			Effect.gen(function* () {
+				let received: ChildProcess.Command | undefined;
+				const refusing = ChildProcessSpawner.make((command) => {
+					received = command;
+					return Effect.fail(ScriptedSpawner.notFound("a"));
+				});
+				const pipeline = cmd("a").pipe(ChildProcess.pipeTo(cmd("b")), ChildProcess.pipeTo(cmd("c")));
+				yield* Effect.flip(Effect.provideService(start(pipeline), ChildProcessSpawner.ChildProcessSpawner, refusing));
+				const stages = (command: ChildProcess.Command): ReadonlyArray<unknown> =>
+					ChildProcess.isStandardCommand(command)
+						? [command.options]
+						: [...stages(command.left), ...stages(command.right)];
+				if (received === undefined) return assert.fail("nothing was spawned");
+				assert.deepStrictEqual(stages(received), [{ stdin: "ignore" }, {}, { stdout: "ignore", stderr: "ignore" }]);
+			}),
+		);
+	}
 });
 
 describe("Run.setKillOptions", () => {

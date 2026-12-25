@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-22T21:03:18Z
+  at: 2026-12-24T22:35:13Z
 x-okfit-integrity:
   generated:
-    body: a084b75bea1d1cdb
+    body: e282afe0dad055d7
 ---
 
 # git
@@ -1391,8 +1391,11 @@ untrusted message). `CommitRules.configure` re-grades or drops rules by
 name and throws a `RangeError` on a name no rule has.
 `CommitRules.conventional` is config-conventional's set at its
 severities, every length 100 in code points, with `signed-off-by`
-opt-in. Not ported: `subject-case`, `type-case`, `header-trim` and
-commitlint's default ignores. `__test__/CommitMessage.hostile.test.ts`
+opt-in. The body and footer line rules skip a line holding an `http://` or
+`https://` URL and a `Token: Name <email>` trailer line, as
+`@commitlint/ensure`'s `max-line-length` does (#1823; read at 21.3.0);
+`header-max-length` exempts nothing. Not ported: `subject-case`, `type-case`,
+`header-trim` and commitlint's default ignores. `__test__/CommitMessage.hostile.test.ts`
 holds parse plus the conventional run linear on seven shapes (control:
 a per-footer line scan in `footer-max-line-length` measures about 10x).
 

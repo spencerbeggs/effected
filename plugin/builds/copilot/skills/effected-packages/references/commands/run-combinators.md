@@ -119,7 +119,8 @@ how it ends later is not reported. A process that never starts is `"spawn"`.
 Still running is not proof the child works. It unrefs as soon as the child
 starts, so an interruption during the window leaves the child running too. A
 `stdin`, `stdout` or `stderr` the command leaves unset is `"ignore"`, and nothing
-the child writes is read; `Run.detach` does not do this, so set all three there.
+the child writes is read; `Run.detach` does the same. A `"pipe"` the command
+sets is kept and has no reader, so a child that fills it blocks.
 
 ```ts
 const open = (url: string) =>
@@ -132,10 +133,12 @@ const open = (url: string) =>
 
 For both `detach` and `detachSettled`, the error's `args`, and the `message` that
 renders them, have only the values of flags that look like secrets removed, and
-its `cause` (a spawn failure's) can hold the whole command line. The member's span
-ends with the same. Pass a sensitive argument, a URL with a token in it included,
-as a `Redacted`, which none of the three shows. A shell string is the `command`
-itself and is held whole.
+its `cause` (a spawn failure's) shows no more of the command than `command` and
+`args` do: a plain argument is in all three. The member's span ends with the
+same. Pass a sensitive argument, a URL with a token in it included, as a
+`Redacted`, which none of the three shows. A shell string is the `command`
+itself and is held whole. On a member that takes `redact`, a match is scrubbed
+from the error's `command` and a failed start's `cause` too.
 
 ## Trap 5 — `RunOptions` carries only what a core `Command` cannot
 

@@ -8,10 +8,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-07T20:41:25Z
+  at: 2026-12-24T22:35:13Z
 x-okfit-integrity:
   generated:
-    body: 0cb036ccbca83e24
+    body: 0a116d128dde2cee
 ---
 
 # Every git constructor and error path carries the redaction mask
@@ -80,6 +80,12 @@ whitespace- or quote-delimited token holding an `@`. `scrub` is a closure
 rather than a field so the raw secrets are never an enumerable value a
 serializer could surface. **Classification reads the raw stream**; only
 the stored copy is masked.
+**A spawn failure quotes the redacted argv, never core's command line**:
+core's `PlatformError` renders the raw argv shell-quoted, which escapes a
+quote or a backslash inside a secret, so `scrub` would no longer find it.
+`spawnFailureMessage` puts `redactedArgs` in its place before either masker
+runs, for `detail` and for the Debug transcript. `GitCommandError` keeps no
+`cause`, so the platform error itself reaches no caller.
 
 **Span annotations carry stable identifiers only** — refs, keys,
 repository-relative paths, remote names — never config values, never URLs,

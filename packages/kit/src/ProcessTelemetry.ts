@@ -1,4 +1,5 @@
 import { Effect, Layer, Logger, ManagedRuntime, References } from "effect";
+import { TelemetryRedaction } from "./TelemetryRedaction.js";
 
 const SECOND_SERVER =
 	"ProcessTelemetry: this helper's layer was built again after its first build, which is open, released or failed. One helper serves one server and builds once: call make once per server (ProcessTelemetry.make, or McpTelemetry.make in @effected/mcp-kit), and again after a failed build.";
@@ -64,6 +65,10 @@ export interface ProcessTelemetryOptions<ROut, E> {
  *
  * A logger the layer adds by merging with the installed ones, as core's OTLP logger does, merges with the loggers of
  * that runtime, Effect's defaults, not the server's: pass the server's own as {@link ProcessTelemetryOptions.loggers}.
+ *
+ * The layer's tracer is handed no live value in the exit a span ends with, whichever library opened the span: a success
+ * is empty, and a failure holds each error's text in place of the error ({@link TelemetryRedaction.withoutValues}). Wrap
+ * the layer in {@link TelemetryRedaction.layer} to redact that text too.
  *
  * One helper serves one server: bind the result to a `const` once, at module level. A second build of
  * {@link ProcessTelemetry.layer}, while the first is open (in a second memo map, as `Layer.fresh` or a second harness
@@ -150,8 +155,9 @@ export class ProcessTelemetry<ROut, E> {
 	static readonly make = <ROut, E>(options: ProcessTelemetryOptions<ROut, E>): ProcessTelemetry<ROut, E> => {
 		// The build runs on a root fiber of its own, outside the server's launch: everything it starts logs to stderr, and
 		// a logger it merges with the installed ones merges with the server's, when the caller names them.
-		const telemetry =
-			options.loggers === undefined ? options.layer : Layer.provide(options.layer, Logger.layer(options.loggers));
+		// Its tracer is handed no live value or error in the exit a span ends with.
+		const guarded = TelemetryRedaction.withoutValues(options.layer);
+		const telemetry = options.loggers === undefined ? guarded : Layer.provide(guarded, Logger.layer(options.loggers));
 		const runtime = ManagedRuntime.make(
 			telemetry.pipe(Layer.provideMerge(Layer.succeed(References.LogToStderr, true))),
 		);

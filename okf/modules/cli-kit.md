@@ -8,10 +8,10 @@ resource: ../../packages/cli-kit
 tags: [dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T04:58:41Z
+  at: 2026-12-24T22:35:13Z
 x-okfit-integrity:
   generated:
-    body: d42cb313784c1fff
+    body: 911a76b834df172e
 ---
 
 # @effected/cli-kit
@@ -383,6 +383,11 @@ no exporter itself:
   message, a Fail preferred over a Die. A bare `--help` and a `CliExit.set`
   code end it as a success (the help-only failure is raised after it), and
   an interrupt alone sets no `error.type`.
+- `main` passes the telemetry layer, in both its forms, through `kit`'s
+  `TelemetryRedaction.withoutValues`: its tracer is handed no live value in
+  the exit a span ends with, an empty success or an error's text. There is
+  no opt-out, and a layer already wrapped in `TelemetryRedaction.layer` is
+  left alone.
 - Wrapped in `kit`'s `TelemetryRedaction.layer`, the loggers that layer
   added get the failure report rebuilt from the redacted cause (the plain
   report, no span trail, one line: `[FAIL] RepoError` under `nameOnly`)
