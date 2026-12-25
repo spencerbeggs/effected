@@ -40,24 +40,14 @@ const ENDS_CLAUSE: ReadonlySet<SyntaxKind> = new Set([
 	SyntaxKind.ExportKeyword,
 ]);
 
-/** Whether the tokens between `import` or `export` and its specifier name types alone, so the statement is erased. */
+/**
+ * Whether the tokens between `import` or `export` and its specifier open with `type`, so the statement is erased. A
+ * `type` written on each name (`import { type A }`) erases the names and keeps the load under `verbatimModuleSyntax`.
+ */
 const isErased = (clause: ReadonlyArray<Token>): boolean => {
 	const [first, second] = clause;
 	// `import type from "x"` and `import type, { a } from "x"` bind a value named `type`.
-	if (first?.kind === SyntaxKind.TypeKeyword) return clause.length > 2 && second?.kind !== SyntaxKind.CommaToken;
-	if (first?.kind !== SyntaxKind.OpenBraceToken) return false;
-	const names = clause.slice(
-		1,
-		clause.findIndex((token) => token.kind === SyntaxKind.CloseBraceToken),
-	);
-	const lengths = [0];
-	for (const token of names) {
-		if (token.kind === SyntaxKind.CommaToken) lengths.push(0);
-		else lengths[lengths.length - 1] = (lengths.at(-1) ?? 0) + 1;
-	}
-	// `A` and `A as B` are one and three tokens; `type A` and `type A as B` are two and four.
-	const written = lengths.filter((length) => length > 0);
-	return written.length > 0 && written.every((length) => length % 2 === 0);
+	return first?.kind === SyntaxKind.TypeKeyword && clause.length > 2 && second?.kind !== SyntaxKind.CommaToken;
 };
 
 /** The relative specifiers `text` loads as it starts. */
@@ -94,9 +84,12 @@ const graphOf = (
 		const edges = new Set<string>();
 		for (const specifier of loadedSpecifiers(read(file))) {
 			const written = posix.join(posix.dirname(file), specifier);
-			const target = [written, written.replace(/js$/, "ts"), written.replace(/js$/, "tsx")].find((path) =>
-				present.has(path),
-			);
+			const target = [
+				written,
+				written.replace(/js$/, "ts"),
+				written.replace(/js$/, "tsx"),
+				written.replace(/jsx$/, "tsx"),
+			].find((path) => present.has(path));
 			if (target === undefined) unresolved.push(`${file}: ${specifier}`);
 			else if (isModule(target)) edges.add(target);
 		}
@@ -168,6 +161,9 @@ describe("the import-cycle scan", () => {
 			'import type from "./a.js";',
 			'import type, { type A } from "./a.js";',
 			'import { type as a } from "./a.js";',
+			'import { type A } from "./a.js";',
+			'import {\n\ttype A,\n\ttype B as C,\n} from "./a.js";',
+			'export { type A } from "./a.js";',
 			'export { a as "a-b" } from "./a.js";',
 			'export * as a from "./a.js";',
 			'const x = 1;\nexport { x };\nexport { a } from "./a.js";',
@@ -181,9 +177,6 @@ describe("the import-cycle scan", () => {
 		for (const source of [
 			'import type { A } from "./a.js";',
 			'export type { A } from "./a.js";',
-			'import { type A } from "./a.js";',
-			'import {\n\ttype A,\n\ttype B as C,\n} from "./a.js";',
-			'export { type A } from "./a.js";',
 			'import type * as A from "./a.js";',
 			'const load = () => import("./a.js");',
 			"const text = \"import { a } from './a.js';\";",
@@ -201,6 +194,17 @@ describe("the import-cycle scan", () => {
 			"c.ts": "",
 		});
 		assert.deepEqual(cyclesIn(graph), []);
+	});
+
+	it("resolves a .js specifier to a .ts or .tsx source, and a .jsx specifier to a .tsx source", () => {
+		const { graph, unresolved } = scan({
+			"a.ts": 'import "./b.js";\nimport "./c.js";\nimport "./d.jsx";',
+			"b.ts": "",
+			"c.tsx": "",
+			"d.tsx": "",
+		});
+		assert.deepEqual(unresolved, []);
+		assert.deepEqual(graph.get("a.ts"), ["b.ts", "c.tsx", "d.tsx"]);
 	});
 
 	it("reports a specifier that names no file, and leaves a data file out of the graph", () => {

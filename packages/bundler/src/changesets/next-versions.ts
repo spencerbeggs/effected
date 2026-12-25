@@ -29,7 +29,9 @@ const heldPrivateOf = (
 ): ReadonlyMap<string, string> => {
 	// A pnpm-native plan reads no `config.json`, so the setting holds nothing back there.
 	if (config.privatePackages.version || manager === "pnpm" || plan.changesets.length === 0) return new Map();
-	const members = packages.filter((pkg) => !pkg.isRootWorkspace);
+	const named = packages.filter((pkg) => !pkg.isRootWorkspace);
+	// The fallback `ReleasePlan.readWithContext` plans with: a workspace may hold nothing but its root.
+	const members = named.length > 0 ? named : packages;
 	const held = new Map(
 		members.flatMap((pkg) => (pkg.private && pkg.version !== undefined ? [[pkg.name, pkg.version] as const] : [])),
 	);

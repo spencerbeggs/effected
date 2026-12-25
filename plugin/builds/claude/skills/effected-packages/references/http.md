@@ -2,7 +2,7 @@
 
 HTTP helpers over core `effect/http`. Bounded reads of a message body refuse a declared `content-length` over a byte cap before reading, stop the body stream as soon as it passes the cap, and fail with a typed error that carries the limit. `HttpMetrics` records an outbound request count, duration and retry count on instruments you declare, and `HttpTracing.withoutPropagation` keeps a client from sending trace context. Boundary tier: no `node:` import, no runtime dependency, `effect` the only peer, and nothing in `R`, so it runs on Node, Bun, Deno, browsers and Cloudflare Workers.
 
-**To redact an HTTP header, URL or error, use `HttpRedaction` from [`@effected/crypto`](crypto.md), not this package.** It strips `authorization`, cookies and URL credentials.
+**To redact an HTTP header, a URL or a core HTTP client error, use `HttpRedaction` from [`@effected/crypto`](crypto.md), not this package.** It strips `authorization`, cookies and URL credentials. `HttpRedaction.cause` returns any other error unchanged, so a plain `Error` whose message holds a URL with credentials is yours to scrub.
 
 ## Why it exists
 

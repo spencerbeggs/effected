@@ -124,6 +124,16 @@ describe("resolveNextVersions", () => {
 			assert.strictEqual((await next(root)).heldPrivate.size, 0);
 		});
 
+		it("is reported held back when it is the root of a workspace with no other member", async () => {
+			writeFileSync(join(root, "pnpm-workspace.yaml"), "packages:\n  - '.'\n");
+			pkg(root, "root", "1.0.0", { private: true });
+			addChangeset("bump", '---\n"root": minor\n---\n\nminor');
+			const result = await next(root);
+			assert.deepStrictEqual([...result.heldPrivate], [["root", "1.1.0"]]);
+			addChangeset("bump", '---\n"root": minor\n---\n\nminor', { privatePackages: { version: true, tag: false } });
+			assert.strictEqual((await next(root)).heldPrivate.size, 0);
+		});
+
 		it("is not held back in a pnpm-native workspace, whose plan does not read the setting", async () => {
 			writeFileSync(join(root, "pnpm-workspace.yaml"), "packages:\n  - 'packages/*'\nversioning:\n  lanes: {}\n");
 			addChangeset("bump", bump);

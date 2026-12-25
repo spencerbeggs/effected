@@ -35,10 +35,10 @@ sources:
     resource: ../../packages/npm/__test__/RegistryKind.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-25T04:03:05Z
+  at: 2026-12-25T06:31:58Z
 x-okfit-integrity:
   generated:
-    body: f5cb41d4c57c1d53
+    body: 8c00b4050f8053f4
 ---
 
 # Testing standards
@@ -239,8 +239,11 @@ CI for a file the commit adds. Write a pathspec that holds `**` with git's
 
 The root `__test__/import-cycles.test.ts` fails on a cycle of runtime imports
 among the modules of a `packages/*/src` tree and names it.[^import-cycles-test]
-A type-only import and an `import()` are not edges. Break a cycle by moving
-what both modules need into a module of its own, or by importing it as a type.
+An `import type` or `export type` statement and an `import()` are not edges.
+An import with `type` on each name (`import { type A }`) is an edge: the kit
+sets `verbatimModuleSyntax`, which erases the names and keeps the load. Break a
+cycle by moving what both modules need into a module of its own, or by
+importing it with `import type`.
 The test's `KNOWN` list of allowed edges is empty, and none is added; an entry
 whose cycle is gone fails the test until it is removed.
 

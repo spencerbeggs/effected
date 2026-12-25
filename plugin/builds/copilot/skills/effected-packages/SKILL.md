@@ -80,7 +80,7 @@ test code that uses it.
 | `@effected/tsconfig-json` | Composable tsconfig.json handling for Effect: schemas, extends-chain resolution, and config discovery | boundary | [tsconfig-json.md](references/tsconfig-json.md) |
 | `@effected/config-file` | Composable config file loading for Effect: JSON, JSONC, YAML and TOML codecs, resolution strategies, and merge behaviors | boundary | [config-file.md](references/config-file.md) |
 | `@effected/kit` | Platform-free primitives shared by every front end of an Effect v4 tool: distribution identity, remediation, launch context, and transport-neutral process crash guards | pure | [kit.md](references/kit.md) |
-| `@effected/files` | Atomic replacement of a file or a directory over core FileSystem: a crash never leaves a truncated file | boundary | [files.md](references/files.md) |
+| `@effected/files` | Atomic replacement of a file or a directory over core FileSystem: a crash during a single-file write never leaves that file truncated | boundary | [files.md](references/files.md) |
 | `@effected/facts` | A memoized derivation graph: named sources, facts computed from them and keyed families, recomputing only what a change reaches | pure | [facts.md](references/facts.md) |
 | `@effected/images` | Image facts (format, MIME type, dimensions) from bytes, and a generated-image cache, for Effect | boundary | [images.md](references/images.md) |
 | `@effected/jwt` | JWS, JWT, JWK and JWKS sign and verify over WebCrypto for Effect v4, safe for Workers | boundary | [jwt.md](references/jwt.md) |
