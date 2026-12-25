@@ -4,7 +4,9 @@ import { ActionEnvironment } from "../../src/ActionEnvironment.js";
 import { ActionInput } from "../../src/ActionInput.js";
 import { ActionOutputs } from "../../src/ActionOutputs.js";
 import type { CheckoutOptions } from "../../src/Checkout.js";
-import { Checkout, CheckoutResult, CheckoutUnsafePullRequestError } from "../../src/Checkout.js";
+import { Checkout } from "../../src/Checkout.js";
+import { CheckoutUnsafePullRequestError } from "../../src/CheckoutError.js";
+import { CheckoutResult } from "../../src/CheckoutResult.js";
 import { lower } from "../../src/internal/checkout/settings.js";
 
 const SHA40 = "a".repeat(40);

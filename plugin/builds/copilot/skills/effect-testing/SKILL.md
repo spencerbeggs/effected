@@ -31,11 +31,12 @@ index:
 | Service in `R`, or thing under test | Use | From |
 | --- | --- | --- |
 | `FileSystem` | `MemoryFileSystem.layerWith(seed)`, never `FileSystem.layerNoop` or a `node:fs` stub | `@effected/memfs` ([memfs](./references/memfs.md)) |
-| a program that must touch no file; one call held until the test releases it, or counted per path | `MemoryFileSystem.layerDying`; `MemoryFileSystem.gate({ path })` as a fault, with its `calls`, `callsTo(path)`, `peak` and `arrivedWhileHolding` | `@effected/memfs` ([doubles](./references/doubles.md), [memfs](./references/memfs.md)) |
-| a path that becomes a link, or changes, between two filesystem calls | `MemoryFileSystem.interleave(run, { path })` as a fault, over a memory volume or a real directory. Assert its `ran` | `@effected/memfs` ([memfs](./references/memfs.md)) |
+| a program that must touch no file | `MemoryFileSystem.layerDying` | `@effected/memfs` ([memfs](./references/memfs.md)) |
+| one filesystem call held until the test releases it, or counted per path | `MemoryFileSystem.gate({ path })` as a fault | `@effected/memfs` ([memfs](./references/memfs.md)) |
+| a path that becomes a link, or changes, between two filesystem calls | `MemoryFileSystem.interleave(run, { path })` as a fault. Assert its `ran` | `@effected/memfs` ([memfs](./references/memfs.md)) |
 | `Path` | `Path.layer` (POSIX) | `effect` |
-| `ChildProcessSpawner` | `ScriptedSpawner.make(script)`: `{ layer, spawns }` | `@effected/commands`, from its root and no other package: add it as a devDependency to use it, even where it reaches you through another dependency |
-| real `git`, or the processes git starts itself | `GitFixture.layer` or `GitFixture.layerIsolated` (file transport only, none of the machine's git config), `GitFixture.layerIsolatedWith(options)` when the same layer also needs run options of your own, and `GitFixture.recordSpawns` | `@effected/git/testing` |
+| `ChildProcessSpawner` | `ScriptedSpawner.make(script)`: `{ layer, spawns }` | `@effected/commands`, declared as your own devDependency |
+| real `git`, or the processes git starts itself | `GitFixture.layerIsolated` beside `Git.layer`, and `GitFixture.recordSpawns`. To add run options, use `GitFixture.layerIsolatedWith(options)`, never a merge with `Git.layerRunOptions` | `@effected/git/testing` ([doubles](./references/doubles.md)) |
 | `HttpClient` | `HttpClient.make(…)` in a `Layer.succeed(HttpClient.HttpClient, …)` | `effect/http` |
 | `Config` reads | `ConfigProvider.fromUnknown({ KEY: "value" })`, never `process.env` | `effect` |
 | `Clock`, `Schedule`, timeouts | `TestClock`, already installed by `it.effect` | `effect/testing` |
@@ -43,7 +44,7 @@ index:
 | `Digest`, `Mac`, `Signature`, `SecureRandom` | the real Web Crypto or `NodeCrypto` layer. `NodeServices.layer` provides no crypto service | `effect/crypto` |
 | a `Store`, or an app on `@effected/app` | `Store.layerTest({ migrations })`, or `AppTest.layer(options)` | `@effected/store`, `@effected/app/testing` |
 | a CLI bin, an Ink screen, an MCP or LSP server, a JWT verifier, or an OAuth sign-in | `CliTest`, `CliUiTest`, `McpHarness` and `McpProbe`, `LspProbe`, `TestIssuer`, or `TestAuthServer` | the kit's `/testing` subpaths |
-| the spans and logs a spawned child exports over OTLP | `OtlpCollector.make` on `NodeHttpServer.layerTest`, with `spansUntil` and `logsUntil` ([spawned processes](./references/spawned-processes.md)) | `@effected/plugin/testing` |
+| the spans and logs a spawned child exports over OTLP | `OtlpCollector.make` on `NodeHttpServer.layerTest` ([spawned processes](./references/spawned-processes.md)) | `@effected/plugin/testing` |
 | an action, the GitHub API, an SBOM signer | the doubles in [testing actions](../actions/references/testing.md) | `@effected/github-actions`, `@effected/github` |
 
 Every row in full, with the git transport rule and the crypto layers spelled out, is in
@@ -66,13 +67,13 @@ it.effect("parses objects, arrays and scalars", () =>
 - **`it.effect` provides a per-test `Scope`, `TestClock` and `TestConsole`**, so
   scoped effects run directly under it. **There is no `it.scoped`**:
   `it.scoped` becomes `it.effect`, `it.scopedLive` becomes `it.live`.
-  `it.effect.skipIf` / `runIf` exist and are well-typed. **`it.live`** opts into
-  the real clock. Use it only for genuine wall-clock behaviour. The third
+  `it.effect.skipIf` / `runIf` exist and are well-typed, but neither has `.each`:
+  [loop over the cases](./references/the-default-runner.md#a-table-of-conditional-tests).
+  **`it.live`** opts into the real clock. Use it only for genuine wall-clock behaviour. The third
   argument is a Vitest timeout.
 - **Never `it("...", () => Effect.runPromise(program))`, and never a local
-  `Effect.runSync` helper "because the layer is synchronous"** — synchrony is
-  today's implementation, not the contract, and an async member later kills the
-  whole block at run time. Plain `it()` is for genuinely non-Effect code.
+  `Effect.runSync` helper "because the layer is synchronous".** An async member
+  later kills the whole block. Plain `it()` is for genuinely non-Effect code.
 - **Never `it("...", () => Effect.gen(...))`** — Vitest ignores the returned
   Effect and reports **green having evaluated zero assertions**.
 - **Never build a fixture with `Effect.runSync`** — `yield*` it inside
@@ -122,15 +123,14 @@ service is a test `Layer` swapped at this boundary, never inside a test body.
 - **`layer()` memoizes. Plain `Effect.provide` does not.** `layer` builds once per group and closes in `afterAll`. A
   per-test `.pipe(Effect.provide(L))` rebuilds per test.
 - **Per-test provide is the safe default. Collapsing onto `layer()` is the risky move.** State accumulates across the
-  group: `TestClock.adjust`, in-memory stores, TTLs, `TestConsole.logLines`. A clock-driving test never lives in a
-  `layer()` block. Nested provides memoize by reference, so a fault-injected variant can silently run the real
-  services: read [providing-layers.md](./references/providing-layers.md) before you collapse or nest.
-- **A `FileSystem` double is `@effected/memfs`, never a `layerNoop` stub or a hand-rolled `node:fs` port.** Core ships
-  no `FileSystem.layer`, only the deny-by-default `layerNoop` (`FileSystem.ts:864`). Its unstubbed members answer three
-  ways, which `makeNoop` (`FileSystem.ts:728`) splits: a typed `NotFound`, a silent success (`exists` answers `false`),
-  and an `Effect.die` (`makeDirectory`, `makeTemp*`) that `Effect.catch` cannot absorb. So it cannot prove a program
-  touches nothing: a probe through `exists` or a `remove` passes it. That proof is `MemoryFileSystem.layerDying`. `Path.layer` (`Path.ts:931`) is
-  core's POSIX `Path`, for tests only and never in `src/`.
+  group: the clock, in-memory stores, TTLs, `TestConsole.logLines`. A clock-driving test never lives in a `layer()`
+  block. A nested fault-injected variant can silently run the real services: read
+  [providing-layers.md](./references/providing-layers.md) before you collapse or nest.
+- **A `FileSystem` double is `@effected/memfs`, never a `layerNoop` stub or a hand-rolled `node:fs` port.** The
+  unstubbed members of `layerNoop` (`FileSystem.ts:864`) answer three ways, which `makeNoop` (`FileSystem.ts:728`)
+  splits: a typed `NotFound`, a silent success, and a defect. So it cannot prove that a program touches nothing.
+  `MemoryFileSystem.layerDying` can.
+- **`Path.layer` (`Path.ts:931`) is core's POSIX `Path`.** Use it in tests only, never in `src/`.
 - **Every `Effect.provide` of a memfs layer re-seeds a fresh volume.** Assert inside the one provide, or provide a
   pinned `handle.layer`. Read [memfs.md](./references/memfs.md) before any filesystem test.
 - **Fault one method of a real layer** with `Layer.effect`, the base spread and `Layer.provide(base)`, or the shorter
@@ -143,16 +143,12 @@ service is a test `Layer` swapped at this boundary, never inside a test body.
 ## Property testing with `it.effect.prop` and `it.prop`
 
 Feed a Schema or a class directly as the arbitrary. The engine is core's native `Arbitrary`: there is no `FastCheck`
-module and no `fastCheck: { numRuns }` option, and the bag is `arbitrary: { runs, size, … }`. The traps, each fixed
-in [property-testing.md](./references/property-testing.md):
+module and no `fastCheck: { numRuns }` option, and the bag is `arbitrary: { runs, size, … }`.
 
-- The `size` clamp (default 10) silently shrinks a domain. Pass `size: <cap>` for long inputs.
-- A brand whose check is a bare `makeFilter` exhausts the generator.
-- The generator emits `-0`.
-- A partial dictionary is a Struct of `optionalKey`, not a `Record`.
-- An `isPattern` regex with lookaround, the `i`, `m` or `v` flag, or no `u` flag is silently dropped.
-- The agent reporter compacts a failure to one line. The shrunk input is in the `--reporter=json` output: pin it as a
-  regression test.
+- **Read [property-testing.md](./references/property-testing.md) before you write a property.** A default `size` of 10
+  silently shrinks a domain, a bare `makeFilter` exhausts the generator, some `isPattern` regexes are silently dropped,
+  and `-0` is generated.
+- **Pin the shrunk input as a regression test.** It is in the `--reporter=json` output, not the terminal's.
 
 ## Time-dependent logic: `TestClock`
 
@@ -163,19 +159,16 @@ in [property-testing.md](./references/property-testing.md):
   retry schedule, timeout or poll needs a driven clock or `it.live`. Grep the
   implementation, not only the test.
 - **It starts at the EPOCH**, so clock reads return 1970 — `TestClock.setTime`.
-- **A child process's `forceKillAfter` runs on native time, not `TestClock`**:
-  advancing the clock never sends the `SIGKILL` sooner. A run through
-  `@effected/commands`' `Run` is the exception for its own bounds:
-  `RunOptions.timeout` and `RunOptions.killGrace` run on the `Clock`, so
-  `TestClock` drives them, and `ScriptedSpawner`'s `trap` models a child that
-  ignores `SIGTERM`.
+- **A child process's `forceKillAfter` runs on native time, not `TestClock`.**
+  `RunOptions.timeout` and `killGrace` of `@effected/commands` do run on the
+  `Clock`.
 - **Real async I/O interleaved with sleeps desyncs the drain loop** — `it.live`
   for those tests, outside the `layer()` block. Never provide
   `TestClock.layer()` under `it.effect`, or call `TestClock.adjust` under
   `it.live`.
 - **Stage an interleaving with latches, not sleeps**. A *leak* test needs two.
-  Hold a filesystem call at a latch with `MemoryFileSystem.gate`, and assert overlap with its `peak`, `arrivedWhileHolding` and `calls`.
-  `calls` counts every path, so show that each event reached its path with `callsTo(path)` read before and after it.
+  Hold a filesystem call with `MemoryFileSystem.gate`. Its `calls` counts every
+  path, so read `callsTo(path)` to show that an event reached one.
 - **A timeout cannot stop synchronous code.** `Effect.timeout` and the test timeout wait on the event loop that a
   looping call holds, so bound code that may never return from inside, with a run counter and a cap.
 - **There is no `Fiber.poll`.** `fiber.pollUnsafe()` answers the `Exit`, or
@@ -193,19 +186,14 @@ same ref, so a spy on the real `console.log` captures **nothing** and a
 negative is the vacuous-pass shape**. Add a positive sibling.
 
 **Code run on a `ManagedRuntime`, or through `Effect.runPromise` inside the
-test, bypasses the test console.** It runs on a root fiber of its own, so its
-output goes to the real console and `TestConsole.logLines` never sees it.
-Assert on it with a spy on the real `console` method. Before you assert on
-output, load [test-console.md](./references/test-console.md) for the immune
-emit paths.
+test, bypasses the test console.** Assert on it with a spy on the real
+`console` method. Before you assert on output, load
+[test-console.md](./references/test-console.md) for the immune emit paths.
 
 ## Testing metrics
 
-- Give each test its own registry: `Effect.provideService(program, Metric.MetricRegistry, new Map())`.
-  Everything that provides none shares the default registry. Counts leak between tests through it.
-- Read values with `Metric.snapshot` inside that same provide. It returns one entry per attribute set, so filter by
-  `id` and compare the whole list.
-- Attribute values are strings, and the unit is the `unit` attribute: assert `"true"`, not `true`, and include `unit`.
+Give each test its own registry: `Effect.provideService(program, Metric.MetricRegistry, new Map())`, with the
+`Metric.snapshot` read inside the same provide. Without it, counts leak between tests through the default registry.
 
 Before you assert on a counter, a gauge or a histogram, load [metrics.md](./references/metrics.md): a snapshot taken
 too early, or one `find` over a metric with two series, passes while it checks nothing.
@@ -234,9 +222,8 @@ A green suite proves nothing about a property no test can observe. Before you cl
   disagree.
 - **Test a sync facade over the same fixture as its Effect form.** A `*Sync` function is a separate code path.
 - **Build a hostile-text fixture from code points, never from typed escapes.** An agent's editing tools can turn a
-  `\uXXXX` escape into the literal character, so write `String.fromCodePoint(0x1b)` or generate the fixture with a
-  script, then check the bytes: `LC_ALL=C grep -n '[^[:print:][:space:]]' <file>` prints nothing for a clean file
-  ([false-greens.md](./references/false-greens.md)).
+  `\uXXXX` escape into the literal character, so write `String.fromCodePoint(0x1b)`, then check the file's bytes with
+  the grep in [false-greens.md](./references/false-greens.md#a-control-character-typed-into-an-edit-is-not-the-escape-you-wrote).
 - **Every other false green has a probe in [false-greens.md](./references/false-greens.md).** Read it when a green run
   surprises you, or before you test a `PubSub`, a timeout, a forked fiber, a spy or a concurrency window.
 
@@ -253,7 +240,7 @@ This skill names every page. Each holds the detail behind a rule above.
 
 | Page | Load when |
 | :-- | :-- |
-| [the-default-runner.md](references/the-default-runner.md) | Writing a helper that runs an Effect, converting `await` code, or a test that should fail stays green |
+| [the-default-runner.md](references/the-default-runner.md) | Writing a helper that runs an Effect, converting `await` code, skipping a table of cases, or a test that should fail stays green |
 | [asserting-errors.md](references/asserting-errors.md) | Asserting a defect, a `Cause`, or a narrowed `Exit` or `Result` |
 | [providing-layers.md](references/providing-layers.md) | Choosing a suite boundary, providing a `FileSystem` or `Path`, or a fault-injected variant behaves like the real service |
 | [memfs.md](references/memfs.md) | Writing any test that needs a filesystem |

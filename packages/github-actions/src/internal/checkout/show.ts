@@ -1,6 +1,6 @@
 import { GitCommandError } from "@effected/git";
 import type { CheckoutFailure } from "../../Checkout.js";
-import { CheckoutAuthError, CheckoutDefaultBranchError } from "../../Checkout.js";
+import { CheckoutAuthError, CheckoutDefaultBranchError } from "../../CheckoutError.js";
 import { safeLine } from "../showLine.js";
 
 /**

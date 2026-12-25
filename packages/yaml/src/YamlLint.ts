@@ -572,6 +572,11 @@ const compositionOf = (text: string): string => {
  *
  * Trials are at most `min(2n - 1, MAX_FIX_TRIALS)` for `n` edits, and about
  * `1 + 2 * d * log2(n)` when `d` of them change the value.
+ *
+ * `@effected/markdown-lint` holds a copy of this search
+ * (`src/internal/content.ts`), because its root may not reach this package.
+ * `__test__/settle-fixes-copies.test.ts` at the workspace root holds the two
+ * to one behaviour: change both.
  */
 const settleFixes = (
 	text: string,

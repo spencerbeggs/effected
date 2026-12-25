@@ -86,6 +86,14 @@ const withWorkspace = <A, E>(
 		(root) => Effect.sync(() => rmSync(root, { recursive: true, force: true })),
 	).pipe(Effect.provide(NodeServices.layer));
 
+/** The codes in the build's own `issues.json`. */
+const warningCodes = (cwd: string): ReadonlyArray<string | undefined> => {
+	const issues = JSON.parse(readFileSync(join(cwd, "dist", "prod", "issues.json"), "utf8")) as {
+		readonly warnings: ReadonlyArray<{ readonly code?: string }>;
+	};
+	return issues.warnings.map(({ code }) => code);
+};
+
 /** Every file of the build but `issues.json`, which holds a time, by its path under `dist/prod`. */
 const build = (cwd: string, ci: boolean, config: Record<string, unknown> = {}) =>
 	Effect.map(
@@ -160,6 +168,34 @@ describe("a local build of a package a pending changeset bumps", () => {
 						manifest: { set: { name: "@fixture/renamed" } },
 					});
 					assert.deepInclude(read(local, PKG), { name: "@fixture/renamed", version: "0.44.0+next.0.45.0" });
+				}),
+			),
+		TIMEOUT,
+	);
+});
+
+describe("a workspace whose changeset config leaves private packages out", () => {
+	it.effect(
+		"warns instead of marking, for each published package a changeset would reach",
+		() =>
+			withWorkspace((root) =>
+				Effect.gen(function* () {
+					const { privatePackages: _, ...config } = JSON.parse(FILES[".changeset/config.json"] ?? "") as Record<
+						string,
+						unknown
+					>;
+					writeFileSync(join(root, ".changeset/config.json"), JSON.stringify(config));
+					const codes: Record<string, ReadonlyArray<string | undefined>> = {};
+					for (const name of ["bumped", "dependent", "still"]) {
+						const cwd = join(root, "packages", name);
+						assert.strictEqual(read(yield* build(cwd, false, { meta: false }), PKG).version, "0.44.0");
+						codes[name] = warningCodes(cwd);
+					}
+					assert.deepStrictEqual(codes, {
+						bumped: ["changeset-private-package"],
+						dependent: ["changeset-private-package"],
+						still: [],
+					});
 				}),
 			),
 		TIMEOUT,

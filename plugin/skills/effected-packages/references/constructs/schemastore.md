@@ -50,7 +50,7 @@
 | `PipelineFinding` | Class | One problem found while emitting a target, from either gate, normalized so a single policy predicate can judge both. | normalized lint or validator finding surfaced by the schema pipeline |
 | `PipelineResult` | Interface | What the pipeline did with one target. | |
 | `RefusedSchemaChange` | Class | One document whose change its `changes` rules do not let write: an annotation edit or a contract change, held to a bump or refused outright. Each entry of `SchemaChangeRefusedError`'s `targets`. | one schema target its drift rules refuse, an annotation edit or contract change held to a bump or refused outright |
-| `ResolvedSchema` | Interface | One `defineConfig` schema entry, resolved: the `SchemaTarget` to generate, its frozen predecessor versions, its effective drift tolerance, and its assembled catalog entry, if any. | |
+| `ResolvedSchema` | Interface | One `defineConfig` schema entry, resolved: the `SchemaTarget` to generate, its frozen predecessor versions, and its assembled catalog entry and hosted schema, if any. | |
 | `SCHEMASTORE_CATALOG_BASE` | Variable | The host SchemaStore's `catalog.json` points `url` at. | the www host constant a schemastore catalog.json entry url points at |
 | `SCHEMASTORE_ID_BASE` | Variable | The host SchemaStore-hosted documents declare in `$id`. | the json host constant a schemastore-hosted document declares in $id |
 | `SchemaChange` | TypeAlias | What differs between two schema documents: | |

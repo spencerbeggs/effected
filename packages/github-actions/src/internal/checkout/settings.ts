@@ -1,8 +1,9 @@
 import type { Schedule } from "effect";
 import { Effect, Option, Path } from "effect";
 import type { GitHubContext } from "../../ActionEnvironment.js";
-import type { CheckoutAuth, CheckoutOptions, CheckoutRef, CheckoutUnsafePullRequestError } from "../../Checkout.js";
-import { CheckoutPathError, CheckoutServerUrlError, CheckoutUnqualifiedRefPinError } from "../../Checkout.js";
+import type { CheckoutAuth, CheckoutOptions, CheckoutRef } from "../../Checkout.js";
+import type { CheckoutUnsafePullRequestError } from "../../CheckoutError.js";
+import { CheckoutPathError, CheckoutServerUrlError, CheckoutUnqualifiedRefPinError } from "../../CheckoutError.js";
 import { asciiTrim } from "./asciiTrim.js";
 import { assertSafePullRequest } from "./unsafePullRequest.js";
 

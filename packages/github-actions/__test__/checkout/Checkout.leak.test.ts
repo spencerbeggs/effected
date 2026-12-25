@@ -23,7 +23,8 @@ import { ActionLogger } from "../../src/ActionLogger.js";
 import { ActionOutputs } from "../../src/ActionOutputs.js";
 import { ActionState } from "../../src/ActionState.js";
 import type { CheckoutOptions } from "../../src/Checkout.js";
-import { Checkout, CheckoutDefaultBranchError } from "../../src/Checkout.js";
+import { Checkout } from "../../src/Checkout.js";
+import { CheckoutDefaultBranchError } from "../../src/CheckoutError.js";
 import { CredentialRecord } from "../../src/internal/checkout/credentials.js";
 import { CheckoutRetry } from "../../src/internal/checkout/source.js";
 

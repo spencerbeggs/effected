@@ -1,5 +1,11 @@
 # Log
 
+## 2026-12-25
+
+* Updated @effected/commands
+* Updated Testing standards
+* Updated The build artifacts: dist/prod, targets.json, issues.json and the journals
+
 ## 2026-12-24
 
 * Updated @effected/shell

@@ -1,6 +1,6 @@
 import { Effect, Option } from "effect";
 import type { CheckoutAuth } from "../../Checkout.js";
-import { CheckoutRefNotFoundError } from "../../Checkout.js";
+import { CheckoutRefNotFoundError } from "../../CheckoutError.js";
 
 const TAGS_REF_SPEC = "+refs/tags/*:refs/tags/*";
 
