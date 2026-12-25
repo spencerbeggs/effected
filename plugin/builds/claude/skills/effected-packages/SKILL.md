@@ -55,7 +55,8 @@ and the test layers each package ships.
 ## Index
 
 **Tiers** say what depending on a package costs you. **Pure** peers on `effect` only and does no IO. **Boundary** does
-IO through core contracts required in `R`. **Integrated** carries a real backend that reaches consumers. A companion
+IO through core contracts required in `R`, which [the package table](references/using-the-kit/package-table.md) names.
+**Integrated** carries a real backend that reaches consumers. A companion
 or tool package has no tier. Read a package's reference before you import from it, design against its services, or
 test code that uses it.
 
@@ -66,7 +67,7 @@ test code that uses it.
 | `@effected/yaml` | YAML parsing, editing, formatting and linting as Effect schemas, with no IO and no dependency beyond effect and the kit's own position helpers | pure | [yaml.md](references/yaml.md) |
 | `@effected/toml` | TOML 1.1.0 parsing, editing and formatting as Effect schemas: typed diagnostics, a lossless CST and first-class date-time values | pure | [toml.md](references/toml.md) |
 | `@effected/markdown` | CommonMark and GFM markdown parse, edit and transform schemas for Effect | pure | [markdown.md](references/markdown.md) |
-| `@effected/markdown-lint` | A markdownlint-compatible lint rule shape over @effected/markdown trees: one rule definition, a programmatic linter and a markdownlint-cli2 adapter | boundary (`./config`, the root and `./rules` do no IO) | [markdown-lint.md](references/markdown-lint.md) |
+| `@effected/markdown-lint` | A markdownlint-compatible rule shape, linter and markdownlint-cli2 adapter over @effected/markdown trees | boundary (`./config`, the root and `./rules` do no IO) | [markdown-lint.md](references/markdown-lint.md) |
 | `@effected/source` | Source-text positions as plain values: a line index over a text, LSP-style line and character, and the structural range and diagnostic shapes the kit's format packages share | pure | [source.md](references/source.md) |
 | `@effected/spdx` | SPDX license expressions as Effect Schema classes | pure | [spdx.md](references/spdx.md) |
 | `@effected/glob` | Full-fidelity glob matching as Effect schemas: the complete minimatch dialect compiled to pure string predicates | pure | [glob.md](references/glob.md) |
@@ -79,19 +80,19 @@ test code that uses it.
 | `@effected/tsconfig-json` | Composable tsconfig.json handling for Effect: schemas, extends-chain resolution, and config discovery | boundary | [tsconfig-json.md](references/tsconfig-json.md) |
 | `@effected/config-file` | Composable config file loading for Effect: JSON, JSONC, YAML and TOML codecs, resolution strategies, and merge behaviors | boundary | [config-file.md](references/config-file.md) |
 | `@effected/kit` | Platform-free primitives shared by every front end of an Effect v4 tool: distribution identity, remediation, launch context, and transport-neutral process crash guards | pure | [kit.md](references/kit.md) |
-| `@effected/files` | Atomic single-file replacement over core FileSystem: write a temp file beside the target, sync it, and rename it into place, so a crash never leaves a truncated file. A symlinked target is followed by default or replaced on request | boundary | [files.md](references/files.md) |
-| `@effected/facts` | A memoized derivation graph: named sources, facts computed from them, keyed families and one-batch commits, recomputing only what a change reaches and stopping where a result comes out equal, over core's unstable `effect/reactivity` | pure | [facts.md](references/facts.md) |
-| `@effected/images` | Image facts (format, MIME type, dimensions) from bytes, and a generated-image cache, for Effect | boundary (`./cache` needs `FileSystem`, `Path`, `Digest.Digest`) | [images.md](references/images.md) |
-| `@effected/jwt` | JWS, JWT, JWK and JWKS sign and verify over WebCrypto for Effect v4, safe for Workers | boundary (signing and verifying need core `Signature`, `JwksResolver` needs `HttpClient` and `JwksStore`) | [jwt.md](references/jwt.md) |
-| `@effected/crypto` | HMAC, message digests, constant-time comparison and AWS SigV4 request signing on Effect v4's core Mac and Digest services, safe for Workers | boundary (`Hmac`, `secretsEqual` and `SigV4` need `Mac.Mac`, `Hash`, `SigV4` and `Fingerprint.of` need `Digest.Digest`) | [crypto.md](references/crypto.md) |
+| `@effected/files` | Atomic replacement of a file or a directory over core FileSystem: a crash never leaves a truncated file | boundary | [files.md](references/files.md) |
+| `@effected/facts` | A memoized derivation graph: named sources, facts computed from them and keyed families, recomputing only what a change reaches | pure | [facts.md](references/facts.md) |
+| `@effected/images` | Image facts (format, MIME type, dimensions) from bytes, and a generated-image cache, for Effect | boundary | [images.md](references/images.md) |
+| `@effected/jwt` | JWS, JWT, JWK and JWKS sign and verify over WebCrypto for Effect v4, safe for Workers | boundary | [jwt.md](references/jwt.md) |
+| `@effected/crypto` | HMAC, message digests, constant-time comparison and AWS SigV4 request signing on Effect v4's core Mac and Digest services, safe for Workers. Also `HttpRedaction`: redact an `authorization` header, a URL or a kept HTTP error | boundary | [crypto.md](references/crypto.md) |
 | `@effected/http` | HTTP helpers for Effect v4: bounded body reads that refuse an oversized content-length, the outbound request metrics, and a client that sends no trace context, safe for Workers | boundary (reads a message's own stream; needs nothing in `R`) | [http.md](references/http.md) |
-| `@effected/s3` | A minimal S3-compatible object client on Effect v4: conditional put, get, head, delete and strict ListObjectsV2 over SigV4, safe for Workers | boundary (`S3Client.layer` and `make` need `HttpClient`, `Digest.Digest`, `Mac.Mac`, methods then need nothing) | [s3.md](references/s3.md) |
-| `@effected/webhooks` | Inbound webhook signature verification for Effect v4: Standard Webhooks, GitHub, Stripe, Sanity, HMAC header and shared-secret presets | boundary (every `verify` needs `Mac.Mac`) | [webhooks.md](references/webhooks.md) |
-| `@effected/oidc` | OpenID Connect for Effect v4: the IdentityToken issuer contract, ID-token claims, and a discovery-backed verify over @effected/jwt | boundary (`Oidc.verify` needs `JwksResolver` and core `Signature`) | [oidc.md](references/oidc.md) |
-| `@effected/oauth` | OAuth sign-in for a program that acts for a person: the authorization-code flow with PKCE and no client secret, refresh, revocation, and one stored sign-in shared by a CLI and an MCP server | boundary (`OAuthClient.make` needs `HttpClient`, `Pkce` needs `SecureRandom` and `Digest`; `./node` needs a Node platform layer) | [oauth.md](references/oauth.md) |
-| `@effected/changesets` | Changeset files, `.changeset/config.json` and the release plan as Effect schemas and pure functions | boundary (`ReleasePlan.read` needs `FileSystem`, `Path`, `WorkspaceDiscovery`) | [changesets.md](references/changesets.md) |
+| `@effected/s3` | A minimal S3-compatible object client on Effect v4: conditional put, get, head, delete and strict ListObjectsV2 over SigV4, safe for Workers | boundary | [s3.md](references/s3.md) |
+| `@effected/webhooks` | Inbound webhook signature verification for Effect v4: Standard Webhooks, GitHub, Stripe, Sanity, HMAC header and shared-secret presets | boundary | [webhooks.md](references/webhooks.md) |
+| `@effected/oidc` | OpenID Connect for Effect v4: the IdentityToken issuer contract, ID-token claims, and a discovery-backed verify over @effected/jwt | boundary | [oidc.md](references/oidc.md) |
+| `@effected/oauth` | OAuth sign-in for a program that acts for a person: the authorization-code flow with PKCE and no client secret, refresh, revocation, and one stored sign-in shared by a CLI and an MCP server | boundary | [oauth.md](references/oauth.md) |
+| `@effected/changesets` | Changeset files, `.changeset/config.json` and the release plan as Effect schemas and pure functions | boundary | [changesets.md](references/changesets.md) |
 | `@effected/bundler` | The kit's build pipeline: effected.toml config, tsdown JS and declaration passes, API Extractor meta, SEA, GitHub Action bundles and build journals | integrated (peers `typescript`) | [bundler.md](references/bundler.md) |
-| `@effected/manifest` | The platform-neutral bundle.json manifest of a documentation bundle as a pure schema: the spec-1 shape, its encode and decode boundaries and the authoring-file shape, shared by the bundler that writes it and the doc-site readers that consume it | pure (peers `effect` only) | [manifest.md](references/manifest.md) |
+| `@effected/manifest` | The bundle.json manifest of a documentation bundle as a pure schema, shared by the bundler that writes it and the doc sites that read it | pure (peers `effect` only) | [manifest.md](references/manifest.md) |
 | `@effected/jsonl` | Append-only, schema-validated JSONL journals as a definable Effect service | boundary (`./node` is Node-only) | [jsonl.md](references/jsonl.md) |
 | `@effected/walker` | Path traversal as Effect primitives: ascend a directory chain to the first matching candidate, or descend a tree expanding a glob against the filesystem | boundary | [walker.md](references/walker.md) |
 | `@effected/xdg` | XDG Base Directory resolution for Effect: environment paths, app-namespaced directories, native OS conventions and config-file resolvers | boundary | [xdg.md](references/xdg.md) |
@@ -101,7 +102,7 @@ test code that uses it.
 | `@effected/shell` | A tolerant shell-syntax lexer and segmenter for guards and agent tooling: which simple commands a string would run, with which words, never evaluated | pure | [shell.md](references/shell.md) |
 | `@effected/templates` | Managed-section blocks in user-editable files: parse, reconcile, sync and check delimited regions | boundary | [templates.md](references/templates.md) |
 | `@effected/schema-org` | schema.org vocabulary as Effect Schema classes, with a script-safe JSON-LD serializer | pure | [schema-org.md](references/schema-org.md) |
-| `@effected/schemastore` | Build, validate, version and publish SchemaStore-shaped Draft-07 JSON Schema documents from Effect Schema sources: document assembly, ajv strict-mode validation, structural lints, catalog entries, canonical JSON and a content-comparing emit pipeline | boundary | [schemastore.md](references/schemastore.md) |
+| `@effected/schemastore` | Build, validate, version and publish SchemaStore-shaped Draft-07 JSON Schema documents and catalog entries from Effect Schema sources | boundary | [schemastore.md](references/schemastore.md) |
 | `@effected/store` | Durable local state for Effect: a schema-versioned, migrated SQLite store and a TTL cache with tag invalidation, eviction, and a cache event stream | integrated | [store.md](references/store.md) |
 | `@effected/workspaces` | Monorepo workspace tooling as Effect services — root discovery, package enumeration, the dependency graph, package-manager detection, pnpm catalog resolution, lockfile IO and git-based change detection | boundary | [workspaces.md](references/workspaces.md) |
 | `@effected/github` | Typed GitHub REST and GraphQL services over the application's HttpClient, with route-keyed octokit types, app auth and resource helpers | integrated | [github.md](references/github.md) |

@@ -43,10 +43,10 @@ sources:
     resource: ../../packages/commands/src/internal/veil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T22:35:13Z
+  at: 2026-12-25T04:03:05Z
 x-okfit-integrity:
   generated:
-    body: 6264c9562ebf27ae
+    body: 6500a880e7d573ac
 ---
 
 # @effected/commands
@@ -491,8 +491,15 @@ stand-in keeps this `cause`.
   shell string is the command. `Run.detach` and `Run.detachSettled` take no
   options, so a `Redacted` argument is their only declared secret.
 
-`runBounded` is outside this: it loads no Effect, takes no secrets and hands
-back Node's error unchanged, `spawnargs` included.
+The runners that answer an error rather than fail with one keep the rule too.
+`nodeSpawnSync` and `nodeRunSync` put their `error` through the same
+`spawnCause.ts`, and `nodeSpawnSync` catches the throw for an argument Node
+refuses. They take plain strings, so no secret is declared to them, and the
+`error` shows no argument at all. `makeToolDiscoverySync` drops the spawn's error
+outright. `runBounded` loads no Effect and may import no module of this package,
+so it carries its own small form: it deletes `spawnargs` from Node's error and
+cuts the quoted `Received …` tail, in place, which keeps the error's class.
+`__test__/spawnFailureSync.test.ts` runs real failed starts through all of them.
 `__test__/e2e/SpawnFailure.e2e.test.ts` searches the caller's exit and every span
 of each member over the real spawner, and `__test__/spawnCause.test.ts` covers
 the errors that spawner does not raise.

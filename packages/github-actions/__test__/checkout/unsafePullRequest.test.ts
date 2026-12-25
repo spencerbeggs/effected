@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { CheckoutUnsafePullRequestError } from "../../src/Checkout.js";
+import { CheckoutUnsafePullRequestError } from "../../src/CheckoutError.js";
 import { assertSafePullRequest } from "../../src/internal/checkout/unsafePullRequest.js";
 
 const BASE_REPO_ID = 100;

@@ -21,6 +21,10 @@ sources:
     resource: ../../lib/scripts/test-builds.ts
   - id: no-process-env-mutation-test
     resource: ../../__test__/no-process-env-mutation.test.ts
+  - id: tracked-files
+    resource: ../../__test__/support/tracked-files.ts
+  - id: import-cycles-test
+    resource: ../../__test__/import-cycles.test.ts
   - id: vitest-config
     resource: ../../vitest.config.ts
   - id: test-kinds-test
@@ -31,10 +35,10 @@ sources:
     resource: ../../packages/npm/__test__/RegistryKind.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-22T22:36:43Z
+  at: 2026-12-25T04:03:05Z
 x-okfit-integrity:
   generated:
-    body: a9daa9382dc61efa
+    body: f5cb41d4c57c1d53
 ---
 
 # Testing standards
@@ -221,6 +225,25 @@ slash at once; only the run followed by a line break makes it
 backtrack.[^registry-kind-hostile-test]
 A check nobody has watched fail may be guarding nothing.
 
+## The root gates read the working tree
+
+A root structural test that reads every package's files lists them with
+`workingFiles` in `__test__/support/tracked-files.ts`: every file git tracks
+or does not ignore, less those deleted from disk.[^tracked-files] A new file
+is judged before it is staged, so a gate that passes locally does not fail in
+CI for a file the commit adds. Write a pathspec that holds `**` with git's
+`:(glob)` prefix: without it, `src/**/*.ts` skips every file directly under
+`src/`.
+
+## No package's modules import in a cycle
+
+The root `__test__/import-cycles.test.ts` fails on a cycle of runtime imports
+among the modules of a `packages/*/src` tree and names it.[^import-cycles-test]
+A type-only import and an `import()` are not edges. Break a cycle by moving
+what both modules need into a module of its own, or by importing it as a type.
+The test's `KNOWN` list of allowed edges is empty, and none is added; an entry
+whose cycle is gone fails the test until it is removed.
+
 ## Slow files run in their own tier
 
 A test file that takes about 20 seconds or more on a CI runner by its
@@ -337,6 +360,10 @@ property that was never in doubt.
     `__test__/test-builds.test.ts` pins each.
 [^no-process-env-mutation-test]: `__test__/no-process-env-mutation.test.ts`
     — the token-level scan for assignments and mutating calls on `process.env`.
+[^tracked-files]: `__test__/support/tracked-files.ts` — `workingFiles` and
+    `onDisk`.
+[^import-cycles-test]: `__test__/import-cycles.test.ts` — the scan, its
+    controls and `KNOWN`.
 [^vitest-config]: `vitest.config.ts` — `SLOW_TESTS` and the check that
     refuses a missing or a hostile entry.
 [^test-kinds-test]: `__test__/test-kinds.test.ts` — the four rules and

@@ -1,4 +1,5 @@
 // The file listing the root structural tests share: each lists files with `git ls-files` and then reads every one.
+// A new file is judged before it is staged, so a gate cannot pass locally and fail in CI once the file is committed.
 
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -17,21 +18,15 @@ export const onDisk = (
 ): ReadonlyArray<string> => files.filter((file) => exists(join(root, file)));
 
 /**
- * The files `git ls-files` lists under `root` for `pathspecs`, less those no longer on disk. `flags` go before the
- * pathspecs (`--others`, `--exclude-standard`).
+ * The files under `root` that `pathspecs` name and git tracks or does not ignore, each once, less those no longer on
+ * disk. An untracked file counts (#1830): it is what the next commit adds. The set makes one entry of a conflicted
+ * path, which the index lists once per stage.
  */
-export const trackedFiles = (
-	root: string,
-	pathspecs: ReadonlyArray<string>,
-	flags: ReadonlyArray<string> = [],
-): ReadonlyArray<string> =>
-	onDisk(
-		root,
-		execFileSync("git", ["ls-files", "-z", ...flags, "--", ...pathspecs], {
-			cwd: root,
-			encoding: "utf8",
-			maxBuffer: 64 * 1024 * 1024,
-		})
-			.split("\0")
-			.filter(Boolean),
+export const workingFiles = (root: string, pathspecs: ReadonlyArray<string>): ReadonlyArray<string> => {
+	const listed = execFileSync(
+		"git",
+		["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...pathspecs],
+		{ cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
 	);
+	return onDisk(root, [...new Set(listed.split("\0"))].filter(Boolean));
+};

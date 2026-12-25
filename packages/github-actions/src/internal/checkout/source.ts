@@ -12,16 +12,17 @@ import { ActionLogger } from "../../ActionLogger.js";
 import type { ActionOutputs } from "../../ActionOutputs.js";
 import type { ActionStateError } from "../../ActionState.js";
 import { ActionState } from "../../ActionState.js";
-import type { CheckoutError, CheckoutOptions } from "../../Checkout.js";
+import type { CheckoutOptions } from "../../Checkout.js";
+import type { CheckoutError } from "../../CheckoutError.js";
 import {
 	CheckoutAuthError,
 	CheckoutCommitMismatchError,
 	CheckoutDefaultBranchError,
 	CheckoutGitTooOldError,
 	CheckoutRefNotFoundError,
-	CheckoutResult,
 	CheckoutStateKeyInUseError,
-} from "../../Checkout.js";
+} from "../../CheckoutError.js";
+import { CheckoutResult } from "../../CheckoutResult.js";
 import { Secret } from "../../Secret.js";
 import { OutputScrub, writeErrorOutput } from "../failureOutput.js";
 import {

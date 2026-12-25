@@ -6,7 +6,7 @@ import {
 	CheckoutPathError,
 	CheckoutUnqualifiedRefPinError,
 	CheckoutUnsafePullRequestError,
-} from "../../src/Checkout.js";
+} from "../../src/CheckoutError.js";
 import { lower } from "../../src/internal/checkout/settings.js";
 
 const SHA = "1234567890123456789012345678901234567890";

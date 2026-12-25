@@ -42,6 +42,7 @@ import process from "node:process";
 import { requireFrom } from "./internal/anchor.js";
 import { errorCode } from "./internal/errorCode.js";
 import { makeNodeRunSync } from "./internal/nodeRunSync.js";
+import { describe } from "./internal/spawnCause.js";
 import type { PrebuiltHost, PrebuiltTarget } from "./PrebuiltBinary.js";
 import type { ProcessLivenessShape, RunOnceCommandHost, RunOnceFileSystem, SyncRun } from "./RunOnce.js";
 import type { SyncSpawn } from "./ToolDiscoverySync.js";
@@ -69,18 +70,29 @@ export type { SyncSpawn, SyncSpawnResult } from "./ToolDiscoverySync.js";
  * command line. stdin is the null device, so a probe can never sit waiting on
  * input, and stderr is discarded — discovery reads stdout and the exit status
  * only. A missing executable comes back as `error` (`ENOENT`), which discovery
- * reads as absence. No timeout is imposed, matching `ToolDiscovery`; wrap
+ * reads as absence, and so does an argument Node refuses. `error` is a copy of
+ * Node's that shows no argument: its message, stack, `code`, `errno`,
+ * `syscall` and `path`. No timeout is imposed, matching `ToolDiscovery`; wrap
  * `spawnSync` yourself with one for tools that might hang.
  *
  * @public
  */
-export const nodeSpawnSync: SyncSpawn = (command, args, options) =>
-	spawnSync(command, args, {
-		encoding: "utf8",
-		stdio: ["ignore", "pipe", "ignore"],
-		windowsHide: true,
-		...(options.cwd === undefined ? {} : { cwd: options.cwd }),
-	});
+export const nodeSpawnSync: SyncSpawn = (command, args, options) => {
+	const failed = (error: unknown) => describe(command, args).cause(error);
+	try {
+		const result = spawnSync(command, args, {
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "ignore"],
+			windowsHide: true,
+			...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+		});
+		if (result.error === undefined) return result;
+		// Node types `stdout` as a string and answers `null` for a process that never started.
+		return { error: failed(result.error), status: result.status, stdout: result.stdout ?? "" };
+	} catch (error) {
+		return { error: failed(error), status: null, stdout: "" };
+	}
+};
 
 /**
  * The running Node's libc on Linux, read from the process report header;
@@ -243,8 +255,11 @@ export const nodeRunOnceFileSystem: RunOnceFileSystem = {
  * stream goes to a private temporary FILE, not a pipe, so no amount of output
  * can trip `spawnSync`'s buffer limit and kill a successful build; the
  * trailing `maxOutputBytes` of each are read back and the files removed. A
- * signal that ended the child is reported in `signal`. No timeout is imposed. `windowsVerbatimArguments`, when given, is passed to
- * `spawnSync` as is (Node ignores it off Windows).
+ * signal that ended the child is reported in `signal`. A process that could
+ * not start is reported in `error`, a copy of Node's that shows no argument, as
+ * {@link nodeSpawnSync}'s does. No timeout is imposed.
+ * `windowsVerbatimArguments`, when given, is passed to `spawnSync` as is (Node
+ * ignores it off Windows).
  *
  * @public
  */

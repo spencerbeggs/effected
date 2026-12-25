@@ -27,17 +27,17 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-function writeChangesetConfig(): void {
+function writeChangesetConfig(extra: Record<string, unknown> = {}): void {
 	const dir = join(root, ".changeset");
 	mkdirSync(dir, { recursive: true });
 	writeFileSync(
 		join(dir, "config.json"),
-		JSON.stringify({ changelog: false, commit: false, access: "public", baseBranch: "main" }),
+		JSON.stringify({ changelog: false, commit: false, access: "public", baseBranch: "main", ...extra }),
 	);
 }
 
-function addChangeset(id: string, body: string): void {
-	writeChangesetConfig();
+function addChangeset(id: string, body: string, config?: Record<string, unknown>): void {
+	writeChangesetConfig(config);
 	writeFileSync(join(root, ".changeset", `${id}.md`), body);
 }
 
@@ -87,6 +87,49 @@ describe("resolveNextVersions", () => {
 			assert.strictEqual(twin?.level, "Debug");
 			assert.include(JSON.stringify(twin?.message), "@scope/u");
 			assert.include(JSON.stringify(twin?.message), "packages/u1");
+		});
+	});
+
+	describe("a private package a pending changeset names", () => {
+		const bump = '---\n"@scope/a": minor\n---\n\nminor';
+		const isPrivate = (name: "a" | "b", version: string, extra: Record<string, unknown> = {}) =>
+			pkg(join(root, "packages", name), `@scope/${name}`, version, { private: true, ...extra });
+		beforeEach(() => {
+			isPrivate("a", "1.0.0");
+			isPrivate("b", "2.0.0", { dependencies: { "@scope/a": "workspace:*" } });
+		});
+
+		it("keeps its current version without privatePackages.version, as changesets does, and is reported held back", async () => {
+			addChangeset("bump", bump);
+			const result = await next(join(root, "packages", "a"));
+			assert.strictEqual(result.versions.get("@scope/a"), "1.0.0");
+			// `b` has no changeset of its own: its bump would ripple from `a`.
+			assert.deepStrictEqual([...result.heldPrivate].sort(), [
+				["@scope/a", "1.1.0"],
+				["@scope/b", "2.0.1"],
+			]);
+		});
+
+		it("is bumped, and nothing is held back, with privatePackages.version on", async () => {
+			addChangeset("bump", bump, { privatePackages: { version: true, tag: false } });
+			const result = await next(join(root, "packages", "a"));
+			assert.strictEqual(result.versions.get("@scope/a"), "1.1.0");
+			assert.strictEqual(result.heldPrivate.size, 0);
+		});
+
+		it("is not held back by the setting when the config ignores it, or when no changeset reaches it", async () => {
+			addChangeset("bump", bump, { ignore: ["@scope/a"] });
+			assert.strictEqual((await next(root)).heldPrivate.size, 0);
+			addChangeset("bump", '---\n"@scope/a": none\n---\n\nno release');
+			assert.strictEqual((await next(root)).heldPrivate.size, 0);
+		});
+
+		it("is not held back in a pnpm-native workspace, whose plan does not read the setting", async () => {
+			writeFileSync(join(root, "pnpm-workspace.yaml"), "packages:\n  - 'packages/*'\nversioning:\n  lanes: {}\n");
+			addChangeset("bump", bump);
+			const result = await next(root);
+			assert.strictEqual(result.versions.get("@scope/a"), "1.1.0");
+			assert.strictEqual(result.heldPrivate.size, 0);
 		});
 	});
 

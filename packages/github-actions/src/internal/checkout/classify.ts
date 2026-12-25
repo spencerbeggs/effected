@@ -1,10 +1,6 @@
 import type { GitCommandError } from "@effected/git";
-import type {
-	CheckoutDefaultBranchError,
-	CheckoutFailure,
-	CheckoutFailureKind,
-	CheckoutServerUrlError,
-} from "../../Checkout.js";
+import type { CheckoutFailure, CheckoutFailureKind } from "../../Checkout.js";
+import type { CheckoutDefaultBranchError, CheckoutServerUrlError } from "../../CheckoutError.js";
 
 /**
  * One kind for each member of an error union, keyed by its `_tag`: a member the
