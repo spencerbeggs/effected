@@ -1,5 +1,31 @@
 # @effected/cli
 
+## 0.41.0
+
+### Breaking Changes
+
+#### `schema check` under `warn` reports drift as stale
+
+- `effected schema check --on-drift=warn` now reports a drifted document that a build would write as `would-write`, not `drift`. The run is then `stale` and exits `1` where it could exit `0`, and the stale count includes that document. The schema's own `verdict` stays `drift`, and `effected schema build` is unchanged.
+
+- **Migration:** run `effected schema build` and commit the result before the check. A script that read `outcome` for drift must read `verdict` instead. [#1829][#1829]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli-kit | dependency | updated | 0.44.1 | 0.45.0 |
+| @effected/engine | dependency | updated | 0.29.2 | 0.30.0 |
+| @effected/env | dependency | updated | 0.15.1 | 0.15.1 |
+| @effected/kit | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/walker | dependency | updated | 0.40.0 | 0.40.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1829]: https://github.com/spencerbeggs/effected/pull/1829
+
 ## 0.40.2
 
 ### Dependencies

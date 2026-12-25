@@ -1,5 +1,30 @@
 # @effected/mcp
 
+## 0.22.0
+
+### Breaking Changes
+
+#### `schema check` under `warn` reports drift as stale
+
+- Under `onDrift: "warn"`, the `schema_check` tool now reports a drifted document that a build would write with the outcome `would-write`, not `drift`. The run's verdict is then `stale`, and the stale count includes that document. The schema's own `verdict` stays `drift`, and `schema_build` is unchanged.
+
+- **Migration:** a client that found drifted documents by their `outcome` under `warn` must read `verdict` instead. [#1829][#1829]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/engine | dependency | updated | 0.29.2 | 0.30.0 |
+| @effected/kit | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/mcp-kit | dependency | updated | 0.26.1 | 0.27.0 |
+| @effected/walker | dependency | updated | 0.40.0 | 0.40.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1829]: https://github.com/spencerbeggs/effected/pull/1829
+
 ## 0.21.24
 
 ### Dependencies

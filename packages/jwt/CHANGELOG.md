@@ -1,5 +1,17 @@
 # @effected/jwt
 
+## 0.13.5
+
+### Bug Fixes
+
+- **Security:** the `effected.jwt.Jws.sign` span, which `Jwt.sign` also records, no longer ends with the signed token. An application that exported traces was sending every token it signed to its tracing backend, a GitHub App's JWT minted through `@effected/github` included. What `sign` returns does not change [#1819][#1819]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1819]: https://github.com/spencerbeggs/effected/pull/1819
+
 ## 0.13.4
 
 ### Bug Fixes

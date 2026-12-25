@@ -1,5 +1,14 @@
 # @effected/config-file
 
+## 0.46.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.17.0 | 0.18.0 |
+| @effected/walker | dependency | updated | 0.40.0 | 0.40.0 |
+
 ## 0.46.0
 
 ### Breaking Changes

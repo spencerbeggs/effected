@@ -1,5 +1,46 @@
 # @effected/git
 
+## 0.51.0
+
+### Breaking Changes
+
+#### `CommitMessage` reads trailers as git 2.56 does
+
+- A line whose first separator is the `:` of `://`, with no space or tab before it, is no longer a trailer. This changes what `CommitMessage` parses:
+
+- A last paragraph that is a bare URL is body text, where it was read as an `https` footer
+
+- A URL line directly under `BREAKING CHANGE: x` makes the whole paragraph body text, so `isBreaking` is `false` unless the header has `!`
+
+- `BREAKING-CHANGE://x` is not a footer either
+
+- **Migration:** put a blank line between a URL and the footers that follow it.
+
+#### Footer values are trimmed of git's white space only
+
+- A footer's `value` keeps a vertical tab, a form feed or a no-break space at either end. Only space, tab, LF and CR are trimmed.
+
+- **Migration:** trim the value yourself where you relied on those characters being removed. [#1819][#1819]
+
+### Bug Fixes
+
+- The `body-max-line-length` and `footer-max-line-length` rules of `CommitRules` now skip a line that holds an `http://` or `https://` URL, and a trailer line ending in an email address in angle brackets, as commitlint does
+- When git cannot be started, `GitCommandError.detail` and the Debug transcript now quote git's redacted arguments in place of the platform's shell-quoted command line. A config value or URL password that holds a quote or a backslash, or a very short config value, no longer appears there [#1829][#1829]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.17.0 | 0.18.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1819]: https://github.com/spencerbeggs/effected/pull/1819
+
+[#1829]: https://github.com/spencerbeggs/effected/pull/1829
+
 ## 0.50.1
 
 ### Dependencies
