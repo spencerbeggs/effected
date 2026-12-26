@@ -96,7 +96,7 @@ describe("nodeRunSync cleanup", () => {
 	it("a throwing spawn is reported as could-not-start, and still cleans up", () => {
 		const s = spy({ spawnThrows: true });
 		const result = makeNodeRunSync(s.ops)(process.execPath, ["a\u0000b"], capture);
-		assert.instanceOf(result.error, TypeError);
+		assert.include(result.error, { name: "TypeError" });
 		assert.strictEqual(result.status, null);
 		assert.sameMembers(s.closed, s.opened);
 		assert.strictEqual(s.opened.length, 2);
@@ -106,7 +106,7 @@ describe("nodeRunSync cleanup", () => {
 	it("inherit mode: a throwing spawn is reported too", () => {
 		const s = spy({ spawnThrows: true });
 		const result = makeNodeRunSync(s.ops)(process.execPath, ["x"], { stdio: "inherit", maxOutputBytes: 1 });
-		assert.instanceOf(result.error, TypeError);
+		assert.include(result.error, { name: "TypeError" });
 		assert.deepStrictEqual(s.opened, []);
 	});
 

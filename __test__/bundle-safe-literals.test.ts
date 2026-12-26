@@ -5,7 +5,7 @@ import { SyntaxKind, computeLineStarts } from "typescript/ast";
 import { assert, describe, it } from "vitest";
 import type { Token } from "./support/tokenize.js";
 import { tokenize } from "./support/tokenize.js";
-import { trackedFiles } from "./support/tracked-files.js";
+import { workingFiles } from "./support/tracked-files.js";
 
 /**
  * No kit source spells a control character where a bundler may print it into a bundle as a raw byte.
@@ -142,12 +142,13 @@ describe("unsafeLiterals", () => {
 
 describe("kit sources", () => {
 	it("spell no control character a bundler may print as a raw byte", () => {
-		const files = trackedFiles(ROOT, [
-			"packages/*/src/**/*.ts",
-			"packages/*/src/**/*.tsx",
-			"packages/*/src/**/*.mts",
+		const files = workingFiles(ROOT, [
+			":(glob)packages/*/src/**/*.ts",
+			":(glob)packages/*/src/**/*.tsx",
+			":(glob)packages/*/src/**/*.mts",
 		]).filter((file) => !file.endsWith(".d.ts"));
-		assert.isAbove(files.length, 100, "the source listing found too few files to judge");
+		// Above what the listing holds without `:(glob)`, whose `**/` then skips every file directly under `src/`.
+		assert.isAbove(files.length, 1000, "the source listing found too few files to judge");
 		const offenders = files.flatMap((file) =>
 			unsafeLiterals(readFileSync(join(ROOT, file), "utf8")).map((hit) => `${file}:${hit}`),
 		);

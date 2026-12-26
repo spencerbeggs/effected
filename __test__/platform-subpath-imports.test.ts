@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "vitest";
-import { trackedFiles } from "./support/tracked-files.js";
+import { workingFiles } from "./support/tracked-files.js";
 
 /**
  * `@effect/platform-node` declares `redis` as a required peer and its root entry re-exports `NodeRedis`, so a
@@ -30,9 +30,9 @@ function rootImportLines(text: string): readonly number[] {
 	return hits;
 }
 
-/** Tracked files, still on disk, the rule governs: package code and tests, repo scripts, the plugin's teaching text. */
+/** The files the rule governs, tracked or not yet staged: package code and tests, repo scripts, the plugin's teaching text. */
 function governedFiles(): readonly string[] {
-	return trackedFiles(ROOT, ["packages", "lib", "plugin/skills", "plugin/agents", "__test__"])
+	return workingFiles(ROOT, ["packages", "lib", "plugin/skills", "plugin/agents", "__test__"])
 		.filter((file) => /\.(?:[cm]?[jt]sx?|md)$/.test(file))
 		.filter((file) => !file.endsWith("CHANGELOG.md"))
 		.filter((file) => !file.endsWith("platform-subpath-imports.test.ts"));

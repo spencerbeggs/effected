@@ -181,7 +181,10 @@ export interface BoundedStopped extends BoundedOutput {
  */
 export interface BoundedSpawnFailed {
 	readonly _tag: "SpawnFailed";
-	/** What Node reported, unchanged; a `RangeError` for an option out of range. */
+	/**
+	 * What Node reported, showing no argument: `spawnargs` is removed, and a message that refuses an argument loses the
+	 * value it quotes. A `RangeError` for an option out of range.
+	 */
 	readonly error: Error;
 	/** The error's `code` when it has one: `ENOENT`, `EACCES`, `ERR_INVALID_ARG_VALUE`, `ERR_OUT_OF_RANGE`. */
 	readonly code: string | undefined;
@@ -197,6 +200,26 @@ export type BoundedResult = BoundedExited | BoundedKilled | BoundedTimedOut | Bo
 const globalTimer = (callback: () => void, ms: number): (() => void) => {
 	const timer = setTimeout(callback, ms);
 	return () => clearTimeout(timer);
+};
+
+/**
+ * Removes the arguments from an error Node raised for a failed start: they may hold a credential, and a logger prints
+ * an error's fields. Node made the error for this call alone, so it is edited in place and keeps its class.
+ *
+ * `internal/spawnCause.ts` holds the same rule for the entries that load Effect; this one imports `node:` only.
+ */
+const withoutArguments = (error: unknown): unknown => {
+	if (!(error instanceof Error)) return error;
+	Reflect.deleteProperty(error, "spawnargs");
+	if ((error as NodeJS.ErrnoException).code === "ERR_INVALID_ARG_VALUE") {
+		const said = error.message;
+		const message = said.replace(/ Received [\s\S]*$/, "");
+		// The stack repeats the message.
+		const stack = error.stack?.replace(said, () => message);
+		error.message = message;
+		if (stack !== undefined) error.stack = stack;
+	}
+	return error;
 };
 
 const spawnFailed = (error: unknown): BoundedSpawnFailed => {
@@ -340,7 +363,7 @@ export const runBounded = (
 			});
 		} catch (error) {
 			// `spawn` throws, rather than emitting `error`, for an argument it refuses outright: a NUL byte in argv, say.
-			return resolve(spawnFailed(error));
+			return resolve(spawnFailed(withoutArguments(error)));
 		}
 
 		const send = (signal: "SIGTERM" | "SIGKILL"): void => {
@@ -438,7 +461,7 @@ export const runBounded = (
 		child.stderr?.on("data", stderr.push);
 		child.on("error", (error) => {
 			// After a successful spawn an `error` is a signal that could not be sent; the timers still bound the run.
-			if (child.pid === undefined) finish(spawnFailed(error));
+			if (child.pid === undefined) finish(spawnFailed(withoutArguments(error)));
 		});
 		child.on("exit", (code, signal) => {
 			ended = { code, signal };

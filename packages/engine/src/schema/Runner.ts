@@ -560,11 +560,12 @@ const syncCatalog = Effect.fn("effected.engine.Runner.syncCatalog", { level: "De
  * frozen label, not a silent re-advertisement.
  *
  * **Drift is classified per schema, under that schema's own
- * `ResolvedSchema.drift` tolerance — unless `options.policy` is set,
- * in which case it overrides every schema's own for this run** (the `--drift`
- * / `--force` flags). A build writes NOTHING when any schema fails its gate,
- * or when any schema drifts under `onDrift: "error"` — a partial write would
- * leave a repository half-bumped. Every otherwise-writable schema then
+ * `target.changes` rules.** `options.override` (the `--drift`, `--force` and
+ * `--allow` flags) changes them for this run: its `drift` preset replaces
+ * every schema's own rules, then each kind its `allow` names is written
+ * whatever the rules say. A build writes NOTHING when any schema fails its
+ * gate, or when any schema drifts under `onDrift: "error"` — a partial write
+ * would leave a repository half-bumped. Every otherwise-writable schema then
  * reports `held`, so a reader sees why a clean schema was not written — in
  * both modes, since `check` reports what `build` would do under the same
  * flags. Both modes share one `SchemaFile`; the single `writing` predicate

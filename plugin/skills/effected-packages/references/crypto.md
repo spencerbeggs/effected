@@ -1,6 +1,6 @@
 # @effected/crypto
 
-HMAC, message digests, constant-time comparison and AWS Signature Version 4 request signing over core `effect/crypto` services, safe for Cloudflare Workers, plus `HttpRedaction`, the kit's one credential scrub for a kept HTTP error. Boundary tier: no `node:` import, no runtime dependency, and `effect` is the only peer. Every HMAC, including the keyed blinding `secretsEqual` uses, comes from core `Mac.Mac` (`effect/crypto`), and every digest of a payload from core `Digest.Digest`, both required in `R`. Failures are core's `CryptoError`; the package defines no crypto error of its own.
+HMAC, message digests, constant-time comparison and AWS Signature Version 4 request signing over core `effect/crypto` services, safe for Cloudflare Workers, plus `HttpRedaction`, the kit's one credential scrub for a kept HTTP error: it can redact an `authorization` header, a cookie or a URL's credentials. Boundary tier: no `node:` import, no runtime dependency, and `effect` is the only peer. Every HMAC, including the keyed blinding `secretsEqual` uses, comes from core `Mac.Mac` (`effect/crypto`), and every digest of a payload from core `Digest.Digest`, both required in `R`. Failures are core's `CryptoError`; the package defines no crypto error of its own.
 
 ## Import
 

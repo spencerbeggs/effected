@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { CheckoutUnsafePullRequestError } from "../../Checkout.js";
+import { CheckoutUnsafePullRequestError } from "../../CheckoutError.js";
 
 const PR_REF_PATTERN = /^refs\/pull\/[0-9]+\/(?:head|merge)$/;
 

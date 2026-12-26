@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Option } from "effect";
-import { CheckoutRefNotFoundError } from "../../src/Checkout.js";
+import { CheckoutRefNotFoundError } from "../../src/CheckoutError.js";
 import {
 	checkoutInfo,
 	fetchUrl,

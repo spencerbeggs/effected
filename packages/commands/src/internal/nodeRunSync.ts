@@ -5,6 +5,7 @@
 // imports a platform module.
 
 import type { SyncRun, SyncRunResult } from "../RunOnce.js";
+import { describe } from "./spawnCause.js";
 
 /** The node operations `nodeRunSync` performs — `node:fs`, `node:os` and `node:child_process` satisfy it. */
 export interface NodeRunOps {
@@ -46,13 +47,18 @@ const tail = (ops: NodeRunOps, fd: number, max: number): string => {
 const signalOf = (result: { readonly signal?: string | null | undefined }): { readonly signal?: string } =>
 	result.signal === null || result.signal === undefined ? {} : { signal: result.signal };
 
-/** A process that could not start, reported the way `spawnSync` reports one. */
-const failedToStart = (error: unknown): SyncRunResult => ({ error, status: null, stdout: "", stderr: "" });
-
 /** Builds the `SyncRun` over `ops`. See `nodeRunSync` in `node-sync.ts` for the contract. */
 export const makeNodeRunSync =
 	(ops: NodeRunOps): SyncRun =>
 	(command, args, options) => {
+		const { cause } = describe(command, args);
+		/** A process that could not start, reported the way `spawnSync` reports one. */
+		const failedToStart = (error: unknown): SyncRunResult => ({
+			error: cause(error),
+			status: null,
+			stdout: "",
+			stderr: "",
+		});
 		const passed = {
 			...(options.cwd === undefined ? {} : { cwd: options.cwd }),
 			...(options.windowsVerbatimArguments === undefined
@@ -70,7 +76,7 @@ export const makeNodeRunSync =
 					...passed,
 				});
 				return {
-					...(result.error === undefined ? {} : { error: result.error }),
+					...(result.error === undefined ? {} : { error: cause(result.error) }),
 					status: result.status,
 					...signalOf(result),
 					stdout: "",
@@ -89,7 +95,7 @@ export const makeNodeRunSync =
 			err = ops.openSync(`${dir}/stderr`, "w+");
 			const result = ops.spawnSync(command, args, { stdio: ["ignore", out, err], windowsHide: true, ...passed });
 			return {
-				...(result.error === undefined ? {} : { error: result.error }),
+				...(result.error === undefined ? {} : { error: cause(result.error) }),
 				status: result.status,
 				...signalOf(result),
 				stdout: tail(ops, out, options.maxOutputBytes),

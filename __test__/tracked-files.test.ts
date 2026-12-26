@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assert, describe, it } from "vitest";
-import { onDisk, trackedFiles } from "./support/tracked-files.js";
+import { onDisk, workingFiles } from "./support/tracked-files.js";
 
 /**
  * The root structural tests list files with `git ls-files` and read each one. The index still names a tracked file
@@ -29,7 +29,7 @@ describe("the listing the root structural tests share", () => {
 		}
 	});
 
-	it("lists a repository's tracked files without one deleted in the working tree, so every listed file reads", () => {
+	it("lists a repository's files without a tracked one deleted in the working tree, so every listed file reads", () => {
 		const root = mkdtempSync(join(tmpdir(), "tracked-files-"));
 		try {
 			execFileSync("git", ["init", "-q"], { cwd: root });
@@ -44,7 +44,7 @@ describe("the listing the root structural tests share", () => {
 			const listed = execFileSync("git", ["ls-files", "--", "src"], { cwd: root, encoding: "utf8" });
 			assert.include(listed, "src/deleted.ts");
 
-			const files = trackedFiles(root, ["src"]);
+			const files = workingFiles(root, ["src"]);
 			assert.deepEqual(files, ["src/kept.ts"]);
 			assert.deepEqual(
 				files.map((file) => readFileSync(join(root, file), "utf8")),
@@ -55,18 +55,21 @@ describe("the listing the root structural tests share", () => {
 		}
 	});
 
-	it("passes flags through, so an untracked file is listed when asked for", () => {
+	it("lists a file not yet staged, so a gate judges it before the commit, and leaves out an ignored one", () => {
 		const root = mkdtempSync(join(tmpdir(), "tracked-files-"));
 		try {
 			execFileSync("git", ["init", "-q"], { cwd: root });
+			writeFileSync(join(root, ".gitignore"), "ignored.ts\n");
 			writeFileSync(join(root, "tracked.ts"), "");
 			execFileSync("git", ["add", "."], { cwd: root });
 			writeFileSync(join(root, "untracked.ts"), "");
-			assert.deepEqual(trackedFiles(root, ["."]), ["tracked.ts"]);
-			assert.deepEqual([...trackedFiles(root, ["."], ["--cached", "--others", "--exclude-standard"])].sort(), [
-				"tracked.ts",
-				"untracked.ts",
-			]);
+			writeFileSync(join(root, "ignored.ts"), "");
+
+			// The control: the index alone does not name the untracked file.
+			const indexed = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" });
+			assert.notInclude(indexed, "untracked.ts");
+
+			assert.deepEqual([...workingFiles(root, ["*.ts"])].sort(), ["tracked.ts", "untracked.ts"]);
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}

@@ -82,8 +82,12 @@ export interface BundlerSeams {
 	readonly runMetaPass: (options: RunMetaPassOptions) => Promise<void>;
 	/** The API Extractor run inside the real meta pass. */
 	readonly generateMeta: (options: GenerateMetaOptions) => Promise<MetaResult>;
-	/** The optimistic next-version read inside the real meta pass. */
-	readonly resolveNextVersions: (cwd: string) => Promise<{ readonly versions: ReadonlyMap<string, string> }>;
+	/** The next-version read, for the manifest marker of a local build and inside the real meta pass. */
+	readonly resolveNextVersions: (cwd: string) => Promise<{
+		readonly versions: ReadonlyMap<string, string>;
+		/** The bumps `privatePackages.version` holds back, as `NextVersions.heldPrivate`. */
+		readonly heldPrivate?: ReadonlyMap<string, string>;
+	}>;
 	/** Imports an optional peer of an Open Graph renderer, the check that it is installed. */
 	readonly importOgPeer: (specifier: string) => Promise<unknown>;
 	/** The SEA compile. */
@@ -357,6 +361,12 @@ function validateCopy(config: PackageBuildConfig, hasJsEntries: boolean, path: P
 	}
 }
 
+/** Whether `publishConfig` publishes the package, whatever the source manifest's `private` says. */
+const isPublicPublish = (publishConfig: unknown): boolean =>
+	typeof publishConfig === "object" &&
+	publishConfig !== null &&
+	(publishConfig as { readonly access?: unknown }).access === "public";
+
 /** The `exports` of a group's emitted manifest, or `undefined` when there is none to read. */
 const readEmittedExports = (
 	cwd: string,
@@ -618,12 +628,18 @@ const runBuild = Effect.fnUntraced(function* (
 			// A local build of a package a pending changeset bumps says so in the manifest it emits, and nowhere else: the
 			// JS keeps the version a CI build stamps, and a CI build is what publishes.
 			const readNextVersions = nextVersionsRead(seams.resolveNextVersions, Effect.runPromiseWith(services));
-			const manifestVersion = options.ci
-				? undefined
-				: markedVersion(
-						sourcePkg.version,
-						(yield* Effect.promise(() => readNextVersions(cwd))).versions.get(sourceName),
-					);
+			const next = options.ci ? undefined : yield* Effect.promise(() => readNextVersions(cwd));
+			const manifestVersion = markedVersion(sourcePkg.version, next?.versions.get(sourceName));
+			// `changeset version` would leave this package where it is, so a marker would name a release that is not coming.
+			const held = next?.heldPrivate?.get(sourceName);
+			if (held !== undefined && isPublicPublish(pkg.publishConfig)) {
+				collector.recordWarning(anchor, {
+					source: "config",
+					level: "warn",
+					code: "changeset-private-package",
+					text: `A pending changeset would bump "${sourceName}" to ${held}, but its package.json is private and "privatePackages.version" is off in .changeset/config.json, so "changeset version" skips it and this build marks no next version. Set "privatePackages": { "version": true } to release a package published through publishConfig.access.`,
+				});
+			}
 			if (hasJsEntries || config.exe === undefined) {
 				progress.phase = "js";
 				const buildOptions: BuildTargetGroupsOptions = {

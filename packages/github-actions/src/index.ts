@@ -137,25 +137,27 @@ export {
 export {
 	Checkout,
 	CheckoutAuth,
+	type CheckoutFailure,
+	type CheckoutFailureKind,
+	type CheckoutOptions,
+	CheckoutRef,
+	type CheckoutShape,
+	type RecordingCheckout,
+} from "./Checkout.js";
+export {
 	CheckoutAuthError,
 	CheckoutCommitMismatchError,
 	CheckoutDefaultBranchError,
 	type CheckoutError,
-	type CheckoutFailure,
-	type CheckoutFailureKind,
 	CheckoutGitTooOldError,
-	type CheckoutOptions,
 	CheckoutPathError,
-	CheckoutRef,
 	CheckoutRefNotFoundError,
-	CheckoutResult,
 	CheckoutServerUrlError,
-	type CheckoutShape,
 	CheckoutStateKeyInUseError,
 	CheckoutUnqualifiedRefPinError,
 	CheckoutUnsafePullRequestError,
-	type RecordingCheckout,
-} from "./Checkout.js";
+} from "./CheckoutError.js";
+export { CheckoutResult } from "./CheckoutResult.js";
 export {
 	type CheckRunConclusion,
 	type CheckRunProjection,

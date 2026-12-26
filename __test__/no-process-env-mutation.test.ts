@@ -5,7 +5,7 @@ import { SyntaxKind, computeLineStarts } from "typescript/ast";
 import { assert, describe, it } from "vitest";
 import type { Token } from "./support/tokenize.js";
 import { tokenize } from "./support/tokenize.js";
-import { trackedFiles } from "./support/tracked-files.js";
+import { workingFiles } from "./support/tracked-files.js";
 
 /**
  * Test suites never mutate `process.env` by hand (#1379).
@@ -146,9 +146,9 @@ const envMutationLines = (text: string): ReadonlyArray<number> => {
 	return [...hits].sort((a, b) => a - b);
 };
 
-/** Every tracked test file under `packages/*\/__test__/` that is still on disk. */
+/** Every test file under `packages/*\/__test__/`, tracked or not yet staged. */
 const governedFiles = (): ReadonlyArray<string> =>
-	trackedFiles(ROOT, [":(glob)packages/*/__test__/**"]).filter((file) => /\.(?:[cm]?[jt]sx?)$/.test(file));
+	workingFiles(ROOT, [":(glob)packages/*/__test__/**"]).filter((file) => /\.(?:[cm]?[jt]sx?)$/.test(file));
 
 describe("test suites never mutate process.env", () => {
 	// biome-ignore-start lint/suspicious/noTemplateCurlyInString: the fixtures are SOURCE TEXT holding template substitutions for the scanner to read

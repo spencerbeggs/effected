@@ -103,6 +103,8 @@ const LIGHT_MODULES = [
 	"ChildSpawn.ts",
 	"CheckDocument.ts",
 	"CheckState.ts",
+	"CheckoutError.ts",
+	"CheckoutResult.ts",
 	"GitHubMarkdown.ts",
 	"GitHubToken.ts",
 	"ManagedDocument.ts",

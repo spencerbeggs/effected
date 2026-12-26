@@ -9,8 +9,8 @@ import { Base64 } from "effect/encoding";
 import { ActionEnvironmentError } from "../../src/ActionEnvironment.js";
 import { ActionStateError } from "../../src/ActionState.js";
 import type { CheckoutFailure } from "../../src/Checkout.js";
+import { Checkout } from "../../src/Checkout.js";
 import {
-	Checkout,
 	CheckoutAuthError,
 	CheckoutCommitMismatchError,
 	CheckoutDefaultBranchError,
@@ -21,7 +21,7 @@ import {
 	CheckoutStateKeyInUseError,
 	CheckoutUnqualifiedRefPinError,
 	CheckoutUnsafePullRequestError,
-} from "../../src/Checkout.js";
+} from "../../src/CheckoutError.js";
 import { scrubFailure } from "../../src/internal/checkout/show.js";
 
 const TOKEN = "ghs_0123456789abcdefTOKEN";

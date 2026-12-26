@@ -17,12 +17,41 @@ through `it.effect`", and the two shapes that look close to it and are not.
   `it.scopedLive(...)` becomes `it.live(...)`). The Tester surface is
   `skip`/`skipIf`/`runIf`/`only`/`each`/`fails`/`prop` — **`it.effect.skipIf`
   and `it.effect.runIf` exist and are well-typed** (`packages/vitest/src/index.ts:82-83`);
-  reach for them instead of hand-rolling a conditional `describe`.
+  reach for them instead of hand-rolling a conditional `describe`. For a table
+  of cases, see [below](#a-table-of-conditional-tests).
 - **`it.live`** (`Tester<Scope.Scope | R>`) opts into the real `Clock` and live
   runtime services. Use only when a test genuinely needs wall-clock behavior.
 - **`it.effect` takes a Vitest timeout as its third argument** —
   `it.effect(name, self, timeout?: number | TestOptions)`. Any real-time elapsed
   assertion above Vitest's 5000ms default is dead code without it.
+
+## A table of conditional tests
+
+`it.effect.skipIf(cond)` and `it.effect.runIf(cond)` each return a plain test
+function. **It has no `.each`**, unlike `it.effect` itself and unlike Vitest's
+own `it.skipIf(cond)`. `it.effect.skipIf(cond).each(cases)` does not compile, and
+at run time `.each` is `undefined`. Loop over the cases:
+
+```ts
+import { assert, it } from "@effect/vitest";
+import { Effect } from "effect";
+
+const cases = [
+  { name: "empty", input: "", expected: 0 },
+  { name: "word", input: "abc", expected: 3 },
+];
+
+for (const { name, input, expected } of cases) {
+  it.effect.skipIf(process.platform === "win32")(`measures ${name}`, () =>
+    Effect.gen(function* () {
+      assert.strictEqual(yield* Effect.succeed(input.length), expected);
+    }),
+  );
+}
+```
+
+Put the case's name in the title, because nothing formats it for you. A skipped
+case is still reported as skipped. With no condition, use `it.effect.each(cases)`.
 
 ## Never launder an Effect through `runSync` — not even over a synchronous layer
 

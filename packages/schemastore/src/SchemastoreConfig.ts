@@ -186,8 +186,8 @@ export interface FrozenVersion {
 
 /**
  * One `defineConfig` schema entry, resolved: the {@link (SchemaTarget:interface)} to
- * generate, its frozen predecessor versions, its effective drift tolerance,
- * and its assembled catalog entry, if any.
+ * generate, its frozen predecessor versions, and its assembled catalog entry
+ * and hosted schema, if any.
  *
  * @public
  */

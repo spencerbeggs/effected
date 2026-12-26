@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +6,7 @@ import { assert, describe, it } from "vitest";
 import { isDepthAware, isHostile } from "../lib/scripts/test-tiers.js";
 import type { Token } from "./support/tokenize.js";
 import { tokenize } from "./support/tokenize.js";
+import { workingFiles } from "./support/tracked-files.js";
 
 /**
  * A test file's name says what kind of test it is, and no test reads a clock to assert how fast kit code runs (#1415).
@@ -325,13 +325,9 @@ export const missingKindTags = (
 
 /** Every tracked or untracked-but-unignored TypeScript file under a package's `__test__/`. */
 const governedFiles = (): ReadonlyArray<string> =>
-	execFileSync(
-		"git",
-		["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ":(glob)packages/*/__test__/**"],
-		{ cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-	)
-		.split("\0")
-		.filter((file) => /\.tsx?$/.test(file) && !file.includes("/fixtures/") && existsSync(join(ROOT, file)));
+	workingFiles(ROOT, [":(glob)packages/*/__test__/**"]).filter(
+		(file) => /\.tsx?$/.test(file) && !file.includes("/fixtures/"),
+	);
 
 describe("a test file's name says its kind, and no test reads a clock to bound a time", () => {
 	const sources = (entries: Readonly<Record<string, string>>) => ({

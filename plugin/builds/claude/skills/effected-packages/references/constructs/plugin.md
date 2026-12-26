@@ -50,7 +50,7 @@
 | `OtlpRequest` | Interface | One OTLP JSON request as a collector kept it. Imported from `@effected/plugin/testing`. | from `@effected/plugin/testing` |
 | `OtlpSpanKind` | TypeAlias | An exported span's kind, read from the payload's numeric `kind`: the names `Tracer.SpanKind` uses, plus `unspecified` for `0`, a missing kind or a number OTLP does not define. Imported from `@effected/plugin/testing`. | from `@effected/plugin/testing` |
 | `PLUGIN_VERSION` | Variable | This package's own version, which each bin shim passes to its front end as `distribution.version` beside `distribution.name: "@effected/plugin"`. The bundler replaces the exact expression `process.env.__PACKAGE_VERSION__` with the package version at build time, so it must stay spelled this way; `"0.0.0"` is the unbuilt-source fallback. | the effected carrier package version, replaced at build, passed as distribution version by both bin shims |
-| `ResolvedSchema` | Interface | One `defineConfig` schema entry, resolved: the `SchemaTarget` to generate, its frozen predecessor versions, its effective drift tolerance, and its assembled catalog entry, if any. | |
+| `ResolvedSchema` | Interface | One `defineConfig` schema entry, resolved: the `SchemaTarget` to generate, its frozen predecessor versions, and its assembled catalog entry and hosted schema, if any. | |
 | `SCHEMASTORE_CATALOG_BASE` | Variable | The host SchemaStore's `catalog.json` points `url` at. | the www host constant a schemastore catalog.json entry url points at |
 | `SCHEMASTORE_ID_BASE` | Variable | The host SchemaStore-hosted documents declare in `$id`. | the json host constant a schemastore-hosted document declares in $id |
 | `SchemaChange` | TypeAlias | What differs between two schema documents: | |

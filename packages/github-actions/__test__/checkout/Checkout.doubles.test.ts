@@ -4,7 +4,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Redacted } from "effect";
 import type { CheckoutOptions } from "../../src/Checkout.js";
-import { Checkout, CheckoutRefNotFoundError, CheckoutResult } from "../../src/Checkout.js";
+import { Checkout } from "../../src/Checkout.js";
+import { CheckoutRefNotFoundError } from "../../src/CheckoutError.js";
+import { CheckoutResult } from "../../src/CheckoutResult.js";
 
 const options = (over: Partial<CheckoutOptions> = {}): CheckoutOptions => ({
 	auth: { _tag: "Token", token: Redacted.make("t") },

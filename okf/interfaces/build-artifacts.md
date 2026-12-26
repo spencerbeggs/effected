@@ -32,10 +32,10 @@ sources:
     resource: ../../packages/engine/src/build/ActionRun.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T22:35:13Z
+  at: 2026-12-25T04:03:05Z
 x-okfit-integrity:
   generated:
-    body: 122cba35f60c9dcb
+    body: 7bd3f630e14fcad3
 ---
 
 # The build artifacts: dist/prod, targets.json, issues.json and the journals
@@ -75,6 +75,7 @@ A group is one distinct published name, from `publishConfig.targets`; with none 
 - The JS, `process.env.__PACKAGE_VERSION__`, a sibling's resolved `workspace:` range and `targets.json` keep the plain version. With `meta.optimistic` off, a local build and a CI build of one source differ in that one field.
 - `meta/package.json` keeps its own rule: the plain next version when optimistic, the source version when not.
 - A package with no bump, no `version`, or build metadata of its own is written as it is.
+- A private package that changesets skips is not marked either, and warns `changeset-private-package` when it publishes. `changeset version` leaves out every package whose source manifest is `"private": true` unless `.changeset/config.json` sets `privatePackages.version`, whatever `publishConfig` says, and prints nothing. A marker there would name a release that is not coming. The warning goes in `issues.json` for a package with `publishConfig.access` of `public` that the same plan would bump with the setting on, a ripple from a dependency included. It is never fatal, and a CI build, which reads no plan for the marker, does not raise it.
 
 SemVer ignores build metadata when it matches, so `^0.44.0`, `~0.44.0`, an exact `0.44.0` and a peer range all accept it, where `0.45.0` satisfies none of them. npm, pnpm and bun install a tarball or an override holding it. `npm pack` keeps it; `pnpm pack` and `npm publish` strip it. **A reader must not compare this field as a string with a source manifest's version or the built JS's stamp:** remove a `+next.` suffix first, or compare as SemVer.
 

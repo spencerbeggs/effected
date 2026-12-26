@@ -1438,6 +1438,38 @@ describe("Bundler.build manifest set and the built condition", () => {
 		}),
 	);
 
+	it.effect("warns, and marks nothing, when changesets would skip a private package that publishes", () =>
+		Effect.gen(function* () {
+			const run = (publishConfig: unknown, options: Partial<BundlerBuildOptions> = {}) =>
+				Effect.gen(function* () {
+					const h = harness({
+						pkg: { name: "base", version: "1.2.3", private: true, exports: { ".": "./src/index.ts" }, publishConfig },
+						options,
+						seams: {
+							resolveNextVersions: async () => ({
+								versions: new Map([["base", "1.2.3"]]),
+								heldPrivate: new Map([["base", "1.3.0"]]),
+							}),
+						},
+					});
+					const { report } = yield* buildIn(h.options);
+					assert.isFalse("manifestVersion" in firstBuild(h.builds));
+					assert.isTrue(h.issues[0]?.buildOk);
+					return report.targetGroups.flatMap((group) => group.warnings);
+				});
+			const [warning, ...others] = yield* run({ access: "public" });
+			assert.deepStrictEqual(others, []);
+			assert.deepInclude(warning, { source: "config", level: "warn", code: "changeset-private-package" });
+			assert.isUndefined(warning?.ciFatal);
+			assert.include(warning?.text, '"privatePackages.version"');
+			assert.include(warning?.text, "1.3.0");
+			// A package that does not publish, and a CI build, which marks nothing anyway, hear nothing.
+			assert.deepStrictEqual(yield* run({ access: "restricted" }), []);
+			assert.deepStrictEqual(yield* run(undefined), []);
+			assert.deepStrictEqual(yield* run({ access: "public" }, { ci: true }), []);
+		}),
+	);
+
 	it.effect("passes no set when none is written, so the manifest takes the default path", () =>
 		Effect.gen(function* () {
 			const h = harness({});
