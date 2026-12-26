@@ -4,7 +4,7 @@
 
 ## Maintenance
 
-### Updates 31 catalog:effected versions
+### Updates 32 catalog:effected versions
 
 - `@effected/app` ^0.52.0 -> ^0.53.0 (peer ^0.53.0)
 - `@effected/bun` ^0.3.13 -> ^0.3.14 (peer ^0.3.0)
@@ -29,9 +29,10 @@
 - `@effected/npm` ^0.41.4 -> ^0.41.5 (peer ^0.41.0)
 - `@effected/oauth` ^0.2.0 -> ^0.2.1 (peer ^0.2.0)
 - `@effected/oidc` ^0.7.4 -> ^0.7.5 (peer ^0.7.0)
-- `@effected/package-json` ^0.37.0 -> ^0.37.1 (peer ^0.37.0)
+- `@effected/package-json` ^0.37.0 -> ^0.38.0 (peer ^0.38.0)
 - `@effected/plugin` ^0.19.2 -> ^0.20.0 (peer ^0.20.0)
 - `@effected/pnpm` ^0.10.0 -> ^0.10.1 (peer ^0.10.0)
+- `@effected/runtimes` ^0.25.5 -> ^0.26.0 (peer ^0.26.0)
 - `@effected/sbom` ^0.24.9 -> ^0.24.10 (peer ^0.24.0)
 - `@effected/schemastore` ^0.38.4 -> ^0.39.0 (peer ^0.39.0)
 - `@effected/templates` ^0.24.6 -> ^0.24.7 (peer ^0.24.0)
