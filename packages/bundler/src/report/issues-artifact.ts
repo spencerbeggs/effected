@@ -40,7 +40,7 @@ export interface BuildIssues {
 	buildOk: boolean;
 	/** The terminal error that ended the build. Present only when `buildOk` is false. */
 	failure?: {
-		/** The error's `name` (e.g. `"Error"`, `"ConfigValidationError"`), when it has one. */
+		/** The error's `name` (e.g. `"Error"`, `"BuildConfigError"`), when it has one. */
 		name?: string;
 		/** The error message, truncated to 2000 characters. */
 		message: string;

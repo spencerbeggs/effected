@@ -2,21 +2,21 @@ import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Redacted } from "effect";
 import { FetchHttpClient, HttpClientError, HttpClientRequest } from "effect/http";
-import { GitHubAuth, GitHubClient, NetworkError, ResponseParseError } from "../src/index.js";
+import { GitHubAuth, GitHubReleaseFeed, NetworkError, ResponseParseError } from "../src/index.js";
 
 const TOKEN = "ghp_SECRET_runtime_feed_token_0b5e";
 const AUTH = GitHubAuth.token(Redacted.make(TOKEN));
 
 /** A fake `fetch` driving the real client, recording each request's `authorization`. */
 const withFetch = (fake: typeof globalThis.fetch) =>
-	GitHubClient.layer.pipe(
+	GitHubReleaseFeed.layer.pipe(
 		Layer.provide(
 			Layer.mergeAll(AUTH, FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(fake)))),
 		),
 	);
 
 const listing = Effect.gen(function* () {
-	const client = yield* GitHubClient;
+	const client = yield* GitHubReleaseFeed;
 	return yield* client.listReleases("oven-sh", "bun", { perPage: 2 });
 });
 
@@ -38,7 +38,7 @@ const everyString = (value: unknown): ReadonlyArray<string> => [
 	inspect(value, { depth: 12, showHidden: true }),
 ];
 
-describe("GitHubClient keeps no token on a failure", () => {
+describe("GitHubReleaseFeed keeps no token on a failure", () => {
 	it.effect("a transport failure: NetworkError's cause keeps the request, minus the token", () =>
 		Effect.gen(function* () {
 			const sent: Array<string | null> = [];

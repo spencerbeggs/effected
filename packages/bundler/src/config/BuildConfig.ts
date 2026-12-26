@@ -184,7 +184,7 @@ export class CopyEntry extends Schema.Class<CopyEntry>("CopyEntry")(
  *
  * @public
  */
-export class JsxConfig extends Schema.Class<JsxConfig>("JsxConfig")(
+export class JsxBuildConfig extends Schema.Class<JsxBuildConfig>("JsxBuildConfig")(
 	Schema.Struct({
 		/** `"automatic"` auto-imports the JSX factories; `"classic"` compiles to `React.createElement`. */
 		runtime: Schema.optionalKey(
@@ -630,7 +630,7 @@ export class PackageBuildConfig extends Schema.Class<PackageBuildConfig>("Packag
 			})
 			.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** JSX transform settings; inferred from the package's tsconfig when absent. */
-		jsx: Schema.optionalKey(JsxConfig),
+		jsx: Schema.optionalKey(JsxBuildConfig),
 		/** What the build changes in the emitted `package.json`. */
 		manifest: ManifestConfig.pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
 		/** API model generation: its settings, or `false` to opt out. Generated with defaults when absent. */

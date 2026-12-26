@@ -32,8 +32,8 @@ import type {
 import {
 	CanonicalJson,
 	CatalogEntry,
+	DocumentDiff,
 	DriftPolicy,
-	DocumentDiff as KeywordDiff,
 	SchemaFileWriteError,
 	SchemaPipeline,
 	SchemaVersioning,
@@ -48,7 +48,7 @@ import type { CatalogConflict, RunOverride, SchemaOutcome } from "./RunReport.js
 import {
 	CatalogReport,
 	CatalogSliceReport,
-	DocumentDiff,
+	DocumentLineDiff,
 	InvalidSlice,
 	MergedCatalogReport,
 	RunReport,
@@ -297,9 +297,9 @@ const canonicalForm = (existing: string, generated: string): string => {
 
 // What a run would change, or changed: the on-disk text comes from the check
 // that ran before any write, so a build's diff describes what it replaced.
-const documentDiff = (path: string, generated: string, existing: string | undefined): DocumentDiff => {
+const documentDiff = (path: string, generated: string, existing: string | undefined): DocumentLineDiff => {
 	const hunks = LineDiff.compute(existing === undefined ? "" : canonicalForm(existing, generated), generated);
-	return DocumentDiff.make({
+	return DocumentLineDiff.make({
 		hunks,
 		unified: LineDiff.unified(hunks, { before: existing === undefined ? "/dev/null" : path, after: path }),
 	});
@@ -312,7 +312,7 @@ const documentDiff = (path: string, generated: string, existing: string | undefi
 const keywordChanges = (change: WriteChange, generated: string, existing: string | undefined) =>
 	(change !== "annotations" && change !== "contract") || existing === undefined
 		? undefined
-		: Option.getOrUndefined(KeywordDiff.changesOfText(existing, generated));
+		: Option.getOrUndefined(DocumentDiff.changesOfText(existing, generated));
 
 // The rules one schema is held to this run: a flag's preset in place of its
 // own, then a flag's `allow` over either.
@@ -573,7 +573,7 @@ const syncCatalog = Effect.fn("effected.engine.Runner.syncCatalog", { level: "De
  * catalog files alike. Under `onDrift: "warn"` drifting schemas are written
  * (`would-write` under `check`) and keep their `"drift"` verdict for the renderer to shout about.
  *
- * **A document whose `change` is not `none` carries a {@link DocumentDiff}**,
+ * **A document whose `change` is not `none` carries a {@link DocumentLineDiff}**,
  * from the text the check read to the text a build writes, both in the kit's
  * canonical layout. Its line numbers therefore refer to the canonical form,
  * and a document that does not parse diffs as its raw text.

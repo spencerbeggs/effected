@@ -35,6 +35,7 @@
 | `AmbientDtsEntry` | Interface | One ambient `.d.ts` export resolved for copy + manifest. | |
 | `BuildCollector` | Class | Stateful build-event accumulator. The write surface is synchronous so it can be called directly from tsdown's customLogger and API Extractor's messageCallback (both invoked synchronously). `snapshot` builds the immutable BuildReport the Effect render pipeline consumes. | accumulate build events, record warnings and pass timings, snapshot the report |
 | `BuildCollectorTag` | Class | | service tag to provide or read the running build's event collector |
+| `BuildConfigError` | Class | A build config is structurally invalid; raised before any build work. | structurally invalid build config, refused before any build work |
 | `BuildEmittedManifestOptions` | Interface | | |
 | `BuildFailed` | Class | An entry of an action failed to bundle or does not load. | an action entry failed to bundle or does not load |
 | `BuildFormat` | Variable + TypeAlias | A module format the build can emit. | output module format choices, esm or cjs, for a build |
@@ -71,7 +72,6 @@
 | `CheckUnavailable` | Class | Check mode needs somewhere persisted to compare against, and there is none. | action check refused, nothing persisted to compare against |
 | `CleanError` | Class | The output directory could not be cleaned. | removing an action build's dist directory failed |
 | `ComposeManifestInput` | Interface | Everything `composeBundleManifest` needs: the three authoring tiers plus the build facts that derive the rest. | |
-| `ConfigValidationError` | Class | A build config is structurally invalid; raised before any build work. | structurally invalid build config, refused before any build work |
 | `ConfigValidator` | Class | Fast-fail config validator; runs first in the bundler over the resolved config. | fast-fail structural check of a resolved build config |
 | `CopyAmbientDtsOptions` | Interface | | |
 | `CopyEntry` | Class | One non-module asset to copy into each publish group's `pkg/` directory, in the shape of tsdown's `copy` option. | copy non-module assets into the published package, ship json schemas or data files beside the build |
@@ -113,7 +113,7 @@
 | `ImportCheckOutcome` | Variable + TypeAlias | What an entry's load check found: `passed`, `failed`, `skipped` when `build.importCheck` or the worker's own `importCheck` turned it off, or `incomplete` when it stopped at a package in `build.externals` that is not installed and so learned nothing about the bundle past that import. | what an action entry's load check found: passed, failed, skipped or incomplete |
 | `IssueJournal` | Class | The per-diagnostic journal: one line per error and warning of a build, in that order, scoped by package name. Suppressed diagnostics stay in `issues.json` and are counted on the build's line. | append one jsonl line per error and warning, per-package diagnostic history |
 | `Json` | TypeAlias | | |
-| `JsxConfig` | Class | JSX transform settings. | jsx transform settings, automatic or classic runtime and import source |
+| `JsxBuildConfig` | Class | JSX transform settings. | jsx transform settings, automatic or classic runtime and import source |
 | `LooseFileOptions` | Interface | One standalone bundled output file, declared by its literal output filename. | |
 | `LooseFileSpec` | Class | One standalone output file's source and format. | standalone output file's source and format, self-contained extra file |
 | `LooseFiles` | TypeAlias | Map of literal output filename to its source (bare string) or a `{ source, format }` spec. | |
@@ -198,7 +198,7 @@
 | `WriteGeneratedOgImageOptions` | Interface | Options for `writeGeneratedOgImage`. | |
 | `ambientOutName` | Function | Output basename (including the preserved declaration extension) for an ambient export, derived from the export KEY — consistent with how JS entries are named. | output file name for a types-only export, from its export key |
 | `analyzeReexportBarrel` | Function | Analyze an entry source as a candidate pure re-export barrel: classify its re-exported names into value vs type-only and report whether it is expressible as a thin stub. Pure parsing — no I/O. | classify a barrel's re-exports as value or type, can it become a stub |
-| `assertNoEntryCollisions` | Function | Throw `ConfigValidationError` if any ambient output name collides with a JS build-entry name. The JS entry names carry no extension, so each ambient `outName` is compared with its declaration extension stripped. | fail when a types-only output name clashes with a js entry |
+| `assertNoEntryCollisions` | Function | Throw `BuildConfigError` if any ambient output name collides with a JS build-entry name. The JS entry names carry no extension, so each ambient `outName` is compared with its declaration extension stripped. | fail when a types-only output name clashes with a js entry |
 | `buildEmittedManifest` | Function | Compute the final manifest bytes for a TargetGroup (catalog resolution + standard transforms). | compute final package.json bytes for a publish group |
 | `buildMetricsPlugin` | Function | Rolldown plugin that records emitted-file metrics into the BuildCollector via writeBundle (which fires for the JS pass AND the emitDtsOnly dts pass — verified against tsdown 0.22.3), plus a defensive onLog for rolldown-level diagnostics that bypass tsdown's logger. Append it to each build pass's `plugins` array. `bytes` is taken from the in-memory chunk/asset content (no fs); and so is `gzip`. | rolldown plugin recording emitted file sizes and rolldown diagnostics |
 | `buildResolvedTsconfig` | Function | Build the portable absolute-path tsconfig object for the dts pass. | portable absolute-path tsconfig object for the declaration pass |
@@ -220,7 +220,7 @@
 | `deriveTargetGroupOptions` | Function | Derive the JS-pass tsdown options for one TargetGroup (per-module JS, no dts). | tsdown options for one publish group's per-module js |
 | `dtsPassDtsOptions` | Function | Build the `DtsPassDtsOptions` for a resolved tsconfig path. | dts plugin options for a resolved tsconfig path |
 | `emitManifest` | Function | Rolldown plugin: emit the transformed package.json + LICENSE/README into the output pkg/ root. | rolldown plugin writing transformed package.json, license and readme to output |
-| `extractAmbientDts` | Function | Extract the types-only `.d.ts` exports from a package's `exports` map. Pure. Throws `ConfigValidationError` on a mixed export (Decision 2) or an ambient-vs-ambient output-name collision. | find types-only declaration exports in an exports map, reject mixed ones |
+| `extractAmbientDts` | Function | Extract the types-only `.d.ts` exports from a package's `exports` map. Pure. Throws `BuildConfigError` on a mixed export (Decision 2) or an ambient-vs-ambient output-name collision. | find types-only declaration exports in an exports map, reject mixed ones |
 | `extractEntries` | Function | | derive build entry points and bins from package.json |
 | `findRelativeSpecifiers` | Function | Find every relative module specifier in a declaration source: static `import`/`export … from`, `import("…")` type nodes, and `/// <reference path="…" />`. Pure parsing — no I/O. | list relative imports in a declaration file, is it self-contained |
 | `flattenIssues` | Function | Flatten a build snapshot into the aggregated, de-duplicated issues artifact. Pure. | aggregate and de-duplicate a build snapshot into the issues artifact |
@@ -235,7 +235,7 @@
 | `nodeBuiltinDefaultInterop` | Function | Rewrite a default import / default re-export of a Node built-in into the equivalent NAMESPACE form, so rolldown's CJS codegen produces correct interop. | rewrite default imports of node builtins to namespaces, work around rolldown cjs defect |
 | `normalizeBinPaths` | Function | FINAL guard: strip leading ./ from bin paths (npm 11.x drops ./-prefixed bins). | strip leading ./ from bin paths npm would drop |
 | `normalizeExeOptions` | Function | Normalize `exe` (object or array) into one fully-resolved spec per binary. | resolve single-executable config to one spec per binary |
-| `normalizeLooseFiles` | Function | Resolve a `looseFiles` map into normalized build descriptors. Pure (no filesystem): a missing `source` is surfaced later by tsdown's entry resolution. Throws `ConfigValidationError` on any structural problem so the bundler's ConfigValidator surfaces it as a typed, fast-fail config error. | resolve standalone output file config to build descriptors, reject bad shapes |
+| `normalizeLooseFiles` | Function | Resolve a `looseFiles` map into normalized build descriptors. Pure (no filesystem): a missing `source` is surfaced later by tsdown's entry resolution. Throws `BuildConfigError` on any structural problem so the bundler's ConfigValidator surfaces it as a typed, fast-fail config error. | resolve standalone output file config to build descriptors, reject bad shapes |
 | `normalizeMetaOptions` | Function | Fill defaults so downstream code never branches on undefined. | fill api model option defaults |
 | `ogImageInfoOf` | Function | What the generator sees. Built from the same tiers as the manifest. | what a social card renderer receives, package name and description |
 | `outDirFor` | Function | The output dir for a group: `dist/prod/\\<group\\>/pkg`, or `dist/dev/pkg` for the unused dev group. | output directory path for a publish group |
@@ -251,7 +251,7 @@
 | `resolveOgCacheSalt` | Function | The salt the cross-build cache runs under, or `undefined` to always regenerate: an explicit `cacheSalt` string wins, `false` disables, and otherwise the generator's own salt applies. | cache key salt for rendered social cards, disable with false |
 | `resolveOgGenerator` | Function | The renderer an `[package.bundle.openGraph] generate` name selects. | pick a social card renderer by configured name |
 | `resolvePortableTsconfig` | Function | Resolves the package's effective compiler options (following `extends`) into a portable, JSON-serializable tsconfig for the meta release bundle. | flatten extends into portable compiler options for the meta bundle |
-| `resolveTargets` | Function | Resolve a `publishConfig.targets` map into the distinct groups to build and every target bound to one. Pure; throws ConfigValidationError on structurally-invalid config. | turn publishConfig targets into distinct publish groups and bindings |
+| `resolveTargets` | Function | Resolve a `publishConfig.targets` map into the distinct groups to build and every target bound to one. Pure; throws BuildConfigError on structurally-invalid config. | turn publishConfig targets into distinct publish groups and bindings |
 | `rewriteMetaVersions` | Function | Rewrite a meta `package.json` so the package's own `version` and any workspace-sibling dependency version reflect their NEXT release version from `versions`. Pure: returns a new object, never mutates the input. External/catalog-resolved deps (names absent from `versions`) are left as-is. | set own and sibling versions to their next release in a meta manifest |
 | `runExeBuild` | Function | Compile each SEA binary via tsdown's exe mode. One tsdown build per spec. | compile single-executable binaries through tsdown |
 | `serializeIssues` | Function | Serialize the issues artifact to pretty JSON with a trailing newline. | pretty json text of the issues artifact |

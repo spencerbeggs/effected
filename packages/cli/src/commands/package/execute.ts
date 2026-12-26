@@ -96,7 +96,7 @@ const runOnce = Effect.fn("effected.cli.PackageExecute.runOnce", { level: "Debug
 			EffectedConfigError: refused,
 			PluginLoadError: refused,
 			NotAPackageError: refused,
-			ConfigValidationError: refused,
+			BuildConfigError: refused,
 			BuildLockTimeoutError: infrastructure,
 			PlatformError: infrastructure,
 			...journalFailures,

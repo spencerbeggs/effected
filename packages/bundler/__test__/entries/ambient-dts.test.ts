@@ -64,7 +64,7 @@ describe("extractAmbientDts", () => {
 			{ exportKey: "./globals", source: "./src/globals.d.ts", outName: "globals.d.ts" },
 		]);
 	});
-	it("throws ConfigValidationError on a mixed export", () => {
+	it("throws BuildConfigError on a mixed export", () => {
 		assert.throws(
 			() => extractAmbientDts({ exports: { "./x": { types: "./src/x.d.ts", import: "./src/x.ts" } } }),
 			/cannot also hand-author its `types`/,

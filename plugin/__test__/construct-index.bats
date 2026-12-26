@@ -225,6 +225,44 @@ _age_model() { # $1 = package: its model now predates its src/
 	[[ "$output" == *"impl: model built 2020-01-01T"* ]]
 }
 
+@test "staleness: one check names every stale package and still judges the fresh ones" {
+	_copy_fixture_repo
+	local pkg
+	for pkg in fresh second; do
+		_fixture_pkg "$repo/packages" "$pkg" '[{"kind":"Function","name":"bare"}]'
+		mkdir -p "$repo/packages/$pkg/src"
+		printf 'export {};\n' > "$repo/packages/$pkg/src/index.ts"
+		touch -t 201901011200 "$repo/packages/$pkg/src/index.ts"
+	done
+	_age_model demo
+	_age_model second
+	run node "$GEN" check --require-intent --packages "$repo/packages" \
+		--annotations "$FIXTURES/constructs-annotations.json"
+	echo "$output"
+	[ "$status" -eq 3 ]
+	[[ "$output" == *"  demo: model built 2020-01-01T"* ]]
+	[[ "$output" == *"  second: model built 2020-01-01T"* ]]
+	[[ "$output" == *"pnpm build --filter @effected/demo --filter @effected/second"* ]]
+	# the fresh package's problem is reported in the same run
+	[[ "$output" == *"missing intent annotation: fresh.bare"* ]]
+	# nothing is judged from an old model: not its own names, and not a link into it
+	[[ "$output" != *"demo.renderReport"* ]]
+	[[ "$output" != *"second.bare"* ]]
+	[[ "$output" != *"dangling implements"* ]]
+	[[ "$output" != *"does not exist"* ]]
+}
+
+@test "staleness: a missing model does not hide a stale one, and the missing build decides the exit code" {
+	_copy_fixture_repo
+	_age_model impl
+	rm "$repo/packages/demo/dist/prod/npm/meta/demo.api.json"
+	run node "$GEN" check --packages "$repo/packages" --annotations "$FIXTURES/constructs-annotations.json"
+	echo "$output"
+	[ "$status" -eq 2 ]
+	[[ "$output" == *"  demo (expected"* ]]
+	[[ "$output" == *"  impl: model built 2020-01-01T"* ]]
+}
+
 @test "--only: regenerates only the named package, leaving every other table byte-identical even when its model is stale" {
 	_copy_fixture_repo
 	_age_model impl

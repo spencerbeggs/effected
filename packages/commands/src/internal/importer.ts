@@ -1,4 +1,4 @@
-// The one computed dynamic import, shared by `ModuleResolution` (Node-only) and
+// The one computed dynamic import, shared by `ModuleResolver` (Node-only) and
 // `ModuleImport` (reachable from `.`). Platform-free: `import()` is the language's.
 
 // Both comments keep a bundler from rewriting a target known only at run time: webpack would compile the computed

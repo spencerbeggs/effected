@@ -1,13 +1,9 @@
 ---
 name: tsdoc-fixer
-description: >
-  Use when a package built with `effected package build` (it has an
-  effected.toml, or a build script running `effected package build` from
-  @effected/plugin) reports TSDoc or API Extractor diagnostics: ae-* or tsdoc-*
-  codes in dist/prod/issues.json, or a CI build failing on ae-forgotten-export.
-  Dispatch it proactively when such a build reports them; it fixes source and
-  returns config, dependency and suppression changes as recommendations. Not
-  for packages built with another toolchain.
+description: >-
+  Use proactively when a package built with `effected package build` reports TSDoc or API Extractor diagnostics: ae-* or
+  tsdoc-* codes in dist/prod/issues.json, or a CI build failing on ae-forgotten-export. Not for packages built with
+  another toolchain.
 tools:
   - Read
   - Edit

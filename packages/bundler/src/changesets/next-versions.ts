@@ -1,5 +1,5 @@
 import type { ReleaseContext } from "@effected/changesets";
-import { ChangesetConfig, ReleaseManager, ReleasePlan } from "@effected/changesets";
+import { ChangesetConfig, ReleasePlan } from "@effected/changesets";
 import { WorkspaceDiscovery, Workspaces } from "@effected/workspaces";
 import type { FileSystem, Path } from "effect";
 import { Effect, Result } from "effect";
@@ -23,10 +23,7 @@ export interface NextVersions {
 }
 
 /** The {@link NextVersions.heldPrivate} of a plan: what the same plan would bump with the setting on. */
-const heldPrivateOf = (
-	{ plan, packages, config }: ReleaseContext,
-	manager: ReleaseManager,
-): ReadonlyMap<string, string> => {
+const heldPrivateOf = ({ plan, packages, config, manager }: ReleaseContext): ReadonlyMap<string, string> => {
 	// A pnpm-native plan reads no `config.json`, so the setting holds nothing back there.
 	if (config.privatePackages.version || manager === "pnpm" || plan.changesets.length === 0) return new Map();
 	const named = packages.filter((pkg) => !pkg.isRootWorkspace);
@@ -95,11 +92,7 @@ export const resolveNextVersions = (
 			// (AmbiguousPackageError) rather than letting one twin's version stand for both; like every
 			// other failure here, the refusal leaves the current versions.
 			Effect.flatMap((context) =>
-				Effect.all({
-					context: Effect.succeed(context),
-					byName: Effect.fromResult(ReleasePlan.releasesByName(context.plan)),
-					manager: ReleaseManager.detect(context.root),
-				}),
+				Effect.map(Effect.fromResult(ReleasePlan.releasesByName(context.plan)), (byName) => ({ context, byName })),
 			),
 			// The one degrade a caller cannot infer from its own repository: logged at debug so a build
 			// stamped with current versions can be traced to the twins that caused it.
@@ -113,10 +106,10 @@ export const resolveNextVersions = (
 			),
 			// The plan includes type:"none" entries (unbumped dependents) whose newVersion equals the
 			// current version, so overlaying every release is safe.
-			Effect.tap(({ context, byName, manager }) =>
+			Effect.tap(({ context, byName }) =>
 				Effect.sync(() => {
 					for (const [name, r] of byName) versions.set(name, r.newVersion);
-					heldPrivate = heldPrivateOf(context, manager);
+					heldPrivate = heldPrivateOf(context);
 				}),
 			),
 			// No `.changeset/config.json`, an invalid config or pre.json, or unreadable: keep current versions.

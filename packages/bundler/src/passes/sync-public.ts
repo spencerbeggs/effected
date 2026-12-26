@@ -5,7 +5,7 @@ import type { PlatformError } from "effect";
 import { Effect, FileSystem, Path, Result } from "effect";
 import { findRelativeSpecifiers } from "../dts/relative-imports.js";
 import type { AmbientDtsEntry } from "../entries/ambient-dts.js";
-import { ConfigValidationError } from "../errors.js";
+import { BuildConfigError } from "../errors.js";
 import { existsLikeNode } from "../internal/exists.js";
 
 /** Every file at any depth, dotfiles included. */
@@ -16,7 +16,7 @@ const EVERY_FILE = Result.getOrThrow(GlobPattern.compileResult("**", GlobPattern
  *
  * @public
  */
-export type CopyPublicDirError = ConfigValidationError | DescendError | PlatformError.PlatformError;
+export type CopyPublicDirError = BuildConfigError | DescendError | PlatformError.PlatformError;
 
 /** True when both files exist with identical size and bytes. Size is checked first so the byte read is skipped for the common changed case. */
 const sameBytes = Effect.fnUntraced(function* (
@@ -31,8 +31,8 @@ const sameBytes = Effect.fnUntraced(function* (
 });
 
 /** The standard public-asset collision error for a destination-relative path. */
-const publicCollision = (rel: string): ConfigValidationError =>
-	new ConfigValidationError({
+const publicCollision = (rel: string): BuildConfigError =>
+	new BuildConfigError({
 		path: `public/${rel}`,
 		reason: `public asset "${rel}" collides with a built output at the package root — rename or remove it`,
 	});
@@ -62,7 +62,7 @@ const isOccupied = (error: PlatformError.PlatformError): boolean => {
  * Collision guard: when a destination already exists, identical bytes mean a prior copy of the same
  * asset (skipped); anything else — differing bytes, a directory where a file is needed, or a file
  * where a parent directory is needed — means a built output occupies that path, so it throws
- * {@link ConfigValidationError} rather than clobbering it or surfacing a raw fs error.
+ * {@link BuildConfigError} rather than clobbering it or surfacing a raw fs error.
  * @public
  */
 export const copyPublicDir: (
@@ -112,26 +112,26 @@ export interface CopyAmbientDtsOptions {
  * fast-fail checks: the source must exist, and it must be self-contained — a relative
  * import/export/reference would not resolve once the file is flattened to the package root.
  *
- * Throws {@link ConfigValidationError} on a missing source or any relative specifier.
+ * Throws {@link BuildConfigError} on a missing source or any relative specifier.
  * @public
  */
 export const copyAmbientDts: (
 	options: CopyAmbientDtsOptions,
-) => Effect.Effect<void, ConfigValidationError | PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =
+) => Effect.Effect<void, BuildConfigError | PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =
 	Effect.fnUntraced(function* (options: CopyAmbientDtsOptions) {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		for (const a of options.ambient) {
 			const src = path.join(options.srcCwd, a.source);
 			if (!(yield* existsLikeNode(src))) {
-				return yield* new ConfigValidationError({
+				return yield* new BuildConfigError({
 					path: `exports."${a.exportKey}"`,
 					reason: `ambient .d.ts source not found: ${a.source}`,
 				});
 			}
 			const relativeSpecifiers = findRelativeSpecifiers(yield* fs.readFileString(src), a.source);
 			if (relativeSpecifiers.length > 0) {
-				return yield* new ConfigValidationError({
+				return yield* new BuildConfigError({
 					path: `exports."${a.exportKey}"`,
 					reason: `ambient .d.ts "${a.source}" has relative import(s) [${relativeSpecifiers.join(", ")}] that cannot resolve after a verbatim copy — use bare package specifiers or self-contained declare module/global blocks`,
 				});

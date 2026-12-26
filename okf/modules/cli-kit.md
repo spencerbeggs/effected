@@ -8,10 +8,10 @@ resource: ../../packages/cli-kit
 tags: [dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T22:35:13Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: 911a76b834df172e
+    body: cef7383a5964b2c1
 ---
 
 # @effected/cli-kit
@@ -84,7 +84,7 @@ its own, so they leave the peer closure unchanged: the pure
 still meets ([decision](../decisions/cli-engine-edge.md)); and
 [`@effected/commands`](commands.md), of which only the `./node-sync`
 subpath is imported, lazily, by `./ui`'s Ink loader for
-`ModuleResolution` ([the `./ui` Node licence](../decisions/ui-binds-process-streams.md)).
+`ModuleResolver` ([the `./ui` Node licence](../decisions/ui-binds-process-streams.md)).
 The boundary test pins that `.` and `./testing` reach no `@effected/commands`
 module at all.
 

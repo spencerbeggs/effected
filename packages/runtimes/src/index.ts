@@ -11,7 +11,7 @@
  *
  * @example
  * ```ts
- * import { GitHubClient, BunResolver, NodeResolver } from "@effected/runtimes";
+ * import { GitHubReleaseFeed, BunResolver, NodeResolver } from "@effected/runtimes";
  * import { Effect, Layer } from "effect";
  * import { FetchHttpClient } from "effect/http";
  *
@@ -26,7 +26,7 @@
  *
  * const layer = Layer.mergeAll(
  *   NodeResolver.layer.pipe(Layer.provide(FetchHttpClient.layer)),
- *   BunResolver.layer.pipe(Layer.provide(GitHubClient.layerDefault)),
+ *   BunResolver.layer.pipe(Layer.provide(GitHubReleaseFeed.layerDefault)),
  * );
  *
  * Effect.runPromise(program.pipe(Effect.provide(layer)));
@@ -41,10 +41,10 @@ export {
 	AuthenticationError,
 	GitHubAuth,
 	type GitHubAuthShape,
-	GitHubClient,
-	type GitHubClientShape,
 	type GitHubError,
-	GitHubRelease,
+	GitHubReleaseEntry,
+	GitHubReleaseFeed,
+	type GitHubReleaseFeedShape,
 	GitHubTag,
 	type ListOptions,
 	NetworkError,

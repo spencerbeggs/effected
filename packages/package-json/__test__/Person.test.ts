@@ -289,3 +289,10 @@ describe("Person — stale wire provenance", () => {
 		}),
 	);
 });
+
+describe("Person's Schema identifier", () => {
+	it("is the package's own, so it never shares a $defs key with schema-org's Person", () => {
+		const document = Schema.toJsonSchemaDocument(Person);
+		assert.deepStrictEqual(Object.keys(document.definitions), ["PackageJsonPersonEncoded"]);
+	});
+});

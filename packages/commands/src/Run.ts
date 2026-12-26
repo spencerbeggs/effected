@@ -1528,9 +1528,11 @@ export class Run {
 	 * **The error holds the command's arguments.** `args`, the `message` that
 	 * renders them and `cause`, a copy of the platform's failure that shows no
 	 * more of the command than they do, have only the values of flags that look
-	 * like secrets removed, and the member's span ends with all three. A sensitive argument, a URL with a token in it included, belongs
-	 * in the command as a `Redacted`, which none of them shows. A shell string is
-	 * the `command` itself, and is held whole.
+	 * like secrets removed, and the member's span ends with all three. A
+	 * sensitive argument, a URL with a token in it included, belongs in the
+	 * command as a `Redacted`, which none of them shows. A shell string is the
+	 * `command` itself, and is held whole. A pipeline's error names its programs
+	 * and none of their arguments.
 	 *
 	 * **Nothing the child writes is read.** A `stdin`, `stdout` or `stderr` the
 	 * command leaves unset is `"ignore"` here, not core's default pipe, and in a

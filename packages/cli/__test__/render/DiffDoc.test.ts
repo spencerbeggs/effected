@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Doc, Render, Token } from "@effected/cli-kit";
-import { DocumentDiff } from "@effected/engine/schema";
+import { DocumentLineDiff } from "@effected/engine/schema";
 import { vi } from "vitest";
 import { DEFAULT_MAX_DIFF_LINES, DiffDoc } from "../../src/render/DiffDoc.js";
 
@@ -15,7 +15,7 @@ const ESC = "\u001B";
 
 const line = (kind: "context" | "add" | "remove", text: string, extra: object = {}) => ({ kind, text, ...extra });
 
-const sample: DocumentDiff = DocumentDiff.make({
+const sample: DocumentLineDiff = DocumentLineDiff.make({
 	hunks: [
 		{
 			oldStart: 1,
@@ -66,7 +66,7 @@ describe("DiffDoc", () => {
 
 	it("over maxLines truncates with an exact '… N more lines' tail", () => {
 		const lines = Array.from({ length: 10 }, (_, i) => line("add", `row ${i}`));
-		const diff: DocumentDiff = DocumentDiff.make({
+		const diff: DocumentLineDiff = DocumentLineDiff.make({
 			hunks: [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: 10, lines }],
 			unified: "",
 		});
@@ -81,7 +81,7 @@ describe("DiffDoc", () => {
 
 	it("a single hidden line reads '… 1 more line'", () => {
 		const lines = [line("add", "a"), line("add", "b")];
-		const diff: DocumentDiff = DocumentDiff.make({
+		const diff: DocumentLineDiff = DocumentLineDiff.make({
 			hunks: [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: 2, lines }],
 			unified: "",
 		});
@@ -92,7 +92,7 @@ describe("DiffDoc", () => {
 
 	it("the default cap is a named constant that applies when no option is given", () => {
 		const lines = Array.from({ length: DEFAULT_MAX_DIFF_LINES + 3 }, (_, i) => line("add", `r${i}`));
-		const diff: DocumentDiff = DocumentDiff.make({
+		const diff: DocumentLineDiff = DocumentLineDiff.make({
 			hunks: [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: lines.length, lines }],
 			unified: "",
 		});
@@ -100,7 +100,7 @@ describe("DiffDoc", () => {
 	});
 
 	it("expands each tab to two spaces, so a tab-indented document keeps the shape of a git diff", () => {
-		const diff: DocumentDiff = DocumentDiff.make({
+		const diff: DocumentLineDiff = DocumentLineDiff.make({
 			hunks: [
 				{
 					oldStart: 1,
@@ -140,7 +140,7 @@ describe("DiffDoc", () => {
 	});
 
 	it("expands a tab inside a line, not only the indent", () => {
-		const diff: DocumentDiff = DocumentDiff.make({
+		const diff: DocumentLineDiff = DocumentLineDiff.make({
 			hunks: [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: 1, lines: [line("add", "a\tb")] }],
 			unified: "",
 		});
@@ -148,7 +148,7 @@ describe("DiffDoc", () => {
 	});
 
 	it("a line with noNewline is followed by git's marker", () => {
-		const diff: DocumentDiff = DocumentDiff.make({
+		const diff: DocumentLineDiff = DocumentLineDiff.make({
 			hunks: [
 				{
 					oldStart: 1,
@@ -168,7 +168,7 @@ describe("DiffDoc", () => {
 
 	it("hostile text is data: escapes are removed and markup stays literal", () => {
 		const hostile = `${ESC}[2J${ESC}]8;;https://evil.test\u0007click${ESC}]8;;\u0007 **bold** [x](y) lone${ESC}end \u0007`;
-		const diff: DocumentDiff = DocumentDiff.make({
+		const diff: DocumentLineDiff = DocumentLineDiff.make({
 			hunks: [
 				{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: [line("remove", hostile), line("add", hostile)] },
 			],
@@ -190,7 +190,7 @@ describe("DiffDoc", () => {
 	});
 
 	it("a workflow command in the text is neutralized for a CI log", () => {
-		const diff: DocumentDiff = DocumentDiff.make({
+		const diff: DocumentLineDiff = DocumentLineDiff.make({
 			hunks: [{ oldStart: 1, oldLines: 0, newStart: 1, newLines: 1, lines: [line("add", "::error::boom")] }],
 			unified: "",
 		});

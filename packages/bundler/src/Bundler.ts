@@ -14,14 +14,14 @@ import { assertNoEntryCollisions, extractAmbientDts } from "./entries/ambient-dt
 import { deriveExportPaths } from "./entries/export-paths.js";
 import { createEntryName } from "./entries/extract.js";
 import { packageJsonEntries } from "./entries/package-json-entries.js";
-import { ConfigValidationError } from "./errors.js";
+import { BuildConfigError } from "./errors.js";
 import type { RunExeBuildOptions } from "./exe/build.js";
 import { normalizeExeOptions } from "./exe/config.js";
 import { computeExeFileName } from "./exe/filename.js";
 import { causeMessage } from "./internal/causeMessage.js";
 import { CAUSE_DEPTH, read } from "./internal/outputText.js";
 import { unveiled, veil } from "./internal/veil.js";
-import type { JsxConfig as ResolvedJsxConfig, TsconfigJsx } from "./jsx/config.js";
+import type { ResolvedJsxConfig, TsconfigJsx } from "./jsx/config.js";
 import { readTsconfigJsx, resolveJsxConfig } from "./jsx/config.js";
 import { builtConditionTargets, mismatchedBuiltTargets, stripBuiltCondition } from "./manifest/built-condition.js";
 import { buildEmittedManifest } from "./manifest/emit-manifest.js";
@@ -134,10 +134,10 @@ const failureMessage = (err: unknown): string => {
  * output ({@link failureMessage}), but its cause still holds it: manifest resolution's failure carries what a config
  * dependency's hook replay printed. So a `BundlerError` is rebuilt over `CatalogResolver.standIn` of its cause, and any
  * other value that reaches the span (a command error elected to a defect while the build's own recovery was skipped
- * under an interruption) goes through `CatalogResolver.standIn` itself. A `ConfigValidationError` holds no output.
+ * under an interruption) goes through `CatalogResolver.standIn` itself. A `BuildConfigError` holds no output.
  */
 const withoutOutput = (error: unknown): unknown => {
-	if (error instanceof ConfigValidationError) return error;
+	if (error instanceof BuildConfigError) return error;
 	if (!(error instanceof BundlerError)) return CatalogResolver.standIn(error);
 	if (error.cause === undefined) return error;
 	const cause = CatalogResolver.standIn(error.cause);
@@ -263,8 +263,7 @@ function deriveProdGroups(
 	return { groups: resolution.groups.map((g) => ({ id: g.id, name: g.name })), resolution };
 }
 
-const overridesError = (reason: string): ConfigValidationError =>
-	new ConfigValidationError({ path: "overrides", reason });
+const overridesError = (reason: string): BuildConfigError => new BuildConfigError({ path: "overrides", reason });
 
 /** The partitions, base entries and export-key sets that per-entry overrides produce. */
 function partitionOverrides(
@@ -344,7 +343,7 @@ function validateCopy(config: PackageBuildConfig, hasJsEntries: boolean, path: P
 	const { isAbsolute, relative, resolve, sep } = path;
 	if (config.copy.length === 0) return;
 	if (!hasJsEntries && config.exe !== undefined) {
-		throw new ConfigValidationError({
+		throw new BuildConfigError({
 			path: "copy",
 			reason: "a package that only compiles a binary runs no JS pass, so nothing would copy these files",
 		});
@@ -353,7 +352,7 @@ function validateCopy(config: PackageBuildConfig, hasJsEntries: boolean, path: P
 		if (typeof entry === "string" || entry.to === undefined) continue;
 		const fromPkg = relative("/pkg", resolve("/pkg", entry.to));
 		if (isAbsolute(entry.to) || fromPkg === ".." || fromPkg.startsWith(`..${sep}`)) {
-			throw new ConfigValidationError({
+			throw new BuildConfigError({
 				path: "copy",
 				reason: `"to" must stay inside the group's pkg/ directory (got "${entry.to}")`,
 			});
@@ -558,7 +557,7 @@ const runBuild = Effect.fnUntraced(function* (
 			// A package's exports["."] resolves to exactly one SEA, so the manifest rewrite below reads the first spec and
 			// target. Reject anything else rather than program the manifest for only the first binary.
 			if (config.exe !== undefined && (exeSpecs.length !== 1 || (exeSpecs[0]?.targets.length ?? 0) !== 1)) {
-				throw new ConfigValidationError({
+				throw new BuildConfigError({
 					path: "exe",
 					reason: `exe build requires exactly one binary with one target (got ${exeSpecs.length} spec(s), ${exeSpecs[0]?.targets.length ?? 0} target(s) on the first). A package's exports["."] resolves to a single SEA — cross-platform binaries must each ship as their own per-platform package.`,
 				});
@@ -586,7 +585,7 @@ const runBuild = Effect.fnUntraced(function* (
 			assertBuildableConditionExports(pkg.exports, config.exe !== undefined ? { exeSource: exeEntrySource } : {});
 			// A types-only package has nothing for the JS pass to build, and tsdown would throw an opaque "No input files".
 			if (ambient.length > 0 && !hasJsEntries && config.exe === undefined) {
-				throw new ConfigValidationError({
+				throw new BuildConfigError({
 					path: "exports",
 					reason:
 						"a types-only package with only ambient .d.ts exports is not supported — add at least one JS entry (or an exe) alongside the ambient declarations",
@@ -866,7 +865,7 @@ export class Bundler {
 	 *
 	 * @remarks
 	 * It writes nothing to stdout; rendering the report belongs to the caller. A structurally invalid config fails
-	 * {@link ConfigValidationError} before any build work, and anything thrown afterwards fails
+	 * {@link BuildConfigError} before any build work, and anything thrown afterwards fails
 	 * {@link BundlerError} naming the phase. Both paths write `issues.json` stamped `buildOk: false` first.
 	 *
 	 * The build's own reads and writes (`package.json`, the package's tsconfig, `targets.json`, `issues.json`, the
@@ -885,34 +884,33 @@ export class Bundler {
 	 */
 	static readonly build: (
 		options: BundlerBuildOptions,
-	) => Effect.Effect<BundlerBuildResult, BundlerError | ConfigValidationError, FileSystem.FileSystem | Path.Path> =
-		unveiled(
-			Effect.fn("effected.bundler.Bundler.build")(function* (options: BundlerBuildOptions) {
-				const collector = new BuildCollector();
-				const progress: BuildProgress = { phase: "validate", packageName: "unknown" };
-				const snapshot = (): BuildReport =>
-					collector.snapshot(progress.packageName)[0] ??
-					BuildReport.make({ package: progress.packageName, targetGroups: [] });
-				const tracker = new PassTracker(collector, options.onProgress);
-				const { issuesPath, targetsPath } = yield* runBuild(options, collector, progress, tracker).pipe(
-					// A typed failure and a thrown value alike end the build: the ported modules throw, the effectful ones fail.
-					Effect.catchCause((cause) => {
-						// An interrupt-only cause carries no failure, so it is re-raised as is.
-						if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause as Cause.Cause<never>);
-						const err = Cause.squash(cause);
-						return Effect.fail(
-							err instanceof ConfigValidationError
-								? err
-								: BundlerError.make({
-										phase: progress.phase,
-										message: failureMessage(err),
-										cause: err,
-										report: snapshot(),
-									}),
-						);
-					}),
-				);
-				return BundlerBuildResult.make({ report: snapshot(), issuesPath, targetsPath });
-			}, veil(withoutOutput)),
-		);
+	) => Effect.Effect<BundlerBuildResult, BundlerError | BuildConfigError, FileSystem.FileSystem | Path.Path> = unveiled(
+		Effect.fn("effected.bundler.Bundler.build")(function* (options: BundlerBuildOptions) {
+			const collector = new BuildCollector();
+			const progress: BuildProgress = { phase: "validate", packageName: "unknown" };
+			const snapshot = (): BuildReport =>
+				collector.snapshot(progress.packageName)[0] ??
+				BuildReport.make({ package: progress.packageName, targetGroups: [] });
+			const tracker = new PassTracker(collector, options.onProgress);
+			const { issuesPath, targetsPath } = yield* runBuild(options, collector, progress, tracker).pipe(
+				// A typed failure and a thrown value alike end the build: the ported modules throw, the effectful ones fail.
+				Effect.catchCause((cause) => {
+					// An interrupt-only cause carries no failure, so it is re-raised as is.
+					if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause as Cause.Cause<never>);
+					const err = Cause.squash(cause);
+					return Effect.fail(
+						err instanceof BuildConfigError
+							? err
+							: BundlerError.make({
+									phase: progress.phase,
+									message: failureMessage(err),
+									cause: err,
+									report: snapshot(),
+								}),
+					);
+				}),
+			);
+			return BundlerBuildResult.make({ report: snapshot(), issuesPath, targetsPath });
+		}, veil(withoutOutput)),
+	);
 }

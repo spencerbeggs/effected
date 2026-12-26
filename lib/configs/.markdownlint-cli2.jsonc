@@ -89,6 +89,9 @@
 		"**/CHANGELOG.md",
 		"**/.claude/plans",
 		"**/.claude/worktrees",
+		// Skills pnpm links in from node_modules. The glob follows the links, and --fix would write to the installed package.
+		"**/.claude/skills/rolldown-pnpm-config",
+		"**/.claude/skills/tsdown",
 		"**/docs/superpowers",
 		"**/__test__/**/fixtures/**",
 		"**/__fixtures__/**",

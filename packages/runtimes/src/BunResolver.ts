@@ -4,7 +4,7 @@ import type { InvalidRangeError } from "@effected/semver";
 import { SemVer } from "@effected/semver";
 import type { Layer } from "effect";
 import { Context, Effect, Schema } from "effect";
-import type { GitHubClient, GitHubError } from "./GitHub.js";
+import type { GitHubError, GitHubReleaseFeed } from "./GitHub.js";
 import { bunDefaults } from "./internal/defaults/bun.js";
 import type { GitHubRuntimeShape } from "./internal/githubRuntime.js";
 import { build } from "./internal/githubRuntime.js";
@@ -93,7 +93,7 @@ export class BunResolver extends Context.Service<
 	 * `resolve` and shared by every later (and concurrent) one; a fallback to
 	 * the snapshot is memoized like any other successful population.
 	 */
-	static readonly layer: Layer.Layer<BunResolver, never, GitHubClient> = mk(this, (index, live, offline) =>
+	static readonly layer: Layer.Layer<BunResolver, never, GitHubReleaseFeed> = mk(this, (index, live, offline) =>
 		populateAuto(index, "bun", live, offline),
 	);
 
@@ -106,7 +106,7 @@ export class BunResolver extends Context.Service<
 	 * Resolves running concurrently share one fetch and its outcome, so when
 	 * that fetch fails, every one of them fails with its `FreshnessError`.
 	 */
-	static readonly layerFresh: Layer.Layer<BunResolver, never, GitHubClient> = mk(this, (index, live) =>
+	static readonly layerFresh: Layer.Layer<BunResolver, never, GitHubReleaseFeed> = mk(this, (index, live) =>
 		populateFresh(index, "bun", live),
 	);
 
@@ -132,7 +132,7 @@ function mk<E extends FreshnessError, RIn>(
 	tag: Context.Key<BunResolver, GitHubRuntimeShape>,
 	strategy: (
 		index: ReleaseIndex<BunRelease>,
-		live: Effect.Effect<ReadonlyArray<BunRelease>, GitHubError, GitHubClient>,
+		live: Effect.Effect<ReadonlyArray<BunRelease>, GitHubError, GitHubReleaseFeed>,
 		offline: Effect.Effect<ReadonlyArray<BunRelease>>,
 	) => Effect.Effect<void, E, RIn>,
 ): Layer.Layer<BunResolver, never, RIn> {

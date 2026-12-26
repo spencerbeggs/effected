@@ -1,7 +1,6 @@
 ---
 name: effect-developer
-description: |
-  Use when writing new Effect v4 code — Schema classes, Context.Service services and Layer wiring, typed error handling, CLIs, MCP servers, or any idiomatic v4 implementation work. The main agent should delegate feature implementation in Effect to this agent; it carries the `effect`, `effected-packages` and `effect-testing` skills and the discipline of verifying every API against the installed `effect` rather than v3 memory.
+description: "Use when writing or extending Effect v4 code: Schema classes, Context.Service services and Layer wiring, typed errors, CLIs, MCP servers, or any feature built on Effect. Delegate the whole implementation task to it."
 tools:
   - read
   - edit
@@ -112,8 +111,9 @@ beats nothing at all — write the control first and watch it fail.
      tool, run it with `write` over the paths you changed. A repo-wide script such as `lint:fix` rewrites
      every file, other agents' uncommitted work in a shared tree included;
      keep it for a deliberate whole-repo pass.
-   + When you run vitest directly, read both the `Tests:` line and the exit
-     code. A run that collects nothing prints `Tests: 0/0 passed` and exits 1,
+   + When you run vitest directly, read both the summary line and the exit
+     code. One project ends with `Tests: N/N passed`, two or more with
+     `Total: N/N passed`. A run that collects nothing prints `Tests: 0/0 passed` and exits 1,
      so the line alone reads green.
    + Do not report done on unverified code.
 5. **Simplify, then verify again.** Once the change is green and before you

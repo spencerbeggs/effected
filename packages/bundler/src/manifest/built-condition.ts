@@ -1,5 +1,5 @@
 // packages/bundler/src/manifest/built-condition.ts
-import { ConfigValidationError } from "../errors.js";
+import { BuildConfigError } from "../errors.js";
 import type { Json } from "./transform.js";
 
 /**
@@ -19,8 +19,8 @@ export const BUILT_CONDITION = "effected-built";
 /** The prefix every built-condition target must carry: the build's one output tree. */
 const BUILT_PREFIX = "./dist/prod/";
 
-const conditionError = (exportKey: string, reason: string): ConfigValidationError =>
-	new ConfigValidationError({ path: `exports."${exportKey}".${BUILT_CONDITION}`, reason });
+const conditionError = (exportKey: string, reason: string): BuildConfigError =>
+	new BuildConfigError({ path: `exports."${exportKey}".${BUILT_CONDITION}`, reason });
 
 const isRecord = (value: unknown): value is Json =>
 	value !== null && typeof value === "object" && !Array.isArray(value);

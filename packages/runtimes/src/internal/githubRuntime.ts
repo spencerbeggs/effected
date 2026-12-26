@@ -6,7 +6,7 @@ import type { InvalidRangeError, SemVer } from "@effected/semver";
 import type { Context, DateTime } from "effect";
 import { Effect, Layer, Option } from "effect";
 import type { GitHubError } from "../GitHub.js";
-import { GitHubClient } from "../GitHub.js";
+import { GitHubReleaseFeed } from "../GitHub.js";
 import type {
 	FreshnessError,
 	Increments,
@@ -62,14 +62,14 @@ export interface GitHubRuntimeSpec<Self, R extends { readonly version: SemVer }>
  * by the next resolve.
  *
  * The strategy's requirements still flow out into the layer's (`layerOffline`
- * requires no `GitHubClient`), and its error channel flows into `resolve`'s —
+ * requires no `GitHubReleaseFeed`), and its error channel flows into `resolve`'s —
  * stated by the types, not asserted by a cast.
  */
 export const build = <Self, R extends { readonly version: SemVer }, E extends FreshnessError, RIn>(
 	spec: GitHubRuntimeSpec<Self, R>,
 	strategy: (
 		index: ReleaseIndex.ReleaseIndex<R>,
-		live: Effect.Effect<ReadonlyArray<R>, GitHubError, GitHubClient>,
+		live: Effect.Effect<ReadonlyArray<R>, GitHubError, GitHubReleaseFeed>,
 		offline: Effect.Effect<ReadonlyArray<R>>,
 	) => Effect.Effect<void, E, RIn>,
 ): Layer.Layer<Self, never, RIn> => {
@@ -81,9 +81,9 @@ export const build = <Self, R extends { readonly version: SemVer }, E extends Fr
 			const index = yield* ReleaseIndex.make<R>();
 
 			// The client is pulled from the context inside `live`, so only the
-			// strategies that actually fetch carry a `GitHubClient` requirement.
+			// strategies that actually fetch carry a `GitHubReleaseFeed` requirement.
 			const live = Effect.gen(function* () {
-				const client = yield* GitHubClient;
+				const client = yield* GitHubReleaseFeed;
 				const raw = yield* fetchGitHubReleases(client, owner, repo);
 				return yield* buildReleases(raw, make);
 			});

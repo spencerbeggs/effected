@@ -18,7 +18,7 @@ A map from a target id (`npm`, `github` or a custom key) to one of:
 - `provenance` forces the attestation on or off, over the registry-derived default.
 - `github: true` needs a scoped base name.
 
-The build fails `ConfigValidationError` at `publishConfig.targets.<id>` on a target it cannot resolve, and on an empty `targets` map.
+The build fails `BuildConfigError` at `publishConfig.targets.<id>` on a target it cannot resolve, and on an empty `targets` map.
 
 ## Groups
 

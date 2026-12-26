@@ -1,5 +1,5 @@
 // Hand-built views shared by the renderer tests, with the numbers the design's mock-ups use.
-import { DocumentDiff } from "@effected/engine/schema";
+import { DocumentLineDiff } from "@effected/engine/schema";
 import type { Issue, RunView } from "../../src/render/RunView.js";
 
 const TIMESTAMP = "2026-12-03T14:02:11Z";
@@ -199,7 +199,7 @@ export const actionCheckDrift: RunView = {
 };
 
 const diffOf = (removed: string, added: string) =>
-	DocumentDiff.make({
+	DocumentLineDiff.make({
 		hunks: [
 			{
 				oldStart: 4,

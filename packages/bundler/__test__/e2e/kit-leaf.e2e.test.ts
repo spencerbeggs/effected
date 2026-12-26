@@ -293,7 +293,7 @@ describe.skipIf(!SPIKE_ENABLED)("cli-kit from source siblings", () => {
 
 				// Inlining a sibling with no build is refused before any pass: tsgo cannot declare its source.
 				const refused = yield* Effect.flip(buildCliKit(cwd, { bundledPackages: ["@effected/env"] }));
-				assert.strictEqual(refused._tag, "ConfigValidationError");
+				assert.strictEqual(refused._tag, "BuildConfigError");
 				assert.include(refused.message, "Build @effected/env first");
 
 				// Once it is built, the same config inlines it through the source link. That is also the control for the

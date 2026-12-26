@@ -1,5 +1,5 @@
 // Whether a package is installed, asked of a `require.resolve`-shaped
-// function. Shared by `PrebuiltBinary` and `ModuleResolution`, which both must
+// function. Shared by `PrebuiltBinary` and `ModuleResolver`, which both must
 // tell an absent package from an installed one that does not resolve.
 // Platform-free.
 

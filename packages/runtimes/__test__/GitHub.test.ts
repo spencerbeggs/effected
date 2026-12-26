@@ -5,7 +5,7 @@ import { TestClock } from "effect/testing";
 import {
 	AuthenticationError,
 	GitHubAuth,
-	GitHubClient,
+	GitHubReleaseFeed,
 	NetworkError,
 	RateLimitError,
 	ResponseParseError,
@@ -34,7 +34,7 @@ const json = (body: unknown, init: ResponseInit = {}): Response =>
  * bypassed every one of those.
  */
 const withFetch = (fake: typeof globalThis.fetch) =>
-	GitHubClient.layer.pipe(
+	GitHubReleaseFeed.layer.pipe(
 		Layer.provide(
 			Layer.mergeAll(
 				GitHubAuth.anonymous,
@@ -43,7 +43,7 @@ const withFetch = (fake: typeof globalThis.fetch) =>
 		),
 	);
 
-describe("GitHubClient", () => {
+describe("GitHubReleaseFeed", () => {
 	it.effect("pages until a short page arrives", () =>
 		Effect.gen(function* () {
 			const seen: string[] = [];
@@ -56,7 +56,7 @@ describe("GitHubClient", () => {
 			};
 
 			const releases = yield* Effect.gen(function* () {
-				const client = yield* GitHubClient;
+				const client = yield* GitHubReleaseFeed;
 				return yield* client.listReleases("oven-sh", "bun", { perPage: 2 });
 			}).pipe(Effect.provide(withFetch(fake)));
 
@@ -77,7 +77,7 @@ describe("GitHubClient", () => {
 			};
 
 			yield* Effect.gen(function* () {
-				const client = yield* GitHubClient;
+				const client = yield* GitHubReleaseFeed;
 				return yield* client.listReleases("oven-sh", "bun", { perPage: 1, pages: 3 });
 			}).pipe(Effect.provide(withFetch(fake)));
 
@@ -89,7 +89,7 @@ describe("GitHubClient", () => {
 		Effect.gen(function* () {
 			const fake: typeof globalThis.fetch = async () => json({}, { status: 401 });
 			const listTags = Effect.gen(function* () {
-				const client = yield* GitHubClient;
+				const client = yield* GitHubReleaseFeed;
 				return yield* client.listTags("oven-sh", "bun");
 			});
 
@@ -104,7 +104,7 @@ describe("GitHubClient", () => {
 			const authed = yield* Effect.flip(
 				listTags.pipe(
 					Effect.provide(
-						GitHubClient.layer.pipe(
+						GitHubReleaseFeed.layer.pipe(
 							Layer.provide(
 								Layer.mergeAll(
 									GitHubAuth.token(Redacted.make("a-token")),
@@ -145,7 +145,7 @@ describe("GitHubClient", () => {
 			const fiber = yield* Effect.forkChild(
 				Effect.flip(
 					Effect.gen(function* () {
-						const client = yield* GitHubClient;
+						const client = yield* GitHubReleaseFeed;
 						return yield* client.listReleases("oven-sh", "bun", { pages: 1 });
 					}).pipe(Effect.provide(withFetch(fake))),
 				),
@@ -165,7 +165,7 @@ describe("GitHubClient", () => {
 			const fake: typeof globalThis.fetch = async () => json({}, { status: 500 });
 			const error = yield* Effect.flip(
 				Effect.gen(function* () {
-					const client = yield* GitHubClient;
+					const client = yield* GitHubReleaseFeed;
 					return yield* client.listTags("oven-sh", "bun");
 				}).pipe(Effect.provide(withFetch(fake))),
 			);
@@ -179,7 +179,7 @@ describe("GitHubClient", () => {
 			const fake: typeof globalThis.fetch = async () => json([{ nonsense: true }]);
 			const error = yield* Effect.flip(
 				Effect.gen(function* () {
-					const client = yield* GitHubClient;
+					const client = yield* GitHubReleaseFeed;
 					return yield* client.listReleases("oven-sh", "bun");
 				}).pipe(Effect.provide(withFetch(fake))),
 			);
@@ -207,7 +207,7 @@ describe("GitHubClient", () => {
 
 			const fiber = yield* Effect.forkChild(
 				Effect.gen(function* () {
-					const client = yield* GitHubClient;
+					const client = yield* GitHubReleaseFeed;
 					return yield* client.listReleases("oven-sh", "bun", { pages: 1 });
 				}).pipe(Effect.provide(withFetch(fake))),
 			);
@@ -238,7 +238,7 @@ describe("GitHubClient", () => {
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(
 					Effect.gen(function* () {
-						const client = yield* GitHubClient;
+						const client = yield* GitHubReleaseFeed;
 						return yield* client.listTags("oven-sh", "bun");
 					}).pipe(Effect.provide(withFetch(async () => forbidden()))),
 				);
@@ -262,7 +262,7 @@ describe("GitHubClient", () => {
 				const fiber = yield* Effect.forkChild(
 					Effect.flip(
 						Effect.gen(function* () {
-							const client = yield* GitHubClient;
+							const client = yield* GitHubReleaseFeed;
 							return yield* client.listTags("oven-sh", "bun");
 						}).pipe(Effect.provide(withFetch(fake))),
 					),
@@ -293,7 +293,7 @@ describe("GitHubClient", () => {
 				const fiber = yield* Effect.forkChild(
 					Effect.flip(
 						Effect.gen(function* () {
-							const client = yield* GitHubClient;
+							const client = yield* GitHubReleaseFeed;
 							return yield* client.listTags("oven-sh", "bun");
 						}).pipe(Effect.provide(withFetch(fake))),
 					),
@@ -326,7 +326,7 @@ describe("GitHubClient", () => {
 				const fiber = yield* Effect.forkChild(
 					Effect.flip(
 						Effect.gen(function* () {
-							const client = yield* GitHubClient;
+							const client = yield* GitHubReleaseFeed;
 							return yield* client.listTags("oven-sh", "bun");
 						}).pipe(Effect.provide(withFetch(fake))),
 					),
@@ -367,7 +367,7 @@ describe("GitHubClient", () => {
 
 		const listWith = (fake: typeof globalThis.fetch) =>
 			Effect.gen(function* () {
-				const client = yield* GitHubClient;
+				const client = yield* GitHubReleaseFeed;
 				return yield* client.listReleases("oven-sh", "bun", { pages: 1 });
 			}).pipe(Effect.provide(withFetch(fake)));
 

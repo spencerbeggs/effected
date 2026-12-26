@@ -5,7 +5,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, assert, describe, it } from "@effect/vitest";
 import { Effect, Path } from "effect";
 import { packageNameOf, resolveBundledSiblings, siblingPaths } from "../../src/dts/bundled-siblings.js";
-import { ConfigValidationError } from "../../src/errors.js";
+import { BuildConfigError } from "../../src/errors.js";
 import { buildTargetGroups } from "../../src/passes/build-target-groups.js";
 
 // The resolver follows real node_modules links by realpath, so it runs on the host disk.
@@ -104,7 +104,7 @@ describe("resolveBundledSiblings", () => {
 		const { cwd } = workspace();
 		for (const entry of ["@x/a", "@x/a/deep/thing"]) {
 			const failure = await resolve(cwd, [entry]).catch((cause: unknown) => cause);
-			assert.instanceOf(failure, ConfigValidationError);
+			assert.instanceOf(failure, BuildConfigError);
 			assert.strictEqual(failure.path, "bundledPackages");
 			assert.include(failure.message, "Build @x/a first");
 			assert.include(failure.message, 'dependsOn: ["^build"]');
@@ -160,7 +160,7 @@ describe("buildTargetGroups resolving a bundled sibling", () => {
 	it("fails an unbuilt sibling before any pass when the declaration pass will read it", async () => {
 		const { cwd } = workspace();
 		const { builds, failure } = await run(cwd, true);
-		assert.instanceOf(failure, ConfigValidationError);
+		assert.instanceOf(failure, BuildConfigError);
 		assert.strictEqual(builds, 0);
 	});
 

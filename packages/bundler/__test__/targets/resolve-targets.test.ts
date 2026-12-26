@@ -71,12 +71,12 @@ describe("resolveTargets", () => {
 		);
 	});
 
-	it("throws a ConfigValidationError (typed) on a dangling from", () => {
+	it("throws a BuildConfigError (typed) on a dangling from", () => {
 		try {
 			resolveTargets({ targets: { x: { from: "nope", registry: "https://r" } }, baseName: "x" });
 			assert.fail("should have thrown");
 		} catch (e) {
-			assert.strictEqual((e as { _tag?: string })._tag, "ConfigValidationError");
+			assert.strictEqual((e as { _tag?: string })._tag, "BuildConfigError");
 		}
 	});
 
@@ -174,12 +174,12 @@ describe("resolveTargets", () => {
 			assert.strictEqual(pnpr?.releases, "all");
 		});
 
-		it("throws a ConfigValidationError on an unknown releases value", () => {
+		it("throws a BuildConfigError on an unknown releases value", () => {
 			try {
 				resolveTargets({ targets: { npm: { releases: "beta" as never } }, baseName: "x" });
 				assert.fail("should have thrown");
 			} catch (e) {
-				assert.strictEqual((e as { _tag?: string })._tag, "ConfigValidationError");
+				assert.strictEqual((e as { _tag?: string })._tag, "BuildConfigError");
 				assert.strictEqual((e as { path?: string }).path, "publishConfig.targets.npm.releases");
 			}
 		});

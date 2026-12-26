@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
-import { ModuleResolution } from "@effected/commands/node-sync";
+import { ModuleResolver } from "@effected/commands/node-sync";
 import { Console, Effect, Option } from "effect";
 import { holdChalkLevel } from "../../src/ui/internal/ink.js";
 import { esmResolve, inkChalk } from "../../src/ui/internal/inkChalk.js";
@@ -8,7 +8,7 @@ import { esmResolve, inkChalk } from "../../src/ui/internal/inkChalk.js";
 /** Ink's entry as the loader resolves it, from the loader's own module. */
 const inkEntry = (esm: ((specifier: string) => string) | undefined): string =>
 	Option.getOrThrow(
-		ModuleResolution.resolve("ink", { from: new URL("../../src/ui/internal/inkChalk.ts", import.meta.url), esm }),
+		ModuleResolver.resolve("ink", { from: new URL("../../src/ui/internal/inkChalk.ts", import.meta.url), esm }),
 	);
 
 import { capturing } from "../helpers/live.js";

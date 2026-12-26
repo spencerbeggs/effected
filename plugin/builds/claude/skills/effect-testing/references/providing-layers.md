@@ -1,59 +1,11 @@
 # Providing layers — memoization, `layerNoop`, memfs and faulting one method
 
-## In brief
-
-`layer(...)` applies to **any service in a test's `R` — owned or consumed**
-(`layer(Foo.layer)((it) => { it.effect("gets foo", () => …) })`); a package that
-owns no services but consumes `Path.Path` or `FileSystem.FileSystem` needs
-suite-boundary layers most.
-
-**`layer()` memoizes; plain `Effect.provide` does NOT.** `layer` builds once per
-group and closes in `afterAll`; a per-test `.pipe(Effect.provide(L))` rebuilds
-per test. **Per-test provide is the SAFE default; collapsing onto `layer()` is
-the RISKY move**: state is cumulative across the group (`TestClock.adjust`,
-in-memory stores, TTLs, `TestConsole.logLines`), so a clock-driving test never
-lives in a `layer()` block. A mock service is a test `Layer` swapped at this
-boundary, never inside a test body. Before you collapse per-test provides or
-nest a variant inside a provided helper, load
-[providing-layers.md](./providing-layers.md): nested provides
-memoize by reference, so a fault-injected variant can silently run the REAL
-services.
-
-- **A `FileSystem` double is `@effected/memfs`, never a `layerNoop` stub and
-  never a hand-rolled `node:fs` port stub.** The one exception is an oracle test
-  that runs a third-party engine reading `node:fs` itself.
-- **Every `Effect.provide` of a memfs layer re-seeds a fresh volume**, so assert
-  inside the one provide or provide a pinned `handle.layer`.
-- **A layer that resolves `FileSystem` when it is built (`Git.layer`) ignores a
-  memfs layer provided around a later call**: build it over the volume,
-  `Git.layer.pipe(Layer.provide(Layer.mergeAll(spawner.layer, handle.layer)))`.
-- **A service on `@effected/store` is tested over its real implementation** via
-  a `layerMemory()` factory over `Store.layerTest`; an app on `@effected/app`
-  over `AppTest.layer(options)`.
-- **Every stub effect goes through `Effect.suspend`** — an eager recorder logs
-  calls that never executed ([false-greens.md](./false-greens.md)).
-
-Before you write a filesystem test, load [memfs.md](./memfs.md)
-for the memfs form, seeds and faults, and
-[providing-layers.md](./providing-layers.md) for a worked suite.
-
-**Faulting ONE method of a real layer** is `Layer.effect` + spread the base +
-`Layer.provide(base)`, with `Layer.updateService` as the shorter form and
-`Layer.mock` for partial stubs that die loudly — never `layerNoop`. Before you
-fault-inject, load [fault-injection.md](./fault-injection.md): there
-are three ways to get the spread wrong.
-
-**The env seam: swap `ConfigProvider`, never `process.env`.**
-`ConfigProvider.ConfigProvider` is a `Context.Reference`, so a test replaces it
-with `Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: record })))`;
-an empty record is the "variable unset" case. Never mutate `process.env` in
-`beforeEach`. Worked example →
-[env-seam.md](./env-seam.md).
-
 Loaded from [effect-testing](../SKILL.md). The decision points behind `layer(...)`: what
 it memoizes, when a per-test `Effect.provide` is the safer shape, how the
 `layerNoop` stub answers unstubbed members, and how a `FileSystem` double is
-chosen.
+chosen. A package that owns no service but consumes `Path.Path` or
+`FileSystem.FileSystem` needs these suite-boundary layers most. For code that
+reads `Config`, see [env-seam.md](./env-seam.md).
 
 ## `layer()` memoizes; plain `Effect.provide` does NOT. That asymmetry is the whole decision
 

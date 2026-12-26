@@ -8,7 +8,7 @@ import { SemVer } from "@effected/semver";
 import type { DateTime } from "effect";
 import { Effect, Option, Schema } from "effect";
 import type { HttpClient } from "effect/http";
-import type { GitHubClient, GitHubError } from "../GitHub.js";
+import type { GitHubError, GitHubReleaseFeed } from "../GitHub.js";
 import { mapHttpFailure } from "../GitHub.js";
 import { NodeRelease } from "../NodeRelease.js";
 import type { NodeScheduleData } from "../NodeSchedule.js";
@@ -116,7 +116,7 @@ export const buildNodeReleases = (
  * Bun and Deno differ only by a repository name and a tag prefix.
  */
 export const fetchGitHubReleases = (
-	client: GitHubClient["Service"],
+	client: GitHubReleaseFeed["Service"],
 	owner: string,
 	repo: string,
 ): Effect.Effect<ReadonlyArray<RawRelease>, GitHubError> =>

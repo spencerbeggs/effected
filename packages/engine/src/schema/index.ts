@@ -26,7 +26,7 @@ export {
 	CatalogConflict,
 	CatalogReport,
 	CatalogSliceReport,
-	DocumentDiff,
+	DocumentLineDiff,
 	InvalidSlice,
 	LineDiffHunkSchema,
 	LineDiffLineSchema,

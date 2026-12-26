@@ -8,10 +8,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-28T18:00:23Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: 6d253355e54940b9
+    body: 48fe5a5657b305c9
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -51,9 +51,9 @@ their own layer. Nothing in the consuming applications needs it today —
 this is a recorded deviation from what the predecessor offered, not an
 oversight to "fix" by adding a dependency.
 
-`GitHubClient` is scoped honestly around this: the JSON-over-HTTP
+`GitHubReleaseFeed` is scoped honestly around this: the JSON-over-HTTP
 machinery lives in `internal/http.ts`, and the unauthenticated Node
-fetchers use it without auth headers, while `GitHubClient` itself keeps
+fetchers use it without auth headers, while `GitHubReleaseFeed` itself keeps
 only the authenticated REST list operations Bun and Deno need.
 `GitHub.ts` owns the HTTP error family — one concept, a typed HTTP
 transport failure — which the unauthenticated fetchers reuse rather than

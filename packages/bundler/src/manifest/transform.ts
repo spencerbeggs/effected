@@ -2,7 +2,7 @@
 import { PackageJsonFormat } from "@effected/package-json";
 import { ambientOutName, classifyDtsExport, mixedDtsExportError } from "../entries/ambient-dts.js";
 import { createEntryName, resolveToTypeScript } from "../entries/extract.js";
-import { ConfigValidationError } from "../errors.js";
+import { BuildConfigError } from "../errors.js";
 
 /** @public */
 export type Json = Record<string, unknown>;
@@ -184,8 +184,8 @@ const stringTargets = (value: unknown): ReadonlyArray<string> =>
 /** Whether `value`, at any depth, holds a build source (a TS source or a `./dist/*.js` reference). */
 const holdsTsSource = (value: unknown): boolean => stringTargets(value).some(isBuildSource);
 
-const conditionObjectError = (exportKey: string, reason: string): ConfigValidationError =>
-	new ConfigValidationError({ path: `exports."${exportKey}"`, reason });
+const conditionObjectError = (exportKey: string, reason: string): BuildConfigError =>
+	new BuildConfigError({ path: `exports."${exportKey}"`, reason });
 
 /**
  * The TS source a condition-object export value names, when it names one the manifest can rewrite;
@@ -196,7 +196,7 @@ const conditionObjectError = (exportKey: string, reason: string): ConfigValidati
  * emits `foo.js`). So a condition object whose every condition is one of those three, each naming that
  * same TS source, maps unambiguously onto the export key's own conditions and is rewritten exactly as
  * the bare-string form is. Any other shape holding a TS source is refused with a
- * {@link ConfigValidationError} rather than rewritten, because the manifest would point at files the
+ * {@link BuildConfigError} rather than rewritten, because the manifest would point at files the
  * build never writes: two different sources (only the first is built), a condition the entry pass
  * does not read (`node`, `browser`, `require`, ...; write the bare string and configure dual output
  * instead of a hand-written `require`), or a nested condition object.
@@ -259,7 +259,7 @@ interface BuildableExportsOptions {
  * Refuse, before any build work, every subpath export {@link transformExports} would refuse as an
  * unbuildable condition object (see {@link conditionObjectSource}), every build source written as a
  * `*` pattern, and, for an exe build, every condition object naming the exe source. `Bundler.build`
- * calls it beside the ambient `.d.ts` validation, so the refusal is a {@link ConfigValidationError} up
+ * calls it beside the ambient `.d.ts` validation, so the refusal is a {@link BuildConfigError} up
  * front rather than a throw from inside the JS pass's manifest plugin; the transform keeps its own
  * throws as a backstop. Walks the same keys the transform rewrites, skipping `.json`/`.d.ts` keys and
  * ambient exports; a mixed `.d.ts` export is left to `extractAmbientDts`, which runs first.
@@ -311,13 +311,13 @@ export function assertBuildableConditionExports(exports: unknown, options: Build
  * A condition-object value whose flat `import`/`default`/`types` conditions all name one TS source
  * (`"./foo": { "import": "./src/foo.ts" }`) is rewritten like the bare string, named after the export
  * key as the entry pass names it. Any other condition object holding a TS source throws
- * {@link ConfigValidationError}, since its targets would never be built; one holding none passes
+ * {@link BuildConfigError}, since its targets would never be built; one holding none passes
  * through as authored.
  *
  * A subpath target written as the built path, `./dist/foo.js`, is a build source too: the entry pass
  * builds it from `./src/foo.ts` and names the output after the export key, so it is rewritten exactly
  * as `./src/foo.ts` would be. A build source holding a `*` (`./dist/*.js`, `./src/*.ts`) throws
- * {@link ConfigValidationError}, since the build emits one entry per key from one literal source.
+ * {@link BuildConfigError}, since the build emits one entry per key from one literal source.
  * @public
  */
 export function transformExports(

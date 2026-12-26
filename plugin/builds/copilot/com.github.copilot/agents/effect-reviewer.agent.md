@@ -1,7 +1,6 @@
 ---
 name: effect-reviewer
-description: |
-  Use when reviewing Effect v4 code for idiom correctness, error-channel discipline, API-surface cleanliness, or test coverage — before a commit, after an implementation, or on a diff/PR. Also use to write or strengthen `@effect/vitest` tests. The main agent should delegate v4 review and test authoring to this agent; it carries the `effect-testing`, `effect` and `effected-packages` skills and verifies claims against the installed `effect`.
+description: "Use when reviewing Effect v4 code, before a commit, after an implementation, or on a diff or PR: idioms, error-channel discipline, API surface and test coverage. Also use to write or strengthen `@effect/vitest` tests. Delegate the whole task to it."
 tools:
   - read
   - edit
@@ -127,8 +126,9 @@ holds. Not for writing feature code from scratch — that is the developer.
 6. **Run it.** Run the host repo's own gates: its test suite, its linter, its
    typecheck. Prefer structured tools when the session exposes them (a
    vitest-agent MCP `run_tests`, a Biome MCP check); otherwise the repo's
-   scripts — and when running vitest directly, read both the `Tests:` line
-   and the exit code: a run that collects nothing prints `Tests: 0/0 passed`
+   scripts — and when running vitest directly, read both the summary line
+   (`Tests: N/N passed`, or `Total: N/N passed` for two or more projects) and
+   the exit code: a run that collects nothing prints `Tests: 0/0 passed`
    and exits 1, so the line alone reads green. Report evidence, not
    impressions.
    For a Biome fix pass, when the session exposes the `biome_check` MCP tool,

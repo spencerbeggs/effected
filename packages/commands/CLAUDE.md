@@ -5,7 +5,7 @@ Structured command running and CLI tool discovery over core's
 **find out whether a tool is here and which copy to use** (`ToolDiscovery`),
 plus `RunOnce`, `PrebuiltBinary`, `LocalExec.parse`, `ExecutableLookup`,
 `ModuleImport`, behind `./node-sync`,
-`ModuleResolution`, and behind `./node-bounded`, `runBounded` for a plain
+`ModuleResolver`, and behind `./node-bounded`, `runBounded` for a plain
 Node program that loads no Effect. Boundary tier; `effect` is the only peer.
 
 Durable knowledge about this package lives in the OKF bundle, not here. Start
@@ -52,7 +52,7 @@ at `okf/modules/commands.md` and load what the task needs:
   the drivers → `okf/modules/commands.md` (run once across processes) —
   Load when: touching `src/RunOnce.ts`, `src/internal/runOnceMachine.ts`,
   `nodeRunOnceFileSystem` / `nodeRunOnceHost`, or any `RunOnce` test.
-- `PrebuiltBinary`, `LocalExec.parse` and `ModuleResolution` →
+- `PrebuiltBinary`, `LocalExec.parse` and `ModuleResolver` →
   `okf/modules/commands.md` (prebuilt binaries and launcher argv; anchored
   module resolution) — Load when: touching those modules,
   `src/internal/anchor.ts`, or the `ALIASES` table.

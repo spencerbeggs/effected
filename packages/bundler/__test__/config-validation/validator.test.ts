@@ -12,7 +12,7 @@ const validate = (input: ValidationInput) => Effect.flatMap(ConfigValidator, (v)
 const expectInvalid = (input: ValidationInput) =>
 	Effect.gen(function* () {
 		const error = yield* Effect.flip(validate(input));
-		assert.strictEqual(error._tag, "ConfigValidationError");
+		assert.strictEqual(error._tag, "BuildConfigError");
 	});
 
 const ok: ValidationInput = { baseName: "pkg", hasExports: true };

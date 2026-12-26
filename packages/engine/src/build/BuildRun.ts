@@ -3,12 +3,12 @@
 // stay with the front ends.
 
 import type {
+	BuildConfigError,
 	BuildIssues,
 	BuildReport,
 	BundlerError,
 	BundlerProgress,
 	BundlerSeams,
-	ConfigValidationError,
 	EffectedConfigError,
 	GroupSize,
 	PluginLoadError,
@@ -241,7 +241,7 @@ export class BuildRun {
 		| EffectedConfigError
 		| PluginLoadError
 		| NotAPackageError
-		| ConfigValidationError
+		| BuildConfigError
 		| AppendError
 		| BuildLockTimeoutError
 		| PlatformError.PlatformError,

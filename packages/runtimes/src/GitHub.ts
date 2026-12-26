@@ -124,7 +124,7 @@ export class GitHubTag extends Schema.Class<GitHubTag>("GitHubTag")({
  *
  * @public
  */
-export class GitHubRelease extends Schema.Class<GitHubRelease>("GitHubRelease")({
+export class GitHubReleaseEntry extends Schema.Class<GitHubReleaseEntry>("GitHubReleaseEntry")({
 	tag_name: Schema.String,
 	draft: Schema.Boolean,
 	prerelease: Schema.Boolean,
@@ -217,7 +217,7 @@ export class GitHubAuth extends Context.Service<GitHubAuth, GitHubAuthShape>()("
 	);
 }
 
-// ── Client ───────────────────────────────────────────────────────────────────
+// ── Release feed ─────────────────────────────────────────────────────────────
 
 /**
  * How much of a paginated listing to fetch.
@@ -243,7 +243,7 @@ export interface ListOptions {
  *
  * @public
  */
-export interface GitHubClientShape {
+export interface GitHubReleaseFeedShape {
 	/** List a repository's tags, newest first. */
 	readonly listTags: (
 		owner: string,
@@ -255,11 +255,11 @@ export interface GitHubClientShape {
 		owner: string,
 		repo: string,
 		options?: ListOptions,
-	) => Effect.Effect<ReadonlyArray<GitHubRelease>, GitHubError>;
+	) => Effect.Effect<ReadonlyArray<GitHubReleaseEntry>, GitHubError>;
 }
 
 const TagList = Schema.Array(GitHubTag);
-const ReleaseList = Schema.Array(GitHubRelease);
+const ReleaseList = Schema.Array(GitHubReleaseEntry);
 
 const listUrl = (owner: string, repo: string, kind: "tags" | "releases") => (page: number, perPage: number) =>
 	`https://api.github.com/repos/${owner}/${repo}/${kind}?per_page=${perPage}&page=${page}`;
@@ -270,22 +270,22 @@ const GITHUB_HEADERS = {
 } as const;
 
 /**
- * A GitHub REST client over `HttpClient`.
+ * A repository's tags and releases, read from the GitHub REST API.
  *
  * Programs against `HttpClient` from `effect` core, so the package stays
- * boundary tier and a consumer can supply any transport. It lists a
- * repository's tags and releases, and fails with the {@link GitHubError} ladder.
+ * boundary tier and a consumer can supply any transport. Every failure is on
+ * the {@link GitHubError} ladder.
  *
  * @public
  */
-export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShape>()(
-	"@effected/runtimes/GitHubClient",
+export class GitHubReleaseFeed extends Context.Service<GitHubReleaseFeed, GitHubReleaseFeedShape>()(
+	"@effected/runtimes/GitHubReleaseFeed",
 ) {
 	/**
 	 * The client, requiring an `HttpClient` and a `GitHubAuth` from the context.
 	 */
-	static readonly layer: Layer.Layer<GitHubClient, never, HttpClient.HttpClient | GitHubAuth> = Layer.effect(
-		GitHubClient,
+	static readonly layer: Layer.Layer<GitHubReleaseFeed, never, HttpClient.HttpClient | GitHubAuth> = Layer.effect(
+		GitHubReleaseFeed,
 		Effect.gen(function* () {
 			const auth = yield* GitHubAuth;
 			const http = yield* HttpClient.HttpClient;
@@ -309,11 +309,11 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 				}).pipe(Effect.provideService(HttpClient.HttpClient, http));
 
 			return {
-				listTags: Effect.fn("effected.runtimes.GitHubClient.listTags")(function* (owner, repo, options) {
+				listTags: Effect.fn("effected.runtimes.GitHubReleaseFeed.listTags")(function* (owner, repo, options) {
 					yield* Effect.annotateCurrentSpan({ [Attr.githubOwner]: owner, [Attr.githubRepo]: repo });
 					return yield* list(owner, repo, "tags", TagList, options);
 				}),
-				listReleases: Effect.fn("effected.runtimes.GitHubClient.listReleases")(function* (owner, repo, options) {
+				listReleases: Effect.fn("effected.runtimes.GitHubReleaseFeed.listReleases")(function* (owner, repo, options) {
 					yield* Effect.annotateCurrentSpan({ [Attr.githubOwner]: owner, [Attr.githubRepo]: repo });
 					return yield* list(owner, repo, "releases", ReleaseList, options);
 				}),
@@ -324,10 +324,10 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 	/**
 	 * The client with batteries: environment-detected auth over `fetch`.
 	 *
-	 * The common wiring, in one import. Use {@link GitHubClient.layer} directly
+	 * The common wiring, in one import. Use {@link GitHubReleaseFeed.layer} directly
 	 * to supply your own credential or transport.
 	 */
-	static readonly layerDefault: Layer.Layer<GitHubClient> = GitHubClient.layer.pipe(
+	static readonly layerDefault: Layer.Layer<GitHubReleaseFeed> = GitHubReleaseFeed.layer.pipe(
 		Layer.provide(Layer.mergeAll(GitHubAuth.layer, FetchHttpClient.layer)),
 	);
 }

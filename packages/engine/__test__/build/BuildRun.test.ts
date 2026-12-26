@@ -541,7 +541,7 @@ describe("BuildRun.run", () => {
 			});
 			const error = yield* Effect.flip(run(handle));
 
-			assert.strictEqual(error._tag, "ConfigValidationError");
+			assert.strictEqual(error._tag, "BuildConfigError");
 		}),
 	);
 

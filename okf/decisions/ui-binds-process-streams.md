@@ -13,10 +13,10 @@ sources:
     title: The boundary test that holds the waived set exact
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-02T15:49:39Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: 5d085d9e771548d5
+    body: 1afe87ab4de993a0
   verified:
     by: human:spencer
     at: 2026-11-02T17:04:46Z
@@ -47,7 +47,7 @@ not Node stream objects. Ink has exactly one platform shape, so `./ui` is
 Node-only by nature; Bun is compatible because it provides the same objects.
 
 The licence once named `inkChalk.ts` as its second file; the chalk
-resolution moved onto `ModuleResolution` and `CliUiRouteStream.ts` took the
+resolution moved onto `ModuleResolver` and `CliUiRouteStream.ts` took the
 slot, so the count stayed three.
 
 ## Decision
@@ -81,7 +81,7 @@ a production entry.
 
 Ink's chalk is resolved without a licence of its own:
 `src/ui/internal/inkChalk.ts` imports no `node:` module, and loads
-`@effected/commands/node-sync`'s `ModuleResolution` by dynamic import only
+`@effected/commands/node-sync`'s `ModuleResolver` by dynamic import only
 when a screen mounts ([why](ink-colour-via-inks-own-chalk.md)). The Node
 calls live in that published subpath, which is where Node-only module
 resolution belongs, and the boundary test pins it as reached from the Ink

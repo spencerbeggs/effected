@@ -47,8 +47,8 @@ import type { PrebuiltHost, PrebuiltTarget } from "./PrebuiltBinary.js";
 import type { ProcessLivenessShape, RunOnceCommandHost, RunOnceFileSystem, SyncRun } from "./RunOnce.js";
 import type { SyncSpawn } from "./ToolDiscoverySync.js";
 
-export type { ModuleLoadOptions, ModuleResolveOptions } from "./ModuleResolution.js";
-export { ModuleLoadError, ModuleLoadReason, ModuleResolution } from "./ModuleResolution.js";
+export type { ModuleLoadOptions, ModuleResolveOptions } from "./ModuleResolver.js";
+export { ModuleLoadError, ModuleLoadReason, ModuleResolver } from "./ModuleResolver.js";
 export type { PrebuiltHost, PrebuiltTarget } from "./PrebuiltBinary.js";
 export type {
 	ProcessLivenessShape,

@@ -16,10 +16,10 @@ sources:
     title: "chalk 6.0.1, source/index.js:17-37: level is a validating accessor over a stored value every style getter reads"
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-02T15:49:39Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: 73343f4ef0a7a6a2
+    body: b047599d5a81402d
   verified:
     by: human:spencer
     at: 2026-11-02T17:04:46Z
@@ -53,13 +53,13 @@ drop colour props from its own widgets.
 When a screen mounts, after the lazy `import("ink")`, the kit:
 
 1. resolves Ink's chalk from Ink's location and imports it, through
-   `@effected/commands/node-sync`'s `ModuleResolution`, loaded by a dynamic
+   `@effected/commands/node-sync`'s `ModuleResolver`, loaded by a dynamic
    `import()` at this point and never when `./ui` is imported:
-   `ModuleResolution.resolve("ink", { from: import.meta.url, esm })` finds
+   `ModuleResolver.resolve("ink", { from: import.meta.url, esm })` finds
    Ink's entry (the kit module's own `import.meta.resolve` first, Node's
    CommonJS resolution where it is missing or throws, as under Vite's module
-   runner), `ModuleResolution.resolve("chalk", { from: entry, realPath: true })`
-   finds the chalk beside it, and `ModuleResolution.load` imports that file;
+   runner), `ModuleResolver.resolve("chalk", { from: entry, realPath: true })`
+   finds the chalk beside it, and `ModuleResolver.load` imports that file;
 2. maps the stream's `ColorLevel` to a chalk level (`none` 0, basic 1, 256
    colours 2, truecolor 3), saves the previous level and sets the new one;
 3. restores the saved level in the release of the same `acquireRelease`.

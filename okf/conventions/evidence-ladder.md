@@ -11,10 +11,10 @@ sources:
     resource: ../../scratchpad/CLAUDE.md
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-10-03T04:19:44Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: 4a46921e7fca10e7
+    body: 56f06dff701cd546
 ---
 
 # Climb the evidence ladder in order — renames, then source, then a probe
@@ -90,7 +90,7 @@ Encoded as skill preconditions because each was learned by being burned:
   than no probe.
 - **A probe writes no file under `__test__/`.** A stray
   `__test__/tmp-probe.test.ts` is collected by the ordinary suite and
-  inflates the `Tests:` count, which looks exactly like added coverage —
+  inflates the test count, which looks exactly like added coverage —
   destroying any later count-delta audit against that number (see [state
   the reason when a gate count
   moves](state-the-reason-when-a-gate-count-moves.md)). Do not solve this
@@ -124,7 +124,7 @@ like success on a broken tool. Where a control is impossible, use a
 second signal derived **differently** from the first — `generatedAt` in
 `issues.json` against source mtime for "did this build actually run," one
 lint tool's output against another's for a severity, the whole-suite
-`Tests:` line against a filtered one.
+`Total:` line against a filtered run's `Tests:` line.
 
 A control must also vary only the thing under test: running it against
 the very input that produced the surprising result cannot distinguish

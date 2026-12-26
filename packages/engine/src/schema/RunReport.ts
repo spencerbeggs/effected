@@ -6,7 +6,7 @@ import { ChangeRules, KeywordChanges, PipelineFinding, SchemaVersion } from "@ef
 import { Schema, SchemaTransformation } from "effect";
 
 /**
- * One line of a {@link DocumentDiff} hunk, mirroring `LineDiffLine` from
+ * One line of a {@link DocumentLineDiff} hunk, mirroring `LineDiffLine` from
  * `@effected/source`, which stays free of any dependency.
  *
  * @public
@@ -23,7 +23,7 @@ export const LineDiffLineSchema = Schema.Struct({
 });
 
 /**
- * One {@link DocumentDiff} hunk, mirroring `LineDiffHunk` from `@effected/source`.
+ * One {@link DocumentLineDiff} hunk, mirroring `LineDiffHunk` from `@effected/source`.
  *
  * @public
  */
@@ -46,7 +46,7 @@ export const LineDiffHunkSchema = Schema.Struct({
  *
  * @public
  */
-export class DocumentDiff extends Schema.Class<DocumentDiff>("DocumentDiff")({
+export class DocumentLineDiff extends Schema.Class<DocumentLineDiff>("DocumentLineDiff")({
 	/** The hunks, for a consumer that draws its own diff. */
 	hunks: Schema.Array(LineDiffHunkSchema),
 	/** The same hunks as git-style unified text. */
@@ -121,7 +121,7 @@ export class SchemaReport extends Schema.Class<SchemaReport>("SchemaReport")({
 	/** Every finding, blocking or not. */
 	findings: Schema.Array(PipelineFinding),
 	/** Present when `change` is not `none`. The report always carries it whole; a summary caps what it shows. */
-	diff: Schema.optionalKey(DocumentDiff),
+	diff: Schema.optionalKey(DocumentLineDiff),
 	/**
 	 * Every keyword-level difference behind `change`, capped at 50 entries with
 	 * `total` counting all of them: present when `change` is `annotations` or

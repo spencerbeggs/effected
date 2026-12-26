@@ -1,5 +1,5 @@
 // packages/bundler/src/entries/ambient-dts.ts
-import { ConfigValidationError } from "../errors.js";
+import { BuildConfigError } from "../errors.js";
 import type { PackageJsonLike } from "./extract.js";
 import { createEntryName } from "./extract.js";
 
@@ -55,13 +55,13 @@ export function ambientOutName(exportKey: string, source: string, exportsAsIndex
  * hand-written `{ "types": "./dist/foo.d.ts", "import": "./dist/foo.js" }` becomes `"./foo": "./dist/foo.js"`, which
  * the bundler builds from `./src/foo.ts` and gives generated types. @public
  */
-export function mixedDtsExportError(exportKey: string, value?: unknown): ConfigValidationError {
+export function mixedDtsExportError(exportKey: string, value?: unknown): BuildConfigError {
 	const conditions = value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
 	const runtime = ["import", "default"]
 		.map((condition) => conditions[condition])
 		.find((target): target is string => typeof target === "string");
 	const example = runtime ?? "./src/<name>.ts";
-	return new ConfigValidationError({
+	return new BuildConfigError({
 		path: `exports."${exportKey}"`,
 		reason: `an export with a runtime source (import/require/default) cannot also hand-author its \`types\` as a .d.ts; the bundler generates types from the source. Drop the \`types\` condition and write "${exportKey}": "${example}"`,
 	});
@@ -81,7 +81,7 @@ export interface ExtractAmbientOptions {
 
 /**
  * Extract the types-only `.d.ts` exports from a package's `exports` map. Pure.
- * Throws {@link ConfigValidationError} on a mixed export (Decision 2) or an ambient-vs-ambient
+ * Throws {@link BuildConfigError} on a mixed export (Decision 2) or an ambient-vs-ambient
  * output-name collision. @public
  */
 export function extractAmbientDts(
@@ -105,7 +105,7 @@ export function extractAmbientDts(
 		const outName = ambientOutName(key, cls.source, exportsAsIndexes);
 		const prev = byName.get(outName);
 		if (prev !== undefined) {
-			throw new ConfigValidationError({
+			throw new BuildConfigError({
 				path: `exports."${key}"`,
 				reason: `ambient .d.ts export flattens to "${outName}", colliding with export key "${prev}". Rename one so each produces a distinct file.`,
 			});
@@ -117,7 +117,7 @@ export function extractAmbientDts(
 }
 
 /**
- * Throw {@link ConfigValidationError} if any ambient output name collides with a JS build-entry name.
+ * Throw {@link BuildConfigError} if any ambient output name collides with a JS build-entry name.
  * The JS entry names carry no extension, so each ambient `outName` is compared with its declaration
  * extension stripped. @public
  */
@@ -129,7 +129,7 @@ export function assertNoEntryCollisions(
 	for (const a of ambient) {
 		const base = a.outName.replace(/\.d\.(ts|cts|mts)$/, "");
 		if (js.has(base)) {
-			throw new ConfigValidationError({
+			throw new BuildConfigError({
 				path: `exports."${a.exportKey}"`,
 				reason: `ambient .d.ts export "${a.outName}" collides with the JS build entry "${base}". Rename the export so each produces a distinct output.`,
 			});

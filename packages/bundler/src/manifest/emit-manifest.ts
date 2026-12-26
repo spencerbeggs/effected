@@ -5,7 +5,7 @@ import { Effect, FileSystem, Path } from "effect";
 import type { Plugin } from "rolldown";
 import type { ManifestLike, ResolveManifestError } from "../catalog/resolve-catalogs.js";
 import { resolveManifest } from "../catalog/resolve-catalogs.js";
-import type { ConfigValidationError } from "../errors.js";
+import type { BuildConfigError } from "../errors.js";
 import { pruneBundled } from "../passes/bundled-deps.js";
 import { stripBuiltCondition } from "./built-condition.js";
 import { applyManifestSet, validateManifestSet } from "./manifest-set.js";
@@ -74,7 +74,7 @@ export function manifestNeedsCatalogResolution(pkg: Json): boolean {
  */
 export const buildEmittedManifest: (
 	options: BuildEmittedManifestOptions,
-) => Effect.Effect<Json, ConfigValidationError | ResolveManifestError, FileSystem.FileSystem | Path.Path> =
+) => Effect.Effect<Json, BuildConfigError | ResolveManifestError, FileSystem.FileSystem | Path.Path> =
 	Effect.fnUntraced(function* (options: BuildEmittedManifestOptions) {
 		const { cwd, targetGroup, devManifest, drop, set } = options;
 		// The config path validates first; a direct caller gets the same refusal rather than a key the config refuses.
@@ -83,7 +83,7 @@ export const buildEmittedManifest: (
 			yield* Effect.try({
 				try: () => validateManifestSet(set, drop ?? []),
 				// `validateManifestSet` throws nothing else.
-				catch: (error) => error as ConfigValidationError,
+				catch: (error) => error as BuildConfigError,
 			});
 		}
 		// The built-output link condition is a workspace-only route and never publishes.

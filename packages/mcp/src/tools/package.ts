@@ -85,7 +85,7 @@ const refusalOf = (error: BuildFailure, root: string): ToolRefusal => {
 		case "EffectedConfigError":
 		case "PluginLoadError":
 			return refuse(`Fix ${error.path} and call the tool again; it reloads on every call.`);
-		case "ConfigValidationError":
+		case "BuildConfigError":
 			return refuse(`Fix ${error.path} under [package.build] in effected.toml and call the tool again.`);
 		case "NotAPackageError":
 			return refuse(`Pass cwd: a package directory under the workspace root ${root}.`);

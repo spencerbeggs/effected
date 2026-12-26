@@ -9,7 +9,7 @@ import { analyzeReexportBarrel, collectExportNames, renderReexportStub } from ".
 import { writeDtsEmitTsconfig } from "../dts/resolved-tsconfig.js";
 import { extractAmbientDts } from "../entries/ambient-dts.js";
 import type { PackageJsonLike } from "../entries/extract.js";
-import type { ConfigValidationError } from "../errors.js";
+import type { BuildConfigError } from "../errors.js";
 import type { ControlBytes } from "../internal/control-bytes.js";
 import { describeControlBytes } from "../internal/control-bytes.js";
 import type { TargetGroupRef } from "../manifest/emit-manifest.js";
@@ -274,7 +274,7 @@ export const buildTargetGroups: (
 	options: BuildTargetGroupsOptions,
 ) => Effect.Effect<
 	void,
-	ConfigValidationError | PlatformError.PlatformError | DescendError,
+	BuildConfigError | PlatformError.PlatformError | DescendError,
 	FileSystem.FileSystem | Path.Path
 > = Effect.fnUntraced(function* (options: BuildTargetGroupsOptions) {
 	const fs = yield* FileSystem.FileSystem;

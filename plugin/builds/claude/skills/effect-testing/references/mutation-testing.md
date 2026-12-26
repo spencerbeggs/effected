@@ -1,33 +1,9 @@
 # Proving a suite can fail — the mutation discipline
 
-## In brief
-
-A green suite proves nothing about the properties no test can observe.
-**Capture a baseline** (`git status --porcelain > /tmp/baseline`), break the
-implementation the way the property forbids (with the editor — never
-`git checkout`/`git stash`, other work lives in the tree), watch that exact test
-go red, revert, and confirm the status matches the baseline. **The assertion
-must DISCRIMINATE; one assertion pins one rule; two code paths for one rule are
-two things to pin; before acting on "nothing found", run a control that
-FIRES; read the failure TEXT, never a missing pass line.** `as const satisfies
-ReadonlyArray<Union>` enforces nothing about exhaustiveness. A surviving mutant
-is a question about the CODE, and a semantics-preserving perf fix is reported as
-fixed-but-unpinned. Before you claim a suite proves a property, or believe an
-empty search, load [mutation-testing.md](./mutation-testing.md): it
-holds the checklist, the unfalsifiable-rule hunt, the `satisfies` spellings that
-do fire, and why grepping for the text you just wrote verifies nothing.
-
-**Structural checks over source text** — "this module does not reach that
-dependency", "the entrypoint exports this by name" — fail silently where
-ordinary assertions shout. **Raw source is SAFE for a `notInclude` check and
-DANGEROUS for an `include` one** (a comment mention passes). Before you write
-one, load [structural-checks.md](./structural-checks.md): strip LINE
-comments **before** block comments, remove module specifiers, match on a word
-boundary, and test the stripper itself once it is load-bearing.
-
 Loaded from [effect-testing](../SKILL.md). The rule in one line: **a test that cannot
 fail is worse than no test**, and the only thing that tells you which is which
-is a mutant.
+is a mutant. For a check over source text, such as "this module does not import
+that one", read [structural-checks.md](./structural-checks.md).
 
 ## A test that cannot fail is worse than no test — mutate the edges
 
@@ -152,7 +128,7 @@ for t in "${tests[@]}"; do echo "[$t]"; done   # an array: right in bash and zsh
 ```
 
 Use an array, which is correct in both shells, or `${=VAR}` in zsh only. Read
-each run's `Tests:` line and exit code as well
+each run's summary line and exit code as well
 ([running-the-suite.md](./running-the-suite.md)): `0/0` with exit `1` is a
 sweep that tested nothing.
 
@@ -315,7 +291,8 @@ The operating rules:
   failure.** You do not know what the failure will say — that is why you are
   running it — and a pattern written from your expectation matches only the
   outcome you already assumed.
-- **Read the Tests line every time.** `0 tests passed` or a filter that matched
+- **Read the summary line every time**, `Tests:` for one project and `Total:` for
+  two or more. `0/0 passed` or a filter that matched
   no test is a run that never happened; see
   [false-greens.md](./false-greens.md).
 - **A mutant that does not type-check may never reach a test.** Vitest runs a

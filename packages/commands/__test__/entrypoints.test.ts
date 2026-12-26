@@ -54,7 +54,7 @@ describe("entrypoint boundary", () => {
 			);
 		}
 		const nodeSync = reachableFrom(resolve(SRC, "node-sync.ts"));
-		for (const module of ["src/ModuleResolution.ts", "src/internal/anchor.ts"]) {
+		for (const module of ["src/ModuleResolver.ts", "src/internal/anchor.ts"]) {
 			assert.isTrue(
 				nodeSync.some((file) => file.endsWith(module)),
 				module,

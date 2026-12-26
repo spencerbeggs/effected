@@ -5,7 +5,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect } from "effect";
-import { ConfigValidationError } from "../../src/errors.js";
+import { BuildConfigError } from "../../src/errors.js";
 import type { CopyAmbientDtsOptions } from "../../src/passes/sync-public.js";
 import { copyAmbientDts } from "../../src/passes/sync-public.js";
 
@@ -69,7 +69,7 @@ describe("copyAmbientDts", () => {
 		}),
 	);
 
-	it.effect("fails ConfigValidationError when the source is missing", () =>
+	it.effect("fails BuildConfigError when the source is missing", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
 				copyIn(fixture(), {
@@ -78,12 +78,12 @@ describe("copyAmbientDts", () => {
 					outDir: join(dir, "out"),
 				}),
 			);
-			assert.instanceOf(error, ConfigValidationError);
+			assert.instanceOf(error, BuildConfigError);
 			assert.match(error.message, /ambient .d.ts source not found/);
 		}),
 	);
 
-	it.effect("fails ConfigValidationError when the source has a relative import", () =>
+	it.effect("fails BuildConfigError when the source has a relative import", () =>
 		Effect.gen(function* () {
 			const handle = fixture({
 				[join(dir, "src/rel.d.ts")]: `import type { A } from "./neighbor.js";\nexport type B = A;\n`,
@@ -95,7 +95,7 @@ describe("copyAmbientDts", () => {
 					outDir: join(dir, "out"),
 				}),
 			);
-			assert.instanceOf(error, ConfigValidationError);
+			assert.instanceOf(error, BuildConfigError);
 			assert.match(error.message, /relative import/);
 		}),
 	);

@@ -16,10 +16,10 @@ sources:
     resource: ../../plugin/skills/actions/references/structuring.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T06:56:46Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: 3c3c3937c430b390
+    body: 6d6ffde0ad1a44b5
 ---
 
 # Build a GitHub Action repository to the kit's canonical shape
@@ -147,7 +147,8 @@ and agents.
 ### B1 — Tests live in `__test__/` only
 
 Enforce `unit/` plus `integration/*.int.test.ts` as the only two test
-locations, and enforce it executably — the gate is the `Tests:` line, never
+locations, and enforce it executably — the gate is the summary line
+(`Tests: N/N passed`, or `Total: N/N passed` for two or more projects), never
 the exit code — because a suite can carry a green exit code over tests
 that were silently never collected. The three reserved helper-directory
 names (`utils`, `fixtures`, `snapshots`) are excluded only as **direct

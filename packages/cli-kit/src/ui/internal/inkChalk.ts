@@ -23,7 +23,7 @@ const isInkChalk = (value: unknown): value is InkChalk =>
 
 /**
  * The runtime's `import.meta.resolve` for THIS module, when it has one. It resolves relative to the module that owns
- * it, so it has to be the kit's own: `ModuleResolution` cannot supply it.
+ * it, so it has to be the kit's own: `ModuleResolver` cannot supply it.
  *
  * @internal
  */
@@ -39,7 +39,7 @@ export const esmResolve: ((specifier: string) => string) | undefined =
  * entry is resolved from here (`esm` first, Node's CommonJS resolution where it is missing or throws, as under Vite's
  * module runner, which evaluates a Vitest reporter loaded by path), `chalk` is resolved from that entry to its
  * realpath, and that file is imported: Node keys ES modules by realpath, so it is the very module Ink imports. The
- * resolution is `@effected/commands/node-sync`'s `ModuleResolution`, loaded only when this runs, so importing `./ui`
+ * resolution is `@effected/commands/node-sync`'s `ModuleResolver`, loaded only when this runs, so importing `./ui`
  * loads none of it. A consumer that bundles Ink leaves nothing to resolve, and the answer is `None`; it never rejects.
  *
  * @param esm - an ESM resolver relative to this module; the runtime's `import.meta.resolve` by default, and a stand-in
@@ -51,12 +51,12 @@ export const inkChalk = async (
 	esm: ((specifier: string) => string) | undefined = esmResolve,
 ): Promise<Option.Option<InkChalk>> => {
 	try {
-		const { ModuleResolution } = await import("@effected/commands/node-sync");
-		const chalkPath = Option.flatMap(ModuleResolution.resolve("ink", { from: import.meta.url, esm }), (entry) =>
-			ModuleResolution.resolve("chalk", { from: entry, realPath: true }),
+		const { ModuleResolver } = await import("@effected/commands/node-sync");
+		const chalkPath = Option.flatMap(ModuleResolver.resolve("ink", { from: import.meta.url, esm }), (entry) =>
+			ModuleResolver.resolve("chalk", { from: entry, realPath: true }),
 		);
 		if (Option.isNone(chalkPath)) return Option.none();
-		const chalk = (await ModuleResolution.load(chalkPath.value)) as { readonly default?: unknown };
+		const chalk = (await ModuleResolver.load(chalkPath.value)) as { readonly default?: unknown };
 		return isInkChalk(chalk.default) ? Option.some(chalk.default) : Option.none();
 	} catch {
 		return Option.none();

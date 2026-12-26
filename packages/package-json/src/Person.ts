@@ -143,7 +143,7 @@ const encodePersonObject = (person: Person): { readonly [k: string]: unknown } =
  *
  * @public
  */
-export class Person extends Schema.Class<Person>("Person")({
+export class Person extends Schema.Class<Person>("PackageJsonPerson")({
 	/** The person's name. */
 	name: Schema.String,
 	/** The optional email address. */

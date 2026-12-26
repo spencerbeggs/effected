@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T04:58:41Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: bc8b6a23e2d06826
+    body: 0ccbe9f959671242
 ---
 
 # @effected/engine
@@ -27,7 +27,7 @@ x-okfit-integrity:
   - `ConfigLoader` finds and evaluates a `schemastore.config.*` through `jiti`, afresh on every call (what it cannot reload is [a limitation](../limitations/mcp-config-reload-cache.md)), with an optional ceiling for discovery.
   - `Runner` is the walk: the frozen-version pre-flight, generation, the drift table, the catalog slice and merged catalog, with every write gated on one `writing` predicate.
   - `SchemaRun` is the shared body of `build` and `check`: it loads the config, runs `VersionCheck`, runs `Runner`, and answers a `RunReport` and a verdict, which a front end maps to an exit code or returns as data. `SchemaValidate` is the same for a payload, and its findings carry the file, line and column of the value they point at.
-  - `RunReport`, `SchemaReport`, the catalog reports, `DocumentDiff` and `ValidateReport` are `Schema` classes: the CLI's JSON and the MCP result are encodings of the same classes. `Report` holds only `json`, the `--format=json` document, and `rulesLabel`, a schema's rules as one label; it has no `human`, `markdown` or `warnings`. `StepSummary.append` appends a markdown document it is given to `GITHUB_STEP_SUMMARY`; the engine never calls it, because a read-only MCP call must not write it.
+  - `RunReport`, `SchemaReport`, the catalog reports, `DocumentLineDiff` and `ValidateReport` are `Schema` classes: the CLI's JSON and the MCP result are encodings of the same classes. `Report` holds only `json`, the `--format=json` document, and `rulesLabel`, a schema's rules as one label; it has no `human`, `markdown` or `warnings`. `StepSummary.append` appends a markdown document it is given to `GITHUB_STEP_SUMMARY`; the engine never calls it, because a read-only MCP call must not write it.
   - `VersionCheck` compares the `@effected/schemastore` version stamped on a config's values with the one the tool was built against ([the check](../decisions/schema-version-mismatch-check.md)).
   - `AjvValidator` and `AjvInstanceValidator` are the one shipped engine for each of the library's two validator contracts ([why they are here](../decisions/schemastore-engine-lives-in-the-cli.md)); they stay exported for a program that drives `SchemaPipeline` itself.
 - **`./build`.** The machinery behind [`effected package build` and `effected action build`](../interfaces/build-commands.md) and the `package_build` and `action_build` MCP tools:
