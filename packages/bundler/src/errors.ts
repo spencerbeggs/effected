@@ -5,7 +5,7 @@ import { Data } from "effect";
  *
  * @public
  */
-export class ConfigValidationError extends Data.TaggedError("ConfigValidationError")<{
+export class BuildConfigError extends Data.TaggedError("BuildConfigError")<{
 	readonly path: string;
 	readonly reason: string;
 }> {

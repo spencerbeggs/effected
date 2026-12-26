@@ -69,7 +69,7 @@ Gate on `issues.json`'s `buildOk` first, never on an empty `errors` list: the fi
 
 `Bundler.build` fails with one of two typed errors, and writes `issues.json` stamped `buildOk: false` before either:
 
-- `ConfigValidationError`: the config cannot describe a build. Nothing was built.
+- `BuildConfigError`: the config cannot describe a build. Nothing was built.
 - `BundlerError`: something failed during the build. Its `phase` names where (`validate`, `js`, `dts`, `meta`, `exe` or `manifest`) and its `report` carries what the build had recorded, so you can still render it.
 
 The module writes nothing to stdout. Rendering the report is the caller's.

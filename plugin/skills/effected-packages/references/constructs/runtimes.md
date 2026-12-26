@@ -21,10 +21,10 @@
 | `FreshnessError` | Class | Fresh data was required and could not be obtained. | live runtime feed unreachable, layerFresh failed, no snapshot fallback allowed |
 | `GitHubAuth` | Class | How GitHub requests are authenticated. | how github api requests are authenticated, pat or GITHUB_TOKEN, anonymous auth |
 | `GitHubAuthShape` | Interface | The shape of a GitHub credential: something that can produce request headers. | |
-| `GitHubClient` | Class | A GitHub REST client over `HttpClient`. | list tags and releases from a github repo, github REST client over HttpClient |
-| `GitHubClientShape` | Interface | The GitHub REST operations this package needs. | |
 | `GitHubError` | TypeAlias | Every way a fetch against a release feed can fail. | |
-| `GitHubRelease` | Class | A release as `GET /repos/{owner}/{repo}/releases` returns it. | one github release as the releases API returns it, tag draft prerelease |
+| `GitHubReleaseEntry` | Class | A release as `GET /repos/{owner}/{repo}/releases` returns it. | one github release as the releases API returns it, tag draft prerelease |
+| `GitHubReleaseFeed` | Class | A repository's tags and releases, read from the GitHub REST API. | list tags and releases from a github repo, github REST client over HttpClient |
+| `GitHubReleaseFeedShape` | Interface | The GitHub REST operations this package needs. | |
 | `GitHubTag` | Class | A tag as `GET /repos/{owner}/{repo}/tags` returns it. | one github tag as the tags API returns it |
 | `Increments` | Variable + TypeAlias | The granularity at which matching versions are grouped. | group matching versions by latest, minor, or patch granularity |
 | `InvalidScheduleDateError` | Class | A date in the release schedule could not be understood. | node release schedule date could not be parsed, malformed schedule.json |

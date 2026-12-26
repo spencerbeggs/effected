@@ -89,20 +89,20 @@ The transport differs by runtime, and that is not an accident:
 | Resolver | Feed | Requires |
 | -------- | ---- | -------- |
 | `NodeResolver` | nodejs.org's release index and the `nodejs/Release` schedule — both unauthenticated | `HttpClient` |
-| `BunResolver` | GitHub releases for `oven-sh/bun` | `GitHubClient` |
-| `DenoResolver` | GitHub releases for `denoland/deno` | `GitHubClient` |
+| `BunResolver` | GitHub releases for `oven-sh/bun` | `GitHubReleaseFeed` |
+| `DenoResolver` | GitHub releases for `denoland/deno` | `GitHubReleaseFeed` |
 
-`GitHubClient.layerDefault` is the batteries-included wiring: environment-detected credentials over `fetch`. Credential precedence is `GITHUB_PERSONAL_ACCESS_TOKEN`, then `GITHUB_TOKEN`, then anonymous — GitHub allows anonymous requests at a much lower rate limit. Supply your own with `GitHubAuth.token(redactedToken)`, or use `GitHubClient.layer` directly to bring both a credential and a transport:
+`GitHubReleaseFeed.layerDefault` is the batteries-included wiring: environment-detected credentials over `fetch`. Credential precedence is `GITHUB_PERSONAL_ACCESS_TOKEN`, then `GITHUB_TOKEN`, then anonymous — GitHub allows anonymous requests at a much lower rate limit. Supply your own with `GitHubAuth.token(redactedToken)`, or use `GitHubReleaseFeed.layer` directly to bring both a credential and a transport:
 
 ```ts
-import { BunResolver, DenoResolver, GitHubClient, NodeResolver } from "@effected/runtimes";
+import { BunResolver, DenoResolver, GitHubReleaseFeed, NodeResolver } from "@effected/runtimes";
 import { Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 
 export const ResolversLive = Layer.mergeAll(
   NodeResolver.layer.pipe(Layer.provide(FetchHttpClient.layer)),
-  BunResolver.layer.pipe(Layer.provide(GitHubClient.layerDefault)),
-  DenoResolver.layer.pipe(Layer.provide(GitHubClient.layerDefault)),
+  BunResolver.layer.pipe(Layer.provide(GitHubReleaseFeed.layerDefault)),
+  DenoResolver.layer.pipe(Layer.provide(GitHubReleaseFeed.layerDefault)),
 );
 ```
 
@@ -150,8 +150,8 @@ The Node schedule is keyed by release *line*, not by major — `nodejs/Release` 
 - `NodeResolver`, `BunResolver`, `DenoResolver` — one service per runtime, each with `layer`, `layerFresh` and `layerOffline`.
 - `ResolvedVersions` — `source`, `versions`, `latest`, and optionally `lts` and `default`. An empty match is an error, not an empty result, so `latest` is always present.
 - `NodeSchedule` / `NodePhase` / `NodeScheduleEntry` — the `nodejs/Release` lifecycle schedule, keyed by release line, with `isLtsPhase` and `nodeReleaseLine` helpers.
-- `GitHubClient` / `GitHubAuth` — a minimal GitHub REST client over `HttpClient`, with anonymous, explicit-token and environment-detected auth layers. Pagination is bounded, and a server-supplied `retry-after` is capped before it becomes a sleep.
-- `BunRelease`, `DenoRelease`, `NodeRelease` — the decoded release models, plus `GitHubTag` and `GitHubRelease` for the REST payloads they are built from.
+- `GitHubReleaseFeed` / `GitHubAuth` — a minimal GitHub REST client over `HttpClient`, with anonymous, explicit-token and environment-detected auth layers. Pagination is bounded, and a server-supplied `retry-after` is capped before it becomes a sleep.
+- `BunRelease`, `DenoRelease`, `NodeRelease` — the decoded release models, plus `GitHubTag` and `GitHubReleaseEntry` for the REST payloads they are built from.
 - Tagged errors throughout, each carrying its cause structurally.
 
 ## License

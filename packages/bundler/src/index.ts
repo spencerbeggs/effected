@@ -87,7 +87,7 @@ export {
 	ExeConfig,
 	ExeSeaConfig,
 	ExeTargetConfig,
-	JsxConfig,
+	JsxBuildConfig,
 	LooseFileSpec,
 	ManifestConfig,
 	MetaConfig,
@@ -127,7 +127,7 @@ export type { ExtractOptions, ExtractResult, PackageJsonLike } from "./entries/e
 export { createEntryName, extractEntries } from "./entries/extract.js";
 export type { PackageJsonEntriesOptions } from "./entries/package-json-entries.js";
 export { packageJsonEntries } from "./entries/package-json-entries.js";
-export { BundleManifestEmitError, ConfigValidationError, MetaGenerationError } from "./errors.js";
+export { BuildConfigError, BundleManifestEmitError, MetaGenerationError } from "./errors.js";
 export type { ExeBuild, RunExeBuildOptions } from "./exe/build.js";
 export { runExeBuild } from "./exe/build.js";
 export type {
@@ -141,7 +141,7 @@ export type {
 export { DEFAULT_EXE_NODE_VERSION, normalizeExeOptions } from "./exe/config.js";
 export { computeExeFileName } from "./exe/filename.js";
 export { BuildJournal, GroupSize, IssueJournal } from "./journal/BuildJournal.js";
-export type { JsxConfig as ResolvedJsxConfig, TsconfigJsx } from "./jsx/config.js";
+export type { ResolvedJsxConfig, TsconfigJsx } from "./jsx/config.js";
 export { readTsconfigJsx, resolveJsxConfig } from "./jsx/config.js";
 export type { BuildEmittedManifestOptions, EmitManifestOptions, TargetGroupRef } from "./manifest/emit-manifest.js";
 export { buildEmittedManifest, emitManifest, manifestNeedsCatalogResolution } from "./manifest/emit-manifest.js";

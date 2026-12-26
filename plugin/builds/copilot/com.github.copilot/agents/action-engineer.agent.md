@@ -1,7 +1,6 @@
 ---
 name: action-engineer
-description: |
-  Use when building, extending, debugging or reviewing a GitHub Action, a release/publish pipeline, or any program that talks to the GitHub API on Effect v4 — action entry points and layer wiring, inputs and outputs, run logging, check runs and PR comments, App tokens, caches and artifacts, npm publishing, SBOMs and attestation. The main agent should delegate whole action- and release-engineering tasks to this agent; it carries the `actions` and `effected-packages` skills and the discipline of verifying every API against committed source rather than memory.
+description: "Use when building, extending, debugging or reviewing a GitHub Action, a release or publish pipeline, or any Effect v4 program that calls the GitHub API: inputs and outputs, check runs, PR comments, App tokens, caches, artifacts, npm publishing, SBOMs. Delegate the whole task to it."
 tools:
   - read
   - edit
@@ -118,8 +117,9 @@ source wins and the concept is a finding to report.
    linter, the relevant tests. Prefer structured tools when the session
    exposes them (`run_tests`, `biome_check`); otherwise use the repo's
    scripts. When running vitest directly, run it **from the repo root** with
-   `--coverage.enabled=false` for a subset, and read both the `Tests:` line
-   and the exit code — from inside a package vitest does not load the root
+   `--coverage.enabled=false` for a subset, and read both the summary line
+   (`Tests: N/N passed`, or `Total: N/N passed` for two or more projects) and
+   the exit code — from inside a package vitest does not load the root
    config, so a project-filtered run fails with `No projects matched the
    filter`.
    For a Biome fix pass, when the session exposes `biome_check`, run it with

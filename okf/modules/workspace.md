@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-22T22:36:43Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: f38772d5d9fdc5cf
+    body: c4d2e542a8bc6af3
 ---
 
 # workspace
@@ -88,4 +88,4 @@ The root `globalSetup` (`vitest.setup.ts`) runs `pnpm exec turbo run build` for 
 
 Coverage is measured on our own sources only (`coverage.include`: `packages/*/src/**` and `lib/scripts/**`), so dependency files never reach the report. Under `CI` the config sets `persist: false` on `AgentPlugin`, skipping the SQLite history an ephemeral runner discards; `VITEST_AGENT_PERSIST` overrides it either way. The BATS construct-index positive control skips under `CI` (it would run a cold `pnpm build`; the pre-push gate proves it). `plugin/__test__/construct-index-repo.bats`, which checks the committed construct index against every package's doc model, skips in the Silk shell-test step for the same reason and runs in `slow-tests.yml`'s Construct Index job after a full build, on the release pull request only, so index drift surfaces there rather than on the pull request that caused it. `pnpm test:bats` runs the suites through `lib/scripts/test-bats.sh`, which repeats every `not ok` line and the counts after bats' TAP stream and exits with bats' own status: TAP has no summary, so a failure early in the run used to scroll off the tail a task view kept, leaving only `ok` lines and pnpm's `ELIFECYCLE` line (#1487).
 
-Three of this repository's gates — the `suppressed:` count in `issues.json`, the `Tests:` line, and `packages.length`-style fixture assertions — work by asserting a number did not change unexpectedly; state which count moved and why whenever one does, per [state the reason when a gate count moves](../conventions/state-the-reason-when-a-gate-count-moves.md).
+Three of this repository's gates — the `suppressed:` count in `issues.json`, vitest's summary line (`Tests:`, or `Total:` for two or more projects), and `packages.length`-style fixture assertions — work by asserting a number did not change unexpectedly; state which count moved and why whenever one does, per [state the reason when a gate count moves](../conventions/state-the-reason-when-a-gate-count-moves.md).

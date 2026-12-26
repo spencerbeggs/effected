@@ -5,19 +5,19 @@ import {
 	BunResolver,
 	DenoResolver,
 	FreshnessError,
-	GitHubClient,
-	GitHubRelease,
+	GitHubReleaseEntry,
+	GitHubReleaseFeed,
 	NetworkError,
 	NodeResolver,
 } from "../src/index.js";
 
 const release = (tag: string, date = "2024-03-01T00:00:00Z") =>
-	GitHubRelease.make({ tag_name: tag, draft: false, prerelease: false, published_at: date });
+	GitHubReleaseEntry.make({ tag_name: tag, draft: false, prerelease: false, published_at: date });
 
-/** A GitHub client that counts every release-list call it serves. */
-const makeCountingClient = (releases: ReadonlyArray<GitHubRelease>) => {
+/** A release feed that counts every release-list call it serves. */
+const makeCountingFeed = (releases: ReadonlyArray<GitHubReleaseEntry>) => {
 	let calls = 0;
-	const layer = Layer.succeed(GitHubClient)({
+	const layer = Layer.succeed(GitHubReleaseFeed)({
 		listReleases: () =>
 			Effect.sync(() => {
 				calls += 1;
@@ -50,7 +50,7 @@ describe("lazy layer acquisition", () => {
 	it.effect("acquiring all three resolvers together fetches no feed at all", () =>
 		Effect.gen(function* () {
 			const http = makeCountingDeadFetch();
-			const client = makeCountingClient([release("v1.0.0")]);
+			const client = makeCountingFeed([release("v1.0.0")]);
 			const merged = Layer.mergeAll(NodeResolver.layer, BunResolver.layer, DenoResolver.layer).pipe(
 				Layer.provide(http.layer),
 				Layer.provide(client.layer),
@@ -72,7 +72,7 @@ describe("lazy layer acquisition", () => {
 		Effect.gen(function* () {
 			// The issue's motivating case: merge all three, resolve one.
 			const http = makeCountingDeadFetch();
-			const client = makeCountingClient([release("bun-v1.2.0")]);
+			const client = makeCountingFeed([release("bun-v1.2.0")]);
 			const merged = Layer.mergeAll(NodeResolver.layer, BunResolver.layer, DenoResolver.layer).pipe(
 				Layer.provide(http.layer),
 				Layer.provide(client.layer),
@@ -91,7 +91,7 @@ describe("lazy layer acquisition", () => {
 
 	it.effect("sequential resolves share the first fetch", () =>
 		Effect.gen(function* () {
-			const client = makeCountingClient([release("bun-v1.2.0"), release("bun-v1.1.0")]);
+			const client = makeCountingFeed([release("bun-v1.2.0"), release("bun-v1.1.0")]);
 
 			yield* Effect.gen(function* () {
 				const resolver = yield* BunResolver;
@@ -107,7 +107,7 @@ describe("lazy layer acquisition", () => {
 
 	it.effect("concurrent first resolves share one fetch", () =>
 		Effect.gen(function* () {
-			const client = makeCountingClient([release("bun-v1.2.0")]);
+			const client = makeCountingFeed([release("bun-v1.2.0")]);
 
 			yield* Effect.gen(function* () {
 				const resolver = yield* BunResolver;
@@ -127,7 +127,7 @@ describe("lazy layer acquisition", () => {
 			// The deliberate half of the memoization contract: only success flips
 			// the gate, so a transient network failure cannot poison the layer.
 			let calls = 0;
-			const flaky = Layer.succeed(GitHubClient)({
+			const flaky = Layer.succeed(GitHubReleaseFeed)({
 				listReleases: () =>
 					Effect.suspend(() => {
 						calls += 1;
@@ -156,7 +156,7 @@ describe("lazy layer acquisition", () => {
 			// its outcome — a failure included. During an outage that is one fetch,
 			// not one serial fetch per waiter; the next resolve still retries.
 			let calls = 0;
-			const flaky = Layer.succeed(GitHubClient)({
+			const flaky = Layer.succeed(GitHubReleaseFeed)({
 				listReleases: () =>
 					Effect.suspend(() => {
 						calls += 1;
@@ -232,7 +232,7 @@ describe("lazy layer acquisition", () => {
 			let calls = 0;
 			const started = yield* Deferred.make<void>();
 			const gate = yield* Deferred.make<void>();
-			const gated = Layer.succeed(GitHubClient)({
+			const gated = Layer.succeed(GitHubReleaseFeed)({
 				listReleases: () =>
 					Effect.suspend(() => {
 						calls += 1;

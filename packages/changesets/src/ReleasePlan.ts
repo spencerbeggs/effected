@@ -928,6 +928,12 @@ export class ReleaseContext extends Schema.Class<ReleaseContext>("ReleaseContext
 	packages: Schema.Array(WorkspacePackage),
 	/** The config the plan was made with. */
 	config: ChangesetConfig,
+	/**
+	 * The tool whose rules the plan follows, as `ReleaseManager.detect` answers for {@link ReleaseContext.root}. A
+	 * `"pnpm"` plan reads no `config.json` setting: {@link ReleaseContext.config} is there for
+	 * {@link ReleasePlan.edits} and the changelog alone.
+	 */
+	manager: ReleaseManagerSchema,
 }) {}
 
 const readContext = Effect.fnUntraced(function* (
@@ -989,7 +995,7 @@ const readContext = Effect.fnUntraced(function* (
 			const unpublished = new Set(probed.filter(([, found]) => !found).map(([dir]) => dir));
 			if (unpublished.size > 0) plan = yield* Effect.fromResult(assembleResult({ ...input, unpublished }));
 		}
-		return ReleaseContext.make({ root, plan, packages: discovered, config });
+		return ReleaseContext.make({ root, plan, packages: discovered, config, manager });
 	}
 	const config = yield* ChangesetConfig.read(root);
 	const pre = yield* PreState.read(root);
@@ -1004,7 +1010,7 @@ const readContext = Effect.fnUntraced(function* (
 			...(options?.snapshot === undefined ? {} : { snapshot: options.snapshot }),
 		}),
 	);
-	return ReleaseContext.make({ root, plan, packages: discovered, config });
+	return ReleaseContext.make({ root, plan, packages: discovered, config, manager });
 });
 
 /** A pnpm-mode release's directory: `PlannedRelease.dir` is always set there, so its absence is a planner defect. */

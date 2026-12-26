@@ -13,10 +13,10 @@ sources:
     resource: ../../turbo.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-06T20:01:27Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: 9e8d528a49a4dbb9
+    body: 1aca4933cfb40edd
 ---
 
 # State which count moved and why, whenever a gate's number changes
@@ -26,8 +26,8 @@ Three of this repository's gates work by asserting that a number did
 (where `suppressed: 0` usually means a build gate never actually ran, see
 [a turbo cache hit reads like a fresh
 build](../gotchas/turbo-cache-hit-replays-clean-log.md)
-for how that number can lie), the `Tests:` line a vitest run
-reports (see [a vitest positional filter is a substring match, and a package-dir run never loads the root config](../gotchas/vitest-positional-filter-is-cwd-relative.md)
+for how that number can lie), the summary line a vitest run
+reports, `Tests:` for one project and `Total:` for two or more (see [a vitest positional filter is a substring match, and a package-dir run never loads the root config](../gotchas/vitest-positional-filter-is-cwd-relative.md)
 for how a filter miss reports the same `0/0` shape as an empty suite),
 and `packages.length`-style assertions in fixture tests. Each has
 independently caught a silently wrong answer in this repository's

@@ -3,7 +3,7 @@ import type { SchemaVersion } from "@effected/schemastore";
 import { DriftPolicy, KeywordChange, KeywordChanges, PipelineFinding } from "@effected/schemastore";
 import { Schema } from "effect";
 import { Report } from "../../src/schema/Report.js";
-import { CatalogReport, DocumentDiff, RunOverride, RunReport, SchemaReport } from "../../src/schema/RunReport.js";
+import { CatalogReport, DocumentLineDiff, RunOverride, RunReport, SchemaReport } from "../../src/schema/RunReport.js";
 import { VersionMismatch } from "../../src/schema/VersionCheck.js";
 
 const version = (label: string): SchemaVersion => label as SchemaVersion;
@@ -494,7 +494,7 @@ describe("RunReport.Json", () => {
 	it("carries a diff when the report has one", () => {
 		const report = RunReport.make({
 			...cleanBuild,
-			schemas: [SchemaReport.make({ ...writtenSchema, diff: DocumentDiff.make({ hunks: [], unified: "x\n" }) })],
+			schemas: [SchemaReport.make({ ...writtenSchema, diff: DocumentLineDiff.make({ hunks: [], unified: "x\n" }) })],
 		});
 		const doc = JSON.parse(Report.json(report)) as { schemas: ReadonlyArray<{ diff?: unknown }> };
 		assert.deepStrictEqual(doc.schemas[0]?.diff, { hunks: [], unified: "x\n" });

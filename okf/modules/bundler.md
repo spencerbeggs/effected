@@ -27,10 +27,10 @@ sources:
     title: "The source-sibling spike, run with EFFECTED_SPIKE=1"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T22:35:13Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: 1f1cc747c86d03cf
+    body: 1efa2e0d12ca1647
 ---
 
 # @effected/bundler
@@ -96,7 +96,7 @@ the message, from the first failure along the chain with its own
 `effected.bundler.Bundler.build` span is veiled with the package's
 byte-identical copy of `commands`' `internal/veil.ts`: an empty token for the
 result and a `BundlerError` rebuilt over `CatalogResolver.standIn` of its
-cause, while the caller receives the real ones. A `ConfigValidationError`
+cause, while the caller receives the real ones. A `BuildConfigError`
 holds no output and passes as it is. The kit rule is in
 [observability standards](../conventions/observability-standards.md#data-safety);
 `__test__/Bundler.leak.test.ts` pins it.
@@ -120,7 +120,7 @@ Other tools read these, so a change to one moves with its readers. The full cont
 | `.cache/effected/build.jsonl`, `.cache/effected/issues.jsonl` | the root journals, keyed by package; the build journal's `sizes` are what the next build's size change is read from |
 | `process.env.__PACKAGE_VERSION__` | the define that `packages/plugin/src/version.ts` and `packages/cli/src/version.ts` read |
 
-An `exports` target written as the built path, `./dist/foo.js` bare or under `import`/`default`/`types`, is a build source: the entry pass builds it from `./src/foo.ts` and names the output after the export key, so the emitted manifest points it at that file, as for `./src/foo.ts`. A `bin` written that way is rewritten the same way. For an exe build, the entry source in either form (`./src/bin.ts` or `./dist/bin.js`) is left out of the JS pass, and a bare-string export or bin naming it points at the binary. A build source holding a `*` (`./dist/*.js`, `./src/*.ts`), and a `*` export key over a literal build source, fail `ConfigValidationError` before any pass, since the build emits one entry per key from one literal source and names it after the key; so does a condition object naming the exe source, which only a bare string can point at the binary. A literal `exports` or `bin` target that is not a file in the emitted package warns `exports-pattern-unmatched`, as a pattern matching nothing does; the SEA's path is exempt, since `--no-exe` writes no binary.
+An `exports` target written as the built path, `./dist/foo.js` bare or under `import`/`default`/`types`, is a build source: the entry pass builds it from `./src/foo.ts` and names the output after the export key, so the emitted manifest points it at that file, as for `./src/foo.ts`. A `bin` written that way is rewritten the same way. For an exe build, the entry source in either form (`./src/bin.ts` or `./dist/bin.js`) is left out of the JS pass, and a bare-string export or bin naming it points at the binary. A build source holding a `*` (`./dist/*.js`, `./src/*.ts`), and a `*` export key over a literal build source, fail `BuildConfigError` before any pass, since the build emits one entry per key from one literal source and names it after the key; so does a condition object naming the exe source, which only a bare string can point at the binary. A literal `exports` or `bin` target that is not a file in the emitted package warns `exports-pattern-unmatched`, as a pattern matching nothing does; the SEA's path is exempt, since `--no-exe` writes no binary.
 
 The source manifest's `effected-built` condition (`manifest/built-condition.ts`) is checked and stripped before anything reads the exports, because its `./dist/prod/...` target would otherwise read as a build source; it never reaches the emitted manifest. `[package.build.manifest] set` (`manifest/manifest-set.ts`) writes string keys over the emitted manifest, and its `name` becomes the base name of the publish groups and the API model while `issues.json` keeps the source name. Both are specified in [`effected.toml`](../interfaces/effected-toml.md#renaming-the-emitted-package).
 
@@ -150,7 +150,7 @@ What the result rests on:
 
 **An own-source leak is judged from the program's file list, not from that one message.** API Extractor reports `ae-wrong-input-file-type` for only the first non-declaration file of its program, so a sibling's file sorting first would hide an own `.ts` behind it. After each run the handler reads the program's source files and reports, as a warning with the same code and in the program's own path form, every non-declaration `.ts`, `.tsx`, `.mts` or `.cts` whose realpath lies inside the package and outside its `node_modules`, skipping a file API Extractor's own message already named. One rule decides own versus foreign for both: a file under the package's `node_modules`, linked or real, is foreign, so its message is suppressed too. `suppressWarnings` applies to the scanned file as to the message. An own `.js` reached under `allowJs` is not scanned.
 
-Inlining is the other edge: **tsgo declares only the package's own project, so `bundledPackages` naming a sibling inlines the sibling's built declarations rather than its source.** The partition's dts-emit tsconfig maps that sibling, and only that sibling, to `dist/prod/<canonical group>/pkg`, the one case that writes `paths`, and a sibling with no build fails `ConfigValidationError` before any pass. A package inlining a sibling therefore needs `dependsOn: ["^build"]`, the single exception to the no-`^build` verdict. The spike pins both halves, and no kit package sets `bundledPackages`; [vitest-agent](../consumers/vitest-agent.md) does, for its reporter and UI API docs.
+Inlining is the other edge: **tsgo declares only the package's own project, so `bundledPackages` naming a sibling inlines the sibling's built declarations rather than its source.** The partition's dts-emit tsconfig maps that sibling, and only that sibling, to `dist/prod/<canonical group>/pkg`, the one case that writes `paths`, and a sibling with no build fails `BuildConfigError` before any pass. A package inlining a sibling therefore needs `dependsOn: ["^build"]`, the single exception to the no-`^build` verdict. The spike pins both halves, and no kit package sets `bundledPackages`; [vitest-agent](../consumers/vitest-agent.md) does, for its reporter and UI API docs.
 
 The edge this leaves: **a sibling's public function whose return type its entry point does not export gives a consumer's inferred declaration an `any` from source**, which tsgo writes without a diagnostic. The rolled-up `dist` gave a different wrong answer for the same site, a dangling name or a copied structure. The kit is guarded twice: the sibling's own API Extractor gate makes a public function returning an unexported type fatal in CI, and the meta pass reports the consumer's `any` itself, as [an inferred-any export](#exports-the-declaration-pass-typed-any).
 

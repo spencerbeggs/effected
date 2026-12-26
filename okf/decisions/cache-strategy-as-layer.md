@@ -8,7 +8,7 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-23T20:25:49Z
+  at: 2026-12-26T23:48:12Z
 verified:
   - by: human:spencer
     at: 2026-10-09T16:29:07Z
@@ -18,7 +18,7 @@ verified:
     at: 2026-10-25T20:04:29Z
 x-okfit-integrity:
   generated:
-    body: e73e2603595f2e39
+    body: 0b43f3e77bc82f09
   verified:
     by: human:spencer
     at: 2026-10-25T20:04:29Z
@@ -70,7 +70,7 @@ layer requires nothing at all.
 
 The requirement channels differ deliberately, not by accident: Node needs
 only `HttpClient`, because its dist index and release schedule are
-unauthenticated, while Bun and Deno need `GitHubClient` and its
+unauthenticated, while Bun and Deno need `GitHubReleaseFeed` and its
 authenticated REST. Node resolution therefore works with zero GitHub
 credentials, and `GitHubAuth` is a dependency only of the two GitHub-backed
 resolvers.
@@ -80,7 +80,7 @@ resolvers.
 **One configurable layer taking a strategy option.** Rejected because it
 would collapse the requirement-channel distinction between Node and the
 GitHub-backed resolvers into one shape that always demands
-`GitHubClient`, forcing Node consumers to provide GitHub credentials they
+`GitHubReleaseFeed`, forcing Node consumers to provide GitHub credentials they
 do not need.
 
 **Bare `Effect.cached` for the population gate.** Rejected because it

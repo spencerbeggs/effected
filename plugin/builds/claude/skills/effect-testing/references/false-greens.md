@@ -1,53 +1,9 @@
 # False greens at test time — the worked cases
 
-## In brief
-
-**Zero collected tests is never a pass — read BOTH the Tests line and the exit
-code.** A filter that matches no test file prints `Tests: 0/0 passed` and exits
-**1**: the Tests line is the liar. Read `unhandledErrors` alongside both.
-**Where the test run type-checks first, a type error in a test file is a build
-abort with zero tests collected**, not a failing test. A failing-first test
-that fails only at type level therefore looks like a broken run: read the
-compiler diagnostic, confirm it is the one you meant to cause, and do not count
-the abort as red for any test that checks behaviour.
-**Run vitest from the repo root** (from inside a package it does not load the
-root config), and never `--passWithNoTests`. **Piping vitest into `tail`,
-`head` or `grep` hides its exit code** — `set -o pipefail` first, or read the
-vitest command's own status. A `globalSetup` build through
-`AgentPlugin.runScript` is skipped inside a 30 s window, so pin
-`VITEST_AGENT_RUNSCRIPT_BUILT_RECENTLY_MS` to `1` or a test reads the previous
-`dist`. Before you trust a run, or when a run's output and exit code disagree,
-load [running-the-suite.md](./running-the-suite.md).
-
-The rest each have a probe in [false-greens.md](./false-greens.md);
-load it when a green run surprises you, or before you test a `PubSub`, a
-timeout, a forked fiber or a concurrency window: `TestConsole.logLines`
-accumulating; an eager `layerNoop` recorder; `PubSub.takeAll` hanging on an
-empty subscription, a drain whose subscriber took every message inside
-`publish`, `PubSub.shutdown` dropping the tail, and `PubSub.end`'s sticky final
-message repeating forever; a race visible only below the default
-`Scheduler.MaxOpsBeforeYield`; timing gates lying under coverage, and a timing
-guard that cannot catch a loop that never returns (its control runs in a
-subprocess with a hard timeout); a stray `process.exitCode` failing the vitest
-**process**; a big green count for a surface never called; a helper used on
-**both sides** of a comparison; an `Effect.timeout` guard inert under
-`it.effect` until `TestClock.adjust` passes it, and losing to vitest's default
-under a real clock at 5 s or more; a forked fiber's failure never observed
-unless joined; `McpServer` replacing a resource by URI, so `resources/list`
-cannot prove a single registration; a state read made while building the
-argument to `Semaphore.withPermits`, before the permit is taken; a spawner double that cannot see the processes git starts itself;
-a fake service that records a `Context.Reference`, which proves the value was provided and not that the real service reads it;
-a hand-built stream handed to Node's `Console` that writes nothing.
-
-**Test the sync facade over the same fixture as the Effect form.** A `*Sync`
-function or a `parseResult` beside an `Effect` one is a separate code path, and
-a green Effect-form suite proves nothing about it: a layout only the Effect
-suite had a fixture for can be discovered by the service while the facade a
-consuming tool calls returns nothing.
-
 Loaded from [effect-testing](../SKILL.md). Each entry below is a green run that proves
 nothing, with the probe or migration that exposed it. The main skill carries the
-one-line rules; this file carries the evidence.
+one-line rules; this file carries the evidence. How to run the suite and read its
+output and exit code is in [running-the-suite.md](./running-the-suite.md).
 
 ## A plain `it()` that RETURNS an Effect never runs
 
@@ -108,16 +64,17 @@ re-notice in review.
 that collects nothing exits **1** while printing a summary line that says
 *passed*. With the `@vitest-agent/plugin` reporter:
 
-| run (from the repo root) | Tests line | exit | which half lies |
+| run (from the repo root) | summary line | exit | which half lies |
 | --- | --- | --- | --- |
 | `--project <name>` | `143/143 passed` | 0 | neither |
 | the same, plus `--coverage` | `143/143 passed`, then `Coverage thresholds skipped: partial run` | 0 | neither — the reporter skips global thresholds on a subset run |
-| any filter matching nothing | `0/0 passed` | 1 | the **Tests line** |
+| two or more projects | `Total: 679/679 passed`, under one line per project, and no `Tests:` line | 0 | neither |
+| any filter matching nothing | `0/0 passed` | 1 | the **summary** |
 | a test file that throws at load time | `✗ test suite failed to load`, naming the file and the throw | 1 | neither |
 | a `globalSetup` pre-build that fails (another package's half-made edit fails its typecheck) | `0 tests collected`, with the build error above it | 1 | the **summary**: nothing ran, so nothing about your change is known |
-| a whole project at `0/0` under a type-checked run | `0/0 passed`, possibly with no diagnostic | 1 | the **Tests line**: a compile error somewhere in the project. Run its typecheck |
+| a whole project at `0/0` under a type-checked run | `0/0 passed`, possibly with no diagnostic | 1 | the **summary**: a compile error somewhere in the project. Run its typecheck |
 
-**So read BOTH, and treat disagreement as the alarm.** The Tests line lies on
+**So read BOTH, and treat disagreement as the alarm.** The summary line lies on
 every zero-match run; a reporter that enforced global coverage thresholds on a
 subset run would make the exit code lie on a green run instead. An agent that
 reads only `0/0 passed` reports green; an agent that reads only the exit code
@@ -884,7 +841,7 @@ shows it.
 
 Spawn through core's `ChildProcessSpawner`, which turns a failed start into a
 typed failure. The durable lesson is the reading habit. **A run with
-`unhandledErrors` non-empty is not a clean run**, whatever the Tests line says —
+`unhandledErrors` non-empty is not a clean run**, whatever the summary line says —
 treat it exactly like `0 tests passed`: a signal the reporter is telling you
 something the pass count structurally cannot.
 
@@ -1189,3 +1146,9 @@ text arrive.
 The same `Console` reads its write callback's first argument as an error
 unless it is exactly `null`: a sink that calls `callback()` with no argument
 reports a failed write on every line. Call `callback(null)`.
+
+## A green Effect-form suite says nothing about its sync facade
+
+A `*Sync` function or a `parseResult` beside an `Effect` form is a separate code
+path. Run both over the same fixtures. A layout that only the Effect suite has a
+fixture for can be found by the service while the facade returns nothing.

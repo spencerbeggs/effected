@@ -1,7 +1,7 @@
 // The schema mapper. The outcome wording these tests pin was the engine's `Report.human` before the CLI took it.
 import { assert, describe, it } from "@effect/vitest";
 import type { SchemaProgress } from "@effected/engine/schema";
-import { CatalogReport, DocumentDiff, RunOverride, RunReport, SchemaReport } from "@effected/engine/schema";
+import { CatalogReport, DocumentLineDiff, RunOverride, RunReport, SchemaReport } from "@effected/engine/schema";
 import type { SchemaVersion } from "@effected/schemastore";
 import { DriftPolicy, KeywordChange, KeywordChanges, PipelineFinding } from "@effected/schemastore";
 import { fromSchemaRun, initialSchema, reduceSchema } from "../../../src/render/from/schema.js";
@@ -26,7 +26,7 @@ const schema = (name: string, overrides: Partial<ConstructorParameters<typeof Sc
 		...overrides,
 	});
 
-const diff = DocumentDiff.make({
+const diff = DocumentLineDiff.make({
 	unified: "",
 	hunks: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: [{ kind: "add", text: "x" }] }],
 });

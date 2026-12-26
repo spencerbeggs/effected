@@ -3,7 +3,7 @@ import { MetricSnapshot } from "@effected/testing";
 import { Effect, Fiber, Layer } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import { GitHubAuth, GitHubClient } from "../src/index.js";
+import { GitHubAuth, GitHubReleaseFeed } from "../src/index.js";
 
 /**
  * The outbound HTTP instruments, driven through the real client over a fake `fetch`.
@@ -29,9 +29,9 @@ const listReleases = (fake: typeof globalThis.fetch) =>
 
 const listReleasesOver = (http: Layer.Layer<HttpClient.HttpClient>) =>
 	Effect.gen(function* () {
-		const client = yield* GitHubClient;
+		const client = yield* GitHubReleaseFeed;
 		return yield* client.listReleases("oven-sh", "bun", { pages: 1 });
-	}).pipe(Effect.provide(GitHubClient.layer.pipe(Layer.provide(Layer.mergeAll(GitHubAuth.anonymous, http)))));
+	}).pipe(Effect.provide(GitHubReleaseFeed.layer.pipe(Layer.provide(Layer.mergeAll(GitHubAuth.anonymous, http)))));
 
 describe("runtimes outbound HTTP metrics", () => {
 	it.effect("counts a 2xx attempt by method and status class and times it once", () =>

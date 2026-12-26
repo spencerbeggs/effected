@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect } from "effect";
-import { ConfigValidationError } from "../../src/errors.js";
+import { BuildConfigError } from "../../src/errors.js";
 import {
 	BUILT_CONDITION,
 	builtConditionTargets,
@@ -15,14 +15,14 @@ import { buildEmittedManifest } from "../../src/manifest/emit-manifest.js";
 const runEmit = (options: BuildEmittedManifestOptions) =>
 	Effect.runPromise(buildEmittedManifest(options).pipe(Effect.provide(MemoryFileSystem.makeSync({}).layer)));
 
-const refusal = (exports: unknown): ConfigValidationError => {
+const refusal = (exports: unknown): BuildConfigError => {
 	try {
 		builtConditionTargets(exports);
 	} catch (error) {
-		if (error instanceof ConfigValidationError) return error;
+		if (error instanceof BuildConfigError) return error;
 		throw error;
 	}
-	return assert.fail("expected a ConfigValidationError");
+	return assert.fail("expected a BuildConfigError");
 };
 
 const linked = {

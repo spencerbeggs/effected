@@ -42,10 +42,10 @@ sources:
     resource: ../../packages/cli/src/render/issues.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T22:35:13Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: a5e37f114aba9f20
+    body: 2bf4901131c1f83a
 ---
 
 # The effected build commands: package build, action build and action init
@@ -119,7 +119,7 @@ Turbo is not detected: a task under it has no terminal, so it gets the plain set
 | `--watch` | Rebuilds whenever a source file or `effected.toml` changes, until interrupted; see [Watching](#watching) |
 
 - **Exit 1** is `BuildFailedError`: the build crashed, or it finished having recorded an error.
-- **Exit 2** is `PackageConfigError`, carrying the engine's message, which names the file and key at fault: an `effected.toml` that will not load or decode, a plugin module that will not load, a directory with no readable `package.json`, or a config the bundler refuses before any work (`ConfigValidationError`).
+- **Exit 2** is `PackageConfigError`, carrying the engine's message, which names the file and key at fault: an `effected.toml` that will not load or decode, a plugin module that will not load, a directory with no readable `package.json`, or a config the bundler refuses before any work (`BuildConfigError`).
 - **Exit 3** is `PackageRunError` for a file that could not be read or written, or for another build of the same package that held [the build lock](build-artifacts.md#the-build-lock) for the whole five-minute wait, named in the message. A journal that cannot be appended to is a `PackageRunError` too.[^build-run]
 
 **Two builds of one package run one after the other.** While another build holds the lock, the command says `waiting for another build of this package: process <pid>, building <cwd> since <time> (<lock file>)` and waits: as a notice in the live frame on a terminal, and on stderr everywhere else.

@@ -32,10 +32,10 @@ sources:
     resource: ../../packages/engine/src/build/ActionRun.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-25T04:03:05Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: 7bd3f630e14fcad3
+    body: a49bfcd57f3b1ff4
 ---
 
 # The build artifacts: dist/prod, targets.json, issues.json and the journals
@@ -113,7 +113,7 @@ SemVer ignores build metadata when it matches, so `^0.44.0`, `~0.44.0`, an exact
 - **The build's line goes last,** so a watcher that sees it finds that build's issues already written.
 - Suppressed diagnostics stay in `issues.json` and are only counted on the build's line.
 - Parallel builds may record at once: each line is one `O_APPEND` write.
-- **A cache hit adds no line,** since no build ran. A run refused before the build finishes, such as a config failing `ConfigValidationError`, adds none either, and neither does an `action build --check`.
+- **A cache hit adds no line,** since no build ran. A run refused before the build finishes, such as a config failing `BuildConfigError`, adds none either, and neither does an `action build --check`.
 - **`sizes` is one `{ group, bytes, gzip }` per target group** on a `build` line, summed over the group's `js`, `dts`, `loose` and `exe` files with the meta pass left out. On an `action` line it is one per built entry, with `group` holding the entry's name. A `build` line written before sizes were recorded has none and still decodes.
 - **The reader of `sizes` is the next build's report.** Before appending its own line, a build reads the package's last successful line of its own kind (`BuildJournal.previous`: the last `build` line with `buildOk` and sizes, or the last `action` line whose verdict is `ok`) and answers it as the result's `previous`, which [the command](build-commands.md#what-a-run-prints) prints as a size change. With no such line there is no `previous` and no change is printed. The read never fails: a line that does not decode is skipped, and a journal that is missing or cannot be read answers none. An `action build --check` reads through `BuildJournal.layerReadAt`, which creates neither the journal nor its directory, so a check in a tree that never built leaves no `.cache/effected` behind and prints no change.
 - An action build writes no `issues.jsonl` lines.

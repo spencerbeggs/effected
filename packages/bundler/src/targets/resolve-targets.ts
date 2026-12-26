@@ -1,4 +1,4 @@
-import { ConfigValidationError } from "../errors.js";
+import { BuildConfigError } from "../errors.js";
 import type {
 	PublishTargetObject,
 	PublishTargetValue,
@@ -16,7 +16,7 @@ const DEFAULT_REGISTRIES: Record<string, string> = {
 };
 
 /**
- * Resolve a `publishConfig.targets` map into the distinct groups to build and every target bound to one. Pure; throws ConfigValidationError on structurally-invalid config.
+ * Resolve a `publishConfig.targets` map into the distinct groups to build and every target bound to one. Pure; throws BuildConfigError on structurally-invalid config.
  *
  * @public
  */
@@ -24,7 +24,7 @@ export function resolveTargets(options: { targets: PublishTargets; baseName: str
 	const { targets, baseName } = options;
 	const ids = Object.keys(targets);
 	if (ids.length === 0)
-		throw new ConfigValidationError({
+		throw new BuildConfigError({
 			path: "publishConfig.targets",
 			reason: "publishConfig.targets must declare at least one target",
 		});
@@ -36,7 +36,7 @@ export function resolveTargets(options: { targets: PublishTargets; baseName: str
 	const registryFor = (id: string, explicit: string | undefined): string => {
 		const registry = explicit ?? DEFAULT_REGISTRIES[id];
 		if (registry === undefined) {
-			throw new ConfigValidationError({
+			throw new BuildConfigError({
 				path: `publishConfig.targets.${id}`,
 				reason: `Target "${id}" has no registry; custom targets must set { registry }`,
 			});
@@ -49,13 +49,13 @@ export function resolveTargets(options: { targets: PublishTargets; baseName: str
 		if (!isTargetObject(value)) return { releases: "all" };
 		const { releases, provenance } = value;
 		if (releases !== undefined && !RELEASE_CHANNELS.includes(releases)) {
-			throw new ConfigValidationError({
+			throw new BuildConfigError({
 				path: `publishConfig.targets.${id}.releases`,
 				reason: `Target "${id}" has releases "${String(releases)}"; expected one of ${RELEASE_CHANNELS.map((c) => `"${c}"`).join(", ")}`,
 			});
 		}
 		if (provenance !== undefined && typeof provenance !== "boolean") {
-			throw new ConfigValidationError({
+			throw new BuildConfigError({
 				path: `publishConfig.targets.${id}.provenance`,
 				reason: `Target "${id}" has a non-boolean provenance; expected true or false`,
 			});
@@ -75,13 +75,13 @@ export function resolveTargets(options: { targets: PublishTargets; baseName: str
 		const value = targets[id];
 		if (value === true) {
 			if (DEFAULT_REGISTRIES[id] === undefined) {
-				throw new ConfigValidationError({
+				throw new BuildConfigError({
 					path: `publishConfig.targets.${id}`,
 					reason: `Target "${id}: true" is not a known registry; use an object with { registry }`,
 				});
 			}
 			if (id === "github" && !baseName.startsWith("@")) {
-				throw new ConfigValidationError({
+				throw new BuildConfigError({
 					path: "publishConfig.targets.github",
 					reason: `"github: true" needs a scoped base name; use a string/name override to rescope "${baseName}"`,
 				});
@@ -91,7 +91,7 @@ export function resolveTargets(options: { targets: PublishTargets; baseName: str
 			resolved.push({ id, group: gid, name: baseName, registry: registryFor(id, undefined), ...optionsFor(id, value) });
 		} else if (typeof value === "string") {
 			if (DEFAULT_REGISTRIES[id] === undefined) {
-				throw new ConfigValidationError({
+				throw new BuildConfigError({
 					path: `publishConfig.targets.${id}`,
 					reason: `Target "${id}" uses a string name override but has no known registry; use an object { registry, name }`,
 				});
@@ -100,7 +100,7 @@ export function resolveTargets(options: { targets: PublishTargets; baseName: str
 			resolved.push({ id, group: id, name: value, registry: registryFor(id, undefined), ...optionsFor(id, value) });
 		} else if (isTargetObject(value)) {
 			if (value.from !== undefined && value.name !== undefined) {
-				throw new ConfigValidationError({
+				throw new BuildConfigError({
 					path: `publishConfig.targets.${id}`,
 					reason: `Target "${id}" sets both "from" and "name"; they are mutually exclusive`,
 				});
@@ -133,20 +133,20 @@ export function resolveTargets(options: { targets: PublishTargets; baseName: str
 	for (const { id, obj } of deferredFrom) {
 		const fromId = obj.from as string;
 		if (fromId === id) {
-			throw new ConfigValidationError({
+			throw new BuildConfigError({
 				path: `publishConfig.targets.${id}`,
 				reason: `Target "${id}" references itself in "from" (self-referencing from is not allowed)`,
 			});
 		}
 		if (deferredFrom.some((d) => d.id === fromId)) {
-			throw new ConfigValidationError({
+			throw new BuildConfigError({
 				path: `publishConfig.targets.${id}`,
 				reason: `Target "${id}" reuses "from: ${fromId}", which itself uses "from" (no chained reuse)`,
 			});
 		}
 		const ref = resolved.find((t) => t.id === fromId);
 		if (ref === undefined) {
-			throw new ConfigValidationError({
+			throw new BuildConfigError({
 				path: `publishConfig.targets.${id}`,
 				reason: `Target "${id}" has a dangling "from: ${fromId}" (no such target)`,
 			});
@@ -168,7 +168,7 @@ export function resolveTargets(options: { targets: PublishTargets; baseName: str
  *
  * @remarks
  * Today the only one is a set whose every target is `releases: "prerelease"`, which leaves final
- * versions with nowhere to publish. A warning rather than a {@link ConfigValidationError}, since a
+ * versions with nowhere to publish. A warning rather than a {@link BuildConfigError}, since a
  * prerelease-only package is a legitimate if unusual setup. Pure; returns one message per finding.
  *
  * @public

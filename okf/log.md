@@ -1,5 +1,30 @@
 # Log
 
+## 2026-12-26
+
+* Updated @effected/bundler
+* Updated @effected/changesets
+* Updated @effected/cli-kit
+* Updated @effected/commands
+* Updated @effected/engine
+* Updated A vitest positional filter is a substring match, and a run from inside a package never loads the root config
+* Updated Add a kit package
+* Updated Build a GitHub Action repository to the kit's canonical shape
+* Updated Climb the evidence ladder in order — renames, then source, then a probe
+* Updated Each runtimes resolver exposes three lazy layer constants, not one configurable layer
+* Updated GitHubReleaseFeed keeps only the authenticated REST reads Bun and Deno need
+* Updated Module layout is module-per-concept, not kind-based folders
+* Updated Only ./ui may bind Node's process streams, and only in three named files
+* Updated State which count moved and why, whenever a gate's number changes
+* Updated The build artifacts: dist/prod, targets.json, issues.json and the journals
+* Updated The effected build commands: package build, action build and action init
+* Updated The kit sets Ink's colour level on Ink's own chalk, resolved from Ink's location
+* Updated effected.toml: the build config's tables, defaults and discovery
+* Updated package-json
+* Updated runtimes
+* Updated runtimes reads GitHub over core HttpClient, never Octokit
+* Updated workspace
+
 ## 2026-12-25
 
 * Updated @effected/commands

@@ -13,7 +13,7 @@ import type { BundlerBuildOptions, BundlerPackageJson, BundlerSeams } from "../s
 import { Bundler } from "../src/Bundler.js";
 import { BundlerError } from "../src/BundlerError.js";
 import { BundleConfig, PackageBuildConfig } from "../src/config/BuildConfig.js";
-import { ConfigValidationError } from "../src/errors.js";
+import { BuildConfigError } from "../src/errors.js";
 import type { RunExeBuildOptions } from "../src/exe/build.js";
 import type { GenerateMetaOptions } from "../src/meta/generate.js";
 import type { RunMetaPassOptions } from "../src/meta/run-pass.js";
@@ -255,7 +255,7 @@ describe("Bundler.build orchestration", () => {
 			for (const to of ["../outside", "/abs/elsewhere", "a/../../b"]) {
 				const h = harness({ config: { copy: [{ from: "x", to }] } });
 				const failure = yield* Effect.flip(buildIn(h.options));
-				assert.instanceOf(failure, ConfigValidationError);
+				assert.instanceOf(failure, BuildConfigError);
 				assert.strictEqual(failure.path, "copy");
 				assert.isEmpty(h.builds);
 			}
@@ -269,7 +269,7 @@ describe("Bundler.build orchestration", () => {
 				pkg: { name: "tool", version: "1.0.0", exports: { ".": "./src/bin.ts" } },
 			});
 			const failure = yield* Effect.flip(buildIn(h.options));
-			assert.instanceOf(failure, ConfigValidationError);
+			assert.instanceOf(failure, BuildConfigError);
 			assert.strictEqual(failure.path, "copy");
 		}),
 	);
@@ -288,7 +288,7 @@ describe("Bundler.build orchestration", () => {
 			handle.write(join(cwd, "not-a-dir"), "");
 			const blocked = harness({ config: { meta: { localPaths: ["not-a-dir"] } }, options: { cwd } });
 			const failure = yield* Effect.flip(buildIn(blocked.options, handle.layer));
-			assert.instanceOf(failure, ConfigValidationError);
+			assert.instanceOf(failure, BuildConfigError);
 			assert.strictEqual(failure.path, "meta.localPaths");
 		}),
 	);
@@ -523,7 +523,7 @@ describe("Bundler.build overrides", () => {
 		Effect.gen(function* () {
 			const h = harness({ pkg: runtimePkg, config: { overrides } });
 			const error = yield* Effect.flip(buildIn(h.options));
-			assert.instanceOf(error, ConfigValidationError);
+			assert.instanceOf(error, BuildConfigError);
 			assert.match(error.message, pattern);
 			assert.strictEqual(h.builds.length, 0);
 		});
@@ -544,7 +544,7 @@ describe("Bundler.build validation", () => {
 		Effect.gen(function* () {
 			const h = harness(input);
 			const error = yield* Effect.flip(buildIn(h.options));
-			assert.instanceOf(error, ConfigValidationError);
+			assert.instanceOf(error, BuildConfigError);
 			assert.match(error.message, pattern);
 			assert.strictEqual(h.builds.length, 0);
 			assert.strictEqual(h.exes.length, 0);
@@ -790,10 +790,10 @@ describe("Bundler.build reporting", () => {
 				},
 			});
 			const error = yield* Effect.flip(buildIn(h.options));
-			assert.strictEqual(error._tag, "ConfigValidationError");
+			assert.strictEqual(error._tag, "BuildConfigError");
 			assert.strictEqual(h.issues.length, 1);
 			assert.strictEqual(h.issues[0]?.buildOk, false);
-			assert.strictEqual(h.issues[0]?.failure?.name, "ConfigValidationError");
+			assert.strictEqual(h.issues[0]?.failure?.name, "BuildConfigError");
 			assert.match(h.issues[0]?.failure?.message ?? "", /Config validation failed/);
 		}),
 	);
@@ -1482,8 +1482,8 @@ describe("Bundler.build manifest set and the built condition", () => {
 		Effect.gen(function* () {
 			const h = harness({ config: { manifest: { set: { version: "9.9.9" } } } });
 			const error = yield* Effect.flip(buildIn(h.options));
-			assert.instanceOf(error, ConfigValidationError);
-			assert.strictEqual((error as ConfigValidationError).path, "manifest.set.version");
+			assert.instanceOf(error, BuildConfigError);
+			assert.strictEqual((error as BuildConfigError).path, "manifest.set.version");
 			assert.strictEqual(h.builds.length, 0);
 		}),
 	);
@@ -1508,8 +1508,8 @@ describe("Bundler.build manifest set and the built condition", () => {
 				},
 			});
 			const error = yield* Effect.flip(buildIn(misplaced.options));
-			assert.instanceOf(error, ConfigValidationError);
-			assert.strictEqual((error as ConfigValidationError).path, 'exports.".".effected-built');
+			assert.instanceOf(error, BuildConfigError);
+			assert.strictEqual((error as BuildConfigError).path, 'exports.".".effected-built');
 			assert.strictEqual(misplaced.builds.length, 0);
 		}),
 	);

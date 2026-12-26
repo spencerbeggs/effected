@@ -21,9 +21,11 @@ import { Crypto } from "./support/store.js";
  *
  * A seed costs about 70 ms of CPU and some 2,300 turns of the event loop, one for each sleep the test clock wakes, so
  * on a busy machine the run waits for the CPU many times longer than it uses it. The sample is therefore small. Each
- * thing that `happened` must hold is in at least 9 of the first 60 seeds, and all are there by seed 9.
+ * thing that `happened` must hold is in at least 5 of the first 30 seeds, and all are there by seed 9.
  */
-const SEEDS = Depth.pick({ sample: 60, full: 2_000 });
+const SEEDS = Depth.pick({ sample: 30, full: 2_000 });
+/** The control's seeds: without the lock, the issuer ends a sign-in in 7 of the first 30. */
+const CONTROL_SEEDS = Depth.pick({ sample: 30, full: 40 });
 const TIMEOUT = Depth.pick({ sample: 60_000, full: 600_000 });
 const STEPS = 30;
 const SIGN_INS = 6;
@@ -368,7 +370,7 @@ describe("three programs with one sign-in, at random", () => {
 		() =>
 			Effect.gen(function* () {
 				let ended = 0;
-				for (let seed = 1; seed <= 40; seed++) {
+				for (let seed = 1; seed <= CONTROL_SEEDS; seed++) {
 					const { broken } = yield* simulate(seed, { lock: false });
 					if (broken.includes("the issuer saw a refresh token used twice")) ended += 1;
 				}

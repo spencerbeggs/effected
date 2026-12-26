@@ -2,7 +2,7 @@
 // `node:path` rather than `Path`: `basename` and `extname` are pure string operations in a synchronous, exported
 // normalizer, which reads nothing.
 import { basename, extname } from "node:path";
-import { ConfigValidationError } from "../errors.js";
+import { BuildConfigError } from "../errors.js";
 import type { BuildFormat } from "./target-groups.js";
 
 /**
@@ -55,7 +55,7 @@ const EXT_FORMAT: Readonly<Record<string, BuildFormat | undefined>> = {
 /**
  * Resolve a `looseFiles` map into normalized build descriptors. Pure (no filesystem):
  * a missing `source` is surfaced later by tsdown's entry resolution. Throws
- * {@link ConfigValidationError} on any structural problem so the bundler's ConfigValidator
+ * {@link BuildConfigError} on any structural problem so the bundler's ConfigValidator
  * surfaces it as a typed, fast-fail config error.
  * @public
  */
@@ -63,14 +63,14 @@ export function normalizeLooseFiles(files: LooseFiles): ReadonlyArray<Normalized
 	const out: NormalizedLooseFile[] = [];
 	for (const [outFile, raw] of Object.entries(files)) {
 		if (basename(outFile) !== outFile) {
-			throw new ConfigValidationError({
+			throw new BuildConfigError({
 				path: `looseFiles."${outFile}"`,
 				reason: "a loose file must be a root-level filename with no path separator",
 			});
 		}
 		const ext = extname(outFile);
 		if (!(ext in EXT_FORMAT)) {
-			throw new ConfigValidationError({
+			throw new BuildConfigError({
 				path: `looseFiles."${outFile}"`,
 				reason: `unsupported output extension "${ext}" — use .mjs, .cjs, or .js`,
 			});
@@ -79,13 +79,13 @@ export function normalizeLooseFiles(files: LooseFiles): ReadonlyArray<Normalized
 		const explicit = typeof raw === "string" ? undefined : raw.format;
 		const inferred = EXT_FORMAT[ext];
 		if (inferred !== undefined && explicit !== undefined && explicit !== inferred) {
-			throw new ConfigValidationError({
+			throw new BuildConfigError({
 				path: `looseFiles."${outFile}".format`,
 				reason: `format "${explicit}" contradicts the "${ext}" extension (which implies "${inferred}")`,
 			});
 		}
 		if (inferred === undefined && explicit === undefined) {
-			throw new ConfigValidationError({
+			throw new BuildConfigError({
 				path: `looseFiles."${outFile}".format`,
 				reason: 'a ".js" output is format-ambiguous — set format: "esm"',
 			});
@@ -93,7 +93,7 @@ export function normalizeLooseFiles(files: LooseFiles): ReadonlyArray<Normalized
 		const format = (inferred ?? explicit) as BuildFormat;
 		// A CJS file named ".js" would need a post-emit rename (tsdown derives ".cjs" for cjs). Deferred.
 		if (ext === ".js" && format === "cjs") {
-			throw new ConfigValidationError({
+			throw new BuildConfigError({
 				path: `looseFiles."${outFile}"`,
 				reason: 'a CJS file named ".js" is not supported yet — name it ".cjs"',
 			});

@@ -8,10 +8,10 @@ tags:
   - architecture
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-14T19:23:05Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: 98150ea709aac1fa
+    body: 1d91a506f445bcf7
 ---
 
 # Add a kit package
@@ -77,6 +77,11 @@ that does not yet exist.
      refuses a membership gap rather than guessing the first range, so
      this is written by hand. Write a `@effected/pnpm-plugin-effected`
      changeset for the new catalog entry.
+   - Check that the package is in the scratchpad roster: `"@effected/X":
+     "workspace:*"` in `dependencies` of `scratchpad/package.json`. The root
+     `__test__/scratchpad-roster.test.ts` fails until every published package
+     is there. [Add a workspace package](add-a-workspace-package.md) adds it at
+     scaffold time.
    - Run `pnpm spans:generate` before `pnpm spans:check`. The check
      compares a fresh scan with the committed index under
      `plugin/skills/effected-packages/references/spans/`, so a new package
@@ -104,6 +109,7 @@ api-extractor model, any durable design lessons distilled into plugin
 skills, a row in the Project concept's package table, a router row in the
 `effected-packages` skill and a row in its package table, package counts in
 the root `CLAUDE.md` and the Project concept that match `packages/`, a
-generated span index that `pnpm spans:check` accepts, a place in
+generated span index that `pnpm spans:check` accepts, an entry in the
+scratchpad roster, a place in
 `lib/configs/layers.json`, and an `effected` catalog entry that
 `pnpm catalog:check` reports in sync.

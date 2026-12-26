@@ -77,6 +77,25 @@ _set_line() {
 	' "$FX/src/Mod.ts" "$1" "$2"
 }
 
+# _pick_anchor — set FILE, ANCHOR, SOURCE and LINE from a manifest entry whose
+# skill file writes its token exactly once. The controls that break a citation
+# take whichever entry comes first, so no skill page is pinned to carry one.
+_pick_anchor() {
+	local picked
+	picked="$(node -e '
+		const fs = require("node:fs");
+		const [manifest, skills] = process.argv.slice(1);
+		const entry = JSON.parse(fs.readFileSync(manifest, "utf8")).anchors.find((a) => {
+			if (!/^[\w/.-]+\.ts:\d+$/.test(a.anchor) || (a.occurrences ?? 1) !== 1) return false;
+			const page = `${skills}/${a.file}`;
+			return fs.existsSync(page) && fs.readFileSync(page, "utf8").split(a.anchor).length === 2;
+		});
+		if (entry === undefined) throw new Error("no manifest entry is written exactly once in its skill file");
+		console.log([entry.file, entry.anchor, entry.source, entry.anchor.split(":")[1]].join("\t"));
+	' "$MANIFEST" "$PLUGIN_ROOT/skills")" || return 1
+	IFS=$'\t' read -r FILE ANCHOR SOURCE LINE <<<"$picked"
+}
+
 @test "the helper, the re-deriver and the manifest exist" {
 	[ -f "$HELPER" ]
 	[ -f "$REDERIVE" ]
@@ -113,26 +132,34 @@ _set_line() {
 
 @test "negative control: a manifest line moved off its symbol fails and names the anchor" {
 	local mutated="$BATS_TEST_TMPDIR/manifest.json"
-	_edit_manifest "$MANIFEST" "$mutated" '
-		const e = m.anchors.find((a) => a.file === "effect-testing/SKILL.md" && a.anchor === "FileSystem.ts:728");
-		e.symbols = { "728": "export const layerNoop" };
+	_pick_anchor
+	FILE="$FILE" ANCHOR="$ANCHOR" LINE="$LINE" _edit_manifest "$MANIFEST" "$mutated" '
+		const e = m.anchors.find((a) => a.file === process.env.FILE && a.anchor === process.env.ANCHOR);
+		e.symbols = { [process.env.LINE]: "export const noSuchSymbol" };
 	'
 	run node "$HELPER" --repo "$REPO_ROOT" --manifest "$mutated"
 	echo "$output"
 	[ "$status" -eq 1 ]
-	[[ "$output" == *"FAIL effect-testing/SKILL.md: FileSystem.ts:728 -> effect:FileSystem.ts:728 does not contain"* ]]
+	[[ "$output" == *"FAIL $FILE: $ANCHOR -> $SOURCE:$LINE does not contain"* ]]
 }
 
 @test "negative control: a skill anchor rewritten to a stale line fails coverage both ways" {
 	local skills="$BATS_TEST_TMPDIR/skills"
+	local stale
 	_copy_skills "$skills"
-	sed -i.bak 's/`makeNoop` (`FileSystem.ts:728`)/`makeNoop` (`FileSystem.ts:825`)/' "$skills/effect-testing/SKILL.md"
-	grep -q 'FileSystem.ts:825' "$skills/effect-testing/SKILL.md"
+	_pick_anchor
+	stale="${ANCHOR%:*}:999999"
+	node -e '
+		const fs = require("node:fs");
+		const [page, from, to] = process.argv.slice(1);
+		fs.writeFileSync(page, fs.readFileSync(page, "utf8").replace(from, to));
+	' "$skills/$FILE" "$ANCHOR" "$stale"
+	grep -qF "$stale" "$skills/$FILE"
 	run node "$HELPER" --repo "$REPO_ROOT" --skills "$skills"
 	echo "$output"
 	[ "$status" -eq 1 ]
-	[[ "$output" == *"FAIL effect-testing/SKILL.md: anchor FileSystem.ts:825 is not in the manifest"* ]]
-	[[ "$output" == *"FAIL manifest entry effect-testing/SKILL.md: FileSystem.ts:728 does not occur"* ]]
+	[[ "$output" == *"FAIL $FILE: anchor $stale is not in the manifest"* ]]
+	[[ "$output" == *"FAIL manifest entry $FILE: $ANCHOR does not occur"* ]]
 }
 
 @test "negative control: an anchor missing from the manifest fails" {

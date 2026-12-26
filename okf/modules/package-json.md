@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T22:37:23Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: 5a815f87c52f596e
+    body: dec8c0d209f75650
 ---
 
 # package-json
@@ -65,7 +65,7 @@ The `Package` `Schema.Class` carries: computed getters over privacy, scoping, mo
 
 **`PackageManager`** parses corepack's `<name>@<version>[+<integrity>]` triple. Both strict halves are shared by identity with the packages that own them rather than re-derived: the version field is `@effected/semver`'s `SemVer.PinnableVersionString`, and integrity is `@effected/npm`'s `CorepackIntegrityHash`. That sharing is runtime-asserted by identity, not by source text, because a `Schema.check` is erased from the built `.d.ts` and severing either schema would be neither a type error nor a compile-time-visible break — see [the identity invariant](../invariants/package-manager-shares-strict-schemas-by-identity.md). The name grammar is the one place this model and npm's pin diverge, deliberately: the field model keeps any lowercase name (manifests as they exist in the wild), while the pin closes the set to four (the kit's own provisioning vocabulary) — corepack itself recognizes only three names and would reject the very real `bun@…`, and npm documents no constraint on this field.
 
-**`Person`** parses the `"Name <email> (url)"` shorthand into structured fields and encodes back. **`Repository` and `Bugs`** accept npm's string-or-object encodings; `Bugs.url` is optional because an email-only entry is legal, while a model requiring a URL would reject valid manifests. `homepage` is a plain string with nothing to model.
+**`Person`** parses the `"Name <email> (url)"` shorthand into structured fields and encodes back. Its Schema identifier is `PackageJsonPerson`, not the class name, because `@effected/schema-org` also ships a `Person` and one identifier for two schemas collides in a JSON Schema document's `$defs`. **`Repository` and `Bugs`** accept npm's string-or-object encodings; `Bugs.url` is optional because an email-only entry is legal, while a model requiring a URL would reject valid manifests. `homepage` is a plain string with nothing to model.
 
 **`Dependency`** is one class with a `kind` field rather than four near-identical tagged classes, so the protocol getters are written once and delegate to npm's specifier taxonomy.
 

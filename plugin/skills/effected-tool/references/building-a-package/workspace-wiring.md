@@ -90,4 +90,4 @@ A workspace consumer that loads a sibling in plain Node, such as a framework CLI
    },
    ```
 
-The build checks the condition and strips it before reading the exports, so the published manifest and `pkg/` are unchanged. It must be the first key of a subpath's condition object, a literal path under `./dist/prod/`, followed by an `import` or `default` condition naming the source; it may not nest or sit in a root-level condition object. Each violation fails `ConfigValidationError`. A target that is not the file a group emitted for that export warns `exports-built-condition-unmatched` in `issues.json`, naming the path to write.
+The build checks the condition and strips it before reading the exports, so the published manifest and `pkg/` are unchanged. It must be the first key of a subpath's condition object, a literal path under `./dist/prod/`, followed by an `import` or `default` condition naming the source; it may not nest or sit in a root-level condition object. Each violation fails `BuildConfigError`. A target that is not the file a group emitted for that export warns `exports-built-condition-unmatched` in `issues.json`, naming the path to write.

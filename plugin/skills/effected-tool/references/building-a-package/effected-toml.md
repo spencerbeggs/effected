@@ -18,7 +18,7 @@
 
 The merged document decodes once and strictly: every issue is reported at once, as `EffectedConfigError`, naming the file and each issue's dotted path. An unknown key fails; nothing is ignored.
 
-Some rules no schema can state are checked after decoding and before any build work, failing `ConfigValidationError`:
+Some rules no schema can state are checked after decoding and before any build work, failing `BuildConfigError`:
 
 - an `exe` with more than one binary or target, an empty `fileName`, or no targets when the package declares no `os`/`cpu`;
 - an `outSubdir` override pinning more than one export, or an override naming a path that is not an export;

@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
-import { Effect, Layer } from "effect";
+import { Effect, FileSystem, Layer } from "effect";
 import { ReleasePlan } from "../src/ReleasePlan.js";
 
 // ReleasePlan.read hands ReleaseManager.detect's answer to assemble: a `./dir` key resolves
@@ -38,4 +38,19 @@ it.effect("read rejects a ./dir key under the Changesets CLI", () =>
 		const error = yield* Effect.flip(ReleasePlan.read("/repo"));
 		assert.isTrue(error._tag === "UnknownPackageError" && error.packageName === "./packages/b");
 	}).pipe(Effect.provide(repo(false))),
+);
+
+it.effect("readWithContext says which manager's rules the plan follows", () =>
+	Effect.gen(function* () {
+		const managerOf = (versioning: boolean) =>
+			Effect.gen(function* () {
+				// The twins and the `./dir` key fail one manager's plan or the other's: leave nothing pending.
+				const fs = yield* FileSystem.FileSystem;
+				yield* fs.remove("/repo/.changeset/one.md");
+				yield* fs.remove("/repo/.changeset/two.md");
+				return (yield* ReleasePlan.readWithContext("/repo/packages/b")).manager;
+			}).pipe(Effect.provide(repo(versioning)));
+		assert.strictEqual(yield* managerOf(true), "pnpm");
+		assert.strictEqual(yield* managerOf(false), "changesets");
+	}),
 );

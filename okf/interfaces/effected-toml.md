@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/bundler/src/action/validation-codes.ts
 generated:
   by: "claude-code/sonnet-5.5"
-  at: 2026-12-24T17:55:15Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: ed84fb543fa67bd3
+    body: fce04ed2d3270ee3
 ---
 
 # effected.toml: the build config's tables, defaults and discovery
@@ -69,7 +69,7 @@ A table the root writes reaches every package under it, `[action]` included, and
 
 ## Decoding
 
-The merged document decodes once, strictly. An unknown key is a failure rather than a default taken silently, and every issue is reported at once. `EffectedConfigError` names the file and carries each issue's dotted path, such as `package.build.formats`; the file blamed is the tier that wrote what the first issue points at.[^config-file] A build then refuses further things no schema can state, such as an `exe` with more than one binary or target, an `outSubdir` override pinning more than one export, or an override naming a path that is not an export; those fail `ConfigValidationError`, before any build work.
+The merged document decodes once, strictly. An unknown key is a failure rather than a default taken silently, and every issue is reported at once. `EffectedConfigError` names the file and carries each issue's dotted path, such as `package.build.formats`; the file blamed is the tier that wrote what the first issue points at.[^config-file] A build then refuses further things no schema can state, such as an `exe` with more than one binary or target, an `outSubdir` override pinning more than one export, or an override naming a path that is not an export; those fail `BuildConfigError`, before any build work.
 
 ## `[package.build]`
 
@@ -135,7 +135,7 @@ set = { name = "@modules/versioned", description = "The v1 line" }
 ```
 
 - **`set.name` renames everything the build names,** not only the manifest: every publish group without a `name` of its own in `publishConfig.targets`, `targets.json`, and the API model's `<unscoped>.api.json` and its import specifiers. So two workspace packages, which pnpm requires to have distinct names, can both emit as one published name. `issues.json` and the journals still name the workspace package that was built, and the meta pass's optimistic version is read under the source name.
-- **It refuses keys owned by something else,** failing `ConfigValidationError` at `manifest.set.<key>` before any pass: `version` (changesets bump it and the release tags it), `private` (derived from `publishConfig.access`), `type`, `exports`, `bin`, `files`, `main`, `module`, `types` and `typings` (the build writes or replaces them), the dependency maps, and the always-stripped build-only fields. A key also listed in `drop`, an empty key, and a `name` npm would not accept are refused too.
+- **It refuses keys owned by something else,** failing `BuildConfigError` at `manifest.set.<key>` before any pass: `version` (changesets bump it and the release tags it), `private` (derived from `publishConfig.access`), `type`, `exports`, `bin`, `files`, `main`, `module`, `types` and `typings` (the build writes or replaces them), the dependency maps, and the always-stripped build-only fields. A key also listed in `drop`, an empty key, and a `name` npm would not accept are refused too.
 - **It writes only keys package.json types as a string:** `name`, `description`, `homepage`, `license`, and the string forms of `author`, `bugs`, `funding`, `repository`, `browser` and `man`. Every other key, such as `sideEffects`, `keywords`, `os`, `cpu`, `engines` or `imports`, takes a boolean, an array or an object, and a string written over it would publish the wrong type, so it is refused. A non-string value fails the decode.[^manifest-set]
 - **A renamed package publishes under the emitted name, while the release keeps the source name.** Changesets, the CHANGELOG and the git tag name the workspace package, and the registry receives the emitted one. Two workspace packages that emit one name share one npm version line, so their own versions must never meet: a second publish of a version the first already took fails. `set.name` suits a docs-only pair, such as two fixture modules a site documents as v1 and v2, better than two published lines.
 - **`PackedInstall` cannot take a renamed package as an override.** It refuses a replacement whose packed manifest names a package other than the one it replaces.
@@ -174,7 +174,7 @@ and run the consumer with the condition, after the siblings have built:
     ```
 
 - **It never publishes.** The build strips the condition before it reads the exports, so the published manifest and the `pkg/` tree are the same as without it.
-- **The build checks the target.** It must be the first key of a subpath's condition object, because Node takes the first condition it matches and `import` and `default` match in plain Node too. It must be a literal path under `./dist/prod/`, followed by an `import` or `default` condition naming the source, and must not nest or sit in a root-level condition object. Each of those fails `ConfigValidationError`. A target that is not the file a group emitted for that export is a `warn` in `issues.json`, code `exports-built-condition-unmatched`, naming the path to write.
+- **The build checks the target.** It must be the first key of a subpath's condition object, because Node takes the first condition it matches and `import` and `default` match in plain Node too. It must be a literal path under `./dist/prod/`, followed by an `import` or `default` condition naming the source, and must not nest or sit in a root-level condition object. Each of those fails `BuildConfigError`. A target that is not the file a group emitted for that export is a `warn` in `issues.json`, code `exports-built-condition-unmatched`, naming the path to write.
 - **Every package on the chain declares it,** since each built file imports its siblings by name, and the consumer's turbo task needs `dependsOn: ["^build"]` so they are built first. `NODE_OPTIONS=` replaces the root's `--import=tsx` for that script, which [rspress cannot run under](../decisions/bundler-bootstraps-from-source.md).[^built-condition]
 - **Publish from `dist/prod`, not from source.** A package published from its source directory ships the condition and a `dist/prod` path its tarball does not contain, as it would ship its `src` exports. The kit's sources are `"private": true`, and the release packs `pkg/`.
 
@@ -197,19 +197,19 @@ copy = ["../shared/schemas", { from = "assets/*.png", to = "img" }]
 ```
 
 - **`from`, or a bare string, is a path or glob relative to the package directory.** A directory is copied whole and keeps its own basename under `to` (tsdown semantics), so `../shared/schemas` lands at `pkg/schemas`. To ship `schemas/` at the package root write `copy = ["../../schemas"]`; `copy = [{ from = "../../schemas", to = "schemas" }]` nests it as `pkg/schemas/schemas/...`.
-- **`to` is relative to the group's `pkg/` root**, where tsdown alone would read it against the package directory and put every group's copy in one place. One that leaves `pkg/` fails `ConfigValidationError`.
+- **`to` is relative to the group's `pkg/` root**, where tsdown alone would read it against the package directory and put every group's copy in one place. One that leaves `pkg/` fails `BuildConfigError`.
 - **`flatten` defaults to `true`**, dropping each source's directories.
-- **A package that only compiles a binary runs no JS pass,** so `copy` there fails `ConfigValidationError` rather than doing nothing.
+- **A package that only compiles a binary runs no JS pass,** so `copy` there fails `BuildConfigError` rather than doing nothing.
 
 An `exports` or `bin` target that names no file in the emitted package is a `warn` in `issues.json`, with `source: "config"` and code `exports-pattern-unmatched`: a pattern such as `./schemas/*.json` that matches nothing, or a literal path that does not exist. The single-executable path is exempt, so a `--no-exe` build does not warn. It does not fail the build. An `exports` `*` spans `/` (Node semantics), so a file at a deeper path than intended still satisfies the pattern and the warning cannot catch a wrongly nested copy.
 
-A literal export or `bin` target written as the built file, such as `./dist/foo.js`, is rewritten to the file the build emits for it, including an executable's entry, which points at the binary. A `*` pattern over build sources (`./dist/*.js`, `./src/*.ts`), a `*` export key over a literal build source, and a condition object naming the executable source fail `ConfigValidationError` before any pass.
+A literal export or `bin` target written as the built file, such as `./dist/foo.js`, is rewritten to the file the build emits for it, including an executable's entry, which points at the binary. A `*` pattern over build sources (`./dist/*.js`, `./src/*.ts`), a `*` export key over a literal build source, and a condition object naming the executable source fail `BuildConfigError` before any pass.
 
 ### Inlining a workspace sibling
 
 A sibling resolves to source, and the declaration pass cannot declare source outside its own project, so a `bundledPackages` entry that is a sibling inlines from **the sibling's built declarations**, as a registry package's would. An entry is a sibling when the realpath of `node_modules/<name>` lies inside the workspace root and outside any `node_modules`.
 
-- **The sibling has to be built first.** With no `dist/prod/<canonical group>/pkg/index.d.ts`, the build fails `ConfigValidationError` before any pass, naming it. A turbo `build` task that inlines a sibling's types needs `dependsOn: ["^build"]` in that package's own `turbo.json`, which no other package needs.
+- **The sibling has to be built first.** With no `dist/prod/<canonical group>/pkg/index.d.ts`, the build fails `BuildConfigError` before any pass, naming it. A turbo `build` task that inlines a sibling's types needs `dependsOn: ["^build"]` in that package's own `turbo.json`, which no other package needs.
 - **A subpath is matched exactly, as for a registry package.** `bundledPackages = ["@x/a"]` leaves an import of `@x/a/sub` in place, and listing `@x/a/sub` as well inlines it.
 - **The dependency stays in the emitted manifest.** Only the declarations change, so the JS pass still imports it.
 

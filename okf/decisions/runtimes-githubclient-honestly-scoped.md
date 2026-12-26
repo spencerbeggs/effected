@@ -1,16 +1,16 @@
 ---
 type: Decision
-title: GitHubClient keeps only the authenticated REST reads Bun and Deno need
-description: Shared JSON-over-HTTP machinery lives in internal/http.ts, used unauthenticated by the Node fetchers and authenticated by GitHubClient, over one shared HTTP error family.
+title: GitHubReleaseFeed keeps only the authenticated REST reads Bun and Deno need
+description: Shared JSON-over-HTTP machinery lives in internal/http.ts, used unauthenticated by the Node fetchers and authenticated by GitHubReleaseFeed, over one shared HTTP error family.
 status: stable
 tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: b23c8600b71b6159
+    body: 34e9d1776be9f91a
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -20,7 +20,7 @@ verified:
     at: 2026-10-23T01:00:25Z
 ---
 
-# `GitHubClient` keeps only the authenticated REST reads Bun and Deno need
+# `GitHubReleaseFeed` keeps only the authenticated REST reads Bun and Deno need
 
 ## Context
 
@@ -34,7 +34,7 @@ latter needs authentication headers.
 
 The JSON-over-HTTP machinery lives in `internal/http.ts`, and the
 unauthenticated Node fetchers use it **without** auth headers.
-`GitHubClient` keeps only the authenticated REST list operations, and
+`GitHubReleaseFeed` keeps only the authenticated REST list operations, and
 `GitHub.ts` owns the shared HTTP error family — one concept, a typed HTTP
 transport failure — which the unauthenticated fetchers reuse rather than
 minting a parallel error ladder for a mechanically identical failure
@@ -44,12 +44,12 @@ mode.
 
 **Two independent HTTP clients, one per auth posture.** Rejected because
 it would duplicate request construction, status mapping and schema
-decoding across Node's fetcher and `GitHubClient`, and would need a
+decoding across Node's fetcher and `GitHubReleaseFeed`, and would need a
 second error type for what is structurally the same transport-failure
 shape.
 
-**Folding the unauthenticated Node reads into `GitHubClient`.** Rejected
-because it would force Node consumers to satisfy `GitHubClient`'s
+**Folding the unauthenticated Node reads into `GitHubReleaseFeed`.** Rejected
+because it would force Node consumers to satisfy `GitHubReleaseFeed`'s
 requirement — and by extension `GitHubAuth` — for reads that need no
 authentication at all, breaking the [cache-strategy-as-layer
 decision](cache-strategy-as-layer.md)'s guarantee that Node resolution
@@ -58,7 +58,7 @@ works with zero GitHub credentials.
 ## Consequences
 
 Node's resolvers depend only on `HttpClient`; Bun and Deno depend on
-`GitHubClient`, which itself depends on `GitHubAuth`. A transport failure
+`GitHubReleaseFeed`, which itself depends on `GitHubAuth`. A transport failure
 anywhere in the package surfaces through the one shared HTTP error
 family, so a consumer catching that family handles both authenticated and
 unauthenticated failures identically.

@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-15T19:40:43Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: 33157247f93bab3b
+    body: 00eeccf3218b4817
 ---
 
 # runtimes
@@ -225,7 +225,7 @@ outcome, so a failed `layerFresh` fetch fails every resolve waiting on it.
 - [Wall-clock time via Clock](../decisions/runtimes-wall-clock-via-clock.md)
 - [The error ladder](../decisions/runtimes-error-ladder.md)
 - [Config, not process.env](../decisions/runtimes-config-not-process-env.md)
-- [GitHubClient is honestly scoped](../decisions/runtimes-githubclient-honestly-scoped.md)
+- [GitHubReleaseFeed is honestly scoped](../decisions/runtimes-githubclient-honestly-scoped.md)
 
 ## Observability
 
@@ -270,7 +270,7 @@ archive are refused.
 Suites in `__test__/`, organized by seam: the fetch reference is a
 `Context.Reference`, so a group runs the **real** HTTP stack against
 canned responses, exercising request construction, status mapping and
-schema decoding; `Layer.mock` stands in for the GitHub client in resolver
+schema decoding; `Layer.mock` stands in for `GitHubReleaseFeed` in resolver
 tests that do not care about transport; a swapped `ConfigProvider` drives
 the auth precedence tests; and `TestClock` drives the rate-limit retry
 delays. Deno has no suite of its own — it and Bun share one builder, so a

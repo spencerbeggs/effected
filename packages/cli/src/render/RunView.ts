@@ -1,7 +1,7 @@
 // What a run looks like, as data: every command maps its result to one of these and every renderer draws from it.
 
 import type { LinkTarget } from "@effected/cli-kit";
-import type { DocumentDiff } from "@effected/engine/schema";
+import type { DocumentLineDiff } from "@effected/engine/schema";
 
 /** Who is reading: a person at a terminal, a person's pipe or a task runner, a CI log, or an agent. */
 export type Setting = "terminal" | "plain" | "ci" | "agent";
@@ -110,7 +110,7 @@ export interface RunView {
 	readonly blocks: ReadonlyArray<Block>;
 	readonly issues: ReadonlyArray<Issue>;
 	readonly suppressed: ReadonlyArray<Issue>;
-	readonly diffs: ReadonlyArray<{ readonly path: string; readonly diff: DocumentDiff }>;
+	readonly diffs: ReadonlyArray<{ readonly path: string; readonly diff: DocumentLineDiff }>;
 	/** Present for a check, with no drift when the build matches. */
 	readonly check?: {
 		readonly drift: ReadonlyArray<{ readonly target: string; readonly kind: string; readonly path: string }>;

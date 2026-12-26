@@ -1,6 +1,6 @@
 import type { BlockOf, InlineInput } from "@effected/cli-kit";
 import { Doc } from "@effected/cli-kit";
-import type { DocumentDiff } from "@effected/engine/schema";
+import type { DocumentLineDiff } from "@effected/engine/schema";
 
 /**
  * How many diff rows `DiffDoc.render` shows per schema before it cuts the rest with a "… N more lines" tail: a
@@ -43,7 +43,7 @@ export class DiffDoc {
 	 * @param diff - the diff
 	 * @param options - `maxLines`, the cap on shown rows
 	 */
-	static render(path: string, diff: DocumentDiff, options?: DiffDocOptions): BlockOf<"Lines"> {
+	static render(path: string, diff: DocumentLineDiff, options?: DiffDocOptions): BlockOf<"Lines"> {
 		const cap = Math.max(0, Math.floor(options?.maxLines ?? DEFAULT_MAX_DIFF_LINES));
 		const rows: Array<Row> = [];
 		diff.hunks.forEach((hunk) => {

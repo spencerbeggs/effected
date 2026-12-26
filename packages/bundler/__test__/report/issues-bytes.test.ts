@@ -8,7 +8,7 @@ import { BuildReport } from "../../src/report/schema.js";
 
 const fixture = (name: string): string => readFileSync(join(import.meta.dirname, "..", "fixtures", name), "utf8");
 const report = Schema.decodeUnknownSync(BuildReport)(JSON.parse(fixture("issues.input.json")));
-const failure = { name: "ConfigValidationError", message: "bad config" };
+const failure = { name: "BuildConfigError", message: "bad config" };
 
 describe("issues.json byte stability", () => {
 	it("serializes a fixed report to the bytes the previous implementation produced", () => {

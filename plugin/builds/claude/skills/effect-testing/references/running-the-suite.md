@@ -3,9 +3,16 @@
 Loaded from [effect-testing](../SKILL.md). How to read a vitest run without being lied
 to, and how to probe without leaving files behind.
 
-**Zero collected tests is never a pass — read BOTH the Tests line and the exit
+**The summary line has two shapes.** Under the `@vitest-agent/plugin` reporter, a
+run of one project ends with `Tests: N/N passed`. A run of two or more projects
+prints one line per project under `Projects (N):` and ends with
+`Total: N/N passed`. A search for `Tests:` finds nothing in that green run, so
+search for both. A run that collects nothing prints `Tests: 0/0 passed`, however
+many projects it named.
+
+**Zero collected tests is never a pass — read BOTH the summary line and the exit
 code.** A filter that matches no test file prints `Tests: 0/0 passed` and exits
-**1**: the Tests line is the liar and the exit code is honest. A test file that
+**1**: the summary line is the liar and the exit code is honest. A test file that
 throws at load time is reported as `✗ test suite failed to load`, naming the
 file and the throw, and exits 1. A passing subset run under `--coverage` exits
 0, because the `@vitest-agent/plugin` reporter skips thresholds on partial runs
@@ -80,7 +87,7 @@ Where that compiler runs in a `globalSetup` build under the
 `@vitest-agent/plugin` reporter, the abort prints `Tests: 0/0 passed` and exits
 1: the same two signals as a filter that matched nothing. The reporter's hint
 under it names a wrong directory, a filter and a load-time error, never the
-build. The compiler diagnostic printed above the Tests line is the only thing
+build. The compiler diagnostic printed above the summary line is the only thing
 that tells the two apart, so read upward before you touch the filter.
 
 **When a whole project runs `0/0` and nothing above the line names a file, run the
@@ -99,7 +106,7 @@ and run.
 ## A probe writes no file
 
 A temporary probe left under `__test__/` is
-collected by the ordinary suite and inflates the `Tests:` count, and that
+collected by the ordinary suite and inflates the test count, and that
 inflation is indistinguishable from added coverage — which is exactly what a
 count-delta review ("+5 new, −1 removed, no assertion changed") depends on.
 **Do not fix this with an exclude pattern**: an exclude catches only names

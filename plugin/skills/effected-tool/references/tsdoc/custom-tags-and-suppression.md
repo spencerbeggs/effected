@@ -19,7 +19,7 @@ tagDefinitions = [
 | `syntaxKind` | `"block"` owns the text after it, as `@remarks` does; `"inline"` is brace-wrapped, as `{@link}` is; `"modifier"` stands alone with no content, as `@public` does |
 | `allowMultiple` | whether one comment may carry it more than once |
 
-The build adds each definition to the generated `tsdoc.json` and marks it supported, so it parses and no longer raises `tsdoc-undefined-tag`. Any other `syntaxKind` fails the decode, as `EffectedConfigError` at `package.build.meta.tsdoc.tagDefinitions.<n>.syntaxKind`, and an explicit `meta` table in a package with no `exports` fails `ConfigValidationError` at `meta`. Register a tag only when it carries information a reader needs; delete a JSDoc habit instead of registering it.
+The build adds each definition to the generated `tsdoc.json` and marks it supported, so it parses and no longer raises `tsdoc-undefined-tag`. Any other `syntaxKind` fails the decode, as `EffectedConfigError` at `package.build.meta.tsdoc.tagDefinitions.<n>.syntaxKind`, and an explicit `meta` table in a package with no `exports` fails `BuildConfigError` at `meta`. Register a tag only when it carries information a reader needs; delete a JSDoc habit instead of registering it.
 
 ## Suppressing a message: `suppressWarnings`
 

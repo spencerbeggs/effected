@@ -36,7 +36,7 @@ The package's signature DX idea, and the shape most worth not breaking. Each res
 
 The lazy timing moves the strategy's error channel into `resolve`: the layers never fail, and `resolve`'s error union carries `FreshnessError` on all three resolvers (one `Context.Service` shape per resolver, so `layer`/`layerOffline` advertise it without ever producing it — the accepted cost of a shared shape). `internal/strategy.ts` is still one function per strategy taking a loader, each **typed exactly**: only `populateFresh` can fail, `populateAuto` falls back instead, and the requirement channels stay per-strategy so `layerOffline` requires nothing.
 
-The requirement channels differ, and it is not an accident: **Node needs only `HttpClient`** (nodejs.org's dist index and the `schedule.json` on `raw.githubusercontent.com` are both unauthenticated), while **Bun and Deno need `GitHubClient`** (authenticated REST). So `NodeResolver` works with zero GitHub credentials. `internal/githubRuntime.ts` is the layer builder those two share — Bun and Deno are the same resolver pointed at a different repository, which v3 expressed as six layers differing by a string.
+The requirement channels differ, and it is not an accident: **Node needs only `HttpClient`** (nodejs.org's dist index and the `schedule.json` on `raw.githubusercontent.com` are both unauthenticated), while **Bun and Deno need `GitHubReleaseFeed`** (authenticated REST). So `NodeResolver` works with zero GitHub credentials. `internal/githubRuntime.ts` is the layer builder those two share — Bun and Deno are the same resolver pointed at a different repository, which v3 expressed as six layers differing by a string.
 
 ## Invariants
 
@@ -63,7 +63,7 @@ No parser, no recursion — the depth-guard family has no surface here. What doe
 
 Tests in `__test__/`, `@effect/vitest`, `assert.*` — never `expect`. Suite-boundary `layer(...)`, never a per-test `Effect.provide` (which is exactly what the v3 suite did).
 
-The seams: `FetchHttpClient.Fetch` for canned HTTP responses (this exercises the real request construction, status mapping and schema decoding — the v3 Octokit stub bypassed all three), `Layer.mock(GitHubClient, {...})` for resolver tests that do not care about transport, a swapped `ConfigProvider` for auth precedence, and `TestClock` for the rate-limit retries.
+The seams: `FetchHttpClient.Fetch` for canned HTTP responses (this exercises the real request construction, status mapping and schema decoding — the v3 Octokit stub bypassed all three), `Layer.mock(GitHubReleaseFeed, {...})` for resolver tests that do not care about transport, a swapped `ConfigProvider` for auth precedence, and `TestClock` for the rate-limit retries.
 
 Two assertions that look fine and are not: `assert.isTrue(exit._tag === "Failure")` on a `layerFresh` test stays green when a raw `NetworkError` leaks through, which is precisely what `FreshnessError` exists to wrap — assert the error *type*. And a retry test that asserts only "it eventually retried" passes whether the delay was the server's, the exponential one, or a negative value collapsed to zero — advance the clock to just short of the expected delay and assert the retry has **not** fired yet.
 

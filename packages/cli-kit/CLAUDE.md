@@ -221,7 +221,7 @@ snapshot test here uses `expect` for the snapshot alone. `okf/modules/cli-kit.md
   the `Writable` `CliUi.routeStream` returns) and the testing-only
   `ui/testing/fakeStreams.ts`. `inkChalk.ts` imports no `node:` module: it
   resolves Ink's own chalk through `@effected/commands/node-sync`'s
-  `ModuleResolution`, loaded lazily by the Ink loader, so importing `./ui`
+  `ModuleResolver`, loaded lazily by the Ink loader, so importing `./ui`
   loads none of it. `boundary.test.ts` holds the waiver list exact —
   `@./okf/decisions/ui-binds-process-streams.md`,
   `@./okf/decisions/ink-colour-via-inks-own-chalk.md` — Load when: a `./ui`

@@ -1,6 +1,6 @@
 // Ported from savvy-web/systems packages/tsdown-plugins/__test__/build/loose-files.test.ts on 2026-11-06
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigValidationError } from "../../src/errors.js";
+import { BuildConfigError } from "../../src/errors.js";
 import { normalizeLooseFiles } from "../../src/passes/loose-files.js";
 
 describe("normalizeLooseFiles", () => {
@@ -31,7 +31,7 @@ describe("normalizeLooseFiles", () => {
 	});
 
 	it("requires an explicit format for an ambiguous .js key", () => {
-		assert.throws(() => normalizeLooseFiles({ "thing.js": "./src/thing.ts" }), ConfigValidationError);
+		assert.throws(() => normalizeLooseFiles({ "thing.js": "./src/thing.ts" }), BuildConfigError);
 	});
 
 	it("uses fixedExtension:false for a .js + esm output", () => {
@@ -43,24 +43,18 @@ describe("normalizeLooseFiles", () => {
 	});
 
 	it("rejects a format that contradicts the extension", () => {
-		assert.throws(
-			() => normalizeLooseFiles({ "pnpmfile.mjs": { source: "./s.ts", format: "cjs" } }),
-			ConfigValidationError,
-		);
+		assert.throws(() => normalizeLooseFiles({ "pnpmfile.mjs": { source: "./s.ts", format: "cjs" } }), BuildConfigError);
 	});
 
 	it("rejects a .js + cjs combination (deferred — needs a rename)", () => {
-		assert.throws(
-			() => normalizeLooseFiles({ "thing.js": { source: "./s.ts", format: "cjs" } }),
-			ConfigValidationError,
-		);
+		assert.throws(() => normalizeLooseFiles({ "thing.js": { source: "./s.ts", format: "cjs" } }), BuildConfigError);
 	});
 
 	it("rejects an unsupported extension", () => {
-		assert.throws(() => normalizeLooseFiles({ "thing.txt": "./s.ts" }), ConfigValidationError);
+		assert.throws(() => normalizeLooseFiles({ "thing.txt": "./s.ts" }), BuildConfigError);
 	});
 
 	it("rejects a key with a path separator (v1 emits root-level files only)", () => {
-		assert.throws(() => normalizeLooseFiles({ "nested/thing.mjs": "./s.ts" }), ConfigValidationError);
+		assert.throws(() => normalizeLooseFiles({ "nested/thing.mjs": "./s.ts" }), BuildConfigError);
 	});
 });

@@ -12,12 +12,16 @@ sources:
     resource: ../../packages/config-file/src
   - id: memfs-fs
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
+  - id: checkout-error
+    resource: ../../packages/github-actions/src/CheckoutError.ts
+  - id: import-cycles-test
+    resource: ../../__test__/import-cycles.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-30T01:39:09Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: e55e59088f8ea0b3
+    body: f53939fa72b5b8bd
 ---
 
 # Module layout is module-per-concept, not kind-based folders
@@ -48,12 +52,34 @@ scale: `ConfigFile.ts`, `ConfigCodec.ts`, `ConfigResolver.ts`,
 their own errors and, where relevant, their own service and layer,
 alongside `internal/` for what none of that is public.
 
+## The exception: a part that `internal/` constructs
+
+When a module under `src/internal/` builds one of a concept's errors or its
+result, and the concept's file imports that module, keeping the class in the
+concept's file is an import cycle. The root `__test__/import-cycles.test.ts`
+fails on it.[^import-cycles-test] The rule is in
+[the testing standards](testing-standards.md#no-packages-modules-import-in-a-cycle).
+
+In that case, and only then, move the parts `internal/` constructs into files of
+their own beside the concept:
+
+- `src/<Concept>Error.ts` holds the concept's errors, all of them together.
+- `src/<Concept>Result.ts`, or a file named for the model, holds a result or
+  model class that `internal/` constructs.
+
+`@effected/github-actions`' `Checkout` is the example: `Checkout.ts` keeps the
+service and its layers, `CheckoutError.ts` the errors and `CheckoutResult.ts`
+the result, which the modules under `internal/checkout/` import.[^checkout-error]
+Each new file still sits directly under `src/`, named for its concept, and
+`index.ts` re-exports it. A type that `internal/` only names needs no move:
+`import type` is not an edge.
+
 ## Why the file name carries the API name
 
 The file name IS the public name it exports, which eliminates the
 disambiguation suffixes a kind-based layout forces once the parts of one
 concept are separated into different folders — no `SemVerParserLive.ts`,
-no one-class `InvalidVersionError.ts` file, no `utils/` folder of floating
+no one-class `InvalidVersionError.ts` file (the exception above aside), no `utils/` folder of floating
 functions that should have been statics or instance methods on a schema
 class instead. `@effected/memfs`'s `MemoryFileSystem.ts` shows the same
 discipline for a service: the class, its errors, and its several layer
@@ -73,3 +99,8 @@ errors and layer.
     codec modules.
 [^memfs-fs]: `packages/memfs/src/MemoryFileSystem.ts` — the class, its
     errors, and its `layer`/`layerWith` family in one module.
+[^checkout-error]: `packages/github-actions/src/CheckoutError.ts` and
+    `CheckoutResult.ts` — imported by `internal/checkout/source.ts`,
+    `settings.ts`, `refs.ts` and others.
+[^import-cycles-test]: `__test__/import-cycles.test.ts` — the scan for cycles
+    of runtime imports in each `packages/*/src`.

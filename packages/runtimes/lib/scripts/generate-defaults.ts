@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { Effect, Layer, Option } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { parseSync } from "oxc-parser";
-import { GitHubClient } from "../../src/GitHub.js";
+import { GitHubReleaseFeed } from "../../src/GitHub.js";
 import { fetchGitHubReleases, fetchNodeReleases, fetchNodeSchedule, tryParseSemVer } from "../../src/internal/feeds.js";
 import type { RawNodeRelease, RawRelease } from "../../src/internal/types.js";
 import type { NodeScheduleData } from "../../src/NodeSchedule.js";
@@ -152,7 +152,7 @@ function regenerateFile(filePath: string, targets: readonly Target[]): void {
 }
 
 const program = Effect.gen(function* () {
-	const client = yield* GitHubClient;
+	const client = yield* GitHubReleaseFeed;
 	console.log("Fetching runtime data from upstream feeds...");
 
 	const [rawNodeReleases, nodeSchedule, rawBunReleases, rawDenoReleases] = yield* Effect.all([
@@ -192,7 +192,7 @@ const program = Effect.gen(function* () {
 	);
 });
 
-const layer = Layer.mergeAll(GitHubClient.layerDefault, FetchHttpClient.layer);
+const layer = Layer.mergeAll(GitHubReleaseFeed.layerDefault, FetchHttpClient.layer);
 
 Effect.runPromise(program.pipe(Effect.provide(layer))).catch((error) => {
 	console.error("Failed to generate defaults:", error);

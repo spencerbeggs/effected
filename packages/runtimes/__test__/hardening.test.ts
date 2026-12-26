@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
-import { GitHubAuth, GitHubClient, NetworkError, ResponseParseError } from "../src/index.js";
+import { GitHubAuth, GitHubReleaseFeed, NetworkError, ResponseParseError } from "../src/index.js";
 
 const withFetch = (fake: typeof globalThis.fetch) =>
-	GitHubClient.layer.pipe(
+	GitHubReleaseFeed.layer.pipe(
 		Layer.provide(
 			Layer.mergeAll(
 				GitHubAuth.anonymous,
@@ -15,7 +15,7 @@ const withFetch = (fake: typeof globalThis.fetch) =>
 
 const listWith = (fake: typeof globalThis.fetch, options?: { perPage?: number; pages?: number }) =>
 	Effect.gen(function* () {
-		const client = yield* GitHubClient;
+		const client = yield* GitHubReleaseFeed;
 		return yield* client.listReleases("oven-sh", "bun", options);
 	}).pipe(Effect.provide(withFetch(fake)));
 

@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Schema } from "effect";
 import { PackageBuildConfig } from "../../src/config/BuildConfig.js";
-import { ConfigValidationError } from "../../src/errors.js";
+import { BuildConfigError } from "../../src/errors.js";
 import type { BuildEmittedManifestOptions } from "../../src/manifest/emit-manifest.js";
 import { buildEmittedManifest } from "../../src/manifest/emit-manifest.js";
 import {
@@ -17,14 +17,14 @@ import {
 const runEmit = (options: BuildEmittedManifestOptions) =>
 	Effect.runPromise(buildEmittedManifest(options).pipe(Effect.provide(MemoryFileSystem.makeSync({}).layer)));
 
-const refusal = (run: () => void): ConfigValidationError => {
+const refusal = (run: () => void): BuildConfigError => {
 	try {
 		run();
 	} catch (error) {
-		if (error instanceof ConfigValidationError) return error;
+		if (error instanceof BuildConfigError) return error;
 		throw error;
 	}
-	return assert.fail("expected a ConfigValidationError");
+	return assert.fail("expected a BuildConfigError");
 };
 
 describe("[package.build.manifest] set", () => {
@@ -142,8 +142,8 @@ describe("[package.build.manifest] set", () => {
 				() => assert.fail(`expected "${key}" to be refused`),
 				(cause: unknown) => cause,
 			);
-			assert.instanceOf(error, ConfigValidationError);
-			assert.strictEqual((error as ConfigValidationError).path, path);
+			assert.instanceOf(error, BuildConfigError);
+			assert.strictEqual((error as BuildConfigError).path, path);
 		}
 	});
 

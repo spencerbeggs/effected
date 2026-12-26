@@ -7,7 +7,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect } from "effect";
-import { ConfigValidationError } from "../../src/errors.js";
+import { BuildConfigError } from "../../src/errors.js";
 import { copyPublicDir } from "../../src/passes/sync-public.js";
 
 const root = "/ws/pkg";
@@ -89,30 +89,30 @@ describe("copyPublicDir", () => {
 		}),
 	);
 
-	it.effect("fails ConfigValidationError when a public path collides with a differing built output", () =>
+	it.effect("fails BuildConfigError when a public path collides with a differing built output", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
 				copy({ [join(src, "index.js")]: "// public", [join(out, "index.js")]: "// built output" }),
 			);
-			assert.instanceOf(error, ConfigValidationError);
+			assert.instanceOf(error, BuildConfigError);
 		}),
 	);
 
-	it.effect("fails ConfigValidationError when a public file collides with a built directory", () =>
+	it.effect("fails BuildConfigError when a public file collides with a built directory", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
 				copy({ [join(src, "foo")]: "public file", [join(out, "foo")]: MemoryFileSystem.directory() }),
 			);
-			assert.instanceOf(error, ConfigValidationError);
+			assert.instanceOf(error, BuildConfigError);
 		}),
 	);
 
-	it.effect("fails ConfigValidationError when a nested public file collides with a built file at a parent path", () =>
+	it.effect("fails BuildConfigError when a nested public file collides with a built file at a parent path", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
 				copy({ [join(src, "foo/bar")]: "public nested", [join(out, "foo")]: "built file" }),
 			);
-			assert.instanceOf(error, ConfigValidationError);
+			assert.instanceOf(error, BuildConfigError);
 		}),
 	);
 	it.effect("skips a public symlink loop, which the walk never lists, as the synchronous walk did", () =>

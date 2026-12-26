@@ -13,10 +13,10 @@ sources:
     resource: ../../vitest.config.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-24T05:32:50Z
+  at: 2026-12-26T23:48:12Z
 x-okfit-integrity:
   generated:
-    body: 7874cb63abd9e16e
+    body: 10219ade6db60b19
 ---
 
 # A vitest positional filter is a substring match, and a run from inside a package never loads the root config
@@ -66,8 +66,11 @@ the exit code says failed.
 
 Run vitest from the repository root, and prefer `vitest run --project
 @effected/<pkg>` (or `--project scratchpad`). When you must stay in a package
-directory, pass `--config` pointing at the root config. Read both the `Tests:`
-line and the exit code; a `0/0` line means the filter matched nothing.
+directory, pass `--config` pointing at the root config. Read both the
+summary line and the exit code; a `0/0` line means the filter matched nothing.
+The summary line is `Tests: N/N passed` for one project and `Total: N/N passed`
+for two or more, under one line per project, so a search for `Tests:` alone
+finds nothing in a green two-project run.
 
 [^vitest-config]: `vitest.config.ts` — the inline comment on `globalSetup`
     records the same comparison.

@@ -4,7 +4,7 @@
   "target": "prod",
   "buildOk": false,
   "failure": {
-    "name": "ConfigValidationError",
+    "name": "BuildConfigError",
     "message": "bad config"
   },
   "warnings": [

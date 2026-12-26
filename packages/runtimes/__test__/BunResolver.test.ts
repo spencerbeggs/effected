@@ -5,25 +5,25 @@ import {
 	BunResolver,
 	DenoResolver,
 	FreshnessError,
-	GitHubClient,
-	GitHubRelease,
+	GitHubReleaseEntry,
+	GitHubReleaseFeed,
 	NetworkError,
 	NoMatchingVersionError,
 	UnresolvableDefaultError,
 } from "../src/index.js";
 
 const release = (tag: string, date = "2024-03-01T00:00:00Z") =>
-	GitHubRelease.make({ tag_name: tag, draft: false, prerelease: false, published_at: date });
+	GitHubReleaseEntry.make({ tag_name: tag, draft: false, prerelease: false, published_at: date });
 
 /** A client that serves a canned release list, whatever repository it is asked for. */
-const clientServing = (releases: ReadonlyArray<GitHubRelease>) =>
-	Layer.succeed(GitHubClient)({
+const feedServing = (releases: ReadonlyArray<GitHubReleaseEntry>) =>
+	Layer.succeed(GitHubReleaseFeed)({
 		listReleases: () => Effect.succeed(releases),
 		listTags: () => Effect.succeed([]),
 	});
 
 /** A client whose every call fails, to drive the auto strategy onto its fallback. */
-const deadClient = Layer.succeed(GitHubClient)({
+const deadFeed = Layer.succeed(GitHubReleaseFeed)({
 	listReleases: () => Effect.fail(new NetworkError({ url: "https://api.github.com", cause: "down" })),
 	listTags: () => Effect.fail(new NetworkError({ url: "https://api.github.com", cause: "down" })),
 });
@@ -37,7 +37,7 @@ describe("BunResolver", () => {
 			}).pipe(
 				Effect.provide(
 					BunResolver.layer.pipe(
-						Layer.provide(clientServing([release("bun-v1.2.0"), release("bun-v1.1.0"), release("bun-v0.9.0")])),
+						Layer.provide(feedServing([release("bun-v1.2.0"), release("bun-v1.1.0"), release("bun-v0.9.0")])),
 					),
 				),
 			);
@@ -54,7 +54,7 @@ describe("BunResolver", () => {
 			const result = yield* Effect.gen(function* () {
 				const resolver = yield* BunResolver;
 				return yield* resolver.resolve({ range: "^1.0.0" });
-			}).pipe(Effect.provide(BunResolver.layer.pipe(Layer.provide(deadClient))));
+			}).pipe(Effect.provide(BunResolver.layer.pipe(Layer.provide(deadFeed))));
 
 			assert.strictEqual(result.source, "cache");
 			assert.isAbove(result.versions.length, 0);
@@ -70,7 +70,7 @@ describe("BunResolver", () => {
 				Effect.gen(function* () {
 					const resolver = yield* BunResolver;
 					return yield* resolver.resolve({ range: "^1.0.0" });
-				}).pipe(Effect.provide(BunResolver.layerFresh.pipe(Layer.provide(deadClient)))),
+				}).pipe(Effect.provide(BunResolver.layerFresh.pipe(Layer.provide(deadFeed)))),
 			);
 			assert.instanceOf(error, FreshnessError);
 			assert.strictEqual(error.runtime, "bun");
@@ -114,15 +114,15 @@ describe("BunResolver", () => {
 				Effect.provide(
 					BunResolver.layer.pipe(
 						Layer.provide(
-							clientServing([
+							feedServing([
 								release("bun-v1.2.0"),
-								GitHubRelease.make({
+								GitHubReleaseEntry.make({
 									tag_name: "bun-v1.3.0",
 									draft: true,
 									prerelease: false,
 									published_at: "2024-04-01T00:00:00Z",
 								}),
-								GitHubRelease.make({
+								GitHubReleaseEntry.make({
 									tag_name: "bun-v1.4.0",
 									draft: false,
 									prerelease: true,
@@ -130,13 +130,13 @@ describe("BunResolver", () => {
 								}),
 								// v3 invented `new Date()` for an undated release, which made
 								// every historical one look like it shipped today.
-								GitHubRelease.make({
+								GitHubReleaseEntry.make({
 									tag_name: "bun-v1.5.0",
 									draft: false,
 									prerelease: false,
 									published_at: null,
 								}),
-								GitHubRelease.make({
+								GitHubReleaseEntry.make({
 									tag_name: "not-a-version",
 									draft: false,
 									prerelease: false,
@@ -186,7 +186,7 @@ describe("DenoResolver", () => {
 				const resolver = yield* DenoResolver;
 				return yield* resolver.resolve({ range: "^2.0.0", increments: "patch" });
 			}).pipe(
-				Effect.provide(DenoResolver.layer.pipe(Layer.provide(clientServing([release("v2.1.0"), release("v2.0.0")])))),
+				Effect.provide(DenoResolver.layer.pipe(Layer.provide(feedServing([release("v2.1.0"), release("v2.0.0")])))),
 			);
 
 			assert.strictEqual(result.source, "api");

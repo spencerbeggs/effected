@@ -430,6 +430,7 @@ describe("ReleasePlan.readWithContext", () => {
 			assert.deepStrictEqual(context.packages, listed);
 			assert.isTrue(context.packages.some((pkg) => pkg.isRootWorkspace));
 			assert.deepStrictEqual(context.config, yield* ChangesetConfig.read(root).pipe(Effect.provide(discovery(root))));
+			assert.strictEqual(context.manager, "changesets");
 		}),
 	);
 

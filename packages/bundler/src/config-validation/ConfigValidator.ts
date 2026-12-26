@@ -1,5 +1,5 @@
 import { Context, Effect, FileSystem, Layer } from "effect";
-import { ConfigValidationError } from "../errors.js";
+import { BuildConfigError } from "../errors.js";
 import type { ExeConfig } from "../exe/config.js";
 import { normalizeExeOptions } from "../exe/config.js";
 import type { MetaOptions } from "../meta/config.js";
@@ -27,9 +27,9 @@ export interface ValidationInput {
 
 const VALID_SYNTAX_KINDS = new Set(["block", "inline", "modifier"]);
 
-/** The synchronous rule set; throws ConfigValidationError on the first violation. */
+/** The synchronous rule set; throws BuildConfigError on the first violation. */
 function check(input: ValidationInput): void {
-	// Targets — delegate to resolveTargets (single source of truth; it throws ConfigValidationError).
+	// Targets — delegate to resolveTargets (single source of truth; it throws BuildConfigError).
 	if (input.targets !== undefined && Object.keys(input.targets).length > 0) {
 		resolveTargets({ targets: input.targets, baseName: input.baseName });
 	}
@@ -39,10 +39,10 @@ function check(input: ValidationInput): void {
 		const specs = normalizeExeOptions(input.exe, input.osCpu ?? { os: [], cpu: [] });
 		for (const spec of specs) {
 			if (spec.fileName.trim() === "") {
-				throw new ConfigValidationError({ path: "exe.fileName", reason: "an exe binary needs a non-empty fileName" });
+				throw new BuildConfigError({ path: "exe.fileName", reason: "an exe binary needs a non-empty fileName" });
 			}
 			if (spec.targets.length === 0) {
-				throw new ConfigValidationError({
+				throw new BuildConfigError({
 					path: `exe.${spec.fileName}.targets`,
 					reason: "no targets: the package declares no os/cpu and the exe config states none",
 				});
@@ -60,14 +60,14 @@ function check(input: ValidationInput): void {
 	if (input.meta !== undefined) {
 		// Prerequisite guard: a package with no exports cannot emit a model, so fail fast before validating the rest of the meta config.
 		if (!input.hasExports) {
-			throw new ConfigValidationError({
+			throw new BuildConfigError({
 				path: "meta",
 				reason: "meta requires an exports map to extract an api-model from",
 			});
 		}
 		for (const tag of input.meta.tsdoc?.tagDefinitions ?? []) {
 			if (!VALID_SYNTAX_KINDS.has(tag.syntaxKind)) {
-				throw new ConfigValidationError({
+				throw new BuildConfigError({
 					path: "meta.tsdoc.tagDefinitions",
 					reason: `tag "${tag.tagName}" has an invalid syntaxKind "${tag.syntaxKind}"`,
 				});
@@ -79,7 +79,7 @@ function check(input: ValidationInput): void {
 /** The rules after `meta.localPaths`, which the layer checks against the filesystem between the two. */
 function checkLooseFiles(input: ValidationInput): void {
 	// looseFiles — structural validation only (extension/format). normalizeLooseFiles throws
-	// ConfigValidationError on any problem; the layer's validate method surfaces it as a typed failure.
+	// BuildConfigError on any problem; the layer's validate method surfaces it as a typed failure.
 	if (input.looseFiles !== undefined) {
 		normalizeLooseFiles(input.looseFiles);
 	}
@@ -92,7 +92,7 @@ function checkLooseFiles(input: ValidationInput): void {
  */
 export class ConfigValidator extends Context.Service<
 	ConfigValidator,
-	{ readonly validate: (input: ValidationInput) => Effect.Effect<void, ConfigValidationError> }
+	{ readonly validate: (input: ValidationInput) => Effect.Effect<void, BuildConfigError> }
 >()("@savvy-web/tsdown-plugins/ConfigValidator") {
 	static readonly layer: Layer.Layer<ConfigValidator, never, FileSystem.FileSystem> = Layer.effect(
 		this,
@@ -106,7 +106,7 @@ export class ConfigValidator extends Context.Service<
 						Effect.flatMap((info) =>
 							info._tag === "Some" && info.value.type !== "Directory"
 								? Effect.fail(
-										new ConfigValidationError({
+										new BuildConfigError({
 											path: "meta.localPaths",
 											reason: `"${p}" exists but is not a directory`,
 										}),
@@ -119,7 +119,7 @@ export class ConfigValidator extends Context.Service<
 				Effect.try({
 					try: rules,
 					catch: (e) =>
-						e instanceof ConfigValidationError ? e : new ConfigValidationError({ path: "config", reason: String(e) }),
+						e instanceof BuildConfigError ? e : new BuildConfigError({ path: "config", reason: String(e) }),
 				});
 			return {
 				validate: (input) =>

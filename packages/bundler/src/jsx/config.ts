@@ -1,5 +1,5 @@
 import type { CompilerOptions } from "@effected/tsconfig-json";
-import { JsxConfig as KitJsxConfig, TsconfigLoader } from "@effected/tsconfig-json";
+import { JsxConfig, TsconfigLoader } from "@effected/tsconfig-json";
 import { Effect, FileSystem, Option, Path } from "effect";
 
 /**
@@ -9,7 +9,7 @@ import { Effect, FileSystem, Option, Path } from "effect";
  *
  * @public
  */
-export interface JsxConfig {
+export interface ResolvedJsxConfig {
 	/** "automatic" auto-imports the JSX factories (react-jsx); "classic" does not (React.createElement). */
 	readonly runtime?: "classic" | "automatic" | undefined;
 	/** The JSX import source for the automatic runtime (e.g. "react", "preact"). */
@@ -32,7 +32,10 @@ export interface TsconfigJsx {
  * no JSX transform is needed (preserve/none).
  * @public
  */
-export function resolveJsxConfig(tsconfig: TsconfigJsx, override: JsxConfig | undefined): JsxConfig | undefined {
+export function resolveJsxConfig(
+	tsconfig: TsconfigJsx,
+	override: ResolvedJsxConfig | undefined,
+): ResolvedJsxConfig | undefined {
 	if (override !== undefined) {
 		return override.runtime === "automatic"
 			? { runtime: "automatic", importSource: override.importSource ?? "react" }
@@ -40,13 +43,13 @@ export function resolveJsxConfig(tsconfig: TsconfigJsx, override: JsxConfig | un
 	}
 	// The kit's projection implements the same mapping this module used to hand-roll:
 	// react-jsx/react-jsxdev -> automatic (importSource ?? "react"); react -> classic; else None.
-	const inferred = KitJsxConfig.fromCompilerOptions({
+	const inferred = JsxConfig.fromCompilerOptions({
 		...(tsconfig.jsx !== undefined ? { jsx: tsconfig.jsx } : {}),
 		...(tsconfig.jsxImportSource !== undefined ? { jsxImportSource: tsconfig.jsxImportSource } : {}),
 	} as CompilerOptions.Type);
 	return Option.match(inferred, {
 		onNone: () => undefined,
-		onSome: (cfg): JsxConfig => ({
+		onSome: (cfg): ResolvedJsxConfig => ({
 			runtime: cfg.runtime,
 			...(cfg.importSource !== undefined ? { importSource: cfg.importSource } : {}),
 		}),

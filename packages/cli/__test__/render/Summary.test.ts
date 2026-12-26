@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { DocumentDiff } from "@effected/engine/schema";
+import { DocumentLineDiff } from "@effected/engine/schema";
 import { renderSummary } from "../../src/render/Summary.js";
 import { actionCheckDrift, hostile, packageClean, packageWarnings, schemaChanges } from "./views.js";
 
@@ -91,7 +91,7 @@ describe("renderSummary", () => {
 	});
 
 	it("a diff longer than the cap is cut, saying how many lines were", () => {
-		const long = DocumentDiff.make({
+		const long = DocumentLineDiff.make({
 			unified: "",
 			hunks: [
 				{
@@ -161,7 +161,7 @@ describe("renderSummary", () => {
 	});
 
 	it("a diff line with no trailing newline keeps git's marker", () => {
-		const diff = DocumentDiff.make({
+		const diff = DocumentLineDiff.make({
 			hunks: [
 				{
 					oldStart: 1,

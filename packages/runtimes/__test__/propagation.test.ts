@@ -3,7 +3,7 @@ import { Effect, Layer } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import { RuntimeChecksum } from "../src/checksum.js";
 import { RuntimeDistribution } from "../src/distribution.js";
-import { GitHubAuth, GitHubClient } from "../src/index.js";
+import { GitHubAuth, GitHubReleaseFeed } from "../src/index.js";
 
 const release = { tag_name: "v1.0.0", draft: false, prerelease: false, published_at: "2024-03-01T00:00:00Z" };
 
@@ -23,8 +23,8 @@ describe("runtimes trace context", () => {
 			yield* HttpClient.get("https://elsewhere.example/").pipe(Effect.provide(http));
 			assert.isTrue(seen[0]?.has("traceparent"));
 			assert.isTrue(seen[0]?.has("b3"));
-			yield* Effect.flatMap(GitHubClient, (client) => client.listReleases("oven-sh", "bun", { pages: 1 })).pipe(
-				Effect.provide(GitHubClient.layer.pipe(Layer.provide(Layer.mergeAll(GitHubAuth.anonymous, http)))),
+			yield* Effect.flatMap(GitHubReleaseFeed, (client) => client.listReleases("oven-sh", "bun", { pages: 1 })).pipe(
+				Effect.provide(GitHubReleaseFeed.layer.pipe(Layer.provide(Layer.mergeAll(GitHubAuth.anonymous, http)))),
 			);
 			assert.strictEqual(seen.length, 2);
 			assert.isFalse(seen[1]?.has("traceparent"));

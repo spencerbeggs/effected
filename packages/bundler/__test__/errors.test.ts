@@ -1,6 +1,6 @@
 // Ported from savvy-web/systems packages/tsdown-plugins/__test__/errors.test.ts on 2026-11-06
 import { assert, describe, it } from "@effect/vitest";
-import { BundleManifestEmitError, ConfigValidationError, MetaGenerationError } from "../src/errors.js";
+import { BuildConfigError, BundleManifestEmitError, MetaGenerationError } from "../src/errors.js";
 
 describe("typed errors", () => {
 	it("MetaGenerationError carries the entry and reason", () => {
@@ -20,9 +20,9 @@ describe("typed errors", () => {
 		assert.include(e.message, "disk full");
 	});
 
-	it("ConfigValidationError carries the path and reason", () => {
-		const e = new ConfigValidationError({ path: "publishConfig.targets.mirror", reason: "dangling from" });
-		assert.strictEqual(e._tag, "ConfigValidationError");
+	it("BuildConfigError carries the path and reason", () => {
+		const e = new BuildConfigError({ path: "publishConfig.targets.mirror", reason: "dangling from" });
+		assert.strictEqual(e._tag, "BuildConfigError");
 		assert.include(e.message, "publishConfig.targets.mirror");
 		assert.include(e.message, "dangling from");
 	});

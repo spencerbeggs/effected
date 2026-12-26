@@ -22,33 +22,18 @@ index lists the `effect/testing/*` modules and the `Arbitrary` engine. This skil
 
 ## Pick the double before you write one
 
-A hand-written double encodes only what its author remembered, and the gap
-becomes a green test over broken code. Find the service in your test's `R` here
-and use the double named. For anything not listed, grep the kit's construct
-index:
+A hand-written double encodes only what its author remembered, and the gap becomes a green test over broken code.
+**Read [doubles.md](./references/doubles.md) before you write, import or merge a double.** Its table names the double,
+the package that ships it and its traps, for each of these:
+
+- `FileSystem`, `Path`, `Stdio`, `Config`, `Clock`, `HttpClient`, `ChildProcessSpawner` and the crypto services
+- `Git`, and the processes git starts itself
+- a `Store`, an `@effected/app` application, a CLI bin, an Ink screen, an MCP or LSP server
+- a JWT verifier, an OAuth sign-in, a GitHub Action, the GitHub API
+- the spans, logs and metrics of a program or of a child it spawns
+
+For anything the table does not list, grep the kit's construct index:
 `grep -ri "test double\|layerTest\|<service name>" "${CLAUDE_PLUGIN_ROOT}/skills/effected-packages/references/constructs/"`.
-
-| Service in `R`, or thing under test | Use | From |
-| --- | --- | --- |
-| `FileSystem` | `MemoryFileSystem.layerWith(seed)`, never `FileSystem.layerNoop` or a `node:fs` stub | `@effected/memfs` ([memfs](./references/memfs.md)) |
-| a program that must touch no file | `MemoryFileSystem.layerDying` | `@effected/memfs` ([memfs](./references/memfs.md)) |
-| one filesystem call held until the test releases it, or counted per path | `MemoryFileSystem.gate({ path })` as a fault | `@effected/memfs` ([memfs](./references/memfs.md)) |
-| a path that becomes a link, or changes, between two filesystem calls | `MemoryFileSystem.interleave(run, { path })` as a fault. Assert its `ran` | `@effected/memfs` ([memfs](./references/memfs.md)) |
-| `Path` | `Path.layer` (POSIX) | `effect` |
-| `ChildProcessSpawner` | `ScriptedSpawner.make(script)`: `{ layer, spawns }` | `@effected/commands`, declared as your own devDependency |
-| real `git`, or the processes git starts itself | `GitFixture.layerIsolated` beside `Git.layer`, and `GitFixture.recordSpawns`. To add run options, use `GitFixture.layerIsolatedWith(options)`, never a merge with `Git.layerRunOptions` | `@effected/git/testing` ([doubles](./references/doubles.md)) |
-| `HttpClient` | `HttpClient.make(…)` in a `Layer.succeed(HttpClient.HttpClient, …)` | `effect/http` |
-| `Config` reads | `ConfigProvider.fromUnknown({ KEY: "value" })`, never `process.env` | `effect` |
-| `Clock`, `Schedule`, timeouts | `TestClock`, already installed by `it.effect` | `effect/testing` |
-| `Stdio` | `Stdio.layerTest({ … })` | `effect` |
-| `Digest`, `Mac`, `Signature`, `SecureRandom` | the real Web Crypto or `NodeCrypto` layer. `NodeServices.layer` provides no crypto service | `effect/crypto` |
-| a `Store`, or an app on `@effected/app` | `Store.layerTest({ migrations })`, or `AppTest.layer(options)` | `@effected/store`, `@effected/app/testing` |
-| a CLI bin, an Ink screen, an MCP or LSP server, a JWT verifier, or an OAuth sign-in | `CliTest`, `CliUiTest`, `McpHarness` and `McpProbe`, `LspProbe`, `TestIssuer`, or `TestAuthServer` | the kit's `/testing` subpaths |
-| the spans and logs a spawned child exports over OTLP | `OtlpCollector.make` on `NodeHttpServer.layerTest` ([spawned processes](./references/spawned-processes.md)) | `@effected/plugin/testing` |
-| an action, the GitHub API, an SBOM signer | the doubles in [testing actions](../actions/references/testing.md) | `@effected/github-actions`, `@effected/github` |
-
-Every row in full, with the git transport rule and the crypto layers spelled out, is in
-[doubles.md](./references/doubles.md).
 
 ## The default runner: `it.effect` + `Effect.gen`
 
@@ -214,7 +199,9 @@ A green suite proves nothing about a property no test can observe. Before you cl
 ## Other false greens, and reading a run
 
 - **Zero collected tests is never a pass.** A filter that matches nothing prints `Tests: 0/0 passed` and exits 1: read
-  the exit code and `unhandledErrors`, not only the Tests line.
+  the exit code and `unhandledErrors`, not only the summary line.
+- **The summary line has two shapes.** One project ends with `Tests: N/N passed`. Two or more end with
+  `Total: N/N passed`, so search for both.
 - **A whole project at `0/0` under a type-checked run is a compile error in one of its files**, not an empty
   project. Run the project's typecheck to find it.
 - **Run vitest from the repo root, never with `--passWithNoTests`, and never piped into `tail` or `grep`** without
@@ -258,5 +245,5 @@ This skill names every page. Each holds the detail behind a rule above.
 | [work-that-must-finish.md](references/work-that-must-finish.md) | Work must finish even when the fiber that started it is interrupted, or choosing between `forkChild`, `forkIn` and `forkDetach` for it |
 | [false-greens.md](references/false-greens.md) | A green run surprises you, or before testing a `PubSub`, a timeout, a forked fiber, a spy or a concurrency window |
 | [migrating-a-repo.md](references/migrating-a-repo.md) | Converting a plain-Vitest repo, installing `@effect/vitest`, or it fails to load with a missing `effect/dist` module |
-| [doubles.md](references/doubles.md) | Choosing a double for a service in `R` that the short table above leaves unclear |
+| [doubles.md](references/doubles.md) | Writing, importing or merging a double for any service in `R` |
 | [house-conventions.md](references/house-conventions.md) | Writing a test in the kit or a repo on its style: where it lives, `assert` versus `expect`, probes that write no file, pinning a type with `assertSame`, `Effect.provideService` on the whole body or one step |

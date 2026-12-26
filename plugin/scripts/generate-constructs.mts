@@ -22,7 +22,9 @@
 //
 // Exit codes: 0 ok; 1 annotation problems (stale entries, or --require-intent
 // unmet) or a usage error; 2 missing doc models ("build first"); 3 stale doc
-// models (a package's src/ is newer than its model).
+// models (a package's src/ is newer than its model). A check that exits 2 or 3
+// has named every such package and still reported the others' annotation
+// problems.
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,11 +40,11 @@ interface AllowedDuplicate {
 	readonly reason: string;
 }
 
-const reExports = (names: readonly string[], packages: readonly string[], reason: string) =>
+const shared = (names: readonly string[], packages: readonly string[], reason: string) =>
 	names.map((name): [string, AllowedDuplicate] => [name, { packages, reason }]);
 
 const ALLOWED_DUPLICATES: Readonly<Record<string, AllowedDuplicate>> = Object.fromEntries([
-	...reExports(
+	...shared(
 		[
 			"CatalogEntry",
 			"CatalogLintFinding",
@@ -61,16 +63,22 @@ const ALLOWED_DUPLICATES: Readonly<Record<string, AllowedDuplicate>> = Object.fr
 		["plugin", "schemastore"],
 		"the carrier re-exports the schemastore config authoring surface (okf/modules/plugin.md)",
 	),
-	...reExports(
+	...shared(
 		["InstanceFinding", "InstanceValidator", "InstanceValidatorError"],
 		["plugin", "schemastore"],
 		"the carrier's ./testing/schema entry re-exports the validator contract (okf/modules/plugin.md)",
 	),
-	...reExports(
+	...shared(
 		["AjvInstanceValidator"],
 		["engine", "plugin"],
 		"the carrier's ./testing/schema entry re-exports the engine's validator (okf/modules/plugin.md)",
 	),
+	...shared(
+		["Person"],
+		["package-json", "schema-org"],
+		"each mirrors an outside vocabulary, npm's people field and schema.org's Person; their Schema identifiers differ",
+	),
+	...shared(["main"], ["cli", "mcp"], "each front end's ./main entry exports its own bin's program"),
 ]);
 
 interface ApiMember {
@@ -398,10 +406,21 @@ const main = () => {
 			console.error("or regenerate just the packages you changed: --only <pkg,...>");
 		}
 	}
-	if (missing.length > 0) process.exit(2);
-	if (stale.length > 0) process.exit(3);
+	const modelsExit = missing.length > 0 ? 2 : stale.length > 0 ? 3 : 0;
+	// generate writes nothing from a partial set of models. check goes on to
+	// judge the packages whose models are current, so one stale package does not
+	// hide another's annotation problems, and then exits with the model code.
+	if (modelsExit !== 0 && command === "generate") process.exit(modelsExit);
+	const unread = new Set([...missing, ...stale.map(({ pkg }) => pkg)].map((pkg) => pkg.dir));
+	if (unread.size > 0) {
+		console.error(
+			`the ${unread.size === 1 ? "package" : `${unread.size} packages`} above went unchecked; the rest were checked:`,
+		);
+	}
 
-	const rowsByPkg = new Map(packages.map((pkg) => [pkg.dir, rowsOf(pkg.modelPath, pkg.name)]));
+	const rowsByPkg = new Map(
+		packages.filter((pkg) => !unread.has(pkg.dir)).map((pkg) => [pkg.dir, rowsOf(pkg.modelPath, pkg.name)]),
+	);
 	// Names come from every manifest, not just the models read, so a
 	// cross-package link renders the same whichever packages a run selects.
 	const nameByDir = new Map(allPackages.map((pkg) => [pkg.dir, pkg.name]));
@@ -424,6 +443,7 @@ const main = () => {
 			// Under --only, another package's annotations are out of scope; an
 			// annotated package that does not exist is reported by a full run.
 			if (flags.get("only") !== undefined && !selectedDirs.has(pkg)) continue;
+			if (unread.has(pkg)) continue;
 			const rows = rowsByPkg.get(pkg);
 			if (!rows) {
 				console.error(`stale annotations: package \`${pkg}\` does not exist`);
@@ -438,6 +458,7 @@ const main = () => {
 				}
 				if (annotation.implements) {
 					const [targetPkg, targetName] = annotation.implements.split(".");
+					if (unread.has(targetPkg ?? "")) continue;
 					const targetNames = rowsByPkg.get(targetPkg ?? "")?.map((row) => row.name);
 					if (!targetNames?.includes(targetName ?? "")) {
 						console.error(`dangling implements: ${pkg}.${name} -> ${annotation.implements}`);
@@ -468,7 +489,7 @@ const main = () => {
 			const owners = dirs.map((dir) => nameByDir.get(dir) ?? dir).join(", ");
 			console.error(`warning: duplicate export name \`${name}\`: ${owners}`);
 		}
-		process.exit(failed ? 1 : 0);
+		process.exit(modelsExit !== 0 ? modelsExit : failed ? 1 : 0);
 	}
 
 	const outDir = resolve(

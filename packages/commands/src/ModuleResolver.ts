@@ -14,7 +14,7 @@ import { dynamicImport } from "./internal/importer.js";
 import { isInstalled } from "./internal/installed.js";
 
 /**
- * Options for {@link ModuleResolution.resolve}.
+ * Options for {@link ModuleResolver.resolve}.
  *
  * @public
  */
@@ -58,7 +58,7 @@ export interface ModuleResolveOptions {
 }
 
 /**
- * Options for {@link ModuleResolution.load}.
+ * Options for {@link ModuleResolver.load}.
  *
  * @public
  */
@@ -135,7 +135,7 @@ const loadError = (reason: ModuleLoadReason, specifier: string, thrown: unknown)
 /** The package a bare specifier names (`@acme/sdk/sub` is `@acme/sdk`); `undefined` for a path or a URL. */
 const packageOf = (specifier: string): string | undefined => /^(?:@[^/]+\/)?[^./@#][^/:]*(?=\/|$)/.exec(specifier)?.[0];
 
-/** {@link ModuleResolution.resolve}'s rule, throwing what CommonJS resolution throws on a miss. */
+/** {@link ModuleResolver.resolve}'s rule, throwing what CommonJS resolution throws on a miss. */
 const locate = (specifier: string, options: ModuleResolveOptions): string => {
 	let resolved: string | undefined;
 	if (options.esm !== undefined) {
@@ -169,24 +169,24 @@ const entryPath = (entry: string): string | undefined => {
  * package.
  *
  * @remarks
- * Published from `@effected/commands/node-sync` only. {@link ModuleResolution.load}
- * is a dynamic import and {@link ModuleResolution.loadOptional} an `Effect`
+ * Published from `@effected/commands/node-sync` only. {@link ModuleResolver.load}
+ * is a dynamic import and {@link ModuleResolver.loadOptional} an `Effect`
  * over one; the other members are synchronous.
  *
  * @example
  * ```ts
- * import { ModuleResolution } from "@effected/commands/node-sync";
+ * import { ModuleResolver } from "@effected/commands/node-sync";
  * import { Option } from "effect";
  *
- * const entry = ModuleResolution.resolve("vitest/node", { from: projectRoot });
- * if (Option.isSome(entry) && !ModuleResolution.isStale(entry.value)) {
- *   const vitest = await ModuleResolution.load(entry.value);
+ * const entry = ModuleResolver.resolve("vitest/node", { from: projectRoot });
+ * if (Option.isSome(entry) && !ModuleResolver.isStale(entry.value)) {
+ *   const vitest = await ModuleResolver.load(entry.value);
  * }
  * ```
  *
  * @public
  */
-export class ModuleResolution {
+export class ModuleResolver {
 	private constructor() {}
 
 	/**
@@ -262,14 +262,14 @@ export class ModuleResolution {
 	 * package whose `exports` offer only the `import` condition, which then
 	 * fails as `"unresolvable"`.
 	 *
-	 * The namespace is `unknown`, as it is for {@link ModuleResolution.load}. A
+	 * The namespace is `unknown`, as it is for {@link ModuleResolver.load}. A
 	 * type parameter would be a cast the call site does not show.
 	 *
 	 * @example
 	 * ```ts
-	 * import { ModuleResolution } from "@effected/commands/node-sync";
+	 * import { ModuleResolver } from "@effected/commands/node-sync";
 	 *
-	 * const sdk = ModuleResolution.loadOptional("@acme/scanner", {
+	 * const sdk = ModuleResolver.loadOptional("@acme/scanner", {
 	 *   from: import.meta.url,
 	 *   esm: import.meta.resolve,
 	 * });
@@ -279,13 +279,13 @@ export class ModuleResolution {
 		specifier: string,
 		options: ModuleResolveOptions & ModuleLoadOptions,
 	) => Effect.Effect<Option.Option<unknown>, ModuleLoadError> = Effect.fn(
-		"effected.commands.ModuleResolution.loadOptional",
+		"effected.commands.ModuleResolver.loadOptional",
 	)(function* (specifier: string, options: ModuleResolveOptions & ModuleLoadOptions) {
 		const entry = yield* Effect.try({
 			try: () => {
 				const found = locate(specifier, options);
 				// `import.meta.resolve` answers without looking for the file; CommonJS resolution looks.
-				return ModuleResolution.isStale(found) ? requireResolve(specifier, options.from) : found;
+				return ModuleResolver.isStale(found) ? requireResolve(specifier, options.from) : found;
 			},
 			catch: (thrown) => ({ thrown }),
 		}).pipe(
@@ -298,7 +298,7 @@ export class ModuleResolution {
 		);
 		if (Option.isNone(entry)) return Option.none<unknown>();
 		const namespace = yield* Effect.tryPromise({
-			try: () => ModuleResolution.load(entry.value, options),
+			try: () => ModuleResolver.load(entry.value, options),
 			catch: (thrown) => loadError("loadFailed", specifier, thrown),
 		});
 		return Option.some(namespace);

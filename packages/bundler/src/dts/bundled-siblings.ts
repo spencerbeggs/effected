@@ -1,7 +1,7 @@
 import { WorkspaceRoot } from "@effected/workspaces";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Path } from "effect";
-import { ConfigValidationError } from "../errors.js";
+import { BuildConfigError } from "../errors.js";
 import { existsLikeNode } from "../internal/exists.js";
 
 /**
@@ -111,7 +111,7 @@ const nestedExportsOf = (
  * Names that are not siblings are left out, and nothing is read when `names` is empty. An entry naming a subpath
  * locates the package it belongs to.
  *
- * Fails {@link ConfigValidationError} when a sibling has no built `index.d.ts`.
+ * Fails {@link BuildConfigError} when a sibling has no built `index.d.ts`.
  * @public
  */
 export const resolveBundledSiblings: (
@@ -119,7 +119,7 @@ export const resolveBundledSiblings: (
 	names: ReadonlyArray<string>,
 ) => Effect.Effect<
 	ReadonlyArray<BundledSibling>,
-	ConfigValidationError | PlatformError.PlatformError,
+	BuildConfigError | PlatformError.PlatformError,
 	FileSystem.FileSystem | Path.Path
 > = Effect.fnUntraced(function* (cwd: string, names: ReadonlyArray<string>) {
 	if (names.length === 0) return [];
@@ -132,7 +132,7 @@ export const resolveBundledSiblings: (
 		if (siblingDir === undefined) continue;
 		const pkgDir = path.join(siblingDir, "dist", "prod", yield* canonicalGroupOf(siblingDir, name, path), "pkg");
 		if (!(yield* existsLikeNode(path.join(pkgDir, "index.d.ts")))) {
-			return yield* new ConfigValidationError({
+			return yield* new BuildConfigError({
 				path: "bundledPackages",
 				reason: `"${name}" is a workspace sibling with no built declarations at ${path.join(pkgDir, "index.d.ts")}. Build ${name} first; a turbo build task that inlines a sibling's types needs dependsOn: ["^build"] in that package's own turbo.json.`,
 			});

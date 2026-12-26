@@ -592,6 +592,10 @@ describe("the arguments on a failed start's error", () => {
 				assert.include(inspect(plain.cause, { depth: null }), "PLAIN-ARGUMENT");
 				const redacted = yield* Effect.flip(live(run(missing([Redacted.make("HIDDEN-ARGUMENT")]))));
 				assert.notInclude(inspect(redacted, { depth: null, showHidden: true }), "HIDDEN-ARGUMENT");
+				const piped = missing(["PLAIN-ARGUMENT"]).pipe(ChildProcess.pipeTo(missing(["PLAIN-ARGUMENT"])));
+				const pipeline = yield* Effect.flip(live(run(piped)));
+				assert.strictEqual(pipeline.command, "no-such-executable-effected | no-such-executable-effected");
+				assert.notInclude(inspect(pipeline, { depth: null, showHidden: true }), "PLAIN-ARGUMENT");
 			}),
 		);
 	}

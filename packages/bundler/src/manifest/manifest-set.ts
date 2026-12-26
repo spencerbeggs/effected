@@ -1,6 +1,6 @@
 // packages/bundler/src/manifest/manifest-set.ts
 import { PackageName } from "@effected/package-json";
-import { ConfigValidationError } from "../errors.js";
+import { BuildConfigError } from "../errors.js";
 import type { Json } from "./transform.js";
 
 /**
@@ -62,8 +62,8 @@ export const STRING_KEYS: ReadonlyArray<string> = [
 	"man",
 ];
 
-const setError = (key: string, reason: string): ConfigValidationError =>
-	new ConfigValidationError({ path: `manifest.set.${key}`, reason });
+const setError = (key: string, reason: string): BuildConfigError =>
+	new BuildConfigError({ path: `manifest.set.${key}`, reason });
 
 /**
  * Refuse a `[package.build.manifest] set` table the build could not honour: a protected key, a key package.json does

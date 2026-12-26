@@ -96,7 +96,7 @@ describe("bundledPackages naming a workspace sibling", () => {
 				const root = makeWorkspace();
 				const cwd = join(root, "packages", "b");
 				const failure = yield* Effect.flip(build(cwd));
-				assert.strictEqual(failure._tag, "ConfigValidationError");
+				assert.strictEqual(failure._tag, "BuildConfigError");
 				assert.include(failure.message, "Build @fixture/a first");
 				assert.include(failure.message, 'dependsOn: ["^build"]');
 				assert.isFalse(existsSync(join(cwd, "dist", "prod", "npm", "pkg", "index.js")));

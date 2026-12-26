@@ -58,7 +58,7 @@ Read the topic page first. It sends you to a deeper page when the task needs one
 | Page | Load when |
 | :-- | :-- |
 | [building-a-package.md](references/building-a-package.md) | Building a library package, choosing its build keys, or reading what the build left in `dist/prod` |
-| [effected-toml.md](references/building-a-package/effected-toml.md) | Writing or reviewing an `effected.toml`, or reading an `EffectedConfigError` or `ConfigValidationError` |
+| [effected-toml.md](references/building-a-package/effected-toml.md) | Writing or reviewing an `effected.toml`, or reading an `EffectedConfigError` or `BuildConfigError` |
 | [targets-and-groups.md](references/building-a-package/targets-and-groups.md) | Publishing to more than one registry or under more than one name, or reading `targets.json` |
 | [outputs.md](references/building-a-package/outputs.md) | Shipping assets, adding a rolldown plugin, a standalone file, a framework runtime, a single-executable binary, or renaming the emitted package |
 | [workspace-wiring.md](references/building-a-package/workspace-wiring.md) | Setting up a workspace on the kit, a test that reads `dist`, or a plain-Node consumer that cannot load a workspace sibling |

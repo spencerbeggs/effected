@@ -1,20 +1,5 @@
 # Property testing with `it.effect.prop` and `it.prop`
 
-## In brief
-
-Feed a Schema (or class) directly as an arbitrary. The engine is core's native
-**`Arbitrary`**, not fast-check — there is no `FastCheck` module, and **no
-`fastCheck: { numRuns }` option**: the bag is `arbitrary: { runs, size, … }`.
-The traps: the `size` clamp (default **10**) silently shrinks a domain, so pass
-`size: <cap>` for long inputs (`Arbitrary.array` over a `Schema.Literals` of
-characters, for a custom alphabet, is under it too); a brand whose check is a
-bare `makeFilter` EXHAUSTS; the generator emits `-0`; a partial dictionary is a
-Struct of `optionalKey`, not a `Record`; an `isPattern` regex with lookaround,
-`i`/`m`/`v` or no `u` is silently dropped; and the agent reporter compacts a
-failure to one line, with the shrunk input in the `--reporter=json` output — pin
-the counterexample as a regression test. Before you write a property, load
-[property-testing.md](./property-testing.md) for each fix.
-
 Loaded from [effect-testing](../SKILL.md).
 
 Feed a Schema (or class — the class *is* the schema) directly as an arbitrary.
