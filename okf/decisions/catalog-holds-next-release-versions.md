@@ -1,19 +1,23 @@
 ---
 type: Decision
 title: The effected catalog holds next-release versions, and the publish order follows
-description: The effected catalog literal resolves each package's next published version rather than its current registry version, which imposes the publish order changesets → catalog:sync → publish and is enforced by a workflow that triggers on pull requests to changeset-release/main.
+description: The effected catalog literal resolves each package's next published version rather than its current registry version, which imposes the publish order changesets, catalog:sync, publish, kept by the Savvy Web bot running catalog:sync in the release pull request before the version step.
 status: stable
 tags:
   - release
   - ci
 sources:
-  - id: catalog-sync-workflow
-    resource: ../../.github/workflows/catalog-sync.yml
+  - id: owner-releases
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: 2026-12-27
+  - id: ci-version
+    resource: ../../package.json
   - id: catalog-sync-script
     resource: npm:rolldown-pnpm-config@3.1.0
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T05:57:46Z
+  at: 2026-12-27T18:03:48Z
 verified:
   - by: human:spencer
     at: 2026-10-09T16:29:07Z
@@ -27,7 +31,7 @@ verified:
     at: 2026-12-02T00:23:24Z
 x-okfit-integrity:
   generated:
-    body: 18493c46cc2ecae1
+    body: ede8ae9419516204
   verified:
     by: human:spencer
     at: 2026-12-02T00:23:24Z
@@ -64,13 +68,12 @@ satisfied — green the whole way through and wrong only at the very end,
 surfacing to that consumer as a missing export discovered in CI, one repo
 removed from anything that could explain it.
 
-The ordering is enforced by CI rather than left as a step to remember.
-`.github/workflows/catalog-sync.yml` triggers on pull requests to `main`
-**and to `changeset-release/main`**,[^catalog-sync-workflow] so opening
-the release PR is itself the trigger: the job runs the catalog-sync
-script,[^catalog-sync-script] which syncs the catalog and writes
-`.changeset/catalog-sync.md` inside the release PR, before anything
-publishes. Nobody runs `catalog:sync` by hand ahead of a release.
+The ordering is not a step to remember. The Savvy Web bot opens the
+release pull request and runs `catalog:sync`[^catalog-sync-script] before
+the version step (`ci:version`),[^ci-version] so the catalog move and the
+versions land in the same commit, and `main` never names a version that is
+not about to publish.[^owner-releases] Nobody runs `catalog:sync` by hand
+ahead of a release.
 
 `.changeset/**` counts as a real version source for this reason —
 `packages/pnpm-plugin-effected/turbo.json` restates `$TURBO_ROOT$/.changeset/**`
@@ -86,10 +89,8 @@ turbo's defaults do not describe that dependency by default.
   resolving the catalog mid-release would see stale ranges precisely
   during the window when the new versions are about to become available,
   with no mechanism forcing the catalog to update in step.
-- **Re-sync after `changeset version` runs, inside the release
-  workflow**, where ripple versions first become concrete. Rejected
-  because that workflow lives in another repository (the reusable
-  release workflow), and a sync run from there would write a changeset
+- **Re-sync after `changeset version` runs**, when ripple versions first
+  become concrete. Rejected because a sync run then would write a changeset
   that re-versions the release already in flight.
 
 ## Consequences
@@ -107,8 +108,9 @@ terminal check is always the resolved tree
 (`node_modules/@effected/<pkg>/package.json`'s `version` after install),
 never the registry or the catalog alone.
 
-[^catalog-sync-workflow]: `.github/workflows/catalog-sync.yml:4-6` — `on:
-    pull_request: branches: [main, changeset-release/main]`.
+[^owner-releases]: The repository owner's account of the bot's release flow,
+    2026-12-27.
+[^ci-version]: `package.json` — `ci:version` runs `savvy changeset version`.
 [^catalog-sync-script]: `npm:rolldown-pnpm-config@3.1.0` — its `sync` command, which the
-    workflow runs; see [the catalog-sync CLI](../interfaces/catalog-sync-cli.md)
+    release runs; see [the catalog-sync CLI](../interfaces/catalog-sync-cli.md)
     for its full command surface.

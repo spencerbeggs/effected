@@ -199,8 +199,8 @@ the next session does not rediscover them:
   signal is evidence.** The exit code can be lost (piped through `tail`, or a
   hang past its timeout crashing the reporter) and the `Tests:` line can read
   `0/0 passed` for a filter that matched nothing — require a non-zero count AND
-  a clean exit. A subset run skips the suite's coverage thresholds (`Coverage
-  thresholds skipped: partial run`). Never grep for `✗`/`FAIL`: the format
+  a clean exit. Coverage is off unless the run passes `--coverage`, as
+  `pnpm test:coverage` does. Never grep for `✗`/`FAIL`: the format
   varies by reporter, so a killed mutant reads as a survivor.
 - **A stale `issues.json` looks identical to a fresh one on `warnings`/
   `errors`.** The tell is the `suppressed` count: this package's prod build

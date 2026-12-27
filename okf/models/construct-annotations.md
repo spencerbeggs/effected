@@ -12,11 +12,11 @@ sources:
   - id: generate-constructs-mts
     resource: ../../plugin/scripts/generate-constructs.mts
 generated:
-  by: "claude-code/opus-5.5"
-  at: 2026-12-27T00:19:09Z
+  by: "okfit/claude-code"
+  at: 2026-12-27T18:34:18Z
 x-okfit-integrity:
   generated:
-    body: 234609d3b9f18b6a
+    body: b08708ba125e2560
 ---
 
 # construct-annotations.json
@@ -121,8 +121,9 @@ which regenerates the committed index into a temp dir and diffs it against
 the committed one, and the strict `check --require-intent` test. Its
 `setup_file()` hook self-provisions missing or stale doc models by running
 `pnpm build`, triggered by the generator's exit code 2 or 3. Under CI it
-runs only in the Construct Index job of `.github/workflows/slow-tests.yml`,
-which builds first and sets `EFFECTED_CONSTRUCT_INDEX_JOB`; the Silk
+runs only through `pnpm ci:construct-index`, which builds first and sets
+`EFFECTED_CONSTRUCT_INDEX_JOB`, in the Construct Index lane on the release
+pull request or a `deep-tests.yml` dispatch; the Silk
 workflow's shell-test step skips it, because there the full build sat on
 the critical path.
 

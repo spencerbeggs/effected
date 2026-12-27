@@ -84,6 +84,7 @@ describe("the lint-staged config", () => {
 			.flatMap((task) => (typeof task === "function" ? task([join(ROOT, file)]) : task));
 	};
 
+	// Each case starts the formatter, which took 3 to 5 seconds on a busy runner: too close to the default limit.
 	it("checks the builds after each formatter that writes plugin source", () => {
 		const cases = [
 			["plugin/skills/effect/SKILL.md", "**/*.{md,mdx}", "markdownlint-cli2"],
@@ -95,7 +96,7 @@ describe("the lint-staged config", () => {
 			assert.include(commands.at(-2) ?? "", formatter, file);
 			assert.include(commands.at(-1) ?? "", "staged-plugin-builds.ts", file);
 		}
-	});
+	}, 30_000);
 
 	it("adds nothing to a commit without plugin source", () => {
 		assert.lengthOf(commandsOf("okf/index.md", "**/*.{md,mdx}"), 1);

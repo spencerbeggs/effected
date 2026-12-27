@@ -32,6 +32,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 2848c7c35f86f9c6
+  verified:
+    by: human:spencer
+    at: 2026-12-27T18:00:40Z
+    content: 4f9055a6e25e4c5d
+verified:
+  - by: human:spencer
+    at: 2026-12-27T18:00:40Z
 ---
 
 # The plugin declares a second consumer-visible catalog, effected:build, for the kit's build chain

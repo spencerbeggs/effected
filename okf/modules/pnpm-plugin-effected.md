@@ -23,10 +23,10 @@ sources:
     title: "Membership, the exact Effect-family entries and families, the owner-scoped pins, the build chain, the absence of any peer rule and the one consumer catalog"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-20T22:48:41Z
+  at: 2026-12-27T18:03:48Z
 x-okfit-integrity:
   generated:
-    body: 9b3eb744ffe29443
+    body: 6c6313eb59c6b30a
 ---
 
 # pnpm-plugin-effected
@@ -102,7 +102,7 @@ The plugin once also authored two parent-scoped `@effect/platform-node@4.0.0-rc.
 
 Three root scripts drive catalog maintenance and are **user-run only**. They rewrite this package's `lib/build/pnpm-config.plugin.ts` and the root `pnpm-workspace.yaml`, which moves resolution on the next install. `pnpm pnpm:up` runs the `upgrade` CLI interactively over `lib/build/pnpm-config.plugin.ts` and recomputes each peer floor, `pnpm pnpm:export` writes the catalogs and overrides into `pnpm-workspace.yaml`, and `pnpm pnpm:preview` shows the result without writing. Every Effect move goes through [advance the effect pin](../runbooks/advance-the-effect-pin.md), which moves the family with `pnpm:up --family effect` (or a version picked in its table), re-pins `.repos/effect` in the same commit, and releases the kit with it.
 
-The two `catalog:` scripts are a different class, and **agents may run them**: `pnpm catalog:check` writes nothing, and `pnpm catalog:sync` writes only `lib/build/pnpm-config.plugin.ts`, the running-list changeset `.changeset/catalog-sync.md`, the derived `.changeset/breaking-floor-<pkg>.md` files and the gitignored commit message, and CI runs them on the changesets release PR. See [the catalog:sync / catalog:check CLI](../interfaces/catalog-sync-cli.md). The sync moves only the kit's `source: "workspace"` entries: never the Effect family, which is locked, and never the build chain.
+The two `catalog:` scripts are a different class, and **agents may run them**: `pnpm catalog:check` writes nothing, and `pnpm catalog:sync` writes only `lib/build/pnpm-config.plugin.ts`, the running-list changeset `.changeset/catalog-sync.md`, the derived `.changeset/breaking-floor-<pkg>.md` files and the gitignored commit message, and the Savvy Web bot runs `catalog:sync` in the release pull request before the version step. See [the catalog:sync / catalog:check CLI](../interfaces/catalog-sync-cli.md). The sync moves only the kit's `source: "workspace"` entries: never the Effect family, which is locked, and never the build chain.
 
 ## Relationship to the peer discipline
 
