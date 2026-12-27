@@ -67,6 +67,7 @@
 		"types:check": "tsc --noEmit"
 	},
 	"devDependencies": {
+		"@biomejs/biome": "catalog:lint",
 		"@effect/platform-node": "catalog:effected",
 		"@effect/tsgo": "catalog:effected",
 		"@effected/changesets": "link:packages/changesets",
