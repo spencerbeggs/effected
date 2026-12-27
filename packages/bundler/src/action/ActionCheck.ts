@@ -1,4 +1,5 @@
 import { sealSpan } from "@effected/telemetry";
+import { PosixPath } from "@effected/walker";
 import type { Option, PlatformError } from "effect";
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { sameBytes, walk } from "./tree.js";
@@ -44,8 +45,6 @@ export interface ActionCheckCompareOptions {
 	readonly stagedActionYmlBytes?: Uint8Array | undefined;
 }
 
-const slash = (value: string): string => value.split("\\").join("/");
-
 /**
  * Compares a fresh build against a committed copy of it.
  *
@@ -71,7 +70,8 @@ export class ActionCheck {
 			const { target, targetDir } = options;
 			const drift: Array<DriftEntry> = [];
 			const note = (file: string, kind: DriftEntry["kind"]) =>
-				drift.push(DriftEntry.make({ target, path: slash(file), kind }));
+				drift.push(DriftEntry.make({ target, path: file, kind }));
+			const portable = (file: string) => PosixPath.fromPlatform(file, path.sep);
 
 			const compareBytes = Effect.fnUntraced(function* (
 				built: Effect.Effect<Uint8Array, PlatformError.PlatformError>,
@@ -88,11 +88,11 @@ export class ActionCheck {
 			const prefix = target === "persisted" ? "dist/" : "";
 			const built = yield* walk(options.stagedDist, options.stagedDist);
 			for (const file of built) {
-				yield* compareFile(path.join(options.stagedDist, file), path.join(distTarget, file), prefix + slash(file));
+				yield* compareFile(path.join(options.stagedDist, file), path.join(distTarget, file), prefix + portable(file));
 			}
 			const builtSet = new Set(built);
 			for (const file of yield* walk(distTarget, distTarget)) {
-				if (!builtSet.has(file)) note(prefix + slash(file), "extra");
+				if (!builtSet.has(file)) note(prefix + portable(file), "extra");
 			}
 
 			if (options.includeActionYml) {
