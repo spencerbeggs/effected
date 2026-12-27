@@ -9,6 +9,7 @@
 // TomlDateTime classes so the diagnostic carries the token's offset instead
 // of a schema check message.
 
+import { ByteOrderMark } from "@effected/source";
 import { TomlLocalDate, TomlLocalDateTime, TomlLocalTime, TomlOffsetDateTime } from "../TomlDateTime.js";
 import type { TomlErrorCodeRaw } from "./diagnostics.js";
 import { RawTomlError } from "./diagnostics.js";
@@ -39,7 +40,6 @@ const RIGHT_BRACE = 0x7d;
 const LOWER_U = 0x75;
 const UPPER_U = 0x55;
 const LOWER_X = 0x78;
-const BOM = 0xfeff;
 
 const raise = (code: TomlErrorCodeRaw, message: string, offset: number, length: number): never => {
 	throw new RawTomlError({ code, message, offset, length });
@@ -58,7 +58,7 @@ export const isBareKeyChar = (code: number): boolean =>
 	(code >= 0x61 && code <= 0x7a) || (code >= 0x41 && code <= 0x5a) || isDigit(code) || code === 0x5f || code === HYPHEN;
 
 /** The number of code units to skip for a single leading U+FEFF BOM. */
-export const skipBom = (source: string): number => (source.charCodeAt(0) === BOM ? 1 : 0);
+export const skipBom = (source: string): number => (ByteOrderMark.detect(source) ? 1 : 0);
 
 /** The index of the first unpaired UTF-16 surrogate in `source`, or -1. */
 const firstLoneSurrogate = (source: string): number => {

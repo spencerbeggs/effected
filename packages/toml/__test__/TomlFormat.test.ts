@@ -81,6 +81,13 @@ describe("TomlFormat", () => {
 			assert.strictEqual(TomlFormat.formatToString(""), "");
 		});
 
+		it("keeps a byte order mark and CRLF, and refuses a document with a bare CR", () => {
+			assert.strictEqual(TomlFormat.formatToString("\uFEFFa=1\r\nb=2\r\n"), "\uFEFFa = 1\r\nb = 2\r\n");
+			assert.strictEqual(TomlFormat.formatToString("\uFEFF  a=1\r\n  \r\nb=2"), "\uFEFFa = 1\r\n\r\nb = 2\r\n");
+			// CRLF outnumbers LF, and bare CR outnumbers both: not TOML, so nothing is edited.
+			assert.deepStrictEqual(TomlFormat.format("a=1\r\nb=2\r\r"), []);
+		});
+
 		it("normalizes every newline when the option is set", () => {
 			assert.strictEqual(TomlFormat.formatToString("a = 1\nb = 2\n", undefined, CRLF), "a = 1\r\nb = 2\r\n");
 			assert.strictEqual(TomlFormat.formatToString("a = 1\r\nb = 2\r\n", undefined, LF), "a = 1\nb = 2\n");
