@@ -498,8 +498,8 @@ const make = (
 
 		/**
 		 * Platform separators to the dialect's — applied to paths WE produce, never to the caller's pattern text, where a
-		 * backslash is minimatch's escape character. Every value is absolute or a name from a directory listing, so none
-		 * is drive-relative, which `fromPlatform` would throw on.
+		 * backslash is minimatch's escape character. Every value is absolute, relative from `path.relative`, or a listing
+		 * name; never drive-relative, which `fromPlatform` would throw on.
 		 */
 		const posix = (value: string): string => PosixPath.fromPlatform(value, path.sep);
 
@@ -1074,9 +1074,9 @@ export class ActionCache extends Context.Service<ActionCache, ActionCacheShape>(
 	 * names the same entry only with the same text.
 	 *
 	 * `sep` says which platform spelled `path`, normally `Path.sep`. Under `"/"`
-	 * a backslash is a filename character, so it is kept and escaped. Under
-	 * `"\\"`, and when `sep` is omitted, every `\` becomes `/` first: give
-	 * `"/"` for a POSIX name that holds a backslash.
+	 * a backslash is a filename character, so it is kept and escaped. Under any
+	 * other value, `"\\"` among them, and when `sep` is omitted, every `\`
+	 * becomes `/` first: give `"/"` for a POSIX name that holds a backslash.
 	 *
 	 * @example
 	 * ```ts
@@ -1086,7 +1086,7 @@ export class ActionCache extends Context.Service<ActionCache, ActionCacheShape>(
 	 * ActionCache.literalPath("/data/a\\b", "/"); // "/data/a\\\\b"
 	 * ```
 	 */
-	static literalPath(path: string, sep?: "/" | "\\"): string {
+	static literalPath(path: string, sep?: string): string {
 		// Not `PosixPath.fromPlatform`: it throws for a drive-relative `C:x`, and this takes any text.
 		return GlobPattern.escape(sep === "/" ? path : path.replaceAll("\\", "/"));
 	}

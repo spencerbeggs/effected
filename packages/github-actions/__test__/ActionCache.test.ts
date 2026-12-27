@@ -3,10 +3,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/testing";
-import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Layer, Option, Redacted } from "effect";
+import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Layer, Option, Path, Redacted } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
@@ -835,6 +836,15 @@ describe("ActionCache", () => {
 			assert.strictEqual(ActionCache.literalPath("C:x", "/"), "C:x");
 			assert.strictEqual(ActionCache.literalPath("C:x", "\\"), "C:x");
 		});
+
+		// `Path.sep` is typed `string`, so this also pins that the documented call typechecks.
+		it.effect("takes a Path service's own separator", () =>
+			Effect.gen(function* () {
+				const literal = Effect.map(Path.Path, (path) => ActionCache.literalPath("/a\\b", path.sep));
+				assert.strictEqual(yield* Effect.provide(literal, NodePath.layerPosix), "/a\\\\b");
+				assert.strictEqual(yield* Effect.provide(literal, NodePath.layerWin32), "/a/b");
+			}),
+		);
 
 		// The version hashes the pattern text, so a change in it would orphan every entry already saved.
 		it.effect("files a path with no backslash under the same version, with or without a separator", () =>
