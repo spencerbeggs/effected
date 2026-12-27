@@ -823,6 +823,44 @@ describe("ActionCache", () => {
 		);
 	});
 
+	describe("literalPath", () => {
+		it("turns a backslash into a separator with one argument, and keeps it under the POSIX one", () => {
+			assert.strictEqual(ActionCache.literalPath("/a\\b"), "/a/b");
+			assert.strictEqual(ActionCache.literalPath("/a\\b", "/"), "/a\\\\b");
+			assert.strictEqual(ActionCache.literalPath("C:\\x", "\\"), "C:/x");
+		});
+
+		it("takes a drive-relative path without throwing, whatever the separator", () => {
+			assert.strictEqual(ActionCache.literalPath("C:x"), "C:x");
+			assert.strictEqual(ActionCache.literalPath("C:x", "/"), "C:x");
+			assert.strictEqual(ActionCache.literalPath("C:x", "\\"), "C:x");
+		});
+
+		// The version hashes the pattern text, so a change in it would orphan every entry already saved.
+		it.effect("files a path with no backslash under the same version, with or without a separator", () =>
+			Effect.gen(function* () {
+				const path = "/home/ci[1]/.pnpm-store";
+				const spellings = [
+					ActionCache.literalPath(path),
+					ActionCache.literalPath(path, "/"),
+					ActionCache.literalPath(path, "\\"),
+				];
+				const { transfer } = fileTransfer();
+				const { calls, fetch } = twirpFetch({ GetCacheEntryDownloadURL: () => json({ ok: false }) });
+				for (const literal of spellings) {
+					assert.strictEqual(literal, "/home/ci\\[1\\]/.pnpm-store");
+					yield* Effect.flatMap(ActionCache, (cache) => cache.restore([literal], "k")).pipe(
+						Effect.provide(live(fetch, transfer)),
+					);
+				}
+				assert.deepStrictEqual(
+					calls.map((call) => call.body.version),
+					spellings.map(() => "e10024912a8605cceb8934034325da8dfa7ae11118330ed1bd614a89ac661e2b"),
+				);
+			}),
+		);
+	});
+
 	describe("the lookup before packing", () => {
 		const url = "https://blob.example/lookup";
 		const uploads = {

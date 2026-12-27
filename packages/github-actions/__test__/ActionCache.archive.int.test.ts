@@ -257,6 +257,35 @@ for (const method of METHODS) {
 			),
 		);
 
+		// On Windows a backslash is a separator, so no file there holds one.
+		describe.skipIf(process.platform === "win32")("a POSIX name holding a backslash", () => {
+			const roundTrips = (dir: string, pattern: (absolute: string) => string) =>
+				withRunners(({ one }) =>
+					Effect.gen(function* () {
+						const directory = join(one, dir);
+						const file = join(directory, "f\\b.txt");
+						mkdirSync(directory);
+						writeFileSync(file, "kept");
+						const { runner } = service();
+						const paths = [pattern(directory)];
+						yield* Effect.gen(function* () {
+							assert.strictEqual(yield* save(paths), "written");
+							rmSync(directory, { recursive: true });
+							assert.isTrue(Option.getOrThrow(yield* restore(paths)).exact);
+						}).pipe(Effect.provide(runner(one, method.zstd)));
+						assert.strictEqual(readFileSync(file, "utf8"), "kept");
+						assert.deepStrictEqual(readdirSync(directory), ["f\\b.txt"]);
+					}),
+				);
+
+			it.live("round-trips a file whose name holds a backslash", () => roundTrips("store", () => "store/*"));
+
+			// The documented spelling for an absolute path, through a directory whose own name holds one.
+			it.live("round-trips a directory whose name holds a backslash, named through literalPath", () =>
+				roundTrips("d\\e", (absolute) => ActionCache.literalPath(absolute, "/")),
+			);
+		});
+
 		it.live("goes both ways between this package and upstream's command lines", () =>
 			withRunners(({ root, one, two }) =>
 				Effect.gen(function* () {

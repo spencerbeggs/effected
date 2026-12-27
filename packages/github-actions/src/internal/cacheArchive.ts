@@ -77,14 +77,21 @@ export const cacheVersion = (
 		].join("|"),
 	);
 
-/** One manifest line for `relative`, a path from the workspace with `/` separators, empty for the workspace itself. */
-export const manifestEntry = (relative: string): string => {
+/**
+ * One manifest line for `relative`, a path from the workspace with `/` separators, empty for the workspace itself.
+ *
+ * @remarks
+ * A backslash left in `relative` is part of a POSIX name. GNU tar decodes backslash escapes in a `--files-from` list
+ * by default, so it is doubled for that `family`; BSD tar reads the line as written.
+ */
+export const manifestEntry = (relative: string, family: TarTool["family"]): string => {
 	if (relative === "") {
 		return ".";
 	}
+	const written = family === "gnu" ? relative.replaceAll("\\", "\\\\") : relative;
 	// Both tars read such a line as an option: GNU any that starts with `-` after leading whitespace (`handle_option`
 	// in its `names.c`), BSD a bare `-C`. `./` names the same file, and extracts to the same place.
-	return /^\s*-/u.test(relative) ? `./${relative}` : relative;
+	return /^\s*-/u.test(written) ? `./${written}` : written;
 };
 
 /** Windows with BSD tar, which cannot run a compression program with arguments: tar and zstd run one after the other. */
