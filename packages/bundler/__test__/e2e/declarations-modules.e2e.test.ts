@@ -912,6 +912,66 @@ export const links = 1;
 	);
 
 	it.effect(
+		"a bare name means what it means in the module that writes it, or at the root",
+		() =>
+			Effect.gen(function* () {
+				const klass = `import type { Klass } from "./klass.js";
+declare const make: <Self>() => <const F>(fields: F) => Klass<Self, F>;
+`;
+				const { warnings } = issuesOf(
+					yield* build(
+						{ declarations: "modules", meta: {} },
+						{
+							"src/index.ts": `export * as V from "./V.js";
+export * as W from "./W.js";
+export type { Klass } from "./klass.js";
+/** Root. @public */
+export const root = 1;
+interface Hidden {
+	readonly h: 1;
+}
+/** Not {@link Hidden.h}. @public */
+export const useHidden = (_h: Hidden): void => {};
+`,
+							"src/klass.ts": `/** K. @public */
+export interface Klass<Self, Fields> {
+	new (): Fields & { readonly self?: Self };
+}
+`,
+							"src/V.ts": `${klass}/** Not {@link OnlyW} or {@link Foo.a}, but {@link OnlyV} and {@link root}. @public */
+export class Foo extends make<Foo>()({
+	/** Not {@link OnlyW}, but {@link OnlyV} and {@link Foo.b}. */
+	b: 1,
+}) {}
+/** V. @public */
+export const OnlyV = 1;
+`,
+							"src/W.ts": `${klass}/** {@link OnlyW}, {@link Foo.a} and {@link root}. @public */
+export class Foo extends make<Foo>()({
+	/** {@link OnlyW} and {@link Foo.a}. */
+	a: 1,
+}) {}
+/** W. @public */
+export const OnlyW = 1;
+`,
+							// The class is written in V, whatever else exports it.
+							"src/testing.ts": 'export { Foo } from "./V.js";\n',
+							"src/node.ts": "export {};\n",
+						},
+						{},
+						// Under CI the unexported type fails the build.
+						false,
+					),
+				);
+				const found = warnings
+					.filter(isLink)
+					.map(({ file, text }) => `${file?.split("/").at(-1)} ${/"([^"]+)"/.exec(text)?.[1]}`);
+				assert.deepStrictEqual([...new Set(found)].sort(), ["V.ts Foo.a", "V.ts OnlyW", "index.ts Hidden.h"]);
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
 		"a link to a field inherited from an unexported base is live, and one to no field is dead",
 		() =>
 			Effect.gen(function* () {

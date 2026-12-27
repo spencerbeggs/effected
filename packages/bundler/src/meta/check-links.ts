@@ -1,11 +1,13 @@
 // `readFileSync` rather than `FileSystem`: API Extractor's model reader reads the same files from the host disk
 // synchronously, and this reads the one thing that reader loses.
 import { readFileSync } from "node:fs";
-import type { ApiEntryPoint, ApiItem, HeritageType } from "@microsoft/api-extractor-model";
+import type { ApiItem, HeritageType } from "@microsoft/api-extractor-model";
 import {
 	ApiClass,
 	ApiDeclaredItem,
 	ApiDocumentedItem,
+	ApiEntryPoint,
+	ApiExportedMixin,
 	ApiInterface,
 	ApiItemContainerMixin,
 	ApiItemKind,
@@ -19,7 +21,12 @@ import {
 import type { DocDeclarationReference, DocLinkTag, DocMemberReference, DocNode } from "@microsoft/tsdoc";
 import { DocNodeKind, SelectorKind, TSDocParser } from "@microsoft/tsdoc";
 import type { Node } from "typescript/ast";
-import { isIdentifier, isMethodSignatureDeclaration, isPropertySignatureDeclaration } from "typescript/ast";
+import {
+	isIdentifier,
+	isMethodSignatureDeclaration,
+	isParameterDeclaration,
+	isPropertySignatureDeclaration,
+} from "typescript/ast";
 import { withParsedSource } from "../dts/parse.js";
 import type { LocatedComment } from "./nested-comments.js";
 import { declaredName, withoutMeaning } from "./shared-declarations.js";
@@ -40,6 +47,20 @@ export interface DeadLink {
 	readonly line?: number;
 	readonly column?: number;
 }
+
+/**
+ * One namespace an entry exports, as `export * as Vault` does.
+ *
+ * @internal
+ */
+export interface NamespaceHome {
+	/** The entry's export path: `.` or `./sub`. */
+	readonly exportPath: string;
+	readonly name: string;
+}
+
+/** The export path of the entry point a model names `sub`, or by nothing for the root. */
+const exportPathOf = (name: string): string => (name === "" ? "." : `./${name}`);
 
 /** The item kind each TSDoc system selector names, as `class` does in `{@link (Git:class)}`. */
 const SELECTED_KINDS: Readonly<Record<string, ApiItemKind>> = {
@@ -69,26 +90,41 @@ const typeTextsOf = (item: ApiItem): ReadonlyArray<string> => {
 	];
 };
 
-/** The members an object type written inside `node` declares, those of the members' own types left out. */
-const signaturesIn = (node: Node): ReadonlyArray<{ readonly name: string; readonly node: Node }> => {
+/**
+ * The members an object type written inside `node` declares, those of the members' own types left out. With
+ * `skipParameters` so are those of a signature's parameters, as in `new (options: { path: string }) => Base`.
+ */
+const signaturesIn = (
+	node: Node,
+	skipParameters: boolean,
+): ReadonlyArray<{ readonly name: string; readonly node: Node }> => {
 	const found: Array<{ readonly name: string; readonly node: Node }> = [];
 	node.forEachChild((child) => {
+		if (skipParameters && isParameterDeclaration(child)) return;
 		if (!isPropertySignatureDeclaration(child) && !isMethodSignatureDeclaration(child)) {
-			found.push(...signaturesIn(child));
+			found.push(...signaturesIn(child, skipParameters));
 		} else if (isIdentifier(child.name)) found.push({ name: child.name.text, node: child });
 	});
 	return found;
 };
 
-/** Whether a path of names leads through the object types a type is written with. The model has no items for those. */
-const typeHolds = (typeText: string, names: ReadonlyArray<string | undefined>): boolean =>
+/**
+ * Whether a path of names leads through the object types a type is written with. The model has no items for those. A
+ * type that is a class's base (`asBase`) passes on what it constructs, and not what it is constructed with.
+ */
+const typeHolds = (typeText: string, names: ReadonlyArray<string | undefined>, asBase: boolean): boolean =>
 	withParsedSource("type.d.ts", `type T = ${typeText};`, (sf) => {
 		let nodes: ReadonlyArray<Node> = [sf];
-		for (const name of names) {
-			nodes = nodes.flatMap(signaturesIn).flatMap((found) => (found.name === name ? [found.node] : []));
+		for (const [depth, name] of names.entries()) {
+			nodes = nodes
+				.flatMap((node) => signaturesIn(node, asBase && depth === 0))
+				.flatMap((found) => (found.name === name ? [found.node] : []));
 		}
 		return nodes.length > 0;
 	});
+
+/** Whether an entry point holds an item that it does not export, because something it does export refers to it. */
+const isCopy = (item: ApiItem): boolean => ApiExportedMixin.isBaseClassOf(item) && !item.isExported;
 
 /** The types a class or an interface extends. */
 const heritageOf = (item: ApiItem): ReadonlyArray<HeritageType> => {
@@ -134,7 +170,7 @@ const reaches = (
 	const name = next.memberIdentifier?.identifier;
 	if (name === undefined) return false;
 	if (ApiItemContainerMixin.isBaseClassOf(item)) {
-		const members = item.findMembersByName(name);
+		const members = item.findMembersByName(name).filter((member) => !(item instanceof ApiEntryPoint && isCopy(member)));
 		if (members.length > 0) {
 			return members.some((member) => isSelected(member, next.selector) && reaches(member, rest));
 		}
@@ -145,7 +181,7 @@ const reaches = (
 		});
 	}
 	const names = path.map((member) => member.memberIdentifier?.identifier);
-	return typeTextsOf(item).some((typeText) => typeHolds(typeText, names));
+	return typeTextsOf(item).some((typeText) => typeHolds(typeText, names, below.length > 0));
 };
 
 /** Every code destination a `{@link}` in a comment has. */
@@ -162,13 +198,15 @@ const fileOf = (item: ApiItem | undefined): string | undefined => {
 	return (item instanceof ApiDeclaredItem ? item.fileUrlPath : undefined) ?? fileOf(item.parent);
 };
 
+/** Whether an item is a module exported as a namespace, and not a declaration. */
+const isModule = (item: ApiItem): boolean =>
+	item.kind === ApiItemKind.Namespace && item instanceof ApiDeclaredItem && item.excerptTokens.length === 0;
+
 /** The items some items declare at the top level of a module, those of a module exported as a namespace included. */
 const declarationsAmong = (items: ReadonlyArray<ApiItem>): ReadonlyArray<ApiDeclaredItem> =>
 	items.flatMap((item) => {
 		if (!(item instanceof ApiDeclaredItem)) return [];
-		return item.kind === ApiItemKind.Namespace && item.excerptTokens.length === 0
-			? declarationsAmong(item.members)
-			: [item];
+		return isModule(item) ? declarationsAmong(item.members) : [item];
 	});
 
 /** Whether the model holds an item for each name leading from an item to a member. It has none for a trimmed one. */
@@ -180,9 +218,13 @@ const holds = (item: ApiItem, [name, ...rest]: ReadonlyArray<string>): boolean =
  * Every `{@link}` of a package's finished API model that leads nowhere.
  *
  * @remarks
- * A link is looked up in the root entry, in the model its own entry had before the merge, and in each module, exported
- * as a namespace, that its item lies in: there a name means what it means inside that module. One that names an entry's
- * path is looked up in that entry alone, and one into another package is not checked.
+ * A link is looked up in what the root entry exports, in what its own entry exports, and in the module, exported as a
+ * namespace, that its item lies in: there a name means what it means inside that module. An item its entry holds in no
+ * namespace, such as the unexported base of a namespace's class, lies in those that export something else of its file.
+ * One that names an entry's path is looked up in that entry alone, and one into another package is not checked.
+ *
+ * An entry's model also holds items it does not export, because an exported one refers to them. Nobody can name those,
+ * so a link to one is dead, and a bare name that only some other namespace exports is dead too.
  *
  * A member a class or an interface inherits is one of its own: when it declares none of that name, its bases are looked
  * through, up the chain. The unexported constant that a class extending a call is declared from counts as a base, whose
@@ -194,17 +236,19 @@ const holds = (item: ApiItem, [name, ...rest]: ReadonlyArray<string>): boolean =
  *
  * A dead link in a comment of the model's own comes without a line, which the model does not hold.
  *
- * @param options - `modelPath` is the merged model, and `entryModelPaths` the unmerged ones, in the order the merged
- * model lists its entry points. `nestedComments` answers the comments the model has no item for: those under the
- * top-level declaration `name` of `file`, as the entry at `exportPath` reaches it, where `file` is the model's own path.
- * Throws when a model cannot be read.
+ * @param options - `modelPath` is the merged model, once each entry's copies of what another one exports are out of it.
+ * `namespacesOf` answers the namespaces, each by its entry and name, that export something `file` declares.
+ * `nestedComments` answers the comments the model has no item for: those under the top-level declaration `name` of
+ * `file`. In both, `exportPath` is the entry that reaches the file and `file` is the model's own path.
+ *
+ * Throws when the model cannot be read.
  *
  * @internal
  */
 export const checkLinks = (options: {
 	readonly modelPath: string;
-	readonly entryModelPaths: ReadonlyArray<string>;
 	readonly packageName: string;
+	readonly namespacesOf?: (exportPath: string, file: string) => ReadonlyArray<NamespaceHome>;
 	readonly nestedComments?: (exportPath: string, file: string, name: string) => ReadonlyArray<LocatedComment>;
 }): ReadonlyArray<DeadLink> => {
 	const model = ApiPackage.loadFromJsonFile(options.modelPath);
@@ -214,9 +258,22 @@ export const checkLinks = (options: {
 		readonly members: ReadonlyArray<{ readonly name: string }>;
 	};
 	const parser = new TSDocParser(model.tsdocConfiguration);
+	/** The namespaces in whose module an item is written. */
+	const modulesAround = (item: ApiItem, own: ApiEntryPoint): ReadonlyArray<ApiItem> => {
+		const around = item.getHierarchy();
+		const inside = around.filter((parent) => parent.kind === ApiItemKind.Namespace);
+		const file = fileOf(item);
+		if (file === undefined || around.some(isModule)) return inside;
+		const homes = (options.namespacesOf?.(exportPathOf(own.name), file) ?? []).flatMap(({ exportPath, name }) =>
+			(
+				model.entryPoints.find((entry) => exportPathOf(entry.name) === exportPath)?.findMembersByName(name) ?? []
+			).filter(isModule),
+		);
+		return [...inside, ...homes];
+	};
 	/** The links of a comment, written on an item or under it, that lead nowhere. */
-	const deadIn = (comment: DocNode, item: ApiItem, own: ApiItem | undefined): ReadonlyArray<string> => {
-		const modules = item.getHierarchy().filter((parent) => parent.kind === ApiItemKind.Namespace);
+	const deadIn = (comment: DocNode, item: ApiItem, own: ApiEntryPoint): ReadonlyArray<string> => {
+		const modules = modulesAround(item, own);
 		return linksIn(comment).flatMap((link) => {
 			if (link.packageName !== undefined && link.packageName !== options.packageName) return [];
 			const starts =
@@ -229,22 +286,24 @@ export const checkLinks = (options: {
 				: [link.emitAsTsdoc()];
 		});
 	};
-	// Two entries can hold the same declaration, whose link is then one finding.
+	// Two entries can hold the same declaration, whose link is then one finding: the root's, which is the first.
 	const dead = new Map<string, DeadLink>();
+	const record = (key: string, found: DeadLink): void => {
+		if (!dead.has(key)) dead.set(key, found);
+	};
 	for (const [index, { name }] of written.entries()) {
 		const entry = entryAt(name) as ApiEntryPoint;
-		const own = ApiPackage.loadFromJsonFile(options.entryModelPaths[index] as string).entryPoints[0];
 		// The package's own comment is the first entry's `@packageDocumentation`.
 		for (const item of [...(index === 0 ? [model] : []), ...itemsUnder(entry)]) {
 			if (!(item instanceof ApiDocumentedItem) || item.tsdocComment === undefined) continue;
 			const file = fileOf(item);
-			for (const target of deadIn(item.tsdocComment, item, own)) {
+			for (const target of deadIn(item.tsdocComment, item, entry)) {
 				const found: DeadLink = {
 					item: item.getScopedNameWithinPackage() || item.displayName,
 					target,
 					...(file === undefined ? {} : { file }),
 				};
-				dead.set(JSON.stringify(found), found);
+				record(JSON.stringify(found), found);
 			}
 		}
 		if (options.nestedComments === undefined) continue;
@@ -252,7 +311,7 @@ export const checkLinks = (options: {
 			if (item.fileUrlPath === undefined) continue;
 			const local = declaredName({ name: item.displayName, excerptTokens: item.excerptTokens });
 			for (const { text, modelled, path, file, line, column, origin } of options.nestedComments(
-				name === "" ? "." : `./${name}`,
+				exportPathOf(name),
 				item.fileUrlPath,
 				local,
 			)) {
@@ -260,9 +319,9 @@ export const checkLinks = (options: {
 				const { docComment } = parser.parseString(text);
 				// API Extractor drops this block before it reads the links.
 				docComment.privateRemarks = undefined;
-				for (const target of deadIn(docComment, item, own)) {
+				for (const target of deadIn(docComment, item, entry)) {
 					const found = { item: [item.getScopedNameWithinPackage(), ...modelled, ...path].join("."), target };
-					dead.set(JSON.stringify([file, line, column, target]), { ...found, file, ...origin });
+					record(JSON.stringify([file, line, column, target]), { ...found, file, ...origin });
 				}
 			}
 		}

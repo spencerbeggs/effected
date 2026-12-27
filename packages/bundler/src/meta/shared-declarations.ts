@@ -80,6 +80,8 @@ export interface EntryScope {
 	readonly candidates: (file: string, name: string) => ReadonlyArray<string>;
 	/** The declaration the file itself holds under the name, or the module it imports whole under it. */
 	readonly declaration: (file: string, name: string) => string | undefined;
+	/** The declaration file the file is, or was emitted to. */
+	readonly module: (file: string) => string | undefined;
 	/** Whether the name is an `X_base` constant the file's class `X` extends. No source can export one. */
 	readonly isBase: (file: string, name: string) => boolean;
 	/** Whether the file declares the name and the entry does not export it. */
@@ -124,6 +126,7 @@ export const makeEntryScope = (modules: ReadonlyArray<ModuleScope>, exports: Ent
 			);
 			return whole === undefined ? undefined : sharedKey(whole.file, whole.local);
 		},
+		module: (file) => byFile.get(file)?.file,
 		isBase: (file, name) => printedNames(name).some((local) => byFile.get(file)?.bases.has(local) === true),
 		isUnexported: (file, name) => {
 			const module = byFile.get(file);

@@ -107,15 +107,14 @@ const write = (entries: Entries, docComment = ""): string => {
 	return path;
 };
 
-/** The dead links of a merged model. Each entry's own model holds the same items unless `own` says otherwise. */
-const check = (merged: Entries, own: Entries = merged) =>
+/** The dead links of a merged model. */
+const check = (merged: Entries) =>
 	checkLinks({
 		modelPath: write(merged),
-		entryModelPaths: own.map(([, members]) => write([["", members]])),
 		packageName: "pkg",
 	});
 
-const targets = (merged: Entries, own?: Entries) => check(merged, own).map(({ target }) => target);
+const targets = (merged: Entries) => check(merged).map(({ target }) => target);
 
 describe("checkLinks", () => {
 	it("resolves a namespace member", () => {
@@ -148,10 +147,82 @@ describe("checkLinks", () => {
 		]);
 	});
 
-	it("resolves a link to an item only the entry's own model still holds", () => {
-		const merged: Entries = [["", [interfaceItem("User", ["Copy"])]]];
-		assert.deepStrictEqual(targets(merged), ["Copy"]);
-		assert.deepStrictEqual(targets(merged, [["", [interfaceItem("User"), interfaceItem("Copy")]]]), []);
+	/** An item as an entry holds it when it does not export it. */
+	const copyOf = (item: Item): Item => ({
+		...item,
+		canonicalReference: String(item.canonicalReference).replace("!", "!~"),
+	});
+
+	it("reports a link to an item the entry holds and does not export", () => {
+		const hidden = copyOf(interfaceItem("Hidden", [], [propertyItem("h")]));
+		const user = interfaceItem("User", ["Hidden", "Hidden.h"]);
+		assert.deepStrictEqual(
+			targets([
+				["", [hidden, user]],
+				["testing", [hidden, interfaceItem("Late", ["pkg/testing#Hidden"])]],
+			]),
+			["Hidden", "Hidden.h", "pkg/testing#Hidden"],
+		);
+	});
+
+	it("keeps a bare name to the namespace that owns it", () => {
+		const foo = interfaceItem("Foo", [], [propertyItem("a")]);
+		const links = ["OnlyW", "Foo.a", "Root"];
+		const items = [
+			interfaceItem("Root"),
+			// The root's silent copies of what the namespaces hold.
+			...[interfaceItem("OnlyW"), foo].map(copyOf),
+			namespaceItem("V", [interfaceItem("InV", links), interfaceItem("Foo")]),
+			namespaceItem("W", [interfaceItem("InW", links), interfaceItem("OnlyW"), foo]),
+		];
+		assert.deepStrictEqual(
+			check([["", items]]).map(({ item, target }) => [item, target]),
+			[
+				["V.InV", "OnlyW"],
+				["V.InV", "Foo.a"],
+			],
+		);
+	});
+
+	it("reads an item held outside every namespace from the ones its file is exported through", () => {
+		const base = copyOf(interfaceItem("Foo_base", ["Options", "Other"]));
+		const items = [
+			base,
+			namespaceItem("Vault", [interfaceItem("Options")]),
+			namespaceItem("Elsewhere", [interfaceItem("Other")]),
+		];
+		const modelPath = write([["", items]]);
+		assert.deepStrictEqual(
+			checkLinks({
+				modelPath,
+				packageName: "pkg",
+				namespacesOf: (exportPath, file) =>
+					exportPath === "." && file === "src/Foo_base.ts" ? [{ exportPath: ".", name: "Vault" }] : [],
+			}).map(({ target }) => target),
+			["Other"],
+		);
+	});
+
+	it("leaves out what a base is constructed with", () => {
+		const base = (name: string, type: string): Item => ({
+			...fooBase,
+			name,
+			canonicalReference: `pkg!~${name}:var`,
+			excerptTokens: [
+				{ kind: "Content", text: `${name}: ` },
+				{ kind: "Content", text: type },
+			],
+			variableTypeTokenRange: { startIndex: 1, endIndex: 2 },
+		});
+		const items = [
+			base("Foo_base", 'new (opts: { readonly path: string }) => { readonly a: "lit"; f: (o: { deep: 1 }) => void }'),
+			base("Bar_base", "{ new (opts: { readonly path: string }): { readonly b: 1 }; (o: { called: 1 }): void }"),
+			classItem("Foo", "Foo_base", "pkg!~Foo_base"),
+			classItem("Up", "Foo", "pkg!Foo:class"),
+			classItem("Bar", "Bar_base", "pkg!~Bar_base"),
+			interfaceItem("User", ["Foo.path", "Up.path", "Bar.path", "Bar.called", "Foo.a", "Up.a", "Bar.b", "Foo.f.deep"]),
+		];
+		assert.deepStrictEqual(targets([["", items]]), ["Foo.path", "Up.path", "Bar.path", "Bar.called"]);
 	});
 
 	it("ignores a link into another package", () => {
@@ -340,7 +411,6 @@ describe("checkLinks", () => {
 		const asked: Array<ReadonlyArray<string>> = [];
 		const found = checkLinks({
 			modelPath: path,
-			entryModelPaths: entries.map(([, members]) => write([["", members]])),
 			packageName: "pkg",
 			nestedComments: (...at) => {
 				asked.push(at);
@@ -372,6 +442,24 @@ describe("checkLinks", () => {
 		);
 	});
 
+	it("names the root's item for a comment another entry holds under another name", () => {
+		const renamed = { ...functionItem("cfg"), name: "renamed", canonicalReference: "pkg/testing!renamed:function(1)" };
+		const found = checkLinks({
+			modelPath: write([
+				["", [functionItem("cfg")]],
+				["testing", [renamed]],
+			]),
+			packageName: "pkg",
+			nestedComments: () => [
+				{ text: "/** {@link gone} */", modelled: [], path: ["field"], file: "/p/dist/cfg.d.ts", line: 1, column: 0 },
+			],
+		});
+		assert.deepStrictEqual(
+			found.map(({ item }) => item),
+			["cfg().field"],
+		);
+	});
+
 	it("reads a link inside a namespace from that module too", () => {
 		// `Vault.path` is the interface's, though from outside `Vault` is the namespace.
 		const vault = interfaceItem("Vault", ["Vault.path", "open", "Vault.gone"], [propertyItem("path")]);
@@ -385,9 +473,7 @@ describe("checkLinks", () => {
 	it("checks the package's own comment", () => {
 		const entries: Entries = [["", [interfaceItem("Vault")]]];
 		const path = write(entries, docOf(["Vault", "gone"]).replace("@public", "@packageDocumentation"));
-		assert.deepStrictEqual(checkLinks({ modelPath: path, entryModelPaths: [path], packageName: "pkg" }), [
-			{ item: "pkg", target: "gone" },
-		]);
+		assert.deepStrictEqual(checkLinks({ modelPath: path, packageName: "pkg" }), [{ item: "pkg", target: "gone" }]);
 	});
 
 	it("reports a declaration two entries hold once", () => {

@@ -1,6 +1,6 @@
 import type { ManifestSource, OpenGraphImage } from "@effected/manifest";
 import { BUNDLE_MANIFEST_FILENAME, encodeBundleManifest } from "@effected/manifest";
-import { Cause, Effect, Exit, FileSystem, Path, Result } from "effect";
+import { Cause, Effect, Exit, FileSystem, Path } from "effect";
 import type { EntryExports } from "../dts/export-graph.js";
 import { makeExportGraph } from "../dts/export-graph.js";
 import { BundleManifestEmitError, MetaGenerationError } from "../errors.js";
@@ -10,6 +10,7 @@ import type { BundleMetaOptions } from "./bundle-config.js";
 import type { ManifestRepository, ManifestTarget } from "./bundle-manifest.js";
 import { composeBundleManifest, ogImageInfoOf } from "./bundle-manifest.js";
 import { RETIRED_MANIFEST_FILENAME } from "./bundle-source.js";
+import type { NamespaceHome } from "./check-links.js";
 import { checkLinks } from "./check-links.js";
 import type { NormalizedMeta } from "./config.js";
 import { INFERRED_ANY_EXPORT, findInferredAnyExports, inferredAnyText } from "./inferred-any.js";
@@ -176,8 +177,6 @@ export const generateMeta: (
 
 	const entryNames = Object.keys(entries);
 	const perEntryModels = new Map<string, Record<string, unknown>>();
-	/** The files `perEntryModels` was read from, in the order the merged model lists the entries: the root first. */
-	const perEntryModelPaths: string[] = [];
 	// Intermediate per-entry models are working files; they must not leak into the meta bundle (outMetaDir ships for the npm target).
 	const intermediateApiJsons: string[] = [];
 	let mainEntryDidTsdocMetadata = false;
@@ -247,6 +246,18 @@ export const generateMeta: (
 	const modelPaths = onlyEntry !== undefined && otherEntries.length === 0 ? { [onlyEntry]: "." } : exportPaths;
 	const sharedDeclarations = collectShared(entryExports, modelPaths);
 	const scopeAt = new Map([...scopes].map(([name, scope]) => [modelPaths[name] ?? exportPathFor(name), scope]));
+	/** The namespaces that export something each declaration file declares. */
+	const namespacesOf = new Map<string, NamespaceHome[]>();
+	for (const [entryName, { names }] of entryExports) {
+		const exportPath = modelPaths[entryName] ?? exportPathFor(entryName);
+		for (const { file, path } of names) {
+			const [name, member] = path;
+			if (name === undefined || member === undefined) continue;
+			const homes = namespacesOf.get(file) ?? [];
+			namespacesOf.set(file, homes);
+			if (!homes.some((home) => home.exportPath === exportPath && home.name === name)) homes.push({ exportPath, name });
+		}
+	}
 	/** The answers {@link runApiExtractor} classifies an entry's messages by. None over rolled-up declarations. */
 	const classificationFor = (scope: EntryScope | undefined) =>
 		scope === undefined
@@ -445,10 +456,7 @@ export const generateMeta: (
 			firstFailure ??= runAFailure;
 			if (options.modelEntries === undefined || !(yield* fs.exists(perEntryApiJson))) continue;
 		}
-		if (isMain) {
-			mainEntryDidTsdocMetadata = true;
-			perEntryModelPaths.unshift(perEntryApiJson);
-		} else perEntryModelPaths.push(perEntryApiJson);
+		if (isMain) mainEntryDidTsdocMetadata = true;
 		perEntryModels.set(entryName, JSON.parse(yield* fs.readFileString(perEntryApiJson)) as Record<string, unknown>);
 	}
 
@@ -512,37 +520,33 @@ export const generateMeta: (
 					scopeAt.get(exportPath)?.declaration(resolve(cwd, file), name),
 				);
 	};
-	// Undefined when an entry wrote no model, which is always a failure of its run.
-	const finalModel = perEntryModels.size === (options.modelEntries ?? entryNames).length ? finishModel() : undefined;
 
 	// API Extractor reports a link through a module exported as a namespace as unresolved, whatever it names, so over
 	// per-module declarations its own verdict is dropped and every link is looked up in the finished model instead. It
 	// also reads comments the model has no item for, which come from the declarations.
-	if (options.modelEntries !== undefined && finalModel !== undefined) {
+	const checkFinishedLinks = Effect.fnUntraced(function* (finished: Record<string, unknown>) {
 		const checkedModelPath = join(outMetaDir, "finished.links.api.json");
 		intermediateApiJsons.push(checkedModelPath);
-		yield* fs.writeFileString(checkedModelPath, JSON.stringify(finalModel));
+		yield* fs.writeFileString(checkedModelPath, JSON.stringify(finished));
 		const nested = yield* readNestedComments(declarationFiles);
-		const checked = yield* Effect.result(
-			Effect.try({
-				try: () =>
-					checkLinks({
-						modelPath: checkedModelPath,
-						entryModelPaths: perEntryModelPaths,
-						packageName,
-						nestedComments: (exportPath, file, name) =>
-							nested.get(scopeAt.get(exportPath)?.declaration(resolve(cwd, file), name) ?? "") ?? [],
-					}),
-				catch: (cause) =>
-					new MetaGenerationError({
-						entry: checkedModelPath,
-						reason: `the finished model could not be read to check its links: ${String(cause)}`,
-					}),
-			}),
-		);
-		if (Result.isFailure(checked)) firstFailure ??= { error: checked.failure };
+		const dead = yield* Effect.try({
+			try: () =>
+				checkLinks({
+					modelPath: checkedModelPath,
+					packageName,
+					namespacesOf: (exportPath, file) =>
+						namespacesOf.get(scopeAt.get(exportPath)?.module(resolve(cwd, file)) ?? "") ?? [],
+					nestedComments: (exportPath, file, name) =>
+						nested.get(scopeAt.get(exportPath)?.declaration(resolve(cwd, file), name) ?? "") ?? [],
+				}),
+			catch: (cause) =>
+				new MetaGenerationError({
+					entry: checkedModelPath,
+					reason: `the finished model could not be read to check its links: ${String(cause)}`,
+				}),
+		});
 		const suppressor = createMessageSuppressor(tsdoc.suppressWarnings);
-		for (const { item, target, file, line, column } of Result.getOrElse(checked, () => [])) {
+		for (const { item, target, file, line, column } of dead) {
 			const declaring = file === undefined ? undefined : resolve(cwd, file);
 			const entry: DiagnosticInput = {
 				source: "api-extractor",
@@ -556,19 +560,40 @@ export const generateMeta: (
 			if (suppressor.matches(UNRESOLVED_LINK, entry.text)) onSuppressed?.(entry);
 			else onMessage?.(entry);
 		}
+	});
+	const removeIntermediates = Effect.gen(function* () {
+		for (const intermediate of intermediateApiJsons) yield* removeForce(intermediate);
+	});
+
+	// The first failure fails the build, unchanged; the intermediates are removed as a passing build removes them. Its
+	// dead links are recorded beside it when every entry still wrote a model, and a check that fails is a warning, since
+	// the build already has its reason to fail.
+	if (firstFailure !== undefined) {
+		if (options.modelEntries !== undefined && perEntryModels.size === options.modelEntries.length) {
+			const checked = yield* Effect.exit(Effect.suspend(() => checkFinishedLinks(finishModel())));
+			if (Exit.isFailure(checked)) {
+				onMessage?.({
+					source: "meta",
+					level: "warn",
+					code: "link-check-failed",
+					text: `Could not check the links of the finished model: ${String(Cause.squash(checked.cause))}`,
+				});
+			}
+		}
+		yield* removeIntermediates;
+		return yield* Effect.fail(firstFailure.error);
 	}
 
-	// The first failed Run A fails the build, unchanged; the intermediates are removed as a passing build removes them.
-	if (firstFailure !== undefined || finalModel === undefined) {
-		for (const intermediate of intermediateApiJsons) yield* removeForce(intermediate);
-		return yield* Effect.fail(firstFailure?.error);
+	const finalModel = finishModel();
+	if (options.modelEntries !== undefined) {
+		yield* checkFinishedLinks(finalModel).pipe(Effect.onError(() => Effect.ignore(removeIntermediates)));
 	}
 
 	const apiJsonPath = join(outMetaDir, apiJsonFilename);
 	yield* fs.writeFileString(apiJsonPath, `${JSON.stringify(finalModel, null, 2)}\n`);
 
 	// Remove the per-entry working files now that the final merged model is written.
-	for (const intermediate of intermediateApiJsons) yield* removeForce(intermediate);
+	yield* removeIntermediates;
 
 	// The meta bundle is a self-contained virtual TS env for shiki/Twoslash. It carries a portable,
 	// derived tsconfig (compilerOptions-only, no absolute paths or emit settings). The portable config
