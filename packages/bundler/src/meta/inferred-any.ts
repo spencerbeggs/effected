@@ -180,8 +180,9 @@ const originalPosition = (
  * shows the `any` was meant. A missing directory has none.
  *
  * @param declarationsDir - The directory to scan, at any depth.
- * @param options - `mappedOnly` skips a declaration file with no map beside it. In a published directory such a file was
- * written by hand or only re-exports, and either way the declaration pass typed nothing in it.
+ * @param options - `mappedOnly` skips what the declaration pass did not type, for a scan of a published directory: a
+ * declaration file with no map beside it, which was written by hand or only re-exports, and an export whose map names a
+ * source that does not exist, which was vendored with its map.
  *
  * @internal
  */
@@ -223,6 +224,8 @@ export const findInferredAnyExports: (
 					? undefined
 					: path.resolve(path.dirname(mapPath), map.sourceRoot ?? "", original.source);
 			const sourceText = sourceFile === undefined ? undefined : yield* readSource(sourceFile);
+			// A map that came with a vendored file: the pass's own lead to a source that is there.
+			if (options?.mappedOnly === true && sourceFile !== undefined && sourceText === undefined) continue;
 			if (
 				sourceFile !== undefined &&
 				sourceText !== undefined &&

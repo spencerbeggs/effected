@@ -102,6 +102,35 @@ describe("findInferredAnyExports", () => {
 		},
 	);
 
+	it.effect("mappedOnly skips a declaration whose map names a source that is not there", () => {
+		const handle = MemoryFileSystem.makeSync({
+			[join(dir, "vendor.d.ts")]: "export declare const x: any;\n",
+			[join(dir, "vendor.d.ts.map")]: JSON.stringify({
+				version: 3,
+				file: "vendor.d.ts",
+				names: [],
+				sources: ["../src/vendor.ts"],
+				mappings: encode([[[21, 0, 0, 13]]]),
+			}),
+			// The pass's own: one export mapped to its source, and one on a line its map says nothing about.
+			[join(dir, "index.d.ts")]: "export declare const made: any;\n\nexport declare const unmapped: any;\n",
+			[join(dir, "index.d.ts.map")]: map,
+			[source]: 'import { make } from "a";\n\nexport const made = make();\n',
+		});
+		return Effect.gen(function* () {
+			assert.deepStrictEqual(yield* findInferredAnyExports(dir, { mappedOnly: true }), [
+				{ name: "made", file: source, line: 3, column: 14 },
+				{ name: "unmapped", file: join(dir, "index.d.ts"), line: 3, column: 22 },
+			]);
+			// The control: without the option the vendored one is reported.
+			const all = yield* findInferredAnyExports(dir);
+			assert.deepStrictEqual(
+				all.map((e) => e.name),
+				["made", "unmapped", "x"],
+			);
+		}).pipe(Effect.provide(handle.layer));
+	});
+
 	it.effect("mappedOnly skips a declaration with no map beside it", () => {
 		const handle = MemoryFileSystem.makeSync({
 			[join(dir, "x.d.ts")]: "export const x: any;\n",

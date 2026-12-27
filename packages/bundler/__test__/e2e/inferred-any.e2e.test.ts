@@ -43,8 +43,9 @@ afterAll(() => {
 });
 
 /**
- * A fresh copy of the fixture workspace with `@fixture/a` linked into `p`, which declares in `mode` and ships a
- * hand-written declaration file that says `any`; returns `p`'s directory.
+ * A fresh copy of the fixture workspace with `@fixture/a` linked into `p`, which declares in `mode` and ships two
+ * declaration files that say `any` and that the pass did not write: one by hand, and a vendored one with its own map,
+ * whose source is not shipped. Returns `p`'s directory.
  */
 const makePackage = (mode: DeclarationsMode): string => {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "bundler-inferred-any-")));
@@ -57,6 +58,20 @@ const makePackage = (mode: DeclarationsMode): string => {
 	writeFileSync(join(cwd, "effected.toml"), `[package.build]\ndeclarations = "${mode}"\n`);
 	mkdirSync(join(cwd, "public"));
 	writeFileSync(join(cwd, "public", "ambient.d.ts"), "export const byHand: any;\n");
+	writeFileSync(
+		join(cwd, "public", "vendor.d.ts"),
+		"export declare const vendored: any;\n//# sourceMappingURL=vendor.d.ts.map\n",
+	);
+	writeFileSync(
+		join(cwd, "public", "vendor.d.ts.map"),
+		JSON.stringify({
+			version: 3,
+			file: "vendor.d.ts",
+			names: [],
+			sources: ["../src/vendor.ts"],
+			mappings: "AAAA,qBAAa",
+		}),
+	);
 	return cwd;
 };
 
@@ -151,6 +166,21 @@ describe.each<{ readonly mode: DeclarationsMode; readonly tree: string }>([
 					assert.match(entry.file ?? "", /src\/index\.ts$/);
 				}
 				assert.deepStrictEqual(inferredAny(issues.warnings), []);
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"passes a CI build whose only any-typed exports are in declaration files the pass did not write",
+		() =>
+			Effect.gen(function* () {
+				const cwd = makePackage(mode);
+				writeFileSync(join(cwd, "src", "index.ts"), "/** One. @public */\nexport const one = 1;\n");
+				yield* build(cwd, true);
+				assert.isTrue(existsSync(join(cwd, "dist", "prod", "npm", "pkg", "vendor.d.ts")));
+				const issues = readIssues(cwd);
+				assert.strictEqual(issues.buildOk, true);
+				assert.deepStrictEqual(inferredAny([...issues.errors, ...issues.warnings]), []);
 			}),
 		TIMEOUT,
 	);
