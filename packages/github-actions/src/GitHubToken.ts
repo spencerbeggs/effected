@@ -1,5 +1,6 @@
 import type { BotIdentity, GitHubAppShape, PermissionLevel, RetryPolicy } from "@effected/github";
 import { GitHubApp, GitHubClient, InstallationToken, TokenPermissions } from "@effected/github";
+import { sealSpan } from "@effected/telemetry";
 import type { Redacted } from "effect";
 import { DateTime, Duration, Effect, Exit, Layer, Option, Result, Schema } from "effect";
 import type { HttpClient } from "effect/http";
@@ -232,7 +233,7 @@ export class GitHubToken {
 						// failed" would hide it.
 						Effect.ignore(app.revoke(minted.token)),
 		);
-	});
+	}, sealSpan);
 
 	/**
 	 * The token an earlier phase persisted.
@@ -254,7 +255,7 @@ export class GitHubToken {
 			);
 		}
 		return token;
-	});
+	}, sealSpan);
 
 	/**
 	 * The committer identity a commit made with the persisted token should carry.
@@ -267,7 +268,7 @@ export class GitHubToken {
 		options: ReadOptions = {},
 	) {
 		return (yield* GitHubToken.read(options)).botIdentity() satisfies BotIdentity;
-	});
+	}, sealSpan);
 
 	/**
 	 * A client built from the persisted token.
@@ -328,5 +329,5 @@ export class GitHubToken {
 			return;
 		}
 		yield* app.revoke(found.value.token);
-	});
+	}, sealSpan);
 }

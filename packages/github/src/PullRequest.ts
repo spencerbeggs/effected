@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Context, DateTime, Effect, Layer, Option, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import type { CommitFile } from "./GitHubCommit.js";
@@ -858,7 +859,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 		);
 		const pulls = yield* Effect.forEach(raw, project);
 		return fillAsked(options) ? yield* withMergeCommits(pulls) : pulls;
-	});
+	}, sealSpan);
 
 	// Each opt-in member is an overload pair over one `Effect.fn` body: the body's
 	// error channel is the wide one, and only `fillAsked` reaches the GraphQL
@@ -899,7 +900,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			...(input.draft !== undefined ? { draft: input.draft } : {}),
 		});
 		return yield* project(created);
-	});
+	}, sealSpan);
 
 	const updateFilled = Effect.fn("effected.github.PullRequest.update")(function* (
 		number: number,
@@ -922,7 +923,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 		});
 		const pull = yield* project(updated);
 		return fillAsked(options) ? yield* withMergeCommit(pull) : pull;
-	});
+	}, sealSpan);
 
 	function update(
 		number: number,
@@ -955,7 +956,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 		});
 		const pull = yield* project(raw);
 		return fillAsked(options) ? yield* withMergeCommit(pull) : pull;
-	});
+	}, sealSpan);
 
 	function get(
 		number: number,
@@ -985,7 +986,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 		);
 		const pulls = yield* Effect.forEach(raw, project);
 		return fillAsked(options) ? yield* withMergeCommits(pulls) : pulls;
-	});
+	}, sealSpan);
 
 	function listAssociatedWithCommit(
 		sha: string,
@@ -1022,7 +1023,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 			// The same `diff-entry` wire shape the single-commit read answers with,
 			// so the same projection turns it into `CommitFile`s.
 			return files.map(fileOf);
-		}),
+		}, sealSpan),
 
 		upsert: Effect.fn("effected.github.PullRequest.upsert")(function* (input: {
 			readonly title: string;
@@ -1046,7 +1047,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 				...(input.body !== undefined ? { body: input.body } : {}),
 			};
 			return { pullRequest: yield* update(found.number, patch), created: false };
-		}),
+		}, sealSpan),
 
 		merge: Effect.fn("effected.github.PullRequest.merge")(function* (
 			number: number,
@@ -1072,7 +1073,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 				...(options?.commitMessage !== undefined ? { commit_message: options.commitMessage } : {}),
 			});
 			return merged.sha;
-		}),
+		}, sealSpan),
 
 		addLabels: Effect.fn("effected.github.PullRequest.addLabels")(function* (
 			number: number,
@@ -1091,7 +1092,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 				issue_number: number,
 				labels: [...labels],
 			});
-		}),
+		}, sealSpan),
 
 		requestReviewers: Effect.fn("effected.github.PullRequest.requestReviewers")(function* (
 			number: number,
@@ -1109,7 +1110,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 				...(reviewers.users !== undefined ? { reviewers: [...reviewers.users] } : {}),
 				...(reviewers.teams !== undefined ? { team_reviewers: [...reviewers.teams] } : {}),
 			});
-		}),
+		}, sealSpan),
 
 		mergeState: Effect.fn("effected.github.PullRequest.mergeState")(function* (number: number) {
 			const { owner, repo } = yield* Repo;
@@ -1127,7 +1128,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 				});
 			}
 			return state;
-		}),
+		}, sealSpan),
 
 		listMergeStates: Effect.fn("effected.github.PullRequest.listMergeStates")(function* (options: {
 			readonly head: string;
@@ -1157,7 +1158,7 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 				joined.push({ pullRequest, mergeState });
 			}
 			return joined;
-		}),
+		}, sealSpan),
 
 		setAutoMerge: Effect.fn("effected.github.PullRequest.setAutoMerge")(function* (
 			pullRequest: PullRequestInfo,
@@ -1172,6 +1173,6 @@ const make = (client: GitHubClient["Service"]): PullRequestShape => {
 				pullRequestId: pullRequest.nodeId,
 				mergeMethod: toGitHubMergeMethod(method),
 			});
-		}),
+		}, sealSpan),
 	};
 };

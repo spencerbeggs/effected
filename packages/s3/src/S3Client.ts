@@ -1,6 +1,7 @@
 import type { SigV4Credentials } from "@effected/crypto";
 import { HttpRedaction, SigV4 } from "@effected/crypto";
 import { HttpMetrics, HttpTracing } from "@effected/http";
+import { sealSpan } from "@effected/telemetry";
 import { Context, DateTime, Effect, Layer, Option, Redacted, Result, Stream } from "effect";
 import type { Digest, Mac } from "effect/crypto";
 import { HttpClient, HttpClientRequest } from "effect/http";
@@ -426,7 +427,7 @@ const makeClient = (
 			}
 			if (!isSuccess(answer.status)) return yield* requestFailed("put", key, answer);
 			return yield* fromResult("put", key, answer.status, readPutResult(answer.headers));
-		});
+		}, sealSpan);
 
 		const get = Effect.fn("effected.s3.S3Client.get")(function* (key: string, getOptions?: S3GetOptions) {
 			yield* Effect.annotateCurrentSpan({ [Attr.bucket]: bucket, [Attr.keyLength]: key.length });
@@ -460,7 +461,7 @@ const makeClient = (
 				body: answer.body,
 				...(contentRange === undefined ? {} : { contentRange }),
 			});
-		});
+		}, sealSpan);
 
 		const head = Effect.fn("effected.s3.S3Client.head")(function* (key: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.bucket]: bucket, [Attr.keyLength]: key.length });
@@ -470,7 +471,7 @@ const makeClient = (
 			if (answer.status === 404) return yield* new S3NotFound({ operation: "head", bucket, key });
 			if (answer.status !== 200) return yield* requestFailed("head", key, answer);
 			return yield* fromResult("head", key, answer.status, readHead(key, answer.headers));
-		});
+		}, sealSpan);
 
 		const remove = Effect.fn("effected.s3.S3Client.delete")(function* (key: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.bucket]: bucket, [Attr.keyLength]: key.length });
@@ -483,7 +484,7 @@ const makeClient = (
 			const code = Option.flatMap(document, (doc) => Option.fromUndefinedOr(doc.code));
 			if (answer.status === 404 && Option.isSome(code) && code.value === "NoSuchKey") return;
 			return yield* failed("delete", key, answer.status, document);
-		});
+		}, sealSpan);
 
 		const list = Effect.fn("effected.s3.S3Client.list")(function* (listOptions?: S3ListOptions) {
 			const prefix = listOptions?.prefix ?? "";
@@ -527,7 +528,7 @@ const makeClient = (
 			const document = readErrorDocument(root);
 			if (Option.isSome(document)) return yield* failed("list", prefix, answer.status, document);
 			return yield* fromResult("list", prefix, answer.status, readListPage(root));
-		});
+		}, sealSpan);
 
 		interface Cursor {
 			readonly token: Option.Option<string>;

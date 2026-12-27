@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/walker/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T14:55:43Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 536d5cdc939a9e53
+    body: 3321c235bc4d050e
 ---
 
 # walker
@@ -38,7 +38,9 @@ all discover files through it.
 
 **Boundary tier** — see [the library-tier glossary
 entry](../glossary/library-tier.md). `peerDependencies` is `effect` and
-`@effected/glob`; there are **no runtime dependencies**.[^walker-package-json]
+`@effected/glob`; the **one runtime dependency** is
+[`@effected/telemetry`](telemetry.md), which itself depends only on
+`effect`.[^walker-package-json]
 `FileSystem` and `Path` arrive via the `R` channel from the consumer's
 platform layer, so a win32-versus-POSIX choice is made exactly once, at
 the consumer's edge. The `@effected/glob` edge is asymmetric across the
@@ -747,7 +749,7 @@ zero-warning `dist/prod/issues.json` via `pnpm build --filter
 @effected/walker`.
 
 [^walker-package-json]: `packages/walker/package.json` —
-    `peerDependencies` lists `@effected/glob` and `effect`; no
-    `dependencies` block.
+    `peerDependencies` lists `@effected/glob` and `effect`;
+    `dependencies` lists `@effected/telemetry`.
 [^walker-claude-md]: `packages/walker/CLAUDE.md` — the module layout and
     the `firstMatch` absorbing-loop design.

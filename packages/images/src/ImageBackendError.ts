@@ -1,5 +1,5 @@
+import { causeMessage } from "@effected/telemetry";
 import { Schema } from "effect";
-import { causeMessage } from "./internal/causeMessage.js";
 
 /**
  * An image backend read or write failed.

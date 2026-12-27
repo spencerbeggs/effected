@@ -2,6 +2,7 @@
 // contract. Process globals arrive through `ActionCommandDeps`, so nothing here reads them.
 
 import { CliRuntime } from "@effected/cli-kit";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option, Schema } from "effect";
 import { fromInit } from "../../render/from/init.js";
 import { emit, resolveOutput } from "../output.js";
@@ -65,4 +66,4 @@ export const executeInit = Effect.fn("effected.cli.ActionExecuteInit.executeInit
 		...(output.format === "json" ? { json: JSON.stringify(Schema.encodeSync(ActionInitResult)(answer)) } : {}),
 		summary: false,
 	});
-});
+}, sealSpan);

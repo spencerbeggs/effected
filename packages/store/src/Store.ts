@@ -1,8 +1,8 @@
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
+import { causeMessage, sealSpan } from "@effected/telemetry";
 import { Context, DateTime, Effect, FileSystem, Layer, Order, Path, Schema } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
-import { causeMessage } from "./internal/causeMessage.js";
 import { isEphemeralFilename, registryKey, runOnce } from "./internal/migrateOnce.js";
 import type { AdoptFailure, MigratorFailure, RollbackHistory } from "./internal/migrator.js";
 import {
@@ -441,6 +441,7 @@ const make = (
 			const foreign = adoptFrom;
 			const adopted = yield* adoptForeignLedger(sql, LEDGER_TABLE, META_TABLE, foreign, options.migrations).pipe(
 				Effect.mapError(materializeAdopt),
+				sealSpan,
 				Effect.withSpan("effected.store.Store.adoptMigratorLedger"),
 			);
 			if (adopted.length > 0) {
@@ -481,6 +482,7 @@ const make = (
 
 		const migrate = runPending(sql, LEDGER_TABLE, options.migrations, mirror, history).pipe(
 			Effect.mapError(materialize("migrate")),
+			sealSpan,
 			Effect.withSpan("effected.store.Store.migrate"),
 		);
 
@@ -491,12 +493,13 @@ const make = (
 			return yield* rollbackTo(sql, LEDGER_TABLE, options.migrations, toId, mirror, history).pipe(
 				Effect.mapError(materialize("rollback")),
 			);
-		});
+		}, sealSpan);
 
 		// `statusOf` runs no user migration, so its only failure is the ledger's.
 		const status = statusOf(sql, LEDGER_TABLE, options.migrations).pipe(
 			Effect.mapError((failure) => new StoreError({ operation: "status", cause: failureCause(failure) })),
 			Effect.map((records) => records.map(toStatus)),
+			sealSpan,
 			Effect.withSpan("effected.store.Store.status"),
 		);
 
@@ -554,7 +557,7 @@ const migrateOnce = Effect.fn("effected.store.Store.migrateOnce")(function* (opt
 		registryKey(path.join(directory, path.basename(absolute)), fingerprint),
 		Effect.scoped(Layer.build(Store.layerSqlite(options))).pipe(Effect.asVoid),
 	);
-});
+}, sealSpan);
 
 /**
  * A schema-versioned, migrated SQL client: a managed database connection with

@@ -28,7 +28,7 @@ pnpm add @effected/schemastore effect
 pnpm add -D @effected/plugin
 ```
 
-Requires Node.js >=24.11.0. ESM-only. `effect` v4 is the only peer; `@effected/semver` (version ordering) is the only runtime dependency. There is no validation engine here — `SchemaValidator` is a contract, and the shipped ajv strict-mode engine is `AjvValidator` in `@effected/engine/schema` — so importing this package at runtime never installs or bundles ajv.
+Requires Node.js >=24.11.0. ESM-only. `effect` v4 is the only peer; the runtime dependencies are `@effected/semver` (version ordering), `@effected/files` and `@effected/telemetry` (which itself depends only on `effect`). There is no validation engine here — `SchemaValidator` is a contract, and the shipped ajv strict-mode engine is `AjvValidator` in `@effected/engine/schema` — so importing this package at runtime never installs or bundles ajv.
 
 ## How the two packages fit together
 

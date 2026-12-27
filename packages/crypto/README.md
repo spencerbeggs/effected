@@ -40,7 +40,7 @@ npm install @effected/crypto effect
 pnpm add @effected/crypto effect
 ```
 
-On Node, requires Node.js >=24.11.0; it also runs on any other WebCrypto runtime, Cloudflare Workers included. `effect` v4 is the only peer, and there are no runtime dependencies. All `@effected/*` packages are ESM-only.
+On Node, requires Node.js >=24.11.0; it also runs on any other WebCrypto runtime, Cloudflare Workers included. `effect` v4 is the only peer, and the one runtime dependency is `@effected/telemetry`, which itself depends only on `effect`. All `@effected/*` packages are ESM-only.
 
 ## What to provide
 

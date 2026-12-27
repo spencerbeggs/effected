@@ -8,6 +8,7 @@
 // serialize a statement in a test with no layers at all.
 
 import { Sha256Hex } from "@effected/crypto";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema } from "effect";
 
 /**
@@ -107,7 +108,10 @@ export const Sha256Digest: Schema.decodeTo<Schema.brand<Schema.String, "Sha256He
 	{
 		isValid: (value: string): boolean => Result.isSuccess(parseResult(value)),
 		parseResult,
-		parse: Effect.fn("effected.sbom.Sha256Digest.parse")((value: string) => Effect.fromResult(parseResult(value))),
+		parse: Effect.fn("effected.sbom.Sha256Digest.parse")(
+			(value: string) => Effect.fromResult(parseResult(value)),
+			sealSpan,
+		),
 	} satisfies Sha256DigestStatics,
 );
 

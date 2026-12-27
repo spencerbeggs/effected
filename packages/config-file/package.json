@@ -48,7 +48,8 @@
 	},
 	"dependencies": {
 		"@effected/files": "workspace:^",
-		"@effected/source": "workspace:^"
+		"@effected/source": "workspace:^",
+		"@effected/telemetry": "workspace:^"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",

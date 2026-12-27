@@ -10,8 +10,8 @@ change classification, and the validation **contracts** — `SchemaValidator`
 each is `@effected/engine/schema`'s `AjvValidator` and
 `AjvInstanceValidator`.
 
-Tier: **boundary**. The one runtime dependency is `@effected/semver`;
-`effect` is the peer. All IO lives in `src/SchemaFile.ts` over core
+Tier: **boundary**. The runtime dependencies are `@effected/semver`,
+`@effected/files` and `@effected/telemetry`; `effect` is the peer. All IO lives in `src/SchemaFile.ts` over core
 `FileSystem`/`Path` required in `R`; every other module is pure — keep it
 that way. **No ajv here, ever** — an application that imports this package
 at runtime (for `HostedSchema`) must never pull an engine into its install.

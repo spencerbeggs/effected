@@ -1,6 +1,7 @@
 import { HttpRedaction } from "@effected/crypto";
 import { ActionsOidcClaims, ActionsOidcClaimsFromWire } from "@effected/github";
 import { Oidc } from "@effected/oidc";
+import { sealSpan, unveil, veil } from "@effected/telemetry";
 import { Context, Effect, Layer, Redacted, Schema } from "effect";
 import * as Base64Url from "effect/encoding/Base64Url";
 import { HttpClient, HttpClientRequest } from "effect/http";
@@ -9,7 +10,6 @@ import { ActionEnvironment } from "./ActionEnvironment.js";
 import { ActionOutputs } from "./ActionOutputs.js";
 import { outboundClient } from "./internal/outbound.js";
 import { unstubbed } from "./internal/unstubbed.js";
-import { unveil, veil } from "./internal/veil.js";
 import { Secret } from "./Secret.js";
 
 /**
@@ -405,7 +405,7 @@ const make = (mask: (token: Redacted.Redacted<string>) => Effect.Effect<void>) =
 			token: (audience?: string) => Effect.map(issue(audience), Redacted.make),
 			claims: Effect.fn("effected.github_actions.OidcTokenIssuer.claims")(function* (audience?: string) {
 				return yield* readClaims(yield* issue(audience));
-			}),
+			}, sealSpan),
 		} satisfies OidcTokenIssuerShape;
 	});
 

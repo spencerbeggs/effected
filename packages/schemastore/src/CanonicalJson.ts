@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, JsonPointer, Result, Schema } from "effect";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 
@@ -170,6 +171,7 @@ export class CanonicalJson {
 	static readonly serialize = Effect.fn("effected.schemastore.CanonicalJson.serialize")(
 		(value: unknown, options?: CanonicalJsonOptions): Effect.Effect<string, CanonicalJsonError> =>
 			Effect.fromResult(CanonicalJson.serializeResult(value, options)),
+		sealSpan,
 	);
 
 	/**

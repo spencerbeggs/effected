@@ -29,6 +29,7 @@
 // parseResult`/`Markdown.stringifyResult`) and the node classes; it never
 // imports the engine.
 
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema } from "effect";
 import { contentStart as documentStart } from "./internal/preprocess.js";
 import { Markdown, MarkdownDialect, MarkdownParseOptions } from "./Markdown.js";
@@ -803,7 +804,7 @@ export class MarkdownFormat {
 			);
 		}
 		return [MarkdownEdit.make({ offset: start, length: end - start, content })] as ReadonlyArray<MarkdownEdit>;
-	});
+	}, sealSpan);
 
 	/**
 	 * Modify `document` and apply the resulting edit in one step
@@ -824,5 +825,5 @@ export class MarkdownFormat {
 	) {
 		const edits = yield* MarkdownFormat.modify(document, target, replacement);
 		return MarkdownEdit.applyAll(document.source, edits);
-	});
+	}, sealSpan);
 }

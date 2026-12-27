@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect } from "effect";
 import type { Mac } from "effect/crypto";
 import { annotateOutcome, matchesAny, readHeader, reject } from "./internal/verify.js";
@@ -7,16 +8,20 @@ import type { WebhookVerificationError } from "./WebhookVerificationError.js";
 const PRESET = "GitHub";
 const SIGNATURE = /^sha256=([0-9a-f]{64})$/;
 
-const verify = Effect.fn("effected.webhooks.GitHub.verify")(function* (request: WebhookRequest) {
-	// The legacy SHA-1 x-hub-signature is never read.
-	const header = readHeader(request, "x-hub-signature-256");
-	if (header === undefined) return yield* reject(PRESET, "missing_signature");
-	const received = SIGNATURE.exec(header)?.[1];
-	if (received === undefined) return yield* reject(PRESET, "bad_signature", "not sha256=<hex>");
-	if (!(yield* matchesAny(request.secret, request.body, "hex", [received]))) {
-		return yield* reject(PRESET, "bad_signature");
-	}
-}, annotateOutcome(PRESET));
+const verify = Effect.fn("effected.webhooks.GitHub.verify")(
+	function* (request: WebhookRequest) {
+		// The legacy SHA-1 x-hub-signature is never read.
+		const header = readHeader(request, "x-hub-signature-256");
+		if (header === undefined) return yield* reject(PRESET, "missing_signature");
+		const received = SIGNATURE.exec(header)?.[1];
+		if (received === undefined) return yield* reject(PRESET, "bad_signature", "not sha256=<hex>");
+		if (!(yield* matchesAny(request.secret, request.body, "hex", [received]))) {
+			return yield* reject(PRESET, "bad_signature");
+		}
+	},
+	annotateOutcome(PRESET),
+	sealSpan,
+);
 
 /**
  * GitHub's `x-hub-signature-256` scheme.

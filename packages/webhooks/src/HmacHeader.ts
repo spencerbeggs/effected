@@ -1,5 +1,6 @@
 import type { HmacAlgorithm } from "@effected/crypto";
 import { Hmac } from "@effected/crypto";
+import { sealSpan } from "@effected/telemetry";
 import { Effect } from "effect";
 import type { Mac } from "effect/crypto";
 import { annotateOutcome, readHeader, reject } from "./internal/verify.js";
@@ -24,25 +25,26 @@ export interface HmacHeaderOptions {
 	readonly prefix?: string;
 }
 
-const verify = Effect.fn("effected.webhooks.HmacHeader.verify")(function* (
-	request: WebhookRequest,
-	options: HmacHeaderOptions,
-) {
-	const header = readHeader(request, options.header);
-	if (header === undefined) return yield* reject(PRESET, "missing_signature");
-	const prefix = options.prefix ?? "";
-	if (!header.startsWith(prefix)) return yield* reject(PRESET, "bad_signature", "the signature prefix is missing");
-	// Compared as bytes: the signature is decoded and checked with `Mac.verify`
-	// in constant time, so any spelling that decodes to the right MAC is accepted.
-	const verified = yield* Hmac.verify({
-		algorithm: options.algorithm ?? "SHA-256",
-		key: request.secret,
-		message: request.body,
-		signature: header.slice(prefix.length),
-		encoding: options.encoding,
-	}).pipe(Effect.orDie);
-	if (!verified) return yield* reject(PRESET, "bad_signature");
-}, annotateOutcome(PRESET));
+const verify = Effect.fn("effected.webhooks.HmacHeader.verify")(
+	function* (request: WebhookRequest, options: HmacHeaderOptions) {
+		const header = readHeader(request, options.header);
+		if (header === undefined) return yield* reject(PRESET, "missing_signature");
+		const prefix = options.prefix ?? "";
+		if (!header.startsWith(prefix)) return yield* reject(PRESET, "bad_signature", "the signature prefix is missing");
+		// Compared as bytes: the signature is decoded and checked with `Mac.verify`
+		// in constant time, so any spelling that decodes to the right MAC is accepted.
+		const verified = yield* Hmac.verify({
+			algorithm: options.algorithm ?? "SHA-256",
+			key: request.secret,
+			message: request.body,
+			signature: header.slice(prefix.length),
+			encoding: options.encoding,
+		}).pipe(Effect.orDie);
+		if (!verified) return yield* reject(PRESET, "bad_signature");
+	},
+	annotateOutcome(PRESET),
+	sealSpan,
+);
 
 /**
  * A generic HMAC of the body in a caller-named header, for senders with no timestamp in the signed bytes.

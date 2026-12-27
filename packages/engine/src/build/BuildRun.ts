@@ -26,6 +26,7 @@ import {
 } from "@effected/bundler";
 import type { AppendError, JournalWatcher } from "@effected/jsonl";
 import { NodeJournalWatcher } from "@effected/jsonl/node";
+import { unveiled, veil } from "@effected/telemetry";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
 import type { PlatformError } from "effect";
 import {
@@ -40,7 +41,6 @@ import {
 	Schema,
 } from "effect";
 import { observeBuild } from "../internal/metrics.js";
-import { unveiled, veil } from "../internal/veil.js";
 import type { BuildLockHolder, BuildLockOptions, BuildLockTimeoutError } from "./BuildLock.js";
 import { acquireBuildLock, buildLockPath } from "./BuildLock.js";
 import { BuildRunResult } from "./BuildRunResult.js";

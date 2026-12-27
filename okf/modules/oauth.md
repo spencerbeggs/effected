@@ -66,10 +66,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-24T19:41:38Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 6cccae8f097c0574
+    body: b65146bf085abdd3
 ---
 
 # `@effected/oauth`
@@ -78,7 +78,7 @@ x-okfit-integrity:
 
 ## Tier and dependencies
 
-Boundary tier: `HttpClient`, `Digest`, `SecureRandom` and, for `./node`, `ChildProcessSpawner`, `FileSystem`, `Path` and `Aead` come from `R`. `effect` is the only peer. The root's regular dependencies are [`http`](http.md) and [`crypto`](crypto.md). No Node module is reachable from the root or `./testing`, and neither is [`files`](files.md) or [`commands`](commands.md): what needs them belongs behind `./node`. `__test__/entrypoints.test.ts` holds that per entry, that the root does not reach `./testing`, and that `./node` imports no platform package.[^owner] `files` writes and locks the store's file, and `commands` runs the keychain programs.
+Boundary tier: `HttpClient`, `Digest`, `SecureRandom` and, for `./node`, `ChildProcessSpawner`, `FileSystem`, `Path` and `Aead` come from `R`. `effect` is the only peer. The root's regular dependencies are [`http`](http.md), [`crypto`](crypto.md) and [`telemetry`](telemetry.md). No Node module is reachable from the root or `./testing`, and neither is [`files`](files.md) or [`commands`](commands.md): what needs them belongs behind `./node`. `__test__/entrypoints.test.ts` holds that per entry, that the root does not reach `./testing`, and that `./node` imports no platform package.[^owner] `files` writes and locks the store's file, and `commands` runs the keychain programs.
 
 ## Modules
 

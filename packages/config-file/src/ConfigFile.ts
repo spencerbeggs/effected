@@ -1,4 +1,5 @@
 import { AtomicFile } from "@effected/files";
+import { sealSpan } from "@effected/telemetry";
 import type { SchemaAST } from "effect";
 import { Context, DateTime, Effect, FileSystem, Layer, Option, Path, PubSub, Schema, Semaphore } from "effect";
 import type { ConfigCodec } from "./ConfigCodec.js";
@@ -698,7 +699,7 @@ const makeImpl = <A, I, RR, CE>(
 		yield* emit({ _tag: "Validated", path: target });
 
 		return validated;
-	});
+	}, sealSpan);
 
 	/**
 	 * Run the resolver chain, reading each file it finds as `read` says. Shared
@@ -764,7 +765,7 @@ const makeImpl = <A, I, RR, CE>(
 		const value = yield* decodeMerged(layers);
 		const sources: Array<ConfigSource<A>> = found.map(({ read, ...source }) => ({ ...source, value, document: read }));
 		return { sources, candidates, layers: Option.some(layers) };
-	});
+	}, sealSpan);
 
 	const searched = options.resolvers.map((r) => r.name);
 
@@ -826,11 +827,11 @@ const makeImpl = <A, I, RR, CE>(
 
 	const load = Effect.fn("effected.config_file.ConfigFile.load")(function* () {
 		return (yield* loadWithSource()).value;
-	});
+	}, sealSpan);
 
 	const loadOrDefault = Effect.fn("effected.config_file.ConfigFile.loadOrDefault")(function* (defaultValue: A) {
 		return (yield* loadOrDefaultWithSource(defaultValue)).value;
-	});
+	}, sealSpan);
 
 	/**
 	 * Whether `save` and `update` write to the source they found rather than `defaultPath`. Unset, it follows the
@@ -856,7 +857,7 @@ const makeImpl = <A, I, RR, CE>(
 	const validate = Effect.fn("effected.config_file.ConfigFile.validate")(function* (value: unknown) {
 		const decoded = yield* decode(value, Option.none());
 		return yield* runValidate(decoded);
-	});
+	}, sealSpan);
 
 	/**
 	 * Schema-encode, stringify, and prepend the header. Shared by `encode`,
@@ -966,7 +967,7 @@ const makeImpl = <A, I, RR, CE>(
 		encodeOptions?: ConfigEncodeOptions,
 	) {
 		return yield* encodeTo(value, Option.none(), encodeOptions, () => Effect.void);
-	});
+	}, sealSpan);
 
 	/**
 	 * Resolve `defaultPath`, `mkdir -p` its parent and write. Shared by `save`
@@ -1012,7 +1013,7 @@ const makeImpl = <A, I, RR, CE>(
 		// No `makeDirectory` here, deliberately: `write` trusts the caller's path.
 		yield* encodeAndWrite(value, target, encodeOptions);
 		yield* emit({ _tag: "Written", path: target });
-	});
+	}, sealSpan);
 
 	/**
 	 * The raw documents of every file the chain finds, for a `save` that splits by
@@ -1038,7 +1039,7 @@ const makeImpl = <A, I, RR, CE>(
 		const target = yield* saveTo(value, toSource ? yield* locate : Option.none());
 		yield* emit({ _tag: "Saved", path: target });
 		return target;
-	});
+	}, sealSpan);
 
 	/**
 	 * Serializes `update`'s read-modify-write. One permit, one service instance.
@@ -1076,7 +1077,7 @@ const makeImpl = <A, I, RR, CE>(
 				return updated;
 			}),
 		);
-	});
+	}, sealSpan);
 
 	return {
 		load: load(),
@@ -1469,7 +1470,7 @@ export class ConfigFile {
 					Effect.fail(new ConfigValidationError({ path: Option.some(path), issue: error.issue })),
 				),
 			);
-		}).pipe(Effect.withSpan("effected.config_file.ConfigFile.read"));
+		}).pipe(sealSpan, Effect.withSpan("effected.config_file.ConfigFile.read"));
 
 	/**
 	 * Read an ordered list of known paths, highest priority first, and combine
@@ -1555,6 +1556,7 @@ export class ConfigFile {
 			const value = yield* options.strategy.resolve(found);
 			return { value, sources: found };
 		}).pipe(
+			sealSpan,
 			Effect.withSpan("effected.config_file.ConfigFile.readAll", { attributes: { [Attr.pathCount]: paths.length } }),
 		);
 }

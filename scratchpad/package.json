@@ -59,6 +59,7 @@
 		"@effected/source": "workspace:*",
 		"@effected/spdx": "workspace:*",
 		"@effected/store": "workspace:*",
+		"@effected/telemetry": "workspace:*",
 		"@effected/templates": "workspace:*",
 		"@effected/toml": "workspace:*",
 		"@effected/tsconfig-json": "workspace:*",

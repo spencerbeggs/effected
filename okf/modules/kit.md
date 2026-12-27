@@ -9,10 +9,10 @@ x-okfit-layer: pure
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T02:57:47Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 31191b6fed7f63ef
+    body: af291b546a1e3855
 ---
 
 # @effected/kit
@@ -55,7 +55,7 @@ object, which loses TSDoc on its members in the built `.d.ts`.
 | `withDistributionVersion(d)` | free function | `(d: Option<Distribution>) => (formatVersion: (name, version) => string) => (name, version) => string`. Decorates a `--version` formatter shaped like `effect/cli`'s `CliOutput.Formatter["formatVersion"]`, appending `distributionSuffix(d)`. It **wraps** whatever formatter is in effect (a coloured default, a custom one) rather than replacing it; the suffix is computed once, when applied. `CliRuntime.main`'s `distribution` option is built on it. |
 | `Remediation` | `Schema.Struct` and type | `{ hint: string; suggestedTool?: string; suggestedArgs?: Record<string, unknown> }`. The shape okfit and Silk both already use, plus vitest-agent's `suggestedArgs`; vitest-agent's `humanHint` maps onto `hint`. |
 | `ErrorText.describe(value)` | static function | `(value: unknown) => string`, never throwing: a string as itself, a value with a string `message` as that message (an `Error`, one from another realm, a plain `{ message }`, even an empty one, except that an empty message beside a string `_tag` — a `Data.TaggedError` or `Schema.TaggedError` declared with no message — is the tag), an Effect `Cause` as its reasons in order joined with `;` (a failure or a defect read with `of`, so a wrapped defect keeps its chain, an interruption as `interrupted`, no reasons as `"[empty cause]"`), an Effect `Exit` as its `Cause` when it failed and as `succeeded` (or `succeeded:` and the value's text, unless the value is `undefined`) when it succeeded, the prefix keeping a success from reading as a failure's message, else its JSON, else `String(value)`, else `"[unprintable value]"`. A throwing getter is a value without a message. Not sanitised. The defect rendering is documented so a caller drops its own `instanceof Error` branch (#1493): an `Error` defect is its message, never its name or stack, and a `Cause`'s JSON, which drops an `Error` defect's message, is never what it returns. Moved here from `@effected/cli-kit`'s `Fmt.describe`, which now delegates (#1141): an MCP front end may not depend on `cli-kit`, and both front ends of one tool must describe a failure with the same words. |
-| `ErrorText.causeMessage(value)` | static function | `(value: unknown) => string \| undefined`: the [error-standards](../conventions/error-standards.md) guarded cause read, published. Every distinct non-empty message along the `cause` chain, nearest first, joined with a colon and a space, eight nodes at most, never throwing. The `src/internal/causeMessage.ts` copy moved here from `@effected/cli-kit`, whose `Fmt.causeMessage` delegates. |
+| `ErrorText.causeMessage(value)` | static function | `(value: unknown) => string \| undefined`: the [error-standards](../conventions/error-standards.md) guarded cause read, published. Every distinct non-empty message along the `cause` chain, nearest first, joined with a colon and a space, eight nodes at most, never throwing. It is [`@effected/telemetry`](telemetry.md)'s `causeMessage`, the same function, and `@effected/cli-kit`'s `Fmt.causeMessage` is this one. |
 | `ErrorText.of(value)` | static function | `(value: unknown) => string`: exactly `causeMessage(value) ?? describe(value)`, the fallback every I/O site would otherwise spell by hand (#1134); `@effected/cli-kit`'s `Fmt.errorText` is this function. The replacement for a per-site `error instanceof Error ? error.message : String(error)`, which misses a cross-realm error and the cause chain and throws on a prototype-less value. |
 | `ErrorText.withOutput(value)` | static function | `(value: unknown) => string`, never throwing: the value's own `messageWithOutput()` when it is a function answering a string (`@effected/git`'s `GitCommandError` and `SigningFailedError`, `@effected/commands`' `CommandFailedError`, `@effected/lsp`'s `LspTestFailure`), otherwise `describe(value)`; a `Cause` or `Exit` reads as `describe` reads it with each failure and defect read through its own `messageWithOutput()` first. Duck-typed: the kit depends on none of those packages (#1689). `causeMessage` and `of` take no such option on purpose: they join one-line messages along a chain, and multi-line output inside that join buries the chain. |
 | `DurationWords.format(input, options?)` | static function | `(input: Duration.Input, options?: DurationWordsOptions) => string`: a duration in words for a sentence, `5 minutes`, `1 minute`, `2 hours 30 minutes`, `1 day 4 hours`. Units days to milliseconds, never weeks or longer; balanced as core's `Duration.parts` balances, zero units skipped, the first `parts` (2) of the rest written, singular at exactly one, joined by spaces; never rounded, the remainder below the last unit written or below `smallest` dropped, and below a millisecond always; zero or under one `smallest` unit is `0 <smallest>`, infinity `infinity`, and a negative, negative-infinite or unreadable input zero. A `parts` that is not a positive integer or `Infinity`, or an unknown `smallest`, throws a `RangeError` naming `DurationWords.format`. Moved here from `@effected/cli-kit`'s `Fmt.durationWords`, which is now this function (#1456 item 5): okfit's core writes its tolerance text with it and may not depend on a CLI presentation package. A static class, not a free function, like `ErrorText`, so a later sibling has a home. |
@@ -244,16 +244,17 @@ Its contract:
 
 ## Tier and dependency rules
 
-[Pure tier](../glossary/library-tier.md): `effect` is the only peer and
-[`@effected/source`](source.md) the only regular dependency: the terminal
-character classes `UntrustedText` shares with `github-commands` and `git`,
-from a package that depends on nothing. No `process`, no `node:` import, no
+[Pure tier](../glossary/library-tier.md): `effect` is the only peer, and there are two regular dependencies:
+[`@effected/source`](source.md), the terminal character classes
+`UntrustedText` shares with `github-commands` and `git`, from a package that
+depends on nothing, and [`@effected/telemetry`](telemetry.md), the
+`causeMessage` read behind `ErrorText`, from a package on `effect` alone. No `process`, no `node:` import, no
 platform package. `ProcessScope`, `ProcessGuard` and `StdoutDivert` take the
 process state they touch as structural hosts or plain records, so the
 purity holds by construction. The one licensed exception is
 `StdoutDivert.ts`'s `node:buffer` import, behind `./node`;
-`purity.test.ts` waives exactly that import in exactly that file, and
-`@effected/source` in `UntrustedText.ts` alone; `./guard` still loads no
+`purity.test.ts` waives exactly that import in exactly that file, `@effected/source` in `UntrustedText.ts` alone and `@effected/telemetry` in
+`ErrorText.ts` alone; `./guard` still loads no
 package at all.
 
 Two kit packages depend on `@effected/kit`: `@effected/mcp-kit`
@@ -313,8 +314,7 @@ target directly.
 - `ErrorText`: every `describe` branch (primitives, a `message`, a tagged
   error's tag, a `Cause`'s reasons, an `Exit` either way, what `catchDefect`/`catchCause`/`Effect.exit` hand a
   caller, JSON, a cycle, a bigint field, a throwing getter, a prototype-less value),
-  `causeMessage` through the kit-wide `causeMessage.test.ts` every copy
-  carries, and `of` held to exactly `causeMessage ?? describe` across hostile
+  `causeMessage` through `@effected/telemetry`'s own suite, and `of` held to exactly `causeMessage ?? describe` across hostile
   values. `@effected/cli-kit`'s `Fmt.test.ts` pins its delegation by identity.
 
 - `StdoutDivert`: against a stream double, diversion and `original`,

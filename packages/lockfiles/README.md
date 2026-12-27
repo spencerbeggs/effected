@@ -35,7 +35,7 @@ npm install @effected/lockfiles @effected/bun @effected/jsonc @effected/npm @eff
 pnpm add @effected/lockfiles @effected/bun @effected/jsonc @effected/npm @effected/pnpm @effected/semver @effected/yaml effect
 ```
 
-Requires Node.js >=24.11.0. `effect` v4, `@effected/bun`, `@effected/jsonc`, `@effected/npm`, `@effected/pnpm`, `@effected/semver` and `@effected/yaml` are peer dependencies — each manager's native lockfile document, the JSONC and YAML engines, the shared dependency-specifier vocabulary and the SemVer range checker all arrive through those siblings, so nothing outside `effect` and `@effected/*` reaches your tree. Package managers that install peers automatically will pull them in; add them to your manifest explicitly if yours does not.
+Requires Node.js >=24.11.0. `effect` v4, `@effected/bun`, `@effected/jsonc`, `@effected/npm`, `@effected/pnpm`, `@effected/semver` and `@effected/yaml` are peer dependencies — each manager's native lockfile document, the JSONC and YAML engines, the shared dependency-specifier vocabulary and the SemVer range checker all arrive through those siblings, so nothing outside `effect` and `@effected/*` reaches your tree; `@effected/telemetry` comes as a runtime dependency. Package managers that install peers automatically will pull them in; add them to your manifest explicitly if yours does not.
 
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` — including tools that resolve in CJS mode — fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED` rather than loading a CJS build that does not exist. Import from an ES module.
 

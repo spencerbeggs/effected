@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import type { Redacted } from "effect";
 import { Effect, Result } from "effect";
 import type { CryptoError } from "effect/crypto";
@@ -128,7 +129,7 @@ const signAny = Effect.fn("effected.crypto.Hmac.sign")(function* (options: HmacS
 	yield* Effect.annotateCurrentSpan(Attr.algorithm, options.algorithm);
 	const mac = yield* hmacBytes(options.algorithm, secretBytes(options.key), messageBytes(options.message));
 	return encodeBytes(mac, options.encoding ?? "bytes");
-});
+}, sealSpan);
 
 function sign(options: HmacSignBytesOptions): Effect.Effect<Uint8Array, CryptoError.CryptoError, Mac.Mac>;
 function sign(options: HmacSignStringOptions): Effect.Effect<string, CryptoError.CryptoError, Mac.Mac>;
@@ -146,7 +147,7 @@ const verify = Effect.fn("effected.crypto.Hmac.verify")(function* (options: Hmac
 	if (Result.isFailure(received)) return false;
 	const mac = yield* Mac.Mac;
 	return yield* mac.verify(key, received.success, messageBytes(options.message));
-});
+}, sealSpan);
 
 /**
  * HMAC sign and verify (RFC 2104) with SHA-256 or SHA-512, over core's `Mac`

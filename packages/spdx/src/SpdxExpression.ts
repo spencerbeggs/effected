@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
 import type { RawExpression, RawSimpleLicense } from "./internal/parser.js";
 import { parse as parseRaw } from "./internal/parser.js";
@@ -227,8 +228,9 @@ export function isValidExpression(input: string): boolean {
 	return Result.isSuccess(parseResult(input));
 }
 
-const parseEffect = Effect.fn("effected.spdx.SpdxExpression.parse")((input: string) =>
-	Effect.fromResult(parseResult(input)),
+const parseEffect = Effect.fn("effected.spdx.SpdxExpression.parse")(
+	(input: string) => Effect.fromResult(parseResult(input)),
+	sealSpan,
 );
 
 const FromString: Schema.Codec<SpdxExpression, string> = Schema.String.pipe(

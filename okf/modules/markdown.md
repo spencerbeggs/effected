@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-19T03:21:08Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: b9258755f0059c14
+    body: 384b5db20da478d3
 ---
 
 # `@effected/markdown`
@@ -80,8 +80,9 @@ CommonMark conformance corpus (`packages/markdown/__test__/e2e/support/htmlWrite
 ## Tier and dependency posture
 
 **Pure tier.** No IO; the engine is owned entirely in `src/internal/`. The
-one runtime dependency is [`@effected/source`](source.md), a regular
-`workspace:^` dependency: pure, dependency-free and carrying no
+runtime dependencies are [`@effected/source`](source.md) and
+[`@effected/telemetry`](telemetry.md), which itself depends only on `effect`,
+both regular `workspace:^` dependencies: pure and carrying no
 shared-instance contract, so the [peer
 discipline](../conventions/peer-dependency-discipline.md) asks for no peer.
 `peerDependencies` is `effect` plus

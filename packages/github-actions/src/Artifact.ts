@@ -1,3 +1,4 @@
+import { sealSpan, unveiled, veil } from "@effected/telemetry";
 import { Context, DateTime, Duration, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
 import { HttpClient } from "effect/http";
 import type { ChildProcess } from "effect/process";
@@ -17,7 +18,6 @@ import { spawnOnce } from "./internal/spawn.js";
 import { Attr } from "./internal/telemetry.js";
 import { CONFLICT, field, isOk, stringField, twirpCall, twirpFailureFields } from "./internal/twirp.js";
 import { unstubbed } from "./internal/unstubbed.js";
-import { unveiled, veil } from "./internal/veil.js";
 
 /**
  * Raised when an artifact cannot be uploaded, listed, downloaded or deleted.
@@ -118,7 +118,7 @@ const artifactStandIn = (error: unknown): unknown =>
 			})
 		: error;
 
-/** Applied inside `upload` and `download`, the two spans over an archiving tool: see `internal/veil.ts`. */
+/** Applied inside `upload` and `download`, the two spans over an archiving tool: see `veil` in `@effected/telemetry`. */
 const veiled = veil(artifactStandIn);
 
 /**
@@ -520,13 +520,13 @@ const make = (
 
 			list: Effect.fn("effected.github_actions.Artifact.list")(function* () {
 				return yield* listAll("*");
-			}),
+			}, sealSpan),
 
 			get: Effect.fn("effected.github_actions.Artifact.get")(function* (name: string) {
 				yield* Effect.annotateCurrentSpan({ [Attr.artifactName]: name });
 				const all = yield* listAll(name);
 				return Option.fromNullishOr(all.find((item) => item.name === name));
-			}),
+			}, sealSpan),
 
 			download: unveiled(
 				Effect.fn("effected.github_actions.Artifact.download")(function* (
@@ -591,7 +591,7 @@ const make = (
 					);
 				}
 				return { id: Number(stringField(deleted, "artifactId") ?? found.id) } satisfies ArtifactRef;
-			}),
+			}, sealSpan),
 		} satisfies ArtifactShape;
 	});
 

@@ -11,13 +11,13 @@ versus in `@effected/cli-kit` or `@effected/kit`.
 
 ## Boundary tier — purity rules
 
-`effect` is the only peer. **Never add an `@effected/*` or runtime
-dependency.** `@effected/workspaces` is a devDependency for the `SourceBoundary`
+`effect` is the only peer, and `@effected/telemetry` (which itself depends
+only on `effect`) the one runtime dependency. **Never add another.** `@effected/workspaces` is a devDependency for the `SourceBoundary`
 purity test only, and `@effected/memfs` one for the `InnermostAgent` `/proc`
 tests.
 
 - `src/` has no `process` reads, no `node:`, `@effect/platform*` or
-  `@effected/*` imports, and no `console.*` or stdout writes.
+  `@effected/*` imports beyond `@effected/telemetry`, and no `console.*` or stdout writes.
   `__test__/purity.test.ts` runs a `SourceBoundary` scan that enforces exactly
   this. `node:` imports are allowed in `__test__/`.
 - Nothing is read at import time. Every read happens inside a layer's

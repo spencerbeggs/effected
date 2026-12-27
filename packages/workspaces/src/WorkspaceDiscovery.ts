@@ -9,6 +9,7 @@
 
 import { DependencyResolutionError, WorkspaceResolver } from "@effected/npm";
 import { PackageJsonFormat } from "@effected/package-json";
+import { sealSpan } from "@effected/telemetry";
 import { Context, Duration, Effect, Exit, FileSystem, Layer, Option, Path, Schema } from "effect";
 import { WORKSPACE_DISCOVERY_KEY } from "./internal/discoveryKey.js";
 import type { EnumerationFailureKind } from "./internal/enumerate.js";
@@ -595,7 +596,7 @@ export class WorkspaceDiscovery extends Context.Service<WorkspaceDiscovery, Work
 				if (raced !== undefined) return yield* raced.memo;
 				rootMemos.set(root, { memo: built, invalidate: invalidateOne });
 				return yield* built;
-			});
+			}, sealSpan);
 
 			const packages = memo.pipe(Effect.map((state) => state.packages));
 
@@ -656,40 +657,40 @@ export class WorkspaceDiscovery extends Context.Service<WorkspaceDiscovery, Work
 				info: Effect.fn("effected.workspaces.WorkspaceDiscovery.info")(function* () {
 					const state = yield* memo;
 					return state.info;
-				}),
+				}, sealSpan),
 
 				listPackages: Effect.fn("effected.workspaces.WorkspaceDiscovery.listPackages")(function* () {
 					return yield* packages;
-				}),
+				}, sealSpan),
 
 				importerMap: Effect.fn("effected.workspaces.WorkspaceDiscovery.importerMap")(function* () {
 					const all = yield* packages;
 					return new Map(all.map((pkg) => [pkg.relativePath, pkg]));
-				}),
+				}, sealSpan),
 
 				getPackage: Effect.fn("effected.workspaces.WorkspaceDiscovery.getPackage")(function* (name: string) {
 					const all = yield* packages;
 					const found = packagesByName(all).get(name);
 					if (found !== undefined) return found;
 					return yield* Effect.fail(new PackageNotFoundError({ name, available: all.map((pkg) => pkg.name) }));
-				}),
+				}, sealSpan),
 
 				resolveFile: Effect.fn("effected.workspaces.WorkspaceDiscovery.resolveFile")(function* (filePath: string) {
 					const all = yield* packages;
 					return ownerOf(filePath, owners(all));
-				}),
+				}, sealSpan),
 
 				infoIn: Effect.fn("effected.workspaces.WorkspaceDiscovery.infoIn")(function* (directory: string) {
 					const state = yield* memoIn(directory);
 					return state.info;
-				}),
+				}, sealSpan),
 
 				listPackagesIn: Effect.fn("effected.workspaces.WorkspaceDiscovery.listPackagesIn")(function* (
 					directory: string,
 				) {
 					const state = yield* memoIn(directory);
 					return state.packages;
-				}),
+				}, sealSpan),
 
 				resolveFiles: Effect.fn("effected.workspaces.WorkspaceDiscovery.resolveFiles")(function* (
 					filePaths: ReadonlyArray<string>,
@@ -702,7 +703,7 @@ export class WorkspaceDiscovery extends Context.Service<WorkspaceDiscovery, Work
 						if (Option.isSome(owner)) seen.set(owner.value.name, owner.value);
 					}
 					return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
-				}),
+				}, sealSpan),
 
 				refreshIn: Effect.fn("effected.workspaces.WorkspaceDiscovery.refreshIn")(function* (directory: string) {
 					const root = yield* roots.find(directory, perCallFind);
@@ -714,7 +715,7 @@ export class WorkspaceDiscovery extends Context.Service<WorkspaceDiscovery, Work
 					// asked to discard.
 					yield* cell.invalidate;
 					rootMemos.delete(root);
-				}),
+				}, sealSpan),
 
 				refresh: () =>
 					Effect.flatMap(

@@ -14,6 +14,7 @@
 //   @effected/npm Manifest — shape-blind outside the four dependency fields.
 //   PackageJsonFormat — decode-free text path.
 
+import { sealSpan } from "@effected/telemetry";
 import { Cause, Effect, Exit, Predicate, Result, Schema } from "effect";
 import { ExportsField, PackageDecodeError, PublishConfigField } from "./Package.js";
 import type { PackageJsonSyntaxError } from "./PackageJsonFormat.js";
@@ -258,8 +259,9 @@ export class LenientManifest extends Schema.Class<LenientManifest>("LenientManif
 	 * @returns an Effect resolving to the decoded {@link LenientManifest},
 	 * failing with {@link PackageDecodeError} when `input` is not a JSON object
 	 */
-	static readonly decode = Effect.fn("effected.package_json.LenientManifest.decode")((input: unknown) =>
-		Effect.fromResult(LenientManifest.decodeResult(input)),
+	static readonly decode = Effect.fn("effected.package_json.LenientManifest.decode")(
+		(input: unknown) => Effect.fromResult(LenientManifest.decodeResult(input)),
+		sealSpan,
 	);
 
 	/**
@@ -285,8 +287,9 @@ export class LenientManifest extends Schema.Class<LenientManifest>("LenientManif
 	 * failing with {@link PackageJsonSyntaxError} when the text is not valid JSON
 	 * or is not a JSON object
 	 */
-	static readonly parse = Effect.fn("effected.package_json.LenientManifest.parse")((text: string) =>
-		Effect.fromResult(LenientManifest.parseResult(text)),
+	static readonly parse = Effect.fn("effected.package_json.LenientManifest.parse")(
+		(text: string) => Effect.fromResult(LenientManifest.parseResult(text)),
+		sealSpan,
 	);
 
 	/** Whether the manifest is marked private. */

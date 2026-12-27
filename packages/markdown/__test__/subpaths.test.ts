@@ -31,10 +31,10 @@ const kitPackages = (packages: ReadonlyArray<string>): ReadonlyArray<string> =>
 	packages.filter((name) => name.startsWith("@effected/"));
 
 describe("the built module graph", () => {
-	it("keeps the root entry off every frontmatter engine: it reaches @effected/source and effect only", () => {
+	it("keeps the root entry off every frontmatter engine: it reaches @effected/source, @effected/telemetry and effect only", () => {
 		const reached = packagesReachedFrom(join(BUILT, "index.js"));
 		assert.include(reached, "effect", "the control: the root graph was walked");
-		assert.deepStrictEqual(kitPackages(reached), ["@effected/source"]);
+		assert.deepStrictEqual(kitPackages(reached), ["@effected/source", "@effected/telemetry"]);
 		for (const engine of ENGINES) assert.notInclude(reached, engine, engine);
 	});
 
@@ -46,7 +46,7 @@ describe("the built module graph", () => {
 	it("lets each codec subpath reach its own engine and no other", () => {
 		for (const { entry, engine } of SUBPATHS) {
 			const reached = packagesReachedFrom(join(BUILT, `${entry}.js`));
-			assert.deepStrictEqual(kitPackages(reached), [engine], entry);
+			assert.deepStrictEqual(kitPackages(reached), [engine, "@effected/telemetry"].sort(), entry);
 		}
 	});
 

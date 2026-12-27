@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema } from "effect";
 import { APIReference } from "./APIReference.js";
 import { CreativeWork } from "./CreativeWork.js";
@@ -203,8 +204,9 @@ export class JsonLdDocument extends Schema.Class<JsonLdDocument>("JsonLdDocument
 	 * two cannot drift. Nothing here is asynchronous and nothing does IO, so
 	 * the `Effect` carries only the span and the error channel.
 	 */
-	static readonly build = Effect.fn("effected.schema_org.JsonLdDocument.build")((nodes: ReadonlyArray<JsonLdNode>) =>
-		Effect.fromResult(JsonLdDocument.buildResult(nodes)),
+	static readonly build = Effect.fn("effected.schema_org.JsonLdDocument.build")(
+		(nodes: ReadonlyArray<JsonLdNode>) => Effect.fromResult(JsonLdDocument.buildResult(nodes)),
+		sealSpan,
 	);
 
 	/** The `@id` of every node in the graph. */

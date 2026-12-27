@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-14T19:23:05Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 71dcc63c8b3d09f0
+    body: 98944b166963530a
 ---
 
 # sbom
@@ -59,6 +59,8 @@ case decodes and is lowered at every site (`isValid`, `parseResult`,
 `parse` and a schema decode alike), as the kit's other digest sites do,
 and a digest `runtimes` or `Fingerprint` computes is the same type.
 `crypto` peers only `effect`, so the statement module stays verifier-safe.
+[`telemetry`](telemetry.md), which itself depends only on `effect`, is a
+regular dependency too.
 No `github` edge exists in either direction: a `SigstoreBundle` crosses
 that seam as a structural JSON value
 (`{ mediaType, verificationMaterial, dsseEnvelope }`), `github` types the

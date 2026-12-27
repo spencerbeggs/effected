@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, FileSystem, Path, PlatformError, Result, Schema } from "effect";
 import { ReleaseType } from "./BumpType.js";
 import { ChangesetFile, ChangesetMetadata } from "./ChangesetFile.js";
@@ -233,7 +234,7 @@ export class PendingChangesets {
 		return yield* Effect.forEach(files, (file) =>
 			fs.readFileString(path.join(dir, file)).pipe(Effect.flatMap((text) => Effect.fromResult(toPending(file, text)))),
 		);
-	});
+	}, sealSpan);
 
 	/**
 	 * The changesets still pending under pnpm's versioning, given its
@@ -317,7 +318,7 @@ export class PendingChangesets {
 		}
 		const settled: SettledChangesets = { changesets, failures };
 		return settled;
-	});
+	}, sealSpan);
 
 	/**
 	 * Synchronous {@link PendingChangesets.read} over `node:fs`, for callers

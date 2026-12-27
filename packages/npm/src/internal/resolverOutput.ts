@@ -3,7 +3,7 @@
 // guardrail (`__test__/reachability.test.ts`) bars from reaching the subprocess runner. So a command error is
 // recognised by its `_tag`, never by `instanceof`, which also covers a second resolved copy of `commands`.
 
-import { causeMessage } from "./causeMessage.js";
+import { causeMessage } from "@effected/telemetry";
 
 /** How many links of a cause chain a walk here reads, so a cyclic chain cannot spin. */
 export const CAUSE_DEPTH = 8;

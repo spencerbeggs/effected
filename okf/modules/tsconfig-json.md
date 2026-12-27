@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-06T20:09:15Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 32fba74d958e9d1c
+    body: 85e267f89b5a3d1f
 ---
 
 # tsconfig-json
@@ -27,7 +27,7 @@ A split into a pure schema package plus a boundary IO package was considered and
 
 ## Tier and dependency posture
 
-[Boundary tier](../glossary/library-tier.md). All file IO — loading, extends resolution, discovery — goes exclusively through core `FileSystem`/`Path` arriving via the `R` channel, and `PlatformError` flows through untranslated. `effect` is the only non-workspace peer; `jsonc` (the decode engine) and `walker` (upward traversal) are `workspace:^` peers mirrored by plain `workspace:*` devDependencies. Runtime `dependencies` stays **empty**.
+[Boundary tier](../glossary/library-tier.md). All file IO — loading, extends resolution, discovery — goes exclusively through core `FileSystem`/`Path` arriving via the `R` channel, and `PlatformError` flows through untranslated. `effect` is the only non-workspace peer; `jsonc` (the decode engine) and `walker` (upward traversal) are `workspace:^` peers mirrored by plain `workspace:*` devDependencies. The one runtime dependency is [`@effected/telemetry`](telemetry.md), which itself depends only on `effect`.
 
 **Hard rule: zero `typescript` imports anywhere, including type imports.** The version-coupled enum mappings are owned as plain data (see [the numeric-enum codec](#the-numeric-enum-codec-data-not-typescript)); anything shaped like `ts.CompilerOptions` is typed structurally. No services, no layers: the package exposes effectful statics requiring `FileSystem`/`Path` in `R`, discharged once by the consumer's platform layer at the edge — there is no per-consumer state that would earn a `Context.Service`.
 

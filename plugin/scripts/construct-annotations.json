@@ -2006,5 +2006,18 @@
 		"HttpBodyTooLargeError": "handle a response body over the size limit, declared content-length too large or streamed overrun, body too big",
 		"HttpMetrics": "count outbound http requests by method and status class, time an http request attempt, record http retries, http client metrics, instrument an HttpClient with request count and duration histogram",
 		"HttpTracing": "stop sending traceparent and b3 headers to a third party, turn off trace propagation for an http client, keep trace context in, TracerPropagationEnabled false on a client"
+	},
+	"telemetry": {
+		"sealSpan": "keep a success value out of a span, strip the result a tracer records, span exit without the token, seal a span, redact a span's success value",
+		"veil": "hide both the result and the error from a span, stand-in error for a span exit, keep a secret or child output out of a trace",
+		"unveil": "give the caller back the real value and error outside a veiled span",
+		"unveiled": "unveil a function such as an Effect.fn, restore the real result after a veiled span",
+		"mapCauseValues": "map every failure and defect in a Cause, rewrite the errors a cause holds, keep reasons and annotations",
+		"catchCauseAlways": "catch a cause even while an interruption is pending, catchCause that interruption cannot skip",
+		"observeSpawn": "count a subprocess that failed to start, spawn_failed metric, record a child process spawn",
+		"observeExit": "count and time a child process by its exit code, exit_class tag, subprocess duration metric",
+		"observeExitStatus": "count and time a child process by its exit status, code or signal without a failure, subprocess duration metric",
+		"causeMessage": "read an error's message, join messages along a cause chain, message of an unknown thrown value, render a preserved cause",
+		"errorTypeOf": "error.type attribute value, name an error for a span or metric, tag or class name of a failure, never the message"
 	}
 }

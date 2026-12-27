@@ -1,6 +1,7 @@
 import { Run } from "@effected/commands";
 import { HttpRedaction } from "@effected/crypto";
 import { HttpMetrics, HttpTracing } from "@effected/http";
+import { sealSpan } from "@effected/telemetry";
 import type { Scope } from "effect";
 import { Context, Effect, FileSystem, Layer, Option, Redacted, Result, Schema, Stream } from "effect";
 import { Digest } from "effect/crypto";
@@ -263,7 +264,7 @@ const make = Effect.fnUntraced(function* () {
 
 		// npm tarballs unpack to a fixed `package/` root.
 		return `${directory}/package`;
-	});
+	}, sealSpan);
 
 	return { extract } satisfies PackageTarballShape;
 });
@@ -325,7 +326,7 @@ export const changelogWithin = Effect.fn("effected.npm.PackageTarball.changelog"
 	const inflated = yield* Effect.promise((signal) => gunzip(body, max, signal));
 	const entry = Result.flatMap(inflated, (tar) => tarEntryText(tar, "package/CHANGELOG.md"));
 	return Result.isSuccess(entry) ? entry.success : yield* Effect.fail(fail("decode"));
-});
+}, sealSpan);
 
 /**
  * Fetch, verify and extract a published tarball.

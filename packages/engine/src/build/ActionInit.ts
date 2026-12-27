@@ -4,6 +4,7 @@
 import { EffectedConfigSchema } from "@effected/bundler";
 import { AtomicFile } from "@effected/files";
 import { ErrorText, PathContainment } from "@effected/kit";
+import { sealSpan } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Path, Predicate, Result, Schema } from "effect";
 import { NotAPackageError } from "./BuildRun.js";
@@ -559,7 +560,7 @@ export class ActionInit {
 			written.push(file.path);
 		}
 		return { written, overwritten: existing };
-	});
+	}, sealSpan);
 
 	/**
 	 * Scaffolds the action in `deps.cwd`: reads `package.json` for the name and description not given, plans, and
@@ -613,5 +614,5 @@ export class ActionInit {
 			missingDevDependencies: scaffold.devDependencies.filter((dependency) => !manifest.declared.has(dependency)),
 			typeModule: manifest.typeModule,
 		});
-	});
+	}, sealSpan);
 }

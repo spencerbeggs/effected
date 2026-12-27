@@ -1,4 +1,5 @@
 import { SemVer } from "@effected/semver";
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, Layer, Option, Result, Schema, Stream } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
@@ -184,7 +185,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 			ref: `refs/tags/${short}`,
 			sha,
 		});
-	});
+	}, sealSpan);
 
 	const reset = (tag: string, sha: string) =>
 		Effect.gen(function* () {
@@ -223,7 +224,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 		return tags
 			.filter((entry) => prefix === undefined || entry.name.startsWith(prefix))
 			.map((entry) => TagRef.make({ tag: entry.name, sha: entry.commit.sha }));
-	});
+	}, sealSpan);
 
 	return {
 		create,
@@ -231,7 +232,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 			const short = yield* rejectEmpty("GitTag.upsert", tag);
 			yield* Effect.annotateCurrentSpan({ [Attr.tag]: short });
 			yield* create(short, sha).pipe(Effect.catchIf(GitHubError.hasKind("alreadyExists"), () => reset(short, sha)));
-		}),
+		}, sealSpan),
 		delete: Effect.fn("effected.github.GitTag.delete")(function* (tag: string) {
 			const { owner, repo } = yield* Repo;
 			const short = yield* rejectEmpty("GitTag.delete", tag);
@@ -241,7 +242,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 				repo,
 				ref: `tags/${short}`,
 			});
-		}),
+		}, sealSpan),
 		list,
 		resolve: Effect.fn("effected.github.GitTag.resolve")(function* (tag: string) {
 			const { owner, repo } = yield* Repo;
@@ -274,7 +275,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 				);
 			}
 			return sha;
-		}),
+		}, sealSpan),
 		latestSemver: Effect.fn("effected.github.GitTag.latestSemver")(function* (options?: LatestSemverOptions) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({
@@ -301,6 +302,6 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 				}),
 			);
 			return Option.fromUndefinedOr(best);
-		}),
+		}, sealSpan),
 	};
 };

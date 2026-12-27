@@ -13,6 +13,7 @@
 // key (`internal/discoveryKey.ts`), never through `WorkspaceDiscovery.ts`, and
 // `Publishability.ts` and `ReleaseTag.ts` import `effect` alone.
 
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Schema } from "effect";
 import { WorkspaceDiscoveryKey } from "./internal/discoveryKey.js";
 import { PublishabilityDetector } from "./Publishability.js";
@@ -201,7 +202,7 @@ export class VersioningStrategy extends Schema.Class<VersioningStrategy>("Versio
 			// satisfy an optional property, so this spreads or it does not appear.
 			...(options?.fixedGroups !== undefined && { fixedGroups: options.fixedGroups }),
 		});
-	});
+	}, sealSpan);
 
 	/**
 	 * The tags a release of `releases` produces under this strategy.

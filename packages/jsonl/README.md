@@ -37,7 +37,7 @@ npm install @effected/jsonl effect
 pnpm add @effected/jsonl effect
 ```
 
-Requires Node.js >=24.11.0. `effect` v4 is the only peer dependency, and the only dependency of any kind.
+Requires Node.js >=24.11.0. `effect` v4 is the only peer dependency, and the pure `@effected/telemetry` is the only runtime one.
 
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` — including tools that resolve in CJS mode — fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED` rather than loading a CJS build that does not exist. Import from an ES module.
 

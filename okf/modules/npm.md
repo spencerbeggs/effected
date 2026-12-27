@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T02:12:05Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: bf60ebdf314793e5
+    body: eaaa3390ca37cb57
 ---
 
 # npm
@@ -24,7 +24,7 @@ x-okfit-integrity:
 
 ## Tier and dependency posture
 
-Boundary tier — not because of an [R2](../conventions/dependency-policy.md) edge (the `@effected/commands` dependency is itself boundary, with zero runtime dependencies, and boundary does not propagate), but because the package performs IO itself through core-declared contracts (`HttpClient`, `ChildProcessSpawner`, `FileSystem`, `Path`, and `Digest` from `effect/crypto`) required in `R` — the same shape `walker`, `xdg` and `git` share. `peerDependencies` is `effect` plus one pure-to-pure `@effected/semver` edge, used only so the range case validates through `Range.FromString`. `dependencies` is `@effected/commands`, `@effected/crypto` (pure `HttpRedaction`, which scrubs the credential out of a kept HTTP cause) `@effected/glob` (pure, zero-dependency, for `NpmWorkspacePatterns`; a regular dependency because no glob value crosses this package's surface) and `@effected/http` (boundary, effect-only, for the outbound HTTP family and the propagation-off client) and nothing else — zero external runtime dependencies. `@effected/package-json`, `@effected/lockfiles` and `@effected/workspaces` all depend on this package; the dependency arrows point at it, never away from it.
+Boundary tier — not because of an [R2](../conventions/dependency-policy.md) edge (the `@effected/commands` dependency is itself boundary, with only pure dependencies, and boundary does not propagate), but because the package performs IO itself through core-declared contracts (`HttpClient`, `ChildProcessSpawner`, `FileSystem`, `Path`, and `Digest` from `effect/crypto`) required in `R` — the same shape `walker`, `xdg` and `git` share. `peerDependencies` is `effect` plus one pure-to-pure `@effected/semver` edge, used only so the range case validates through `Range.FromString`. `dependencies` is `@effected/commands`, `@effected/crypto` (pure `HttpRedaction`, which scrubs the credential out of a kept HTTP cause) `@effected/glob` (pure, zero-dependency, for `NpmWorkspacePatterns`; a regular dependency because no glob value crosses this package's surface) and `@effected/http` (boundary, for the outbound HTTP family and the propagation-off client) and [`@effected/telemetry`](telemetry.md) (pure, effect-only, for the span veil and `causeMessage`) and nothing else — zero external runtime dependencies. `@effected/package-json`, `@effected/lockfiles` and `@effected/workspaces` all depend on this package; the dependency arrows point at it, never away from it.
 
 This package was pure until 2026-07-25, when the registry/tarball/publish services landed; a guardrail keeps it from drifting further to integrated — see [the tier guardrail](../decisions/npm-tier-guardrail.md).
 
@@ -160,8 +160,8 @@ a stand-in cause, `@effected/commands`' `CommandFailedError` or
 the runner) as one with no captured stream, and any value whose cause chain
 holds one of those as a fixed explanatory error. Pass it to
 `OutputVeil.veil` from `@effected/commands`. `Manifest.resolve`'s span is
-veiled that way, with the package's byte-identical copy of `commands`'
-`internal/veil.ts`: an empty token for the manifest and
+veiled that way, with `veil` from
+[`@effected/telemetry`](telemetry.md): an empty token for the manifest and
 `CatalogResolver.standIn` for each failure, while the caller receives the real
 ones (`__test__/Manifest.leak.test.ts`).
 

@@ -4,8 +4,8 @@
 // edge to `kit`, so the reading is written again here, and the root `__test__/log-cause-copies.test.ts` holds the two
 // loggers to the same lines.
 
+import { causeMessage } from "@effected/telemetry";
 import { Cause, Exit, Predicate } from "effect";
-import { causeMessage } from "./causeMessage.js";
 
 /** A value with no message anywhere along its `cause` chain, as text. Never throws. */
 const describe = (value: unknown): string => {

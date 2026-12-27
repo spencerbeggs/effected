@@ -40,7 +40,7 @@ npm install @effected/jwt effect
 pnpm add @effected/jwt effect
 ```
 
-On Node, requires Node.js >=24.11.0; it also runs on any other WebCrypto runtime, Cloudflare Workers included. `effect` v4 is the only peer. All `@effected/*` packages are ESM-only.
+On Node, requires Node.js >=24.11.0; it also runs on any other WebCrypto runtime, Cloudflare Workers included. `effect` v4 is the only peer, and `@effected/telemetry` is among its runtime dependencies. All `@effected/*` packages are ESM-only.
 
 ## What to provide
 

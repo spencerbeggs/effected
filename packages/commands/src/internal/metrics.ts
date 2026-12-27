@@ -1,22 +1,18 @@
-import type { PlatformError } from "effect";
-import { Clock, Effect, Exit, Metric } from "effect";
-import type { ChildProcessSpawner } from "effect/process";
+import type { SpawnInstruments } from "@effected/telemetry";
+import { Metric } from "effect";
 
 /**
- * Metric instruments this package emits, and the tag keys and values each takes.
+ * Metric instruments this package emits.
  *
  * @remarks
  * Internal: the package index does not re-export it. `pnpm spans:check` rejects an instrument declared anywhere else.
  * Effect's `Metric` has no unit option; the unit rides the static `unit` attribute, where core's OTLP exporter reads it.
  * Tag keys are a fixed set per instrument and every value comes from a closed set; never tag a command, its arguments,
- * the working directory or the exit code number.
+ * the working directory or the exit code number. `@effected/telemetry` holds the recording rule.
  */
 
 /** Duration histogram boundaries, in seconds. */
 const DURATION_BOUNDARIES = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60];
-
-/** The tag keys of the spawn instruments. */
-const Tag = { exitClass: "exit_class" } as const;
 
 /** One spawn, by how its process ended or that it never started. */
 export const spawnCount = Metric.counter("effected.commands.spawn.count", {
@@ -32,73 +28,5 @@ export const spawnDuration = Metric.histogram("effected.commands.spawn.duration"
 	boundaries: DURATION_BOUNDARIES,
 });
 
-/**
- * How a spawn ended. `zero` and `nonzero` are an exit code, `signal` a signal that really ended the process,
- * `cancelled` a wait interrupted before any exit status existed, and `spawn_failed` a spawn that produced no process.
- */
-export type ExitClass = "zero" | "nonzero" | "signal" | "cancelled" | "spawn_failed";
-
-/** The instant a spawn begins, read from `Clock`. */
-export const spawnStart: Effect.Effect<bigint> = Clock.currentTimeNanos;
-
-/**
- * Starts a process, counting a spawn that produces none.
- *
- * @remarks
- * Behaves as `spawn` does: same handle, same typed failure, same interruption and requirements. A typed failure (a
- * missing executable, a permission refusal) is counted once as `spawn_failed`. An interrupted spawn and a defect are
- * not counted. No duration is recorded: `spawnDuration` times a process from spawn to its end, it carries no
- * `exit_class` tag, and a spawn that failed has no process to time, so its near-zero sample would only drag the
- * histogram down. The histogram's count is therefore the processes that ended, and the counter's total exceeds it by
- * the `spawn_failed` series.
- */
-export const observeSpawn = <E, R>(
-	spawn: Effect.Effect<ChildProcessSpawner.ChildProcessHandle, E, R>,
-): Effect.Effect<ChildProcessSpawner.ChildProcessHandle, E, R> =>
-	Effect.tapError(spawn, () =>
-		Metric.update(Metric.withAttributes(spawnCount, { [Tag.exitClass]: "spawn_failed" satisfies ExitClass }), 1),
-	);
-
-/**
- * Awaits a process's exit status, counting and timing how it ended.
- *
- * @remarks
- * Behaves as `handle.exitStatus` does: same value, same typed failure, same interruption. `start` is `spawnStart`, read
- * before the spawn. The exit handler runs uninterruptibly and its updates are `Effect<void>`, so recording cannot
- * fail, delay an interrupt, or move the error and requirement types. Classes:
- *
- * - an `Exited` status is `zero` or `nonzero` by the code;
- * - a `Signaled` status is `signal`, a signal that really ended the process;
- * - an interruption is `cancelled`, because no exit status existed when the wait was cut off;
- * - a failure ended nothing observable and is not counted.
- *
- * Duration comes from `Clock`.
- *
- * `Run` waits for the exit beside collecting the output, so an output-size failure (`maxOutputBytes`) interrupts the
- * wait and is counted `cancelled`.
- */
-export const observeExit = (
-	handle: ChildProcessSpawner.ChildProcessHandle,
-	start: bigint,
-): Effect.Effect<ChildProcessSpawner.ExitStatus, PlatformError.PlatformError> =>
-	Effect.onExit(handle.exitStatus, (exit) => {
-		const exitClass: ExitClass | undefined = Exit.isSuccess(exit)
-			? exit.value._tag === "Signaled"
-				? "signal"
-				: exit.value.code === 0
-					? "zero"
-					: "nonzero"
-			: Exit.hasInterrupts(exit)
-				? "cancelled"
-				: undefined;
-		return exitClass === undefined ? Effect.void : recordEnd(exitClass, start);
-	});
-
-/** Counts one ended process under `exitClass` and times it from `start`. */
-const recordEnd = (exitClass: ExitClass, start: bigint): Effect.Effect<void> =>
-	Effect.flatMap(Clock.currentTimeNanos, (end) =>
-		Effect.andThen(
-			Metric.update(Metric.withAttributes(spawnCount, { [Tag.exitClass]: exitClass }), 1),
-			Metric.update(spawnDuration, Number(end - start) / 1e9),
-		),
-	);
+/** The subprocess family, as `@effected/telemetry`'s `observeSpawn` and `observeExitStatus` record it. */
+export const spawns = { count: spawnCount, duration: spawnDuration } satisfies SpawnInstruments;

@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, FileSystem, Layer, Option } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { AGENT_PROGRAMS } from "./internal/agentSession.js";
@@ -125,6 +126,7 @@ export class InnermostAgent extends Context.Service<InnermostAgent, InnermostAge
 					const found = yield* walk;
 					return Option.isSome(found) ? found : fromEnvironment();
 				}).pipe(
+					sealSpan,
 					Effect.withSpan("effected.env.InnermostAgent.resolve", { attributes: { [Attr.agentCount]: agents.length } }),
 				),
 			);

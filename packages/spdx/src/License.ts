@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option, Result, Schema } from "effect";
 import { DEPRECATED_LICENSE_IDS, LICENSE_IDS } from "./internal/licenseIds.js";
 import { LICENSE_META, META_FLAG_FSF_LIBRE, META_FLAG_OSI_APPROVED } from "./internal/licenseMeta.js";
@@ -154,8 +155,9 @@ export class License extends Schema.Class<License>("License")({
 	 * {@link InvalidSpdxExpressionError} when `id` is neither a catalog member
 	 * nor a valid reference.
 	 */
-	static readonly parse = Effect.fn("effected.spdx.License.parse")((id: string) =>
-		Effect.fromResult(License.parseResult(id)),
+	static readonly parse = Effect.fn("effected.spdx.License.parse")(
+		(id: string) => Effect.fromResult(License.parseResult(id)),
+		sealSpan,
 	);
 
 	/**

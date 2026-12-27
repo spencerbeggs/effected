@@ -16,10 +16,12 @@
 // cannot deadlock on a full pipe; the stream ends at exit. The caller applies
 // its own exit-code policy (the cache tolerates `tar -k`'s exit 1) and maps
 // the `PlatformError` into its own error class.
+
+import { observeExit, observeSpawn } from "@effected/telemetry";
 import type { PlatformError } from "effect";
-import { Effect, Stream } from "effect";
+import { Clock, Effect, Stream } from "effect";
 import type { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { observeExit, observeSpawn, spawnStart } from "./metrics.js";
+import { spawns } from "./metrics.js";
 
 /** What one run produced: stdout and stderr interleaved, and the exit code. */
 export interface SpawnOnceResult {
@@ -38,10 +40,10 @@ export const spawnOnce = (
 ): Effect.Effect<SpawnOnceResult, PlatformError.PlatformError> =>
 	Effect.scoped(
 		Effect.gen(function* () {
-			const start = yield* spawnStart;
-			const handle = yield* observeSpawn(spawner.spawn(command));
+			const start = yield* Clock.currentTimeNanos;
+			const handle = yield* observeSpawn(spawns, spawner.spawn(command));
 			const output = yield* Stream.mkString(Stream.decodeText(handle.all));
-			const code = yield* observeExit(handle, start);
+			const code = yield* observeExit(spawns, handle, start);
 			return { output, code };
 		}),
 	);

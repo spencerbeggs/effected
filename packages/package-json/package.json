@@ -35,7 +35,8 @@
 		"@effected/jsonc": "workspace:^",
 		"@effected/npm": "workspace:^",
 		"@effected/semver": "workspace:^",
-		"@effected/spdx": "workspace:^"
+		"@effected/spdx": "workspace:^",
+		"@effected/telemetry": "workspace:^"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",

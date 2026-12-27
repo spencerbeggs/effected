@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Clock, Context, Duration, Effect, Redacted } from "effect";
 import { HttpClient } from "effect/http";
 import { errorCodeOf, tokensOf } from "./internal/answer.js";
@@ -400,39 +401,43 @@ export class OAuthClient<E = never> {
 				...(resource === undefined ? {} : { resource }),
 			});
 			return yield* validated("exchange", tokens);
-		});
+		}, sealSpan);
 
-		const refresh = Effect.fn("effected.oauth.OAuthClient.refresh")(function* <E2, R2>(request: {
-			readonly tokens: TokenSet;
-			readonly save?: ((next: TokenSet) => Effect.Effect<void, E2, R2>) | undefined;
-		}) {
-			const { tokens, save } = request;
-			if (tokens.refreshToken === undefined) {
-				return yield* OAuthExpired.make({ message: "the sign-in cannot be renewed: sign in again" });
-			}
-			const form = {
-				grant_type: "refresh_token",
-				refresh_token: Redacted.value(tokens.refreshToken),
-				...(resource === undefined ? {} : { resource }),
-			};
-			const granted = yield* grant("refresh", form, tokens).pipe(
-				Effect.catchIf(isEnded, () => OAuthExpired.make({ message: "the sign-in has ended: sign in again" })),
-			);
-			(yield* Reached)("granted");
-			const next = yield* validated("refresh", granted);
-			if (save !== undefined) {
-				yield* Effect.mapError(
-					Effect.suspend(() => save(next)),
-					(cause) =>
-						new OAuthSaveFailed<E2>({
-							tokens: next,
-							cause,
-							message: "the sign-in was renewed and its new tokens could not be saved",
-						}),
+		const refresh = Effect.fn("effected.oauth.OAuthClient.refresh")(
+			function* <E2, R2>(request: {
+				readonly tokens: TokenSet;
+				readonly save?: ((next: TokenSet) => Effect.Effect<void, E2, R2>) | undefined;
+			}) {
+				const { tokens, save } = request;
+				if (tokens.refreshToken === undefined) {
+					return yield* OAuthExpired.make({ message: "the sign-in cannot be renewed: sign in again" });
+				}
+				const form = {
+					grant_type: "refresh_token",
+					refresh_token: Redacted.value(tokens.refreshToken),
+					...(resource === undefined ? {} : { resource }),
+				};
+				const granted = yield* grant("refresh", form, tokens).pipe(
+					Effect.catchIf(isEnded, () => OAuthExpired.make({ message: "the sign-in has ended: sign in again" })),
 				);
-			}
-			return next;
-		}, Effect.uninterruptible) as OAuthClient<E>["refresh"];
+				(yield* Reached)("granted");
+				const next = yield* validated("refresh", granted);
+				if (save !== undefined) {
+					yield* Effect.mapError(
+						Effect.suspend(() => save(next)),
+						(cause) =>
+							new OAuthSaveFailed<E2>({
+								tokens: next,
+								cause,
+								message: "the sign-in was renewed and its new tokens could not be saved",
+							}),
+					);
+				}
+				return next;
+			},
+			Effect.uninterruptible,
+			sealSpan,
+		) as OAuthClient<E>["refresh"];
 
 		const revoke = Effect.fn("effected.oauth.OAuthClient.revoke")(function* ({
 			tokens,
@@ -453,7 +458,7 @@ export class OAuthClient<E = never> {
 			// A token that is already gone is revoked.
 			if (isEnded(refused) || (status === 400 && refused.error === "invalid_token")) return;
 			return yield* refused;
-		});
+		}, sealSpan);
 
 		const authorizeUrl: OAuthClient<E>["authorizeUrl"] = ({ challenge, state, redirectUri }) => {
 			const url = new URL(endpoints.authorization);
@@ -474,5 +479,5 @@ export class OAuthClient<E = never> {
 		const client = new OAuthClient<E>({ authorizeUrl, exchange, refresh, revoke });
 		return expectIssuer(identify(client, options), issuer, endpoints.issuerInCallback === true);
 		// The checks of given endpoints fail with nothing but `insecure`, which their own type does not say.
-	}) as (typeof OAuthClient)["make"];
+	}, sealSpan) as (typeof OAuthClient)["make"];
 }

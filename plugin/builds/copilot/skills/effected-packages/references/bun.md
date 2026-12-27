@@ -1,6 +1,6 @@
 # @effected/bun
 
-The kit's package for what bun owns alone. Pure tier: `effect` is its only peer besides `@effected/semver` (which closes `@effected/npm`'s peer), and `@effected/npm` and `@effected/jsonc` its dependencies. It never depends on `@effected/lockfiles`.
+The kit's package for what bun owns alone. Pure tier: `effect` is its only peer besides `@effected/semver` (which closes `@effected/npm`'s peer), and `@effected/npm`, `@effected/jsonc` and `@effected/telemetry` its dependencies. It never depends on `@effected/lockfiles`.
 
 ## Import
 

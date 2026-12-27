@@ -4,6 +4,7 @@
 // `Journal`, at the service boundary. Keeping the registry generics out of here
 // is what keeps the engine free of casts.
 
+import { sealSpan } from "@effected/telemetry";
 import type { Duration as DurationType, PlatformError, Scope, Take } from "effect";
 import {
 	ByteSize,
@@ -513,6 +514,7 @@ export const makeEngine = (
 				yield* publishAfter(link, [...before, Result.succeed(envelope), ...after]);
 				return envelope;
 			}).pipe(
+				sealSpan,
 				Effect.withSpan("effected.jsonl.Journal.append", {
 					attributes: { [Attr.eventTag]: event, [Attr.journalId]: id },
 				}),
@@ -674,11 +676,12 @@ export const makeEngine = (
 			// `WriteZero` on a file it just created.
 			create: Effect.scoped(fs.open(path, { flag: "a" })).pipe(
 				Effect.asVoid,
+				sealSpan,
 				Effect.withSpan("effected.jsonl.Journal.create", { attributes: { [Attr.journalId]: id } }),
 			),
 			remove: fs
 				.remove(path, { force: true })
-				.pipe(Effect.withSpan("effected.jsonl.Journal.remove", { attributes: { [Attr.journalId]: id } })),
+				.pipe(sealSpan, Effect.withSpan("effected.jsonl.Journal.remove", { attributes: { [Attr.journalId]: id } })),
 		};
 
 		// A missing file is legal: construction never fails on one, including one

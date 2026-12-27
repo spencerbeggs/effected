@@ -239,10 +239,11 @@ describe("bundle reachability", () => {
 		// this module's edges, so the absence after it is not a broken walker.
 		// `@effected/jwt` is reached through `@effected/oidc` (a regular
 		// dependency of it); this module names jwt's types only, which erase.
+		// `@effected/telemetry` seals its span, with no graph beyond `effect`.
 		const reachable = reachableBareImports("ActionsOidc.ts");
 		assert.isTrue(reachable.has("@effected/oidc"), "ActionsOidc reaches @effected/oidc");
 		assert.isFalse(reachable.has("@effected/http"), "ActionsOidc reaches the REST transport");
-		assert.deepStrictEqual([...reachable].sort(), ["@effected/oidc", "effect"]);
+		assert.deepStrictEqual([...reachable].sort(), ["@effected/oidc", "@effected/telemetry", "effect"]);
 	});
 
 	it("the installation token store reaches neither the JWT signer nor the App module", () => {
@@ -270,7 +271,8 @@ describe("bundle reachability", () => {
 		// edge, so its absence here is not a broken walker. `effect/http` is core's
 		// `HttpClient`, the application's transport, which the flow requires;
 		// `@effected/http` counts its attempts and keeps trace context in, with no
-		// graph beyond `effect`.
+		// graph beyond `effect`, and `@effected/telemetry`, which seals the spans,
+		// has none either.
 		assert.isTrue(
 			[...walk("GitHubClient.ts")].some((file) => file.endsWith(join("internal", "transport.ts"))),
 			"control: the client reaches the REST transport",
@@ -281,7 +283,7 @@ describe("bundle reachability", () => {
 		);
 		assert.deepStrictEqual(
 			[...reachableBareImports("GitHubUserAuth.ts")].sort(),
-			["@effected/crypto", "@effected/http", "effect", "effect/encoding", "effect/http"],
+			["@effected/crypto", "@effected/http", "@effected/telemetry", "effect", "effect/encoding", "effect/http"],
 			"GitHubUserAuth.ts",
 		);
 	});

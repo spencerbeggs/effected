@@ -1,4 +1,5 @@
 import type { FrontmatterCodec, Frontmatter as FrontmatterNode } from "@effected/markdown";
+import { sealSpan } from "@effected/telemetry";
 import { Toml } from "@effected/toml";
 import { Effect, Result } from "effect";
 import { FrontmatterDecodeError, FrontmatterEncodeError, FrontmatterFormatMismatchError } from "./Frontmatter.js";
@@ -42,10 +43,12 @@ export const TomlFrontmatter: FrontmatterCodec = {
 	format: "toml",
 	decodeResult,
 	encodeResult,
-	decode: Effect.fn("effected.markdown.TomlFrontmatter.decode")((node: FrontmatterNode) =>
-		Effect.fromResult(decodeResult(node)),
+	decode: Effect.fn("effected.markdown.TomlFrontmatter.decode")(
+		(node: FrontmatterNode) => Effect.fromResult(decodeResult(node)),
+		sealSpan,
 	),
-	encode: Effect.fn("effected.markdown.TomlFrontmatter.encode")((data: unknown) =>
-		Effect.fromResult(encodeResult(data)),
+	encode: Effect.fn("effected.markdown.TomlFrontmatter.encode")(
+		(data: unknown) => Effect.fromResult(encodeResult(data)),
+		sealSpan,
 	),
 };

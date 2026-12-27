@@ -31,7 +31,7 @@ npm install @effected/http effect
 pnpm add @effected/http effect
 ```
 
-On Node, requires Node.js >=24.11.0. `effect` v4 is the only peer, and there are no runtime dependencies. All `@effected/*` packages are ESM-only.
+On Node, requires Node.js >=24.11.0. `effect` v4 is the only peer, and the only runtime dependency is the pure `@effected/telemetry`. All `@effected/*` packages are ESM-only.
 
 ## Read a body under a cap
 

@@ -61,14 +61,16 @@ describe("root entrypoint", () => {
 			imports.filter(({ specifier }) => specifier.startsWith("node:")),
 			[],
 		);
-		// Only effect and the two siblings, both effect-only with no `node:` import: the boundary tier's whole dependency
-		// surface. `@effected/crypto` signs; `@effected/http` counts each attempt and keeps trace context in.
+		// Only effect and the three siblings, all effect-only with no `node:` import: the boundary tier's whole dependency
+		// surface. `@effected/crypto` signs; `@effected/http` counts each attempt and keeps trace context in;
+		// `@effected/telemetry` seals the spans.
 		const bare = new Set(imports.map(({ specifier }) => specifier).filter((specifier) => !specifier.startsWith(".")));
 		assert.deepStrictEqual(
 			[...bare].filter(
 				(specifier) =>
 					specifier !== "@effected/crypto" &&
 					specifier !== "@effected/http" &&
+					specifier !== "@effected/telemetry" &&
 					specifier !== "effect" &&
 					!specifier.startsWith("effect/"),
 			),

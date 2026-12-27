@@ -1,6 +1,6 @@
 # @effected/walker
 
-Directory-chain traversal in both directions: `Walker.ascend` climbs toward the filesystem root returning the first candidate satisfying a predicate; `descend` expands a compiled glob pattern DOWNWARD against a real directory tree, with `Effect` and synchronous drivers over one shared walk. The kit's one absorbing traversal loop — `config-file`, `xdg` and `workspaces` all build on the upward half. Boundary tier: peers on `effect` and `@effected/glob` (for `descend`'s `GlobPattern` input); `FileSystem`/`Path` arrive through `R` from the consumer's platform layer.
+Directory-chain traversal in both directions: `Walker.ascend` climbs toward the filesystem root returning the first candidate satisfying a predicate; `descend` expands a compiled glob pattern DOWNWARD against a real directory tree, with `Effect` and synchronous drivers over one shared walk. The kit's one absorbing traversal loop — `config-file`, `xdg` and `workspaces` all build on the upward half. Boundary tier: peers on `effect` and `@effected/glob` (for `descend`'s `GlobPattern` input), `@effected/telemetry` (which itself depends only on `effect`) is the one runtime dependency; `FileSystem`/`Path` arrive through `R` from the consumer's platform layer.
 
 ## Import
 

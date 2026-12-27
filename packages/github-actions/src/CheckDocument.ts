@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Clock, Context, Duration, Effect, Latch, Layer, Ref, Schema, Semaphore } from "effect";
 import { CheckState } from "./CheckState.js";
 import { Attr } from "./internal/telemetry.js";
@@ -449,7 +450,7 @@ export class CheckDocument extends Context.Service<CheckDocument, CheckDocumentS
 					);
 					yield* Ref.set(writtenRef, next.text);
 					return "written" as const;
-				});
+				}, sealSpan);
 
 				// One pass at a time: the debounce fiber and a manual `flush` must
 				// not interleave their read-render-compare-write sequences.
@@ -504,7 +505,7 @@ export class CheckDocument extends Context.Service<CheckDocument, CheckDocumentS
 					});
 					yield* Ref.update(versionRef, (count) => count + 1);
 					yield* signal.open;
-				});
+				}, sealSpan);
 
 				return { report, checks: Ref.get(checksRef), flush } satisfies CheckDocumentShape;
 			}),

@@ -12,6 +12,7 @@
 // The stringifier's escape set reads the entity GRAMMAR from the
 // `internal/grammar.ts` leaf for exactly that reason.
 
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema } from "effect";
 import { isGuardExceeded } from "./internal/carriers.js";
 import { stringifyBlocks } from "./internal/stringify.js";
@@ -155,4 +156,5 @@ export const stringify: (
 	options?: MarkdownStringifyOptions,
 ) => Effect.Effect<string, MarkdownStringifyError> = Effect.fn("effected.markdown.Markdown.stringify")(
 	(node: Root | FlowContent, options?: MarkdownStringifyOptions) => Effect.fromResult(stringifyResult(node, options)),
+	sealSpan,
 );

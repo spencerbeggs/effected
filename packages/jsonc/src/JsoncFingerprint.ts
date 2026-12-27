@@ -16,10 +16,10 @@
 // rules in `JsoncCanonicalizeOptions` (bigint, undefined, non-finite numbers,
 // toJSON) are opt-in per value kind and inert for plain JSON input.
 
+import { causeMessage, sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import * as Hex from "effect/encoding/Hex";
-import { causeMessage } from "./internal/causeMessage.js";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 
 /**
@@ -590,6 +590,7 @@ export class JsoncFingerprint {
 	static readonly canonicalize = Effect.fn("effected.jsonc.JsoncFingerprint.canonicalize")(
 		(value: unknown, options?: JsoncCanonicalizeOptions) =>
 			Effect.fromResult(JsoncFingerprint.canonicalizeResult(value, options)),
+		sealSpan,
 	);
 
 	/**
@@ -687,6 +688,7 @@ export class JsoncFingerprint {
 			options?: JsoncCanonicalizeOptions,
 		): Effect.Effect<string, JsoncCanonicalizeError, Digest.Digest> =>
 			Effect.flatMap(Effect.fromResult(JsoncFingerprint.canonicalizeResult(value, options)), digestHex),
+		sealSpan,
 	);
 
 	/**
@@ -759,5 +761,6 @@ export class JsoncFingerprint {
 	static readonly hashText = Effect.fn("effected.jsonc.JsoncFingerprint.hashText")(
 		(text: string, options?: JsoncTextHashOptions): Effect.Effect<string, never, Digest.Digest> =>
 			digestHex(options?.normalizeEol === true ? JsoncFingerprint.normalizeEol(text) : text),
+		sealSpan,
 	);
 }

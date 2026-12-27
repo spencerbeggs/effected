@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, Layer } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
@@ -127,7 +128,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecurityShape => {
 				() => Effect.succeed(false),
 			),
 		);
-	});
+	}, sealSpan);
 
 	const setVulnerabilityAlerts = Effect.fn("effected.github.RepositorySecurity.setVulnerabilityAlerts")(function* (
 		enabled: boolean,
@@ -138,7 +139,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecurityShape => {
 		yield* enabled
 			? client.request("PUT /repos/{owner}/{repo}/vulnerability-alerts", { owner, repo })
 			: client.request("DELETE /repos/{owner}/{repo}/vulnerability-alerts", { owner, repo });
-	});
+	}, sealSpan);
 
 	const automatedSecurityFixes = Effect.fn("effected.github.RepositorySecurity.automatedSecurityFixes")(function* () {
 		const { owner, repo } = yield* Repo;
@@ -146,7 +147,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecurityShape => {
 
 		const data = yield* client.request("GET /repos/{owner}/{repo}/automated-security-fixes", { owner, repo });
 		return Boolean((data as EnabledFlag).enabled);
-	});
+	}, sealSpan);
 
 	const setAutomatedSecurityFixes = Effect.fn("effected.github.RepositorySecurity.setAutomatedSecurityFixes")(
 		function* (enabled: boolean) {
@@ -157,6 +158,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecurityShape => {
 				? client.request("PUT /repos/{owner}/{repo}/automated-security-fixes", { owner, repo })
 				: client.request("DELETE /repos/{owner}/{repo}/automated-security-fixes", { owner, repo });
 		},
+		sealSpan,
 	);
 
 	const privateVulnerabilityReporting = Effect.fn("effected.github.RepositorySecurity.privateVulnerabilityReporting")(
@@ -167,6 +169,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecurityShape => {
 			const data = yield* client.request("GET /repos/{owner}/{repo}/private-vulnerability-reporting", { owner, repo });
 			return Boolean((data as EnabledFlag).enabled);
 		},
+		sealSpan,
 	);
 
 	const setPrivateVulnerabilityReporting = Effect.fn(
@@ -178,7 +181,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecurityShape => {
 		yield* enabled
 			? client.request("PUT /repos/{owner}/{repo}/private-vulnerability-reporting", { owner, repo })
 			: client.request("DELETE /repos/{owner}/{repo}/private-vulnerability-reporting", { owner, repo });
-	});
+	}, sealSpan);
 
 	return {
 		vulnerabilityAlerts,

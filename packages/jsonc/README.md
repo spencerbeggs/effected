@@ -25,7 +25,7 @@ JSONC is JSON with comments and trailing commas: the format behind `tsconfig.jso
 
 This package treats the source text as the document. Modifications are computed as edits against the original bytes rather than re-serialized from a parsed object, so a change to one key leaves every comment, blank line and indentation choice untouched. Parsing recovers from errors and aggregates every diagnostic into one `JsoncParseError` carrying `code`, `offset`, `length`, `line` and `character` per error, instead of throwing on the first. And `Jsonc.schema` composes with a domain schema so a JSONC string decodes into a validated value in a single step.
 
-Everything is a pure function or a schema. No IO, no owned services and no runtime dependency other than `effect` itself: the scanner, parser and navigator are vendored into the package with attribution rather than pulled in as a dependency. The one effectful edge is fingerprint hashing, and the package ships no backend for it: `JsoncFingerprint.hash` and `hashText` require core's `Digest.Digest` service (`effect/crypto`) in `R`, provided by the consumer at the application edge, while their `hashResult` / `hashTextResult` twins take the digest as a plain function argument so a synchronous caller can fingerprint with no runtime at all.
+Everything is a pure function or a schema. No IO, no owned services and no runtime dependency outside the kit: the scanner, parser and navigator are vendored into the package with attribution rather than pulled in as a dependency. The one effectful edge is fingerprint hashing, and the package ships no backend for it: `JsoncFingerprint.hash` and `hashText` require core's `Digest.Digest` service (`effect/crypto`) in `R`, provided by the consumer at the application edge, while their `hashResult` / `hashTextResult` twins take the digest as a plain function argument so a synchronous caller can fingerprint with no runtime at all.
 
 ## Install
 
@@ -37,7 +37,7 @@ npm install @effected/jsonc effect
 pnpm add @effected/jsonc effect
 ```
 
-Requires Node.js >=24.11.0. `effect` v4 is a peer dependency; the package itself adds no other runtime dependencies.
+Requires Node.js >=24.11.0. `effect` v4 is the only peer dependency; `@effected/source` and `@effected/telemetry`, both pure, are the only runtime dependencies.
 
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` — including tools that resolve in CJS mode — fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED` rather than loading a CJS build that does not exist. Import from an ES module.
 

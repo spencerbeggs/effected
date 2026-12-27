@@ -7,12 +7,12 @@
 // core's `FileSystem`, `Clock` and `Random`, plus the `ProcessLiveness` contract
 // below. Nothing platform-shaped is imported here.
 
+import { unveil, veil } from "@effected/telemetry";
 import { Clock, Context, Duration, Effect, Exit, FileSystem, Layer, Option, Random, Redacted, Result } from "effect";
 import type { MachineConfig, MachineOutcome, Request, Responses } from "./internal/runOnceMachine.js";
 import { runOnceMachine, validate } from "./internal/runOnceMachine.js";
 import { describe } from "./internal/spawnCause.js";
 import { Attr } from "./internal/telemetry.js";
-import { unveil, veil } from "./internal/veil.js";
 import { Redaction } from "./Redaction.js";
 import { CommandFailedError, commandStandIn } from "./Run.js";
 

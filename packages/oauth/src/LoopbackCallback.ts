@@ -1,5 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import { ConstantTime } from "@effected/crypto";
+import { sealSpan } from "@effected/telemetry";
 import type { Duration, Scope } from "effect";
 import { Deferred, Effect, Redacted, Schema } from "effect";
 import type { SecureRandom } from "effect/crypto";
@@ -176,6 +177,7 @@ const listen = Effect.fnUntraced(function* (options: LoopbackCallbackOptions = {
 	// The span is around the server alone: its end would show `state` with the rest of the answer.
 	const bound = yield* serve(port, answerer({ ...options, path, state, page }, code)).pipe(
 		Effect.mapError(() => portTaken(port)),
+		sealSpan,
 		Effect.withSpan("effected.oauth.LoopbackCallback.listen"),
 	);
 	yield* Effect.sleep(timeout).pipe(
@@ -187,7 +189,7 @@ const listen = Effect.fnUntraced(function* (options: LoopbackCallbackOptions = {
 	return {
 		redirectUri: `http://127.0.0.1:${bound}${path}`,
 		state,
-		code: Deferred.await(code).pipe(Effect.withSpan("effected.oauth.LoopbackCallback.code")),
+		code: Deferred.await(code).pipe(sealSpan, Effect.withSpan("effected.oauth.LoopbackCallback.code")),
 	};
 });
 

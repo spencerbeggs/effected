@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Cause, Context, DateTime, Duration, Effect, Exit, Layer, Option, Ref, Schedule, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
@@ -1047,7 +1048,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			...wireActions(options?.actions),
 		});
 		return yield* refOf("CheckRun.create", created);
-	});
+	}, sealSpan);
 
 	/**
 	 * The completing PATCH, answering GitHub's raw response.
@@ -1095,7 +1096,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 		options?: CompleteCheckRunOptions,
 	) {
 		yield* completePatch(id, conclusion, output, options);
-	});
+	}, sealSpan);
 
 	const completeRef = Effect.fn("effected.github.CheckRun.completeRef")(function* (
 		id: number,
@@ -1104,7 +1105,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 		options?: CompleteCheckRunOptions,
 	) {
 		return yield* refOf("CheckRun.completeRef", yield* completePatch(id, conclusion, output, options));
-	});
+	}, sealSpan);
 
 	/** The updating PATCH, answering GitHub's raw response; see `completePatch` for why it is shared. */
 	const updatePatch = (id: number, output: CheckRunOutput | undefined, options: UpdateCheckRunOptions | undefined) =>
@@ -1155,7 +1156,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 
 		get: Effect.fn("effected.github.CheckRun.get")(function* (id: number) {
 			return yield* refOf("CheckRun.get", yield* getRaw(id));
-		}),
+		}, sealSpan),
 
 		update: Effect.fn("effected.github.CheckRun.update")(function* (
 			id: number,
@@ -1163,7 +1164,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			options?: UpdateCheckRunOptions,
 		) {
 			yield* updatePatch(id, output, options);
-		}),
+		}, sealSpan),
 
 		updateRef: Effect.fn("effected.github.CheckRun.updateRef")(function* (
 			id: number,
@@ -1171,7 +1172,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			options?: UpdateCheckRunOptions,
 		) {
 			return yield* refOf("CheckRun.updateRef", yield* updatePatch(id, output, options));
-		}),
+		}, sealSpan),
 
 		updateIfOpen: Effect.fn("effected.github.CheckRun.updateIfOpen")(function* (
 			id: number,
@@ -1187,7 +1188,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			// still overwritten. GitHub offers no conditional check-run update.
 			const run = yield* refOf("CheckRun.updateIfOpen", yield* updatePatch(id, output, options));
 			return { updated: true, run };
-		}),
+		}, sealSpan),
 
 		completeRef,
 
@@ -1208,7 +1209,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 				options?.page,
 			);
 			return yield* Effect.forEach(runs, (run) => refOf("CheckRun.list", run));
-		}),
+		}, sealSpan),
 
 		findByExternalId: Effect.fn("effected.github.CheckRun.findByExternalId")(function* (
 			headSha: string,
@@ -1230,7 +1231,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 			return newest === undefined
 				? Option.none<CheckRunRef>()
 				: Option.some(yield* refOf("CheckRun.findByExternalId", newest));
-		}),
+		}, sealSpan),
 
 		findAllByExternalId: Effect.fn("effected.github.CheckRun.findAllByExternalId")(function* (
 			headSha: string,
@@ -1253,7 +1254,7 @@ const make = (client: GitHubClient["Service"]): CheckRunShape => {
 				if (run !== undefined) found.set(externalId, yield* refOf("CheckRun.findAllByExternalId", run));
 			}
 			return found;
-		}),
+		}, sealSpan),
 
 		withCheckRun: <A, E, R>(
 			name: string,

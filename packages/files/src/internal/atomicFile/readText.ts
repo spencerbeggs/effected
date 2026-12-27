@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, FileSystem, Path, PlatformError } from "effect";
 import type { AtomicFileReadOptions, AtomicFileReadStep, AtomicFileText } from "../../AtomicFileRead.js";
 import { AtomicFileReadError } from "../../AtomicFileRead.js";
@@ -92,4 +93,4 @@ export const readText: (
 		}),
 	);
 	return { text, bom };
-});
+}, sealSpan);

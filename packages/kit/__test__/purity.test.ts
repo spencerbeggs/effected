@@ -29,9 +29,10 @@ describe("engine purity", () => {
 							{ forbidImports: ["@effected/*"] },
 						],
 						// The ./node subpath's one licence: StdoutDivert imports node:buffer (a string chunk's encoding).
-						// UntrustedText takes the terminal character classes from @effected/source, itself pure.
+						// UntrustedText takes the terminal character classes from @effected/source, and ErrorText the
+						// cause-chain read from @effected/telemetry, both pure; Exclusive seals its span with it.
 						// StdoutDivert's host is structural, so it reads no `process` and the other rules hold there too.
-						allowRules: { forbidImports: ["StdoutDivert.ts", "UntrustedText.ts"] },
+						allowRules: { forbidImports: ["ErrorText.ts", "Exclusive.ts", "StdoutDivert.ts", "UntrustedText.ts"] },
 					});
 					assert.include(scan.files, "LaunchContext.ts", "the scan read the real tree");
 					assert.include(scan.files, "StdoutDivert.ts", "the scan read the ./node module");
@@ -40,8 +41,13 @@ describe("engine purity", () => {
 					assert.deepStrictEqual(scan.violations, []);
 					assert.deepStrictEqual(
 						scan.waived.map((offence) => `${offence.file} ${offence.rule} ${offence.detail}`),
-						["StdoutDivert.ts forbidImports node:buffer", "UntrustedText.ts forbidImports @effected/source"],
-						"the licences waive exactly these two imports",
+						[
+							"ErrorText.ts forbidImports @effected/telemetry",
+							"Exclusive.ts forbidImports @effected/telemetry",
+							"StdoutDivert.ts forbidImports node:buffer",
+							"UntrustedText.ts forbidImports @effected/source",
+						],
+						"the licences waive exactly these four imports",
 					);
 				}),
 		);

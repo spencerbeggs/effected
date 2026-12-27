@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Schema } from "effect";
 import { framingFailure, splitPnpmStream } from "./internal/stream.js";
 import { MINIMUM_PNPM_LOCKFILE_VERSION, gatePnpmVersion, shapeFailure } from "./internal/version.js";
@@ -98,5 +99,5 @@ export class PnpmLockDocument extends Schema.Class<PnpmLockDocument>("PnpmLockDo
 		const document = yield* Schema.decodeUnknownEffect(PnpmLockDocument)(main).pipe(Effect.mapError(shapeFailure));
 		if (Object.keys(document.importers).length === 0) return yield* framingFailure("noImporters", documents);
 		return document;
-	});
+	}, sealSpan);
 }

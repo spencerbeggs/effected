@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Redacted, Result, Schema } from "effect";
 import * as Base64 from "effect/encoding/Base64";
@@ -1165,5 +1166,5 @@ export class NpmConfig extends Schema.Class<NpmConfig>("NpmConfig")({
 
 		const sources = [global, user, project].filter((source): source is NpmConfigSource => source !== undefined);
 		return yield* Effect.fromResult(NpmConfig.fromSourcesResult(sources, env));
-	});
+	}, sealSpan);
 }

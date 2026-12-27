@@ -9,6 +9,7 @@ import { Jsonc } from "@effected/jsonc";
 import type { InstanceValidatorError, SchemastoreConfig } from "@effected/schemastore";
 import { InstanceValidator } from "@effected/schemastore";
 import { LineIndex } from "@effected/source";
+import { sealSpan } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, JsonPointer, Option, Path, Predicate, Result, Schema, SchemaTransformation } from "effect";
 import { AjvInstanceValidator } from "./AjvInstanceValidator.js";
@@ -464,5 +465,5 @@ export class SchemaValidate {
 			}),
 			...(Option.isSome(mismatch) ? { versionMismatch: mismatch.value } : {}),
 		});
-	});
+	}, sealSpan);
 }

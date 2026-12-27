@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T22:35:13Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: e282afe0dad055d7
+    body: 70f17fa122951979
 ---
 
 # git
@@ -63,9 +63,10 @@ this package.
 
 ## Tier and dependencies
 
-Boundary tier. `effect` is the only peer, the one `@effected` edge is a
-regular dependency on [`files`](files.md) (itself boundary, peering on
-`effect` alone, so R3 keeps this package boundary), and there are no
+Boundary tier. `effect` is the only peer, the `@effected` edges are
+regular dependencies on [`files`](files.md) (itself boundary, peering on
+`effect` alone, so R3 keeps this package boundary), [`source`](source.md) and
+[`telemetry`](telemetry.md) (both pure), and there are no
 external runtime dependencies and no `node:` built-ins anywhere in
 `src/` — spawning is entirely behind core's `ChildProcessSpawner`
 contract, required in `R`. The `files` edge serves the two `info/exclude`
@@ -508,8 +509,8 @@ last 2000 characters of `stderr`, or of `detail` when stderr holds no text,
 the same shape as `commands`' `CommandFailedError.messageWithOutput`.
 `SigningFailedError.message` is `could not sign the commit in <cwd>`, with
 the signing program's stderr only through its own `messageWithOutput()`.
-Every member wraps its `Effect.fn` with the package's copy of `commands`'
-`internal/veil.ts`: inside the span the success value becomes an empty
+Every member wraps its `Effect.fn` with `veil` from
+[`@effected/telemetry`](telemetry.md): inside the span the success value becomes an empty
 `Withheld` token and each error a stand-in, swapped back outside the span so
 the caller receives the real value and error. `Git.standIn` is that stand-in
 made public: a `GitCommandError` keeping `kind`, argv, `cwd`, `exitCode`,
@@ -2349,7 +2350,7 @@ A consumer needing a git read `Git` does not have is pointed at
 stream), redaction-capable version of the identical discipline, and the
 package README's "Need a git command this package does not have?" section
 is the sanctioned recipe, including the pins the caller re-applies by
-hand. `Git` itself does not take that edge — its one `@effected` edge is
+hand. `Git` itself does not take that edge — its one `@effected` edge that does IO is
 `files` for the `info/exclude` write, and consolidating would swap unbounded
 capture for a ceiling and add a child span under every member — so the
 parallel implementations are deliberate; amend this concept before

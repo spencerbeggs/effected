@@ -1,6 +1,6 @@
 # @effected/tsconfig-json
 
-tsconfig.json schemas, tsc-parity `extends`-chain resolution, and nearest-config discovery. Boundary tier: all IO through core `FileSystem`/`Path`, zero external runtime deps (peers on `@effected/jsonc` and `@effected/walker`). Hard rule inside: zero `typescript` imports — version-coupled knowledge lives as data.
+tsconfig.json schemas, tsc-parity `extends`-chain resolution, and nearest-config discovery. Boundary tier: all IO through core `FileSystem`/`Path`, zero external runtime deps (peers on `@effected/jsonc` and `@effected/walker`, and `@effected/telemetry` as its one runtime dependency). Hard rule inside: zero `typescript` imports — version-coupled knowledge lives as data.
 
 ## Import
 

@@ -1,4 +1,5 @@
 import { Jwt, JwtKey } from "@effected/jwt";
+import { sealSpan } from "@effected/telemetry";
 import type { Scope } from "effect";
 import {
 	Cause,
@@ -1053,7 +1054,7 @@ const makeCachedToken = (token: GitHubAppShape["token"]): GitHubAppShape["cached
 			}),
 		);
 		return { token: yield* Deferred.await(deferred), source: "minted" } satisfies CachedToken;
-	});
+	}, sealSpan);
 };
 
 const dies = unstubbed("GitHubApp.makeTest");
@@ -1150,7 +1151,7 @@ function makeAppWith(
 					)
 				: GitHubAppError.of("installation", "GitHub returned an installation without a usable id");
 		});
-	});
+	}, sealSpan);
 
 	const resolveInstallationId = (request: TokenRequest): Effect.Effect<number, GitHubAppError> =>
 		request.installationId !== undefined
@@ -1210,7 +1211,7 @@ function makeAppWith(
 				Effect.fail(GitHubAppError.of("token", "GitHub returned an unexpected token payload", error)),
 			),
 		);
-	});
+	}, sealSpan);
 
 	const revoke = Effect.fn("effected.github.GitHubApp.revoke")(function* (value: Redacted.Redacted<string>) {
 		const client = yield* asBearerHere(value);
@@ -1219,7 +1220,7 @@ function makeAppWith(
 			Effect.withTracerEnabled(false),
 			Effect.catch(appFailure("revoke")),
 		);
-	});
+	}, sealSpan);
 
 	const scopedToken = (request: TokenRequest): Effect.Effect<InstallationToken, GitHubAppError, Scope.Scope> =>
 		Effect.acquireRelease(token(request), (minted) => Effect.ignore(revoke(minted.token)));
@@ -1245,7 +1246,7 @@ function makeAppWith(
 			name,
 			...readField("userId", Schema.Int, readId(fieldsOf(Option.getOrUndefined(user)).id)),
 		});
-	});
+	}, sealSpan);
 
 	const botUser = Effect.fn("effected.github.GitHubApp.botUser")(function* (request: BotUserRequest) {
 		yield* Effect.annotateCurrentSpan({ [Attr.appSlug]: request.slug });
@@ -1259,7 +1260,7 @@ function makeAppWith(
 				Effect.fail(GitHubAppError.of("identity", "GitHub returned an unexpected bot user", error)),
 			),
 		);
-	});
+	}, sealSpan);
 
 	return { token, scopedToken, revoke, identity, botUser, installations, cachedToken: makeCachedToken(token) };
 }

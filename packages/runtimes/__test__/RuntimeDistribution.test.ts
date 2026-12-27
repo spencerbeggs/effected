@@ -608,10 +608,10 @@ describe("module isolation", () => {
 	};
 
 	// The module goes into GitHub Action bundles: it must not reach the resolvers, their HTTP code or their snapshots.
-	it("the entry reaches only effect, semver, the telemetry keys and the Runtime vocabulary, never the resolution model", () => {
+	it("the entry reaches only effect, semver, the span seal, the telemetry keys and the Runtime vocabulary, never the resolution model", () => {
 		assert.deepStrictEqual(reach("distribution.ts"), {
 			files: ["Runtime.ts", "RuntimeDistribution.ts", "distribution.ts", "internal/telemetry.ts"],
-			packages: ["@effected/semver", "effect"],
+			packages: ["@effected/semver", "@effected/telemetry", "effect"],
 		});
 	});
 
@@ -620,7 +620,7 @@ describe("module isolation", () => {
 	it("the checksum entry reaches the HTTP metrics alone, never the resolvers, the GitHub client or snapshots", () => {
 		assert.deepStrictEqual(reach("checksum.ts"), {
 			files: ["RuntimeChecksum.ts", "checksum.ts", "internal/metrics.ts", "internal/shownUrl.ts"],
-			packages: ["@effected/crypto", "@effected/http", "effect", "effect/http"],
+			packages: ["@effected/crypto", "@effected/http", "@effected/telemetry", "effect", "effect/http"],
 		});
 	});
 });

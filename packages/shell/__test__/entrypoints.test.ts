@@ -1,6 +1,6 @@
-// The tier, pinned: `effect` is the only import outside the package, the
-// manifest declares no runtime dependency, and the entrypoint exports exactly
-// the public surface.
+// The tier, pinned: `effect` and `@effected/telemetry` are the only imports
+// outside the package, the manifest declares no other runtime dependency, and
+// the entrypoint exports exactly the public surface.
 
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -23,13 +23,19 @@ const code = (text: string): string => text.replace(/^\s*\/\/.*$/gm, "").replace
 const SPECIFIER = /(?:(?<=[\s}*])from\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g;
 
 describe("@effected/shell tier", () => {
-	it("imports nothing but effect and its own modules", () => {
+	it("imports nothing but effect, @effected/telemetry and its own modules", () => {
 		const files = sources(join(root, "src"));
 		assert.isAbove(files.length, 10, "the walk found the sources");
 		const foreign = files.flatMap((file) =>
 			[...code(readFileSync(file, "utf8")).matchAll(SPECIFIER)]
 				.map((match) => match[1] as string)
-				.filter((specifier) => !specifier.startsWith("./") && !specifier.startsWith("../") && specifier !== "effect")
+				.filter(
+					(specifier) =>
+						!specifier.startsWith("./") &&
+						!specifier.startsWith("../") &&
+						specifier !== "effect" &&
+						specifier !== "@effected/telemetry",
+				)
 				.map((specifier) => `${file}: ${specifier}`),
 		);
 		assert.deepStrictEqual(foreign, []);
@@ -45,9 +51,9 @@ describe("@effected/shell tier", () => {
 		);
 	});
 
-	it("declares no runtime dependency and peers on effect alone", () => {
+	it("declares one runtime dependency and peers on effect alone", () => {
 		const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as Record<string, unknown>;
-		assert.isUndefined(manifest.dependencies);
+		assert.deepStrictEqual(Object.keys(manifest.dependencies as object), ["@effected/telemetry"]);
 		assert.deepStrictEqual(Object.keys(manifest.peerDependencies as object), ["effect"]);
 		assert.strictEqual(manifest.sideEffects, false);
 	});

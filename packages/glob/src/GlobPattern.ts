@@ -7,6 +7,7 @@
 // it. The engine throws raw GuardExceeded records at compile time; ONLY this
 // facade materializes them into the typed GlobPatternError.
 
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema, SchemaTransformation } from "effect";
 import { compileBudget } from "./internal/ast.js";
 import {
@@ -511,7 +512,7 @@ export class GlobPattern extends Schema.Class<GlobPattern>("GlobPattern")(
 		options?: GlobPatternOptions,
 	) {
 		return yield* Effect.fromResult(GlobPattern.compileResult(source, options));
-	});
+	}, sealSpan);
 
 	/**
 	 * Whether `candidate` matches this pattern. Total: never throws. Time is

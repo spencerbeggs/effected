@@ -46,6 +46,29 @@ Span names:
 `Effect.withParentSpan`, `Effect.annotateCurrentSpan`, `Effect.withLogSpan` — all
 still exported from `Effect.ts`.
 
+### A span ends with the value its effect produced
+
+A span ends with the exit of the effect it wraps, so a tracer that records or
+serializes exits is handed the success value, whatever attributes you set. **A
+library span that can end with data applies `sealSpan`** from
+[`@effected/telemetry`](../../effected-packages/references/telemetry.md), last
+inside the span. Every span in the kit does. The caller keeps the value, and a
+failure still reaches the span:
+
+```ts
+import { sealSpan } from "@effected/telemetry"
+import { Effect } from "effect"
+
+const load = Effect.fn("Session.load")(function* (id: string) {
+  return yield* readSession(id)
+}, sealSpan)
+
+const current = readCurrent.pipe(sealSpan, Effect.withSpan("Session.current"))
+```
+
+Where an error can hold a secret, a response body or a child's output, apply
+`veil` inside the span and `unveil` outside it instead: a seal hides no error.
+
 ### A context captured inside a span carries the span
 
 A span puts two keys in the fiber's context: `Tracer.ParentSpan`, the span
@@ -103,6 +126,7 @@ than walking `parent` by name, which confuses two spans of one name
 ([the helper](../../effected-packages/references/plugin.md#test-helpers-effectedplugintesting)).
 
 ```ts
+import { sealSpan } from "@effected/telemetry"
 import { Effect } from "effect"
 
 // Named span — the default at PUBLIC FALLIBLE boundaries. This is the kit's own
@@ -110,7 +134,7 @@ import { Effect } from "effect"
 const parse = Effect.fn("effected.yaml.Yaml.parse")(function* (input: string) {
   yield* Effect.annotateCurrentSpan({ length: input.length }) // stable IDs / small values ONLY
   return yield* runEngine(input)
-})
+}, sealSpan)
 
 // Bare Effect.fn (NO name) — the guide's middle ground: keeps stack frames for
 // better traces WITHOUT emitting a named span. Use for reusable internal ops

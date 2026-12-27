@@ -8,6 +8,7 @@
 // `PackageManager` class for the corepack `pnpm@10.33.0` field.
 
 import { PackageJsonFormat } from "@effected/package-json";
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, FileSystem, Layer, Option, Path, Predicate, Result, Schema } from "effect";
 import type { PackageManagerVerdict } from "./internal/packageManagerDecision.js";
 import { MARKER_FILES, decidePackageManager } from "./internal/packageManagerDecision.js";
@@ -318,7 +319,7 @@ export class PackageManagerDetector extends Context.Service<PackageManagerDetect
 				return yield* Effect.fail(new PackageManagerDetectionError({ root, checked: CHECKED }));
 			}
 			return yield* Effect.fromResult(verdictResult(root, decision));
-		});
+		}, sealSpan);
 
 		return {
 			detect: (root: string) =>

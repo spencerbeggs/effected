@@ -37,7 +37,7 @@ npm install @effected/toml effect
 pnpm add @effected/toml effect
 ```
 
-Requires Node.js >=24.11.0. `effect` v4 is a peer dependency; the package itself adds no other runtime dependencies.
+Requires Node.js >=24.11.0. `effect` v4 is a peer dependency; the runtime dependencies are `@effected/source` and `@effected/telemetry` (which itself depends only on `effect`).
 
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` — including tools that resolve in CJS mode — fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED` rather than loading a CJS build that does not exist. Import from an ES module.
 

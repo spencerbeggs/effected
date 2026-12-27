@@ -722,11 +722,11 @@
 		},
 		{
 			"file": "effect-testing/references/structural-checks.md",
-			"anchor": "packages/npm/__test__/reachability.test.ts:135-151",
+			"anchor": "packages/npm/__test__/reachability.test.ts:133-149",
 			"source": "repo:packages/npm/__test__/reachability.test.ts",
 			"symbols": {
-				"135": "it(\"index.ts exports the services by name\"",
-				"151": "^\t});$"
+				"133": "it(\"index.ts exports the services by name\"",
+				"149": "^\t});$"
 			}
 		},
 		{
@@ -1905,19 +1905,19 @@
 		},
 		{
 			"file": "effected-packages/references/toml.md",
-			"anchor": "src/Toml.ts:26",
+			"anchor": "src/Toml.ts:27",
 			"source": "repo:packages/toml/src/Toml.ts",
 			"symbols": {
-				"26": "Stringify deliberately emits only TOML 1.0.0 spellings"
+				"27": "Stringify deliberately emits only TOML 1.0.0 spellings"
 			},
 			"comment": true
 		},
 		{
 			"file": "effected-packages/references/toml.md",
-			"anchor": "src/Toml.ts:236",
+			"anchor": "src/Toml.ts:237",
 			"source": "repo:packages/toml/src/Toml.ts",
 			"symbols": {
-				"236": "export class Toml {"
+				"237": "export class Toml {"
 			}
 		},
 		{

@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
@@ -746,7 +747,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 			repo,
 			...body,
 		} as Rest.Params<"POST /repos/{owner}/{repo}/rulesets">);
-	});
+	}, sealSpan);
 
 	const list = Effect.fn("effected.github.Ruleset.list")(function* () {
 		const { owner, repo } = yield* Repo;
@@ -756,7 +757,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 		return rulesets.map(
 			(ruleset): RulesetInfo => ({ id: ruleset.id, name: ruleset.name, source_type: ruleset.source_type }),
 		);
-	});
+	}, sealSpan);
 
 	const delete_ = Effect.fn("effected.github.Ruleset.delete")(function* (rulesetId: number) {
 		const { owner, repo } = yield* Repo;
@@ -767,7 +768,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 			repo,
 			ruleset_id: rulesetId,
 		});
-	});
+	}, sealSpan);
 
 	const teamId = Effect.fn("effected.github.Ruleset.teamId")(function* (slug: string) {
 		const { owner } = yield* Repo;
@@ -777,7 +778,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 
 		const team = yield* client.request("GET /orgs/{org}/teams/{team_slug}", { org: owner, team_slug: slug });
 		return team.id;
-	});
+	}, sealSpan);
 
 	const roleId = Effect.fn("effected.github.Ruleset.roleId")(function* (name: string) {
 		const { owner } = yield* Repo;
@@ -799,7 +800,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 		}
 
 		return role.id;
-	});
+	}, sealSpan);
 
 	const branchRules = Effect.fn("effected.github.Ruleset.branchRules")(function* (
 		branch: string,
@@ -814,7 +815,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 			options?.page,
 		);
 		return yield* Effect.forEach(raw, projectRule);
-	});
+	}, sealSpan);
 
 	return { upsert, list, delete: delete_, teamId, roleId, branchRules };
 };

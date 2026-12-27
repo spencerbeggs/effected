@@ -1,6 +1,6 @@
 # @effected/schema-org
 
-The schema.org vocabulary as Effect Schema classes — build a JSON-LD document out of typed nodes, serialize it safely into a `<script>` element, and validate it against the vendored vocabulary offline. Pure tier: `dependencies: {}`, peers only on `effect`, no IO. The vocabulary is a compiled TypeScript literal, never a file read or a fetch, so a conformance gate runs in CI without a network.
+The schema.org vocabulary as Effect Schema classes — build a JSON-LD document out of typed nodes, serialize it safely into a `<script>` element, and validate it against the vendored vocabulary offline. Pure tier: one dependency, `@effected/telemetry` (which itself depends only on `effect`), peers only on `effect`, no IO. The vocabulary is a compiled TypeScript literal, never a file read or a fetch, so a conformance gate runs in CI without a network.
 
 The relationship to its consumers is the one `@effected/spdx` already has: a validated vocabulary plus a small algebra over it, with the mapping onto any particular domain left to the caller. This package will not tell you which nodes to emit for a documented package — it tells you whether the nodes you emitted are legal.
 

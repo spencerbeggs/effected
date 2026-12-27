@@ -9,10 +9,10 @@ x-okfit-layer: boundary
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-19T04:10:05Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 59682301151e92bc
+    body: a3aaae9047c9b3d2
 ---
 
 # @effected/lsp
@@ -46,8 +46,9 @@ hygiene check.
 of its own: `LspFrame` is pure, and `LspStdio` returns an Effect for the
 caller's `runMain` and a `Runtime.Teardown`, taking the process as a
 structural `LspExitHost` parameter rather than reading it; `./testing` does IO only through core's
-`ChildProcessSpawner`, required in `R`. `effect` is the only peer and the
-only runtime import: no `@effected/*` edge, no `node:` import and no
+`ChildProcessSpawner`, required in `R`. `effect` is the only peer, and the one dependency is
+[`@effected/telemetry`](telemetry.md) (pure, on `effect` alone), for the span veil
+and `error.type`: no other `@effected/*` edge, no `node:` import and no
 `process` read in `src/`, pinned by `__test__/boundary.test.ts` over
 `SourceBoundary.scan` (`@effected/workspaces/testing` is a
 devDependency for that test alone).
@@ -177,7 +178,7 @@ buffering without bound. The body must be valid UTF-8 and valid JSON.
   `LspTestFailure`'s `message` names the step, the exit code or the frame
   rule and byte offset, never the server's output, which stays on `stderr`
   and `stdout`. The `effected.lsp.LspProbe.initialize` span is veiled with
-  the package's byte-identical copy of `commands`' `internal/veil.ts`: it
+  `veil` from [`@effected/telemetry`](telemetry.md): it
   ends with an empty stand-in for the result (which holds the server's
   messages and stderr) and with the failure stripped of `stderr` and
   `stdout`, and the caller receives both whole. The kit rule is in
@@ -265,7 +266,7 @@ do not:
   confines a name inside a base, where `a.` is merely another spelling of
   `a` under the same base, while a URI names one file, and `c:\a.` and
   `c:\a` would be two URIs for the file win32 opens as `c:\a`. Walker is not
-  imported; `lsp` keeps no `@effected/*` edge, so the pattern is copied.
+  imported; `lsp` takes no `@effected/*` edge but `telemetry`, so the pattern is copied.
 - **Dot segments are removed in both directions** (RFC 3986 §5.2.4),
   encoded ones (`%2E%2E`) included, and never climb above the root, a drive
   or a UNC share: a URI is never a traversal. Node's `pathToFileURL` resolves
@@ -317,8 +318,8 @@ encoding. `@effected/source`'s `LineIndex` shares its line model (its
 default `"lsp"` rule breaks at `\n`, `\r\n` and a lone `\r`) but counts
 UTF-16 only, by design, so it serves a format package's diagnostics and a
 `"utf-16"` session, not a `"utf-8"` or `"utf-32"` one. The package takes no
-`@effected/source` edge either way: the "no `@effected/*` import in
-`src/`" boundary stays as it was.
+`@effected/source` edge either way: the boundary test allows `@effected/telemetry` in
+the two modules that open spans and no other `@effected/*` import in `src/`.
 
 ## Text edits (`LspEdit`)
 

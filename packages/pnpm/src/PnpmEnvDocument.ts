@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option, Schema } from "effect";
 import { splitPnpmStream } from "./internal/stream.js";
 import { gatePnpmVersion, shapeFailure } from "./internal/version.js";
@@ -78,5 +79,5 @@ export class PnpmEnvDocument extends Schema.Class<PnpmEnvDocument>("PnpmEnvDocum
 		yield* gatePnpmVersion(preamble);
 		const document = yield* Schema.decodeUnknownEffect(PnpmEnvDocument)(preamble).pipe(Effect.mapError(shapeFailure));
 		return Option.some(document);
-	});
+	}, sealSpan);
 }

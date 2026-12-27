@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import type { Struct } from "effect";
 import { Effect, Option, Schema } from "effect";
 import { KeyValueStore } from "effect/persistence";
@@ -232,7 +233,10 @@ export class ToolReplay {
 						);
 					}
 					return result;
-				}).pipe(Effect.withSpan("effected.mcp_kit.ToolReplay.wrap", { attributes: { [Attr.toolName]: tool } }));
+				}).pipe(
+					sealSpan,
+					Effect.withSpan("effected.mcp_kit.ToolReplay.wrap", { attributes: { [Attr.toolName]: tool } }),
+				);
 				// The one narrowing: `KeyValueStore` leaves `R` exactly when `store` is given, the one case the body never
 				// reads it (`given ?? …` short-circuits). `E`, `R` and the codec services pass through unchanged.
 				return replayed as Effect.Effect<S["Type"], E, R | Read | Codec>;

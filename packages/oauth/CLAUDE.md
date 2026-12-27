@@ -6,7 +6,7 @@ Sign-in for a program that acts for a person and cannot keep a secret: the autho
 
 ## Tier: boundary
 
-`effect` is the only peer. The root and `./testing` reach `@effected/http` and `@effected/crypto` alone, and no `node:` module. `./node` adds `@effected/files` and `@effected/commands`. `__test__/entrypoints.test.ts` pins that. Only `index.ts`, `node.ts` and `testing.ts` re-export.
+`effect` is the only peer. The root and `./testing` reach `@effected/http`, `@effected/crypto` and `@effected/telemetry` alone, and no `node:` module. `./node` adds `@effected/files` and `@effected/commands`. `__test__/entrypoints.test.ts` pins that. Only `index.ts`, `node.ts` and `testing.ts` re-export.
 
 ## Rules that are load-bearing
 

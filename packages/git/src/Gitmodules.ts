@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
 import type { GitConfigEditError, GitConfigParseError } from "./GitConfig.js";
 import { GitConfig } from "./GitConfig.js";
@@ -262,8 +263,9 @@ export class Gitmodules extends Schema.Class<Gitmodules>("Gitmodules")({
 	 * Defined in terms of {@link Gitmodules.parseResult} — synchronous callers
 	 * can use that variant directly.
 	 */
-	static readonly parse = Effect.fn("effected.git.Gitmodules.parse")((text: string) =>
-		Effect.fromResult(Gitmodules.parseResult(text)),
+	static readonly parse = Effect.fn("effected.git.Gitmodules.parse")(
+		(text: string) => Effect.fromResult(Gitmodules.parseResult(text)),
+		sealSpan,
 	);
 
 	/**

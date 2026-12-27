@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, Layer } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
@@ -144,7 +145,7 @@ const make = (client: GitHubClient["Service"]): DeploymentEnvironmentShape => {
 			// union, so the cast is on the parameters, never the route literal.
 			data: { ...config },
 		} as unknown as Rest.Params<"PUT /repos/{owner}/{repo}/environments/{environment_name}">);
-	});
+	}, sealSpan);
 
 	const list = Effect.fn("effected.github.DeploymentEnvironment.list")(function* () {
 		const { owner, repo } = yield* Repo;
@@ -155,7 +156,7 @@ const make = (client: GitHubClient["Service"]): DeploymentEnvironmentShape => {
 		// the envelope, including the case where a repository with none answers
 		// without the key at all.
 		return environments.map((environment): DeploymentEnvironmentInfo => ({ name: environment.name }));
-	});
+	}, sealSpan);
 
 	const delete_ = Effect.fn("effected.github.DeploymentEnvironment.delete")(function* (name: string) {
 		const { owner, repo } = yield* Repo;
@@ -166,7 +167,7 @@ const make = (client: GitHubClient["Service"]): DeploymentEnvironmentShape => {
 			repo,
 			environment_name: name,
 		});
-	});
+	}, sealSpan);
 
 	return { upsert, list, delete: delete_ };
 };

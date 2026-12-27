@@ -28,12 +28,22 @@ describe("env purity", () => {
 							SourceBoundary.platformFree(builtinModules),
 							{ forbidImports: ["@effected/*"] },
 						],
+						// The modules that open spans seal them with @effected/telemetry, a pure package on `effect` alone.
+						allowRules: { forbidImports: ["InnermostAgent.ts", "ShellExports.ts"] },
 					});
 					assert.include(scan.files, "RuntimeEnv.ts", "the scan read the real tree");
 					assert.include(scan.files, "internal/colorDepth.ts", "the scan recurses into internal/");
 					assert.isAbove(scan.files.length, 8);
 					assert.deepStrictEqual(scan.allowed, []);
 					assert.deepStrictEqual(scan.violations, []);
+					assert.deepStrictEqual(
+						scan.waived.map((offence) => `${offence.file} ${offence.rule} ${offence.detail}`),
+						[
+							"InnermostAgent.ts forbidImports @effected/telemetry",
+							"ShellExports.ts forbidImports @effected/telemetry",
+						],
+						"the licences waive exactly these two imports",
+					);
 				}),
 		);
 	});

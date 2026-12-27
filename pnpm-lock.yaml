@@ -445,6 +445,9 @@ importers:
       '@effected/npm':
         specifier: workspace:^
         version: link:../npm
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -503,6 +506,9 @@ importers:
       '@effected/semver':
         specifier: workspace:*
         version: link:../semver
+      '@effected/telemetry':
+        specifier: workspace:*
+        version: link:../telemetry
       '@effected/toml':
         specifier: workspace:*
         version: link:../toml
@@ -582,6 +588,9 @@ importers:
       '@effected/semver':
         specifier: workspace:^
         version: link:../semver
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
       '@effected/workspaces':
         specifier: workspace:^
         version: link:../workspaces
@@ -658,6 +667,9 @@ importers:
       '@effected/kit':
         specifier: workspace:*
         version: link:../kit
+      '@effected/telemetry':
+        specifier: workspace:*
+        version: link:../telemetry
       '@effected/walker':
         specifier: workspace:*
         version: link:../walker
@@ -707,6 +719,9 @@ importers:
       '@effected/source':
         specifier: workspace:^
         version: link:../source
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -774,6 +789,9 @@ importers:
       '@effected/source':
         specifier: workspace:^
         version: link:../source
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -808,6 +826,9 @@ importers:
       '@effected/source':
         specifier: workspace:^
         version: link:../source
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -847,6 +868,10 @@ importers:
         version: 7.1.2
 
   packages/crypto:
+    dependencies:
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -890,6 +915,9 @@ importers:
       '@effected/source':
         specifier: workspace:*
         version: link:../source
+      '@effected/telemetry':
+        specifier: workspace:*
+        version: link:../telemetry
       '@effected/workspaces':
         specifier: workspace:*
         version: link:../workspaces
@@ -926,6 +954,10 @@ importers:
         version: 7.1.2
 
   packages/env:
+    dependencies:
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -971,6 +1003,10 @@ importers:
         version: 7.1.2
 
   packages/files:
+    dependencies:
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -999,6 +1035,9 @@ importers:
       '@effected/source':
         specifier: workspace:^
         version: link:../source
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@changesets/git':
         specifier: 4.0.2
@@ -1048,6 +1087,9 @@ importers:
       '@effected/semver':
         specifier: workspace:^
         version: link:../semver
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
       '@octokit/types':
         specifier: ^19.0.0
         version: 19.0.0
@@ -1139,6 +1181,9 @@ importers:
       '@effected/source':
         specifier: workspace:^
         version: link:../source
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
       '@effected/templates':
         specifier: workspace:^
         version: link:../templates
@@ -1212,6 +1257,10 @@ importers:
         version: 7.1.2
 
   packages/glob:
+    dependencies:
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -1233,6 +1282,10 @@ importers:
         version: 7.1.2
 
   packages/http:
+    dependencies:
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -1255,6 +1308,9 @@ importers:
       '@effected/crypto':
         specifier: workspace:^
         version: link:../crypto
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -1286,6 +1342,9 @@ importers:
       '@effected/source':
         specifier: workspace:^
         version: link:../source
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -1301,6 +1360,10 @@ importers:
         version: 7.1.2
 
   packages/jsonl:
+    dependencies:
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -1332,6 +1395,9 @@ importers:
       '@effected/http':
         specifier: workspace:^
         version: link:../http
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -1357,6 +1423,9 @@ importers:
       '@effected/source':
         specifier: workspace:^
         version: link:../source
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -1384,6 +1453,10 @@ importers:
         version: 7.1.2
 
   packages/lockfiles:
+    dependencies:
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -1423,6 +1496,10 @@ importers:
         version: 7.1.2
 
   packages/lsp:
+    dependencies:
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -1466,6 +1543,9 @@ importers:
       '@effected/source':
         specifier: workspace:^
         version: link:../source
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -1503,6 +1583,9 @@ importers:
       '@effected/markdown':
         specifier: workspace:^
         version: link:../markdown
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
       '@effected/yaml':
         specifier: workspace:^
         version: link:../yaml
@@ -1580,6 +1663,9 @@ importers:
       '@effected/source':
         specifier: workspace:^
         version: link:../source
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -1638,6 +1724,9 @@ importers:
       '@effected/http':
         specifier: workspace:^
         version: link:../http
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -1678,6 +1767,9 @@ importers:
       '@effected/http':
         specifier: workspace:^
         version: link:../http
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -1706,6 +1798,9 @@ importers:
       '@effected/jwt':
         specifier: workspace:^
         version: link:../jwt
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -1740,6 +1835,9 @@ importers:
       '@effected/spdx':
         specifier: workspace:^
         version: link:../spdx
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -1853,6 +1951,9 @@ importers:
       '@effected/glob':
         specifier: workspace:^
         version: link:../glob
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
       '@effected/walker':
         specifier: workspace:^
         version: link:../walker
@@ -1908,6 +2009,9 @@ importers:
       '@effected/semver':
         specifier: workspace:^
         version: link:../semver
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -1936,6 +2040,9 @@ importers:
       '@effected/http':
         specifier: workspace:^
         version: link:../http
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -1967,6 +2074,9 @@ importers:
       '@effected/spdx':
         specifier: workspace:^
         version: link:../spdx
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
       '@sigstore/bundle':
         specifier: ^5.0.0
         version: 5.0.1
@@ -1991,6 +2101,10 @@ importers:
         version: 7.1.2
 
   packages/schema-org:
+    dependencies:
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -2019,6 +2133,9 @@ importers:
       '@effected/semver':
         specifier: workspace:*
         version: link:../semver
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -2040,6 +2157,10 @@ importers:
         version: 7.1.2
 
   packages/semver:
+    dependencies:
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -2058,6 +2179,10 @@ importers:
         version: 7.1.2
 
   packages/shell:
+    dependencies:
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -2094,6 +2219,10 @@ importers:
         version: 7.1.2
 
   packages/spdx:
+    dependencies:
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -2125,6 +2254,9 @@ importers:
       '@effect/sql-sqlite-node':
         specifier: 4.2.2
         version: 4.2.2(effect@4.2.2)
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -2145,11 +2277,32 @@ importers:
         specifier: catalog:effected
         version: 7.1.2
 
+  packages/telemetry:
+    devDependencies:
+      '@effect/vitest':
+        specifier: catalog:effected
+        version: 4.2.2(effect@4.2.2)(vitest@5.1.2)
+      '@effected/testing':
+        specifier: workspace:*
+        version: link:../testing
+      '@types/node':
+        specifier: catalog:effected
+        version: 26.6.12
+      effect:
+        specifier: catalog:effected
+        version: 4.2.2
+      typescript:
+        specifier: catalog:effected
+        version: 7.1.2
+
   packages/templates:
     dependencies:
       '@effected/files':
         specifier: workspace:^
         version: link:../files
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -2193,6 +2346,9 @@ importers:
       '@effected/source':
         specifier: workspace:^
         version: link:../source
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -2214,6 +2370,10 @@ importers:
         version: 7.1.2
 
   packages/tsconfig-json:
+    dependencies:
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -2241,6 +2401,10 @@ importers:
         version: 7.1.2
 
   packages/walker:
+    dependencies:
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -2269,6 +2433,9 @@ importers:
       '@effected/crypto':
         specifier: workspace:^
         version: link:../crypto
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -2327,6 +2494,9 @@ importers:
       '@effected/semver':
         specifier: workspace:^
         version: link:../semver
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
       '@effected/walker':
         specifier: workspace:^
         version: link:../walker
@@ -2357,6 +2527,10 @@ importers:
         version: 7.1.2
 
   packages/xdg:
+    dependencies:
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -2397,6 +2571,9 @@ importers:
       '@effected/source':
         specifier: workspace:^
         version: link:../source
+      '@effected/telemetry':
+        specifier: workspace:^
+        version: link:../telemetry
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -2569,6 +2746,9 @@ importers:
       '@effected/store':
         specifier: workspace:*
         version: link:../packages/store
+      '@effected/telemetry':
+        specifier: workspace:*
+        version: link:../packages/telemetry
       '@effected/templates':
         specifier: workspace:*
         version: link:../packages/templates

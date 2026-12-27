@@ -1,5 +1,6 @@
 import type { AnnotationProperties } from "@effected/github-commands";
 import { CommandNeutralizer, WorkflowCommand } from "@effected/github-commands";
+import { observeExit, observeSpawn } from "@effected/telemetry";
 import type { Cause, PlatformError } from "effect";
 import {
 	Cause as CauseModule,
@@ -26,7 +27,7 @@ import * as CappedLines from "./internal/cappedLines.js";
 import { causeReason } from "./internal/causeReason.js";
 import { commandFailure } from "./internal/commandFailure.js";
 import { outputShows } from "./internal/failureOutput.js";
-import { observeExit, observeSpawn, spawnStart } from "./internal/metrics.js";
+import { spawns } from "./internal/metrics.js";
 import type { StepFrame, StepOutcome } from "./internal/stepLog.js";
 import * as StepLog from "./internal/stepLog.js";
 
@@ -603,8 +604,8 @@ export const runCommand = (
 			// logger: core's `tracerLogger` would make each one an event of the span the call runs in. A step captures
 			// a `Console` line as detail just as it does a log line, and they show when an Info line would.
 			const shows = yield* outputShows("Info");
-			const start = yield* spawnStart;
-			const handle = yield* observeSpawn(spawner.spawn(command));
+			const start = yield* Clock.currentTimeNanos;
+			const handle = yield* observeSpawn(spawns, spawner.spawn(command));
 			const collected: Record<"stdout" | "stderr", Array<string>> = { stdout: [], stderr: [] };
 			const read = (name: "stdout" | "stderr") => {
 				const chunks = collected[name];
@@ -630,7 +631,7 @@ export const runCommand = (
 			const [, code] = yield* Effect.all(
 				[
 					Effect.raceFirst(readers, Effect.andThen(Deferred.await(exited), Effect.sleep(drain))),
-					Effect.tap(observeExit(handle, start), () => Deferred.succeed(exited, undefined)),
+					Effect.tap(observeExit(spawns, handle, start), () => Deferred.succeed(exited, undefined)),
 				],
 				{ concurrency: "unbounded" },
 			);

@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import type { Scope } from "effect";
 import { Duration, Effect, Schema, Semaphore } from "effect";
 
@@ -191,6 +192,8 @@ export class Exclusive {
 				},
 			}),
 		);
-		return this.semaphore.withPermit(Effect.uninterruptible(lane)).pipe(Effect.withSpan("effected.kit.Exclusive.run"));
+		return this.semaphore
+			.withPermit(Effect.uninterruptible(lane))
+			.pipe(sealSpan, Effect.withSpan("effected.kit.Exclusive.run"));
 	};
 }

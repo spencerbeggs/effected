@@ -2,7 +2,7 @@
 
 schema.org vocabulary as Effect Schema classes, a `JsonLdDocument` that assembles them into one JSON-LD document, a script-safe serializer, and offline conformance validation against the vendored vocabulary.
 
-**Pure tier:** `dependencies: {}`, peer-depends on `effect` only, no IO, `"sideEffects": false`. The vendored vocabulary is a compiled TypeScript literal, never a file read — if validation ever needed to *fetch* the vocabulary this would become a boundary package. Never add a filesystem, network or clock dependency.
+**Pure tier:** the one dependency is `@effected/telemetry` (which itself depends only on `effect`), peer-depends on `effect` only, no IO, `"sideEffects": false`. The vendored vocabulary is a compiled TypeScript literal, never a file read — if validation ever needed to *fetch* the vocabulary this would become a boundary package. Never add a filesystem, network or clock dependency.
 
 **Design docs:**
 

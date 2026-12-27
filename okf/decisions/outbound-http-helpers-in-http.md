@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: The outbound HTTP helpers live in @effected/http, an HTTP package, not a shared telemetry package
-description: "The outbound HTTP metric family's recording rule and the propagation-off client, copied into five metrics modules and inlined at thirteen client sites, move into @effected/http as HttpMetrics and HttpTracing; each package keeps its own instruments. The subprocess recording module stays copied, held by a root drift test, because it is not HTTP."
+description: "The outbound HTTP metric family's recording rule and the propagation-off client, copied into five metrics modules and inlined at thirteen client sites, move into @effected/http as HttpMetrics and HttpTracing; each package keeps its own instruments. The subprocess recording module did not move with them, because it is not HTTP; it now lives in @effected/telemetry."
 status: stable
 tags:
   - architecture
@@ -22,17 +22,17 @@ sources:
     resource: ../../packages/http/src/HttpMetrics.ts
   - id: http-tracing
     resource: ../../packages/http/src/HttpTracing.ts
-  - id: spawn-metrics-copies
-    resource: ../../__test__/spawn-metrics-copies.test.ts
+  - id: shared-package
+    resource: ./shared-telemetry-package.md
   - id: core-http-client
     resource: ../../.repos/effect/packages/effect/src/http/HttpClient.ts
     title: "TracerPropagationEnabled is a Context.Reference; core ships no client combinator for it and no HTTP metrics"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T18:27:13Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: db1360afbd262241
+    body: c503c0ff7e27ecae
   verified:
     by: human:spencer
     at: 2026-12-14T18:36:57Z
@@ -58,7 +58,7 @@ Both helpers move into [`@effected/http`](../modules/http.md), and every copy mo
 
 `@effected/http` is an HTTP package, not the telemetry package the earlier ruling forbade: it owns HTTP behaviour (bounded body reads, the client every third-party call goes through) and records only the HTTP family, on instruments it is handed. It stays boundary tier with `effect` its only peer and no `node:` import, so `jwt` and `s3` keep running on workerd. Each consumer takes it as a regular `workspace:^` dependency: it holds no service and no shared instance.
 
-The subprocess recording module (`observeSpawn`, `observeExit`) is not HTTP, so it does not move. It stays copied in `commands`, `git` and `github-actions`, and the root `spawn-metrics-copies` test compares the copies as code and fails when they drift.[^spawn-metrics-copies]
+The subprocess recording module (`observeSpawn`, `observeExit`) is not HTTP, so it did not move here. It stayed copied in `commands`, `git` and `github-actions` until [the shared telemetry package](shared-telemetry-package.md) was allowed, and lives there now. The two HTTP helpers stay in `http`.[^shared-package]
 
 ## Consequences
 
@@ -72,4 +72,4 @@ The subprocess recording module (`observeSpawn`, `observeExit`) is not HTTP, so 
 [^core-http-client]: `.repos/effect/packages/effect/src/http/HttpClient.ts` — `TracerPropagationEnabled`, `transform`
 [^http-tracing]: `packages/http/src/HttpTracing.ts`
 [^http-metrics]: `packages/http/src/HttpMetrics.ts`
-[^spawn-metrics-copies]: `__test__/spawn-metrics-copies.test.ts`
+[^shared-package]: [A shared telemetry package, and still no wrapper](shared-telemetry-package.md)

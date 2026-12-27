@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import type { Redacted } from "effect";
 import { Clock, Config, Context, Effect, Layer, Option, Schema, Stream } from "effect";
 import { HttpClient } from "effect/http";
@@ -667,7 +668,7 @@ export const makeClientShape = (
 			yield* Effect.annotateCurrentSpan({ [Attr.route]: route });
 			const response = yield* transport.request<Rest.Data<R>>(route, route, params as Record<string, unknown>);
 			return response.data;
-		});
+		}, sealSpan);
 
 		const decodeWith =
 			<A, I>(route: string, schema: Schema.Codec<A, I>) =>
@@ -686,7 +687,7 @@ export const makeClientShape = (
 			yield* Effect.annotateCurrentSpan({ [Attr.route]: route });
 			const response = yield* transport.request<unknown>(route, route, params);
 			return yield* decodeWith(route, schema)(response.data);
-		});
+		}, sealSpan);
 
 		// The release-asset upload channel: the one request that leaves the API
 		// host, to the upload host derived from the CONFIGURED base. It is not on
@@ -724,7 +725,7 @@ export const makeClientShape = (
 				[Attr.maxPages]: options?.maxPages ?? -1,
 			});
 			return yield* Stream.runCollect(paginateStream(route, params, options));
-		});
+		}, sealSpan);
 
 		const graphql = Effect.fn("effected.github.GitHubClient.graphql")(function* <A, V extends Record<string, unknown>>(
 			document: GraphQLDocument<A, V>,
@@ -744,7 +745,7 @@ export const makeClientShape = (
 					Effect.fail(GitHubGraphQLError.decode(document.name, "response did not match its schema", error)),
 				),
 			);
-		});
+		}, sealSpan);
 
 		// Carry the upload channel on the shape, off its public type
 		// (`internal/uploads.ts`).

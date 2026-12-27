@@ -1,5 +1,6 @@
 import type { NpmConfig, RegistryReadError } from "@effected/npm";
 import { NpmRegistry } from "@effected/npm";
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, Layer, Option } from "effect";
 
 /**
@@ -70,7 +71,7 @@ export class RegistryVersions extends Context.Service<RegistryVersions, Registry
 					) {
 						const versions = yield* registry.versions(name, config.targetFor(name));
 						return Option.isSome(versions) && versions.value.includes(version);
-					}),
+					}, sealSpan),
 				};
 			}),
 		);

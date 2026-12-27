@@ -36,7 +36,7 @@ npm install @effected/s3 effect
 pnpm add @effected/s3 effect
 ```
 
-On Node, requires Node.js >=24.11.0; it also runs on Cloudflare Workers and any other runtime with `fetch` and WebCrypto. `effect` v4 is the only peer; `@effected/crypto` is the only dependency. All `@effected/*` packages are ESM-only.
+On Node, requires Node.js >=24.11.0; it also runs on Cloudflare Workers and any other runtime with `fetch` and WebCrypto. `effect` v4 is the only peer; the dependencies are `@effected/crypto`, `@effected/http` and `@effected/telemetry`. All `@effected/*` packages are ESM-only.
 
 ## What to provide
 

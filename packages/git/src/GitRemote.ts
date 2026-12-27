@@ -28,6 +28,7 @@
 // remotes by real path, so it requires `FileSystem` and `Path` in R. Every
 // other member is a plain function.
 
+import { sealSpan } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import { dual } from "effect/Function";
@@ -1072,7 +1073,7 @@ export class GitRemote {
 		if (Option.isNone(left) || Option.isNone(right)) return false;
 		const real = yield* Effect.all([realOrLexical(fs, path, left.value), realOrLexical(fs, path, right.value)]);
 		return real[0] === real[1];
-	});
+	}, sealSpan);
 
 	/**
 	 * The repository path a remote names: the path with, in order, a URL's

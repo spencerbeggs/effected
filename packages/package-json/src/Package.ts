@@ -8,12 +8,12 @@
 import { CatalogResolver, DependencySpecifier, WorkspaceResolver } from "@effected/npm";
 import type { InvalidVersionError } from "@effected/semver";
 import { SemVer } from "@effected/semver";
+import { sealSpan, unveiled, veil } from "@effected/telemetry";
 import { Effect, Function as Fn, HashMap, Option, Pipeable, Schema, SchemaTransformation } from "effect";
 import { Dependency } from "./Dependency.js";
 import { DevEnginesSchema } from "./DevEngines.js";
 import { Funding } from "./Funding.js";
 import { renderJson, resolveFormatOptions } from "./internal/format.js";
-import { unveiled, veil } from "./internal/veil.js";
 import { makeWire } from "./internal/wire.js";
 import { InvalidSpdxLicenseError, SpdxLicense, isValidSpdx } from "./License.js";
 import { PackageManager } from "./PackageManager.js";
@@ -24,7 +24,7 @@ import { Bugs, Repository } from "./Repository.js";
 // What a resolve span may see in place of a failure or defect: `CatalogResolver.standIn`, which withholds whatever a
 // subprocess catalog resolver's child printed (an assembly error's hook cause, a resolution error's cause, a command
 // error elected to a defect). An error crosses every span above the one that veiled it, so `@effected/npm`'s own
-// veiled `Manifest.resolve` does not cover these spans. See `internal/veil.ts`.
+// veiled `Manifest.resolve` does not cover these spans. See `veil` in `@effected/telemetry`.
 const veiled = veil(CatalogResolver.standIn);
 
 // ── Field codecs ────────────────────────────────────────────────────────────
@@ -276,7 +276,7 @@ export class Package extends Schema.Class<Package>("Package")({
 		return yield* Schema.decodeUnknownEffect(Package.schema)(input).pipe(
 			Effect.catchTag("SchemaError", (cause) => new PackageDecodeError({ cause })),
 		);
-	});
+	}, sealSpan);
 
 	// ── Computed getters ──────────────────────────────────────────────────
 
@@ -346,7 +346,7 @@ export class Package extends Schema.Class<Package>("Package")({
 		Effect.fn("effected.package_json.Package.setVersion")(function* (pkg: Package, version: string) {
 			const semver = yield* SemVer.parse(version);
 			return pkg.copyWith({ version: semver });
-		}),
+		}, sealSpan),
 	);
 
 	/** Set the package name. Fails with `InvalidPackageNameError`. Dual API. */
@@ -360,7 +360,7 @@ export class Package extends Schema.Class<Package>("Package")({
 				return yield* new InvalidPackageNameError({ input: name });
 			}
 			return pkg.copyWith({ name: name as PackageName });
-		}),
+		}, sealSpan),
 	);
 
 	/** Set the license from an SPDX string. Fails with `InvalidSpdxLicenseError`. Dual API. */
@@ -374,7 +374,7 @@ export class Package extends Schema.Class<Package>("Package")({
 				return yield* new InvalidSpdxLicenseError({ input: license });
 			}
 			return pkg.copyWith({ license: license as SpdxLicense });
-		}),
+		}, sealSpan),
 	);
 
 	/** Add or replace a `dependencies` entry. Dual API. */

@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option, Result, Schema } from "effect";
 import { FOREIGN_PREFIX_SET } from "./internal/vocabulary.js";
 import type { JsonLdDocument, JsonLdNode } from "./JsonLdDocument.js";
@@ -449,5 +450,6 @@ export class Conformance {
 	static readonly validate = Effect.fn("effected.schema_org.Conformance.validate")(
 		(graph: JsonLdDocument, options?: ConformanceOptions) =>
 			Effect.fromResult(Conformance.validateResult(graph, options)),
+		sealSpan,
 	);
 }

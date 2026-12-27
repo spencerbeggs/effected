@@ -30,10 +30,10 @@ sources:
     resource: ../../packages/schemastore/__test__/struct-with-additional.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T17:55:00Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: b58559096e45d1ac
+    body: 93d91907eaee0a93
 ---
 
 # @effected/schemastore
@@ -73,7 +73,9 @@ JSON.
 
 ## Tier and dependencies: boundary (integrated 2026-08-04 → 2026-09-15)
 
-`@effected/semver` is the only runtime dependency — regular, not peer —
+The runtime dependencies are `@effected/files`,
+[`@effected/telemetry`](telemetry.md) (which itself depends only on
+`effect`) and `@effected/semver` — the last regular, not peer —
 backing version ordering and label validation, with no `SemVer` type
 surfacing in the public API; `effect` is the peer.[^package-json] No
 third-party runtime dependency remains: `ajv` and `ajv-formats` moved
@@ -774,8 +776,8 @@ the statics-only justification recorded in
 [no barrel re-exports](../conventions/no-barrel-re-exports.md#a-sanctioned-grouped-statics-container-is-a-class-not-an-as-const-object).
 
 [^package-json]: `packages/schemastore/package.json` —
-    `@effected/semver` as the only regular dependency, `effect` as the
-    peer; `@effect/platform-node` as a devDependency.
+    `@effected/files`, `@effected/semver` and `@effected/telemetry` as the
+    regular dependencies, `effect` as the peer; `@effect/platform-node` as a devDependency.
 [^entrypoint]: `packages/schemastore/src/index.ts` — the entrypoint's
     one-module-per-concept export list; nothing below it re-exports.
 [^keyword-families]: `packages/schemastore/src/KeywordFamilies.ts` — the

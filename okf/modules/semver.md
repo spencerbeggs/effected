@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-11-10T00:30:06Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 9a2a046d6f0609f4
+    body: e335c4bd8b514ba7
 ---
 
 # semver
@@ -23,7 +23,7 @@ x-okfit-integrity:
 
 ## Tier and dependency posture
 
-[Pure tier](../glossary/library-tier.md): `effect` is the only peer, no IO anywhere, `"sideEffects": false`, and no cross-`@effected` edges. The dependency direction is one-way — downstream packages depend on semver, never the reverse.
+[Pure tier](../glossary/library-tier.md): `effect` is the only peer, no IO anywhere, `"sideEffects": false`, and one cross-`@effected` edge, a regular dependency on [`telemetry`](telemetry.md), which itself depends only on `effect`. The dependency direction is one-way — downstream packages depend on semver, never the reverse.
 
 ## Module layout
 

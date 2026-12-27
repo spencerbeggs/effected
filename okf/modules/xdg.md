@@ -1,7 +1,7 @@
 ---
 type: Module
 title: xdg
-description: XDG Base Directory resolution -- turning the environment into namespaced, precedence-ordered application directories and a config-file resolver chain, with no database and no runtime dependencies.
+description: XDG Base Directory resolution -- turning the environment into namespaced, precedence-ordered application directories and a config-file resolver chain, with no database and one runtime dependency, `@effected/telemetry`.
 status: stable
 x-okfit-kind: package
 resource: ../../packages/xdg
@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/xdg/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T19:41:38Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 56d645d35eb45fcd
+    body: f9caf7e55469a52a
 ---
 
 # xdg
@@ -39,7 +39,8 @@ peer and no platform-node devDependency even in
 tests.[^xdg-package-json] `peerDependencies` is `effect`,
 `@effected/walker` and `@effected/config-file`, plus `@effected/glob`,
 `@effected/jsonc`, `@effected/toml` and `@effected/yaml`, which those two
-bring into the closure; there are **no runtime dependencies**. The two
+bring into the closure; the **one runtime dependency** is
+[`@effected/telemetry`](telemetry.md), which itself depends only on `effect`. The two
 direct workspace edges, `walker` and `config-file`, are boundary→boundary
 and therefore non-propagating; the other four are pure-tier peers that
 complete the closure. `walker` depends on nothing, keeping the graph acyclic,
@@ -319,6 +320,6 @@ zero-warning `dist/prod/issues.json` via `pnpm build --filter
 [^xdg-package-json]: `packages/xdg/package.json` — `peerDependencies`
     lists `effect`, `@effected/walker`, `@effected/config-file`,
     `@effected/glob`, `@effected/jsonc`, `@effected/toml` and
-    `@effected/yaml`; no `dependencies` block.
+    `@effected/yaml`; `dependencies` lists `@effected/telemetry`.
 [^xdg-claude-md]: `packages/xdg/CLAUDE.md` — module layout and the
     resolve-once-at-construction design.

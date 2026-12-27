@@ -55,6 +55,7 @@
 		"@effected/package-json": "workspace:^",
 		"@effected/pnpm": "workspace:^",
 		"@effected/semver": "workspace:^",
+		"@effected/telemetry": "workspace:^",
 		"@effected/walker": "workspace:^",
 		"@effected/yaml": "workspace:^"
 	},

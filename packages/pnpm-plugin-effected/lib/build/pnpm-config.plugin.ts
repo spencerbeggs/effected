@@ -396,6 +396,11 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					peer: { value: "^0.26.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
+				"@effected/telemetry": {
+					dependency: "^0.1.0",
+					peer: { value: "^0.1.0", strategy: "lock-minor" },
+					source: "workspace",
+				},
 				"@effected/source": {
 					dependency: "^0.5.1",
 					peer: { value: "^0.5.0", strategy: "lock-minor" },

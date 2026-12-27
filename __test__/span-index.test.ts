@@ -17,10 +17,13 @@ import {
 	scanAttrShadows,
 	scanAttributes,
 	scanExportedInterfaces,
+	scanExportedVeils,
 	scanMetricFamilies,
 	scanMetricTags,
 	scanMetrics,
 	scanSpans,
+	scanUntaggedUpdates,
+	scanUnusedSealAllows,
 	sourceFiles,
 	telemetrySegment,
 	violations,
@@ -47,6 +50,7 @@ describe("scanSpans", () => {
 			line: 1,
 			name: "effected.yaml.Yaml.parse",
 			level: "Info",
+			protection: "bare",
 		});
 	});
 
@@ -73,7 +77,7 @@ describe("scanSpans", () => {
 		assert.strictEqual(sites[0]?.line, 1);
 		assert.strictEqual(sites[1]?.name, undefined);
 		assert.strictEqual(sites[1]?.line, 3);
-		const found = violations(sites);
+		const found = violations(sites).filter((line) => line.includes("a span name must be"));
 		assert.strictEqual(found.length, 2);
 		assert.include(found[0], "src/X.ts:1");
 		assert.include(found[1], "src/X.ts:3");
@@ -141,7 +145,7 @@ describe("scanSpans", () => {
 
 describe("violations", () => {
 	const site = (name: string | undefined, pkg = "yaml", line = 1) =>
-		({ pkg, file: "src/F.ts", line, name, level: "Info" }) as const;
+		({ pkg, file: "src/F.ts", line, name, level: "Info", protection: "sealed" }) as const;
 
 	it("accepts a well-formed name", () => {
 		assert.deepStrictEqual(violations([site("effected.yaml.Yaml.parse")]), []);
@@ -186,8 +190,8 @@ describe("violations", () => {
 
 describe("render", () => {
 	const sites = [
-		{ pkg: "yaml", file: "src/B.ts", line: 4, name: "effected.yaml.B.run", level: "Debug" },
-		{ pkg: "yaml", file: "src/A.ts", line: 2, name: "effected.yaml.A.run", level: "Info" },
+		{ pkg: "yaml", file: "src/B.ts", line: 4, name: "effected.yaml.B.run", level: "Debug", protection: "veiled" },
+		{ pkg: "yaml", file: "src/A.ts", line: 2, name: "effected.yaml.A.run", level: "Info", protection: "sealed" },
 	] as const;
 
 	it("is byte-deterministic regardless of input order", () => {
@@ -200,7 +204,245 @@ describe("render", () => {
 		assert.isTrue(out.endsWith("\n"));
 		assert.isFalse(out.includes("\r"));
 		assert.isBelow(out.indexOf("effected.yaml.A.run"), out.indexOf("effected.yaml.B.run"));
-		assert.include(out, "| Name | Level | File |");
+		assert.include(out, "| Name | Level | Exit | File |");
+	});
+
+	it("shows how each span's exit is protected, with the reason of an exempt one", () => {
+		const exempt = {
+			pkg: "yaml",
+			file: "src/C.ts",
+			line: 1,
+			name: "effected.yaml.C.run",
+			level: "Info",
+			protection: "unread",
+			sealExempt: "sealed in D.ts | E.ts",
+		} as const;
+		const out = render("yaml", [...sites, exempt]);
+		assert.include(out, "| `effected.yaml.A.run` | Info | sealed | `src/A.ts` |");
+		assert.include(out, "| `effected.yaml.B.run` | Debug | veiled | `src/B.ts` |");
+		assert.include(out, "| `effected.yaml.C.run` | Info | not read: sealed in D.ts \\| E.ts | `src/C.ts` |");
+	});
+});
+
+describe("the seal rule", () => {
+	const IMPORTS = [
+		`import { sealSpan, unveil, veil } from "@effected/telemetry";`,
+		`import { OutputVeil } from "@effected/commands";`,
+	].join("\n");
+	/** The protection of each span of `code`, by the last part of its name, under the kit's imports. */
+	const read = (code: string, imports = IMPORTS, veils?: ReadonlySet<string>): Record<string, string> =>
+		Object.fromEntries(
+			scanSpans("a", "packages/a/src/A.ts", `${imports}\n${code}`, veils).map((site) => [
+				site.name?.split(".").at(-1) ?? "(none)",
+				site.protection,
+			]),
+		);
+	const fn = (rest: string) => read(`const f = Effect.fn("effected.a.A.f")(${rest});`).f;
+	const pipe = (steps: string) => read(`const x = self.pipe(${steps}, Effect.withSpan("effected.a.A.f"));`).f;
+
+	it("reads a seal or a veil among the pipeables of Effect.fn", () => {
+		assert.strictEqual(fn("function* () {}, sealSpan"), "sealed");
+		assert.strictEqual(fn("function* () {\n\treturn 1;\n}, sealSpan, "), "sealed");
+		assert.strictEqual(fn("function* <A, E>(a: Map<A, E>): Fn<A, E> {}, sealSpan"), "sealed");
+		assert.strictEqual(fn("function* () {}, Effect.scoped, sealSpan"), "sealed");
+		assert.strictEqual(fn("function* () {}, /* why */ sealSpan // last\n"), "sealed");
+		assert.strictEqual(fn("body, veil(standIn)"), "veiled");
+		assert.strictEqual(fn("body, veil((e) => (e instanceof X ? X.make({ a: 1 }) : e))"), "veiled");
+		assert.strictEqual(fn("body, OutputVeil.veil(standIn)"), "veiled");
+		assert.strictEqual(fn("body, OutputVeil.veil()"), "veiled");
+		assert.deepStrictEqual(read(`Effect.fn("effected.a.A.f", { level: "Debug" })<[a: B], C>(body, sealSpan)`), {
+			f: "sealed",
+		});
+	});
+
+	it("reads a seal or a veil before Effect.withSpan in its pipeline", () => {
+		assert.strictEqual(pipe("sealSpan"), "sealed");
+		assert.strictEqual(pipe("Effect.asVoid, sealSpan"), "sealed");
+		assert.strictEqual(pipe("Effect.asVoid, veil(standIn)"), "veiled");
+		assert.deepStrictEqual(
+			read(
+				[
+					`pipe(self, sealSpan, Effect.withSpan("effected.a.A.data"));`,
+					`self.pipe(Effect.asVoid).pipe(sealSpan)\n\t.pipe(Effect.withSpan("effected.a.A.chain", { level: "Debug" }));`,
+					`self.pipe(sealSpan, Effect.withSpanScoped("effected.a.A.scoped"));`,
+				].join("\n"),
+			),
+			{ data: "sealed", chain: "sealed", scoped: "sealed" },
+		);
+	});
+
+	it("reports a site with neither", () => {
+		assert.strictEqual(fn("function* () {}"), "bare");
+		assert.strictEqual(fn("function* () {}, Effect.scoped"), "bare");
+		assert.strictEqual(pipe("Effect.asVoid"), "bare");
+		// Last only: a later step the reader cannot follow may open a span of its own and take the seal.
+		assert.strictEqual(fn("function* () {}, sealSpan, Effect.scoped"), "bare");
+		assert.strictEqual(pipe("sealSpan, traced(1)"), "bare");
+		assert.strictEqual(pipe("sealSpan, Effect.asVoid"), "bare");
+		assert.deepStrictEqual(
+			read(
+				[
+					`self.pipe(Effect.withSpan("effected.a.A.first"), sealSpan);`,
+					`Effect.withSpan(self, "effected.a.A.dataFirst");`,
+					`pipe(sealSpan, Effect.withSpan("effected.a.A.self"));`,
+				].join("\n"),
+			),
+			{ first: "bare", dataFirst: "bare", self: "bare" },
+		);
+	});
+
+	it("takes no seal from a string, a comment, another call's arguments or a nested function", () => {
+		assert.strictEqual(fn("function* () {}, 'sealSpan'"), "bare");
+		assert.strictEqual(fn("function* () {} /* , sealSpan */"), "bare");
+		assert.strictEqual(fn("function* () {}, // sealSpan\n Effect.scoped"), "bare");
+		assert.strictEqual(fn("function* () {}, Effect.tap(sealSpan)"), "bare");
+		assert.strictEqual(fn("function* () {}, wrap(veil(standIn))"), "bare");
+		assert.strictEqual(fn("function* () { yield* self.pipe(sealSpan); }"), "bare");
+		assert.strictEqual(fn("sealSpan"), "bare");
+		assert.strictEqual(fn("body, other.sealSpan"), "bare");
+		assert.strictEqual(pipe("Effect.flatMap(() => next.pipe(sealSpan))"), "bare");
+	});
+
+	it("keeps nested spans apart, whichever of the two is sealed", () => {
+		const nested = (inner: string, outer: string) =>
+			read(
+				`Effect.fn("effected.a.A.outer")(function* () {\n\tyield* Effect.fn("effected.a.A.inner")(body${inner})();\n}${outer});`,
+			);
+		assert.deepStrictEqual(nested(", sealSpan", ""), { outer: "bare", inner: "sealed" });
+		assert.deepStrictEqual(nested("", ", sealSpan"), { outer: "sealed", inner: "bare" });
+	});
+
+	it("takes no seal that applies to another span", () => {
+		assert.deepStrictEqual(
+			read(`self.pipe(sealSpan, Effect.withSpan("effected.a.A.inner"), Effect.withSpan("effected.a.A.outer"));`),
+			{ inner: "sealed", outer: "bare" },
+		);
+		assert.strictEqual(fn(`body, sealSpan, Effect.withSpan("effected.a.A.inner")`), "bare");
+		assert.strictEqual(pipe("sealSpan, Effect.withParentSpan(other)"), "bare");
+		assert.strictEqual(pipe("sealSpan, Effect.provideService(Tracer.ParentSpan, other)"), "bare");
+		assert.strictEqual(pipe(`sealSpan, (self) => self.pipe(Effect.withSpan("effected.a.A.inner"))`), "bare");
+	});
+
+	it("takes a veil only as the last step inside the span", () => {
+		assert.strictEqual(pipe("veil(standIn), unveil"), "bare");
+		assert.strictEqual(pipe("veil(standIn), Effect.andThen(secret)"), "bare");
+		assert.strictEqual(fn("body, veil(standIn), Effect.scoped"), "bare");
+		assert.strictEqual(fn("body, veil"), "bare");
+		assert.deepStrictEqual(read(`self.pipe(veil(standIn), Effect.withSpanScoped("effected.a.A.scoped"));`), {
+			scoped: "bare",
+		});
+	});
+
+	it("recognises the functions by their import, under an alias, never by name alone", () => {
+		const site = `Effect.fn("effected.a.A.f")(body, sealSpan)`;
+		assert.strictEqual(read(site).f, "sealed");
+		assert.strictEqual(read(site, "").f, "bare");
+		assert.strictEqual(read(site, `import { sealSpan } from "./sealSpan.js";`).f, "bare");
+		assert.strictEqual(read(`const g = (sealSpan: Wrap) => ${site};`).f, "bare");
+		assert.strictEqual(read(site, `import { veil as sealSpan } from "@effected/telemetry";`).f, "bare");
+		assert.strictEqual(
+			read(`Effect.fn("effected.a.A.f")(body, seal)`, `import { sealSpan as seal } from "@effected/telemetry";`).f,
+			"sealed",
+		);
+	});
+
+	it("resolves a veil bound to a const, in the file or exported by another", () => {
+		const site = `Effect.fn("effected.a.A.f")(body, hidden)`;
+		assert.strictEqual(read(`const hidden = veil(standIn);\n${site}`).f, "veiled");
+		assert.strictEqual(read(`const hidden: Veil = OutputVeil.veil(standIn);\n${site}`).f, "veiled");
+		assert.strictEqual(read(`let hidden = veil(standIn);\n${site}`).f, "bare");
+		assert.strictEqual(read(`const hidden = wrap(standIn);\n${site}`).f, "bare");
+		assert.strictEqual(read(`const hidden = veil(standIn);\nconst g = (hidden: Wrap) => ${site};`).f, "bare");
+
+		const exported = new Set(
+			scanExportedVeils(
+				"packages/a/src/internal/veils.ts",
+				`${IMPORTS}\nexport const hidden = veil(standIn);\nexport const plain = wrap(veil(standIn));\nconst local = veil(standIn);`,
+			),
+		);
+		assert.deepStrictEqual([...exported], ["packages/a/src/internal/veils#hidden"]);
+		const from = (path: string, name = "hidden") =>
+			read(site, `import { ${name === "hidden" ? name : `${name} as hidden`} } from "${path}";`, exported).f;
+		assert.strictEqual(from("./internal/veils.js"), "veiled");
+		assert.strictEqual(from("./internal/veils.js", "plain"), "bare");
+		assert.strictEqual(from("./veils.js"), "bare");
+	});
+
+	it("reads a generator body that returns the sealed or veiled effect itself", () => {
+		const veiled = (body: string) =>
+			read(`const veiled = veil(standIn);\nEffect.fn("effected.a.A.f")(function* <A>(a: A) {${body}});`).f;
+		assert.strictEqual(veiled("const fs = yield* FileSystem.FileSystem; return yield* veiled(work(a));"), "veiled");
+		assert.strictEqual(veiled("yield* prepare(a); return yield* sealSpan(work(a));"), "sealed");
+		// A failure raised before the veil, a second return, and a value made of the veiled one all reach the span.
+		assert.strictEqual(veiled("yield* prepare(a); return yield* veiled(work(a));"), "bare");
+		assert.strictEqual(veiled("if (a) return secret; return yield* sealSpan(work(a));"), "bare");
+		assert.strictEqual(veiled("if (a) { return secret; } return yield* sealSpan(work(a));"), "bare");
+		assert.strictEqual(veiled("return yield* sealSpan(work(a)).pipe(Effect.as(secret));"), "bare");
+		assert.strictEqual(veiled("return yield* wrap(sealSpan(work(a)));"), "bare");
+		assert.strictEqual(veiled("yield* sealSpan(work(a));"), "bare");
+	});
+
+	it("reports a bare site, naming file, line and span", () => {
+		const found = violations(scanSpans("a", "packages/a/src/A.ts", `\nEffect.fn("effected.a.A.f")(function* () {});`));
+		assert.strictEqual(found.length, 1);
+		assert.include(found[0], 'packages/a/src/A.ts:2: span "effected.a.A.f" is neither sealed nor veiled');
+	});
+
+	describe("span-seal-allow", () => {
+		const VALUE = `resolver({ trace: Effect.fn("effected.a.A.f") });`;
+		const problems = (code: string) => {
+			const text = `${IMPORTS}\n${code}`;
+			const sites = scanSpans("a", "packages/a/src/A.ts", text);
+			return [...violations(sites), ...scanUnusedSealAllows("packages/a/src/A.ts", text, sites)];
+		};
+
+		it("exempts, with a reason, only a span whose body is applied elsewhere", () => {
+			for (const site of [
+				VALUE,
+				`Effect.useSpan("effected.a.A.f", (span) => work(span));`,
+				`const span = Effect.makeSpan("effected.a.A.f");`,
+				`const traced = Effect.withSpan("effected.a.A.f");`,
+			]) {
+				const unexplained = problems(site);
+				assert.strictEqual(unexplained.length, 1, site);
+				assert.include(unexplained[0], "applied where the scanner cannot see");
+				assert.deepStrictEqual(problems(`\t// span-seal-allow: sealed in B.ts\n${site}`), [], site);
+			}
+		});
+
+		it("needs a reason", () => {
+			const found = problems(`// span-seal-allow:  \n${VALUE}`);
+			assert.strictEqual(found.length, 1);
+			assert.include(found[0], "needs a reason");
+		});
+
+		it("does not excuse a bare site, and is itself refused there", () => {
+			const found = problems(`// span-seal-allow: no secret here\nEffect.fn("effected.a.A.f")(body);`);
+			assert.strictEqual(found.length, 2);
+			assert.include(found[0], "neither sealed nor veiled");
+			assert.include(found[1], "packages/a/src/A.ts:3: span-seal-allow exempts nothing");
+		});
+
+		it("is refused above a protected site, above no site and two lines up, and is not read from a string", () => {
+			const exemptsNothing = (code: string) => problems(code).filter((line) => line.includes("exempts nothing")).length;
+			assert.strictEqual(exemptsNothing(`// span-seal-allow: r\nEffect.fn("effected.a.A.f")(body, sealSpan);`), 1);
+			assert.strictEqual(exemptsNothing("// span-seal-allow: r\nconst x = 1;"), 1);
+			assert.strictEqual(problems(`// span-seal-allow: r\n\n${VALUE}`).length, 2);
+			assert.strictEqual(exemptsNothing("const doc = `\n// span-seal-allow: r\n`;"), 0);
+		});
+
+		it("is reported by the repository check when it exempts nothing", () => {
+			const root = repository({ "packages/kit/src/K.ts": "// span-seal-allow: stale\nexport const x = 1;\n" });
+			try {
+				assert.isTrue(
+					checkRepository(root).problems.some((p) =>
+						p.includes("packages/kit/src/K.ts:1: span-seal-allow exempts nothing"),
+					),
+				);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
 	});
 });
 
@@ -562,7 +804,9 @@ describe("render attributes", () => {
 			"f.ts",
 			'export const Attr = { zeta: "effected.github.a_first", alpha: "effected.github.z_last" } as const;',
 		);
-		const sites = [{ pkg: "github", file: "src/A.ts", line: 2, name: "effected.github.A.run", level: "Info" }] as const;
+		const sites = [
+			{ pkg: "github", file: "src/A.ts", line: 2, name: "effected.github.A.run", level: "Info", protection: "sealed" },
+		] as const;
 		const out = render("github", sites, registry);
 		assert.include(out, "| Key | Registry member |");
 		assert.include(out, "| `effected.github.a_first` | `Attr.zeta` |");
@@ -626,7 +870,9 @@ describe("attribute exemption", () => {
 				"// span-index-allow: first\nEffect.annotateLogs(e, r(p));",
 			),
 		];
-		const sites = [{ pkg: "github", file: "src/A.ts", line: 2, name: "effected.github.A.run", level: "Info" }] as const;
+		const sites = [
+			{ pkg: "github", file: "src/A.ts", line: 2, name: "effected.github.A.run", level: "Info", protection: "sealed" },
+		] as const;
 		const out = renderAll(sites, registries, attributes).get("github.md") ?? "";
 		assert.include(out, "## Exempt sites");
 		assert.include(out, "| File | Key | Reason |");
@@ -1017,7 +1263,7 @@ describe("scanSpans call shapes (#1574)", () => {
 	it("rejects a template literal name even without a substitution", () => {
 		const sites = scanSpans("a", "src/A.ts", "Effect.fn(`effected.a.A.b`)");
 		assert.strictEqual(sites[0]?.name, undefined);
-		assert.include(violations(sites)[0], "quoted string literal");
+		assert.isTrue(violations(sites).some((line) => line.includes("quoted string literal")));
 	});
 
 	it("follows the name a file imports Effect under", () => {
@@ -1416,6 +1662,38 @@ describe("shared instrument families", () => {
 			`${consumerFile}:4: family member requests: notAnInstrument is not an instrument declared in ${consumerFile}`,
 		]);
 	});
+
+	it("accepts a family member the recording module updates with no tag, and only in that module", () => {
+		const metrics = scanMetrics("s3", consumerFile, consumer);
+		const tags = scanMetricTags("http", home, recorder);
+		const family = {
+			pkg: "s3",
+			file: consumerFile,
+			line: 4,
+			type: "HttpInstruments",
+			members: [{ role: "duration", binding: "httpRequests" }],
+		};
+		const interfaces = new Map([["HttpInstruments", home]]);
+		const update = "yield* Metric.update(instruments.duration, seconds);";
+		assert.deepStrictEqual(scanUntaggedUpdates(home, update), [`${home}#duration`]);
+		assert.deepStrictEqual(scanUntaggedUpdates(home, `// ${update}`), [], "a comment is no update");
+		assert.deepStrictEqual(
+			scanUntaggedUpdates(home, "Metric.update(Metric.withAttributes(instruments.duration, {}), 1)"),
+			[],
+			"a tagged update is a tag site, not an untagged one",
+		);
+		const accepted = resolveFamilies(metrics, tags, [family], interfaces, new Set(scanUntaggedUpdates(home, update)));
+		assert.deepStrictEqual(accepted.problems, []);
+		// The same update in another file does not vouch for the recording module.
+		const elsewhere = resolveFamilies(
+			metrics,
+			tags,
+			[family],
+			interfaces,
+			new Set(scanUntaggedUpdates(consumerFile, update)),
+		);
+		assert.lengthOf(elsewhere.problems, 1);
+	});
 });
 
 describe("exempt sites deduplicated (#1574)", () => {
@@ -1517,7 +1795,7 @@ describe("the span-index CLI", () => {
 
 	it("check exits 1 listing each problem, generate repairs the index, then check exits 0", () => {
 		const root = repository({
-			"packages/kit/src/K.ts": `export const f = Effect.fn("effected.kit.K.f")(function* () {});\n`,
+			"packages/kit/src/K.ts": `import { sealSpan } from "@effected/telemetry";\nexport const f = Effect.fn("effected.kit.K.f")(function* () {}, sealSpan);\n`,
 		});
 		try {
 			const before = run("check", "--root", root);

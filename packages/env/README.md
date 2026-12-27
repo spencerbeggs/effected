@@ -33,7 +33,7 @@ npm install @effected/env effect
 pnpm add @effected/env effect
 ```
 
-Requires Node.js >=24.11.0. `effect` v4 is the only peer. There are no runtime dependencies, no platform import and no `@effected/*` edge, so it runs unchanged on Node, Bun and Deno.
+Requires Node.js >=24.11.0. `effect` v4 is the only peer. The one runtime dependency is `@effected/telemetry` (which itself depends only on `effect`), and there is no platform import, so it runs unchanged on Node, Bun and Deno.
 
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED`. Import from an ES module.
 

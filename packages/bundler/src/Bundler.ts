@@ -1,4 +1,5 @@
 import { CatalogResolver } from "@effected/npm";
+import { causeMessage, unveiled, veil } from "@effected/telemetry";
 import type { FileSystem, Path } from "effect";
 import { Cause, Effect, Exit, Option, Schema } from "effect";
 import * as Fs from "effect/FileSystem";
@@ -18,9 +19,7 @@ import { BuildConfigError } from "./errors.js";
 import type { RunExeBuildOptions } from "./exe/build.js";
 import { normalizeExeOptions } from "./exe/config.js";
 import { computeExeFileName } from "./exe/filename.js";
-import { causeMessage } from "./internal/causeMessage.js";
 import { CAUSE_DEPTH, read } from "./internal/outputText.js";
-import { unveiled, veil } from "./internal/veil.js";
 import type { ResolvedJsxConfig, TsconfigJsx } from "./jsx/config.js";
 import { readTsconfigJsx, resolveJsxConfig } from "./jsx/config.js";
 import { builtConditionTargets, mismatchedBuiltTargets, stripBuiltCondition } from "./manifest/built-condition.js";

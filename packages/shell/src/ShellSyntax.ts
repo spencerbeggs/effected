@@ -3,6 +3,7 @@
 // The lexing and materializing live in `materialize.ts`, which
 // `ShellScript.allCommands` shares.
 
+import { sealSpan } from "@effected/telemetry";
 import { Effect } from "effect";
 import { materialize } from "./materialize.js";
 import { ShellScript } from "./ShellScript.js";
@@ -70,5 +71,5 @@ export class ShellSyntax {
 	 */
 	static readonly parseEffect: (input: string) => Effect.Effect<ShellScript> = Effect.fn(
 		"effected.shell.ShellSyntax.parseEffect",
-	)((input: string) => Effect.sync(() => ShellSyntax.parse(input)));
+	)((input: string) => Effect.sync(() => ShellSyntax.parse(input)), sealSpan);
 }

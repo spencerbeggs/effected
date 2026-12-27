@@ -1,5 +1,6 @@
 import { GlobSet } from "@effected/glob";
 import { DependencyField } from "@effected/npm";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Graph, Option, Schema } from "effect";
 import { ALL_DEPENDENCY_FIELDS } from "./internal/dependencyFields.js";
 import type { LayerPolicy } from "./LayerPolicy.js";
@@ -222,5 +223,5 @@ export class WorkspaceLayering {
 			{ names: packages.map((pkg) => pkg.name), edges: WorkspaceLayering.edgesOf(packages) },
 			policy,
 		);
-	});
+	}, sealSpan);
 }

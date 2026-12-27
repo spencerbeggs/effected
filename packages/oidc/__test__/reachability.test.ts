@@ -81,7 +81,11 @@ describe("bundle reachability", () => {
 	it("the verifier DOES reach @effected/jwt", () => {
 		// The positive control: without it, the assertion below could pass because
 		// the walker is broken rather than because the edge is absent.
-		assert.deepStrictEqual([...reachableBareImports("Oidc.ts")].sort(), ["@effected/jwt", "effect"]);
+		assert.deepStrictEqual([...reachableBareImports("Oidc.ts")].sort(), [
+			"@effected/jwt",
+			"@effected/telemetry",
+			"effect",
+		]);
 		assert.deepStrictEqual([...reachableBareImports("IdTokenClaims.ts")].sort(), ["@effected/jwt", "effect"]);
 		assert.isTrue(reachableBareImports("index.ts").has("@effected/jwt"));
 	});

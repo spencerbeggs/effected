@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import type { Option, PlatformError } from "effect";
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { sameBytes, walk } from "./tree.js";
@@ -109,5 +110,5 @@ export class ActionCheck {
 			}
 
 			return drift.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-		});
+		}, sealSpan);
 }

@@ -2,6 +2,7 @@
 // already holds, so comments, key order and unchanged lines survive. The
 // internals restate rolldown-pnpm-config's editor on @effected/yaml.
 
+import { sealSpan } from "@effected/telemetry";
 import type { YamlNode, YamlPath, YamlScalar } from "@effected/yaml";
 import { Yaml, YamlDocument, YamlFormat, YamlLint, YamlLintConfig, YamlStringifyOptions } from "@effected/yaml";
 import { Effect, Option, Order, Predicate, Result, Schema } from "effect";
@@ -586,8 +587,9 @@ export class PnpmWorkspaceFile extends Schema.Class<PnpmWorkspaceFile>("PnpmWork
 	}
 
 	/** {@link PnpmWorkspaceFile.parseResult} as an Effect, behind a `PnpmWorkspaceFile.parse` span. */
-	static readonly parse = Effect.fn("effected.pnpm.PnpmWorkspaceFile.parse")((text: string) =>
-		Effect.fromResult(PnpmWorkspaceFile.parseResult(text)),
+	static readonly parse = Effect.fn("effected.pnpm.PnpmWorkspaceFile.parse")(
+		(text: string) => Effect.fromResult(PnpmWorkspaceFile.parseResult(text)),
+		sealSpan,
 	);
 
 	/**

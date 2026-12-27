@@ -16,6 +16,7 @@ import type {
 	VersionMismatchError,
 } from "@effected/engine/schema";
 import { ConfigLoader, Report, SchemaRun, SchemastoreConfigLoadError } from "@effected/engine/schema";
+import { sealSpan } from "@effected/telemetry";
 import { Cause, DateTime, Effect, Option } from "effect";
 import { fromSchemaRun, initialSchema, reduceSchema } from "../../render/from/schema.js";
 import { runLive } from "../live.js";
@@ -242,4 +243,4 @@ export const execute = Effect.fn("effected.cli.SchemaExecute.execute")(function*
 		rows: !output.live,
 	});
 	yield* failOnVerdict(result);
-});
+}, sealSpan);

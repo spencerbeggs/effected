@@ -1,5 +1,7 @@
+import { catchCauseAlways, mapCauseValues, observeExitStatus, observeSpawn, unveiled, veil } from "@effected/telemetry";
 import type { Duration, Redacted, Scope } from "effect";
 import {
+	Clock,
 	Data,
 	Deferred,
 	Effect,
@@ -17,11 +19,10 @@ import { OutputTooLarge, collectBounded, collectBoundedBytes } from "./internal/
 import type { StopPolicy, StopReason, Stopped } from "./internal/deadline.js";
 import { DeadlineExceeded, stopChild, superviseChild } from "./internal/deadline.js";
 import { boundedLines } from "./internal/lines.js";
-import { observeExit, observeSpawn, spawnStart } from "./internal/metrics.js";
+import { spawns } from "./internal/metrics.js";
 import type { Described } from "./internal/spawnCause.js";
 import { describe } from "./internal/spawnCause.js";
 import { Attr } from "./internal/telemetry.js";
-import { catchCauseAlways, mapCauseValues, unveiled, veil } from "./internal/veil.js";
 import { REDACTED, Redaction } from "./Redaction.js";
 
 /**
@@ -626,7 +627,7 @@ export const commandStandIn = (error: unknown): unknown => {
 	return error;
 };
 
-/** Applied inside every `Run` span: see `internal/veil.ts`. */
+/** Applied inside every `Run` span: see `veil` in `@effected/telemetry`. */
 const veiled = veil(commandStandIn);
 
 /** What one drained run produced, stdout in whatever form its collector made. */
@@ -685,11 +686,11 @@ const drain = <Out extends string | Uint8Array>(
 	Effect.scoped(
 		Effect.gen(function* () {
 			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-			const start = yield* spawnStart;
+			const start = yield* Clock.currentTimeNanos;
 			const grace = killGraceOf(command, options);
 			// The grace backs the spawner's own release too, for an interruption from outside the run.
 			const spawned = grace === undefined ? command : backstopKill(command, grace);
-			const handle = yield* observeSpawn(spawner.spawn(spawned));
+			const handle = yield* observeSpawn(spawns, spawner.spawn(spawned));
 			const limit = options?.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
 			const out = tee === undefined ? handle.stdout : Stream.tapSink(handle.stdout, tee.stdout());
 			const err = tee === undefined ? handle.stderr : Stream.tapSink(handle.stderr, tee.stderr());
@@ -697,9 +698,12 @@ const drain = <Out extends string | Uint8Array>(
 			// reading these sequentially deadlocks the moment either OS pipe
 			// buffer fills — the child blocks writing to a full pipe while the
 			// reader that would drain it is still waiting on the other stream.
-			const work = Effect.all([collectStdout(out, limit), collectBounded(err, limit), observeExit(handle, start)], {
-				concurrency: "unbounded",
-			});
+			const work = Effect.all(
+				[collectStdout(out, limit), collectBounded(err, limit), observeExitStatus(spawns, handle, start)],
+				{
+					concurrency: "unbounded",
+				},
+			);
 			const standard = ChildProcess.isStandardCommand(spawned) ? spawned.options : undefined;
 			const [stdout, stderr, status] = yield* superviseChild(handle, work, options?.timeout, {
 				killSignal: standard?.killSignal,
@@ -917,10 +921,10 @@ const streamed = (
 > =>
 	Effect.gen(function* () {
 		const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-		const start = yield* spawnStart;
+		const start = yield* Clock.currentTimeNanos;
 		const grace = killGraceOf(command, options);
 		const spawned = grace === undefined ? command : backstopKill(command, grace);
-		const handle = yield* observeSpawn(spawner.spawn(spawned));
+		const handle = yield* observeSpawn(spawns, spawner.spawn(spawned));
 		const standard = ChildProcess.isStandardCommand(spawned) ? spawned.options : undefined;
 		const policy: StopPolicy = { killSignal: standard?.killSignal, forceKillAfter: standard?.forceKillAfter, grace };
 		const settled = yield* Ref.make(false);
@@ -929,7 +933,7 @@ const streamed = (
 		/** Stops the child, counting it by how it ended once its status could be read. */
 		const stop = (reason: StopReason): Effect.Effect<Stopped> =>
 			Effect.tap(stopChild(handle, policy, reason), (stopped) =>
-				stopped.status === undefined ? Effect.void : Effect.ignore(observeExit(handle, start)),
+				stopped.status === undefined ? Effect.void : Effect.ignore(observeExitStatus(spawns, handle, start)),
 			);
 		// Added after the spawn, so it runs before the spawner's release: that release only signals, and on native time.
 		yield* Effect.addFinalizer(() =>
@@ -937,7 +941,7 @@ const streamed = (
 				if (!(yield* claim)) return;
 				const running = yield* Effect.catch(handle.isRunning, () => Effect.succeed(true));
 				if (running) yield* stop("closed");
-				else yield* Effect.ignore(observeExit(handle, start));
+				else yield* Effect.ignore(observeExitStatus(spawns, handle, start));
 			}),
 		);
 		const stopped = yield* Deferred.make<Stopped>();
@@ -979,7 +983,7 @@ const streamed = (
 				const status = yield* handle.exitStatus;
 				// The timeout claimed the child first: the stream is a timeout however the child then ended.
 				if (!(yield* claim)) return yield* deadline;
-				yield* Effect.ignore(observeExit(handle, start));
+				yield* Effect.ignore(observeExitStatus(spawns, handle, start));
 				const failed = exitError(command, status, options?.redact);
 				if (failed !== undefined) return yield* Effect.fail(failed);
 			}),
@@ -1491,7 +1495,7 @@ export class Run {
 	 * @example A follower that reports a failed exit after its last line
 	 * ```ts
 	 * import { Run } from "@effected/commands";
-	 * import { Effect, Stream } from "effect";
+	 * import { Clock, Effect, Stream } from "effect";
 	 * import { ChildProcess } from "effect/process";
 	 *
 	 * const follow = Run.stream(ChildProcess.make("tool", ["--watch"]), { timeout: "10 minutes", maxLineBytes: 65_536 }).pipe(

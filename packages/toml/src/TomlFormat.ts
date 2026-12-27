@@ -17,6 +17,7 @@
 // tagged TomlModificationError. The dependency edge runs facade → engine
 // only.
 
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema } from "effect";
 import type { TomlErrorCodeRaw } from "./internal/diagnostics.js";
 import { isRawTomlError } from "./internal/diagnostics.js";
@@ -1239,6 +1240,7 @@ export class TomlFormat {
 	static readonly modify = Effect.fn("effected.toml.TomlFormat.modify")(
 		(text: string, path: TomlPath, value: unknown, options?: TomlFormattingOptions) =>
 			Effect.fromResult(TomlFormat.modifyResult(text, path, value, options)),
+		sealSpan,
 	);
 
 	/**
@@ -1293,6 +1295,7 @@ export class TomlFormat {
 	static readonly modifyToString = Effect.fn("effected.toml.TomlFormat.modifyToString")(
 		(text: string, path: TomlPath, value: unknown, options?: TomlFormattingOptions) =>
 			Effect.fromResult(TomlFormat.modifyToStringResult(text, path, value, options)),
+		sealSpan,
 	);
 
 	/**
@@ -1430,6 +1433,7 @@ export class TomlFormat {
 			entries: Readonly<Record<string, unknown>>,
 			options?: TomlInsertTableOptions,
 		) => Effect.fromResult(TomlFormat.insertTableResult(text, path, entries, options)),
+		sealSpan,
 	);
 
 	/**
@@ -1473,5 +1477,6 @@ export class TomlFormat {
 			entries: Readonly<Record<string, unknown>>,
 			options?: TomlInsertTableOptions,
 		) => Effect.fromResult(TomlFormat.insertTableToStringResult(text, path, entries, options)),
+		sealSpan,
 	);
 }

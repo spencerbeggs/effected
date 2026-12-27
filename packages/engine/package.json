@@ -40,6 +40,7 @@
 		"@effected/kit": "workspace:*",
 		"@effected/schemastore": "workspace:*",
 		"@effected/source": "workspace:*",
+		"@effected/telemetry": "workspace:*",
 		"@effected/workspaces": "workspace:*",
 		"ajv": "8.20.0",
 		"ajv-formats": "3.0.1",

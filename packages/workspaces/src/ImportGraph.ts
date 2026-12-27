@@ -1,4 +1,5 @@
 import { GlobSet } from "@effected/glob";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import { isTypePositionImport } from "./internal/importPosition.js";
 import type { SourceLiteral } from "./internal/sourceText.js";
@@ -565,7 +566,7 @@ export class ImportGraph {
 			offences: offences.sort(byPosition),
 			specifiers: [...specifiers].sort(byCodeUnit),
 		});
-	});
+	}, sealSpan);
 
 	/**
 	 * Check every workspace package's runtime sources for imports its own
@@ -681,5 +682,5 @@ export class ImportGraph {
 				(a, b) => byCodeUnit(a.package, b.package) || byCodeUnit(a.file, b.file) || byPosition(a, b),
 			),
 		});
-	});
+	}, sealSpan);
 }

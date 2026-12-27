@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
 import { formatComparator, parseComparator } from "./internal/grammar.js";
 import { SemVer } from "./SemVer.js";
@@ -124,8 +125,9 @@ export class Comparator extends Schema.Class<Comparator>("Comparator")({
 	 * @returns the parsed {@link Comparator}. Fails with
 	 * {@link InvalidComparatorError}.
 	 */
-	static readonly parse = Effect.fn("effected.semver.Comparator.parse")((input: string) =>
-		Effect.fromResult(Comparator.parseResult(input)),
+	static readonly parse = Effect.fn("effected.semver.Comparator.parse")(
+		(input: string) => Effect.fromResult(Comparator.parseResult(input)),
+		sealSpan,
 	);
 
 	// ── Instance ────────────────────────────────────────────────────────

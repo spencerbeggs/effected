@@ -8,8 +8,8 @@
 // both resolver modules must be able to reference it without creating an
 // import cycle (`noImportCycles` is an error here).
 
+import { causeMessage } from "@effected/telemetry";
 import { Schema } from "effect";
-import { causeMessage } from "./internal/causeMessage.js";
 import { CAUSE_DEPTH, isCommandError, read, tail, withheldText } from "./internal/resolverOutput.js";
 import { DependencyResolutionError } from "./WorkspaceResolver.js";
 

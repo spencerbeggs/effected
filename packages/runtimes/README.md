@@ -25,7 +25,7 @@ Every answer carries an honest `source`. A resolver that fetches live data, sile
 
 The freshness policy is a layer, not a flag, and the layers are lazy: building one performs no IO, the first `resolve` fetches the feed, and every later resolve shares that population. The types follow: `layerOffline` requires nothing, because a snapshot read needs no transport. Under `layerFresh`, `resolve` fails with `FreshnessError`, because you chose it to say a snapshot is not an acceptable substitute — and because the fetch happens at resolve time, that failure arrives where you can catch it, retry it or fall back, not buried in layer construction.
 
-There is no HTTP client in the dependency tree either. The v3 library carried Octokit and `@octokit/auth-app` to fund exactly two REST GETs; this one goes through `HttpClient` from `effect/http` and lets you supply the transport. `@effected/semver` is the only runtime dependency, and it is first-party.
+There is no HTTP client in the dependency tree either. The v3 library carried Octokit and `@octokit/auth-app` to fund exactly two REST GETs; this one goes through `HttpClient` from `effect/http` and lets you supply the transport. Its runtime dependencies, `@effected/semver` and `@effected/telemetry` among them, are all first-party.
 
 ## Install
 
@@ -41,7 +41,7 @@ Requires Node.js >=24.11.0.
 
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` — including tools that resolve in CJS mode — fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED` rather than loading a CJS build that does not exist. Import from an ES module.
 
-`effect` v4 is the only peer dependency. `@effected/semver` is a regular dependency and comes along automatically; nothing else reaches your tree.
+`effect` v4 is the only peer dependency. `@effected/semver` and `@effected/telemetry` are among its regular dependencies and come along automatically; nothing outside the kit reaches your tree.
 
 Live resolution needs an `HttpClient`, provided at the edge with `FetchHttpClient.layer` from `effect/http` — that layer has no requirements of its own, so it works anywhere `fetch` does. If you only ever use `layerOffline`, you need no HTTP client at all.
 

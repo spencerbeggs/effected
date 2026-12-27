@@ -142,6 +142,7 @@ function mk<E extends FreshnessError, RIn>(
 			runtime: "bun",
 			owner: "oven-sh",
 			repo: "bun",
+			// span-seal-allow: internal/githubRuntime.ts passes sealSpan where it applies traceResolve.
 			traceResolve: Effect.fn("effected.runtimes.BunResolver.resolve"),
 			defaults: bunDefaults,
 			make: (fields) => BunRelease.make(fields),

@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
 import { formatVersion } from "./internal/grammar.js";
 import { SemVer } from "./SemVer.js";
@@ -124,8 +125,9 @@ export class VersionSpecifier extends Schema.Class<VersionSpecifier>("VersionSpe
 	 * @returns the parsed {@link VersionSpecifier}. Fails with
 	 * {@link InvalidVersionSpecifierError}.
 	 */
-	static readonly parse = Effect.fn("effected.semver.VersionSpecifier.parse")((input: string) =>
-		Effect.fromResult(VersionSpecifier.parseResult(input)),
+	static readonly parse = Effect.fn("effected.semver.VersionSpecifier.parse")(
+		(input: string) => Effect.fromResult(VersionSpecifier.parseResult(input)),
+		sealSpan,
 	);
 
 	// ── Instance ────────────────────────────────────────────────────────

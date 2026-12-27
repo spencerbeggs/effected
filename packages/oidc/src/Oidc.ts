@@ -1,4 +1,5 @@
 import { JwksResolver, Jws, Jwt, JwtError } from "@effected/jwt";
+import { sealSpan } from "@effected/telemetry";
 import type { Duration } from "effect";
 import { Effect, Schema } from "effect";
 import type { Signature } from "effect/crypto";
@@ -62,7 +63,7 @@ const decodeUnverified = Effect.fn("effected.oidc.Oidc.decodeUnverified")(functi
 			(cause) => new JwtError({ reason: "claims", detail: "the payload does not match the expected claims", cause }),
 		),
 	);
-});
+}, sealSpan);
 
 const verify = Effect.fn("effected.oidc.Oidc.verify")(function* <S extends Schema.Constraint>(
 	token: string,
@@ -91,7 +92,7 @@ const verify = Effect.fn("effected.oidc.Oidc.verify")(function* <S extends Schem
 		audience: expected,
 		...(options.clockTolerance !== undefined ? { clockTolerance: options.clockTolerance } : {}),
 	});
-});
+}, sealSpan);
 
 /**
  * Read and verify OpenID Connect ID tokens.

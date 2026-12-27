@@ -1,8 +1,8 @@
+import { causeMessage, sealSpan } from "@effected/telemetry";
 import type { WorkspacePackage } from "@effected/workspaces";
 import { Effect, Option, Schema } from "effect";
 import type { ChangesetConfig } from "./ChangesetConfig.js";
 import { ChangesetConfigError, MissingPackageError } from "./errors.js";
-import { causeMessage } from "./internal/causeMessage.js";
 import { WORKSPACE, parseRange, shouldUpdate } from "./internal/versions.js";
 import type { PendingChangeset } from "./PendingChangesets.js";
 import type { PlannedRelease, ReleasePlan } from "./ReleasePlan.js";
@@ -498,7 +498,7 @@ export class Changelog {
 		].filter((line): line is string => line !== undefined);
 		if (rendered.length === 1) rendered.push("No changes in this release.");
 		return Option.some(rendered.join("\n\n"));
-	});
+	}, sealSpan);
 
 	/**
 	 * Insert a block from {@link Changelog.entry} into a `CHANGELOG.md`'s

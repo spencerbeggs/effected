@@ -69,6 +69,7 @@ Every package is `unstable`; see [release strategy](#release-strategy).
 | [@effected/github-references](packages/github-references) | unstable | GitHub's issue-reference grammar as pure functions: inline-in-prose harvesting with offsets, bare-line parsing and the closing-list dialect |
 | [@effected/github-commands](packages/github-commands) | unstable | The GitHub Actions workflow-command grammar as pure functions: render a command, and neutralize text so the runner cannot read it as one |
 | [@effected/kit](packages/kit) | unstable | Platform-free primitives shared by every front end of an Effect v4 tool: distribution identity, remediation and launch context |
+| [@effected/telemetry](packages/telemetry) | unstable | Telemetry helpers for a library that opens its own spans: keep a success value or an error out of a span's exit, count subprocesses, and read an error's type and message without throwing |
 
 ### Companion
 

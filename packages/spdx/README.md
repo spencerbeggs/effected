@@ -35,7 +35,7 @@ npm install @effected/spdx effect
 pnpm add @effected/spdx effect
 ```
 
-Requires Node.js >=24.11.0. `effect` v4 is the only peer dependency, and the only dependency of any kind — no IO, no filesystem, no network.
+Requires Node.js >=24.11.0. `effect` v4 is the only peer dependency, and the one runtime dependency is `@effected/telemetry`, which itself depends only on `effect` — no IO, no filesystem, no network.
 
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` — including tools that resolve in CJS mode — fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED` rather than loading a CJS build that does not exist. Import from an ES module.
 

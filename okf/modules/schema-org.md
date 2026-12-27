@@ -8,10 +8,10 @@ resource: ../../packages/schema-org
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-06T20:09:15Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 48b32786e73df4ba
+    body: 83e340620fc733f9
 ---
 
 # @effected/schema-org
@@ -59,7 +59,7 @@ argument is not just "no `FileSystem` import":
 - **No services, no layers, no `R`.** Inputs are values and strings,
   outputs are values, typed errors and one string.
 - **No external runtime dependency.** `effect` is the only peer,
-  `dependencies` is `{}` and `"sideEffects": false`.
+  the one dependency is `@effected/telemetry` (which itself depends only on `effect`) and `"sideEffects": false`.
 
 Two `@effected/*` edges are available and both are declined — see [why
 schema-org declines both kit edges](../decisions/schema-org-declines-kit-edges.md).

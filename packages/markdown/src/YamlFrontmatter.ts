@@ -1,4 +1,5 @@
 import type { FrontmatterCodec, Frontmatter as FrontmatterNode } from "@effected/markdown";
+import { sealSpan } from "@effected/telemetry";
 import { Yaml } from "@effected/yaml";
 import { Effect, Result } from "effect";
 import { FrontmatterDecodeError, FrontmatterEncodeError, FrontmatterFormatMismatchError } from "./Frontmatter.js";
@@ -43,10 +44,12 @@ export const YamlFrontmatter: FrontmatterCodec = {
 	format: "yaml",
 	decodeResult,
 	encodeResult,
-	decode: Effect.fn("effected.markdown.YamlFrontmatter.decode")((node: FrontmatterNode) =>
-		Effect.fromResult(decodeResult(node)),
+	decode: Effect.fn("effected.markdown.YamlFrontmatter.decode")(
+		(node: FrontmatterNode) => Effect.fromResult(decodeResult(node)),
+		sealSpan,
 	),
-	encode: Effect.fn("effected.markdown.YamlFrontmatter.encode")((data: unknown) =>
-		Effect.fromResult(encodeResult(data)),
+	encode: Effect.fn("effected.markdown.YamlFrontmatter.encode")(
+		(data: unknown) => Effect.fromResult(encodeResult(data)),
+		sealSpan,
 	),
 };

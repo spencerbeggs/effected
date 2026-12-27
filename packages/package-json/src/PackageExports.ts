@@ -15,6 +15,7 @@
 
 import type { SemVer } from "@effected/semver";
 import { Range } from "@effected/semver";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option, Result, Schema } from "effect";
 import type { ConditionMatcher, ExportsFailureReason, MatchedEntry } from "./internal/exports.js";
 import {
@@ -730,6 +731,7 @@ export class PackageExports {
 	static readonly resolve = Effect.fn("effected.package_json.PackageExports.resolve")(
 		(manifest: PackageExportsManifest, subpath: string, options?: PackageExportsOptions) =>
 			Effect.fromResult(PackageExports.resolveResult(manifest, subpath, options)),
+		sealSpan,
 	);
 
 	/**
@@ -768,6 +770,7 @@ export class PackageExports {
 	static readonly resolveImport = Effect.fn("effected.package_json.PackageExports.resolveImport")(
 		(manifest: PackageExportsManifest, specifier: string, options?: PackageExportsOptions) =>
 			Effect.fromResult(PackageExports.resolveImportResult(manifest, specifier, options)),
+		sealSpan,
 	);
 
 	/**
@@ -818,6 +821,7 @@ export class PackageExports {
 	static readonly resolveTypes = Effect.fn("effected.package_json.PackageExports.resolveTypes")(
 		(manifest: PackageExportsManifest, subpath: string, options?: PackageTypesOptions) =>
 			Effect.fromResult(PackageExports.resolveTypesResult(manifest, subpath, options)),
+		sealSpan,
 	);
 
 	/**
@@ -853,6 +857,7 @@ export class PackageExports {
 	static readonly entries = Effect.fn("effected.package_json.PackageExports.entries")(
 		(manifest: PackageExportsManifest, options?: PackageExportsOptions) =>
 			Effect.fromResult(PackageExports.entriesResult(manifest, options)),
+		sealSpan,
 	);
 
 	/**
@@ -891,5 +896,6 @@ export class PackageExports {
 	static readonly typesEntries = Effect.fn("effected.package_json.PackageExports.typesEntries")(
 		(manifest: PackageExportsManifest, options?: PackageTypesOptions) =>
 			Effect.fromResult(PackageExports.typesEntriesResult(manifest, options)),
+		sealSpan,
 	);
 }

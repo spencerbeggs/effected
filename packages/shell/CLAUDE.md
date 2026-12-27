@@ -2,7 +2,7 @@
 
 A tolerant shell-syntax lexer and segmenter: `ShellSyntax.parse(input)` returns a `ShellScript` of segments (simple commands split on `&&`, `||`, `;`, `|`, `|&`, `&`, the `case` terminators and newlines), each with its words, leading assignments and redirections, and words carrying their quoting provenance as typed parts. `ShellCommand.fromSegment` resolves a segment to its command name, unwrapping `sudo`, `env`, `command`, `exec`, `nohup` and `time`. `ShellScript.allCommands({ maxDepth })` parses every substitution body to the cap and records what lies past it as a `ShellTruncation`. Built for agent-hook guards that must know every command a Bash tool call would run.
 
-**Tier: pure.** `effect` is the only peer; no runtime dependency, no `node:` import, no service, no layer, `"sideEffects": false`. Never add a dependency: positions stay UTF-16 offsets, and a consumer that wants line/character uses `@effected/source` itself. `__test__/entrypoints.test.ts` pins the import set, the manifest and the export list.
+**Tier: pure.** `effect` is the only peer; the one runtime dependency is `@effected/telemetry` (which itself depends only on `effect`); no `node:` import, no service, no layer, `"sideEffects": false`. Never add another: positions stay UTF-16 offsets, and a consumer that wants line/character uses `@effected/source` itself. `__test__/entrypoints.test.ts` pins the import set, the manifest and the export list.
 
 **Design doc:** `@./okf/modules/shell.md`. Why a package, why not core `CommandLine`, and the contract: `@./okf/decisions/shell-syntax-package.md`. Load when: changing the contract, the part kinds, the operator set, the wrapper list or the grammar's reach.
 

@@ -40,13 +40,13 @@ sources:
   - id: local-exec-ts
     resource: ../../packages/commands/src/LocalExec.ts
   - id: veil-ts
-    resource: ../../packages/commands/src/internal/veil.ts
+    resource: ../../packages/telemetry/src/SpanVeil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T02:57:47Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 921b41c47fde60bf
+    body: 747022907c126d69
 ---
 
 # @effected/commands
@@ -126,9 +126,10 @@ inverts — see
 [contract inversion is the default answer to a tier-dragging edge](../decisions/contract-inversion-default.md)
 and [the commands-specific rationale](../decisions/commands-workspaces-edge-inverts.md).
 
-- `effect` is the only peer, and [`@effected/source`](source.md) the only
-  regular dependency: the line splitter behind `Run.stream`, which itself
-  depends on nothing. Zero `node:` imports on the main entry. Four files
+- `effect` is the only peer, and there are two regular dependencies, both
+  pure: [`@effected/source`](source.md), the line splitter behind
+  `Run.stream`, and [`@effected/telemetry`](telemetry.md), the span veil and
+  the subprocess recording rule. Zero `node:` imports on the main entry. Four files
   in `src/` import `node:`: `node-sync.ts` (the `./node-sync` entry),
   `ModuleResolver.ts` and `internal/anchor.ts` (the one `createRequire`
   call, shared by `ModuleResolver` and `nodePrebuiltHost`), and
@@ -190,8 +191,8 @@ and a directory (`ExecContext`), not a workspace model.
   installs `@effected/workspaces`.
 
 The graph stays acyclic by construction: `workspaces` takes the edge on
-`commands`, and `commands` has one `@effected/*` edge, to
-[`source`](source.md), which has none.
+`commands`, and `commands` has two `@effected/*` edges, to
+[`source`](source.md) and [`telemetry`](telemetry.md), which have none.
 
 ## Module map
 
@@ -223,7 +224,6 @@ Module-per-concept, no barrels; `src/index.ts` re-exports only. See
 | `ScriptedSpawner.ts` | the public scripted `ChildProcessSpawner` double |
 | `internal/capture.ts` | bounded stream capture; not exported |
 | `internal/lines.ts` | `Run.stream`'s bounded lines: `@effected/source`'s `LineSplitter` over the raw bytes, an over-long line failing typed; not exported |
-| `internal/veil.ts` | the span-exit stand-ins: `veil` swaps a result for a token or stand-in inside a span, `unveil` swaps it back outside; not exported |
 
 `Run`, `Redaction` and `Retry` are static classes with a private
 constructor, not `as const` namespace objects: an object literal's member
@@ -547,7 +547,7 @@ versions are masked as `***` in the span's copy, since each was read out of
 what a probe printed. The span still covers the whole run and still ends as a
 failure. The caller owns its own spans and logs once it holds the output.
 
-The mechanism is `internal/veil.ts`: inside the span the real value is parked
+The mechanism is `veil` from [`@effected/telemetry`](telemetry.md): inside the span the real value is parked
 in a module-private `WeakMap` keyed by the token or stand-in, and outside the
 span it is swapped back, so nothing reachable from the exit points to it. It
 was chosen over stripping fields from the error because the caller's result
@@ -604,7 +604,7 @@ So a dying finalizer, a child a foreign signal ended and a pending
 interruption together used to skip both `catchCause`s and hand the carrier,
 with the child's stdout on it, to the span and the caller (found by
 `@savvy-web/silk-action`). `classify` and the veil now map in
-`catchCauseAlways` (`internal/veil.ts`): `uninterruptibleMask` with the work
+`catchCauseAlways` (`@effected/telemetry`): `uninterruptibleMask` with the work
 restored and only the pure mapping uninterruptible. The two must move
 together: a guarded `classify` under an unguarded veil hands the span the
 classified error, output and all. The unveil stays an ordinary `catchCause`,
@@ -668,10 +668,8 @@ already exists still meets their guarded veil. A veil covers only the span it
 is applied to: an error that carries output by design still reaches every span
 above one that veils it, so each enclosing span applies its own. The
 packages that veil their own spans without importing `OutputVeil` (`git`,
-`github-actions`, `lsp`, `npm`, `package-json`, `bundler`) each carry a copy
-of `internal/veil.ts` at the same path, and the root
-`__test__/output-veil-copies.test.ts` holds every copy byte-identical to this
-original; `effected.npm.Manifest.resolve` is veiled that way, with
+`github-actions`, `lsp`, `npm`, `package-json`, `bundler`, `http`) take the same
+`veil` from `@effected/telemetry`; `effected.npm.Manifest.resolve` is veiled that way, with
 `CatalogResolver.standIn` as its stand-in.
 
 Two traps when writing a stand-in or applying a veil. A `Schema.TaggedError`'s
@@ -1384,5 +1382,5 @@ in backticks.
     — each documented limit, over Node's own loader.
 [^local-exec-ts]: `packages/commands/src/LocalExec.ts` — `LocalExec.parse`
     and the alias table.
-[^veil-ts]: `packages/commands/src/internal/veil.ts` — `veil`, `unveil` and
+[^veil-ts]: `packages/telemetry/src/SpanVeil.ts` — `veil`, `unveil` and
     the `WeakMap` holding the real values.

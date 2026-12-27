@@ -35,10 +35,10 @@ sources:
     title: "Intake's HMAC helpers and its hashed secretsEqual"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-27T02:12:05Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 7f3b5e324840a2c5
+    body: 9b80ad1338cb75e1
 ---
 
 # `@effected/crypto`
@@ -47,7 +47,7 @@ x-okfit-integrity:
 
 ## Tier and dependencies
 
-Boundary tier, with no `node:` import under `src/`, so it runs on Node, browsers and Cloudflare workerd, matching [`jwt`](jwt.md). There are no runtime dependencies; `peerDependencies` is `effect` alone. That keeps it at the bottom of the layer graph (its own layer in `lib/configs/layers.json`, below every package that depends on it, `jwt` included). The backend split is its own decision: [keyed operations come from core `Mac`, digests from core `Digest`, both in `R`](../decisions/crypto-backends.md). The libsodium sealed box that GitHub's secrets API needs is not here and does not come here: [`github` carries it as copied `@noble` primitives](../decisions/sealed-box-primitives-copied.md), and a second consumer would get a new package rather than a subpath of this one.
+Boundary tier, with no `node:` import under `src/`, so it runs on Node, browsers and Cloudflare workerd, matching [`jwt`](jwt.md). The one runtime dependency is [`@effected/telemetry`](telemetry.md), which itself depends only on `effect`; `peerDependencies` is `effect` alone. That keeps it at the bottom of the layer graph (its own layer in `lib/configs/layers.json`, below every package that depends on it, `jwt` included). The backend split is its own decision: [keyed operations come from core `Mac`, digests from core `Digest`, both in `R`](../decisions/crypto-backends.md). The libsodium sealed box that GitHub's secrets API needs is not here and does not come here: [`github` carries it as copied `@noble` primitives](../decisions/sealed-box-primitives-copied.md), and a second consumer would get a new package rather than a subpath of this one.
 
 ## Core-owned list
 

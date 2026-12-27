@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import type { Duration, PlatformError, Scope } from "effect";
 import { Effect, FileSystem, Path } from "effect";
 import type { RunnerFileName, WithheldVariables, WithholdOptions } from "./ChildEnv.js";
@@ -371,7 +372,7 @@ export class ChildSpawn {
 		options?: IsolateRunnerFilesOptions,
 	) {
 		return (yield* runnerFiles(directory, options?.share)).overlay;
-	});
+	}, sealSpan);
 
 	/**
 	 * Throwaway runner files for one child and the command options that point
@@ -437,5 +438,5 @@ export class ChildSpawn {
 					set: { ...files, ...spawn.set },
 				}),
 			};
-		}).pipe(Effect.withSpan("effected.github_actions.ChildSpawn.isolated"));
+		}).pipe(sealSpan, Effect.withSpan("effected.github_actions.ChildSpawn.isolated"));
 }

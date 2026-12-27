@@ -1,5 +1,5 @@
+import { causeMessage } from "@effected/telemetry";
 import { Cause, Exit, Predicate } from "effect";
-import { causeMessage } from "./internal/causeMessage.js";
 
 /** One value as error text: its cause chain's messages, else `describe`. */
 const text = (value: unknown): string => causeMessage(value) ?? describe(value);

@@ -12,9 +12,9 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CatalogAssemblyError } from "@effected/npm";
 import { PackageJsonFormat } from "@effected/package-json";
+import { causeMessage } from "@effected/telemetry";
 import { Effect, Option, Predicate, Result } from "effect";
 import type { HookReplayContext } from "../ConfigDependencyHooks.js";
-import { causeMessage } from "./causeMessage.js";
 
 /** The typed `hooks`-source failure every rung of the ladder reports through. */
 export const hooksError = (

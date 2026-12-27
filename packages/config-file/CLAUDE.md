@@ -333,7 +333,7 @@ whole reason the consolidation was safe to do.
 `@effected/{jsonc,toml,yaml,walker,glob}` are each a `workspace:^` peer (so a
 published patch floats) mirrored by a plain `workspace:*` `devDependency` — the
 two specifiers now deliberately differ (the `@effected/walker` precedent).
-Runtime `dependencies` holds one kit package, `@effected/files` (`workspace:^`), which `encodeAndWrite` uses so a crash mid-write cannot truncate the user's file; no external library.
+Runtime `dependencies` holds kit packages only, among them `@effected/telemetry` (pure, on `effect` alone) and `@effected/files` (`workspace:^`), which `encodeAndWrite` uses so a crash mid-write cannot truncate the user's file; no external library.
 
 **The three format engines are optional peers, and the root must never reach
 them.** `JsoncCodec`, `YamlCodec` and `TomlCodec` ship only from their

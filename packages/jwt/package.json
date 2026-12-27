@@ -33,7 +33,8 @@
 	},
 	"dependencies": {
 		"@effected/crypto": "workspace:^",
-		"@effected/http": "workspace:^"
+		"@effected/http": "workspace:^",
+		"@effected/telemetry": "workspace:^"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",

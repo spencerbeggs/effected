@@ -2,6 +2,7 @@
 // checks, so they cannot drift on symlink loops, node_modules, dangling
 // links, declaration files or what counts as a source file at all.
 
+import { sealSpan } from "@effected/telemetry";
 import { Effect, FileSystem, Option, Path } from "effect";
 
 /** The file extensions a walk reads when the caller names none. */
@@ -84,4 +85,4 @@ export const walkSources = Effect.fn("effected.workspaces.sourceWalk.walkSources
 		}
 	}
 	return found;
-});
+}, sealSpan);

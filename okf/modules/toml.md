@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-22T21:03:18Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 004797f53cf756b2
+    body: c2a776a3c8c11aaf
 ---
 
 # toml
@@ -23,7 +23,7 @@ x-okfit-integrity:
 
 ## Tier and dependency posture
 
-[Pure tier](../glossary/library-tier.md): `effect` is the only peer, and the one runtime dependency is [`@effected/source`](source.md), taken as a **regular dependency** because it is pure, has no dependency of its own and carries no shared-instance contract (the [peer discipline](../conventions/peer-dependency-discipline.md) admits exactly that case). No IO, no services, no layers, no `R` — all inputs are strings, all outputs are values, documents, edits, streams or typed errors. `smol-toml` is pinned exact as a devDependency only, imported solely by the oracle test file. `"sideEffects": false`.
+[Pure tier](../glossary/library-tier.md): `effect` is the only peer, and the runtime dependencies are [`@effected/telemetry`](telemetry.md) (which itself depends only on `effect`) and [`@effected/source`](source.md), taken as a **regular dependency** because it is pure, has no dependency of its own and carries no shared-instance contract (the [peer discipline](../conventions/peer-dependency-discipline.md) admits exactly that case). No IO, no services, no layers, no `R` — all inputs are strings, all outputs are values, documents, edits, streams or typed errors. `smol-toml` is pinned exact as a devDependency only, imported solely by the oracle test file. `"sideEffects": false`.
 
 ## Architecture: linear CST plus semantic pass
 

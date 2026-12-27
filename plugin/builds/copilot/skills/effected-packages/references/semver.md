@@ -1,6 +1,6 @@
 # @effected/semver
 
-Strict SemVer 2.0.0 versions, ranges and comparators as Effect Schema classes — parse, compare, range matching, range algebra, and a version cache service. Pure tier: peers only on `effect`, zero runtime deps, no IO. The kit's DX north star: everything is class-based statics and instance methods, no floating functions.
+Strict SemVer 2.0.0 versions, ranges and comparators as Effect Schema classes — parse, compare, range matching, range algebra, and a version cache service. Pure tier: peers only on `effect`, one runtime dependency (`@effected/telemetry`, which itself depends only on `effect`), no IO. The kit's DX north star: everything is class-based statics and instance methods, no floating functions.
 
 ## Import
 

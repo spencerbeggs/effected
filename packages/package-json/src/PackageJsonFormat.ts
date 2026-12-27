@@ -25,8 +25,8 @@
 
 import type { JsoncPath } from "@effected/jsonc";
 import { JsoncEdit, JsoncModifier } from "@effected/jsonc";
+import { causeMessage, sealSpan } from "@effected/telemetry";
 import { Effect, Predicate, Result, Schema } from "effect";
-import { causeMessage } from "./internal/causeMessage.js";
 import { detectIndent, renderJson, resolveIndent, sortKeys } from "./internal/format.js";
 
 /**
@@ -254,8 +254,9 @@ export class PackageJsonFormat {
 	 * );
 	 * ```
 	 */
-	static readonly parseObject = Effect.fn("effected.package_json.PackageJsonFormat.parseObject")((text: string) =>
-		Effect.fromResult(PackageJsonFormat.parseObjectResult(text)),
+	static readonly parseObject = Effect.fn("effected.package_json.PackageJsonFormat.parseObject")(
+		(text: string) => Effect.fromResult(PackageJsonFormat.parseObjectResult(text)),
+		sealSpan,
 	);
 
 	/**
@@ -436,6 +437,7 @@ export class PackageJsonFormat {
 	static readonly modify = Effect.fn("effected.package_json.PackageJsonFormat.modify")(
 		(source: string, path: JsoncPath, value: unknown, options?: PackageModifyOptions) =>
 			Effect.fromResult(PackageJsonFormat.modifyResult(source, path, value, options)),
+		sealSpan,
 	);
 
 	/**
@@ -497,5 +499,6 @@ export class PackageJsonFormat {
 	static readonly modifyToString = Effect.fn("effected.package_json.PackageJsonFormat.modifyToString")(
 		(source: string, path: JsoncPath, value: unknown, options?: PackageModifyOptions) =>
 			Effect.fromResult(PackageJsonFormat.modifyToStringResult(source, path, value, options)),
+		sealSpan,
 	);
 }

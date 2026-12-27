@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T06:41:09Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: bee81eccf95950ce
+    body: 48c3599dff4f01bb
 ---
 
 # lockfiles
@@ -23,7 +23,7 @@ x-okfit-integrity:
 
 ## Tier and dependency posture
 
-[Pure tier](../glossary/library-tier.md). No services, no layers, no IO, no `R` anywhere — a lockfile parser that reached for the filesystem would be boundary tier, so the IO stays out by construction: every entrypoint takes content as a string, and integrity checking takes manifests as input rather than reading them. Peers are `effect` plus `workspace:^` edges to `npm` (the shared specifier, dependency-field and integrity-hash vocabulary, `PackageLockDocument`, `LockfileDocumentError`), `pnpm` (`PnpmLockDocument`, `PnpmEnvDocument`, `PnpmExtension`), `bun` (`BunLockDocument`, `BunExtension`), `semver` for integrity's range satisfaction and `glob` (added for #1267) for matching npm link targets against the root `workspaces` globs, each mirrored by a plain `workspace:*` devDependency, the two specifiers deliberately differing so a published patch floats. `jsonc` and `yaml` stay declared peers, though the text engines are now reached only through the manager packages. Zero external runtime dependencies: the text-parsing and glob engines arrive through the sibling packages, so there is nothing to vendor here.
+[Pure tier](../glossary/library-tier.md). No services, no layers, no IO, no `R` anywhere — a lockfile parser that reached for the filesystem would be boundary tier, so the IO stays out by construction: every entrypoint takes content as a string, and integrity checking takes manifests as input rather than reading them. Peers are `effect` plus `workspace:^` edges to `npm` (the shared specifier, dependency-field and integrity-hash vocabulary, `PackageLockDocument`, `LockfileDocumentError`), `pnpm` (`PnpmLockDocument`, `PnpmEnvDocument`, `PnpmExtension`), `bun` (`BunLockDocument`, `BunExtension`), `semver` for integrity's range satisfaction and `glob` (added for #1267) for matching npm link targets against the root `workspaces` globs, each mirrored by a plain `workspace:*` devDependency, the two specifiers deliberately differing so a published patch floats. `jsonc` and `yaml` stay declared peers, though the text engines are now reached only through the manager packages. The one regular dependency is `@effected/telemetry`, which itself depends only on `effect`. Zero external runtime dependencies: the text-parsing and glob engines arrive through the sibling packages, so there is nothing to vendor here.
 
 ## The supported input domain
 

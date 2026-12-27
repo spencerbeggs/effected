@@ -277,7 +277,7 @@ Windows correctness is therefore the operations you pass, and nothing else. Both
 
 ## Schemas on workerd (`@effected/workspaces/schema`)
 
-The main entry cannot load in a Cloudflare Worker: it re-exports services that import `node:` modules. The `@effected/workspaces/schema` subpath serves the release vocabulary alone, and its graph reaches `effect` and nothing else: `PublishConfig`, `PublishTarget`, `VersioningStrategy` and `VersioningStrategyType`, plus the release-tag values `TagStyle`, `ReleaseTag`, `TrackingTag` and `classifyTag`. They are the same classes the main entry exports, so a value decoded in a Worker is an instance of the class a Node program checks against, and `PublishConfig.extend` works the same from either import.
+The main entry cannot load in a Cloudflare Worker: it re-exports services that import `node:` modules. The `@effected/workspaces/schema` subpath serves the release vocabulary alone, and its graph reaches `effect` and `@effected/telemetry` (which depends only on `effect`) and nothing else: `PublishConfig`, `PublishTarget`, `VersioningStrategy` and `VersioningStrategyType`, plus the release-tag values `TagStyle`, `ReleaseTag`, `TrackingTag` and `classifyTag`. They are the same classes the main entry exports, so a value decoded in a Worker is an instance of the class a Node program checks against, and `PublishConfig.extend` works the same from either import.
 
 ```ts
 import { PublishConfig, VersioningStrategy } from "@effected/workspaces/schema";

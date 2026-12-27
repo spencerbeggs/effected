@@ -4,6 +4,7 @@
 
 import type { MarkdownDialect, MarkdownDocument } from "@effected/markdown";
 import { MarkdownEdit } from "@effected/markdown";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option, Result } from "effect";
 import { applyFixes as applyFixesPolicy } from "./internal/apply-fixes.js";
 import { settleFixes } from "./internal/content.js";
@@ -392,5 +393,6 @@ export class MarkdownLint {
 	) => Effect.Effect<ReadonlyArray<LintDiagnostic>> = Effect.fn("effected.markdown_lint.MarkdownLint.lint")(
 		(source: string, rules: ReadonlyArray<LintRule>, options?: MarkdownLintOptions) =>
 			Effect.sync(() => MarkdownLint.lint(source, rules, options)),
+		sealSpan,
 	);
 }

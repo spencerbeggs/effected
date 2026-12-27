@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, JsonPointer, JsonSchema, Predicate, Result, Schema } from "effect";
 import type { CanonicalJsonError, CanonicalJsonOptions } from "./CanonicalJson.js";
 import { CanonicalJson } from "./CanonicalJson.js";
@@ -582,6 +583,7 @@ export class StoreDocument extends Schema.Class<StoreDocument>("StoreDocument")(
 			options: StoreDocumentOptions,
 		): Effect.Effect<StoreDocument, SchemaConversionError | UndeclaredAnnotationKeyError> =>
 			Effect.fromResult(StoreDocument.fromSchemaResult(source, options)),
+		sealSpan,
 	);
 
 	/**

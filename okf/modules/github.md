@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T01:28:50Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 68504c2e3a03b9ec
+    body: ad359fb854a8379b
 ---
 
 # @effected/github
@@ -84,6 +84,7 @@ package named for it.
 | `@effected/github-references` (`workspace:^`) | the compat re-export of six issue-reference names — see [`github-references`](github-references.md) |
 | `@effected/http` (`workspace:^`) | `HttpMetrics` and `HttpTracing`, the outbound HTTP family's recording and the propagation-off client the transport in `src/internal/http.ts` is built from — see [`http`](http.md); boundary, with an `effect` peer only and no `node:` import |
 | `@effected/crypto` (`workspace:^`) | `HttpRedaction`, which the kept-cause scrubber (`internal/scrub.ts`) builds on: `GitHubGraphQLError.fromThrowable` keeps a credential-free copy of a GraphQL failure — see [`crypto`](crypto.md); pure, with an `effect` peer only. It pulls core's `effect/http` modules onto the error path |
+| `@effected/telemetry` (`workspace:^`) | `sealSpan`, which ends each span without the operation's success value; pure, with an `effect` peer only |
 
 **`@octokit/core`, `@octokit/endpoint` and `@octokit/plugin-paginate-rest` are
 `devDependencies`, never runtime imports.** Route expansion
@@ -128,13 +129,13 @@ The tree-shakability invariant is measured:
 
 | A consumer that imports… | links | does **not** link |
 | --- | --- | --- |
-| the client, the repo coordinate, the route vocabulary, any resource service but `RepositorySecret` | the package's own transport, `@effected/http`, `@effected/crypto` and `effect` — no `@octokit/*` module | the JWT signer, the sealed-box primitives, all octokit |
+| the client, the repo coordinate, the route vocabulary, any resource service but `RepositorySecret` | the package's own transport, `@effected/http`, `@effected/crypto`, `@effected/telemetry` and `effect` — no `@octokit/*` module | the JWT signer, the sealed-box primitives, all octokit |
 | the App service or any of its client layers | the above plus the JWT signer | the sealed-box primitives |
-| the Actions OIDC verifier (`ActionsOidc`) | `@effected/oidc` and `@effected/jwt`, nothing else | the REST transport, the sealed-box primitives |
+| the Actions OIDC verifier (`ActionsOidc`) | `@effected/oidc`, `@effected/jwt` and `@effected/telemetry`, nothing else | the REST transport, the sealed-box primitives |
 | the installation token store seam (`InstallationTokenStore`) | nothing but `effect` | the JWT signer, the REST transport |
-| the OAuth user flow (`GitHubUserAuth`) | `effect` (with `effect/http` and `effect/encoding`) and `@effected/crypto` (for `HttpRedaction`) | the REST transport, the JWT signer, the sealed-box primitives |
+| the OAuth user flow (`GitHubUserAuth`) | `effect` (with `effect/http` and `effect/encoding`) `@effected/crypto` (for `HttpRedaction`), `@effected/http` and `@effected/telemetry` | the REST transport, the JWT signer, the sealed-box primitives |
 | `RepositorySecret` | the above plus the in-house sealed-box primitives (no package) | the JWT signer |
-| the pure classes | nothing but `effect` (the GraphQL error class also reaches `@effected/crypto`) | the REST transport |
+| the pure classes | nothing but `effect` (the GraphQL error class also reaches `@effected/crypto`, and the repo reference `@effected/telemetry`) | the REST transport |
 
 Measured as a one-import rolldown bundle of `GitHubClient.layerFromToken`
 (2026-12-14): 938,715 B with octokit's runtime (8 `@octokit/*` modules,
@@ -157,7 +158,7 @@ Three mechanisms carry it:
 3. **The pure surface is genuinely pure.** The permission comparator, bot
    identity, the repo reference, the comment marker, the check-run output
    budgeter and the retry policy are schema classes in modules importing
-   nothing but `effect`. The closing-reference grammar is the case that
+   nothing but `effect` (the repo reference also `@effected/telemetry`). The closing-reference grammar is the case that
    moved out entirely — see [`github-references`](github-references.md) —
    because hosting a pure vendor rule "in the kit" turned out not to mean
    "in this package": keeping it here cost nothing to `github`'s own
@@ -169,7 +170,8 @@ This invariant gets a test rather than a promise:
 graph of `src` statically (type-only imports skipped, since they are erased),
 asserting the token-only client does not reach the JWT signer and that the
 App module does, that `GitHubUserAuth` reaches exactly `effect`,
-`effect/encoding`, `effect/http` and `@effected/crypto`, that `ActionsOidc`
+`effect/encoding`, `effect/http`, `@effected/crypto`, `@effected/http` and
+`@effected/telemetry`, that `ActionsOidc`
 reaches `@effected/oidc` and
 `@effected/jwt` but not the REST transport, that `InstallationTokenStore` reaches nothing but `effect` (neither
 the signer nor the App module), and that `RepositorySecret` reaches the

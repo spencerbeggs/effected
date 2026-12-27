@@ -1,4 +1,5 @@
 import { PnpmSettings } from "@effected/pnpm";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
 
 /**
@@ -33,7 +34,7 @@ const detect = Effect.fn("effected.changesets.ReleaseManager.detect")(function* 
 	if (versioning) return "pnpm" as const;
 	const ledger = yield* fs.exists(path.join(root, ".changeset", "ledger.yaml"));
 	return ledger ? ("pnpm" as const) : ("changesets" as const);
-});
+}, sealSpan);
 
 /**
  * The tool that plans and applies a repository's releases: the Changesets

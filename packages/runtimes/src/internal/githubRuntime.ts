@@ -3,6 +3,7 @@
 // Bun and Deno are the same resolver pointed at a different repository.
 
 import type { InvalidRangeError, SemVer } from "@effected/semver";
+import { sealSpan } from "@effected/telemetry";
 import type { Context, DateTime } from "effect";
 import { Effect, Layer, Option } from "effect";
 import type { GitHubReleaseFeedError } from "../GitHub.js";
@@ -108,7 +109,7 @@ export const build = <Self, R extends { readonly version: SemVer }, E extends Fr
 						refine: (releases) => releases,
 						pickLts: () => Option.none(),
 					});
-				}),
+				}, sealSpan),
 			};
 		}),
 	);

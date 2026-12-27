@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Yaml } from "@effected/yaml";
 import { Effect, FileSystem, Result, Schema } from "effect";
 import { inputVariable } from "./ActionInput.js";
@@ -357,7 +358,7 @@ export class ActionManifest extends Schema.Class<ActionManifest>("ActionManifest
 			.readFileString(path)
 			.pipe(Effect.mapError((cause) => new ActionManifestReadError({ path, cause })));
 		return yield* ActionManifest.decode(source);
-	});
+	}, sealSpan);
 
 	/**
 	 * The input environment a real runner builds for this manifest.

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { sealSpan } from "@effected/telemetry";
 import { Cause, Clock, Duration, Effect, Exit, Option, Redacted, Schema } from "effect";
 import type { Digest, SecureRandom } from "effect/crypto";
 import type { ChildProcessSpawner } from "effect/process";
@@ -624,7 +625,7 @@ export class Session<E = never> {
 						return tokens;
 					}),
 				);
-			}) as Session<E>["signIn"];
+			}, sealSpan) as Session<E>["signIn"];
 
 			const signOut = underLock((times) =>
 				Effect.uninterruptibleMask((restore) =>
@@ -659,9 +660,12 @@ export class Session<E = never> {
 
 			return new Session<E>({
 				signIn,
-				accessToken: answer().pipe(Effect.withSpan("effected.oauth.Session.accessToken")),
-				refused: Effect.fn("effected.oauth.Session.refused")((token: Redacted.Redacted<string>) => answer(token)),
-				signOut: signOut.pipe(Effect.withSpan("effected.oauth.Session.signOut")),
+				accessToken: answer().pipe(sealSpan, Effect.withSpan("effected.oauth.Session.accessToken")),
+				refused: Effect.fn("effected.oauth.Session.refused")(
+					(token: Redacted.Redacted<string>) => answer(token),
+					sealSpan,
+				),
+				signOut: signOut.pipe(sealSpan, Effect.withSpan("effected.oauth.Session.signOut")),
 			});
 		});
 }

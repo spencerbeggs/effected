@@ -1,7 +1,7 @@
 import { GlobSet } from "@effected/glob";
 import { DependencyField } from "@effected/npm";
+import { causeMessage, sealSpan } from "@effected/telemetry";
 import { Effect, FileSystem, Result, Schema } from "effect";
-import { causeMessage } from "./internal/causeMessage.js";
 import { ALL_DEPENDENCY_FIELDS } from "./internal/dependencyFields.js";
 
 const REQUIRED_EDGE = /^\S+ -> \S+$/u;
@@ -121,6 +121,7 @@ export class LayerPolicy extends Schema.Class<LayerPolicy>("LayerPolicy")({
 				),
 			);
 		},
+		sealSpan,
 	);
 
 	/** Read, parse and decode the policy file at `path`; `options.allowKeys` is passed to `decode`. */
@@ -137,5 +138,5 @@ export class LayerPolicy extends Schema.Class<LayerPolicy>("LayerPolicy")({
 			catch: (cause) => new LayerPolicyError({ reason: "json", path, cause }),
 		});
 		return yield* LayerPolicy.decode(json, { path, allowKeys: options?.allowKeys });
-	});
+	}, sealSpan);
 }

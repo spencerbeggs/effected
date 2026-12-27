@@ -37,7 +37,7 @@ npm install @effected/cli-kit @effected/env @effected/glob @effected/walker effe
 pnpm add @effected/cli-kit @effected/env @effected/glob @effected/walker effect
 ```
 
-Requires Node.js >=24.11.0. `effect` v4, `@effected/env` (the audience and terminal services), and `@effected/walker` with its `@effected/glob` peer (the project root for editor links) are peer dependencies. The runtime dependencies are `@effected/commands`, `@effected/github-commands`, `@effected/kit` and `@effected/source`. The package never imports a platform package, so it runs unchanged on Node, Bun and Deno.
+Requires Node.js >=24.11.0. `effect` v4, `@effected/env` (the audience and terminal services), and `@effected/walker` with its `@effected/glob` peer (the project root for editor links) are peer dependencies. The runtime dependencies are `@effected/commands`, `@effected/github-commands`, `@effected/kit`, `@effected/source` and `@effected/telemetry`. The package never imports a platform package, so it runs unchanged on Node, Bun and Deno.
 
 Optional peers:
 

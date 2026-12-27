@@ -8,6 +8,7 @@
 
 import type { SourceIndex } from "@effected/source";
 import { LineIndex } from "@effected/source";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option, Result, Schema } from "effect";
 import type { FrontmatterFenceState } from "./FrontmatterSource.js";
 import { scanFrontmatter, scanRawFence } from "./internal/blocks/frontmatter.js";
@@ -901,5 +902,6 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 */
 	static readonly parse = Effect.fn("effected.markdown.MarkdownDocument.parse")(
 		(text: string, options?: MarkdownParseOptions) => Effect.fromResult(MarkdownDocument.parseResult(text, options)),
+		sealSpan,
 	);
 }

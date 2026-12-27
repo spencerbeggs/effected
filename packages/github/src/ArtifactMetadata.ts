@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, Layer, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
@@ -91,5 +92,5 @@ const make = (client: GitHubClient["Service"]): ArtifactMetadataShape => ({
 			...(input.path !== undefined ? { path: input.path } : {}),
 		});
 		return (stored.storage_records ?? []).flatMap((record) => (typeof record.id === "number" ? [record.id] : []));
-	}),
+	}, sealSpan),
 });

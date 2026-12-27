@@ -44,6 +44,7 @@
 		"@effected/sbom": "workspace:^",
 		"@effected/semver": "workspace:^",
 		"@effected/source": "workspace:^",
+		"@effected/telemetry": "workspace:^",
 		"@effected/templates": "workspace:^",
 		"@effected/walker": "workspace:^",
 		"@effected/yaml": "workspace:^"

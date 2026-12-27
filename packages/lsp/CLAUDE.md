@@ -19,8 +19,9 @@ The main entry does no IO of its own: `LspStdio` returns an Effect for the
 caller's `runMain` and a `Runtime.Teardown`, and takes the process as a
 structural `LspExitHost` parameter rather than reading it. `./testing` does
 IO only through core's `ChildProcessSpawner`, required in `R`. `effect` is
-the only peer and the only runtime import. `src/` never reads `process`, never imports `node:`,
-an `@effect/platform*` package or any `@effected/*` package, and never
+the only peer, and `@effected/telemetry` (pure: the span veil and `errorTypeOf`)
+the only dependency. `src/` never reads `process`, never imports `node:`,
+an `@effect/platform*` package or any other `@effected/*` package, and never
 writes to stdout or the console — pinned by `__test__/boundary.test.ts`
 over `SourceBoundary.scan` (`@effected/workspaces` is a devDependency for
 that test alone).
@@ -105,8 +106,7 @@ each `initialize` id, so a hand-sent one counts too; `LspProbe` builds its reque
   goes on `stderr`, a frame excerpt or a non-JSON-RPC body on `stdout`, and
   `messageWithOutput()` renders the tail on request. The
   `effected.lsp.LspProbe.initialize` span is veiled with
-  `src/internal/veil.ts`, a byte-identical copy of `@effected/commands`'
-  (the root `output-veil-copies.test.ts` pins it); `LspProbe.leak.test.ts`
+  `veil` from `@effected/telemetry`; `LspProbe.leak.test.ts`
   proves no span exit holds the server's output. `LspProcess`'s raw capture sits before the decoder, so
   `assertOnlyFrames` checks every byte even after a frame error stopped
   decoding; it is `LspFrame.decodeAllResult` over the capture.

@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
@@ -322,7 +323,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 			issue_number: number,
 		});
 		return project(raw);
-	}),
+	}, sealSpan),
 
 	list: Effect.fn("effected.github.GitHubIssue.list")(function* (options?: {
 		readonly state?: "open" | "closed" | "all" | undefined;
@@ -342,7 +343,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 			options?.page,
 		);
 		return raw.map(project);
-	}),
+	}, sealSpan),
 
 	close: Effect.fn("effected.github.GitHubIssue.close")(function* (
 		number: number,
@@ -357,7 +358,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 			state: "closed",
 			...(reason !== undefined ? { state_reason: reason } : {}),
 		});
-	}),
+	}, sealSpan),
 
 	labelOption: Effect.fn("effected.github.GitHubIssue.labelOption")(function* (name: string) {
 		const { owner, repo } = yield* Repo;
@@ -378,7 +379,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 				),
 				Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed(Option.none<LabelInfo>())),
 			);
-	}),
+	}, sealSpan),
 
 	comment: Effect.fn("effected.github.GitHubIssue.comment")(function* (number: number, body: string) {
 		const { owner, repo } = yield* Repo;
@@ -390,7 +391,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 			body,
 		});
 		return numericId(created.id);
-	}),
+	}, sealSpan),
 
 	commentOnce: Effect.fn("effected.github.GitHubIssue.commentOnce")(function* (
 		issueNumber: number,
@@ -426,7 +427,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 			wrote: true,
 			comment: CommentRecord.make({ id: numericId(created.id), body: created.body ?? "", url: created.html_url }),
 		});
-	}),
+	}, sealSpan),
 
 	linkedIssues: Effect.fn("effected.github.GitHubIssue.linkedIssues")(function* (prNumber: number) {
 		const { owner, repo } = yield* Repo;
@@ -443,7 +444,7 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 				userLinked: manual.has(node.number),
 			}),
 		);
-	}),
+	}, sealSpan),
 
 	isCrossReferencedBy: Effect.fn("effected.github.GitHubIssue.isCrossReferencedBy")(function* (
 		issueNumber: number,
@@ -460,5 +461,5 @@ const make = (client: GitHubClient["Service"]): GitHubIssueShape => ({
 		return result.repository.issue.timelineItems.nodes.some(
 			(node) => node.source?.__typename === "PullRequest" && node.source.number === prNumber,
 		);
-	}),
+	}, sealSpan),
 });

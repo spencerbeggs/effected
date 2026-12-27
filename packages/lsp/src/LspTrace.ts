@@ -1,7 +1,7 @@
+import { errorTypeOf, sealSpan } from "@effected/telemetry";
 import type { Cause } from "effect";
 import { Effect } from "effect";
 import { dual } from "effect/Function";
-import { errorTypeOf } from "./internal/errorType.js";
 import { Attr } from "./internal/telemetry.js";
 
 /** Sets `error.type` on the current span when `cause` is more than an interrupt. */
@@ -61,6 +61,7 @@ export class LspTrace {
 		<A, E, R>(self: Effect.Effect<A, E, R>, method: string): Effect.Effect<A, E, R> =>
 			self.pipe(
 				Effect.onError(annotateFailure),
+				sealSpan,
 				Effect.withSpan("effected.lsp.LspTrace.request", { kind: "server", attributes: { [Attr.method]: method } }),
 			),
 	);
@@ -76,6 +77,7 @@ export class LspTrace {
 		<A, E, R>(self: Effect.Effect<A, E, R>, method: string): Effect.Effect<A, E, R> =>
 			self.pipe(
 				Effect.onError(annotateFailure),
+				sealSpan,
 				Effect.withSpan("effected.lsp.LspTrace.notification", {
 					kind: "server",
 					attributes: { [Attr.method]: method },

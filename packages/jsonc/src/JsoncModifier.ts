@@ -5,6 +5,7 @@
 // module owns only edit synthesis and the `JsoncModificationError` it raises on a
 // navigation miss; value serialization goes through `Jsonc.stringifyResult`.
 
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema } from "effect";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 import type { Insert, Located } from "./internal/navigate.js";
@@ -491,5 +492,6 @@ export class JsoncModifier {
 	static readonly modify = Effect.fn("effected.jsonc.JsoncModifier.modify")(
 		(text: string, path: JsoncPath, value: unknown, options?: JsoncModifyOptions) =>
 			Effect.fromResult(JsoncModifier.modifyResult(text, path, value, options)),
+		sealSpan,
 	);
 }

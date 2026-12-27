@@ -109,13 +109,14 @@ tier and imports only the boundary root, so nothing inherits a tier from `./ui`.
 Same posture as `app`: the two are siblings, not layers — `app` is the control
 plane, `cli-kit` the presentation boundary, and neither imports the other.
 
-**Four regular dependencies, no new peers:** `@effected/github-commands`,
+**Five regular dependencies, no new peers:** `@effected/github-commands`,
 `@effected/source` (`Fmt.suggest` delegates to its `EditDistance.suggest`; pure, no dependencies),
+`@effected/telemetry` (`errorTypeOf` for the main span's `error.type`; pure),
 `@effected/kit` (the root's `CliRuntime` imports `withDistribution` and
 `withDistributionVersion` for `CliMainOptions.distribution`) and
 `@effected/commands` (ONLY its `./node-sync` subpath, ONLY from
 `ui/internal/inkChalk.ts`, ONLY by a dynamic `import()` when a screen
-mounts). None of the four has an `@effected` peer, so the peer closure is unchanged.
+mounts). None of the five has an `@effected` peer, so the peer closure is unchanged.
 `boundary.test.ts` pins that `.` and `./testing` reach no
 `@effected/commands` module and that the Ink loader alone reaches
 `./node-sync`. Why a regular dependency on engine →

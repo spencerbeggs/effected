@@ -25,6 +25,7 @@
 
 import { CorepackIntegrityHash } from "@effected/npm";
 import { Range, SemVer } from "@effected/semver";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Exit, Option, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
 import type { DevEngine } from "./DevEngines.js";
 
@@ -261,8 +262,9 @@ export class PackageManagerRange extends Schema.Class<PackageManagerRange>("Pack
 	 * @returns the parsed {@link PackageManagerRange}. Fails with
 	 * {@link InvalidPackageManagerRangeError} when `input` is malformed.
 	 */
-	static readonly parse = Effect.fn("effected.package_json.PackageManagerRange.parse")((input: string) =>
-		Effect.fromResult(PackageManagerRange.parseResult(input)),
+	static readonly parse = Effect.fn("effected.package_json.PackageManagerRange.parse")(
+		(input: string) => Effect.fromResult(PackageManagerRange.parseResult(input)),
+		sealSpan,
 	);
 
 	/**
@@ -307,6 +309,7 @@ export class PackageManagerRange extends Schema.Class<PackageManagerRange>("Pack
 	 */
 	static readonly fromDevEngine = Effect.fn("effected.package_json.PackageManagerRange.fromDevEngine")(
 		(engine: DevEnginePackageManagerEntry) => Effect.fromResult(PackageManagerRange.fromDevEngineResult(engine)),
+		sealSpan,
 	);
 
 	/**

@@ -2,9 +2,9 @@ import { createRequire } from "node:module";
 import { PathContainment } from "@effected/kit";
 import type { SchemastoreConfig } from "@effected/schemastore";
 import { CatalogEntry, SchemaVersioning, isSchemastoreConfig } from "@effected/schemastore";
+import { causeMessage, sealSpan } from "@effected/telemetry";
 import { Effect, FileSystem, Path, Predicate, Result, Schema } from "effect";
 import { createJiti } from "jiti";
-import { causeMessage } from "./internal/causeMessage.js";
 import { flattenSchemaError } from "./internal/decode.js";
 
 /**
@@ -356,7 +356,7 @@ export class ConfigLoader {
 			}
 			dir = parent;
 		}
-	});
+	}, sealSpan);
 
 	/** This config's own catalog slice: `<catalogDir>/<name>.json`. */
 	static slicePath(config: SchemastoreConfig, path: Path.Path): string {
@@ -405,7 +405,7 @@ export class ConfigLoader {
 		// a fresh one: the value says which copy of the package made this config.
 		const stamp = Object.getOwnPropertyDescriptor(config, VERSION_STAMP);
 		return stamp === undefined ? resolved : Object.defineProperty(resolved, VERSION_STAMP, stamp);
-	});
+	}, sealSpan);
 
 	/** Locate, import and validate the config; see {@link ConfigLoadOptions}. */
 	static readonly load = Effect.fn("effected.engine.ConfigLoader.load")(function* (options: ConfigLoadOptions) {
@@ -457,5 +457,5 @@ export class ConfigLoader {
 			...(toJsonSchemaDocument !== undefined ? { toJsonSchemaDocument } : {}),
 		};
 		return loaded;
-	});
+	}, sealSpan);
 }

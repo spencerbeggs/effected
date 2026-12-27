@@ -3,6 +3,7 @@
 // `PackageValidationError`. Ships `PackageValidator.layer` (the default rule
 // set) and the genuinely-parameterized `PackageValidator.layerRules` factory.
 
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, HashMap, Layer, Option, Result, Schema } from "effect";
 import type { Package } from "./Package.js";
 
@@ -149,7 +150,7 @@ const runRules = Effect.fn("effected.package_json.PackageValidator.validate")(fu
 	if (failures.length > 0) {
 		return yield* new PackageValidationError({ failures });
 	}
-});
+}, sealSpan);
 
 /**
  * Validates a {@link Package} against a set of {@link ValidationRule}s,

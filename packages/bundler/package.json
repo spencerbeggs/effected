@@ -46,6 +46,7 @@
 		"@effected/npm": "workspace:*",
 		"@effected/package-json": "workspace:*",
 		"@effected/semver": "workspace:*",
+		"@effected/telemetry": "workspace:*",
 		"@effected/toml": "workspace:*",
 		"@effected/tsconfig-json": "workspace:*",
 		"@effected/walker": "workspace:*",

@@ -9,10 +9,10 @@ x-okfit-layer: boundary
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T02:57:47Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: c8b4b876f22ee085
+    body: cd5c3e2861e05332
 ---
 
 # @effected/mcp-kit
@@ -33,8 +33,8 @@ platform package taken as a dependency. The one exception is the opt-in
 `./node` subpath, licensed for `node:async_hooks` and `node:stream` in one
 file ([decision](../decisions/mcp-node-subpath.md)). It depends on `effect`
 and [`@effected/kit`](kit.md), both peers, on
-[`@effected/source`](source.md) (the bounded line splitter, a regular
-dependency), and never on `@effected/cli-kit` —
+[`@effected/source`](source.md) (the bounded line splitter) and
+[`@effected/telemetry`](telemetry.md), both regular dependencies, and never on `@effected/cli-kit` —
 the forbidden-edges list in the front-end-kit design holds for this
 package exactly as it holds for `cli-kit`: no edge from `mcp-kit` to `cli-kit`, none
 from `cli-kit` to `mcp-kit`, none from `mcp-kit` to `workspaces`.

@@ -8,6 +8,7 @@
 
 import type { NpmConfigSource } from "@effected/npm";
 import { NpmConfig, NpmConfigError } from "@effected/npm";
+import { sealSpan } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Path, Result } from "effect";
 import type { LinesResult } from "./internal/pnpmNpmrc.js";
@@ -254,5 +255,5 @@ export class PnpmNpmConfig {
 				...(project === undefined ? {} : { project }),
 			}),
 		);
-	});
+	}, sealSpan);
 }

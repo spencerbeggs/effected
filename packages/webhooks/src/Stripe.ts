@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import type { DateTime } from "effect";
 import { Effect } from "effect";
 import type { Mac } from "effect/crypto";
@@ -33,24 +34,25 @@ const parse = (header: string): { readonly t: string | undefined; readonly v1: R
 	return { t, v1 };
 };
 
-const verify = Effect.fn("effected.webhooks.Stripe.verify")(function* (
-	request: WebhookRequest,
-	options?: FreshnessOptions,
-) {
-	const header = readHeader(request, "stripe-signature");
-	if (header === undefined) return yield* reject(PRESET, "missing_signature");
-	const { t, v1 } = parse(header);
-	if (t === undefined) return yield* reject(PRESET, "bad_signature", "no t=<unix seconds>");
-	if (v1.length === 0) return yield* reject(PRESET, "bad_signature", "no v1 signature");
-	// The whsec_ secret is the key as a literal string; Stripe never decodes it. Any v1 may match: during a secret
-	// roll Stripe signs with both the old and the new secret.
-	if (!(yield* matchesAny(request.secret, [`${t}.`, request.body], "hex", v1))) {
-		return yield* reject(PRESET, "bad_signature");
-	}
-	const timestamp = yield* checkFresh(PRESET, Number(t) * 1000, request.receivedAt, options);
-	const verified: StripeVerified = { timestamp };
-	return verified;
-}, annotateOutcome(PRESET));
+const verify = Effect.fn("effected.webhooks.Stripe.verify")(
+	function* (request: WebhookRequest, options?: FreshnessOptions) {
+		const header = readHeader(request, "stripe-signature");
+		if (header === undefined) return yield* reject(PRESET, "missing_signature");
+		const { t, v1 } = parse(header);
+		if (t === undefined) return yield* reject(PRESET, "bad_signature", "no t=<unix seconds>");
+		if (v1.length === 0) return yield* reject(PRESET, "bad_signature", "no v1 signature");
+		// The whsec_ secret is the key as a literal string; Stripe never decodes it. Any v1 may match: during a secret
+		// roll Stripe signs with both the old and the new secret.
+		if (!(yield* matchesAny(request.secret, [`${t}.`, request.body], "hex", v1))) {
+			return yield* reject(PRESET, "bad_signature");
+		}
+		const timestamp = yield* checkFresh(PRESET, Number(t) * 1000, request.receivedAt, options);
+		const verified: StripeVerified = { timestamp };
+		return verified;
+	},
+	annotateOutcome(PRESET),
+	sealSpan,
+);
 
 /**
  * Stripe's `stripe-signature` scheme.

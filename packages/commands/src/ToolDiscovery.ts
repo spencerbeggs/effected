@@ -1,3 +1,4 @@
+import { unveiled, veil } from "@effected/telemetry";
 import { Cache, Context, Duration, Effect, Exit, Layer, Option, Result, Schema } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Attr } from "./internal/telemetry.js";
@@ -10,7 +11,6 @@ import {
 	probeArgs,
 	probeFromRun,
 } from "./internal/toolResolution.js";
-import { unveiled, veil } from "./internal/veil.js";
 import type { LocalExecError } from "./LocalExec.js";
 import { ExecContext, LocalExec } from "./LocalExec.js";
 import { REDACTED } from "./Redaction.js";
@@ -215,7 +215,7 @@ const probeLocation = (
 /**
  * The failure the `resolve` span ends with in place of `error`: a version mismatch with both versions written as
  * `REDACTED`, because each was read out of what a probe printed. Its success ends as an empty token, so the versions
- * on a `ResolvedTool` never reach the span either (see `internal/veil.ts`). A command error that reaches it as a
+ * on a `ResolvedTool` never reach the span either (see `veil` in `@effected/telemetry`). A command error that reaches it as a
  * defect (a probe's run died) becomes its output-free stand-in.
  */
 const veiledResolution = veil((error) =>

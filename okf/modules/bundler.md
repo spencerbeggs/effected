@@ -27,10 +27,10 @@ sources:
     title: "The source-sibling spike, run with EFFECTED_SPIKE=1"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-26T23:48:12Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 1efa2e0d12ca1647
+    body: 2aefed52b4601534
 ---
 
 # @effected/bundler
@@ -93,8 +93,8 @@ message names it without the output, and the `failure` stamped in
 and `BundlerError.messageWithOutput()` renders its last 2000 characters after
 the message, from the first failure along the chain with its own
 `messageWithOutput()`, else from every message along it. The
-`effected.bundler.Bundler.build` span is veiled with the package's
-byte-identical copy of `commands`' `internal/veil.ts`: an empty token for the
+`effected.bundler.Bundler.build` span is veiled with `veil` from
+[`@effected/telemetry`](telemetry.md): an empty token for the
 result and a `BundlerError` rebuilt over `CatalogResolver.standIn` of its
 cause, while the caller receives the real ones. A `BuildConfigError`
 holds no output and passes as it is. The kit rule is in

@@ -3,6 +3,7 @@
 
 import { HttpRedaction, Sha256Hex } from "@effected/crypto";
 import { HttpMetrics, ResponseBody } from "@effected/http";
+import { sealSpan } from "@effected/telemetry";
 import { Duration, Effect, Option, Schedule, Schema } from "effect";
 import { HttpClient } from "effect/http";
 import { outbound, outboundClient } from "./internal/metrics.js";
@@ -369,5 +370,5 @@ export class RuntimeChecksum {
 		if (source === undefined) return Option.none<Sha256Hex>();
 		const text = yield* fetchText(source, bounds);
 		return Option.some(yield* digestFor(text, source));
-	});
+	}, sealSpan);
 }

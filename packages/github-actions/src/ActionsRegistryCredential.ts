@@ -1,5 +1,6 @@
 import type { WorkloadCredential } from "@effected/npm";
 import { workloadCredential } from "@effected/npm";
+import { sealSpan } from "@effected/telemetry";
 import { Effect } from "effect";
 import type { ActionOutputs } from "./ActionOutputs.js";
 import { Attr } from "./internal/telemetry.js";
@@ -85,5 +86,5 @@ export class ActionsRegistryCredential {
 		const credential = workloadCredential({ audience: options.audience, prefix: options.prefix, identityToken });
 		yield* Secret.mask(credential.token);
 		return credential;
-	});
+	}, sealSpan);
 }

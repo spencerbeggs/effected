@@ -3,6 +3,7 @@
 
 import type { AppendError, JournalWatcher } from "@effected/jsonl";
 import { Journal, JsonlEvent } from "@effected/jsonl";
+import { sealSpan } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Layer, Option, Path, Schema, Stream } from "effect";
 import { BuildIssuesSchema, PlainDiagnosticSchema } from "../report/issues-artifact.js";
@@ -202,7 +203,7 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 			},
 			scope,
 		);
-	});
+	}, sealSpan);
 
 	/**
 	 * Appends one finished action build.
@@ -220,6 +221,7 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 			const builds = yield* BuildJournal;
 			yield* builds.append("action", input, { scope: input.package });
 		},
+		sealSpan,
 	);
 
 	/**
@@ -251,5 +253,5 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 			),
 			Effect.catchCause(() => Effect.succeed(Option.none<ReadonlyArray<GroupSize>>())),
 		);
-	});
+	}, sealSpan);
 }

@@ -35,6 +35,7 @@
 		"@effected/oidc": "workspace:^",
 		"@effected/package-json": "workspace:^",
 		"@effected/spdx": "workspace:^",
+		"@effected/telemetry": "workspace:^",
 		"@sigstore/bundle": "^5.0.0",
 		"@sigstore/sign": "^5.0.0"
 	},

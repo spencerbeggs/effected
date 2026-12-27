@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Yaml } from "@effected/yaml";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
@@ -173,7 +174,7 @@ export class Ledger extends Schema.Class<Ledger>("Ledger")({
 		);
 		if (Option.isNone(text)) return Option.none<Ledger>();
 		return Option.some(yield* Effect.fromResult(Ledger.parseResult(text.value)));
-	});
+	}, sealSpan);
 
 	/**
 	 * Whether a BARE-LIST entry for the package called `name` consumed the
