@@ -1,8 +1,9 @@
-import { globSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, globSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "vitest";
-import { READS_OTHER_BUILDS, READS_OWN_BUILD } from "../lib/scripts/test-builds.js";
+import { READS_OTHER_BUILDS, READS_OWN_BUILD, buildsReadBy } from "../lib/scripts/test-builds.js";
+import { BUILD_READING_TESTS, SLOW_TESTS, isDepthAware, isE2e, isHostile } from "../lib/scripts/test-tiers.js";
 
 /**
  * A package test that reads built output belongs to a package the pre-test build builds for (#1487).
@@ -15,6 +16,11 @@ import { READS_OTHER_BUILDS, READS_OWN_BUILD } from "../lib/scripts/test-builds.
  * `dist/prod`. Its package must be in `READS_OWN_BUILD` or `READS_OTHER_BUILDS`, or the file must be in
  * `NOT_A_BUILD_READ` with the reason it matches. A read of a built package by module resolution, the way
  * `@effected/commands` reads its own, has no such shape; the measurement in `test-builds.ts` remains the authority.
+ * A test file the scan finds must also stay out of the `fast` tier, which builds nothing: it is named `.e2e.test.ts`
+ * or listed in `BUILD_READING_TESTS`, unless the slow or hostile tier already takes it.
+ *
+ * The `hostile` and `full` tiers build nothing either, so a hostile or depth-aware file must not have the shape, nor
+ * import, directly or through other helpers, a module under a `__test__/` that has it.
  */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -64,6 +70,67 @@ const readsBuild = (source: string): boolean => ANCHORED.test(source) && DIST_PR
 const nameOf = (dir: string): string =>
 	(JSON.parse(readFileSync(join(ROOT, "packages", dir, "package.json"), "utf8")) as { name: string }).name;
 
+/** A relative specifier of an import, a re-export, a dynamic import, a `vi.mock` or a `new URL`. */
+const RELATIVE = /(?:\bfrom|\bimport|\bvi\.mock\s*\(|\bnew URL\s*\()\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g;
+
+/** The source of a repo-relative module, or `undefined` when there is no such file. */
+const fromDisk = (file: string): string | undefined => {
+	const path = join(ROOT, file);
+	return existsSync(path) && statSync(path).isFile() ? readFileSync(path, "utf8") : undefined;
+};
+
+/** `file` and every module under a `__test__/` it reaches by relative imports. */
+const withHelpers = (file: string, read: (file: string) => string | undefined = fromDisk): ReadonlyArray<string> => {
+	const reached = new Set([file]);
+	for (const each of reached) {
+		for (const [, specifier] of (read(each) ?? "").matchAll(RELATIVE)) {
+			const target = posix.join(posix.dirname(each), specifier as string);
+			const found = [target, target.replace(/\.js$/, ".ts"), target.replace(/\.js$/, ".tsx"), `${target}.ts`].find(
+				(candidate) => read(candidate) !== undefined,
+			);
+			if (found !== undefined && /(?:^|\/)__test__\//.test(found)) reached.add(found);
+		}
+	}
+	return [...reached];
+};
+
+/** The test files of the tiers that build nothing and are placed by name, the repository root's included. */
+const unbuiltTierFiles = (): ReadonlyArray<string> =>
+	globSync("{,packages/*/}__test__/**/*.test.{ts,tsx}", { cwd: ROOT })
+		.map((file) => file.split("\\").join("/"))
+		.filter((file) => !file.includes("/fixtures/") && (isHostile(file) || isDepthAware(file)))
+		.sort();
+
+describe("the hostile and full tiers, which build nothing", () => {
+	it("follow a helper's helper to a build read, and leave source modules alone", () => {
+		const files: Readonly<Record<string, string>> = {
+			"packages/p/__test__/a.hostile.test.ts": 'import { b } from "./support/b.js";\nimport "../src/index.js";',
+			"packages/p/__test__/support/b.ts": 'export * from "./c.js";',
+			"packages/p/__test__/support/c.ts": 'new URL("../../dist/prod/x.js", import.meta.url);',
+			"packages/p/src/index.ts": "",
+		};
+		assert.deepStrictEqual(
+			withHelpers("packages/p/__test__/a.hostile.test.ts", (file) => files[file]),
+			["packages/p/__test__/a.hostile.test.ts", "packages/p/__test__/support/b.ts", "packages/p/__test__/support/c.ts"],
+		);
+		assert.isTrue(readsBuild(files["packages/p/__test__/support/c.ts"] as string));
+	});
+
+	it("reach the real helpers, so a walk that stopped following imports cannot pass vacuously", () => {
+		const reached = unbuiltTierFiles().flatMap((file) => withHelpers(file));
+		assert.include(reached, "packages/markdown/__test__/e2e/support/oracle.ts");
+	});
+
+	it("read no build, in a test file or in a helper it imports", () => {
+		const reads = unbuiltTierFiles().flatMap((file) =>
+			withHelpers(file)
+				.filter((each) => !NOT_A_BUILD_READ.has(each) && readsBuild(fromDisk(each) as string))
+				.map((each) => (each === file ? file : `${file} (through ${each})`)),
+		);
+		assert.deepStrictEqual(reads, [], "the hostile and full tiers build nothing; move the build read to an e2e file");
+	});
+});
+
 describe("the tests that read built output", () => {
 	const builds = new Set<string>([...READS_OWN_BUILD, ...Object.keys(READS_OTHER_BUILDS)]);
 	const matches = packageTestModules().filter((file) => readsBuild(readFileSync(join(ROOT, file), "utf8")));
@@ -85,6 +152,25 @@ describe("the tests that read built output", () => {
 			"these tests read built output from a package lib/scripts/test-builds.ts does not build for; add the package " +
 				"to READS_OWN_BUILD (or READS_OTHER_BUILDS), or, when the file reads no workspace build, to NOT_A_BUILD_READ here",
 		);
+	});
+
+	it("are outside the fast tier, which builds nothing", () => {
+		const inFast = matches.filter(
+			(file) =>
+				/\.test\.tsx?$/.test(file) &&
+				!NOT_A_BUILD_READ.has(file) &&
+				!(isE2e(file) || isHostile(file) || SLOW_TESTS.includes(file) || BUILD_READING_TESTS.includes(file)),
+		);
+		assert.deepStrictEqual(inFast, [], "name it .e2e.test.ts, or add it to BUILD_READING_TESTS in test-tiers.ts");
+	});
+
+	it("include every file BUILD_READING_TESTS names in a package a local run builds for", () => {
+		assert.isAbove(BUILD_READING_TESTS.length, 0);
+		const unbuilt = BUILD_READING_TESTS.filter((file) => {
+			const [top, dir] = file.split("/") as [string, string];
+			return top !== "packages" || buildsReadBy(nameOf(dir)).length === 0;
+		});
+		assert.deepStrictEqual(unbuilt, []);
 	});
 
 	it("exempts only files that exist and still match, so the exemptions cannot go stale", () => {

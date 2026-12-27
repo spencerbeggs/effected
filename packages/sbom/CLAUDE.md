@@ -187,7 +187,7 @@ walker have the opposite order and are safe only by luck.
 ## Testing
 
 `@effect/vitest`, `it.effect`, `assert.*` — never `expect`. Run root-relative;
-subset runs skip the global coverage thresholds automatically.
+coverage is off unless the run passes `--coverage`.
 
 **Two vendored oracles, both in `__test__/fixtures/` with a `VENDORED.md` pin.**
 Never hand-write an expectation either one can derive:

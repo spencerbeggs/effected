@@ -9,13 +9,15 @@ tags:
   - ci
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T22:04:49Z
+  at: 2026-12-27T18:03:48Z
 x-okfit-integrity:
   generated:
-    body: f6993f1c304568c9
+    body: c6bf75d8ef1f4150
 ---
 
 # An unprotected environment runs fork code with secrets
+
+**This no longer applies here:** `release.yml` is dispatched by the Savvy Web bot and has no fork-approval job. It holds for a repository still on the Silk dispatcher.
 
 ## What a reader sees
 

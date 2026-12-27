@@ -78,7 +78,8 @@ export function setup(project: TestProject) {
 	// Outside CI the source typecheck tasks (types:check:src) turbo chains in front of each build are left out. The
 	// chain follows every workspace dependency, devDependencies included, so a run of kit's tests typechecked git,
 	// which kit only meets through a test dependency, and failed on git's edit in progress (#1538). CI keeps the chain: its builds are
-	// then cache hits on the ones `ci:test` made a moment earlier.
+	// then cache hits on the ones `lib/scripts/test-builds.ts` made a moment earlier, as the first step of
+	// `ci:test:e2e` and `ci:test:slow`.
 	const mode: PreTestMode = process.env.CI ? "gated" : "ungated";
 	const command = buildCommand(tier, selection);
 	try {

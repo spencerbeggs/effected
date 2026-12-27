@@ -19,10 +19,10 @@ sources:
     resource: "npm:pluginfinity"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-06T22:20:16Z
+  at: 2026-12-27T18:34:18Z
 x-okfit-integrity:
   generated:
-    body: da9e754047ae22dd
+    body: 2d88af6ee8822cb8
 ---
 
 # ai-plugin
@@ -111,7 +111,7 @@ From `plugin/`:
 - `pnpm exec pluginfinity build --check` exits 1, writing nothing, when
   either committed build differs from what the source produces. The
   pre-push hook runs it on every push, and CI runs it through the root
-  `pnpm plugin:check` script in release.yml's `on-build` gate, which
+  `pnpm plugin:check` script at the end of `pnpm ci:build`, which
   also diffs `plugin/builds/` against the commit and fails on untracked
   or staged paths the diff cannot see.
 - `pnpm exec pluginfinity validate` runs each host's validation over its
@@ -290,8 +290,9 @@ reads the source.
   no monitor. Build before running it.
 - `construct-index.bats`, `construct-index-repo.bats` and
   `construct-index-gate.bats` — the generator against fixtures, the
-  committed index against this repo's doc models (CI runs it in
-  `slow-tests.yml`'s Construct Index job, not the Silk shell-test step),
+  committed index against this repo's doc models (CI runs it through
+  `pnpm ci:construct-index` on the release pull request, not in the Silk
+  shell-test step),
   and the pre-push gate; see
   [construct-annotations](../models/construct-annotations.md).
 - `upgrade.bats` — the `upgrade` scripts against

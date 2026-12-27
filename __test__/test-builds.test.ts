@@ -19,6 +19,7 @@ import {
 	preBuildFailure,
 	preTestCommand,
 	reportFileOf,
+	scriptCommand,
 	selectionOf,
 } from "../lib/scripts/test-builds.js";
 
@@ -26,10 +27,10 @@ import {
  * Which packages a test tier builds before it runs (#1415).
  *
  * @remarks
- * Workspace links resolve to source, so most tests need nothing built. The list here was measured, not reasoned:
- * with every `dist/prod` removed and the pre-test build off, the fast tier failed in exactly these packages, and
- * with only these built it, the hostile tier and the full tier pass. The slow tier's packed-install e2e packs the
- * plugin with everything it depends on, so it alone needs that whole closure.
+ * Workspace links resolve to source, so most tests need nothing built. The lists here were measured, not reasoned:
+ * with every `dist/prod` removed and the pre-test build off, the tests that read a build fail, and those are the ones
+ * the `e2e` tier runs, so the `fast` tier builds nothing. The slow tier's packed-install e2e packs the plugin with
+ * everything it depends on, so it alone needs that whole closure.
  */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -57,13 +58,30 @@ describe("the packages a test tier builds", () => {
 		}
 	});
 
-	it("builds the listed packages alone for the fast, hostile and full tiers", () => {
-		const expected = everyRead.map((name) => `--filter=${name}`);
-		for (const tier of ["fast", "hostile", "full"] as const) {
-			assert.deepStrictEqual(buildFilters(tier), expected, tier);
+	it("builds the listed packages alone for the e2e tier", () => {
+		assert.deepStrictEqual(
+			buildFilters("e2e"),
+			everyRead.map((name) => `--filter=${name}`),
+		);
+		// No dependency closure: a `...` filter is what made a test tier build 41 packages.
+		assert.isFalse(buildFilters("e2e").some((filter) => filter.includes("...")));
+	});
+
+	it("builds nothing for the fast, okf, hostile and full tiers, whatever a run selects", () => {
+		const selection = { projects: [...workspaceNames], packedInstall: false };
+		for (const tier of ["fast", "okf", "hostile", "full"] as const) {
+			assert.deepStrictEqual(buildFilters(tier), [], tier);
+			assert.deepStrictEqual(buildFilters(tier, selection), [], tier);
 		}
-		// No dependency closure: a `...` filter is what made the fast tier build 41 packages.
-		assert.isFalse(buildFilters("fast").some((filter) => filter.includes("...")));
+	});
+
+	// With no filter at all, turbo builds the whole workspace, so the script must run no command instead.
+	it("runs no build command as a script for a tier with nothing to build", () => {
+		assert.isUndefined(scriptCommand("fast"));
+		assert.isUndefined(scriptCommand("okf"));
+		assert.isUndefined(scriptCommand("hostile"));
+		assert.isUndefined(scriptCommand("full"));
+		assert.deepStrictEqual(scriptCommand("e2e"), buildCommand("e2e"));
 	});
 
 	it("adds the plugin's whole closure for the slow tier, and for a run with no tier, which includes it", () => {
@@ -76,7 +94,7 @@ describe("the packages a test tier builds", () => {
 
 	// The published agent plugin's build rewrites the committed plugin/builds trees; a test run must never do that.
 	it("never builds the agent plugin", () => {
-		for (const tier of ["fast", "slow", "hostile", "full", undefined] as const) {
+		for (const tier of ["fast", "e2e", "okf", "slow", "hostile", "full", undefined] as const) {
 			assert.isFalse(buildFilters(tier).some((filter) => filter.includes("ai-plugins")));
 		}
 	});
@@ -84,7 +102,7 @@ describe("the packages a test tier builds", () => {
 	it("never builds the agent plugin for a selection either", () => {
 		// The tracking package is no packages/ directory, so it is named here: selecting it must still build nothing of it.
 		const selection = { projects: [...workspaceNames, "@effected/ai-plugins"], packedInstall: true };
-		for (const tier of ["fast", "slow", "hostile", "full", undefined] as const) {
+		for (const tier of ["fast", "e2e", "okf", "slow", "hostile", "full", undefined] as const) {
 			assert.isFalse(buildFilters(tier, selection).some((filter) => filter.includes("ai-plugins")));
 		}
 	});
@@ -124,7 +142,7 @@ describe("the packages a selected run builds (#1487)", () => {
 	});
 
 	it("builds nothing for a selection that reads no build, in every tier", () => {
-		for (const tier of ["fast", "slow", "hostile", "full", undefined] as const) {
+		for (const tier of ["fast", "e2e", "okf", "slow", "hostile", "full", undefined] as const) {
 			assert.deepStrictEqual(buildFilters(tier, { projects: ["@effected/semver"], packedInstall: false }), [], tier);
 			assert.deepStrictEqual(buildFilters(tier, { projects: [], packedInstall: false }), [], tier);
 		}
@@ -133,7 +151,7 @@ describe("the packages a selected run builds (#1487)", () => {
 	it("builds another package's output for the project that reads it, and not for that package's own run", () => {
 		assert.deepStrictEqual(buildsReadBy("@effected/plugin"), ["@effected/plugin", "@effected/engine"]);
 		assert.deepStrictEqual(buildsReadBy("@effected/engine"), []);
-		assert.deepStrictEqual(buildFilters("fast", { projects: ["@effected/engine"], packedInstall: false }), []);
+		assert.deepStrictEqual(buildFilters("e2e", { projects: ["@effected/engine"], packedInstall: false }), []);
 	});
 
 	it("adds the packed-install closure only when the packed-install e2e is selected", () => {

@@ -8,10 +8,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-27T18:03:48Z
 x-okfit-integrity:
   generated:
-    body: de592266e0468f91
+    body: acc9d6120bf8261c
 ---
 
 # Regenerate the runtimes bundled offline defaults
@@ -64,7 +64,5 @@ as the feed returned them; the package builds and its test suite passes
 against the regenerated data. In CI, a diff produced this way is
 committed via an auto-merging pull request carrying both the regenerated
 snapshots and a `patch` changeset, with the verification build run with
-coverage disabled — this repository's vitest config enforces global
-coverage thresholds a single-package subset run cannot meet, and that
-mismatch would abort the job for a reason unrelated to whether the
-regenerated data is correct.
+coverage disabled, so no coverage threshold can fail a single-package
+run for a reason unrelated to the regenerated data.

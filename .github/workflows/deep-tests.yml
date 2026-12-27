@@ -1,0 +1,96 @@
+name: Deep Tests
+
+# Runs one deep tier of the tests on any ref, on demand: `gh workflow run deep-tests.yml --ref <ref> -f tier=hostile`.
+#
+# - hostile (`pnpm ci:test:hostile`): every *.hostile.test.ts file, one at a time, then the growth checks nearest
+#   their bounds.
+# - slow (`pnpm ci:test:slow`): the files listed in lib/scripts/test-tiers.ts's SLOW_TESTS.
+# - full (`pnpm ci:test:full`): every .parity, .corpus and .property file of the named packages, or of every package
+#   that has one, at full depth. A run that includes glob also compares it with minimatch on random patterns, seeded
+#   with the run id: the seed is in the log, and `pnpm --filter @effected/glob differential -- --seed <id>` with the
+#   same flags repeats it.
+# - construct-index (`pnpm ci:construct-index`): builds every package's doc model and checks the committed construct
+#   index against them.
+#
+# Pull requests do not run this workflow. The Savvy Web bot runs the same four scripts as lanes on the release pull
+# request (changeset-release/main) alone. Coverage is off.
+#
+# Cache trust comes from the job's GitHub token, not from a shared secret: the job signs in to the hosted turbo cache
+# at cache.savvyweb.systems, which reads the token's claims to decide what the run may write.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: The tier to run
+        type: choice
+        options: [hostile, slow, full, construct-index]
+        required: false
+        default: hostile
+      packages:
+        description: For full only, comma-separated package names; empty runs every package with depth-aware tests
+        required: false
+        default: ""
+
+concurrency:
+  group: deep-tests-${{ github.sha }}-${{ inputs.tier }}-${{ inputs.packages }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  id-token: write # signs the job in to the hosted turbo cache
+jobs:
+  deep:
+    name: Deep Tests (${{ inputs.tier }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Runtime
+        uses: savvy-web/silk-runtime-action@v2
+        with:
+          turbo-api: https://cache.savvyweb.systems
+          bats: ${{ inputs.tier == 'construct-index' }}
+          kcov: "false"
+
+      - name: Run the hostile tier
+        if: inputs.tier == 'hostile'
+        run: pnpm run ci:test:hostile
+
+      - name: Run the slow tier
+        if: inputs.tier == 'slow'
+        run: pnpm run ci:test:slow
+
+      - name: Select projects
+        id: select
+        if: inputs.tier == 'full'
+        env:
+          PACKAGES: ${{ inputs.packages }}
+        run: |
+          projects=$(pnpm exec tsx lib/scripts/full-test-projects.ts --packages "$PACKAGES")
+          echo "projects=$projects" >> "$GITHUB_OUTPUT"
+          echo "Selected: $projects"
+
+      - name: Run the full tier
+        if: inputs.tier == 'full'
+        env:
+          PROJECTS: ${{ steps.select.outputs.projects }}
+        run: |
+          # Unquoted on purpose: each --project and name is its own argument.
+          # shellcheck disable=SC2086
+          pnpm run ci:test:full $PROJECTS
+
+      - name: Compare glob with minimatch on random patterns
+        if: >-
+          !cancelled() && inputs.tier == 'full' && steps.select.outcome == 'success' && (inputs.packages == '' || contains(inputs.packages, '@effected/glob'))
+        env:
+          SEED: ${{ github.run_id }}
+        run: pnpm --filter @effected/glob differential -- --seed "$SEED" --count 200000 --allow-documented
+
+      - name: Check the committed construct index
+        if: inputs.tier == 'construct-index'
+        run: pnpm run ci:construct-index
