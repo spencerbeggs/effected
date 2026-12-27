@@ -19,10 +19,10 @@ sources:
     resource: "npm:pluginfinity"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T18:03:48Z
+  at: 2026-12-27T18:34:18Z
 x-okfit-integrity:
   generated:
-    body: 0e61fa5af9f4c375
+    body: 2d88af6ee8822cb8
 ---
 
 # ai-plugin
@@ -290,8 +290,9 @@ reads the source.
   no monitor. Build before running it.
 - `construct-index.bats`, `construct-index-repo.bats` and
   `construct-index-gate.bats` — the generator against fixtures, the
-  committed index against this repo's doc models (CI runs it in
-  `slow-tests.yml`'s Construct Index job, not the Silk shell-test step),
+  committed index against this repo's doc models (CI runs it through
+  `pnpm ci:construct-index` on the release pull request, not in the Silk
+  shell-test step),
   and the pre-push gate; see
   [construct-annotations](../models/construct-annotations.md).
 - `upgrade.bats` — the `upgrade` scripts against

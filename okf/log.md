@@ -84,6 +84,7 @@
 * Updated ai-plugin
 * Updated pnpm-plugin-effected
 * Updated workspace
+* Updated @effected/testing
 
 ## 2026-12-26
 

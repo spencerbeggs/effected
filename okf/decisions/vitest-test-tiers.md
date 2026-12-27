@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: The vitest suite splits into fast, e2e, okf, slow, hostile and full tiers
-description: "EFFECTED_TEST_TIER takes fast, e2e, okf, slow, hostile and full, and no CI lane collects coverage; test:coverage alone holds the 50 per cent floor. fast (ci:test) builds nothing; e2e (ci:test:e2e) runs the e2e files and the files that read a build; okf (ci:okf) checks the knowledge bundle. These three are Silk workflow lanes, sharded by measured file time. hostile runs on every pull request, slow and full on the release pull request. An unset tier runs everything but the hostile files."
+description: "EFFECTED_TEST_TIER takes fast, e2e, okf, slow, hostile and full, and no CI lane collects coverage; test:coverage alone holds the 50 per cent floor. fast (ci:test) builds nothing; e2e (ci:test:e2e) runs the e2e files and the files that read a build; okf (ci:okf) checks the knowledge bundle. These three are Silk workflow lanes, sharded by measured file time. hostile, slow and full run on the release pull request alone, or on dispatch. An unset tier runs everything but the hostile files."
 status: stable
 tags:
   - testing
@@ -16,10 +16,10 @@ sources:
     resource: ../../lib/scripts/test-shards.ts
   - id: ci-okf
     resource: ../../lib/scripts/ci-okf.ts
-  - id: slow-tests-yml
-    resource: ../../.github/workflows/slow-tests.yml
-  - id: full-tests-yml
-    resource: ../../.github/workflows/full-tests.yml
+  - id: deep-tests-yml
+    resource: ../../.github/workflows/deep-tests.yml
+  - id: ci-hostile
+    resource: ../../lib/scripts/ci-hostile.ts
   - id: full-test-projects
     resource: ../../lib/scripts/full-test-projects.ts
   - id: test-kinds-test
@@ -32,16 +32,16 @@ sources:
     resource: ../../lib/scripts/test-builds.ts
   - id: vitest-setup
     resource: ../../vitest.setup.ts
-  - id: owner-design
+  - id: owner-release-lanes
     resource: conversation with the repository owner
     author: human:spencer
-    last_modified: 2026-11-24T00:00:00Z
+    last_modified: 2026-12-27T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T18:03:48Z
+  at: 2026-12-27T18:34:18Z
 x-okfit-integrity:
   generated:
-    body: 691ea3734e187ecb
+    body: 16090175a14ec401
   verified:
     by: human:spencer
     at: 2026-12-15T20:28:51Z
@@ -107,19 +107,28 @@ The tag reaches a file only because the file says so: each hostile file carries 
 
 `ci:test`, `ci:test:e2e` and `ci:okf` are lanes of the Silk workflow, which the Savvy Web bot plans and dispatches. A lane takes a trailing `--shard=i/n`. `lib/scripts/test-sequencer.ts` replaces Vitest's split by path hash with `test-shards.ts`, which gives each file, slowest first, to the shard with the least measured time. Its `FILE_SECONDS` table only balances: a stale time costs time and never drops or repeats a file.[^test-shards]
 
-`.github/workflows/slow-tests.yml` runs two jobs: `Slow Tests` runs `pnpm ci:test:slow` and `Hostile Tests` runs `pnpm ci:test:hostile`. `Hostile Tests` runs on every pull request to `main`, since its security regression suites must not merge red. `Slow Tests` runs, as `Full Tests` does, only on the release pull request and on dispatch, and its job's `if:` skips it elsewhere so the required check reports skipped. Neither runs on a push to `main`, where the pull request has already run it. Both run beside the Silk workflow's lanes rather than after them, so a pull request waits for the slowest job rather than their sum. The hostile tier also runs its workers with V8's background compilation off and a larger young generation, for the reasons [the test kit](../modules/testing.md#growth) records. The hostile tier has a job of its own so that it neither waits for the slow tier's larger build nor goes unreported when a slow test fails. That job also prints the growth checks nearest their bounds, from the report [the test kit](../modules/testing.md#growth) writes, since a check's margin differs by machine and a pass does not show it.[^slow-tests-yml]
+The deep tiers run on no ordinary pull request. The Savvy Web bot runs them as lanes on the release pull request (`changeset-release/main`) alone, and `Savvy Web`, the one required check, answers for them.[^owner-release-lanes]
 
-`.github/workflows/full-tests.yml` runs the full tier. On a pull request to `main` its one job runs only when the head branch is `changeset-release/main` and the pull request comes from this repository. `lib/scripts/full-test-projects.ts` selects the packages: those the pull request changes, plus every package that depends on one through `dependencies`, `peerDependencies` or `optionalDependencies`, kept when they own a depth-aware test file.[^full-test-projects] The owner chose this gate over every pull request.[^owner-design] The release pull request's diff is version bumps and changelogs, so a changed path under a package means the package is in the release, and a dependent is included because a release of a parser can break the parity of the linter built on it. On dispatch it runs the packages named, or every package with depth-aware tests when none is named; a name that is unknown or has no depth-aware tests fails the run. The tests are one job, so a required check named `Full Tests` reports skipped on an ordinary pull request.[^full-tests-yml] The workflow blocks a release only once `Full Tests` is a required check in the repository ruleset, which is a repository setting and not something the workflow sets.
+| Lane | Script | Shards |
+| --- | --- | --- |
+| Hostile Tests | `pnpm ci:test:hostile` | 2 |
+| Slow Tests | `pnpm ci:test:slow` | 1 |
+| Full-Depth Tests | `pnpm ci:test:full` | 4, always every package |
+| Construct Index | `pnpm ci:construct-index` | 1 |
 
-There is no nightly run: a full-depth failure is found on the release pull request or on a dispatch. A dispatch also runs glob's randomized comparison with minimatch (`packages/glob/__test__/differential/run.ts`), seeded with the run id so the logged command repeats it (#1476).[^full-tests-yml]
+`.github/workflows/deep-tests.yml` starts any of the four by hand on any ref (`gh workflow run deep-tests.yml --ref <ref> -f tier=hostile`); run the hostile tier that way after touching a parser, shell or glob code.[^deep-tests-yml] For `full` it takes a `packages` input, resolved by `lib/scripts/full-test-projects.ts`: the packages named, or every package with depth-aware tests when none is named, and a name that is unknown or has no depth-aware tests fails the run.[^full-test-projects] A full dispatch that covers glob also runs its randomized comparison with minimatch (`packages/glob/__test__/differential/run.ts`), seeded with the run id so the logged command repeats it (#1476).[^deep-tests-yml]
+
+The hostile tier runs its workers with V8's background compilation off and a larger young generation, for the reasons [the test kit](../modules/testing.md#growth) records. `lib/scripts/ci-hostile.ts` prints the growth checks nearest their bounds after every run, passed or failed, since a check's margin differs by machine and a pass does not show it.[^ci-hostile] The full tier's shards balance on a time table of their own, `FULL_DEPTH_SECONDS`.[^test-shards]
+
+There is no nightly run: a deep-tier failure is found on the release pull request or on a dispatch.
 
 ### What each tier builds
 
 Workspace links resolve to source, so a test needs a build only when it reads built output, and only of the package it reads. `lib/scripts/test-builds.ts` holds the lists: `READS_OWN_BUILD`, the packages whose own tests read their build, and `READS_OTHER_BUILDS`, the one project that reads another's (the plugin reads the engine's). Both the CI scripts and the pre-test build in `vitest.setup.ts` take their turbo filters from them.[^test-builds][^vitest-setup]
 
-- `fast` and `okf` build nothing. The `e2e`, `slow`, `hostile` and `full` scripts first build the listed packages, with no dependency closure; `slow` adds `@effected/plugin...`, because the packed-install e2e packs the plugin with everything it depends on.
+- `fast`, `okf`, `hostile` and `full` build nothing. The `e2e` and `slow` scripts first build the listed packages, with no dependency closure; `slow` adds `@effected/plugin...`, because the packed-install e2e packs the plugin with everything it depends on.
 - The pre-test build in `vitest.setup.ts` builds only for the projects the run selects, read from the test files vitest collected before the setup ran. It adds the plugin's closure only when the packed-install e2e is among them, and builds nothing when no selected project reads a build. A watch run, or a run whose files are unknown, builds the whole list as the CI script does. So a type error mid-edit in one listed package fails only the runs that read its build (#1487).
-- `__test__/reads-own-build.test.ts` scans package tests for a `dist/prod` path anchored on the test's own location and fails when the package is in neither list, unless `NOT_A_BUILD_READ` names the file with a reason. It does not see a read through module resolution, so the measurement below stays the authority.
+- `__test__/reads-own-build.test.ts` scans package tests for a `dist/prod` path anchored on the test's own location and fails when the package is in neither list, or when a hostile or depth-aware file reads one itself or through a helper it imports, unless `NOT_A_BUILD_READ` names the file with a reason. It does not see a read through module resolution, so the measurement below stays the authority.
 
 The lists were measured, not reasoned: with every `dist/prod` removed and the pre-test build off (`EFFECTED_TEST_NO_BUILD=1`), the tests that read a build fail. A runner starts from a clean checkout, so a test that comes to read a build the lists do not name fails there rather than passing on a stale one.
 
@@ -141,33 +150,34 @@ The same reasoning shapes the depth axis. The parity corpus was not moved to a t
 
 ### Time budget
 
-On a pull request whose builds the turbo cache already holds, the Silk workflow's Code Validation job, the critical path, stays at or under 10 minutes, and the Slow Tests and Hostile Tests jobs each stay at or under 8. Measured on PR 1444, they took 8, 3.6 and 5.8 minutes warm; see [the CI test-duration measurement](../measurements/ci-test-duration.md#after-the-tiers-the-construct-index-job-and-the-narrowed-build-hash). A cold run, which a change to a package the `effected` tool loads forces, took 12.9, 7 and 8.1 minutes, and is not held to the budget, since its excess is the build and not the tests.
+On a pull request whose builds the turbo cache already holds, the Silk workflow's Code Validation job, the critical path, stays at or under 10 minutes. The budget of 8 minutes each for the slow and hostile runs was set when they ran on pull requests. Measured then on PR 1444, the three took 8, 3.6 and 5.8 minutes warm; see [the CI test-duration measurement](../measurements/ci-test-duration.md#after-the-tiers-the-construct-index-job-and-the-narrowed-build-hash). A cold run, which a change to a package the `effected` tool loads forces, took 12.9, 7 and 8.1 minutes, and is not held to the budget, since its excess is the build and not the tests.
 
 A warm run over budget is the signal to move a file: into `SLOW_TESTS` once it takes about 20 seconds on a runner, or to a sample when it is a depth-aware sweep. Raising the budget is a decision of its own, with a measurement behind it.
 
-## Why every pull request, not nightly
+## Why the release pull request
 
-The hostile tier holds the security regression suites: shell, glob and lockfile hostility. A nightly schedule would let a pull request that reopens one of those holes merge green and fail the next morning. Running in parallel keeps the gate on the pull request at no wall-clock cost beyond the slower job.
+The owner decided on 2026-12-27 that the hostile, slow, full-depth and construct-index runs happen only on the release pull request.[^owner-release-lanes] An ordinary pull request waits for none of them.
 
-The full tier is the exception, and deliberately: it proves parity over a whole corpus, where the sample already catches a broken rule or parser path on the pull request. What the full corpus alone would catch is found at the release pull request, before anything publishes.
+The trade-off is real. The hostile tier holds the security regression suites (shell, glob and lockfile hostility), so a change that breaks one can merge to `main` and show only on the release pull request. It is caught before anything publishes, and a dispatch after touching a parser, shell or glob code catches it sooner. The full tier proves parity over a whole corpus, where the sample already catches a broken rule or parser path on the pull request.
 
 ## Alternatives rejected
 
 - **Sharding alone, with no tiers.** The first split rejected sharding because every slow file kept its coverage cost. Shards came later, on top of the tiers and with coverage off in CI.
 - **Coverage on the fast tier in CI.** The first form of this decision kept it as a gate; the lanes now run without it, and `test:coverage` holds the floor.
 - **A path list for the timing files.** It worked while there were three. A list cannot stop a new growth check being written in a file that runs beside others; a suffix that a structural test enforces can.
-- **A nightly full run.** The release pull request and a dispatch are the only full-depth runs.
+- **A nightly run.** The release pull request and a dispatch are the only deep-tier runs.
+- **The hostile tier on every pull request.** The first form of this decision ran it there so that a reopened hole could not merge; the owner moved it to the release pull request.
 
 [^test-shards]: `lib/scripts/test-shards.ts` — `FILE_SECONDS`, `DEFAULT_SECONDS` and `assignShards`.
 [^ci-okf]: `lib/scripts/ci-okf.ts` — `runOkf`.
 [^vitest-config]: `vitest.config.ts` — `coverage`, `sequence.sequencer`, the `hostile` tag and its timeout, `fileParallelism: false` under the hostile tier, and the per-project `exclude`/`include`/`env` in `project`.
 [^test-tiers]: `lib/scripts/test-tiers.ts` — `TIERS`, `HOSTILE_GLOB`, `DEPTH_SUFFIXES`, `parseTier`, `parseDepth`, `validateLists`, `projectSelection`, `NEEDS_FRESH_PROCESS` and `isolatesFiles`.
-[^slow-tests-yml]: `.github/workflows/slow-tests.yml` — the `Slow Tests` job and its header comment.
-[^full-tests-yml]: `.github/workflows/full-tests.yml` — the `Full Tests` job, its `if:` and its header comment.
-[^full-test-projects]: `lib/scripts/full-test-projects.ts` — `affectedProjects` and `requestedProjects`.
+[^deep-tests-yml]: `.github/workflows/deep-tests.yml` — the `deep` job and its header comment.
+[^ci-hostile]: `lib/scripts/ci-hostile.ts` — `runHostile`.
+[^full-test-projects]: `lib/scripts/full-test-projects.ts` — `requestedProjects`.
 [^test-kinds-test]: `__test__/test-kinds.test.ts` — the four rules and `ALLOWED_CLOCKS`.
 [^growth-control]: `packages/testing/__test__/Growth.hostile.test.ts` — "gives a test in a hostile file a one-minute timeout".
-[^owner-design]: The design the repository owner approved on 2026-11-24, which gated the full run on the release pull request and dispatch.
-[^root-package-json]: `package.json` — each `ci:test*` script sets its tier and, for `e2e`, `slow`, `hostile` and `full`, first builds through `lib/scripts/test-builds.ts`; only `test:coverage` passes `--coverage`.
+[^owner-release-lanes]: The repository owner's decision of 2026-12-27 to run the deep tiers on the release pull request alone.
+[^root-package-json]: `package.json` — each `ci:test*` script sets its tier and, for `e2e` and `slow`, first builds through `lib/scripts/test-builds.ts`; only `test:coverage` passes `--coverage`.
 [^test-builds]: `lib/scripts/test-builds.ts` — `READS_OWN_BUILD`, `READS_OTHER_BUILDS`, `selectionOf`, `buildFilters` and `buildCommand`.
 [^vitest-setup]: `vitest.setup.ts` — the pre-test build, scoped to the run's selected files, and `EFFECTED_TEST_NO_BUILD`.

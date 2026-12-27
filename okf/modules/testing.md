@@ -53,10 +53,10 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T19:41:38Z
+  at: 2026-12-27T18:34:18Z
 x-okfit-integrity:
   generated:
-    body: 874ebe1413b79ea7
+    body: 7cfc6af01df362c1
 ---
 
 # @effected/testing
@@ -575,8 +575,8 @@ options, `Growth.measure` appends each measurement to it as one JSON
 line: the call site, the sizing, the bound, the ratio, both timings and
 the rounds taken. `lib/scripts/growth-report.ts` prints the checks
 nearest their bounds, one row per call site and sizing with its worst
-ratio, and the Hostile Tests job writes that table to its log and its
-summary on every run, pass or fail.[^growth-report] A check over about
+ratio, and `pnpm ci:test:hostile` (`lib/scripts/ci-hostile.ts`) prints that
+table, and adds it to the job summary, on every run, pass or fail.[^growth-report] A check over about
 70% of its bound on the runner is the next to fail one run in a few;
 measure it at a smaller size.
 
@@ -640,4 +640,4 @@ here.
 [^owner-design]: The design the repository owner approved for the test
     kit on 2026-11-24: the package's name, its private status, and the
     three primitives it holds.
-[^growth-report]: `lib/scripts/growth-report.ts` — `summarize`, and the `Hostile Tests` job's report step in `.github/workflows/slow-tests.yml`.
+[^growth-report]: `lib/scripts/growth-report.ts` — `summarize`, and `runHostile` in `lib/scripts/ci-hostile.ts`.
