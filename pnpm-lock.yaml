@@ -1731,6 +1731,9 @@ importers:
       '@effected/http':
         specifier: workspace:^
         version: link:../http
+      '@effected/source':
+        specifier: workspace:^
+        version: link:../source
       '@effected/telemetry':
         specifier: workspace:^
         version: link:../telemetry
