@@ -162,12 +162,16 @@ describe("entriesToModel", () => {
 	const entries = { testing: "/p/testing.d.ts", A: "/p/A.d.ts", index: "/p/index.d.ts" };
 
 	it("models the index and the entries it does not namespace", () => {
-		const index: EntryExports = { names: [], namespaces: new Map([["A", "/p/A.d.ts"]]) };
+		const index: EntryExports = { module: "/p/index.d.ts", names: [], namespaces: new Map([["A", "/p/A.d.ts"]]) };
 		assert.deepStrictEqual(entriesToModel(index, entries), ["index", "testing"]);
 	});
 
 	it("keeps the index when it namespaces itself", () => {
-		const index: EntryExports = { names: [], namespaces: new Map([["Self", "/p/index.d.ts"]]) };
+		const index: EntryExports = {
+			module: "/p/index.d.ts",
+			names: [],
+			namespaces: new Map([["Self", "/p/index.d.ts"]]),
+		};
 		assert.deepStrictEqual(entriesToModel(index, entries), ["index", "testing", "A"]);
 	});
 
@@ -202,7 +206,7 @@ describe("ExportGraph.scopes", () => {
 					"Vault.d.ts": "export declare class Vault {}\ntype T = 1;\nexport type { T };\n",
 					"unreached.d.ts": "export declare const no: 1;\n",
 				},
-				Effect.flatMap(makeExportGraph, (graph) => graph.scopes(`${PKG}/testing.d.ts`)),
+				Effect.flatMap(makeExportGraph({}), (graph) => graph.scopes(`${PKG}/testing.d.ts`)),
 			);
 			assert.deepStrictEqual(scopes.map((scope) => scope.file.slice(PKG.length + 1)).sort(), [
 				"Vault.d.ts",
@@ -228,6 +232,40 @@ describe("ExportGraph.scopes", () => {
 				{ name: "Vault", file: vault, local: "Vault" },
 				{ name: "T", file: vault, local: "T" },
 			]);
+		}),
+	);
+
+	it.effect("follows the package's own specifiers, and no other package's", () =>
+		Effect.gen(function* () {
+			const files = {
+				"index.d.ts": 'export { Vault } from "./Vault.js";\n',
+				"Vault.d.ts": "export declare class Vault {}\n",
+				"testing.d.ts": [
+					'import { Vault } from "@x/pkg";',
+					'import type * as Root from "@x/pkg";',
+					'import { Effect } from "effect";',
+					"export declare const fake: (root: Root.Vault) => Effect<Vault>;",
+				].join("\n"),
+			};
+			const found = yield* over(
+				files,
+				Effect.flatMap(makeExportGraph({ "@x/pkg": `${PKG}/index.d.ts` }), (graph) =>
+					graph.scopes(`${PKG}/testing.d.ts`),
+				),
+			);
+			assert.deepStrictEqual(
+				found.map(({ file }) => file.slice(PKG.length + 1)),
+				["testing.d.ts", "index.d.ts", "Vault.d.ts"],
+			);
+			assert.deepStrictEqual(
+				found[0]?.imported.map(({ name, file, local }) => [name, file.slice(PKG.length + 1), local]),
+				[
+					["Vault", "Vault.d.ts", "Vault"],
+					// The index only re-exports the class's module, so that module is what it stands for.
+					["Root", "Vault.d.ts", NAMESPACE_LOCAL],
+					["Vault", "Vault.d.ts", "Vault"],
+				],
+			);
 		}),
 	);
 });

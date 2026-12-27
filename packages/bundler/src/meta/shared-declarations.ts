@@ -2,7 +2,8 @@ import type { EntryExports, ModuleScope } from "../dts/export-graph.js";
 import { NAMESPACE_LOCAL } from "../dts/export-graph.js";
 
 /**
- * Declarations the package exports from some entry, by file and local name. The root wins, then entry order.
+ * Declarations the package exports from some entry, by file and local name. The root wins, then entry order. An entry
+ * itself is there too, under an empty path, for a file that imports it whole.
  *
  * @internal
  */
@@ -44,6 +45,7 @@ export const collectShared = (
 		...ordered.filter((entry) => entry.exportPath !== "."),
 	]) {
 		const names = [
+			{ file: exports.module, local: NAMESPACE_LOCAL, path: [] },
 			...exports.names,
 			...[...exports.namespaces].map(([name, file]) => ({ file, local: NAMESPACE_LOCAL, path: [name] })),
 		].sort((a, b) => a.path.length - b.path.length);
@@ -239,6 +241,7 @@ export const rehomeShared = (
 		const home = at === undefined ? undefined : homes.get(at.exportPath);
 		if (key === undefined || at === undefined || home === undefined) return undefined;
 		const named = `${packageName}${at.exportPath.slice(1)}!${at.path.join(".")}`;
+		if (at.path.length === 0) return named;
 		// API Extractor models a default export, and one named as a global, under another name.
 		return home.references.has(named) ? named : home.byKey.get(key);
 	};
@@ -299,7 +302,9 @@ export const rehomeShared = (
 				const name = segments.slice(0, length).join(".");
 				const target = moved.get(name);
 				if (target === undefined) continue;
-				token.canonicalReference = `${target}${rest.slice(name.length)}`;
+				const tail = rest.slice(name.length);
+				// A member of an entry imported whole is the entry's own name, and the import itself is the entry.
+				token.canonicalReference = `${target}${target.endsWith("!") ? tail.replace(/^(?:\.|:.*$)/, "") : tail}`;
 				break;
 			}
 		}

@@ -203,14 +203,15 @@ export const generateMeta: (
 	// Per-module declarations only (#771): map every own export specifier to its per-module declarations file so a
 	// self-name import in an emitted .d.ts resolves to the BUILT declarations, not the source manifest's `exports`.
 	// Every entry is mapped, the ones that get no model run included.
-	const selfReferencePaths: Record<string, ReadonlyArray<string>> = {};
+	const selfReferences: Record<string, string> = {};
 	if (perModule) {
 		for (const name of entryNames) {
 			const exportPath = exportPathFor(name);
 			const specifier = exportPath === "." ? packageName : packageName + exportPath.slice(1);
-			selfReferencePaths[specifier] = [aeEntryDts(name)];
+			selfReferences[specifier] = aeEntryDts(name);
 		}
 	}
+	const selfReferencePaths = Object.fromEntries(Object.entries(selfReferences).map(([key, file]) => [key, [file]]));
 	// API Extractor reads the `.d.ts.map` beside every input it analyzes and crashes (EISDIR) on a
 	// source-less mapping segment (#817). Scrub both inputs once, before any run: the bundled dts
 	// Run A models and the per-module declarations Run B reads.
@@ -225,7 +226,7 @@ export const generateMeta: (
 	/** Every declaration file a modelled entry reaches. */
 	const declarationFiles = new Set<string>();
 	if (options.modelEntries !== undefined) {
-		const graph = yield* makeExportGraph;
+		const graph = yield* makeExportGraph(selfReferences);
 		for (const name of options.modelEntries) {
 			const entryDts = join(dtsDir, `${entries[name]}.d.ts`);
 			// API Extractor reports an entry with no declaration file.

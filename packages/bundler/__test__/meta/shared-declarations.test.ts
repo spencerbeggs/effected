@@ -7,7 +7,8 @@ import { collectShared, makeEntryScope, rehomeShared, sharedKey } from "../../sr
 const exportsOf = (
 	names: ReadonlyArray<ExportedName>,
 	namespaces: Readonly<Record<string, string>> = {},
-): EntryExports => ({ names, namespaces: new Map(Object.entries(namespaces)) });
+	module = "/d/entry.d.ts",
+): EntryExports => ({ module, names, namespaces: new Map(Object.entries(namespaces)) });
 
 const token = (text: string, canonicalReference?: string) =>
 	canonicalReference === undefined ? { kind: "Content", text } : { kind: "Reference", text, canonicalReference };
@@ -92,6 +93,8 @@ describe("collectShared", () => {
 			// No root path: the first entry in order has it.
 			[sharedKey("/d/testing.d.ts", "fake")]: { exportPath: "./testing", path: ["fake"] },
 			[sharedKey("/d/Git.d.ts", NAMESPACE_LOCAL)]: { exportPath: ".", path: ["Git"] },
+			// The entry itself.
+			[sharedKey("/d/entry.d.ts", NAMESPACE_LOCAL)]: { exportPath: ".", path: [] },
 		});
 	});
 
@@ -111,9 +114,43 @@ describe("collectShared", () => {
 		);
 		assert.deepStrictEqual(found.get(sharedKey(git.file, git.local)), { exportPath: ".", path: ["Git"] });
 	});
+
+	it("shares an entry imported whole, by the root's namespace for it when there is one", () => {
+		const whole = (index: EntryExports) =>
+			collectShared(
+				new Map([
+					["index", index],
+					["node", exportsOf([], {}, "/d/node.d.ts")],
+				]),
+				{},
+			).get(sharedKey("/d/node.d.ts", NAMESPACE_LOCAL));
+		assert.deepStrictEqual(whole(exportsOf([])), { exportPath: "./node", path: [] });
+		assert.deepStrictEqual(whole(exportsOf([], { Node: "/d/node.d.ts" })), { exportPath: ".", path: ["Node"] });
+	});
 });
 
 describe("rehomeShared", () => {
+	it("points what an entry imported whole at the entry's own items", () => {
+		const root = { ...namespaceItem("pkg/node!~Root:namespace", "Root", []), fileUrlPath: "index" };
+		const next = rehomeShared(
+			modelOf({
+				"": [classItem("pkg!Git:class", "Git", "Git", "Git")],
+				node: [
+					classItem("pkg/node!use:class", "use", "use", "node", [
+						"pkg!~Root.Git:class",
+						"pkg!~Root.Git.open:member(1)",
+						"pkg!~Root:namespace",
+					]),
+					root,
+				],
+			}),
+			shared({ "Git#Git": [".", ["Git"]], [sharedKey("index", NAMESPACE_LOCAL)]: [".", []] }),
+			"pkg",
+			(_, file, name) => sharedKey(file, name === "Root" ? NAMESPACE_LOCAL : name),
+		);
+		assert.deepStrictEqual(refsOf(next).node, ["pkg/node!use:class pkg!Git:class pkg!Git.open:member(1) pkg!"]);
+	});
+
 	it("drops the forgotten copy and rewrites excerpt references", () => {
 		const model = modelOf({
 			"": [classItem("pkg!Git:class", "Git", "Git", "Git", ["pkg!Git:class"])],

@@ -37,6 +37,8 @@ export interface ExportedName {
  * @internal
  */
 export interface EntryExports {
+	/** The file holding the entry's surface, which an import of the whole entry stands for. */
+	readonly module: string;
 	readonly names: ReadonlyArray<ExportedName>;
 	/** Each namespace the entry itself exports, by name, with the declaration file it holds. */
 	readonly namespaces: ReadonlyMap<string, string>;
@@ -189,8 +191,14 @@ const declarationFileOf = (specifier: string): string => {
 
 type Read<A> = Effect.Effect<A, PlatformError.PlatformError>;
 
+/**
+ * The declaration file each of the package's own specifiers names, for a tree whose files import the package by its own
+ * name (`dtsExternals` keeps such an import).
+ */
+type OwnSpecifiers = Readonly<Record<string, string>>;
+
 /** The declaration files reachable from one entry, each parsed once. */
-const makeGraph = Effect.gen(function* () {
+const makeGraph = Effect.fnUntraced(function* (own: OwnSpecifiers) {
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
 	const modules = new Map<string, ModuleExports>();
@@ -207,8 +215,11 @@ const makeGraph = Effect.gen(function* () {
 	/** The file a specifier names, or undefined for another package's module and for one that is not there. */
 	const locate = (from: string, specifier: string): Read<string | undefined> =>
 		Effect.gen(function* () {
-			if (!specifier.startsWith("./") && !specifier.startsWith("../")) return undefined;
-			const file = path.resolve(path.dirname(from), declarationFileOf(specifier));
+			const relative = specifier.startsWith("./") || specifier.startsWith("../");
+			if (!relative && !Object.hasOwn(own, specifier)) return undefined;
+			const file = relative
+				? path.resolve(path.dirname(from), declarationFileOf(specifier))
+				: path.resolve(own[specifier] as string);
 			return (yield* fs.exists(file)) ? file : undefined;
 		});
 
@@ -293,7 +304,7 @@ const makeGraph = Effect.gen(function* () {
 				});
 			const entry = yield* moduleOf(path.resolve(entryDts));
 			yield* collect(entry, [], new Set([entry]));
-			return { names, namespaces };
+			return { module: entry, names, namespaces };
 		});
 
 	/** The sources a file's declaration map names, or none when no map lies beside it. */
@@ -359,8 +370,16 @@ export interface ExportGraph {
 	readonly scopes: (entryDts: string) => Effect.Effect<ReadonlyArray<ModuleScope>, PlatformError.PlatformError>;
 }
 
-/** @internal */
-export const makeExportGraph: Effect.Effect<ExportGraph, never, FileSystem.FileSystem | Path.Path> = makeGraph;
+/**
+ * Makes an {@link ExportGraph}.
+ *
+ * @param own - The declaration file each of the package's own specifiers names; an import of any other is not followed.
+ *
+ * @internal
+ */
+export const makeExportGraph: (
+	own: OwnSpecifiers,
+) => Effect.Effect<ExportGraph, never, FileSystem.FileSystem | Path.Path> = makeGraph;
 
 /**
  * Reads what an entry's declaration file exports, following relative re-exports to the files that declare them.
@@ -376,7 +395,7 @@ export const makeExportGraph: Effect.Effect<ExportGraph, never, FileSystem.FileS
 export const readEntryExports: (
 	entryDts: string,
 ) => Effect.Effect<EntryExports, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> = (entryDts) =>
-	Effect.flatMap(makeGraph, (graph) => graph.entryExports(entryDts));
+	Effect.flatMap(makeGraph({}), (graph) => graph.entryExports(entryDts));
 
 /**
  * The declaration file holding an entry's surface: the module a facade re-exports whole, or the entry's own file, which
@@ -392,7 +411,7 @@ export const resolveEntryModule: (
 		const path = yield* Path.Path;
 		const file = path.resolve(entryDts);
 		if (!(yield* fs.exists(file))) return file;
-		const { moduleOf } = yield* makeGraph;
+		const { moduleOf } = yield* makeGraph({});
 		return yield* moduleOf(file);
 	},
 );

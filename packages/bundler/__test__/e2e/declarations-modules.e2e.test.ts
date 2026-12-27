@@ -670,6 +670,38 @@ ${read(FIXTURE, "src/Vault.ts").replace("class Vault {", "class Vault extends ba
 	);
 
 	it.effect(
+		"a CI build of an entry naming the root by the package's own name passes, and its model holds no copy",
+		() =>
+			Effect.gen(function* () {
+				const vault = `const base = (): (new () => { readonly a: string }) => class { readonly a = ""; };
+${read(FIXTURE, "src/Vault.ts").replace("class Vault {", "class Vault extends base() {")}`;
+				// `dtsExternals` keeps the name in the published declarations, by a named and by a namespace import.
+				const config = { declarations: "modules", dtsExternals: ["@fixture/modules"], meta: {} } as const;
+				const testing =
+					'import { Vault } from "@fixture/modules";\n/** F. @public */\nexport const fakeVault = (): Vault => Vault.open();\n';
+				const node =
+					'import type * as Root from "@fixture/modules";\n/** P. @public */\nexport const peek = (vault: Root.Vault): number => vault.a.length;\n';
+				const pkg = yield* build(config, { "src/Vault.ts": vault, "src/testing.ts": testing, "src/node.ts": node });
+				for (const name of ["testing.d.ts", "node.d.ts"]) assert.include(read(pkg, name), 'from "@fixture/modules"');
+				const issues = issuesOf(pkg);
+				assert.deepStrictEqual([...issues.errors, ...issues.warnings], []);
+				const model = modelOf(pkg);
+				assert.deepStrictEqual(
+					model.members?.map((entry) => entry.members?.map((item) => item.canonicalReference)),
+					[
+						["@fixture/modules!~Vault_base:var", "@fixture/modules!Vault:class"],
+						["@fixture/modules/testing!fakeVault:function(1)"],
+						["@fixture/modules/node!peek:function(1)"],
+					],
+				);
+				for (const entry of model.members?.slice(1) ?? []) {
+					assert.deepStrictEqual([...new Set(madeBy(entry))].sort(), ["@fixture/modules!Vault:class"]);
+				}
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
 		"a CI build with an unexported local type on a public signature still fails",
 		() =>
 			Effect.gen(function* () {
