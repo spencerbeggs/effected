@@ -15,13 +15,13 @@ sources:
     resource: ../../packages/pnpm-plugin-effected/package.json
   - id: rolldown-pnpm-config-sync
     resource: npm:rolldown-pnpm-config@3.1.0
-  - id: catalog-sync-workflow
-    resource: ../../.github/workflows/catalog-sync.yml
+  - id: release-workflow
+    resource: ../../.github/workflows/release.yml
   - id: pnpm-plugin-effected-savvy-build
     resource: ../../packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T19:44:24Z
+  at: 2026-12-27T18:03:48Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:14.366Z
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-10T01:35:52Z
 x-okfit-integrity:
   generated:
-    body: 26a731f9703caa3d
+    body: f5ed2984585ecb39
   verified:
     by: human:spencer
     at: 2026-12-10T01:35:52Z
@@ -82,9 +82,11 @@ x-okfit-integrity:
   the sync never moves them. Build-chain entries move only through the
   user-run `pnpm:up`; see
   [the build chain is folded into the effected catalog](../decisions/build-chain-catalog-fold.md).
-- `.github/workflows/catalog-sync.yml` runs the gate and the sync on the
-  changesets release PR; see
-  [the catalog-sync-check-goes-red-when-it-repairs gotcha](../gotchas/catalog-sync-check-goes-red-when-it-repairs.md).[^catalog-sync-workflow]
+- In CI the Savvy Web bot runs the sync while it builds the release pull
+  request, before the version step, so the catalog and the versions land in
+  one commit (see [the release model](../decisions/release-model.md)). No
+  workflow in this repository runs either script, and there is no Catalog
+  Sync check.[^release-workflow]
 
 ## Commands
 
@@ -100,8 +102,8 @@ breaking-floor changesets, reads the release plan, upgrades the
 `effected` entries, repairs ripples, and merges the run's moves into
 `.changeset/catalog-sync.md`. It also writes the commit message to
 `.changeset/catalog-sync.commit.txt`, which is gitignored and read only
-by the workflow. Builds never write the config; only a human or the
-workflow running `catalog:sync` does.
+by whoever commits for the sync. Builds never write the config; only a human or the
+bot running `catalog:sync` does.
 
 That changeset is the release's **running list** of catalog moves, every
 move since the last release, because the release consumes it. A sync
@@ -169,9 +171,7 @@ published copy the CLI bundles.
 any finding or unevaluated section, and 64 on a usage error (a config
 with no or an invalid `sync` block, or `--check --local`). Plain `sync`
 exits 1 when it refuses for membership or a write fails, and 0 whether
-or not it wrote anything. `.github/workflows/release.yml` wires
-`pnpm catalog:check` as the release's `on-build` gate, keyed on the exit
-code; the Catalog Sync workflow branches on the JSON instead.
+or not it wrote anything.
 
 [^root-package-scripts]: `package.json` — the `catalog:check` and
     `catalog:sync` aliases.
@@ -179,8 +179,8 @@ code; the Catalog Sync workflow branches on the JSON instead.
     — the two scripts that run the CLI.
 [^rolldown-pnpm-config-sync]: `npm:rolldown-pnpm-config@3.1.0` — its
     `sync` command and the bundled skill's `references/sync.md`.
-[^catalog-sync-workflow]: `.github/workflows/catalog-sync.yml` — the
-    gate, sync and check-run steps.
+[^release-workflow]: `.github/workflows/release.yml` — the publish job, which
+    runs no catalog step.
 [^pnpm-plugin-effected-savvy-build]: `packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts`,
     the `sync` block and the `effected` catalog literal at the inline
     `PnpmConfigPlugin({ ... })` call.

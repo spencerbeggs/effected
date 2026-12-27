@@ -8,10 +8,10 @@ tags:
   - architecture
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-26T23:48:12Z
+  at: 2026-12-27T18:03:48Z
 x-okfit-integrity:
   generated:
-    body: 1d91a506f445bcf7
+    body: e0c2a82129e2908c
 ---
 
 # Add a kit package
@@ -58,8 +58,9 @@ that does not yet exist.
    Then raise the hard-coded counts in the root `CLAUDE.md` (the workspace
    and publishable counts under "Repository Layout" and the roster count
    under "Package context files") and the roster count in the Project
-   concept. The root `__test__/package-counts.test.ts` fails until they
-   agree with `packages/` on disk. Grep for the old number before you
+   concept. The root `__test__/package-counts.test.ts` (for `CLAUDE.md`) and
+   `package-counts-okf.test.ts` (for the concept, run by `pnpm ci:okf`)
+   fail until they agree with `packages/` on disk. Grep for the old number before you
    finish (`grep -rn "<old count> \(workspace \|publishable \)\?packages"
    --include=*.md . | grep -v node_modules`): a prose count elsewhere has
    no test, and dated records under `okf/log.md`, `okf/incidents/` and

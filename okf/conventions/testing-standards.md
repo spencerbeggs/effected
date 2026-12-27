@@ -25,8 +25,8 @@ sources:
     resource: ../../__test__/support/tracked-files.ts
   - id: import-cycles-test
     resource: ../../__test__/import-cycles.test.ts
-  - id: vitest-config
-    resource: ../../vitest.config.ts
+  - id: test-tiers
+    resource: ../../lib/scripts/test-tiers.ts
   - id: test-kinds-test
     resource: ../../__test__/test-kinds.test.ts
   - id: growth-ts
@@ -35,10 +35,10 @@ sources:
     resource: ../../packages/npm/__test__/RegistryKind.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-25T06:31:58Z
+  at: 2026-12-27T18:03:48Z
 x-okfit-integrity:
   generated:
-    body: 8c00b4050f8053f4
+    body: 936a1185c107130a
 ---
 
 # Testing standards
@@ -141,7 +141,7 @@ its depth from the test kit. A cheap corpus suite whose whole pass already
 runs on every pull request keeps a plain name. Give a file the `.hostile`
 suffix only when it measures growth: a suite of adversarial inputs that
 asserts answers and reads no clock is a unit file, and renaming it would
-only take it out of the coverage run.
+only move it to the hostile tier.
 
 The root `__test__/test-kinds.test.ts` fails a file that reaches `Growth`,
 `Depth` or `Corpus` under the wrong name, and a file that carries a suffix
@@ -168,8 +168,8 @@ loaded runner. Assert how the work grows with its input instead:
   drop, which then times as nothing. Where the work is a call on one fixed
   argument that the optimizer can fold, alternate two inputs.
 - Keep the assertion on what the input returns in the package's unit file.
-  Hostile files run with coverage off, so the unit file is what keeps the
-  path in the coverage run.
+  The hostile tier runs alone, so the unit file is what keeps the answer
+  checked in the fast tier and in `pnpm test:coverage`.
 - A fixed input with nothing to scale keeps its answer and no bound of its
   own; the growth check on the scaled shape beside it and the hostile tier's
   60-second test timeout are the bound.
@@ -251,11 +251,15 @@ whose cycle is gone fails the test until it is removed.
 
 A test file that takes about 20 seconds or more on a CI runner by its
 nature (a packed-install e2e, a reload test, a bundle test, a sweep) goes
-in `vitest.config.ts`'s `SLOW_TESTS`, which moves it out of the coverage
-run into the slow tier; the list must name files that exist and may not
-name a hostile file, or the config refuses to load.[^vitest-config] Why
-the tiers exist and how each is selected →
-[the vitest test tiers](../decisions/vitest-test-tiers.md).
+in `lib/scripts/test-tiers.ts`'s `SLOW_TESTS`. A file not named
+`.e2e.test.ts` that reads a build goes in `BUILD_READING_TESTS`, or it
+fails `ci:test` on a clean checkout, and one that reads `okf/` goes in
+`OKF_TESTS`. The config refuses to load when a listed file is missing,
+hostile or in two lists.[^test-tiers] Why the tiers exist and how each is
+selected → [the vitest test tiers](../decisions/vitest-test-tiers.md).
+
+No CI lane collects coverage. `pnpm test:coverage` is what holds the 50 per
+cent floor, so run it when a change could lower coverage.
 
 ## The build before the run is not a given
 
@@ -311,7 +315,7 @@ concurrent runs. Two consequences for diagnosis:
   depends on stay, in order: the plugin's dependencies' builds, the bundler's
   `schema:build`. A test run is therefore not a typecheck; `pnpm typecheck`,
   `pnpm build` and the pre-commit hook are. Under `CI` the chain is kept, so
-  the setup's builds are cache hits on the ones `ci:test` just made. The two
+  the setup's builds are cache hits on the ones the `ci:test:*` script just made. The two
   forms hash differently, so a local test run and a `pnpm build` of the same
   source each build once.[^test-builds]
 - **A failed pre-test build says so.** The run prints a report that names the
@@ -367,8 +371,8 @@ property that was never in doubt.
     `onDisk`.
 [^import-cycles-test]: `__test__/import-cycles.test.ts` — the scan, its
     controls and `KNOWN`.
-[^vitest-config]: `vitest.config.ts` — `SLOW_TESTS` and the check that
-    refuses a missing or a hostile entry.
+[^test-tiers]: `lib/scripts/test-tiers.ts` — the three lists and
+    `validateLists`.
 [^test-kinds-test]: `__test__/test-kinds.test.ts` — the four rules and
     `ALLOWED_CLOCKS`.
 [^growth-ts]: `packages/testing/src/Growth.ts` — the sizing guidance in

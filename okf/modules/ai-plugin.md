@@ -19,10 +19,10 @@ sources:
     resource: "npm:pluginfinity"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-06T22:20:16Z
+  at: 2026-12-27T18:03:48Z
 x-okfit-integrity:
   generated:
-    body: da9e754047ae22dd
+    body: 0e61fa5af9f4c375
 ---
 
 # ai-plugin
@@ -111,7 +111,7 @@ From `plugin/`:
 - `pnpm exec pluginfinity build --check` exits 1, writing nothing, when
   either committed build differs from what the source produces. The
   pre-push hook runs it on every push, and CI runs it through the root
-  `pnpm plugin:check` script in release.yml's `on-build` gate, which
+  `pnpm plugin:check` script at the end of `pnpm ci:build`, which
   also diffs `plugin/builds/` against the commit and fails on untracked
   or staged paths the diff cannot see.
 - `pnpm exec pluginfinity validate` runs each host's validation over its

@@ -10,14 +10,16 @@ sources:
     resource: ../../CLAUDE.md
   - id: schemastore-changelog
     resource: ../../packages/schemastore/CHANGELOG.md
+  - id: release-yml
+    resource: ../../.github/workflows/release.yml
   - id: github-actions-package
     resource: ../../packages/github-actions/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T19:44:24Z
+  at: 2026-12-27T18:03:48Z
 x-okfit-integrity:
   generated:
-    body: 829cfeff99418993
+    body: 46c8ad87b2aa9c2f
   verified:
     by: human:spencer
     at: 2026-12-10T01:35:52Z
@@ -80,6 +82,10 @@ a boolean to a result object, narrowed the `SchemaVersion` grammar to
 require all three semver components, and flipped the package's tier from
 boundary to integrated, all inside `0.7.0` → `0.8.0`.[^schemastore-changelog]
 That is the contract working as designed, not an exception to it.
+
+## How a release runs
+
+The Savvy Web bot drives it. It opens the release pull request, running `catalog:sync` before the version step (`ci:version`) so the catalog and the versions land in one commit, and does a release dry run on that pull request. Nothing merges it automatically. On merge the bot dispatches `.github/workflows/release.yml`, which publishes every package in the release through npm trusted publishing from the `npm` environment, with no npm token; the bot then makes the tags and GitHub releases.[^release-yml] The first release this way was pull request 1855, with 59 packages. Snapshot publishing has no replacement today.
 
 ## How scope was closed
 
@@ -201,6 +207,8 @@ produced by the same mechanism.
     the `0.8.0` entry: `SchemaFile.write` now returns a result object,
     `SchemaVersion` requires all three semver components, and the
     package's tier moved to integrated.
+[^release-yml]: `.github/workflows/release.yml` — its header comment and the
+    `Silk publish` job.
 [^github-actions-package]: `packages/github-actions/package.json` —
     `"publishConfig": { "access": "public", ... }`, the machine-checkable
     publish signal discussed in
