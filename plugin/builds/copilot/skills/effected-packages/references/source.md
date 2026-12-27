@@ -1,14 +1,14 @@
 # @effected/source
 
-Source-text positions as plain values. `LineIndex` is a line table built once over a text: offset to zero-based `{ line, character }` and back, in UTF-16 code units, the LSP default. Beside it sit the structural shapes the kit's format packages already share: `SourcePosition`, `SourceRange`, `SourceSpan` (an LSP `Range`), `SourceLocation` and `SourceDiagnostic`. `LineSplitter` splits a stream into lines without holding more than a limit, and `TerminalText` names the characters untrusted text must not carry to a terminal. Pure tier with no dependency and no peer, not even `effect`, so any package at any tier, and any LSP server, CLI or lint host, may take it as a regular dependency.
+Source-text positions as plain values. `LineIndex` is a line table built once over a text: offset to zero-based `{ line, character }` and back, in UTF-16 code units, the LSP default. Beside it sit the structural shapes the kit's format packages already share: `SourcePosition`, `SourceRange`, `SourceSpan` (an LSP `Range`), `SourceLocation` and `SourceDiagnostic`. `LineSplitter` splits a stream into lines without holding more than a limit, and `TerminalText` names the characters untrusted text must not carry to a terminal. `ByteOrderMark` detects, strips and restores the UTF-8 byte-order mark. Pure tier with no dependency and no peer, not even `effect`, so any package at any tier, and any LSP server, CLI or lint host, may take it as a regular dependency.
 
 The shapes are interfaces, not Schema classes. `YamlDiagnostic`, `TomlDiagnostic` and `MarkdownDiagnostic` satisfy `SourceDiagnostic` as they stand, `JsoncParseErrorDetail` and `YamlToken` satisfy `SourceLocation` (the jsonc detail carries no `message`), and `JsoncRange`, `YamlRange`, `TomlRange` and `MarkdownRange` satisfy `SourceRange`. Each package keeps its own classes and error types.
 
 ## Import
 
 ```ts
-import { LineIndex, LineSplitter, TerminalText } from "@effected/source";
-import type { ChunkSplitter, LineBreaks, LineOverflow, SourceDiagnostic, SourceIndex, SourceLocation, SourcePosition, SourceRange, SourceSpan } from "@effected/source";
+import { ByteOrderMark, LineIndex, LineSplitter, TerminalText } from "@effected/source";
+import type { ByteOrderMarkSplit, ChunkSplitter, LineBreaks, LineOverflow, SourceDiagnostic, SourceIndex, SourceLocation, SourcePosition, SourceRange, SourceSpan } from "@effected/source";
 ```
 
 ## Core API
@@ -21,6 +21,7 @@ import type { ChunkSplitter, LineBreaks, LineOverflow, SourceDiagnostic, SourceI
 - **`EditDistance.between(a, b)`** and **`EditDistance.suggest(input, candidates, { maxDistance? })`**: Levenshtein distance, and the "did you mean" list: the candidates at the smallest distance up to `maxDistance` (2 by default; a number, or a function of the input), ties in the order given, each once, `[]` when none is that close. A maximum that is not a non-negative integer throws a `RangeError`. For a library that cannot depend on `@effected/cli-kit`; `Fmt.suggest` delegates to it.
 - **`LineSplitter.text(options)`** and **`LineSplitter.bytes(options)`**: a mutable `ChunkSplitter` (`push(chunk)` and `flush()` answer completed lines, `held` is what it keeps) over chunks of decoded text, `limit` in UTF-16 code units, or of UTF-8 bytes, `limit` in bytes. `overflow` is what a line past the limit becomes: `"fail"` emits one `LineOverflow` and reads nothing more, `"drop"` emits one and resumes at the next line, `"truncate"` cuts it into pieces, each later one starting with `continuation`. `head` (default 0) is how much of the line a `LineOverflow` quotes. On `bytes`, `invalidUtf8: "report"` emits a `LineNotUtf8` in place of a line with U+FFFD in it.
 - **`TerminalText`**: `isControl`, `isLineSeparator`, `isBidiControl`, `isUnsafe` (any of the three) and `isBlankFiller` over one code point; `replaceUnsafe(text, (codePoint) => string)`; `jsonEscape(text)`; `HIDDEN_CONTROLS`, the controls that are not white space as a regular-expression class body.
+- **`ByteOrderMark`**: the UTF-8 mark over text (`detect`, `strip`, `split` to `{ bom, text }`, `restore(text, bom)`) and over bytes (`detectBytes`, `stripBytes`, which returns a view and not a copy; `byteLength` is 3). To edit a file and keep its mark, `split` before parsing and `restore` before writing. Only the first U+FEFF is a mark, and `restore` prepends without looking at the text. UTF-16 and UTF-32 marks answer `false` and are left untouched.
 - **`lineBreaks`**: `"lsp"` (default) ends a line at `\n`, `\r\n` or a bare `\r`; `"lf"` at `\n` only (a `\r\n` stays one terminator, a bare `\r` is text); `"unicode"` adds U+2028 and U+2029.
 
 ## Usage

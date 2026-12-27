@@ -1,0 +1,68 @@
+/**
+ * The UTF-8 byte-order mark, over decoded text and over bytes.
+ *
+ * @packageDocumentation
+ */
+
+/**
+ * A text taken apart by {@link ByteOrderMark.split}.
+ *
+ * @public
+ */
+export interface ByteOrderMarkSplit {
+	/** Whether the text started with a mark. */
+	readonly bom: boolean;
+	/** The text after the mark. */
+	readonly text: string;
+}
+
+/**
+ * The UTF-8 byte-order mark: U+FEFF at the start of a string, `EF BB BF` at the start of bytes.
+ *
+ * Only the first such character or byte run is a mark. A second U+FEFF after it, or one anywhere else, is content and
+ * is never removed.
+ *
+ * No other mark is known. UTF-16 LE (`FF FE`), UTF-16 BE (`FE FF`), UTF-32 LE (`FF FE 00 00`) and UTF-32 BE
+ * (`00 00 FE FF`) answer `false` and are returned untouched.
+ *
+ * @public
+ */
+export class ByteOrderMark {
+	/** How many bytes the mark takes in UTF-8. */
+	static readonly byteLength = 3;
+
+	private constructor() {}
+
+	/** Whether `text` starts with the mark. */
+	static detect(text: string): boolean {
+		return text.charCodeAt(0) === 0xfeff;
+	}
+
+	/** Whether `bytes` start with the mark. */
+	static detectBytes(bytes: Uint8Array): boolean {
+		return bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+	}
+
+	/** `text` without its mark, or `text` itself when it has none. */
+	static strip(text: string): string {
+		return ByteOrderMark.detect(text) ? text.slice(1) : text;
+	}
+
+	/** `bytes` without their mark, as a view of the same memory and not a copy, or `bytes` itself when there is none. */
+	static stripBytes(bytes: Uint8Array): Uint8Array {
+		return ByteOrderMark.detectBytes(bytes) ? bytes.subarray(ByteOrderMark.byteLength) : bytes;
+	}
+
+	/** Whether `text` started with the mark, and what follows it. {@link ByteOrderMark.restore} undoes this. */
+	static split(text: string): ByteOrderMarkSplit {
+		return { bom: ByteOrderMark.detect(text), text: ByteOrderMark.strip(text) };
+	}
+
+	/**
+	 * `text` with a mark in front when `bom` is true, and `text` itself otherwise. It does not look at `text`, so the
+	 * two halves of a {@link ByteOrderMark.split} always give back the original.
+	 */
+	static restore(text: string, bom: boolean): string {
+		return bom ? `\uFEFF${text}` : text;
+	}
+}

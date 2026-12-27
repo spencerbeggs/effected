@@ -2,8 +2,20 @@
 	"name": "@effected/source",
 	"version": "0.6.1",
 	"private": true,
-	"description": "Source-text positions as plain values: a line index over a text, LSP-style line and character, the structural range and diagnostic shapes the kit's format packages share, a bounded line splitter for streams, and the characters unsafe on a terminal.",
-	"keywords": ["source", "position", "line", "character", "offset", "lsp", "diagnostic", "range", "effected"],
+	"description": "Source-text positions as plain values: a line index over a text, LSP-style line and character, the structural range and diagnostic shapes the kit's format packages share, a bounded line splitter for streams, the characters unsafe on a terminal, and the UTF-8 byte-order mark.",
+	"keywords": [
+		"source",
+		"position",
+		"line",
+		"character",
+		"offset",
+		"lsp",
+		"diagnostic",
+		"range",
+		"bom",
+		"byte-order-mark",
+		"effected"
+	],
 	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/source#readme",
 	"bugs": {
 		"url": "https://github.com/effected-dev/effected/issues"

@@ -4,6 +4,7 @@
  * @packageDocumentation
  */
 
+import { ByteOrderMark } from "./ByteOrderMark.js";
 import type { LineBreaks } from "./LineIndex.js";
 
 /**
@@ -233,9 +234,9 @@ const byteUnits = (lfOnly: boolean, limit: number, report: boolean): Units<Uint8
 	};
 	/** `bytes` without the byte-order mark of the stream, once. */
 	const opened = (bytes: Uint8Array): Uint8Array => {
-		const marked = first && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+		if (!first) return bytes;
 		first = false;
-		return marked ? bytes.subarray(3) : bytes;
+		return ByteOrderMark.stripBytes(bytes);
 	};
 	const decode = (bytes: Uint8Array): string | LineNotUtf8 => {
 		const line = opened(bytes);
