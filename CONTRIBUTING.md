@@ -149,7 +149,9 @@ Tests run on [Vitest](https://vitest.dev/) with the `@vitest-agent/plugin` proje
 pnpm test              # run the full suite once
 pnpm test:watch        # re-run on change
 pnpm test:coverage     # run with v8 coverage
-pnpm ci:test           # what CI runs (sets CI=true)
+pnpm ci:test           # the fast tier, as CI runs it: no build, no coverage
+pnpm ci:test:e2e       # builds what the e2e tier reads, then runs it
+pnpm ci:okf            # validates okf/ and runs the tests that read it
 ```
 
 Tests live in each package's `__test__/` directory, never co-located in `src/`:

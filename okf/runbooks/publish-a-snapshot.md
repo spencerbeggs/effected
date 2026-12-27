@@ -1,7 +1,7 @@
 ---
 type: Runbook
 title: Publish a snapshot
-description: Publish a branch's unreleased kit versions under a non-latest dist-tag so a consumer's CI can install them from the registry.
+description: "Not available today: the bot-dispatched release.yml takes no snapshot input and snapshot publishing has no replacement. The steps record the old flow."
 status: draft
 resource: ../../.github/workflows/release.yml
 tags:
@@ -9,13 +9,15 @@ tags:
   - release
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-31T18:50:20Z
+  at: 2026-12-27T18:03:48Z
 x-okfit-integrity:
   generated:
-    body: 9b3952a8cecc8ff2
+    body: 54ab9a45cefdd841
 ---
 
 # Publish a snapshot
+
+**Snapshot publishing is not available.** Releases moved to the Savvy Web bot, `release.yml` now takes only the bot's plan id, and nothing replaces the snapshot phase. A consumer waits for a release or links locally. Everything below describes the old flow and none of its commands work.
 
 ## Trigger
 

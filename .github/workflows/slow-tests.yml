@@ -1,11 +1,11 @@
 name: Slow Tests
 
-# The two tiers of the vitest suite that run with coverage off, beside the Silk workflow's `ci:test`
-# (EFFECTED_TEST_TIER=fast, with coverage and its thresholds) rather than after it, so a pull
-# request waits for the slowest of the three and not their sum.
+# The two tiers of the vitest suite that run beside the Silk workflow's lanes (`ci:test`,
+# `ci:test:e2e` and `ci:okf`) rather than after them, so a pull request waits for the slowest job and
+# not their sum.
 #
 # - Slow Tests: the packed-install e2es, the reload and bundle tests and the sweeps listed in
-#   vitest.config.ts's SLOW_TESTS (EFFECTED_TEST_TIER=slow). The packed-install e2e packs the plugin
+#   lib/scripts/test-tiers.ts's SLOW_TESTS (EFFECTED_TEST_TIER=slow). The packed-install e2e packs the plugin
 #   with everything it depends on, so this job alone builds that whole closure.
 # - Hostile Tests: every *.hostile.test.ts file (EFFECTED_TEST_TIER=hostile), which bound how work
 #   grows with input size. They run one file at a time, so no other file shares the runner while
@@ -24,9 +24,8 @@ name: Slow Tests
 # full build. The head-branch check lives on each job's `if:` because `pull_request` has no
 # head-branch filter, and the same-repository check keeps a fork branch of that name out. A job its
 # `if:` skips still reports its check, as skipped, so all three can be required checks. Nothing runs
-# on a push to main: the pull request already ran every job on that code. Coverage is off because
-# these files exercise code the fast tier already covers, and v8 instrumentation made them two to
-# three times slower.
+# on a push to main: the pull request already ran every job on that code. Coverage is off because no
+# pull request run collects it, and v8 instrumentation made these files two to three times slower.
 #
 # Cache trust comes from the job's GitHub token, not from a shared secret. The job signs in to the
 # hosted turbo cache at cache.savvyweb.systems, which reads the token's claims and gives a pull

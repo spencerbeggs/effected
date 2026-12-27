@@ -1,89 +1,51 @@
 ---
 type: Gotcha
-title: The Catalog Sync check goes RED when it found and fixed drift
-description: A red "Catalog Sync" check run on a PR to main usually means the automation found drift, repaired it, and committed the fix — not that anything is broken. The job also checks out and commits to main itself, so a feature branch's own PR never shows the catalog diff.
+title: There is no Catalog Sync check any more
+description: The Catalog Sync workflow and its check, which went red after repairing drift, are removed; the Savvy Web bot now syncs the catalog inside the release pull request, so a catalog that trails pending changesets on main is expected.
 status: stable
-resource: ../../.github/workflows/catalog-sync.yml
+resource: ../../.github/workflows/release.yml
 stale_after: "2027-03-13T00:00:00Z"
 tags:
   - ci
   - release
 sources:
-  - id: catalog-sync-workflow
-    resource: ../../.github/workflows/catalog-sync.yml
+  - id: owner-releases
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: 2026-12-27
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-29T05:57:46Z
+  at: 2026-12-27T18:03:48Z
 x-okfit-integrity:
   generated:
-    body: b752660f9ed50940
+    body: 8a953027c0d25376
 ---
 
-# The Catalog Sync check goes RED when it found and fixed drift
+# There is no Catalog Sync check any more
 
 ## What a reader sees
 
-The `Catalog Sync` check run on a pull request reports **failure**, with
-a title like "Catalog was out of date, synced" and a summary naming a
-commit that was just pushed to `main`.
+Pending changesets on `main` or a feature branch, an `effected` catalog that
+does not yet name their next versions, and no check that says so or repairs it.
+Older pull requests show a `Catalog Sync` check, sometimes red.
 
 ## What they would wrongly conclude
 
-That the sync automation is broken, that the release is now blocked, or
-that a re-run is needed to fix something. A maintainer seeing red often
-assumes the job failed to do its job.
+That the catalog automation is broken, or that the catalog must be synced and
+committed by hand before the release.
 
 ## What is actually true
 
-The check answers "was the catalog correct **at this ref**," not "did the
-automation cope." The read-only gate, `sync --check --format json`, runs
-first with `continue-on-error: true`, and the next step reads its JSON:
-`evaluated` (every section could be read) and `drift` (some section has
-findings), never the exit code, since exit 1 means either. When an
-evaluated run finds drift, the job's remediation (`sync`) runs and
-repairs it, committing the fix straight to `main` via
-`createCommitOnBranch`.[^catalog-sync-workflow] The check-run step then
-deliberately reports **failure**, because a run that silently fixes
-drift and reports green teaches nobody that the drift ever happened. The
-summary names the repair commit, so the failure is informative — it goes
-green on a re-run once that sync commit is already in the branch being
-checked, because at that point the catalog really is correct at that ref.
-
-Two further properties of the same job compound the confusion, and
-neither is a bug:
-
-- **It checks out `ref: main` and commits to `main`, not to the PR's own
-  head.**[^catalog-sync-workflow] The job uses the pull-request event
-  purely as a trigger to keep `main`'s catalog fresh; it does not
-  validate the contents of the PR that triggered it. A feature branch's
-  own pending changesets reach the catalog only once that branch merges,
-  so the branch's own PR page never shows a catalog diff.
-- **The job acts only on the release PR.**[^catalog-sync-workflow] The
-  workflow triggers on pull requests to `main`, but the job's `if:`
-  runs it only when the head branch is `changeset-release/main`, so an
-  ordinary PR skips it by design. Opening the release PR is what
-  triggers the sync that lands inside that PR before anything publishes.
+`.github/workflows/catalog-sync.yml` is removed. The Savvy Web bot runs
+`catalog:sync` while it builds the release pull request, before the version
+step, so the catalog and the versions land in one commit and `main` does not
+name a version that is not published.[^owner-releases] A red `Catalog Sync`
+check in history meant the old job found drift and repaired it.
 
 ## The check
 
-Before assuming anything is broken:
+Look at the catalog in the release pull request's commit, not on `main`
+before it. See [the catalog:sync / catalog:check CLI](../interfaces/catalog-sync-cli.md).
 
-1. Read the check run's summary, not just its color. "Catalog was out of
-   date, synced" plus a commit link means the repair already landed —
-   there is nothing further to do except let the next run go green.
-2. If a re-run of the same PR's check still reports red with a *new*
-   drift finding, or reports "Catalog check and sync disagree," that is
-   the genuinely broken case — the two halves of the job disagreeing
-   means one of them is wrong. "Catalog check could not be evaluated" is
-   not drift either: a setup step, the registry, a pending changeset or
-   the release plan failed, and nothing was synced.
-3. Never read this check's failure as blocking a release by itself: the
-   separate `on-build: pnpm catalog:check` gate in
-   `.github/workflows/release.yml` is the actual release blocker, and it
-   only fails when the catalog is genuinely still wrong at release time,
-   not because a prior sync run happened to repair something.
-
-[^catalog-sync-workflow]: `.github/workflows/catalog-sync.yml` — the
-    job's `if:` on `changeset-release/main`, the `ref: main` checkout,
-    the gate's `evaluated` and `drift` outputs, and the check-run step's
-    "Catalog was out of date, synced" failure branch.
+[^owner-releases]: The repository owner's account of the bot's release flow,
+    2026-12-27.

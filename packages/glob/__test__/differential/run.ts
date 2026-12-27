@@ -7,7 +7,7 @@
 // vendored backtracking regexp stalls one process on nested quantified
 // extglobs), compares match, hasMagic and throw/typed-failure with the oracle,
 // and writes a divergence table. It is not a vitest test: no `.test.ts` name,
-// so the default project never collects it. CI runs it every night, in
+// so the default project never collects it. A dispatch runs it in CI, in
 // `.github/workflows/full-tests.yml`, with the run id as its seed.
 //
 // `--engine <src>` runs another copy of the engine, so a port gets its "before"

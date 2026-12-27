@@ -68,6 +68,22 @@
 * Updated walker
 * Updated xdg
 * Updated Every package carries the same manifest shape and file set
+* Updated Add a kit package
+* Updated An unprotected environment runs fork code with secrets
+* Updated Enable fork pull-request review on a repository
+* Updated Publish a snapshot
+* Updated Regenerate the runtimes bundled offline defaults
+* Updated Releases are changeset-driven and scope-agnostic
+* Updated Testing standards
+* Updated The catalog:sync / catalog:check CLI
+* Updated The effected catalog holds next-release versions, and the publish order follows
+* Updated The kit has one build target, and workspace links point at package roots
+* Updated The plugin declares a second consumer-visible catalog, effected:build, for the kit's build chain
+* Updated The vitest suite splits into fast, e2e, okf, slow, hostile and full tiers
+* Updated There is no Catalog Sync check any more
+* Updated ai-plugin
+* Updated pnpm-plugin-effected
+* Updated workspace
 
 ## 2026-12-26
 
