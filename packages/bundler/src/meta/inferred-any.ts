@@ -143,7 +143,8 @@ const DECLARATIONS = Result.getOrThrow(
 	GlobPattern.compileResult("**/*.d.{ts,mts,cts}", GlobPatternOptions.make({ dot: true })),
 );
 
-interface DeclarationMap {
+/** The parts of a `.d.ts.map` a position is traced through. */
+export interface DeclarationMap {
 	readonly sources: ReadonlyArray<string>;
 	readonly sourceRoot?: string;
 	readonly mappings: string;
@@ -153,7 +154,7 @@ interface DeclarationMap {
  * The original position a declaration map gives a 0-based generated position: the last segment on the line that starts
  * at or before the column, or else the line's first segment. Undefined when the line has no sourced segment.
  */
-const originalPosition = (
+export const originalPosition = (
 	map: DeclarationMap,
 	line: number,
 	column: number,

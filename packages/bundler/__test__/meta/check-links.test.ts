@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, assert, describe, it } from "@effect/vitest";
 import { checkLinks } from "../../src/meta/check-links.js";
+import type { LocatedComment } from "../../src/meta/nested-comments.js";
 
 const root = mkdtempSync(join(tmpdir(), "bundler-check-links-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -216,6 +217,75 @@ describe("checkLinks", () => {
 			"Strategy.gone",
 			"Holder.strategy.gone",
 		]);
+	});
+
+	it("resolves a member written in a function's parameter or return type", () => {
+		const fn: Item = {
+			...functionItem("fr"),
+			excerptTokens: [
+				{ kind: "Content", text: "export declare function fr(o: " },
+				{ kind: "Content", text: "{ readonly timeout: number }" },
+				{ kind: "Content", text: "): " },
+				{ kind: "Content", text: "{ readonly out: 1 }" },
+			],
+			returnTypeTokenRange: { startIndex: 3, endIndex: 4 },
+			parameters: [{ parameterName: "o", parameterTypeTokenRange: { startIndex: 1, endIndex: 2 }, isOptional: false }],
+		};
+		const user = interfaceItem("User", ["fr.timeout", "fr.out", "fr.gone", "fr.out.gone"]);
+		assert.deepStrictEqual(targets([["", [fn, user]]]), ["fr.gone", "fr.out.gone"]);
+	});
+
+	it("checks the comments the model has no item for, once each", () => {
+		const nested = (text: string, line: number, fields: Partial<LocatedComment> = {}): LocatedComment => ({
+			text,
+			modelled: [],
+			path: ["a"],
+			file: "/p/dist/open.d.ts",
+			line,
+			column: 0,
+			origin: { file: "/p/src/open.ts", line: line + 10, column: 1 },
+			...fields,
+		});
+		const open = functionItem("open");
+		// The same declaration from the namespace, where `Options` is a name, and from another entry's own exports.
+		const entries: Entries = [
+			["", [namespaceItem("Vault", [open, interfaceItem("Options")])]],
+			["testing", [functionItem("stub")]],
+		];
+		const path = write(entries);
+		const asked: Array<ReadonlyArray<string>> = [];
+		const found = checkLinks({
+			modelPath: path,
+			entryModelPaths: entries.map(([, members]) => write([["", members]])),
+			packageName: "pkg",
+			nestedComments: (...at) => {
+				asked.push(at);
+				if (at[2] === "Options") {
+					return [
+						// `hush` is trimmed from the model, so its comments are not published.
+						nested("/** {@link gone} */", 9, { modelled: ["hush"] }),
+					];
+				}
+				return [
+					nested("/** {@link Options}, {@link Vault.open} and {@link gone}. */", 3),
+					nested("/** T.\n *\n * @privateRemarks\n * {@link gone}\n */", 5),
+				];
+			},
+		});
+		assert.deepStrictEqual(asked, [
+			[".", "src/open.ts", "open"],
+			[".", "src/Options.ts", "Options"],
+			["./testing", "src/stub.ts", "stub"],
+		]);
+		const at = { file: "/p/src/open.ts", line: 13, column: 1 };
+		// `stub` answers the same comments, where `Options` is not in reach. `gone` is still one finding.
+		assert.deepStrictEqual(
+			found.map(({ target, file, line, column }) => ({ target, file, line, column })),
+			[
+				{ target: "gone", ...at },
+				{ target: "Options", ...at },
+			],
+		);
 	});
 
 	it("reads a link inside a namespace from that module too", () => {

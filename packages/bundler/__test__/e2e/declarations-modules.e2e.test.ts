@@ -800,4 +800,140 @@ ${read(FIXTURE, "src/Vault.ts")
 			}),
 		TIMEOUT,
 	);
+
+	/** A model's comment positions are not its own, so the links of its own comments come without a line. */
+	const targetsOf = (issues: ReadonlyArray<Issue>) =>
+		issues
+			.filter(isLink)
+			.map(({ text, line }) => [/"([^"]+)"/.exec(text)?.[1], line])
+			.sort((a, b) => String(a).localeCompare(String(b)));
+
+	it.effect(
+		"a dead link in the comment of a member written inside a type is reported once",
+		() =>
+			Effect.gen(function* () {
+				const index = `import * as Vault from "./Vault.js";
+export { Vault };
+/** F. @public */
+export class Files {
+	/** W. */
+	static readonly write: {
+		/** Live {@link Vault.peek}, dead {@link goneSignature}. */
+		(a: string): void;
+	} = () => {};
+	/** O. */
+	static readonly opts: {
+		/** Live {@link Files.opts.a}, dead {@link goneStatic}. */
+		readonly a?: string;
+	} = {};
+	/** H. @internal */
+	static readonly hush: {
+		/** {@link unpublished} */
+		readonly a?: string;
+	} = {};
+}
+/** A. @public */
+export type Alias = {
+	/** Live {@link Alias.a}, dead {@link goneAlias}. */
+	readonly a: string;
+};
+/** f. @public */
+export function f(_o: {
+	/** Live {@link f.a}, dead {@link goneParameter}. */
+	readonly a: string;
+}): void {}
+/** c. @public */
+export const cfg: {
+	/** Live {@link cfg.field}, dead {@link goneConstant}. */
+	readonly field: string;
+} = { field: "" };
+`;
+				const { warnings } = issuesOf(
+					yield* build(
+						{ declarations: "modules", meta: {} },
+						{ "src/index.ts": index, "src/testing.ts": 'export { Files } from "./index.js";\n' },
+					),
+				);
+				assert.deepStrictEqual(targetsOf(warnings), [
+					["goneAlias", 24],
+					["goneConstant", 34],
+					["goneParameter", 29],
+					["goneSignature", 8],
+					["goneStatic", 13],
+				]);
+				for (const { file } of warnings.filter(isLink)) assert.match(file ?? "", /\/src\/index\.ts$/);
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"a link to what the model leaves out is dead, and one to a member of a function's types is not",
+		() =>
+			Effect.gen(function* () {
+				const index = `/** V. @public */
+export class Vault {
+	/** H. @internal */
+	hush(): void {}
+	/** P. */
+	private priv(): void {
+		this.priv();
+	}
+	/** R. */
+	res(): { readonly deep: string } {
+		return { deep: "" };
+	}
+}
+/** S {@link unpublished}. @internal */
+export const secret = 1;
+/** fr. @public */
+export function fr(_o: { readonly timeout: number }): { readonly out: 1 } {
+	return { out: 1 };
+}
+/**
+ * {@link secret}, {@link Vault.hush}, {@link Vault.priv}, {@link fr.timeout}, {@link fr.out}, {@link Vault.res.deep},
+ * {@link fr.gone} and {@link Vault.res.gone}.
+ *
+ * @public
+ */
+export const links = 1;
+`;
+				const { warnings } = issuesOf(
+					yield* build(
+						{ declarations: "modules", meta: {} },
+						{ "src/index.ts": index, "src/testing.ts": "export {};\n", "src/node.ts": "export {};\n" },
+					),
+				);
+				assert.deepStrictEqual(
+					targetsOf(warnings).map(([target]) => target),
+					["fr.gone", "secret", "Vault.hush", "Vault.priv", "Vault.res.gone"],
+				);
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"a build that fails still reports its dead links",
+		() =>
+			Effect.gen(function* () {
+				const at = roots.length;
+				const local = "interface Local {\n\treadonly a: string;\n}\n";
+				yield* Effect.flip(
+					build(
+						{ declarations: "modules", meta: {} },
+						{
+							...LINKED,
+							"src/testing.ts": `${local}/** T {@link Vault.gone}. @public */\nexport const t = (_l: Local): void => {};\n`,
+						},
+					),
+				);
+				const { errors, warnings } = issuesOf(join(roots[at] as string, "dist", "prod", "npm", "pkg"));
+				assert.deepStrictEqual(errors.map(codeAndFile), [["ae-forgotten-export", "src/testing.ts"]]);
+				assert.deepStrictEqual(
+					targetsOf(warnings).map(([target]) => target),
+					["Vault.gone", "Vault.missing"],
+				);
+				assert.isFalse(existsSync(join(roots[at] as string, "dist", "prod", "npm", "meta", "modules.api.json")));
+			}),
+		TIMEOUT,
+	);
 });

@@ -1,6 +1,6 @@
 import type { ManifestSource, OpenGraphImage } from "@effected/manifest";
 import { BUNDLE_MANIFEST_FILENAME, encodeBundleManifest } from "@effected/manifest";
-import { Cause, Effect, Exit, FileSystem, Path } from "effect";
+import { Cause, Effect, Exit, FileSystem, Path, Result } from "effect";
 import type { EntryExports } from "../dts/export-graph.js";
 import { makeExportGraph } from "../dts/export-graph.js";
 import { BundleManifestEmitError, MetaGenerationError } from "../errors.js";
@@ -15,6 +15,7 @@ import type { NormalizedMeta } from "./config.js";
 import { INFERRED_ANY_EXPORT, findInferredAnyExports, inferredAnyText } from "./inferred-any.js";
 import { mergeApiModels } from "./merge-models.js";
 import { createMessageSuppressor } from "./message-suppressor.js";
+import { readNestedComments } from "./nested-comments.js";
 import { resolveOgCacheSalt, writeGeneratedOgImage } from "./og-image.js";
 import { scrubDeclarationMapsUnder } from "./scrub-declaration-maps.js";
 import type { EntryScope } from "./shared-declarations.js";
@@ -68,7 +69,8 @@ export interface GenerateMetaOptions {
 	 * means `dtsDir` holds one rolled-up declaration file per entry, and every entry is run.
 	 *
 	 * With it, the one run per entry gives both the model and the diagnostics, so `aeInputDir` is `dtsDir`. A failed run
-	 * is raised once every entry has recorded its diagnostics.
+	 * is raised once every entry has recorded its diagnostics, and the links of the finished model are checked before it
+	 * is. They go unchecked only when API Extractor stopped before it had written some entry's model.
 	 */
 	readonly modelEntries?: ReadonlyArray<string> | undefined;
 	/** Map of entry name to its export path (".", "./sub"). */
@@ -221,6 +223,8 @@ export const generateMeta: (
 	const scopes = new Map<string, EntryScope>();
 	/** The source each declaration file was emitted from, for the ones emitted from one. */
 	const sourceOf = new Map<string, string>();
+	/** Every declaration file a modelled entry reaches. */
+	const declarationFiles = new Set<string>();
 	if (options.modelEntries !== undefined) {
 		const graph = yield* makeExportGraph;
 		for (const name of options.modelEntries) {
@@ -232,6 +236,7 @@ export const generateMeta: (
 			const modules = yield* graph.scopes(entryDts);
 			scopes.set(name, makeEntryScope(modules, exports));
 			for (const { file, sources } of modules) {
+				declarationFiles.add(file);
 				const [source, ...others] = sources;
 				if (source !== undefined && others.length === 0) sourceOf.set(file, source);
 			}
@@ -279,6 +284,8 @@ export const generateMeta: (
 		const safeEntry = entryName.replace(/[\\/]/g, "__");
 		const perEntryApiJson = join(outMetaDir, `${safeEntry}.entry.api.json`);
 		intermediateApiJsons.push(perEntryApiJson);
+		// Its presence after the run is what tells a model was written.
+		if (options.modelEntries !== undefined) yield* removeForce(perEntryApiJson);
 		const isMain = exportPathFor(entryName) === ".";
 		// Run A — the model. Reads the bundled dts so the shipped .api.json is unchanged. When we will
 		// re-run for diagnostics, this run's (wrong-location) diagnostics are normally silenced, since
@@ -431,11 +438,12 @@ export const generateMeta: (
 				}
 			}
 		}
-		// A failed Run A wrote no model to read. Its failure is raised once every entry has recorded its
+		// A failed Run A's model is not published. Its failure is raised once every entry has recorded its
 		// diagnostics, so a CI build of a multi-entry package reports the entries after the failing one too.
+		// Over per-module declarations a run that only reported errors has written its model, which the link check reads.
 		if (runAFailure !== undefined) {
 			firstFailure ??= runAFailure;
-			continue;
+			if (options.modelEntries === undefined || !(yield* fs.exists(perEntryApiJson))) continue;
 		}
 		if (isMain) {
 			mainEntryDidTsdocMetadata = true;
@@ -492,36 +500,49 @@ export const generateMeta: (
 		}
 	}
 
-	// The first failed Run A fails the build, unchanged; the intermediates are removed as a passing build removes them.
-	if (firstFailure !== undefined) {
-		for (const intermediate of intermediateApiJsons) yield* removeForce(intermediate);
-		return yield* Effect.fail(firstFailure.error);
-	}
-
-	// Merge or take the single model.
-	const mergedModel =
-		perEntryModels.size === 1
-			? (perEntryModels.values().next().value as Record<string, unknown>)
-			: mergeApiModels({ perEntryModels, packageName, exportPaths });
-	const finalModel =
-		options.modelEntries === undefined
+	/** Merges the entries' models, or takes the single one. */
+	const finishModel = (): Record<string, unknown> => {
+		const mergedModel =
+			perEntryModels.size === 1
+				? (perEntryModels.values().next().value as Record<string, unknown>)
+				: mergeApiModels({ perEntryModels, packageName, exportPaths });
+		return options.modelEntries === undefined
 			? mergedModel
 			: rehomeShared(mergedModel, sharedDeclarations, packageName, (exportPath, file, name) =>
 					scopeAt.get(exportPath)?.declaration(resolve(cwd, file), name),
 				);
-
-	const apiJsonPath = join(outMetaDir, apiJsonFilename);
-	yield* fs.writeFileString(apiJsonPath, `${JSON.stringify(finalModel, null, 2)}\n`);
+	};
+	// Undefined when an entry wrote no model, which is always a failure of its run.
+	const finalModel = perEntryModels.size === (options.modelEntries ?? entryNames).length ? finishModel() : undefined;
 
 	// API Extractor reports a link through a module exported as a namespace as unresolved, whatever it names, so over
-	// per-module declarations its own verdict is dropped and every link is looked up in the finished model instead.
-	if (options.modelEntries !== undefined) {
+	// per-module declarations its own verdict is dropped and every link is looked up in the finished model instead. It
+	// also reads comments the model has no item for, which come from the declarations.
+	if (options.modelEntries !== undefined && finalModel !== undefined) {
+		const checkedModelPath = join(outMetaDir, "finished.links.api.json");
+		intermediateApiJsons.push(checkedModelPath);
+		yield* fs.writeFileString(checkedModelPath, JSON.stringify(finalModel));
+		const nested = yield* readNestedComments(declarationFiles);
+		const checked = yield* Effect.result(
+			Effect.try({
+				try: () =>
+					checkLinks({
+						modelPath: checkedModelPath,
+						entryModelPaths: perEntryModelPaths,
+						packageName,
+						nestedComments: (exportPath, file, name) =>
+							nested.get(scopeAt.get(exportPath)?.declaration(resolve(cwd, file), name) ?? "") ?? [],
+					}),
+				catch: (cause) =>
+					new MetaGenerationError({
+						entry: checkedModelPath,
+						reason: `the finished model could not be read to check its links: ${String(cause)}`,
+					}),
+			}),
+		);
+		if (Result.isFailure(checked)) firstFailure ??= { error: checked.failure };
 		const suppressor = createMessageSuppressor(tsdoc.suppressWarnings);
-		for (const { item, target, file } of checkLinks({
-			modelPath: apiJsonPath,
-			entryModelPaths: perEntryModelPaths,
-			packageName,
-		})) {
+		for (const { item, target, file, line, column } of Result.getOrElse(checked, () => [])) {
 			const declaring = file === undefined ? undefined : resolve(cwd, file);
 			const entry: DiagnosticInput = {
 				source: "api-extractor",
@@ -529,11 +550,22 @@ export const generateMeta: (
 				code: UNRESOLVED_LINK,
 				text: `The @link reference could not be resolved: "${target}", in the comment of "${item}"`,
 				...(declaring === undefined ? {} : { file: sourceOf.get(declaring) ?? declaring }),
+				...(line === undefined ? {} : { line }),
+				...(column === undefined ? {} : { column }),
 			};
 			if (suppressor.matches(UNRESOLVED_LINK, entry.text)) onSuppressed?.(entry);
 			else onMessage?.(entry);
 		}
 	}
+
+	// The first failed Run A fails the build, unchanged; the intermediates are removed as a passing build removes them.
+	if (firstFailure !== undefined || finalModel === undefined) {
+		for (const intermediate of intermediateApiJsons) yield* removeForce(intermediate);
+		return yield* Effect.fail(firstFailure?.error);
+	}
+
+	const apiJsonPath = join(outMetaDir, apiJsonFilename);
+	yield* fs.writeFileString(apiJsonPath, `${JSON.stringify(finalModel, null, 2)}\n`);
 
 	// Remove the per-entry working files now that the final merged model is written.
 	for (const intermediate of intermediateApiJsons) yield* removeForce(intermediate);

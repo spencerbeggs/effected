@@ -143,7 +143,10 @@ interface ApiItem {
 }
 
 /** The name an item is declared under, which its excerpt opens with. The model's own name for it can be an alias. */
-const declaredName = (item: ApiItem): string => {
+export const declaredName = (item: {
+	readonly name: string;
+	readonly excerptTokens?: ReadonlyArray<{ readonly text: string }>;
+}): string => {
 	const excerpt = (item.excerptTokens ?? []).map((token) => token.text).join("");
 	const declaration =
 		/^(?:(?:export|default|declare|abstract|const)\s+)*(?:class|interface|enum|type|namespace|module|function|let|var)\s+([\p{ID_Continue}$]+)/u;

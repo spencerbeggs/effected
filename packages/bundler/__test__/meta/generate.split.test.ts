@@ -44,6 +44,7 @@ vi.mock("../../src/meta/api-extractor.js", () => ({
 		Effect.try({ try: () => (mockRunApiExtractor as (o: unknown) => void)(options), catch: (error) => error }),
 }));
 
+import { MetaGenerationError } from "../../src/errors.js";
 // Import AFTER the mock is set up.
 import type { GenerateMetaOptions } from "../../src/meta/generate.js";
 import { generateMeta } from "../../src/meta/generate.js";
@@ -81,6 +82,29 @@ function scaffold(): { cwd: string; dtsDir: string; aeInputDir: string } {
 	mkdirSync(aeInputDir, { recursive: true });
 	return { cwd, dtsDir, aeInputDir };
 }
+
+it.effect("a finished model that cannot be read fails the link check with a MetaGenerationError", () =>
+	Effect.gen(function* () {
+		const { cwd, dtsDir } = scaffold();
+		// The stub's model is an empty object.
+		const failure = yield* Effect.flip(
+			generateMeta({
+				cwd,
+				packageName: "@scope/fixture",
+				tsconfigPath: join(cwd, "tsconfig.json"),
+				dtsDir,
+				modelEntries: ["index"],
+				entries: { index: "index" },
+				exportPaths: { index: "." },
+				outMetaDir: join(cwd, "meta"),
+				localPaths: [],
+				tsdoc: { suppressWarnings: [], tagDefinitions: [] },
+			}),
+		);
+		assert.instanceOf(failure, MetaGenerationError);
+		assert.include(failure.reason, "could not be read to check its links");
+	}).pipe(Effect.provide(NodeServices.layer)),
+);
 
 describe("generateMeta — two-input split wiring", () => {
 	beforeEach(() => {

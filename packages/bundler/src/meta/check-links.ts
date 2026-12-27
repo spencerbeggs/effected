@@ -10,14 +10,17 @@ import {
 	ApiPackage,
 	ApiParameterListMixin,
 	ApiPropertyItem,
+	ApiReturnTypeMixin,
 	ApiTypeAlias,
 	ApiVariable,
 } from "@microsoft/api-extractor-model";
 import type { DocDeclarationReference, DocLinkTag, DocMemberReference, DocNode } from "@microsoft/tsdoc";
-import { DocNodeKind, SelectorKind } from "@microsoft/tsdoc";
+import { DocNodeKind, SelectorKind, TSDocParser } from "@microsoft/tsdoc";
 import type { Node } from "typescript/ast";
 import { isIdentifier, isMethodSignatureDeclaration, isPropertySignatureDeclaration } from "typescript/ast";
 import { withParsedSource } from "../dts/parse.js";
+import type { LocatedComment } from "./nested-comments.js";
+import { declaredName } from "./shared-declarations.js";
 
 /**
  * One `{@link}` whose code destination names nothing in the model.
@@ -29,8 +32,11 @@ export interface DeadLink {
 	readonly item: string;
 	/** The destination as it is written in the comment. */
 	readonly target: string;
-	/** The file the model says declares the item, relative to the package. */
+	/** The file the model says declares the item, relative to the package. Absolute, for a comment the model lacks. */
 	readonly file?: string;
+	/** The 1-based position of the declaration commented on, for a comment the model lacks whose source is known. */
+	readonly line?: number;
+	readonly column?: number;
 }
 
 /** The item kind each TSDoc system selector names, as `class` does in `{@link (Git:class)}`. */
@@ -50,11 +56,15 @@ const isSelected = (item: ApiItem, selector: DocMemberReference["selector"]): bo
 	return ApiParameterListMixin.isBaseClassOf(item) && item.overloadIndex === Number(selector.selector);
 };
 
-/** The type a variable, a type alias or a property is written with, or undefined for any other item. */
-const typeTextOf = (item: ApiItem): string | undefined => {
-	if (item instanceof ApiVariable) return item.variableTypeExcerpt.text;
-	if (item instanceof ApiTypeAlias) return item.typeExcerpt.text;
-	return item instanceof ApiPropertyItem ? item.propertyTypeExcerpt.text : undefined;
+/** The types a declaration is written with, for one that has no members of its own in the model. */
+const typeTextsOf = (item: ApiItem): ReadonlyArray<string> => {
+	if (item instanceof ApiVariable) return [item.variableTypeExcerpt.text];
+	if (item instanceof ApiTypeAlias) return [item.typeExcerpt.text];
+	if (item instanceof ApiPropertyItem) return [item.propertyTypeExcerpt.text];
+	return [
+		...(ApiParameterListMixin.isBaseClassOf(item) ? item.parameters.map((p) => p.parameterTypeExcerpt.text) : []),
+		...(ApiReturnTypeMixin.isBaseClassOf(item) ? [item.returnTypeExcerpt.text] : []),
+	];
 };
 
 /** The members an object type written inside `node` declares, those of the members' own types left out. */
@@ -82,8 +92,8 @@ const typeHolds = (typeText: string, names: ReadonlyArray<string | undefined>): 
  * Whether a member path leads from an item to a declaration.
  *
  * `ApiModel.resolveDeclarationReference` walks the same path, but calls a name with several declarations ambiguous, so
- * it finds no overloaded function, and stops at a constant whose members are written in its type. Here any declaration
- * of a name will do, unless the link selects one.
+ * it finds no overloaded function, and stops at a constant or a function whose members are written in its types. Here
+ * any declaration of a name will do, unless the link selects one.
  */
 const reaches = (item: ApiItem, path: ReadonlyArray<DocMemberReference>): boolean => {
 	const [next, ...rest] = path;
@@ -93,9 +103,8 @@ const reaches = (item: ApiItem, path: ReadonlyArray<DocMemberReference>): boolea
 	if (ApiItemContainerMixin.isBaseClassOf(item)) {
 		return item.findMembersByName(name).some((member) => isSelected(member, next.selector) && reaches(member, rest));
 	}
-	const typeText = typeTextOf(item);
 	const names = path.map((member) => member.memberIdentifier?.identifier);
-	return typeText !== undefined && typeHolds(typeText, names);
+	return typeTextsOf(item).some((typeText) => typeHolds(typeText, names));
 };
 
 /** Every code destination a `{@link}` in a comment has. */
@@ -112,6 +121,20 @@ const fileOf = (item: ApiItem | undefined): string | undefined => {
 	return (item instanceof ApiDeclaredItem ? item.fileUrlPath : undefined) ?? fileOf(item.parent);
 };
 
+/** The items some items declare at the top level of a module, those of a module exported as a namespace included. */
+const declarationsAmong = (items: ReadonlyArray<ApiItem>): ReadonlyArray<ApiDeclaredItem> =>
+	items.flatMap((item) => {
+		if (!(item instanceof ApiDeclaredItem)) return [];
+		return item.kind === ApiItemKind.Namespace && item.excerptTokens.length === 0
+			? declarationsAmong(item.members)
+			: [item];
+	});
+
+/** Whether the model holds an item for each name leading from an item to a member. It has none for a trimmed one. */
+const holds = (item: ApiItem, [name, ...rest]: ReadonlyArray<string>): boolean =>
+	name === undefined ||
+	(ApiItemContainerMixin.isBaseClassOf(item) && item.findMembersByName(name).some((member) => holds(member, rest)));
+
 /**
  * Every `{@link}` of a package's finished API model that leads nowhere.
  *
@@ -120,8 +143,13 @@ const fileOf = (item: ApiItem | undefined): string | undefined => {
  * as a namespace, that its item lies in: there a name means what it means inside that module. One that names an entry's
  * path is looked up in that entry alone, and one into another package is not checked.
  *
+ * What the model leaves out, a private member or an `@internal` item, has no documentation for a reader to land on. So a
+ * link to one is dead, and a link in the comment of an `@internal` item is not checked, since that is not published.
+ *
  * @param options - `modelPath` is the merged model, and `entryModelPaths` the unmerged ones, in the order the merged
- * model lists its entry points.
+ * model lists its entry points. `nestedComments` answers the comments the model has no item for: those under the
+ * top-level declaration `name` of `file`, as the entry at `exportPath` reaches it, where `file` is the model's own path.
+ * Throws when a model cannot be read.
  *
  * @internal
  */
@@ -129,6 +157,7 @@ export const checkLinks = (options: {
 	readonly modelPath: string;
 	readonly entryModelPaths: ReadonlyArray<string>;
 	readonly packageName: string;
+	readonly nestedComments?: (exportPath: string, file: string, name: string) => ReadonlyArray<LocatedComment>;
 }): ReadonlyArray<DeadLink> => {
 	const model = ApiPackage.loadFromJsonFile(options.modelPath);
 	const entryAt = (importPath: string) => model.entryPoints.find((entry) => entry.importPath === importPath);
@@ -136,29 +165,57 @@ export const checkLinks = (options: {
 	const { members: written } = JSON.parse(readFileSync(options.modelPath, "utf-8")) as {
 		readonly members: ReadonlyArray<{ readonly name: string }>;
 	};
+	const parser = new TSDocParser(model.tsdocConfiguration);
+	/** The links of a comment, written on an item or under it, that lead nowhere. */
+	const deadIn = (comment: DocNode, item: ApiItem, own: ApiItem | undefined): ReadonlyArray<string> => {
+		const modules = item.getHierarchy().filter((parent) => parent.kind === ApiItemKind.Namespace);
+		return linksIn(comment).flatMap((link) => {
+			if (link.packageName !== undefined && link.packageName !== options.packageName) return [];
+			const starts =
+				link.importPath === undefined
+					? [entryAt(""), own, ...(link.packageName === undefined ? modules : [])]
+					: // TSDoc reads `pkg/sub#X` as the path `/sub`.
+						[entryAt(link.importPath.replace(/^\.?\//, ""))];
+			return starts.some((start) => start !== undefined && reaches(start, link.memberReferences))
+				? []
+				: [link.emitAsTsdoc()];
+		});
+	};
 	// Two entries can hold the same declaration, whose link is then one finding.
 	const dead = new Map<string, DeadLink>();
 	for (const [index, { name }] of written.entries()) {
+		const entry = entryAt(name) as ApiEntryPoint;
 		const own = ApiPackage.loadFromJsonFile(options.entryModelPaths[index] as string).entryPoints[0];
 		// The package's own comment is the first entry's `@packageDocumentation`.
-		for (const item of [...(index === 0 ? [model] : []), ...itemsUnder(entryAt(name) as ApiEntryPoint)]) {
+		for (const item of [...(index === 0 ? [model] : []), ...itemsUnder(entry)]) {
 			if (!(item instanceof ApiDocumentedItem) || item.tsdocComment === undefined) continue;
-			const modules = item.getHierarchy().filter((parent) => parent.kind === ApiItemKind.Namespace);
-			for (const link of linksIn(item.tsdocComment)) {
-				if (link.packageName !== undefined && link.packageName !== options.packageName) continue;
-				const starts =
-					link.importPath === undefined
-						? [entryAt(""), own, ...(link.packageName === undefined ? modules : [])]
-						: // TSDoc reads `pkg/sub#X` as the path `/sub`.
-							[entryAt(link.importPath.replace(/^\.?\//, ""))];
-				if (starts.some((start) => start !== undefined && reaches(start, link.memberReferences))) continue;
-				const file = fileOf(item);
+			const file = fileOf(item);
+			for (const target of deadIn(item.tsdocComment, item, own)) {
 				const found: DeadLink = {
 					item: item.getScopedNameWithinPackage() || item.displayName,
-					target: link.emitAsTsdoc(),
+					target,
 					...(file === undefined ? {} : { file }),
 				};
 				dead.set(JSON.stringify(found), found);
+			}
+		}
+		if (options.nestedComments === undefined) continue;
+		for (const item of declarationsAmong(entry.members)) {
+			if (item.fileUrlPath === undefined) continue;
+			const local = declaredName({ name: item.displayName, excerptTokens: item.excerptTokens });
+			for (const { text, modelled, path, file, line, column, origin } of options.nestedComments(
+				name === "" ? "." : `./${name}`,
+				item.fileUrlPath,
+				local,
+			)) {
+				if (!holds(item, modelled)) continue;
+				const { docComment } = parser.parseString(text);
+				// API Extractor drops this block before it reads the links.
+				docComment.privateRemarks = undefined;
+				for (const target of deadIn(docComment, item, own)) {
+					const found = { item: [item.getScopedNameWithinPackage(), ...modelled, ...path].join("."), target };
+					dead.set(JSON.stringify([file, line, column, target]), { ...found, file, ...origin });
+				}
 			}
 		}
 	}
