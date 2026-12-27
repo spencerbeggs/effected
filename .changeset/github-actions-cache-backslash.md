@@ -12,8 +12,6 @@ import { ActionCache } from "@effected/github-actions";
 ActionCache.literalPath("/data/a\\b", "/"); // "/data/a\\\\b"
 ```
 
-Because of the second parameter, `paths.map(ActionCache.literalPath)` does not typecheck: `map` passes its index as `sep`. Write `paths.map((p) => ActionCache.literalPath(p))`.
-
 ## Bug Fixes
 
 - `ActionCache` caches POSIX paths that hold a backslash. Cache versions for paths without one are unchanged
