@@ -130,17 +130,6 @@ const isCopy = (item: ApiItem): boolean => ApiExportedMixin.isBaseClassOf(item) 
 const isModule = (item: ApiItem): boolean =>
 	item.kind === ApiItemKind.Namespace && item instanceof ApiDeclaredItem && item.excerptTokens.length === 0;
 
-/**
- * What an entry point exports as `name`. API Extractor models a module exported under a global's name, such as `File` or
- * `Lock`, as `File_2`, so with nothing of the name itself that one is meant.
- */
-const exportsNamed = (entry: ApiEntryPoint, name: string): ReadonlyArray<ApiItem> => {
-	const exported = entry.members.filter((member) => !isCopy(member));
-	const exact = exported.filter((member) => member.displayName === name);
-	if (exact.length > 0) return exact;
-	return exported.filter((member) => isModule(member) && member.displayName.replace(/_\d+$/, "") === name);
-};
-
 /** The types a class or an interface extends. */
 const heritageOf = (item: ApiItem): ReadonlyArray<HeritageType> => {
 	if (item instanceof ApiInterface) return item.extendsTypes;
@@ -185,7 +174,7 @@ const reaches = (
 	const name = next.memberIdentifier?.identifier;
 	if (name === undefined) return false;
 	if (ApiItemContainerMixin.isBaseClassOf(item)) {
-		const members = item instanceof ApiEntryPoint ? exportsNamed(item, name) : item.findMembersByName(name);
+		const members = item.findMembersByName(name);
 		if (members.length > 0) {
 			return members.some((member) => isSelected(member, next.selector) && reaches(member, rest));
 		}
@@ -251,8 +240,9 @@ const holds = (item: ApiItem, [name, ...rest]: ReadonlyArray<string>): boolean =
  * @param options - `modelPath` is the merged model, once each entry's copies of what another one exports are out of it.
  * `namespaceOfEntry` answers the namespace, exported by another entry, that holds the module of the entry at an export
  * path. `namespacesOf` answers the namespaces, each by its entry and name, that export something `file` declares.
+ * `exportedNames` answers the names the entry at an export path exports. Without it no item is taken for a renamed one.
  * `nestedComments` answers the comments the model has no item for: those under the top-level declaration `name` of
- * `file`. In both, `exportPath` is the entry that reaches the file and `file` is the model's own path.
+ * `file`. In those with a `file`, `exportPath` is the entry that reaches the file and `file` is the model's own path.
  *
  * Throws when the model cannot be read.
  *
@@ -263,6 +253,7 @@ export const checkLinks = (options: {
 	readonly packageName: string;
 	readonly namespaceOfEntry?: (exportPath: string) => NamespaceHome | undefined;
 	readonly namespacesOf?: (exportPath: string, file: string) => ReadonlyArray<NamespaceHome>;
+	readonly exportedNames?: (exportPath: string) => ReadonlySet<string> | undefined;
 	readonly nestedComments?: (exportPath: string, file: string, name: string) => ReadonlyArray<LocatedComment>;
 }): ReadonlyArray<DeadLink> => {
 	const model = ApiPackage.loadFromJsonFile(options.modelPath);
@@ -272,6 +263,28 @@ export const checkLinks = (options: {
 		readonly members: ReadonlyArray<{ readonly name: string }>;
 	};
 	const parser = new TSDocParser(model.tsdocConfiguration);
+	/**
+	 * What an entry point exports as `name`. API Extractor models an export named as a global, such as `File`, as
+	 * `File_2`. The model cannot tell that from an export written `File_2`: a module's item has no text to read, and a
+	 * declaration's holds the name it is declared under, which an `export { … as … }` changes. The declarations can.
+	 */
+	const exportsNamed = (entry: ApiEntryPoint, name: string): ReadonlyArray<ApiItem> => {
+		const members = entry.members.filter((member) => !isCopy(member));
+		const exact = members.filter((member) => member.displayName === name);
+		const exported = options.exportedNames?.(exportPathOf(entry.name));
+		if (exact.length > 0 || exported?.has(name) !== true) return exact;
+		return members.filter(({ displayName }) => displayName.replace(/_\d+$/, "") === name && !exported.has(displayName));
+	};
+	/** Whether a member path leads from an entry point or a namespace to a declaration. */
+	const leads = (start: ApiItem, path: ReadonlyArray<DocMemberReference>): boolean => {
+		const [first, ...rest] = path;
+		if (!(start instanceof ApiEntryPoint) || first === undefined) return reaches(start, path);
+		const name = first.memberIdentifier?.identifier;
+		return (
+			name !== undefined &&
+			exportsNamed(start, name).some((item) => isSelected(item, first.selector) && reaches(item, rest))
+		);
+	};
 	/** The item of a namespace an entry exports a module as. */
 	const modulesAt = ({ exportPath, name }: NamespaceHome): ReadonlyArray<ApiItem> => {
 		const entry = model.entryPoints.find(({ name }) => exportPathOf(name) === exportPath);
@@ -303,7 +316,7 @@ export const checkLinks = (options: {
 					? [entryAt(""), own, ...(link.packageName === undefined ? modules : [])]
 					: // TSDoc reads `pkg/sub#X` as the path `/sub`.
 						startsAt(link.importPath.replace(/^\.?\//, ""));
-			return starts.some((start) => start !== undefined && reaches(start, link.memberReferences))
+			return starts.some((start) => start !== undefined && leads(start, link.memberReferences))
 				? []
 				: [link.emitAsTsdoc()];
 		});

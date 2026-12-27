@@ -152,6 +152,7 @@ describe("checkLinks", () => {
 				modelPath: write([["", [...namespaces, user]]]),
 				packageName: "pkg",
 				namespaceOfEntry: () => ({ exportPath: ".", name: "Lock" }),
+				exportedNames: () => new Set(["Lock"]),
 			}).map(({ target }) => target);
 		const renamed = namespaceItem("Lock_2", [functionItem("close")]);
 		assert.deepStrictEqual(deadIn(renamed), ["pkg/Lock#missing"]);
@@ -177,6 +178,7 @@ describe("checkLinks", () => {
 				]),
 				packageName: "pkg",
 				namespaceOfEntry: () => ({ exportPath: ".", name: "Lock" }),
+				exportedNames: () => new Set(["Lock", "Other", "Root"]),
 			});
 			assert.deepStrictEqual(
 				found.map(({ item, target }) => [item, target]),
@@ -194,6 +196,7 @@ describe("checkLinks", () => {
 		const found = checkLinks({
 			modelPath: write([["", [exact, namespaceItem("Lock_2", [functionItem("close")])]]]),
 			packageName: "pkg",
+			exportedNames: () => new Set(["Lock"]),
 		});
 		assert.deepStrictEqual(
 			found.map(({ target }) => target),
@@ -202,7 +205,50 @@ describe("checkLinks", () => {
 		// One the entry holds and does not export is nobody's to name.
 		const copy = { ...namespaceItem("Lock_2", [functionItem("close")]), canonicalReference: "pkg!~Lock_2:namespace" };
 		const user = interfaceItem("User", ["Lock.close"]);
-		assert.strictEqual(checkLinks({ modelPath: write([["", [copy, user]]]), packageName: "pkg" }).length, 1);
+		const names = new Set(["Lock", "User"]);
+		assert.strictEqual(
+			checkLinks({ modelPath: write([["", [copy, user]]]), packageName: "pkg", exportedNames: () => names }).length,
+			1,
+		);
+	});
+
+	it("finds an export of any kind that API Extractor renamed, and takes no authored name for one", () => {
+		const links = [
+			"File",
+			"File.size2",
+			"Request",
+			"Range",
+			"Range.z",
+			"Lib.File",
+			"Lib.File.size",
+			"Req_2.go",
+			"Req_2",
+		];
+		const dead = ["File.nope", "Lib.Event", "Req.go", "Req", "Go", "Lib.File_2"];
+		const members = [
+			interfaceItem("File_2", [], [propertyItem("size2")]),
+			functionItem("Request_2"),
+			// A namespace declared in source has a text, where a module's has none.
+			{
+				...namespaceItem("Range_2", [functionItem("z")]),
+				excerptTokens: [{ kind: "Content", text: "export declare namespace Range " }],
+				fileUrlPath: "src/index.ts",
+				releaseTag: "Public",
+			},
+			namespaceItem("Lib", [interfaceItem("File", [], [propertyItem("size")])]),
+			namespaceItem("Req_2", [functionItem("go")]),
+			// `export { Go as Go_2 }`, whose text names what it is declared as.
+			{ ...functionItem("Go"), name: "Go_2", canonicalReference: "pkg!Go_2:function(1)" },
+			interfaceItem("User", [...links, ...dead]),
+		];
+		const deadGiven = (names: ReadonlyArray<string>, items: ReadonlyArray<Item>) =>
+			checkLinks({
+				modelPath: write([["", items]]),
+				packageName: "pkg",
+				exportedNames: () => new Set(names),
+			}).map(({ target }) => target);
+		assert.deepStrictEqual(deadGiven(["File", "Request", "Range", "Lib", "Req_2", "Go_2", "User"], members), dead);
+		assert.deepStrictEqual(deadGiven(["User"], [interfaceItem("User", ["File"])]), ["File"]);
 	});
 
 	it("reports a dead member of a live namespace", () => {

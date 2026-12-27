@@ -257,6 +257,13 @@ export const generateMeta: (
 	const modelPaths = onlyEntry !== undefined && otherEntries.length === 0 ? { [onlyEntry]: "." } : exportPaths;
 	const sharedDeclarations = collectShared(entryExports, modelPaths);
 	const scopeAt = new Map([...scopes].map(([name, scope]) => [modelPaths[name] ?? exportPathFor(name), scope]));
+	/** The names each entry exports, by its export path. A namespace of nothing of the package's own holds no names. */
+	const exportedNames = new Map(
+		[...entryExports].map(([name, { names, namespaces }]) => [
+			modelPaths[name] ?? exportPathFor(name),
+			new Set([...namespaces.keys(), ...names.map(({ path }) => path[0] as string)]),
+		]),
+	);
 	/** The namespaces that export something each declaration file declares. */
 	const namespacesOf = new Map<string, NamespaceHome[]>();
 	for (const [entryName, { names }] of entryExports) {
@@ -557,6 +564,7 @@ export const generateMeta: (
 					namespaceOfEntry: (exportPath) => namespaceOfEntry.get(exportPath),
 					namespacesOf: (exportPath, file) =>
 						namespacesOf.get(scopeAt.get(exportPath)?.module(resolve(cwd, file)) ?? "") ?? [],
+					exportedNames: (exportPath) => exportedNames.get(exportPath),
 					nestedComments: (exportPath, file, name) =>
 						nested.get(scopeAt.get(exportPath)?.declaration(resolve(cwd, file), name) ?? "") ?? [],
 				}),

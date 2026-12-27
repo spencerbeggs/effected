@@ -393,6 +393,81 @@ export const lock: Lock.Lock = close({ closed: false });
 	);
 
 	it.effect(
+		"a link to a root export named as a global resolves, whatever its kind",
+		() =>
+			Effect.gen(function* () {
+				const live = [
+					...["File", "File.size2", "Event", "Event.kind", "Request", "Range", "Range.z", "Image", "Image.width"],
+					...["Lib.File", "Lib.File.size", "Req_2", "Req_2.go"],
+				];
+				// `Shape` is only what `Image` is declared as, and the package exports no `Req` and no `Headers`.
+				const dead = ["File.nope", "Event.nope", "Shape", "Req", "Req.go", "Headers"];
+				const comment = [...live, ...dead].map((link) => ` * - {@link ${link}}\n`).join("");
+				const index = `${INDEX}export * as Lib from "./Lib.js";
+export * as Req_2 from "./Req.js";
+/** C. @public */
+export class File {
+	/** S. */
+	readonly size2: number = 1;
+}
+/** I. @public */
+export interface Event {
+	/** K. */
+	readonly kind: string;
+}
+/** F. @public */
+export function Request(): number {
+	return 1;
+}
+/** N. @public */
+export declare namespace Range {
+	/** Z. */
+	const z: number;
+}
+/** S. @public */
+class Shape {
+	/** W. */
+	readonly width: number = 1;
+}
+export { Shape as Image };
+/**
+ * User.
+ *
+${comment} *
+ * @public
+ */
+export const user = 1;
+`;
+				const pkg = yield* build({
+					files: {
+						"tsconfig.json": (FILES["tsconfig.json"] as string).replace('["es2023"]', '["es2023","dom"]'),
+						"src/index.ts": index,
+						"src/Lib.ts": "/** L. @public */\nexport class File {\n\t/** S. */\n\treadonly size: number = 1;\n}\n",
+						"src/Req.ts": "/** G. @public */\nexport const go = (): number => 1;\n",
+					},
+				});
+				// The control: these are the names API Extractor gives them.
+				assert.includeMembers(
+					[...referencesOf(pkg)],
+					[
+						"@fixture/wild!File_2:class",
+						"@fixture/wild!Event_2:interface",
+						"@fixture/wild!Request_2:function(1)",
+						"@fixture/wild!Range_2:namespace",
+						"@fixture/wild!Image_2:class",
+						"@fixture/wild!Lib.File:class",
+						"@fixture/wild!Req_2:namespace",
+					],
+				);
+				assert.deepStrictEqual(
+					issuesOf(pkg).warnings.map(({ text }) => text.replace(/^.*resolved: /, "")),
+					dead.map((link) => `"${link}", in the comment of "user"`),
+				);
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
 		"a dead link by a module's subpath is reported",
 		() =>
 			Effect.gen(function* () {
