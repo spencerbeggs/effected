@@ -25,9 +25,31 @@ text to `restore`. Never hand-roll the escaping.
 
 Treat `tar: **/…: Cannot stat` as the signature of a resolution step being
 skipped — patterns handed to `tar` verbatim rather than resolved first.
-Resolved paths reach `tar` via a manifest file (`-T`), never argv — a
+Resolved paths reach `tar` via a manifest file (`--files-from`), never argv — a
 workspace-rooted `**` resolution can be tens of thousands of paths, well
 past the OS argv length limit.
+
+## An `actions/cache` step shares these entries
+
+The version, the compression and the archive layout are `actions/cache`'s, so
+a step using it and `ActionCache` restore each other's entries for the same
+key and the same literal path list.
+
+- **zstd when the runner has it, gzip when it does not.** The method is part of
+  the version, so a container job without `zstd` does not see an entry a hosted
+  runner saved. Install `zstd` in both or in neither.
+- **Entry names are relative to `GITHUB_WORKSPACE`**, `../..` included. A
+  restore on a runner whose workspace is elsewhere puts files beside its own
+  workspace, not at the saved absolute path.
+- **A Windows runner's entries are its own** unless both calls pass
+  `crossOsArchive: true` (`enableCrossOsArchive` upstream).
+- **At most ten keys, 512 characters each, no commas.** `save` and `restore`
+  fail `ActionCacheError` reason `invalidKey` before sending anything. A
+  `CacheKey` of eleven segments or more needs `withRestoreDepths`.
+
+After a miss, `restore` asks once more for a gzip entry stored without a
+Windows marker, which `actions/cache` does not do. That hit is never `exact`:
+save on it and the next restore finds the entry directly.
 
 ## What `restore` and `save` answer
 
@@ -71,8 +93,8 @@ it.
 
 ## Time bounds and child processes
 
-Both members take an optional last argument. Beside `restoreKeys` it holds the
-time bounds of `ActionCacheOptions`:
+Both members take an optional last argument. Beside `restoreKeys` it holds
+`ActionCacheOptions`: `crossOsArchive` and the time bounds:
 
 - `timeout` bounds the whole call and has no default. Past it the call
   fails `ActionCacheError` reason `timedOut`.

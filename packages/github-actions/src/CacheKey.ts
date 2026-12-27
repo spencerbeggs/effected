@@ -2,6 +2,7 @@ import { StableJson } from "@effected/crypto";
 import { GlobSet } from "@effected/glob";
 import { descend } from "@effected/walker";
 import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
+import { MAX_KEY_LENGTH } from "./internal/cacheKeyLimits.js";
 import { sha256, sha256Hex } from "./internal/digest.js";
 
 /**
@@ -118,9 +119,6 @@ const SEGMENT_ESCAPES: Readonly<Record<string, string>> = {
 	"\n": "%0A",
 	"\r": "%0D",
 };
-
-/** GitHub refuses a cache key longer than this. */
-const MAX_KEY_LENGTH = 512;
 
 /** The characters a segment may not hold: the runner delimits the restore-key list with them. */
 const RESERVED = /[,\n\r]/u;

@@ -1,8 +1,8 @@
-// What the runner host is — the two facts several services resolve once at
+// What the runner host is — the facts several services resolve once at
 // construction, spelled once.
 //
-// Both read the environment **shape**, not the service, so a layer resolves
-// `ActionEnvironment` once and every member's `R` stays `never`. Both are
+// They read the environment **shape**, not the service, so a layer resolves
+// `ActionEnvironment` once and every member's `R` stays `never`. All are
 // optional reads: off a runner the variables are absent, and the answer is
 // the host default rather than a failure, so merely composing a layer outside
 // Actions never fails.
@@ -11,6 +11,20 @@ import type { Path } from "effect";
 import { Effect, Option } from "effect";
 import type { ActionEnvironmentShape } from "../ActionEnvironment.js";
 
+/** The runner's operating system in Node's spelling. */
+export type RunnerPlatform = "linux" | "darwin" | "win32";
+
+/**
+ * `RUNNER_OS` (`Linux`, `macOS` or `Windows`) in Node's spelling, `linux` when unset or anything else.
+ *
+ * @internal
+ */
+export const runnerPlatform = (env: ActionEnvironmentShape): Effect.Effect<RunnerPlatform> =>
+	Effect.map(env.getOptional("RUNNER_OS"), (found) => {
+		const os = Option.getOrElse(found, () => "").toLowerCase();
+		return os === "windows" ? "win32" : os === "macos" ? "darwin" : "linux";
+	});
+
 /**
  * Whether `RUNNER_OS` says Windows. `false` when unset — off a runner, the
  * POSIX shape is the honest default.
@@ -18,9 +32,7 @@ import type { ActionEnvironmentShape } from "../ActionEnvironment.js";
  * @internal
  */
 export const isWindowsRunner = (env: ActionEnvironmentShape): Effect.Effect<boolean> =>
-	Effect.map(env.getOptional("RUNNER_OS"), (found) =>
-		Option.match(found, { onNone: () => false, onSome: (os) => os.toLowerCase() === "windows" }),
-	);
+	Effect.map(runnerPlatform(env), (platform) => platform === "win32");
 
 /**
  * The tool-cache root: `RUNNER_TOOL_CACHE`, or `/tmp/runner-tool-cache` off a

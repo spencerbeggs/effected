@@ -23,6 +23,7 @@ import {
 } from "../src/index.js";
 import { httpDataTransfer } from "../src/internal/blobTransport.js";
 import { outboundClient } from "../src/internal/outbound.js";
+import { withoutZstd } from "./helpers/zstdProbe.js";
 import { RESULTS_ENV, json, resultsEnv, settle, twirpFetch } from "./results.js";
 
 /**
@@ -69,7 +70,8 @@ const unusedData: DataBlobTransfer = {
 const twirpMiss = (url: string): Response =>
 	url.endsWith("/ListArtifacts") ? json({ artifacts: [] }) : json({ ok: false });
 
-const results = () => Layer.mergeAll(resultsEnv(), NodeServices.layer, fetching(twirpMiss));
+const results = () =>
+	Layer.mergeAll(resultsEnv(), NodeServices.layer, withoutZstd(NodeServices.layer), fetching(twirpMiss));
 
 /** Asserts every duration series is per method, in seconds, and that the attempts were timed. */
 const assertTimed = (method: string, attempts: number) =>

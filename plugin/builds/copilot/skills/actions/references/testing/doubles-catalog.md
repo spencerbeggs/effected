@@ -162,17 +162,23 @@ default is a real answer or a fabrication wearing a real answer's shape.
   for the **live** `ActionCache.layer`: the real RPC sequence, signed blob
   urls, archive upload and `tar` run against it. Merge `service.env`
   (`ACTIONS_RESULTS_URL`, `ACTIONS_RUNTIME_TOKEN`) into
-  `ActionEnvironment.layerTest` and provide `service.httpClient`. A lookup
-  finds only a finalized entry, and the primary key counts as a prefix as on
+  `ActionEnvironment.layerTest` and provide `service.httpClient`. Set
+  `GITHUB_WORKSPACE` to a directory that exists: the double's default,
+  `/workspace`, does not, and `tar` runs with `-C` on it. Pass its real path
+  (`realpathSync(tmpdir())` on macOS), because entry names climb out of it with
+  `..`. A lookup finds only a finalized entry, and the primary key counts as a prefix as on
   the real service. `entries()` and `calls()` snapshot what the double holds
-  and was asked; `missNextLookups(count)` answers the next lookups as a miss
-  whatever it holds. A restore is one lookup and a save makes one before it
-  packs: `1` before a restore is another job saving the key between the two, so
+  and was asked; `missNextLookups(count)` answers the next lookups
+  that would have hit as a miss. A save makes one lookup before it packs, and a
+  restore makes one, plus a second after a miss that spends no forced miss: `1` before a restore is another job saving the key between the two, so
   the save answers `"exists"` without packing, and `2` is a job still writing at
   the save's lookup, so the save packs and answers `"exists"` at the
   reservation. For an action running as
   a separate process, mount `service.handle` on a server of your own and point
-  the variables at it with `service.envFor(origin)`.
+  the variables at it with `service.envFor(origin)`. **The archive depends on
+  the machine**: the live cache runs `zstd --quiet --version` and takes gzip
+  when nothing answers. Under a scripted spawner, answer `zstd` explicitly: any
+  output, an "unknown command" line included, means zstd.
 - **`PackageManagerInstaller.layerTestOnDisk(overrides, { root, cached })`**
   is `layerTest`'s cache model with the seeded entries written to disk under a
   required scratch `root` (mode `0o755`) and the `.bin` shims an accepted hit

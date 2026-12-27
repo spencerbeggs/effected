@@ -122,14 +122,16 @@ export interface TestActionCacheServiceShape {
 	/** A snapshot of every RPC method called with the right bearer, in arrival order. */
 	readonly calls: () => ReadonlyArray<string>;
 	/**
-	 * Answer the next `count` lookups as a miss whatever the double holds.
+	 * Answer the next `count` lookups that would have found an entry as a miss.
 	 *
 	 * @remarks
-	 * A restore is one lookup, and a save makes one before it archives. So `1`
-	 * before a restore is another job saving the key between this job's restore
-	 * and its save, which then answers `"exists"` without archiving. `2` covers
-	 * the save's lookup as well: the other job had not finished by then, and the
-	 * save archives its paths before the reservation answers `"exists"`.
+	 * A lookup that finds nothing anyway does not count, so the second one a
+	 * restore makes after a miss (see `ActionCacheShape.restore`) spends none.
+	 * A save makes one lookup before it archives. So `1` before a restore is
+	 * another job saving the key between this job's restore and its save, which
+	 * then answers `"exists"` without archiving. `2` covers the save's lookup as
+	 * well: the other job had not finished by then, and the save archives its
+	 * paths before the reservation answers `"exists"`.
 	 */
 	readonly missNextLookups: (count: number) => void;
 }
@@ -268,15 +270,17 @@ const make = (options?: TestActionCacheServiceOptions): Effect.Effect<TestAction
 					return json(200, { ok: true, entryId: String(entry.id) });
 				}
 				case "GetCacheEntryDownloadURL": {
-					if (misses > 0) {
-						misses -= 1;
-						return json(200, { ok: false });
-					}
 					const restoreKeys = Array.isArray(body.restore_keys)
 						? body.restore_keys.filter((rung): rung is string => typeof rung === "string")
 						: [];
 					const found = lookup(ref, key, restoreKeys, version);
-					return found === undefined
+					// Only a lookup that would have hit spends a forced miss: a restore that misses may ask again under
+					// another version, and that second request must not use up the one meant for the save.
+					const forced = found !== undefined && misses > 0;
+					if (forced) {
+						misses -= 1;
+					}
+					return found === undefined || forced
 						? json(200, { ok: false })
 						: json(200, { ok: true, signedDownloadUrl: blobUrl(origin, found), matchedKey: found.key });
 				}
@@ -423,6 +427,10 @@ const make = (options?: TestActionCacheServiceOptions): Effect.Effect<TestAction
  * the same version is found. The Twirp bearer is checked (`401`), and so is
  * the blob url's signature (`403`).
  *
+ * The live cache runs `tar` in the workspace, so name one that exists:
+ * `ActionEnvironment.layerTest` answers `/workspace` unless `GITHUB_WORKSPACE`
+ * is given, and a `tar` with no such directory fails `archiveFailed`.
+ *
  * **Entries are scoped by ref**, as the real service scopes them by the
  * runtime token: {@link TestActionCacheServiceShape.envAt} gives a job on a
  * ref its own token. A save belongs to the ref that made it, so two refs may
@@ -447,8 +455,9 @@ const make = (options?: TestActionCacheServiceOptions): Effect.Effect<TestAction
  *
  * const program = Effect.gen(function* () {
  *   const service = yield* TestActionCacheService.make();
+ *   const env = ActionEnvironment.layerTest({ ...service.env, GITHUB_WORKSPACE: "/tmp" });
  *   const cache = ActionCache.layer.pipe(
- *     Layer.provide(Layer.mergeAll(ActionEnvironment.layerTest(service.env), service.httpClient, NodeServices.layer)),
+ *     Layer.provide(Layer.mergeAll(env, service.httpClient, NodeServices.layer)),
  *   );
  *   return yield* Effect.gen(function* () {
  *     const actions = yield* ActionCache;

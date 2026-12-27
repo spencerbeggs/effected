@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -7,17 +7,26 @@ import { Effect, Layer, Option } from "effect";
 import type { ActionCacheSaveOptions, TestActionCacheServiceEnv, TestActionCacheServiceShape } from "../src/index.js";
 import { ActionCache, ActionEnvironment, CacheKey, TestActionCacheService } from "../src/index.js";
 
+/** The workspace, real because an entry name climbs out of it by its real parents and macOS links `/var`. */
+const TMP = realpathSync(tmpdir());
+
 /** The live cache over the double: real path resolution, real `tar`, real Twirp and blob transfer. */
 const liveOver = (service: TestActionCacheServiceShape, env: TestActionCacheServiceEnv = service.env) =>
 	ActionCache.layer.pipe(
-		Layer.provide(Layer.mergeAll(ActionEnvironment.layerTest(env), service.httpClient, NodeServices.layer)),
+		Layer.provide(
+			Layer.mergeAll(
+				ActionEnvironment.layerTest({ GITHUB_WORKSPACE: TMP, ...env }),
+				service.httpClient,
+				NodeServices.layer,
+			),
+		),
 	);
 
 /** A scratch directory holding one file, removed when the test ends. */
 const withStore = <A, E, R>(use: (store: string) => Effect.Effect<A, E, R>) =>
 	Effect.acquireUseRelease(
 		Effect.sync(() => {
-			const store = mkdtempSync(join(tmpdir(), "effected-test-cache-service-"));
+			const store = mkdtempSync(join(TMP, "effected-test-cache-service-"));
 			writeFileSync(join(store, "a.txt"), "first");
 			return store;
 		}),

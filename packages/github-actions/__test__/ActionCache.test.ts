@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/testing";
@@ -12,42 +12,11 @@ import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import type { ActionCacheSaveOptions, FileBlobTransfer } from "../src/index.js";
 import { ActionCache, ActionCacheError, BlobTransferError, CacheKey } from "../src/index.js";
+import { fileTransfer } from "./helpers/fileTransfer.js";
+import { withoutZstd } from "./helpers/zstdProbe.js";
 import { json, resultsEnv, settle, twirpFetch } from "./results.js";
 
-/**
- * A transport that keeps whole files in memory.
- *
- * @remarks
- * Real bytes, not a recorded call: the round-trip test saves through `tar`,
- * deletes the originals and restores them, so what this map holds has to be an
- * archive a real `tar` will accept.
- */
-const fileTransfer = () => {
-	const blobs = new Map<string, Uint8Array>();
-	const transfer: FileBlobTransfer = {
-		uploadFile: (url, file) =>
-			Effect.tryPromise({
-				try: async () => {
-					blobs.set(url, new Uint8Array(await readFile(file)));
-				},
-				catch: (cause) => new BlobTransferError({ reason: "uploadFailed", cause }),
-			}),
-		downloadToFile: (url, file) =>
-			Effect.tryPromise({
-				try: async () => {
-					const found = blobs.get(url);
-					if (found === undefined) {
-						throw new Error(`nothing was uploaded to ${url}`);
-					}
-					await writeFile(file, found);
-				},
-				catch: (cause) => new BlobTransferError({ reason: "downloadFailed", cause }),
-			}),
-	};
-	return { blobs, transfer };
-};
-
-/** The real spawner, recording each spawn's argv — and, when a `-T` flag is present, the named manifest's content AT SPAWN TIME, before the scratch directory is removed. */
+/** The real spawner, recording each spawn's argv — and, when a `--files-from` flag is present, the named manifest's content AT SPAWN TIME, before the scratch directory is removed. */
 const spyingSpawner = () => {
 	const spawns: Array<{
 		readonly command: string;
@@ -65,8 +34,8 @@ const spyingSpawner = () => {
 					const [command] = spawnArgs;
 					if ("args" in command) {
 						const args = command.args.map((word) => (typeof word === "string" ? word : Redacted.value(word)));
-						const flag = args.indexOf("-T");
-						const manifestPath = flag === -1 ? undefined : args[flag + 1];
+						const flag = args.indexOf("--files-from");
+						const manifestPath = flag === -1 ? undefined : join(command.options.cwd ?? "", args[flag + 1] ?? "");
 						spawns.push({
 							command: command.command,
 							args,
@@ -82,7 +51,10 @@ const spyingSpawner = () => {
 	return { spawns, layer };
 };
 
-/** The real filesystem and the real `tar`, over a stubbed backend and transport. */
+/** Real, because an entry name climbs out of the workspace by its real parents and macOS links `/var`. */
+const TMP = realpathSync(tmpdir());
+
+/** The real filesystem and the real `tar`, over a stubbed backend and transport, on a runner with no `zstd`. */
 const live = (
 	fetch: typeof globalThis.fetch,
 	transfer: FileBlobTransfer,
@@ -90,24 +62,24 @@ const live = (
 	spawner: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner> = NodeServices.layer,
 ) =>
 	ActionCache.layerWith(transfer).pipe(
-		Layer.provide(spawner),
+		Layer.provide(withoutZstd(spawner)),
 		Layer.provide(
 			Layer.mergeAll(
-				resultsEnv(env),
+				resultsEnv({ GITHUB_WORKSPACE: TMP, ...env }),
 				NodeServices.layer,
 				FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(fetch))),
 			),
 		),
 	);
 
-const scratch = () => mkdtempSync(join(tmpdir(), "effected-cache-test-"));
+const scratch = () => mkdtempSync(join(TMP, "effected-cache-test-"));
 
 const withScratch = <A, E>(use: (root: string) => Effect.Effect<A, E>) => {
 	const root = scratch();
 	return use(root).pipe(Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true }))));
 };
 
-/** The digest `actions/cache` computes for the same path set. */
+/** The digest `actions/cache` computes for the same path set on a runner with no `zstd`. */
 const versionOf = (paths: ReadonlyArray<string>): string =>
 	createHash("sha256")
 		.update([...paths, "gzip", "1.0"].join("|"))
@@ -720,17 +692,18 @@ describe("ActionCache", () => {
 						assert.strictEqual(readFileSync(files[0] ?? "", "utf8"), "payload 0");
 						assert.strictEqual(readFileSync(files[2799] ?? "", "utf8"), "payload 2799");
 
-						// The create invocation carried `-T <manifest>` and not one
+						// The create invocation carried `--files-from <manifest>` and not one
 						// resolved path; the manifest listed every match.
-						const create = spy.spawns.find((spawn) => spawn.args.includes("-T"));
+						const create = spy.spawns.find((spawn) => spawn.args.includes("--files-from"));
 						assert.isDefined(create, "tar was never invoked with a manifest");
-						const resolvedSet = new Set(files);
+						const names = files.map((file) => relative(TMP, file));
+						const resolvedSet = new Set([...files, ...names]);
 						assert.isFalse(
 							create?.args.some((arg) => resolvedSet.has(arg)),
 							"resolved paths must not travel as argv",
 						);
 						const listed = (create?.manifest ?? "").split("\n").filter((line) => line !== "");
-						assert.deepStrictEqual([...listed].sort(), [...files].sort());
+						assert.deepStrictEqual([...listed].sort(), [...names].sort());
 					}),
 				),
 			120_000,
@@ -749,9 +722,10 @@ describe("ActionCache", () => {
 					const counting = countingFileSystem();
 					const scope = ActionCache.layerWith(transfer).pipe(
 						Layer.provide(counting.layer),
+						Layer.provide(withoutZstd(NodeServices.layer)),
 						Layer.provide(
 							Layer.mergeAll(
-								resultsEnv({}),
+								resultsEnv({ GITHUB_WORKSPACE: TMP }),
 								NodeServices.layer,
 								FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(fetch))),
 							),

@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T22:35:13Z
+  at: 2026-12-27T02:17:04Z
 x-okfit-integrity:
   generated:
-    body: 3e6d9e2783681ba7
+    body: 5d51007f6edf9c81
 ---
 
 # github-actions
@@ -65,8 +65,8 @@ and a caller's spawner that cannot take a descriptor (core's proxy-process
 layer) is never used. Everything else goes through a core contract: `ToolInstaller`
 downloads over `HttpClient` and extracts over `ChildProcessSpawner` in
 `R`, the artifact and tool archives are `zip`/`unzip`/`tar` commands
-spelled in `internal/archiveCommands.ts` and the cache's `tar` in
-`ActionCache.ts`, all run through the same spawner, and `CacheKey` reads
+spelled in `internal/archiveCommands.ts` and the cache's `tar` and `zstd` in
+`internal/cacheArchive.ts`, all run through the same spawner, and `CacheKey` reads
 over `FileSystem`. Every child the package spawns for its own work (those
 archivers, the ambient `npm --version` probe, the checkout's `icacls`)
 carries `forceKillAfter` of five seconds (`FORCE_KILL_AFTER` in
@@ -658,7 +658,7 @@ The doubles worth knowing before writing a test:
   `httpClient` serves them in process, `handle(request)` is the same service as
   a web-standard handler for an action's bundle running as a separate process,
   `entries()` and `calls()` journal what it holds and was asked, and
-  `missNextLookups(count)` models another job saving the key between a restore
+  `missNextLookups(count)`, which only a lookup that would have hit spends, models another job saving the key between a restore
   and a save (`1`), or still writing it at the save's own lookup (`2`). Like `TestOidcRunner` it is a free-standing root export in a
   module of its own, and the reachability suite pins that no other module
   reaches it.
