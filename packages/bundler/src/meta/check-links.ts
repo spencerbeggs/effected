@@ -1,10 +1,12 @@
 // `readFileSync` rather than `FileSystem`: API Extractor's model reader reads the same files from the host disk
 // synchronously, and this reads the one thing that reader loses.
 import { readFileSync } from "node:fs";
-import type { ApiEntryPoint, ApiItem } from "@microsoft/api-extractor-model";
+import type { ApiEntryPoint, ApiItem, HeritageType } from "@microsoft/api-extractor-model";
 import {
+	ApiClass,
 	ApiDeclaredItem,
 	ApiDocumentedItem,
+	ApiInterface,
 	ApiItemContainerMixin,
 	ApiItemKind,
 	ApiPackage,
@@ -20,7 +22,7 @@ import type { Node } from "typescript/ast";
 import { isIdentifier, isMethodSignatureDeclaration, isPropertySignatureDeclaration } from "typescript/ast";
 import { withParsedSource } from "../dts/parse.js";
 import type { LocatedComment } from "./nested-comments.js";
-import { declaredName } from "./shared-declarations.js";
+import { declaredName, withoutMeaning } from "./shared-declarations.js";
 
 /**
  * One `{@link}` whose code destination names nothing in the model.
@@ -88,20 +90,59 @@ const typeHolds = (typeText: string, names: ReadonlyArray<string | undefined>): 
 		return nodes.length > 0;
 	});
 
+/** The types a class or an interface extends. */
+const heritageOf = (item: ApiItem): ReadonlyArray<HeritageType> => {
+	if (item instanceof ApiInterface) return item.extendsTypes;
+	return item instanceof ApiClass && item.extendsType !== undefined ? [item.extendsType] : [];
+};
+
+/** Everything declared under an entry point or a namespace, a class's own members left out. */
+const declaredUnder = (item: ApiItem): ReadonlyArray<ApiItem> =>
+	item.members.flatMap((member) => [member, ...(member.kind === ApiItemKind.Namespace ? declaredUnder(member) : [])]);
+
+/** The items a type names first, as `Base` does in `Base<string>`, or undefined when that is outside the package. */
+const basesNamed = ({ excerpt }: HeritageType, from: ApiItem): ReadonlyArray<ApiItem> | undefined => {
+	const reference = excerpt.spannedTokens[0]?.canonicalReference?.toString();
+	const root = from.getAssociatedPackage();
+	if (reference === undefined || root === undefined) return undefined;
+	if (![`${root.name}!`, `${root.name}/`].some((own) => reference.startsWith(own))) return undefined;
+	const named = withoutMeaning(reference);
+	return root.entryPoints
+		.flatMap(declaredUnder)
+		.filter((item) => withoutMeaning(item.canonicalReference.toString()) === named);
+};
+
 /**
  * Whether a member path leads from an item to a declaration.
  *
  * `ApiModel.resolveDeclarationReference` walks the same path, but calls a name with several declarations ambiguous, so
  * it finds no overloaded function, and stops at a constant or a function whose members are written in its types. Here
  * any declaration of a name will do, unless the link selects one.
+ *
+ * It stops at an inherited member too, which is looked up here in the bases of its class or interface. A base outside
+ * the package has no members to look through, so any name counts as one of them.
+ *
+ * @param below - The items the walk came up from, each of which a cycle of bases would lead back to.
  */
-const reaches = (item: ApiItem, path: ReadonlyArray<DocMemberReference>): boolean => {
+const reaches = (
+	item: ApiItem,
+	path: ReadonlyArray<DocMemberReference>,
+	below: ReadonlyArray<ApiItem> = [],
+): boolean => {
 	const [next, ...rest] = path;
 	if (next === undefined) return true;
 	const name = next.memberIdentifier?.identifier;
 	if (name === undefined) return false;
 	if (ApiItemContainerMixin.isBaseClassOf(item)) {
-		return item.findMembersByName(name).some((member) => isSelected(member, next.selector) && reaches(member, rest));
+		const members = item.findMembersByName(name);
+		if (members.length > 0) {
+			return members.some((member) => isSelected(member, next.selector) && reaches(member, rest));
+		}
+		const walked = [...below, item];
+		return heritageOf(item).some((type) => {
+			const bases = basesNamed(type, item);
+			return bases === undefined || bases.some((base) => !walked.includes(base) && reaches(base, path, walked));
+		});
 	}
 	const names = path.map((member) => member.memberIdentifier?.identifier);
 	return typeTextsOf(item).some((typeText) => typeHolds(typeText, names));
@@ -143,8 +184,15 @@ const holds = (item: ApiItem, [name, ...rest]: ReadonlyArray<string>): boolean =
  * as a namespace, that its item lies in: there a name means what it means inside that module. One that names an entry's
  * path is looked up in that entry alone, and one into another package is not checked.
  *
+ * A member a class or an interface inherits is one of its own: when it declares none of that name, its bases are looked
+ * through, up the chain. The unexported constant that a class extending a call is declared from counts as a base, whose
+ * members are the ones written in its type. A base outside the package has no members in the model, so no link to a
+ * member of what extends it can be proven dead: none is reported, a misspelt one included.
+ *
  * What the model leaves out, a private member or an `@internal` item, has no documentation for a reader to land on. So a
  * link to one is dead, and a link in the comment of an `@internal` item is not checked, since that is not published.
+ *
+ * A dead link in a comment of the model's own comes without a line, which the model does not hold.
  *
  * @param options - `modelPath` is the merged model, and `entryModelPaths` the unmerged ones, in the order the merged
  * model lists its entry points. `nestedComments` answers the comments the model has no item for: those under the

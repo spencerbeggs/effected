@@ -235,6 +235,90 @@ describe("checkLinks", () => {
 		assert.deepStrictEqual(targets([["", [fn, user]]]), ["fr.gone", "fr.out.gone"]);
 	});
 
+	/** A class whose `extends` clause is `base`, a reference to `reference`. */
+	const classItem = (name: string, base: string, reference: string, members: ReadonlyArray<Item> = []): Item => ({
+		kind: "Class",
+		name,
+		canonicalReference: `pkg!${name}:class`,
+		docComment: docOf([]),
+		excerptTokens: [
+			{ kind: "Content", text: `export declare class ${name} extends ` },
+			{ kind: "Reference", text: base, canonicalReference: reference },
+			{ kind: "Content", text: " " },
+		],
+		fileUrlPath: `src/${name}.ts`,
+		releaseTag: "Public",
+		isAbstract: false,
+		preserveMemberOrder: false,
+		members,
+		extendsTokenRange: { startIndex: 1, endIndex: 2 },
+		implementsTokenRanges: [],
+	});
+	const extending = (item: Item, reference: string): Item => ({
+		...item,
+		excerptTokens: [
+			{ kind: "Content", text: `export interface ${item.name} extends ` },
+			{ kind: "Reference", text: "Base", canonicalReference: reference },
+		],
+		extendsTokenRanges: [{ startIndex: 1, endIndex: 2 }],
+	});
+	const fooBase: Item = {
+		kind: "Variable",
+		name: "Foo_base",
+		canonicalReference: "pkg!~Foo_base:var",
+		docComment: "",
+		excerptTokens: [
+			{ kind: "Content", text: "Foo_base: " },
+			{ kind: "Reference", text: "Schema.Class", canonicalReference: "effect!Class:interface" },
+			{ kind: "Content", text: "<Foo, Schema.Struct<{\n readonly a: Schema.Struct<{ readonly deep: 1 }>;\n}>, {}>" },
+		],
+		fileUrlPath: "src/Foo.ts",
+		isReadonly: true,
+		releaseTag: "Public",
+		variableTypeTokenRange: { startIndex: 1, endIndex: 3 },
+	};
+
+	it("resolves a member inherited through a chain of bases, one an unexported constant", () => {
+		const items = [
+			fooBase,
+			classItem("Foo", "Foo_base", "pkg!~Foo_base", [propertyItem("own")]),
+			classItem("Bar", "Foo", "pkg!Foo:class"),
+			// Its own `a` hides the inherited one, which has a member.
+			classItem("Hides", "Foo", "pkg!Foo:class", [propertyItem("a")]),
+			interfaceItem("User", ["Foo.a", "Foo.a.deep", "Foo.zed", "Foo.deep"]),
+			interfaceItem("Second", ["Bar.a", "Bar.own", "Bar.zed", "Hides.a", "Hides.a.deep"]),
+		];
+		assert.deepStrictEqual(targets([["", items]]), ["Bar.zed", "Hides.a.deep", "Foo.zed", "Foo.deep"]);
+	});
+
+	it("resolves a member an interface inherits from one inside a namespace", () => {
+		const inner = extending(interfaceItem("Inner"), "pkg!Vault.Options:interface");
+		const outer = extending(interfaceItem("Outer"), "pkg!Vault.Inner:interface");
+		const vault = namespaceItem("Vault", [interfaceItem("Options", [], [propertyItem("path")]), inner]);
+		const user = interfaceItem("User", ["Outer.path", "Vault.Inner.path", "Outer.gone"]);
+		assert.deepStrictEqual(targets([["", [vault, outer, user]]]), ["Outer.gone"]);
+	});
+
+	it("reports no member of what extends another package's class, whose members it cannot know", () => {
+		const items = [
+			classItem("Far", "Elsewhere", "other!Elsewhere:class", [propertyItem("own")]),
+			classItem("Near", "Far", "pkg!Far:class"),
+			extending(interfaceItem("Global"), "!Error:interface"),
+			interfaceItem("User", ["Far.inherited", "Near.inherited", "Global.message", "Far.own.gone"]),
+		];
+		assert.deepStrictEqual(targets([["", items]]), ["Far.own.gone"]);
+	});
+
+	it("calls a member dead when the bases lead back to where they started, or are not in the model", () => {
+		const items = [
+			classItem("Left", "Right", "pkg!Right:class"),
+			classItem("Right", "Left", "pkg!Left:class", [propertyItem("r")]),
+			classItem("Trimmed", "Hush", "pkg!Hush:class"),
+			interfaceItem("User", ["Left.r", "Left.gone", "Trimmed.gone"]),
+		];
+		assert.deepStrictEqual(targets([["", items]]), ["Left.gone", "Trimmed.gone"]);
+	});
+
 	it("checks the comments the model has no item for, once each", () => {
 		const nested = (text: string, line: number, fields: Partial<LocatedComment> = {}): LocatedComment => ({
 			text,

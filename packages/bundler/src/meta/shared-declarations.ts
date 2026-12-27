@@ -153,8 +153,12 @@ export const declaredName = (item: {
 	return (declaration.exec(excerpt) ?? /^([\p{ID_Continue}$]+)\s*[:=]/u.exec(excerpt))?.[1] ?? item.name;
 };
 
-/** A reference without what follows its name: `pkg!Git.open:member(1)` is `pkg!Git.open`. */
-const withoutMeaning = (reference: string): string => reference.replace(/[:(].*$/, "");
+/**
+ * A reference without what follows its name: `pkg!Git.open:member(1)` is `pkg!Git.open`.
+ *
+ * @internal
+ */
+export const withoutMeaning = (reference: string): string => reference.replace(/[:(].*$/, "");
 
 /** Every item under some, themselves included. */
 const itemsUnder = (items: ReadonlyArray<ApiItem>): ReadonlyArray<ApiItem> =>

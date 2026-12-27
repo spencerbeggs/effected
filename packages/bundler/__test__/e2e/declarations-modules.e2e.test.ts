@@ -912,6 +912,45 @@ export const links = 1;
 	);
 
 	it.effect(
+		"a link to a field inherited from an unexported base is live, and one to no field is dead",
+		() =>
+			Effect.gen(function* () {
+				const vault = `/** K. @public */
+export interface Klass<Self, Fields> {
+	new (): Fields & { readonly self?: Self };
+}
+declare const make: <Self>() => <const F>(fields: F) => Klass<Self, F>;
+/** Foo. @public */
+export class Foo extends make<Foo>()({
+	/** With {@link Foo.b}, not {@link Foo.zed}. */
+	a: 1,
+	b: 2,
+}) {}
+/** From {@link Bar.a}, not {@link Bar.zed}. @public */
+export class Bar extends Foo {}
+/** From {@link Far.message}. @public */
+export class Far extends Error {}
+`;
+				const { warnings } = issuesOf(
+					yield* build(
+						{ declarations: "modules", meta: {} },
+						{
+							"src/index.ts": 'export * as Vault from "./Vault.js";\n',
+							"src/Vault.ts": vault,
+							"src/testing.ts": "export {};\n",
+							"src/node.ts": "export {};\n",
+						},
+					),
+				);
+				assert.deepStrictEqual(
+					targetsOf(warnings).map(([target]) => target),
+					["Bar.zed", "Foo.zed"],
+				);
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
 		"a build that fails still reports its dead links",
 		() =>
 			Effect.gen(function* () {
