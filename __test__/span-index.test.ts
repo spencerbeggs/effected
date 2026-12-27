@@ -244,7 +244,7 @@ describe("the seal rule", () => {
 		assert.strictEqual(fn("function* () {}, sealSpan"), "sealed");
 		assert.strictEqual(fn("function* () {\n\treturn 1;\n}, sealSpan, "), "sealed");
 		assert.strictEqual(fn("function* <A, E>(a: Map<A, E>): Fn<A, E> {}, sealSpan"), "sealed");
-		assert.strictEqual(fn("function* () {}, sealSpan, Effect.scoped"), "sealed");
+		assert.strictEqual(fn("function* () {}, Effect.scoped, sealSpan"), "sealed");
 		assert.strictEqual(fn("function* () {}, /* why */ sealSpan // last\n"), "sealed");
 		assert.strictEqual(fn("body, veil(standIn)"), "veiled");
 		assert.strictEqual(fn("body, veil((e) => (e instanceof X ? X.make({ a: 1 }) : e))"), "veiled");
@@ -257,13 +257,13 @@ describe("the seal rule", () => {
 
 	it("reads a seal or a veil before Effect.withSpan in its pipeline", () => {
 		assert.strictEqual(pipe("sealSpan"), "sealed");
-		assert.strictEqual(pipe("sealSpan, Effect.asVoid"), "sealed");
+		assert.strictEqual(pipe("Effect.asVoid, sealSpan"), "sealed");
 		assert.strictEqual(pipe("Effect.asVoid, veil(standIn)"), "veiled");
 		assert.deepStrictEqual(
 			read(
 				[
 					`pipe(self, sealSpan, Effect.withSpan("effected.a.A.data"));`,
-					`self.pipe(sealSpan).pipe(Effect.asVoid)\n\t.pipe(Effect.withSpan("effected.a.A.chain", { level: "Debug" }));`,
+					`self.pipe(Effect.asVoid).pipe(sealSpan)\n\t.pipe(Effect.withSpan("effected.a.A.chain", { level: "Debug" }));`,
 					`self.pipe(sealSpan, Effect.withSpanScoped("effected.a.A.scoped"));`,
 				].join("\n"),
 			),
@@ -275,6 +275,10 @@ describe("the seal rule", () => {
 		assert.strictEqual(fn("function* () {}"), "bare");
 		assert.strictEqual(fn("function* () {}, Effect.scoped"), "bare");
 		assert.strictEqual(pipe("Effect.asVoid"), "bare");
+		// Last only: a later step the reader cannot follow may open a span of its own and take the seal.
+		assert.strictEqual(fn("function* () {}, sealSpan, Effect.scoped"), "bare");
+		assert.strictEqual(pipe("sealSpan, traced(1)"), "bare");
+		assert.strictEqual(pipe("sealSpan, Effect.asVoid"), "bare");
 		assert.deepStrictEqual(
 			read(
 				[

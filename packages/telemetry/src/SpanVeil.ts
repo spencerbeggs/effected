@@ -129,7 +129,7 @@ export const catchCauseAlways = <A, E, R, B, E2, R2>(
  */
 export const veil = (
 	standIn: (error: unknown) => unknown,
-): (<A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>) => {
+): (<A, E, R>(self: Effect.Effect<A, E, R>, ...args: ReadonlyArray<unknown>) => Effect.Effect<A, E, R>) => {
 	const hide = (value: unknown): unknown => {
 		const replacement = standIn(value);
 		if (replacement === value || !Predicate.isObjectKeyword(replacement)) return value;

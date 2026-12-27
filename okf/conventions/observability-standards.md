@@ -64,10 +64,10 @@ sources:
     resource: ../../packages/telemetry/src/SpawnMetrics.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-27T05:07:20Z
 x-okfit-integrity:
   generated:
-    body: 5fcef298a050f663
+    body: cb31d8d8ec6b9f85
 ---
 
 # Observability standards
@@ -293,10 +293,10 @@ output.[^span-seal][^span-veil] Either goes in one of two forms:
   `Effect.fn("effected.<segment>.<Module>.<operation>")(body, sealSpan)`;
 - the step before a span: `self.pipe(sealSpan, Effect.withSpan("name"))`.
 
-Put it last inside the span. For a veil the scanner requires that, because a
-step after it can end the span with a value or an error the veil never saw. A
-seal counts in any position, unless a later step puts another span between
-the two. A generic function whose type parameters `unveiled` would lose may
+Put it last inside the span: the scanner requires that of both. A step after
+a veil can end the span with a value or an error the veil never saw. A step
+after a seal may be a helper that opens a span of its own, and the seal would
+then land on that span. A generic function whose type parameters `unveiled` would lose may
 veil in its body instead: the body's only `return` is its last statement,
 `return yield* veiled(...)`, and every earlier `yield*` reads a service.
 

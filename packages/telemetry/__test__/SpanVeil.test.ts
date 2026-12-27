@@ -112,6 +112,23 @@ describe("veil and unveil", () => {
 	);
 });
 
+describe("veil keeps the traced function's parameters", () => {
+	it.effect("a body whose parameters are all optional still takes them", () =>
+		Effect.gen(function* () {
+			// The calls are the test: against a pipeable of one parameter, `Effect.fn` infers this function as taking none.
+			const optional = unveiled(
+				Effect.fn("Probe.optional")(
+					(n?: number, ...rest: ReadonlyArray<number>) => Effect.succeed((n ?? 1) + rest.length),
+					veil(withoutOutput),
+				),
+			);
+			assert.strictEqual(yield* optional(), 1);
+			assert.strictEqual(yield* optional(2), 2);
+			assert.strictEqual(yield* optional(2, 3, 4), 4);
+		}),
+	);
+});
+
 describe("mapCauseValues", () => {
 	it("maps failures and defects, says which, and leaves an interruption", () => {
 		const cause = Cause.fromReasons([

@@ -109,7 +109,8 @@ export class OutputVeil {
 	 */
 	static readonly veil = (
 		standIn: (error: unknown) => unknown = commandStandIn,
-	): (<A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>) => veil(standIn);
+	): (<A, E, R>(self: Effect.Effect<A, E, R>, ...args: ReadonlyArray<unknown>) => Effect.Effect<A, E, R>) =>
+		veil(standIn);
 
 	/**
 	 * Applied outside a span: the real success value, failures and defects back in place of the

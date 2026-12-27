@@ -832,9 +832,9 @@ export function scanExportedVeils(file: string, text: string): ReadonlyArray<str
  * @remarks
  * The steps a site is judged by are the ones that run inside its span: the pipeables after the body of
  * `Effect.fn("name")(body, ...)`, and what precedes `Effect.withSpan("name")` in its `.pipe(...)` chain or `pipe(...)`
- * call. `sealSpan` counts anywhere among them, unless a later step puts another span between it and the site's, where
- * it seals that one. A veil counts only as the last step: a step after it can end the span with a value or an error the
- * veil never saw, and `unveil` puts the real ones back. `withSpanScoped` ends with its scope, not its effect, so only a
+ * call. Each counts only as the last step. A step after a seal that this reader cannot follow may open a span of its
+ * own, and the seal would land on that one; a step after a veil can end the span with a value or an error the veil never
+ * saw, and `unveil` puts the real ones back. `withSpanScoped` ends with its scope, not its effect, so only a
  * seal covers it. A data-first `withSpan` has no steps, so it is bare. A generator body may instead return the sealed
  * or veiled effect itself, as `return yield* veiled(...)`.
  */
@@ -847,7 +847,9 @@ const protectionReader = (file: string, text: string, lex: Lexer, veils: Readonl
 	const protectedBy = (steps: ReadonlyArray<Range>): "sealed" | "veiled" | "bare" => {
 		for (let i = steps.length - 1; i >= 0; i--) {
 			const step = stepOf(steps[i] as Range);
-			if (step === "seal") return "sealed";
+			// Last only, for both: a later step this reader cannot follow may open a span of its own, and the seal
+			// would then land on that one.
+			if (step === "seal" && i === steps.length - 1) return "sealed";
 			if (step === "veil" && i === steps.length - 1) return "veiled";
 			if (step === "reparent") return "bare";
 		}
