@@ -300,7 +300,9 @@ export class ResolvedTsconfig {
 	 * winning. The loader applies this across the resolution chain,
 	 * own config last. `derivedPath` is the derived config's absolute
 	 * normalized path, from which the re-rooting frame and `pathsBase` are
-	 * computed.
+	 * computed. A backslash is converted to `/` only in a path spelled as a
+	 * Windows absolute one (a drive letter and separator, or two leading
+	 * backslashes); in any other path it is part of a name.
 	 */
 	static merge(base: ResolvedTsconfig, derived: TsconfigJson.Type, derivedPath: string): ResolvedTsconfig {
 		const finalDir = dirname(derivedPath);

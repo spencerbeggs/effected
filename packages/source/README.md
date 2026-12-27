@@ -5,7 +5,7 @@
 [![Node.js %3E%3D24.11.0](https://img.shields.io/badge/Node.js-%3E%3D24.11.0-5fa04e.svg)](https://nodejs.org/)
 [![TypeScript 7.0](https://img.shields.io/badge/TypeScript-7.0-3178c6.svg)](https://www.typescriptlang.org/)
 
-Source-text positions as plain values: a line index that turns an offset into an LSP-style zero-based line and character and back, and the range, position and diagnostic shapes the `@effected` format packages share. Beside it, a line splitter for streams that holds a bounded amount of text, and the characters untrusted text must not carry to a terminal. No service, no platform, no `effect`, and no dependency at all.
+Source-text positions as plain values: a line index that turns an offset into an LSP-style zero-based line and character and back, and the range, position and diagnostic shapes the `@effected` format packages share. Beside it, a line splitter for streams that holds a bounded amount of text, the characters untrusted text must not carry to a terminal, the UTF-8 byte-order mark, and a document's line ending. No service, no platform, no `effect`, and no dependency at all.
 
 > **Pre-`1.0.0`.** This package is part of the `@effected/*` kit, still in `0.x`
 > development. It has no dependencies, not even `effect`.
@@ -80,6 +80,21 @@ TerminalText.replaceUnsafe("a\u001b[2Jb", (code) => `\\u{${code.toString(16)}}`)
 ```
 
 `TerminalText` names the control characters, line separators and bidirectional controls, and the blanks that are not spaces; `replaceUnsafe` writes each of the first three as you say, line breaks and tabs included. It does not know the grammar of whatever reads the output next, such as a CI log.
+
+### Edit a file and keep its mark and line endings
+
+`ByteOrderMark` knows the UTF-8 byte-order mark, over text and bytes. `LineEnding` answers a document's line ending, its most common break, and rewrites every break to the one you name.
+
+```ts
+import { ByteOrderMark, LineEnding } from "@effected/source";
+
+const { bom, text } = ByteOrderMark.splitBytes(new TextEncoder().encode("\uFEFFa\r\nb\r\n"));
+// bom: true, text: "a\r\nb\r\n"
+
+const edited = `${text}c\n`;
+ByteOrderMark.restore(LineEnding.apply(edited, LineEnding.detect(text)), bom);
+// "\uFEFFa\r\nb\r\nc\r\n"
+```
 
 ## Documentation
 

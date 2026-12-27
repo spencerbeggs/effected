@@ -278,7 +278,10 @@ export interface PackageJsonFileShape {
 	 * is preserved (key order, indentation, line endings, trailing newline),
 	 * which is what keeps a one-field change reviewable in someone else's
 	 * repository. A byte order mark is kept in the file. Succeeds with the
-	 * file's final text without it, so the text parses with `JSON.parse`.
+	 * file's final text without it, so the text parses with `JSON.parse`. A
+	 * file with two leading marks is the exception: the second is content, so
+	 * the edits apply but the text starts with U+FEFF and does not parse, and
+	 * `read` rejects the file.
 	 *
 	 * Invalid JSON at `path` (or JSON that is not an object) fails as
 	 * `PackageJsonParseError` — the same tag `read` uses for it. An edit that

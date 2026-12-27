@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/source"
-description: "Source-text positions as plain values: a LineIndex from offsets to LSP-style zero-based line and character and back, a pure LineDiff of two texts into unified-diff hunks, the structural range, position and diagnostic shapes the kit's format packages share, a bounded LineSplitter for streams, and TerminalText, the characters unsafe on a terminal."
+description: "Source-text positions as plain values: a LineIndex from offsets to LSP-style zero-based line and character and back, a pure LineDiff of two texts into unified-diff hunks, the structural range, position and diagnostic shapes the kit's format packages share, a bounded LineSplitter for streams, TerminalText, the characters unsafe on a terminal, ByteOrderMark, the UTF-8 byte-order mark, and LineEnding, a document's line ending."
 status: draft
 x-okfit-kind: package
 resource: ../../packages/source
@@ -30,10 +30,10 @@ sources:
     title: "LSP 3.17 Position: zero-based, UTF-16 by default, line endings \\n, \\r\\n and \\r"
 generated:
   by: "claude-code/sonnet-5.6"
-  at: 2026-12-27T17:34:41Z
+  at: 2026-12-27T19:16:01Z
 x-okfit-integrity:
   generated:
-    body: 73c7a7e486c02c1d
+    body: 13359a06bdc54085
 ---
 
 # @effected/source
@@ -103,7 +103,7 @@ API. `SourceDiagnostic` only names the shape they already share, so a consumer
 | `EditDistance` | `EditDistance`, `EditDistanceSuggestOptions` | Pure Levenshtein: `between(a, b)` is the distance over UTF-16 code units, case-sensitive; `suggest(input, candidates, { maxDistance? })` is the candidates at the smallest distance up to the maximum (2 by default; a number, or a function of the input for a threshold that grows with a longer word), ties in the order given, each once, `[]` when none is that close. Only the band of the matrix within the maximum of its diagonal is computed and a candidate whose length is further off is skipped, so cost is linear in the candidates. A resolved maximum that is not a non-negative integer throws a `RangeError`. It exists so a library that may not depend on boundary-tier `@effected/cli-kit` gets a "did you mean" (#1190); `Fmt.suggest` delegates to it. |
 | `LineSplitter` | `LineSplitter`, `ChunkSplitter`, `LineOverflow`, `LineNotUtf8`, `LineSplitterOptions`, `LineSplitterReportOptions`, `LineSplitterStrictOptions`, `LineSplitterTruncateOptions` | A stream of chunks into lines, holding at most `limit` of a line. See [the line splitter](#the-line-splitter). |
 | `TerminalText` | `TerminalText` | The characters untrusted text must not carry to a terminal. See [terminal text](#terminal-text). |
-| `ByteOrderMark` | `ByteOrderMark`, `ByteOrderMarkSplit` | The UTF-8 byte-order mark only: U+FEFF at the start of a string, `EF BB BF` at the start of bytes. `detect` / `detectBytes`, `strip` / `stripBytes` (a view, not a copy), and `split` / `restore`, which round-trip every text. Only the first mark is one; a second or a later U+FEFF is content. UTF-16 and UTF-32 marks answer `false` and are left untouched. |
+| `ByteOrderMark` | `ByteOrderMark`, `ByteOrderMarkSplit` | The UTF-8 byte-order mark only: U+FEFF at the start of a string, `EF BB BF` at the start of bytes. `detect` / `detectBytes`, `strip` / `stripBytes` (a view, not a copy), and `split` / `restore`, which round-trip every text. `splitBytes` decodes bytes as UTF-8 and splits the result. Only the first mark is one; a second or a later U+FEFF is content. UTF-16 and UTF-32 marks answer `false` and are left untouched. |
 | `LineEnding` | `LineEnding`, `DocumentLineEnding` | A whole document's line ending: `detect` answers its most common break of `\n`, `\r\n` and `\r` (a tie goes to LF, then CRLF; none is LF), `normalize` makes every break `\n`, and `apply` makes every break the ending given. A `\r\n` is one break; U+2028 and U+2029 are none. See [the line-ending convention](../conventions/line-endings-first-class.md). |
 | `SourceIndex` | `SourceIndex` | `LineIndex`'s public surface as a structural interface: the type to name in a signature that takes or returns an index, so two installed copies interoperate. |
 | `SourcePosition` | `SourcePosition` | `{ line, character }`, zero-based, `character` in UTF-16 code units: an LSP `Position`. |

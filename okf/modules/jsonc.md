@@ -17,10 +17,10 @@ sources:
     title: "jsonc: a lenient JsoncFingerprint canonicalization mode (bigint, undefined, toJSON)"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-27T19:16:01Z
 x-okfit-integrity:
   generated:
-    body: 6d77debc7ba96c33
+    body: 1de53437e93966c5
 ---
 
 # jsonc
@@ -65,6 +65,10 @@ Class-based DX throughout: statics and instance methods on the schema classes, s
 **`JsoncModifier.modify`** treats `value === undefined` as delete (comma handling included) and appends on insert. Layout is decided in the edit computation, never in `Jsonc.stringifyResult`, whose output stays plain `JSON.stringify` text: a generated value is re-indented by line to its position in the document, taken from the sibling's or member's actual line, with the unit and `eol` coming from `formattingOptions` or, absent those, inferred from the document. A new member lines up with the sibling it follows and leaves that sibling's trailing comment with it, which is why an insert can return two edits: a comma at the value and the new line after the comment. `insertAfter` names that sibling and otherwise it is the last entry; an inline container gets no special rule, so the new member opens a line at the sibling's value. `navigate` reports a missing object ancestor as its own `MissingAncestor` result, separate from `Mismatch`, so `createParents` can repair the first and never overwrite the second; with the option off it maps back to the same `JsoncModificationError`. A numeric segment under a missing ancestor still fails, because arrays are never invented. A delete takes the line of an entry that had one to itself and collapses a container left with nothing in it to `{}` or `[]`; it removes the comments inside its cut, between the entry's key and its comma and, for a later entry, back to the preceding comma, and leaves the others. It is defined over `JsoncModifier.modifyResult` and serializes every written value through `Jsonc.stringifyResult`, so its error channel is `JsoncModificationError | JsoncStringifyError`: navigation misses raise the first, and circular, `bigint`, function and symbol values raise the second, exactly as `Jsonc.stringify` would. `JsoncStringifyError` carries no `path`; a caller needing it re-attaches the path it passed. Serialization runs per branch, after navigation, so a mismatch wins over an unserializable value and a delete never serializes. Navigation goes through `internal/navigate.ts`, a scanner-based navigator resolving segments through structural tokens rather than a raw substring match — a correctness property, since a naive backwards string search breaks on keys containing quotes.
 
 Option fields are plain `Schema.optionalKey` with defaults applied at the implementation level (`options?.field ?? default`), keeping the `@public` base annotations tractable; `allowTrailingComma` defaults to `true`, matching the tsconfig/VS Code settings dialect the format exists to serve. `JsoncModifyOptions.formattingOptions` accepts `JsoncFormattingOptionsLike` — the class instance or a structurally matching plain literal — because only the option fields are read and nothing decodes, so requiring construction would buy validation the modifier never performs; `JsoncFormattingOptions` remains the canonical stored form, the `Like` type is an input accommodation at the boundary only.
+
+## One line ending per formatting pass
+
+`JsoncFormatter` detects one line ending for the whole document, from the text it is given. A document that mixes endings can therefore need more than one `format` pass before its output stops changing, because the edits of one pass change which break is the most common. Only line endings differ between passes, never values: `"{\r\r\r\"a\":1}\n\n"` settles by the third pass.
 
 ## Value stringify is plain JSON
 

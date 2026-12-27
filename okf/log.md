@@ -86,6 +86,7 @@
 * Updated pnpm-plugin-effected
 * Updated workspace
 * Updated @effected/testing
+* Updated The package-json decode-free text path
 
 ## 2026-12-26
 

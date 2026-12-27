@@ -43,8 +43,8 @@ export interface LineNotUtf8 {
  */
 export interface LineSplitterOptions {
 	/**
-	 * The most units one line may hold, its line break not counted: UTF-16 code units for {@link LineSplitter.text},
-	 * bytes for {@link LineSplitter.bytes}. A line of exactly this length is within it. A fraction is rounded down,
+	 * The most units one line may hold, its line break not counted: UTF-16 code units for {@link LineSplitter.(text:1) | LineSplitter.text},
+	 * bytes for {@link LineSplitter.(bytes:1) | LineSplitter.bytes}. A line of exactly this length is within it. A fraction is rounded down,
 	 * `Infinity` bounds nothing, and `NaN` throws a `RangeError`.
 	 */
 	readonly limit: number;
@@ -402,7 +402,7 @@ const machine = <Chunk extends string | Uint8Array, Line>(
  * byte-order mark split across two chunks each read as they would whole. An empty line is a line, and a stream that
  * ends in a break has no empty line after it.
  *
- * {@link LineSplitter.text} takes text that is already decoded and counts UTF-16 code units. {@link LineSplitter.bytes}
+ * {@link LineSplitter.(text:1) | LineSplitter.text} takes text that is already decoded and counts UTF-16 code units. {@link LineSplitter.(bytes:1) | LineSplitter.bytes}
  * takes UTF-8, counts bytes, and decodes each line whole.
  *
  * In an Effect `Stream`, one splitter is the state of a `Stream.mapAccum`, and `flush` its `onHalt`.

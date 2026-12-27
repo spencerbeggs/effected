@@ -7,10 +7,10 @@ stale_after: "2027-03-13T00:00:00Z"
 tags: [dx]
 generated:
   by: "claude-code/sonnet-5.6"
-  at: 2026-12-27T17:34:41Z
+  at: 2026-12-27T19:16:01Z
 x-okfit-integrity:
   generated:
-    body: ab4eb8dae3ed2ec1
+    body: 16ef916cd6ac039c
 ---
 
 # Treat line endings as a first-class invariant in any file-rewriting code
@@ -24,7 +24,7 @@ never matches inside a CRLF file, and content meant for a CRLF file that is
 compared as if it were LF-only reports drift forever and rewrites on every
 run.
 
-Follow [`@effected/templates`'s rule](../modules/templates.md#line-endings-are-a-first-class-invariant):
+Follow these rules:
 
 - In new code, detect the document's dominant end-of-line sequence with
   `LineEnding.detect` from [`@effected/source`](../modules/source.md) (the

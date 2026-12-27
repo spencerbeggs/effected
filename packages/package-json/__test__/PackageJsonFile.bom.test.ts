@@ -67,6 +67,18 @@ describe("PackageJsonFile and the byte order mark", () => {
 		}),
 	);
 
+	it.effect("modify accepts two leading marks and keeps the second in its text, while read rejects the file", () =>
+		Effect.gen(function* () {
+			const handle = MemoryFileSystem.makeSync({ [TARGET]: encode(`${MARK}${MARK}${SOURCE}`) });
+			yield* Effect.gen(function* () {
+				const file = yield* PackageJsonFile;
+				assert.instanceOf(yield* Effect.flip(file.read(TARGET)), PackageJsonParseError);
+				const text = yield* file.modify(TARGET, bumpVersion);
+				assert.strictEqual(text, `${MARK}${SOURCE.replace("1.0.0", "2.0.0")}`);
+			}).pipe(Effect.provide(layerFor(handle)));
+		}),
+	);
+
 	it.effect("an unmarked file gains no mark", () =>
 		Effect.gen(function* () {
 			const handle = MemoryFileSystem.makeSync({ [TARGET]: SOURCE });

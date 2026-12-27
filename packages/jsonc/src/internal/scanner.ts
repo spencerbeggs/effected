@@ -59,7 +59,7 @@ export interface Scanner {
 const isWhitespace = (ch: number): boolean =>
 	ch === 0x20 || ch === 0x09 || ch === 0x0b || ch === 0x0c || ch === 0xa0 || ch === 0xfeff;
 
-/** The package's one rule for what ends a line: `\n`, `\r`, U+2028 and U+2029. */
+/** The scanner's and formatter's rule for what ends a line: `\n`, `\r`, U+2028 and U+2029. */
 export const isLineBreak = (ch: number): boolean => ch === 0x0a || ch === 0x0d || ch === 0x2028 || ch === 0x2029;
 
 const isDigit = (ch: number): boolean => ch >= 0x30 && ch <= 0x39;
