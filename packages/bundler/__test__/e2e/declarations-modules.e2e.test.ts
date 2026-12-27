@@ -15,6 +15,7 @@ import {
 	realpathSync,
 	rmSync,
 	statSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -43,14 +44,25 @@ const makeRoot = (label: string): string => {
 	return root;
 };
 
-/** Builds a fresh copy of the fixture, with `files` written over it, and answers its published directory. */
-const build = (config: typeof PackageBuildConfig.Encoded, files: Readonly<Record<string, string>> = {}) =>
+/**
+ * Builds a fresh copy of the fixture, with `files` written over it and `links` as links in its `node_modules`, and
+ * answers its published directory.
+ */
+const build = (
+	config: typeof PackageBuildConfig.Encoded,
+	files: Readonly<Record<string, string>> = {},
+	links: Readonly<Record<string, string>> = {},
+) =>
 	Effect.gen(function* () {
 		const cwd = makeRoot("build");
 		cpSync(FIXTURE, cwd, { recursive: true });
 		for (const [name, text] of Object.entries(files)) {
 			mkdirSync(dirname(join(cwd, name)), { recursive: true });
 			writeFileSync(join(cwd, name), text);
+		}
+		for (const [name, target] of Object.entries(links)) {
+			mkdirSync(join(cwd, "node_modules"), { recursive: true });
+			symlinkSync(target, join(cwd, "node_modules", name));
 		}
 		yield* Bundler.build({
 			cwd,
@@ -73,8 +85,23 @@ const declarations = (dir: string): ReadonlyArray<string> => filesUnder(dir).fil
 
 const read = (dir: string, name: string): string => readFileSync(join(dir, name), "utf-8");
 
-/** Type-checks a consumer that hands `./testing`'s vault to a function taking the root's `Vault`. */
-const typecheck = (pkg: string, module: "esnext" | "nodenext", moduleResolution: "bundler" | "nodenext") => {
+/** Hands `./testing`'s vault to a function taking the root's `Vault`. */
+const VAULT_CONSUMER = `import { Vault } from "@fixture/modules";
+import { peek } from "@fixture/modules/node";
+import { fakeVault } from "@fixture/modules/testing";
+const take = (vault: Vault): number => Vault.read(vault);
+export const taken = take(fakeVault());
+export const peeked = peek(Vault.open());
+export const made = fakeVault();
+`;
+
+/** Type-checks a consumer of the published package. */
+const typecheck = (
+	pkg: string,
+	module: "esnext" | "nodenext",
+	moduleResolution: "bundler" | "nodenext",
+	source = VAULT_CONSUMER,
+) => {
 	const consumer = makeRoot("consumer");
 	cpSync(pkg, join(consumer, "node_modules", "@fixture", "modules"), { recursive: true });
 	writeFileSync(join(consumer, "package.json"), JSON.stringify({ name: "consumer", type: "module" }));
@@ -97,17 +124,7 @@ const typecheck = (pkg: string, module: "esnext" | "nodenext", moduleResolution:
 		}),
 	);
 	mkdirSync(join(consumer, "src"));
-	writeFileSync(
-		join(consumer, "src", "index.ts"),
-		`import { Vault } from "@fixture/modules";
-import { peek } from "@fixture/modules/node";
-import { fakeVault } from "@fixture/modules/testing";
-const take = (vault: Vault): number => Vault.read(vault);
-export const taken = take(fakeVault());
-export const peeked = peek(Vault.open());
-export const made = fakeVault();
-`,
-	);
+	writeFileSync(join(consumer, "src", "index.ts"), source);
 	const run = spawnSync(TSC, ["-p", "tsconfig.json", "--pretty", "false"], { cwd: consumer, encoding: "utf-8" });
 	return { status: run.status, output: `${run.stdout}${run.stderr}` };
 };
@@ -282,8 +299,12 @@ describe('declarations = "modules"', () => {
 					"index.d.ts",
 					"node/Vault.d.ts",
 					"node/index.d.ts",
+					// The barrel sits in `src/`, so the partition's subtree is all of it, in the JavaScript as here.
+					"node/node.d.ts",
+					"node/testing.d.ts",
 					"testing.d.ts",
 				]);
+				for (const name of declarations(pkg)) assert.isTrue(existsSync(join(pkg, name.replace(".d.ts", ".js"))), name);
 				assert.match(read(pkg, "node/Vault.d.ts"), /declare function peek\b/);
 				const manifest = JSON.parse(read(pkg, "package.json")) as { readonly exports: unknown };
 				for (const target of typesTargets(manifest.exports)) assert.isTrue(existsSync(join(pkg, target)), target);
@@ -429,6 +450,74 @@ export default function main(firstArgument: number): number {
 				const pkg = yield* build({ declarations: "modules" }, declared);
 				assert.include(read(pkg, "index.d.ts"), 'from "devtypes"');
 				assert.isFalse(existsSync(join(pkg, "node_modules")));
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"keeps an export only the base uses in a module an outSubdir partition also declares",
+		() =>
+			Effect.gen(function* () {
+				const dual = ["esm", "cjs"] as const;
+				const pkg = yield* build(
+					{
+						declarations: "modules",
+						format: dual,
+						overrides: [{ entries: ["./runtime"], outSubdir: "runtime", format: dual }],
+					},
+					{
+						"package.json": manifestWith({ exports: { ".": "./src/index.ts", "./runtime": "./src/runtime/index.ts" } }),
+						"src/index.ts": 'export { forIndex } from "./runtime/shared.js";\n',
+						"src/runtime/shared.ts": SHARED,
+						"src/runtime/index.ts": 'export { elsewhere } from "./shared.js";\n',
+					},
+				);
+				for (const name of ["runtime/shared.d.ts", "runtime/shared.d.cts"]) {
+					assert.include(read(pkg, name), "forIndex", name);
+					assert.include(read(pkg, name), "elsewhere", name);
+				}
+				const consumer = `import { forIndex } from "@fixture/modules";
+import { elsewhere } from "@fixture/modules/runtime";
+export const both: string = forIndex() + elsewhere();
+`;
+				for (const mode of ["bundler", "nodenext"] as const) {
+					const result = typecheck(pkg, mode === "bundler" ? "esnext" : "nodenext", mode, consumer);
+					assert.strictEqual(result.output, "", mode);
+					assert.strictEqual(result.status, 0, mode);
+				}
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"refuses the types of a workspace-linked devDependency",
+		() =>
+			Effect.gen(function* () {
+				const sibling = makeRoot("sibling");
+				writeFileSync(
+					join(sibling, "package.json"),
+					JSON.stringify({ name: "sibtypes", version: "1.0.0", types: "./index.d.ts" }),
+				);
+				writeFileSync(join(sibling, "index.d.ts"), "export interface Sib {\n\treadonly on: boolean;\n}\n");
+				const links = { sibtypes: sibling };
+				const source =
+					'import type { Sib } from "sibtypes";\n/** S. @public */\nexport const sib: Sib = { on: true };\n';
+				const onlyDev = {
+					"src/index.ts": source,
+					// A plain version, which pnpm may link too: the fixture is in no workspace to resolve `workspace:` against.
+					"package.json": manifestWith({ devDependencies: { sibtypes: "1.0.0" } }),
+				};
+				const failure = yield* Effect.flip(build({ declarations: "modules" }, onlyDev, links));
+				assert.instanceOf(failure, BuildConfigError);
+				assert.strictEqual(failure.path, "declarations");
+				for (const part of ['"sibtypes"', "peerDependencies", 'declarations = "rollup"']) {
+					assert.include(failure.reason, part);
+				}
+				// Both remedies it names work.
+				assert.include(read(yield* build({}, onlyDev, links), "index.d.ts"), "interface Sib");
+				const declared = { ...onlyDev, "package.json": manifestWith({ dependencies: { sibtypes: "^1.0.0" } }) };
+				const pkg = yield* build({ declarations: "modules" }, declared, links);
+				assert.include(read(pkg, "index.d.ts"), 'from "sibtypes"');
 			}),
 		TIMEOUT,
 	);

@@ -434,9 +434,12 @@ export interface ModuleDtsPass {
  * @remarks
  * An unbundled pass trims each module to what its own entries use, so two partitions that share a module would
  * overwrite each other's copy of it. Every partition writing into `pkg/` therefore joins one pass over the union of
- * their entries, and only an `outSubdir` partition, whose tree is its own, runs alone. The union always has a `.d.ts`;
+ * their entries, and only an `outSubdir` partition, whose tree is its own, runs alone and last. That run declares the
+ * partition's whole source subtree, as its JS pass compiles it, so a module the first pass also wrote there is written
+ * again with every export. The union always has a `.d.ts`;
  * a `.d.cts` goes to the entries whose partition asks for `cjs`, in a run of their own when that is not all of them.
- * The pass writes no JavaScript (see `declarationsOnly`). Bin entries declare nothing and are left out, and a run left with no entry is not planned.
+ * The pass writes no JavaScript (see `declarationsOnly`). Bin entries declare nothing and are left out, and a run left
+ * with no entry is not planned.
  *
  * @internal
  */

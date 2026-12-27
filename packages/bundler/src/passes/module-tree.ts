@@ -1,15 +1,11 @@
-import type { Path } from "effect";
+import type { FileSystem } from "effect";
+import { Effect, Option, Path } from "effect";
 import type { Plugin } from "rolldown";
 import { packageNameOf } from "../dts/bundled-siblings.js";
+import { packageOwnerOf } from "../internal/package-owner.js";
 
 /** A declaration file. */
 const DECLARATION_FILE = /\.d\.[cm]?ts$/;
-
-/** The package an id under a `node_modules` belongs to, by its innermost one, so a pnpm store path names the package. */
-const installedPackageOf = (segments: ReadonlyArray<string>): string | undefined => {
-	const at = segments.lastIndexOf("node_modules");
-	return at === -1 ? undefined : packageNameOf(segments.slice(at + 1).join("/"));
-};
 
 /**
  * Keeps the per-module declaration pass to declarations.
@@ -20,26 +16,50 @@ const installedPackageOf = (segments: ReadonlyArray<string>): string | undefined
  * and would write them again trimmed to those. So every chunk that is not a declaration file is dropped, first of all
  * the pass's plugins, and none of them sees it.
  *
- * @param onInlined - Told each installed package whose declarations the pass would write into the package's own tree.
+ * @param onModule - Told the id of each module whose declarations the pass writes.
  */
-export const declarationsOnly = (cwd: string, path: Path.Path, onInlined: (packageName: string) => void): Plugin => ({
+export const declarationsOnly = (onModule: (id: string) => void): Plugin => ({
 	name: "effected:declarations-only",
 	generateBundle(_output, bundle) {
 		for (const [fileName, chunk] of Object.entries(bundle)) {
 			if (chunk.type !== "chunk") continue;
-			if (!DECLARATION_FILE.test(fileName)) {
-				delete bundle[fileName];
-				continue;
-			}
-			for (const id of chunk.moduleIds) {
-				const name = installedPackageOf(path.relative(cwd, id).split(path.sep));
-				if (name !== undefined) onInlined(name);
-			}
+			if (DECLARATION_FILE.test(fileName)) chunk.moduleIds.forEach(onModule);
+			else delete bundle[fileName];
 		}
 	},
 });
 
-/** A module two JS passes wrote to one file, where the later copy lost an export of the earlier. */
+/**
+ * What a module outside the package's own source tree came from: the package's name, or the file's path relative to
+ * `cwd` when no other package owns it. Absent for the package's own module.
+ *
+ * @remarks
+ * A workspace link resolves to the sibling's real directory, so a path holding no `node_modules` can still be another
+ * package's.
+ *
+ * @param cwd - The package's directory, canonical.
+ */
+export const foreignOriginOf = (
+	cwd: string,
+	id: string,
+): Effect.Effect<Option.Option<string>, never, FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const path = yield* Path.Path;
+		const file = id.split("?")[0] ?? id;
+		if (!path.isAbsolute(file)) return Option.none();
+		const fromCwd = path.relative(cwd, file);
+		const segments = fromCwd.split(path.sep);
+		// The innermost one, so a pnpm store path names the package and not the store.
+		const installed = segments.lastIndexOf("node_modules");
+		if (installed !== -1) return Option.some(packageNameOf(segments.slice(installed + 1).join("/")));
+		const owner = yield* packageOwnerOf(path.dirname(file));
+		// The package itself, or the workspace root above it, which is no package to declare.
+		const ownerIsOther = Option.isSome(owner) && path.relative(owner.value[0], cwd).split(path.sep)[0] === "..";
+		if (ownerIsOther) return Option.some(String(owner.value[1].name));
+		return segments[0] === ".." ? Option.some(segments.join("/")) : Option.none();
+	});
+
+/** A module two passes wrote to one file, where the later copy lost an export of the earlier. */
 export interface TrimmedModule {
 	/** The module, relative to the package. */
 	readonly module: string;
@@ -53,7 +73,7 @@ export interface TrimmedModule {
 export type WrittenModules = Map<string, { readonly exports: ReadonlyArray<string>; readonly entries: string }>;
 
 /**
- * Finds a module that two JS passes wrote to one file where the later copy has fewer exports.
+ * Finds a module that two JS passes, or two declaration passes, wrote to one file where the later copy has fewer exports.
  *
  * @remarks
  * An unbundled pass trims a module to what its own entries use, so the file another pass's modules import from can lose

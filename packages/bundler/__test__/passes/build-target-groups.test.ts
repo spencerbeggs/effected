@@ -1735,7 +1735,11 @@ describe('buildTargetGroups with declarations "modules"', () => {
 		assert.isUndefined(pass?.minify);
 		assert.deepStrictEqual(pass?.deps, { neverBundle: ["ext", "types"] });
 		assert.isFunction(pass?.inputOptions);
-		assert.deepStrictEqual(pluginNames(pass), ["effected:declarations-only", "effected:escape-controls"]);
+		assert.deepStrictEqual(pluginNames(pass), [
+			"effected:declarations-only",
+			"effected:shared-modules",
+			"effected:escape-controls",
+		]);
 
 		// `emitDts: false` turns the pass off in this mode too.
 		assert.deepStrictEqual(await run({ declarations: "modules", emitDts: false }), []);

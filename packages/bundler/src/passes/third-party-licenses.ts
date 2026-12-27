@@ -1,5 +1,7 @@
 import { Context, Effect, FileSystem, Option, Path } from "effect";
 import type { Plugin } from "rolldown";
+import type { PackageManifest } from "../internal/package-owner.js";
+import { packageOwnerOf } from "../internal/package-owner.js";
 
 /** The file a build writes beside its manifest when it inlined another package's code. */
 export const THIRD_PARTY_LICENSES = "THIRD_PARTY_LICENSES.txt";
@@ -72,12 +74,6 @@ export const thirdPartyLicenses = (
 		thirdPartyLicensesWith(options, services),
 	);
 
-interface Manifest {
-	readonly name?: unknown;
-	readonly version?: unknown;
-	readonly license?: unknown;
-}
-
 const thirdPartyLicensesWith = (
 	options: ThirdPartyLicensesOptions,
 	services: Context.Context<FileSystem.FileSystem | Path.Path>,
@@ -85,26 +81,9 @@ const thirdPartyLicensesWith = (
 	const run = Effect.runPromiseWith(services);
 	const path = Context.get(services, Path.Path);
 
-	/** The directory and manifest of the package owning `directory`, walking up to the nearest named package. */
-	const ownerOf = (
-		directory: string,
-	): Effect.Effect<Option.Option<readonly [string, Manifest]>, never, FileSystem.FileSystem> =>
-		Effect.gen(function* () {
-			const fs = yield* FileSystem.FileSystem;
-			const text = yield* fs.readFileString(path.join(directory, "package.json")).pipe(Effect.option);
-			if (Option.isSome(text)) {
-				const manifest = yield* Effect.try(() => JSON.parse(text.value) as Manifest).pipe(Effect.option);
-				if (Option.isSome(manifest) && typeof manifest.value.name === "string") {
-					return Option.some([directory, manifest.value] as const);
-				}
-			}
-			const parent = path.dirname(directory);
-			return parent === directory ? Option.none() : yield* ownerOf(parent);
-		});
-
 	const describe = (
 		directory: string,
-		manifest: Manifest,
+		manifest: PackageManifest,
 	): Effect.Effect<InlinedPackage, never, FileSystem.FileSystem> =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
@@ -139,7 +118,7 @@ const thirdPartyLicensesWith = (
 						const directory = path.dirname(id.split("?")[0] ?? id);
 						if (seen.has(directory)) continue;
 						seen.add(directory);
-						const owner = yield* ownerOf(directory);
+						const owner = yield* packageOwnerOf(directory);
 						if (Option.isNone(owner)) continue;
 						const [root, manifest] = owner.value;
 						if (root === self || root === options.cwd) continue;
