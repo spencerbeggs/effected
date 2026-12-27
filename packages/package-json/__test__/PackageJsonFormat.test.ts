@@ -4,6 +4,7 @@
 // shape" mirror the `sort-package-json` call sites a consumer is replacing.
 
 import { assert, describe, it } from "@effect/vitest";
+import { JsoncEdit } from "@effected/jsonc";
 import { Effect, Result } from "effect";
 import { Package } from "../src/Package.js";
 import { PackageJsonFormat, PackageJsonSyntaxError } from "../src/PackageJsonFormat.js";
@@ -308,4 +309,42 @@ describe("PackageJsonFormat.parseObjectResult", () => {
 			assert.strictEqual(notObject.reason, "not-an-object");
 		}),
 	);
+});
+
+describe("PackageJsonFormat and a leading byte order mark", () => {
+	const MARK = "\uFEFF";
+	const marked = `${MARK}{\r\n  "name": "a",\r\n  "version": "1.0.0"\r\n}\r\n`;
+	const updated = `${MARK}{\r\n  "name": "a",\r\n  "version": "2.0.0"\r\n}\r\n`;
+
+	it("parses the object behind the mark", () => {
+		const result = PackageJsonFormat.parseObjectResult(`${MARK}{"name":"a"}`);
+		if (Result.isFailure(result)) return assert.fail("expected the object to parse");
+		assert.deepStrictEqual(result.success, { name: "a" });
+	});
+
+	it("keeps a leading byte order mark", () => {
+		assert.strictEqual(
+			format(`${MARK}{"version":"1.0.0","name":"a"}`),
+			`${MARK}${format('{"version":"1.0.0","name":"a"}')}`,
+		);
+	});
+
+	it("refuses a second mark, a mark in mid-document and a mark alone", () => {
+		for (const source of [`${MARK}${MARK}{}`, `{${MARK}"name":"a"}`, MARK]) {
+			assert.strictEqual(failure(source).reason, "invalid-json");
+		}
+	});
+
+	it("modifies a marked CRLF document", () => {
+		const result = PackageJsonFormat.modifyToStringResult(marked, ["version"], "2.0.0");
+		if (Result.isFailure(result)) return assert.fail("expected the modification to apply");
+		assert.strictEqual(result.success, updated);
+	});
+
+	it("gives edit offsets that index the text the caller passed, mark included", () => {
+		const result = PackageJsonFormat.modifyResult(marked, ["version"], "2.0.0");
+		if (Result.isFailure(result)) return assert.fail("expected edits");
+		assert.strictEqual(result.success[0]?.offset, marked.indexOf('"1.0.0"'));
+		assert.strictEqual(JsoncEdit.applyAll(marked, result.success), updated);
+	});
 });

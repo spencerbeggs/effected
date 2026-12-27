@@ -1839,6 +1839,9 @@ importers:
       '@effected/semver':
         specifier: workspace:^
         version: link:../semver
+      '@effected/source':
+        specifier: workspace:^
+        version: link:../source
       '@effected/spdx':
         specifier: workspace:^
         version: link:../spdx

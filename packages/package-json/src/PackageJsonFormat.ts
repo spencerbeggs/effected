@@ -25,6 +25,7 @@
 
 import type { JsoncPath } from "@effected/jsonc";
 import { JsoncEdit, JsoncModifier } from "@effected/jsonc";
+import { ByteOrderMark } from "@effected/source";
 import { causeMessage, sealSpan } from "@effected/telemetry";
 import { Effect, Predicate, Result, Schema } from "effect";
 import { detectIndent, renderJson, resolveIndent, sortKeys } from "./internal/format.js";
@@ -170,7 +171,8 @@ export interface PackageModifyOptions {
  * neither decodes into a `Package`, so neither can normalize a field encoding.
  * String-form `author` shorthand, unknown fields, unusual value shapes and
  * empty maps all survive untouched, because they are never looked at. Key
- * order, indentation and the trailing newline are the only things that change.
+ * order, indentation, line endings and the trailing newline are the only things
+ * that change.
  *
  * That is what makes this usable as a lint-hook handler where the strict path
  * is not: any syntactically valid JSON object formats, including the
@@ -178,6 +180,9 @@ export interface PackageModifyOptions {
  * `Package.decode` rejects. Reach for `Package.decode` +
  * `Package.toJsonString` instead when the job needs the validated model and an
  * invalid manifest should fail loudly.
+ *
+ * Every text static accepts one leading byte order mark (U+FEFF), and the text
+ * it returns keeps it.
  *
  * @public
  */
@@ -195,6 +200,10 @@ export class PackageJsonFormat {
 	 * precondition every other text-path static here checks first.
 	 *
 	 * @remarks
+	 * One leading byte order mark (U+FEFF) is skipped before parsing. A second
+	 * one, or one anywhere else outside a string, is content and fails
+	 * `"invalid-json"`, as does a text holding only the mark.
+	 *
 	 * Reach for this, not a hand-written `JSON.parse`, whenever package.json text
 	 * has to become an object. `JSON.parse` returns `null`, numbers and strings
 	 * for *valid* input, so the common `=== undefined` or `typeof === "object"`
@@ -226,7 +235,7 @@ export class PackageJsonFormat {
 	static parseObjectResult(text: string): Result.Result<Record<string, unknown>, PackageJsonSyntaxError> {
 		let parsed: unknown;
 		try {
-			parsed = JSON.parse(text) as unknown;
+			parsed = JSON.parse(ByteOrderMark.strip(text)) as unknown;
 		} catch (cause) {
 			return Result.fail(new PackageJsonSyntaxError({ reason: "invalid-json", cause }));
 		}
@@ -306,8 +315,9 @@ export class PackageJsonFormat {
 	 * version-less root, `{"private": true}`, a malformed `packageManager`
 	 * integrity. Nothing is decoded, so nothing is normalized — string-form
 	 * `author` shorthand, unknown fields, unusual value shapes and empty maps
-	 * all survive byte-for-byte. Only key order, indentation and the trailing
-	 * newline change.
+	 * all survive byte-for-byte. Only key order, indentation, line endings and
+	 * the trailing newline change: the result is written with LF, whatever the
+	 * source used. A leading byte order mark is kept.
 	 *
 	 * Pure and synchronous: it returns a `Result` rather than an `Effect`, so
 	 * synchronous hosts can call it directly. Lift it with `Effect.fromResult`.
@@ -334,13 +344,19 @@ export class PackageJsonFormat {
 	): Result.Result<string, PackageJsonSyntaxError> {
 		// Shares `sortKeys` with `sortValue` via `renderJson`, so the two entry
 		// points cannot drift in ordering.
+		const { bom, text } = ByteOrderMark.split(source);
+		// The parse takes `source`, not `text`: it skips the mark itself, and a
+		// second skip would accept a doubled one.
 		return Result.map(PackageJsonFormat.parseObjectResult(source), (parsed) =>
-			renderJson(parsed, {
-				indent: resolveIndent(options?.indent ?? "preserve", source),
-				sort: options?.sort ?? true,
-				stripEmpty: options?.stripEmpty ?? false,
-				newline: options?.newline ?? true,
-			}),
+			ByteOrderMark.restore(
+				renderJson(parsed, {
+					indent: resolveIndent(options?.indent ?? "preserve", text),
+					sort: options?.sort ?? true,
+					stripEmpty: options?.stripEmpty ?? false,
+					newline: options?.newline ?? true,
+				}),
+				bom,
+			),
 		);
 	}
 
@@ -364,6 +380,9 @@ export class PackageJsonFormat {
 	 * missing insertion target appends after the last key of its container, or
 	 * after the sibling named by `options.insertAfter`. A missing ancestor fails
 	 * unless `options.createParents` is set.
+	 *
+	 * A leading byte order mark is accepted and left in place. Edit offsets index
+	 * `source` as passed, so they count the mark.
 	 *
 	 * @remarks
 	 * Fails {@link PackageJsonSyntaxError} when `source` is not a JSON object,
@@ -444,7 +463,8 @@ export class PackageJsonFormat {
 	 * Modify `source` and apply the resulting edits in one step
 	 * (`JsoncEdit.applyAll` composed over
 	 * {@link PackageJsonFormat.modifyResult}). Text in, text out; every byte
-	 * outside the edited span is preserved. The sync primitive behind
+	 * outside the edited span is preserved, a leading byte order mark included.
+	 * The sync primitive behind
 	 * {@link PackageJsonFormat.modifyToString}, with the same error channel as
 	 * `modifyResult`.
 	 *
@@ -479,7 +499,8 @@ export class PackageJsonFormat {
 	/**
 	 * Modify `source` and apply the resulting edits in one step. The `Effect`
 	 * form of {@link PackageJsonFormat.modifyToStringResult}, adding the
-	 * tracing span. Inherits the modify error channel:
+	 * tracing span. A leading byte order mark is kept. Inherits the modify error
+	 * channel:
 	 * {@link PackageJsonSyntaxError} when the source is not a JSON object,
 	 * {@link PackageJsonModifyError} when the path cannot be navigated or the
 	 * value cannot be serialized.

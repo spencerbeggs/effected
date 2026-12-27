@@ -35,6 +35,7 @@
 		"@effected/jsonc": "workspace:^",
 		"@effected/npm": "workspace:^",
 		"@effected/semver": "workspace:^",
+		"@effected/source": "workspace:^",
 		"@effected/spdx": "workspace:^",
 		"@effected/telemetry": "workspace:^"
 	},

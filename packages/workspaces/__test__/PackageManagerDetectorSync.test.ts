@@ -192,6 +192,24 @@ describe("detectPackageManagerSync — the facade's own edges", () => {
 	});
 });
 
+describe("detectPackageManagerSync — a byte order mark", () => {
+	it("reads a marked root manifest", () => {
+		const handle = MemoryFileSystem.makeSync({
+			"/repo/package.json": `\uFEFF${manifestWith({ packageManager: "pnpm@12.0.0" })}`,
+		});
+		const result = detectPackageManagerSync("/repo", {
+			fileSystem: {
+				...handle.sync,
+				// The port must keep the mark, as node's `readFileSync(p, "utf8")` does.
+				readFile: (path) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(handle.volume.bytes(path)),
+			},
+			path: nodePath.posix,
+		});
+		if (Result.isFailure(result)) return assert.fail("expected pnpm");
+		assert.strictEqual(result.success.name, "pnpm");
+	});
+});
+
 describe("localExecContextSync", () => {
 	it("a pnpm workspace yields pnpm's context, scoped to the root", () => {
 		const result = localExecContextSync("/repo/packages/a", memOps({ "/repo/pnpm-workspace.yaml": "" }));

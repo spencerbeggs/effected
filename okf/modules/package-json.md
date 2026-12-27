@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-27T17:41:37Z
 x-okfit-integrity:
   generated:
-    body: bde543f6ca0e093c
+    body: 00bd8adc365b1b94
 ---
 
 # package-json
@@ -24,7 +24,7 @@ x-okfit-integrity:
 
 ## Tier and dependency posture
 
-Boundary tier, set by the file IO in `PackageJsonFile.ts` and nothing more — the package carries no third-party runtime dependency outside `effect` core. Its `@effected` edges (`@effected/files`, `@effected/npm`, `@effected/semver`, `@effected/spdx`, `@effected/jsonc`, `@effected/telemetry`, all `workspace:^`) are to pure and boundary packages, and the dependency policy's tier propagation applies only to tier-3 (integrated) edges, so none of them lifts this package's tier.
+Boundary tier, set by the file IO in `PackageJsonFile.ts` and nothing more — the package carries no third-party runtime dependency outside `effect` core. Its `@effected` edges (`@effected/files`, `@effected/npm`, `@effected/semver`, `@effected/spdx`, `@effected/jsonc`, `@effected/source`, `@effected/telemetry`, all `workspace:^`) are to pure and boundary packages, and the dependency policy's tier propagation applies only to tier-3 (integrated) edges, so none of them lifts this package's tier.
 
 `effect` is the only peer — there is no `@effect/platform` peer, because `FileSystem` and `Path` live in core. `@effect/platform-node` stays a devDependency for integration tests that provide a real filesystem; `@effected/memfs` is the devDependency the `exportedFiles` tests run over; consumers of the file API supply their own platform implementation at the edge. The IO is deliberately not split into its own package: in v4 the motivation for that split evaporates, since platform abstractions already live in core, so a hypothetical fs-only package would carry the identical peer closure as the whole package does now, and `"sideEffects": false` already lets bundlers tree-shake the fs code out of pure usage.
 
