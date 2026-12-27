@@ -327,10 +327,10 @@ catalogs:
     "@effected/facts": 0.2.1
     "@effected/oauth": 0.1.0
 configDependencies:
-  "@okfit/pnpm-plugin-okfit": 0.1.13
-  "@savvy-web/pnpm-plugin-silk": 6.2.0
-  "@tsdoctor/pnpm-plugin-tsdoctor": 0.2.20
-  "@vitest-agent/pnpm-plugin-vitest-agent": 1.1.2
+  "@okfit/pnpm-plugin-okfit": 0.1.14
+  "@savvy-web/pnpm-plugin-silk": 6.3.0
+  "@tsdoctor/pnpm-plugin-tsdoctor": 0.2.22
+  "@vitest-agent/pnpm-plugin-vitest-agent": 1.1.3
 loglevel: info
 minimumReleaseAgeExclude:
   - "@effect/*"
