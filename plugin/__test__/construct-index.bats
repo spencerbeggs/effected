@@ -11,6 +11,11 @@ FIXTURES="$PLUGIN_ROOT/__test__/fixtures"
 # The two tests over the repository's own doc models live in construct-index-repo.bats, which needs a full build;
 # every test here reads fixtures and needs none.
 
+# `spaced` is the one fixture with committed sources, and a checkout or a copy gives its files whatever times it likes.
+setup_file() {
+	touch "$FIXTURES/constructs-repo/packages/spaced/dist/prod/npm/meta/spaced.api.json"
+}
+
 @test "fixture: generate renders one table per package with merged kinds, escaped pipes, and cross-links" {
 	out="$BATS_TEST_TMPDIR/constructs"
 	run node "$GEN" generate \
@@ -86,7 +91,7 @@ FIXTURES="$PLUGIN_ROOT/__test__/fixtures"
 	# never import it, so it has no place in an index written for consumers.
 	local repo="$BATS_TEST_TMPDIR/workspace-only"
 	mkdir -p "$repo"
-	cp -R "$FIXTURES/constructs-repo/packages" "$repo/packages"
+	cp -Rp "$FIXTURES/constructs-repo/packages" "$repo/packages"
 	mkdir -p "$repo/packages/kit-only/src"
 	printf '{"name":"@effected/kit-only","version":"0.0.0","private":true,"exports":{".":"./src/index.ts"}}\n' > "$repo/packages/kit-only/package.json"
 	printf 'export const hidden = 1;\n' > "$repo/packages/kit-only/src/index.ts"
@@ -177,7 +182,7 @@ FIXTURES="$PLUGIN_ROOT/__test__/fixtures"
 
 _copy_fixture_repo() {
 	repo="$BATS_TEST_TMPDIR/repo"
-	cp -R "$FIXTURES/constructs-repo" "$repo"
+	cp -Rp "$FIXTURES/constructs-repo" "$repo"
 	local pkg
 	for pkg in demo impl; do
 		mkdir -p "$repo/packages/$pkg/src"
@@ -395,4 +400,184 @@ _check_dups() {
 	[ "$status" -eq 1 ]
 	[[ "$output" == *'duplicate export name `HostedSchema`: @effected/plugin (Class), @effected/schemastore (Class), @effected/third (Class)'* ]]
 	[[ "$output" == *'duplicate export name `CatalogInput`: @effected/plugin (Interface), @effected/schemastore (Interface), @effected/third (TypeAlias)'* ]]
+}
+
+# --- namespaces --------------------------------------------------------------
+# `spaced` is a real build of a package whose index is `export * as File from "./File.js"`, one namespace per module.
+# Its src/index.ts says how to rebuild its model.
+
+# Runs a verb over the committed fixtures: $1 = verb, the rest are its flags.
+_fixtures() {
+	run node "$GEN" "$@" --packages "$FIXTURES/constructs-repo/packages" \
+		--annotations "$FIXTURES/constructs-annotations.json"
+	echo "$output"
+}
+
+# Generates $1 (a packages directory) with the annotations $2, a JSON text, and fails when the run does.
+_generate() {
+	printf '%s\n' "$2" > "$BATS_TEST_TMPDIR/annotations.json"
+	run node "$GEN" generate --packages "$1" --annotations "$BATS_TEST_TMPDIR/annotations.json" --out "$BATS_TEST_TMPDIR/out"
+	echo "$output"
+	[ "$status" -eq 0 ]
+}
+
+# Checks $1 under --require-intent with the annotations $2.
+_strict() {
+	printf '%s\n' "$2" > "$BATS_TEST_TMPDIR/annotations.json"
+	run node "$GEN" check --require-intent --packages "$1" --annotations "$BATS_TEST_TMPDIR/annotations.json"
+	echo "$output"
+}
+
+# The constructs of a table, in order, on one line.
+_constructs() {
+	sed -n 's/^| `\([^`]*\)` |.*/\1/p' "$1" | paste -sd ' ' -
+}
+
+# The names a check reported, in order, on one line: $1 = missing intent annotation | missing purpose | ...
+_reported() {
+	printf '%s\n' "$output" | sed -n "s/^$1: \([^ ]*\).*/\1/p" | paste -sd ' ' -
+}
+
+# Gives the package at $1 the source file $2 with the text $3, older than its model.
+_source() {
+	mkdir -p "$1/src"
+	printf '%s\n' "$3" > "$1/src/$2"
+	touch -t 201901011200 "$1/src/$2"
+}
+
+@test "fixture: a namespace gets a purpose row and one row per member" {
+	_fixtures generate --out "$BATS_TEST_TMPDIR/out"
+	[ "$status" -eq 0 ]
+	local table="$BATS_TEST_TMPDIR/out/spaced.md"
+	# One exact list pins the order, the exported names (the model has File_2 and Lock_2), Lock.Lock beside Lock, the
+	# absent FileMissing_base, and the depth: Git.Refs has a row and Git.Refs.resolve has none.
+	[ "$(_constructs "$table")" = "Doubles Doubles.freeLock File File.FileMissing File.fetch File.read Git Git.Refs Git.layer Lock Lock.Lock Lock.acquire Npm Npm.layer Shapes layer" ]
+	# A namespace's purpose is its module's @packageDocumentation, and its intent is its annotation.
+	grep -qxF '| `File` | Namespace | Whole files, read and replaced. | read a whole file, download a file |' "$table"
+	# A member's purpose is its own comment, escaped as any other.
+	grep -qxF '| `File.read` | Function | Reads a file as text \| bytes. | |' "$table"
+	grep -qxF '| `Lock.Lock` | Interface | A lock file'"'"'s holder. | |' "$table"
+	# A nested namespace is a member whose purpose is its own module's.
+	grep -qxF '| `Git.Refs` | Namespace | Branches and tags. | |' "$table"
+	# Both rows of a subpath's namespace say where to import it from.
+	grep -qxF '| `Doubles` | Namespace | In-memory doubles. | from `@effected/spaced/testing` — in-memory test doubles |' "$table"
+	grep -qxF '| `Doubles.freeLock` | Variable | A lock nobody else holds. | from `@effected/spaced/testing` |' "$table"
+	# The top-level layer is its own row beside Git.layer.
+	grep -qxF '| `layer` | Variable | Every live service. | every live service at once |' "$table"
+}
+
+@test "fixture: require-intent names a value namespace with no intent, and none of its members" {
+	_strict "$FIXTURES/constructs-repo/packages" '{"spaced":{"Git":"g","Lock":"l","Npm":"n","Doubles":"d","layer":"y"}}'
+	[ "$status" -eq 1 ]
+	[ "$(_reported 'missing intent annotation' | tr ' ' '\n' | grep '^spaced')" = "spaced.File" ]
+	[ "$(_reported 'missing purpose')" = "" ]
+}
+
+@test "fixture: a type-only namespace demands nothing" {
+	_fixtures check --require-intent --only spaced
+	[ "$status" -eq 0 ]
+	# It is listed all the same, with what its module says, and its members are not.
+	_fixtures generate --out "$BATS_TEST_TMPDIR/out"
+	grep -qxF '| `Shapes` | Namespace | Shapes a caller supplies. | |' "$BATS_TEST_TMPDIR/out/spaced.md"
+	# One value among the types makes it a namespace that demands, and one inside a nested namespace does too.
+	local repo="$BATS_TEST_TMPDIR/mixed"
+	local type='{"kind":"Interface","name":"Point","docComment":"/** A point. */"}'
+	local value='{"kind":"Variable","name":"origin","docComment":"/** Zero. */"}'
+	_fixture_pkg "$repo" mixed "[
+		{\"kind\":\"Namespace\",\"name\":\"Types\",\"members\":[$type,{\"kind\":\"Namespace\",\"name\":\"Inner\",\"members\":[$type]}]},
+		{\"kind\":\"Namespace\",\"name\":\"One\",\"docComment\":\"/** One. */\",\"members\":[$type,$value]},
+		{\"kind\":\"Namespace\",\"name\":\"Outer\",\"docComment\":\"/** Outer. */\",\"members\":[{\"kind\":\"Namespace\",\"name\":\"Inner\",\"docComment\":\"/** Inner. */\",\"members\":[$value]}]}]"
+	_strict "$repo" '{}'
+	[ "$status" -eq 1 ]
+	[ "$(_reported 'missing intent annotation')" = "mixed.One mixed.Outer" ]
+	[ "$(_reported 'missing purpose')" = "" ]
+	_generate "$repo" '{}'
+	[ "$(_constructs "$BATS_TEST_TMPDIR/out/mixed.md")" = "One One.Point One.origin Outer Outer.Inner Types" ]
+}
+
+@test "fixture: implements reaches a namespace member" {
+	_fixtures generate --out "$BATS_TEST_TMPDIR/out"
+	[ "$status" -eq 0 ]
+	grep -qxF '| `Npm.layer` | Variable | The live registry client. | implements `Git.layer` from `@effected/spaced` |' "$BATS_TEST_TMPDIR/out/spaced.md"
+	grep -qxF '| `Git.layer` | Variable | The live git service. | implemented by `Npm.layer` in `@effected/spaced` |' "$BATS_TEST_TMPDIR/out/spaced.md"
+	_fixtures check --only spaced
+	[ "$status" -eq 0 ]
+	# A member that does not exist dangles though its namespace does, and an annotation of one is stale.
+	_strict "$FIXTURES/constructs-repo/packages" '{"spaced":{"File.gone":"x","Npm.layer":{"implements":"spaced.Git.gone"}}}'
+	[ "$status" -eq 1 ]
+	[ "$(_reported 'stale annotation')" = "spaced.File.gone" ]
+	printf '%s\n' "$output" | grep -qxF 'dangling implements: spaced.Npm.layer -> spaced.Git.gone'
+}
+
+@test "fixture: one member name in two namespaces is not a duplicate" {
+	local repo="$BATS_TEST_TMPDIR/spaces"
+	local layer='"docComment":"/** S. */","members":[{"kind":"Variable","name":"layer","docComment":"/** L. */"}]'
+	_fixture_pkg "$repo" git "[{\"kind\":\"Namespace\",\"name\":\"Git\",$layer}]"
+	_fixture_pkg "$repo" npm "[{\"kind\":\"Namespace\",\"name\":\"Npm\",$layer},{\"kind\":\"Variable\",\"name\":\"layer\"}]"
+	_check_dups "$repo"
+	[ "$status" -eq 0 ]
+	# The control: a value namespace two packages export is one, reported once and not again for each member.
+	_fixture_pkg "$repo" third "[{\"kind\":\"Namespace\",\"name\":\"Git\",$layer}]"
+	_check_dups "$repo"
+	[ "$status" -eq 1 ]
+	[ "$(printf '%s\n' "$output" | grep '^duplicate')" = 'duplicate export name `Git`: @effected/git (Namespace), @effected/third (Namespace)' ]
+}
+
+@test "a namespace's unexported members and class-factory bases are not rows" {
+	local repo="$BATS_TEST_TMPDIR/hidden"
+	_fixture_pkg "$repo" hidden '[{"kind":"Namespace","name":"Ns","canonicalReference":"@effected/hidden!Ns:namespace","members":[
+		{"kind":"Class","name":"Foo","canonicalReference":"@effected/hidden!Ns.Foo:class"},
+		{"kind":"Variable","name":"Foo_base","canonicalReference":"@effected/hidden!Ns.Foo_base:var"},
+		{"kind":"Variable","name":"secret","canonicalReference":"@effected/hidden!Ns~secret:var"}]},
+		{"kind":"Namespace","name":"Types","canonicalReference":"@effected/hidden!Types:namespace","members":[
+		{"kind":"Variable","name":"secret","canonicalReference":"@effected/hidden!Types~secret:var"}]}]'
+	_generate "$repo" '{}'
+	# an unexported value makes no value namespace either
+	[ "$(_constructs "$BATS_TEST_TMPDIR/out/hidden.md")" = "Ns Ns.Foo Types" ]
+}
+
+@test "a name API Extractor suffixed for a global is shown as exported, and one written with the suffix is kept" {
+	local repo="$BATS_TEST_TMPDIR/renamed"
+	_fixture_pkg "$repo" renamed '[{"kind":"Class","name":"Image_2"},{"kind":"Class","name":"Sha_2"},
+		{"kind":"Namespace","name":"Ns","members":[{"kind":"Function","name":"go_2"}]}]'
+	_source "$repo/renamed" index.ts 'export class Image {} export class Sha_2 {} export * as Ns from "./Ns.js";'
+	_source "$repo/renamed" Ns.ts 'export const go_2 = () => 1;'
+	_generate "$repo" '{"renamed":{"Image":"draw a picture"}}'
+	[ "$(_constructs "$BATS_TEST_TMPDIR/out/renamed.md")" = "Image Ns Ns.go_2 Sha_2" ]
+	grep -qF 'draw a picture' "$BATS_TEST_TMPDIR/out/renamed.md"
+}
+
+@test "require-intent names a value namespace or a member with no purpose, and an annotation's purpose serves a namespace alone" {
+	local repo="$BATS_TEST_TMPDIR/bare"
+	_fixture_pkg "$repo" bare '[{"kind":"Namespace","name":"Bare","members":[
+		{"kind":"Function","name":"quiet","docComment":"/** @public */"},{"kind":"Interface","name":"Quiet"},
+		{"kind":"Function","name":"said","docComment":"/** Said. */"}]}]'
+	# A module with no @packageDocumentation, and an export with no comment of its own but the file'"'"'s above it.
+	_source "$repo/bare" index.ts '/** The index. @packageDocumentation */ export * as Bare from "./Bare.js";'
+	_source "$repo/bare" Bare.ts '/** Said. */ export const said = 1;'
+	_strict "$repo" '{"bare":{"Bare":"find it"}}'
+	[ "$status" -eq 1 ]
+	[ "$(_reported 'missing purpose')" = "bare.Bare bare.Bare.Quiet bare.Bare.quiet" ]
+	local purposes='{"bare":{"Bare":{"intent":"find it","purpose":"This | that."},"Bare.quiet":{"purpose":"Not read."}}}'
+	_strict "$repo" "$purposes"
+	[ "$status" -eq 1 ]
+	[ "$(_reported 'missing purpose')" = "bare.Bare.Quiet bare.Bare.quiet" ]
+	_generate "$repo" "$purposes"
+	grep -qxF '| `Bare` | Namespace | This \| that. | find it |' "$BATS_TEST_TMPDIR/out/bare.md"
+	grep -qxF '| `Bare.quiet` | Function | | |' "$BATS_TEST_TMPDIR/out/bare.md"
+	# A plain check asks for neither.
+	run node "$GEN" check --packages "$repo" --annotations "$BATS_TEST_TMPDIR/annotations.json"
+	[ "$status" -eq 0 ]
+	# The comment on the export serves when the module says nothing, and the module wins when it does.
+	_source "$repo/bare" index.ts '/** On the export. */
+export * as Bare from "./Bare.js";'
+	_generate "$repo" "$purposes"
+	grep -qF '| On the export. |' "$BATS_TEST_TMPDIR/out/bare.md"
+	_source "$repo/bare" Bare.ts '/**
+ * The module.
+ *
+ * @packageDocumentation
+ */'
+	_generate "$repo" "$purposes"
+	grep -qF '| The module. |' "$BATS_TEST_TMPDIR/out/bare.md"
 }
