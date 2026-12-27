@@ -40,10 +40,10 @@ sources:
     resource: ../decisions/outbound-http-helpers-in-http.md
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-14T18:27:13Z
+  at: 2026-12-27T01:28:50Z
 x-okfit-integrity:
   generated:
-    body: c78fca2a99ef2ecd
+    body: dd357918356f6831
 ---
 
 # `@effected/http`
@@ -80,6 +80,7 @@ The streamed cap is core's `Stream.limitBytes`, given a `Stream.fail` of the typ
 | `src/HttpMetrics.ts` | `HttpMetrics` and the `HttpInstruments`, `HttpMethodTag`, `HttpStatusClass` and `HttpAttemptStatus` types |
 | `src/HttpTracing.ts` | `HttpTracing.withoutPropagation` |
 | `src/internal/telemetry.ts` | the `Attr` registry |
+| `src/internal/veil.ts` | the byte-identical copy of `commands`' output veil, pinned by the root `output-veil-copies` test |
 | `src/index.ts` | root entrypoint, re-exporting by name only |
 
 The package follows the [module-per-concept layout](../conventions/module-per-concept-layout.md); `ResponseBody`, `HttpMetrics` and `HttpTracing` are grouped-statics classes with private constructors.
@@ -99,11 +100,11 @@ The package follows the [module-per-concept layout](../conventions/module-per-co
 
 ## Observability
 
-Each public read is an `Effect.fn` span at the default level, `effected.http.ResponseBody.readLimited` and `effected.http.ResponseBody.readLimitedText`, annotated with `effected.http.max_bytes`. No body content, header value or URL is recorded. No metric of its own: the reads sit inside a caller's outbound HTTP family, which counts the request. `HttpMetrics` declares no instrument and opens no span; its `Metric.withAttributes(instruments.<role>, ...)` sites are the family's tag rule, and `pnpm spans:check` copies them onto each instrument a package hands it through a `satisfies HttpInstruments` family, so the package's span index lists them and this package's index names them as shared.
+Each public read is an `Effect.fn` span at the default level, `effected.http.ResponseBody.readLimited` and `effected.http.ResponseBody.readLimitedText`, annotated with `effected.http.max_bytes`. No body content, header value or URL is recorded, in an attribute or in the span's exit: each span is veiled, so a success ends with an empty token in place of the body, and a stream's failure or defect ends with a stand-in that names the error's tag and its reason's tag. Core's `HttpClientError` holds the live request, `authorization` header included, and this package cannot scrub it with `HttpRedaction`, which lives in `crypto`, without giving up having no runtime dependency. The caller receives the body and the original error; `HttpBodyTooLargeError` and `HttpBodyDecodeError` hold neither and reach the span as they are. No metric of its own: the reads sit inside a caller's outbound HTTP family, which counts the request. `HttpMetrics` declares no instrument and opens no span; its `Metric.withAttributes(instruments.<role>, ...)` sites are the family's tag rule, and `pnpm spans:check` copies them onto each instrument a package hands it through a `satisfies HttpInstruments` family, so the package's span index lists them and this package's index names them as shared.
 
 ## Testing
 
-`__test__/ResponseBody.test.ts` serves bodies through `HttpClientResponse.fromWeb` over a web `Response`, as `FetchHttpClient` does. A counted `ReadableStream` with no prefetch errors on any pull past its allowance, so the stop-reading test fails if the read pulls one chunk too many, with a control that shows the same body does fail a read that keeps pulling; a declared refusal asserts zero pulls. Cases: a declared length over the cap and one past `MAX_SAFE_INTEGER`, a streamed overrun with no header, an understated header, exactly at the cap, one over, an empty body, an absent body, malformed headers, `ByteSize` and string caps, an invalid cap as a defect, the stream's own error kept, text decoding, the cap in bytes not characters, a non-UTF-8 body, and both spans.
+`__test__/ResponseBody.test.ts` serves bodies through `HttpClientResponse.fromWeb` over a web `Response`, as `FetchHttpClient` does. A counted `ReadableStream` with no prefetch errors on any pull past its allowance, so the stop-reading test fails if the read pulls one chunk too many, with a control that shows the same body does fail a read that keeps pulling; a declared refusal asserts zero pulls. Cases: a declared length over the cap and one past `MAX_SAFE_INTEGER`, a streamed overrun with no header, an understated header, exactly at the cap, one over, an empty body, an absent body, malformed headers, `ByteSize` and string caps, an invalid cap as a defect, the stream's own error kept, text decoding, the cap in bytes not characters, a non-UTF-8 body, both spans, and what each span ends with for a broken stream, a success, a non-error failure and a defect, searched for a planted token, path segment and body.
 
 `__test__/HttpMetrics.test.ts` declares instruments as a package does and reads them through `MetricSnapshot.isolated`: the tag values, a success timed by `TestClock`, a typed failure, a defect, an interruption counted `cancelled` with its elapsed time, a status-filtered refusal, a decode failure carrying a response under each transform (the discriminating pair), the body read once inside the attempt, and retries by method. `__test__/HttpTracing.test.ts` shows the bare client propagating (the control), the wrapped one not, and the client span still recorded under the caller's.
 

@@ -1,6 +1,6 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Layer, Redacted } from "effect";
+import { Cause, Effect, Layer, Redacted } from "effect";
 import { FetchHttpClient, HttpClientError, HttpClientRequest } from "effect/http";
 import { GitHubAuth, GitHubReleaseFeed, NetworkError, ResponseParseError } from "../src/index.js";
 
@@ -69,6 +69,46 @@ describe("GitHubReleaseFeed keeps no token on a failure", () => {
 			if (!HttpClientError.isHttpClientError(cause)) return assert.fail("expected the HttpClientError cause");
 			assert.strictEqual(cause.request.headers.authorization, "REDACTED");
 			for (const s of everyString(error)) assert.notInclude(s, TOKEN);
+		}),
+	);
+
+	it.effect("a body that is not JSON is quoted nowhere in the ResponseParseError", () =>
+		Effect.gen(function* () {
+			const fake: typeof globalThis.fetch = async () => new Response("s3cretBody-4f1d", { status: 200 });
+			const error = yield* Effect.flip(listing.pipe(Effect.provide(withFetch(fake))));
+			assert.instanceOf(error, ResponseParseError);
+			const strings = [...everyString(error), Cause.pretty(Cause.fail(error))];
+			for (const s of strings) assert.notInclude(s, "s3cretBo");
+			assert.isTrue(strings.some((s) => s.includes("SyntaxError: invalid JSON")));
+		}),
+	);
+
+	it("a message names the URL without its userinfo, query or fragment, and the status when there is one", () => {
+		const url = `https://ci:${TOKEN}@host.test/dist/index.json?token=${TOKEN}&page=${TOKEN}#${TOKEN}`;
+		const shown = "https://REDACTED:REDACTED@host.test/dist/index.json";
+		const status = new NetworkError({ url, status: 503, cause: "HTTP 503" });
+		const down = new NetworkError({ url, cause: new Error("down") });
+		const parse = new ResponseParseError({ source: url, cause: new Error(`got ${TOKEN}`) });
+		assert.strictEqual(status.message, `the request to ${shown} answered HTTP 503`);
+		assert.strictEqual(down.message, `the request to ${shown} could not be completed`);
+		assert.strictEqual(parse.message, `the response from ${shown} is not in the expected shape`);
+		assert.strictEqual(status.url, url, "the field keeps the URL as it was given");
+		assert.strictEqual(parse.source, url, "the field keeps the URL as it was given");
+	});
+
+	it.effect("a failed status and a refused body name their feed when printed, and quote no body", () =>
+		Effect.gen(function* () {
+			const feed = "https://api.github.com/repos/oven-sh/bun/releases";
+			const answers = (body: string, status: number): Effect.Effect<string> =>
+				Effect.flip(listing.pipe(Effect.provide(withFetch(async () => new Response(body, { status }))))).pipe(
+					Effect.map((error) => Cause.pretty(Cause.fail(error))),
+					Effect.orDie,
+				);
+			const failed = yield* answers("s3cretBody-4f1d", 500);
+			assert.include(failed, `NetworkError: the request to ${feed} answered HTTP 500\n`);
+			const misshapen = yield* answers('{"s3cretBody-4f1d":"s3cretBody-4f1d"}', 200);
+			assert.include(misshapen, `ResponseParseError: the response from ${feed} is not in the expected shape\n`);
+			for (const printed of [failed, misshapen]) assert.notInclude(printed, "s3cretBody");
 		}),
 	);
 

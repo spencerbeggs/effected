@@ -8,7 +8,9 @@ import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { CliAudience, CliLogger, CliRuntime } from "@effected/cli-kit";
 import type { Distribution } from "@effected/kit";
+import { ErrorText } from "@effected/kit";
 import type { Layer } from "effect";
+import { Logger } from "effect";
 import type { CliOutput } from "effect/cli";
 import { isCI } from "./ci.js";
 import type { CommandDeps } from "./commands/root.js";
@@ -53,7 +55,21 @@ export const mainOptions = {
 } as const;
 
 /** stdout is the report and nothing else, so every log level goes to stderr. */
-const logger = CliLogger.layer({ stderrFrom: "All" });
+const lineLogger = CliLogger.make({ stderrFrom: "All" });
+
+/**
+ * `lineLogger`, with an entry's cause as text after its message: the engine logs a failure in the cause alone, which
+ * `CliLogger` does not print, and a person needs the reason.
+ */
+const logger = Logger.layer([
+	Logger.make<unknown, void>((entry) =>
+		lineLogger.log(
+			entry.cause.reasons.length === 0
+				? entry
+				: { ...entry, message: `${[entry.message].flat().map(String).join(" ")}: ${ErrorText.of(entry.cause)}` },
+		),
+	),
+]);
 
 /**
  * The `effected` program under `CliRuntime.main`, over `platform`: what

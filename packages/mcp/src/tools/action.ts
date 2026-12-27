@@ -5,7 +5,7 @@
 import { ActionInit, ActionInitResult, ActionRun, ActionRunResult } from "@effected/engine/build";
 import type { Exclusive, ExclusiveTimeout } from "@effected/kit";
 import { ToolFailure, ToolRefusal } from "@effected/mcp-kit";
-import { Effect, FileSystem, Path, Schema } from "effect";
+import { Cause, Effect, FileSystem, Path, Schema } from "effect";
 import { Tool } from "effect/ai";
 import { findRoot, inside } from "../root.js";
 import type { PackageToolOptions } from "./package.js";
@@ -223,7 +223,7 @@ export const makeActionHandlers = (options: PackageToolOptions, lane: Exclusive)
 						error._tag === "ToolRefusal"
 							? Effect.fail(error)
 							: Effect.gen(function* () {
-									yield* Effect.logDebug("action tool refused", { error: error.message });
+									yield* Effect.logDebug("action tool refused", Cause.fail(error));
 									return yield* Effect.fail(refusalOf(error, root));
 								}),
 					),

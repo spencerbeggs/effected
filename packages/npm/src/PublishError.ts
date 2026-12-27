@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { PNPM_PROVENANCE_FLOOR } from "./internal/pnpmFloor.js";
+import { isCommandError, tail, withheldText } from "./internal/resolverOutput.js";
 
 /**
  * A publish-workflow step failed.
@@ -53,7 +54,8 @@ export class PublishError extends Schema.TaggedError<PublishError>()("PublishErr
 	/** The tool's exit code, when npm or pnpm ran and failed. */
 	exitCode: Schema.optionalKey(Schema.Number),
 	/**
-	 * What npm or pnpm printed, already redacted by the runner. For `"registry-override"`, the `publishConfig` key
+	 * What npm or pnpm printed, already redacted by the runner. Never in `message`: read it here, or render it with
+	 * {@link PublishError.messageWithOutput}, where you choose to. For `"registry-override"`, the `publishConfig` key
 	 * that names a registry and, when its value is a URL, that URL with any userinfo and credential query values
 	 * redacted; for `"pnpm-version"`, the version text pnpm printed.
 	 */
@@ -61,29 +63,52 @@ export class PublishError extends Schema.TaggedError<PublishError>()("PublishErr
 	/** The underlying failure. */
 	cause: Schema.optionalKey(Schema.Defect()),
 }) {
+	/**
+	 * Names the step, the tool, the subject or registry, and the exit code. Never `output`.
+	 *
+	 * @remarks
+	 * A message is what every log line, report and span event the error reaches renders. So what npm or pnpm printed
+	 * stays on `output`, and {@link PublishError.messageWithOutput} renders its tail for a caller that wants it in its
+	 * own log.
+	 */
 	override get message(): string {
 		const where = this.subject === undefined ? "" : ` for ${this.subject}`;
 		const code = this.exitCode === undefined ? "" : ` (exit ${this.exitCode})`;
-		const tail = this.output === undefined || this.output.trim() === "" ? "" : `:\n${this.output.trim()}`;
 		switch (this.kind) {
 			case "auth":
-				return `Could not write ${this.tool ?? "npm"} auth for ${this.registry ?? "the registry"}${tail}`;
+				return `Could not write ${this.tool ?? "npm"} auth for ${this.registry ?? "the registry"}`;
 			case "pack":
-				return `npm pack failed${where}${code}${tail}`;
+				return `npm pack failed${where}${code}`;
 			case "publish":
-				return `${this.tool ?? "npm"} publish failed${where}${code}${tail}`;
+				return `${this.tool ?? "npm"} publish failed${where}${code}`;
 			case "output":
-				return `npm produced unreadable output${where}${tail}`;
+				return `npm produced unreadable output${where}`;
 			case "digest":
-				return `Packed tarball could not be read for hashing${where}${tail}`;
+				return `Packed tarball could not be read for hashing${where}`;
 			case "manifest":
 				return `The tarball's package.json could not be read${where}`;
 			case "registry-override":
-				return `The tarball's publishConfig names a registry, which pnpm would publish to in place of ${this.registry ?? "the requested registry"}${where}${tail}`;
+				return `The tarball's publishConfig names a registry, which pnpm would publish to in place of ${this.registry ?? "the requested registry"}${where}`;
 			case "pnpm-version":
-				return `pnpm ${PNPM_PROVENANCE_FLOOR} or later is required to publish with provenance${where}${code}${tail}`;
+				return `pnpm ${PNPM_PROVENANCE_FLOOR} or later is required to publish with provenance${where}${code}`;
 			default:
 				return "A pinned npm or pnpm was requested, but this project has no launcher to fetch it";
 		}
+	}
+
+	/**
+	 * The `message` followed by the last 2000 characters of `output`, for a caller that writes the failure to its own
+	 * log; the `message` alone when nothing was printed.
+	 *
+	 * @remarks
+	 * With no `output`, a `cause` that is a command error (npm or pnpm was killed by a signal, or never started) is
+	 * rendered in its place, with the stream it captured. Text longer than 2000 characters loses its head, and the cut
+	 * is counted (`...[N chars truncated from head]...`), as `@effected/commands`' errors render theirs. It is whatever
+	 * the tool wrote, so it belongs only where the caller chose to put it, and never in an `Effect.log*` line inside a
+	 * span, which records it as a span event.
+	 */
+	messageWithOutput(): string {
+		const text = this.output ?? (isCommandError(this.cause) ? withheldText(this.cause) : undefined);
+		return text === undefined || text.trim() === "" ? this.message : `${this.message}:\n${tail(text)}`;
 	}
 }

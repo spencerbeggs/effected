@@ -54,10 +54,10 @@ sources:
     resource: ../../__test__/spawn-metrics-copies.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T22:35:13Z
+  at: 2026-12-27T01:28:50Z
 x-okfit-integrity:
   generated:
-    body: 4fb0ff36f276595f
+    body: f73b3c442e82f029
 ---
 
 # Observability standards
@@ -426,7 +426,9 @@ rare and low-level, not a default performance optimization.
     not import `commands` (all of `git`, `github-actions`, `lsp`,
     `package-json` and `bundler`, and `npm`'s vocabulary modules) carries a
     byte-identical copy of its `internal/veil.ts`, which the root
-    `output-veil-copies` test enforces.
+    `output-veil-copies` test enforces. `http` carries one for another
+    reason: `ResponseBody`'s spans enclose a response body and a stream
+    error that holds the live request.
   - A veil protects only the span that applies it: an error that carries
     output crosses every span above it, a consumer's included. So a span
     that encloses a veiled one and can see its error (`npm`'s

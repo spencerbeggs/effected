@@ -40,7 +40,12 @@ export class InvalidScheduleDateError extends Schema.TaggedError<InvalidSchedule
 		/** The value that could not be parsed. */
 		value: Schema.String,
 	},
-) {}
+) {
+	// The value is the feed's own text, so it stays in its field.
+	override get message(): string {
+		return `the "${this.field}" date of "${this.key}" in the Node.js release schedule cannot be parsed`;
+	}
+}
 
 /**
  * The parts of a version that decide which release line it belongs to.

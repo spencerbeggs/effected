@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, describe, it } from "@effect/vitest";
-import { Cause, Effect, Layer, Logger } from "effect";
+import { Cause, Effect, Layer, Logger, References } from "effect";
 import type { ActionRunProgress } from "../../src/build/index.js";
 import { ActionRun, ActionRunResult, NotAPackageError, NotAnActionError } from "../../src/build/index.js";
 
@@ -126,37 +126,51 @@ describe("ActionRun.run progress and journal", () => {
 		),
 	);
 
-	/** `effect` with every line it logs at Warn or above, message and annotations as one text each. */
+	/** `effect` with every entry it logs at Warn or above. */
 	const warnings = <A, E, R>(effect: Effect.Effect<A, E, R>) => {
-		const lines: Array<string> = [];
-		const logger = Logger.make<unknown, void>(({ logLevel, message, cause }) => {
-			if (logLevel === "Warn" || logLevel === "Error") lines.push(`${String(message)} ${Cause.pretty(cause)}`);
+		const entries: Array<{
+			readonly message: unknown;
+			readonly cause: Cause.Cause<unknown>;
+			readonly annotations: Readonly<Record<string, unknown>>;
+		}> = [];
+		const logger = Logger.make<unknown, void>(({ logLevel, message, cause, fiber }) => {
+			if (logLevel !== "Warn" && logLevel !== "Error") return;
+			entries.push({ message, cause, annotations: { ...fiber.getRef(References.CurrentLogAnnotations) } });
 		});
 		return effect.pipe(
 			Effect.provide(Logger.layer([logger])),
-			Effect.map((answer) => ({ answer, lines })),
+			Effect.map((answer) => ({ answer, entries })),
 		);
 	};
 
-	it.live("a journal that cannot be opened leaves the verdict ok and warns once, naming the file", () =>
+	/** One warning: a fixed string naming the journal by its place in the workspace, the failure in the cause alone. */
+	const assertJournalWarning = (entries: Effect.Success<ReturnType<typeof warnings>>["entries"], reason: string) => {
+		assert.lengthOf(entries, 1);
+		assert.deepStrictEqual(entries[0]?.message, [
+			"The build journal .cache/effected/build.jsonl could not be used, so this build's size change is unknown and it may not be recorded",
+		]);
+		assert.deepStrictEqual(entries[0]?.annotations, {});
+		// Control: the failure is there to read, so its absence from the message is the log call's doing.
+		assert.include(Cause.pretty(entries[0]?.cause ?? Cause.empty), reason);
+	};
+
+	it.live("a journal that cannot be opened leaves the verdict ok and warns once, the failure in the cause", () =>
 		withAction({ ...GOOD, ".cache": "a file, so the journal's directory cannot be made" }, (cwd) =>
 			Effect.gen(function* () {
-				const { answer, lines } = yield* warnings(run(cwd));
+				const { answer, entries } = yield* warnings(run(cwd));
 				assert.strictEqual(answer.verdict, "ok");
 				assert.isUndefined(answer.previous);
-				assert.lengthOf(lines, 1, lines.join("\n"));
-				assert.include(lines[0], ".cache/effected/build.jsonl");
+				assertJournalWarning(entries, join(cwd, ".cache"));
 			}),
 		),
 	);
 
-	it.live("a check whose journal is there but cannot be read warns once, naming the file and the reason", () =>
+	it.live("a check whose journal is there but cannot be read warns once, the failure in the cause", () =>
 		withAction({ ...GOOD, ".cache/effected/build.jsonl/in-the-way": "the journal's path is a directory" }, (cwd) =>
 			Effect.gen(function* () {
-				const { answer, lines } = yield* warnings(run(cwd, { persist: true, check: true }));
+				const { answer, entries } = yield* warnings(run(cwd, { persist: true, check: true }));
 				assert.isUndefined(answer.previous);
-				assert.lengthOf(lines, 1, lines.join("\n"));
-				assert.include(lines[0], ".cache/effected/build.jsonl");
+				assertJournalWarning(entries, "FileSystem.");
 			}),
 		),
 	);
@@ -164,8 +178,8 @@ describe("ActionRun.run progress and journal", () => {
 	it.live("a check in a tree that never built, and a build that journals, warn about nothing", () =>
 		withAction(GOOD, (cwd) =>
 			Effect.gen(function* () {
-				assert.deepStrictEqual((yield* warnings(run(cwd, { persist: true, check: true }))).lines, []);
-				assert.deepStrictEqual((yield* warnings(run(cwd))).lines, []);
+				assert.deepStrictEqual((yield* warnings(run(cwd, { persist: true, check: true }))).entries, []);
+				assert.deepStrictEqual((yield* warnings(run(cwd))).entries, []);
 			}),
 		),
 	);

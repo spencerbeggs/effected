@@ -1,6 +1,6 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Layer, Redacted, Schema } from "effect";
+import { Effect, Layer, Redacted, Result, Schema } from "effect";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { GitHubGraphQLError, GraphQLDocument } from "../src/GraphQL.js";
@@ -161,4 +161,15 @@ describe("GitHubGraphQLError.fromThrowable keeps a credential-free cause", () =>
 			),
 		);
 	}
+
+	it("a thrown response failure whose cause is JSON.parse's error does not quote the body", () => {
+		const parsed = Result.try(() => JSON.parse("s3cretBody-4f1d") as unknown);
+		if (Result.isSuccess(parsed)) return assert.fail("expected JSON.parse to refuse the text");
+		const thrown = Object.assign(new Error("bad answer", { cause: parsed.failure }), { response: { status: 200 } });
+		const error = GitHubGraphQLError.fromThrowable("lookup", thrown, 0);
+		assert.instanceOf((error.cause as Error).cause, SyntaxError);
+		assertNoSecret(error, ["s3cretBo"]);
+		// JSON.parse's error on its own, whose message is also the failure's reason.
+		assertNoSecret(GitHubGraphQLError.fromThrowable("lookup", parsed.failure, 0), ["s3cretBo"]);
+	});
 });

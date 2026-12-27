@@ -10,6 +10,13 @@
 * Updated An upgrade-ledger entry is one change, selected by the versions a consumer's upgrade crosses
 * Updated The effected schema commands: build, check and validate
 * Updated construct-annotations.json
+* Updated @effected/crypto
+* Updated @effected/github
+* Updated @effected/github sends every request through the application's HttpClient
+* Updated @effected/http
+* Updated Error handling standards
+* Updated Observability standards
+* Updated npm
 
 ## 2026-12-26
 

@@ -76,7 +76,12 @@ export class NoMatchingVersionError extends Schema.TaggedError<NoMatchingVersion
 	constraint: Schema.String,
 	/** The lifecycle phases the search was restricted to. Node only. */
 	phases: Schema.optionalKey(Schema.Array(NodePhase)),
-}) {}
+}) {
+	override get message(): string {
+		const where = this.phases?.length ? ` in the phases ${this.phases.join(", ")}` : "";
+		return `no ${this.runtime} release matches "${this.constraint}"${where}`;
+	}
+}
 
 /**
  * An explicit `defaultVersion` was asked for and nothing matched it.
@@ -101,7 +106,11 @@ export class UnresolvableDefaultError extends Schema.TaggedError<UnresolvableDef
 		/** The range the caller asked to treat as the default. */
 		defaultVersion: Schema.String,
 	},
-) {}
+) {
+	override get message(): string {
+		return `no ${this.runtime} release matches the default version "${this.defaultVersion}"`;
+	}
+}
 
 /**
  * Fresh data was required and could not be obtained.
@@ -117,4 +126,8 @@ export class FreshnessError extends Schema.TaggedError<FreshnessError>()("Freshn
 	runtime: Runtime,
 	/** The underlying transport or parse failure. */
 	cause: Schema.Defect(),
-}) {}
+}) {
+	override get message(): string {
+		return `fresh ${this.runtime} release data was required, and the live feed could not provide it`;
+	}
+}

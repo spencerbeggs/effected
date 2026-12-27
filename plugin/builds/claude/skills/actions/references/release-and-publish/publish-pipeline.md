@@ -283,6 +283,12 @@ exists specifically because npm succeeding at `pack` while the tarball
 can't be read back for hashing is not "npm pack failed." The SHA-256 itself
 comes from core `Digest`, which has no typed failure.
 
+`PublishError.message` names the step, the subject and the exit code, never
+what npm or pnpm printed. That is on `error.output`, and
+`error.messageWithOutput()` appends its last 2000 characters. To show it in the
+run log, write it through `Console`, never through `Effect.log*` inside a span,
+which records the line as a span event.
+
 `Digest.Digest` is not in any platform `*Services` bundle: provide
 `NodeCrypto.layerDigest` (`@effect/platform-node`) or core's
 `Digest.layerWebCrypto` beside `NodeServices.layer`.

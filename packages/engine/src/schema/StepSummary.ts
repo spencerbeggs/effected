@@ -2,7 +2,7 @@
 // `GITHUB_STEP_SUMMARY`, when the environment declares one. A failure here is
 // never fatal to the run it is reporting on — it is logged and swallowed.
 
-import { Config, Effect, FileSystem, Option } from "effect";
+import { Cause, Config, Effect, FileSystem, Option } from "effect";
 
 // `ConfigProvider` is a `Context.Reference` defaulting to `fromEnv()`, so the
 // read never enters `R`; a test swaps the provider. An empty string is
@@ -39,7 +39,10 @@ export class StepSummary {
 			return true;
 		}).pipe(
 			Effect.catch((error) =>
-				Effect.logWarning("StepSummary.append: could not update GITHUB_STEP_SUMMARY", error).pipe(Effect.as(false)),
+				// The failure goes in the entry's cause, which an application's redactor rewrites, never in its message.
+				Effect.logWarning("StepSummary.append: could not update GITHUB_STEP_SUMMARY", Cause.fail(error)).pipe(
+					Effect.as(false),
+				),
 			),
 		);
 	});

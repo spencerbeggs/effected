@@ -203,6 +203,18 @@ describe("effected schema", () => {
 		}),
 	);
 
+	it.effect("--log-level debug keeps the whole load failure, its stack included, on stderr", () =>
+		Effect.gen(function* () {
+			const { code, err } = yield* runCli([...schema("build"), "--log-level", "debug"], {
+				deps: depsFor(basicConfig(), { importModule: () => Promise.reject(new Error("boom\n    at somewhere")) }),
+				seed: { [CONFIG_PATH]: "" },
+			});
+			assert.strictEqual(code, 2);
+			assert.include(report(err), "the schemastore config failed to load: ");
+			assert.include(report(err), "at somewhere");
+		}),
+	);
+
 	it.effect("a version mismatch exits 2 naming both versions, and writes nothing", () =>
 		Effect.gen(function* () {
 			const { code, out, err, volume } = yield* runCli(schema("build"), {

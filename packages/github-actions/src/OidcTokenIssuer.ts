@@ -331,7 +331,8 @@ export interface OidcTokenIssuerShape {
 /**
  * Keeps the raw JWT out of the span that issues it: the span ends with a stand-in, and the caller still receives the
  * token. A span ends with what its effect answers, and a tracer can read it. Each failure passes as
- * it is: none holds the token, though the cause for a body that is not JSON quotes a few characters of that body.
+ * it is: none holds the token, since every kept cause goes through `HttpRedaction.cause`, which also drops the piece of
+ * a body that `JSON.parse` quotes.
  */
 const veiled = veil((error) => error);
 

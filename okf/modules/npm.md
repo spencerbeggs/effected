@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T19:41:38Z
+  at: 2026-12-27T01:28:50Z
 x-okfit-integrity:
   generated:
-    body: f53059c4308563ed
+    body: a4fe831fcc5b54af
 ---
 
 # npm
@@ -33,7 +33,7 @@ This package was pure until 2026-07-25, when the registry/tarball/publish servic
 Module-per-concept in `src/`, no barrels below `index.ts`. The placements that are decisions rather than mechanics:
 
 - `WorkspaceResolver.ts` owns `DependencyResolutionError` (both resolvers raise it); `CatalogResolver.ts` imports it and `CatalogAssemblyError` (its `standIn` reads both at runtime), and neither imports `CatalogResolver.ts`, so the edges run one way and `noImportCycles` stays satisfied.
-- `CatalogAssemblyError.ts` and `PublishError.ts` are leaf modules, not residents of the module that raises them, because two modules must reference each without an import cycle. `PublishError.kind` is `auth | pack | publish | output | digest | executor`; `digest` exists because npm succeeding while the tarball cannot be read back is not "npm pack failed".
+- `CatalogAssemblyError.ts` and `PublishError.ts` are leaf modules, not residents of the module that raises them, because two modules must reference each without an import cycle. `PublishError.kind` is `auth | pack | publish | output | digest | executor`; `digest` exists because npm succeeding while the tarball cannot be read back is not "npm pack failed". `PublishError.message` names the step, the subject and the exit code and never what npm or pnpm printed: that stays on `output`, and `messageWithOutput()` appends its last 2000 characters.
 - `index.ts` owns the composite `Default` layer (both no-op resolver layers merged), the cycle-free home for the merge.
 - `NpmWorkspacePatterns.ts` is the public face of npm's `workspaces` pattern rules; the engine, with its hostile-input ceilings, is `internal/workspacePatterns.ts`, and its failure is the leaf `NpmWorkspacePatternsError.ts`. See [the section below](#npm-workspace-patterns).
 - `internal/npmLog.ts` holds the two pure readers of npm's `--loglevel=silly` stderr — the `PublishOutcome.auth` classifier and the `PublishError.output` filter — so both are table-tested without a spawner.

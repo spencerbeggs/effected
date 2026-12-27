@@ -22,7 +22,7 @@ in_ci || bash "$ROOT/plugin/scripts/check-construct-index.sh" || exit 1
 # `pnpm plugin:check` in release.yml's on-build gate.
 if ! in_ci && ! (cd "$ROOT/plugin" && pnpm exec pluginfinity build --check >/dev/null 2>&1); then
 	echo "plugin: plugin/builds is out of date with its source - push blocked." >&2
-	echo "  Rebuild and commit: pnpm build --filter @effected/ai-plugin" >&2
+	echo "  Rebuild and commit: pnpm build --filter @effected/ai-plugins" >&2
 	exit 1
 fi
 

@@ -56,7 +56,6 @@ when it serializes or inspects `span.status.exit`. Wrap its layer in `TelemetryR
 | :-- | :-- |
 | `effected.files.AtomicFile.readText`, `.readFileStringOption` | The file's text |
 | `effected.files.AtomicFile.readBytes`, `.readPrefix` | The file's bytes |
-| `effected.http.ResponseBody.readLimitedText`, `.readLimited` | The response body, as text or bytes |
 | `effected.github.GitHubClient.request`, `.requestDecoded`, `.paginate`, `.graphql` | The API's response data |
 | `effected.github.GitHubContent.getFile` | The repository file's text |
 | `effected.github.WorkflowArtifact.download` | The artifact archive's bytes |
@@ -114,6 +113,10 @@ const NoHttpSpans = Layer.succeed(HttpClient.TracerDisabledWhen, () => true)
 ```
 
 Merge `NoHttpSpans` into the telemetry layer you hand the carrier.
+
+A request whose exchange is itself a credential has no client span: `GitHubApp.token` and `.revoke`, every
+`GitHubUserAuth` call and `OidcTokenIssuer.token`. Neither do the requests of `WorkflowArtifact.download`, whose
+address is signed. The operation's own span times those.
 
 While a tracer is live, core's `HttpClient` also sends `traceparent` and `b3` headers on every request. None of the
 kit's clients sends them: each of the packages above turns propagation off for its own requests. Your own requests

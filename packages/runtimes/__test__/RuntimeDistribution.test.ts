@@ -615,11 +615,11 @@ describe("module isolation", () => {
 		});
 	});
 
-	// So does the checksum helper: it needs HttpClient and the HTTP metrics, and no resolver, GitHub client or release
+	// So does the checksum helper: it needs HttpClient, the HTTP metrics and the URL an error message shows, and no resolver, GitHub client or release
 	// snapshot. It reads a distribution structurally, so it does not even reach the tables.
 	it("the checksum entry reaches the HTTP metrics alone, never the resolvers, the GitHub client or snapshots", () => {
 		assert.deepStrictEqual(reach("checksum.ts"), {
-			files: ["RuntimeChecksum.ts", "checksum.ts", "internal/metrics.ts"],
+			files: ["RuntimeChecksum.ts", "checksum.ts", "internal/metrics.ts", "internal/shownUrl.ts"],
 			packages: ["@effected/crypto", "@effected/http", "effect", "effect/http"],
 		});
 	});

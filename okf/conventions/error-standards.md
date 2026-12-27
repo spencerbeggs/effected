@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/store/__test__/StoreLifecycle.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-28T03:36:18Z
+  at: 2026-12-27T01:28:50Z
 x-okfit-integrity:
   generated:
-    body: b9fa917f9be1b04b
+    body: 1a035040bbb9e7e3
 ---
 
 # Error handling standards
@@ -289,7 +289,12 @@ serializer or consumer code that walks the object. Any kit error that keeps an
 HTTP error, request, response or URL keeps it through
 `@effected/crypto`'s `HttpRedaction.cause` (or `.url` for a bare URL string).
 The copy keeps the method, the redacted URL, the status and the
-non-sensitive headers a person needs to debug, and drops the body.
+non-sensitive headers a person needs to debug, and drops the body. The same
+call holds for the `SyntaxError` of a kit site that runs `JSON.parse` on a
+response or a token: its message quotes the text it refused, so
+`HttpRedaction.cause` replaces it with one that reads `invalid JSON`. A
+`Schema.fromJsonString` decode needs no scrub, because its `SchemaError` holds
+no input.
 `HttpRedaction` is pure and depends on `effect` alone, so taking it as a
 regular dependency adds no transitive weight. Test such a site by walking
 every string reachable from the error, core `Headers` included, against a

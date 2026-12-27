@@ -1,3 +1,4 @@
+import { HttpRedaction } from "@effected/crypto";
 import { Effect, Option, Schema, Stream } from "effect";
 import type { GitHubClientShape } from "./GitHubClient.js";
 import { retryAfterMillisFrom } from "./internal/headers.js";
@@ -103,7 +104,9 @@ export class GitHubGraphQLError extends Schema.TaggedError<GitHubGraphQLError>()
 	 * dropped, and every credential-bearing header reads `REDACTED`.
 	 */
 	static fromThrowable(operation: string, error: unknown, nowMillis: number): GitHubGraphQLError {
-		const record = typeof error === "object" && error !== null ? (error as Record<string, unknown>) : undefined;
+		// The error `JSON.parse` throws quotes the answer it refused, and its message would be read as the reason.
+		const source = error instanceof SyntaxError ? HttpRedaction.cause(error) : error;
+		const record = typeof source === "object" && source !== null ? (source as Record<string, unknown>) : undefined;
 		const status = typeof record?.status === "number" ? record.status : undefined;
 		const headers = asRecord(record?.headers) ?? asRecord(asRecord(record?.response)?.headers);
 		const entries = readEntries(record?.errors);
@@ -112,7 +115,7 @@ export class GitHubGraphQLError extends Schema.TaggedError<GitHubGraphQLError>()
 				? entries.map((entry) => entry.message).join("; ")
 				: typeof record?.message === "string"
 					? record.message
-					: String(error);
+					: String(source);
 		const retryAfterMillis = retryAfterMillisFrom(headers, nowMillis);
 		return new GitHubGraphQLError({
 			kind: classify(status, entries, reason, retryAfterMillis),
@@ -121,7 +124,7 @@ export class GitHubGraphQLError extends Schema.TaggedError<GitHubGraphQLError>()
 			errors: entries,
 			...(retryAfterMillis !== undefined ? { retryAfterMillis } : {}),
 			// Read above off the original; only a redacted copy is kept.
-			cause: scrubThrowable(error),
+			cause: scrubThrowable(source),
 		});
 	}
 }

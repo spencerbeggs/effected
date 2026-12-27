@@ -1,8 +1,9 @@
-import { ByteSize, Effect, Stream } from "effect";
+import { ByteSize, Effect, Predicate, Stream } from "effect";
 import type { HttpIncomingMessage } from "effect/http";
 import { HttpBodyDecodeError } from "./HttpBodyDecodeError.js";
 import { HttpBodyTooLargeError } from "./HttpBodyTooLargeError.js";
 import { Attr } from "./internal/telemetry.js";
+import { unveiled, veil } from "./internal/veil.js";
 
 /**
  * Options for {@link ResponseBody.readLimited} and {@link ResponseBody.readLimitedText}.
@@ -40,6 +41,29 @@ const read = <E>(
 	);
 };
 
+/** The `_tag` of a tagged value: a name written in code, never text that came with the message. */
+const tagOf = (value: unknown): string | undefined =>
+	Predicate.hasProperty(value, "_tag") && typeof value._tag === "string" ? value._tag : undefined;
+
+/** What a read's span ends with in place of an error this package did not make: its tag, and its reason's tag. */
+class BodyReadFailure extends Error {
+	declare readonly reason?: { readonly _tag: string };
+	constructor(error: unknown) {
+		const reason = Predicate.hasProperty(error, "reason") ? tagOf(error.reason) : undefined;
+		super(`the message body could not be read${reason === undefined ? "" : ` (${reason})`}`);
+		this.name = tagOf(error) ?? (error instanceof Error ? error.name : "Error");
+		if (reason !== undefined) this.reason = { _tag: reason };
+	}
+}
+
+/**
+ * Keeps the message out of the span that reads it: the body, and a stream's error, which for core's messages holds the
+ * live request and its `authorization` header. The caller still receives both. This package's own errors hold neither.
+ */
+const veiled = veil((error) =>
+	error instanceof HttpBodyTooLargeError || error instanceof HttpBodyDecodeError ? error : new BodyReadFailure(error),
+);
+
 // Resolves and records the cap on the current span.
 const limitOf = (options: ResponseBodyReadOptions): Effect.Effect<ByteSize.ByteSize> =>
 	Effect.sync(() => ByteSize.fromInputUnsafe(options.maxBytes)).pipe(
@@ -63,6 +87,11 @@ const limitOf = (options: ResponseBodyReadOptions): Effect.Effect<ByteSize.ByteS
  * (`HttpClientError` for a client response) in its error channel beside
  * {@link HttpBodyTooLargeError}. There is no `node:` import, so it runs on
  * Cloudflare Workers.
+ *
+ * The span of a read never holds the body, nor the stream's own error, whose
+ * request can carry an `authorization` header: a failed one ends with a
+ * stand-in that names the error's tag and its reason's tag. The caller
+ * receives the body and the error unchanged.
  *
  * @public
  */
@@ -103,10 +132,13 @@ export class ResponseBody {
 	static readonly readLimited: <E>(
 		message: HttpIncomingMessage.HttpIncomingMessage<E>,
 		options: ResponseBodyReadOptions,
-	) => Effect.Effect<Uint8Array, E | HttpBodyTooLargeError> = Effect.fn("effected.http.ResponseBody.readLimited")(
-		function* <E>(message: HttpIncomingMessage.HttpIncomingMessage<E>, options: ResponseBodyReadOptions) {
+	) => Effect.Effect<Uint8Array, E | HttpBodyTooLargeError> = unveiled(
+		Effect.fn("effected.http.ResponseBody.readLimited")(function* <E>(
+			message: HttpIncomingMessage.HttpIncomingMessage<E>,
+			options: ResponseBodyReadOptions,
+		) {
 			return yield* read(message, yield* limitOf(options));
-		},
+		}, veiled),
 	);
 
 	/**
@@ -122,13 +154,16 @@ export class ResponseBody {
 	static readonly readLimitedText: <E>(
 		message: HttpIncomingMessage.HttpIncomingMessage<E>,
 		options: ResponseBodyReadOptions,
-	) => Effect.Effect<string, E | HttpBodyTooLargeError | HttpBodyDecodeError> = Effect.fn(
-		"effected.http.ResponseBody.readLimitedText",
-	)(function* <E>(message: HttpIncomingMessage.HttpIncomingMessage<E>, options: ResponseBodyReadOptions) {
-		const bytes = yield* read(message, yield* limitOf(options));
-		return yield* Effect.try({
-			try: () => utf8.decode(bytes),
-			catch: (cause) => HttpBodyDecodeError.make({ cause }),
-		});
-	});
+	) => Effect.Effect<string, E | HttpBodyTooLargeError | HttpBodyDecodeError> = unveiled(
+		Effect.fn("effected.http.ResponseBody.readLimitedText")(function* <E>(
+			message: HttpIncomingMessage.HttpIncomingMessage<E>,
+			options: ResponseBodyReadOptions,
+		) {
+			const bytes = yield* read(message, yield* limitOf(options));
+			return yield* Effect.try({
+				try: () => utf8.decode(bytes),
+				catch: (cause) => HttpBodyDecodeError.make({ cause }),
+			});
+		}, veiled),
+	);
 }

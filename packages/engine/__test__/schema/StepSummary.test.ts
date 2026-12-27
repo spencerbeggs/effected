@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
-import { ConfigProvider, Effect, FileSystem, PlatformError } from "effect";
+import { Cause, ConfigProvider, Effect, FileSystem, Logger, Option, PlatformError, References } from "effect";
 import { StepSummary } from "../../src/schema/StepSummary.js";
 
 // The env is a `ConfigProvider`, swapped per test; an empty record is the
@@ -85,6 +85,48 @@ describe("StepSummary.append", () => {
 			),
 			Effect.provide(env({ GITHUB_STEP_SUMMARY: "/summary.md" })),
 		),
+	);
+
+	it.effect("carries the failure as the log entry's cause, and a plain string as its message", () =>
+		Effect.gen(function* () {
+			const failure = PlatformError.systemError({
+				_tag: "PermissionDenied",
+				module: "FileSystem",
+				method: "writeFile",
+				pathOrDescriptor: "/summary.md",
+			});
+			const entries: Array<{
+				readonly level: string;
+				readonly message: unknown;
+				readonly cause: Cause.Cause<unknown>;
+				readonly annotations: Readonly<Record<string, unknown>>;
+			}> = [];
+			const logger = Logger.make((entry) => {
+				entries.push({
+					level: entry.logLevel,
+					message: entry.message,
+					cause: entry.cause,
+					annotations: { ...entry.fiber.getRef(References.CurrentLogAnnotations) },
+				});
+			});
+			const appended = yield* StepSummary.append("hello\n").pipe(
+				Effect.provide([
+					MemoryFileSystem.layerWith({ "/summary.md": "" }, { faults: { writeFile: () => Effect.fail(failure) } }),
+					env({ GITHUB_STEP_SUMMARY: "/summary.md" }),
+					Logger.layer([logger]),
+				]),
+			);
+
+			assert.isFalse(appended);
+			assert.lengthOf(entries, 1);
+			const [entry] = entries;
+			if (entry === undefined) return assert.fail("no entry");
+			assert.strictEqual(entry.level, "Warn");
+			assert.deepStrictEqual(entry.message, ["StepSummary.append: could not update GITHUB_STEP_SUMMARY"]);
+			// The summary file is a filesystem location, which no annotation records.
+			assert.deepStrictEqual(entry.annotations, {});
+			assert.strictEqual(Option.getOrUndefined(Cause.findErrorOption(entry.cause)), failure);
+		}),
 	);
 
 	it.effect("logs a warning and returns false when the read fails", () =>

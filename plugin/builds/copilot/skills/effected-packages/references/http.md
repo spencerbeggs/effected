@@ -66,4 +66,4 @@ const client = Effect.map(HttpClient.HttpClient, (http) =>
 - **Check the status first.** The read does not look at the status: pipe the client through `HttpClient.filterStatusOk`, or check `response.status`, before reading.
 - **An absent body fails as the stream does.** A response with no body (a `204`, a `HEAD`) fails with core's `HttpClientError`, reason `EmptyBodyError`, from `response.stream`; a present, empty body reads as no bytes.
 - **The cap counts decoded bytes.** A client that decompresses (fetch does) yields decoded bytes, while `content-length` counts the bytes on the wire.
-- **Keep a stream error through `HttpRedaction.cause`** (from `@effected/crypto`) if your own error keeps it: core's `HttpClientError` holds the live request, credentials included.
+- **Keep a stream error through `HttpRedaction.cause`** (from `@effected/crypto`) if your own error keeps it: core's `HttpClientError` holds the live request, credentials included. The read's own span ends without it, and without the body: only your spans above it can still carry the error.

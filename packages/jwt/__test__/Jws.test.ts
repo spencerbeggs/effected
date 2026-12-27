@@ -2,7 +2,7 @@ import { createHmac, createPublicKey, generateKeyPairSync, sign as nodeSign, ver
 import { inspect } from "node:util";
 import { assert, layer } from "@effect/vitest";
 import { SpanCapture } from "@effected/testing";
-import { Effect, Exit, Option, Result, Schema } from "effect";
+import { Cause, Effect, Exit, Option, Redacted, Result, Schema } from "effect";
 import { CryptoError, Signature } from "effect/crypto";
 import * as Base64Url from "effect/encoding/Base64Url";
 import { Jwk as CoreJwk } from "effect/jose";
@@ -283,6 +283,26 @@ layer(CryptoLive, { buildPerTest: true })("Jws.sign", (it) => {
 		Effect.gen(function* () {
 			const pair = yield* JwtKey.generate("ES256");
 			assert.strictEqual(yield* reasonOf(Jws.sign({ iat: 1n }, pair.signing)), "malformed");
+		}),
+	);
+
+	it.effect("a verified payload that is not JSON is malformed, and quoted nowhere in the error", () =>
+		Effect.gen(function* () {
+			const pem = generateKeyPairSync("ec", {
+				namedCurve: "P-256",
+				privateKeyEncoding: { type: "pkcs8", format: "pem" },
+				publicKeyEncoding: { type: "spki", format: "pem" },
+			}).privateKey;
+			const input = `${segment({ alg: "ES256" })}.${Base64Url.encode("s3cretPayload-4f1d")}`;
+			const signature = nodeSign("sha256", Buffer.from(input), { key: pem, dsaEncoding: "ieee-p1363" });
+			const verification = yield* JwtKey.verificationOf(
+				yield* JwtKey.fromPkcs8Pem(Redacted.make(pem), { alg: "ES256" }),
+			);
+			const error = yield* Effect.flip(Jws.verify(`${input}.${Base64Url.encode(signature)}`, verification));
+			assert.strictEqual(error.reason, "malformed");
+			assert.instanceOf(error.cause, SyntaxError);
+			assert.notInclude(inspect(error, { depth: null, showHidden: true }), "s3cretPa");
+			assert.notInclude(Cause.pretty(Cause.fail(error)), "s3cretPa");
 		}),
 	);
 

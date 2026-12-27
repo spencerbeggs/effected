@@ -6,6 +6,7 @@ import { HttpMetrics, ResponseBody } from "@effected/http";
 import { Duration, Effect, Option, Schedule, Schema } from "effect";
 import { HttpClient } from "effect/http";
 import { outbound, outboundClient } from "./internal/metrics.js";
+import { shownUrl } from "./internal/shownUrl.js";
 
 /**
  * Where a checksum file is, and which entry in it to read: the shape of a
@@ -91,7 +92,7 @@ export class ChecksumFetchError extends Schema.TaggedError<ChecksumFetchError>()
 			status: `answered HTTP ${this.status ?? "status outside 2xx"}`,
 			"too-large": `is larger than ${MAX_BYTES} bytes`,
 		}[this.reason];
-		return `the checksum file ${this.url} ${what}`;
+		return `the checksum file ${shownUrl(this.url)} ${what}`;
 	}
 }
 
@@ -128,7 +129,7 @@ export class ChecksumFileError extends Schema.TaggedError<ChecksumFileError>()("
 			missing: `has no entry for ${this.name}`,
 			ambiguous: `has more than one entry for ${this.name}`,
 		}[this.reason];
-		return `the checksum file ${this.url} ${what}`;
+		return `the checksum file ${shownUrl(this.url)} ${what}`;
 	}
 }
 
