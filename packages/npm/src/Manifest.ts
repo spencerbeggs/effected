@@ -11,12 +11,12 @@
 // fields are validated; every other top-level field rides through `rest`
 // untouched and flattens back to the top level on encode.
 
+import { sealSpan, unveiled, veil } from "@effected/telemetry";
 import { Effect, Option, Schema, SchemaTransformation } from "effect";
 import type { CatalogAssemblyError } from "./CatalogAssemblyError.js";
 import { CatalogResolver } from "./CatalogResolver.js";
 import { DependencyField } from "./DependencySection.js";
 import { DependencySpecifier } from "./DependencySpecifier.js";
-import { unveiled, veil } from "./internal/veil.js";
 import type { DependencyResolutionError } from "./WorkspaceResolver.js";
 import { WorkspaceResolver } from "./WorkspaceResolver.js";
 
@@ -181,7 +181,7 @@ export class Manifest extends Schema.Class<Manifest>("Manifest")({
 		return yield* Schema.decodeUnknownEffect(Manifest.schema)(input).pipe(
 			Effect.catchTag("SchemaError", (cause) => new ManifestDecodeError({ cause })),
 		);
-	});
+	}, sealSpan);
 
 	/**
 	 * Whether any of the four dependency fields carries a `catalog:` or
@@ -252,7 +252,7 @@ export class Manifest extends Schema.Class<Manifest>("Manifest")({
 // The resolution walk behind `Manifest.resolve`, module-private so the
 // instance method carries a named span (`Effect.fn` wraps functions; the
 // method delegates — the Package.ts house pattern). The span is veiled (see
-// `internal/veil.ts`): a catalog resolver may run a subprocess, and its
+// `veil` in `@effected/telemetry`): a catalog resolver may run a subprocess, and its
 // assembly failure carries what the child printed on its `cause`, which every
 // span the error crosses would otherwise end holding.
 const resolveManifest = unveiled(

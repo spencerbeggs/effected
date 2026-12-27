@@ -1,5 +1,6 @@
 import type { JwksResolver, JwtError } from "@effected/jwt";
 import { Oidc } from "@effected/oidc";
+import { sealSpan } from "@effected/telemetry";
 import type { Duration } from "effect";
 import { Effect, Schema, SchemaTransformation } from "effect";
 import type { Signature } from "effect/crypto";
@@ -180,7 +181,7 @@ const verify = Effect.fn("effected.github.ActionsOidc.verify")(function* (
 		claims: ActionsOidcClaimsFromWire,
 		clockTolerance: options.clockTolerance,
 	});
-});
+}, sealSpan);
 
 const testClaims = (overrides: Readonly<Record<string, unknown>> = {}): Record<string, unknown> => ({
 	iss: ISSUER,
@@ -233,8 +234,8 @@ const testClaims = (overrides: Readonly<Record<string, unknown>> = {}): Record<s
  * are refused as `wrongIssuer`.
  *
  * This module does not reach the REST transport: a service that only verifies tokens
- * links `@effected/oidc` and `@effected/jwt` and nothing else from this
- * package.
+ * links `@effected/oidc`, `@effected/jwt` and `@effected/telemetry` and
+ * nothing else from this package.
  *
  * @example
  * ```ts

@@ -2,6 +2,7 @@ import type { Audience, TerminalEnv } from "@effected/env";
 import { CommandNeutralizer } from "@effected/github-commands";
 import type { Distribution, TelemetryRedactor } from "@effected/kit";
 import { TelemetryRedaction, withDistribution, withDistributionVersion } from "@effected/kit";
+import { errorTypeOf, sealSpan } from "@effected/telemetry";
 import type { FileSystem, Path, Stdio, Terminal } from "effect";
 import { Cause, Effect, Exit, Layer, Logger, MutableRef, Option, Runtime, Scope, Tracer } from "effect";
 import type { Command, Flag, GlobalFlag } from "effect/cli";
@@ -16,7 +17,6 @@ import { CliLog, envBuildLogLayer, platformLogLayer } from "./CliLog.js";
 import { CliLogger, makeCliLogger } from "./CliLogger.js";
 import { sanitize } from "./Fmt.js";
 import { ExitRequested } from "./internal/ExitRequested.js";
-import { errorTypeOf } from "./internal/errorType.js";
 import type { FailureTarget } from "./internal/failureTarget.js";
 import {
 	FailureTargetCell,
@@ -63,6 +63,7 @@ const telemetryLayer = <R>(telemetry: TelemetryOption<R>): Layer.Layer<never, un
  */
 const withRunSpan = <A, E, R>(program: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
 	Effect.flatten(
+		// span-seal-allow: `sealSpan` ends the body below, before the run span is provided as the parent.
 		Effect.useSpan("effected.cli_kit.CliRuntime.main", (span) =>
 			Effect.exit(program).pipe(
 				Effect.flatMap((exit): Effect.Effect<Exit.Exit<A, E>, E> => {
@@ -71,6 +72,7 @@ const withRunSpan = <A, E, R>(program: Effect.Effect<A, E, R>): Effect.Effect<A,
 					const failed = Effect.failCause(exit.cause);
 					return type === undefined ? failed : Effect.andThen(Effect.annotateCurrentSpan("error.type", type), failed);
 				}),
+				sealSpan,
 				Effect.provideService(Tracer.ParentSpan, span),
 			),
 		),

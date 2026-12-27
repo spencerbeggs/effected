@@ -1,6 +1,6 @@
 // The ./schema entry runs on workerd: a Cloudflare Worker reads a repository's publish shape and versioning through
-// it. So neither its source graph nor its built graph may reach a `node:` module, another kit package, or this
-// package's filesystem-backed modules. The source graph is walked without type-only statements, which the compiler
+// it. So neither its source graph nor its built graph may reach a `node:` module, a kit package other than
+// `@effected/telemetry` (which depends only on `effect`), or this package's filesystem-backed modules. The source graph is walked without type-only statements, which the compiler
 // erases: the entry re-exports `VersioningStrategy.detect`'s requirement closure as types alone. The built graph is
 // read from the build the root vitest setup refreshes.
 
@@ -58,7 +58,7 @@ describe("the ./schema entry", () => {
 		);
 	});
 
-	it("its source graph reaches effect only, and no filesystem-backed module of the package", () => {
+	it("its source graph reaches effect and telemetry only, and no filesystem-backed module of the package", () => {
 		const graph = ModuleGraph.walk(resolve(SRC, "schema.ts"), { extension: ".ts", typeImports: false });
 		assert.deepStrictEqual(
 			graph.modules.map((file) => file.slice(SRC.length + 1)),
@@ -71,11 +71,11 @@ describe("the ./schema entry", () => {
 				"schema.ts",
 			].sort(),
 		);
-		assert.deepStrictEqual(graph.packages, ["effect"]);
+		assert.deepStrictEqual(graph.packages, ["@effected/telemetry", "effect"]);
 		assert.deepStrictEqual(ModuleGraph.nodeImports(graph), []);
 	});
 
-	it("its built graph reaches effect only", () => {
+	it("its built graph reaches effect and telemetry only", () => {
 		const graph = ModuleGraph.walk(join(BUILT, "schema.js"));
 		assert.isTrue(graph.modules.some((file) => file.endsWith("VersioningStrategy.js")));
 		assert.isFalse(
@@ -85,7 +85,7 @@ describe("the ./schema entry", () => {
 				),
 			),
 		);
-		assert.deepStrictEqual(graph.packages, ["effect"]);
+		assert.deepStrictEqual(graph.packages, ["@effected/telemetry", "effect"]);
 		assert.deepStrictEqual(ModuleGraph.nodeImports(graph), []);
 	});
 

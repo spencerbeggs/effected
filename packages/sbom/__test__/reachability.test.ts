@@ -134,7 +134,11 @@ describe("bundle reachability", () => {
 	});
 
 	it("the SBOM half reaches only effect and the kit packages it derives from", () => {
-		assert.deepStrictEqual([...reachableBareImports("Sbom.ts")].sort(), ["@effected/spdx", "effect"]);
+		assert.deepStrictEqual([...reachableBareImports("Sbom.ts")].sort(), [
+			"@effected/spdx",
+			"@effected/telemetry",
+			"effect",
+		]);
 		assert.deepStrictEqual(
 			[...reachableBareImports("SbomMetadataSource.ts")].sort(),
 			["@effected/spdx", "effect"],
@@ -142,12 +146,13 @@ describe("bundle reachability", () => {
 		);
 	});
 
-	it("the statement and provenance models reach nothing but effect and crypto's digest schema", () => {
+	it("the statement and provenance models reach nothing but effect, crypto's digest schema and telemetry", () => {
 		// This is what lets a VERIFIER depend on the shapes alone. `Sha256Digest`
-		// is `@effected/crypto`'s `Sha256Hex`, and crypto peers only `effect`.
+		// is `@effected/crypto`'s `Sha256Hex`; crypto and `@effected/telemetry`, which seals
+		// the spans, peer only `effect`.
 		assert.deepStrictEqual(
 			[...reachableBareImports("InTotoStatement.ts")].sort(),
-			["@effected/crypto", "effect"],
+			["@effected/crypto", "@effected/telemetry", "effect"],
 			"InTotoStatement.ts",
 		);
 		for (const entry of ["SlsaProvenance.ts", "NtiaReport.ts"]) {

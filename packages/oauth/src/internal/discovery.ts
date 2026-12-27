@@ -1,4 +1,6 @@
 // Finding an issuer's endpoints in the metadata it publishes.
+
+import { sealSpan } from "@effected/telemetry";
 import type { Duration } from "effect";
 import { Effect, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
@@ -68,4 +70,4 @@ export const discover = Effect.fn("effected.oauth.OAuthMetadata.discover")(funct
 		return yield* metadataError(issuer, "no_s256", "the issuer does not support the S256 code challenge");
 	}
 	return endpoints;
-});
+}, sealSpan);

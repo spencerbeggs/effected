@@ -17,6 +17,7 @@ import type {
 	UndeclaredAnnotationKeyError,
 } from "@effected/schemastore";
 import { SchemaFile } from "@effected/schemastore";
+import { sealSpan } from "@effected/telemetry";
 import type { FileSystem, Path, PlatformError } from "effect";
 import { Effect, Layer, Option, Schema } from "effect";
 import { AjvValidator } from "./AjvValidator.js";
@@ -240,5 +241,5 @@ export class SchemaRun {
 			verdict: verdictOf(report),
 			...(Option.isSome(mismatch) ? { versionMismatch: mismatch.value } : {}),
 		});
-	});
+	}, sealSpan);
 }

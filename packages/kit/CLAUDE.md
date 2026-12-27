@@ -14,9 +14,10 @@ capability belongs here versus in `@effected/cli-kit` or a consumer's own
 
 ## Pure tier — one licensed exception, behind `./node`
 
-`effect` is the only peer, and `@effected/source` (pure, itself
-dependency-free) the only regular dependency: `UntrustedText`'s terminal
-character classes, and `purity.test.ts` waives it in that file alone. No
+`effect` is the only peer, and there are two regular dependencies, both pure:
+`@effected/source` (`UntrustedText`'s terminal character classes) and
+`@effected/telemetry` (`ErrorText`'s `causeMessage`). `purity.test.ts` waives
+each in that file alone. No
 `process`, no `node:` import, no platform package — not even as a
 devDependency edge into `src/`. There is no IO here and nothing to provide
 at the edge.
@@ -55,9 +56,8 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   never mistaken for a failure's message. `@effected/cli-kit`'s `Fmt.describe`,
   `Fmt.causeMessage` and `Fmt.errorText` ARE these functions (delegation
   pinned by identity in cli's `Fmt.test.ts`), so a CLI and an MCP server
-  describe a failure alike. `src/internal/causeMessage.ts` is the
-  error-standards verbatim copy (moved here from cli), with its kit-wide
-  `__test__/causeMessage.test.ts`.
+  describe a failure alike. `ErrorText.causeMessage` is `causeMessage`
+  from `@effected/telemetry`, the same function.
 - `src/DurationWords.ts` — `DurationWords` (`format`), `DurationWordsUnit`,
   `DurationWordsOptions`: a duration in words for a sentence (`2 hours 30
   minutes`). `@effected/cli-kit`'s `Fmt.durationWords` IS `format` (identity

@@ -14,6 +14,7 @@
 // The dependency edge runs facade → engine only, so `noImportCycles` stays
 // satisfied.
 
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
 import { composeAllDocuments, composeFirstDocument } from "./internal/composer/document.js";
 import type { RawDiagnostic } from "./internal/diagnostics.js";
@@ -481,8 +482,9 @@ export class Yaml {
 	 * @returns An `Effect` that succeeds with the decoded value, or fails with
 	 *   the aggregate {@link YamlParseError}.
 	 */
-	static readonly parse = Effect.fn("effected.yaml.Yaml.parse")((text: string, options?: YamlParseOptions) =>
-		Effect.fromResult(Yaml.parseResult(text, options)),
+	static readonly parse = Effect.fn("effected.yaml.Yaml.parse")(
+		(text: string, options?: YamlParseOptions) => Effect.fromResult(Yaml.parseResult(text, options)),
+		sealSpan,
 	);
 
 	/**
@@ -504,8 +506,9 @@ export class Yaml {
 	 * @returns An `Effect` that succeeds with one value per document, or fails
 	 *   with the aggregate {@link YamlParseError}.
 	 */
-	static readonly parseAll = Effect.fn("effected.yaml.Yaml.parseAll")((text: string, options?: YamlParseOptions) =>
-		Effect.fromResult(Yaml.parseAllResult(text, options)),
+	static readonly parseAll = Effect.fn("effected.yaml.Yaml.parseAll")(
+		(text: string, options?: YamlParseOptions) => Effect.fromResult(Yaml.parseAllResult(text, options)),
+		sealSpan,
 	);
 
 	/**
@@ -536,6 +539,7 @@ export class Yaml {
 	 */
 	static readonly stringify = Effect.fn("effected.yaml.Yaml.stringify")(
 		(value: unknown, options?: YamlStringifyOptions) => Effect.fromResult(stringifyResultImpl(value, options)),
+		sealSpan,
 	);
 
 	/**

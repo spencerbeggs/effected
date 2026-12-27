@@ -7,6 +7,7 @@
 // typed `YamlParseError`.
 
 import type { SourceIndex } from "@effected/source";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
 import { composeAllDocuments, composeFirstDocument } from "./internal/composer/document.js";
 import { isFatalCode } from "./internal/diagnostics.js";
@@ -135,8 +136,9 @@ export class YamlDocument extends Schema.Class<YamlDocument>("YamlDocument")({
 	 * @returns An `Effect` that succeeds with the {@link YamlDocument}, or fails
 	 *   with {@link YamlParseError}.
 	 */
-	static readonly parse = Effect.fn("effected.yaml.YamlDocument.parse")((text: string, options?: YamlParseOptions) =>
-		Effect.fromResult(YamlDocument.parseResult(text, options)),
+	static readonly parse = Effect.fn("effected.yaml.YamlDocument.parse")(
+		(text: string, options?: YamlParseOptions) => Effect.fromResult(YamlDocument.parseResult(text, options)),
+		sealSpan,
 	);
 
 	/**
@@ -199,6 +201,7 @@ export class YamlDocument extends Schema.Class<YamlDocument>("YamlDocument")({
 	 */
 	static readonly parseAll = Effect.fn("effected.yaml.YamlDocument.parseAll")(
 		(text: string, options?: YamlParseOptions) => Effect.fromResult(YamlDocument.parseAllResult(text, options)),
+		sealSpan,
 	);
 
 	/**
@@ -268,6 +271,7 @@ export class YamlDocument extends Schema.Class<YamlDocument>("YamlDocument")({
 		// not when `stringify()` is called — an unmapped stringifier defect then
 		// dies inside the span rather than throwing out of the method call.
 		return Effect.suspend(() => Effect.fromResult(this.stringifyResult(options))).pipe(
+			sealSpan,
 			Effect.withSpan("effected.yaml.YamlDocument.stringify"),
 		);
 	}

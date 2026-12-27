@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { SourceProcess } from "@effected/testing";
 
 const CHILD = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "module-import-child.mjs");
 
@@ -17,7 +18,10 @@ describe("ModuleImport in a real Node process", () => {
 	}, () => {
 		const dir = realpathSync(mkdtempSync(join(tmpdir(), "module-import-e2e-")));
 		try {
-			const child = spawnSync(process.execPath, [CHILD, dir], { encoding: "utf8", timeout: 20_000 });
+			const child = spawnSync(process.execPath, ["--import", SourceProcess.register, CHILD, dir], {
+				encoding: "utf8",
+				timeout: 20_000,
+			});
 			assert.strictEqual(child.status, 0, child.stderr);
 			assert.deepStrictEqual(JSON.parse(child.stdout), {
 				first: "one",

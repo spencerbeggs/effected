@@ -1,6 +1,7 @@
 // The recorder's signatures name `Git` and `GitShape` through the package's own name, so this entry's declarations
 // refer to the root's types instead of carrying a copy (`dtsExternals` in effected.toml); the runtime `Git` is local.
 import type { GitRunOptions, Git as GitService, GitShape, GitUntrustedOptions } from "@effected/git";
+import { unveil, unveiled, veil } from "@effected/telemetry";
 import type { PlatformError, Scope } from "effect";
 import { Effect, FileSystem, Layer, Path, Predicate, Schema, Semaphore } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -10,7 +11,6 @@ import type { Collected } from "../internal/run.js";
 import { runCollected } from "../internal/run.js";
 import { CurrentBeforeSpawn, CurrentSpawnTrace, SPAWN_CWD_VAR } from "../internal/spawnTrace.js";
 import { tail } from "../internal/tail.js";
-import { unveil, unveiled, veil } from "../internal/veil.js";
 
 /**
  * The config every fixture git process runs with, spelled as `GIT_CONFIG_COUNT` entries so it also reaches the
@@ -346,7 +346,7 @@ const fixtureStandIn = (error: unknown): unknown => {
 	});
 };
 
-/** Applied inside every fixture span: see `internal/veil.ts`. */
+/** Applied inside every fixture span: see `veil` in `@effected/telemetry`. */
 const veiled = veil(fixtureStandIn);
 
 /**

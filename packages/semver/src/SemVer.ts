@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import {
 	Effect,
 	Equal,
@@ -227,8 +228,9 @@ export class SemVer extends Schema.Class<SemVer>("SemVer")({
 	 * @returns the parsed {@link SemVer}. Fails with {@link InvalidVersionError}
 	 * when `input` is not a valid version string.
 	 */
-	static readonly parse = Effect.fn("effected.semver.SemVer.parse")((input: string) =>
-		Effect.fromResult(SemVer.parseResult(input)),
+	static readonly parse = Effect.fn("effected.semver.SemVer.parse")(
+		(input: string) => Effect.fromResult(SemVer.parseResult(input)),
+		sealSpan,
 	);
 
 	// ── Validation ──────────────────────────────────────────────────────

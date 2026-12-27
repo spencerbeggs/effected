@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, Layer, Option, Ref, Schema } from "effect";
 import type { InvalidRangeError, RangeOptions } from "./Range.js";
 import { Range } from "./Range.js";
@@ -177,7 +178,7 @@ export class VersionCache extends Context.Service<VersionCache, VersionCacheShap
 					}
 				}
 				return yield* new UnsatisfiedRangeError({ range, available: arr });
-			});
+			}, sealSpan);
 
 			const locate = (arr: ReadonlyArray<SemVer>, version: SemVer) => {
 				const result = search(arr, version);
@@ -206,12 +207,12 @@ export class VersionCache extends Context.Service<VersionCache, VersionCacheShap
 				latest: Effect.fn("effected.semver.VersionCache.latest")(function* () {
 					const arr = yield* requireNonEmpty;
 					return arr[arr.length - 1];
-				}),
+				}, sealSpan),
 
 				oldest: Effect.fn("effected.semver.VersionCache.oldest")(function* () {
 					const arr = yield* requireNonEmpty;
 					return arr[0];
-				}),
+				}, sealSpan),
 
 				resolve,
 
@@ -221,7 +222,7 @@ export class VersionCache extends Context.Service<VersionCache, VersionCacheShap
 				) {
 					const range = yield* Range.parse(input, options);
 					return yield* resolve(range);
-				}),
+				}, sealSpan),
 
 				filter: (range) => Effect.map(Ref.get(ref), (arr) => arr.filter((v) => range.test(v))),
 
@@ -234,7 +235,7 @@ export class VersionCache extends Context.Service<VersionCache, VersionCacheShap
 						return yield* new VersionNotFoundError({ version: b });
 					}
 					return VersionDiff.between(a, b);
-				}),
+				}, sealSpan),
 
 				next: Effect.fn("effected.semver.VersionCache.next")(function* (version: SemVer) {
 					const arr = yield* Ref.get(ref);
@@ -243,7 +244,7 @@ export class VersionCache extends Context.Service<VersionCache, VersionCacheShap
 						return yield* new VersionNotFoundError({ version });
 					}
 					return index.value < arr.length - 1 ? Option.some(arr[index.value + 1]) : Option.none();
-				}),
+				}, sealSpan),
 
 				prev: Effect.fn("effected.semver.VersionCache.prev")(function* (version: SemVer) {
 					const arr = yield* Ref.get(ref);
@@ -252,7 +253,7 @@ export class VersionCache extends Context.Service<VersionCache, VersionCacheShap
 						return yield* new VersionNotFoundError({ version });
 					}
 					return index.value > 0 ? Option.some(arr[index.value - 1]) : Option.none();
-				}),
+				}, sealSpan),
 			} satisfies VersionCacheShape;
 		}),
 	);

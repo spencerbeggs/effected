@@ -31,7 +31,8 @@
 		"types:check:src": "effect-tsgo tsc --noEmit -p tsconfig.src.json"
 	},
 	"dependencies": {
-		"@effect/sql-sqlite-node": "catalog:effected"
+		"@effect/sql-sqlite-node": "catalog:effected",
+		"@effected/telemetry": "workspace:^"
 	},
 	"devDependencies": {
 		"@effect/vitest": "catalog:effected",

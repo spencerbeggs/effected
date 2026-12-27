@@ -39,6 +39,7 @@ import {
 	SchemaVersioning,
 } from "@effected/schemastore";
 import { LineDiff } from "@effected/source";
+import { sealSpan } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Order, Path, Predicate, Result, Schema } from "effect";
 import type { LoadedConfig } from "./ConfigLoader.js";
@@ -365,7 +366,7 @@ const syncFile = Effect.fn("effected.engine.Runner.syncFile", { level: "Debug" }
 		);
 	}
 	return outcome;
-});
+}, sealSpan);
 
 const encodeEntries = (entries: ReadonlyArray<CatalogEntry>) =>
 	CanonicalJson.serialize(entries.map((entry) => Schema.encodeSync(CatalogEntry)(entry)));
@@ -539,7 +540,7 @@ const syncCatalog = Effect.fn("effected.engine.Runner.syncCatalog", { level: "De
 				...(slice !== undefined ? { slice } : {}),
 				...(merged !== undefined ? { merged } : {}),
 			});
-});
+}, sealSpan);
 
 /**
  * The shared `build` / `check` walk: verify every advertised frozen version
@@ -868,5 +869,5 @@ export class Runner {
 				catalog?.slice?.outcome === "written" ||
 				catalog?.merged?.outcome === "written",
 		});
-	});
+	}, sealSpan);
 }

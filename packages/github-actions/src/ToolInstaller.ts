@@ -1,4 +1,5 @@
 import { HttpRedaction, Sha256Hex } from "@effected/crypto";
+import { sealSpan, unveil, unveiled, veil } from "@effected/telemetry";
 import type { Duration, Exit, PlatformError } from "effect";
 import { Context, Effect, FileSystem, Layer, Option, Path, Result, Schedule, Schema, Stream } from "effect";
 import { HttpClient } from "effect/http";
@@ -25,7 +26,6 @@ import { quotedSubject, safeLine, token } from "./internal/showLine.js";
 import { spawnOnce } from "./internal/spawn.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
-import { unveil, unveiled, veil } from "./internal/veil.js";
 import { verified } from "./internal/verified.js";
 
 /**
@@ -213,7 +213,7 @@ export const toolInstallerStandIn = (error: unknown): unknown =>
 			})
 		: error;
 
-/** Applied inside every span over an extraction: see `internal/veil.ts`. */
+/** Applied inside every span over an extraction: see `veil` in `@effected/telemetry`. */
 const veiled = veil(toolInstallerStandIn);
 
 /**
@@ -1965,7 +1965,7 @@ const make = Effect.gen(function* () {
 				restore(verify(file)).pipe(Effect.onError(() => discardDownload(file))),
 			),
 		);
-	});
+	}, sealSpan);
 
 	/**
 	 * Download, then hand the file to `use`, removing it however `use` ends.
@@ -2047,7 +2047,7 @@ const make = Effect.gen(function* () {
 				Effect.flatMap(() => swapIntoCache(staging, tool, version)),
 			),
 		);
-	});
+	}, sealSpan);
 
 	// The extraction spans, and `provisionArchive`'s and `PackageManagerInstaller.install`'s above them, end with a
 	// stand-in: the real error carries what the tool printed on `stderr`, and a span hands its exit to the tracer.
@@ -2244,7 +2244,7 @@ const make = Effect.gen(function* () {
 				),
 			),
 		);
-	});
+	}, sealSpan);
 
 	/** `provisionFile` without its `verify`: the spanned part, which fails with `ToolInstallerError` alone. */
 	const provisionFileOnce = Effect.fn("effected.github_actions.ToolInstaller.provisionFile")(function* (
@@ -2276,7 +2276,7 @@ const make = Effect.gen(function* () {
 				return { directory, binDir: directory, binary: path.join(directory, options.binary), hit: false, verified };
 			}),
 		);
-	});
+	}, sealSpan);
 
 	/** `provisionArchive` without its `verify`: the spanned part, which fails with `ToolInstallerError` alone. */
 	const provisionArchiveOnce = unveiled(
@@ -2542,7 +2542,7 @@ const make = Effect.gen(function* () {
 					Effect.flatMap(() => swapIntoCache(staging, tool, version)),
 				),
 			);
-		}),
+		}, sealSpan),
 
 		cacheFile,
 
@@ -2554,7 +2554,7 @@ const make = Effect.gen(function* () {
 
 		place: Effect.fn("effected.github_actions.ToolInstaller.place")(function* (entry: string, target: string) {
 			return yield* placeEntry(fs, path, entry, target);
-		}),
+		}, sealSpan),
 
 		remove,
 	} satisfies ToolInstallerShape;

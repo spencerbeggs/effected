@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import type { DateTime } from "effect";
 import { Effect } from "effect";
 import type { Mac } from "effect/crypto";
@@ -19,24 +20,26 @@ export interface SanityVerified {
 	readonly timestamp: DateTime.Utc;
 }
 
-const verify = Effect.fn("effected.webhooks.Sanity.verify")(function* (
-	request: WebhookRequest,
-	options?: FreshnessOptions,
-) {
-	const header = readHeader(request, "sanity-webhook-signature");
-	if (header === undefined) return yield* reject(PRESET, "missing_signature");
-	const match = SIGNATURE.exec(header);
-	const t = match?.[1];
-	const signature = match?.[2];
-	if (t === undefined || signature === undefined) return yield* reject(PRESET, "bad_signature", "not t=<ms>,v1=<sig>");
-	if (!(yield* matchesAny(request.secret, [`${t}.`, request.body], "base64url", [signature]))) {
-		return yield* reject(PRESET, "bad_signature");
-	}
-	// `t` is milliseconds.
-	const timestamp = yield* checkFresh(PRESET, Number(t), request.receivedAt, options);
-	const verified: SanityVerified = { timestamp };
-	return verified;
-}, annotateOutcome(PRESET));
+const verify = Effect.fn("effected.webhooks.Sanity.verify")(
+	function* (request: WebhookRequest, options?: FreshnessOptions) {
+		const header = readHeader(request, "sanity-webhook-signature");
+		if (header === undefined) return yield* reject(PRESET, "missing_signature");
+		const match = SIGNATURE.exec(header);
+		const t = match?.[1];
+		const signature = match?.[2];
+		if (t === undefined || signature === undefined)
+			return yield* reject(PRESET, "bad_signature", "not t=<ms>,v1=<sig>");
+		if (!(yield* matchesAny(request.secret, [`${t}.`, request.body], "base64url", [signature]))) {
+			return yield* reject(PRESET, "bad_signature");
+		}
+		// `t` is milliseconds.
+		const timestamp = yield* checkFresh(PRESET, Number(t), request.receivedAt, options);
+		const verified: SanityVerified = { timestamp };
+		return verified;
+	},
+	annotateOutcome(PRESET),
+	sealSpan,
+);
 
 /**
  * Sanity's `sanity-webhook-signature` scheme.

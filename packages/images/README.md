@@ -29,7 +29,7 @@ npm install @effected/images effect
 pnpm add @effected/images effect
 ```
 
-Requires Node.js >=24.11.0. `effect` v4 is the only peer dependency, and the only dependency of any kind — the format readers are in-house.
+Requires Node.js >=24.11.0. `effect` v4 is the only peer dependency. `@effected/crypto` and `@effected/telemetry` come along as ordinary dependencies, and nothing outside the kit does — the format readers are in-house.
 
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED`. Import from an ES module.
 

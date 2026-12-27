@@ -1,4 +1,5 @@
 import { AtomicFile } from "@effected/files";
+import { unveiled, veil } from "@effected/telemetry";
 import {
 	ByteSize,
 	Clock,
@@ -55,7 +56,6 @@ import { runCollected } from "./internal/run.js";
 import { CurrentBeforeSpawn, CurrentSpawnTrace, SPAWN_CWD_VAR } from "./internal/spawnTrace.js";
 import { tail } from "./internal/tail.js";
 import { Attr, isRelativePath } from "./internal/telemetry.js";
-import { unveiled, veil } from "./internal/veil.js";
 
 /** DEL, built at run time: a bundler may print a control-character escape into a bundle as a raw byte. */
 const DEL = String.fromCodePoint(0x7f);
@@ -5470,7 +5470,7 @@ const gitStandIn = (error: unknown): unknown => {
 	return error;
 };
 
-/** Applied inside every `Git` member's span, as the last `Effect.fn` argument: see `internal/veil.ts`. */
+/** Applied inside every `Git` member's span, as the last `Effect.fn` argument: see `veil` in `@effected/telemetry`. */
 const veiled = veil(gitStandIn);
 
 /**

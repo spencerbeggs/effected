@@ -46,9 +46,9 @@ it.effect("the span's exit holds none of the output", () =>
 - **Search every rendering, not one.** `util.inspect` with `depth: null` and `showHidden: true`, `JSON.stringify`, and `Cause.pretty` each show different fields, and `span.attributes` is a separate place a value can land. `SpanCapture` does not capture span events. A message check alone passes while the exit's fields hold the value.
 - **Run the control in the same test.** Assert that the caller's own value or error holds the secret and that the exit's rendering is not empty. A search that finds nothing in an empty rendering, or in a span that never ended, passes without proving anything.
 - **A success holds the value.** The exit of a span that succeeded carries what the effect produced, so a test that
-  proves a secret stays out of spans reads the success exit too. The telemetry skill lists
-  [the kit spans whose success holds content](../../telemetry/references/reading.md#what-a-spans-exit-holds).
-  That is what `SpanCapture.run` records. A capture passed as a carrier's telemetry layer sees what the carrier hands
+  proves a secret stays out of spans reads the success exit too. The telemetry skill says
+  [what a kit span's exit withholds](../../telemetry/references/reading.md#what-a-spans-exit-holds).
+  `SpanCapture.run` records the exit as the span was handed it. A capture passed as a carrier's telemetry layer sees what the carrier hands
   any tracer: a success with no value, and a failure holding each error's name, message, stack and reason tag in place
   of the error.
 - **Put a URL's secret in the path too.** `effect/http` replaces the value of a query parameter named in
@@ -74,7 +74,7 @@ it.effect("the span's exit holds none of the output", () =>
 
   The caller's own cause then holds the defect: read it from `exit.cause.reasons`, not with `Effect.flip`, which a defect escapes.
 
-- **Then add an interruption pending at that moment.** Core runs no recovery handler of an interruptible region once an interruption is pending, so a stand-in applied by a plain `catchCause` is skipped and the span gets the raw value. `OutputVeil.catchCauseAlways` from `@effected/commands` is the `catchCause` an interruption cannot skip. Hold the finalizer at a `Deferred` gate, interrupt the program there, then release it, so the interruption is pending when the finalizer dies, and no clock is read. In the kit, `SpawnFaults.dyingFinalizer(spawner, { before })` from the private `@effected/testing` runs `before` in that finalizer:
+- **Then add an interruption pending at that moment.** Core runs no recovery handler of an interruptible region once an interruption is pending, so a stand-in applied by a plain `catchCause` is skipped and the span gets the raw value. `catchCauseAlways` from `@effected/telemetry` is the `catchCause` an interruption cannot skip. Hold the finalizer at a `Deferred` gate, interrupt the program there, then release it, so the interruption is pending when the finalizer dies, and no clock is read. In the kit, `SpawnFaults.dyingFinalizer(spawner, { before })` from the private `@effected/testing` runs `before` in that finalizer:
 
   ```ts
   const closing = yield* Deferred.make<void>();

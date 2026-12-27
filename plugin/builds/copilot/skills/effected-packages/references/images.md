@@ -1,6 +1,6 @@
 # @effected/images
 
-Image facts read from bytes, and a generated-image cache: `ImageFacts` gives the format, MIME type and pixel dimensions of a PNG, JPEG, GIF, WebP or AVIF file with one typed parse failure, and `ImageCache.getOrGenerate` skips an expensive renderer (an Open Graph card, say) when the same parameters were already rendered. Boundary tier: the root is pure; `./cache` needs `FileSystem`, `Path` and `Digest.Digest` (`effect/crypto`) in `R`. Its one runtime dependency is `@effected/crypto` (for `Sha256Hex`), with no third-party runtime dependency, and `effect` is the only peer. No image library is involved — the readers are in-house.
+Image facts read from bytes, and a generated-image cache: `ImageFacts` gives the format, MIME type and pixel dimensions of a PNG, JPEG, GIF, WebP or AVIF file with one typed parse failure, and `ImageCache.getOrGenerate` skips an expensive renderer (an Open Graph card, say) when the same parameters were already rendered. Boundary tier: the root is pure; `./cache` needs `FileSystem`, `Path` and `Digest.Digest` (`effect/crypto`) in `R`. Its runtime dependencies are `@effected/crypto` (for `Sha256Hex`) and the pure `@effected/telemetry`, with no third-party runtime dependency, and `effect` is the only peer. No image library is involved — the readers are in-house.
 
 ## Import
 

@@ -8,10 +8,10 @@ resource: ../../packages/spdx
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-07T21:32:23Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 78dfea390eda0a86
+    body: 447c7e908a927b9a
 ---
 
 # @effected/spdx
@@ -33,7 +33,8 @@ kit's dependency policy.
 
 Pure tier, per [the tier taxonomy](../glossary/library-tier.md): no IO, no
 services, no layers, no `R`. All inputs are strings, all outputs are values
-or typed errors. `effect` is the only peer, `dependencies` is empty and
+or typed errors. `effect` is the only peer, the one dependency is
+`@effected/telemetry` (which itself depends only on `effect`) and
 `"sideEffects": false`.
 
 No cross-`@effected` runtime edges: `@effected/package-json` depends on

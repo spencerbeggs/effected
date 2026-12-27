@@ -31,10 +31,10 @@ const kitPackages = (packages: ReadonlyArray<string>): ReadonlyArray<string> =>
 	packages.filter((name) => name.startsWith("@effected/"));
 
 describe("the built module graph", () => {
-	it("keeps the root entry off every format engine: it reaches @effected/files, @effected/walker and effect only", () => {
+	it("keeps the root entry off every format engine: it reaches @effected/files, @effected/telemetry, @effected/walker and effect only", () => {
 		const reached = packagesReachedFrom(join(BUILT, "index.js"));
 		assert.include(reached, "effect", "the control: the root graph was walked");
-		assert.deepStrictEqual(kitPackages(reached), ["@effected/files", "@effected/walker"]);
+		assert.deepStrictEqual(kitPackages(reached), ["@effected/files", "@effected/telemetry", "@effected/walker"]);
 		for (const engine of ENGINES) assert.notInclude(reached, engine, engine);
 	});
 

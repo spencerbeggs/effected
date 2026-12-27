@@ -10,6 +10,7 @@
 import type { Lockfile, LockfileFramingError, LockfileParseError, ResolvedPackage } from "@effected/lockfiles";
 import { LockfileFormat, LockfileIntegrity, Lockfile as LockfileModel, filenameFor } from "@effected/lockfiles";
 import { PackageJsonFormat } from "@effected/package-json";
+import { sealSpan } from "@effected/telemetry";
 import { Context, Duration, Effect, Exit, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
 import { findLayerRoot } from "./internal/layerRoot.js";
 import type { PackageManagerDetectionFailure } from "./PackageManagerName.js";
@@ -271,7 +272,7 @@ export class LockfileReader extends Context.Service<LockfileReader, LockfileRead
 			return {
 				read: Effect.fn("effected.workspaces.LockfileReader.read")(function* () {
 					return yield* memo;
-				}),
+				}, sealSpan),
 
 				resolvedVersion: Effect.fn("effected.workspaces.LockfileReader.resolvedVersion")(function* (
 					packageName: string,
@@ -279,7 +280,7 @@ export class LockfileReader extends Context.Service<LockfileReader, LockfileRead
 					const lockfile = yield* memo;
 					const matches = lockfile.packagesNamed(packageName);
 					return Option.fromUndefinedOr(matches[0]);
-				}),
+				}, sealSpan),
 
 				integrity: Effect.fn("effected.workspaces.LockfileReader.integrity")(function* () {
 					const lockfile = yield* memo;
@@ -288,7 +289,7 @@ export class LockfileReader extends Context.Service<LockfileReader, LockfileRead
 						lockfile,
 						packages.map((pkg) => pkg.toWorkspaceManifest()),
 					);
-				}),
+				}, sealSpan),
 
 				refresh: () => invalidate,
 			};

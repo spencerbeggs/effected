@@ -201,9 +201,11 @@ describe("bundle reachability", () => {
 		// graph is `effect` and `@effected/glob`, both already here.
 		// `@effected/crypto` is `StableJson`, the sorted-key text `digest` hashes
 		// an object as: a pure module whose own graph is `effect` alone.
+		// `@effected/telemetry` is the span seal, on `effect` alone too.
 		assert.deepStrictEqual([...reachableBareImports("CacheKey.ts")].sort(), [
 			"@effected/crypto",
 			"@effected/glob",
+			"@effected/telemetry",
 			"@effected/walker",
 			"effect",
 			"effect/encoding/Hex",
@@ -226,18 +228,20 @@ describe("bundle reachability", () => {
 		// The workflow-command protocol is not in this package any more: it lives in the pure
 		// `@effected/github-commands` (which imports only `@effected/source`, not even `effect`), and this package takes it as a peer. The
 		// modules that write commands reach it as one bare import. `@effected/source` is the line splitter behind
-		// `ActionLogger.command`: pure, with no dependency of its own.
+		// `ActionLogger.command`: pure, with no dependency of its own. `@effected/telemetry` is the subprocess recording
+		// rule: pure, on `effect` alone.
 		assert.deepStrictEqual(
-			[...reachableBareImports("ActionLogger.ts")].filter((name) => name.startsWith("@effected/")),
-			["@effected/github-commands", "@effected/source"],
+			[...reachableBareImports("ActionLogger.ts")].filter((name) => name.startsWith("@effected/")).sort(),
+			["@effected/github-commands", "@effected/source", "@effected/telemetry"],
 		);
 		// Same posture for the child-env helper: a pure value builder for core's
 		// CommandOptions contract, importing nothing — not even `effect`.
 		assert.deepStrictEqual([...reachableBareImports("ChildEnv.ts")], []);
-		// Its spawning companion adds `effect` for the scoped runner files, and
-		// nothing else: no `@effected/commands`, whose `Run` composes with the
-		// options without being reached by them.
-		assert.deepStrictEqual([...reachableBareImports("ChildSpawn.ts")], ["effect"]);
+		// Its spawning companion adds `effect` for the scoped runner files and
+		// `@effected/telemetry` for its spans' seal, and nothing else: no
+		// `@effected/commands`, whose `Run` composes with the options without
+		// being reached by them.
+		assert.deepStrictEqual([...reachableBareImports("ChildSpawn.ts")].sort(), ["@effected/telemetry", "effect"]);
 		// The default runtime does NOT reach the blob transport, and that is part of
 		// the reason the cache, artifact and blob services are left out of it: folding
 		// them in would put the Twirp protocols and the transport in the bundle of
@@ -247,6 +251,7 @@ describe("bundle reachability", () => {
 			"@effect/platform-node/NodeServices",
 			"@effected/github-commands",
 			"@effected/source",
+			"@effected/telemetry",
 			"effect",
 			"effect/http",
 			"effect/process",
@@ -270,10 +275,19 @@ describe("bundle reachability", () => {
 		// Exact edge sets for the new modules, same discipline as the light half:
 		// the vocabulary reaches nothing but effect (in particular NOT
 		// `@effected/github`, whose conclusion set it mirrors structurally), and
-		// the document modules reach the templates region engine and no more.
+		// the document modules reach the templates region engine, the span seal
+		// (`@effected/telemetry`, on `effect` alone) and no more.
 		assert.deepStrictEqual([...reachableBareImports("CheckState.ts")].sort(), ["effect"]);
-		assert.deepStrictEqual([...reachableBareImports("ManagedDocument.ts")].sort(), ["@effected/templates", "effect"]);
-		assert.deepStrictEqual([...reachableBareImports("CheckDocument.ts")].sort(), ["@effected/templates", "effect"]);
+		assert.deepStrictEqual([...reachableBareImports("ManagedDocument.ts")].sort(), [
+			"@effected/telemetry",
+			"@effected/templates",
+			"effect",
+		]);
+		assert.deepStrictEqual([...reachableBareImports("CheckDocument.ts")].sort(), [
+			"@effected/telemetry",
+			"@effected/templates",
+			"effect",
+		]);
 		assert.deepStrictEqual([...reachableBareImports("GitHubMarkdown.ts")].sort(), ["@effected/markdown", "effect"]);
 	});
 
@@ -281,7 +295,11 @@ describe("bundle reachability", () => {
 		// `@effected/yaml` arrives for one construct, `ActionManifest`, and must not
 		// ride into the runtime or any other light module. Control first, so a
 		// blinded walker fails here rather than passing everything below.
-		assert.deepStrictEqual([...reachableBareImports("ActionManifest.ts")].sort(), ["@effected/yaml", "effect"]);
+		assert.deepStrictEqual([...reachableBareImports("ActionManifest.ts")].sort(), [
+			"@effected/telemetry",
+			"@effected/yaml",
+			"effect",
+		]);
 		// The checkout builds `ActionManifestInput` declarations for `Checkout.inputs()`: the class lives apart from
 		// the reader, so every action that checks out does not bundle the YAML engine.
 		for (const entry of [
@@ -324,6 +342,8 @@ describe("bundle reachability", () => {
 			// `@effected/http` for ToolInstaller's outbound HTTP family and propagation-off client: effect-only.
 			"@effected/http",
 			"@effected/npm",
+			// `@effected/telemetry` for the span veils and the subprocess recording rule: pure, on `effect` alone.
+			"@effected/telemetry",
 			"effect",
 			"effect/encoding/Base64",
 			"effect/encoding/Hex",
@@ -369,7 +389,7 @@ describe("bundle reachability", () => {
 			"effect",
 			"effect/http",
 		]);
-		assert.deepStrictEqual([...reachableBareImports("internal/spawn.ts")].sort(), ["effect"]);
+		assert.deepStrictEqual([...reachableBareImports("internal/spawn.ts")].sort(), ["@effected/telemetry", "effect"]);
 		// The command-line half of every archiver call: `ChildProcess.make` is a
 		// VALUE import there, and it is shared by `Artifact` and
 		// `ToolInstaller` (light) — exactly the kind of helper that must never
@@ -401,6 +421,7 @@ describe("bundle reachability", () => {
 			"@effected/github-commands",
 			"@effected/http",
 			"@effected/oidc",
+			"@effected/telemetry",
 			"effect",
 			"effect/encoding/Base64Url",
 			"effect/http",

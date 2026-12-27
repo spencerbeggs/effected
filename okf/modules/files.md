@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T21:24:11Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 051f88abeeaea88c
+    body: db1f0b3a12ea679e
 ---
 
 # `@effected/files`
@@ -22,7 +22,7 @@ x-okfit-integrity:
 
 ## Tier and dependencies
 
-Boundary tier: it does IO through core `FileSystem` and `Path`, both in `R`. `effect` is the only peer and there are no dependencies, runtime or `@effected/*`. [`@effected/memfs`](memfs.md) is a devDependency for tests only. An adopter takes this package as a regular `workspace:^` dependency, because it carries no shared-instance contract.
+Boundary tier: it does IO through core `FileSystem` and `Path`, both in `R`. `effect` is the only peer, and the one dependency is [`@effected/telemetry`](telemetry.md) (pure, on `effect` alone), for the guarded `causeMessage` read. [`@effected/memfs`](memfs.md) is a devDependency for tests only. An adopter takes this package as a regular `workspace:^` dependency, because it carries no shared-instance contract.
 
 ## Public surface
 
@@ -373,7 +373,7 @@ Each forwarding writer is pinned on memfs in both modes.
 
 ## Layout
 
-Three static classes, `OpenFile` in `src/OpenFile.ts`, `AtomicFile` in `src/AtomicFile.ts` and `AtomicDirectory` (with `AtomicDirectoryError`) in `src/AtomicDirectory.ts`, exported from `src/index.ts`, following the [module-per-concept layout](../conventions/module-per-concept-layout.md). `src/internal/causeMessage.ts` serves the directory error's and the `AtomicFile` step errors' messages. Each write and read step has a fault-injected case in `__test__/AtomicFile.errors.test.ts`.
+Three static classes, `OpenFile` in `src/OpenFile.ts`, `AtomicFile` in `src/AtomicFile.ts` and `AtomicDirectory` (with `AtomicDirectoryError`) in `src/AtomicDirectory.ts`, exported from `src/index.ts`, following the [module-per-concept layout](../conventions/module-per-concept-layout.md). `causeMessage` from [`@effected/telemetry`](telemetry.md) serves the directory error's and the `AtomicFile` step errors' messages. Each write and read step has a fault-injected case in `__test__/AtomicFile.errors.test.ts`.
 
 `src/AtomicFile.ts` keeps the class and its TSDoc contracts. The options, answers, unions and error classes are in one public module per concern, which `src/index.ts` exports directly:
 

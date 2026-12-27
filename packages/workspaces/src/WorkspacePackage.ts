@@ -10,6 +10,7 @@
 import { GlobPattern } from "@effected/glob";
 import { WorkspaceManifest } from "@effected/lockfiles";
 import { Package, PackageJsonFormat } from "@effected/package-json";
+import { sealSpan } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { PublishConfig } from "./PublishConfig.js";
@@ -346,7 +347,7 @@ export class WorkspacePackage extends Schema.Class<WorkspacePackage>("WorkspaceP
 				(cause) => new WorkspaceManifestError({ packageJsonPath: self.packageJsonPath, kind: "decode", cause }),
 			),
 		);
-	});
+	}, sealSpan);
 
 	/** Instance form of `WorkspacePackage.manifest`. */
 	manifest(): Effect.Effect<Package, WorkspaceManifestError, FileSystem.FileSystem> {

@@ -41,6 +41,7 @@
 				"../source/package.json",
 				"../spdx/package.json",
 				"../store/package.json",
+				"../telemetry/package.json",
 				"../templates/package.json",
 				"../toml/package.json",
 				"../tsconfig-json/package.json",

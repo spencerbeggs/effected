@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
@@ -768,14 +769,14 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 		return yield* client.request("GET /repos/{owner}/{repo}", { owner, repo });
-	}).pipe(Effect.withSpan("effected.github.GitHubRepository.settings"));
+	}).pipe(sealSpan, Effect.withSpan("effected.github.GitHubRepository.settings"));
 
 	const ownerType = Effect.gen(function* () {
 		const { owner } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner });
 		const user = yield* client.request("GET /users/{username}", { username: owner });
 		return user.type === "Organization" ? "Organization" : "User";
-	}).pipe(Effect.withSpan("effected.github.GitHubRepository.ownerType"));
+	}).pipe(sealSpan, Effect.withSpan("effected.github.GitHubRepository.ownerType"));
 
 	const visibility = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
@@ -789,14 +790,14 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 			),
 		);
 		return "visibility" in wire ? wire.visibility : "private";
-	}).pipe(Effect.withSpan("effected.github.GitHubRepository.visibility"));
+	}).pipe(sealSpan, Effect.withSpan("effected.github.GitHubRepository.visibility"));
 
 	const topics = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 		const topic = yield* client.request("GET /repos/{owner}/{repo}/topics", { owner, repo });
 		return topic.names;
-	}).pipe(Effect.withSpan("effected.github.GitHubRepository.topics"));
+	}).pipe(sealSpan, Effect.withSpan("effected.github.GitHubRepository.topics"));
 
 	const customProperties = Effect.gen(function* () {
 		const { owner, repo } = yield* Repo;
@@ -812,7 +813,7 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 			),
 		);
 		return values.map((entry) => CustomPropertyValue.make({ propertyName: entry.property_name, value: entry.value }));
-	}).pipe(Effect.withSpan("effected.github.GitHubRepository.customProperties"));
+	}).pipe(sealSpan, Effect.withSpan("effected.github.GitHubRepository.customProperties"));
 
 	return {
 		settings,
@@ -829,7 +830,7 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 			// caller's applied-state record has to match the next read.
 			const topic = yield* client.request("PUT /repos/{owner}/{repo}/topics", { owner, repo, names: [...names] });
 			return topic.names;
-		}),
+		}, sealSpan),
 		updateSettings: Effect.fn("effected.github.GitHubRepository.updateSettings")(function* (patch: RepositoryPatch) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({
@@ -838,7 +839,7 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 				[Attr.fieldCount]: Object.keys(patch).length,
 			});
 			return yield* client.request("PATCH /repos/{owner}/{repo}", patchParams(owner, repo, preparePatch(patch)));
-		}),
+		}, sealSpan),
 		defaultBranch: Effect.map(settings, (repository) => repository.default_branch),
 		nodeId: Effect.map(settings, (repository) => repository.node_id),
 		ownerType,
@@ -939,6 +940,6 @@ const make = (client: GitHubClient["Service"]): GitHubRepositoryShape => {
 				// relation holds even if preparation ever drops an unknown key.
 				unverified: unverified.filter((key) => Object.hasOwn(prepared, key)),
 			} satisfies AppliedSettings;
-		}),
+		}, sealSpan),
 	};
 };

@@ -37,6 +37,7 @@
 	"dependencies": {
 		"@effected/jsonc": "workspace:^",
 		"@effected/markdown": "workspace:^",
+		"@effected/telemetry": "workspace:^",
 		"@effected/yaml": "workspace:^"
 	},
 	"devDependencies": {

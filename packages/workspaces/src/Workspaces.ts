@@ -15,6 +15,7 @@ import type {
 	UnresolvedDependencyError,
 	WorkspaceResolver,
 } from "@effected/npm";
+import { sealSpan } from "@effected/telemetry";
 import type { FileSystem, Path } from "effect";
 import { Effect, Layer, Option } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
@@ -590,7 +591,7 @@ export class Workspaces {
 		options?: WorkspacesOptions,
 	) {
 		return yield* manifest.resolve().pipe(Effect.provide(Workspaces.resolverLayer(options)));
-	});
+	}, sealSpan);
 
 	/**
 	 * The one-call resolver factory: {@link Workspaces.resolvers} pre-wired

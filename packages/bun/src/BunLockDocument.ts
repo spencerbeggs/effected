@@ -1,5 +1,6 @@
 import { Jsonc } from "@effected/jsonc";
 import { LockfileDocumentError } from "@effected/npm";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Schema } from "effect";
 import { BunExtension } from "./BunExtension.js";
 
@@ -69,5 +70,5 @@ export class BunLockDocument extends Schema.Class<BunLockDocument>("BunLockDocum
 		return yield* Schema.decodeUnknownEffect(BunLockDocument)(parsed).pipe(
 			Effect.mapError((cause) => LockfileDocumentError.make({ format: "bun", reason: "shape", cause })),
 		);
-	});
+	}, sealSpan);
 }

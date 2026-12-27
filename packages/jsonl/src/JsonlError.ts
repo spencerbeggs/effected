@@ -4,8 +4,8 @@
 // cause is carried structurally rather than stringified. Core's `PlatformError`
 // passes through untranslated rather than being wrapped.
 
+import { causeMessage } from "@effected/telemetry";
 import { Option, Schema } from "effect";
-import { causeMessage } from "./internal/causeMessage.js";
 import { LineSlice } from "./LineSlice.js";
 
 /**

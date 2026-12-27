@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import { ActionConfig } from "../config/ActionConfig.js";
@@ -317,5 +318,5 @@ export class ActionBuilder {
 			: bundleAndPersist.pipe(
 					Effect.ensuring(fs.remove(target.stagingDir, { recursive: true, force: true }).pipe(Effect.ignore)),
 				);
-	});
+	}, sealSpan);
 }

@@ -33,6 +33,7 @@
 	},
 	"dependencies": {
 		"@effected/glob": "workspace:^",
+		"@effected/telemetry": "workspace:^",
 		"@effected/walker": "workspace:^",
 		"@effected/yaml": "workspace:^"
 	},

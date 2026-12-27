@@ -1,4 +1,5 @@
 import { SemVer } from "@effected/semver";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option, Order, Result, Schema } from "effect";
 // Type-only: erased at emit, so `SchemaVersioning` keeps its zero runtime edges
 // and stays pure. The classification vocabulary belongs to `SchemaFile`.
@@ -219,6 +220,7 @@ export class SchemaVersioning {
 	static readonly parse = Effect.fn("effected.schemastore.SchemaVersioning.parse")(
 		(input: string): Effect.Effect<SchemaVersion, InvalidSchemaVersionError> =>
 			Effect.fromResult(SchemaVersioning.parseResult(input)),
+		sealSpan,
 	);
 
 	/**

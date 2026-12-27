@@ -25,10 +25,10 @@ sources:
     title: "InboundRequest and the verification-failure status mapping"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:52:08Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: bf259aecb8b76f10
+    body: ab34a26cf7fbfc40
 ---
 
 # `@effected/webhooks`
@@ -37,7 +37,7 @@ x-okfit-integrity:
 
 ## Tier and dependencies
 
-Boundary tier, with no `node:` import, so a verifier runs in a Node service or a Workers handler alike. It depends on [`crypto`](crypto.md) as a regular dependency, since that is a pure-function package with no shared-instance contract; `peerDependencies` is `effect`. It takes no HTTP framework: the input is plain data, so it works under core `effect/http`, a Workers `Request`, or a test. Every preset's HMAC and secret comparison runs on core's `Mac.Mac` through `crypto`, so every `verify` requires `Mac.Mac` in `R`, per [the backend split](../decisions/crypto-backends.md): a consumer provides `Mac.layerWebCrypto` with `SecureRandom.layerWebCrypto`, or `NodeCrypto.layerMac`.
+Boundary tier, with no `node:` import, so a verifier runs in a Node service or a Workers handler alike. It depends on [`crypto`](crypto.md) as a regular dependency, since that is a pure-function package with no shared-instance contract, and on [`telemetry`](telemetry.md); `peerDependencies` is `effect`. It takes no HTTP framework: the input is plain data, so it works under core `effect/http`, a Workers `Request`, or a test. Every preset's HMAC and secret comparison runs on core's `Mac.Mac` through `crypto`, so every `verify` requires `Mac.Mac` in `R`, per [the backend split](../decisions/crypto-backends.md): a consumer provides `Mac.layerWebCrypto` with `SecureRandom.layerWebCrypto`, or `NodeCrypto.layerMac`.
 
 ## What stays with the caller
 

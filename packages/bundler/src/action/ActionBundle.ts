@@ -1,10 +1,10 @@
 import { stripVTControlCharacters } from "node:util";
 // Compression is CPU work with no platform service behind it, as in the report's metrics plugin.
 import { gzipSync } from "node:zlib";
+import { causeMessage, sealSpan } from "@effected/telemetry";
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { rolldown } from "rolldown";
 import type { ActionConfig } from "../config/ActionConfig.js";
-import { causeMessage } from "../internal/causeMessage.js";
 import { escapeControlsPlugin } from "../passes/escape-controls-plugin.js";
 import { safely } from "../report/progress.js";
 import { BundleFailed, CleanError, WriteError } from "./ActionErrors.js";
@@ -378,5 +378,5 @@ export class ActionBundle {
 				duration: Date.now() - started,
 				...(failed > 0 ? { error: `${failed} of ${results.length} entries failed to build` } : {}),
 			});
-		});
+		}, sealSpan);
 }

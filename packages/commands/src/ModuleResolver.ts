@@ -7,6 +7,7 @@
 
 import { existsSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option, Redacted, Schema } from "effect";
 import { requireFrom, requireResolve, toPath } from "./internal/anchor.js";
 import { errorCode, errorCodeField } from "./internal/errorCode.js";
@@ -302,5 +303,5 @@ export class ModuleResolver {
 			catch: (thrown) => loadError("loadFailed", specifier, thrown),
 		});
 		return Option.some(namespace);
-	});
+	}, sealSpan);
 }

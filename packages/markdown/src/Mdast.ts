@@ -2,6 +2,7 @@
 // node classes and plain mdast JSON. The emission conventions are documented on
 // the exported `Mdast` class.
 
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Predicate, Result, Schema, SchemaIssue } from "effect";
 import { GuardExceeded, isGuardExceeded } from "./internal/carriers.js";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
@@ -568,8 +569,9 @@ export class Mdast {
 	 * @returns An `Effect` that succeeds with the decoded {@link Root}, or
 	 *   fails with {@link MdastDecodeError}.
 	 */
-	static readonly fromMdast = Effect.fn("effected.markdown.Mdast.fromMdast")((input: unknown) =>
-		Effect.fromResult(Mdast.fromMdastResult(input)),
+	static readonly fromMdast = Effect.fn("effected.markdown.Mdast.fromMdast")(
+		(input: unknown) => Effect.fromResult(Mdast.fromMdastResult(input)),
+		sealSpan,
 	);
 
 	/**

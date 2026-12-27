@@ -2,6 +2,7 @@
 // asks which links led there. The rules live once, in
 // `internal/regionMachine.ts`; this module only maps the outcome.
 
+import { sealSpan } from "@effected/telemetry";
 import type { FileSystem, PlatformError } from "effect";
 import { Effect, Path, Result, Schema } from "effect";
 import type { WalkerSyncOps } from "./DescendSync.js";
@@ -255,7 +256,7 @@ export const confineByRegion: (
 		confineByRegionMachine<PlatformError.PlatformError>("Walker.confineByRegion", target, options.regions, path),
 	);
 	return yield* Effect.fromResult(toResult(target, outcome));
-});
+}, sealSpan);
 
 /**
  * {@link confineByRegion}, synchronously, over a caller-supplied port.

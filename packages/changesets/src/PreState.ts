@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import { ChangesetConfigError } from "./errors.js";
@@ -56,5 +57,5 @@ export class PreState extends Schema.Class<PreState>("PreState")({
 			Effect.mapError((error) => new ChangesetConfigError({ reason: `pre.json: ${error.message}` })),
 		);
 		return Option.some(decoded);
-	});
+	}, sealSpan);
 }

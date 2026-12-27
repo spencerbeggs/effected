@@ -2,7 +2,7 @@
 
 SPDX license identifiers, exceptions and license expressions as Effect Schema classes.
 
-**Pure tier:** `dependencies: {}`, peer-depends on `effect` only, no IO, `"sideEffects": false`. Never add a filesystem, network or clock dependency here; a boundary-tier consumer owns that.
+**Pure tier:** the one dependency is `@effected/telemetry` (which itself depends only on `effect`), peer-depends on `effect` only, no IO, `"sideEffects": false`. Never add a filesystem, network or clock dependency here; a boundary-tier consumer owns that.
 
 **Design doc:** `@./okf/modules/spdx.md` — load when changing the public surface, the parser grammar, or regenerating the vendored datasets.
 

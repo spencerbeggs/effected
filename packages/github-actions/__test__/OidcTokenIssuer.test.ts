@@ -683,7 +683,7 @@ describe("OidcTokenIssuer's spans", () => {
 		}),
 	);
 
-	it.effect("claims ends its span with the claims, and neither its span nor the token's holds the JWT", () =>
+	it.effect("claims ends its span without the claims, and neither its span nor the token's holds the JWT", () =>
 		Effect.gen(function* () {
 			const jwt = jwtFor(CLAIMS, "c2lnbmF0dXJl");
 			const { exit, spans } = yield* SpanCapture.run(OidcTokenIssuer.use((issuer) => issuer.claims())).pipe(
@@ -692,11 +692,11 @@ describe("OidcTokenIssuer's spans", () => {
 			if (!Exit.isSuccess(exit)) return assert.fail("no claims were read");
 			assert.deepStrictEqual(exit.value, CLAIMS);
 			const ended = named(spans, [CLAIMS_SPAN, TOKEN]);
-			assert.include(
-				written(ended[0] ?? assert.fail("no span")),
-				CLAIMS.jobWorkflowRef,
-				"control: the exit is searched",
-			);
+			const claimsSpan = ended[0] ?? assert.fail("no span");
+			assert.deepStrictEqual(claimsSpan.exit, Option.some(Exit.void));
+			assert.notInclude(written(claimsSpan), CLAIMS.jobWorkflowRef);
+			// Control: the exit is searched, so the absence above means something.
+			assert.include(JSON.stringify(Exit.succeed(CLAIMS)), CLAIMS.jobWorkflowRef);
 			assert.deepStrictEqual(ended[1]?.parent, Option.some(CLAIMS_SPAN));
 			assertAbsent(ended, jwt);
 		}),

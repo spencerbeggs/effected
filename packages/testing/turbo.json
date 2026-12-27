@@ -41,6 +41,7 @@
 				"$TURBO_ROOT$/packages/schemastore/src/**",
 				"$TURBO_ROOT$/packages/semver/src/**",
 				"$TURBO_ROOT$/packages/source/src/**",
+				"$TURBO_ROOT$/packages/telemetry/src/**",
 				"$TURBO_ROOT$/packages/spdx/src/**",
 				"$TURBO_ROOT$/packages/toml/src/**",
 				"$TURBO_ROOT$/packages/tsconfig-json/src/**",

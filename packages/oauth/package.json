@@ -36,7 +36,8 @@
 		"@effected/commands": "workspace:^",
 		"@effected/crypto": "workspace:^",
 		"@effected/files": "workspace:^",
-		"@effected/http": "workspace:^"
+		"@effected/http": "workspace:^",
+		"@effected/telemetry": "workspace:^"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",

@@ -1,0 +1,62 @@
+{
+	"name": "@effected/telemetry",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Telemetry helpers for Effect v4 libraries: keep a span's success value or its whole exit away from the tracer, count subprocesses on your own instruments, and read an error's type and message without throwing, safe for Workers.",
+	"keywords": [
+		"telemetry",
+		"tracing",
+		"spans",
+		"metrics",
+		"redaction",
+		"observability",
+		"workers",
+		"effect",
+		"effected"
+	],
+	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/telemetry#readme",
+	"bugs": {
+		"url": "https://github.com/spencerbeggs/effected/issues"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"directory": "packages/telemetry"
+	},
+	"license": "MIT",
+	"author": {
+		"name": "C. Spencer Beggs",
+		"email": "spencer@beggs.codes",
+		"url": "https://spencerbeg.gs"
+	},
+	"sideEffects": false,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./package.json": "./package.json"
+	},
+	"scripts": {
+		"build": "effected package build",
+		"types:check": "effect-tsgo tsc --noEmit",
+		"types:check:src": "effect-tsgo tsc --noEmit -p tsconfig.src.json"
+	},
+	"devDependencies": {
+		"@effect/vitest": "catalog:effected",
+		"@effected/testing": "workspace:*",
+		"@types/node": "catalog:effected",
+		"effect": "catalog:effected",
+		"typescript": "catalog:effected"
+	},
+	"peerDependencies": {
+		"effect": "catalog:effected:peers"
+	},
+	"engines": {
+		"node": ">=24.11.0"
+	},
+	"publishConfig": {
+		"access": "public",
+		"targets": {
+			"npm": true
+		}
+	}
+}

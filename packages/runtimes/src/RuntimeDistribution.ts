@@ -2,6 +2,7 @@
 
 import type { InvalidVersionError } from "@effected/semver";
 import { SemVer } from "@effected/semver";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option, Result, Schema } from "effect";
 import { Attr } from "./internal/telemetry.js";
 import { Runtime } from "./Runtime.js";
@@ -603,5 +604,5 @@ export class RuntimeDistribution extends Schema.Class<RuntimeDistribution>("Runt
 	)(function* (runtime: Runtime, request: DistributionRequest) {
 		yield* Effect.annotateCurrentSpan(Attr.runtime, runtime);
 		return yield* Effect.fromResult(RuntimeDistribution.resolveResult(runtime, request));
-	});
+	}, sealSpan);
 }

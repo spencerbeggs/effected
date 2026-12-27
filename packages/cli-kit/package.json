@@ -38,7 +38,8 @@
 		"@effected/commands": "workspace:^",
 		"@effected/github-commands": "workspace:^",
 		"@effected/kit": "workspace:^",
-		"@effected/source": "workspace:^"
+		"@effected/source": "workspace:^",
+		"@effected/telemetry": "workspace:^"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",

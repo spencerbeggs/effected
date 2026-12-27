@@ -14,6 +14,7 @@
 //   - Nothing left after the prefix is "no path in gitfile".
 //   - git reads the path as a C string, so a NUL ends it.
 
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema } from "effect";
 
 const PREFIX = "gitdir: ";
@@ -89,7 +90,8 @@ export class GitFile extends Schema.Class<GitFile>("GitFile")({
 	/**
 	 * {@link GitFile.parseResult} as an `Effect`, under a named span.
 	 */
-	static readonly parse = Effect.fn("effected.git.GitFile.parse")((text: string) =>
-		Effect.fromResult(GitFile.parseResult(text)),
+	static readonly parse = Effect.fn("effected.git.GitFile.parse")(
+		(text: string) => Effect.fromResult(GitFile.parseResult(text)),
+		sealSpan,
 	);
 }

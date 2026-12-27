@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, Layer, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
@@ -128,7 +129,7 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 			...(stored.id !== undefined ? { id: stored.id } : {}),
 			url: `https://github.com/${owner}/${repo}/attestations/${stored.id ?? ""}`,
 		});
-	}),
+	}, sealSpan),
 
 	listForSubject: Effect.fn("effected.github.Attestation.listForSubject")(function* (
 		sha256: string,
@@ -167,5 +168,5 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 				}),
 			];
 		});
-	}),
+	}, sealSpan),
 });

@@ -1,7 +1,8 @@
+import { observeExit, observeSpawn } from "@effected/telemetry";
 import type { Duration, PlatformError } from "effect";
-import { Effect, Stream } from "effect";
+import { Clock, Effect, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { observeExit, observeSpawn, spawnStart } from "./metrics.js";
+import { spawns } from "./metrics.js";
 
 /**
  * The stdout, stderr, and exit code of one completed run of a `Command`,
@@ -57,8 +58,8 @@ export const runCollected = (
 	Effect.scoped(
 		Effect.gen(function* () {
 			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-			const start = yield* spawnStart;
-			const handle = yield* observeSpawn(spawner.spawn(withForceKill(command)));
+			const start = yield* Clock.currentTimeNanos;
+			const handle = yield* observeSpawn(spawns, spawner.spawn(withForceKill(command)));
 			// { concurrency: "unbounded" } is load-bearing: collecting these three
 			// sequentially would deadlock the moment a real OS pipe buffer fills
 			// (upstream git blocks writing while nothing drains it, and the
@@ -73,7 +74,7 @@ export const runCollected = (
 				[
 					bytes ? Stream.mkUint8Array(handle.stdout) : Stream.mkString(Stream.decodeText(handle.stdout)),
 					Stream.mkString(Stream.decodeText(handle.stderr)),
-					observeExit(handle, start),
+					observeExit(spawns, handle, start),
 				],
 				{ concurrency: "unbounded" },
 			);

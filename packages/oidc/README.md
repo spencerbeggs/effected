@@ -33,7 +33,7 @@ npm install @effected/oidc effect
 pnpm add @effected/oidc effect
 ```
 
-On Node, requires Node.js >=24.11.0; it also runs on any other WebCrypto runtime, Cloudflare Workers included. `effect` v4 is the only peer, and `@effected/jwt` comes with it. Import `JwksResolver` and `JwksStore` from `@effected/jwt`. All `@effected/*` packages are ESM-only.
+On Node, requires Node.js >=24.11.0; it also runs on any other WebCrypto runtime, Cloudflare Workers included. `effect` v4 is the only peer, and `@effected/jwt` and `@effected/telemetry` come with it. Import `JwksResolver` and `JwksStore` from `@effected/jwt`. All `@effected/*` packages are ESM-only.
 
 ## What to provide
 

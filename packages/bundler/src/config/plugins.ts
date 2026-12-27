@@ -1,10 +1,10 @@
 // `node:path` rather than `Path`: the resolved module goes straight to jiti (or the injected importer), which loads it
 // from the host disk, so the path must be the host's however the caller provides `FileSystem`.
 import { resolve } from "node:path";
+import { causeMessage, sealSpan } from "@effected/telemetry";
 import { Effect, Predicate, Schema } from "effect";
 import { createJiti } from "jiti";
 import type { Plugin } from "rolldown";
-import { causeMessage } from "../internal/causeMessage.js";
 
 /**
  * A module named in `package.build.plugins` could not be loaded as a rolldown plugin.
@@ -90,4 +90,4 @@ export const loadPlugins = Effect.fn("effected.bundler.plugins.loadPlugins")(fun
 			catch: (cause) => new PluginLoadError({ path, reason: causeMessage(cause) ?? String(cause) }),
 		}).pipe(Effect.flatMap((value) => pluginOf(path, value)));
 	});
-});
+}, sealSpan);

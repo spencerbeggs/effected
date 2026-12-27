@@ -7,6 +7,7 @@
 
 import { AtomicFile } from "@effected/files";
 import type { JsoncPath } from "@effected/jsonc";
+import { sealSpan } from "@effected/telemetry";
 import {
 	Context,
 	Effect,
@@ -393,7 +394,7 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 
 			const read = Effect.fn("effected.package_json.PackageJsonFile.read")(function* (target: string) {
 				return yield* Package.decode(yield* readJson(target));
-			});
+			}, sealSpan);
 
 			const write = Effect.fn("effected.package_json.PackageJsonFile.write")(function* (
 				target: string,
@@ -406,11 +407,11 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 					...(links !== undefined && { links }),
 					...(confineTo !== undefined && { confineTo }),
 				});
-			});
+			}, sealSpan);
 
 			const readManifest = Effect.fn("effected.package_json.PackageJsonFile.readManifest")(function* (target: string) {
 				return yield* PackageManifest.decode(yield* readJson(target));
-			});
+			}, sealSpan);
 
 			const writeManifest = Effect.fn("effected.package_json.PackageJsonFile.writeManifest")(function* (
 				target: string,
@@ -423,7 +424,7 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 					...(links !== undefined && { links }),
 					...(confineTo !== undefined && { confineTo }),
 				});
-			});
+			}, sealSpan);
 
 			const modify = Effect.fn("effected.package_json.PackageJsonFile.modify")(function* (
 				target: string,
@@ -449,7 +450,7 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 					yield* writeText(target, text, writeOptions);
 				}
 				return text;
-			});
+			}, sealSpan);
 
 			return { read, write, readManifest, writeManifest, modify };
 		},
@@ -598,7 +599,7 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 				Effect.catchTag("SchemaError", ({ issue }) => fieldError(field, issue)),
 			),
 		);
-	});
+	}, sealSpan);
 
 	/**
 	 * Every file of the package at `directory` that one of its exported
@@ -756,7 +757,7 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 			}
 		}
 		return found;
-	});
+	}, sealSpan);
 }
 
 /**

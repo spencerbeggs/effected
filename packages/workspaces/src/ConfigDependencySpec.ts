@@ -14,6 +14,7 @@
 
 import { SriIntegrityHash } from "@effected/npm";
 import { SemVer } from "@effected/semver";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Exit, Option, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
 import { splitConfigDependencySpec } from "./internal/configDependencySpecGrammar.js";
 
@@ -182,8 +183,9 @@ export class ConfigDependencySpec extends Schema.Class<ConfigDependencySpec>("Co
 	 * @returns the parsed {@link ConfigDependencySpec}. Fails with
 	 * {@link InvalidConfigDependencySpecError} when `input` is not a valid spec.
 	 */
-	static readonly parse = Effect.fn("effected.workspaces.ConfigDependencySpec.parse")((input: string) =>
-		Effect.fromResult(ConfigDependencySpec.parseResult(input)),
+	static readonly parse = Effect.fn("effected.workspaces.ConfigDependencySpec.parse")(
+		(input: string) => Effect.fromResult(ConfigDependencySpec.parseResult(input)),
+		sealSpan,
 	);
 
 	/** Whether the spec carries an inline integrity (the legacy form). */

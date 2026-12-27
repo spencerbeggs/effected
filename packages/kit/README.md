@@ -33,7 +33,7 @@ Requires Node.js >=24.11.0.
 
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` — including tools that resolve in CJS mode — fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED` rather than loading a CJS build that does not exist. Import from an ES module.
 
-`effect` v4 is the only peer dependency, and `@effected/source`, which depends on nothing, is the only regular one — no parser, no polyfill, no platform package rides in behind them. There is no IO here: every export is a schema, a reference with a default, or a pure function.
+`effect` v4 is the only peer dependency, and the only regular ones are `@effected/source` and `@effected/telemetry`, neither with a dependency of its own — no parser, no polyfill, no platform package rides in behind them. There is no IO here: every export is a schema, a reference with a default, or a pure function.
 
 ## Distribution
 

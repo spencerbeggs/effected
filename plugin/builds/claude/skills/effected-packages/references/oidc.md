@@ -1,6 +1,6 @@
 # @effected/oidc
 
-The kit's OpenID Connect vocabulary over `@effected/jwt`: the `IdentityToken` issuer contract, ID-token claims, an unverified decode and a discovery-backed verify. Boundary tier, deliberately thin: one regular dependency (`@effected/jwt`, which does issuer discovery and JWKS work over core `effect/jose`), `effect` the only peer, no `node:` import.
+The kit's OpenID Connect vocabulary over `@effected/jwt`: the `IdentityToken` issuer contract, ID-token claims, an unverified decode and a discovery-backed verify. Boundary tier, deliberately thin: two regular dependencies (`@effected/jwt`, which does issuer discovery and JWKS work over core `effect/jose`, and `@effected/telemetry`), `effect` the only peer, no `node:` import.
 
 ## Import
 

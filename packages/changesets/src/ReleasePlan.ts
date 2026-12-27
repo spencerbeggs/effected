@@ -2,6 +2,7 @@ import { posix } from "node:path";
 import type { VersioningConfig } from "@effected/pnpm";
 import { PnpmSettings } from "@effected/pnpm";
 import { InvalidVersionError, Range, SemVer } from "@effected/semver";
+import { sealSpan } from "@effected/telemetry";
 import type { WorkspaceRootNotFoundError } from "@effected/workspaces";
 import { WorkspaceDiscovery, WorkspaceDiscoveryError, WorkspacePackage } from "@effected/workspaces";
 import type { PlatformError } from "effect";
@@ -877,7 +878,7 @@ export class ReleasePlan extends Schema.Class<ReleasePlan>("ReleasePlan")({
 		options?: { readonly snapshot?: ReleaseSnapshot | undefined },
 	) {
 		return (yield* readContext(directory, options)).plan;
-	});
+	}, sealSpan);
 
 	/**
 	 * {@link ReleasePlan.read}, returning the plan with everything it was read
@@ -895,7 +896,7 @@ export class ReleasePlan extends Schema.Class<ReleasePlan>("ReleasePlan")({
 		options?: { readonly snapshot?: ReleaseSnapshot | undefined },
 	) {
 		return yield* readContext(directory, options);
-	});
+	}, sealSpan);
 }
 
 /**

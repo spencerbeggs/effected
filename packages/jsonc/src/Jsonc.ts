@@ -14,6 +14,7 @@
 // `noImportCycles` stays satisfied.
 
 import { LineIndex } from "@effected/source";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 import type { ParseFlags, RawParseError } from "./internal/parser.js";
@@ -342,8 +343,9 @@ export class Jsonc {
 	 * @returns An `Effect` that succeeds with the decoded value, or fails with
 	 *   the aggregate {@link JsoncParseError}.
 	 */
-	static readonly parse = Effect.fn("effected.jsonc.Jsonc.parse")((text: string, options?: JsoncParseOptions) =>
-		Effect.fromResult(Jsonc.parseResult(text, options)),
+	static readonly parse = Effect.fn("effected.jsonc.Jsonc.parse")(
+		(text: string, options?: JsoncParseOptions) => Effect.fromResult(Jsonc.parseResult(text, options)),
+		sealSpan,
 	);
 
 	/**
@@ -409,8 +411,9 @@ export class Jsonc {
 	 *   `Option.none()` for empty input), or fails with the aggregate
 	 *   {@link JsoncParseError}.
 	 */
-	static readonly parseTree = Effect.fn("effected.jsonc.Jsonc.parseTree")((text: string, options?: JsoncParseOptions) =>
-		Effect.fromResult(Jsonc.parseTreeResult(text, options)),
+	static readonly parseTree = Effect.fn("effected.jsonc.Jsonc.parseTree")(
+		(text: string, options?: JsoncParseOptions) => Effect.fromResult(Jsonc.parseTreeResult(text, options)),
+		sealSpan,
 	);
 
 	/**
@@ -512,6 +515,7 @@ export class Jsonc {
 	 */
 	static readonly stringify = Effect.fn("effected.jsonc.Jsonc.stringify")(
 		(value: unknown, options?: JsoncStringifyOptions) => Effect.fromResult(Jsonc.stringifyResult(value, options)),
+		sealSpan,
 	);
 
 	/**

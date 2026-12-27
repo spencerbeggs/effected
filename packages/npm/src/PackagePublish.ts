@@ -1,6 +1,7 @@
 import { LocalExec, OutputVeil, Run } from "@effected/commands";
 import { HttpRedaction } from "@effected/crypto";
 import { SemVer } from "@effected/semver";
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, FileSystem, Layer, Option, Redacted as Red, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -648,7 +649,7 @@ const make = Effect.fnUntraced(function* () {
 					Effect.fail(new PublishError({ kind: "auth", registry: HttpRedaction.url(options.registry), cause })),
 				),
 			);
-	});
+	}, sealSpan);
 
 	const pack = OutputVeil.unveiled(
 		Effect.fn("effected.npm.PackagePublish.pack")(function* (packageDir: string, options?: PackOptions) {

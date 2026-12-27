@@ -10,6 +10,7 @@
 // wildcard, as minimatch 11 keeps it one portion (outside a repeating or
 // negating extglob, where it expands).
 
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema } from "effect";
 import type { GlobPattern } from "./GlobPattern.js";
 import { GlobPatternError, patternWithEngine } from "./GlobPattern.js";
@@ -270,7 +271,7 @@ export class GlobSet extends Schema.Class<GlobSet>("GlobSet")(
 	 */
 	static readonly compile = Effect.fn("effected.glob.GlobSet.compile")(function* (patterns: ReadonlyArray<string>) {
 		return yield* Effect.fromResult(GlobSet.compileResult(patterns));
-	});
+	}, sealSpan);
 
 	/**
 	 * Whether `candidate` matches the set: some include accepts it (literal

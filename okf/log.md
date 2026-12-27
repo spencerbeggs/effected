@@ -28,6 +28,45 @@
 * Updated actions-step-log
 * Updated effected
 * Updated A tool installed only globally also probes as local, because the package manager's exec falls through to PATH
+* Updated @effected/bundler
+* Updated @effected/changesets
+* Updated @effected/env
+* Updated @effected/files
+* Updated @effected/images
+* Updated @effected/jsonl
+* Updated @effected/jwt
+* Updated @effected/lsp
+* Updated @effected/markdown
+* Updated @effected/markdown-lint
+* Updated @effected/oauth
+* Updated @effected/oidc
+* Updated @effected/s3
+* Updated @effected/schema-org
+* Updated @effected/schemastore
+* Updated @effected/shell
+* Updated @effected/spdx
+* Added @effected/telemetry
+* Updated @effected/templates
+* Updated @effected/webhooks
+* Updated @effected/workspaces: monorepo tooling
+* Added A shared telemetry package, and still no wrapper around Effect.fn
+* Updated The outbound HTTP helpers live in @effected/http, an HTTP package, not a shared telemetry package
+* Updated bun
+* Updated config-file
+* Updated git
+* Updated glob
+* Updated jsonc
+* Updated lockfiles
+* Updated package-json
+* Updated pnpm
+* Updated runtimes
+* Updated sbom
+* Updated semver
+* Updated store
+* Updated toml
+* Updated tsconfig-json
+* Updated walker
+* Updated xdg
 
 ## 2026-12-26
 

@@ -1,5 +1,5 @@
+import { causeMessage } from "@effected/telemetry";
 import { Schema } from "effect";
-import { causeMessage } from "./internal/causeMessage.js";
 import { CAUSE_DEPTH, read, tail } from "./internal/outputText.js";
 import { BuildReport } from "./report/schema.js";
 

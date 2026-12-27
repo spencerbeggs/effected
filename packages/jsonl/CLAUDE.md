@@ -17,8 +17,8 @@ entry point to two children:
 
 ## Tier: boundary
 
-`effect` is the only peer. **Zero runtime dependencies, zero `@effected/*`
-edges.** `FileSystem` and `JournalWatcher` are required in `R`; `Path` is not —
+`effect` is the only peer. **One runtime dependency, the pure `@effected/telemetry` (for
+`causeMessage`), and no other `@effected/*` edge.** `FileSystem` and `JournalWatcher` are required in `R`; `Path` is not —
 paths are opaque strings handed straight to `FileSystem`, and this package
 never joins, resolves or splits one. `@effect/platform-node` is a
 devDependency, for the integration suite only. Core `PlatformError` passes

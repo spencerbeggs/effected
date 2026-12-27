@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Redacted } from "effect";
 import { KeyFormat, Signature } from "effect/crypto";
 import { Jwk as CoreJwk } from "effect/jose";
@@ -86,7 +87,7 @@ const fromPkcs8Pem = Effect.fn("effected.jwt.JwtKey.fromPkcs8Pem")(function* (
 		return yield* CoreJwk.importPkcs8(Redacted.make(der), options.alg, keyOptions).pipe(Effect.mapError(fail));
 	}
 	return yield* JwtError.of("key", `a ${label} PEM block cannot be imported as an ${options.alg} signing key`, extra);
-});
+}, sealSpan);
 
 const fromJwk = Effect.fn("effected.jwt.JwtKey.fromJwk")(function* (
 	jwk: Jwk,
@@ -119,7 +120,7 @@ const fromJwk = Effect.fn("effected.jwt.JwtKey.fromJwk")(function* (
 			}),
 		),
 	);
-});
+}, sealSpan);
 
 const verificationOf = Effect.fn("effected.jwt.JwtKey.verificationOf")(function* (signing: SigningKey) {
 	const extra = kidOf(signing.kid);
@@ -142,19 +143,20 @@ const verificationOf = Effect.fn("effected.jwt.JwtKey.verificationOf")(function*
 			),
 		),
 	);
-});
+}, sealSpan);
 
-const generate = Effect.fn("effected.jwt.JwtKey.generate")(function* (
-	alg: JwtAlgorithm,
-	options?: { readonly kid?: string },
-) {
-	const kid = options?.kid;
-	const pair = yield* CoreJwk.generateKeyPair({ algorithm: alg, ...(kid !== undefined ? { kid } : {}) });
-	const signing = yield* CoreJwk.importPrivate(pair.privateKey, alg);
-	const verification = yield* CoreJwk.importPublic(pair.publicKey, alg);
-	const jwk: Jwk = pair.publicKey;
-	return { signing, verification, jwk };
-}, Effect.mapError(toJwtError));
+const generate = Effect.fn("effected.jwt.JwtKey.generate")(
+	function* (alg: JwtAlgorithm, options?: { readonly kid?: string }) {
+		const kid = options?.kid;
+		const pair = yield* CoreJwk.generateKeyPair({ algorithm: alg, ...(kid !== undefined ? { kid } : {}) });
+		const signing = yield* CoreJwk.importPrivate(pair.privateKey, alg);
+		const verification = yield* CoreJwk.importPublic(pair.publicKey, alg);
+		const jwk: Jwk = pair.publicKey;
+		return { signing, verification, jwk };
+	},
+	Effect.mapError(toJwtError),
+	sealSpan,
+);
 
 /**
  * Importers and a generator for {@link SigningKey} and {@link VerificationKey}.

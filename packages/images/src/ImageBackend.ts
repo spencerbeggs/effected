@@ -1,6 +1,8 @@
 // Root types are named through the package's own name, so the emitted cache.d.ts imports them from "@effected/images".
+
 import { Sha256Hex } from "@effected/crypto";
 import type * as Images from "@effected/images";
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, FileSystem, Layer, Option, Path, Random, Schema } from "effect";
 import { ImageBackendError } from "./ImageBackendError.js";
 import { EXTENSIONS, MIME_TYPES } from "./ImageFormat.js";
@@ -124,7 +126,7 @@ export class ImageBackend extends Context.Service<ImageBackend, ImageBackendShap
 						if (Option.isSome(bytes)) return Option.some<StoredImage>({ value: bytes.value, contentType });
 					}
 					return Option.none<StoredImage>();
-				});
+				}, sealSpan);
 
 				const set = Effect.fn("effected.images.ImageBackendDirectory.set")(function* (params: ImageBackendSetParams) {
 					const digest = yield* digestOf(params.key);
@@ -160,7 +162,7 @@ export class ImageBackend extends Context.Service<ImageBackend, ImageBackendShap
 							(cause) => new ImageBackendError({ operation: "set", reason: "backend", key: params.key, cause }),
 						),
 					);
-				});
+				}, sealSpan);
 
 				return { get, set };
 			}),
@@ -184,6 +186,7 @@ export class ImageBackend extends Context.Service<ImageBackend, ImageBackendShap
 					source.get(k).pipe(
 						Effect.map(Option.map((entry) => ({ value: entry.value, contentType: entry.contentType }))),
 						Effect.mapError((cause) => new ImageBackendError({ operation: "get", reason: "backend", key: k, cause })),
+						sealSpan,
 						Effect.withSpan("effected.images.ImageBackendSource.get"),
 					),
 				set: (params: ImageBackendSetParams) =>
@@ -191,6 +194,7 @@ export class ImageBackend extends Context.Service<ImageBackend, ImageBackendShap
 						Effect.mapError(
 							(cause) => new ImageBackendError({ operation: "set", reason: "backend", key: params.key, cause }),
 						),
+						sealSpan,
 						Effect.withSpan("effected.images.ImageBackendSource.set"),
 					),
 			})),

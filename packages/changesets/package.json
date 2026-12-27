@@ -35,6 +35,7 @@
 		"@effected/glob": "workspace:^",
 		"@effected/pnpm": "workspace:^",
 		"@effected/semver": "workspace:^",
+		"@effected/telemetry": "workspace:^",
 		"@effected/workspaces": "workspace:^",
 		"@effected/yaml": "workspace:^"
 	},

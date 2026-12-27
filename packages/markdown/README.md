@@ -41,7 +41,7 @@ npm install @effected/markdown effect
 pnpm add @effected/markdown effect
 ```
 
-Requires Node.js >=24.11.0. `effect` v4 is a peer dependency; the package's one runtime dependency is the dependency-free `@effected/source`, whose `LineIndex` it re-exports.
+Requires Node.js >=24.11.0. `effect` v4 is a peer dependency; the package's runtime dependencies are the dependency-free `@effected/source`, whose `LineIndex` it re-exports, and `@effected/telemetry`, which itself depends only on `effect`.
 
 `@effected/yaml`, `@effected/toml` and `@effected/jsonc` are **optional** peers, required only by the frontmatter codec entry point you import (`@effected/markdown/yaml`, `/toml` or `/json`); the root entry never loads one. A consumer decoding yaml frontmatter installs `@effected/yaml` and nothing else; a consumer who never touches frontmatter installs none of them.
 

@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Config, Context, Effect, Layer, Result, Schema } from "effect";
 
 /**
@@ -65,8 +66,9 @@ export class RepoRef extends Schema.Class<RepoRef>("RepoRef")({
 	 * The typed path for building a `Repo` from stored data, such as a stored
 	 * `full_name`: a malformed value fails here, where `make` would die.
 	 */
-	static readonly parse = Effect.fn("effected.github.RepoRef.parse")((slug: string) =>
-		Effect.fromResult(RepoRef.parseResult(slug)),
+	static readonly parse = Effect.fn("effected.github.RepoRef.parse")(
+		(slug: string) => Effect.fromResult(RepoRef.parseResult(slug)),
+		sealSpan,
 	);
 
 	/**

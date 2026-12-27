@@ -27,10 +27,10 @@ sources:
     title: "GNU Bash Reference Manual: shell syntax, quoting, expansions, redirections"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-24T03:36:42Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: daad8894ca6739a0
+    body: e8d6c90374b3387c
 ---
 
 # @effected/shell
@@ -49,8 +49,8 @@ never-fail, never-evaluate contract are recorded in
 
 ## Tier and dependencies
 
-[Pure tier](../glossary/library-tier.md): `effect` is the only peer, there is
-no runtime dependency at all, no `node:` import, no service and no layer.
+[Pure tier](../glossary/library-tier.md): `effect` is the only peer, the one
+runtime dependency is [`@effected/telemetry`](telemetry.md) (which itself depends only on `effect`), no `node:` import, no service and no layer.
 `"sideEffects": false`. Line and character positions are deliberately left to
 the caller: every span is a pair of UTF-16 offsets into `ShellScript.source`,
 which `@effected/source`'s `LineIndex` converts if a consumer wants them, so

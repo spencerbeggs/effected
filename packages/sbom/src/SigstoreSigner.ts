@@ -11,6 +11,7 @@
 
 import type { IdentityTokenShape } from "@effected/oidc";
 import { IdentityToken } from "@effected/oidc";
+import { sealSpan } from "@effected/telemetry";
 import type { Bundle, SerializedBundle } from "@sigstore/bundle";
 import { bundleToJSON } from "@sigstore/bundle";
 import type { IdentityProvider, Signer, Witness } from "@sigstore/sign";
@@ -164,7 +165,7 @@ const make = (identity: IdentityTokenShape, options: SigstoreSignerOptions): Sig
 			},
 			catch: (cause) => new SigningError({ kind: "bundle", cause }),
 		});
-	}),
+	}, sealSpan),
 });
 
 const dies = unstubbed(

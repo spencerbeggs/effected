@@ -14,6 +14,14 @@
  * exempt sites. A file that binds its own `Attr` (a declaration, or an import from anywhere but the package's
  * `telemetry` module) shadows the registry and is a violation.
  *
+ * Every span must be sealed or veiled inside, so the exit it ends with holds no success value: `sealSpan` or a
+ * `veil(...)` of `@effected/telemetry` (or `OutputVeil.veil` of `@effected/commands`) among the pipeables of
+ * `Effect.fn("name")(body, ...)`, or before `Effect.withSpan("name")` in its pipeline. A veil may be a `const` of the
+ * file or one another file of the package exports. The functions are recognised by where they are imported from, never
+ * by name alone. A site whose body is applied somewhere the scanner cannot follow (an `Effect.fn("name")` passed as a
+ * value, `Effect.useSpan`, `Effect.makeSpan`) needs a `// span-seal-allow: <reason>` line comment directly above it,
+ * saying where the seal is; the comment is refused anywhere else, so it cannot excuse a bare site.
+ *
  * It also indexes the metric instruments a library declares (`Metric.counter`, `Metric.gauge`, `Metric.histogram`,
  * `Metric.frequency`, `Metric.summary`, `Metric.summaryWithTimestamp` and `Metric.timer`: every constructor core ships
  * that takes a name). An instrument name must be a quoted string literal matching `effected.<segment>.<measure>` in
@@ -57,7 +65,7 @@
  * unreadable rather than read. Review covers them.
  *
  * - `generate` writes the index files and removes stale ones.
- * - `check` exits 1 on any naming or attribute violation or when a regeneration differs from the committed files.
+ * - `check` exits 1 on any naming, seal or attribute violation or when a regeneration differs from the committed files.
  * - Either takes `--root <dir>` to scan another checkout; the default is this repository.
  *
  * The installed `typescript` is the native port and exports no parser, so the scanner is a small hand-written lexer:
@@ -67,7 +75,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** A span level as `Effect.fn` and `Effect.withSpan` take it in their options. */
@@ -111,7 +119,21 @@ export interface SpanSite {
 	readonly name: string | undefined;
 	/** The span level; `undefined` when the options carry a `level` (or are an expression) the scanner cannot read. */
 	readonly level: SpanLevel | undefined;
+	/** What keeps the success value out of the exit the span ends with. */
+	readonly protection: SpanProtection;
+	/**
+	 * The reason of a `// span-seal-allow: <reason>` comment on the line directly above the site, trimmed; empty when
+	 * the comment gives none. Absent when the site carries no such comment.
+	 */
+	readonly sealExempt?: string;
 }
+
+/**
+ * How a span site keeps its success value from the tracer: `sealed` by `sealSpan`, `veiled` by a `veil(...)`, `bare`
+ * when it is written in a form the scanner reads and has neither, and `unread` when its body is applied somewhere the
+ * scanner cannot follow, the one kind a `span-seal-allow` comment may exempt.
+ */
+export type SpanProtection = "sealed" | "veiled" | "bare" | "unread";
 
 /** A range of the scanned text: `start` inclusive, `end` exclusive. */
 interface Range {
@@ -630,17 +652,20 @@ const effectLexer = (text: string): Lexer => {
 };
 
 /** The span and annotation calls of a text: each `<Effect>.<member>(` with its member and its argument ranges. */
-const effectCalls = (text: string, lex: Lexer): Array<{ index: number; call: string; args: Array<Range> }> => {
+const effectCalls = (
+	text: string,
+	lex: Lexer,
+): Array<{ index: number; call: string; open: number; args: Array<Range> }> => {
 	const { namespaces } = moduleNames(text, "Effect");
 	const found: Array<{ index: number; word: string }> = [];
 	lex.walk(0, "top", found);
 	found.sort((a, b) => a.index - b.index);
-	const out: Array<{ index: number; call: string; args: Array<Range> }> = [];
+	const out: Array<{ index: number; call: string; open: number; args: Array<Range> }> = [];
 	for (const { index, word } of found) {
 		if (!namespaces.has(word)) continue;
 		const match = lex.memberCall(index + word.length, SPAN_MEMBERS);
 		if (match === undefined) continue;
-		out.push({ index, call: match.member, args: lex.items(match.args) });
+		out.push({ index, call: match.member, open: match.args - 1, args: lex.items(match.args) });
 	}
 	return out;
 };
@@ -655,12 +680,22 @@ const effectCalls = (text: string, lex: Lexer): Array<{ index: number; call: str
  * `withSpan` or `withSpanScoped`. It is the quoted string literal there, and `undefined` for a template literal, an
  * identifier or any other expression. The level is the top-level `level:` property of the options object (`useSpan`'s
  * options are its middle argument of three): `"Info"` when absent, `undefined` when it is not a literal level or the
- * options are not an object literal.
+ * options are not an object literal. The protection is read by the rules of {@link SpanProtection}; `veils` holds the
+ * veils other files export, from {@link scanExportedVeils}.
  */
-export function scanSpans(pkg: string, file: string, text: string): ReadonlyArray<SpanSite> {
+export function scanSpans(
+	pkg: string,
+	file: string,
+	text: string,
+	veils: ReadonlySet<string> = new Set(),
+): ReadonlyArray<SpanSite> {
 	const lex = effectLexer(text);
 	const sites: Array<SpanSite> = [];
-	for (const { index, call, args } of effectCalls(text, lex)) {
+	const calls = effectCalls(text, lex);
+	if (calls.length === 0) return sites;
+	const protection = protectionReader(file, text, lex, veils);
+	const allowed = new Map(sealAllowComments(text).map((comment) => [comment.line + 1, comment.reason]));
+	for (const { index, call, open, args } of calls) {
 		if (ANNOTATE_CALLS.has(call)) continue;
 		const first = args[0];
 		if (first === undefined) continue;
@@ -668,10 +703,230 @@ export function scanSpans(pkg: string, file: string, text: string): ReadonlyArra
 		const shape = spanArguments(text, call, args);
 		const name =
 			shape.name === undefined ? undefined : quotedLiteral(text.slice(shape.name.start, shape.name.end).trim());
-		sites.push({ pkg, file, line: lex.lineOf(index), name, level: levelOf(text, lex, shape.options) });
+		const line = lex.lineOf(index);
+		const sealExempt = allowed.get(line);
+		sites.push({
+			pkg,
+			file,
+			line,
+			name,
+			level: levelOf(text, lex, shape.options),
+			protection: protection(index, call, open, shape.name !== undefined && shape.name !== first),
+			...(sealExempt !== undefined ? { sealExempt } : {}),
+		});
 	}
 	return sites;
 }
+
+/** A line comment that exempts the span site on the next line from the seal rule. */
+const SEAL_ALLOW_COMMENT = /^\s*\/\/\s*span-seal-allow:(.*)$/;
+
+/** Every `span-seal-allow` comment of a text, on a line of its own and in code rather than in a string. */
+const sealAllowComments = (text: string): ReadonlyArray<{ readonly line: number; readonly reason: string }> => {
+	if (!text.includes("span-seal-allow:")) return [];
+	const code = blankComments(text).split("\n");
+	return text.split("\n").flatMap((source, i) => {
+		const comment = SEAL_ALLOW_COMMENT.exec(source);
+		return comment === null || (code[i] ?? "").trim() !== ""
+			? []
+			: [{ line: i + 1, reason: (comment[1] ?? "").trim() }];
+	});
+};
+
+/**
+ * The `span-seal-allow` comments that exempt nothing, one line each: a comment whose next line holds no span site the
+ * scanner cannot follow. A site it can follow is sealed or veiled, never exempted.
+ */
+export function scanUnusedSealAllows(
+	file: string,
+	text: string,
+	sites: ReadonlyArray<SpanSite>,
+): ReadonlyArray<string> {
+	return sealAllowComments(text)
+		.filter(({ line }) => !sites.some((site) => site.line === line + 1 && site.protection === "unread"))
+		.map(
+			({ line }) =>
+				`${file}:${line}: span-seal-allow exempts nothing: the next line opens no span whose body is applied elsewhere; remove the comment, and seal or veil a span that needs it`,
+		);
+}
+
+/** What one step of a pipeline does to the span it runs in; `undefined` for a step the seal rule does not concern. */
+type SpanStep = "seal" | "veil" | "reparent" | undefined;
+
+/** The key {@link scanExportedVeils} files a veil under: the path of its module without an extension, then its name. */
+const veilKey = (path: string, name: string): string => `${path.replace(/\.[cm]?[jt]sx?$/, "")}#${name}`;
+
+/** Reads the steps of a pipeline against the bindings and imports of one text. */
+const stepReader = (file: string, text: string, lex: Lexer, veils: ReadonlySet<string>) => {
+	const code = blankComments(text);
+	const { closeOf } = lex.structure();
+	const { declarationOf } = resolver(text, lex);
+	const effects = moduleNames(text, "Effect").namespaces;
+	const imports = new Map(importedNames(code).map((spec) => [spec.local, spec]));
+
+	/** The kit function a callee names, or `undefined` when a local binding or another module owns the name. */
+	const kitFunction = (name: string, member: string | undefined, at: number): string | undefined => {
+		const spec = imports.get(name);
+		if (spec === undefined || declarationOf(name, at) !== undefined) return undefined;
+		if (member === undefined) return spec.source === "@effected/telemetry" ? spec.imported : undefined;
+		return spec.source === "@effected/commands" && spec.imported === "OutputVeil" ? member : undefined;
+	};
+
+	const stepOf = (range: Range): SpanStep => {
+		const { start } = range;
+		const source = code.slice(start, range.end).trimEnd();
+		const callee = /^([A-Za-z_$][\w$]*)(?:\s*\.\s*([A-Za-z_$][\w$]*))?/.exec(source);
+		const name = callee?.[1];
+		const member = callee?.[2];
+		const head = callee?.[0] ?? "";
+		if (name !== undefined && head === source) {
+			if (member !== undefined) return undefined;
+			if (kitFunction(name, undefined, start) === "sealSpan") return "seal";
+			const declaration = declarationOf(name, start);
+			if (declaration !== undefined)
+				return declaration.kind === "var" &&
+					declaration.init !== undefined &&
+					/\bconst\s+$/.test(code.slice(Math.max(0, declaration.at - 20), declaration.at))
+					? stepOf(declaration.init)
+					: undefined;
+			const spec = imports.get(name);
+			return spec?.source.startsWith(".") === true &&
+				veils.has(veilKey(posix.join(posix.dirname(file), spec.source), spec.imported))
+				? "veil"
+				: undefined;
+		}
+		const open = name === undefined ? undefined : lex.callOpen(start + head.length);
+		if (name !== undefined && open !== undefined && closeOf.get(open - 1) === start + source.length - 1) {
+			if (kitFunction(name, member, start) === "veil") return "veil";
+			if (!effects.has(name)) return undefined;
+			return member === "withSpan" ||
+				member === "withSpanScoped" ||
+				member === "withParentSpan" ||
+				(member === "provideService" && /^\s*(?:[A-Za-z_$][\w$]*\s*\.\s*)?ParentSpan\b/.test(code.slice(open)))
+				? "reparent"
+				: undefined;
+		}
+		// An inline function (`(self) => self.pipe(Effect.withSpan(...))`) that opens a span wraps what precedes it.
+		return /\.\s*with(?:Parent)?Span(?:Scoped)?\b/.test(source) ? "reparent" : undefined;
+	};
+	return { code, stepOf };
+};
+
+/**
+ * The veils a text exports, each as `<path without extension>#<name>`: an `export const x = veil(...)` that spans in
+ * other files of the package apply by name.
+ */
+export function scanExportedVeils(file: string, text: string): ReadonlyArray<string> {
+	if (!/\bveil\b/.test(text)) return [];
+	const lex = lexer(text);
+	const { code, stepOf } = stepReader(file, text, lex, new Set());
+	return [...code.matchAll(/\bexport\s+const\s+([A-Za-z_$][\w$]*)\s*=\s*/g)].flatMap((match) => {
+		const start = match.index + match[0].length;
+		return stepOf({ start, end: lex.expressionEnd(start) }) === "veil" ? [veilKey(file, match[1] as string)] : [];
+	});
+}
+
+/**
+ * Reads how each span site of one text is protected.
+ *
+ * @remarks
+ * The steps a site is judged by are the ones that run inside its span: the pipeables after the body of
+ * `Effect.fn("name")(body, ...)`, and what precedes `Effect.withSpan("name")` in its `.pipe(...)` chain or `pipe(...)`
+ * call. `sealSpan` counts anywhere among them, unless a later step puts another span between it and the site's, where
+ * it seals that one. A veil counts only as the last step: a step after it can end the span with a value or an error the
+ * veil never saw, and `unveil` puts the real ones back. `withSpanScoped` ends with its scope, not its effect, so only a
+ * seal covers it. A data-first `withSpan` has no steps, so it is bare. A generator body may instead return the sealed
+ * or veiled effect itself, as `return yield* veiled(...)`.
+ */
+const protectionReader = (file: string, text: string, lex: Lexer, veils: ReadonlySet<string>) => {
+	const { code, stepOf } = stepReader(file, text, lex, veils);
+	const { idents, closeOf } = lex.structure();
+	const enclosing = new Map(idents.map((id) => [id.start, id.open]));
+	const openOf = new Map([...closeOf].map(([open, close]) => [close, open]));
+
+	const protectedBy = (steps: ReadonlyArray<Range>): "sealed" | "veiled" | "bare" => {
+		for (let i = steps.length - 1; i >= 0; i--) {
+			const step = stepOf(steps[i] as Range);
+			if (step === "seal") return "sealed";
+			if (step === "veil" && i === steps.length - 1) return "veiled";
+			if (step === "reparent") return "bare";
+		}
+		return "bare";
+	};
+
+	/** Where the callee `pipe` of the call opening at `open` starts, with whether it is a method; else `undefined`. */
+	const pipeCall = (open: number): { readonly at: number; readonly method: boolean } | undefined => {
+		const from = Math.max(0, open - 200);
+		const callee = /(\.\s*)?(?<![\w$])pipe\s*$/.exec(code.slice(from, open));
+		return callee === null ? undefined : { at: from + callee.index, method: callee[1] !== undefined };
+	};
+
+	/** The steps before the call at `index` in its pipeline, or `undefined` when it is no step of one. */
+	const stepsBefore = (index: number, end: number): ReadonlyArray<Range> | undefined => {
+		let open = enclosing.get(index) ?? -1;
+		if (open === -1 || text[open] !== "(") return undefined;
+		let call = pipeCall(open);
+		if (call === undefined) return undefined;
+		const items = lex.items(open + 1);
+		const at = items.findIndex((item) => item.start === index && code.slice(end, item.end).trim() === "");
+		if (at === -1) return undefined;
+		const steps = items.slice(call.method ? 0 : 1, at);
+		while (call?.method === true) {
+			let before = call.at - 1;
+			while (before >= 0 && isSpace(code[before])) before--;
+			const previous = openOf.get(before);
+			if (previous === undefined || text[previous] !== "(") break;
+			open = previous;
+			call = pipeCall(open);
+			if (call !== undefined) steps.unshift(...lex.items(open + 1).slice(call.method ? 0 : 1));
+		}
+		return steps;
+	};
+
+	/**
+	 * The protection a generator body gives itself, for a body whose type parameters a pipeable would lose: it takes no
+	 * pipeable, and its only `return` is its last statement, `return yield* sealSpan(...)` or `return yield* veiled(...)`.
+	 * A veil there misses a failure raised before it, so every earlier `yield*` must read a service by its class.
+	 */
+	const bodyProtection = (applied: number): "sealed" | "veiled" | "bare" => {
+		const end = code.slice(0, closeOf.get(applied - 1) ?? applied).search(/\}\s*,?\s*$/);
+		const block = openOf.get(end);
+		if (block === undefined || block < applied || !/^\s*function\s*\*/.test(code.slice(applied))) return "bare";
+		const inside = idents.filter((id) => id.start > block && id.end <= end);
+		const at = inside.findIndex((id) => id.name === "return");
+		const result = inside[at];
+		if (result === undefined || result.open !== block) return "bare";
+		const wrapped = /^\s*yield\s*\*\s*([A-Za-z_$][\w$]*)\s*\(/.exec(code.slice(result.end, end));
+		const wrapper = inside[at + 2];
+		if (wrapped === null || wrapper === undefined) return "bare";
+		const close = closeOf.get(result.end + wrapped[0].length - 1);
+		if (close === undefined || !/^\s*;?\s*$/.test(code.slice(close + 1, end))) return "bare";
+		const step = stepOf({ start: wrapper.start, end: wrapper.end });
+		if (step === "seal") return "sealed";
+		const servicesOnly = inside
+			.slice(0, at)
+			.filter((id) => id.name === "yield")
+			.every((id) => /^\s*\*\s*(?:[A-Za-z_$][\w$]*\.)*[A-Z][\w$]*\s*;/.test(code.slice(id.end)));
+		return step === "veil" && servicesOnly ? "veiled" : "bare";
+	};
+
+	return (index: number, call: string, open: number, dataFirst: boolean): SpanProtection => {
+		const close = closeOf.get(open);
+		if (close === undefined) return "unread";
+		if (call === "fn") {
+			const applied = lex.callOpen(close + 1);
+			if (applied === undefined) return "unread";
+			const found = protectedBy(lex.items(applied).slice(1));
+			return found === "bare" ? bodyProtection(applied) : found;
+		}
+		if (call !== "withSpan" && call !== "withSpanScoped") return "unread";
+		if (dataFirst) return "bare";
+		const steps = stepsBefore(index, close + 1);
+		if (steps === undefined) return "unread";
+		const found = protectedBy(steps);
+		return call === "withSpanScoped" && found === "veiled" ? "bare" : found;
+	};
+};
 
 /**
  * The cooked value of the body of a string or template literal: each escape read as the character it stands for, and
@@ -1302,7 +1557,7 @@ const resolver = (text: string, lex: Lexer) => {
 		};
 	};
 
-	return { valuesOf, keyOf, entryOf };
+	return { valuesOf, keyOf, entryOf, declarationOf };
 };
 
 /**
@@ -1456,6 +1711,17 @@ export function scanExportedInterfaces(text: string): ReadonlyArray<string> {
 }
 
 /**
+ * The family members a file updates with no tag: each `<role>` of a `Metric.update(<name>.<role>, ...)`, comments
+ * skipped, keyed `<path>#<role>` for {@link resolveFamilies}.
+ */
+export function scanUntaggedUpdates(path: string, text: string): ReadonlyArray<string> {
+	const roles = new Set<string>();
+	for (const match of blankComments(text).matchAll(/\bMetric\s*\.\s*update\s*\(\s*[\w$]+\s*\.\s*([\w$]+)\s*,/g))
+		roles.add(`${path}#${match[1]}`);
+	return [...roles];
+}
+
+/**
  * Attributes a shared family's tag sites to the instruments each package hands it.
  *
  * @remarks
@@ -1464,13 +1730,15 @@ export function scanExportedInterfaces(text: string): ReadonlyArray<string> {
  * copied onto every instrument a family declaration hands that role, in the declaring package, and the original is
  * re-targeted as a `role` site so the recording module's own index names it as shared rather than unread. A family
  * whose type no file exports, a member whose role has no tag site, and a member whose binding is no instrument of the
- * declaring file are problems.
+ * declaring file are problems. A member the recording module updates with no tag (`untagged`, as
+ * {@link scanUntaggedUpdates} keys them) has no tag site to copy and is no problem: a duration histogram is one.
  */
 export function resolveFamilies(
 	metrics: ReadonlyArray<MetricSite>,
 	tags: ReadonlyArray<MetricTagSite>,
 	families: ReadonlyArray<MetricFamily>,
 	interfaces: ReadonlyMap<string, string>,
+	untagged: ReadonlySet<string> = new Set(),
 ): { readonly tags: ReadonlyArray<MetricTagSite>; readonly problems: ReadonlyArray<string> } {
 	const problems: Array<string> = [];
 	const derived: Array<MetricTagSite> = [];
@@ -1487,6 +1755,7 @@ export function resolveFamilies(
 				problems.push(`${where}: family member ${role}: ${binding} is not an instrument declared in ${family.file}`);
 			const roleSites = tags.filter((t) => t.file === home && t.target.kind === "member" && t.target.member === role);
 			if (roleSites.length === 0) {
+				if (untagged.has(`${home}#${role}`)) continue;
 				problems.push(
 					`${where}: family member ${role} has no Metric.withAttributes(<instruments>.${role}, ...) site in ${home}`,
 				);
@@ -1793,7 +2062,8 @@ const NAME_CHARS = /^[A-Za-z0-9_.]*$/;
  * @remarks
  * A span name must be a quoted string literal, start `effected.<segment>.` where the segment is
  * {@link telemetrySegment} of the package directory, hold only `[A-Za-z0-9_.]` and be used at one site in the kit. A
- * span level must be a literal `Info`, `Debug` or `Trace` in an options object literal.
+ * span level must be a literal `Info`, `Debug` or `Trace` in an options object literal. A span must be sealed or
+ * veiled, or carry a reasoned `span-seal-allow` comment where the scanner cannot follow it.
  *
  * With `attributes` and `registries`: a package with at least one attribute site and no registry is reported once, and each registry
  * value must match `^effected\.<segment>\.[a-z0-9_.]+$`, and each key at a call site must be a member of the registry
@@ -1817,6 +2087,7 @@ export function violations(
 			out.push(
 				`${where}: non-literal level: write the span options as an object literal with level: "Debug" or "Trace"`,
 			);
+		out.push(...sealViolations(site));
 		if (site.name === undefined) {
 			out.push(
 				`${where}: non-literal name: a span name must be a quoted string literal, not a template or an expression`,
@@ -1898,6 +2169,21 @@ export function violations(
 	out.push(...metricViolations(metrics));
 	return out;
 }
+
+/** The seal-rule violation of one span site, if any: a site neither sealed, veiled nor exempt. */
+const sealViolations = (site: SpanSite): ReadonlyArray<string> => {
+	const where = `${site.file}:${site.line}: span ${site.name === undefined ? "(non-literal name)" : `"${site.name}"`}`;
+	if (site.protection === "bare")
+		return [
+			`${where} is neither sealed nor veiled: pass sealSpan from @effected/telemetry last to Effect.fn("name")(body, sealSpan), or pipe it directly before Effect.withSpan; where a failure can hold a secret or a child's output, apply veil(...) there instead`,
+		];
+	if (site.protection !== "unread") return [];
+	if (site.sealExempt === undefined)
+		return [
+			`${where} is applied where the scanner cannot see whether it is sealed: seal it there and name that place in a span-seal-allow comment on the line above, or write it as Effect.fn("name")(body, sealSpan)`,
+		];
+	return site.sealExempt === "" ? [`${where}: span-seal-allow needs a reason after the colon`] : [];
+};
 
 /** The shape of a metric name: `effected`, then two or more lowercase snake_case segments. */
 export const METRIC_NAME = /^effected\.[a-z0-9_]+(\.[a-z0-9_]+)+$/;
@@ -2127,8 +2413,12 @@ const exemptTable = (exempt: ReadonlyArray<AttributeSite>): ReadonlyArray<string
 	];
 };
 
+/** What a span's exit holds back, for the index: its protection, or why the scanner takes the seal on trust. */
+const exitCell = (site: SpanSite): string =>
+	site.protection === "unread" ? `not read: ${cell(site.sealExempt ?? "")}` : site.protection;
+
 /**
- * The index file of one package: a heading, one table of name, level and file and, with a registry, one of its keys,
+ * The index file of one package: a heading, one table of name, level, exit and file and, with a registry, one of its keys,
  * with exempt sites a table of them and with instruments a table of those and one of their tags; sorted and
  * byte-deterministic.
  */
@@ -2142,7 +2432,9 @@ export function render(
 ): string {
 	const rows = [...sites]
 		.sort(compareSites)
-		.map((s) => `| \`${s.name ?? "(non-literal)"}\` | ${s.level ?? "(non-literal)"} | \`${s.file}\` |`);
+		.map(
+			(s) => `| \`${s.name ?? "(non-literal)"}\` | ${s.level ?? "(non-literal)"} | ${exitCell(s)} | \`${s.file}\` |`,
+		);
 	return [
 		`# Spans in @effected/${pkg}`,
 		"",
@@ -2150,7 +2442,15 @@ export function render(
 		"",
 		...(rows.length === 0
 			? ["This package declares no tracing spans.", ""]
-			: ["| Name | Level | File |", "| --- | --- | --- |", ...rows, ""]),
+			: [
+					"A `sealed` span ends without its success value and keeps its failure. A `veiled` span also ends with a stand-in",
+					"for each error, without the fields that can hold a secret or a child's output. The caller receives the real ones.",
+					"",
+					"| Name | Level | Exit | File |",
+					"| --- | --- | --- | --- |",
+					...rows,
+					"",
+				]),
 		...attributeTable(registry),
 		...exemptTable(exempt),
 		...metricTable(metrics),
@@ -2173,6 +2473,8 @@ export interface RepositoryScan {
 	readonly registryProblems: ReadonlyArray<string>;
 	/** A file that shadows its package's `Attr` registry. */
 	readonly shadowProblems: ReadonlyArray<string>;
+	/** A `span-seal-allow` comment that exempts nothing. */
+	readonly sealProblems: ReadonlyArray<string>;
 	readonly metrics: ReadonlyArray<MetricSite>;
 	/** Every tag site, with each shared family's tags copied onto the instruments it is handed. */
 	readonly tags: ReadonlyArray<MetricTagSite>;
@@ -2203,15 +2505,21 @@ export function scanAll(root: string): RepositoryScan {
 	const registries = new Map<string, Registry>();
 	const registryProblems: Array<string> = [];
 	const shadowProblems: Array<string> = [];
+	const sealProblems: Array<string> = [];
 	const metrics: Array<MetricSite> = [];
 	const tags: Array<MetricTagSite> = [];
 	const families: Array<MetricFamily> = [];
 	const interfaces = new Map<string, string>();
-	for (const path of sourceFiles(root)) {
-		if (!/\.(ts|tsx|mts)$/.test(path)) continue;
+	const files = sourceFiles(root).flatMap((path) => {
 		const pkg = path.split("/")[1];
-		if (pkg === undefined || SKIPPED_PACKAGES.has(pkg)) continue;
-		const text = readFileSync(join(root, path), "utf8");
+		return !/\.(ts|tsx|mts)$/.test(path) || pkg === undefined || SKIPPED_PACKAGES.has(pkg)
+			? []
+			: [{ path, pkg, text: readFileSync(join(root, path), "utf8") }];
+	});
+	// Read first: a span may apply a veil another file exports.
+	const veils = new Set(files.flatMap(({ path, text }) => scanExportedVeils(path, text)));
+	const untagged = new Set(files.flatMap(({ path, text }) => scanUntaggedUpdates(path, text)));
+	for (const { path, pkg, text } of files) {
 		metrics.push(...scanMetrics(pkg, path, text));
 		tags.push(...scanMetricTags(pkg, path, text));
 		families.push(...scanMetricFamilies(pkg, path, text));
@@ -2222,17 +2530,20 @@ export function scanAll(root: string): RepositoryScan {
 			if (problem !== undefined) registryProblems.push(problem);
 			continue;
 		}
-		sites.push(...scanSpans(pkg, path, text));
+		const spans = scanSpans(pkg, path, text, veils);
+		sites.push(...spans);
+		sealProblems.push(...scanUnusedSealAllows(path, text, spans));
 		attributes.push(...scanAttributes(pkg, path, text));
 		shadowProblems.push(...scanAttrShadows(pkg, path, text));
 	}
-	const resolved = resolveFamilies(metrics, tags, families, interfaces);
+	const resolved = resolveFamilies(metrics, tags, families, interfaces, untagged);
 	return {
 		sites,
 		attributes,
 		registries,
 		registryProblems,
 		shadowProblems,
+		sealProblems,
 		metrics,
 		tags: resolved.tags,
 		families,
@@ -2286,6 +2597,7 @@ export function checkRepository(root: string): RepositoryScan & { readonly probl
 		...violations(scan.sites, scan.attributes, scan.registries, scan.metrics),
 		...scan.registryProblems,
 		...scan.shadowProblems,
+		...scan.sealProblems,
 		...scan.familyProblems,
 	];
 	for (const [file, body] of rendered) {

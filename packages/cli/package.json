@@ -42,6 +42,7 @@
 		"@effected/github-commands": "workspace:*",
 		"@effected/glob": "workspace:*",
 		"@effected/kit": "workspace:*",
+		"@effected/telemetry": "workspace:*",
 		"@effected/walker": "workspace:*",
 		"effect": "catalog:effected",
 		"ink": "catalog:effected:peers",

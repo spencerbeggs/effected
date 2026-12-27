@@ -1,6 +1,6 @@
 # @effected/jsonc
 
-JSONC (JSON with comments) parse/edit/format as Effect schemas: parse to values or an AST, strip comments offset-preservingly, compute byte-minimal edits, format, modify by path, visit as a `Stream`. Pure tier: peers only on `effect`, with one regular dependency, the dependency-free `@effected/source`; the engine is a vendored, hardened port of Microsoft's `jsonc-parser`.
+JSONC (JSON with comments) parse/edit/format as Effect schemas: parse to values or an AST, strip comments offset-preservingly, compute byte-minimal edits, format, modify by path, visit as a `Stream`. Pure tier: peers only on `effect`, with two regular dependencies, the pure `@effected/source` and `@effected/telemetry`; the engine is a vendored, hardened port of Microsoft's `jsonc-parser`.
 
 ## Import
 

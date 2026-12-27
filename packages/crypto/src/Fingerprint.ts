@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result } from "effect";
 import { Digest } from "effect/crypto";
 import type { DriftDecision } from "./DriftDecision.js";
@@ -127,7 +128,7 @@ export class Fingerprint {
 		const text = yield* Effect.fromResult(canonicalText(value));
 		const digest = yield* Digest.Digest;
 		return yield* digest.digestHex(Digest.sha256, utf8(text));
-	});
+	}, sealSpan);
 
 	/**
 	 * Decide what to do with a resource from three fingerprints: the one last

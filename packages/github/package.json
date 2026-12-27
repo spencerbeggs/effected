@@ -37,6 +37,7 @@
 		"@effected/jwt": "workspace:^",
 		"@effected/oidc": "workspace:^",
 		"@effected/semver": "workspace:^",
+		"@effected/telemetry": "workspace:^",
 		"@octokit/types": "^19.0.0"
 	},
 	"devDependencies": {

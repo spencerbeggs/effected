@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Function as Fn, Option, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
 import { Comparator } from "./Comparator.js";
 import { formatRange, parseRange } from "./internal/grammar.js";
@@ -229,8 +230,9 @@ export class Range extends Schema.Class<Range>("Range")({
 	 * @param options - how the range treats prereleases; see {@link RangeOptions}
 	 * @returns the parsed {@link Range}. Fails with {@link InvalidRangeError}.
 	 */
-	static readonly parse = Effect.fn("effected.semver.Range.parse")((input: string, options?: RangeOptions) =>
-		Effect.fromResult(Range.parseResult(input, options)),
+	static readonly parse = Effect.fn("effected.semver.Range.parse")(
+		(input: string, options?: RangeOptions) => Effect.fromResult(Range.parseResult(input, options)),
+		sealSpan,
 	);
 
 	/**
@@ -318,6 +320,7 @@ export class Range extends Schema.Class<Range>("Range")({
 	 */
 	static readonly writtenSets = Effect.fn("effected.semver.Range.writtenSets")(
 		(input: string, options?: RangeOptions) => Effect.fromResult(Range.writtenSetsResult(input, options)),
+		sealSpan,
 	);
 
 	// ── Matching statics (dual) ─────────────────────────────────────────
@@ -468,8 +471,9 @@ export class Range extends Schema.Class<Range>("Range")({
 		(self: Range, that: Range): Effect.Effect<Range, UnsatisfiableConstraintError>;
 	} = Fn.dual(
 		2,
-		Effect.fn("effected.semver.Range.intersect")((self: Range, that: Range) =>
-			Effect.fromResult(Range.intersectResult(self, that)),
+		Effect.fn("effected.semver.Range.intersect")(
+			(self: Range, that: Range) => Effect.fromResult(Range.intersectResult(self, that)),
+			sealSpan,
 		),
 	);
 

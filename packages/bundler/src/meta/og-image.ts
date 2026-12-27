@@ -5,8 +5,8 @@ import type { ImageFormat } from "@effected/images";
 import type { ImageBackendSetParams } from "@effected/images/cache";
 import { ImageBackend, ImageCache, ImageCacheKey } from "@effected/images/cache";
 import type { OpenGraphImage } from "@effected/manifest";
+import { causeMessage } from "@effected/telemetry";
 import { Data, Effect, FileSystem, Layer, Option, Path, Predicate, Schema } from "effect";
-import { causeMessage } from "../internal/causeMessage.js";
 import type { OgImageGenerator, OgImageInfo } from "./bundle-config.js";
 
 /**

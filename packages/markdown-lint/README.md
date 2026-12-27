@@ -8,7 +8,7 @@
 Write a markdown lint rule once, against [`@effected/markdown`](../markdown) trees, and run it two ways: with a pure programmatic linter, or inside [markdownlint](https://github.com/DavidAnson/markdownlint) (and so markdownlint-cli2 and the VS Code extension) as a custom rule. Line numbers, ranges and fixes come from the kit's own positions, so the two hosts report the same findings on the same lines.
 
 > **Pre-`1.0.0`.** This package is part of the `@effected/*` kit, still in `0.x`
-> development. It depends on `@effected/markdown`, `@effected/jsonc` and
+> development. It depends on `@effected/markdown`, `@effected/telemetry`, `@effected/jsonc` and
 > `@effected/yaml` (the last two only for `./config`) and peers on `effect`.
 >
 > **Stability: unstable.** This package's API surface is not yet considered

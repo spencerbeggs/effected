@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T03:09:40Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 9d5f747803c2782c
+    body: badcecbef2d4f2c8
 ---
 
 # github-actions
@@ -375,9 +375,8 @@ and `effected.github_actions.spawn.duration`, and a spawn of theirs that
 produces no process counts as `spawn_failed` with no duration;
 `DetachedProcess` and `PackageManagerInstaller` count nothing (see
 [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md)).
-The spawn recording module in `src/internal/metrics.ts` is a copy of
-`commands`' and `git`'s, held to them by the root `spawn-metrics-copies`
-test.
+The recording rule is [`@effected/telemetry`](telemetry.md)'s `observeSpawn` and
+`observeExit`, over the instruments `src/internal/metrics.ts` declares.
 
 The package's own HTTP clients (`ActionCache` and `Artifact` with the blob
 transport behind them, `GitHubCacheBlobStore`, `S3BlobStore`, `ToolInstaller`
@@ -409,8 +408,7 @@ no home directory, an unusable pattern, an unreadable directory), never
 `tar`'s text. The spans over a tool (`ToolInstaller.extractTar`,
 `extractZip` and `provisionArchive`, `PackageManagerInstaller.install`,
 `ActionCache.save` and `restore`, `Artifact.upload` and `download`) are
-veiled with the package's byte-identical copy of `commands`'
-`internal/veil.ts`: inside the span a withheld success value and a stand-in
+veiled with `veil` from [`@effected/telemetry`](telemetry.md): inside the span a withheld success value and a stand-in
 error without `stderr` (`PackageManagerInstaller`'s with its `cause` passed
 through the `ToolInstallerError` stand-in), swapped back outside so the
 caller receives the real ones. `ActionLogger.command` writes the child's
@@ -690,9 +688,10 @@ allowlist and the `Redacted.value` scan — are described under module
 topology; the reachability suite additionally asserts exact edge sets
 for the light modules (`CheckState.ts` reaches `effect` alone and in
 particular not `github`, `ManagedDocument.ts` and `CheckDocument.ts` reach
-`templates` and `effect` only, `ChildEnv.ts` reaches nothing, `ChildSpawn.ts` reaches `effect` alone (and
-`ChildEnv.ts` inside the package), `Action.ts`
-reaches `@effect/platform-node`, `effect` and `effect/http`).
+`templates`, `telemetry` and `effect` only, `ChildEnv.ts` reaches nothing,
+`ChildSpawn.ts` reaches `effect` and `telemetry` (and `ChildEnv.ts` inside the
+package), `Action.ts` reaches `@effect/platform-node`, `telemetry`, `effect`
+and `effect/http`).
 
 ## The class of feedback this package absorbs
 

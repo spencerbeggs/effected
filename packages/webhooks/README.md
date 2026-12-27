@@ -37,7 +37,7 @@ npm install @effected/webhooks effect
 pnpm add @effected/webhooks effect
 ```
 
-On Node, requires Node.js >=24.11.0; it also runs on any other WebCrypto runtime, Cloudflare Workers included. `effect` v4 is the only peer, and `@effected/crypto` comes with it. All `@effected/*` packages are ESM-only.
+On Node, requires Node.js >=24.11.0; it also runs on any other WebCrypto runtime, Cloudflare Workers included. `effect` v4 is the only peer, and `@effected/crypto` and `@effected/telemetry` come with it. All `@effected/*` packages are ESM-only.
 
 ## What to provide
 

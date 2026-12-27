@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, Exit, Layer, Option, Request, RequestResolver, Schema } from "effect";
 import type { NonEmptyArray } from "effect/Array";
 import { GitHubClient } from "./GitHubClient.js";
@@ -442,6 +443,7 @@ const make = (client: GitHubClient["Service"]): ChangelogInfoShape => {
 				Effect.catchTag("SchemaError", (error) =>
 					Effect.fail(GitHubGraphQLError.decode("changelogInfo", "response did not match its schema", error)),
 				),
+				sealSpan,
 				Effect.withSpan("effected.github.ChangelogInfo.batch", { level: "Debug" }),
 			),
 	}).pipe(RequestResolver.batchN(BATCH_SIZE));
@@ -452,7 +454,7 @@ const make = (client: GitHubClient["Service"]): ChangelogInfoShape => {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.sha]: sha });
 			return yield* Effect.request(CommitLookup({ owner, repo, sha }), resolver);
-		}),
+		}, sealSpan),
 		pullRequest: Effect.fn("effected.github.ChangelogInfo.pullRequest")(function* (number: number) {
 			if (!Number.isSafeInteger(number) || number < 1) {
 				return yield* new InvalidChangelogRefError({ ref: "pull", input: String(number) });
@@ -460,6 +462,6 @@ const make = (client: GitHubClient["Service"]): ChangelogInfoShape => {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.pullNumber]: number });
 			return yield* Effect.request(PullLookup({ owner, repo, number }), resolver);
-		}),
+		}, sealSpan),
 	};
 };

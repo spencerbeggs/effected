@@ -21,6 +21,7 @@
 // typed `YamlModificationError` through the shared `stringifyDefectToError`
 // triage, so no input reaches the caller as a defect.
 
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema } from "effect";
 import { EMPTY_DOCUMENT, composeAllDocuments, composeFirstDocumentCounted } from "./internal/composer/document.js";
 import { MAX_NESTING_DEPTH } from "./internal/composer/state.js";
@@ -1028,6 +1029,7 @@ export class YamlFormat {
 	static readonly modify = Effect.fn("effected.yaml.YamlFormat.modify")(
 		(text: string, path: YamlPath, value: unknown, options?: YamlStringifyOptions) =>
 			Effect.fromResult(YamlFormat.modifyResult(text, path, value, options)),
+		sealSpan,
 	);
 
 	/**
@@ -1088,5 +1090,6 @@ export class YamlFormat {
 	static readonly modifyToString = Effect.fn("effected.yaml.YamlFormat.modifyToString")(
 		(text: string, path: YamlPath, value: unknown, options?: YamlStringifyOptions) =>
 			Effect.fromResult(YamlFormat.modifyToStringResult(text, path, value, options)),
+		sealSpan,
 	);
 }

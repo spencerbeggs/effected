@@ -4,6 +4,7 @@
 // config-parse-overrides/src/lib.rs` and `resolving-parse-wanted-dependency/
 // src/lib.rs`), with the name rule from `package-name/src/lib.rs`.
 
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option, Result, Schema } from "effect";
 
 /**
@@ -181,8 +182,9 @@ export class OverrideKey extends Schema.Class<OverrideKey>("OverrideKey")({
 	 *
 	 * @param key - The key as written in the settings.
 	 */
-	static readonly parse = Effect.fn("effected.pnpm.OverrideKey.parse")((key: string) =>
-		Effect.fromResult(OverrideKey.parseResult(key)),
+	static readonly parse = Effect.fn("effected.pnpm.OverrideKey.parse")(
+		(key: string) => Effect.fromResult(OverrideKey.parseResult(key)),
+		sealSpan,
 	);
 
 	/** The dependency the key targets: the last segment. */

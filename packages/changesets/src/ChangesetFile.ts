@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Yaml } from "@effected/yaml";
 import { Effect, FileSystem, Path, Result, Schema } from "effect";
 import { ReleaseType } from "./BumpType.js";
@@ -239,8 +240,9 @@ export class ChangesetFile {
 	 *
 	 * @param text - The file contents.
 	 */
-	static readonly parse = Effect.fn("effected.changesets.ChangesetFile.parse")((text: string) =>
-		Effect.fromResult(ChangesetFile.parseResult(text)),
+	static readonly parse = Effect.fn("effected.changesets.ChangesetFile.parse")(
+		(text: string) => Effect.fromResult(ChangesetFile.parseResult(text)),
+		sealSpan,
 	);
 
 	/**
@@ -273,8 +275,9 @@ export class ChangesetFile {
 	 *
 	 * @param changeset - The releases, summary and metadata to write.
 	 */
-	static readonly render = Effect.fn("effected.changesets.ChangesetFile.render")((changeset: ChangesetFileInput) =>
-		Effect.fromResult(ChangesetFile.renderResult(changeset)),
+	static readonly render = Effect.fn("effected.changesets.ChangesetFile.render")(
+		(changeset: ChangesetFileInput) => Effect.fromResult(ChangesetFile.renderResult(changeset)),
+		sealSpan,
 	);
 
 	/**
@@ -308,5 +311,5 @@ export class ChangesetFile {
 		yield* fs.makeDirectory(dir, { recursive: true });
 		yield* fs.writeFileString(target, text);
 		return target;
-	});
+	}, sealSpan);
 }

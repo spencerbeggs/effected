@@ -1,7 +1,7 @@
 ---
 type: Convention
 title: Error handling standards
-description: The error-type preference order, where errors are defined, the Failure/Defect/Interrupt distinction, the rule that every declared error channel must be demonstrated fireable, Effect.try in place of a hand-written try/catch inside Effect code, and the one guarded, never-throwing cause-message read every error that renders a preserved cause copies verbatim.
+description: The error-type preference order, where errors are defined, the Failure/Defect/Interrupt distinction, the rule that every declared error channel must be demonstrated fireable, Effect.try in place of a hand-written try/catch inside Effect code, and the one guarded, never-throwing cause-message read every error that renders a preserved cause imports.
 status: stable
 stale_after: "2027-03-13T00:00:00Z"
 tags:
@@ -19,16 +19,16 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Result.ts
   - id: effect-predicate
     resource: ../../.repos/effect/packages/effect/src/Predicate.ts
-  - id: store-cause-message
-    resource: ../../packages/store/src/internal/causeMessage.ts
+  - id: cause-message
+    resource: ../../packages/telemetry/src/CauseMessage.ts
   - id: store-lifecycle-test
     resource: ../../packages/store/__test__/StoreLifecycle.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T01:57:04Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 33ff52bf456ec730
+    body: d0596e47d2516118
 ---
 
 # Error handling standards
@@ -130,90 +130,16 @@ bounded so a cyclic chain terminates. Every property read is guarded: a
 a `cause` getter that throws ends the walk with what was found, so the helper
 never throws.
 
-The helper is `src/internal/causeMessage.ts`, copied verbatim into every
-package that renders a cause, rather than imported: no pure zero-dependency
-kit package is a regular dependency of every site, and a package with no
-`@effected` edge (`images`, `jsonl`, `memfs`) would otherwise gain one for a
-forty-line function. `@effected/store` carries the reference
-copy.[^store-cause-message] Change the shape there and in this section first,
-then re-copy; a site-local variant (an `instanceof Error` read, a different
-empty-message rule, a different depth) is a defect to converge, not a
-dialect. The module is:
-
-```ts
-import { Predicate } from "effect";
-
-/** How many nodes of a cause chain the walk reads before stopping, so a cyclic chain cannot spin. */
-const CAUSE_DEPTH = 8;
-
-/**
- * The message a single node carries: a thrown string, or a non-empty string `message` property. A getter or
- * proxy trap that throws is a node with no message.
- */
-const messageAt = (node: unknown): string | undefined => {
-  try {
-    const text = Predicate.isString(node)
-      ? node
-      : Predicate.hasProperty(node, "message") && Predicate.isString(node.message)
-        ? node.message
-        : undefined;
-    return text === undefined || text.trim() === "" ? undefined : text;
-  } catch {
-    return undefined;
-  }
-};
-
-/** The next link of the chain: a node's `cause`, or `undefined` when it has none or reading it throws. */
-const causeAt = (node: unknown): unknown => {
-  try {
-    return Predicate.hasProperty(node, "cause") ? node.cause : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
-/**
- * Every distinct non-empty message a preserved cause chain carries, nearest
- * first and joined with `: `, or `undefined` when nothing along it has one.
- *
- * A `Schema.Defect()` field holds whatever was thrown, so the read is guarded
- * rather than assumed: `Predicate.hasProperty` + `Predicate.isString` accepts
- * an `Error`, a cross-realm `Error` that fails `instanceof`, a plain
- * `{ message }` object and a thrown string alike. An empty or whitespace-only
- * message counts as none. The walk follows `cause` links because a wrapper's
- * text is often the generic summary and the driver's text underneath is the
- * actionable detail, yet a wrapper that composes its own context must not
- * lose it either; so nothing is dropped, and a deeper text the nearer one
- * already contains is not repeated. The walk is bounded, so a cycle terminates.
- *
- * It never throws: every property read is guarded, so a `message` getter that throws leaves that link
- * without text, and a `cause` getter that throws ends the walk with what was found so far.
- */
-export const causeMessage = (cause: unknown): string | undefined => {
-  let message: string | undefined;
-  let node: unknown = cause;
-  for (let depth = 0; depth < CAUSE_DEPTH && node !== undefined && node !== null; depth++) {
-    const text = messageAt(node);
-    if (text !== undefined) {
-      if (message === undefined || text.includes(message)) message = text;
-      else if (!message.includes(text)) message = `${message}: ${text}`;
-    }
-    node = causeAt(node);
-  }
-  return message;
-};
-```
-
-The shipped copies carry the same text under the kit's tab indentation and a
-leading comment naming this section as the source; `cmp` across
-`packages/*/src/internal/causeMessage.ts` must report them identical. Every
-one has the getter guards above: `@effected/kit`, `bundler`, `changesets`,
-`files`, `github-actions`, `images`, `jsonc`, `jsonl`, `npm`, `package-json`,
-`engine`, `store` and `workspaces`. `@effected/kit` is the one that also
-publishes it, as `ErrorText.causeMessage`, the read a consumer's own error
-rendering should use instead of copying the module (see
-[`kit.md`](../modules/kit.md)). `@effected/cli-kit` re-publishes that same
-function object as `Fmt.causeMessage` and carries no copy of its own (see
+The helper is `causeMessage` from
+[`@effected/telemetry`](../modules/telemetry.md),[^cause-message] a pure
+package on `effect` alone, taken as a regular dependency. Import it; never
+copy it, and never write a site-local variant (an `instanceof Error` read, a
+different empty-message rule, a different depth): that is a defect to
+converge, not a dialect. It was copied into thirteen packages until
+[the shared telemetry package](../decisions/shared-telemetry-package.md) gave
+it a home. `@effected/kit` re-publishes the same function object as
+`ErrorText.causeMessage` (see [`kit.md`](../modules/kit.md)) and
+`@effected/cli-kit` as `Fmt.causeMessage` (see
 [`cli-kit.md`](../modules/cli-kit.md)).
 
 - The helper returns `string | undefined`; the site decides the fallback.
@@ -226,7 +152,7 @@ function object as `Fmt.causeMessage` and carries no copy of its own (see
   import failure's `stack`, which names the module and line that threw)
   reads that property through the same `hasProperty` + `isString` guard and
   falls through to `causeMessage`.
-- Every copy ships with the same `__test__/causeMessage.test.ts`: a plain
+- `packages/telemetry/__test__/CauseMessage.test.ts` pins it: a plain
   `{ message }` object, an empty and a whitespace-only message, a thrown
   string, a chain joined nearest first, a chain whose nearer node already
   splices the deeper text (not repeated), a deeper text that contains the
@@ -237,9 +163,9 @@ function object as `Fmt.causeMessage` and carries no copy of its own (see
 - Two site-local `instanceof Error` reads remain in `@effected/engine`
   outside the sites #1082 named, `src/schema/AjvValidator.ts` (the ajv compile
   catch) and `src/schema/SchemaValidate.ts` (the `JSON.parse` catch); both
-  are pending convergence onto the package's `causeMessage` copy.
+  are pending convergence onto `causeMessage`.
   `@effected/jsonc`'s `JsoncFingerprint.ts` (the thrown-digest catch)
-  converged in the same wave and carries its own copy. The other
+  converged in the same wave. The other
   `instanceof Error` reads in the kit sit outside this rule's subject — they
   render a value caught at a boundary, a defect's stack or an `Error`'s
   identity, not a preserved `cause: Schema.Defect()` field — and are listed
@@ -272,8 +198,7 @@ function object as `Fmt.causeMessage` and carries no copy of its own (see
 [^effect-predicate]: `.repos/effect/packages/effect/src/Predicate.ts` —
     `hasProperty` (`isObjectKeyword(self) && property in self`) and
     `isString`, the two guards the read is built from.
-[^store-cause-message]: `packages/store/src/internal/causeMessage.ts` — the
-    reference copy of the helper.
+[^cause-message]: `packages/telemetry/src/CauseMessage.ts`.
 [^store-lifecycle-test]: `packages/store/__test__/StoreLifecycle.test.ts` —
     `StoreError.message carries the cause`: the direct cause's own message is
     "Failed to prepare statement" and the rendered text is "Store setup

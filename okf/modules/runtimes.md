@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-26T23:48:12Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 00eeccf3218b4817
+    body: bc8d5a2a08812817
 ---
 
 # runtimes
@@ -48,8 +48,9 @@ consumer provides the platform layer at the edge. `peerDependencies` is
 of the `HttpClientError` a `NetworkError` or `ResponseParseError` keeps as
 its `cause` and whose `Sha256Hex` validates and lowers every digest the
 checksum subpath reads, and [`@effected/http`](http.md), whose
-`ResponseBody.readLimitedText` reads a checksum file under its byte cap.
-All three are kit packages with no external runtime dependency of their
+`ResponseBody.readLimitedText` reads a checksum file under its byte cap, and
+[`@effected/telemetry`](telemetry.md), which depends on `effect` alone.
+All four are kit packages with no external runtime dependency of their
 own, and that constraint is the whole reason the CLI lives in a separate
 repository.
 

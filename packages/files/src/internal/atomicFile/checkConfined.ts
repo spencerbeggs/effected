@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Path } from "effect";
 import type { AtomicFileConfineOptions, AtomicFileConfinement } from "../../AtomicFileConfinement.js";
@@ -20,4 +21,4 @@ export const checkConfined: (
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
 	return yield* answerConfined(fs, path, target, confineTo, given === "replace", options.missingParents === true);
-});
+}, sealSpan);

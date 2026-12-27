@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/workspaces/src/schema.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-17T17:58:01Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 6148b4f14a4c90c6
+    body: d183e4aa12486f63
 ---
 
 # @effected/workspaces: monorepo tooling
@@ -72,8 +72,8 @@ contract.[^package-json]
 Kit dependencies are `workspace:^`: `@effected/commands`, `@effected/git`,
 `@effected/glob`, `@effected/lockfiles`, `@effected/npm`,
 `@effected/package-json`, `@effected/pnpm` (`ReleaseAgeGate`,
-`PnpmMatcher`), `@effected/semver`, `@effected/walker`, and
-`@effected/yaml` for `pnpm-workspace.yaml`; `effect` is a
+`PnpmMatcher`), `@effected/semver`,
+`@effected/telemetry` (`causeMessage`), `@effected/walker`, and `@effected/yaml` for `pnpm-workspace.yaml`; `effect` is a
 peer.[^package-json]
 
 ## Implementing @effected/npm's resolver contracts
@@ -226,8 +226,9 @@ publish shape and versioning through it.[^schema-ts] It exports
 `TrackingTag`, `classifyTag`), each the same object the root exports, so a
 value decoded through it is an instance of the root's class.
 
-- Its run-time graph reaches `effect` alone: no `node:` module, no other kit
-  package, no filesystem-backed module of this package, and never the root.
+- Its run-time graph reaches `effect` and `@effected/telemetry` (which depends
+  only on `effect`) alone: no `node:` module, no other kit package, no
+  filesystem-backed module of this package, and never the root.
   The root's `.` entry cannot serve a Worker, because it re-exports
   `ConfigDependencyHooks`, which imports `node:url`.
 - `VersioningStrategy.detect` is still a static of the class, so its

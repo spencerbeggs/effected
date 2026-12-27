@@ -35,7 +35,7 @@ npm install @effected/tsconfig-json @effected/jsonc @effected/walker effect
 pnpm add @effected/tsconfig-json @effected/jsonc @effected/walker effect
 ```
 
-Requires Node.js >=24.11.0. `effect` v4, `@effected/jsonc` and `@effected/walker` are peer dependencies; there are no runtime dependencies of its own.
+Requires Node.js >=24.11.0. `effect` v4, `@effected/jsonc` and `@effected/walker` are peer dependencies; its one runtime dependency is `@effected/telemetry`, which itself depends only on `effect`.
 
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` — including tools that resolve in CJS mode — fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED` rather than loading a CJS build that does not exist. Import from an ES module.
 

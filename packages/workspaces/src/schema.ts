@@ -4,8 +4,9 @@
  * versioning without a filesystem.
  *
  * @remarks
- * This entry point reaches `effect` and no `node:` module, no other kit
- * package, and no filesystem-backed module of this package. The classes are
+ * This entry point reaches `effect` and `@effected/telemetry` (which depends
+ * only on `effect`), and no `node:` module, no other kit package, and no
+ * filesystem-backed module of this package. The classes are
  * the ones the package root exports, not copies, so a value decoded here is an
  * instance of the root's class and a schema extended here composes with the
  * root's services.

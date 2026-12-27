@@ -1,5 +1,6 @@
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import type { NpmConfig } from "@effected/npm";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, FileSystem, Layer } from "effect";
 import type { HttpClient } from "effect/http";
 import type { PackageManagerRules } from "./internal/originDispatcher.js";
@@ -137,4 +138,4 @@ const makeDispatcher = Effect.fn("effected.npm.NpmHttpClient.layer")(function* (
 		Effect.sync(() => new OriginDispatcher({ config, env, packageManager, files })),
 		(dispatcher) => Effect.promise(() => dispatcher.destroy()),
 	);
-});
+}, sealSpan);

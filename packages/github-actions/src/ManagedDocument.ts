@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import type { SectionParseError } from "@effected/templates";
 import { CommentStyle, SectionDialect, SectionDocument, SectionId } from "@effected/templates";
 import { Effect, Option, Result, Schema } from "effect";
@@ -187,8 +188,9 @@ export class ManagedDocument extends Schema.Class<ManagedDocument>("ManagedDocum
 	 * Defined in terms of {@link ManagedDocument.parseResult} — synchronous
 	 * callers can use that variant directly.
 	 */
-	static readonly parse = Effect.fn("effected.github_actions.ManagedDocument.parse")((source: ManagedDocumentSource) =>
-		Effect.fromResult(ManagedDocument.parseResult(source)),
+	static readonly parse = Effect.fn("effected.github_actions.ManagedDocument.parse")(
+		(source: ManagedDocumentSource) => Effect.fromResult(ManagedDocument.parseResult(source)),
+		sealSpan,
 	);
 
 	/** The HTML comment identifying this document, `<!-- namespace:key -->`. */

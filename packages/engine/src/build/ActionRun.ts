@@ -18,6 +18,7 @@ import type {
 } from "@effected/bundler";
 import { ActionBuildResult, ActionBuilder, BuildJournal, BuildResult, EffectedConfigFile } from "@effected/bundler";
 import { NodeJournalWatcher } from "@effected/jsonl/node";
+import { sealSpan } from "@effected/telemetry";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
 import type { FileSystem, PlatformError } from "effect";
 import { DateTime, Effect, Layer, Option, Path, Schema } from "effect";
@@ -200,5 +201,5 @@ export class ActionRun {
 			wallMs,
 			...(Option.isSome(previous) ? { previous: previous.value } : {}),
 		});
-	});
+	}, sealSpan);
 }

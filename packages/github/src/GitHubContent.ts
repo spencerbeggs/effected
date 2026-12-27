@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, Layer, Option, Result } from "effect";
 import * as Base64 from "effect/encoding/Base64";
 import { GitHubClient } from "./GitHubClient.js";
@@ -137,7 +138,7 @@ const make = (client: GitHubClient["Service"]): GitHubContentShape => {
 			);
 		}
 		return utf8.decode(bytes.success);
-	});
+	}, sealSpan);
 
 	return {
 		getFile,
@@ -149,6 +150,6 @@ const make = (client: GitHubClient["Service"]): GitHubContentShape => {
 				Effect.map(Option.some),
 				Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed(Option.none<string>())),
 			);
-		}),
+		}, sealSpan),
 	};
 };

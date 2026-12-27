@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema } from "effect";
 import { DEPRECATED_EXCEPTION_IDS, EXCEPTION_IDS } from "./internal/exceptions.js";
 import { InvalidSpdxExpressionError } from "./License.js";
@@ -96,8 +97,9 @@ export class LicenseException extends Schema.Class<LicenseException>("LicenseExc
 	 * @returns the resolved {@link LicenseException}. Fails with
 	 * {@link InvalidSpdxExpressionError} when `id` is not a catalog member.
 	 */
-	static readonly parse = Effect.fn("effected.spdx.LicenseException.parse")((id: string) =>
-		Effect.fromResult(LicenseException.parseResult(id)),
+	static readonly parse = Effect.fn("effected.spdx.LicenseException.parse")(
+		(id: string) => Effect.fromResult(LicenseException.parseResult(id)),
+		sealSpan,
 	);
 
 	/**

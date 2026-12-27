@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option, Result, Schema } from "effect";
 import type { RawDiagnostic, RawEntry, RawParse, RawSection, Splice } from "./internal/config.js";
 import {
@@ -344,8 +345,9 @@ export class GitConfig extends Schema.Class<GitConfig>("GitConfig")({
 	 * Defined in terms of {@link GitConfig.parseResult} — synchronous callers
 	 * can use that variant directly.
 	 */
-	static readonly parse = Effect.fn("effected.git.GitConfig.parse")((text: string) =>
-		Effect.fromResult(GitConfig.parseResult(text)),
+	static readonly parse = Effect.fn("effected.git.GitConfig.parse")(
+		(text: string) => Effect.fromResult(GitConfig.parseResult(text)),
+		sealSpan,
 	);
 
 	/** The document's source text, byte-for-byte — identity for an unmodified document. */

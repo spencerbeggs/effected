@@ -1,4 +1,5 @@
 import { SlsaProvenance } from "@effected/sbom";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option } from "effect";
 import { ActionEnvironment } from "./ActionEnvironment.js";
 import type { OidcTokenError } from "./OidcTokenIssuer.js";
@@ -108,5 +109,5 @@ export class ActionsProvenance {
 			runId: String(claims.runId),
 			runAttempt: String(claims.runAttempt),
 		});
-	});
+	}, sealSpan);
 }

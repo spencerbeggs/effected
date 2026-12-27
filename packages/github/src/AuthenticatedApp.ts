@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, Layer, Schema, Stream } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
@@ -284,7 +285,7 @@ const make = (client: GitHubClient["Service"]): AuthenticatedAppShape => ({
 				Effect.fail(GitHubError.decode("AuthenticatedApp.get", "GitHub returned an unexpected app", error)),
 			),
 		);
-	}),
+	}, sealSpan),
 
 	deliveries: (options) =>
 		client
@@ -299,15 +300,15 @@ const make = (client: GitHubClient["Service"]): AuthenticatedAppShape => ({
 		yield* Effect.annotateCurrentSpan({ [Attr.deliveryId]: deliveryId });
 		const raw = yield* client.request("GET /app/hook/deliveries/{delivery_id}", { delivery_id: deliveryId });
 		return yield* deliveryOf("AuthenticatedApp.delivery", raw);
-	}),
+	}, sealSpan),
 
 	redeliver: Effect.fn("effected.github.AuthenticatedApp.redeliver")(function* (deliveryId: number) {
 		yield* Effect.annotateCurrentSpan({ [Attr.deliveryId]: deliveryId });
 		yield* client.request("POST /app/hook/deliveries/{delivery_id}/attempts", { delivery_id: deliveryId });
-	}),
+	}, sealSpan),
 
 	uninstall: Effect.fn("effected.github.AuthenticatedApp.uninstall")(function* (installationId: number) {
 		yield* Effect.annotateCurrentSpan({ [Attr.installationId]: installationId });
 		yield* client.request("DELETE /app/installations/{installation_id}", { installation_id: installationId });
-	}),
+	}, sealSpan),
 });

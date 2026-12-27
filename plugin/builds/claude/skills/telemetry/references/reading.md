@@ -5,8 +5,8 @@ own spans, and testing what a program emits.
 
 ## The span index
 
-The generated span index has one page per package. Each page lists the package's spans with their levels, its
-attribute keys and its metrics. The [`@effected/github` page](../../effected-packages/references/spans/github.md) is
+The generated span index has one page per package. Each page lists the package's spans with their levels and what
+their exits withhold, its attribute keys and its metrics. The [`@effected/github` page](../../effected-packages/references/spans/github.md) is
 `spans/github.md`, and every other package's page sits beside it, named for its package directory. Build a dashboard or an alert from
 that page, not from a name seen in one trace. A span name, an attribute key and a metric name are public surface, and
 a release that renames one says so.
@@ -50,28 +50,18 @@ A tracer in the layer a kit carrier is handed receives neither. The carriers are
 A tracer of your own, or a bridge to another backend, that is installed without a carrier, or in a layer other than
 the one the carrier is handed (`CliRuntime.main`'s `platform`, a layer the program provides), reads the whole exit
 when it serializes or inspects `span.status.exit`. Wrap its layer in `TelemetryRedaction.withoutValues` from
-`@effected/kit`. Without that, these kit spans end with content that can be sensitive:
+`@effected/kit`.
 
-| Span | What a success holds |
-| :-- | :-- |
-| `effected.files.AtomicFile.readText`, `.readFileStringOption` | The file's text |
-| `effected.files.AtomicFile.readBytes`, `.readPrefix` | The file's bytes |
-| `effected.github.GitHubClient.request`, `.requestDecoded`, `.paginate`, `.graphql` | The API's response data |
-| `effected.github.GitHubContent.getFile` | The repository file's text |
-| `effected.github.WorkflowArtifact.download` | The artifact archive's bytes |
-| `effected.crypto.SigV4.sign` | The signed request headers, `authorization` among them |
-| `effected.crypto.Hmac.sign` | The MAC |
-| `effected.webhooks.SharedSecret.attest` | The attested value, which verifies for that one body |
-| `effected.s3.S3Client.get` | The object's body |
-| `effected.env.ShellExports.parse` | The environment values |
-| `effected.config_file.ConfigFile.loadFrom`, `.load`, `.loadOrDefault`, `.read`, `.readAll` | The decoded configuration |
-| `effected.jsonc.Jsonc.parse`, `effected.yaml.Yaml.parse`, `effected.toml.Toml.parse`, `effected.markdown.Markdown.parse` | The parsed document |
+Without that, a kit span still ends without its success value, whichever tracer reads it. The `Exit` column of the
+[span index](#the-span-index) says what happens to a failure:
 
-`effected.files.AtomicFile.withLock`, `effected.kit.Exclusive.run`, `effected.lsp.LspTrace.request` and
-`effected.mcp_kit.ToolReplay.wrap` wrap an effect of yours and end with whatever it produces.
+- `sealed`: the span ends with the live error. A kit error can hold a path, a request or a response's text on its
+  fields.
+- `veiled`: the span ends with a stand-in for each error, without the fields that can hold a secret or a child's output.
+- `not read: <where>`: sealed in the place the reason names.
 
-The table is not every span that returns data. For a tracer no carrier covers, treat the exit of any span as
-content:
+Core's HTTP client span is not a kit span, and its success holds the live response. A span of your own holds whatever
+its effect produced unless you seal it. For a tracer no carrier covers:
 
 - In your own tracer, record `exit._tag` and each error's name, never the value and never the cause itself. The cause
   holds the live error, which can hold a request and its credentials.
@@ -185,6 +175,10 @@ The metrics reach your collector only when your telemetry layer exports metrics:
   for you.
 - Name every span `Module.operation`, without the `effected.` prefix. Define a traced operation with
   `Effect.fn("Module.operation")`.
+- Apply `sealSpan` from `@effected/telemetry` to a span that can end with data, last inside the span:
+  `Effect.fn("Module.operation")(body, sealSpan)` or `self.pipe(sealSpan, Effect.withSpan("Module.operation"))`. The
+  span ends without the value and the caller keeps it. Where an error can hold a secret or a child's output, use
+  [`veil`](../../effected-packages/references/telemetry.md) instead.
 - Give detail spans `level: "Debug"`, so the trace level quietens yours with the kit's.
 - Follow the kit's attribute rules: low-cardinality facts, semantic-convention keys where one fits, and no content,
   tokens or resolved paths.

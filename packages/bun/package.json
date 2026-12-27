@@ -32,7 +32,8 @@
 	},
 	"dependencies": {
 		"@effected/jsonc": "workspace:^",
-		"@effected/npm": "workspace:^"
+		"@effected/npm": "workspace:^",
+		"@effected/telemetry": "workspace:^"
 	},
 	"devDependencies": {
 		"@effect/vitest": "catalog:effected",

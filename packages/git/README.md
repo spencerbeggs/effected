@@ -41,7 +41,7 @@ npm install @effected/git effect
 pnpm add @effected/git effect
 ```
 
-Requires Node.js >=24.11.0. `effect` v4 is a peer dependency, and it is the only one — git has no runtime dependencies of its own.
+Requires Node.js >=24.11.0. `effect` v4 is the only peer dependency. `@effected/files`, `@effected/source` and `@effected/telemetry` come along as ordinary dependencies, and nothing outside the kit does.
 
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` — including tools that resolve in CJS mode — fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED` rather than loading a CJS build that does not exist. Import from an ES module.
 

@@ -4,7 +4,7 @@
 subprocess contract: `Run` turns a core `ChildProcess.Command` into typed
 structured output; `ToolDiscovery` answers "is this tool here, and which
 copy should I run?" Both are boundary tier — `effect` is the only peer,
-`@effected/source` the only dependency, zero `node:` imports.
+`@effected/source` and `@effected/telemetry` the only dependencies, zero `node:` imports.
 
 ## What you have
 

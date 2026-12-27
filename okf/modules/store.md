@@ -16,10 +16,10 @@ sources:
     resource: ../../packages/store/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:19:25Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: ef0cda4f0f84f8ec
+    body: ba7a9c7c35b678ac
 ---
 
 # store
@@ -48,8 +48,9 @@ filename` without store knowing about either.
 
 **Integrated tier**, the only package in the kit that is — see
 [the library-tier glossary entry](../glossary/library-tier.md). Its
-`dependencies` is `@effect/sql-sqlite-node` alone, and that single
-runtime dependency is what makes it tier 3 — see
+`dependencies` is `@effect/sql-sqlite-node` and the pure
+[`@effected/telemetry`](telemetry.md) (the guarded `causeMessage` read), and the
+driver is what makes it tier 3 — see
 [store is v4 SQLite](../decisions/store-v4-sqlite.md) for why that driver
 and not another. `peerDependencies` is `effect` alone, so the peer
 closure is complete by construction and store adds no

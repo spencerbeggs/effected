@@ -11,6 +11,7 @@
 // fallback to build-metadata parsing.
 
 import { SemVer } from "@effected/semver";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Exit, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
 import { CorepackIntegrityHash } from "./IntegrityHash.js";
 
@@ -299,8 +300,9 @@ export class PackageManagerPin extends Schema.Class<PackageManagerPin>("PackageM
 	 * @returns the parsed {@link PackageManagerPin}. Fails with
 	 * {@link InvalidPackageManagerPinError} when `input` is not a valid pin.
 	 */
-	static readonly parse = Effect.fn("effected.npm.PackageManagerPin.parse")((input: string) =>
-		Effect.fromResult(PackageManagerPin.parseResult(input)),
+	static readonly parse = Effect.fn("effected.npm.PackageManagerPin.parse")(
+		(input: string) => Effect.fromResult(PackageManagerPin.parseResult(input)),
+		sealSpan,
 	);
 
 	/**

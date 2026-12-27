@@ -1,5 +1,6 @@
 import { StableJson } from "@effected/crypto";
 import { GlobSet } from "@effected/glob";
+import { sealSpan } from "@effected/telemetry";
 import { descend } from "@effected/walker";
 import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
 import { MAX_KEY_LENGTH } from "./internal/cacheKeyLimits.js";
@@ -638,7 +639,7 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 		);
 		// The digest of the concatenated raw digests — the runner's own `hashFiles()` shape.
 		return Option.some(sha256Hex(Uint8Array.from(digests.flatMap((digest) => [...digest]))));
-	});
+	}, sealSpan);
 
 	/**
 	 * Every file under `workspace` that the pattern set matches.
@@ -757,7 +758,7 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 			.filter((candidate) => set.matches(candidate))
 			.sort()
 			.map((candidate) => path.join(workspace, candidate)) as ReadonlyArray<string>;
-	});
+	}, sealSpan);
 
 	/**
 	 * Hash every file under `workspace` that the pattern set matches.
@@ -797,5 +798,5 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 		readonly patterns: ReadonlyArray<string>;
 	}) {
 		return yield* CacheKey.hashFiles(yield* CacheKey.matchingFiles(options));
-	});
+	}, sealSpan);
 }

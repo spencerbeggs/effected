@@ -26,10 +26,10 @@ sources:
     title: "jwt already performs issuer discovery and JWKS resolution"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T14:48:11Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 384e4b8b888a924b
+    body: 15bdc9fb71b875ba
 ---
 
 # `@effected/oidc`
@@ -38,7 +38,7 @@ x-okfit-integrity:
 
 ## Tier and dependencies
 
-Boundary tier. A regular dependency on [`jwt`](jwt.md); `peerDependencies` is `effect`. No `node:` import. Its consumers are [`sbom`](sbom.md), [`github`](github.md) and [`github-actions`](github-actions.md). Signing a person in to get tokens is [`oauth`](oauth.md)'s; neither package depends on the other.
+Boundary tier. Regular dependencies on [`jwt`](jwt.md) and [`telemetry`](telemetry.md); `peerDependencies` is `effect`. No `node:` import. Its consumers are [`sbom`](sbom.md), [`github`](github.md) and [`github-actions`](github-actions.md). Signing a person in to get tokens is [`oauth`](oauth.md)'s; neither package depends on the other.
 
 ## Modules
 

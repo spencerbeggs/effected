@@ -1,6 +1,6 @@
 # @effected/runtimes
 
-Resolve semver-compatible Node.js, Bun and Deno versions from live release feeds with a bundled offline snapshot fallback — three resolver services × three cache strategies over one shared engine. Boundary tier: peers on `effect`, depends on `@effected/semver`; HTTP goes through core's `HttpClient` so no platform package ever enters your tree. The `runtime-resolver` CLI binary ships from a separate repo — this library is import-only.
+Resolve semver-compatible Node.js, Bun and Deno versions from live release feeds with a bundled offline snapshot fallback — three resolver services × three cache strategies over one shared engine. Boundary tier: peers on `effect`, depends on `@effected/semver` and `@effected/telemetry`; HTTP goes through core's `HttpClient` so no platform package ever enters your tree. The `runtime-resolver` CLI binary ships from a separate repo — this library is import-only.
 
 ## Import
 

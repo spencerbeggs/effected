@@ -1,5 +1,6 @@
 import { HttpRedaction } from "@effected/crypto";
 import { HttpMetrics, HttpTracing } from "@effected/http";
+import { sealSpan } from "@effected/telemetry";
 import { Context, DateTime, Effect, Layer, Option, Redacted, Schema } from "effect";
 import type { HttpClientError } from "effect/http";
 import { HttpClient } from "effect/http";
@@ -554,7 +555,7 @@ const make = Effect.fnUntraced(function* () {
 				...(found.dist?.tarball === undefined ? {} : { tarball: found.dist.tarball }),
 			}),
 		);
-	});
+	}, sealSpan);
 
 	const manifest = Effect.fn("effected.npm.NpmRegistry.manifest")(function* (
 		name: string,
@@ -570,7 +571,7 @@ const make = Effect.fnUntraced(function* () {
 		return Option.map(document, ({ engines, ...fields }) =>
 			VersionManifest.make({ ...fields, ...(isEnginesRecord(engines) ? { engines } : {}) }),
 		);
-	});
+	}, sealSpan);
 
 	const versions = Effect.fn("effected.npm.NpmRegistry.versions")(function* (name: string, target?: RegistryTarget) {
 		yield* Effect.annotateCurrentSpan({
@@ -579,7 +580,7 @@ const make = Effect.fnUntraced(function* () {
 		});
 		const document = yield* packument(name, target);
 		return Option.map(document, (found): ReadonlyArray<string> => Object.keys(found.versions ?? {}));
-	});
+	}, sealSpan);
 
 	const distTags = Effect.fn("effected.npm.NpmRegistry.distTags")(function* (name: string, target?: RegistryTarget) {
 		yield* Effect.annotateCurrentSpan({
@@ -588,7 +589,7 @@ const make = Effect.fnUntraced(function* () {
 		});
 		const document = yield* packument(name, target);
 		return Option.map(document, (found): Record<string, string> => ({ ...(found["dist-tags"] ?? {}) }));
-	});
+	}, sealSpan);
 
 	const publishTimes = Effect.fn("effected.npm.NpmRegistry.publishTimes")(function* (
 		name: string,
@@ -612,7 +613,7 @@ const make = Effect.fnUntraced(function* () {
 			}
 			return entries;
 		});
-	});
+	}, sealSpan);
 
 	return { version, manifest, versions, distTags, publishTimes } satisfies NpmRegistryShape;
 });

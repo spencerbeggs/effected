@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Path, Schema, SchemaGetter } from "effect";
 import { ChangesetConfigError } from "./errors.js";
@@ -191,5 +192,5 @@ export class ChangesetConfig extends Schema.Class<ChangesetConfig>("ChangesetCon
 			Object.entries(json as Record<string, unknown>).filter(([key]) => !known.has(key)),
 		);
 		return ChangesetConfig.make({ ...decoded, extra });
-	});
+	}, sealSpan);
 }

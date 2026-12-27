@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T00:19:09Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: b120ec8e9f7dc397
+    body: 5e61ef9ecec4c159
 ---
 
 # @effected/yaml
@@ -46,7 +46,8 @@ obligation](../decisions/format-fidelity-obligation.md).
 Pure tier, per [the tier taxonomy](../glossary/library-tier.md) — no IO
 anywhere. Inputs are strings; outputs are values, documents, edits, streams
 or domain errors, and even the visitor streams are pure. `effect` is the only
-peer; no `@effect/platform*` or `node:` imports. The one runtime dependency is
+peer; no `@effect/platform*` or `node:` imports. The runtime dependencies are
+[`@effected/telemetry`](telemetry.md), which depends on `effect` alone, and
 [`@effected/source`](source.md), a regular `workspace:^` dependency: it is
 pure, has no dependency of its own and carries no shared-instance contract,
 so the [peer discipline](../conventions/peer-dependency-discipline.md) does

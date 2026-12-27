@@ -2,6 +2,7 @@
 // `GITHUB_STEP_SUMMARY`, when the environment declares one. A failure here is
 // never fatal to the run it is reporting on — it is logged and swallowed.
 
+import { sealSpan } from "@effected/telemetry";
 import { Cause, Config, Effect, FileSystem, Option } from "effect";
 
 // `ConfigProvider` is a `Context.Reference` defaulting to `fromEnv()`, so the
@@ -45,5 +46,5 @@ export class StepSummary {
 				),
 			),
 		);
-	});
+	}, sealSpan);
 }

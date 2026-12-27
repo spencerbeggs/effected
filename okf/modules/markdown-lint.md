@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/markdown-lint/__test__/inputs.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T22:35:13Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 0bb477b008cdc9fe
+    body: 77d95d9e5fdd4130
 ---
 
 # `@effected/markdown-lint`
@@ -55,10 +55,11 @@ alternatives are in [the placement decision](../decisions/markdown-lint-package.
 **[Boundary tier](../glossary/library-tier.md).** The root, `./rules` and
 `./rules/all` perform no IO; the `./config` subpath reads files through core
 `FileSystem` and `Path`, required in `R` and provided by the consumer's
-platform layer. Three regular `workspace:^` dependencies, all pure and none a
+platform layer. Four regular `workspace:^` dependencies, all pure and none a
 shared-instance contract the
 [peer discipline](../conventions/peer-dependency-discipline.md) would ask a
-peer for: `@effected/markdown`, which every entry point uses, and
+peer for: `@effected/markdown`, which every entry point uses,
+[`@effected/telemetry`](telemetry.md), and
 `@effected/jsonc` and `@effected/yaml`, which only `./config` imports. The
 `effect` peer is the only peer, and there are **zero external runtime
 dependencies**. `@effected/source`'s `LineIndex` comes through

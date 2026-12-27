@@ -12,7 +12,8 @@ deployment environments, security toggles, code scanning). It also owns GitHub
 App authentication and the libsodium sealed box GitHub's secrets
 API demands (in-house copies of audited `@noble` code, no third-party crypto dependency). **Integrated tier** — it owns route expansion, the request call and the
 `Link`-header walk itself, so no `@octokit/*` package runs in a consumer's
-bundle, and signs the App JWT with `@effected/jwt` over core
+bundle, ends its spans without success values through `@effected/telemetry`
+(a runtime dependency), and signs the App JWT with `@effected/jwt` over core
 `effect/jose` (so App auth runs on Workers too, and its layers require core's
 `Signature` service); `@octokit/rest` and `@octokit/auth-app`
 are deliberately absent and must never be reintroduced. Its pure edges are
@@ -55,7 +56,7 @@ App credentials also need a `Signature` layer (see `GitHubApp` below).
 | `TokenPermissions` | checking a token's grants against what an operation needs, before the call fails at GitHub |
 | `GitHubError`, `RetryPolicy`, `RateLimitSnapshot` | routing failures and tuning retry |
 | `GraphQLDocument` | a typed GraphQL query — a name, a document and a response codec |
-| `RepoRef`, `BotIdentity`, `CommentMarker`, `PageOptions`, `CheckRunOutput` | pure values that reach nothing but `effect` and need no layer |
+| `RepoRef`, `BotIdentity`, `CommentMarker`, `PageOptions`, `CheckRunOutput` | pure values that need no layer and reach nothing but `effect` (`RepoRef` also `@effected/telemetry`) |
 
 Task-level guides live elsewhere: [GitHub API](../../actions/references/github-api.md) teaches calling the API,
 [GitHub App tokens](../../actions/references/github-app-tokens.md) teaches App auth end to end. This file is the surface map.

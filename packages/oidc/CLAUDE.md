@@ -6,7 +6,7 @@ The kit's OpenID Connect vocabulary over `@effected/jwt`: the `IdentityToken` is
 
 ## Tier: boundary
 
-`effect` is the only peer; `@effected/jwt` is the only runtime dependency. No `node:` import.
+`effect` is the only peer; `@effected/jwt` and `@effected/telemetry` are the only runtime dependencies. No `node:` import.
 
 ## Rules
 

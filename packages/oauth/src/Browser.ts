@@ -1,4 +1,5 @@
 import { win32 } from "node:path";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option, Schema } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { isSecure } from "./internal/endpoints.js";
@@ -96,7 +97,7 @@ const open = Effect.fn("effected.oauth.Browser.open")(function* (url: string) {
 	if (Option.isSome(status) && (status.value._tag !== "Exited" || status.value.code !== 0)) {
 		return yield* notOpened("the program that opens the browser failed");
 	}
-});
+}, sealSpan);
 
 /**
  * Opens the person's browser.

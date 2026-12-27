@@ -1,4 +1,5 @@
 import { Sha256Hex, StableJson } from "@effected/crypto";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { ImageCacheKeyError } from "./ImageCacheKeyError.js";
@@ -64,6 +65,7 @@ export class ImageCacheKey extends Schema.Class<ImageCacheKey>("ImageCacheKey")(
 			);
 			return ImageCacheKey.make({ digest: Sha256Hex.make(hex), salt: options.salt, namespace: options.namespace });
 		}).pipe(
+			sealSpan,
 			Effect.withSpan("effected.images.ImageCacheKey.fromParams", {
 				attributes: { [Attr.namespace]: options.namespace },
 			}),

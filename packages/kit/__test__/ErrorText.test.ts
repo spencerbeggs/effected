@@ -1,5 +1,5 @@
 // ErrorText: any value as error text, never throwing. The cause-chain walk itself is pinned by
-// causeMessage.test.ts (the kit-wide suite every copy carries); this file pins the public surface.
+// @effected/telemetry's own suite; this file pins the public surface.
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Data, Effect, Exit, Schema } from "effect";
 import { ErrorText } from "../src/index.js";

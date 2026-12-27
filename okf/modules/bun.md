@@ -9,7 +9,7 @@ tags:
   - architecture
 generated:
   by: "claude-code/sonnet-5.5"
-  at: 2026-11-13T06:27:13Z
+  at: 2026-12-27T04:40:19Z
 sources:
   - id: package-manager-model-design
     resource: ../../docs/superpowers/specs/2026-11-12-package-manager-model-design.md
@@ -17,7 +17,7 @@ sources:
     resource: ../../packages/bun/src/BunLockDocument.ts
 x-okfit-integrity:
   generated:
-    body: c65080b276f5bc8c
+    body: 4ac95c1591f705d8
 ---
 
 # bun
@@ -28,7 +28,7 @@ x-okfit-integrity:
 
 ## Tier and dependency posture
 
-Pure tier at the root: `effect` and `@effected/semver` (closing `@effected/npm`'s peer) are the peers, `@effected/npm` and `@effected/jsonc` the dependencies, no IO. The dependency direction is `npm <- bun`, then `bun <- lockfiles <- workspaces`. No manager package depends on `lockfiles` or `workspaces`; `lockfiles` imports the native document schema and owns the normalisation into its common model. The package sits one layer above `npm` and below `lockfiles` in `lib/configs/layers.json`; [pnpm](pnpm.md) shares that layer.
+Pure tier at the root: `effect` and `@effected/semver` (closing `@effected/npm`'s peer) are the peers, `@effected/npm`, `@effected/jsonc` and `@effected/telemetry` the dependencies, no IO. The dependency direction is `npm <- bun`, then `bun <- lockfiles <- workspaces`. No manager package depends on `lockfiles` or `workspaces`; `lockfiles` imports the native document schema and owns the normalisation into its common model. The package sits one layer above `npm` and below `lockfiles` in `lib/configs/layers.json`; [pnpm](pnpm.md) shares that layer.
 
 ## Contents
 

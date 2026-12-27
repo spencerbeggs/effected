@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Equal, Option, Result, Schema } from "effect";
 import { reconcile } from "./internal/reconcile.js";
 import { SCAN_FAILURE_REASONS, detectEol, identityOf, normalizeEol, scan } from "./internal/scan.js";
@@ -148,6 +149,7 @@ export class SectionDocument extends Schema.Class<SectionDocument>("SectionDocum
 	static readonly parse = Effect.fn("effected.templates.SectionDocument.parse")(
 		(text: string, dialect: SectionDialect = SectionDialect.default) =>
 			Effect.fromResult(SectionDocument.parseResult(text, dialect)),
+		sealSpan,
 	);
 
 	/** The section with this identity, if the document has one. */

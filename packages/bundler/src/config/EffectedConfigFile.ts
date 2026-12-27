@@ -1,8 +1,8 @@
 import { TomlCodec } from "@effected/config-file/toml";
+import { causeMessage, sealSpan } from "@effected/telemetry";
 import { WorkspaceDiscovery } from "@effected/workspaces";
 import { Effect, FileSystem, Path, Predicate, Schema, SchemaIssue } from "effect";
 import { VALIDATION_WARNINGS } from "../action/validation-codes.js";
-import { causeMessage } from "../internal/causeMessage.js";
 import { EffectedConfig, PackageConfig } from "./BuildConfig.js";
 import { merge } from "./merge.js";
 
@@ -223,5 +223,5 @@ export class EffectedConfigFile {
 				...(pkg !== undefined ? { package: pkg.path } : {}),
 			},
 		});
-	});
+	}, sealSpan);
 }

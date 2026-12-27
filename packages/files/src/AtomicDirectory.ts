@@ -3,8 +3,8 @@
 // never observes a half-written or half-removed tree. FileSystem and Path
 // arrive through R; files owns no filesystem backend.
 
+import { causeMessage, sealSpan } from "@effected/telemetry";
 import { Effect, FileSystem, Path, Schema } from "effect";
-import { causeMessage } from "./internal/causeMessage.js";
 import { syncEntry } from "./internal/syncEntry.js";
 
 /**
@@ -312,5 +312,5 @@ export class AtomicDirectory {
 			);
 		}
 		yield* fs.remove(retired, { recursive: true, force: true }).pipe(step("cleanup", retired));
-	});
+	}, sealSpan);
 }

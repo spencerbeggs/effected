@@ -1,6 +1,7 @@
 import { HttpRedaction } from "@effected/crypto";
 import type { IntegrityHashBrand } from "@effected/npm";
 import { CorepackIntegrityHash, DEFAULT_REGISTRY, PackageManagerPin, PackageManagerPinName } from "@effected/npm";
+import { unveiled, veil } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -22,7 +23,6 @@ import { cmdShim, gitBashShim, posixShim } from "./internal/shim.js";
 import { quotedSubject, safeLine, token } from "./internal/showLine.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
-import { unveiled, veil } from "./internal/veil.js";
 import { verified } from "./internal/verified.js";
 import type { ToolInstallerError } from "./ToolInstaller.js";
 import { ToolInstaller, toolInstallerStandIn } from "./ToolInstaller.js";

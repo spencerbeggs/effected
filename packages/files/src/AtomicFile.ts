@@ -13,6 +13,7 @@
 // Each static carries its contract; the bodies are in internal/atomicFile/, and the
 // options, answers and errors in the AtomicFile*.ts modules beside this one.
 
+import { sealSpan } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path } from "effect";
 import type {
@@ -254,8 +255,10 @@ export class AtomicFile {
 		options?: AtomicFileOptions,
 	) => Effect.Effect<void, AtomicFileWriteError, FileSystem.FileSystem | Path.Path> = Effect.fn(
 		"effected.files.AtomicFile.write",
-	)((target: string, content: string | Uint8Array, options?: AtomicFileOptions) =>
-		writeWith(target, content, options, undefined),
+	)(
+		(target: string, content: string | Uint8Array, options?: AtomicFileOptions) =>
+			writeWith(target, content, options, undefined),
+		sealSpan,
 	);
 
 	/**
@@ -415,7 +418,7 @@ export class AtomicFile {
 			} as const;
 		}
 		return { _tag: "Confined", path: plan.real, root: plan.realRoot } as const;
-	});
+	}, sealSpan);
 
 	/**
 	 * Create the missing directories between `confineTo` and `target`'s
@@ -479,7 +482,7 @@ export class AtomicFile {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		yield* makeParentsConfined(fs, path, target, confineTo);
-	});
+	}, sealSpan);
 
 	/**
 	 * Read `target` as UTF-8 text exactly as it is on disk, so an edit written
@@ -653,7 +656,7 @@ export class AtomicFile {
 			Effect.map(Option.some),
 			Effect.catchReason("PlatformError", "NotFound", () => Effect.succeedNone),
 		);
-	});
+	}, sealSpan);
 
 	/**
 	 * Create `target` with `content` only if nothing is there, so that of any number of concurrent creators exactly
@@ -709,6 +712,7 @@ export class AtomicFile {
 		Effect.fn("effected.files.AtomicFile.create")(
 			(target: string, content: string | Uint8Array, options?: AtomicFileCreateOptions) =>
 				createWith("create", target, content, options),
+			sealSpan,
 		);
 
 	/**
@@ -775,7 +779,7 @@ export class AtomicFile {
 	> = Effect.fn("effected.files.AtomicFile.readBytes")(function* (target: string, options: AtomicFileReadBytesOptions) {
 		const read = yield* readBounded("readBytes", target, options);
 		return { bytes: read.bytes, truncated: read.truncated, size: read.size };
-	});
+	}, sealSpan);
 
 	/**
 	 * Read at most `maxBytes` of `target` as bytes, and only if it is a regular file, answering the file's whole size
@@ -834,7 +838,7 @@ export class AtomicFile {
 	) {
 		const read = yield* readBounded("readPrefix", target, options, true);
 		return { bytes: read.bytes, size: read.size };
-	});
+	}, sealSpan);
 
 	/**
 	 * Run `effect` while holding the lock file `lock`, taking over a lock whose holder is gone and releasing it on
@@ -931,7 +935,7 @@ export class AtomicFile {
 		effect: Effect.Effect<A, E, R>,
 		options?: AtomicFileWithLockOptions,
 	): Effect.Effect<A, E | AtomicFileWithLockError, R | FileSystem.FileSystem | Path.Path> =>
-		withLockWith(lock, effect, options).pipe(Effect.withSpan("effected.files.AtomicFile.withLock"));
+		withLockWith(lock, effect, options).pipe(sealSpan, Effect.withSpan("effected.files.AtomicFile.withLock"));
 
 	/**
 	 * Read `target`, hand its text to `transform`, and replace the file with the text it returns, holding a lock so
@@ -1062,6 +1066,6 @@ export class AtomicFile {
 			mayCreate === true,
 			(text) => (mayCreate === true ? call(text) : call(Option.getOrElse(text, () => ""))),
 			options,
-		).pipe(Effect.withSpan("effected.files.AtomicFile.update"));
+		).pipe(sealSpan, Effect.withSpan("effected.files.AtomicFile.update"));
 	}
 }

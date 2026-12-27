@@ -1,4 +1,5 @@
 import { GlobPattern, GlobSet } from "@effected/glob";
+import { unveiled, veil } from "@effected/telemetry";
 import { Context, Duration, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import { HttpClient } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -32,7 +33,6 @@ import { spawnOnce } from "./internal/spawn.js";
 import { Attr } from "./internal/telemetry.js";
 import { TWIRP_ATTEMPT_TIMEOUT, twirpCall, twirpFailureFields } from "./internal/twirp.js";
 import { unstubbed } from "./internal/unstubbed.js";
-import { unveiled, veil } from "./internal/veil.js";
 
 /**
  * Raised when the runner's cache cannot be read or written.
@@ -141,7 +141,7 @@ const actionCacheStandIn = (error: unknown): unknown =>
 			})
 		: error;
 
-/** Applied inside `save` and `restore`, the two spans over `tar`: see `internal/veil.ts`. */
+/** Applied inside `save` and `restore`, the two spans over `tar`: see `veil` in `@effected/telemetry`. */
 const veiled = veil(actionCacheStandIn);
 
 /**

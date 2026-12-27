@@ -1,6 +1,7 @@
 import { BunExtension, BunLockDocument } from "@effected/bun";
 import { PackageLockDocument } from "@effected/npm";
 import { PnpmExtension } from "@effected/pnpm";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option, Schema } from "effect";
 import { normalizeBun } from "./internal/bun.js";
 import { normalizeNpm } from "./internal/npm.js";
@@ -223,7 +224,7 @@ export class Lockfile extends Schema.Class<Lockfile>("Lockfile")({
 			importers: fields.importers,
 			...(fields.extension !== undefined ? { extension: fields.extension } : {}),
 		});
-	});
+	}, sealSpan);
 
 	/**
 	 * Rewrite pnpm importer-path names to real package names — the explicit

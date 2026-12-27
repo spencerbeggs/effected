@@ -1,9 +1,9 @@
+import { unveiled, veil } from "@effected/telemetry";
 import { ByteSize, Effect, Predicate, Result, Stream } from "effect";
 import type { HttpIncomingMessage } from "effect/http";
 import { HttpBodyDecodeError } from "./HttpBodyDecodeError.js";
 import { HttpBodyTooLargeError } from "./HttpBodyTooLargeError.js";
 import { Attr } from "./internal/telemetry.js";
-import { unveiled, veil } from "./internal/veil.js";
 
 /**
  * Options for {@link ResponseBody.readLimited} and {@link ResponseBody.readLimitedText}.

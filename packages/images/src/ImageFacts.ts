@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema } from "effect";
 import { EXTENSIONS, ImageFormat, ImageMimeTypeSchema, MIME_TYPES } from "./ImageFormat.js";
 import { ImageParseError } from "./ImageParseError.js";
@@ -89,5 +90,5 @@ export class ImageFacts extends Schema.Class<ImageFacts>("ImageFacts")({
 	 */
 	static readonly fromBytes: (bytes: Uint8Array) => Effect.Effect<ImageFacts, ImageParseError> = Effect.fn(
 		"effected.images.ImageFacts.fromBytes",
-	)((bytes: Uint8Array) => Effect.fromResult(ImageFacts.fromBytesResult(bytes)));
+	)((bytes: Uint8Array) => Effect.fromResult(ImageFacts.fromBytesResult(bytes)), sealSpan);
 }

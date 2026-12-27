@@ -24,6 +24,7 @@
 
 import { Jsonc, JsoncParseOptions } from "@effected/jsonc";
 import type * as Lint from "@effected/markdown-lint";
+import { sealSpan } from "@effected/telemetry";
 import { Yaml } from "@effected/yaml";
 import { Effect, FileSystem, Path, Predicate, Result, Schema } from "effect";
 import { LintConfig } from "../LintConfig.js";
@@ -233,7 +234,7 @@ export class MarkdownlintConfigFile {
 		const paths = yield* Path.Path;
 		const resolved = yield* readChain(paths.resolve(path), []);
 		return resolved.config;
-	});
+	}, sealSpan);
 
 	/**
 	 * Resolve the configuration for the markdown file at `filePath`: walk from
@@ -277,5 +278,5 @@ export class MarkdownlintConfigFile {
 			directory = parent;
 		}
 		return { config: {}, files: [], skipped } satisfies ResolvedLintConfig;
-	});
+	}, sealSpan);
 }

@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Option } from "effect";
 import type { ConfigDependencyLock } from "./ConfigDependencyLock.js";
 import { readPnpmConfigDependencies, readPnpmPackageManager } from "./internal/pnpmEnv.js";
@@ -9,12 +10,14 @@ import type { PackageManagerLock } from "./PackageManagerLock.js";
 /** Both readers surface an internal `ParseFailure` the one way `Lockfile.parse` does. */
 const materialize = Effect.mapError((failure: ParseFailure) => materializeFailure("pnpm", failure));
 
-const packageManager = Effect.fn("effected.lockfiles.PnpmEnvLockfile.packageManager")((content: string) =>
-	readPnpmPackageManager(content).pipe(materialize, Effect.map(Option.fromUndefinedOr)),
+const packageManager = Effect.fn("effected.lockfiles.PnpmEnvLockfile.packageManager")(
+	(content: string) => readPnpmPackageManager(content).pipe(materialize, Effect.map(Option.fromUndefinedOr)),
+	sealSpan,
 );
 
-const configDependencies = Effect.fn("effected.lockfiles.PnpmEnvLockfile.configDependencies")((content: string) =>
-	readPnpmConfigDependencies(content).pipe(materialize),
+const configDependencies = Effect.fn("effected.lockfiles.PnpmEnvLockfile.configDependencies")(
+	(content: string) => readPnpmConfigDependencies(content).pipe(materialize),
+	sealSpan,
 );
 
 /**

@@ -55,7 +55,7 @@
 			"@effected/yaml"
 		],
 		["@effected/crypto", "@effected/files", "@effected/http"],
-		["@effected/source"]
+		["@effected/source", "@effected/telemetry"]
 	],
 	"tooling": ["@effected/pnpm-plugin-effected"],
 	"unconstrained": ["effected", "docs", "scratchpad", "@effected/ai-plugins", "@effected/testing"],

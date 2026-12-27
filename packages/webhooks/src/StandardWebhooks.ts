@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import type { DateTime } from "effect";
 import { Effect, Redacted, Result } from "effect";
 import type { Mac } from "effect/crypto";
@@ -51,36 +52,37 @@ const v1Signatures = (header: string): ReadonlyArray<string> =>
 		.filter((parts) => parts.length >= 2 && parts[0] === "v1")
 		.map((parts) => parts.slice(1).join(","));
 
-const verify = Effect.fn("effected.webhooks.StandardWebhooks.verify")(function* (
-	request: WebhookRequest,
-	options?: FreshnessOptions,
-) {
-	const signature = pick(request, ["svix-signature", "webhook-signature"]);
-	if (signature === undefined) return yield* reject(PRESET, "missing_signature");
-	const id = pick(request, ["svix-id", "webhook-id"]);
-	if (id === undefined) return yield* reject(PRESET, "malformed", "no svix-id or webhook-id header");
-	const timestamp = pick(request, ["svix-timestamp", "webhook-timestamp"]);
-	if (timestamp === undefined)
-		return yield* reject(PRESET, "malformed", "no svix-timestamp or webhook-timestamp header");
-	if (!TIMESTAMP.test(timestamp)) return yield* reject(PRESET, "malformed", "the timestamp is not Unix seconds");
+const verify = Effect.fn("effected.webhooks.StandardWebhooks.verify")(
+	function* (request: WebhookRequest, options?: FreshnessOptions) {
+		const signature = pick(request, ["svix-signature", "webhook-signature"]);
+		if (signature === undefined) return yield* reject(PRESET, "missing_signature");
+		const id = pick(request, ["svix-id", "webhook-id"]);
+		if (id === undefined) return yield* reject(PRESET, "malformed", "no svix-id or webhook-id header");
+		const timestamp = pick(request, ["svix-timestamp", "webhook-timestamp"]);
+		if (timestamp === undefined)
+			return yield* reject(PRESET, "malformed", "no svix-timestamp or webhook-timestamp header");
+		if (!TIMESTAMP.test(timestamp)) return yield* reject(PRESET, "malformed", "the timestamp is not Unix seconds");
 
-	const key = secretKey(Redacted.value(request.secret));
-	if (key === undefined) {
-		return yield* Effect.die(new Error("StandardWebhooks: the secret is not a whsec_ base64 secret"));
-	}
-	const candidates = v1Signatures(signature);
-	if (candidates.length === 0) return yield* reject(PRESET, "bad_signature", "no v1 signature");
-	const seconds = Number(timestamp);
-	// Signed over the timestamp as an integer, so a zero-padded header still matches, as the reference does. Any v1
-	// may match: the sender signs with every active secret during a rotation.
-	const signed = [`${id}.${String(seconds)}.`, request.body];
-	if (!(yield* matchesAny(key, signed, "base64", candidates))) {
-		return yield* reject(PRESET, "bad_signature");
-	}
-	const verifiedAt = yield* checkFresh(PRESET, seconds * 1000, request.receivedAt, options);
-	const verified: StandardWebhooksVerified = { id, timestamp: verifiedAt };
-	return verified;
-}, annotateOutcome(PRESET));
+		const key = secretKey(Redacted.value(request.secret));
+		if (key === undefined) {
+			return yield* Effect.die(new Error("StandardWebhooks: the secret is not a whsec_ base64 secret"));
+		}
+		const candidates = v1Signatures(signature);
+		if (candidates.length === 0) return yield* reject(PRESET, "bad_signature", "no v1 signature");
+		const seconds = Number(timestamp);
+		// Signed over the timestamp as an integer, so a zero-padded header still matches, as the reference does. Any v1
+		// may match: the sender signs with every active secret during a rotation.
+		const signed = [`${id}.${String(seconds)}.`, request.body];
+		if (!(yield* matchesAny(key, signed, "base64", candidates))) {
+			return yield* reject(PRESET, "bad_signature");
+		}
+		const verifiedAt = yield* checkFresh(PRESET, seconds * 1000, request.receivedAt, options);
+		const verified: StandardWebhooksVerified = { id, timestamp: verifiedAt };
+		return verified;
+	},
+	annotateOutcome(PRESET),
+	sealSpan,
+);
 
 /**
  * Standard Webhooks, the scheme Svix signs with (Clerk and Resend send through Svix).

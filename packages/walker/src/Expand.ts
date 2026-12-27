@@ -13,6 +13,7 @@
 
 import type { GlobPatternOptions } from "@effected/glob";
 import { GlobPattern, GlobPatternError } from "@effected/glob";
+import { sealSpan } from "@effected/telemetry";
 import type { FileSystem, Path } from "effect";
 import { Effect, Result, Schema } from "effect";
 import type { DescendOptions } from "./Descend.js";
@@ -140,4 +141,4 @@ export const compileAndExpand: (
 	return yield* descend(compiled.success, options).pipe(
 		Effect.mapError((cause) => new GlobExpansionError({ pattern, cause })),
 	);
-});
+}, sealSpan);

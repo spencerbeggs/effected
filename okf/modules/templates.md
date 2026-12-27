@@ -8,10 +8,10 @@ resource: ../../packages/templates
 tags: [dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-08T17:07:16Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 678abacefdaac6c3
+    body: bfd4258fdfe5d0d2
 ---
 
 # @effected/templates
@@ -49,8 +49,8 @@ definition" is not a shell abstraction; it is a section id with
 
 ## Tier and dependencies
 
-**Boundary tier.** `effect` is the only peer; the one `@effected` edge is
-`@effected/files`, and there are no external runtime dependencies.
+**Boundary tier.** `effect` is the only peer; the `@effected` edges are
+`@effected/files` and [`@effected/telemetry`](telemetry.md), and there are no external runtime dependencies.
 `FileSystem` and `Path` arrive in `R` from the consumer's platform layer,
 the walker/xdg/git pattern. `Path` is required because a sync replaces the
 file through `AtomicFile.write`, which writes a temp file beside the target

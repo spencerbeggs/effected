@@ -8,7 +8,7 @@
 A tolerant shell-syntax lexer and segmenter for guards and agent tooling. It answers one question about an untrusted command string: which simple commands would this run, and with which words? Nothing is expanded and nothing is executed, and the parse never fails.
 
 > **Pre-`1.0.0`.** This package is part of the `@effected/*` kit, still in `0.x`
-> development. It peers on `effect` and has no other dependency.
+> development. It peers on `effect`; its one runtime dependency is `@effected/telemetry`.
 >
 > **Stability: unstable.** This package's API surface is not yet considered
 > complete and may change across `0.x` releases. Pin an exact version. Full
@@ -30,7 +30,7 @@ npm install @effected/shell effect
 pnpm add @effected/shell effect
 ```
 
-Requires Node.js >=24.11.0. `effect` is a peer dependency. ESM-only: import it from an ES module.
+Requires Node.js >=24.11.0. `effect` is a peer dependency and `@effected/telemetry` the one runtime dependency. ESM-only: import it from an ES module.
 
 ## Usage
 

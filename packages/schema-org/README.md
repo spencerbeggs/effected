@@ -5,7 +5,7 @@
 [![Node.js %3E%3D24.11.0](https://img.shields.io/badge/Node.js-%3E%3D24.11.0-5fa04e.svg)](https://nodejs.org/)
 [![TypeScript 7.0](https://img.shields.io/badge/TypeScript-7.0-3178c6.svg)](https://www.typescriptlang.org/)
 
-schema.org as Effect Schema classes: build a JSON-LD graph, serialize it safely into a `<script>` element, and check it against schema.org's own vocabulary offline. `effect` is the only peer dependency and there are no runtime dependencies at all — the vocabulary is vendored as generated TypeScript, so nothing here reaches the network.
+schema.org as Effect Schema classes: build a JSON-LD graph, serialize it safely into a `<script>` element, and check it against schema.org's own vocabulary offline. `effect` is the only peer dependency and the one runtime dependency is `@effected/telemetry`, which itself depends only on `effect` — the vocabulary is vendored as generated TypeScript, so nothing here reaches the network.
 
 > **Pre-`1.0.0`.** This package is part of the `@effected/*` kit, built on stable
 > Effect v4 (`effect` `~4.1.0`) and still in `0.x` development. Stable Effect

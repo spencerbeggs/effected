@@ -40,10 +40,10 @@ sources:
     resource: ../decisions/outbound-http-helpers-in-http.md
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-27T02:12:05Z
+  at: 2026-12-27T04:40:19Z
 x-okfit-integrity:
   generated:
-    body: 06086d84f1d479fc
+    body: 93b98d0aba507957
 ---
 
 # `@effected/http`
@@ -56,7 +56,7 @@ x-okfit-integrity:
 
 ## Tier and dependencies
 
-Boundary tier: it reads a message's body stream, so it does IO through core contracts, but it requires nothing in `R`. There is no `node:` import under `src/`, so it runs on Node, browsers and Cloudflare workerd, which [`jwt`](jwt.md) needs; the root entrypoint test walks every reachable module for a `node:` specifier. `peerDependencies` is `effect` alone and there are no runtime dependencies, which keeps it in the lowest kit layer beside `crypto` and `files`. A consumer takes it as a regular dependency: it holds no service and no shared instance, so nothing about it needs a peer.[^owner]
+Boundary tier: it reads a message's body stream, so it does IO through core contracts, but it requires nothing in `R`. There is no `node:` import under `src/`, so it runs on Node, browsers and Cloudflare workerd, which [`jwt`](jwt.md) needs; the root entrypoint test walks every reachable module for a `node:` specifier. `peerDependencies` is `effect` alone, and the one runtime dependency is [`@effected/telemetry`](telemetry.md) (pure, on `effect` alone), for the span veil, which keeps it in the low kit layer beside `crypto` and `files`. A consumer takes it as a regular dependency: it holds no service and no shared instance, so nothing about it needs a peer.[^owner]
 
 ## Outbound HTTP metrics and trace context
 
@@ -80,7 +80,6 @@ The streamed cap is core's `Stream.limitBytes`, given a `Stream.fail` of the typ
 | `src/HttpMetrics.ts` | `HttpMetrics` and the `HttpInstruments`, `HttpMethodTag`, `HttpStatusClass` and `HttpAttemptStatus` types |
 | `src/HttpTracing.ts` | `HttpTracing.withoutPropagation` |
 | `src/internal/telemetry.ts` | the `Attr` registry |
-| `src/internal/veil.ts` | the byte-identical copy of `commands`' output veil, pinned by the root `output-veil-copies` test |
 | `src/index.ts` | root entrypoint, re-exporting by name only |
 
 The package follows the [module-per-concept layout](../conventions/module-per-concept-layout.md); `ResponseBody`, `HttpMetrics` and `HttpTracing` are grouped-statics classes with private constructors.
@@ -100,7 +99,7 @@ The package follows the [module-per-concept layout](../conventions/module-per-co
 
 ## Observability
 
-Each public read is an `Effect.fn` span at the default level, `effected.http.ResponseBody.readLimited` and `effected.http.ResponseBody.readLimitedText`, annotated with `effected.http.max_bytes`. No body content, header value or URL is recorded, in an attribute or in the span's exit: each span is veiled, so a success ends with an empty token in place of the body, and a stream's failure or defect ends with a stand-in that names the error's tag and its reason's tag (neither, when reading a custom error throws, so the caller still gets that error and not a defect). Core's `HttpClientError` holds the live request, `authorization` header included, and this package cannot scrub it with `HttpRedaction`, which lives in `crypto`, without giving up having no runtime dependency. The caller receives the body and the original error; `HttpBodyTooLargeError` and `HttpBodyDecodeError` hold neither and reach the span as they are. No metric of its own: the reads sit inside a caller's outbound HTTP family, which counts the request. `HttpMetrics` declares no instrument and opens no span; its `Metric.withAttributes(instruments.<role>, ...)` sites are the family's tag rule, and `pnpm spans:check` copies them onto each instrument a package hands it through a `satisfies HttpInstruments` family, so the package's span index lists them and this package's index names them as shared.
+Each public read is an `Effect.fn` span at the default level, `effected.http.ResponseBody.readLimited` and `effected.http.ResponseBody.readLimitedText`, annotated with `effected.http.max_bytes`. No body content, header value or URL is recorded, in an attribute or in the span's exit: each span is veiled, so a success ends with an empty token in place of the body, and a stream's failure or defect ends with a stand-in that names the error's tag and its reason's tag (neither, when reading a custom error throws, so the caller still gets that error and not a defect). Core's `HttpClientError` holds the live request, `authorization` header included, and this package cannot scrub it with `HttpRedaction`, which lives in `crypto`, without an edge between two packages of one layer. The caller receives the body and the original error; `HttpBodyTooLargeError` and `HttpBodyDecodeError` hold neither and reach the span as they are. No metric of its own: the reads sit inside a caller's outbound HTTP family, which counts the request. `HttpMetrics` declares no instrument and opens no span; its `Metric.withAttributes(instruments.<role>, ...)` sites are the family's tag rule, and `pnpm spans:check` copies them onto each instrument a package hands it through a `satisfies HttpInstruments` family, so the package's span index lists them and this package's index names them as shared.
 
 ## Testing
 

@@ -1,4 +1,5 @@
 import { ConstantTime, Hmac } from "@effected/crypto";
+import { sealSpan } from "@effected/telemetry";
 import { Effect, Result, Schema } from "effect";
 import type { Mac } from "effect/crypto";
 import { Attr } from "./internal/telemetry.js";
@@ -113,15 +114,16 @@ const checkSecret = (
 		if (!equal) return yield* reject(PRESET, "bad_signature");
 	});
 
-const verify = Effect.fn("effected.webhooks.SharedSecret.verify")(function* (
-	request: WebhookRequest,
-	options: SharedSecretOptions,
-) {
-	// Raw, never trimmed: whitespace around a secret is a different secret.
-	const received = readRawHeader(request, options.header);
-	if (received === undefined) return yield* reject(PRESET, "missing_signature");
-	return yield* checkSecret(request, received);
-}, annotateOutcome(PRESET));
+const verify = Effect.fn("effected.webhooks.SharedSecret.verify")(
+	function* (request: WebhookRequest, options: SharedSecretOptions) {
+		// Raw, never trimmed: whitespace around a secret is a different secret.
+		const received = readRawHeader(request, options.header);
+		if (received === undefined) return yield* reject(PRESET, "missing_signature");
+		return yield* checkSecret(request, received);
+	},
+	annotateOutcome(PRESET),
+	sealSpan,
+);
 
 const attest = Effect.fn("effected.webhooks.SharedSecret.attest")(function* (
 	request: WebhookRequest,
@@ -135,34 +137,35 @@ const attest = Effect.fn("effected.webhooks.SharedSecret.attest")(function* (
 		message: [prefix, request.body],
 		encoding: "hex",
 	}).pipe(Effect.orDie);
-});
+}, sealSpan);
 
-const verifyAttested = Effect.fn("effected.webhooks.SharedSecret.verifyAttested")(function* (
-	request: WebhookRequest,
-	options: SharedSecretAttestedOptions,
-) {
-	const prefix = yield* Effect.fromResult(attestationPrefix(options.context));
-	// Step one: the live secret, raw and untrimmed as `verify` reads it. Present, it decides.
-	const live = options.header === undefined ? undefined : readRawHeader(request, options.header);
-	if (live !== undefined) {
-		yield* Effect.annotateCurrentSpan(Attr.verifiedBy, "secret");
-		return yield* checkSecret(request, live);
-	}
-	// Step two: the archived attestation, a MAC rather than a secret, so trimmed as the signature presets trim.
-	const proof = readHeader(request, options.attestation);
-	if (proof === undefined) return yield* reject(PRESET, "missing_signature");
-	yield* Effect.annotateCurrentSpan(Attr.verifiedBy, "attestation");
-	// Decoded and compared as bytes by `Mac.verify`, in constant time; hex in either case, and one that does not
-	// decode is false. A CryptoError dies, as in `attest`.
-	const verified = yield* Hmac.verify({
-		algorithm: "SHA-256",
-		key: request.secret,
-		message: [prefix, request.body],
-		signature: proof,
-		encoding: "hex",
-	}).pipe(Effect.orDie);
-	if (!verified) return yield* reject(PRESET, "bad_signature", "the attestation does not match");
-}, annotateOutcome(PRESET));
+const verifyAttested = Effect.fn("effected.webhooks.SharedSecret.verifyAttested")(
+	function* (request: WebhookRequest, options: SharedSecretAttestedOptions) {
+		const prefix = yield* Effect.fromResult(attestationPrefix(options.context));
+		// Step one: the live secret, raw and untrimmed as `verify` reads it. Present, it decides.
+		const live = options.header === undefined ? undefined : readRawHeader(request, options.header);
+		if (live !== undefined) {
+			yield* Effect.annotateCurrentSpan(Attr.verifiedBy, "secret");
+			return yield* checkSecret(request, live);
+		}
+		// Step two: the archived attestation, a MAC rather than a secret, so trimmed as the signature presets trim.
+		const proof = readHeader(request, options.attestation);
+		if (proof === undefined) return yield* reject(PRESET, "missing_signature");
+		yield* Effect.annotateCurrentSpan(Attr.verifiedBy, "attestation");
+		// Decoded and compared as bytes by `Mac.verify`, in constant time; hex in either case, and one that does not
+		// decode is false. A CryptoError dies, as in `attest`.
+		const verified = yield* Hmac.verify({
+			algorithm: "SHA-256",
+			key: request.secret,
+			message: [prefix, request.body],
+			signature: proof,
+			encoding: "hex",
+		}).pipe(Effect.orDie);
+		if (!verified) return yield* reject(PRESET, "bad_signature", "the attestation does not match");
+	},
+	annotateOutcome(PRESET),
+	sealSpan,
+);
 
 /**
  * A shared secret sent verbatim in a caller-named header, such as Cloudflare's `cf-webhook-auth`, plus the

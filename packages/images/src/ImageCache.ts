@@ -1,6 +1,8 @@
 // Root types are named through the package's own name, so the emitted cache.d.ts imports them from "@effected/images"
 // (kept external by dtsExternals) instead of carrying copies.
+
 import type * as Images from "@effected/images";
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, Layer, Option, Result } from "effect";
 import { ImageBackend } from "./ImageBackend.js";
 import type { ImageBackendError } from "./ImageBackendError.js";
@@ -125,6 +127,7 @@ export class ImageCache extends Context.Service<ImageCache, ImageCacheShape>()("
 					yield* backend.set({ key: key.digest, value: bytes, contentType: facts.mimeType, tags: [key.namespace] });
 					return { bytes, facts, hit: false };
 				}).pipe(
+					sealSpan,
 					Effect.withSpan("effected.images.ImageCache.getOrGenerate", {
 						attributes: { [Attr.namespace]: key.namespace },
 					}),

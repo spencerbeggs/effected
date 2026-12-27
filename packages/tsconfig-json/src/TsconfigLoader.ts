@@ -27,6 +27,7 @@
 // stat-and-isFile probe) would require rewriting the tsc-cited `extendsTarget`
 // engine and its fixtures for a case no supported test can reach.
 
+import { sealSpan } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import type { CompilerOptions } from "./CompilerOptions.js";
@@ -200,7 +201,7 @@ export class TsconfigLoader {
 	static readonly load = Effect.fn("effected.tsconfig_json.TsconfigLoader.load")(function* (configPath: string) {
 		const path = yield* Path.Path;
 		return yield* loadAbs(normalizeSlashes(path.resolve(configPath)));
-	});
+	}, sealSpan);
 
 	/**
 	 * Resolve a tsconfig.json and its full `extends` chain into a
@@ -229,7 +230,7 @@ export class TsconfigLoader {
 
 		// Final phase: ${configDir} resolves against the TOP config's directory.
 		return ResolvedTsconfig.substituteConfigDir(acc, path.dirname(topAbs));
-	});
+	}, sealSpan);
 
 	/**
 	 * Resolve a tsconfig.json's full `extends` chain and project out the
@@ -242,5 +243,5 @@ export class TsconfigLoader {
 	) {
 		const resolved = yield* TsconfigLoader.resolve(configPath);
 		return resolved.compilerOptions satisfies CompilerOptions.Type;
-	});
+	}, sealSpan);
 }

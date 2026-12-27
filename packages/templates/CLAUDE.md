@@ -10,8 +10,8 @@ there with their reasoning.
 
 ## What this package is
 
-**Boundary tier.** `effect` is the only peer; the one runtime dependency is
-`@effected/files`. `FileSystem` and `Path` are required in `R`: a sync writes
+**Boundary tier.** `effect` is the only peer; the runtime dependencies are
+`@effected/files` and `@effected/telemetry`. `FileSystem` and `Path` are required in `R`: a sync writes
 through `AtomicFile.write`, which needs `Path` for the temp file beside the
 target, so a crash cannot truncate the user's file. Reads go through `AtomicFile.readText`, which needs both too. `@effect/platform-node` is a devDependency, for
 the integration suite only.

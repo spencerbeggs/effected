@@ -28,11 +28,22 @@ describe("lsp boundary", () => {
 							SourceBoundary.platformFree(builtinModules),
 							{ forbidImports: ["@effected/*"] },
 						],
+						// The modules that open spans take the kit's telemetry helpers, a pure package on `effect` alone.
+						allowRules: { forbidImports: ["LspFrame.ts", "LspProbe.ts", "LspTrace.ts"] },
 					});
 					assert.include(scan.files, "LspProbe.ts", "the scan read the real tree");
 					assert.isAbove(scan.files.length, 2);
 					assert.deepStrictEqual(scan.allowed, []);
 					assert.deepStrictEqual(scan.violations, []);
+					assert.deepStrictEqual(
+						scan.waived.map((offence) => `${offence.file} ${offence.rule} ${offence.detail}`),
+						[
+							"LspFrame.ts forbidImports @effected/telemetry",
+							"LspProbe.ts forbidImports @effected/telemetry",
+							"LspTrace.ts forbidImports @effected/telemetry",
+						],
+						"the licences waive exactly these three imports",
+					);
 				}),
 		);
 	});

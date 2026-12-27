@@ -1,5 +1,6 @@
 import type { AtomicFileWriteError } from "@effected/files";
 import { AtomicDirectory, AtomicFile } from "@effected/files";
+import { sealSpan } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import { ActionYmlPathError, PersistLocalError } from "./ActionErrors.js";
@@ -272,5 +273,5 @@ export class PersistLocal {
 				actTemplateSkipped,
 				outputPath,
 			});
-		});
+		}, sealSpan);
 }

@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import type { Duration } from "effect";
 import { Cause, Data, Deferred, Effect, Exit, Fiber, Option, Ref } from "effect";
 import type { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -93,6 +94,7 @@ export const stopChild = (
 		return { escalated: true, status: Option.getOrUndefined(Option.flatten(killed)) };
 	}).pipe(
 		Effect.tap(() => Effect.annotateCurrentSpan(Attr.stopReason, reason)),
+		sealSpan,
 		Effect.withSpan("effected.commands.deadline.stopChild", { level: "Debug" }),
 	);
 

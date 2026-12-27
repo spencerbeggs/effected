@@ -35,7 +35,7 @@ npm install @effected/walker effect
 pnpm add @effected/walker effect
 ```
 
-Requires Node.js >=24.11.0. `effect` v4 and `@effected/glob` are peer dependencies — walker has no runtime dependencies of its own, and the glob peer is consumed as types plus `matches()` calls only.
+Requires Node.js >=24.11.0. `effect` v4 and `@effected/glob` are peer dependencies — walker's one runtime dependency is `@effected/telemetry` (which itself depends only on `effect`), and the glob peer is consumed as types plus `matches()` calls only.
 
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` — including tools that resolve in CJS mode — fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED` rather than loading a CJS build that does not exist. Import from an ES module.
 

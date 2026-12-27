@@ -1,3 +1,4 @@
+import { sealSpan } from "@effected/telemetry";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
@@ -225,7 +226,7 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.tag]: tag });
 		const raw = yield* client.request("GET /repos/{owner}/{repo}/releases/tags/{tag}", { owner, repo, tag });
 		return project(raw);
-	});
+	}, sealSpan);
 
 	return {
 		getByTag,
@@ -251,14 +252,14 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 				...(input.generateReleaseNotes !== undefined ? { generate_release_notes: input.generateReleaseNotes } : {}),
 			});
 			return project(created);
-		}),
+		}, sealSpan),
 
 		getByTagOption: Effect.fn("effected.github.GitHubRelease.getByTagOption")(function* (tag: string) {
 			return yield* getByTag(tag).pipe(
 				Effect.map(Option.some),
 				Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed(Option.none<ReleaseInfo>())),
 			);
-		}),
+		}, sealSpan),
 
 		list: Effect.fn("effected.github.GitHubRelease.list")(function* (options?: {
 			readonly page?: PageOptions | undefined;
@@ -267,7 +268,7 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 			yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 			const raw = yield* client.paginate("GET /repos/{owner}/{repo}/releases", { owner, repo }, options?.page);
 			return raw.map(project);
-		}),
+		}, sealSpan),
 
 		update: Effect.fn("effected.github.GitHubRelease.update")(function* (
 			id: number,
@@ -290,7 +291,7 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 				...(patch.prerelease !== undefined ? { prerelease: patch.prerelease } : {}),
 			});
 			return project(updated);
-		}),
+		}, sealSpan),
 
 		uploadAsset: Effect.fn("effected.github.GitHubRelease.uploadAsset")(function* (
 			release: ReleaseInfo,
@@ -353,7 +354,7 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 					? yield* client.requestDecoded(route, params, AssetResponse)
 					: yield* channel.upload(route, params, AssetResponse);
 			return assetOf(raw);
-		}),
+		}, sealSpan),
 
 		listAssets: Effect.fn("effected.github.GitHubRelease.listAssets")(function* (
 			id: number,
@@ -368,6 +369,6 @@ const make = (client: GitHubClient["Service"]): GitHubReleaseShape => {
 				options?.page,
 			);
 			return raw.map(assetOf);
-		}),
+		}, sealSpan),
 	};
 };

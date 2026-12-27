@@ -1,6 +1,7 @@
 // Resolving Node.js versions.
 
 import type { InvalidRangeError } from "@effected/semver";
+import { sealSpan } from "@effected/telemetry";
 import { Context, DateTime, Effect, Layer, Option, Ref, Schema } from "effect";
 import type { HttpClient } from "effect/http";
 import type { GitHubReleaseFeedError } from "./GitHub.js";
@@ -243,7 +244,7 @@ function build<E extends FreshnessError, RIn>(
 							),
 						pickLts: (releases) => Option.fromUndefinedOr(releases.find((release) => release.isLts(schedule, now))),
 					});
-				}),
+				}, sealSpan),
 			};
 		}),
 	);

@@ -1,6 +1,6 @@
 # @effected/webhooks
 
-Inbound webhook signature verification, safe for Cloudflare Workers: pure verifiers over a header lookup, the raw body, the receive time and the secret. Boundary tier. It has one regular dependency, `@effected/crypto` (HMAC and constant-time compare), and `effect` is the only peer; no `node:` import and no framework adapter.
+Inbound webhook signature verification, safe for Cloudflare Workers: pure verifiers over a header lookup, the raw body, the receive time and the secret. Boundary tier. Its regular dependencies are `@effected/crypto` (HMAC and constant-time compare) and `@effected/telemetry`, and `effect` is the only peer; no `node:` import and no framework adapter.
 
 ## Import
 

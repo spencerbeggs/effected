@@ -14,8 +14,9 @@ than ported from a `*-effect` repo.
 
 ## Tier: boundary
 
-**Boundary tier**: `effect` and `@effected/glob` are the only peers and there
-are no runtime dependencies, but walker does IO. `FileSystem` and `Path` arrive
+**Boundary tier**: `effect` and `@effected/glob` are the only peers and the one
+runtime dependency is `@effected/telemetry` (which itself depends only on
+`effect`), but walker does IO. `FileSystem` and `Path` arrive
 through the `R` channel from `effect` core, so the consumer's platform layer is
 the single place POSIX-vs-win32 semantics are chosen. Requiring core services
 costs no dependency. The `@effected/glob` peer is mostly type-and-property —
