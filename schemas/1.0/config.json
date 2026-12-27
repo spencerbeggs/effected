@@ -113,6 +113,38 @@
 						}
 					}
 				},
+				"pureCalls": {
+					"anyOf": [
+						{
+							"type": "boolean"
+						},
+						{
+							"type": "object",
+							"properties": {
+								"exclude": {
+									"type": "array",
+									"description": "Source modules whose calls stay unmarked, as paths relative to the package.",
+									"examples": [
+										[
+											"src/Registry.ts"
+										]
+									],
+									"items": {
+										"type": "string"
+									}
+								}
+							},
+							"required": [
+								"exclude"
+							],
+							"additionalProperties": false,
+							"title": "Pure calls",
+							"description": "Marks every module's calls but those of the modules named in exclude."
+						}
+					],
+					"description": "Marks each call the published JavaScript binds while it loads as pure, so a consumer's bundler can drop the ones it never uses. true marks every module; a table's exclude names the modules that bind a call made for its effect.",
+					"default": false
+				},
 				"define": {
 					"type": "object",
 					"additionalProperties": {

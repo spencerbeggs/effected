@@ -362,3 +362,20 @@ describe("the declarations key", () => {
 		}),
 	);
 });
+
+describe("the pureCalls key", () => {
+	it.effect("pureCalls defaults to false, and takes a boolean or the modules to leave out", () =>
+		Effect.gen(function* () {
+			assert.isFalse((yield* buildOf({})).pureCalls);
+			assert.isTrue((yield* buildOf({ pureCalls: true })).pureCalls);
+			assert.deepStrictEqual((yield* buildOf({ pureCalls: { exclude: ["src/Registry.ts"] } })).pureCalls, {
+				exclude: ["src/Registry.ts"],
+			});
+			for (const pureCalls of ["yes", {}, { exclude: "src/Registry.ts" }, { exclude: [], excludes: [] }]) {
+				const paths = yield* failedPaths({ package: { build: { pureCalls } } });
+				assert.isAbove(paths.length, 0, JSON.stringify(pureCalls));
+				for (const path of paths) assert.deepStrictEqual(path?.slice(0, 3), ["package", "build", "pureCalls"]);
+			}
+		}),
+	);
+});

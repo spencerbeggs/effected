@@ -604,6 +604,36 @@ export class PackageBuildConfig extends Schema.Class<PackageBuildConfig>("Packag
 			default: "rollup",
 		}).pipe(Schema.withDecodingDefaultKey(Effect.succeed("rollup" as const))),
 		/**
+		 * Marks each call the published JavaScript binds while it loads as pure, so a consumer's bundler can drop the ones
+		 * whose binding it never uses: `true` for every module, or a table naming the modules to leave out.
+		 *
+		 * @remarks
+		 * A mark goes on a call or `new` in a variable initializer, a default export, a class's `extends` or a static field,
+		 * and never on a bare statement or inside a function. A bound call made for its effect,
+		 * `export const registered = register(x)`, then vanishes from a consumer that does not read the binding, so list its
+		 * module, as a path relative to the package, in `exclude`. An output file that holds another package's code or an
+		 * excluded module is left unmarked whole.
+		 */
+		pureCalls: Schema.Union([
+			Schema.Boolean,
+			Schema.Struct({
+				/** Source modules whose calls stay unmarked, as package-relative paths. */
+				exclude: Schema.Array(Schema.String).annotate({
+					description: "Source modules whose calls stay unmarked, as paths relative to the package.",
+					examples: [["src/Registry.ts"]],
+				}),
+			}).annotate({
+				title: "Pure calls",
+				description: "Marks every module's calls but those of the modules named in exclude.",
+			}),
+		])
+			.annotate({
+				description:
+					"Marks each call the published JavaScript binds while it loads as pure, so a consumer's bundler can drop the ones it never uses. true marks every module; a table's exclude names the modules that bind a call made for its effect.",
+				default: false,
+			})
+			.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/**
 		 * Compile-time global replacements forwarded to the build's `define`.
 		 *
 		 * @remarks

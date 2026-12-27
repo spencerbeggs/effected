@@ -665,7 +665,8 @@ const runBuild = Effect.fnUntraced(function* (
 				collector.recordWarning(anchor, { source: "config", level: "warn", code: "targets-no-final-release", text });
 			}
 			// A map with a wildcard was refused for the same thing; one written by hand still builds.
-			const suppressor = createMessageSuppressor(config.meta === false ? [] : config.meta.tsdoc.suppressWarnings);
+			const suppressWarnings = config.meta === false ? [] : config.meta.tsdoc.suppressWarnings;
+			const suppressor = createMessageSuppressor(suppressWarnings);
 			for (const [first, second] of wildcards.collisions) {
 				const code = "exports-case-collision";
 				const text = `The files of the exports "${first}" and "${second}" differ only in case, so on a case-insensitive file system (macOS, Windows) they are one. Rename one.`;
@@ -733,6 +734,9 @@ const runBuild = Effect.fnUntraced(function* (
 					...(config.bundleNodeModules ? { bundleNodeModules: true } : {}),
 					...(config.bundle.length > 0 ? { bundle: config.bundle } : {}),
 					...(config.minify ? { minify: true } : {}),
+					...(config.pureCalls !== false
+						? { pureCalls: config.pureCalls === true ? { exclude: [] } : config.pureCalls, suppressWarnings }
+						: {}),
 					...(Object.keys(config.define).length > 0 ? { define: config.define } : {}),
 					...(partitions.length > 0 ? { overrides: partitions } : {}),
 					...(dualExports !== undefined ? { dualExports } : {}),

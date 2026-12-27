@@ -3,7 +3,7 @@ import type { DescendError } from "@effected/walker";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path } from "effect";
 import type { InputOptions, Plugin } from "rolldown";
-import type { CopyEntry, DeclarationsMode } from "../config/BuildConfig.js";
+import type { CopyEntry, DeclarationsMode, WarningSuppressionRule } from "../config/BuildConfig.js";
 import { packageNameOf, resolveBundledSiblings, siblingPaths } from "../dts/bundled-siblings.js";
 import { analyzeReexportBarrel, collectExportNames, renderReexportStub } from "../dts/reexport-stub.js";
 import { writeDtsEmitTsconfig } from "../dts/resolved-tsconfig.js";
@@ -15,6 +15,7 @@ import { describeControlBytes } from "../internal/control-bytes.js";
 import type { TargetGroupRef } from "../manifest/emit-manifest.js";
 import { emitManifest } from "../manifest/emit-manifest.js";
 import type { DualExports, ExeRewrite } from "../manifest/transform.js";
+import { createMessageSuppressor } from "../meta/message-suppressor.js";
 import type { BuildCollector, PassKind } from "../report/collector.js";
 import { buildMetricsPlugin } from "../report/metrics-plugin.js";
 import type { PassTracking } from "../report/progress.js";
@@ -28,6 +29,7 @@ import type { NormalizedLooseFile } from "./loose-files.js";
 import type { TrimmedModule, WrittenModules } from "./module-tree.js";
 import { declarationsOnly, foreignOriginOf, trackSharedModules } from "./module-tree.js";
 import { nodeBuiltinDefaultInterop } from "./node-builtin-default-interop.js";
+import { pureCallsPlugin } from "./pure-calls-plugin.js";
 import { stampVersions } from "./stamp-versions.js";
 import { copyAmbientDts, copyPublicDir } from "./sync-public.js";
 import type {
@@ -154,6 +156,14 @@ export interface BuildTargetGroupsOptions {
 	 * false — this builder targets Node libraries where readable output is preferred.
 	 */
 	readonly minify?: boolean | undefined;
+	/**
+	 * Marks the calls each published chunk binds while it loads as pure, in every partition, but not a loose file's. A
+	 * chunk holding a module of `exclude`, a path relative to `cwd`, is left as it is, and so is one with a source map,
+	 * which only a dev group writes.
+	 */
+	readonly pureCalls?: { readonly exclude: ReadonlyArray<string> } | undefined;
+	/** Rules that put a `pure-calls-exclude-unmatched` warning in the report's suppressed bucket. */
+	readonly suppressWarnings?: ReadonlyArray<WarningSuppressionRule> | undefined;
 	/** Top-level `package.json` keys deleted from every emitted manifest, after the standard stripping. */
 	readonly drop?: ReadonlyArray<string> | undefined;
 	/** Top-level string keys written over every emitted manifest after `drop`; `name` is carried by each group. */
@@ -400,6 +410,21 @@ export const buildTargetGroups: (
 	// A package inlined only by `bundle` everywhere leaves the emitted manifest; the JS pass holds its code.
 	const bundled = bundledEverywhere(options.bundle, options.overrides ?? []);
 
+	// A module is known to rolldown by its real path.
+	const packageDir = yield* fs.realPath(options.cwd).pipe(Effect.orElseSucceed(() => options.cwd));
+	const pureCalls = options.pureCalls;
+	const unmatchedExcludes = new Set(pureCalls?.exclude);
+	const markPureCalls = (): ReadonlyArray<Plugin> =>
+		pureCalls === undefined
+			? []
+			: [
+					pureCallsPlugin({
+						packageDir,
+						exclude: pureCalls.exclude,
+						onExcluded: (path) => unmatchedExcludes.delete(path),
+					}),
+				];
+
 	for (const group of options.groups) {
 		// One set per group: every partition writes into the group's pkg/, and the last pass writes the whole set.
 		const licensesFound = new Map<string, InlinedPackage>();
@@ -488,13 +513,14 @@ export const buildTargetGroups: (
 				// `.cjs` JS chunk in this pass, overwriting the JS pass's `.cjs` (verified): this pass writes the
 				// published one, bundled into a single file per entry. So it takes what decides that file's
 				// bytes from the JS pass: `minify` above (tsdown applies it to no declaration), the stamp that keeps an
-				// inlined package's own version, and the interop plugins whose footer belongs on the FINAL
+				// inlined package's own version, the pure marks, and the interop plugins whose footer belongs on the FINAL
 				// `.cjs`. Fresh interop instances per build — rolldown plugin factories are not safe to
 				// reuse across builds; the stamp holds only a cache of the versions it read.
 				plugins: [
 					...modulePlugins(),
 					...(hasCjs && !perModule ? [stampPlugin, nodeBuiltinDefaultInterop(), cjsDefaultInterop()] : []),
 					...(options.extraPlugins ?? []),
+					...(hasCjs && !perModule ? markPureCalls() : []),
 					escapeControls(outDir),
 					...metricsPlugins(group.id, "dts", hasCjs),
 				],
@@ -627,6 +653,7 @@ export const buildTargetGroups: (
 						...(manifestPlugin ? [manifestPlugin] : []),
 						...(js.format.includes("cjs") ? [nodeBuiltinDefaultInterop(), cjsDefaultInterop()] : []),
 						...(options.extraPlugins ?? []),
+						...markPureCalls(),
 						escapeControls(partOutDir),
 						...(perModule ? [sharedModules(part.entry, part.outSubdir, partOutDir)] : []),
 						// The cjs branch above installs cjsDefaultInterop(), which makes rolldown's
@@ -867,8 +894,7 @@ export const buildTargetGroups: (
 			yield* refuseTrimmed;
 			// Another package's declarations land in this one's tree: under pkg/node_modules/, which npm leaves out of the
 			// tarball, so the import of them dangles, or for a workspace link under a directory of their own.
-			const self = yield* fs.realPath(options.cwd).pipe(Effect.orElseSucceed(() => options.cwd));
-			const origins = yield* Effect.forEach(declaredModules, (id) => foreignOriginOf(self, id));
+			const origins = yield* Effect.forEach(declaredModules, (id) => foreignOriginOf(packageDir, id));
 			const foreign = [...new Set(origins.flatMap(Option.toArray))].sort();
 			if (foreign.length > 0) {
 				return yield* new BuildConfigError({
@@ -960,5 +986,17 @@ export const buildTargetGroups: (
 		// every group, every build path (dev/prod, front door AND self-hosting escape hatches).
 		if (ambient.length > 0) yield* copyAmbientDts({ ambient, srcCwd: options.cwd, outDir: groupOutDir });
 		yield* tracker?.done(group.id) ?? Effect.void;
+	}
+
+	// Every group builds the same modules, so an exclude that named none is said once, once every pass has run.
+	const anchor = options.groups[0]?.id;
+	if (collector === undefined || anchor === undefined) return;
+	const suppressor = createMessageSuppressor(options.suppressWarnings ?? []);
+	for (const path of unmatchedExcludes) {
+		const code = "pure-calls-exclude-unmatched";
+		const text = `pureCalls.exclude names "${path}", which is no module the build wrote, so it leaves nothing unmarked. Name a source file relative to the package, such as "src/Registry.ts", or remove it.`;
+		const entry = { source: "config", level: "warn", code, text } as const;
+		if (suppressor.matches(code, text)) collector.recordSuppressed(anchor, entry);
+		else collector.recordWarning(anchor, entry);
 	}
 });
