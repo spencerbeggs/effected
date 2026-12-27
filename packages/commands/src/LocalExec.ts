@@ -7,8 +7,9 @@ import { ChildProcess } from "effect/process";
  *
  * @remarks
  * Structurally identical to `@effected/workspaces`' `PackageManagerName` and
- * assigns freely to and from it — deliberately **not** an import, because this
- * package takes no `@effected` edges. The names are a three-value literal; the
+ * assigns freely to and from it — deliberately **not** an import, because an
+ * edge to `@effected/workspaces` would raise this package's tier; its one
+ * `@effected` dependency, `@effected/source`, depends on nothing. The names are a three-value literal; the
  * *detection* of which one owns a directory is what
  * `@effected/workspaces` contributes, through {@link LocalExec}.
  *

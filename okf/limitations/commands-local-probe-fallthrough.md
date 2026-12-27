@@ -12,10 +12,10 @@ sources:
     resource: ../../packages/commands/src/ToolDiscoverySync.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-25T19:59:29Z
+  at: 2026-12-27T03:25:07Z
 x-okfit-integrity:
   generated:
-    body: ff734bf19dfbd9c3
+    body: 490e2f71b5bac323
   verified:
     by: human:spencer
     at: 2026-10-25T20:07:35Z
@@ -53,7 +53,7 @@ caller that knows a tool is never project-local says so with
 
 Telling a real `node_modules/.bin` entry from a `PATH` fall-through needs
 filesystem access, which `@effected/commands` deliberately does not have:
-it takes no `@effected/*` edges and requires only core's spawner in `R`
+its one `@effected/*` edge is `@effected/source`, and it requires only core's spawner in `R`
 ([the module's one rule](../modules/commands.md#the-one-rule)).
 
 ## What a fix would take
