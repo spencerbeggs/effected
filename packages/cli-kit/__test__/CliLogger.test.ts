@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Console, Effect, References } from "effect";
+import { Cause, Console, Effect, References } from "effect";
 import { CliLogger } from "../src/CliLogger.js";
 
 /**
@@ -144,6 +144,83 @@ describe("CliLogger", () => {
 
 			assert.deepStrictEqual(out, ["> info"]);
 			assert.deepStrictEqual(err, ["> warn"]);
+		}),
+	);
+});
+
+describe("CliLogger prints an entry's cause (#1838)", () => {
+	it.effect("a warning's failure follows the message, on stderr, with no stack trace", () =>
+		Effect.gen(function* () {
+			const { out, err } = yield* capture(
+				Effect.logWarning("could not save", Cause.fail(new Error("disk full", { cause: new Error("ENOSPC") }))),
+			);
+			assert.deepStrictEqual(err, ["could not save: disk full: ENOSPC"]);
+			assert.deepStrictEqual(out, []);
+		}),
+	);
+
+	it.effect("a defect is its message", () =>
+		Effect.gen(function* () {
+			const { err } = yield* capture(Effect.logError("crashed", Cause.die(new TypeError("x is not a function"))));
+			assert.deepStrictEqual(err, ["crashed: x is not a function"]);
+		}),
+	);
+
+	it.effect("every reason of a composite cause is named, in order", () =>
+		Effect.gen(function* () {
+			const { err } = yield* capture(
+				Effect.logError("both", Cause.combine(Cause.fail(new Error("first")), Cause.die(new Error("second")))),
+			);
+			assert.deepStrictEqual(err, ["both: first; second"]);
+		}),
+	);
+
+	it.effect("an interrupt-only cause and an empty one add nothing", () =>
+		Effect.gen(function* () {
+			const { err } = yield* capture(
+				Effect.logError("stopped", Cause.interrupt(1)).pipe(Effect.andThen(Effect.logError("nothing", Cause.empty))),
+			);
+			assert.deepStrictEqual(err, ["stopped", "nothing"]);
+		}),
+	);
+
+	it.effect("a cause logged with no message is its reason alone", () =>
+		Effect.gen(function* () {
+			const { err } = yield* capture(Effect.logError(Cause.fail(new Error("disk full"))));
+			assert.deepStrictEqual(err, ["disk full"]);
+		}),
+	);
+
+	it.effect("a failure with no text adds nothing, not a dangling colon", () =>
+		Effect.gen(function* () {
+			const { err } = yield* capture(Effect.logError("failed", Cause.fail(new Error(""))));
+			assert.deepStrictEqual(err, ["failed"]);
+		}),
+	);
+
+	it.effect("the reason stays on the message's stream when stderrFrom sends the line to stdout", () =>
+		Effect.gen(function* () {
+			const { out, err } = yield* capture(Effect.logInfo("skipped", Cause.fail(new Error("offline"))), {
+				stderrFrom: "Error",
+			});
+			assert.deepStrictEqual(out, ["skipped: offline"]);
+			assert.deepStrictEqual(err, []);
+		}),
+	);
+
+	it.effect("a custom render is still given the message alone, and the reason follows its text", () =>
+		Effect.gen(function* () {
+			const { err } = yield* capture(Effect.logError("broke", Cause.fail(new Error("disk full"))), {
+				render: (message) => `> ${String(message)}`,
+			});
+			assert.deepStrictEqual(err, ["> broke: disk full"]);
+		}),
+	);
+
+	it.effect("cause: false writes the message alone", () =>
+		Effect.gen(function* () {
+			const { err } = yield* capture(Effect.logError("broke", Cause.fail(new Error("disk full"))), { cause: false });
+			assert.deepStrictEqual(err, ["broke"]);
 		}),
 	);
 });

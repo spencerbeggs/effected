@@ -50,6 +50,15 @@ Implementation facts worth knowing even if you write your own:
   level variable, NDJSON for agents and CI), use `CliLog.layer` (or `env.log`
   under `CliRuntime.main`) **instead of** `CliLogger.layer`: it owns the whole
   logger set and builds its own `CliLogger` — see `presentation.md`.
+- **`CliLogger` prints an entry's cause after its message**, so log a failure
+  as its own argument: `Effect.logWarning("could not save", cause)` with
+  `Cause.fail(new Error("disk full"))` writes `could not save: disk full`. A
+  bare error is not a cause, so wrap it in `Cause.fail`. The reason is text
+  with no stack trace, sanitised as the message is; an empty or interrupt-only
+  cause adds nothing. Do not repeat the error's text in the message, or it
+  prints twice. A custom `render` receives the message alone and the reason
+  follows what it returns; pass `cause: false` when a program parses those
+  lines.
 - **`Command.runWith` renders a `CliError.UserError` itself** — through the
   `CliOutput` formatter, on stderr — then re-fails with it, so
   `CliRuntime.reportFailures` and `CliRuntime.main` skip it (and exit with the

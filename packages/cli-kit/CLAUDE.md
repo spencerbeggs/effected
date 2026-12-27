@@ -259,6 +259,10 @@ any level above them, including one added upstream. `stderrFrom` defaults to
 stderr; it must never move an error onto stdout. That is the one guarantee this
 logger makes and a reference should not be able to revoke it.
 
+**`CliLogger` writes an entry's cause as `message: reason`** (`ErrorText.of`, sanitised, no stack), because the
+kit's rule puts a failure in the cause slot and dropping it hides the reason. An empty or interrupt-only cause adds
+nothing; `cause: false` turns it off. `CliLog`'s sinks print the cause their own way.
+
 **`CliRuntime` is a combinator, not a `runMain`.** The failure it fixes is
 *where the report happens*: a platform `runMain` composes its reporting
 `tapCause` around the already-provided effect, so the report runs outside your

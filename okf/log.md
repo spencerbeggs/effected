@@ -17,6 +17,7 @@
 * Updated Error handling standards
 * Updated Observability standards
 * Updated npm
+* Updated actions-runtime
 
 ## 2026-12-26
 

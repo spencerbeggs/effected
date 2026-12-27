@@ -86,7 +86,8 @@ level from an environment variable for any entry point.
   pass `{ failure }` to rewrite the message and stack yourself. A CLI's failure report is exported rebuilt from the
   redacted error, and the CLI's own output keeps it whole. A cause logged inside a span, which core's
   `tracerLogger` writes onto the span as an event, is exported redacted too. Any other log line's own message is not
-  rewritten, so log a cause as its own argument (`Effect.logError("text", cause)`), never inside the message.
+  rewritten, so log a cause as its own argument (`Effect.logError("text", cause)`), never inside the message. A CLI
+  on `@effected/cli-kit` still prints the reason on stderr, as `text: reason`.
 - No kit span receives a child's output. Every span over a subprocess ends with an empty token for its value and, on
   failure, a stand-in error without the output: `effected.commands.*`, `effected.git.Git.*` and the git fixtures, the
   `github-actions` installer, cache and artifact spans, `LspProbe.initialize`, `npm`'s `Manifest.resolve`,

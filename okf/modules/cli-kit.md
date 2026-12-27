@@ -8,10 +8,10 @@ resource: ../../packages/cli-kit
 tags: [dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T00:19:09Z
+  at: 2026-12-27T01:57:04Z
 x-okfit-integrity:
   generated:
-    body: d1904a9a3b31db21
+    body: 3c64c0d8ab2a39b0
 ---
 
 # @effected/cli-kit
@@ -107,7 +107,7 @@ Exports are static classes with a private constructor — never an
 
 | Export | What it is |
 | --- | --- |
-| `CliLogger` | A `Logger` rendering messages plainly, routing to stderr from `stderrFrom` down and everything else to stdout |
+| `CliLogger` | A `Logger` rendering messages plainly, an entry's cause after its message as text (`cause: false` turns that off), routing to stderr from `stderrFrom` up and everything else to stdout |
 | `CliRuntime` | The failure-reporting wrapper: report through the program's own logger, set the exit code |
 | `CliRuntime.main` | The full-program combinator: provides the platform layer inside failure reporting, a fresh `CliExit`, the `ShowHelp` remap, and the logger outermost. See "Findings are success" below. |
 | `CliMainOptions<RP, EP>` | `ReportFailuresOptions & { platform: Layer<RP, EP>; logger?: Layer<never> }` — `platform` is passed in rather than owned so this package never imports one; `logger` defaults to `CliLogger.layer()`. |
@@ -238,6 +238,27 @@ construction — swapping the reference is how `TestConsole` already works.
 `References.LogToStderr` is a public reference too, and `CliLogger` honours
 it only as a force-all-to-stderr override, never as a per-level one — a
 consumer who sets it meant "this whole program's output is diagnostic".
+
+**An entry's cause is written after its message**, as `message: reason`, on
+the stream the message goes to (#1838). The
+[observability standards](../conventions/observability-standards.md) put a
+failure in a log call's cause slot, never its message, so a redactor can
+rewrite it; a logger that dropped the cause would hide the reason from the
+person at the terminal, and nothing would say so. The rules:
+
+- The text is `kit`'s `ErrorText.of` over the cause the logger was handed: no
+  stack trace, several reasons joined with a semicolon. An empty cause and an
+  interrupt-only one add nothing, and an entry with no message is its reason
+  alone.
+- It is sanitised apart from the message, a custom `render`'s output
+  included, and the joined line is neutralized under GitHub Actions.
+- A custom `render` receives the message and never the cause. `cause: false`
+  writes the message alone, for a `render` whose output a program parses.
+- `CliLog`'s sinks are unchanged: NDJSON keeps `cause` as its own field, and
+  the pretty line prints `Cause.pretty` below the message, stack included.
+- `TelemetryRedaction.layer` redacts what the telemetry layer's own loggers
+  export. This logger is not one of them, so a terminal shows the program's
+  own error.
 
 ### CliRuntime — wrap the reporting, not the runtime
 

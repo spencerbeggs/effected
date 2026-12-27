@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/store/__test__/StoreLifecycle.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T01:28:50Z
+  at: 2026-12-27T01:57:04Z
 x-okfit-integrity:
   generated:
-    body: 1a035040bbb9e7e3
+    body: 33ff52bf456ec730
 ---
 
 # Error handling standards
@@ -206,10 +206,10 @@ export const causeMessage = (cause: unknown): string | undefined => {
 
 The shipped copies carry the same text under the kit's tab indentation and a
 leading comment naming this section as the source; `cmp` across
-`packages/*/src/internal/causeMessage.ts` must report them identical. There
-are nine, every one with the getter guards above: `@effected/kit`,
-`images`, `jsonc`, `jsonl`, `npm`, `package-json`, `engine`,
-`store` and `workspaces`. `@effected/kit` is the one that also
+`packages/*/src/internal/causeMessage.ts` must report them identical. Every
+one has the getter guards above: `@effected/kit`, `bundler`, `changesets`,
+`files`, `github-actions`, `images`, `jsonc`, `jsonl`, `npm`, `package-json`,
+`engine`, `store` and `workspaces`. `@effected/kit` is the one that also
 publishes it, as `ErrorText.causeMessage`, the read a consumer's own error
 rendering should use instead of copying the module (see
 [`kit.md`](../modules/kit.md)). `@effected/cli-kit` re-publishes that same

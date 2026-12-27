@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
-import { Console, Effect, Layer, Option } from "effect";
+import { Cause, Console, Effect, Layer, Option } from "effect";
+import type { CliLogOptions } from "../src/index.js";
 import { CliLog, CliLogger } from "../src/index.js";
 import { commandLines, isCommand } from "./helpers/runnerCommands.js";
 
@@ -34,12 +35,13 @@ const plain = (program: Effect.Effect<void>, ci: Ci = "absent", options: Paramet
 		return err;
 	});
 
-/** The same under CliLog with a fixed format, level Debug, and the audience and terminal given. */
+/** The same under CliLog with a fixed format, level Debug, and the audience and terminal given; the sink alone by default. */
 const diagnostics = (
 	program: Effect.Effect<void>,
 	format: "json" | "pretty",
 	ci: Ci,
 	audience: "human" | "agent" = "human",
+	options: Pick<CliLogOptions, "logger" | "plainLogger"> = { plainLogger: false },
 ) =>
 	Effect.gen(function* () {
 		const { double, err } = capturing();
@@ -47,7 +49,7 @@ const diagnostics = (
 		yield* program.pipe(
 			Effect.provide(runtime(ci)),
 			Effect.provide(
-				CliLog.layer({ format, level: "Debug", plainLogger: false }).pipe(
+				CliLog.layer({ format, level: "Debug", ...options }).pipe(
 					Layer.provide(Layer.mergeAll(terminal, Audience.layerTest(audience))),
 				) as Layer.Layer<never>,
 			),
@@ -192,6 +194,83 @@ describe("CliLog's NDJSON: a runner can read ##[ out of a JSON string too", () =
 			const line = err.find((entry) => entry.startsWith("{")) ?? "";
 			assert.notInclude(line, ESC);
 			assert.notInclude(line, "\r");
+		}),
+	);
+});
+
+describe("a cause's text is a program's own text too (#1838)", () => {
+	const hostile = Cause.fail(new Error(HOSTILE));
+
+	it.effect("CliLogger removes the escapes and control characters a cause carries", () =>
+		Effect.gen(function* () {
+			// The escape split over the message and the cause must not come together again either.
+			const text = (yield* plain(Effect.logError(`failed${ESC}`, hostile))).join("\n");
+			for (const byte of [ESC, BEL, "\r"]) assert.notInclude(text, byte, JSON.stringify(byte));
+			assert.notInclude(text, "evil");
+			assert.include(text, "failed: x");
+			assert.include(text, "injected", "the text itself is kept");
+		}),
+	);
+
+	it.effect("a custom render's own escapes stay, and the cause after them is still sanitised", () =>
+		Effect.gen(function* () {
+			const err = yield* plain(Effect.logError("m", Cause.fail(new Error(`${ESC}[31mred${ESC}[0m`))), "absent", {
+				render: (message) => `${ESC}[1m${String(message)}${ESC}[22m`,
+			});
+			assert.deepStrictEqual(err, [`${ESC}[1mm${ESC}[22m: red`]);
+		}),
+	);
+
+	it.effect("under GitHub Actions a cause cannot write a command, after a message or on a line of its own", () =>
+		Effect.gen(function* () {
+			for (const text of [HOSTILE, "x\n::error::y", "::error::y", "##[add-mask]z"]) {
+				const cause = Cause.fail(new Error(text));
+				for (const program of [Effect.logError("failed", cause), Effect.logError(cause)]) {
+					const err = yield* plain(program, "github-actions");
+					assert.isAbove(err.length, 0);
+					assert.deepStrictEqual(commandLines(err.join("\n")), [], JSON.stringify(text));
+				}
+			}
+			// The control: outside Actions the same line is one a runner would read as a command.
+			assert.isAbove(
+				commandLines((yield* plain(Effect.logError(Cause.fail(new Error("::error::y"))))).join("\n")).length,
+				0,
+			);
+		}),
+	);
+
+	it.effect("CliLog's plain line carries the reason beside the sink's line, in either format", () =>
+		Effect.gen(function* () {
+			const program = Effect.logError("could not save", Cause.fail(new Error("disk full")));
+			const [plainJson, json, ...moreJson] = yield* diagnostics(program, "json", "absent", "agent", {});
+			assert.strictEqual(plainJson, "could not save: disk full");
+			assert.deepStrictEqual(moreJson, []);
+			const record = JSON.parse(json ?? "") as { readonly message: unknown; readonly cause: string };
+			assert.strictEqual(record.message, "could not save", "NDJSON keeps the message and the cause apart");
+			assert.include(record.cause, "disk full");
+
+			const [plainPretty, pretty, ...morePretty] = yield* diagnostics(program, "pretty", "absent", "agent", {});
+			assert.strictEqual(plainPretty, "could not save: disk full");
+			assert.deepStrictEqual(morePretty, []);
+			assert.include(
+				pretty ?? "",
+				" could not save\nError: disk full",
+				"the pretty record keeps the cause below, whole",
+			);
+		}),
+	);
+
+	it.effect("cause: false reaches the CliLogger that CliLog builds, and leaves the sink's record whole", () =>
+		Effect.gen(function* () {
+			const [first, second] = yield* diagnostics(
+				Effect.logError("could not save", Cause.fail(new Error("disk full"))),
+				"json",
+				"absent",
+				"agent",
+				{ logger: { cause: false } },
+			);
+			assert.strictEqual(first, "could not save");
+			assert.include(second ?? "", "disk full");
 		}),
 	);
 });

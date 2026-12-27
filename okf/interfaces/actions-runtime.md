@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T19:41:38Z
+  at: 2026-12-27T01:57:04Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:31.377Z
@@ -32,7 +32,7 @@ verified:
     at: 2026-12-10T15:37:14Z
 x-okfit-integrity:
   generated:
-    body: b799fc70b3844efd
+    body: be1630ea464a3a52
   verified:
     by: human:spencer
     at: 2026-12-10T15:37:14Z
@@ -221,6 +221,19 @@ start of a line, or `##[` anywhere, would be a command. The levels that render A
 a command escape their data instead, every held or live step line and the
 step result lines are neutralized, and the deliberate commands (`group`,
 `notice`, `setFailed`, `setSecret`) are not routed through it.
+
+An entry's cause is written after its message, as `message: reason`, at every
+level, in a step's detail and in `ActionLogger.recording()`'s, and it joins the
+message before the escaping or neutralizing, so an error's text cannot be a
+command. The kit puts a failure in the cause slot of a log call (see the
+[observability standards](../conventions/observability-standards.md)), so a
+logger that dropped the cause would drop why. The reason carries no stack
+trace, and an empty or interrupt-only cause adds nothing. There is no option to
+turn it off: `ActionLogger.logger` and `layerLogger` are constants that take
+none. `internal/causeReason.ts` repeats the reading of `@effected/kit`'s
+`ErrorText.of`, because this package takes no edge to `kit`, and the root
+`log-cause-copies` test holds it to [`cli-kit`](../modules/cli-kit.md)'s
+`CliLogger` line for line.
 
 A silent layer is a named constant, not a no-arg factory (which would mint
 a fresh layer per call and defeat memoization). The step log is opt-in per

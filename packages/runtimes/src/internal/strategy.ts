@@ -59,9 +59,11 @@ export const populateAuto = <R extends Versioned, E, RIn>(
 		Effect.flatMap((releases) => index.load(releases, "api")),
 		Effect.catch((error) =>
 			Effect.gen(function* () {
-				// The failure goes in the entry's cause, which an application's redactor rewrites, never in its message.
+				// The failure goes in the entry's cause, which an application's redactor rewrites, never in its message. The
+				// runtime is in both the message, for a logger that prints no annotation, and the annotation, for one that
+				// filters on it: it is one of three fixed names.
 				yield* Effect.logWarning(
-					"Live release feed unavailable; falling back to the bundled snapshot",
+					`Live ${runtime} release feed unavailable; falling back to the bundled snapshot`,
 					Cause.fail(error),
 				).pipe(Effect.annotateLogs(Attr.runtime, runtime));
 				const releases = yield* offline;

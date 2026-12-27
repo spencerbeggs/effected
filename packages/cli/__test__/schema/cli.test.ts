@@ -562,6 +562,23 @@ describe("effected schema", () => {
 		}),
 	);
 
+	it.effect("a summary that cannot be written warns with its reason on stderr, and the run goes on", () =>
+		Effect.gen(function* () {
+			const { code, err, out } = yield* runCli(schema("check"), {
+				deps,
+				// The parent is a file, so the volume refuses the summary's path by itself.
+				seed: { [CONFIG_PATH]: "", "/summary": "a file" },
+				env: { GITHUB_STEP_SUMMARY: "/summary/step.md" },
+			});
+			assert.strictEqual(code, 1, "the check's own verdict: the document does not exist yet");
+			const warning = "StepSummary.append: could not update GITHUB_STEP_SUMMARY: ";
+			const line = err.find((entry) => entry.startsWith(warning));
+			assert.isDefined(line, report(err));
+			assert.match(line ?? "", /ENOTDIR|not a directory/i);
+			assert.notInclude(report(out), "GITHUB_STEP_SUMMARY");
+		}),
+	);
+
 	it.effect("writes no summary when GITHUB_STEP_SUMMARY is unset", () =>
 		Effect.gen(function* () {
 			const { volume } = yield* runCli(schema("check"), { deps, seed: { [CONFIG_PATH]: "" } });
