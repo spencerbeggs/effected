@@ -4,11 +4,13 @@
 # every value-kind export carries an intent annotation (effected#188).
 #
 # The doc models are gitignored build output of every package, so this file
-# needs a full build. Under CI it runs only in the Construct Index job of
-# .github/workflows/slow-tests.yml, which sets EFFECTED_CONSTRUCT_INDEX_JOB
-# after building. The Silk workflow's shell-test step skips it: there a source
-# change in any package missed the build cache for all of them, and the build
-# took about 4.5 of the step's 4.6 minutes on the critical path.
+# needs a full build. Under CI it runs only through `pnpm ci:construct-index`,
+# which builds and then sets EFFECTED_CONSTRUCT_INDEX_JOB: a lane on the
+# release pull request, and the construct-index tier of
+# .github/workflows/deep-tests.yml. The Silk workflow's shell-test step skips
+# it: there a source change in any package missed the build cache for all of
+# them, and the build took about 4.5 of the step's 4.6 minutes on the critical
+# path.
 
 PLUGIN_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
 REPO_ROOT="$(cd "$PLUGIN_ROOT/.." && pwd)"
@@ -16,7 +18,7 @@ GEN="$PLUGIN_ROOT/scripts/generate-constructs.mts"
 
 setup_file() {
 	if [ -n "${CI:-}" ] && [ -z "${EFFECTED_CONSTRUCT_INDEX_JOB:-}" ]; then
-		skip "needs every package's doc model; CI runs it in the Construct Index job"
+		skip "needs every package's doc model; CI runs it through pnpm ci:construct-index"
 	fi
 	# Generator exit 2 is the missing-doc-model signal and 3 the stale-doc-model
 	# one (src/ newer than the model) — provision them; turbo's cache makes the

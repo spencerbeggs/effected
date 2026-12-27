@@ -2,7 +2,7 @@ import { assert, describe, it } from "vitest";
 import { summarize } from "../lib/scripts/growth-report.js";
 
 /**
- * The table the Hostile Tests job prints of the growth checks nearest their bounds (#1415).
+ * The table `ci:test:hostile` prints of the growth checks nearest their bounds (#1415).
  *
  * @remarks
  * A growth check passes or fails, and a pass says nothing of its margin. The margin differs by machine, so a check

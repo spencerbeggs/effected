@@ -9,8 +9,9 @@
  * on the runner is the next one to fail; measure it at a smaller size, where the work is the same and the memory
  * it holds is not yet the cost.
  *
- * Run as a script it reads the file named and prints the table: `tsx lib/scripts/growth-report.ts <file>`. A file
- * that is not there prints the empty report, so the step that runs this never fails a job the tests passed.
+ * `lib/scripts/ci-hostile.ts` (`pnpm ci:test:hostile`) sets the variable and prints the table after the tier. Run as
+ * a script this reads the file named and prints it: `tsx lib/scripts/growth-report.ts <file>`. A file that is not
+ * there prints the empty report.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

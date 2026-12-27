@@ -8,7 +8,7 @@
 // extglobs), compares match, hasMagic and throw/typed-failure with the oracle,
 // and writes a divergence table. It is not a vitest test: no `.test.ts` name,
 // so the default project never collects it. A dispatch runs it in CI, in
-// `.github/workflows/full-tests.yml`, with the run id as its seed.
+// `.github/workflows/deep-tests.yml`, with the run id as its seed.
 //
 // `--engine <src>` runs another copy of the engine, so a port gets its "before"
 // numbers without editing `src/`. `--allow-documented` lets a brace-heavy run
