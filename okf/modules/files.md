@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-27T18:53:16Z
 x-okfit-integrity:
   generated:
-    body: db1f0b3a12ea679e
+    body: 17fd0db382eb93ed
 ---
 
 # `@effected/files`
@@ -22,7 +22,7 @@ x-okfit-integrity:
 
 ## Tier and dependencies
 
-Boundary tier: it does IO through core `FileSystem` and `Path`, both in `R`. `effect` is the only peer, and the one dependency is [`@effected/telemetry`](telemetry.md) (pure, on `effect` alone), for the guarded `causeMessage` read. [`@effected/memfs`](memfs.md) is a devDependency for tests only. An adopter takes this package as a regular `workspace:^` dependency, because it carries no shared-instance contract.
+Boundary tier: it does IO through core `FileSystem` and `Path`, both in `R`. `effect` is the only peer, and the two dependencies are [`@effected/telemetry`](telemetry.md) (pure, on `effect` alone), for the guarded `causeMessage` read, and [`@effected/source`](source.md) (pure, with no dependency), for the byte order mark `readText` reports. [`@effected/memfs`](memfs.md) is a devDependency for tests only. An adopter takes this package as a regular `workspace:^` dependency, because it carries no shared-instance contract.
 
 ## Public surface
 
