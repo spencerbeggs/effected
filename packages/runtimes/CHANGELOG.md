@@ -1,5 +1,72 @@
 # @effected/runtimes
 
+## 0.26.0
+
+### Breaking Changes
+
+#### The GitHub release feed has a new name
+
+- The `GitHubClient` service is now `GitHubReleaseFeed`, and the release schema `GitHubRelease` is now `GitHubReleaseEntry`. There are no aliases for the old names.
+
+| Before | After |
+| :-- | :-- |
+| `GitHubClient` | `GitHubReleaseFeed` |
+| `GitHubClientShape` | `GitHubReleaseFeedShape` |
+| `GitHubRelease` (schema identifier included) | `GitHubReleaseEntry` |
+| service key `@effected/runtimes/GitHubClient` | `@effected/runtimes/GitHubReleaseFeed` |
+| span `effected.runtimes.GitHubClient.listTags` | `effected.runtimes.GitHubReleaseFeed.listTags` |
+| span `effected.runtimes.GitHubClient.listReleases` | `effected.runtimes.GitHubReleaseFeed.listReleases` |
+
+- **Migration:** rename the imports and every layer reference, such as `GitHubClient.layerDefault` to `GitHubReleaseFeed.layerDefault`. Update any dashboard or alert that selects the old span names. [#1833][#1833]
+
+#### Three exports have new names
+
+- Each old name was also exported by another kit package. There are no aliases for the old names.
+
+| Before | After |
+| :-- | :-- |
+| `GitHubError` (type) | `GitHubReleaseFeedError` |
+| `ListOptions` (interface) | `GitHubReleaseFeedListOptions` |
+| `Source` (schema value and type) | `ResolutionSource` |
+
+- `Source` is a runtime export, so JavaScript that imports it breaks as well as TypeScript that names it. No error tag, service key or span name changes with these renames.
+
+- **Migration:** rename the imports. [#1836][#1836]
+
+#### Spans end without their success value
+
+- Every span this package opens now ends with no success value. Failures, attributes, events and timing on the span are unchanged, and so is the value your call returns.
+
+- **Migration:** a tracer or exporter that read a result from a span's exit now sees an empty success. Take the value from the call that returns it, and record what you need on a span of your own. [#1842][#1842]
+
+### Bug Fixes
+
+- The warning logged when the live release feed is unavailable is now a plain string that names the runtime (`Live bun release feed unavailable; falling back to the bundled snapshot`), with the failure in the log entry's cause and the runtime in the `effected.runtimes.runtime` annotation. A custom logger that read `runtime` or `cause` from the message object must read those instead
+- `NetworkError` and `ResponseParseError` now have a message, which was empty before. It names the URL without its userinfo, query or fragment, and the HTTP status when there is one
+- `AuthenticationError`, `RateLimitError`, `NoMatchingVersionError`, `UnresolvableDefaultError`, `FreshnessError` and `InvalidScheduleDateError` now have a message too. Each is built from the error's own fields and holds no token, header or response text
+- `ChecksumFetchError` and `ChecksumFileError` now show the checksum URL without its userinfo, query or fragment, so a token in a mirror URL is not printed. The `url` field still holds the URL as given [#1839][#1839]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.11.0 | 0.12.0 |
+| @effected/http | dependency | updated | 0.1.2 | 0.1.3 |
+| @effected/semver | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/telemetry | dependency | added | — | 0.1.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1833]: https://github.com/spencerbeggs/effected/pull/1833
+
+[#1836]: https://github.com/spencerbeggs/effected/pull/1836
+
+[#1839]: https://github.com/spencerbeggs/effected/pull/1839
+
+[#1842]: https://github.com/spencerbeggs/effected/pull/1842
+
 ## 0.25.5
 
 ### Maintenance

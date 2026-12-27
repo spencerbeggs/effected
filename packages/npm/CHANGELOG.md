@@ -1,5 +1,44 @@
 # @effected/npm
 
+## 0.42.0
+
+### Breaking Changes
+
+#### `PublishError.message` no longer includes command output
+
+- A message reaches every log line, report and span event that renders the error, so it no longer carries what npm or pnpm printed. For the `registry-override` and `pnpm-version` kinds it also no longer names the offending `publishConfig` key or the printed pnpm version. That text stays on the `output` field.
+
+- **Migration:** code that read or matched the message text must match on `error.kind`, `error.exitCode` or `error.output` instead. To keep printing the output in your own log, call `error.messageWithOutput()`. The output is not redacted, except for the credential passed to `publishWithProvenance`, so in CI any secret the tool printed that is not masked reaches the run log.
+
+#### Spans end without their success value
+
+- Every span this package opens now ends with no success value. Failures, attributes, events and timing on the span are unchanged, and so is the value your call returns.
+
+- **Migration:** a tracer or exporter that read a result from a span's exit now sees an empty success. Take the value from the call that returns it, and record what you need on a span of your own. [#1842][#1842]
+
+### Features
+
+- `PublishError.messageWithOutput()` returns the message followed by `:\n` and the last 2000 characters of what the command printed. It returns the message alone when no output was kept [#1839][#1839]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/commands | dependency | updated | 0.30.1 | 0.31.0 |
+| @effected/crypto | dependency | updated | 0.11.0 | 0.12.0 |
+| @effected/glob | dependency | updated | 0.27.2 | 0.28.0 |
+| @effected/http | dependency | updated | 0.1.2 | 0.1.3 |
+| @effected/semver | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/telemetry | dependency | added | — | 0.1.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1839]: https://github.com/spencerbeggs/effected/pull/1839
+
+[#1842]: https://github.com/spencerbeggs/effected/pull/1842
+
 ## 0.41.4
 
 ### Dependencies

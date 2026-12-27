@@ -1,5 +1,34 @@
 # @effected/crypto
 
+## 0.12.0
+
+### Breaking Changes
+
+#### Spans end without their success value
+
+- Every span this package opens now ends with no success value. Failures, attributes, events and timing on the span are unchanged, and so is the value your call returns.
+
+- **Migration:** a tracer or exporter that read a result from a span's exit now sees an empty success. Take the value from the call that returns it, and record what you need on a span of your own. [#1842][#1842]
+
+### Bug Fixes
+
+- **Security:** `HttpRedaction.cause` and `HttpRedaction.error` no longer pass along a JSON parse error's quote of the response body, which could be a token. A `SyntaxError` is replaced by one that quotes nothing, usually `invalid JSON` with the position when the engine gives one
+- `HttpRedaction.cause` and `HttpRedaction.error` no longer throw on an aborted or timed-out request (`AbortError`, `TimeoutError`) or on a value that cannot be read, which had turned a typed failure into a defect [#1839][#1839]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/telemetry | dependency | added | — | 0.1.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1839]: https://github.com/spencerbeggs/effected/pull/1839
+
+[#1842]: https://github.com/spencerbeggs/effected/pull/1842
+
 ## 0.11.0
 
 ### Bug Fixes

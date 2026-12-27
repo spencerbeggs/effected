@@ -1,5 +1,103 @@
 # @effected/commands
 
+## 0.31.0
+
+### Breaking Changes
+
+#### `ModuleResolution` is now `ModuleResolver`
+
+- The class exported from `@effected/commands/node-sync` is renamed, with no alias for the old name. Its methods are unchanged. The span `effected.commands.ModuleResolution.loadOptional` is now `effected.commands.ModuleResolver.loadOptional`.
+
+- **Migration:** rename the import and its uses, and update any dashboard or alert that selects the old span name.
+
+```ts
+import { ModuleResolver } from "@effected/commands/node-sync";
+```
+
+#### `Run.detach` ignores the streams you leave unset
+
+- `Run.detach` now sets each of `stdin`, `stdout` and `stderr` that the command leaves unset to `"ignore"`, not a pipe. Nothing read that pipe, so a child that filled it blocked, and the program could not exit while the child held it open. In a pipeline this applies to the first command's `stdin` and the last one's `stdout` and `stderr`. A stream you set is passed on as it is.
+
+- **Migration:** set `"pipe"` explicitly if the child waits on an open `stdin`, or if your own spawner reads the handle.
+
+#### Failed-start errors no longer show the command's arguments
+
+- This is a security fix. The errors that `runBounded` (`./node-bounded`), `nodeSpawnSync` and `nodeRunSync` (`./node-sync`) report for a command that cannot start no longer show its arguments: `spawnargs` is gone, and an argument quoted in the message or stack is cut.
+
+- On `nodeSpawnSync` and `nodeRunSync` the `error` is now a copy whose class is `Error`. It keeps `name`, `code`, `errno`, `syscall`, `path` and the stack.
+
+- `nodeSpawnSync` now reports an argument Node refuses, such as one holding a NUL byte, through `error` where it used to throw. On a failed start it answers `stdout: ""`.
+
+- **Migration:** branch on `error.code` or `error.name`, not on `instanceof TypeError`. Stop reading `spawnargs`. If you relied on `nodeSpawnSync` throwing, check `error` instead. [#1831][#1831]
+
+#### Spans end without their success value
+
+- Every span this package opens now ends with no success value. Failures, attributes, events and timing on the span are unchanged, and so is the value your call returns.
+
+- **Migration:** a tracer or exporter that read a result from a span's exit now sees an empty success. Take the value from the call that returns it, and record what you need on a span of your own. [#1842][#1842]
+
+### Features
+
+#### `Run.detachSettled`
+
+- `Run.detachSettled(command, { settle })` starts a process, reports a failure that comes within the `settle` window, and otherwise leaves the child running. Use it where `Run.detach` is not enough because a child that starts and fails at once must be noticed, such as a helper that opens a browser.
+
+- It succeeds with `Option.some(pid)` for a child still running when the window passes, and `Option.none()` for one that already exited zero. It fails with a `CommandFailedError` when the process cannot start, exits non-zero or is ended by a signal. A standard stream the command leaves unset is ignored. The new types are `RunDetachSettledOptions` and `RunDetachSettledError`, and the span is `effected.commands.Run.detachSettled`.
+
+```ts
+import { Run } from "@effected/commands";
+import { Effect, Redacted } from "effect";
+import { ChildProcess } from "effect/process";
+
+const open = (url: string) =>
+  Run.detachSettled(ChildProcess.make("xdg-open", [Redacted.make(url)]), { settle: "3 seconds" }).pipe(
+    Effect.catchTag("CommandFailedError", (error) => Effect.logWarning(`no browser was opened (${error.kind})`)),
+  );
+```
+
+### Bug Fixes
+
+- A failed start's `cause`, on every `Run` member and on `RunOnce.commandSync`, now shows no more of the command than `command` and `args`: `redact` matches, `Redacted` arguments and the values of secret-looking flags are scrubbed from it
+- The `cause` is now a rebuilt copy. Node's `spawnargs` and other extra fields are gone, and the inner error is a plain `Error` that keeps `name`, `message`, `stack`, `code`, `errno`, `syscall` and `path`
+- `redact` now also scrubs the error's `command`, for every kind of failure [#1829][#1829]
+
+* `Run.stream` given a `maxLineBytes` of `NaN` no longer runs with no line bound: the stream now dies with a `RangeError` defect. Pass a number, or `Infinity` to leave lines unbounded on purpose
+
+### Documentation
+
+- `Run.detach` now states that its error holds the command's arguments, and that the span ends with them. Pass a sensitive argument as a `Redacted` [#1819][#1819]
+
+* The documentation for a detached pipeline's error now states that it names the pipeline's programs and none of their arguments [#1833][#1833]
+
+### Refactoring
+
+- `Run.stream` splits lines with `LineSplitter` from `@effected/source` [#1841][#1841]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/source | dependency | added | — | 0.6.0 |
+| @effected/telemetry | dependency | added | — | 0.1.0 |
+
+[#1841][#1841]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1819]: https://github.com/spencerbeggs/effected/pull/1819
+
+[#1829]: https://github.com/spencerbeggs/effected/pull/1829
+
+[#1831]: https://github.com/spencerbeggs/effected/pull/1831
+
+[#1833]: https://github.com/spencerbeggs/effected/pull/1833
+
+[#1841]: https://github.com/spencerbeggs/effected/pull/1841
+
+[#1842]: https://github.com/spencerbeggs/effected/pull/1842
+
 ## 0.30.1
 
 ### Bug Fixes

@@ -1,5 +1,30 @@
 # @effected/bun
 
+## 0.4.0
+
+### Breaking Changes
+
+#### Spans end without their success value
+
+- Every span this package opens now ends with no success value. Failures, attributes, events and timing on the span are unchanged, and so is the value your call returns.
+
+- **Migration:** a tracer or exporter that read a result from a span's exit now sees an empty success. Take the value from the call that returns it, and record what you need on a span of your own. [#1842][#1842]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/jsonc | dependency | updated | 0.27.0 | 0.28.0 |
+| @effected/npm | dependency | updated | 0.41.4 | 0.42.0 |
+| @effected/semver | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/telemetry | dependency | added | — | 0.1.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1842]: https://github.com/spencerbeggs/effected/pull/1842
+
 ## 0.3.13
 
 ### Dependencies

@@ -1,5 +1,27 @@
 # @effected/http
 
+## 0.1.3
+
+### Bug Fixes
+
+- **Security:** the `ResponseBody.readLimited` and `readLimitedText` spans no longer end with the response body or, on failure, with an error holding the request's `authorization` header. A failed span names only the error's tag and its reason's tag. The caller still receives the original body and error [#1839][#1839]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/telemetry | dependency | added | — | 0.1.0 |
+
+[#1842][#1842]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1839]: https://github.com/spencerbeggs/effected/pull/1839
+
+[#1842]: https://github.com/spencerbeggs/effected/pull/1842
+
 ## 0.1.2
 
 ### Documentation

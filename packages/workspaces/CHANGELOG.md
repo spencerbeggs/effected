@@ -1,5 +1,39 @@
 # @effected/workspaces
 
+## 0.54.0
+
+### Breaking Changes
+
+#### Spans end without their success value
+
+- Every span this package opens now ends with no success value. Failures, attributes, events and timing on the span are unchanged, and so is the value your call returns.
+
+- **Migration:** a tracer or exporter that read a result from a span's exit now sees an empty success. Take the value from the call that returns it, and record what you need on a span of your own. [#1842][#1842]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bun | dependency | updated | 0.3.13 | 0.4.0 |
+| @effected/commands | dependency | updated | 0.30.1 | 0.31.0 |
+| @effected/git | dependency | updated | 0.50.1 | 0.51.0 |
+| @effected/glob | dependency | updated | 0.27.2 | 0.28.0 |
+| @effected/jsonc | dependency | updated | 0.27.0 | 0.28.0 |
+| @effected/lockfiles | dependency | updated | 0.38.0 | 0.39.0 |
+| @effected/npm | dependency | updated | 0.41.4 | 0.42.0 |
+| @effected/package-json | dependency | updated | 0.37.0 | 0.38.0 |
+| @effected/pnpm | dependency | updated | 0.10.0 | 0.11.0 |
+| @effected/semver | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/walker | dependency | updated | 0.40.0 | 0.41.0 |
+| @effected/yaml | dependency | updated | 0.35.0 | 0.36.0 |
+| @effected/telemetry | dependency | added | — | 0.1.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1842]: https://github.com/spencerbeggs/effected/pull/1842
+
 ## 0.53.9
 
 ### Dependencies

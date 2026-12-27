@@ -1,5 +1,54 @@
 # @effected/schemastore
 
+## 0.39.0
+
+### Breaking Changes
+
+#### Spans end without their success value
+
+- Every span this package opens now ends with no success value. Failures, attributes, events and timing on the span are unchanged, and so is the value your call returns.
+
+- **Migration:** a tracer or exporter that read a result from a span's exit now sees an empty success. Take the value from the call that returns it, and record what you need on a span of your own. [#1842][#1842]
+
+### Features
+
+#### `annotateEncodedKey`
+
+- A generated JSON Schema document describes the encoded side of a schema, while `annotateKey` annotates the decoded side. A `description` on a key whose schema has an encoding, such as a `Schema.Class` or `NumberFromString`, was therefore missing from the document. The new `annotateEncodedKey` annotates the encoded side of a struct key or tuple element:
+
+```ts
+import { annotateEncodedKey } from "@effected/schemastore";
+import { Schema } from "effect";
+
+const Config = Schema.Struct({
+  retries: Schema.NumberFromString.pipe(annotateEncodedKey({ description: "How many times to retry" })),
+});
+```
+
+- Keep `messageMissingKey` on `annotateKey`, which is what decoding reports. [#1816][#1816]
+
+### Documentation
+
+- The documentation of `ResolvedSchema` no longer claims a drift tolerance field that the type does not have [#1831][#1831]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.17.0 | 0.18.0 |
+| @effected/semver | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/telemetry | dependency | added | — | 0.1.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1816]: https://github.com/spencerbeggs/effected/pull/1816
+
+[#1831]: https://github.com/spencerbeggs/effected/pull/1831
+
+[#1842]: https://github.com/spencerbeggs/effected/pull/1842
+
 ## 0.38.4
 
 ### Bug Fixes
