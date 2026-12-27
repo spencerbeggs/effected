@@ -1,5 +1,59 @@
 # @effected/cli
 
+## 0.41.0
+
+### Breaking Changes
+
+#### The config load failure line has a new error name
+
+- When a schemastore config fails to load, the line written to stderr now begins `✗ SchemastoreConfigLoadError:` where it began `✗ ConfigLoadError:`. The exit code is still `2`.
+
+- **Migration:** update any script or CI step that matches the old text. [#1836][#1836]
+
+#### `schema check` under `warn` reports drift as stale
+
+- `effected schema check --on-drift=warn` now reports a drifted document that a build would write as `would-write`, not `drift`. The run is then `stale` and exits `1` where it could exit `0`, and the stale count includes that document. The schema's own `verdict` stays `drift`, and `effected schema build` is unchanged.
+
+- **Migration:** run `effected schema build` and commit the result before the check. A script that read `outcome` for drift must read `verdict` instead. [#1829][#1829]
+
+#### Spans end without their success value
+
+- Every span this package opens now ends with no success value. Failures, attributes, events and timing on the span are unchanged, and so is the value your call returns.
+
+- **Migration:** a tracer or exporter that read a result from a span's exit now sees an empty success. Take the value from the call that returns it, and record what you need on a span of your own. [#1842][#1842]
+
+### Bug Fixes
+
+- A warning whose failure is carried as the log entry's cause now prints that reason on stderr after the message. The entry itself no longer holds the error's text
+- The debug line for a schemastore config that fails to load is now `the schemastore config failed to load`, with the error as its cause, not the error's stack as the message [#1839][#1839]
+
+* A warning's reason on stderr now comes from `CliLogger` itself. An interrupt-only cause no longer adds `: interrupted`, and an entry with no message prints its reason without a leading colon [#1839][#1839]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli-kit | dependency | updated | 0.44.1 | 0.45.0 |
+| @effected/engine | dependency | updated | 0.29.2 | 0.30.0 |
+| @effected/env | dependency | updated | 0.15.1 | 0.16.0 |
+| @effected/github-commands | dependency | updated | 0.11.0 | 0.11.1 |
+| @effected/glob | dependency | updated | 0.27.2 | 0.28.0 |
+| @effected/kit | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/walker | dependency | updated | 0.40.0 | 0.41.0 |
+| @effected/telemetry | dependency | added | — | 0.1.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1829]: https://github.com/spencerbeggs/effected/pull/1829
+
+[#1836]: https://github.com/spencerbeggs/effected/pull/1836
+
+[#1839]: https://github.com/spencerbeggs/effected/pull/1839
+
+[#1842]: https://github.com/spencerbeggs/effected/pull/1842
+
 ## 0.40.2
 
 ### Dependencies

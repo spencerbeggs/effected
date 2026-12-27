@@ -1,5 +1,84 @@
 # @effected/ai-plugins
 
+## 0.65.1
+
+### Bug Fixes
+
+- The `upgrade` skill's entry for the renamed pnpm lanes no longer matches words that only end in `lanes:`, such as `planes:`. Refs [#1815][#1815]
+
+* The construct index prints a linked class or function by its name, without the TSDoc declaration selector
+
+### Documentation
+
+- The `actions` skill's cache pages say that `ActionCache.save` looks its key up before packing, and when to pass `restoreKeys` with a plain string key [#1828][#1828]
+
+* The `actions` skill describes how `effected action build` escapes control characters, and no longer says that building one at run time keeps it out of a bundle
+* The `effect` skill's house style says what that rule does and does not guarantee
+* The `effect` skill's Schema references check that an export exists in the installed declarations, since a runtime `typeof` test misses type-only exports
+* The schema generation and document authoring pages explain when to use `annotateEncodedKey` instead of `annotateKey`
+* The `upgrade` skill's ledger gains entries for the escaped action bundles and for `annotateEncodedKey` [#1816][#1816]
+
+- The `actions` and `effected-packages` skills describe `ActionCache` as it now is: entries that match `actions/cache`, the zstd probe a scripted spawner sees, the `crossOsArchive` option, the `invalidKey` reason, and the real `GITHUB_WORKSPACE` a test with a real `tar` needs
+- The upgrade ledger gains its entry for the change [#1840][#1840]
+
+* The telemetry guidance lists the credential requests that record no HTTP client span, and no longer lists `ResponseBody` reads among the spans that hold data
+* The `npm`, `github`, `crypto` and `http` references and the publish pipeline page describe the credential-safe error and span behaviour, including `PublishError.messageWithOutput()` [#1839][#1839]
+
+- The `effect-testing` and `effected-packages` skill routers are shorter, so the `effect-developer` and `effect-reviewer` agents preload under their word budget again
+- The `http` page routes to `HttpRedaction` in `@effected/crypto`
+- A new section shows how to write a table of conditionally skipped Effect tests with a loop
+- `reading-issues` lists the `changeset-private-package` warning
+- The commands page states the shape of a failed synchronous start's error [#1831][#1831]
+
+* The `effected-packages` skill describes `LineSplitter` and `TerminalText` in `@effected/source`, and the dependency on it that `@effected/commands`, `@effected/github-commands` and `@effected/kit` now have [#1841][#1841]
+
+- The `effected-packages` skill covers durable atomic writes and lock refresh, `Run.detachSettled`, the `specDefaults` option and the file identity `@effected/memfs` reports
+- The `effect-testing` skill proves what a span ends with by reading each captured span's `exit`
+- The `telemetry` skill adds what a span's exit holds, and so what an exporter receives
+- The `upgrade` skill's ledger gains entries for the breaking changes and new options of this release [#1819][#1819]
+
+* The test double table now lives only on the `effect-testing` skill's doubles page, which the skill sends you to before writing a double
+* Four skill introductions and four agent descriptions are shorter
+* Test-run guidance covers both summary lines, `Tests:` for one project and `Total:` for two or more
+* Package reference pages, construct indexes and span indexes use the kit's new export and span names
+* The `effect-testing` skill's opening page is about 290 words shorter; the detail it dropped is on the pages it points to
+* The `upgrade` skill's ledger check says why it refuses a word-boundary escape in a search pattern, and what to write instead
+* The testing guidance says to read whether a fiber has finished with `fiber.pollUnsafe()`
+* Package reference pages and construct indexes also follow the latest type renames, such as `CliMainOptions` and `SchemastoreConfigLoadError` [#1833][#1833]
+
+- The skills cover what a carrier's tracer now receives from a span, the `Run.detach` stream default and the `cause` of a failed start, `ActionLogger.command` errors, `schema check` under `warn`, `MarkdownLint.fixReport`, the `bundle-control-bytes` warning and the `+next` version, and the construct index is updated
+- The upgrade ledger has entries for the breaking changes [#1829][#1829]
+
+* The `effected-packages` skill has a reference page for `@effected/telemetry`, and many package pages name the new dependency on it
+* The `telemetry`, `effect`, `effect-testing` and `effected-packages` skills state that a library span applies `sealSpan` or a veil
+* The generated span index has an Exit column that says whether each span is sealed or veiled [#1842][#1842]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1815]: https://github.com/spencerbeggs/effected/issues/1815
+
+[#1816]: https://github.com/spencerbeggs/effected/pull/1816
+
+[#1819]: https://github.com/spencerbeggs/effected/pull/1819
+
+[#1828]: https://github.com/spencerbeggs/effected/pull/1828
+
+[#1829]: https://github.com/spencerbeggs/effected/pull/1829
+
+[#1831]: https://github.com/spencerbeggs/effected/pull/1831
+
+[#1833]: https://github.com/spencerbeggs/effected/pull/1833
+
+[#1839]: https://github.com/spencerbeggs/effected/pull/1839
+
+[#1840]: https://github.com/spencerbeggs/effected/pull/1840
+
+[#1841]: https://github.com/spencerbeggs/effected/pull/1841
+
+[#1842]: https://github.com/spencerbeggs/effected/pull/1842
+
 ## 0.65.0
 
 ### Features

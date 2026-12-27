@@ -1,5 +1,114 @@
 # @effected/bundler
 
+## 0.16.0
+
+### Breaking Changes
+
+#### `ConfigValidationError` is now `BuildConfigError`
+
+- The error for a structurally invalid build config is renamed, including its `_tag` and `error.name`. A failed build's `issues.json` records `failure.name: "BuildConfigError"`.
+
+- **Migration:** rename the import, and change any match on the `"ConfigValidationError"` tag or name to `"BuildConfigError"`.
+
+#### The `JsxConfig` schema class is now `JsxBuildConfig`
+
+- The class exported from `@effected/bundler` is renamed, its schema identifier included. The `jsx` config keys are unchanged.
+
+- **Migration:** rename the import. [#1833][#1833]
+
+#### `PortableTsconfig` and `ResolvedCompilerOptions` are no longer exported
+
+- `resolvePortableTsconfig` now returns the `PortableTsconfig` of `@effected/tsconfig-json`. Its fields are `readonly`, `$schema` is typed as the literal `"https://json.schemastore.org/tsconfig"` rather than `string`, and `compilerOptions` is a `Record<string, unknown>`.
+
+- **Migration:** import the type from `@effected/tsconfig-json`, and add that package to your own manifest. Replace `ResolvedCompilerOptions` with `PortableTsconfig["compilerOptions"]`. Code that assigned to a field of the result must build a new object instead.
+
+```typescript
+import type { PortableTsconfig } from "@effected/tsconfig-json";
+
+type CompilerOptions = PortableTsconfig["compilerOptions"];
+```
+
+#### Two types have new names
+
+| Before | After |
+| :-- | :-- |
+| `ResolvedTsconfig` | `DtsResolvedTsconfig` |
+| `ExtractOptions` | `ExtractEntriesOptions` |
+
+- **Migration:** rename the type imports. No function changes its name or behaviour. [#1836][#1836]
+
+#### Spans end without their success value
+
+- Every span this package opens now ends with no success value. Failures, attributes, events and timing on the span are unchanged, and so is the value your call returns.
+
+- **Migration:** a tracer or exporter that read a result from a span's exit now sees an empty success. Take the value from the call that returns it, and record what you need on a span of your own. [#1842][#1842]
+
+### Features
+
+#### Local builds mark the next version
+
+- A local (non-CI) build of a package that a pending changeset bumps now writes the next version as build metadata in the emitted manifest's `version`, such as `0.44.0+next.0.45.0`. Compare versions as SemVer, or strip `+next.` and what follows. The JavaScript, declarations, `targets.json` and API model are the same as a CI build's.
+
+- The new optional `version` option of `BuildEmittedManifestOptions`, `EmitManifestOptions` and `RunMetaPassOptions`, and `manifestVersion` of `BuildTargetGroupsOptions`, set this value.
+
+#### Warning for a release that `changeset version` skips
+
+- A local (non-CI) package build now records the non-fatal warning `changeset-private-package` (source `config`) when a pending changeset would bump a package that publishes through `publishConfig.access = "public"`, but `changeset version` skips it. That happens when the source `package.json` is private and `.changeset/config.json` does not set `privatePackages.version`. The build writes no `+next` version for such a package.
+
+- `NextVersions` gains a required `heldPrivate` map. Only code that constructs that type by hand is affected. [#1831][#1831]
+
+### Bug Fixes
+
+- `effected package build` now writes a control character in a string, an untagged template, a regular expression or a literal type as a `\xNN` escape, in every JavaScript and declaration file, minified or not. What it cannot escape is reported as the non-fatal warning `bundle-control-bytes`
+- The `.cjs` file of a dual-format package is now minified when `minify` is set, and keeps an inlined package's own version [#1829][#1829]
+
+* `effected action build` no longer fails a strict or CI build with `BUNDLE_CONTROL_BYTES` when a bundled dependency's literal ends up holding a raw control character, as happened to any action bundling `@effected/git`. The minifier can fold `String.fromCodePoint(30)` back into a literal holding the raw byte, which no source change could prevent
+* Bundles now spell every control character other than tab, newline and CR, and DEL, in a string, an untagged template or a regular expression as a `\xNN` escape, and the source map is adjusted to match. A regular expression that held the raw byte matches the same text, but its `source` now shows the escape
+* `BUNDLE_CONTROL_BYTES` now reports only what cannot be escaped, a comment or the text of a tagged template, and its message and hint say how to fix each [#1816][#1816]
+
+- A persist path through a dangling symbolic link is now judged by where the link leads: a destination outside the workspace is refused as `outside-workspace`, where it was accepted at the link's own path
+- A persist path that cannot be resolved (a link loop, an unreadable directory) is now refused as `outside-workspace`, where it was accepted as written [#1841][#1841]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/config-file | dependency | updated | 0.46.0 | 0.47.0 |
+| @effected/env | dependency | updated | 0.15.1 | 0.16.0 |
+| @effected/files | dependency | updated | 0.17.0 | 0.18.0 |
+| @effected/glob | dependency | updated | 0.27.2 | 0.28.0 |
+| @effected/images | dependency | updated | 0.13.1 | 0.14.0 |
+| @effected/jsonc | dependency | updated | 0.27.0 | 0.28.0 |
+| @effected/jsonl | dependency | updated | 0.22.0 | 0.23.0 |
+| @effected/npm | dependency | updated | 0.41.4 | 0.42.0 |
+| @effected/package-json | dependency | updated | 0.37.0 | 0.38.0 |
+| @effected/semver | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/toml | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/tsconfig-json | dependency | updated | 0.33.0 | 0.34.0 |
+| @effected/walker | dependency | updated | 0.40.0 | 0.41.0 |
+| @effected/workspaces | dependency | updated | 0.53.9 | 0.54.0 |
+| @effected/yaml | dependency | updated | 0.35.0 | 0.36.0 |
+| @effected/telemetry | dependency | added | — | 0.1.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1816]: https://github.com/spencerbeggs/effected/pull/1816
+
+[#1829]: https://github.com/spencerbeggs/effected/pull/1829
+
+[#1831]: https://github.com/spencerbeggs/effected/pull/1831
+
+[#1833]: https://github.com/spencerbeggs/effected/pull/1833
+
+[#1836]: https://github.com/spencerbeggs/effected/pull/1836
+
+[#1841]: https://github.com/spencerbeggs/effected/pull/1841
+
+[#1842]: https://github.com/spencerbeggs/effected/pull/1842
+
 ## 0.15.4
 
 ### Dependencies

@@ -1,5 +1,33 @@
 # @effected/plugin
 
+## 0.20.0
+
+### Breaking Changes
+
+#### `CapturedSpan.exit` is required
+
+- `CapturedSpan`, from `@effected/plugin/testing`, has the required field `exit`.
+
+- **Migration:** code that builds a `CapturedSpan` by hand must add it, `Option.none()` for a span that has not ended.
+
+### Features
+
+- A captured span's `exit` is the `Exit` it ended with, the same object an exporter is given, so a test can prove that a secret is in neither the span's success value nor its cause. It is `Option.none()` while the span is open, as it is inside `onEnd` [#1819][#1819]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli | dependency | updated | 0.40.2 | 0.41.0 |
+| @effected/mcp | dependency | updated | 0.21.24 | 0.22.0 |
+| @effected/schemastore | dependency | updated | 0.38.4 | 0.39.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1819]: https://github.com/spencerbeggs/effected/pull/1819
+
 ## 0.19.2
 
 ### Dependencies

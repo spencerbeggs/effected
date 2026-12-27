@@ -1,5 +1,81 @@
 # @effected/cli
 
+## 0.45.0
+
+### Breaking Changes
+
+#### Three types have new names
+
+- Each old name was also exported by another kit package. There are no aliases for the old names, and no runtime export changes.
+
+| Before | After | Entry point |
+| :-- | :-- | :-- |
+| `AnnotationLevel` | `GithubAnnotationLevel` | `@effected/cli-kit` |
+| `MainOptions` | `CliMainOptions` | `@effected/cli-kit` |
+| `RunOptions` | `CliTestRunOptions` | `@effected/cli-kit/testing` |
+
+- **Migration:** rename the type imports.
+
+#### `DurationWordsOptions` and `DurationWordsUnit` are no longer re-exported
+
+- Both types belong to `@effected/kit`. `Fmt.durationWords` accepts the same options as before.
+
+- **Migration:** import them from `@effected/kit`, and add that package to your own manifest. It is a regular dependency of `@effected/cli-kit`, not a peer, so your project does not get it by installing `cli-kit`. [#1836][#1836]
+
+```typescript
+import type { DurationWordsOptions, DurationWordsUnit } from "@effected/kit";
+```
+
+- `CliLogger` now prints a log entry's cause after its message, as `message: reason`, on the stream the message already goes to. It used to drop the cause, so a warning logged with its failure in the cause slot showed no reason. The reason is the error's text with no stack trace; an empty or interrupt-only cause adds nothing, and an entry with no message prints the reason alone
+- A test that asserts an exact stderr line for an entry logged with a cause must add the reason. A call that repeats the error's text in the message now prints it twice: drop it from the message. A custom `render` whose lines a program parses needs `cause: false`
+
+#### `CliRuntime.main` no longer hands its tracer live values
+
+- The tracer of the `telemetry` layer passed to `CliRuntime.main` now receives a stripped exit for every span. A success carries no value. A failure carries, in place of each error, a plain record of its name, message, stack trace and `reason` tag. An exit that is only an interruption is unchanged.
+
+- **Migration:** a tracer wired this way can no longer use `instanceof`, `_tag` or custom fields on a span's error, or read a success value. Read the name, message or `reason` tag instead. A test that passes `SpanCapture.layer` as `telemetry` sees the stripped exits. To redact the remaining text too, wrap the layer in `TelemetryRedaction.layer` from `@effected/kit`. [#1829][#1829]
+
+#### Spans end without their success value
+
+- Every span this package opens now ends with no success value. Failures, attributes, events and timing on the span are unchanged, and so is the value your call returns.
+
+- **Migration:** a tracer or exporter that read a result from a span's exit now sees an empty success. Take the value from the call that returns it, and record what you need on a span of your own. [#1842][#1842]
+
+### Features
+
+- `CliLoggerOptions.cause` (default `true`) turns the reason off, and passes through `CliLog`'s `logger` options [#1839][#1839]
+
+### Refactoring
+
+- The JSON escaping of invisible characters uses `TerminalText.jsonEscape` from `@effected/source`, with no change in output [#1841][#1841]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/commands | dependency | updated | 0.30.1 | 0.31.0 |
+| @effected/env | dependency | updated | 0.15.1 | 0.16.0 |
+| @effected/github-commands | dependency | updated | 0.11.0 | 0.11.1 |
+| @effected/glob | dependency | updated | 0.27.2 | 0.28.0 |
+| @effected/kit | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/source | dependency | updated | 0.5.1 | 0.6.0 |
+| @effected/walker | dependency | updated | 0.40.0 | 0.41.0 |
+| @effected/telemetry | dependency | added | — | 0.1.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1829]: https://github.com/spencerbeggs/effected/pull/1829
+
+[#1836]: https://github.com/spencerbeggs/effected/pull/1836
+
+[#1839]: https://github.com/spencerbeggs/effected/pull/1839
+
+[#1841]: https://github.com/spencerbeggs/effected/pull/1841
+
+[#1842]: https://github.com/spencerbeggs/effected/pull/1842
+
 ## 0.44.1
 
 ### Dependencies

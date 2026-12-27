@@ -1,5 +1,40 @@
 # @effected/github
 
+## 0.47.0
+
+### Breaking Changes
+
+#### Spans end without their success value
+
+- Every span this package opens now ends with no success value. Failures, attributes, events and timing on the span are unchanged, and so is the value your call returns.
+
+- **Migration:** a tracer or exporter that read a result from a span's exit now sees an empty success. Take the value from the call that returns it, and record what you need on a span of your own. [#1842][#1842]
+
+### Bug Fixes
+
+- **Security:** the `GitHubUserAuth` code exchange, refresh and `revokeGrant`, and `GitHubApp.revoke`, no longer record core's HTTP client span. It held the client secret, authorization code, PKCE verifier, refresh token, Basic credential or installation token, so an application that exported traces sent them to its tracing backend. Each `GitHubUserAuth` call is still timed by its own `effected.github.GitHubUserAuth.<operation>` span
+- **Security:** an error for a response that is not JSON, `GitHubGraphQLError` included, no longer quotes the response body in its `reason`, message or cause [#1839][#1839]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.11.0 | 0.12.0 |
+| @effected/github-references | dependency | updated | 0.16.0 | 0.17.0 |
+| @effected/http | dependency | updated | 0.1.2 | 0.1.3 |
+| @effected/jwt | dependency | updated | 0.13.4 | 0.14.0 |
+| @effected/oidc | dependency | updated | 0.7.4 | 0.8.0 |
+| @effected/semver | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/telemetry | dependency | added | — | 0.1.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1839]: https://github.com/spencerbeggs/effected/pull/1839
+
+[#1842]: https://github.com/spencerbeggs/effected/pull/1842
+
 ## 0.46.0
 
 ### Features

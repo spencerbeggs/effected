@@ -1,5 +1,25 @@
 # @effected/github-commands
 
+## 0.11.1
+
+### Refactoring
+
+- `CommandNeutralizer` takes its control-character table and JSON escape from `TerminalText` in `@effected/source`, with no change in behaviour [#1841][#1841]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/source | dependency | added | — | 0.6.0 |
+
+[#1841][#1841]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1841]: https://github.com/spencerbeggs/effected/pull/1841
+
 ## 0.11.0
 
 ### Features

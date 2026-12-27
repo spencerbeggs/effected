@@ -1,5 +1,31 @@
 # @effected/sbom
 
+## 0.25.0
+
+### Breaking Changes
+
+#### Spans end without their success value
+
+- Every span this package opens now ends with no success value. Failures, attributes, events and timing on the span are unchanged, and so is the value your call returns.
+
+- **Migration:** a tracer or exporter that read a result from a span's exit now sees an empty success. Take the value from the call that returns it, and record what you need on a span of your own. [#1842][#1842]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.11.0 | 0.12.0 |
+| @effected/oidc | dependency | updated | 0.7.4 | 0.8.0 |
+| @effected/package-json | dependency | updated | 0.37.0 | 0.38.0 |
+| @effected/spdx | dependency | updated | 0.22.0 | 0.23.0 |
+| @effected/telemetry | dependency | added | — | 0.1.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1842]: https://github.com/spencerbeggs/effected/pull/1842
+
 ## 0.24.9
 
 ### Dependencies

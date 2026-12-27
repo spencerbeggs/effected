@@ -1,5 +1,43 @@
 # @effected/mcp
 
+## 0.22.0
+
+### Breaking Changes
+
+- The output schema of the `schema_check` and `schema_build` tools names the line diff definition `$defs.DocumentLineDiffEncoded`, in place of `DocumentDiffEncoded`. The result payloads are unchanged.
+
+- **Migration:** only a client that looks the definition up by name, or generates types from it, needs to rename that reference. [#1833][#1833]
+
+#### `schema check` under `warn` reports drift as stale
+
+- Under `onDrift: "warn"`, the `schema_check` tool now reports a drifted document that a build would write with the outcome `would-write`, not `drift`. The run's verdict is then `stale`, and the stale count includes that document. The schema's own `verdict` stays `drift`, and `schema_build` is unchanged.
+
+- **Migration:** a client that found drifted documents by their `outcome` under `warn` must read `verdict` instead. [#1829][#1829]
+
+### Bug Fixes
+
+- The debug line a `schema_*`, `package_build`, `action_build` or `action_init` tool logs when it refuses a call now carries the error as the log entry's cause, not as text in the message [#1839][#1839]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/engine | dependency | updated | 0.29.2 | 0.30.0 |
+| @effected/glob | dependency | updated | 0.27.2 | 0.28.0 |
+| @effected/kit | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/mcp-kit | dependency | updated | 0.26.1 | 0.27.0 |
+| @effected/walker | dependency | updated | 0.40.0 | 0.41.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1829]: https://github.com/spencerbeggs/effected/pull/1829
+
+[#1833]: https://github.com/spencerbeggs/effected/pull/1833
+
+[#1839]: https://github.com/spencerbeggs/effected/pull/1839
+
 ## 0.21.24
 
 ### Dependencies

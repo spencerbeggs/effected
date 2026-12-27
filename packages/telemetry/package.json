@@ -1,6 +1,6 @@
 {
 	"name": "@effected/telemetry",
-	"version": "0.0.0",
+	"version": "0.1.0",
 	"private": true,
 	"description": "Telemetry helpers for Effect v4 libraries: keep a span's success value or its whole exit away from the tracer, count subprocesses on your own instruments, and read an error's type and message without throwing, safe for Workers.",
 	"keywords": [

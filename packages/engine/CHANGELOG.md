@@ -1,5 +1,93 @@
 # @effected/engine
 
+## 0.30.0
+
+### Breaking Changes
+
+#### `ConfigLoadError` is now `SchemastoreConfigLoadError`
+
+- The error class exported from `@effected/engine/schema` has a new name, and its `_tag` and Schema identifier change with it. Its `path`, `reason` and message are unchanged.
+
+- **Migration:** rename the import, and change every match on the old tag.
+
+```typescript
+import { SchemastoreConfigLoadError } from "@effected/engine/schema";
+import { Effect } from "effect";
+
+program.pipe(
+  Effect.catchTag("SchemastoreConfigLoadError", (error: SchemastoreConfigLoadError) => Effect.logError(error.message)),
+);
+```
+
+#### `RunOptions` is now `RunnerOptions`
+
+- The options interface of `Runner.run`, exported from `@effected/engine/schema`, has a new name. Its fields are unchanged.
+
+- **Migration:** rename the type import. [#1836][#1836]
+
+#### `DocumentDiff` is now `DocumentLineDiff`
+
+- The schema class exported from `@effected/engine/schema` as `DocumentDiff` is now `DocumentLineDiff`, its schema identifier included. Its fields are unchanged.
+
+- **Migration:** rename the import.
+
+#### `BuildRun.run` fails with `BuildConfigError`
+
+- The error for a structurally invalid build config in the `BuildRun.run` error channel is now `BuildConfigError`, renamed from `ConfigValidationError` in `@effected/bundler`.
+
+- **Migration:** change `Effect.catchTag("ConfigValidationError", ...)`, and any other match on that tag, to `"BuildConfigError"`. [#1833][#1833]
+
+#### `schema check` under `warn` reports drift as stale
+
+- A schema run under `onDrift: "warn"` in check mode now reports a drifted document that a build would write with the outcome `would-write`, not `drift`. The run's verdict is then `stale`, and the stale count includes that document. The schema's own `verdict` stays `drift`, and a build is unchanged.
+
+- **Migration:** code that found drifted documents by `outcome === "drift"` under `warn` must read the schema's `verdict` instead. A check that should pass must have the documents built first. [#1829][#1829]
+
+#### Spans end without their success value
+
+- Every span this package opens now ends with no success value. Failures, attributes, events and timing on the span are unchanged, and so is the value your call returns.
+
+- **Migration:** a tracer or exporter that read a result from a span's exit now sees an empty success. Take the value from the call that returns it, and record what you need on a span of your own. [#1842][#1842]
+
+### Bug Fixes
+
+- When `StepSummary.append` cannot update `GITHUB_STEP_SUMMARY`, the warning now carries the error in the log entry's cause instead of its message, so an application's cause redactor applies to it
+- The warning for a build journal that cannot be used is now a fixed string naming `.cache/effected/build.jsonl`, with the failure in the log entry's cause. It no longer holds the workspace's absolute path or the error's text [#1839][#1839]
+
+### Documentation
+
+- The documentation of `Runner.run` now names `options.override`, not `options.policy`, as what overrides each schema's drift rules [#1831][#1831]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bundler | dependency | updated | 0.15.4 | 0.16.0 |
+| @effected/files | dependency | updated | 0.17.0 | 0.18.0 |
+| @effected/jsonc | dependency | updated | 0.27.0 | 0.28.0 |
+| @effected/jsonl | dependency | updated | 0.22.0 | 0.23.0 |
+| @effected/kit | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/schemastore | dependency | updated | 0.38.4 | 0.39.0 |
+| @effected/source | dependency | updated | 0.5.1 | 0.6.0 |
+| @effected/workspaces | dependency | updated | 0.53.9 | 0.54.0 |
+| @effected/telemetry | dependency | added | — | 0.1.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1829]: https://github.com/spencerbeggs/effected/pull/1829
+
+[#1831]: https://github.com/spencerbeggs/effected/pull/1831
+
+[#1833]: https://github.com/spencerbeggs/effected/pull/1833
+
+[#1836]: https://github.com/spencerbeggs/effected/pull/1836
+
+[#1839]: https://github.com/spencerbeggs/effected/pull/1839
+
+[#1842]: https://github.com/spencerbeggs/effected/pull/1842
+
 ## 0.29.2
 
 ### Dependencies

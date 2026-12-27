@@ -1,5 +1,46 @@
 # @effected/package-json
 
+## 0.38.0
+
+### Breaking Changes
+
+#### The `Person` schema identifier is now `PackageJsonPerson`
+
+- The class is still exported as `Person`, but its schema identifier changed. As a result:
+
+- A generated JSON Schema names the definition `$defs.PackageJsonPersonEncoded`
+
+- An encode issue reads `Expected PackageJsonPerson`
+
+- `String(person)` prints `PackageJsonPerson({...})`
+
+- **Migration:** update any code or snapshot that matches the old `Person` identifier in those places. [#1833][#1833]
+
+#### Spans end without their success value
+
+- Every span this package opens now ends with no success value. Failures, attributes, events and timing on the span are unchanged, and so is the value your call returns.
+
+- **Migration:** a tracer or exporter that read a result from a span's exit now sees an empty success. Take the value from the call that returns it, and record what you need on a span of your own. [#1842][#1842]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.17.0 | 0.18.0 |
+| @effected/jsonc | dependency | updated | 0.27.0 | 0.28.0 |
+| @effected/npm | dependency | updated | 0.41.4 | 0.42.0 |
+| @effected/semver | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/spdx | dependency | updated | 0.22.0 | 0.23.0 |
+| @effected/telemetry | dependency | added | — | 0.1.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1833]: https://github.com/spencerbeggs/effected/pull/1833
+
+[#1842]: https://github.com/spencerbeggs/effected/pull/1842
+
 ## 0.37.0
 
 ### Features

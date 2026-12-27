@@ -1,5 +1,136 @@
 # @effected/github-actions
 
+## 0.47.0
+
+### Breaking Changes
+
+- `ActionCache` now builds its entries the way `actions/cache` does, so a sibling `actions/cache` step and the kit see each other's entries.
+
+- **Compression.** It writes zstd where the runner has a `zstd` binary and gzip elsewhere. It always wrote gzip.
+
+- **Version.** The entry version hashes `zstd-without-long` or `gzip`, and `windows-only` on Windows. It always hashed `gzip`, so it changes on every runner with zstd and on every Windows runner. A job without zstd no longer finds an entry saved by a job with it, as with `actions/cache`. The other way round, a job with zstd still finds a gzip entry off Windows, through the second lookup below.
+
+- **Archive layout.** Entries are stored relative to `GITHUB_WORKSPACE` (or the working directory without it) and restore under the current runner's workspace. They were absolute.
+
+- **Existing entries.** Where the version changed, a restore that misses under the new one looks once under the version the kit wrote before. Such a hit is never reported as `exact`, so a caller that saves on a non-exact hit replaces the entry. On a runner without zstd, off Windows, the version is the same: the first lookup finds the old entry, which can be `exact`. A save writes only the new format.
+
+- **Key limits.** More than 10 keys (the key plus its restore keys), a key over 512 characters, or a key holding a comma now fails with the new `ActionCacheError` reason `invalidKey`, before anything is sent. A `CacheKey` with 11 or more segments and the default restore ladder needs `withRestoreDepths`. A `switch` over the error's reasons needs the new case.
+
+- **Paths outside the workspace.** They are stored by their `..` steps from the workspace. Where the workspace is reached through a symbolic link, the steps climb from the link's target, which `actions/cache` does not do, so those paths archive there too. Files inside a linked workspace keep plain relative names, whether a pattern is relative or built from `GITHUB_WORKSPACE`. An entry holding an outside path, saved under a real workspace and restored under a linked one, puts it beside the link's target, as with `actions/cache`.
+
+- **Windows.** Extraction no longer passes `-k`, and any non-zero exit fails. An old entry found by the second lookup is the exception: it is still extracted with `-k`, which keeps files that already exist, and exit code 1 is accepted.
+
+- **Tests.** A test that runs a real `tar` must set `GITHUB_WORKSPACE` to a directory that exists. A test with a scripted spawner sees a `zstd --quiet --version` probe first, and `gtar --version` on macOS. `TestActionCacheService.missNextLookups` counts only a lookup that would have hit, the second lookup of a restore included.
+
+* `ActionLogger` now prints a log entry's cause after its message, as `message: reason`, at every level, in the step transcript and in `ActionLogger.recording()`'s detail. It used to drop the cause. The reason is joined before the line is escaped or neutralized, so an error's text cannot become a workflow command. A test that asserts an exact line for an entry logged with a cause must add the reason [#1839][#1839]
+
+#### `DetachedProcess.spawn` is asynchronous
+
+- `DetachedProcess.spawn` now starts the child through core's Node `ChildProcessSpawner`, so it can no longer be run with `Effect.runSync`. Its type does not change: it still requires no services, and a spawner in your context is not used.
+
+- A failed start still fails `DetachedSpawnFailedError`. Its `cause` is now an `Error` that names the program and the platform's error code, such as `ENOENT`, and holds none of the arguments.
+
+- **Migration:** run it with `Effect.runPromise`, or compose it into the program you already run. Code that read other fields from the error's `cause` must stop.
+
+#### No HTTP client span for the OIDC token request
+
+- `OidcTokenIssuer` turns tracing off around the token request, because that span ended with the token. A dashboard or alert that reads the HTTP client span for this request no longer receives it.
+
+- **Migration:** read the `effected.github_actions.OidcTokenIssuer.token` span, which still times the request.
+
+#### `Action.run` no longer hands its tracer live values
+
+- A tracer installed by the `layer` option of `Action.run` now receives a stripped exit for every span. A success carries no value. A failure carries, in place of each error, a plain record of its name, message, stack trace and `reason` tag, so the request headers of a failed HTTP call no longer reach the tracer.
+
+- **Migration:** such a tracer can no longer use `instanceof`, `_tag` or custom fields on a span's error, or read a success value. Read the name, message or `reason` tag instead. A test that passes `SpanCapture.layer` here sees the stripped exits.
+
+#### Spans end without their success value
+
+- Every span this package opens now ends with no success value. This includes the `effected.github_actions.OidcTokenIssuer.claims` span, which until now ended with the claims on purpose. Failures, attributes, events and timing on the span are unchanged, and so is the value your call returns.
+
+- **Migration:** a tracer or exporter that read a result from a span's exit now sees an empty success. Take the value from the call that returns it, and record what you need on a span of your own. [#1842][#1842]
+
+### Features
+
+- `ActionCacheOptions.crossOsArchive` leaves `windows-only` out of the version, as `actions/cache`'s `enableCrossOsArchive` does
+
+- The Windows command lines follow the `actions/toolkit` source and have not been run on a Windows runner. [#1840][#1840]
+
+#### `restoreKeys` on `ActionCache.save`
+
+- `save` takes the restore keys its matching restore used, as `restore` does: `cache.save(paths, "store-linux-abc", { restoreKeys: ["store-linux-"] })`. They steer the lookup a save now makes before it archives, so a branch whose restore finds its own older entry first still saves the new one under a plain `string` key.
+
+- The option replaces a `CacheKey`'s own ladder whole, and an empty list means none. The entry is always stored under the key itself. The options type is `ActionCacheSaveOptions`; every existing call compiles unchanged.
+
+### Bug Fixes
+
+- **Security:** the `effected.github_actions.OidcTokenIssuer.token` span no longer ends with the raw OIDC token, and no HTTP client span records the request or its response. An application that exported traces was sending the token to its tracing backend [#1819][#1819]
+
+* When `ActionLogger.command` cannot start or finish its child, the `PlatformError` now shows no more of the command than the logged ` $  ` line: the `display` text when given, otherwise the same command line
+* That error's `cause` now holds only the program (or the `display` text) and the errno, without Node's `spawnargs`, `path` or `syscall`. A child ended by a signal has the signal's name in the message [#1829][#1829]
+
+- `OidcTokenError`, and the cache and artifact errors, no longer quote a response body that is not JSON. The parse error in their cause chain now reads `invalid JSON` with the position, so a token returned as plain text cannot reach a log or a trace through the error's stack. [#1839][#1839]
+
+### Performance
+
+- `ActionCache.save` looks its key up before it archives the paths, so a key another job already saved answers `"exists"` after one request instead of after packing the whole tree. A failed lookup only means the paths are archived as before, and two jobs that finish at the same moment still both archive
+- A `save` with no results backend configured fails `misconfigured` before it archives the paths, not after
+
+### Refactoring
+
+- The `Checkout` error classes and `CheckoutResult` moved into their own modules, so no module imports `Checkout` in a cycle. Every export name, class, `_tag` and declaration is unchanged [#1831][#1831]
+
+* The line cap on `ActionLogger.command` output uses `LineSplitter` from `@effected/source` [#1841][#1841]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.11.0 | 0.12.0 |
+| @effected/git | dependency | updated | 0.50.1 | 0.51.0 |
+| @effected/github | dependency | updated | 0.46.0 | 0.47.0 |
+| @effected/github-commands | dependency | updated | 0.11.0 | 0.11.1 |
+| @effected/glob | dependency | updated | 0.27.2 | 0.28.0 |
+| @effected/http | dependency | updated | 0.1.2 | 0.1.3 |
+| @effected/jwt | dependency | updated | 0.13.4 | 0.14.0 |
+| @effected/markdown | dependency | updated | 0.45.0 | 0.46.0 |
+| @effected/npm | dependency | updated | 0.41.4 | 0.42.0 |
+| @effected/oidc | dependency | updated | 0.7.4 | 0.8.0 |
+| @effected/sbom | dependency | updated | 0.24.9 | 0.25.0 |
+| @effected/semver | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/templates | dependency | updated | 0.24.6 | 0.25.0 |
+| @effected/walker | dependency | updated | 0.40.0 | 0.41.0 |
+| @effected/yaml | dependency | updated | 0.35.0 | 0.36.0 |
+| @effected/source | dependency | added | — | 0.6.0 |
+| @effected/telemetry | dependency | added | — | 0.1.0 |
+
+[#1841][#1841]
+
+### Other
+
+- `"exists"` can now name an entry on the default branch, or a pull request's base branch, when a restore of the key would already hit it exactly. A save used to write a second copy on its own branch. Pass `save` the `CacheKey` the restore used, or `restoreKeys` beside a `string` key, so a branch with an older entry of its own still gets the new one
+- Every `save` makes one `GetCacheEntryDownloadURL` request first, so a test that asserts `TestActionCacheService`'s `calls()`, or arms `missNextLookups`, sees one lookup more [#1828][#1828]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1819]: https://github.com/spencerbeggs/effected/pull/1819
+
+[#1828]: https://github.com/spencerbeggs/effected/pull/1828
+
+[#1829]: https://github.com/spencerbeggs/effected/pull/1829
+
+[#1831]: https://github.com/spencerbeggs/effected/pull/1831
+
+[#1839]: https://github.com/spencerbeggs/effected/pull/1839
+
+[#1840]: https://github.com/spencerbeggs/effected/pull/1840
+
+[#1841]: https://github.com/spencerbeggs/effected/pull/1841
+
+[#1842]: https://github.com/spencerbeggs/effected/pull/1842
+
 ## 0.46.11
 
 ### Dependencies

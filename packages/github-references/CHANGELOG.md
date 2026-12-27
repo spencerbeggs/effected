@@ -1,5 +1,21 @@
 # @effected/github-references
 
+## 0.17.0
+
+### Breaking Changes
+
+#### `KeywordFamily` is now `IssueKeywordFamily`
+
+- The type that `keywordFamily` returns has a new name. Its members and the `keywordFamily` function are unchanged.
+
+- **Migration:** rename the type import. [#1836][#1836]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1836]: https://github.com/spencerbeggs/effected/pull/1836
+
 ## 0.16.0
 
 ### Breaking Changes
