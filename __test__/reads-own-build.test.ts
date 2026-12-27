@@ -2,7 +2,8 @@ import { globSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "vitest";
-import { READS_OTHER_BUILDS, READS_OWN_BUILD } from "../lib/scripts/test-builds.js";
+import { READS_OTHER_BUILDS, READS_OWN_BUILD, buildsReadBy } from "../lib/scripts/test-builds.js";
+import { BUILD_READING_TESTS, SLOW_TESTS, isE2e, isHostile } from "../lib/scripts/test-tiers.js";
 
 /**
  * A package test that reads built output belongs to a package the pre-test build builds for (#1487).
@@ -15,6 +16,8 @@ import { READS_OTHER_BUILDS, READS_OWN_BUILD } from "../lib/scripts/test-builds.
  * `dist/prod`. Its package must be in `READS_OWN_BUILD` or `READS_OTHER_BUILDS`, or the file must be in
  * `NOT_A_BUILD_READ` with the reason it matches. A read of a built package by module resolution, the way
  * `@effected/commands` reads its own, has no such shape; the measurement in `test-builds.ts` remains the authority.
+ * A test file the scan finds must also stay out of the `fast` tier, which builds nothing: it is named `.e2e.test.ts`
+ * or listed in `BUILD_READING_TESTS`, unless the slow or hostile tier already takes it.
  */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -81,6 +84,25 @@ describe("the tests that read built output", () => {
 			"these tests read built output from a package lib/scripts/test-builds.ts does not build for; add the package " +
 				"to READS_OWN_BUILD (or READS_OTHER_BUILDS), or, when the file reads no workspace build, to NOT_A_BUILD_READ here",
 		);
+	});
+
+	it("are outside the fast tier, which builds nothing", () => {
+		const inFast = matches.filter(
+			(file) =>
+				/\.test\.tsx?$/.test(file) &&
+				!NOT_A_BUILD_READ.has(file) &&
+				!(isE2e(file) || isHostile(file) || SLOW_TESTS.includes(file) || BUILD_READING_TESTS.includes(file)),
+		);
+		assert.deepStrictEqual(inFast, [], "name it .e2e.test.ts, or add it to BUILD_READING_TESTS in test-tiers.ts");
+	});
+
+	it("include every file BUILD_READING_TESTS names in a package a local run builds for", () => {
+		assert.isAbove(BUILD_READING_TESTS.length, 0);
+		const unbuilt = BUILD_READING_TESTS.filter((file) => {
+			const [top, dir] = file.split("/") as [string, string];
+			return top !== "packages" || buildsReadBy(nameOf(dir)).length === 0;
+		});
+		assert.deepStrictEqual(unbuilt, []);
 	});
 
 	it("exempts only files that exist and still match, so the exemptions cannot go stale", () => {

@@ -1,42 +1,37 @@
-import { existsSync, globSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AgentPlugin } from "@vitest-agent/plugin";
 import type { TestProjectInlineConfiguration } from "vitest/config";
 import { configDefaults, defineConfig } from "vitest/config";
-import { isolatesFiles, parseDepth, parseTier, projectSelection, validateLists } from "./lib/scripts/test-tiers.js";
+import { ShardSequencer } from "./lib/scripts/test-sequencer.js";
+import {
+	BUILD_READING_TESTS,
+	OKF_TESTS,
+	SLOW_TESTS,
+	isolatesFiles,
+	parseDepth,
+	parseTier,
+	projectSelection,
+	testFilesOf,
+	validateLists,
+} from "./lib/scripts/test-tiers.js";
 
 /**
- * The slow tier: packed-install e2es, reload tests, bundle tests and sweeps that dominate CI time by their nature.
- *
- * @remarks
- * `EFFECTED_TEST_TIER` splits the suite, and `lib/scripts/test-tiers.ts` holds the rules. `fast` (what `ci:test`
- * runs, with coverage and its thresholds) excludes these files and the hostile ones from each project's own
- * `include` and `exclude` rather than through a tag filter, so the run still counts as a full run and keeps its
- * coverage thresholds. `slow`
- * (`ci:test:slow`) and `hostile` (`ci:test:hostile`), each a job of `.github/workflows/slow-tests.yml` with
- * coverage off, run only these and only the hostile files. `full` (`ci:test:full`) runs only the depth-aware files at full depth. Unset, every local
- * run, runs everything but the hostile files.
- *
- * A file earns a place here by taking about 20 s or more on a CI runner, as the heavy ones below did in the Effect
- * 4.1.5 PR's run (#1382). A hostile file never belongs here: its `.hostile.test.ts` suffix already places it.
- * Paths are repo-relative, and the config refuses to load when one no longer exists, so a rename cannot drop a file
- * from both tiers.
+ * `EFFECTED_TEST_TIER` splits the suite (`fast`, `e2e`, `okf`, `slow`, `hostile`, `full`; unset runs everything but
+ * the hostile files), and `lib/scripts/test-tiers.ts` holds the rules and the named lists. Files leave a tier through
+ * each project's own `include` and `exclude`, never through a tag filter, and a project with nothing to run under a
+ * tier is dropped. On a pull request `ci:test`, `ci:test:e2e` and `ci:okf` are lanes of the Silk workflow, and
+ * `slow` and `hostile` are jobs of `.github/workflows/slow-tests.yml`; none collects coverage. `full`
+ * (`ci:test:full`) runs only the depth-aware files at full depth.
  */
-const SLOW_TESTS: ReadonlyArray<string> = [
-	"packages/bundler/__test__/meta/api-extractor.int.test.ts",
-	"packages/bundler/__test__/meta/generate.bundle.test.ts",
-	"packages/cli/__test__/e2e/package-build.e2e.test.ts",
-	"packages/commands/__test__/RunOnce.model.test.ts",
-	"packages/engine/__test__/schema/ConfigLoader.reload.test.ts",
-	"packages/mcp/__test__/schema-tools.reload.test.ts",
-	"packages/plugin/__test__/e2e/packed-install.e2e.test.ts",
-	"packages/walker/__test__/PatternBoundsSweep.test.ts",
-	"packages/workspaces/__test__/e2e/PackedInstall.e2e.test.ts",
-];
-
 const root = fileURLToPath(new URL(".", import.meta.url));
-validateLists({ slow: SLOW_TESTS, exists: (file) => existsSync(join(root, file)) });
+validateLists({
+	slow: SLOW_TESTS,
+	buildReading: BUILD_READING_TESTS,
+	okf: OKF_TESTS,
+	exists: (file) => existsSync(join(root, file)),
+});
 // Read here so a mistyped depth stops every run, including one whose files never read it.
 parseDepth(process.env.EFFECTED_TEST_DEPTH);
 const tier = parseTier(process.env.EFFECTED_TEST_TIER);
@@ -47,10 +42,6 @@ const ownedBy = (list: ReadonlyArray<string>, projectPath: string): ReadonlyArra
 	const prefix = rel === "" ? `__test__${sep}` : `${rel}${sep}`;
 	return list.filter((file) => file.split("/").join(sep).startsWith(prefix)).map((file) => join(root, file));
 };
-
-/** Every test file a project has, absolute. Tests live in `__test__/`, in a package and at the root alike. */
-const testFilesOf = (projectPath: string): ReadonlyArray<string> =>
-	globSync("__test__/**/*.test.{ts,tsx}", { cwd: projectPath }).map((file) => join(projectPath, file));
 
 /**
  * The directories that are a project: the repo root, every `packages/*` and the scratchpad.
@@ -81,10 +72,16 @@ const project = (dir: string): TestProjectInlineConfiguration | null => {
 	const path = join(root, dir);
 	const manifest = join(path, "package.json");
 	if (!existsSync(manifest)) return null;
-	const files = testFilesOf(path);
+	const files = testFilesOf(root, dir).map((file) => join(root, file));
 	if (files.length === 0) return null;
 	const name = (JSON.parse(readFileSync(manifest, "utf8")) as { readonly name: string }).name;
-	const selection = projectSelection({ tier, slow: ownedBy(SLOW_TESTS, path), files });
+	const selection = projectSelection({
+		tier,
+		slow: ownedBy(SLOW_TESTS, path),
+		buildReading: ownedBy(BUILD_READING_TESTS, path),
+		okf: ownedBy(OKF_TESTS, path),
+		files,
+	});
 	if (selection === null) return null;
 	const base = dir === "" ? "" : `${dir}/`;
 	return {
@@ -156,6 +153,8 @@ export default defineConfig({
 			{ name: "property" },
 		],
 		pool: "forks",
+		// `--shard` splits the files by their measured time, not by count (lib/scripts/test-shards.ts).
+		sequence: { sequencer: ShardSequencer },
 		// The hostile tier measures growth ratios: one file at a time, so no other file shares the runner (#1387).
 		// And V8 optimizes on the main thread. On its own thread it leaves the check timing code that is not optimized
 		// yet, and its CPU time counts in the check's: linear parses read up to 16x at 4x the size on Linux, and under
@@ -183,8 +182,8 @@ export default defineConfig({
 		// POSITIONAL filter is a substring of each test file's path (`ckfiles`
 		// selects lockfiles). Run from the root; prefer `--project <name>`.
 		globalSetup: [fileURLToPath(new URL("vitest.setup.ts", import.meta.url))],
-		// Off unless a script passes `--coverage`: `ci:test` and `test:coverage` do. The thresholds are a hard floor on
-		// any run that collects coverage.
+		// Off unless a script passes `--coverage`: `test:coverage` does, and no CI lane. The thresholds are a hard floor
+		// on any run that collects coverage.
 		coverage: {
 			provider: "v8",
 			thresholds: { lines: 50, functions: 50, statements: 50, branches: 50 },

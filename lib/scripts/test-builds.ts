@@ -7,11 +7,13 @@
  * it depends on, 41 packages and six minutes on a runner, for tests that read twelve.
  *
  * `READS_OWN_BUILD` and `READS_OTHER_BUILDS` were measured, not reasoned: with every `dist/prod` removed and the
- * pre-test build off, the fast tier failed in exactly these packages, and with only these built it, the hostile tier
- * and the full tier pass. To measure it again, remove the build output, run a tier with `EFFECTED_TEST_NO_BUILD=1`,
- * and read what fails. A runner starts from a clean checkout, so a test that comes to read a build these lists do
- * not name fails there. `__test__/reads-own-build.test.ts` catches the common shape of that omission: a package test
- * that builds a path into `dist/prod` from its own location, in a package these lists do not name.
+ * pre-test build off, the tests that read a build failed in exactly these packages. To measure it again, remove the
+ * build output, run a tier with `EFFECTED_TEST_NO_BUILD=1`, and read what fails. The `fast` tier builds nothing: the
+ * test files that read a build are the `.e2e.test.ts` files and `BUILD_READING_TESTS` (`test-tiers.ts`), which the
+ * `e2e` tier runs behind these lists. The `okf` tier builds nothing either. A runner starts from a clean checkout, so
+ * a test that comes to read a build these lists do not name fails there. `__test__/reads-own-build.test.ts` catches
+ * the common shape of that omission: a package test that builds a path into `dist/prod` from its own location, in a
+ * package these lists do not name, or in a file the `fast` tier runs.
  *
  * A run builds only for the projects it selects: `vitest.setup.ts` passes the selected test files, so a type error
  * mid-edit in one listed package no longer fails the build, and so the run, for a package with no edge to it. Run as
@@ -99,9 +101,11 @@ const everyBuildRead = (): ReadonlyArray<string> => [
  * @remarks
  * With no selection, which is the CI script's case, the tier's whole list: the slow tier, and a run with no tier,
  * which includes the slow files, add the packed-install closure. With a selection, only the packages its projects
- * read, and the closure only when the packed-install e2e is selected. An empty result means nothing to build.
+ * read, and the closure only when the packed-install e2e is selected. An empty result means nothing to build, which
+ * is always so for the `fast` and `okf` tiers: none of their files reads a build.
  */
 export const buildFilters = (tier: Tier | undefined, selection?: Selection): ReadonlyArray<string> => {
+	if (tier === "fast" || tier === "okf") return [];
 	const packages =
 		selection === undefined ? everyBuildRead() : [...new Set(selection.projects.flatMap((p) => buildsReadBy(p)))];
 	const own = packages.map((name) => `--filter=${name}`);
@@ -120,6 +124,13 @@ export const buildCommand = (tier: Tier | undefined, selection?: Selection): Rea
 	...buildFilters(tier, selection),
 	...LOG_FLAGS,
 ];
+
+/**
+ * The command the script runs for `tier`, or `undefined` when the tier has nothing to build: with no filter, turbo
+ * would build the whole workspace.
+ */
+export const scriptCommand = (tier: Tier | undefined): ReadonlyArray<string> | undefined =>
+	buildFilters(tier).length === 0 ? undefined : buildCommand(tier);
 
 /**
  * The task a build runs behind as a gate: the typecheck of what the package ships, which the build reads nothing
@@ -408,9 +419,11 @@ if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.
 			}
 			process.exitCode = runPreTest(reportFile, mode, command);
 		} else {
-			const tier = parseTier(first);
-			const built = spawnSync("pnpm", ["exec", ...buildCommand(tier)], { stdio: "inherit" });
-			process.exitCode = built.status ?? 1;
+			const command = scriptCommand(parseTier(first));
+			if (command !== undefined) {
+				const built = spawnSync("pnpm", ["exec", ...command], { stdio: "inherit" });
+				process.exitCode = built.status ?? 1;
+			}
 		}
 	} catch (error) {
 		process.stderr.write(`test-builds: ${error instanceof Error ? error.message : String(error)}\n`);
