@@ -68,6 +68,7 @@
 * Updated walker
 * Updated xdg
 * Updated Every package carries the same manifest shape and file set
+* Updated Treat line endings as a first-class invariant in any file-rewriting code
 
 ## 2026-12-26
 

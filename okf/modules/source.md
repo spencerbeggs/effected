@@ -30,10 +30,10 @@ sources:
     title: "LSP 3.17 Position: zero-based, UTF-16 by default, line endings \\n, \\r\\n and \\r"
 generated:
   by: "claude-code/sonnet-5.6"
-  at: 2026-12-27T17:25:18Z
+  at: 2026-12-27T17:34:41Z
 x-okfit-integrity:
   generated:
-    body: 08f6647767c7259e
+    body: 73c7a7e486c02c1d
 ---
 
 # @effected/source
@@ -104,6 +104,7 @@ API. `SourceDiagnostic` only names the shape they already share, so a consumer
 | `LineSplitter` | `LineSplitter`, `ChunkSplitter`, `LineOverflow`, `LineNotUtf8`, `LineSplitterOptions`, `LineSplitterReportOptions`, `LineSplitterStrictOptions`, `LineSplitterTruncateOptions` | A stream of chunks into lines, holding at most `limit` of a line. See [the line splitter](#the-line-splitter). |
 | `TerminalText` | `TerminalText` | The characters untrusted text must not carry to a terminal. See [terminal text](#terminal-text). |
 | `ByteOrderMark` | `ByteOrderMark`, `ByteOrderMarkSplit` | The UTF-8 byte-order mark only: U+FEFF at the start of a string, `EF BB BF` at the start of bytes. `detect` / `detectBytes`, `strip` / `stripBytes` (a view, not a copy), and `split` / `restore`, which round-trip every text. Only the first mark is one; a second or a later U+FEFF is content. UTF-16 and UTF-32 marks answer `false` and are left untouched. |
+| `LineEnding` | `LineEnding`, `DocumentLineEnding` | A whole document's line ending: `detect` answers its most common break of `\n`, `\r\n` and `\r` (a tie goes to LF, then CRLF; none is LF), `normalize` makes every break `\n`, and `apply` makes every break the ending given. A `\r\n` is one break; U+2028 and U+2029 are none. See [the line-ending convention](../conventions/line-endings-first-class.md). |
 | `SourceIndex` | `SourceIndex` | `LineIndex`'s public surface as a structural interface: the type to name in a signature that takes or returns an index, so two installed copies interoperate. |
 | `SourcePosition` | `SourcePosition` | `{ line, character }`, zero-based, `character` in UTF-16 code units: an LSP `Position`. |
 | `SourceRange` | `SourceRange` | `{ offset, length }` in UTF-16 code units. |
@@ -306,14 +307,15 @@ oracle**: a regular-expression splitter sharing no code with it, over every
 string of up to six characters drawn from `{a, \n, \r, U+2028, \uD83D,
 \uDE00}`, every offset, and all three rules, including the
 position-to-offset round trip. `__test__/entrypoints.test.ts` pins the export
-list (`ByteOrderMark`, `EditDistance`, `LineDiff`, `LineIndex`, `LineSplitter` and `TerminalText` are the only runtime values), that `src/`
+list (`ByteOrderMark`, `EditDistance`, `LineDiff`, `LineEnding`, `LineIndex`, `LineSplitter` and `TerminalText` are the only runtime values), that `src/`
 imports nothing but itself, and that the manifest declares no dependency or
 peer.
 
 `LineSplitter.test.ts` runs one table of streams through every policy, both
 units and every way to cut each stream into three chunks;
 `LineSplitter.property.test.ts` checks it against a regular-expression split
-of the whole text, and `LineSplitter.hostile.test.ts` bounds its growth.
+of the whole text, and `LineSplitter.hostile.test.ts` bounds its growth. `LineEnding.test.ts` pins
+the rule by example, and `LineEnding.hostile.test.ts` bounds its growth.
 `TerminalText.test.ts` checks each class against Unicode's own properties
 over every code point.
 
