@@ -41,6 +41,16 @@ describe("ByteOrderMark", () => {
 		assert.isFalse(ByteOrderMark.detectBytes(bytes()));
 	});
 
+	it.each([
+		["a marked file", [0xef, 0xbb, 0xbf, 0x61], { bom: true, text: "a" }],
+		["an unmarked file", [0x61], { bom: false, text: "a" }],
+		["no bytes", [], { bom: false, text: "" }],
+		["two marks", [0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf, 0x61], { bom: true, text: `${MARK}a` }],
+		["a lone partial mark", [0xef, 0xbb], { bom: false, text: "\uFFFD" }],
+	] as const)("splits the bytes of %s into the mark and the decoded text", (_name, values, split) => {
+		assert.deepStrictEqual(ByteOrderMark.splitBytes(bytes(...values)), split);
+	});
+
 	it("strips without copying", () => {
 		const marked = bytes(0xef, 0xbb, 0xbf, 0x61);
 		assert.strictEqual(ByteOrderMark.stripBytes(marked).buffer, marked.buffer);
