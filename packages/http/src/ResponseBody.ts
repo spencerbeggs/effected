@@ -1,4 +1,4 @@
-import { ByteSize, Effect, Predicate, Stream } from "effect";
+import { ByteSize, Effect, Predicate, Result, Stream } from "effect";
 import type { HttpIncomingMessage } from "effect/http";
 import { HttpBodyDecodeError } from "./HttpBodyDecodeError.js";
 import { HttpBodyTooLargeError } from "./HttpBodyTooLargeError.js";
@@ -61,7 +61,15 @@ class BodyReadFailure extends Error {
  * live request and its `authorization` header. The caller still receives both. This package's own errors hold neither.
  */
 const veiled = veil((error) =>
-	error instanceof HttpBodyTooLargeError || error instanceof HttpBodyDecodeError ? error : new BodyReadFailure(error),
+	Result.getOrElse(
+		Result.try(() =>
+			error instanceof HttpBodyTooLargeError || error instanceof HttpBodyDecodeError
+				? error
+				: new BodyReadFailure(error),
+		),
+		// Reading a custom failure can throw (a getter, a proxy), and that must not become the failure the caller gets.
+		() => new BodyReadFailure(undefined),
+	),
 );
 
 // Resolves and records the cap on the current span.
@@ -90,7 +98,8 @@ const limitOf = (options: ResponseBodyReadOptions): Effect.Effect<ByteSize.ByteS
  *
  * The span of a read never holds the body, nor the stream's own error, whose
  * request can carry an `authorization` header: a failed one ends with a
- * stand-in that names the error's tag and its reason's tag. The caller
+ * stand-in that names the error's tag and its reason's tag, or neither when
+ * reading the error throws. The caller
  * receives the body and the error unchanged.
  *
  * @public

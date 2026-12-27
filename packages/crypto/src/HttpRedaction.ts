@@ -160,9 +160,8 @@ const REASON_TAGS: ReadonlySet<unknown> = new Set([
 // A bare reason (`error.reason`) kept on its own still holds the live request.
 const isReason = (u: unknown): u is HttpClientError.HttpClientErrorReason =>
 	Predicate.hasProperty(u, "_tag") &&
-	REASON_TAGS.has(u._tag) &&
-	Predicate.hasProperty(u, "request") &&
-	HttpClientRequest.isHttpClientRequest(u.request);
+	REASON_TAGS.has(read(u, "_tag")) &&
+	HttpClientRequest.isHttpClientRequest(read(u, "request"));
 
 const MAX_CAUSE_DEPTH = 8;
 
@@ -196,7 +195,8 @@ const define = (target: object, key: string, value: unknown, enumerable: boolean
 
 // By name, so a `SyntaxError` thrown in another realm is one too.
 const isSyntaxError = (u: unknown): u is object =>
-	u instanceof SyntaxError || (typeof u === "object" && u !== null && read(u, "name") === "SyntaxError");
+	attempt(() => u instanceof SyntaxError, false) ||
+	(typeof u === "object" && u !== null && read(u, "name") === "SyntaxError");
 
 // V8's one wording for text that stops early; it quotes nothing.
 const JSON_ENDED_EARLY = "Unexpected end of JSON input";
@@ -235,8 +235,14 @@ const copierOf = (value: unknown, depth: number): (() => unknown) | undefined =>
 
 // The redacted copy of a value `copierOf` knows, or `undefined`. One that
 // cannot be copied is replaced, never handed back: it may hold a credential.
+// So is one `copierOf` cannot ask about. Its field reads are guarded, so only
+// a proxy gets there: a revoked one, or one that throws on `in` and may still
+// answer a read of the request it hides.
 const known = (value: unknown, depth: number): unknown => {
-	const copy = attempt(() => copierOf(value, depth), undefined);
+	const copy = attempt(
+		() => copierOf(value, depth),
+		() => undefined,
+	);
 	return copy === undefined ? undefined : (attempt(copy, undefined) ?? new Error(UNREADABLE));
 };
 
@@ -361,9 +367,11 @@ const error = (input: HttpClientError.HttpClientError, depth = 0): HttpClientErr
  *
  * A `SyntaxError`, which core's `json` keeps when a body is not JSON, quotes
  * the start of that body in its message and its stack: ten characters of a
- * token, or all of a short one. Its copy is a `SyntaxError` that says
- * `invalid JSON`, with the position when the engine gave one, and keeps the
- * stack's frames.
+ * token, or all of a short one. Its copy is a `SyntaxError` that quotes
+ * nothing and keeps the stack's frames. It says `invalid JSON`, with the
+ * position when the engine gave one, `Unexpected end of JSON input` unchanged
+ * for text that stops early, or `invalid syntax` when the original message
+ * does not mention JSON.
  *
  * Pure and dependency-free beyond core `effect/http`: no `node:` import, so
  * it runs on Cloudflare Workers.
@@ -450,7 +458,8 @@ export class HttpRedaction {
 	 *
 	 * @remarks
 	 * It never throws. An HTTP value that cannot be read (a getter that throws,
-	 * say) is replaced by an `Error` that says so and keeps nothing of it.
+	 * say) is replaced by an `Error` that says so and keeps nothing of it, and
+	 * so is a proxy that will not say whether it is one.
 	 */
 	static readonly cause = (cause: unknown): unknown => known(cause, 0) ?? cause;
 }

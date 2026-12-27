@@ -373,10 +373,45 @@ describe("HttpRedaction on a value that cannot be read plainly", () => {
 
 	it("does not throw on a revoked proxy or a platform prototype", () => {
 		for (const value of [revoked(), DOMException.prototype, Response.prototype, URL.prototype]) {
-			assert.strictEqual(HttpRedaction.cause(value), value);
 			const clean = HttpRedaction.error(transport(value));
 			assertClean(clean);
 			assert.instanceOf(clean.reason.cause, Error);
+		}
+	});
+
+	const trap = (): never => {
+		throw new Error(`hostile ${TOKEN}`);
+	};
+
+	it("keeps no credential of an HTTP value behind a proxy whose traps throw", () => {
+		const reason = new HttpClientError.TransportError({ request: tokenRequest });
+		const error = new HttpClientError.HttpClientError({ reason });
+		const response = HttpClientResponse.fromWeb(tokenRequest, new Response("ok"));
+		for (const handler of [{ getPrototypeOf: trap }, { has: trap }]) {
+			const request = new Proxy(tokenRequest, handler);
+			assert.include(request.headers.authorization, TOKEN, "the control: the proxy still answers the token");
+			for (const value of [request, ...[reason, error, response].map((each) => new Proxy<object>(each, handler))]) {
+				assertClean(HttpRedaction.cause(value));
+			}
+		}
+		// Only the `SyntaxError` check needs the prototype, so the reason is still recognised.
+		assert.propertyVal(HttpRedaction.cause(new Proxy(reason, { getPrototypeOf: trap })), "_tag", "TransportError");
+	});
+
+	it("replaces a value it cannot look into at all", () => {
+		const kept = HttpRedaction.cause(revoked());
+		assert.instanceOf(kept, Error);
+		assert.include(String(kept), "could not be read");
+	});
+
+	it("leaves an unrelated value alone when only its prototype cannot be read", () => {
+		const proxy = new Proxy({ code: "ECONNRESET" }, { getPrototypeOf: trap });
+		assert.strictEqual(HttpRedaction.cause(proxy), proxy);
+	});
+
+	it("leaves a platform prototype alone", () => {
+		for (const value of [DOMException.prototype, Response.prototype, URL.prototype]) {
+			assert.strictEqual(HttpRedaction.cause(value), value);
 		}
 	});
 

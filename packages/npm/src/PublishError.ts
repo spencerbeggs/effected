@@ -54,10 +54,18 @@ export class PublishError extends Schema.TaggedError<PublishError>()("PublishErr
 	/** The tool's exit code, when npm or pnpm ran and failed. */
 	exitCode: Schema.optionalKey(Schema.Number),
 	/**
-	 * What npm or pnpm printed, already redacted by the runner. Never in `message`: read it here, or render it with
+	 * What npm or pnpm printed. Never in `message`: read it here, or render it with
 	 * {@link PublishError.messageWithOutput}, where you choose to. For `"registry-override"`, the `publishConfig` key
 	 * that names a registry and, when its value is a URL, that URL with any userinfo and credential query values
 	 * redacted; for `"pnpm-version"`, the version text pnpm printed.
+	 *
+	 * @remarks
+	 * Treat it as unredacted. What npm printed is kept as npm wrote it. For `publishWithProvenance` alone, the literal
+	 * value of the credential it was given reads `***`, and any other secret pnpm printed is still there.
+	 *
+	 * Absent does not mean nothing was printed. When the tool was killed by a signal or printed more than the capture
+	 * limit, what it wrote is on the command error in `cause`. When `npm pack --json` printed text that does not
+	 * decode, only the decoder's error is kept.
 	 */
 	output: Schema.optionalKey(Schema.String),
 	/** The underlying failure. */
@@ -103,9 +111,12 @@ export class PublishError extends Schema.TaggedError<PublishError>()("PublishErr
 	 * @remarks
 	 * With no `output`, a `cause` that is a command error (npm or pnpm was killed by a signal, or never started) is
 	 * rendered in its place, with the stream it captured. Text longer than 2000 characters loses its head, and the cut
-	 * is counted (`...[N chars truncated from head]...`), as `@effected/commands`' errors render theirs. It is whatever
-	 * the tool wrote, so it belongs only where the caller chose to put it, and never in an `Effect.log*` line inside a
-	 * span, which records it as a span event.
+	 * is counted (`...[N chars truncated from head]...`), as `@effected/commands`' errors render theirs; `output` holds
+	 * the whole. An `"output"` error for text that does not decode renders the `message` alone.
+	 *
+	 * It is whatever the tool wrote, not redacted (see {@link PublishError.output}), so it belongs only where the caller
+	 * chose to put it. In a CI log, every secret the tool printed that the CI service does not mask is readable. Never
+	 * put it in an `Effect.log*` line inside a span, which records it as a span event.
 	 */
 	messageWithOutput(): string {
 		const text = this.output ?? (isCommandError(this.cause) ? withheldText(this.cause) : undefined);

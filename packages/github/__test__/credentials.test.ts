@@ -172,4 +172,32 @@ describe("GitHubGraphQLError.fromThrowable keeps a credential-free cause", () =>
 		// JSON.parse's error on its own, whose message is also the failure's reason.
 		assertNoSecret(GitHubGraphQLError.fromThrowable("lookup", parsed.failure, 0), ["s3cretBo"]);
 	});
+
+	it("a SyntaxError that carries the answer's status, headers or errors is classified by them", () => {
+		const thrown = (fields: object) =>
+			GitHubGraphQLError.fromThrowable(
+				"lookup",
+				Object.assign(new SyntaxError(`Unexpected token 's', "s3cretBody" is not valid JSON`), fields),
+				0,
+			);
+		const unauthorized = thrown({ status: 401 });
+		assert.strictEqual(unauthorized.kind, "unauthorized");
+		assert.isFalse(unauthorized.retryable);
+		assert.strictEqual(unauthorized.reason, "invalid JSON");
+
+		const limited = thrown({ status: 403, response: { headers: { "retry-after": "7", authorization: TOKEN } } });
+		assert.strictEqual(limited.kind, "rateLimited");
+		assert.strictEqual(limited.retryAfterMillis, 7000);
+
+		const missing = thrown({ errors: [{ type: "NOT_FOUND", message: "Could not resolve to a User" }] });
+		assert.strictEqual(missing.kind, "notFound");
+		assert.strictEqual(missing.reason, "Could not resolve to a User");
+		assert.strictEqual(missing.errors.length, 1);
+
+		assert.strictEqual(thrown({}).kind, "transport");
+		for (const error of [unauthorized, limited, missing]) {
+			assert.instanceOf(error.cause, SyntaxError);
+			assertNoSecret(error, ["s3cretBo", TOKEN]);
+		}
+	});
 });

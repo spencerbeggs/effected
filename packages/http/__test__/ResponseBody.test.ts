@@ -363,6 +363,40 @@ describe("a read's span holds neither the live request nor the body", () => {
 		}),
 	);
 
+	it.effect("a failure that cannot be read reaches the caller as itself, and the span as a stand-in", () =>
+		Effect.gen(function* () {
+			const hostile = (): never => {
+				throw new Error(TOKEN);
+			};
+			const withGetter = (key: string) => Object.defineProperty(new Error("boom"), key, { get: hostile });
+			const failures: ReadonlyArray<object> = [
+				...["reason", "_tag", "name"].map(withGetter),
+				Object.assign(new Error("boom"), { reason: withGetter("_tag") }),
+				// Not a throwing `has` too: core's own stream asks that of every failure, and dies on it.
+				new Proxy({}, { getPrototypeOf: hostile }),
+			];
+			for (const failure of failures) {
+				const message = {
+					headers: {},
+					stream: Stream.fail(failure),
+				} as unknown as HttpIncomingMessage.HttpIncomingMessage<object>;
+				for (const name of ["readLimited", "readLimitedText"] as const) {
+					const read: Effect.Effect<unknown, unknown> = ResponseBody[name](message, { maxBytes: 1 });
+					const { exit: ran, spans } = yield* SpanCapture.run(read);
+					if (Exit.isSuccess(ran)) return assert.fail("expected a failure");
+					assert.isFalse(Exit.hasDies(ran), "a typed failure, not a defect");
+					// By identity, not `assert.strictEqual`, which reads the value to print it.
+					assert.isTrue(Option.getOrUndefined(Cause.findErrorOption(ran.cause)) === failure);
+					const exit = spanExit(name, spans);
+					assert.isTrue(Exit.hasFails(exit));
+					const text = renderings(exit);
+					assert.include(text, "the message body could not be read");
+					assert.notInclude(text, TOKEN);
+				}
+			}
+		}),
+	);
+
 	it.effect("a defect of the stream is withheld from the span and dies for the caller unchanged", () =>
 		Effect.gen(function* () {
 			const defect = new Error(`stream broke on Bearer ${TOKEN}`);

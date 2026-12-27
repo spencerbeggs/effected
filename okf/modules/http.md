@@ -40,10 +40,10 @@ sources:
     resource: ../decisions/outbound-http-helpers-in-http.md
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-27T01:28:50Z
+  at: 2026-12-27T02:12:05Z
 x-okfit-integrity:
   generated:
-    body: dd357918356f6831
+    body: 06086d84f1d479fc
 ---
 
 # `@effected/http`
@@ -100,7 +100,7 @@ The package follows the [module-per-concept layout](../conventions/module-per-co
 
 ## Observability
 
-Each public read is an `Effect.fn` span at the default level, `effected.http.ResponseBody.readLimited` and `effected.http.ResponseBody.readLimitedText`, annotated with `effected.http.max_bytes`. No body content, header value or URL is recorded, in an attribute or in the span's exit: each span is veiled, so a success ends with an empty token in place of the body, and a stream's failure or defect ends with a stand-in that names the error's tag and its reason's tag. Core's `HttpClientError` holds the live request, `authorization` header included, and this package cannot scrub it with `HttpRedaction`, which lives in `crypto`, without giving up having no runtime dependency. The caller receives the body and the original error; `HttpBodyTooLargeError` and `HttpBodyDecodeError` hold neither and reach the span as they are. No metric of its own: the reads sit inside a caller's outbound HTTP family, which counts the request. `HttpMetrics` declares no instrument and opens no span; its `Metric.withAttributes(instruments.<role>, ...)` sites are the family's tag rule, and `pnpm spans:check` copies them onto each instrument a package hands it through a `satisfies HttpInstruments` family, so the package's span index lists them and this package's index names them as shared.
+Each public read is an `Effect.fn` span at the default level, `effected.http.ResponseBody.readLimited` and `effected.http.ResponseBody.readLimitedText`, annotated with `effected.http.max_bytes`. No body content, header value or URL is recorded, in an attribute or in the span's exit: each span is veiled, so a success ends with an empty token in place of the body, and a stream's failure or defect ends with a stand-in that names the error's tag and its reason's tag (neither, when reading a custom error throws, so the caller still gets that error and not a defect). Core's `HttpClientError` holds the live request, `authorization` header included, and this package cannot scrub it with `HttpRedaction`, which lives in `crypto`, without giving up having no runtime dependency. The caller receives the body and the original error; `HttpBodyTooLargeError` and `HttpBodyDecodeError` hold neither and reach the span as they are. No metric of its own: the reads sit inside a caller's outbound HTTP family, which counts the request. `HttpMetrics` declares no instrument and opens no span; its `Metric.withAttributes(instruments.<role>, ...)` sites are the family's tag rule, and `pnpm spans:check` copies them onto each instrument a package hands it through a `satisfies HttpInstruments` family, so the package's span index lists them and this package's index names them as shared.
 
 ## Testing
 

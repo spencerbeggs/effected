@@ -104,17 +104,19 @@ export class GitHubGraphQLError extends Schema.TaggedError<GitHubGraphQLError>()
 	 * dropped, and every credential-bearing header reads `REDACTED`.
 	 */
 	static fromThrowable(operation: string, error: unknown, nowMillis: number): GitHubGraphQLError {
-		// The error `JSON.parse` throws quotes the answer it refused, and its message would be read as the reason.
+		// The error `JSON.parse` throws quotes the answer it refused, so its message and the kept cause are a copy's.
+		// The copy has no other field: the status, headers and entries are read off the original.
 		const source = error instanceof SyntaxError ? HttpRedaction.cause(error) : error;
-		const record = typeof source === "object" && source !== null ? (source as Record<string, unknown>) : undefined;
+		const record = asRecord(error);
+		const message = asRecord(source)?.message;
 		const status = typeof record?.status === "number" ? record.status : undefined;
 		const headers = asRecord(record?.headers) ?? asRecord(asRecord(record?.response)?.headers);
 		const entries = readEntries(record?.errors);
 		const reason =
 			entries.length > 0
 				? entries.map((entry) => entry.message).join("; ")
-				: typeof record?.message === "string"
-					? record.message
+				: typeof message === "string"
+					? message
 					: String(source);
 		const retryAfterMillis = retryAfterMillisFrom(headers, nowMillis);
 		return new GitHubGraphQLError({
