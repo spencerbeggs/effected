@@ -5,11 +5,12 @@ import type { EntryExports } from "../dts/export-graph.js";
 import { makeExportGraph } from "../dts/export-graph.js";
 import { BundleManifestEmitError, MetaGenerationError } from "../errors.js";
 import type { DiagnosticInput } from "../report/collector.js";
-import { forgottenName, runApiExtractor } from "./api-extractor.js";
+import { UNRESOLVED_LINK, forgottenName, runApiExtractor } from "./api-extractor.js";
 import type { BundleMetaOptions } from "./bundle-config.js";
 import type { ManifestRepository, ManifestTarget } from "./bundle-manifest.js";
 import { composeBundleManifest, ogImageInfoOf } from "./bundle-manifest.js";
 import { RETIRED_MANIFEST_FILENAME } from "./bundle-source.js";
+import { checkLinks } from "./check-links.js";
 import type { NormalizedMeta } from "./config.js";
 import { INFERRED_ANY_EXPORT, findInferredAnyExports, inferredAnyText } from "./inferred-any.js";
 import { mergeApiModels } from "./merge-models.js";
@@ -173,6 +174,8 @@ export const generateMeta: (
 
 	const entryNames = Object.keys(entries);
 	const perEntryModels = new Map<string, Record<string, unknown>>();
+	/** The files `perEntryModels` was read from, in the order the merged model lists the entries: the root first. */
+	const perEntryModelPaths: string[] = [];
 	// Intermediate per-entry models are working files; they must not leak into the meta bundle (outMetaDir ships for the npm target).
 	const intermediateApiJsons: string[] = [];
 	let mainEntryDidTsdocMetadata = false;
@@ -216,6 +219,8 @@ export const generateMeta: (
 	// import. What each entry exports and can name decides which of its messages and model items are another entry's.
 	const entryExports = new Map<string, EntryExports>();
 	const scopes = new Map<string, EntryScope>();
+	/** The source each declaration file was emitted from, for the ones emitted from one. */
+	const sourceOf = new Map<string, string>();
 	if (options.modelEntries !== undefined) {
 		const graph = yield* makeExportGraph;
 		for (const name of options.modelEntries) {
@@ -224,7 +229,12 @@ export const generateMeta: (
 			if (!(yield* fs.exists(entryDts))) continue;
 			const exports = yield* graph.entryExports(entryDts);
 			entryExports.set(name, exports);
-			scopes.set(name, makeEntryScope(yield* graph.scopes(entryDts), exports));
+			const modules = yield* graph.scopes(entryDts);
+			scopes.set(name, makeEntryScope(modules, exports));
+			for (const { file, sources } of modules) {
+				const [source, ...others] = sources;
+				if (source !== undefined && others.length === 0) sourceOf.set(file, source);
+			}
 		}
 	}
 	// A lone model is not merged, so its entry keeps the root's place in it whatever its export path.
@@ -339,7 +349,9 @@ export const generateMeta: (
 								: {}),
 						}
 					: {
-							...(perModule ? { selfReferencePaths, ...classificationFor(scopes.get(entryName)) } : {}),
+							...(perModule
+								? { selfReferencePaths, linksCheckedLater: true, ...classificationFor(scopes.get(entryName)) }
+								: {}),
 							...(onMessage !== undefined ? { onMessage: onEntryMessage(scopes.get(entryName), onMessage) } : {}),
 							...(onSuppressed !== undefined ? { onSuppressed } : {}),
 						}),
@@ -425,7 +437,10 @@ export const generateMeta: (
 			firstFailure ??= runAFailure;
 			continue;
 		}
-		if (isMain) mainEntryDidTsdocMetadata = true;
+		if (isMain) {
+			mainEntryDidTsdocMetadata = true;
+			perEntryModelPaths.unshift(perEntryApiJson);
+		} else perEntryModelPaths.push(perEntryApiJson);
 		perEntryModels.set(entryName, JSON.parse(yield* fs.readFileString(perEntryApiJson)) as Record<string, unknown>);
 	}
 
@@ -497,6 +512,28 @@ export const generateMeta: (
 
 	const apiJsonPath = join(outMetaDir, apiJsonFilename);
 	yield* fs.writeFileString(apiJsonPath, `${JSON.stringify(finalModel, null, 2)}\n`);
+
+	// API Extractor reports a link through a module exported as a namespace as unresolved, whatever it names, so over
+	// per-module declarations its own verdict is dropped and every link is looked up in the finished model instead.
+	if (options.modelEntries !== undefined) {
+		const suppressor = createMessageSuppressor(tsdoc.suppressWarnings);
+		for (const { item, target, file } of checkLinks({
+			modelPath: apiJsonPath,
+			entryModelPaths: perEntryModelPaths,
+			packageName,
+		})) {
+			const declaring = file === undefined ? undefined : resolve(cwd, file);
+			const entry: DiagnosticInput = {
+				source: "api-extractor",
+				level: "warn",
+				code: UNRESOLVED_LINK,
+				text: `The @link reference could not be resolved: "${target}", in the comment of "${item}"`,
+				...(declaring === undefined ? {} : { file: sourceOf.get(declaring) ?? declaring }),
+			};
+			if (suppressor.matches(UNRESOLVED_LINK, entry.text)) onSuppressed?.(entry);
+			else onMessage?.(entry);
+		}
+	}
 
 	// Remove the per-entry working files now that the final merged model is written.
 	for (const intermediate of intermediateApiJsons) yield* removeForce(intermediate);

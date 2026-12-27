@@ -227,6 +227,9 @@ catalogs:
     '@microsoft/api-extractor':
       specifier: ^7.61.2
       version: 7.61.2
+    '@microsoft/api-extractor-model':
+      specifier: ^7.33.20
+      version: 7.33.20
     '@microsoft/tsdoc':
       specifier: ~0.17.1
       version: 0.17.1
@@ -537,6 +540,9 @@ importers:
       '@microsoft/api-extractor':
         specifier: catalog:effected
         version: 7.61.2(@types/node@26.6.12)
+      '@microsoft/api-extractor-model':
+        specifier: catalog:effected
+        version: 7.33.20(@types/node@26.6.12)
       '@microsoft/tsdoc':
         specifier: catalog:effected
         version: 0.17.1

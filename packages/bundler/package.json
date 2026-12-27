@@ -54,6 +54,7 @@
 		"@effected/yaml": "workspace:*",
 		"@jridgewell/sourcemap-codec": "^1.6.0",
 		"@microsoft/api-extractor": "catalog:effected",
+		"@microsoft/api-extractor-model": "catalog:effected",
 		"@microsoft/tsdoc": "catalog:effected",
 		"@microsoft/tsdoc-config": "catalog:effected",
 		"@tsdown/exe": "catalog:effected",

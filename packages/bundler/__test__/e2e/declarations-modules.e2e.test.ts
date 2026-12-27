@@ -747,4 +747,57 @@ export function both(_own: Options, _root: RootOptions): void {}
 			}),
 		TIMEOUT,
 	);
+
+	/** `Vault` as a namespace, one link through it that leads somewhere and one that does not. */
+	const LINKED = {
+		"src/index.ts": 'export * as Vault from "./Vault.js";\nexport { linked } from "./linked.js";\n',
+		"src/linked.ts":
+			"/**\n * Reads {@link Vault.peek} and {@link Vault.missing}.\n *\n * @public\n */\nexport const linked = 1;\n",
+		// From inside the module, `Vault` is its class.
+		"src/Vault.ts": read(FIXTURE, "src/Vault.ts").replace("Reads the vault's", "After {@link Vault.open}, reads the"),
+	};
+	const isLink = ({ code }: Issue): boolean => code === "ae-unresolved-link";
+
+	it.effect(
+		"a link through a namespace does not warn, and a dead one does",
+		() =>
+			Effect.gen(function* () {
+				const { warnings, suppressed } = issuesOf(yield* build({ declarations: "modules", meta: {} }, LINKED));
+				const found = warnings.filter(isLink);
+				assert.deepStrictEqual(found.map(codeAndFile), [["ae-unresolved-link", "src/linked.ts"]]);
+				assert.include(found[0]?.text, '"Vault.missing"');
+				assert.deepStrictEqual(suppressed.filter(isLink), []);
+				// A class that extends a call is the first of its file, where the model names the declaration file.
+				const first = yield* build(
+					{ declarations: "modules", meta: {} },
+					{
+						"src/Vault.ts": `const base = (): (new () => { readonly a: string }) => class { readonly a = ""; };
+${read(FIXTURE, "src/Vault.ts")
+	.replace("class Vault {", "class Vault extends base() {")
+	.replace("Holds a secret", "Holds a {@link secret}")}`,
+					},
+				);
+				assert.deepStrictEqual(issuesOf(first).warnings.filter(isLink).map(codeAndFile), [
+					["ae-unresolved-link", "src/Vault.ts"],
+				]);
+				// The control: API Extractor reports a rollup build's links itself, the live ones through a namespace too.
+				const rollup = issuesOf(yield* build({ meta: {} }, LINKED, {}, false)).warnings.filter(isLink);
+				assert.isAbove(rollup.length, 1);
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"a suppressWarnings rule still suppresses it",
+		() =>
+			Effect.gen(function* () {
+				const suppressWarnings = [{ messageId: "ae-unresolved-link", pattern: "Vault\\.missing" }];
+				const { warnings, suppressed } = issuesOf(
+					yield* build({ declarations: "modules", meta: { tsdoc: { suppressWarnings } } }, LINKED),
+				);
+				assert.deepStrictEqual(warnings.filter(isLink), []);
+				assert.deepStrictEqual(suppressed.filter(isLink).map(codeAndFile), [["ae-unresolved-link", "src/linked.ts"]]);
+			}),
+		TIMEOUT,
+	);
 });

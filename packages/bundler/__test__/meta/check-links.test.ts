@@ -1,0 +1,249 @@
+// The API Extractor model reader opens files by path on the host disk, so the models are written to a real directory.
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, assert, describe, it } from "@effect/vitest";
+import { checkLinks } from "../../src/meta/check-links.js";
+
+const root = mkdtempSync(join(tmpdir(), "bundler-check-links-"));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+interface Item {
+	readonly name: string;
+	readonly [field: string]: unknown;
+}
+
+const docOf = (links: ReadonlyArray<string>): string =>
+	`/**\n * Text.\n${links.map((link) => ` *\n * {@link ${link}}\n`).join("")} *\n * @public\n */\n`;
+
+/** An interface whose comment holds each of `links`. */
+const interfaceItem = (name: string, links: ReadonlyArray<string> = [], members: ReadonlyArray<Item> = []): Item => ({
+	kind: "Interface",
+	name,
+	canonicalReference: `pkg!${name}:interface`,
+	docComment: docOf(links),
+	excerptTokens: [{ kind: "Content", text: `export interface ${name} ` }],
+	fileUrlPath: `src/${name}.ts`,
+	releaseTag: "Public",
+	preserveMemberOrder: false,
+	members,
+	extendsTokenRanges: [],
+});
+
+const propertyItem = (name: string, links: ReadonlyArray<string> = []): Item => ({
+	kind: "PropertySignature",
+	name,
+	canonicalReference: `pkg!x#${name}:member`,
+	docComment: docOf(links),
+	excerptTokens: [
+		{ kind: "Content", text: `readonly ${name}: ` },
+		{ kind: "Content", text: "string" },
+	],
+	isReadonly: true,
+	isOptional: false,
+	releaseTag: "Public",
+	propertyTypeTokenRange: { startIndex: 1, endIndex: 2 },
+});
+
+const functionItem = (name: string, overloadIndex = 1, links: ReadonlyArray<string> = []): Item => ({
+	kind: "Function",
+	name,
+	canonicalReference: `pkg!${name}:function(${overloadIndex})`,
+	docComment: docOf(links),
+	excerptTokens: [
+		{ kind: "Content", text: `export declare function ${name}(): ` },
+		{ kind: "Content", text: "void" },
+	],
+	fileUrlPath: `src/${name}.ts`,
+	returnTypeTokenRange: { startIndex: 1, endIndex: 2 },
+	releaseTag: "Public",
+	overloadIndex,
+	parameters: [],
+});
+
+const namespaceItem = (name: string, members: ReadonlyArray<Item>): Item => ({
+	kind: "Namespace",
+	name,
+	canonicalReference: `pkg!${name}:namespace`,
+	docComment: "",
+	excerptTokens: [],
+	releaseTag: "None",
+	preserveMemberOrder: false,
+	members,
+});
+
+type Entries = ReadonlyArray<readonly [name: string, members: ReadonlyArray<Item>]>;
+
+let written = 0;
+/** Writes a model of `pkg` holding one entry point per pair, documented by `docComment`, and answers its path. */
+const write = (entries: Entries, docComment = ""): string => {
+	written += 1;
+	const path = join(root, `${written}.api.json`);
+	writeFileSync(
+		path,
+		JSON.stringify({
+			metadata: {
+				toolPackage: "@microsoft/api-extractor",
+				toolVersion: "7.0.0",
+				schemaVersion: 1011,
+				oldestForwardsCompatibleVersion: 1001,
+				tsdocConfig: { $schema: "https://developer.microsoft.com/json-schemas/tsdoc/v0/tsdoc.schema.json" },
+			},
+			kind: "Package",
+			canonicalReference: "pkg!",
+			docComment,
+			name: "pkg",
+			preserveMemberOrder: false,
+			members: entries.map(([name, members]) => ({
+				kind: "EntryPoint",
+				canonicalReference: name === "" ? "pkg!" : `pkg/${name}!`,
+				name,
+				preserveMemberOrder: false,
+				members,
+			})),
+		}),
+	);
+	return path;
+};
+
+/** The dead links of a merged model. Each entry's own model holds the same items unless `own` says otherwise. */
+const check = (merged: Entries, own: Entries = merged) =>
+	checkLinks({
+		modelPath: write(merged),
+		entryModelPaths: own.map(([, members]) => write([["", members]])),
+		packageName: "pkg",
+	});
+
+const targets = (merged: Entries, own?: Entries) => check(merged, own).map(({ target }) => target);
+
+describe("checkLinks", () => {
+	it("resolves a namespace member", () => {
+		const vault = namespaceItem("Vault", [functionItem("open"), interfaceItem("Options", [], [propertyItem("path")])]);
+		const user = interfaceItem("User", ["Vault.open", "Vault", "Vault.Options.path", "pkg#Vault.open"]);
+		assert.deepStrictEqual(check([["", [vault, user]]]), []);
+	});
+
+	it("reports a dead member of a live namespace", () => {
+		const user = interfaceItem("User", ["Vault.missing"], [propertyItem("name", ["Vault.open.deeper", "gone"])]);
+		assert.deepStrictEqual(check([["", [namespaceItem("Vault", [functionItem("open")]), user]]]), [
+			{ item: "User", target: "Vault.missing", file: "src/User.ts" },
+			// A member's file is the one its parent is declared in.
+			{ item: "User.name", target: "Vault.open.deeper", file: "src/User.ts" },
+			{ item: "User.name", target: "gone", file: "src/User.ts" },
+		]);
+	});
+
+	it("resolves a non-root entry's link to its own export", () => {
+		// Written out of the order the model reader sorts entry points into.
+		const entries: Entries = [
+			["", [interfaceItem("Vault")]],
+			["testing", [interfaceItem("Fake", ["stub", "Vault", "peek"]), functionItem("stub")]],
+			["node", [interfaceItem("Node", ["peek", "stub", "pkg/testing#stub", "pkg/testing#peek"]), functionItem("peek")]],
+		];
+		assert.deepStrictEqual(check(entries), [
+			{ item: "Fake", target: "peek", file: "src/Fake.ts" },
+			{ item: "Node", target: "stub", file: "src/Node.ts" },
+			{ item: "Node", target: "pkg/testing#peek", file: "src/Node.ts" },
+		]);
+	});
+
+	it("resolves a link to an item only the entry's own model still holds", () => {
+		const merged: Entries = [["", [interfaceItem("User", ["Copy"])]]];
+		assert.deepStrictEqual(targets(merged), ["Copy"]);
+		assert.deepStrictEqual(targets(merged, [["", [interfaceItem("User"), interfaceItem("Copy")]]]), []);
+	});
+
+	it("ignores a link into another package", () => {
+		const user = interfaceItem("User", ["other#gone", "@scope/other#gone", "https://example.com", "pkg#gone"]);
+		assert.deepStrictEqual(targets([["", [user]]]), ["pkg#gone"]);
+	});
+
+	it("resolves an overloaded function and a name with two meanings, by any of their declarations", () => {
+		const both = [interfaceItem("Both", [], [propertyItem("a")]), namespaceItem("Both", [functionItem("b")])];
+		const user = interfaceItem("User", [
+			"ov",
+			"(ov:2)",
+			"(ov:3)",
+			"(ov:function)",
+			"(ov:interface)",
+			"Both",
+			"Both.a",
+			"Both.b",
+			"Both.c",
+			"(Both:namespace)",
+			"(Both:namespace).a",
+		]);
+		assert.deepStrictEqual(targets([["", [functionItem("ov", 1), functionItem("ov", 2), ...both, user]]]), [
+			"(ov:3)",
+			"(ov:interface)",
+			"Both.c",
+			"(Both:namespace).a",
+		]);
+	});
+
+	it("resolves a member written in the type of a constant, a type alias or a property", () => {
+		const typed = (kind: string, name: string, range: string, text: string): Item => ({
+			...propertyItem(name),
+			kind,
+			excerptTokens: [
+				{ kind: "Content", text: `${name}: ` },
+				{ kind: "Content", text },
+			],
+			[range]: { startIndex: 1, endIndex: 2 },
+		});
+		const strategy = "{\n readonly first: (path: string) => { found: string };\n pick(): void;\n}";
+		const user = interfaceItem("User", [
+			"(Strategy:variable).first",
+			"Strategy.first.found",
+			"Strategy.pick",
+			"Shape.first",
+			"Shape.extra",
+			"Holder.strategy.first",
+			"Strategy.path",
+			"Strategy.found",
+			"Strategy.gone",
+			"Holder.strategy.gone",
+		]);
+		const items = [
+			typed("Variable", "Strategy", "variableTypeTokenRange", strategy),
+			typed("TypeAlias", "Shape", "typeTokenRange", `${strategy} & { readonly extra?: number }`),
+			interfaceItem("Holder", [], [typed("PropertySignature", "strategy", "propertyTypeTokenRange", strategy)]),
+			user,
+		];
+		assert.deepStrictEqual(targets([["", items]]), [
+			"Strategy.path",
+			"Strategy.found",
+			"Strategy.gone",
+			"Holder.strategy.gone",
+		]);
+	});
+
+	it("reads a link inside a namespace from that module too", () => {
+		// `Vault.path` is the interface's, though from outside `Vault` is the namespace.
+		const vault = interfaceItem("Vault", ["Vault.path", "open", "Vault.gone"], [propertyItem("path")]);
+		const outside = interfaceItem("User", ["Vault.path", "Vault.Vault.path"]);
+		assert.deepStrictEqual(check([["", [namespaceItem("Vault", [vault, functionItem("open")]), outside]]]), [
+			{ item: "User", target: "Vault.path", file: "src/User.ts" },
+			{ item: "Vault.Vault", target: "Vault.gone", file: "src/Vault.ts" },
+		]);
+	});
+
+	it("checks the package's own comment", () => {
+		const entries: Entries = [["", [interfaceItem("Vault")]]];
+		const path = write(entries, docOf(["Vault", "gone"]).replace("@public", "@packageDocumentation"));
+		assert.deepStrictEqual(checkLinks({ modelPath: path, entryModelPaths: [path], packageName: "pkg" }), [
+			{ item: "pkg", target: "gone" },
+		]);
+	});
+
+	it("reports a declaration two entries hold once", () => {
+		const user = interfaceItem("User", ["gone"]);
+		assert.lengthOf(
+			check([
+				["", [user]],
+				["testing", [user]],
+			]),
+			1,
+		);
+	});
+});

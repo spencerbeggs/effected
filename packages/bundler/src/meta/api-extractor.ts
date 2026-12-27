@@ -62,10 +62,19 @@ export interface RunApiExtractorOptions {
 	 * suppressed: what is wrong with it, if anything, is that it is not exported.
 	 */
 	readonly isUnexportedDeclaration?: ((file: string, local: string) => boolean) | undefined;
+	/**
+	 * Whether the caller checks every `{@link}` itself once the model is finished. API Extractor cannot follow one
+	 * through a module exported as a namespace and calls it unresolved, so `ae-unresolved-link` is then dropped, and is
+	 * not reported as suppressed either.
+	 */
+	readonly linksCheckedLater?: boolean | undefined;
 }
 
 /** messageIds that become a hard build error in CI (they corrupt the .api.json). */
 const CI_FATAL_MESSAGE_IDS = new Set<string>(["ae-forgotten-export"]);
+
+/** The messageId of a `{@link}` that leads nowhere. */
+export const UNRESOLVED_LINK = "ae-unresolved-link";
 
 /** Options for {@link writeApiExtractorTsconfig}. */
 export interface WriteApiExtractorTsconfigOptions {
@@ -379,6 +388,11 @@ function invokeApiExtractor(options: RunApiExtractorOptions, tsconfigFilePath: s
 		messageCallback: (message: ExtractorMessage): void => {
 			if (message.messageId === "ae-wrong-input-file-type" && message.sourceFilePath !== undefined) {
 				namedOwnInputs.add(canonicalPath(resolve(options.cwd, message.sourceFilePath)));
+			}
+			if (options.linksCheckedLater === true && message.messageId === UNRESOLVED_LINK) {
+				message.logLevel = ExtractorLogLevel.None;
+				message.handled = true;
+				return;
 			}
 			// Apply user suppressions and the two classifications first — a suppressed message must not fail CI
 			// or warn. Map it BEFORE setting None so the pre-suppression level is captured for the accounting.
