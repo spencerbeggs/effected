@@ -313,7 +313,7 @@ export interface ActionCacheShape {
 	 * **A pattern is a glob, and so is an absolute path.** A path holding a glob
 	 * character (`[`, `*`, `?`, `{`, `(`, `!` or `#` at its start) matches
 	 * something else or nothing; pass it through
-	 * {@link ActionCache.(literalPath:2) | ActionCache.literalPath} (with `Path.sep`, for a name that may hold a
+	 * {@link ActionCache.(literalPath:1) | ActionCache.literalPath} (with `Path.sep`, for a name that may hold a
 	 * backslash) to save it as
 	 * written, and pass the same escaped text to `restore`.
 	 *
@@ -1062,6 +1062,26 @@ export class ActionCache extends Context.Service<ActionCache, ActionCacheShape>(
 	> => Layer.effect(ActionCache, make(transfer));
 
 	/**
+	 * `path` as a pattern that matches only itself, read as the platform that
+	 * spelled it reads it.
+	 *
+	 * @remarks
+	 * `sep` says which platform spelled `path`, normally `Path.sep`. Under `"/"`
+	 * a backslash is a filename character, so it is kept and escaped. Under any
+	 * other value, `"\\"` among them, every `\` becomes `/` first.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ActionCache } from "@effected/github-actions";
+	 *
+	 * ActionCache.literalPath("/data/a\\b", "/"); // "/data/a\\\\b"
+	 * ```
+	 *
+	 * @param path - The path to match as written.
+	 * @param sep - The separator of the platform that spelled `path`.
+	 */
+	static literalPath(path: string, sep: string): string;
+	/**
 	 * `path` as a pattern that matches only itself, for a `save` or `restore`
 	 * path list.
 	 *
@@ -1091,26 +1111,6 @@ export class ActionCache extends Context.Service<ActionCache, ActionCacheShape>(
 	 * @param path - The path to match as written.
 	 */
 	static literalPath(path: string): string;
-	/**
-	 * `path` as a pattern that matches only itself, read as the platform that
-	 * spelled it reads it.
-	 *
-	 * @remarks
-	 * `sep` says which platform spelled `path`, normally `Path.sep`. Under `"/"`
-	 * a backslash is a filename character, so it is kept and escaped. Under any
-	 * other value, `"\\"` among them, every `\` becomes `/` first.
-	 *
-	 * @example
-	 * ```ts
-	 * import { ActionCache } from "@effected/github-actions";
-	 *
-	 * ActionCache.literalPath("/data/a\\b", "/"); // "/data/a\\\\b"
-	 * ```
-	 *
-	 * @param path - The path to match as written.
-	 * @param sep - The separator of the platform that spelled `path`.
-	 */
-	static literalPath(path: string, sep: string): string;
 	static literalPath(path: string, sep?: string): string {
 		// Not `PosixPath.fromPlatform`: it throws for a drive-relative `C:x`, and this takes any text.
 		return GlobPattern.escape(sep === "/" ? path : path.replaceAll("\\", "/"));

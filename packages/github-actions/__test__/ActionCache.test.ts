@@ -7,7 +7,7 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/testing";
-import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Layer, Option, Path, Redacted } from "effect";
+import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Layer, Option, Path, Redacted, flow } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
@@ -848,6 +848,12 @@ describe("ActionCache", () => {
 				paths.map((path) => ActionCache.literalPath(path)),
 				expected,
 			);
+		});
+
+		// A generic such as `flow` reads the LAST overload, so this typechecks only while that is the one-argument one.
+		it("composes as a one-argument function", () => {
+			const length: (path: string) => number = flow(ActionCache.literalPath, (literal) => literal.length);
+			assert.strictEqual(length("/a\\b"), 4);
 		});
 
 		// `Path.sep` is typed `string`, so this also pins that the documented call typechecks.
