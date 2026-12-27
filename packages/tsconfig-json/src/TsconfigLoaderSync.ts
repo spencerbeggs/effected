@@ -106,8 +106,9 @@ const unsupported = (member: string): never => {
 const makePathService = (path: SyncPath): Path.Path =>
 	Path.Path.of({
 		[Path.TypeId]: Path.TypeId,
+		// A `SyncPath` carries no separator, so it is read off what `join` puts between two names.
 		get sep(): string {
-			return unsupported("sep");
+			return path.join("a", "b").charAt(1);
 		},
 		basename: (p: string) => path.basename(p),
 		dirname: (p: string) => path.dirname(p),

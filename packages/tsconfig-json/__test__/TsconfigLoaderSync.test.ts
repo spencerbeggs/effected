@@ -115,6 +115,15 @@ describe("TsconfigLoaderSync.compilerOptions", () => {
 	});
 });
 
+describe("TsconfigLoaderSync, a POSIX directory holding a backslash", () => {
+	it("keeps the backslash in every path", () => {
+		const files = tree(["/w/a\\b/tsconfig.json", `{ "extends": "./base.json" }`], ["/w/a\\b/base.json", `{}`]);
+		const resolved = TsconfigLoaderSync.resolve("/w/a\\b/tsconfig.json", posixOptions(files));
+		assert.strictEqual(resolved.configPath, "/w/a\\b/tsconfig.json");
+		assert.deepStrictEqual(resolved.extendedPaths, ["/w/a\\b/base.json", "/w/a\\b/tsconfig.json"]);
+	});
+});
+
 // ---------------------------------------------------------------------------
 // Async/sync parity: the same fixture through both pipelines.
 // ---------------------------------------------------------------------------
@@ -169,6 +178,18 @@ describe("TsconfigLoaderSync with a win32 SyncPath", () => {
 		assert.deepStrictEqual(resolved.extendedPaths, ["C:/proj/base.json", "C:/proj/tsconfig.json"]);
 		assert.strictEqual(resolved.compilerOptions.strict, true);
 		assert.strictEqual(resolved.compilerOptions.target, "es2022");
+	});
+
+	it("a drive-relative config path never reaches the conversion", () => {
+		const path: TsconfigLoaderSyncOptions["path"] = {
+			...nodePath.win32,
+			resolve: (...segments) =>
+				nodePath.win32.resolve(
+					...segments.map((segment) => (segment === "C:tsconfig.json" ? "C:\\proj\\tsconfig.json" : segment)),
+				),
+		};
+		const resolved = TsconfigLoaderSync.resolve("C:tsconfig.json", { ...options, path });
+		assert.strictEqual(resolved.configPath, "C:/proj/tsconfig.json");
 	});
 
 	it("treats a drive-letter path as absolute only under the supplied implementation", () => {

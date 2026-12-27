@@ -10,10 +10,14 @@
 // last; then run `substituteConfigDir` once against the final config's directory.
 //
 // PATH CONVENTION: `merge`/`substituteConfigDir` assume normalized, absolute
-// forward-slash paths (tsc's internal convention) — the loader normalizes before
-// calling. `dirname`/`relative`/`isAbsolutePath` are pure POSIX string ops on
-// that convention, which keeps the module IO-free while matching tsc's behavior.
+// forward-slash paths — the loader normalizes before calling.
+// `dirname`/`relative`/`isAbsolutePath` are pure string ops on that convention,
+// which keeps the module IO-free. The module has no separator to consult, so a
+// backslash converts only in a path spelled as a Windows absolute one (a drive
+// letter and separator, or two leading backslashes); in any other path it is
+// part of a name.
 
+import { PosixPath } from "@effected/walker";
 import type { CompilerOptions } from "./CompilerOptions.js";
 import type { Reference, TsconfigJson, TypeAcquisition, WatchOptions } from "./TsconfigJson.js";
 
@@ -64,7 +68,10 @@ const startsWithConfigDir = (value: string): boolean =>
 
 // ── Pure path helpers (forward-slash POSIX convention) ──────────────────────
 
-const normalizeSlashes = (p: string): string => p.replace(/\\/g, "/");
+/** A drive letter and separator, or two leading backslashes. A drive-relative `C:foo` is neither. */
+const isWin32Absolute = (p: string): boolean => p.startsWith("\\\\") || /^[a-zA-Z]:[\\/]/.test(p);
+
+const normalizeSlashes = (p: string): string => (isWin32Absolute(p) ? PosixPath.fromPlatform(p, "\\") : p);
 
 /** POSIX `dirname` over the normalized path; a rootless path yields `"."`. */
 const dirname = (p: string): string => {
@@ -90,7 +97,7 @@ const relative = (from: string, to: string): string => {
 };
 
 /** True for POSIX-rooted, Windows-drive-rooted, and UNC paths. */
-const isAbsolutePath = (p: string): boolean => p.startsWith("/") || p.startsWith("\\\\") || /^[a-zA-Z]:[\\/]/.test(p);
+const isAbsolutePath = (p: string): boolean => p.startsWith("/") || isWin32Absolute(p);
 
 // ── Safe record rebuilding (untrusted keys) ─────────────────────────────────
 
