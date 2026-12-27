@@ -66,7 +66,7 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   `CliOutput.Formatter["formatVersion"]` with `distributionSuffix`; it WRAPS
   the formatter in effect, coloured or custom, never replaces it) and
   `withDistribution` (provides `CurrentDistribution` from a nullable value).
-  `@effected/cli-kit`'s `MainOptions.distribution` is built on both.
+  `@effected/cli-kit`'s `CliMainOptions.distribution` is built on both.
 - `src/UntrustedText.ts` — `UntrustedText` (`line`, `block`, `verbatim`, `LINE_LIMIT`,
   the code-point predicates) and `UntrustedTextLineOptions`: another party's
   text made safe for an agent or a JSON consumer, with no terminal assumed.

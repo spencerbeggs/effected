@@ -6,8 +6,12 @@ export interface PackageJsonLike {
 	readonly bin?: unknown;
 }
 
-/** @public */
-export interface ExtractOptions {
+/**
+ * What {@link extractEntries} does with the entry points it reads from a `package.json`.
+ *
+ * @public
+ */
+export interface ExtractEntriesOptions {
 	readonly exportsAsIndexes?: boolean | undefined;
 	/** Source paths to NOT turn into JS build entries (e.g. an exe entry compiled as a SEA). */
 	readonly excludeSources?: ReadonlyArray<string> | undefined;
@@ -60,7 +64,7 @@ export const createEntryName = (exportKey: string, exportsAsIndexes: boolean): s
 };
 
 /** @public */
-export function extractEntries(pkg: PackageJsonLike, options: ExtractOptions = {}): ExtractResult {
+export function extractEntries(pkg: PackageJsonLike, options: ExtractEntriesOptions = {}): ExtractResult {
 	const entries: Record<string, string> = {};
 	const exportPaths: Record<string, string> = {};
 	const exportsAsIndexes = options.exportsAsIndexes ?? false;

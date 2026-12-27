@@ -5,7 +5,7 @@ import { WorkflowCommand } from "@effected/github-commands";
  *
  * @public
  */
-export type AnnotationLevel = "error" | "warning" | "notice";
+export type GithubAnnotationLevel = "error" | "warning" | "notice";
 
 /**
  * What an annotation says about where it points and what it is called.
@@ -14,7 +14,7 @@ export type AnnotationLevel = "error" | "warning" | "notice";
  */
 export interface GithubAnnotationProperties {
 	/** `error`, `warning` or `notice`. */
-	readonly level: AnnotationLevel;
+	readonly level: GithubAnnotationLevel;
 	/** The repository-relative path of the annotated file. */
 	readonly file?: string;
 	/** The first annotated line, 1-based. */

@@ -8,7 +8,7 @@ import { SemVer } from "@effected/semver";
 import type { DateTime } from "effect";
 import { Effect, Option, Schema } from "effect";
 import type { HttpClient } from "effect/http";
-import type { GitHubError, GitHubReleaseFeed } from "../GitHub.js";
+import type { GitHubReleaseFeed, GitHubReleaseFeedError } from "../GitHub.js";
 import { mapHttpFailure } from "../GitHub.js";
 import { NodeRelease } from "../NodeRelease.js";
 import type { NodeScheduleData } from "../NodeSchedule.js";
@@ -70,7 +70,11 @@ export const stripTagPrefix = (tag: string): string => {
 // ── Node ─────────────────────────────────────────────────────────────────────
 
 /** Fetch nodejs.org's dist index. Unauthenticated — this is not a GitHub API. */
-export const fetchNodeReleases = (): Effect.Effect<ReadonlyArray<RawNodeRelease>, GitHubError, HttpClient.HttpClient> =>
+export const fetchNodeReleases = (): Effect.Effect<
+	ReadonlyArray<RawNodeRelease>,
+	GitHubReleaseFeedError,
+	HttpClient.HttpClient
+> =>
 	getJson(NODE_DIST_URL, NodeDistIndex).pipe(
 		// No credential is ever sent to nodejs.org, so a rejection here is an
 		// anonymous one. This is the call the old hardcoded `method: "token"`
@@ -88,7 +92,7 @@ export const fetchNodeReleases = (): Effect.Effect<ReadonlyArray<RawNodeRelease>
 	);
 
 /** Fetch the `nodejs/Release` schedule. Also unauthenticated: raw.githubusercontent.com. */
-export const fetchNodeSchedule = (): Effect.Effect<NodeScheduleData, GitHubError, HttpClient.HttpClient> =>
+export const fetchNodeSchedule = (): Effect.Effect<NodeScheduleData, GitHubReleaseFeedError, HttpClient.HttpClient> =>
 	getJson(NODE_SCHEDULE_URL, NodeScheduleFeed).pipe(Effect.mapError((failure) => mapHttpFailure(failure, "anonymous")));
 
 /** Build Node releases, skipping entries this package cannot parse. */
@@ -119,7 +123,7 @@ export const fetchGitHubReleases = (
 	client: GitHubReleaseFeed["Service"],
 	owner: string,
 	repo: string,
-): Effect.Effect<ReadonlyArray<RawRelease>, GitHubError> =>
+): Effect.Effect<ReadonlyArray<RawRelease>, GitHubReleaseFeedError> =>
 	client.listReleases(owner, repo).pipe(
 		Effect.map((releases) =>
 			releases

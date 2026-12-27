@@ -6,7 +6,7 @@
 // No fix: dropping a pair changes what the document means.
 
 import { Schema } from "effect";
-import type { LintContext, YamlRule } from "../../YamlLintRule.js";
+import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
 import { YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
 import type { YamlNode } from "../../YamlNode.js";
 import { YamlMap, YamlScalar, YamlSeq } from "../../YamlNode.js";
@@ -18,7 +18,7 @@ export const keyDuplicatesOptions = Schema.Struct({
 	severity: Schema.optionalKey(YamlLintSeverity),
 });
 
-const walk = (node: YamlNode | null, text: string, out: Array<YamlLintDiagnostic>, ctx: LintContext): void => {
+const walk = (node: YamlNode | null, text: string, out: Array<YamlLintDiagnostic>, ctx: YamlLintContext): void => {
 	if (node === null) return;
 	if (node instanceof YamlMap) {
 		const seen = new Set<string>();

@@ -44,7 +44,7 @@ Picking the wrong one is the failure mode this package exists to prevent, so rou
 - **`parseBareLineReference(line)`** → `Option<BareLineReference>` — `{ issueNumber, keyword: ClosingKeyword }`, no offsets by design: the line *is* the reference, so an offset would restate a constant. Colon optional.
 - **`parseBareLines`, `parseReferenceLists`, `parseClosingLists`** — apply the matching single-line parser across a whole text, one result per matching line, in document order. **No line numbers**, deliberately.
 - **`collectReferenceLists(text)`** → `ReadonlyArray<ReferenceList>` — the composition consumers otherwise hand-roll. Per line: whole-line `parseReferenceList` first (colon-tolerant), and only a line it rejects is harvested inline. That ordering is the **once-per-posture guarantee** — reversing the two probes double-counts a colon-less trailer line. No offsets; use `harvestReferenceLists` directly if you need spans.
-- **`keywordFamily(keyword)`** → `KeywordFamily` — a total `Record` lookup over all twelve keywords, never a `startsWith`, so a new keyword without a family entry is a compile error rather than a silent miscategorization.
+- **`keywordFamily(keyword)`** → `IssueKeywordFamily` — a total `Record` lookup over all twelve keywords, never a `startsWith`, so a new keyword without a family entry is a compile error rather than a silent miscategorization.
 
 ## Usage
 

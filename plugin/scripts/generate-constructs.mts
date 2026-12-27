@@ -15,13 +15,13 @@
 // Without it, every package is read — so every package's model must be
 // current (effected#839).
 //
-// check also warns, on stderr and without changing the exit code, about each
-// value-kind export name that two or more of the packages it read export and
-// that ALLOWED_DUPLICATES does not cover. Only a run without --only reads
-// every package, so only that run sees the whole kit.
+// check also fails, exit 1, on each export name that two or more of the
+// packages it read export, as a value or as a type, and that ALLOWED_DUPLICATES
+// does not cover. It names each package's kinds. Only a run without --only
+// reads every package, so only that run sees the whole kit.
 //
 // Exit codes: 0 ok; 1 annotation problems (stale entries, or --require-intent
-// unmet) or a usage error; 2 missing doc models ("build first"); 3 stale doc
+// unmet), a duplicate export name or a usage error; 2 missing doc models ("build first"); 3 stale doc
 // models (a package's src/ is newer than its model). A check that exits 2 or 3
 // has named every such package and still reported the others' annotation
 // problems.
@@ -30,6 +30,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const VALUE_KINDS = new Set(["Class", "Variable", "Function", "Enum"]);
+// The kinds the duplicate-name check compares: a type collides with a value, or
+// with another type, in the same import list.
+const DUPLICATE_KINDS = new Set([...VALUE_KINDS, "Interface", "TypeAlias"]);
 const KIND_ORDER = ["Class", "Variable", "Function", "Enum", "Namespace", "Interface", "TypeAlias"];
 
 // Export names two or more packages are meant to share. An entry covers exactly
@@ -46,25 +49,54 @@ const shared = (names: readonly string[], packages: readonly string[], reason: s
 const ALLOWED_DUPLICATES: Readonly<Record<string, AllowedDuplicate>> = Object.fromEntries([
 	...shared(
 		[
+			"AnnotationEdit",
 			"CatalogEntry",
+			"CatalogInput",
 			"CatalogLintFinding",
+			"CatalogUrls",
+			"ChangeAction",
+			"ChangeDecision",
 			"ChangeRules",
+			"ChangeRulesInput",
+			"CustomHostedSchemaInput",
+			"DriftOptions",
 			"DriftPolicy",
+			"DriftPreset",
+			"DriftTolerance",
+			"DriftVerdict",
+			"FrozenVersion",
+			"GitHubHostedSchemaInput",
 			"HostedSchema",
+			"HostedSchemaVersionsInput",
 			"InvalidSchemaVersionError",
 			"KeywordFamilies",
+			"KeywordFamily",
+			"OnDrift",
+			"ResolvedSchema",
 			"SCHEMASTORE_CATALOG_BASE",
 			"SCHEMASTORE_ID_BASE",
+			"SchemaChange",
+			"SchemaEntryInput",
+			"SchemaLayout",
 			"SchemaTarget",
 			"SchemaVersion",
 			"SchemaVersioning",
+			"SchemastoreConfig",
+			"SchemastoreConfigInput",
 			"SchemastoreVersion",
+			"WriteChange",
 		],
 		["plugin", "schemastore"],
 		"the carrier re-exports the schemastore config authoring surface (okf/modules/plugin.md)",
 	),
 	...shared(
-		["InstanceFinding", "InstanceValidator", "InstanceValidatorError"],
+		[
+			"InstanceFinding",
+			"InstanceValidator",
+			"InstanceValidatorError",
+			"InstanceValidatorOptions",
+			"InstanceValidatorShape",
+		],
 		["plugin", "schemastore"],
 		"the carrier's ./testing/schema entry re-exports the validator contract (okf/modules/plugin.md)",
 	),
@@ -79,6 +111,16 @@ const ALLOWED_DUPLICATES: Readonly<Record<string, AllowedDuplicate>> = Object.fr
 		"each mirrors an outside vocabulary, npm's people field and schema.org's Person; their Schema identifiers differ",
 	),
 	...shared(["main"], ["cli", "mcp"], "each front end's ./main entry exports its own bin's program"),
+	...shared(
+		["MainOptions"],
+		["cli", "mcp"],
+		"each front end's ./main takes its own bin's options, beside the main it exports",
+	),
+	...shared(
+		["SyncFileSystem", "SyncPath"],
+		["tsconfig-json", "workspaces"],
+		"a structural port the caller supplies from node:fs or node:path; each package declares only the members it calls, so neither depends on the other",
+	),
 ]);
 
 interface ApiMember {
@@ -328,20 +370,26 @@ const readAnnotations = (path: string): Annotations => {
 	return normalized;
 };
 
+interface NameOwner {
+	readonly dir: string;
+	readonly kinds: readonly string[];
+}
+
 const duplicateNames = (
 	rowsByPkg: ReadonlyMap<string, readonly Row[]>,
-): readonly (readonly [string, readonly string[]])[] => {
-	const owners = new Map<string, string[]>();
-	for (const [pkg, rows] of rowsByPkg) {
+): readonly (readonly [string, readonly NameOwner[]])[] => {
+	const owners = new Map<string, NameOwner[]>();
+	for (const [dir, rows] of rowsByPkg) {
 		for (const row of rows) {
-			if (row.required) owners.set(row.name, [...(owners.get(row.name) ?? []), pkg]);
+			if (!row.kinds.some((kind) => DUPLICATE_KINDS.has(kind))) continue;
+			owners.set(row.name, [...(owners.get(row.name) ?? []), { dir, kinds: row.kinds }]);
 		}
 	}
 	return [...owners.entries()]
-		.filter(([name, dirs]) => {
-			if (dirs.length < 2) return false;
+		.filter(([name, sharing]) => {
+			if (sharing.length < 2) return false;
 			const allowed = Object.hasOwn(ALLOWED_DUPLICATES, name) ? ALLOWED_DUPLICATES[name].packages : [];
-			return !dirs.every((dir) => allowed.includes(dir));
+			return !sharing.every(({ dir }) => allowed.includes(dir));
 		})
 		.sort(([a], [b]) => (a < b ? -1 : 1));
 };
@@ -485,9 +533,13 @@ const main = () => {
 				failed = true;
 			}
 		}
-		for (const [name, dirs] of duplicateNames(rowsByPkg)) {
-			const owners = dirs.map((dir) => nameByDir.get(dir) ?? dir).join(", ");
-			console.error(`warning: duplicate export name \`${name}\`: ${owners}`);
+		for (const [name, sharing] of duplicateNames(rowsByPkg)) {
+			const owners = sharing.map(({ dir, kinds }) => `${nameByDir.get(dir) ?? dir} (${kinds.join(" + ")})`).join(", ");
+			console.error(`duplicate export name \`${name}\`: ${owners}`);
+			console.error(
+				"  One package owns a name: import it, rename one, or add it to ALLOWED_DUPLICATES with the reason.",
+			);
+			failed = true;
 		}
 		process.exit(modelsExit !== 0 ? modelsExit : failed ? 1 : 0);
 	}

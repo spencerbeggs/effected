@@ -196,7 +196,7 @@ The grammar used to live in `@effected/github`, which still re-exports exactly t
 - `CLOSING_KEYWORDS` / `ClosingKeyword` — the nine keywords GitHub acts on, and the type of one of them.
 - `REFERENCE_KEYWORDS` / `ReferenceKeyword` — the three non-closing keywords that associate without closing.
 - `IssueReference`, `BareLineReference`, `ClosingList`, `ReferenceList`, `HarvestedReferenceList` — the result types, one per dialect reading.
-- `KeywordFamily` — the type of `keywordFamily`'s return value.
+- `IssueKeywordFamily` — the type of `keywordFamily`'s return value.
 
 ## License
 

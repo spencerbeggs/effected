@@ -152,6 +152,8 @@ it.effect("a sleeping fiber wakes when the clock advances", () =>
   unchecked, so it is undefined behavior, not a type error. And **a
   clock-driving test must not share a `layer()` group**: `adjust` is cumulative
   across the group's shared clock.
+- **Read whether a fiber has finished with `fiber.pollUnsafe()`.** It answers the
+  `Exit`, or `undefined` while the fiber runs. There is no `Fiber.poll`.
 
 Or **restructure the test to need no time at all**. For an interrupt, prefer a
 failing sibling over a timeout — `Effect.exit(Effect.all([subject,

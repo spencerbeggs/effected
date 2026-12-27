@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/YamlLint.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-27T00:19:09Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:11.119Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-10T01:35:52Z
 x-okfit-integrity:
   generated:
-    body: 38d1b522491ddc7a
+    body: c544b9520a636626
   verified:
     by: human:spencer
     at: 2026-12-10T01:35:52Z
@@ -141,7 +141,7 @@ The model is the lint context, the rule interface, the lint diagnostic and
 the facade, shipped across two modules (`YamlLintRule.ts` and
 `YamlLint.ts`) — see [module layout](#module-layout) for why.
 
-### `LintContext`
+### `YamlLintContext`
 
 The context handed to every rule (`YamlLintRule.ts`) carries the source
 `text`, a `lines` array of `LintLine` records, the materialized `tokens`
@@ -374,7 +374,7 @@ YamlLint.run(text, [...YamlLint.builtins, myRule], config);
 
 - `packages/yaml/src/YamlToken.ts` — the public positioned token stream.
 - `packages/yaml/src/YamlLintRule.ts` — the model: severity,
-  `YamlLintDiagnostic`, `LintLine`, `LintContext`, `YamlRule`, and the
+  `YamlLintDiagnostic`, `LintLine`, `YamlLintContext`, `YamlRule`, and the
   per-occurrence inference vocabulary.
 - `packages/yaml/src/YamlLint.ts` — the config and facade: the
   rule-setting and config schemas, the aggregate inference vocabulary, and
@@ -476,12 +476,12 @@ Rulings that hold across the catalog:
   path's `requoteScalars` uses the same helper in `"escaping"` mode; see
   [the stringify options](yaml-stringify-options.md).
 - **`key-duplicates` owns duplicate policy outright**, which is why
-  [`LintContext`](#lintcontext) composes with `uniqueKeys: false`.
+  [`YamlLintContext`](#yamllintcontext) composes with `uniqueKeys: false`.
 - **`indentation` checks indent style only** — a consistent unit per
   level, and one sequence-under-key policy — because structural *legality*
   is the parser's job and parse-validity already reports it. It is the
   only rule that reasons about block structure rather than about a token
-  and its neighbours, and it does so over the same `LintContext` as the
+  and its neighbours, and it does so over the same `YamlLintContext` as the
   rest.
 
 ## Config inference

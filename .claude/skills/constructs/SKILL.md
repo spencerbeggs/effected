@@ -19,6 +19,13 @@ longer exists, and every value-kind export (Class / Variable / Function /
 Enum) carries an intent annotation. Interfaces and type aliases ride on their
 TSDoc summary; annotating them is optional.
 
+`check` also fails with `duplicate export name` for a name two or more
+packages export, types included, with each package's kinds. Import it from
+its owner or rename one side; add the name to `ALLOWED_DUPLICATES` in the
+generator, with its packages and a reason, only when the sharing is
+deliberate, such as `@effected/plugin` re-exporting a new schemastore type.
+An `--only` run compares only the packages it reads.
+
 **Rows are an entry point's top-level exports only.** A class's static
 members (`MemoryFileSystem.layerSpied`, say) get no row of their own, so
 `check --require-intent` never asks for them and a grep of the index never
@@ -82,8 +89,9 @@ intent annotation with the static's verbs and objects, then regenerate.
    `pnpm constructs:check --only` over every package the branch changed,
    before every commit that touches exports or TSDoc. Run
    `pnpm constructs:check` with no `--only` only after a full `pnpm build`,
-   when every model is fresh; before that its exit 3 says nothing about your
-   change.
+   when every model is fresh; before that an exit of 3 still reports the
+   annotation problems of the packages whose models are current, and has
+   judged nothing in the stale ones it names.
    `construct-index.bats` beside it pins the generator against fixtures.
 
 ## Annotations file shape

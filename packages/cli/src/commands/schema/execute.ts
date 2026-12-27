@@ -15,7 +15,7 @@ import type {
 	VersionMismatch,
 	VersionMismatchError,
 } from "@effected/engine/schema";
-import { ConfigLoadError, ConfigLoader, Report, SchemaRun } from "@effected/engine/schema";
+import { ConfigLoader, Report, SchemaRun, SchemastoreConfigLoadError } from "@effected/engine/schema";
 import { DateTime, Effect, Option } from "effect";
 import { fromSchemaRun, initialSchema, reduceSchema } from "../../render/from/schema.js";
 import { runLive } from "../live.js";
@@ -51,7 +51,7 @@ export type SchemaExecuteError =
 	| StaleError
 	| CatalogMergeError
 	| NoConfigError
-	| ConfigLoadError
+	| SchemastoreConfigLoadError
 	| ConflictingLevelError
 	| ConflictingFlagsError
 	| VersionMismatchError
@@ -92,11 +92,13 @@ export const configFailures = (usage: string, config: Option.Option<string>) => 
 				2,
 			),
 		),
-	ConfigLoadError: (error: ConfigLoadError) =>
+	SchemastoreConfigLoadError: (error: SchemastoreConfigLoadError) =>
 		Effect.gen(function* () {
 			const [first = "", ...rest] = error.reason.split("\n");
 			if (rest.length > 0) yield* Effect.logDebug(rest.join("\n"));
-			return yield* Effect.fail(CliRuntime.reported(new ConfigLoadError({ path: error.path, reason: first }), 2));
+			return yield* Effect.fail(
+				CliRuntime.reported(new SchemastoreConfigLoadError({ path: error.path, reason: first }), 2),
+			);
 		}),
 });
 

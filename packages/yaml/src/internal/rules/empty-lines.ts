@@ -5,7 +5,7 @@
 
 import { Schema } from "effect";
 import { YamlEdit } from "../../YamlEdit.js";
-import type { LintContext, YamlRule } from "../../YamlLintRule.js";
+import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
 import { StyleFloor, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
 import { insideComposedScalar, insideScalarSpan, nonNegativeIntegerOption } from "./util.js";
 
@@ -35,13 +35,13 @@ interface EmptyLinesOptions {
  * into the value as a line break (`a\n\n\n\nb` is `"a\n\n\nb"`), so deleting
  * one changes the value.
  */
-const insideScalarContent = (ctx: LintContext, offset: number): boolean =>
+const insideScalarContent = (ctx: YamlLintContext, offset: number): boolean =>
 	insideScalarSpan(ctx.tokens, offset) || insideComposedScalar(ctx, offset);
 
 /** Runs of blank lines beyond the configured caps, with a deleting fix. */
 export const emptyLines: YamlRule = {
 	id: "empty-lines",
-	check: (ctx: LintContext, options) => {
+	check: (ctx: YamlLintContext, options) => {
 		const opts = (options ?? {}) as EmptyLinesOptions;
 		const max = opts.max ?? 2;
 		const maxStart = opts.maxStart ?? 0;

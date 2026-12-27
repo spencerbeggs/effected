@@ -12,7 +12,7 @@ sources:
     last_modified: 2026-10-26T00:00:00Z
   - id: cli-runtime
     resource: ../../packages/cli-kit/src/CliRuntime.ts
-    title: "MainOptions.distribution and the withCarrier wrapper over withDistribution and withDistributionVersion"
+    title: "CliMainOptions.distribution and the withCarrier wrapper over withDistribution and withDistributionVersion"
   - id: engine-distribution
     resource: ../../packages/kit/src/Distribution.ts
     title: "CurrentDistribution, a Context.Reference keyed \"@effected/kit/CurrentDistribution\", and withDistributionVersion"
@@ -21,10 +21,10 @@ sources:
     title: "Context.Reference is Context.Service with a default; lookup is by the string key"
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-02T15:53:05Z
+  at: 2026-12-27T00:19:09Z
 x-okfit-integrity:
   generated:
-    body: a65f7a8bc3a10a6d
+    body: d1125cebb492a588
   verified:
     by: human:spencer
     at: 2026-11-02T17:04:46Z
@@ -56,7 +56,7 @@ reach them without a front-end edge, and said that any new kit edge to
 
 ## Decision
 
-`MainOptions.distribution` (`Distribution | null | undefined`) is the one
+`CliMainOptions.distribution` (`Distribution | null | undefined`) is the one
 place a program states how its bin was installed. Given, even as `null`,
 `CliRuntime.main` provides `CurrentDistribution` around the program with
 engine's own `withDistribution`, and, with a carrier, updates core's

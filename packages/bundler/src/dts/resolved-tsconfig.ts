@@ -19,8 +19,13 @@ export interface ResolvedTsconfigOptions {
 	readonly jsxImportSource?: string | undefined;
 }
 
-/** @public */
-export interface ResolvedTsconfig {
+/**
+ * The tsconfig the declaration pass compiles with: the package's own effective compiler options under the pass's
+ * overlay, and the fixed file globs the pass emits from.
+ *
+ * @public
+ */
+export interface DtsResolvedTsconfig {
 	readonly compilerOptions: Record<string, unknown>;
 	readonly include: ReadonlyArray<string>;
 	readonly exclude: ReadonlyArray<string>;
@@ -85,7 +90,7 @@ function fallbackCompilerOptions(cwd: string, join: Path.Path["join"]): Record<s
  */
 export const buildResolvedTsconfig: (
 	options: ResolvedTsconfigOptions,
-) => Effect.Effect<ResolvedTsconfig, TsconfigResolveError, FileSystem.FileSystem | Path.Path> = Effect.fnUntraced(
+) => Effect.Effect<DtsResolvedTsconfig, TsconfigResolveError, FileSystem.FileSystem | Path.Path> = Effect.fnUntraced(
 	function* (options: ResolvedTsconfigOptions) {
 		const { join } = yield* Path.Path;
 		const cwd = options.cwd;

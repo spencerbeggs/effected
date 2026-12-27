@@ -9,10 +9,10 @@ x-okfit-layer: pure
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T22:35:13Z
+  at: 2026-12-27T00:19:09Z
 x-okfit-integrity:
   generated:
-    body: 7239dc259ab4dd8a
+    body: 6f880769913e25fe
 ---
 
 # @effected/kit
@@ -59,7 +59,7 @@ object, which loses TSDoc on its members in the built `.d.ts`.
 | `ErrorText.of(value)` | static function | `(value: unknown) => string`: exactly `causeMessage(value) ?? describe(value)`, the fallback every I/O site would otherwise spell by hand (#1134); `@effected/cli-kit`'s `Fmt.errorText` is this function. The replacement for a per-site `error instanceof Error ? error.message : String(error)`, which misses a cross-realm error and the cause chain and throws on a prototype-less value. |
 | `ErrorText.withOutput(value)` | static function | `(value: unknown) => string`, never throwing: the value's own `messageWithOutput()` when it is a function answering a string (`@effected/git`'s `GitCommandError` and `SigningFailedError`, `@effected/commands`' `CommandFailedError`, `@effected/lsp`'s `LspTestFailure`), otherwise `describe(value)`; a `Cause` or `Exit` reads as `describe` reads it with each failure and defect read through its own `messageWithOutput()` first. Duck-typed: the kit depends on none of those packages (#1689). `causeMessage` and `of` take no such option on purpose: they join one-line messages along a chain, and multi-line output inside that join buries the chain. |
 | `DurationWords.format(input, options?)` | static function | `(input: Duration.Input, options?: DurationWordsOptions) => string`: a duration in words for a sentence, `5 minutes`, `1 minute`, `2 hours 30 minutes`, `1 day 4 hours`. Units days to milliseconds, never weeks or longer; balanced as core's `Duration.parts` balances, zero units skipped, the first `parts` (2) of the rest written, singular at exactly one, joined by spaces; never rounded, the remainder below the last unit written or below `smallest` dropped, and below a millisecond always; zero or under one `smallest` unit is `0 <smallest>`, infinity `infinity`, and a negative, negative-infinite or unreadable input zero. A `parts` that is not a positive integer or `Infinity`, or an unknown `smallest`, throws a `RangeError` naming `DurationWords.format`. Moved here from `@effected/cli-kit`'s `Fmt.durationWords`, which is now this function (#1456 item 5): okfit's core writes its tolerance text with it and may not depend on a CLI presentation package. A static class, not a free function, like `ErrorText`, so a later sibling has a home. |
-| `type DurationWordsUnit`, `type DurationWordsOptions` | type, interface | `"days" \| "hours" \| "minutes" \| "seconds" \| "milliseconds"`, and `{ parts?: number; smallest?: DurationWordsUnit }`. `@effected/cli-kit` re-declares both under the same names as aliases of these, so its exported names keep working. |
+| `type DurationWordsUnit`, `type DurationWordsOptions` | type, interface | `"days" \| "hours" \| "minutes" \| "seconds" \| "milliseconds"`, and `{ parts?: number; smallest?: DurationWordsUnit }`. `@effected/cli-kit`'s `Fmt.durationWords` takes them and exports neither: import them from here. |
 | `LaunchContext.usable(value)` | static function | `(value: string \| undefined) => Option<string>`: the value trimmed, or `None` for `undefined`, an empty or whitespace-only string, or a string still carrying a literal `${VAR}`. The one guard every resolver applies; `??` would accept an empty string or a placeholder. |
 | `LaunchContext.resolve(input)` | static function | `({ argv?, env, keys }) => Option<string>`: the first usable `argv` value, then the first usable env value in `keys` order. For any launch-supplied location (a host's plugin data directory, an app override) with the caller's own fallback after it. `argv` must be parsed positionals, never raw `process.argv`: every non-empty value is a candidate. |
 | `LaunchContext.projectDir(input)` | static function | `({ argv?, env, keys, cwd }): string`: `resolve` with `cwd` as the fallback. Values are trimmed. Pure — `env` and `cwd` are passed in, never read from `process`. |

@@ -137,7 +137,7 @@ const refusalOf = (error: EngineFailure, root: string, mismatch: VersionMismatch
 				error.message,
 				`Add a schemastore.config.ts, or pass config with its path under the workspace root ${root}.`,
 			);
-		case "ConfigLoadError":
+		case "SchemastoreConfigLoadError":
 			return refuse(
 				`Failed to load schemastore config ${error.path}: ${error.reason.split("\n", 1)[0]}`,
 				"Fix the config and call the tool again; it reloads on every call.",

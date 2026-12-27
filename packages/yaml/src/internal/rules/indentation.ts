@@ -14,7 +14,7 @@
 // not block indentation. No fix: reindenting is formatting.
 
 import { Schema } from "effect";
-import type { LintContext, LintLine, YamlRule } from "../../YamlLintRule.js";
+import type { LintLine, YamlLintContext, YamlRule } from "../../YamlLintRule.js";
 import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
 import { coveringToken, isScalarContinuationLine, nonNegativeIntegerOption } from "./util.js";
 
@@ -41,7 +41,7 @@ interface ContentLine {
 }
 
 /** Flow-collection depth at each line start, from the token stream. */
-const flowDepthAtLineStarts = (ctx: LintContext): ReadonlyArray<number> => {
+const flowDepthAtLineStarts = (ctx: YamlLintContext): ReadonlyArray<number> => {
 	const depths: Array<number> = [];
 	let depth = 0;
 	let tokenIdx = 0;
@@ -65,7 +65,7 @@ const flowDepthAtLineStarts = (ctx: LintContext): ReadonlyArray<number> => {
  * lines, directives, tab-indented lines (the parser's error), lines inside
  * flow collections, scalar continuations and document markers.
  */
-const contentLines = (ctx: LintContext): ReadonlyArray<ContentLine> => {
+const contentLines = (ctx: YamlLintContext): ReadonlyArray<ContentLine> => {
 	const flowDepths = flowDepthAtLineStarts(ctx);
 	const content: Array<ContentLine> = [];
 	for (const source of ctx.lines) {
@@ -92,7 +92,7 @@ const contentLines = (ctx: LintContext): ReadonlyArray<ContentLine> => {
  * about. Shared by the check and the inference hook.
  */
 const isKeyThenSeqEntry = (
-	ctx: LintContext,
+	ctx: YamlLintContext,
 	prev: ContentLine,
 	curr: ContentLine,
 	unit: number | undefined,

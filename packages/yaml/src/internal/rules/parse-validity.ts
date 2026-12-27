@@ -7,7 +7,7 @@
 // and its options schema accepts no options.
 
 import { Schema } from "effect";
-import type { LintContext, YamlRule } from "../../YamlLintRule.js";
+import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
 import { YamlLintDiagnostic } from "../../YamlLintRule.js";
 
 /**
@@ -19,7 +19,7 @@ export const parseValidityOptions = Schema.Struct({});
 /** The always-on parse-validity rule. */
 export const parseValidity: YamlRule = {
 	id: "parse-validity",
-	check: (ctx: LintContext) => [
+	check: (ctx: YamlLintContext) => [
 		// Engine errors are lint errors; engine warnings stay warnings.
 		// (Duplicate keys never reach this bridge: the lint context composes
 		// with uniqueKeys disabled because duplicate-key POLICY belongs to

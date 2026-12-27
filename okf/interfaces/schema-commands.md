@@ -32,10 +32,10 @@ sources:
     resource: ../../packages/cli/src/render/Lines.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T22:35:13Z
+  at: 2026-12-27T00:19:09Z
 x-okfit-integrity:
   generated:
-    body: 1b9b464c9d0a15d2
+    body: ee0f09d45925a773
 ---
 
 # The effected schema commands: build, check and validate
@@ -101,7 +101,7 @@ export default defineSchemastore({
 - The loader re-checks the shapes a forged brand could carry past
   `defineConfig` by decoding the export against one Schema struct of every field
   the pipeline and the drift policy dereference, and reports every issue at once
-  as `ConfigLoadError` (exit `2`) before any path is resolved. The decode only
+  as `SchemastoreConfigLoadError` (exit `2`) before any path is resolved. The decode only
   validates; the module's own export, brand intact, is what loads.
 - Relative `outputDir`, `catalogDir` and every derived schema or frozen `path`
   resolve against the **config file's directory**, never the working directory,
@@ -120,7 +120,7 @@ export default defineSchemastore({
   schema may override, a field a schema leaves out keeping the config's own;
   command-line flags override the effective rules for one run.
 - A `published` key, from the model the rules replaced, fails `defineConfig`
-  (so `ConfigLoadError`, exit `2`) with a message naming `drift` and its
+  (so `SchemastoreConfigLoadError`, exit `2`) with a message naming `drift` and its
   presets; so does the renamed `drift: "allow"`, naming `"open"`.
 - The config is evaluated afresh on every call, along with the TypeScript and
   JSON it imports; what that cannot reach is
@@ -267,7 +267,7 @@ unpublished and wrote it. A config that wants the old behaviour says
 | ------ | -------------------------------------------------------------------------- |
 | 0 | success, including drift a `build` writes under `onDrift: warn` |
 | 1 | drift under `onDrift: error`, a gate failure, a missing frozen version (`FrozenVersionMissingError`), a frozen file without its derived `$id` (`FrozenVersionIdMismatchError`), a blocked merged catalog (`CatalogMergeError`), for `check` any document `build` would write (drift under `onDrift: warn`, a catalog slice or the merged catalog included), an orphaned slice or merged catalog, or an orphaned document, or for `validate` a payload that does not conform (`ValidationFailedError`, one finding per problem) |
-| 2 | the run could not start: config not found (`NoConfigError`) or failed to load or validate (`ConfigLoadError`), a `catalogDir` that is a file or cannot be listed (`CatalogDirError`), a version mismatch the run refused (`VersionMismatchError`), a schema that cannot become a document because it would not convert, carries an undeclared annotation key, nests too deeply or generates something that is not JSON (`SchemaConfigError`), or for `validate` a payload that cannot be read or parsed (`PayloadError`) or a schema reference that resolves to no readable document, or to one of an unsupported JSON Schema draft (`SchemaResolutionError`) |
+| 2 | the run could not start: config not found (`NoConfigError`) or failed to load or validate (`SchemastoreConfigLoadError`), a `catalogDir` that is a file or cannot be listed (`CatalogDirError`), a version mismatch the run refused (`VersionMismatchError`), a schema that cannot become a document because it would not convert, carries an undeclared annotation key, nests too deeply or generates something that is not JSON (`SchemaConfigError`), or for `validate` a payload that cannot be read or parsed (`PayloadError`) or a schema reference that resolves to no readable document, or to one of an unsupported JSON Schema draft (`SchemaResolutionError`) |
 | 3 | infrastructure failure (`SchemaRunError`): a file that could not be read or written, or a validation engine that could not run, for `validate` one that cannot compile the document |
 | 64 | usage error: `ShowHelp` carrying parse errors, `--quiet` with `--verbose` (`ConflictingLevelError`), `--force` with an explicit non-`open` `--drift` (`ConflictingFlagsError`), a `validate` payload naming no `$schema` with no `--schema` given (`MissingSchemaRefError`), or `--wizard` on a run that is not interactive |
 

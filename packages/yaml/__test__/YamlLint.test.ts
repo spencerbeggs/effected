@@ -308,7 +308,7 @@ describe("fix routes only through YamlEdit.applyAll — structural pin", () => {
 	});
 });
 
-describe("LintContext", () => {
+describe("YamlLintContext", () => {
 	it("exists for malformed input: document carries the recovered diagnostics", () => {
 		let ran = false;
 		const probe: YamlRule = {

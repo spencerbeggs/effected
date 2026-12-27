@@ -3,7 +3,7 @@ import type { ReferenceKeyword } from "../src/ClosingList.js";
 import { REFERENCE_KEYWORDS } from "../src/ClosingList.js";
 import type { ClosingKeyword } from "../src/IssueReferences.js";
 import { CLOSING_KEYWORDS } from "../src/IssueReferences.js";
-import type { KeywordFamily } from "../src/KeywordFamily.js";
+import type { IssueKeywordFamily } from "../src/KeywordFamily.js";
 import { keywordFamily } from "../src/KeywordFamily.js";
 
 // Pure functions get pure tests, with no layer at all.
@@ -12,7 +12,7 @@ describe("KeywordFamily.keywordFamily", () => {
 	it("maps all twelve keywords — the projection is exhaustive", () => {
 		// One row per keyword, spelled out: the test restates the table so a
 		// drifted entry in the source record fails loudly, keyword by keyword.
-		const expected: ReadonlyArray<readonly [ClosingKeyword | ReferenceKeyword, KeywordFamily]> = [
+		const expected: ReadonlyArray<readonly [ClosingKeyword | ReferenceKeyword, IssueKeywordFamily]> = [
 			["close", "close"],
 			["closes", "close"],
 			["closed", "close"],

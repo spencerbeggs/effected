@@ -6,7 +6,7 @@
 // classes. Keeping the leaf free of facade imports is what lets
 // `internal/http.ts` stay importable from every direction without a cycle.
 
-/** Where a loaded release set came from. Mirrors the public `Source` literal. */
+/** Where a loaded release set came from. Mirrors the public `ResolutionSource` literal. */
 export type RawSource = "api" | "cache";
 
 /** A Bun or Deno release before parsing: a version string and a date string. */

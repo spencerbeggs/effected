@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { SchemastoreVersion, defineConfig, isSchemastoreConfig } from "@effected/schemastore";
 import { Effect, Layer, Option, Path, Schema } from "effect";
-import { ConfigLoadError, ConfigLoader, ConfigNotFoundError } from "../../src/schema/ConfigLoader.js";
+import { ConfigLoader, ConfigNotFoundError, SchemastoreConfigLoadError } from "../../src/schema/ConfigLoader.js";
 
 const platform = (seed: Record<string, string>) => Layer.mergeAll(MemoryFileSystem.layerWith(seed), Path.layer);
 
@@ -171,7 +171,7 @@ describe("ConfigLoader.load", () => {
 					importModule: () => Promise.resolve({ default: { schemas: [] } }),
 				}),
 			);
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.strictEqual(error.path, "/repo/schemastore.config.ts");
 			assert.include(error.reason, "defineSchemastore(...) value from @effected/plugin");
 			assert.include(error.reason, "defineConfig(...) value from @effected/schemastore");
@@ -188,7 +188,7 @@ describe("ConfigLoader.load", () => {
 					importModule: () => Promise.resolve({ default: forged }),
 				}),
 			);
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.strictEqual(error.reason, 'Expected string at ["outputDir"]');
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
 	);
@@ -208,7 +208,7 @@ describe("ConfigLoader.load", () => {
 	it.effect("fails typed when catalogDir is not a string (forged brand)", () =>
 		Effect.gen(function* () {
 			const error = yield* loadForged({ catalogDir: 123 });
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.strictEqual(error.reason, 'Expected string at ["catalogDir"]');
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
 	);
@@ -217,12 +217,12 @@ describe("ConfigLoader.load", () => {
 		Effect.gen(function* () {
 			for (const name of [undefined, 123]) {
 				const error = yield* loadForged({ name });
-				assert.instanceOf(error, ConfigLoadError);
+				assert.instanceOf(error, SchemastoreConfigLoadError);
 				assert.strictEqual(error.reason, 'Expected string at ["name"]', String(name));
 			}
 			for (const name of ["", "a/b", "a b"]) {
 				const error = yield* loadForged({ name });
-				assert.instanceOf(error, ConfigLoadError);
+				assert.instanceOf(error, SchemastoreConfigLoadError);
 				assert.strictEqual(error.reason, 'not a simple file base name at ["name"]', name);
 			}
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
@@ -231,7 +231,7 @@ describe("ConfigLoader.load", () => {
 	it.effect("fails typed when catalogDir resolves to outputDir (forged brand)", () =>
 		Effect.gen(function* () {
 			const error = yield* loadForged({ catalogDir: "/repo/schemas" });
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.match(error.reason, /^catalogDir "\/repo\/schemas" must not be outputDir/);
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
 	);
@@ -239,7 +239,7 @@ describe("ConfigLoader.load", () => {
 	it.effect("fails typed when catalogDir resolves to the merged catalog's path (forged brand)", () =>
 		Effect.gen(function* () {
 			const error = yield* loadForged({ catalogDir: "/repo/elsewhere/catalog.json" });
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.strictEqual(
 				error.reason,
 				'catalogDir "/repo/elsewhere/catalog.json" must not be the merged catalog\'s path (catalog.json in its parent)',
@@ -250,7 +250,7 @@ describe("ConfigLoader.load", () => {
 	it.effect("fails typed when a document resolves into catalogDir (forged brand)", () =>
 		Effect.gen(function* () {
 			const error = yield* loadForged({ catalogDir: "/repo/schemas/1.1" });
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.strictEqual(
 				error.reason,
 				'output path "/repo/schemas/1.1/a-1.1.json" sits in catalogDir "/repo/schemas/1.1", which holds only catalog slices',
@@ -268,7 +268,7 @@ describe("ConfigLoader.load", () => {
 					importModule: () => Promise.resolve({ default: forged }),
 				}),
 			);
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.strictEqual(error.reason, 'Expected array at ["schemas"]');
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
 	);
@@ -285,7 +285,7 @@ describe("ConfigLoader.load", () => {
 					importModule: () => Promise.resolve({ default: forged }),
 				}),
 			);
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.strictEqual(error.reason, 'Expected string at ["schemas"][0]["name"]');
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
 	);
@@ -302,7 +302,7 @@ describe("ConfigLoader.load", () => {
 					importModule: () => Promise.resolve({ default: forged }),
 				}),
 			);
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			// errors: "all" — every missing target field is named, not just the first.
 			assert.include(error.reason, 'Missing key at ["schemas"][0]["target"]["schema"]');
 			assert.include(error.reason, 'Missing key at ["schemas"][0]["target"]["path"]');
@@ -322,7 +322,7 @@ describe("ConfigLoader.load", () => {
 					importModule: () => Promise.resolve({ default: forged }),
 				}),
 			);
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.include(error.reason, 'Missing key at ["schemas"][0]["frozen"][0]["path"]');
 			assert.include(error.reason, 'Missing key at ["schemas"][0]["frozen"][0]["url"]');
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
@@ -340,7 +340,7 @@ describe("ConfigLoader.load", () => {
 					importModule: () => Promise.resolve({ default: forged }),
 				}),
 			);
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.strictEqual(error.reason, 'Expected object at ["schemas"][0]["catalog"]');
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
 	);
@@ -357,7 +357,7 @@ describe("ConfigLoader.load", () => {
 					importModule: () => Promise.resolve({ default: forged }),
 				}),
 			);
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.include(error.reason, 'Missing key at ["schemas"][0]["catalog"]["description"]');
 			assert.include(error.reason, 'Missing key at ["schemas"][0]["catalog"]["url"]');
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
@@ -374,7 +374,7 @@ describe("ConfigLoader.load", () => {
 				outputDir: 1,
 				schemas: [{ ...config.schemas[0], frozen: [{ ...config.schemas[0]?.frozen[0], $id: 2 }] }],
 			});
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.include(error.reason, 'Expected string at ["outputDir"]');
 			// The non-first fault: a decode stopping at the first issue never reports it.
 			assert.include(error.reason, 'Expected string at ["schemas"][0]["frozen"][0]["$id"]');
@@ -387,7 +387,7 @@ describe("ConfigLoader.load", () => {
 			const { onDrift: _omitted, ...withoutOnDrift } = config;
 			assert.isFalse(Object.hasOwn(withoutOnDrift, "onDrift"));
 			const missing = yield* loadForgedValue(withoutOnDrift);
-			assert.instanceOf(missing, ConfigLoadError);
+			assert.instanceOf(missing, SchemastoreConfigLoadError);
 			assert.include(missing.reason, 'Missing key at ["onDrift"]');
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
 	);
@@ -395,10 +395,10 @@ describe("ConfigLoader.load", () => {
 	it.effect("fails typed when onDrift is present but undefined or bogus", () =>
 		Effect.gen(function* () {
 			const undefinedValue = yield* loadForged({ onDrift: undefined });
-			assert.instanceOf(undefinedValue, ConfigLoadError);
+			assert.instanceOf(undefinedValue, SchemastoreConfigLoadError);
 			assert.include(undefinedValue.reason, '["onDrift"]');
 			const bogus = yield* loadForged({ onDrift: "ignore" });
-			assert.instanceOf(bogus, ConfigLoadError);
+			assert.instanceOf(bogus, SchemastoreConfigLoadError);
 			assert.include(bogus.reason, '["onDrift"]');
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
 	);
@@ -407,7 +407,7 @@ describe("ConfigLoader.load", () => {
 		Effect.gen(function* () {
 			const target = { ...config.schemas[0]?.target, changes: { annotations: "write", contract: "maybe" } };
 			const error = yield* loadForged(schemaWith({ target }));
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.include(error.reason, 'at ["schemas"][0]["target"]["changes"]["annotations"]');
 			assert.include(error.reason, 'at ["schemas"][0]["target"]["changes"]["contract"]');
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
@@ -416,7 +416,7 @@ describe("ConfigLoader.load", () => {
 	it.effect("rejects a PRESENT catalog: undefined — only a forged config can carry one", () =>
 		Effect.gen(function* () {
 			const error = yield* loadForged(schemaWith({ catalog: undefined }));
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.include(error.reason, '["schemas"][0]["catalog"]');
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
 	);
@@ -425,7 +425,7 @@ describe("ConfigLoader.load", () => {
 		Effect.gen(function* () {
 			const catalog = { name: "a", description: "a", fileMatch: [1], url: "https://x/s/a.json" };
 			const error = yield* loadForged(schemaWith({ catalog }));
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.strictEqual(error.reason, 'Expected string at ["schemas"][0]["catalog"]["fileMatch"][0]');
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
 	);
@@ -442,7 +442,7 @@ describe("ConfigLoader.load", () => {
 				versions: { "1": 1 },
 			};
 			const error = yield* loadForged(schemaWith({ catalog }));
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.strictEqual(error.reason, 'Expected string at ["schemas"][0]["catalog"]["versions"]["1"]');
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
 	);
@@ -450,7 +450,7 @@ describe("ConfigLoader.load", () => {
 	it.effect("rejects a target.schema that is not an Effect Schema", () =>
 		Effect.gen(function* () {
 			const error = yield* loadForged(schemaWith({ target: { ...config.schemas[0]?.target, schema: "Config" } }));
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.strictEqual(error.reason, 'Expected an Effect Schema at ["schemas"][0]["target"]["schema"]');
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.js": "" }))),
 	);
@@ -511,7 +511,7 @@ describe("ConfigLoader.load", () => {
 					importModule: () => Promise.resolve({ default: colliding }),
 				}),
 			);
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.strictEqual(error.reason, 'output path "/repo/schemas/catalog.json" is declared twice after resolution');
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.ts": "" }))),
 	);
@@ -525,7 +525,7 @@ describe("ConfigLoader.load", () => {
 					importModule: () => Promise.reject(new Error("boom")),
 				}),
 			);
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.match(error.reason, /boom/);
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.ts": "" }))),
 	);
@@ -543,7 +543,7 @@ describe("ConfigLoader.load", () => {
 						importModule: () => Promise.reject(foreign),
 					}),
 				);
-				assert.instanceOf(error, ConfigLoadError);
+				assert.instanceOf(error, SchemastoreConfigLoadError);
 				assert.strictEqual(error.reason, "foreign realm import failed");
 			}).pipe(Effect.provide(platform({ "/repo/schemastore.config.ts": "" }))),
 	);
@@ -561,7 +561,7 @@ describe("ConfigLoader.load", () => {
 						importModule: () => Promise.reject(empty),
 					}),
 				);
-				assert.instanceOf(error, ConfigLoadError);
+				assert.instanceOf(error, SchemastoreConfigLoadError);
 				assert.strictEqual(error.reason, empty.stack);
 				assert.notInclude(error.message, "undefined");
 			}).pipe(Effect.provide(platform({ "/repo/schemastore.config.ts": "" }))),
@@ -576,7 +576,7 @@ describe("ConfigLoader.load", () => {
 					importModule: () => Promise.reject({ message: "   ", stack: "" }),
 				}),
 			);
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.strictEqual(error.reason, "[object Object]");
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.ts": "" }))),
 	);
@@ -597,7 +597,7 @@ describe("ConfigLoader.load", () => {
 						importModule: () => Promise.reject(missing),
 					}),
 				);
-				assert.instanceOf(error, ConfigLoadError);
+				assert.instanceOf(error, SchemastoreConfigLoadError);
 				const [first, ...rest] = error.reason.split("\n");
 				assert.include(first ?? "", text);
 				assert.include(first ?? "", "pnpm add -D @effected/plugin");
@@ -617,7 +617,7 @@ describe("ConfigLoader.load", () => {
 					importModule: () => Promise.reject(refused),
 				}),
 			);
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			const [first, ...rest] = error.reason.split("\n");
 			assert.include(first ?? "", 'Expected a HostedSchema at ["hosted"]');
 			assert.include(first ?? "", "@effected/schemastore may be older than the tool's");
@@ -636,7 +636,7 @@ describe("ConfigLoader.load", () => {
 					importModule: () => Promise.reject({ message: 'defineConfig: Expected string at ["baseUrl"]' }),
 				}),
 			);
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.notInclude(error.reason, "may be older");
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.ts": "" }))),
 	);
@@ -651,7 +651,7 @@ describe("ConfigLoader.load", () => {
 						importModule: () => Promise.reject({ message: `Cannot find module '${name}'` }),
 					}),
 				);
-				assert.instanceOf(error, ConfigLoadError);
+				assert.instanceOf(error, SchemastoreConfigLoadError);
 				assert.notInclude(error.reason, "pnpm add");
 			}
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.ts": "" }))),
@@ -661,7 +661,7 @@ describe("ConfigLoader.load", () => {
 		Effect.gen(function* () {
 			// A directory wearing the config's name: it exists, and reading it fails.
 			const error = yield* Effect.flip(ConfigLoader.load({ explicit: "schemastore.config.ts", cwd: "/repo" }));
-			assert.instanceOf(error, ConfigLoadError);
+			assert.instanceOf(error, SchemastoreConfigLoadError);
 			assert.strictEqual(error.path, "/repo/schemastore.config.ts");
 		}).pipe(Effect.provide(platform({ "/repo/schemastore.config.ts/.keep": "" }))),
 	);

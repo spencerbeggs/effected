@@ -4,7 +4,7 @@ import type { InvalidRangeError } from "@effected/semver";
 import { SemVer } from "@effected/semver";
 import type { Layer } from "effect";
 import { Context, Effect, Schema } from "effect";
-import type { GitHubError, GitHubReleaseFeed } from "./GitHub.js";
+import type { GitHubReleaseFeed, GitHubReleaseFeedError } from "./GitHub.js";
 import { denoDefaults } from "./internal/defaults/deno.js";
 import type { GitHubRuntimeShape } from "./internal/githubRuntime.js";
 import { build } from "./internal/githubRuntime.js";
@@ -132,7 +132,7 @@ function mk<E extends FreshnessError, RIn>(
 	tag: Context.Key<DenoResolver, GitHubRuntimeShape>,
 	strategy: (
 		index: ReleaseIndex<DenoRelease>,
-		live: Effect.Effect<ReadonlyArray<DenoRelease>, GitHubError, GitHubReleaseFeed>,
+		live: Effect.Effect<ReadonlyArray<DenoRelease>, GitHubReleaseFeedError, GitHubReleaseFeed>,
 		offline: Effect.Effect<ReadonlyArray<DenoRelease>>,
 	) => Effect.Effect<void, E, RIn>,
 ): Layer.Layer<DenoResolver, never, RIn> {

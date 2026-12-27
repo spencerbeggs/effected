@@ -81,9 +81,9 @@ export {
 	type CliPromptTarget,
 } from "./CliPrompt.js";
 export {
+	type CliMainOptions,
 	CliRuntime,
 	type FailureDetails,
-	type MainOptions,
 	type RenderUsageErrorOptions,
 	type ReportFailuresOptions,
 	type UsageErrorDetails,
@@ -122,8 +122,6 @@ export {
 	type TreeNode,
 } from "./Doc.js";
 export {
-	type DurationWordsOptions,
-	type DurationWordsUnit,
 	type EscapePolicy,
 	Fmt,
 	type InvisiblePolicy,
@@ -134,7 +132,7 @@ export {
 	type SuggestOptions,
 	type TruncateOptions,
 } from "./Fmt.js";
-export { type AnnotationLevel, GithubAnnotation, type GithubAnnotationProperties } from "./GithubAnnotation.js";
+export { GithubAnnotation, type GithubAnnotationLevel, type GithubAnnotationProperties } from "./GithubAnnotation.js";
 export { type GlyphSelectOptions, type GlyphSet, Glyphs } from "./Glyphs.js";
 export { NotInteractive } from "./NotInteractive.js";
 export { Render, type RenderContext, type RenderContextOfOptions, type RenderContextOptions } from "./Render.js";

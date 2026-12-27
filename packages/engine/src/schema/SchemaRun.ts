@@ -20,7 +20,7 @@ import { SchemaFile } from "@effected/schemastore";
 import type { FileSystem, Path, PlatformError } from "effect";
 import { Effect, Layer, Option, Schema } from "effect";
 import { AjvValidator } from "./AjvValidator.js";
-import type { ConfigLoadError, ConfigNotFoundError, LoadedConfig } from "./ConfigLoader.js";
+import type { ConfigNotFoundError, LoadedConfig, SchemastoreConfigLoadError } from "./ConfigLoader.js";
 import { ConfigLoader } from "./ConfigLoader.js";
 import type {
 	CatalogDirError,
@@ -177,7 +177,7 @@ export class SchemaRun {
 		SchemaRunResult,
 		| ConflictingFlagsError
 		| ConfigNotFoundError
-		| ConfigLoadError
+		| SchemastoreConfigLoadError
 		| VersionMismatchError
 		| FrozenVersionMissingError
 		| FrozenVersionIdMismatchError

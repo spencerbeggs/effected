@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T23:27:19Z
+  at: 2026-12-27T00:19:09Z
 x-okfit-integrity:
   generated:
-    body: 0d719b36932256a2
+    body: b120ec8e9f7dc397
 ---
 
 # @effected/yaml
@@ -94,7 +94,7 @@ The lexer gives the mark no column, so indentation on line 0 is unaffected.
   `src/YamlDiagnostic.ts`), so a parse with no diagnostics never builds one.
 - `YamlToken` positions are `positionAt(token.offset)` over one index per
   tokenize (`tokensOf` in `src/YamlToken.ts`).
-- `LintContext.lines` are the index's lines (`lineText`, `lineStart`), the
+- `YamlLintContext.lines` are the index's lines (`lineText`, `lineStart`), the
   terminator stripped, the empty segment after a trailing line break
   dropped, none for `""`. The lint context builds ONE index for its lines,
   its tokens and its document's diagnostics, so a rule may index
@@ -157,7 +157,7 @@ re-exports; nothing else is public.
 - `YamlToken.ts` — the public positioned token stream: `YamlTokenKind`,
   `YamlToken`, and the `YamlTokens.tokenize` / `.stream` pair
   (`src/YamlToken.ts:65,119`).
-- `YamlLintRule.ts` — the lint model: `LintContext`, `LintLine`, `YamlRule`,
+- `YamlLintRule.ts` — the lint model: `YamlLintContext`, `LintLine`, `YamlRule`,
   `YamlLintSeverity`, `YamlLintDiagnostic`.
 - `YamlLint.ts` — the lint config and facade: `YamlLintRuleSetting`,
   `YamlLintConfig` and `YamlLint.run` / `.fix` / `.fixReport` / `.builtins`.

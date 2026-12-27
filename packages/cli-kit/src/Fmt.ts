@@ -1,8 +1,4 @@
-import type {
-	DurationWordsOptions as KitDurationWordsOptions,
-	DurationWordsUnit as KitDurationWordsUnit,
-	UntrustedTextSpan,
-} from "@effected/kit";
+import type { DurationWordsOptions, UntrustedTextSpan } from "@effected/kit";
 import { DurationWords, ErrorText, UntrustedText } from "@effected/kit";
 import { EditDistance } from "@effected/source";
 import { Duration, Option } from "effect";
@@ -57,20 +53,6 @@ export interface SuggestOptions {
 	/** The most edits a suggestion may be away from the input; `2` by default, as `effect/cli` uses. */
 	readonly maxDistance?: number | undefined;
 }
-
-/**
- * A unit {@link Fmt.durationWords} can write, largest first: `@effected/kit`'s `DurationWordsUnit`.
- *
- * @public
- */
-export type DurationWordsUnit = KitDurationWordsUnit;
-
-/**
- * Options for {@link Fmt.durationWords}: `@effected/kit`'s `DurationWordsOptions`.
- *
- * @public
- */
-export type DurationWordsOptions = KitDurationWordsOptions;
 
 /**
  * What happens to a character a reader cannot see, or that reorders what a reader sees.
@@ -359,7 +341,8 @@ export class Fmt {
 	 * milliseconds and a `bigint` nanoseconds, as in core. For the compact `1m 3s` form, use {@link Fmt.duration}.
 	 *
 	 * This IS `@effected/kit`'s `DurationWords.format`, so a library with no CLI dependency writes the same words; a
-	 * malformed option's `RangeError` names `DurationWords.format`.
+	 * malformed option's `RangeError` names `DurationWords.format`. The option types, `DurationWordsOptions` and
+	 * `DurationWordsUnit`, are exported by `@effected/kit`.
 	 *
 	 * ```ts
 	 * Fmt.durationWords(Duration.minutes(150)) // => "2 hours 30 minutes"

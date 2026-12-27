@@ -497,7 +497,24 @@ EOF
 	_entry "$LEDGER_FIX" 0001 breaking typed effect 4.1.0 '4\\\\d'
 	run node "$SCRIPTS/applicable.mjs" --check --ledger "$LEDGER_FIX"
 	[ "$status" -eq 1 ]
-	[[ "$output" == *'uses \d, which git grep -E does not support'* ]]
+	[[ "$output" == *'uses \d, which git grep -E does not support; write [0-9] instead'* ]]
+}
+
+@test "--check rejects each word-boundary escape in detect, says why and what to write instead" {
+	local escape
+	for escape in b B '<' '>'; do
+		_entry "$LEDGER_FIX" 0001 breaking typed effect 4.1.0 "Crypto\\\\$escape"
+		run node "$SCRIPTS/applicable.mjs" --check --ledger "$LEDGER_FIX"
+		echo "$output"
+		[ "$status" -eq 1 ]
+		[[ "$output" == *"uses \\$escape, which git grep -E does not support; macOS git ignores it"* ]]
+		[[ "$output" == *"such as [^A-Za-z0-9_]"* ]]
+	done
+	# The spelling the message recommends is accepted.
+	_entry "$LEDGER_FIX" 0001 breaking typed effect 4.1.0 '(^|[^A-Za-z0-9_])Crypto[^A-Za-z0-9_]'
+	run node "$SCRIPTS/applicable.mjs" --check --ledger "$LEDGER_FIX"
+	echo "$output"
+	[ "$status" -eq 0 ]
 }
 
 @test "frontmatter: block lists decode like flow lists, and a quoted # is part of the value" {

@@ -10,8 +10,8 @@
 | `ClosingKeyword` | TypeAlias | One of the nine documented closing keywords, in canonical lowercase form. | |
 | `ClosingList` | Interface | The issues a closing-list line names, per `parseClosingList`. | |
 | `HarvestedReferenceList` | Interface | A reference list harvested out of running text by `harvestReferenceLists`, with the offsets a prose harvest needs. | |
+| `IssueKeywordFamily` | TypeAlias | The four keyword families: the twelve keywords collapsed to their stems. | |
 | `IssueReference` | Interface | One closing reference found in prose by `harvestIssueReferences`. | |
-| `KeywordFamily` | TypeAlias | The four keyword families: the twelve keywords collapsed to their stems. | |
 | `REFERENCE_KEYWORDS` | Variable | The non-closing reference keywords the list dialect accepts, lowercased. | the non-closing reference keywords ref, refs, references |
 | `ReferenceKeyword` | TypeAlias | One of the non-closing reference keywords, in canonical lowercase form. | |
 | `ReferenceList` | Interface | The issues a reference-list line names, per `parseReferenceList`. | |

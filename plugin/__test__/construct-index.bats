@@ -346,28 +346,53 @@ _fixture_pkg() {
 	grep -qF 'A `Cls`, `Face`, `Alias`, `Space`, `Value`, `run`, `over`, `Member.member`, `Outer.inner`, `a label` and `Plain.path`.' "$BATS_TEST_TMPDIR/out-links/links.md"
 }
 
-@test "check warns about a value export name two packages share, and still passes" {
-	local repo="$BATS_TEST_TMPDIR/dups"
-	_fixture_pkg "$repo" one '[{"kind":"Function","name":"shared"},{"kind":"Interface","name":"Shape"}]'
-	_fixture_pkg "$repo" two '[{"kind":"Class","name":"shared"},{"kind":"Interface","name":"Shape"}]'
+# Runs check over $1 with no annotations.
+_check_dups() {
 	printf '{}\n' > "$BATS_TEST_TMPDIR/none.json"
-	run node "$GEN" check --packages "$repo" --annotations "$BATS_TEST_TMPDIR/none.json"
-	[ "$status" -eq 0 ]
-	[[ "$output" == *'warning: duplicate export name `shared`: @effected/one, @effected/two'* ]]
-	# a name that is a type alone in both is not a value export
-	[[ "$output" != *"Shape"* ]]
+	run node "$GEN" check --packages "$1" --annotations "$BATS_TEST_TMPDIR/none.json"
+	echo "$output"
 }
 
-@test "check is silent about an allowed duplicate until a further package takes the name" {
+@test "check fails on a value export name two packages share, naming each kind" {
+	local repo="$BATS_TEST_TMPDIR/dups"
+	_fixture_pkg "$repo" one '[{"kind":"Function","name":"shared"},{"kind":"Function","name":"alone"}]'
+	_fixture_pkg "$repo" two '[{"kind":"Class","name":"shared"}]'
+	_check_dups "$repo"
+	[ "$status" -eq 1 ]
+	[[ "$output" == *'duplicate export name `shared`: @effected/one (Function), @effected/two (Class)'* ]]
+	# a name one package exports is no duplicate
+	[[ "$output" != *"alone"* ]]
+}
+
+@test "check fails on an interface two packages share, naming both kinds" {
+	local repo="$BATS_TEST_TMPDIR/dup-types"
+	_fixture_pkg "$repo" one '[{"kind":"Interface","name":"Shape"}]'
+	_fixture_pkg "$repo" two '[{"kind":"Interface","name":"Shape"}]'
+	_check_dups "$repo"
+	[ "$status" -eq 1 ]
+	[[ "$output" == *'duplicate export name `Shape`: @effected/one (Interface), @effected/two (Interface)'* ]]
+}
+
+@test "check fails on a value in one package and a type alias in another, printing a merged row's kinds" {
+	local repo="$BATS_TEST_TMPDIR/dup-mixed"
+	_fixture_pkg "$repo" one '[{"kind":"TypeAlias","name":"Level"},{"kind":"Variable","name":"Level"}]'
+	_fixture_pkg "$repo" two '[{"kind":"TypeAlias","name":"Level"}]'
+	_check_dups "$repo"
+	[ "$status" -eq 1 ]
+	[[ "$output" == *'duplicate export name `Level`: @effected/one (Variable + TypeAlias), @effected/two (TypeAlias)'* ]]
+}
+
+@test "check is silent about an allowed duplicate, value or type, until a further package takes the name" {
 	local repo="$BATS_TEST_TMPDIR/allowed"
-	local members='[{"kind":"Class","name":"HostedSchema"}]'
+	local members='[{"kind":"Class","name":"HostedSchema"},{"kind":"Interface","name":"CatalogInput"}]'
 	_fixture_pkg "$repo" plugin "$members"
 	_fixture_pkg "$repo" schemastore "$members"
-	printf '{}\n' > "$BATS_TEST_TMPDIR/none.json"
-	run node "$GEN" check --packages "$repo" --annotations "$BATS_TEST_TMPDIR/none.json"
+	_check_dups "$repo"
 	[ "$status" -eq 0 ]
 	[[ "$output" != *"duplicate export name"* ]]
-	_fixture_pkg "$repo" third "$members"
-	run node "$GEN" check --packages "$repo" --annotations "$BATS_TEST_TMPDIR/none.json"
-	[[ "$output" == *'duplicate export name `HostedSchema`: @effected/plugin, @effected/schemastore, @effected/third'* ]]
+	_fixture_pkg "$repo" third '[{"kind":"Class","name":"HostedSchema"},{"kind":"TypeAlias","name":"CatalogInput"}]'
+	_check_dups "$repo"
+	[ "$status" -eq 1 ]
+	[[ "$output" == *'duplicate export name `HostedSchema`: @effected/plugin (Class), @effected/schemastore (Class), @effected/third (Class)'* ]]
+	[[ "$output" == *'duplicate export name `CatalogInput`: @effected/plugin (Interface), @effected/schemastore (Interface), @effected/third (TypeAlias)'* ]]
 }

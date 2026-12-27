@@ -23,10 +23,10 @@ sources:
     resource: applicable.mjs fixture probe of floor membership on 2026-11-05
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-20T01:58:37Z
+  at: 2026-12-27T00:19:09Z
 x-okfit-integrity:
   generated:
-    body: 1551cc65700c8e50
+    body: e4d0a1f6607d798e
 ---
 
 # An upgrade-ledger entry is one change, selected by the versions a consumer's upgrade crosses
@@ -101,7 +101,9 @@ lines of `okf/` while `4\.0\.\d` matched none.[^ere-probe] So `--check`
 does two things: it compiles each pattern, and it refuses `\d`, `\D`,
 `\s`, `\S`, `\w`, `\W`, `\b`, `\B`, `\<`, `\>` and `(?`
 lookaround or groups. Write `[0-9]`, `[[:space:]]` and plain alternation
-instead. Neither check proves that a pattern finds the old shape, or that it
+instead. macOS `git grep -E` silently ignores the word-boundary escapes
+(`\b`, `\B`, `\<`, `\>`), so write the neighbouring character out, as
+`[^A-Za-z0-9_]` or `(^|[^A-Za-z0-9_])`. Neither check proves that a pattern finds the old shape, or that it
 avoids matching everything. Prove each pattern against a real call site, and
 against this repository, before you commit it.
 

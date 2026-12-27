@@ -77,23 +77,29 @@ _set_line() {
 	' "$FX/src/Mod.ts" "$1" "$2"
 }
 
-# _pick_anchor — set FILE, ANCHOR, SOURCE and LINE from a manifest entry whose
-# skill file writes its token exactly once. The controls that break a citation
-# take whichever entry comes first, so no skill page is pinned to carry one.
+# _pick_anchor [condition] — set FILE, ANCHOR, SOURCE, LINE and END (a range's
+# last line, else empty) from the first manifest entry whose skill file writes
+# its token exactly once and that meets the condition, a JS expression over the
+# entry `a` (default: it cites one line). The controls that break a citation
+# take whichever entry that is, so no skill page is pinned to carry one.
 _pick_anchor() {
 	local picked
 	picked="$(node -e '
 		const fs = require("node:fs");
-		const [manifest, skills] = process.argv.slice(1);
+		const [manifest, skills, condition] = process.argv.slice(1);
+		const range = (a) => /:\d+-\d+$/.test(a.anchor);
+		const meets = new Function("a", "range", `return (${condition});`);
 		const entry = JSON.parse(fs.readFileSync(manifest, "utf8")).anchors.find((a) => {
-			if (!/^[\w/.-]+\.ts:\d+$/.test(a.anchor) || (a.occurrences ?? 1) !== 1) return false;
+			if (!/^[\w/.-]+\.ts:\d+(-\d+)?$/.test(a.anchor) || (a.occurrences ?? 1) !== 1) return false;
+			if (!meets(a, range)) return false;
 			const page = `${skills}/${a.file}`;
 			return fs.existsSync(page) && fs.readFileSync(page, "utf8").split(a.anchor).length === 2;
 		});
-		if (entry === undefined) throw new Error("no manifest entry is written exactly once in its skill file");
-		console.log([entry.file, entry.anchor, entry.source, entry.anchor.split(":")[1]].join("\t"));
-	' "$MANIFEST" "$PLUGIN_ROOT/skills")" || return 1
-	IFS=$'\t' read -r FILE ANCHOR SOURCE LINE <<<"$picked"
+		if (entry === undefined) throw new Error(`no manifest entry written exactly once in its skill file meets ${condition}`);
+		const [line, end = ""] = entry.anchor.split(":")[1].split("-");
+		console.log([entry.file, entry.anchor, entry.source, line, end].join("\t"));
+	' "$MANIFEST" "$PLUGIN_ROOT/skills" "${1:-!range(a)}")" || return 1
+	IFS=$'\t' read -r FILE ANCHOR SOURCE LINE END <<<"$picked"
 }
 
 @test "the helper, the re-deriver and the manifest exist" {
@@ -164,109 +170,124 @@ _pick_anchor() {
 
 @test "negative control: an anchor missing from the manifest fails" {
 	local mutated="$BATS_TEST_TMPDIR/manifest.json"
-	_edit_manifest "$MANIFEST" "$mutated" '
-		m.anchors = m.anchors.filter((a) => !(a.file === "effect-cli-and-mcp/references/cli/gotchas.md" && a.anchor === "cli/Command.ts:1697"));
+	_pick_anchor
+	FILE="$FILE" ANCHOR="$ANCHOR" _edit_manifest "$MANIFEST" "$mutated" '
+		m.anchors = m.anchors.filter((a) => !(a.file === process.env.FILE && a.anchor === process.env.ANCHOR));
 	'
 	run node "$HELPER" --repo "$REPO_ROOT" --manifest "$mutated"
 	echo "$output"
 	[ "$status" -eq 1 ]
-	[[ "$output" == *"FAIL effect-cli-and-mcp/references/cli/gotchas.md: anchor cli/Command.ts:1697 is not in the manifest"* ]]
+	[[ "$output" == *"FAIL $FILE: anchor $ANCHOR is not in the manifest"* ]]
 }
 
-@test "negative control: a new citation in a skill the old scope never covered fails coverage" {
+@test "negative control: a citation in a page no manifest entry names fails coverage" {
 	local skills="$BATS_TEST_TMPDIR/skills"
 	_copy_skills "$skills"
-	printf '\nSee `Effect.ts:4242` for the details.\n' >>"$skills/effect/references/idioms.md"
+	mkdir -p "$skills/brand-new/references"
+	printf '# New\n\nSee `Effect.ts:4242` for the details.\n' >"$skills/brand-new/references/page.md"
 	run node "$HELPER" --repo "$REPO_ROOT" --skills "$skills"
 	echo "$output"
 	[ "$status" -eq 1 ]
-	[[ "$output" == *"FAIL effect/references/idioms.md: anchor Effect.ts:4242 is not in the manifest"* ]]
+	[[ "$output" == *"FAIL brand-new/references/page.md: anchor Effect.ts:4242 is not in the manifest"* ]]
 }
 
 @test "negative control: a range whose end line has no symbol fails" {
 	local mutated="$BATS_TEST_TMPDIR/manifest.json"
-	_edit_manifest "$MANIFEST" "$mutated" '
-		const e = m.anchors.find((a) => a.anchor === "Logger.ts:968-1018");
-		delete e.symbols["1018"];
+	_pick_anchor 'range(a)'
+	FILE="$FILE" ANCHOR="$ANCHOR" END="$END" _edit_manifest "$MANIFEST" "$mutated" '
+		const e = m.anchors.find((a) => a.file === process.env.FILE && a.anchor === process.env.ANCHOR);
+		if (e.symbols[process.env.END] === undefined) throw new Error("the picked range has no end symbol to remove");
+		delete e.symbols[process.env.END];
 	'
 	run node "$HELPER" --repo "$REPO_ROOT" --manifest "$mutated"
 	echo "$output"
 	[ "$status" -eq 1 ]
-	[[ "$output" == *"FAIL effect/references/observability/custom-loggers.md: Logger.ts:968-1018 -> range end 1018 has no symbol in the manifest"* ]]
+	[[ "$output" == *"FAIL $FILE: $ANCHOR -> range end $END has no symbol in the manifest"* ]]
 }
 
 @test "negative control: a symbol on a comment line fails unless the entry says comment" {
 	local mutated="$BATS_TEST_TMPDIR/manifest.json"
-	_edit_manifest "$MANIFEST" "$mutated" '
-		const e = m.anchors.find((a) => a.file === "effect/references/module-index.md" && a.anchor === "Cache.ts:4");
-		if (e.comment !== true) throw new Error("fixture drift: Cache.ts:4 is no longer a docstring quote");
+	_pick_anchor '!range(a) && a.comment === true'
+	FILE="$FILE" ANCHOR="$ANCHOR" _edit_manifest "$MANIFEST" "$mutated" '
+		const e = m.anchors.find((a) => a.file === process.env.FILE && a.anchor === process.env.ANCHOR);
 		delete e.comment;
 	'
 	run node "$HELPER" --repo "$REPO_ROOT" --manifest "$mutated"
 	echo "$output"
 	[ "$status" -eq 1 ]
-	[[ "$output" == *"FAIL effect/references/module-index.md: Cache.ts:4 -> effect:Cache.ts:4 is a comment line"* ]]
+	[[ "$output" == *"FAIL $FILE: $ANCHOR -> $SOURCE:$LINE is a comment line"* ]]
 }
 
 @test "negative control: a bare :NNN citation that names no file fails" {
 	local skills="$BATS_TEST_TMPDIR/skills"
 	_copy_skills "$skills"
-	printf '\nThe docstring at :2424 says so.\n' >>"$skills/effect/references/idioms.md"
+	_pick_anchor
+	printf '\nThe docstring at :2424 says so.\n' >>"$skills/$FILE"
 	run node "$HELPER" --repo "$REPO_ROOT" --skills "$skills"
 	echo "$output"
 	[ "$status" -eq 1 ]
-	[[ "$output" == *"FAIL effect/references/idioms.md:"*": bare citation :2424 names no file"* ]]
+	[[ "$output" == *"FAIL $FILE:"*": bare citation :2424 names no file"* ]]
 }
 
 @test "negative control: a prose line citation beside a named file fails" {
 	local skills="$BATS_TEST_TMPDIR/skills"
 	_copy_skills "$skills"
-	printf '\nIn `src/Logger.ts`, `consoleJson` is at 992.\n' >>"$skills/effect/references/idioms.md"
+	_pick_anchor
+	printf '\nIn `src/Logger.ts`, `consoleJson` is at 992.\n' >>"$skills/$FILE"
 	run node "$HELPER" --repo "$REPO_ROOT" --skills "$skills"
 	echo "$output"
 	[ "$status" -eq 1 ]
-	[[ "$output" == *'FAIL effect/references/idioms.md:'*': prose citation "at 992" is unchecked'* ]]
+	[[ "$output" == *"FAIL $FILE:"*': prose citation "at 992" is unchecked'* ]]
 }
 
 @test "negative control: a second occurrence of a listed token fails until the manifest counts it" {
 	local skills="$BATS_TEST_TMPDIR/skills"
 	_copy_skills "$skills"
-	# index.ts:195 is listed once for this file; a new, false claim reuses it.
-	[ "$(grep -o 'index.ts:195' "$skills/effect/references/source-lookup.md" | wc -l | tr -d ' ')" -eq 1 ]
-	printf '\nThe vitest `layer` helper is declared at `index.ts:195`.\n' >>"$skills/effect/references/source-lookup.md"
+	# The token is listed once for its file; a new, false claim reuses it.
+	_pick_anchor
+	[ "$(grep -oF "$ANCHOR" "$skills/$FILE" | wc -l | tr -d ' ')" -eq 1 ]
+	printf '\nThe `noSuchHelper` function is declared at `%s`.\n' "$ANCHOR" >>"$skills/$FILE"
 	run node "$HELPER" --repo "$REPO_ROOT" --skills "$skills"
 	echo "$output"
 	[ "$status" -eq 1 ]
-	[[ "$output" == *"FAIL effect/references/source-lookup.md: anchor index.ts:195 occurs 2 times but the manifest declares 1"* ]]
+	[[ "$output" == *"FAIL $FILE: anchor $ANCHOR occurs 2 times but the manifest declares 1"* ]]
 }
 
 @test "negative control: a token whose path is not its entry's source fails" {
 	local mutated="$BATS_TEST_TMPDIR/manifest.json"
-	_edit_manifest "$MANIFEST" "$mutated" '
-		m.anchors.find((a) => a.anchor === "Logger.ts:968-1018").source = "effect:Layer.ts";
-	'
+	local other
+	_pick_anchor
+	# Another entry's source with a different file name, so the wrong source is a real one.
+	other="$(FILE="$FILE" ANCHOR="$ANCHOR" _edit_manifest "$MANIFEST" "$mutated" '
+		const base = (source) => source.split(/[:/]/).at(-1);
+		const e = m.anchors.find((a) => a.file === process.env.FILE && a.anchor === process.env.ANCHOR);
+		e.source = m.anchors.find((a) => base(a.source) !== base(e.source)).source;
+		console.log(e.source);
+	')"
+	[ -n "$other" ]
 	run node "$HELPER" --repo "$REPO_ROOT" --manifest "$mutated"
 	echo "$output"
 	[ "$status" -eq 1 ]
-	[[ "$output" == *"FAIL effect/references/observability/custom-loggers.md: Logger.ts:968-1018 -> the token names Logger.ts, but the entry checks effect:Layer.ts"* ]]
+	[[ "$output" == *"FAIL $FILE: $ANCHOR -> the token names ${ANCHOR%:*}, but the entry checks $other"* ]]
 }
 
-@test "a trailing comma does not make a second token: X.ts:164, and X.ts:164 share one entry" {
+@test "a trailing comma does not make a second token: X.ts:N, and X.ts:N share one entry" {
 	local skills="$BATS_TEST_TMPDIR/skills"
 	_copy_skills "$skills"
-	# The real tree writes the comma form; add the bare form beside it.
-	grep -q 'PlatformError.ts:164,' "$skills/effect/references/idioms.md"
-	printf '\nAgain: `PlatformError.ts:164`.\n' >>"$skills/effect/references/idioms.md"
-	# Both spellings count against the one entry: the bare form is a second
-	# occurrence of it, not an unlisted token of its own.
+	# Add both spellings beside the one the page already writes.
+	_pick_anchor
+	printf '\nSee (%s, among others), and again `%s`.\n' "$ANCHOR" "$ANCHOR" >>"$skills/$FILE"
+	grep -qF "$ANCHOR," "$skills/$FILE"
+	# Both count against the one entry: each is a further occurrence of it, not
+	# an unlisted token of its own.
 	run node "$HELPER" --repo "$REPO_ROOT" --skills "$skills"
 	echo "$output"
-	[[ "$output" == *"FAIL effect/references/idioms.md: anchor PlatformError.ts:164 occurs 2 times but the manifest declares 1"* ]]
+	[[ "$output" == *"FAIL $FILE: anchor $ANCHOR occurs 3 times but the manifest declares 1"* ]]
 	[[ "$output" != *"is not in the manifest"* ]]
-	# Once the manifest counts both, the tree is clean.
+	# Once the manifest counts them all, the tree is clean.
 	local mutated="$BATS_TEST_TMPDIR/manifest.json"
-	_edit_manifest "$MANIFEST" "$mutated" '
-		m.anchors.find((a) => a.file === "effect/references/idioms.md" && a.anchor === "PlatformError.ts:164").occurrences = 2;
+	FILE="$FILE" ANCHOR="$ANCHOR" _edit_manifest "$MANIFEST" "$mutated" '
+		m.anchors.find((a) => a.file === process.env.FILE && a.anchor === process.env.ANCHOR).occurrences = 3;
 	'
 	run node "$HELPER" --repo "$REPO_ROOT" --skills "$skills" --manifest "$mutated"
 	echo "$output"

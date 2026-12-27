@@ -246,6 +246,23 @@ function scalarOrList(raw) {
 
 const ENTRY_FILE = /^(\d{4})-[a-z0-9-]+\.md$/;
 
+const ERE_CLASS = {
+	"\\d": "[0-9]",
+	"\\D": "[^0-9]",
+	"\\s": "[[:space:]]",
+	"\\S": "[^[:space:]]",
+	"\\w": "[A-Za-z0-9_]",
+	"\\W": "[^A-Za-z0-9_]",
+};
+
+/** Why a construct finds nothing under `git grep -E`, and what to write instead. */
+function ereAdvice(construct) {
+	if (construct === "(?") return "write plain groups and alternation instead";
+	const spelled = ERE_CLASS[construct];
+	if (spelled !== undefined) return `write ${spelled} instead`;
+	return "macOS git ignores it and the pattern silently matches nothing there; write the neighbouring character instead, such as [^A-Za-z0-9_] or (^|[^A-Za-z0-9_])";
+}
+
 /** Validate one entry; returns a list of problems (empty when valid). */
 export function entryProblems(file, parsed) {
 	const problems = [];
@@ -284,10 +301,13 @@ export function entryProblems(file, parsed) {
 		}
 		// `git grep -E` is POSIX extended syntax: these escapes and lookaround
 		// compile in JavaScript but match nothing there, so the entry would find no
-		// hits silently. Spell them `[0-9]`, `[[:space:]]`, `[A-Za-z0-9_]`.
+		// hits silently. A word boundary is the easy one to miss: GNU's regex
+		// library accepts it, so a pattern proved on Linux matches nothing on macOS.
 		const unsupported = /\\[dDsSwWbB<>]|\(\?/.exec(pattern);
 		if (unsupported) {
-			at(`detect pattern ${JSON.stringify(pattern)} uses ${unsupported[0]}, which git grep -E does not support`);
+			at(
+				`detect pattern ${JSON.stringify(pattern)} uses ${unsupported[0]}, which git grep -E does not support; ${ereAdvice(unsupported[0])}`,
+			);
 		}
 	}
 	for (const path of Array.isArray(data.exclude) ? data.exclude : []) {

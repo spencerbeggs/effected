@@ -69,7 +69,7 @@ reads the same decision, so a program driving the library and the
 ### The `published` key is gone
 
 A `published` key — `true` or `false` — fails `defineConfig`, so the command
-exits `2` with `ConfigLoadError`, naming `drift` and its presets. The renamed
+exits `2` with `SchemastoreConfigLoadError`, naming `drift` and its presets. The renamed
 `drift: "allow"` fails the same way, naming `"open"`. To migrate:
 
 - `published: false`, or no `published` on a schema that should keep

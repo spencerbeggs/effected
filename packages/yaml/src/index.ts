@@ -71,7 +71,7 @@ export {
 	YamlLintRuleSetting,
 	YamlStyleConflictError,
 } from "./YamlLint.js";
-export type { LintContext, LintLine, StyleObservation, YamlRule } from "./YamlLintRule.js";
+export type { LintLine, StyleObservation, YamlLintContext, YamlRule } from "./YamlLintRule.js";
 export { StyleFloor, StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "./YamlLintRule.js";
 export type { YamlAliasEncoded, YamlMapEncoded, YamlScalarEncoded, YamlSeqEncoded } from "./YamlNode.js";
 export {

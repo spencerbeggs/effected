@@ -4,10 +4,10 @@
 
 import { CliRuntime } from "@effected/cli-kit";
 import type {
-	ConfigLoadError,
 	MissingSchemaRefError,
 	PayloadError,
 	SchemaResolutionError,
+	SchemastoreConfigLoadError,
 	VersionMismatchError,
 } from "@effected/engine/schema";
 import { SchemaValidate, ValidateReport } from "@effected/engine/schema";
@@ -31,7 +31,7 @@ import { configArgument, formatFlag, ignoreVersionMismatchFlag } from "./flags.j
 export type SchemaValidateError =
 	| ValidationFailedError
 	| NoConfigError
-	| ConfigLoadError
+	| SchemastoreConfigLoadError
 	| ConflictingLevelError
 	| VersionMismatchError
 	| PayloadError
