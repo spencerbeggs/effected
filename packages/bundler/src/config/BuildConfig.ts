@@ -609,10 +609,17 @@ export class PackageBuildConfig extends Schema.Class<PackageBuildConfig>("Packag
 		 *
 		 * @remarks
 		 * A mark goes on a call or `new` in a variable initializer, a default export, a class's `extends` or a static field,
-		 * and never on a bare statement or inside a function. A bound call made for its effect,
-		 * `export const registered = register(x)`, then vanishes from a consumer that does not read the binding, so list its
-		 * module, as a path relative to the package, in `exclude`. An output file that holds another package's code or an
-		 * excluded module is left unmarked whole.
+		 * and never on a bare statement or inside a function. An output file that holds another package's code or an
+		 * excluded module is left unmarked whole, and so is every loose file.
+		 *
+		 * A bound call made for its effect vanishes from a consumer that does not read the binding:
+		 * `export const registered = register(x)`, or an `Object.assign(target, …)` or `Object.defineProperty(target, …)`
+		 * whose target is used elsewhere and then lacks the change. List its module in `exclude`, as a path relative to the
+		 * package, or make the call a statement of its own.
+		 *
+		 * A mark covers a call, not the property reads among its arguments. A class whose fields read a property of an
+		 * imported namespace, such as a `Schema.Class` or a `Schema.TaggedError` with a `Schema.String` field, is kept,
+		 * marked or not, by a bundler that treats such a read as an effect: esbuild, and rolldown with `minify: false`.
 		 */
 		pureCalls: Schema.Union([
 			Schema.Boolean,
@@ -629,7 +636,7 @@ export class PackageBuildConfig extends Schema.Class<PackageBuildConfig>("Packag
 		])
 			.annotate({
 				description:
-					"Marks each call the published JavaScript binds while it loads as pure, so a consumer's bundler can drop the ones it never uses. true marks every module; a table's exclude names the modules that bind a call made for its effect.",
+					"Marks each call the published JavaScript binds while it loads as pure, so a consumer's bundler can drop the ones it never uses. true marks every module but no loose file. A call made for its effect, such as register(x), Object.assign(target, ...) or Object.defineProperty(target, ...) in an initializer, is dropped too when its binding is unused: name its module in a table's exclude. A class whose fields read an imported namespace's properties, such as a Schema.Class with Schema.String fields, is still kept by a bundler that treats a property read as an effect.",
 				default: false,
 			})
 			.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),

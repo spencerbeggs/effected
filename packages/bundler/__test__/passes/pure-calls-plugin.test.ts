@@ -147,6 +147,15 @@ describe("the calls a module binds while it loads", () => {
 		await assertMarks(`const a = \`\${@f()}\`, b = f\`x\${@g()}\`;`);
 	});
 
+	it("a call whose callee only makes or reads a value", async () => {
+		await assertMarks('const a = @(0, e.dual)(2); const b = @a().b(); const c = @Context.Service()("id");');
+		await assertMarks(
+			"const a = @new Foo().bar(); const b = @a?.().b?.(); const c = @f`x`.g(); const d = @import.meta.resolve('x');",
+		);
+		await assertMarks("class A extends B { static a = @super.make(); static b = @this.make().c(); }");
+		await assertMarks("const a = @make(async () => { await init(); x = 1; }).b(await init());");
+	});
+
 	it("an immediately invoked function, whose body is its own", async () => {
 		await assertMarks("const a = @(() => { const b = register(); return b; })(); const c = (@function () { d(); }());");
 	});
@@ -157,7 +166,7 @@ describe("the calls it leaves alone", () => {
 		await assertMarks(
 			"register(); register(make()); new Thing(); a = make(); if (on()) off(); for (const x of xs()) y(x);",
 		);
-		await assertMarks("const a = (register(), @make());");
+		await assertMarks("const a = (register(), @make()), b = void register();");
 	});
 
 	it("a call in a function, a default parameter or a method", async () => {
@@ -168,6 +177,43 @@ describe("the calls it leaves alone", () => {
 
 	it("an awaited call, whose waiting is an effect", async () => {
 		await assertMarks("const a = await init(); const b = @wrap(await init(make()));");
+	});
+
+	it("a call whose callee does something of its own, which a mark would drop with it", async () => {
+		// Nothing in these is marked, though several hold a call that starts where the outer one does.
+		for (const callee of [
+			"(await init()).db",
+			'(await import("./x")).make',
+			'import("./x").then',
+			"make(await init()).db",
+			"make(await init())",
+			"make(x++).db",
+			"(x = register()).foo",
+			"o[x++]",
+			"(delete o.x, make)",
+			"make(void register()).db",
+			"make(class { static { register(); } }).db",
+			"new (await init())",
+		]) {
+			await assertMarks(`const a = ${callee}();`);
+		}
+		await assertMarks("class A extends (await init()).Base() {}");
+		await assertMarks("const a = (register(), make)();");
+		await assertMarks("const a = (new Thing(), make)();");
+		for (const code of [
+			'const a = require("x").make();',
+			'const a = require("x")("y");',
+			'const a = make(require("x")).y();',
+		]) {
+			assert.strictEqual(await markedChunk(code, { fileName: "main.cjs" }, "cjs"), code);
+		}
+		// The arguments are kept whatever the mark says, so they are read on their own.
+		await assertMarks("const a = (await init()).db(@make());");
+		await assertMarks("const a = (@make(await init())).db();");
+	});
+
+	it("an assignment's value, which another binding holds", async () => {
+		await assertMarks("const a = (x = register()); const b = (o.x = register());");
 	});
 
 	it("a require, which is an import", async () => {

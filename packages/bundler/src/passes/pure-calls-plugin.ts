@@ -29,8 +29,55 @@ export interface PureMark {
 	readonly callee: string;
 }
 
+/** What evaluating `node` evaluates in turn: nothing of a function's body, a method's or an instance field's value. */
+const evaluated = (node: AstNode): ReadonlyArray<unknown> => {
+	switch (node.type) {
+		case "FunctionDeclaration":
+		case "FunctionExpression":
+		case "ArrowFunctionExpression":
+			return [];
+		case "MethodDefinition":
+		case "PropertyDefinition":
+		case "AccessorProperty":
+			return [
+				...(node.computed === true ? [node.key] : []),
+				...(node.static === true && node.type !== "MethodDefinition" ? [node.value] : []),
+			];
+		default:
+			return Object.values(node).flat();
+	}
+};
+
+/** Whether evaluating `node` evaluates a node `test` accepts. */
+const holds = (node: unknown, test: (node: AstNode) => boolean): boolean =>
+	isNode(node) && (test(node) || evaluated(node).some((child) => holds(child, test)));
+
 /** `require("x")` is how a `.cjs` spells an import, and the module it loads may be wanted for that alone. */
-const isRequire = (call: AstNode): boolean => isNode(call.callee) && call.callee.name === "require";
+const isRequire = (node: AstNode): boolean =>
+	node.type === "CallExpression" && isNode(node.callee) && node.callee.name === "require";
+
+const isCall = (node: AstNode): boolean =>
+	node.type === "CallExpression" || node.type === "NewExpression" || node.type === "TaggedTemplateExpression";
+
+/** The operands of a comma or a `void` whose value nothing takes. */
+const discarded = (node: AstNode): ReadonlyArray<unknown> => {
+	if (node.type === "SequenceExpression") return (node.expressions as ReadonlyArray<unknown>).slice(0, -1);
+	return node.type === "UnaryExpression" && node.operator === "void" ? [node.argument] : [];
+};
+
+/**
+ * Whether `node` itself, and not a call whose value something takes, does what must happen even when no one uses the
+ * call around it.
+ */
+const isEffect = (node: AstNode): boolean =>
+	node.type === "AwaitExpression" ||
+	node.type === "ImportExpression" ||
+	node.type === "AssignmentExpression" ||
+	node.type === "UpdateExpression" ||
+	node.type === "StaticBlock" ||
+	(node.type === "UnaryExpression" && node.operator === "delete") ||
+	isRequire(node) ||
+	discarded(node).some((operand) => holds(operand, isCall));
 
 /**
  * The calls and `new`s a module evaluates while it loads whose result is bound, in order: those in a variable
@@ -38,33 +85,34 @@ const isRequire = (call: AstNode): boolean => isNode(call.callee) && call.callee
  *
  * @remarks
  * A call whose value nothing takes is there for its effect and is left alone: a bare statement, every operand of a comma
- * but the last, an awaited call, a `static` block. So is one inside a function, which does not run at load; an
- * immediately invoked function is marked as the call it is, and its body is not read.
+ * but the last, an awaited call, a `static` block. So is an assignment's right side, which another binding holds, and a
+ * call inside a function, which does not run at load; an immediately invoked function is marked as the call it is, and
+ * its body is not read.
+ *
+ * A bundler that drops a marked call keeps its arguments' effects and drops its callee whole. So a call whose callee
+ * holds an effect, as in `(await init()).db()`, is left alone too. A call in the callee, as in `a().b()`, is no such
+ * effect: its value is taken, and one mark covers the chain.
  *
  * @param ast - The program rolldown's parser makes of `code`.
  */
 export const pureMarks = (code: string, ast: unknown): ReadonlyArray<PureMark> => {
-	// By offset: the two calls of `a()()` start at one place, and one mark there covers both.
-	const marks = new Map<number, PureMark>();
-	const children = (node: AstNode, bound: boolean): void => {
-		for (const value of Object.values(node)) {
-			if (Array.isArray(value)) for (const item of value) visit(item, bound);
-			else visit(value, bound);
-		}
-	};
+	const marks: Array<PureMark> = [];
+	// The calls of `a().b()` start at one place, and a mark there is the outermost one's. That one is met first and
+	// decides for all of them.
+	const decided = new Set<number>();
 	const visit = (node: unknown, bound: boolean): void => {
 		if (!isNode(node)) return;
+		const children = (inherited: boolean): void => {
+			for (const child of evaluated(node)) visit(child, inherited);
+		};
 		switch (node.type) {
-			case "FunctionDeclaration":
-			case "FunctionExpression":
-			case "ArrowFunctionExpression":
 			case "StaticBlock":
 				return;
-			case "MethodDefinition":
 			case "PropertyDefinition":
 			case "AccessorProperty":
-				if (node.computed === true) visit(node.key, true);
-				if (node.static === true && node.type !== "MethodDefinition") visit(node.value, true);
+			case "MethodDefinition":
+			case "ExportDefaultDeclaration":
+				children(true);
 				return;
 			case "ClassDeclaration":
 			case "ClassExpression":
@@ -74,35 +122,30 @@ export const pureMarks = (code: string, ast: unknown): ReadonlyArray<PureMark> =
 			case "VariableDeclarator":
 				visit(node.init, true);
 				return;
-			case "ExportDefaultDeclaration":
-				visit(node.declaration, true);
-				return;
 			case "AwaitExpression":
-				visit(node.argument, false);
+			case "AssignmentExpression":
+				children(false);
 				return;
-			case "SequenceExpression": {
-				const expressions = node.expressions as ReadonlyArray<unknown>;
-				for (const [index, expression] of expressions.entries()) {
-					visit(expression, bound && index === expressions.length - 1);
-				}
-				return;
-			}
 			case "CallExpression":
-			case "NewExpression": {
-				const before = code.slice(Math.max(0, node.start - MARKED_REACH), node.start);
-				if (bound && !marks.has(node.start) && !MARKED.test(before) && !isRequire(node)) {
-					const callee = node.callee as AstNode;
-					marks.set(node.start, { at: node.start, callee: code.slice(callee.start, callee.end) });
+			case "NewExpression":
+				if (bound && !decided.has(node.start)) {
+					decided.add(node.start);
+					const before = code.slice(Math.max(0, node.start - MARKED_REACH), node.start);
+					if (!MARKED.test(before) && !isRequire(node) && !holds(node.callee, isEffect)) {
+						const callee = node.callee as AstNode;
+						marks.push({ at: node.start, callee: code.slice(callee.start, callee.end) });
+					}
 				}
-				children(node, bound);
+				children(bound);
 				return;
+			default: {
+				const dropped = discarded(node);
+				for (const child of evaluated(node)) visit(child, bound && !dropped.includes(child));
 			}
-			default:
-				children(node, bound);
 		}
 	};
 	visit(ast, false);
-	return [...marks.values()].sort((a, b) => a.at - b.at);
+	return marks.sort((a, b) => a.at - b.at);
 };
 
 /** Whether a module is a file of the package and not one of its dependencies'. A plugin's virtual module is no file. */

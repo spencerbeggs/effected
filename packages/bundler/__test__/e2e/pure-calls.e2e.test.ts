@@ -19,6 +19,7 @@ import { dirname, join, resolve } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
+import type { OutputOptions } from "rolldown";
 import { rolldown } from "rolldown";
 import { Bundler } from "../../src/Bundler.js";
 import { PackageBuildConfig } from "../../src/config/BuildConfig.js";
@@ -116,10 +117,10 @@ export const list = (): ReadonlyArray<string> => names;
 
 type Config = typeof PackageBuildConfig.Encoded;
 
-/** Builds a fresh copy of the fixture and answers its published directory. */
-const build = (config: Config) =>
+/** Builds a fresh copy of the fixture, with `files` written over it, and answers its published directory. */
+const build = (config: Config, files: Readonly<Record<string, string>> = {}) =>
 	Effect.gen(function* () {
-		const cwd = makeRoot("build", FILES);
+		const cwd = makeRoot("build", { ...FILES, ...files });
 		yield* Bundler.build({
 			cwd,
 			config: yield* Schema.decodeUnknownEffect(PackageBuildConfig)({ meta: false, ...config }),
@@ -143,16 +144,15 @@ const install = (pkg: string, files: Readonly<Record<string, string>> = {}): str
 
 /**
  * What a consumer's bundler makes of a program importing the published package. Rolldown's default drops dead code and
- * keeps names. With `minify: false` it would keep a class whose fields read `Schema.Number`, since a read of an external
- * module's property counts as an effect there.
+ * keeps names.
  */
-const bundled = (pkg: string, source: string) =>
+const bundled = (pkg: string, source: string, output: OutputOptions = {}) =>
 	Effect.promise(async () => {
 		const consumer = install(pkg, { "main.js": source });
 		const bundle = await rolldown({ cwd: consumer, input: "main.js", external: /^effect(\/|$)/ });
-		const { output } = await bundle.generate();
-		assert.strictEqual(output.length, 1);
-		return output[0].code;
+		const { output: written } = await bundle.generate(output);
+		assert.strictEqual(written.length, 1);
+		return written[0].code;
 	});
 
 const read = (dir: string, name: string): string => readFileSync(join(dir, name), "utf-8");
@@ -209,6 +209,21 @@ describe("a package built with pureCalls", () => {
 	);
 
 	it.effect(
+		"a bundler that keeps property reads keeps a schema class for its fields, and drops the rest",
+		() =>
+			Effect.gen(function* () {
+				const source = 'import { scale } from "@fixture/pure/Scale";\nconsole.log(scale(2, 3));\n';
+				const code = yield* bundled(yield* build({ pureCalls: true }), source, { minify: false });
+				assert.deepStrictEqual(
+					OTHERS.filter((other) => code.includes(other)),
+					["fixture/Shape"],
+				);
+				assert.include(code, "side: Schema.Number");
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
 		"everything still works when it is all imported",
 		() =>
 			Effect.gen(function* () {
@@ -234,6 +249,33 @@ describe("a package built with pureCalls", () => {
 				]);
 				// The hazard the opt-out is for: nothing reads the binding, so the marked call and its effect are gone.
 				assert.deepStrictEqual(yield* runs(yield* build({ pureCalls: true })), []);
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"an awaited call survives when only the call made on its result is unused",
+		() =>
+			Effect.gen(function* () {
+				const pkg = yield* build(
+					{ pureCalls: true },
+					{
+						"src/Registry.ts": `const names: Array<string> = [];
+const boot = async () => {
+	names.push("fixture/boot");
+	return { db: (name: string) => name };
+};
+export const db = (await boot()).db("x");
+export const list = (): ReadonlyArray<string> => names;
+`,
+					},
+				);
+				const source =
+					'import { list } from "@fixture/pure/Registry";\nprocess.stdout.write(JSON.stringify(list()));\n';
+				for (const output of [{}, { minify: true }, { minify: false }]) {
+					const consumer = install(pkg, { "bundle.js": yield* bundled(pkg, source, output) });
+					assert.deepStrictEqual(run(consumer, "bundle.js"), ["fixture/boot"], JSON.stringify(output));
+				}
 			}),
 		TIMEOUT,
 	);

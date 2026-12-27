@@ -142,7 +142,7 @@
 							"description": "Marks every module's calls but those of the modules named in exclude."
 						}
 					],
-					"description": "Marks each call the published JavaScript binds while it loads as pure, so a consumer's bundler can drop the ones it never uses. true marks every module; a table's exclude names the modules that bind a call made for its effect.",
+					"description": "Marks each call the published JavaScript binds while it loads as pure, so a consumer's bundler can drop the ones it never uses. true marks every module but no loose file. A call made for its effect, such as register(x), Object.assign(target, ...) or Object.defineProperty(target, ...) in an initializer, is dropped too when its binding is unused: name its module in a table's exclude. A class whose fields read an imported namespace's properties, such as a Schema.Class with Schema.String fields, is still kept by a bundler that treats a property read as an effect.",
 					"default": false
 				},
 				"define": {
