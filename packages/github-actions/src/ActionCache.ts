@@ -8,13 +8,26 @@ import type { CacheKey } from "./CacheKey.js";
 import { misconfiguredDetail, resultsBackend } from "./internal/actionsResults.js";
 import { FORCE_KILL_AFTER } from "./internal/archiveCommands.js";
 import { BLOB_STALL_TIMEOUT, FILE_OPTIONS, httpFileTransfer } from "./internal/blobTransport.js";
+import type { ArchiveStep, CacheCompression } from "./internal/cacheArchive.js";
+import {
+	MANIFEST,
+	archiveName,
+	bridgeStep,
+	bridgeVersion,
+	cacheVersion,
+	compressionFrom,
+	createSteps,
+	extractSteps,
+	manifestEntry,
+	selectTar,
+} from "./internal/cacheArchive.js";
+import { MAX_KEYS, MAX_KEY_LENGTH } from "./internal/cacheKeyLimits.js";
 import type { CacheServiceClient } from "./internal/cacheService.js";
 import { CACHE_SERVICE, finalizeUpload, lookupDownload, reserveUpload } from "./internal/cacheService.js";
-import { sha256Hex } from "./internal/digest.js";
 import { helperEnvironment } from "./internal/helperEnvironment.js";
 import { outboundClient } from "./internal/outbound.js";
 import { withOutputTail } from "./internal/outputTail.js";
-import { isWindowsRunner } from "./internal/runner.js";
+import { runnerPlatform } from "./internal/runner.js";
 import { spawnOnce } from "./internal/spawn.js";
 import { Attr } from "./internal/telemetry.js";
 import { TWIRP_ATTEMPT_TIMEOUT, twirpCall, twirpFailureFields } from "./internal/twirp.js";
@@ -32,13 +45,24 @@ export class ActionCacheError extends Schema.TaggedError<ActionCacheError>()("Ac
 	 * {@link ActionCache}). `unreachable` — it could not be contacted, answered
 	 * with something that is not a Twirp body, or let every attempt run past
 	 * {@link ActionCacheOptions.requestTimeout}. `refused` — it answered,
-	 * unhappily. `archiveFailed` — `tar` would not pack or unpack the paths.
+	 * unhappily. `invalidKey` — the key or one of its restore keys is longer
+	 * than 512 characters or holds a comma, or there are more than ten of them
+	 * together: GitHub accepts none of these, so nothing was sent.
+	 * `archiveFailed` — `tar` would not pack or unpack the paths.
 	 * `transferFailed` — the archive itself did not move, a stalled transfer
 	 * included. `timedOut` — the call ran past its own
 	 * {@link ActionCacheOptions.timeout}.
 	 */
-	reason: Schema.Literals(["misconfigured", "unreachable", "refused", "archiveFailed", "transferFailed", "timedOut"]),
-	/** The cache key involved. A stable identifier, never a value. */
+	reason: Schema.Literals([
+		"misconfigured",
+		"unreachable",
+		"refused",
+		"invalidKey",
+		"archiveFailed",
+		"transferFailed",
+		"timedOut",
+	]),
+	/** The cache key involved: on an `invalidKey`, the one at fault. A stable identifier, never a value. */
 	key: Schema.optionalKey(Schema.String),
 	/** The HTTP status, when the backend answered. */
 	status: Schema.optionalKey(Schema.Number),
@@ -74,6 +98,8 @@ export class ActionCacheError extends Schema.TaggedError<ActionCacheError>()("Ac
 				return `The Actions cache could not be reached${about}${detail}`;
 			case "refused":
 				return `The Actions cache refused the request${about}${this.status === undefined ? "" : ` with status ${this.status}`}${detail}`;
+			case "invalidKey":
+				return `The cache key${this.key === undefined ? "" : ` "${this.key}"`} cannot be used${detail}`;
 			case "archiveFailed":
 				// `detail` is set only by the path resolution, in the kit's own words; what `tar` printed is `stderr`.
 				return `The cache archive could not be built or extracted${about}${detail}`;
@@ -119,17 +145,30 @@ const actionCacheStandIn = (error: unknown): unknown =>
 const veiled = veil(actionCacheStandIn);
 
 /**
- * The time bounds of one {@link ActionCacheShape.save} or
- * {@link ActionCacheShape.restore} call.
+ * What {@link ActionCacheShape.save} and {@link ActionCacheShape.restore} both
+ * take: whether the entry crosses operating systems, and the time bounds of
+ * the call.
  *
  * @remarks
- * Each is a `Duration.Input`, measured on the fiber's `Clock`. A value that is
+ * Each bound is a `Duration.Input`, measured on the fiber's `Clock`. A value that is
  * not a duration, is `NaN`, or is zero or negative is a wiring mistake and dies
  * with a `RangeError` naming the option; `Duration.infinity` means no bound.
  *
  * @public
  */
 export interface ActionCacheOptions {
+	/**
+	 * Whether a Windows runner shares its entries with the other platforms:
+	 * `actions/cache`'s `enableCrossOsArchive`. Defaults to `false`, which
+	 * keeps the entries a Windows runner saves apart from the rest.
+	 *
+	 * @remarks
+	 * It changes the entry version on a Windows runner only, so give the same
+	 * value to the `save` and the `restore`. Entry names are relative to the
+	 * workspace, so an entry crosses platforms only when its paths lie in the
+	 * same place relative to the workspace on both.
+	 */
+	readonly crossOsArchive?: boolean | undefined;
 	/**
 	 * The whole call's deadline: lookup or reservation, transfer, `tar` and
 	 * finalization together. Absent means no overall bound. Running past it
@@ -160,7 +199,7 @@ export interface ActionCacheOptions {
 
 /**
  * The options of one {@link ActionCacheShape.restore} call: the restore-key
- * ladder and the time bounds.
+ * ladder and the {@link ActionCacheOptions} it shares with a save.
  *
  * @public
  */
@@ -179,7 +218,8 @@ export interface ActionCacheRestoreOptions extends ActionCacheOptions {
 
 /**
  * The options of one {@link ActionCacheShape.save} call: the restore-key ladder
- * its lookup goes through and the time bounds.
+ * its lookup goes through and the {@link ActionCacheOptions} it shares with a
+ * restore.
  *
  * @public
  */
@@ -219,8 +259,9 @@ export interface ActionCacheHit {
 	/**
 	 * `true` only when the service named the primary key itself, compared as
 	 * `actions/cache` compares them (case-insensitively). A hit through a
-	 * restore key or a prefix, and a hit whose key the service did not name,
-	 * are both `false`: a caller that saves on a non-exact hit then saves, and
+	 * restore key or a prefix, a hit whose key the service did not name, and a
+	 * hit on an entry stored under another version than a save writes (see
+	 * {@link ActionCacheShape.restore}) are all `false`: a caller that saves on a non-exact hit then saves, and
 	 * a save of a key that already exists answers `"exists"`.
 	 */
 	readonly exact: boolean;
@@ -248,16 +289,25 @@ export interface ActionCacheShape {
 	 * patterns root at `GITHUB_WORKSPACE` (falling back to the working
 	 * directory), and a leading `!` marks an exclusion.
 	 *
-	 * The entry **version** is a digest of the literal pattern list, exactly as
-	 * `actions/cache` computes it — resolution feeds `tar` only, never the
-	 * version — so {@link ActionCacheShape.restore | restore}, which resolves
-	 * nothing, derives the same version from the same list for free.
+	 * The entry **version** is a digest of the literal pattern list and the
+	 * compression method, exactly as `actions/cache` computes it — resolution
+	 * feeds `tar` only, never the version — so
+	 * {@link ActionCacheShape.restore | restore}, which resolves nothing, derives
+	 * the same version from the same list for free. The method is zstd when the
+	 * runner has `zstd` and gzip when it does not, so two runners share an entry
+	 * fully only when both have it or neither does, as with `actions/cache`. Off
+	 * Windows, a runner with `zstd` still finds a gzip entry through the second
+	 * lookup of {@link ActionCacheShape.restore}, never as `exact`.
 	 *
-	 * One deliberate divergence from the toolkit: where `actions/cache` re-roots
-	 * every match relative to the workspace, resolved paths here stay
-	 * **absolute** and are archived with `tar -P`, so a restore puts every file
-	 * back where it came from regardless of the restoring step's working
-	 * directory.
+	 * The archive names every match **relative to the workspace**
+	 * (`GITHUB_WORKSPACE`, falling back to the working directory), `../..` and
+	 * all, as `actions/cache` does: a sibling `actions/cache` step restores what
+	 * this saved and the other way round, and a runner whose workspace is
+	 * somewhere else gets the files beside its own workspace. A workspace reached
+	 * through a symbolic link is read through its real path: a file inside it has
+	 * a plain relative name and matches both a pattern built from
+	 * `GITHUB_WORKSPACE` and a relative one, and a path outside it is named by the
+	 * `..` steps from the link's target, where `tar` starts.
 	 *
 	 * **A pattern is a glob, and so is an absolute path.** A path holding a glob
 	 * character (`[`, `*`, `?`, `{`, `(`, `!` or `#` at its start) matches
@@ -307,6 +357,19 @@ export interface ActionCacheShape {
 	 * the save used — no glob resolution happens here, because none is needed:
 	 * extraction consumes no path list (the archive already names its contents),
 	 * and `actions/cache` likewise hashes the un-resolved list on both sides.
+	 *
+	 * A miss is looked up once more, under the version of a gzip entry with no
+	 * Windows marker, whenever that is not the version just asked for: on a
+	 * runner with `zstd`, and on Windows. `actions/cache` has no such fallback.
+	 * It is best effort, so a lookup it cannot make is a miss, and a hit on it is
+	 * never `exact`: a caller that saves on every non-exact hit then stores an
+	 * entry its next restore, and a sibling `actions/cache` step, finds directly.
+	 * Where the two versions are equal there is no second lookup, and such an
+	 * entry can be an `exact` hit of the first.
+	 *
+	 * Extraction overwrites the files it finds, and any non-zero exit of `tar`
+	 * fails `archiveFailed`. The exception is a hit of the second lookup on
+	 * Windows, which keeps files that already exist and accepts exit code 1.
 	 */
 	readonly restore: (
 		paths: ReadonlyArray<string>,
@@ -314,27 +377,6 @@ export interface ActionCacheShape {
 		options?: ActionCacheRestoreOptions,
 	) => Effect.Effect<Option.Option<ActionCacheHit>, ActionCacheError>;
 }
-
-/**
- * The entry version, byte-compatible with `actions/cache`.
- *
- * @remarks
- * A cache entry is keyed on `(key, version)`, and the version is a digest of
- * the archived paths plus the compression method. **The paths are not sorted**,
- * because upstream does not sort them: sorting here would compute a version no
- * other cache step in the workflow agrees with, and the entry a sibling step
- * wrote would simply never be found.
- *
- * **The digest covers the LITERAL pattern list, never the resolved paths.**
- * That is upstream's choice, not ours: `getCacheVersion` hashes the caller's
- * `paths` argument verbatim (`actions/toolkit`, `cache/src/internal/`
- * `cacheUtils.ts:136-159`), and both `saveCacheV2` (`cache/src/cache.ts:689`)
- * and `restoreCacheV2` (`cache.ts:361`) hand it the un-resolved list — restore
- * never resolves at all. Hashing the resolved list here would compute a
- * version the restore side cannot reproduce, and every save would be an entry
- * no restore ever finds.
- */
-const versionOf = (paths: ReadonlyArray<string>): string => sha256Hex([...paths, "gzip", "1.0"].join("|"));
 
 /**
  * Whether the key the service named is the primary key, compared as
@@ -373,6 +415,28 @@ const ladder = (key: string | CacheKey, restoreKeys: ReadonlyArray<string> | und
 		? { primary: key, fallbacks: restoreKeys ?? [] }
 		: { primary: key.key, fallbacks: restoreKeys ?? key.restoreKeys };
 
+/**
+ * Refuse keys GitHub would refuse, before anything is packed or sent: `actions/cache`'s own limits. A
+ * {@link CacheKey} already holds its key and rungs to the first two, but its default ladder can pass the count.
+ */
+const checkKeys = (primary: string, fallbacks: ReadonlyArray<string>): Effect.Effect<void, ActionCacheError> => {
+	const invalid = (key: string, detail: string) =>
+		Effect.fail(new ActionCacheError({ reason: "invalidKey", key, detail }));
+	const count = 1 + fallbacks.length;
+	if (count > MAX_KEYS) {
+		return invalid(primary, `with its restore keys it makes ${count} keys, and GitHub accepts at most ${MAX_KEYS}`);
+	}
+	for (const key of [primary, ...fallbacks]) {
+		if (key.length > MAX_KEY_LENGTH) {
+			return invalid(key, `it is ${key.length} characters long, and GitHub accepts at most ${MAX_KEY_LENGTH}`);
+		}
+		if (key.includes(",")) {
+			return invalid(key, "it holds a comma");
+		}
+	}
+	return Effect.void;
+};
+
 const make = (
 	custom?: FileBlobTransfer,
 ): Effect.Effect<
@@ -395,7 +459,7 @@ const make = (
 		const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 		// Resolved once, at construction, so every member's `R` is `never`.
 		const env = yield* ActionEnvironment;
-		const windows = yield* isWindowsRunner(env);
+		const platform = yield* runnerPlatform(env);
 
 		/** A filesystem or subprocess failure on the way to or from the archive. */
 		const archiveFailed = (key: string) => (cause: unknown) =>
@@ -430,15 +494,83 @@ const make = (
 			refused: (detail) => new ActionCacheError({ reason: "refused", key, detail }),
 		});
 
+		/** Platform separators to the dialect's — applied to paths WE produce, never to the caller's pattern text, where a backslash is minimatch's escape character. */
+		const posix = (value: string): string => value.replaceAll("\\", "/");
+
+		/** Every variable a helper gets, `MSYS` as `actions/cache` sets it: Git for Windows' tar then makes real links. */
+		const archiveEnvironment = Effect.map(helperEnvironment(env), (withheld) => ({
+			...withheld,
+			env: { ...withheld.env, MSYS: "winsymlinks:nativestrict" },
+		}));
+
 		/**
-		 * Run `tar` ONCE, keeping its stderr.
+		 * What a probe printed, whatever its exit code; `none` when it could not be started. A `zstd` or `gtar` that is
+		 * not there is an ordinary answer, as it is upstream.
+		 */
+		const output = (program: string, args: ReadonlyArray<string>): Effect.Effect<Option.Option<string>> =>
+			Effect.gen(function* () {
+				const command = ChildProcess.make(program, args, {
+					...(yield* helperEnvironment(env)),
+					forceKillAfter: FORCE_KILL_AFTER,
+				});
+				return (yield* spawnOnce(spawner, command)).output;
+			}).pipe(Effect.option);
+
+		// Both probed on first use and once per layer: composing the layer spawns nothing, and `cached` starts again
+		// after a caller that was interrupted half way through.
+		const compression = yield* Effect.cached(
+			Effect.map(output("zstd", ["--quiet", "--version"]), (printed) =>
+				compressionFrom(Option.getOrElse(printed, () => "")),
+			),
+		);
+		const tar = yield* Effect.cached(
+			selectTar(platform, {
+				output,
+				exists: (file) => Effect.orElseSucceed(fs.exists(file), () => false),
+				// Windows names ignore case, and the runner spells this one `ProgramFiles`.
+				variable: (name) =>
+					Effect.map(env.all, (all) =>
+						Option.fromUndefinedOr(Object.entries(all).find(([key]) => key.toUpperCase() === name)?.[1]),
+					),
+			}),
+		);
+
+		/** The workspace as the runner spells it, absolute with `/` separators: what `tar -C` is given, as upstream gives it. */
+		const workspaceRoot = Effect.map(env.getOptional("GITHUB_WORKSPACE"), (found) =>
+			posix(path.resolve(Option.getOrElse(found, () => "."))),
+		);
+
+		/**
+		 * The workspace and each directory above it whose real path is another one, nearest first, as `[given, real]`:
+		 * empty when no link leads to the workspace, or when it does not exist.
 		 *
 		 * @remarks
-		 * On Windows, extraction runs with `-k` so a file another process holds
-		 * open is skipped rather than failing the whole restore — and `tar` then
-		 * exits 1 to say so, which is a warning rather than an error. Exit 2 and
-		 * above stays a failure on every platform.
+		 * `tar -C` follows a link, so an entry's `..` steps climb from the workspace's REAL path, and a self-hosted runner's
+		 * work directory may be a link to another disk. `save` therefore resolves and names everything in real paths, and
+		 * reads the part of a pattern it shares with the workspace through these pairs. Both spellings of a file then
+		 * match each other and give one name: upstream's, for a path spelled through the workspace as the runner spells it,
+		 * wherever `tar` can find the file by that name.
+		 */
+		const linkedDirectories = (workspace: string): Effect.Effect<ReadonlyArray<readonly [string, string]>> =>
+			Effect.gen(function* () {
+				const pairs: Array<readonly [string, string]> = [];
+				for (let given = workspace; ; ) {
+					const real = posix(yield* Effect.orElseSucceed(fs.realPath(given), () => given));
+					const parent = posix(path.dirname(given));
+					// Nothing above a directory that is its own real path is a link.
+					if (real === given || parent === given) {
+						return pairs;
+					}
+					pairs.push([given, real]);
+					given = parent;
+				}
+			});
+
+		/**
+		 * Run the archive steps in `cwd`, in order and each ONCE, keeping what a failed
+		 * one printed.
 		 *
+		 * @remarks
 		 * Output and exit code come from the SAME `spawn` handle
 		 * (`internal/spawn.ts` — the spawner's convenience members each spawn
 		 * independently, so reading both from them would run `tar` twice).
@@ -447,29 +579,35 @@ const make = (
 		 * scope, which sends `SIGTERM` and, without it, waits on a `tar` that
 		 * traps the signal for as long as it likes.
 		 */
-		const tar = (args: ReadonlyArray<string>, key: string, tolerateWarnings: boolean) =>
+		const run = (
+			steps: ReadonlyArray<ArchiveStep>,
+			cwd: string,
+			key: string,
+			accepts: (code: number) => boolean = (code) => code === 0,
+		) =>
 			Effect.gen(function* () {
-				const command = ChildProcess.make("tar", [...args], {
-					...(yield* helperEnvironment(env)),
-					forceKillAfter: FORCE_KILL_AFTER,
-				});
-				const { output, code } = yield* spawnOnce(spawner, command).pipe(Effect.mapError(archiveFailed(key)));
-				if (code !== 0 && !(tolerateWarnings && code === 1)) {
-					return yield* Effect.fail(new ActionCacheError({ reason: "archiveFailed", key, stderr: output.trim() }));
+				const environment = yield* archiveEnvironment;
+				for (const { program, args } of steps) {
+					const command = ChildProcess.make(program, args, { ...environment, cwd, forceKillAfter: FORCE_KILL_AFTER });
+					const { output, code } = yield* spawnOnce(spawner, command).pipe(Effect.mapError(archiveFailed(key)));
+					if (!accepts(code)) {
+						return yield* Effect.fail(new ActionCacheError({ reason: "archiveFailed", key, stderr: output.trim() }));
+					}
 				}
 			});
 
 		/**
-		 * A scratch archive path — plus the scratch directory itself, where the
-		 * save side writes its tar manifest — removed on every exit path.
+		 * A scratch directory, where the archive steps run, and the archive's path
+		 * in it: removed on every exit path.
 		 */
 		const withArchive = <A>(
 			key: string,
+			method: CacheCompression,
 			use: (archive: string, scratch: string) => Effect.Effect<A, ActionCacheError>,
 		): Effect.Effect<A, ActionCacheError> =>
 			Effect.acquireUseRelease(
 				fs.makeTempDirectory({ prefix: "effected-cache-" }).pipe(Effect.mapError(archiveFailed(key))),
-				(directory) => use(path.join(directory, "cache.tar.gz"), directory),
+				(directory) => use(path.join(directory, archiveName(method)), directory),
 				(directory) => Effect.ignore(fs.remove(directory, { recursive: true, force: true })),
 			);
 
@@ -512,6 +650,33 @@ const make = (
 				),
 			);
 
+		/** The version a call's entry is filed under: the LITERAL list, before resolution (see `cacheVersion`). */
+		const versionOf = (
+			paths: ReadonlyArray<string>,
+			method: CacheCompression,
+			options: ActionCacheOptions | undefined,
+		): string =>
+			cacheVersion(paths, { compression: method, platform, crossOsArchive: options?.crossOsArchive === true });
+
+		/**
+		 * After a miss, the kit's own second lookup under `internal/cacheArchive.ts`'s `bridgeVersion`: `actions/cache`
+		 * has none, and this may be deleted with it. One attempt, and a failure is the miss it follows.
+		 */
+		const bridgeLookup = (
+			key: string,
+			restoreKeys: ReadonlyArray<string>,
+			missed: string,
+			version: string,
+			attemptTimeout: Duration.Duration,
+		) =>
+			version === missed
+				? Effect.succeedNone
+				: lookupDownload(cacheService(key, attemptTimeout, 0), key, restoreKeys, version).pipe(
+						Effect.catch((error) =>
+							Effect.as(Effect.logDebug(`ActionCache: no second lookup after a miss (${error.reason})`), Option.none()),
+						),
+					);
+
 		const moved = (key: string) =>
 			Effect.mapError((cause: BlobTransferError) => new ActionCacheError({ reason: "transferFailed", key, cause }));
 
@@ -533,9 +698,6 @@ const make = (
 								),
 						});
 
-		/** Platform separators to the dialect's — applied to paths WE produce, never to the caller's pattern text, where a backslash is minimatch's escape character. */
-		const posix = (value: string): string => value.replaceAll("\\", "/");
-
 		/**
 		 * Resolve the caller's patterns to the concrete files and directories
 		 * `tar` will archive, with `actions/cache` parity.
@@ -552,26 +714,27 @@ const make = (
 		 * inert). A fully empty resolution is the toolkit's hard
 		 * "Path Validation Error" (`cache.ts:662-666`) and a typed failure here.
 		 *
-		 * Two knowing departures: matches stay ABSOLUTE for the `-P` archive
-		 * posture rather than being re-rooted at the workspace (the version
-		 * hashes the literal list, so the wire protocol never sees the
-		 * difference), and the walk does not follow directory symlinks, where
-		 * the toolkit's globber does.
+		 * The matches are absolute, under real paths where the workspace is reached through a link (see
+		 * `linkedDirectories`); `save` makes them relative to the workspace.
+		 * One knowing departure: the walk does not follow directory symlinks,
+		 * where the toolkit's globber does.
 		 */
 		const resolvePaths = (
 			patterns: ReadonlyArray<string>,
+			base: string,
+			linked: ReadonlyArray<readonly [string, string]>,
 			key: string,
 		): Effect.Effect<ReadonlyArray<string>, ActionCacheError> =>
 			Effect.gen(function* () {
 				const failed = (detail: string, cause?: unknown) =>
 					new ActionCacheError({ reason: "archiveFailed", key, detail, ...(cause === undefined ? {} : { cause }) });
 				const cleaned = patterns.map((pattern) => pattern.trim()).filter((p) => p !== "" && !p.startsWith("#"));
-				// The toolkit roots relative patterns at the process working directory
-				// and relativizes matches against GITHUB_WORKSPACE; on a runner the two
-				// are the same directory, and the variable is the one a test controls.
-				const workspace = Option.getOrElse(yield* env.getOptional("GITHUB_WORKSPACE"), () => ".");
-				const base = posix(path.resolve(workspace));
+				// `base` is the workspace's real path. The toolkit roots relative patterns at the
+				// process working directory and relativizes matches against
+				// GITHUB_WORKSPACE; on a runner the two are the same directory, and the
+				// variable is the one a test controls.
 
+				const prefixes = linked.map(([given, real]) => [GlobPattern.escape(given), GlobPattern.escape(real)] as const);
 				const rooted: Array<string> = [];
 				for (const pattern of cleaned) {
 					const excluded = pattern.startsWith("!");
@@ -593,6 +756,10 @@ const make = (
 						// (`Pattern.globEscape`) — a `[` in a directory name is a path
 						// here, not a character class.
 						target = `${GlobPattern.escape(base)}/${target}`;
+					}
+					const shared = prefixes.find(([given]) => target === given || target.startsWith(`${given}/`));
+					if (shared !== undefined) {
+						target = `${shared[1]}${target.slice(shared[0].length)}`;
 					}
 					rooted.push(excluded ? `!${target}` : target);
 				}
@@ -691,39 +858,31 @@ const make = (
 							new ActionCacheError({ reason: "archiveFailed", key: primary, detail: "no paths were given to cache" }),
 						);
 					}
-					// The LITERAL list, before resolution — see `versionOf` for why.
-					const version = versionOf(paths);
+					yield* checkKeys(primary, fallbacks);
 					const transfer = transferFor(bounds.stall);
 					const work = Effect.gen(function* () {
-						const resolved = yield* resolvePaths(paths, primary);
+						const workspace = yield* workspaceRoot;
+						const linked = yield* linkedDirectories(workspace);
+						const base = linked[0]?.[1] ?? workspace;
+						const resolved = yield* resolvePaths(paths, base, linked, primary);
+						const method = yield* compression;
+						const version = versionOf(paths, method, options);
 						if (yield* isTaken(primary, fallbacks, version, bounds.request)) {
 							return "exists" as const;
 						}
-						return yield* withArchive(primary, (archive, scratch) =>
+						return yield* withArchive(primary, method, (archive, scratch) =>
 							Effect.gen(function* () {
 								// The resolved list reaches tar through a MANIFEST FILE, never
 								// argv: resolution admits every matched descendant, so a pattern
-								// like `${workspace}/**` resolves to tens of thousands of
-								// absolute paths and overflows the kernel's argv limit (E2BIG)
-								// before tar ever runs. Same fix as the toolkit, which writes
-								// manifest.txt and passes `--files-from`
-								// (`cache/src/internal/tar.ts`). The flag is spelled `-T`: GNU
-								// tar (Linux runners) and bsdtar (macOS runners, and Windows'
-								// system tar.exe) both document `-T` and `--files-from` as
-								// synonyms — probed against bsdtar 3.5.3 with this exact
-								// invocation — and the short spelling sidesteps GNU's
-								// `--files-from=FILE` vs bsdtar's `--files-from FILE` split.
-								// GNU tar reads a manifest line starting with `-` as an option
-								// (its escape hatch, `--verbatim-files-from`, is GNU-only), but
-								// resolved paths here are always absolute, so no line can.
-								const manifest = path.join(scratch, "manifest.txt");
+								// like `${workspace}/**` resolves to tens of thousands of paths
+								// and overflows the kernel's argv limit (E2BIG) before tar ever
+								// runs.
+								const entries = resolved.map((match) => manifestEntry(posix(path.relative(base, match))));
 								yield* fs
-									.writeFileString(manifest, `${resolved.join("\n")}\n`)
+									.writeFileString(path.join(scratch, MANIFEST), `${entries.join("\n")}\n`)
 									.pipe(Effect.mapError(archiveFailed(primary)));
-								// `-P` keeps leading separators, so an absolute path is stored
-								// verbatim and restored where it came from rather than under the
-								// working directory of whichever step happens to restore it.
-								yield* tar(["czPf", archive, "-T", manifest], primary, false);
+								const steps = createSteps({ tar: yield* tar, platform, compression: method, workspace });
+								yield* run(steps, scratch, primary);
 								const size = yield* fs.stat(archive).pipe(Effect.mapError(archiveFailed(primary)));
 
 								const service = cacheService(primary, bounds.request);
@@ -752,21 +911,33 @@ const make = (
 					const { primary, fallbacks } = ladder(key, options?.restoreKeys);
 					yield* Effect.annotateCurrentSpan({ [Attr.cacheKeyLength]: primary.length });
 					const bounds = yield* boundsOf(options);
+					yield* checkKeys(primary, fallbacks);
 					const transfer = transferFor(bounds.stall);
 					const work = Effect.gen(function* () {
-						const hit = yield* lookupDownload(
-							cacheService(primary, bounds.request),
-							primary,
-							fallbacks,
-							versionOf(paths),
-						);
+						const method = yield* compression;
+						const version = versionOf(paths, method, options);
+						const found = yield* lookupDownload(cacheService(primary, bounds.request), primary, fallbacks, version);
+						const hit = Option.isSome(found)
+							? found
+							: yield* bridgeLookup(primary, fallbacks, version, bridgeVersion(paths), bounds.request);
 						if (Option.isNone(hit)) {
 							return Option.none<ActionCacheHit>();
 						}
-						yield* withArchive(primary, (archive) =>
+						const bridged = Option.isNone(found);
+						yield* withArchive(primary, bridged ? "gzip" : method, (archive, scratch) =>
 							Effect.gen(function* () {
 								yield* transfer.downloadToFile(hit.value.url, archive).pipe(moved(primary));
-								yield* tar([windows ? "xzPkf" : "xzPf", archive], primary, windows);
+								const workspace = yield* workspaceRoot;
+								yield* fs.makeDirectory(workspace, { recursive: true }).pipe(Effect.mapError(archiveFailed(primary)));
+								if (bridged) {
+									const skipsHeldFiles = (code: number) => code === 0 || (platform === "win32" && code === 1);
+									return yield* run([bridgeStep(platform, workspace, archive)], scratch, primary, skipsHeldFiles);
+								}
+								const steps = extractSteps(
+									{ tar: yield* tar, platform, compression: method, workspace },
+									posix(archive),
+								);
+								yield* run(steps, scratch, primary);
 							}),
 						);
 						// The matched key is what the caller branches on: a hit on a restore
@@ -777,7 +948,8 @@ const make = (
 						const matchedKey = Option.fromUndefinedOr(hit.value.matchedKey);
 						return Option.some<ActionCacheHit>({
 							matchedKey,
-							exact: Option.isSome(matchedKey) && isExactKey(primary, matchedKey.value),
+							// A bridged entry is never exact, so a caller that saves on a non-exact hit replaces it.
+							exact: !bridged && Option.isSome(matchedKey) && isExactKey(primary, matchedKey.value),
 						});
 					});
 					return yield* work.pipe(deadline(primary, bounds.timeout));

@@ -9,9 +9,9 @@
 | `ActionCache` | Class | The runner's own cache: archive a set of paths under a key, and get them back in a later job. | save and restore the runner's actions/cache, warm a toolchain or dependency cache between jobs, timeout or deadline on a cache save or restore, tell an exact hit from a partial one, cache a literal path with glob characters, test double whose unstubbed restore answers a cold-cache miss, unstubbed save dies |
 | `ActionCacheError` | Class | Raised when the runner's cache cannot be read or written. | handle a cache save or restore failure, actions cache misconfigured, unreachable or timed out |
 | `ActionCacheHit` | Interface | What `ActionCacheShape.restore` found. | |
-| `ActionCacheOptions` | Interface | The time bounds of one `ActionCacheShape.save` or `ActionCacheShape.restore` call. | |
-| `ActionCacheRestoreOptions` | Interface | The options of one `ActionCacheShape.restore` call: the restore-key ladder and the time bounds. | |
-| `ActionCacheSaveOptions` | Interface | The options of one `ActionCacheShape.save` call: the restore-key ladder its lookup goes through and the time bounds. | |
+| `ActionCacheOptions` | Interface | What `ActionCacheShape.save` and `ActionCacheShape.restore` both take: whether the entry crosses operating systems, and the time bounds of the call. | |
+| `ActionCacheRestoreOptions` | Interface | The options of one `ActionCacheShape.restore` call: the restore-key ladder and the `ActionCacheOptions` it shares with a save. | |
+| `ActionCacheSaveOptions` | Interface | The options of one `ActionCacheShape.save` call: the restore-key ladder its lookup goes through and the `ActionCacheOptions` it shares with a restore. | |
 | `ActionCacheShape` | Interface | The members of the `ActionCache` service: `save` a set of paths under a key and `restore` them in a later job. | |
 | `ActionCommandExit` | Interface | What `ActionLogger.command` resolves with when it collects nothing. | |
 | `ActionCommandOptions` | Interface | How `ActionLogger.command` runs a child. | |

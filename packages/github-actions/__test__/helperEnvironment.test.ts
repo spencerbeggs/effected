@@ -75,11 +75,15 @@ const WINDOWS: Host = {
 
 const isPrivate = (name: string): boolean => /^(INPUT_|STATE_|ACTIONS_|GITHUB_(ENV|OUTPUT|STATE)$)/i.test(name);
 
-/** `spawned` is one or more runs of `program`, each with the withheld block and nothing merged back in. */
+/** What the cache asks before it runs `tar`. */
+const PROBE = "zstd";
+
+/** `spawned` ends with a run of `program`, after nothing but probes, each with the withheld block and nothing merged back in. */
 const assertWithheld = (spawned: ReadonlyArray<SpawnRecord>, program: string, host: Host): void => {
 	assert.isAbove(spawned.length, 0, "nothing was spawned");
+	assert.strictEqual(spawned.at(-1)?.command, program);
 	for (const spawn of spawned) {
-		assert.strictEqual(spawn.command, program);
+		if (spawn.command !== PROBE) assert.strictEqual(spawn.command, program);
 		assert.strictEqual(spawn.extendEnv, false, "the parent's block must not be merged back in");
 		const env = spawn.env ?? {};
 		assert.deepStrictEqual(Object.keys(env).filter(isPrivate), [], `a private variable reached ${program}`);

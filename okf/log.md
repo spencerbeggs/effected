@@ -18,6 +18,8 @@
 * Updated Observability standards
 * Updated npm
 * Updated actions-runtime
+* Updated actions-storage
+* Updated github-actions
 
 ## 2026-12-26
 

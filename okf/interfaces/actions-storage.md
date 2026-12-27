@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T20:44:13Z
+  at: 2026-12-27T03:09:40Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -38,7 +38,7 @@ verified:
     at: 2026-12-13T19:20:05Z
 x-okfit-integrity:
   generated:
-    body: e196304936bb6fe7
+    body: 01b29968bf91e9ae
   verified:
     by: human:spencer
     at: 2026-12-13T19:20:05Z
@@ -231,17 +231,89 @@ sees them, with `actions/cache` parity: a matched directory archives
 recursively, a pattern matching nothing (including an absent literal)
 drops silently, and a list resolving to nothing fails typed rather than
 reserving an entry no archive backs. The entry **version** is a digest of
-the *literal* pattern list on both sides — resolution feeds `tar`, never
-the version — so `restore`, which resolves nothing, derives the same
+the *literal* pattern list and the compression method on both sides —
+resolution feeds `tar`, never the version — so `restore`, which resolves nothing, derives the same
 version for free and `paths` must be the same literal list the save used.
-One knowing divergence: matches stay **absolute** and archive under
-`tar -P`, so a restore puts every file back where it came from regardless
-of the restoring step's working directory. The engine is
+The engine is
 [`glob`](../modules/glob.md), never `@actions/glob`. An absolute path is a
 pattern like any other, so a path holding a glob character matches
 something else or nothing; `ActionCache.literalPath` turns `\` into `/`
 and escapes the path with `GlobPattern.escape`, and a caller passes the
 escaped text on both sides.
+
+**Version, compression and archive layout are `actions/cache`'s own**, so a
+sibling `actions/cache` step and this package restore each other's entries.
+`internal/cacheArchive.ts` spells them, from `@actions/cache` 6.3.0
+(`actions/toolkit` commit `01538f29`, `packages/cache/src/internal/`):
+
+- **Method.** `zstd --quiet --version` is run once per layer, on first use.
+  Any output means zstd and none, a failed spawn included, means gzip. The
+  hashed spelling is `zstd-without-long`; no `--long` is passed.
+- **Version.** `sha256([...paths, method, "windows-only"?, "1.0"].join("|"))`,
+  the marker on a Windows runner only and dropped by `crossOsArchive: true`
+  (upstream's `enableCrossOsArchive`), which both calls must agree on.
+- **Layout.** Every match is named relative to `GITHUB_WORKSPACE` (the working
+  directory without it), `../..` included, and packed and extracted with
+  `-P -C <workspace>`. The restore creates the workspace. A name either `tar`
+  would read as an option gets a `./` in front, which names the same file; the
+  toolkit has no such guard and fails or misreads it.
+- **`tar`.** Linux `tar`; macOS `gtar` when it can be run, else BSD `tar`;
+  Windows Git's GNU `tar.exe`, else a GNU `tar` on `PATH`, else the system BSD
+  one, which packs and compresses in two processes. The steps run in the
+  scratch directory with `MSYS=winsymlinks:nativestrict`, and any exit but 0
+  fails; a bridged entry on Windows, below, is the exception.
+
+The Windows command lines, `tar` selection and version marker are **built from
+the upstream source, not run on a Windows runner**, and neither is GNU `tar` on
+macOS: tests pin their text. The same lines were run by hand
+through GNU `tar` 1.35 on Linux, and the integration test runs whatever `tar` its
+machine has, both ways against upstream's own command lines.
+
+**A workspace reached through a symbolic link is read through its real path**,
+which is this package's one departure from upstream's names. `tar -C` follows a
+link, so on a self-hosted runner whose work directory links to another disk the
+`..` steps of a path outside the workspace must start at the link's target; from
+the lexical path `tar` finds nothing there. `save` pairs the workspace, and each
+directory above it whose real path is another one, with that real path, and
+rewrites the literal part of a pattern that falls under one of them. Matching
+and naming then both happen in real paths, so:
+
+| Path, with the workspace a link | Entry name |
+| --- | --- |
+| Inside the workspace, relative, by the link or by its real path | `store/…`, and an exclusion matches in any spelling |
+| Outside, sharing no linked directory with the workspace | `..` steps from the link's target |
+| Outside, beside the workspace under a linked parent (`_work`) | `../store`, as upstream names it |
+| A relative pattern with `..` | Climbs from the link's target, as a shell in the workspace does |
+
+The rewrite is textual, so an exclusion that reaches the link's own name through
+a wildcard (`!**/linked/store/secret`) does not match. A workspace that is a real path,
+as on the hosted runners, or that does not exist, is used as given, and the names
+are upstream's. `tar -C` and the directory a restore creates are always the
+workspace as given, so a restore follows the link wherever it points then. One
+case remains, as upstream: an outside path saved under a real workspace and
+restored under a linked one lands beside the link's target, and still reports its
+hit.
+
+**The second lookup is the kit's own bridge, absent upstream.** Before it
+followed upstream, `ActionCache` filed every entry as gzip with absolute names
+under `[...paths, "gzip", "1.0"]`. A restore that misses looks that version up
+too whenever it is not the version it just asked for (a runner with zstd, or
+Windows), in one best-effort attempt, and extracts it as it was written: the
+`tar` on `PATH`, `xzPf`, on Windows `xzPkf` with exit 1 accepted. `-C
+<workspace>` is added, because a runner without zstd now files
+workspace-relative archives under the same version off Windows. Such a hit is
+never `exact`, so a caller that saves on every non-exact hit replaces the entry
+and the bridge serves it once. Without zstd and off Windows the two versions are
+one: the first lookup finds the old entry, which can be `exact`, and no second is
+made. The bridge also lets a runner with zstd read a gzip entry a runner without
+it saves today, off Windows, though not the other way round. A save neither looks for that version nor
+writes it. The bridge may be deleted at any time, for one miss per entry not
+yet replaced.
+
+**Keys are held to GitHub's limits before anything is sent**: at most ten
+together, each at most 512 characters and without a comma, or the call fails
+`invalidKey` naming the key at fault. A `CacheKey` cannot break the last two,
+but its default ladder passes ten keys at eleven segments.
 
 `save` answers `"written"` when the call uploaded and finalized the entry
 and `"exists"` when the key was taken, which is a success that is not this
@@ -256,10 +328,11 @@ a hit `{ matchedKey, exact }`. `matchedKey` is `Option.none()` when the
 service named no key: the service prefix-matches the primary key as well as
 the restore keys, so an unnamed hit is never read as the primary. `exact`
 compares a named key with the primary as `actions/cache`'s `isExactKeyMatch`
-does (`localeCompare` with `sensitivity: "accent"`, so case is ignored).
+does (`localeCompare` with `sensitivity: "accent"`, so case is ignored), and is
+`false` for every bridged entry.
 
-Both members take the time bounds of `ActionCacheOptions` as their last
-argument. `restore`'s is `ActionCacheRestoreOptions` and `save`'s is
+Both members take `ActionCacheOptions`, `crossOsArchive` and the time bounds,
+as their last argument. `restore`'s is `ActionCacheRestoreOptions` and `save`'s is
 `ActionCacheSaveOptions`; each adds `restoreKeys`, which replaces the key's
 own ladder whole (`[]` sends none), so a timeout never needs a
 placeholder restore-key list. `timeout` bounds the whole call,

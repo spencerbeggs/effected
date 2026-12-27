@@ -125,7 +125,7 @@ const program = Effect.gen(function* () {
 
 ## The runner's cache, artifacts and OIDC
 
-`ActionCache` and `Artifact` speak the Actions Twirp v2 protocol directly — no `@actions/cache` or `@actions/artifact` dependency, and both are excluded from `ActionRuntime.layer` on purpose, so a consumer that only sets an output never links the blob transport:
+`ActionCache` and `Artifact` speak the Actions Twirp v2 protocol directly — no `@actions/cache` or `@actions/artifact` dependency, and both are excluded from `ActionRuntime.layer` on purpose, so a consumer that only sets an output never links the blob transport. `ActionCache` stores entries as `actions/cache` does (the same version, zstd or gzip, and names relative to the workspace), so the two restore each other's:
 
 ```ts
 import { ActionCache, CacheKey } from "@effected/github-actions";

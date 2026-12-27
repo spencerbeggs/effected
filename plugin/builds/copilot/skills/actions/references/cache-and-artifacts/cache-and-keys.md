@@ -25,9 +25,41 @@ text to `restore`. Never hand-roll the escaping.
 
 Treat `tar: **/…: Cannot stat` as the signature of a resolution step being
 skipped — patterns handed to `tar` verbatim rather than resolved first.
-Resolved paths reach `tar` via a manifest file (`-T`), never argv — a
+Resolved paths reach `tar` via a manifest file (`--files-from`), never argv — a
 workspace-rooted `**` resolution can be tens of thousands of paths, well
 past the OS argv length limit.
+
+## An `actions/cache` step shares these entries
+
+The version, the compression and the archive layout are `actions/cache`'s, so
+a step using it and `ActionCache` restore each other's entries for the same
+key and the same literal path list.
+
+- **zstd when the runner has it, gzip when it does not.** The method is part of
+  the version, so a container job without `zstd` does not see an entry a hosted
+  runner saved. The other way round, off Windows, the hosted runner finds the
+  container's gzip entry on its second lookup, never as `exact`. Install `zstd`
+  in both or in neither.
+- **Entry names are relative to `GITHUB_WORKSPACE`**, `../..` included. A
+  restore on a runner whose workspace is elsewhere puts files beside its own
+  workspace, not at the saved absolute path. When `GITHUB_WORKSPACE` is a
+  symbolic link, a pattern built from it and a relative one still match the same
+  files, and `..` steps climb from the link's target.
+- **A Windows runner's entries are its own** unless both calls pass
+  `crossOsArchive: true` (`enableCrossOsArchive` upstream).
+- **At most ten keys, 512 characters each, no commas.** `save` and `restore`
+  fail `ActionCacheError` reason `invalidKey` before sending anything. A
+  `CacheKey` of eleven segments or more needs `withRestoreDepths`.
+
+After a miss, `restore` asks once more for a gzip entry stored without a
+Windows marker, which `actions/cache` does not do. It asks only when the first
+lookup was for another version: on a runner with `zstd`, or on Windows. Off
+Windows without `zstd` the first lookup already asked for that version, so a
+test that scripts the cache service sees one request there. A hit on the second
+lookup is never `exact`: save on it and the next restore finds the entry
+directly. On Windows its extraction keeps files that already exist and accepts
+`tar` exit code 1; every other extraction overwrites, and any non-zero exit
+fails.
 
 ## What `restore` and `save` answer
 
@@ -71,8 +103,8 @@ it.
 
 ## Time bounds and child processes
 
-Both members take an optional last argument. Beside `restoreKeys` it holds the
-time bounds of `ActionCacheOptions`:
+Both members take an optional last argument. Beside `restoreKeys` it holds
+`ActionCacheOptions`: `crossOsArchive` and the time bounds:
 
 - `timeout` bounds the whole call and has no default. Past it the call
   fails `ActionCacheError` reason `timedOut`.
