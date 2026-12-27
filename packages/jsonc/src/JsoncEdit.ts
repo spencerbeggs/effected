@@ -33,8 +33,9 @@ export class JsoncRange extends Schema.Class<JsoncRange>("JsoncRange")({
  * - `insertSpaces` — indent with spaces (`tabSize` of them) when `true`, or a
  *   single tab character when `false`. Defaults to `true`.
  * - `eol` — the line-ending string inserted between formatted tokens.
- *   `JsoncFormatter` defaults it to the line ending of the whole document (its
- *   most common break, `"\n"` on a tie or when it has none).
+ *   `JsoncFormatter` defaults it to the most common break of the whole document
+ *   (a tie goes to `"\n"`, then `"\r\n"`; `"\n"` when it has none).
+ *   `JsoncModifier` takes the document's first break.
  * - `insertFinalNewline` — append `eol` at the end of the document if it
  *   doesn't already end with one. Defaults to `false`.
  * - `keepLines` — preserve existing line breaks (including blank lines)
