@@ -98,7 +98,27 @@ const issuesOf = (pkg: string) =>
 	JSON.parse(read(pkg, "../../issues.json")) as {
 		readonly errors: ReadonlyArray<Issue>;
 		readonly warnings: ReadonlyArray<Issue>;
+		readonly suppressed: ReadonlyArray<Issue>;
 	};
+
+/** An issue's code, and its file from `src/` on. */
+const codeAndFile = ({ code, file }: Issue) => [code, file?.replace(/^.*\/(?=src\/)/, "")];
+
+interface ModelItem {
+	readonly name: string;
+	readonly canonicalReference: string;
+	readonly members?: ReadonlyArray<ModelItem>;
+	readonly excerptTokens?: ReadonlyArray<{ readonly text: string; readonly canonicalReference?: string }>;
+}
+
+/** The API model of the build that published `pkg`. */
+const modelOf = (pkg: string) => JSON.parse(read(pkg, "../meta/modules.api.json")) as ModelItem;
+
+/** Every reference to another item an item's excerpts make, its members' included. */
+const madeBy = (item: ModelItem): ReadonlyArray<string> => [
+	...(item.excerptTokens ?? []).flatMap((token) => token.canonicalReference ?? []),
+	...(item.members ?? []).flatMap(madeBy),
+];
 
 /** Hands `./testing`'s vault to a function taking the root's `Vault`. */
 const VAULT_CONSUMER = `import { Vault } from "@fixture/modules";
@@ -553,28 +573,17 @@ export const both: string = forIndex() + elsewhere();
 					"src/index.ts": 'export * as Vault from "./Vault.js";\n',
 				};
 				const pkg = yield* build({ declarations: "modules", meta: {} }, files, {}, false);
-				const model = JSON.parse(read(pkg, "../meta/modules.api.json")) as {
-					readonly members: ReadonlyArray<{
-						readonly name: string;
-						readonly members: ReadonlyArray<{
-							readonly name: string;
-							readonly canonicalReference: string;
-							readonly members?: ReadonlyArray<unknown>;
-						}>;
-					}>;
-				};
+				const model = modelOf(pkg);
 				assert.deepStrictEqual(
-					model.members.map((entry) => entry.name),
+					model.members?.map((entry) => entry.name),
 					["", "testing", "node"],
 				);
-				// What the skipped entry would have held is in the root's namespace. API Extractor also writes a copy of each
-				// namespace member beside it, marked `!~` as one the entry does not export.
+				// What the skipped entry would have held is in the root's namespace, and nowhere beside it.
 				assert.deepStrictEqual(
-					model.members[0]?.members
-						.filter((item) => !item.canonicalReference.includes("!~"))
-						.map((item) => [item.name, item.members?.length]),
-					[["Vault", 2]],
+					model.members?.map((entry) => entry.members?.map((item) => [item.name, item.members?.length])),
+					[[["Vault", 2]], [["fakeVault", undefined]], [["peek", undefined]]],
 				);
+				assert.deepStrictEqual([...new Set(madeBy(model))], ["@fixture/modules!Vault.Vault:class"]);
 				// The entry is still published.
 				assert.isTrue(existsSync(join(pkg, "Vault.d.ts")));
 				assert.notInclude(
@@ -623,12 +632,117 @@ export const both: string = forIndex() + elsewhere();
 					),
 				);
 				const { errors, warnings } = issuesOf(join(roots[cwds] as string, "dist", "prod", "npm", "pkg"));
-				assert.deepStrictEqual(
-					errors.map(({ code, file }) => [code, file?.replace(/^.*\/(?=src\/)/, "")]),
-					[["ae-forgotten-export", "src/testing.ts"]],
-				);
+				assert.deepStrictEqual(errors.map(codeAndFile), [["ae-forgotten-export", "src/testing.ts"]]);
 				assert.isTrue(
 					warnings.some((w) => w.code === "ae-missing-release-tag" && w.file?.endsWith("src/node.ts") === true),
+				);
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"a CI build of an entry naming a root class passes, and its model holds no copy",
+		() =>
+			Effect.gen(function* () {
+				// The class extends a call, so it is declared over a constant no source can export.
+				const vault = `const base = (): (new () => { readonly a: string }) => class { readonly a = ""; };
+${read(FIXTURE, "src/Vault.ts").replace("class Vault {", "class Vault extends base() {")}`;
+				const pkg = yield* build({ declarations: "modules", meta: {} }, { "src/Vault.ts": vault });
+				const issues = issuesOf(pkg);
+				assert.deepStrictEqual([...issues.errors, ...issues.warnings], []);
+				assert.isTrue(issues.suppressed.some((s) => s.code === "ae-forgotten-export" && s.text.includes('"Vault"')));
+				const model = modelOf(pkg);
+				assert.deepStrictEqual(
+					model.members?.map((entry) => entry.members?.map((item) => item.canonicalReference)),
+					[
+						// The constant stays with its class, whose excerpt names it.
+						["@fixture/modules!~Vault_base:var", "@fixture/modules!Vault:class"],
+						["@fixture/modules/testing!fakeVault:function(1)"],
+						["@fixture/modules/node!peek:function(1)"],
+					],
+				);
+				const [, testing, node] = model.members ?? [];
+				for (const entry of [testing, node]) {
+					assert.deepStrictEqual(madeBy(entry as ModelItem), ["@fixture/modules!Vault:class"]);
+				}
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"a CI build with an unexported local type on a public signature still fails",
+		() =>
+			Effect.gen(function* () {
+				const local = "interface Local {\n\treadonly a: string;\n}\n";
+				const failing = (files: Readonly<Record<string, string>>) =>
+					Effect.gen(function* () {
+						const at = roots.length;
+						yield* Effect.flip(build({ declarations: "modules", meta: {} }, files));
+						return issuesOf(join(roots[at] as string, "dist", "prod", "npm", "pkg"));
+					});
+				// The same entry names the root's class, which is excused.
+				const own = yield* failing({
+					"src/testing.ts": `import { Vault } from "./Vault.js";
+${local}/** T. @public */
+export const both = (_vault: Vault): Local => ({ a: "" });
+`,
+				});
+				assert.deepStrictEqual(own.errors.map(codeAndFile), [["ae-forgotten-export", "src/testing.ts"]]);
+				assert.include(own.errors[0]?.text, '"Local"');
+				// Its missing release tag says nothing more.
+				assert.deepStrictEqual(own.warnings, []);
+
+				// Every entry reaches this one through `Vault`, and it is one finding.
+				const reached = yield* failing({
+					"src/Vault.ts": `${local}${read(FIXTURE, "src/Vault.ts").replace(
+						"/** Opens a vault. */",
+						'/** L. */\n\tlocal(): Local {\n\t\treturn { a: "" };\n\t}\n\n\t/** Opens a vault. */',
+					)}`,
+				});
+				assert.deepStrictEqual(reached.errors.map(codeAndFile), [["ae-forgotten-export", "src/Vault.ts"]]);
+				assert.include(reached.errors[0]?.text, '"Local" needs to be exported by the entry point index.d.ts');
+				assert.deepStrictEqual(reached.warnings, []);
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"does not merge two declarations of one name",
+		() =>
+			Effect.gen(function* () {
+				const options = (field: string) =>
+					`/** ${field}. @public */\nexport interface Options {\n\treadonly ${field}: string;\n}\n`;
+				const pkg = yield* build(
+					{ declarations: "modules", meta: {} },
+					{
+						"src/root.ts": options("root"),
+						"src/index.ts": 'export { Vault } from "./Vault.js";\nexport type { Options } from "./root.js";\n',
+						"src/testing.ts": `import type { Options as RootOptions } from "./root.js";
+${options("own")}/** Both. @public */
+export function both(_own: Options, _root: RootOptions): void {}
+`,
+					},
+				);
+				const testing = modelOf(pkg).members?.[1] as ModelItem;
+				assert.deepStrictEqual(
+					testing.members?.map((item) => item.canonicalReference),
+					["@fixture/modules/testing!both:function(1)", "@fixture/modules/testing!Options:interface"],
+				);
+				assert.deepStrictEqual(madeBy(testing), [
+					"@fixture/modules/testing!Options:interface",
+					"@fixture/modules!Options:interface",
+				]);
+				// Unexported, a type of the same name is not the root's.
+				yield* Effect.flip(
+					build(
+						{ declarations: "modules", meta: {} },
+						{
+							"src/root.ts": options("root"),
+							"src/index.ts": 'export { Vault } from "./Vault.js";\nexport type { Options } from "./root.js";\n',
+							"src/testing.ts":
+								"interface Options {\n\treadonly own: string;\n}\n/** F. @public */\nexport function own(_own: Options): void {}\n",
+						},
+					),
 				);
 			}),
 		TIMEOUT,

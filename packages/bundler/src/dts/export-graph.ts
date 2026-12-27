@@ -3,8 +3,10 @@ import { Effect, FileSystem, Path } from "effect";
 import type { SourceFile } from "typescript/ast";
 import {
 	ModifierFlags,
+	isClassDeclaration,
 	isExportAssignment,
 	isExportDeclaration,
+	isExpressionWithTypeArguments,
 	isIdentifier,
 	isImportDeclaration,
 	isNamedImports,
@@ -40,6 +42,35 @@ export interface EntryExports {
 	readonly namespaces: ReadonlyMap<string, string>;
 }
 
+/**
+ * The `local` a namespace object stands under, as in `import * as X`: it holds a whole file, so no name declared there
+ * is it, and no identifier reads `*`.
+ *
+ * @internal
+ */
+export const NAMESPACE_LOCAL = "*";
+
+/**
+ * What the declarations of one file can name: what the file declares, and what it imports from the package's own files.
+ *
+ * @internal
+ */
+export interface ModuleScope {
+	/** Absolute path of the `.d.ts`. */
+	readonly file: string;
+	/** The files its declaration map leads back to. */
+	readonly sources: ReadonlyArray<string>;
+	/** Every name it declares at the top level, exported or not. */
+	readonly declared: ReadonlySet<string>;
+	/** Each `X_base` constant it declares that its own class `X` extends: what a class extending a call is declared with. */
+	readonly bases: ReadonlySet<string>;
+	/**
+	 * Each declaration of another file it imports, by the name declared there. A namespace import is listed by its name
+	 * here, with {@link NAMESPACE_LOCAL} as its `local`, and so is every name the namespace holds.
+	 */
+	readonly imported: ReadonlyArray<{ readonly name: string; readonly file: string; readonly local: string }>;
+}
+
 /** What one exported name of a module is bound to. */
 type Binding =
 	| { readonly _tag: "Local"; readonly name: string }
@@ -53,6 +84,10 @@ interface ModuleExports {
 	readonly stars: ReadonlyArray<string>;
 	/** Every module it imports from or re-exports. */
 	readonly specifiers: ReadonlySet<string>;
+	/** What its imports bind, by the name used here. */
+	readonly imported: ReadonlyMap<string, Binding>;
+	readonly declared: ReadonlySet<string>;
+	readonly bases: ReadonlySet<string>;
 	/** Whether it holds anything besides imports and exports of other modules. */
 	readonly declares: boolean;
 }
@@ -82,6 +117,21 @@ const importedBindings = (sf: SourceFile): ReadonlyMap<string, Binding> => {
 		}
 	}
 	return imported;
+};
+
+/** The `X_base` constants the file's classes extend. The class `X` it goes with is `default` for one with no name. */
+const baseConstants = (sf: SourceFile, declared: ReadonlySet<string>): ReadonlySet<string> => {
+	const bases = new Set<string>();
+	for (const stmt of sf.statements) {
+		if (!isClassDeclaration(stmt)) continue;
+		const base = `${stmt.name?.text ?? "default"}_base`;
+		if (!declared.has(base)) continue;
+		for (const type of stmt.heritageClauses?.flatMap((clause) => clause.types) ?? []) {
+			if (!isExpressionWithTypeArguments(type) || !isIdentifier(type.expression)) continue;
+			if (type.expression.text === base) bases.add(base);
+		}
+	}
+	return bases;
 };
 
 const moduleExports = (source: string, fileName: string): ModuleExports =>
@@ -126,7 +176,8 @@ const moduleExports = (source: string, fileName: string): ModuleExports =>
 				else for (const name of names) bindings.set(name, local(name));
 			}
 		}
-		return { bindings, stars, specifiers, declares };
+		const declared = new Set(sf.statements.flatMap(declaredNames));
+		return { bindings, stars, specifiers, declares, imported, declared, bases: baseConstants(sf, declared) };
 	});
 
 /** The declaration file a relative specifier names: `./a.js` is `./a.d.ts`, and `./a.cjs` is `./a.d.cts`. */
@@ -183,14 +234,7 @@ const makeGraph = Effect.gen(function* () {
 			seen.add(key);
 			const { bindings, stars } = yield* read(file);
 			const binding = bindings.get(name);
-			if (binding?._tag === "Local") return { _tag: "Declaration", file, local: binding.name };
-			if (binding !== undefined) {
-				const target = yield* locate(file, binding.specifier);
-				if (target === undefined) return undefined;
-				return binding._tag === "Namespace"
-					? { _tag: "Namespace", file: yield* moduleOf(target) }
-					: yield* lookup(target, binding.name, seen);
-			}
+			if (binding !== undefined) return yield* follow(file, binding, seen);
 			if (name === "default") return undefined;
 			for (const star of stars) {
 				const target = yield* locate(file, star);
@@ -198,6 +242,17 @@ const makeGraph = Effect.gen(function* () {
 				if (found !== undefined) return found;
 			}
 			return undefined;
+		});
+
+	/** Where a binding of `file` leads. */
+	const follow = (file: string, binding: Binding, seen?: Set<string>): Read<Target | undefined> =>
+		Effect.gen(function* () {
+			if (binding._tag === "Local") return { _tag: "Declaration", file, local: binding.name };
+			const target = yield* locate(file, binding.specifier);
+			if (target === undefined) return undefined;
+			return binding._tag === "Namespace"
+				? { _tag: "Namespace", file: yield* moduleOf(target) }
+				: yield* lookup(target, binding.name, seen);
 		});
 
 	/** The module a file is only a re-export of, or the file itself: every name, each under its own name. */
@@ -217,8 +272,95 @@ const makeGraph = Effect.gen(function* () {
 			return yield* moduleOf(target, seen);
 		});
 
-	return { lookup, moduleOf, namesOf };
+	const entryExports = (entryDts: string): Read<EntryExports> =>
+		Effect.gen(function* () {
+			const names: ExportedName[] = [];
+			const namespaces = new Map<string, string>();
+			/** `open` holds the namespaces being read, which is what ends one that contains itself. */
+			const collect = (file: string, prefix: ReadonlyArray<string>, open: ReadonlySet<string>): Read<void> =>
+				Effect.gen(function* () {
+					for (const name of yield* namesOf(file)) {
+						const target = yield* lookup(file, name);
+						if (target === undefined) continue;
+						const at = [...prefix, name];
+						if (target._tag === "Declaration") {
+							names.push({ file: target.file, local: target.local, path: at });
+							continue;
+						}
+						if (prefix.length === 0) namespaces.set(name, target.file);
+						if (!open.has(target.file)) yield* collect(target.file, at, new Set([...open, target.file]));
+					}
+				});
+			const entry = yield* moduleOf(path.resolve(entryDts));
+			yield* collect(entry, [], new Set([entry]));
+			return { names, namespaces };
+		});
+
+	/** The sources a file's declaration map names, or none when no map lies beside it. */
+	const sourcesOf = (file: string): Read<ReadonlyArray<string>> =>
+		Effect.gen(function* () {
+			const map = `${file}.map`;
+			if (!(yield* fs.exists(map))) return [];
+			const { sources, sourceRoot } = JSON.parse(yield* fs.readFileString(map)) as {
+				readonly sources: ReadonlyArray<string>;
+				readonly sourceRoot?: string;
+			};
+			return sources.map((source) => path.resolve(path.dirname(file), sourceRoot ?? "", source));
+		});
+
+	const scopes = (entryDts: string): Read<ReadonlyArray<ModuleScope>> =>
+		Effect.gen(function* () {
+			const files = new Set([path.resolve(entryDts)]);
+			const found: ModuleScope[] = [];
+			// A Set visits what is added to it while it is walked, so this reaches every file.
+			for (const file of files) {
+				const module = yield* read(file);
+				for (const specifier of module.specifiers) {
+					const target = yield* locate(file, specifier);
+					if (target !== undefined) files.add(target);
+				}
+				const imported: Array<ModuleScope["imported"][number]> = [];
+				for (const [name, binding] of module.imported) {
+					const target = yield* follow(file, binding);
+					if (target?._tag === "Declaration") {
+						imported.push({ name: target.local, file: target.file, local: target.local });
+					} else if (target !== undefined) {
+						imported.push({ name, file: target.file, local: NAMESPACE_LOCAL });
+						for (const member of yield* namesOf(target.file)) {
+							const held = yield* lookup(target.file, member);
+							if (held?._tag !== "Declaration") continue;
+							imported.push({ name: held.local, file: held.file, local: held.local });
+						}
+					}
+				}
+				found.push({
+					file,
+					sources: yield* sourcesOf(file),
+					declared: module.declared,
+					bases: module.bases,
+					imported,
+				});
+			}
+			return found;
+		});
+
+	return { entryExports, moduleOf, scopes };
 });
+
+/**
+ * A reader over one published tree that parses each file once, for a caller that reads several entries.
+ *
+ * @internal
+ */
+export interface ExportGraph {
+	/** {@link readEntryExports} over this reader. */
+	readonly entryExports: (entryDts: string) => Effect.Effect<EntryExports, PlatformError.PlatformError>;
+	/** The scope of the entry's file and of every file of the package it reaches. Fails when the entry has no file. */
+	readonly scopes: (entryDts: string) => Effect.Effect<ReadonlyArray<ModuleScope>, PlatformError.PlatformError>;
+}
+
+/** @internal */
+export const makeExportGraph: Effect.Effect<ExportGraph, never, FileSystem.FileSystem | Path.Path> = makeGraph;
 
 /**
  * Reads what an entry's declaration file exports, following relative re-exports to the files that declare them.
@@ -233,32 +375,8 @@ const makeGraph = Effect.gen(function* () {
  */
 export const readEntryExports: (
 	entryDts: string,
-) => Effect.Effect<EntryExports, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> = Effect.fnUntraced(
-	function* (entryDts: string) {
-		const path = yield* Path.Path;
-		const { lookup, moduleOf, namesOf } = yield* makeGraph;
-		const names: ExportedName[] = [];
-		const namespaces = new Map<string, string>();
-		/** `open` holds the namespaces being read, which is what ends one that contains itself. */
-		const collect = (file: string, prefix: ReadonlyArray<string>, open: ReadonlySet<string>): Read<void> =>
-			Effect.gen(function* () {
-				for (const name of yield* namesOf(file)) {
-					const target = yield* lookup(file, name);
-					if (target === undefined) continue;
-					const at = [...prefix, name];
-					if (target._tag === "Declaration") {
-						names.push({ file: target.file, local: target.local, path: at });
-						continue;
-					}
-					if (prefix.length === 0) namespaces.set(name, target.file);
-					if (!open.has(target.file)) yield* collect(target.file, at, new Set([...open, target.file]));
-				}
-			});
-		const entry = yield* moduleOf(path.resolve(entryDts));
-		yield* collect(entry, [], new Set([entry]));
-		return { names, namespaces };
-	},
-);
+) => Effect.Effect<EntryExports, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> = (entryDts) =>
+	Effect.flatMap(makeGraph, (graph) => graph.entryExports(entryDts));
 
 /**
  * The declaration file holding an entry's surface: the module a facade re-exports whole, or the entry's own file, which

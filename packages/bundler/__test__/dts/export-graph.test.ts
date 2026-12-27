@@ -2,7 +2,13 @@ import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect } from "effect";
 import type { EntryExports } from "../../src/dts/export-graph.js";
-import { entriesToModel, readEntryExports, resolveEntryModule } from "../../src/dts/export-graph.js";
+import {
+	NAMESPACE_LOCAL,
+	entriesToModel,
+	makeExportGraph,
+	readEntryExports,
+	resolveEntryModule,
+} from "../../src/dts/export-graph.js";
 
 const PKG = "/ws/pkg/dist/prod/npm/pkg";
 
@@ -169,4 +175,59 @@ describe("entriesToModel", () => {
 		const { index: _index, ...rest } = entries;
 		assert.deepStrictEqual(entriesToModel(undefined, rest), ["testing", "A"]);
 	});
+});
+
+describe("ExportGraph.scopes", () => {
+	it.effect("reads what each reached file declares and imports", () =>
+		Effect.gen(function* () {
+			const scopes = yield* over(
+				{
+					"testing.d.ts": [
+						'import { Vault as V, type T } from "./barrel.js";',
+						'import * as Vault_d_exports from "./Vault.js";',
+						'import { Schema } from "effect";',
+						"declare const Fake_base: new () => object;",
+						"export declare class Fake extends Fake_base {}",
+						"declare const Loose_base: new () => object;",
+						"export declare class Other extends Loose_base {}",
+						"interface Local {}",
+					].join("\n"),
+					"testing.d.ts.map": JSON.stringify({
+						version: 3,
+						sources: ["../../../../src/testing.ts"],
+						names: [],
+						mappings: "",
+					}),
+					"barrel.d.ts": 'export { Vault, type T } from "./Vault.js";\n',
+					"Vault.d.ts": "export declare class Vault {}\ntype T = 1;\nexport type { T };\n",
+					"unreached.d.ts": "export declare const no: 1;\n",
+				},
+				Effect.flatMap(makeExportGraph, (graph) => graph.scopes(`${PKG}/testing.d.ts`)),
+			);
+			assert.deepStrictEqual(scopes.map((scope) => scope.file.slice(PKG.length + 1)).sort(), [
+				"Vault.d.ts",
+				"barrel.d.ts",
+				"testing.d.ts",
+			]);
+			const [testing] = scopes;
+			assert.deepStrictEqual(testing?.sources, ["/ws/pkg/src/testing.ts"]);
+			assert.deepStrictEqual([...(testing?.declared ?? [])].sort(), [
+				"Fake",
+				"Fake_base",
+				"Local",
+				"Loose_base",
+				"Other",
+			]);
+			assert.deepStrictEqual([...(testing?.bases ?? [])], ["Fake_base"]);
+			const vault = `${PKG}/Vault.d.ts`;
+			assert.deepStrictEqual(testing?.imported, [
+				// By the name it is declared under, not the one it is imported as.
+				{ name: "Vault", file: vault, local: "Vault" },
+				{ name: "T", file: vault, local: "T" },
+				{ name: "Vault_d_exports", file: vault, local: NAMESPACE_LOCAL },
+				{ name: "Vault", file: vault, local: "Vault" },
+				{ name: "T", file: vault, local: "T" },
+			]);
+		}),
+	);
 });

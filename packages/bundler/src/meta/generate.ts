@@ -1,9 +1,11 @@
 import type { ManifestSource, OpenGraphImage } from "@effected/manifest";
 import { BUNDLE_MANIFEST_FILENAME, encodeBundleManifest } from "@effected/manifest";
 import { Cause, Effect, Exit, FileSystem, Path } from "effect";
+import type { EntryExports } from "../dts/export-graph.js";
+import { makeExportGraph } from "../dts/export-graph.js";
 import { BundleManifestEmitError, MetaGenerationError } from "../errors.js";
 import type { DiagnosticInput } from "../report/collector.js";
-import { runApiExtractor } from "./api-extractor.js";
+import { forgottenName, runApiExtractor } from "./api-extractor.js";
 import type { BundleMetaOptions } from "./bundle-config.js";
 import type { ManifestRepository, ManifestTarget } from "./bundle-manifest.js";
 import { composeBundleManifest, ogImageInfoOf } from "./bundle-manifest.js";
@@ -14,6 +16,8 @@ import { mergeApiModels } from "./merge-models.js";
 import { createMessageSuppressor } from "./message-suppressor.js";
 import { resolveOgCacheSalt, writeGeneratedOgImage } from "./og-image.js";
 import { scrubDeclarationMapsUnder } from "./scrub-declaration-maps.js";
+import type { EntryScope } from "./shared-declarations.js";
+import { collectShared, makeEntryScope, rehomeShared, sharedByName } from "./shared-declarations.js";
 import { resolvePortableTsconfig } from "./tsconfig-resolver.js";
 import { writeTsdocConfig } from "./tsdoc-config.js";
 
@@ -208,6 +212,56 @@ export const generateMeta: (
 	// Run A models and the per-module declarations Run B reads.
 	yield* scrubDeclarationMapsUnder(dtsDir);
 	if (splitDiagnostics) yield* scrubDeclarationMapsUnder(aeInputDir);
+	// A published per-module tree declares a name once, in its own file, so an entry reaches another entry's names by
+	// import. What each entry exports and can name decides which of its messages and model items are another entry's.
+	const entryExports = new Map<string, EntryExports>();
+	const scopes = new Map<string, EntryScope>();
+	if (options.modelEntries !== undefined) {
+		const graph = yield* makeExportGraph;
+		for (const name of options.modelEntries) {
+			const entryDts = join(dtsDir, `${entries[name]}.d.ts`);
+			// API Extractor reports an entry with no declaration file.
+			if (!(yield* fs.exists(entryDts))) continue;
+			const exports = yield* graph.entryExports(entryDts);
+			entryExports.set(name, exports);
+			scopes.set(name, makeEntryScope(yield* graph.scopes(entryDts), exports));
+		}
+	}
+	// A lone model is not merged, so its entry keeps the root's place in it whatever its export path.
+	const [onlyEntry, ...otherEntries] = options.modelEntries ?? [];
+	const modelPaths = onlyEntry !== undefined && otherEntries.length === 0 ? { [onlyEntry]: "." } : exportPaths;
+	const sharedDeclarations = collectShared(entryExports, modelPaths);
+	const scopeAt = new Map([...scopes].map(([name, scope]) => [modelPaths[name] ?? exportPathFor(name), scope]));
+	/** The answers {@link runApiExtractor} classifies an entry's messages by. None over rolled-up declarations. */
+	const classificationFor = (scope: EntryScope | undefined) =>
+		scope === undefined
+			? {}
+			: {
+					isSharedDeclaration: (file: string | undefined, local: string): boolean => {
+						if (file === undefined) return sharedByName(sharedDeclarations, local) !== undefined;
+						const candidates = scope.candidates(file, local);
+						return candidates.length > 0 && candidates.every((key) => sharedDeclarations.has(key));
+					},
+					isBaseConstant: scope.isBase,
+					isUnexportedDeclaration: scope.isUnexported,
+				};
+	// Every entry that reaches a forgotten declaration reports it. The first report stands, and the root's comes first.
+	const forgottenReported = new Set<string>();
+	const onEntryMessage = (scope: EntryScope | undefined, sink: (entry: DiagnosticInput) => void) =>
+		scope === undefined
+			? sink
+			: (entry: DiagnosticInput): void => {
+					const name = forgottenName(entry.code, entry.text);
+					const candidates =
+						name === undefined || entry.file === undefined ? [] : scope.candidates(resolve(cwd, entry.file), name);
+					const key = candidates.length === 1 ? candidates[0] : undefined;
+					if (key !== undefined && forgottenReported.has(key)) {
+						onSuppressed?.(entry);
+						return;
+					}
+					if (key !== undefined) forgottenReported.add(key);
+					sink(entry);
+				};
 	for (const entryName of options.modelEntries ?? entryNames) {
 		const modelEntryDts = join(dtsDir, `${entries[entryName]}.d.ts`);
 		// Entry names can contain path separators (e.g. "foo/index", "bin/cli"); flatten so the
@@ -285,8 +339,8 @@ export const generateMeta: (
 								: {}),
 						}
 					: {
-							...(perModule ? { selfReferencePaths } : {}),
-							...(onMessage !== undefined ? { onMessage } : {}),
+							...(perModule ? { selfReferencePaths, ...classificationFor(scopes.get(entryName)) } : {}),
+							...(onMessage !== undefined ? { onMessage: onEntryMessage(scopes.get(entryName), onMessage) } : {}),
 							...(onSuppressed !== undefined ? { onSuppressed } : {}),
 						}),
 			}),
@@ -430,10 +484,16 @@ export const generateMeta: (
 	}
 
 	// Merge or take the single model.
-	const finalModel =
+	const mergedModel =
 		perEntryModels.size === 1
 			? (perEntryModels.values().next().value as Record<string, unknown>)
 			: mergeApiModels({ perEntryModels, packageName, exportPaths });
+	const finalModel =
+		options.modelEntries === undefined
+			? mergedModel
+			: rehomeShared(mergedModel, sharedDeclarations, packageName, (exportPath, file, name) =>
+					scopeAt.get(exportPath)?.declaration(resolve(cwd, file), name),
+				);
 
 	const apiJsonPath = join(outMetaDir, apiJsonFilename);
 	yield* fs.writeFileString(apiJsonPath, `${JSON.stringify(finalModel, null, 2)}\n`);
