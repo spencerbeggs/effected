@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "The boundary layer of an effect/ai MCP server: stdio wiring that keeps stdout the wire, tool-failure shaping, strict-input walkers, and test clients",
 	"keywords": ["effect", "mcp", "model-context-protocol", "stdio", "json-rpc", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/mcp-kit#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/mcp-kit#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/mcp-kit"
 	},
 	"license": "MIT",

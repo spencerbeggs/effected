@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "XDG Base Directory resolution for Effect: environment paths, app-namespaced directories, native OS conventions and config-file resolvers.",
 	"keywords": ["xdg", "basedir", "appdirs", "config", "paths", "effect", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/xdg#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/xdg#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/xdg"
 	},
 	"license": "MIT",

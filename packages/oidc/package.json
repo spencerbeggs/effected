@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "OpenID Connect for Effect v4: the IdentityToken issuer contract, ID-token claims, and a discovery-backed verify over @effected/jwt.",
 	"keywords": ["oidc", "openid-connect", "id-token", "jwt", "jwks", "effect", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/oidc#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/oidc#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/oidc"
 	},
 	"license": "MIT",

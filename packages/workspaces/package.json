@@ -15,13 +15,13 @@
 		"effect",
 		"effected"
 	],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/workspaces#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/workspaces#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/workspaces"
 	},
 	"license": "MIT",

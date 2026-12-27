@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "The effected tool's shared logic, consumed by its CLI and MCP front ends",
 	"keywords": ["effect", "cli", "mcp", "engine", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/engine#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/engine#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/engine"
 	},
 	"license": "MIT",

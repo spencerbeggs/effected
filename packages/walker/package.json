@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Path traversal as Effect primitives: ascend a directory chain to the first matching candidate, or descend a tree expanding a glob against the filesystem.",
 	"keywords": ["path", "traversal", "walk", "find-up", "effect", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/walker#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/walker#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/walker"
 	},
 	"license": "MIT",

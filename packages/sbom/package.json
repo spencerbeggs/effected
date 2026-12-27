@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "CycloneDX 1.6 SBOM construction, SLSA provenance, NTIA validation and Sigstore signing as typed services.",
 	"keywords": ["sbom", "cyclonedx", "sigstore", "slsa", "provenance", "ntia", "effect", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/sbom#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/sbom#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/sbom"
 	},
 	"license": "MIT",

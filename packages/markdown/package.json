@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "CommonMark and GFM markdown parse, edit and transform schemas for Effect",
 	"keywords": ["markdown", "commonmark", "gfm", "mdast", "parser", "effect", "schema", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/markdown#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/markdown#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/markdown"
 	},
 	"license": "MIT",

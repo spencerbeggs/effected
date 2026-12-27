@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "The GitHub Actions workflow-command grammar as pure functions: render a command, and neutralize text so the runner cannot read it as one.",
 	"keywords": ["github", "github-actions", "workflow-command", "grammar", "neutralize", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/github-commands#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/github-commands#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/github-commands"
 	},
 	"license": "MIT",

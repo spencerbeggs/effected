@@ -20,7 +20,7 @@ corepack enable
 Clone the repo and install the workspace:
 
 ```bash
-git clone https://github.com/spencerbeggs/effected.git
+git clone https://github.com/effected-dev/effected.git
 cd effected
 pnpm install     # install every workspace package and its peers
 ```

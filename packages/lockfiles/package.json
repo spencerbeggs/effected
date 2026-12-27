@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Pure lockfile parsing for bun, npm, pnpm and yarn Berry into one unified Effect schema model, with pure integrity checking against workspace manifests.",
 	"keywords": ["lockfile", "pnpm", "npm", "yarn", "bun", "workspaces", "effect", "schema", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/lockfiles#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/lockfiles#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/lockfiles"
 	},
 	"license": "MIT",

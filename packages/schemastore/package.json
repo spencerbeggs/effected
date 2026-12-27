@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Build, validate, version and publish SchemaStore-shaped Draft-07 JSON Schema documents from Effect Schema sources: document assembly, ajv strict-mode validation, structural lints, catalog entries, canonical JSON and a content-comparing emit pipeline.",
 	"keywords": ["schemastore", "json-schema", "draft-07", "catalog", "effect", "schema", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/schemastore#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/schemastore#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/schemastore"
 	},
 	"license": "MIT",

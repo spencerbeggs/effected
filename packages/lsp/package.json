@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Language Server Protocol base-protocol framing for Effect v4, plus a packed-install initialize probe for a Language Server bin",
 	"keywords": ["effect", "lsp", "language-server-protocol", "json-rpc", "content-length", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/lsp#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/lsp#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/lsp"
 	},
 	"license": "MIT",

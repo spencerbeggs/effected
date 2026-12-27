@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Install this one package to get the effected command and the effected-mcp server, built with the kit and effect inside it, and the authoring surface of a schemastore.config.ts.",
 	"keywords": ["effect", "effected", "cli", "mcp", "agent"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/plugin#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/plugin#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/plugin"
 	},
 	"license": "MIT",

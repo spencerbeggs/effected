@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "YAML parsing, editing, formatting and linting as Effect schemas, with no IO and no dependency beyond effect and the kit's own position helpers.",
 	"keywords": ["yaml", "parser", "effect", "schema", "ast", "cst", "editing", "formatting", "linting", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/yaml#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/yaml#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/yaml"
 	},
 	"license": "MIT",

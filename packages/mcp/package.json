@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "The effected-mcp server: the tool's MCP tools on the kit's MCP boundary",
 	"keywords": ["effect", "mcp", "model-context-protocol", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/mcp#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/mcp#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/mcp"
 	},
 	"license": "MIT",

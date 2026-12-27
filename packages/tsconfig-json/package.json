@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Composable tsconfig.json handling for Effect: schemas, extends-chain resolution, and config discovery.",
 	"keywords": ["tsconfig", "typescript", "config", "extends", "resolution", "effect", "schema", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/tsconfig-json#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/tsconfig-json#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/tsconfig-json"
 	},
 	"license": "MIT",

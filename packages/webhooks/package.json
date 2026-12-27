@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Inbound webhook signature verification for Effect v4: Standard Webhooks, GitHub, Stripe, Sanity, HMAC header and shared-secret presets.",
 	"keywords": ["webhooks", "signature", "hmac", "svix", "standard-webhooks", "stripe", "github", "effect", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/webhooks#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/webhooks#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/webhooks"
 	},
 	"license": "MIT",
