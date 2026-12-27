@@ -86,6 +86,30 @@ describe("SchemaValidate discovery", () => {
 });
 
 describe("SchemaValidate.run", () => {
+	// The `FileSystem` decoder drops a BOM, so a fault delivers the text one that
+	// keeps it would.
+	it.effect("a payload read with its BOM gives the same verdict and findings as one without", () =>
+		Effect.gen(function* () {
+			const seed = located({ type: "object", properties: { name: { type: "string" } }, required: ["name"] }, "{}");
+			const run = (text: string) =>
+				SchemaValidate.run(viaFile, deps()).pipe(
+					Effect.provide(
+						Layer.merge(
+							Path.layer,
+							MemoryFileSystem.layerWith(seed, {
+								faults: {
+									readFileString: (path) => (path === PAYLOAD_PATH ? Effect.succeed(text) : undefined),
+								},
+							}),
+						),
+					),
+				);
+			const plain = yield* run("{}");
+			assert.isFalse(plain.valid);
+			assert.deepStrictEqual(yield* run("\uFEFF{}"), plain);
+		}),
+	);
+
 	it.effect("a conforming payload validates against its $schema identity", () =>
 		Effect.gen(function* () {
 			const report = yield* SchemaValidate.run(input(), deps(basicConfig()));
