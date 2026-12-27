@@ -72,11 +72,12 @@ pnpm exec vitest run --project @effected/bundler --coverage.enabled=false   # th
 pnpm build --filter @effected/bundler                                       # through turbo, never the bin alone
 ```
 
-Run vitest from the repository root, and read the exit code as well as the `Tests:` line. Three e2es are opt-in because they cost more, follow other packages or need another checkout:
+Run vitest from the repository root, and read the exit code as well as the `Tests:` line. Four e2es are opt-in because they cost more, follow other packages or need another checkout:
 
 ```bash
 EFFECTED_SPIKE=1 pnpm exec vitest run --project @effected/bundler --coverage.enabled=false kit-leaf   # cli-kit from source siblings
 EFFECTED_PARITY=1 pnpm exec vitest run --project @effected/bundler --coverage.enabled=false parity    # jsonc against the previous bundler's bytes
+EFFECTED_ANNOTATED=1 EFFECTED_ANNOTATED_PACKAGE=git pnpm exec vitest run --project @effected/bundler --coverage.enabled=false annotated-suite   # a package's own suite, from source and against its tree-shaken `pureCalls` build
 EFFECTED_ACTION_SPIKE=/path/to/silk-release-action pnpm exec vitest run --project @effected/bundler --coverage.enabled=false action-spike   # rolldown on a real action
 ```
 

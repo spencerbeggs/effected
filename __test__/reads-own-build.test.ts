@@ -32,6 +32,7 @@ const DIST_PROD = /dist\/prod|["'`]dist["'`]\s*,\s*["'`]prod["'`]/;
  */
 const NOT_A_BUILD_READ: ReadonlyMap<string, string> = new Map([
 	...[
+		"packages/bundler/__test__/e2e/annotated-suite.e2e.test.ts",
 		"packages/bundler/__test__/e2e/bundled-closure.e2e.test.ts",
 		"packages/bundler/__test__/e2e/ci-meta.e2e.test.ts",
 		"packages/bundler/__test__/e2e/copy-assets.e2e.test.ts",
