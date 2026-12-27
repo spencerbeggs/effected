@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AgentPlugin } from "@vitest-agent/plugin";
 import type { TestProjectInlineConfiguration } from "vitest/config";
@@ -12,8 +12,7 @@ import {
 	isolatesFiles,
 	parseDepth,
 	parseTier,
-	projectSelection,
-	testFilesOf,
+	projectFiles,
 	validateLists,
 } from "./lib/scripts/test-tiers.js";
 
@@ -36,13 +35,6 @@ validateLists({
 parseDepth(process.env.EFFECTED_TEST_DEPTH);
 const tier = parseTier(process.env.EFFECTED_TEST_TIER);
 
-/** The files of `list` a project owns, absolute: under its directory, or the root's own `__test__/`. */
-const ownedBy = (list: ReadonlyArray<string>, projectPath: string): ReadonlyArray<string> => {
-	const rel = relative(root, projectPath);
-	const prefix = rel === "" ? `__test__${sep}` : `${rel}${sep}`;
-	return list.filter((file) => file.split("/").join(sep).startsWith(prefix)).map((file) => join(root, file));
-};
-
 /**
  * The directories that are a project: the repo root, every `packages/*` and the scratchpad.
  *
@@ -63,44 +55,28 @@ const projectDirs: ReadonlyArray<string> = [
  * One directory's project, or `null` when it has no test file or the tier leaves it nothing to run.
  *
  * @remarks
- * The project is named for the directory's `package.json`. Its tests are `__test__/**`, never beside the source, and
- * `fixtures`, `snapshots` and `utils` under it hold no tests of its own: a fixture may be a `.test.ts` file another
- * test reads. A tag does not come from a file's name: a file carries one because it says so, with a `@module-tag`
+ * The project is named for the directory's `package.json`, and `projectFiles` (`lib/scripts/test-tiers.ts`) says which
+ * files it runs. A tag does not come from a file's name: a file carries one because it says so, with a `@module-tag`
  * line, and `__test__/test-kinds.test.ts` holds each suffix to its tag.
  */
 const project = (dir: string): TestProjectInlineConfiguration | null => {
-	const path = join(root, dir);
-	const manifest = join(path, "package.json");
+	const manifest = join(root, dir, "package.json");
 	if (!existsSync(manifest)) return null;
-	const files = testFilesOf(root, dir).map((file) => join(root, file));
-	if (files.length === 0) return null;
+	const files = projectFiles({ tier, root, dir });
+	if (files === null) return null;
 	const name = (JSON.parse(readFileSync(manifest, "utf8")) as { readonly name: string }).name;
-	const selection = projectSelection({
-		tier,
-		slow: ownedBy(SLOW_TESTS, path),
-		buildReading: ownedBy(BUILD_READING_TESTS, path),
-		okf: ownedBy(OKF_TESTS, path),
-		files,
-	});
-	if (selection === null) return null;
-	const base = dir === "" ? "" : `${dir}/`;
 	return {
 		extends: true,
 		test: {
 			name,
 			environment: "node",
-			include: selection.include ? [...selection.include] : [`${base}__test__/**/*.{test,spec}.{ts,tsx,js,jsx}`],
-			exclude: [
-				...configDefaults.exclude,
-				`${base}__test__/{fixtures,snapshots,utils}/**`,
-				`${base}{src,__test__}/**/dist/**`,
-				...(selection.exclude ?? []),
-			],
+			include: [...files.include],
+			exclude: [...configDefaults.exclude, ...files.exclude],
 			// A project's files share a process where that is safe and worth it: starting one per file was 38% of the
 			// pull request run's worker time (#1415). Which runs and which projects is in lib/scripts/test-tiers.ts.
 			isolate: isolatesFiles(tier, name),
 			env: {
-				...selection.env,
+				...files.env,
 				// pnpm sets this for the bootstrap, resolved from each process's cwd, so a child a test starts in a scratch
 				// directory dies on it. A test that runs sibling source in a child loads tsx itself.
 				NODE_OPTIONS: "",

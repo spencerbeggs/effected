@@ -17,6 +17,7 @@
  * pins over the real files. Files leave a tier through each project's `include` and `exclude`, never by a tag filter.
  */
 import { globSync } from "node:fs";
+import { join } from "node:path";
 
 /** The tiers `EFFECTED_TEST_TIER` names. */
 export const TIERS = ["fast", "e2e", "okf", "slow", "hostile", "full"] as const;
@@ -245,4 +246,53 @@ export const testFilesOf = (root: string, dir: string): ReadonlyArray<string> =>
 			(file) => !/^(?:fixtures|snapshots|utils)\/|(?:^|\/)(?:node_modules|dist)\//.test(file.slice(base.length + 1)),
 		)
 		.sort();
+};
+
+/** What a project's `include` and `exclude` are under a tier, and the variables the tier adds. */
+export interface ProjectFiles {
+	readonly include: ReadonlyArray<string>;
+	readonly exclude: ReadonlyArray<string>;
+	readonly env?: Readonly<Record<string, string>>;
+}
+
+/**
+ * The files of the project in `dir` under `tier`, or `null` when it has no test file or the tier leaves it nothing to
+ * run. `dir` is repo-relative, `""` for the repository root.
+ *
+ * @remarks
+ * The one place a project's `include` and `exclude` are built: `vitest.config.ts` hands them to Vitest, adding only
+ * Vitest's own default excludes, and `__test__/test-tiers.test.ts` reads them over the real files. A listed file is
+ * spelled absolute and a glob relative to `root`. Tests live in `__test__/`, never beside the source, and `fixtures`,
+ * `snapshots` and `utils` under it hold no tests of their own: a fixture may be a `.test.ts` file another test reads.
+ */
+export const projectFiles = (input: {
+	readonly tier: Tier | undefined;
+	readonly root: string;
+	readonly dir: string;
+}): ProjectFiles | null => {
+	const { tier, root, dir } = input;
+	const base = dir === "" ? "" : `${dir}/`;
+	const absolute = (file: string): string => join(root, file);
+	/** The files of `list` the project owns: under its directory, or the root's own `__test__/`. */
+	const ownedBy = (list: ReadonlyArray<string>): ReadonlyArray<string> =>
+		list.filter((file) => file.startsWith(dir === "" ? "__test__/" : base)).map(absolute);
+	const files = testFilesOf(root, dir).map(absolute);
+	if (files.length === 0) return null;
+	const selection = projectSelection({
+		tier,
+		slow: ownedBy(SLOW_TESTS),
+		buildReading: ownedBy(BUILD_READING_TESTS),
+		okf: ownedBy(OKF_TESTS),
+		files,
+	});
+	if (selection === null) return null;
+	return {
+		include: selection.include ?? [`${base}__test__/**/*.{test,spec}.{ts,tsx,js,jsx}`],
+		exclude: [
+			`${base}__test__/{fixtures,snapshots,utils}/**`,
+			`${base}{src,__test__}/**/dist/**`,
+			...(selection.exclude ?? []),
+		],
+		...(selection.env === undefined ? {} : { env: selection.env }),
+	};
 };

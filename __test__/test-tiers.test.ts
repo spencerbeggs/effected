@@ -17,6 +17,7 @@ import {
 	isolatesFiles,
 	parseDepth,
 	parseTier,
+	projectFiles,
 	projectSelection,
 	testFilesOf,
 	validateLists,
@@ -220,23 +221,22 @@ const realProjects = [
 ].map((dir) => ({ dir, files: testFilesOf(ROOT, dir) }));
 const real = realProjects.flatMap((project) => project.files);
 
-/** The files `tier` runs: each project's selection over the config's own include and excludes. */
+/**
+ * The files `tier` runs: each project's `include` less its `exclude`, both built by the function `vitest.config.ts`
+ * builds its projects with.
+ */
 const ran = (tier: Tier | undefined): ReadonlySet<string> =>
 	new Set(
 		realProjects.flatMap(({ dir, files }) => {
-			const owned = (list: ReadonlyArray<string>) => list.filter((file) => files.includes(file));
-			const selection = projectSelection({
-				tier,
-				slow: owned(SLOW_TESTS),
-				buildReading: owned(BUILD_READING_TESTS),
-				okf: owned(OKF_TESTS),
-				files,
-			});
-			if (selection === null) return [];
+			const project = projectFiles({ tier, root: ROOT, dir });
+			if (project === null) return [];
+			// A pattern is absolute, for a listed file, or relative to the root, for a glob.
+			const matches = (file: string, pattern: string): boolean =>
+				matchesGlob(file, pattern) || matchesGlob(join(ROOT, file), pattern);
 			return files.filter(
 				(file) =>
-					(selection.include === undefined || selection.include.includes(file)) &&
-					!(selection.exclude ?? []).some((pattern) => matchesGlob(file, pattern)),
+					project.include.some((pattern) => matches(file, pattern)) &&
+					!project.exclude.some((pattern) => matches(file, pattern)),
 			);
 		}),
 	);
