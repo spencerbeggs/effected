@@ -116,7 +116,7 @@ pnpm pnpm:up        # move every Effect package to its latest v4 release
 pnpm pnpm:export    # write the catalogs into pnpm-workspace.yaml
 ```
 
-The `effected` catalog is maintained for you. The Catalog Sync workflow runs the sync on the changesets release pull request and commits it to `main`, so a release you cut is reflected in the catalog without anyone editing it. Two scripts exist if you need to do it locally:
+The `effected` catalog is maintained for you. The Savvy Web bot runs the sync when it builds the release pull request, and the result is part of that pull request, so the catalog on `main` never names a version before its release merges. Two scripts exist if you need to do it locally:
 
 ```bash
 pnpm catalog:check  # read-only: report drift, membership, floor, running-list and ripple gaps
