@@ -1,10 +1,11 @@
 // packages/bundler/src/manifest/emit-manifest.ts
 import { DependencySpecifier } from "@effected/npm";
-import type { Context } from "effect";
+import type { Context, PlatformError } from "effect";
 import { Effect, FileSystem, Path } from "effect";
 import type { Plugin } from "rolldown";
 import type { ManifestLike, ResolveManifestError } from "../catalog/resolve-catalogs.js";
 import { resolveManifest } from "../catalog/resolve-catalogs.js";
+import { readWildcardExports } from "../entries/expand-wildcards.js";
 import type { BuildConfigError } from "../errors.js";
 import { pruneBundled } from "../passes/bundled-deps.js";
 import { stripBuiltCondition } from "./built-condition.js";
@@ -70,51 +71,60 @@ export function manifestNeedsCatalogResolution(pkg: Json): boolean {
 /**
  * Compute the final manifest bytes for a TargetGroup (catalog resolution + standard transforms).
  *
+ * @remarks
+ * A source wildcard export, such as `"./*": "./src/*.ts"`, becomes one key per module, read from the directory it
+ * names under `cwd`.
+ *
  * @public
  */
 export const buildEmittedManifest: (
 	options: BuildEmittedManifestOptions,
-) => Effect.Effect<Json, BuildConfigError | ResolveManifestError, FileSystem.FileSystem | Path.Path> =
-	Effect.fnUntraced(function* (options: BuildEmittedManifestOptions) {
-		const { cwd, targetGroup, devManifest, drop, set } = options;
-		// The config path validates first; a direct caller gets the same refusal rather than a key the config refuses.
-		// A refusal is a typed failure here, where the synchronous validator throws it.
-		if (set !== undefined) {
-			yield* Effect.try({
-				try: () => validateManifestSet(set, drop ?? []),
-				// `validateManifestSet` throws nothing else.
-				catch: (error) => error as BuildConfigError,
-			});
-		}
-		// The built-output link condition is a workspace-only route and never publishes.
-		const pkg = stripBuiltCondition(options.pkg);
-		const shouldResolve = (targetGroup.isProd || devManifest === "resolve") && manifestNeedsCatalogResolution(pkg);
-		let base: Json = pkg;
-		if (shouldResolve) {
-			// resolveManifest delegates to @effected/workspaces' resolvers and discovers the workspace from cwd.
-			// ManifestLike and Json are structurally compatible records, so the casts are safe at this boundary.
-			base = (yield* resolveManifest(pkg as unknown as ManifestLike, cwd)) as unknown as Json;
-		}
-		// A package the build inlined is not installed: the published files hold its code.
-		if (options.bundled !== undefined) base = pruneBundled(base, options.bundled);
-		// Apply the declarative rename so the drop step and the emitted manifest both see it.
-		base = {
-			...base,
-			name: targetGroup.name,
-			...(options.version !== undefined ? { version: options.version } : {}),
-		};
-		return transformManifest(base, {
-			// `set` applies whether or not a drop list was passed; the standard stripping still runs only with one.
-			transform:
-				drop !== undefined || set !== undefined
-					? (p) => applyManifestSet(drop !== undefined ? defaultManifestTransform({ pkg: p }, { drop }) : p, set)
-					: undefined,
-			dual: options.dual ?? false,
-			subdirExports: options.subdirExports,
-			exeRewrite: options.exeRewrite,
-			emitDts: options.emitDts ?? true,
+) => Effect.Effect<
+	Json,
+	BuildConfigError | ResolveManifestError | PlatformError.PlatformError,
+	FileSystem.FileSystem | Path.Path
+> = Effect.fnUntraced(function* (options: BuildEmittedManifestOptions) {
+	const { cwd, targetGroup, devManifest, drop, set } = options;
+	// The config path validates first; a direct caller gets the same refusal rather than a key the config refuses.
+	// A refusal is a typed failure here, where the synchronous validator throws it.
+	if (set !== undefined) {
+		yield* Effect.try({
+			try: () => validateManifestSet(set, drop ?? []),
+			// `validateManifestSet` throws nothing else.
+			catch: (error) => error as BuildConfigError,
 		});
+	}
+	// The built-output link condition is a workspace-only route and never publishes.
+	const stripped = stripBuiltCondition(options.pkg);
+	const wildcards = yield* readWildcardExports(cwd, stripped.exports);
+	const pkg = wildcards.expanded ? { ...stripped, exports: wildcards.exports } : stripped;
+	const shouldResolve = (targetGroup.isProd || devManifest === "resolve") && manifestNeedsCatalogResolution(pkg);
+	let base: Json = pkg;
+	if (shouldResolve) {
+		// resolveManifest delegates to @effected/workspaces' resolvers and discovers the workspace from cwd.
+		// ManifestLike and Json are structurally compatible records, so the casts are safe at this boundary.
+		base = (yield* resolveManifest(pkg as unknown as ManifestLike, cwd)) as unknown as Json;
+	}
+	// A package the build inlined is not installed: the published files hold its code.
+	if (options.bundled !== undefined) base = pruneBundled(base, options.bundled);
+	// Apply the declarative rename so the drop step and the emitted manifest both see it.
+	base = {
+		...base,
+		name: targetGroup.name,
+		...(options.version !== undefined ? { version: options.version } : {}),
+	};
+	return transformManifest(base, {
+		// `set` applies whether or not a drop list was passed; the standard stripping still runs only with one.
+		transform:
+			drop !== undefined || set !== undefined
+				? (p) => applyManifestSet(drop !== undefined ? defaultManifestTransform({ pkg: p }, { drop }) : p, set)
+				: undefined,
+		dual: options.dual ?? false,
+		subdirExports: options.subdirExports,
+		exeRewrite: options.exeRewrite,
+		emitDts: options.emitDts ?? true,
 	});
+});
 
 /** @public */
 export interface EmitManifestOptions {

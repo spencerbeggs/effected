@@ -221,7 +221,8 @@ const holds = (item: ApiItem, [name, ...rest]: ReadonlyArray<string>): boolean =
  * A link is looked up in what the root entry exports, in what its own entry exports, and in the module, exported as a
  * namespace, that its item lies in: there a name means what it means inside that module. An item its entry holds in no
  * namespace, such as the unexported base of a namespace's class, lies in those that export something else of its file.
- * One that names an entry's path is looked up in that entry alone, and one into another package is not checked.
+ * One that names an entry's path is looked up in that entry alone, which is the namespace holding it for an entry the
+ * model has no entry point for. One into another package is not checked.
  *
  * An entry's model also holds items it does not export, because an exported one refers to them. Nobody can name those,
  * so a link to one is dead, and a bare name that only some other namespace exports is dead too.
@@ -237,7 +238,8 @@ const holds = (item: ApiItem, [name, ...rest]: ReadonlyArray<string>): boolean =
  * A dead link in a comment of the model's own comes without a line, which the model does not hold.
  *
  * @param options - `modelPath` is the merged model, once each entry's copies of what another one exports are out of it.
- * `namespacesOf` answers the namespaces, each by its entry and name, that export something `file` declares.
+ * `namespaceOfEntry` answers the namespace, exported by another entry, that holds the module of the entry at an export
+ * path. `namespacesOf` answers the namespaces, each by its entry and name, that export something `file` declares.
  * `nestedComments` answers the comments the model has no item for: those under the top-level declaration `name` of
  * `file`. In both, `exportPath` is the entry that reaches the file and `file` is the model's own path.
  *
@@ -248,6 +250,7 @@ const holds = (item: ApiItem, [name, ...rest]: ReadonlyArray<string>): boolean =
 export const checkLinks = (options: {
 	readonly modelPath: string;
 	readonly packageName: string;
+	readonly namespaceOfEntry?: (exportPath: string) => NamespaceHome | undefined;
 	readonly namespacesOf?: (exportPath: string, file: string) => ReadonlyArray<NamespaceHome>;
 	readonly nestedComments?: (exportPath: string, file: string, name: string) => ReadonlyArray<LocatedComment>;
 }): ReadonlyArray<DeadLink> => {
@@ -258,17 +261,32 @@ export const checkLinks = (options: {
 		readonly members: ReadonlyArray<{ readonly name: string }>;
 	};
 	const parser = new TSDocParser(model.tsdocConfiguration);
+	/**
+	 * The item of a namespace an entry exports a module as. API Extractor models one named as a global, such as `Lock` or
+	 * `File`, as `Lock_2`.
+	 */
+	const modulesAt = ({ exportPath, name }: NamespaceHome): ReadonlyArray<ApiItem> => {
+		const modules = model.entryPoints
+			.find((entry) => exportPathOf(entry.name) === exportPath)
+			?.members.filter(isModule);
+		const named = (modules ?? []).filter((item) => item.displayName === name);
+		if (named.length > 0) return named;
+		return (modules ?? []).filter((item) => item.displayName.replace(/_\d+$/, "") === name);
+	};
+	/** Where the names of the entry at an import path are looked up. */
+	const startsAt = (importPath: string): ReadonlyArray<ApiItem> => {
+		const entry = entryAt(importPath);
+		if (entry !== undefined) return [entry];
+		const home = options.namespaceOfEntry?.(exportPathOf(importPath));
+		return home === undefined ? [] : modulesAt(home);
+	};
 	/** The namespaces in whose module an item is written. */
 	const modulesAround = (item: ApiItem, own: ApiEntryPoint): ReadonlyArray<ApiItem> => {
 		const around = item.getHierarchy();
 		const inside = around.filter((parent) => parent.kind === ApiItemKind.Namespace);
 		const file = fileOf(item);
 		if (file === undefined || around.some(isModule)) return inside;
-		const homes = (options.namespacesOf?.(exportPathOf(own.name), file) ?? []).flatMap(({ exportPath, name }) =>
-			(
-				model.entryPoints.find((entry) => exportPathOf(entry.name) === exportPath)?.findMembersByName(name) ?? []
-			).filter(isModule),
-		);
+		const homes = (options.namespacesOf?.(exportPathOf(own.name), file) ?? []).flatMap(modulesAt);
 		return [...inside, ...homes];
 	};
 	/** The links of a comment, written on an item or under it, that lead nowhere. */
@@ -280,7 +298,7 @@ export const checkLinks = (options: {
 				link.importPath === undefined
 					? [entryAt(""), own, ...(link.packageName === undefined ? modules : [])]
 					: // TSDoc reads `pkg/sub#X` as the path `/sub`.
-						[entryAt(link.importPath.replace(/^\.?\//, ""))];
+						startsAt(link.importPath.replace(/^\.?\//, ""));
 			return starts.some((start) => start !== undefined && reaches(start, link.memberReferences))
 				? []
 				: [link.emitAsTsdoc()];

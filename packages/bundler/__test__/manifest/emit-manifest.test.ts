@@ -66,6 +66,37 @@ describe("buildEmittedManifest", () => {
 		assert.strictEqual((out as { name?: string }).name, "@scope/base");
 	});
 
+	it("publishes one key per module of a source wildcard, at its position", async () => {
+		const handle = MemoryFileSystem.makeSync({
+			"/abs/pkg/src/index.ts": "",
+			"/abs/pkg/src/Vault.ts": "",
+			"/abs/pkg/src/Lock.ts": "",
+			"/abs/pkg/src/internal/secret.ts": "",
+		});
+		const pkg = {
+			name: "@x/p",
+			version: "1.0.0",
+			exports: { ".": "./src/index.ts", "./*": "./src/*.ts", "./internal/*": null, "./node": "./src/node.ts" },
+		};
+		const options = { cwd: "/abs/pkg", pkg, devManifest: "preserve" } as const;
+		const out = await Effect.runPromise(
+			buildEmittedManifest({ ...options, targetGroup: { id: "npm", name: "@x/p", isProd: true } }).pipe(
+				Effect.provide(handle.layer),
+			),
+		);
+		const conditions = (name: string) => ({ types: `./${name}.d.ts`, import: `./${name}.js`, default: `./${name}.js` });
+		assert.deepStrictEqual(Object.entries(out.exports as Record<string, unknown>), [
+			[".", conditions("index")],
+			["./Lock", conditions("Lock")],
+			["./Vault", conditions("Vault")],
+			["./internal/*", null],
+			["./node", conditions("node")],
+			["./package.json", "./package.json"],
+		]);
+		// The source manifest is not changed.
+		assert.strictEqual(pkg.exports["./*"], "./src/*.ts");
+	});
+
 	it("drops the named top-level keys from the emitted manifest", async () => {
 		const out = await runEmit({
 			cwd: "/abs/pkg",

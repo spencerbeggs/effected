@@ -168,6 +168,42 @@ describe("runMetaPass", () => {
 		}),
 	);
 
+	it.effect("an index that namespaces an entry by the package's own name models it once", () =>
+		Effect.gen(function* () {
+			const pkg = "/pkg/dist/prod/npm/pkg";
+			const handle = MemoryFileSystem.makeSync({
+				[`${pkg}/index.d.ts`]:
+					'export * as Vault from "@scope/pkg/Vault";\nexport * as Other from "@scope/other/Lock";\n',
+				[`${pkg}/Vault.d.ts`]: "export declare const open: 1;\n",
+				[`${pkg}/Lock.d.ts`]: "export declare const lock: 1;\n",
+			});
+			const seen: Array<GenerateMetaOptions> = [];
+			yield* runMetaPass({
+				cwd: "/pkg",
+				packageName: "@scope/pkg",
+				tsconfigPath: "/pkg/tsconfig.json",
+				groups: [{ id: "npm", name: "@scope/pkg" }],
+				entries: { index: "./src/index.ts", Vault: "./src/Vault.ts", Lock: "./src/Lock.ts" },
+				exportsMap: { ".": "./src/index.ts", "./Vault": "./src/Vault.ts", "./Lock": "./src/Lock.ts" },
+				declarations: "modules",
+				meta: {},
+				collector: new BuildCollector(),
+				ci: false,
+				generateMeta: async (opts) => {
+					seen.push(opts);
+					return { apiJsonPath: "/x", apiJsonFilename: "pkg.api.json" };
+				},
+			}).pipe(Effect.provide(handle.layer));
+			// Another package's module of the same name is not this one.
+			assert.deepStrictEqual(seen[0]?.modelEntries, ["index", "Lock"]);
+			assert.deepStrictEqual(seen[0]?.ownSpecifiers, {
+				"@scope/pkg": `${pkg}/index.d.ts`,
+				"@scope/pkg/Vault": `${pkg}/Vault.d.ts`,
+				"@scope/pkg/Lock": `${pkg}/Lock.d.ts`,
+			});
+		}),
+	);
+
 	const localPathsByGroup = (groups: ReadonlyArray<{ id: string; name: string }>) => {
 		const seen: Record<string, ReadonlyArray<string>> = {};
 		return Effect.as(

@@ -347,6 +347,78 @@ describe("Bundler.build orchestration", () => {
 		}),
 	);
 
+	it.effect("builds each module of a source wildcard as an entry an override can name", () =>
+		Effect.gen(function* () {
+			const { handle, cwd } = volume();
+			for (const name of ["index", "Vault", "Lock"]) handle.write(join(cwd, "src", `${name}.ts`), "");
+			const pkg = { name: "base", version: "1.0.0", exports: { ".": "./src/index.ts", "./*": "./src/*.ts" } };
+			const h = harness({
+				options: { cwd },
+				pkg,
+				config: { overrides: [{ entries: ["./Lock"], format: ["esm", "cjs"] }] },
+			});
+			yield* buildIn(h.options, handle.layer);
+			assert.deepStrictEqual(h.builds[0]?.entry, { index: "./src/index.ts", Vault: "./src/Vault.ts" });
+			assert.deepStrictEqual(h.builds[0]?.overrides?.[0]?.entry, { Lock: "./src/Lock.ts" });
+
+			handle.write(join(cwd, "src", "stray.ts"), "");
+			const refused = harness({ options: { cwd }, pkg });
+			const failure = yield* Effect.flip(buildIn(refused.options, handle.layer));
+			assert.instanceOf(failure, BuildConfigError);
+			assert.include(failure.message, "./src/stray.ts");
+			assert.strictEqual(refused.builds.length, 0);
+		}),
+	);
+
+	it.effect("warns of two hand-written keys that differ only in case, unless a rule suppresses it", () =>
+		Effect.gen(function* () {
+			const pkg = {
+				name: "base",
+				version: "1.0.0",
+				exports: { ".": "./src/index.ts", "./Vault": "./src/a.ts", "./vault": "./src/b.ts" },
+			};
+			const reportOf = (config: Record<string, unknown>) =>
+				Effect.gen(function* () {
+					const h = harness({ pkg, config, seams: { runMetaPass: async () => {} } });
+					yield* buildIn(h.options);
+					const group = h.issues[0]?.reports[0]?.targetGroups[0];
+					return { warnings: group?.warnings ?? [], suppressed: group?.suppressed ?? [] };
+				});
+			const { warnings, suppressed } = yield* reportOf({});
+			assert.strictEqual(warnings.length, 1);
+			assert.deepInclude(warnings[0], { source: "config", level: "warn", code: "exports-case-collision" });
+			assert.include(warnings[0]?.text ?? "", '"./Vault" and "./vault"');
+			assert.deepStrictEqual(suppressed, []);
+			const quiet = yield* reportOf({
+				meta: { tsdoc: { suppressWarnings: [{ messageId: "exports-case-collision", pattern: "vault" }] } },
+			});
+			assert.deepStrictEqual(quiet.warnings, []);
+			assert.deepStrictEqual(
+				quiet.suppressed.map(({ code }) => code),
+				["exports-case-collision"],
+			);
+		}),
+	);
+
+	it.effect("refuses two export keys over one source file in modules mode alone", () =>
+		Effect.gen(function* () {
+			const pkg = {
+				name: "base",
+				version: "1.0.0",
+				exports: { ".": "./src/index.ts", "./a/Vault": "./src/Vault.ts", "./Safe": { import: "./dist/Vault.js" } },
+			};
+			const modules = harness({ pkg, config: { declarations: "modules" } });
+			const failure = yield* Effect.flip(buildIn(modules.options));
+			assert.instanceOf(failure, BuildConfigError);
+			assert.strictEqual(failure.path, 'exports."./Safe"');
+			assert.include(failure.message, '"./a/Vault" and "./Safe" both name "src/Vault.ts"');
+			assert.strictEqual(modules.builds.length, 0);
+			const rollup = harness({ pkg });
+			yield* buildIn(rollup.options);
+			assert.strictEqual(rollup.builds.length, 1);
+		}),
+	);
+
 	it.effect("omits the settings a default config leaves empty, so the passes see them absent", () =>
 		Effect.gen(function* () {
 			const h = harness({});

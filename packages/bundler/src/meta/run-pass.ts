@@ -2,7 +2,8 @@ import type { FileSystem, PlatformError } from "effect";
 import { Cause, Effect, Path } from "effect";
 import { resolveNextVersions as realResolveNextVersions } from "../changesets/next-versions.js";
 import type { DeclarationsMode } from "../config/BuildConfig.js";
-import { entriesToModel, readEntryExports, resolveEntryModule } from "../dts/export-graph.js";
+import type { OwnSpecifiers } from "../dts/export-graph.js";
+import { entriesToModel, makeExportGraph, ownSpecifiersOf } from "../dts/export-graph.js";
 import { deriveExportPaths } from "../entries/export-paths.js";
 import { createEntryName } from "../entries/extract.js";
 import { BundleManifestEmitError } from "../errors.js";
@@ -61,19 +62,17 @@ export interface RunMetaPassOptions {
  * stays in, so API Extractor is the one to report it, and a missing index re-exports nothing.
  */
 const modelEntriesOf: (
-	pkgDir: string,
-	dtsBasenames: Readonly<Record<string, string>>,
+	entryDts: Readonly<Record<string, string>>,
+	ownSpecifiers: OwnSpecifiers,
 ) => Effect.Effect<ReadonlyArray<string>, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =
-	Effect.fnUntraced(function* (pkgDir, dtsBasenames) {
-		const { join } = yield* Path.Path;
+	Effect.fnUntraced(function* (entryDts, ownSpecifiers) {
+		const graph = yield* makeExportGraph(ownSpecifiers);
 		const modules: Record<string, string> = {};
-		for (const [name, basename] of Object.entries(dtsBasenames)) {
-			modules[name] = yield* resolveEntryModule(join(pkgDir, `${basename}.d.ts`));
-		}
+		for (const [name, file] of Object.entries(entryDts)) modules[name] = yield* graph.entryModule(file);
 		const index =
 			modules.index === undefined
 				? undefined
-				: yield* readEntryExports(modules.index).pipe(
+				: yield* graph.entryExports(modules.index).pipe(
 						Effect.catchIf(
 							(e) => e.reason._tag === "NotFound",
 							() => Effect.undefined,
@@ -200,13 +199,17 @@ export const runMetaPass: (o: RunMetaPassOptions) => Effect.Effect<void, unknown
 				.filter((t) => t.group === g.id)
 				.map((t) => ({ name: t.id, registry: t.registry }));
 			const pkgDir = join(o.cwd, "dist", "prod", g.id, "pkg");
+			const entryDts = Object.fromEntries(
+				Object.entries(dtsBasenames).map(([name, basename]) => [name, join(pkgDir, `${basename}.d.ts`)]),
+			);
+			const ownSpecifiers = ownSpecifiersOf(o.packageName, entryDts, exportPaths);
 			yield* gen({
 				cwd: o.cwd,
 				packageName: o.packageName,
 				tsconfigPath: o.tsconfigPath,
 				dtsDir: pkgDir,
 				...(o.declarations === "modules"
-					? { aeInputDir: pkgDir, modelEntries: yield* modelEntriesOf(pkgDir, dtsBasenames) }
+					? { aeInputDir: pkgDir, modelEntries: yield* modelEntriesOf(entryDts, ownSpecifiers), ownSpecifiers }
 					: { aeInputDir: declarationsDirFor(o.cwd, g.id), aeEntryDirs: entryDirsFor(g.id) }),
 				entries: dtsBasenames,
 				exportPaths,

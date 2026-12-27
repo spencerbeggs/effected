@@ -2,13 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect } from "effect";
 import type { EntryExports } from "../../src/dts/export-graph.js";
-import {
-	NAMESPACE_LOCAL,
-	entriesToModel,
-	makeExportGraph,
-	readEntryExports,
-	resolveEntryModule,
-} from "../../src/dts/export-graph.js";
+import { NAMESPACE_LOCAL, entriesToModel, makeExportGraph, ownSpecifiersOf } from "../../src/dts/export-graph.js";
 
 const PKG = "/ws/pkg/dist/prod/npm/pkg";
 
@@ -30,11 +24,20 @@ const namespaces = (exports: EntryExports): Record<string, string> =>
 	Object.fromEntries([...exports.namespaces].map(([name, file]) => [name, file.slice(PKG.length + 1)]));
 
 const read = (files: Readonly<Record<string, string>>, entry = "index.d.ts") =>
-	over(files, readEntryExports(`${PKG}/${entry}`));
+	over(
+		files,
+		Effect.flatMap(makeExportGraph({}), (graph) => graph.entryExports(`${PKG}/${entry}`)),
+	);
+
+const entryModule = (files: Readonly<Record<string, string>>, entry: string) =>
+	over(
+		files,
+		Effect.flatMap(makeExportGraph({}), (graph) => graph.entryModule(`${PKG}/${entry}`)),
+	);
 
 const ATOMIC = "export declare function write(): void;\nexport interface Options { readonly a: string }\n";
 
-describe("readEntryExports", () => {
+describe("entryExports and entryModule", () => {
 	it.effect("follows export star and named re-exports", () =>
 		Effect.gen(function* () {
 			const found = yield* read({
@@ -122,8 +125,7 @@ describe("readEntryExports", () => {
 			"facade.d.cts": 'export { a } from "./mod.cjs";\n',
 		};
 		return Effect.gen(function* () {
-			const resolved = (name: string) =>
-				Effect.map(over(files, resolveEntryModule(`${PKG}/${name}`)), (file) => file.slice(PKG.length + 1));
+			const resolved = (name: string) => Effect.map(entryModule(files, name), (file) => file.slice(PKG.length + 1));
 			assert.strictEqual(yield* resolved("facade.d.ts"), "mod.d.ts");
 			assert.strictEqual(yield* resolved("star.d.ts"), "mod.d.ts");
 			assert.strictEqual(yield* resolved("facade.d.cts"), "mod.d.cts");
@@ -146,7 +148,7 @@ describe("readEntryExports", () => {
 			assert.deepStrictEqual(summary(found), ["A.a=a.d.ts#a", "a=a.d.ts#a"]);
 			assert.deepStrictEqual(namespaces(found), { Self: "index.d.ts", A: "a.d.ts" });
 			const looped = { "x.d.ts": 'export * from "./y.js";\n', "y.d.ts": 'export * from "./x.js";\n' };
-			assert.match(yield* over(looped, resolveEntryModule(`${PKG}/x.d.ts`)), /[xy]\.d\.ts$/);
+			assert.match(yield* entryModule(looped, "x.d.ts"), /[xy]\.d\.ts$/);
 		}),
 	);
 
@@ -156,6 +158,19 @@ describe("readEntryExports", () => {
 			assert.strictEqual(error.reason._tag, "NotFound");
 		}),
 	);
+});
+
+describe("ownSpecifiersOf", () => {
+	it("names each entry's file by its export path, or by its name without one", () => {
+		assert.deepStrictEqual(
+			ownSpecifiersOf(
+				"@x/pkg",
+				{ index: "/index.d.ts", "a-b": "/a-b.d.ts", testing: "/testing.d.ts" },
+				{ index: ".", "a-b": "./a/b" },
+			),
+			{ "@x/pkg": "/index.d.ts", "@x/pkg/a/b": "/a-b.d.ts", "@x/pkg/testing": "/testing.d.ts" },
+		);
+	});
 });
 
 describe("entriesToModel", () => {

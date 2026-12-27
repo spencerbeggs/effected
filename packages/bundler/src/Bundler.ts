@@ -12,9 +12,9 @@ import { MetaConfig } from "./config/BuildConfig.js";
 import { ConfigValidator } from "./config-validation/ConfigValidator.js";
 import { writeResolvedTsconfig } from "./dts/resolved-tsconfig.js";
 import { assertNoEntryCollisions, extractAmbientDts } from "./entries/ambient-dts.js";
+import { readWildcardExports } from "./entries/expand-wildcards.js";
 import { deriveExportPaths } from "./entries/export-paths.js";
-import { createEntryName } from "./entries/extract.js";
-import { packageJsonEntries } from "./entries/package-json-entries.js";
+import { createEntryName, extractEntries } from "./entries/extract.js";
 import { BuildConfigError } from "./errors.js";
 import type { RunExeBuildOptions } from "./exe/build.js";
 import { normalizeExeOptions } from "./exe/config.js";
@@ -33,6 +33,7 @@ import type { OgImageGenerator } from "./meta/bundle-config.js";
 import { bundleMetaOptionsOf } from "./meta/bundle-config.js";
 import type { MetaOptions } from "./meta/config.js";
 import type { GenerateMetaOptions, MetaResult } from "./meta/generate.js";
+import { createMessageSuppressor } from "./meta/message-suppressor.js";
 import type { OgGenerateError } from "./meta/og-image.js";
 import { resolveOgGenerator } from "./meta/og-image.js";
 import type { RunMetaPassOptions } from "./meta/run-pass.js";
@@ -382,6 +383,29 @@ function validateDeclarations(config: PackageBuildConfig): void {
 	}
 }
 
+/**
+ * Refuses two export keys over one source file. A per-module tree holds one file per source, so one key's declarations
+ * would not be there.
+ */
+function assertOneKeyPerSource(
+	entries: Readonly<Record<string, string>>,
+	exportPaths: Readonly<Record<string, string>>,
+	path: Path.Path,
+): void {
+	const keyBySource = new Map<string, string>();
+	for (const [name, key] of Object.entries(exportPaths)) {
+		const source = path.normalize(entries[name] as string);
+		const first = keyBySource.get(source);
+		if (first !== undefined) {
+			throw new BuildConfigError({
+				path: `exports."${key}"`,
+				reason: `"${first}" and "${key}" both name "${source}", and declarations = "modules" writes one file per source. Drop one key, or give it a module of its own that re-exports the other.`,
+			});
+		}
+		keyBySource.set(source, key);
+	}
+}
+
 /** Whether `publishConfig` publishes the package, whatever the source manifest's `private` says. */
 const isPublicPublish = (publishConfig: unknown): boolean =>
 	typeof publishConfig === "object" &&
@@ -533,7 +557,9 @@ const runBuild = Effect.fnUntraced(function* (
 			// The built-output link condition is checked here and removed before anything reads the exports: it is a
 			// workspace-only route, and a `./dist/prod/...` target would otherwise read as a build source.
 			const builtTargets = builtConditionTargets(sourcePkg.exports);
-			const pkg = stripBuiltCondition(sourcePkg);
+			const stripped = stripBuiltCondition(sourcePkg);
+			const wildcards = yield* readWildcardExports(cwd, stripped.exports);
+			const pkg = wildcards.expanded ? { ...stripped, exports: wildcards.exports } : stripped;
 
 			const tsconfigJsx =
 				seams.readTsconfigJsx !== undefined ? seams.readTsconfigJsx(cwd) : yield* readTsconfigJsx(cwd);
@@ -593,10 +619,10 @@ const runBuild = Effect.fnUntraced(function* (
 					? { source: exeEntrySource, fileName: exeFileName, dir: "bin" }
 					: undefined;
 
-			const entries = packageJsonEntries({
-				pkg: { exports: pkg.exports, bin: pkg.bin },
-				...(config.exe !== undefined ? { excludeSources: [exeEntrySource] } : {}),
-			});
+			const { entries, exportPaths } = extractEntries(
+				{ exports: pkg.exports, bin: pkg.bin },
+				config.exe !== undefined ? { excludeSources: [exeEntrySource] } : {},
+			);
 			const hasJsEntries = Object.keys(entries).length > 0;
 
 			// Ambient types-only .d.ts exports are validated here (mixed-export + collision) and copied by the build.
@@ -616,6 +642,7 @@ const runBuild = Effect.fnUntraced(function* (
 
 			validateCopy(config, hasJsEntries, path);
 			validateDeclarations(config);
+			if (config.declarations === "modules") assertOneKeyPerSource(entries, exportPaths, path);
 
 			const { partitions, baseEntries, dualExports, subdirExports } = partitionOverrides(
 				config,
@@ -630,6 +657,15 @@ const runBuild = Effect.fnUntraced(function* (
 			const anchor = resolution.groups[0]?.id ?? "npm";
 			for (const text of releaseWarnings(resolution)) {
 				collector.recordWarning(anchor, { source: "config", level: "warn", code: "targets-no-final-release", text });
+			}
+			// A map with a wildcard was refused for the same thing; one written by hand still builds.
+			const suppressor = createMessageSuppressor(config.meta === false ? [] : config.meta.tsdoc.suppressWarnings);
+			for (const [first, second] of wildcards.collisions) {
+				const code = "exports-case-collision";
+				const text = `The exports "${first}" and "${second}" differ only in case, so on a case-insensitive file system (macOS, Windows) their files are one file. Rename one.`;
+				if (suppressor.matches(code, text)) {
+					collector.recordSuppressed(anchor, { source: "config", level: "warn", code, text });
+				} else collector.recordWarning(anchor, { source: "config", level: "warn", code, text });
 			}
 
 			// A pure-binary (exe-only) package has no JS entries, and tsdown would throw "No input files". Its manifest is

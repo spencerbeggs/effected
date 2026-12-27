@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, assert, describe, it } from "@effect/vitest";
+import type { NamespaceHome } from "../../src/meta/check-links.js";
 import { checkLinks } from "../../src/meta/check-links.js";
 import type { LocatedComment } from "../../src/meta/nested-comments.js";
 
@@ -121,6 +122,41 @@ describe("checkLinks", () => {
 		const vault = namespaceItem("Vault", [functionItem("open"), interfaceItem("Options", [], [propertyItem("path")])]);
 		const user = interfaceItem("User", ["Vault.open", "Vault", "Vault.Options.path", "pkg#Vault.open"]);
 		assert.deepStrictEqual(check([["", [vault, user]]]), []);
+	});
+
+	it("looks a link by the path of an entry the root holds as a namespace up in that namespace", () => {
+		const vault = namespaceItem("V", [functionItem("open"), interfaceItem("Options", [], [propertyItem("path")])]);
+		const links = ["pkg/Vault#open", "pkg/Vault#Options.path", "pkg/Vault#missing", "pkg/Vault#V", "pkg/Gone#open"];
+		const user = interfaceItem("User", links);
+		const deadWith = (namespaceOfEntry?: (exportPath: string) => NamespaceHome | undefined) =>
+			checkLinks({
+				modelPath: write([
+					["", [vault, functionItem("top"), user]],
+					["testing", [interfaceItem("Fake", ["pkg/Vault#open", "pkg/Vault#top"])]],
+				]),
+				packageName: "pkg",
+				...(namespaceOfEntry === undefined ? {} : { namespaceOfEntry }),
+			}).map(({ target }) => target);
+		assert.deepStrictEqual(
+			deadWith((exportPath) => (exportPath === "./Vault" ? { exportPath: ".", name: "V" } : undefined)),
+			// A name of the root is not one of the module's.
+			["pkg/Vault#missing", "pkg/Vault#V", "pkg/Gone#open", "pkg/Vault#top"],
+		);
+		assert.deepStrictEqual(deadWith(), [...links, "pkg/Vault#open", "pkg/Vault#top"]);
+	});
+
+	it("finds a namespace API Extractor renamed because its name is a global's", () => {
+		const user = interfaceItem("User", ["pkg/Lock#close", "pkg/Lock#missing"]);
+		const deadIn = (...namespaces: ReadonlyArray<Item>) =>
+			checkLinks({
+				modelPath: write([["", [...namespaces, user]]]),
+				packageName: "pkg",
+				namespaceOfEntry: () => ({ exportPath: ".", name: "Lock" }),
+			}).map(({ target }) => target);
+		const renamed = namespaceItem("Lock_2", [functionItem("close")]);
+		assert.deepStrictEqual(deadIn(renamed), ["pkg/Lock#missing"]);
+		// One of the name itself is the one meant.
+		assert.deepStrictEqual(deadIn(renamed, namespaceItem("Lock", [])), ["pkg/Lock#close", "pkg/Lock#missing"]);
 	});
 
 	it("reports a dead member of a live namespace", () => {

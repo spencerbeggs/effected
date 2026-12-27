@@ -2,7 +2,7 @@ import type { ManifestSource, OpenGraphImage } from "@effected/manifest";
 import { BUNDLE_MANIFEST_FILENAME, encodeBundleManifest } from "@effected/manifest";
 import { Cause, Effect, Exit, FileSystem, Path } from "effect";
 import type { EntryExports } from "../dts/export-graph.js";
-import { makeExportGraph } from "../dts/export-graph.js";
+import { exportPathOfEntry, makeExportGraph, ownSpecifiersOf } from "../dts/export-graph.js";
 import { BundleManifestEmitError, MetaGenerationError } from "../errors.js";
 import type { DiagnosticInput } from "../report/collector.js";
 import { UNRESOLVED_LINK, forgottenName, runApiExtractor } from "./api-extractor.js";
@@ -74,6 +74,11 @@ export interface GenerateMetaOptions {
 	 * is. They go unchecked only when API Extractor stopped before it had written some entry's model.
 	 */
 	readonly modelEntries?: ReadonlyArray<string> | undefined;
+	/**
+	 * The declaration file each of the package's own export specifiers (`pkg`, `pkg/sub`) names, for a declaration that
+	 * imports the package by its own name. Omitted means the per-module file of every entry in `entries`.
+	 */
+	readonly ownSpecifiers?: Readonly<Record<string, string>> | undefined;
 	/** Map of entry name to its export path (".", "./sub"). */
 	readonly exportPaths: Record<string, string>;
 	/** Where to write the meta bundle (.api.json + package.json + tsconfig.json). */
@@ -198,19 +203,18 @@ export const generateMeta: (
 		...(e.ciFatal !== undefined ? { ciFatal: e.ciFatal } : {}),
 	});
 	// An entry's package-relative export path (".", "./sub"); the fallback matches how entries are named.
-	const exportPathFor = (entryName: string): string =>
-		exportPaths[entryName] ?? (entryName === "index" ? "." : `./${entryName}`);
+	const exportPathFor = (entryName: string): string => exportPathOfEntry(exportPaths, entryName);
 	// Per-module declarations only (#771): map every own export specifier to its per-module declarations file so a
 	// self-name import in an emitted .d.ts resolves to the BUILT declarations, not the source manifest's `exports`.
 	// Every entry is mapped, the ones that get no model run included.
-	const selfReferences: Record<string, string> = {};
-	if (perModule) {
-		for (const name of entryNames) {
-			const exportPath = exportPathFor(name);
-			const specifier = exportPath === "." ? packageName : packageName + exportPath.slice(1);
-			selfReferences[specifier] = aeEntryDts(name);
-		}
-	}
+	const selfReferences = !perModule
+		? {}
+		: (options.ownSpecifiers ??
+			ownSpecifiersOf(
+				packageName,
+				Object.fromEntries(entryNames.map((name) => [name, aeEntryDts(name)])),
+				exportPaths,
+			));
 	const selfReferencePaths = Object.fromEntries(Object.entries(selfReferences).map(([key, file]) => [key, [file]]));
 	// API Extractor reads the `.d.ts.map` beside every input it analyzes and crashes (EISDIR) on a
 	// source-less mapping segment (#817). Scrub both inputs once, before any run: the bundled dts
@@ -225,8 +229,14 @@ export const generateMeta: (
 	const sourceOf = new Map<string, string>();
 	/** Every declaration file a modelled entry reaches. */
 	const declarationFiles = new Set<string>();
+	/** The declaration file of each entry that gets no model run, by its export path. */
+	const unmodelled = new Map<string, string>();
 	if (options.modelEntries !== undefined) {
 		const graph = yield* makeExportGraph(selfReferences);
+		for (const name of entryNames) {
+			if (options.modelEntries.includes(name)) continue;
+			unmodelled.set(exportPathFor(name), yield* graph.entryModule(join(dtsDir, `${entries[name]}.d.ts`)));
+		}
 		for (const name of options.modelEntries) {
 			const entryDts = join(dtsDir, `${entries[name]}.d.ts`);
 			// API Extractor reports an entry with no declaration file.
@@ -257,6 +267,15 @@ export const generateMeta: (
 			const homes = namespacesOf.get(file) ?? [];
 			namespacesOf.set(file, homes);
 			if (!homes.some((home) => home.exportPath === exportPath && home.name === name)) homes.push({ exportPath, name });
+		}
+	}
+	/** The first namespace, so the root's, that holds the module of an entry with no model run, by the entry's path. */
+	const namespaceOfEntry = new Map<string, NamespaceHome>();
+	for (const [entryPath, module] of unmodelled) {
+		for (const [entryName, { namespaces }] of entryExports) {
+			const [name] = [...namespaces].find(([, file]) => file === module) ?? [];
+			if (name === undefined || namespaceOfEntry.has(entryPath)) continue;
+			namespaceOfEntry.set(entryPath, { exportPath: modelPaths[entryName] ?? exportPathFor(entryName), name });
 		}
 	}
 	/** The answers {@link runApiExtractor} classifies an entry's messages by. None over rolled-up declarations. */
@@ -535,6 +554,7 @@ export const generateMeta: (
 				checkLinks({
 					modelPath: checkedModelPath,
 					packageName,
+					namespaceOfEntry: (exportPath) => namespaceOfEntry.get(exportPath),
 					namespacesOf: (exportPath, file) =>
 						namespacesOf.get(scopeAt.get(exportPath)?.module(resolve(cwd, file)) ?? "") ?? [],
 					nestedComments: (exportPath, file, name) =>

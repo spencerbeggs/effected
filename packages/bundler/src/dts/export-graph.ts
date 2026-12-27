@@ -194,8 +194,37 @@ type Read<A> = Effect.Effect<A, PlatformError.PlatformError>;
 /**
  * The declaration file each of the package's own specifiers names, for a tree whose files import the package by its own
  * name (`dtsExternals` keeps such an import).
+ *
+ * @internal
  */
-type OwnSpecifiers = Readonly<Record<string, string>>;
+export type OwnSpecifiers = Readonly<Record<string, string>>;
+
+/**
+ * An entry's export path (`.`, `./sub`), which without one of its own is the path entries are named after.
+ *
+ * @internal
+ */
+export const exportPathOfEntry = (exportPaths: Readonly<Record<string, string>>, entry: string): string =>
+	exportPaths[entry] ?? (entry === "index" ? "." : `./${entry}`);
+
+/**
+ * The {@link OwnSpecifiers} of a package.
+ *
+ * @param files - Each entry's declaration file, by entry name.
+ *
+ * @internal
+ */
+export const ownSpecifiersOf = (
+	packageName: string,
+	files: Readonly<Record<string, string>>,
+	exportPaths: Readonly<Record<string, string>>,
+): OwnSpecifiers =>
+	Object.fromEntries(
+		Object.entries(files).map(([entry, file]) => [
+			`${packageName}${exportPathOfEntry(exportPaths, entry).slice(1)}`,
+			file,
+		]),
+	);
 
 /** The declaration files reachable from one entry, each parsed once. */
 const makeGraph = Effect.fnUntraced(function* (own: OwnSpecifiers) {
@@ -355,7 +384,13 @@ const makeGraph = Effect.fnUntraced(function* (own: OwnSpecifiers) {
 			return found;
 		});
 
-	return { entryExports, moduleOf, scopes };
+	const entryModule = (entryDts: string): Read<string> =>
+		Effect.gen(function* () {
+			const file = path.resolve(entryDts);
+			return (yield* fs.exists(file)) ? yield* moduleOf(file) : file;
+		});
+
+	return { entryExports, entryModule, scopes };
 });
 
 /**
@@ -364,8 +399,19 @@ const makeGraph = Effect.fnUntraced(function* (own: OwnSpecifiers) {
  * @internal
  */
 export interface ExportGraph {
-	/** {@link readEntryExports} over this reader. */
+	/**
+	 * What an entry's declaration file exports, following re-exports to the files that declare them. Fails when the entry
+	 * has no file.
+	 *
+	 * A namespace is entered, so its members carry a dotted path, but a namespace that leads back into itself is entered
+	 * once. The entry's own file may be a facade: the names then lead to the module's file.
+	 */
 	readonly entryExports: (entryDts: string) => Effect.Effect<EntryExports, PlatformError.PlatformError>;
+	/**
+	 * The declaration file holding an entry's surface: the module a facade re-exports whole, or the entry's own file,
+	 * which is also the answer for a file that does not exist.
+	 */
+	readonly entryModule: (entryDts: string) => Effect.Effect<string, PlatformError.PlatformError>;
 	/** The scope of the entry's file and of every file of the package it reaches. Fails when the entry has no file. */
 	readonly scopes: (entryDts: string) => Effect.Effect<ReadonlyArray<ModuleScope>, PlatformError.PlatformError>;
 }
@@ -382,46 +428,11 @@ export const makeExportGraph: (
 ) => Effect.Effect<ExportGraph, never, FileSystem.FileSystem | Path.Path> = makeGraph;
 
 /**
- * Reads what an entry's declaration file exports, following relative re-exports to the files that declare them.
- *
- * @remarks
- * A namespace is entered, so its members carry a dotted path, but a namespace that leads back into itself is entered
- * once. The entry's own file may be a facade: the names then lead to the module's file.
- *
- * @param entryDts - The entry's `.d.ts` file. Fails when there is none.
- *
- * @internal
- */
-export const readEntryExports: (
-	entryDts: string,
-) => Effect.Effect<EntryExports, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> = (entryDts) =>
-	Effect.flatMap(makeGraph({}), (graph) => graph.entryExports(entryDts));
-
-/**
- * The declaration file holding an entry's surface: the module a facade re-exports whole, or the entry's own file, which
- * is also the answer for a file that does not exist.
- *
- * @internal
- */
-export const resolveEntryModule: (
-	entryDts: string,
-) => Effect.Effect<string, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> = Effect.fnUntraced(
-	function* (entryDts: string) {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		const file = path.resolve(entryDts);
-		if (!(yield* fs.exists(file))) return file;
-		const { moduleOf } = yield* makeGraph({});
-		return yield* moduleOf(file);
-	},
-);
-
-/**
  * The entries to run the API model over: the index first, then every entry whose module the index does not re-export
  * as a namespace, since the index's own run models those.
  *
  * @param index - What the index exports, or undefined for a package with none.
- * @param entries - Each entry's name and the declaration file {@link resolveEntryModule} answers for it.
+ * @param entries - Each entry's name and the declaration file {@link ExportGraph.entryModule} answers for it.
  *
  * @internal
  */
