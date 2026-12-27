@@ -14,7 +14,7 @@ export interface WildcardExpansion {
 	/** The map with one literal key per module, or the value that was passed in when it holds no source wildcard. */
 	readonly exports: unknown;
 	readonly expanded: boolean;
-	/** Each pair of keys that differ only in case, in map order. */
+	/** Each pair of keys whose published files differ only in case, in map order. */
 	readonly collisions: ReadonlyArray<readonly [string, string]>;
 }
 
@@ -56,6 +56,9 @@ const stripDot = (path: string): string => path.replace(/^\.\//, "");
 const stringsIn = (value: unknown): ReadonlyArray<string> =>
 	typeof value === "string" ? [value] : isRecord(value) ? Object.values(value).flatMap(stringsIn) : [];
 
+/** The source a manifest value names, as {@link inDir} writes one. */
+const sourceOf = (value: string): string => stripDot(resolveToTypeScript(value));
+
 const refuse = (key: string, reason: string): BuildConfigError =>
 	new BuildConfigError({ path: `exports."${key}"`, reason });
 
@@ -65,6 +68,7 @@ const expandOne = (
 	exports: Record<string, unknown>,
 	files: ReadonlyArray<string>,
 	keyBySource: Map<string, string>,
+	programs: ReadonlySet<string>,
 ): ReadonlyArray<readonly [string, string]> => {
 	const { key, prefix, dir, ext } = wildcard;
 	const names = files.map(stripDot).flatMap((file) => {
@@ -100,11 +104,18 @@ const expandOne = (
 			);
 		}
 		if (!/^\p{Lu}/u.test(name)) {
+			const internal = `"./${inDir(dir, "internal/")}"`;
+			if (programs.has(source)) {
+				throw refuse(
+					key,
+					`"./${source}" is the source of a bin or an exe, and the wildcard would publish it as a module too. Keep it out with "${subpath}": null, or move it to ${internal}. To publish it all the same, give it an explicit key: "${subpath}": "./${source}"`,
+				);
+			}
 			// A barrel is the folder's own subpath.
 			const explicit = name === "index" ? prefix.slice(0, -1) : subpath;
 			throw refuse(
 				key,
-				`"./${source}" does not start with an uppercase letter, so it is no module to publish by wildcard. Move it to "./${inDir(dir, "internal/")}", or give it an explicit key: "${explicit}": "./${source}"`,
+				`"./${source}" does not start with an uppercase letter, so it is no module to publish by wildcard. Move it to ${internal}, or give it an explicit key: "${explicit}": "./${source}"`,
 			);
 		}
 		keyBySource.set(source, key);
@@ -112,13 +123,16 @@ const expandOne = (
 	});
 };
 
+/** Pairs the keys whose files are one on a case-insensitive file system. `.` is published as `index`. */
 const caseCollisions = (exports: unknown): ReadonlyArray<readonly [string, string]> => {
 	const seen = new Map<string, string>();
-	return Object.keys(isRecord(exports) ? exports : {}).flatMap((key) => {
-		const first = seen.get(key.toLowerCase());
-		if (first !== undefined) return [[first, key] as const];
-		seen.set(key.toLowerCase(), key);
-		return [];
+	return Object.entries(isRecord(exports) ? exports : {}).flatMap(([key, value]) => {
+		// A null key publishes no file, and `"./Index": null` is how to keep `src/Index.ts` from meeting the root.
+		if (value === null) return [];
+		const output = key === "." ? "./index" : key;
+		const first = seen.get(output.toLowerCase());
+		if (first === undefined) seen.set(output.toLowerCase(), key);
+		return first === undefined ? [] : [[first, key] as const];
 	});
 };
 
@@ -133,26 +147,33 @@ const caseCollisions = (exports: unknown): ReadonlyArray<readonly [string, strin
  * other `*` stays as written, for the manifest transform to refuse or pass through.
  *
  * Throws {@link BuildConfigError} for a wildcard that matches no module, for a module whose name does not start with an
- * uppercase letter, for a source two wildcards publish, and for two keys of an expanded map that differ only in case.
+ * uppercase letter, for a source two wildcards publish, and for two keys of an expanded map whose files differ only in
+ * case.
  *
  * @param files - The package's files, relative to it and `/`-separated. Only those in a wildcard's directory matter.
+ * @param programs - The manifest's `bin` and the exe sources, whose refusal names a null key.
  *
  * @internal
  */
-export const expandWildcardExports = (exports: unknown, files: ReadonlyArray<string>): WildcardExpansion => {
+export const expandWildcardExports = (
+	exports: unknown,
+	files: ReadonlyArray<string>,
+	programs: ReadonlyArray<unknown> = [],
+): WildcardExpansion => {
 	const wildcards = new Map(wildcardsOf(exports).map((wildcard) => [wildcard.key, wildcard]));
 	if (!isRecord(exports) || wildcards.size === 0) {
 		return { exports, expanded: false, collisions: caseCollisions(exports) };
 	}
 	const keyBySource = new Map(
 		Object.entries(exports).flatMap(([key, value]) =>
-			key.includes("*") ? [] : stringsIn(value).map((target) => [stripDot(resolveToTypeScript(target)), key] as const),
+			key.includes("*") ? [] : stringsIn(value).map((target) => [sourceOf(target), key] as const),
 		),
 	);
+	const programSources = new Set(programs.flatMap(stringsIn).map(sourceOf));
 	const next = Object.fromEntries(
 		Object.entries(exports).flatMap(([key, value]): ReadonlyArray<readonly [string, unknown]> => {
 			const wildcard = wildcards.get(key);
-			return wildcard === undefined ? [[key, value]] : expandOne(wildcard, exports, files, keyBySource);
+			return wildcard === undefined ? [[key, value]] : expandOne(wildcard, exports, files, keyBySource, programSources);
 		}),
 	);
 	const collisions = caseCollisions(next);
@@ -160,7 +181,7 @@ export const expandWildcardExports = (exports: unknown, files: ReadonlyArray<str
 	if (collision !== undefined) {
 		throw refuse(
 			collision[1],
-			`it differs from "${collision[0]}" only in case, and both would be one file on a case-insensitive file system. Rename one`,
+			`its files and those of "${collision[0]}" differ only in case, so they would be one on a case-insensitive file system. Rename one`,
 		);
 	}
 	return { exports: next, expanded: true, collisions };
@@ -168,20 +189,22 @@ export const expandWildcardExports = (exports: unknown, files: ReadonlyArray<str
 
 /**
  * {@link expandWildcardExports} over the package at `cwd`. It lists only the directories the wildcards name, so a map
- * with none reads nothing.
+ * with none reads nothing. A module that is a link is refused: the tools read the file it leads to, under that file's
+ * own path, and publish nothing under the module's.
  *
  * @internal
  */
 export const readWildcardExports: (
 	cwd: string,
 	exports: unknown,
+	programs?: ReadonlyArray<unknown>,
 ) => Effect.Effect<
 	WildcardExpansion,
 	BuildConfigError | PlatformError.PlatformError,
 	FileSystem.FileSystem | Path.Path
-> = Effect.fnUntraced(function* (cwd: string, exports: unknown) {
+> = Effect.fnUntraced(function* (cwd: string, exports: unknown, programs: ReadonlyArray<unknown> = []) {
 	const fs = yield* FileSystem.FileSystem;
-	const { join } = yield* Path.Path;
+	const { join, relative } = yield* Path.Path;
 	const files = new Set<string>();
 	for (const wildcard of wildcardsOf(exports)) {
 		const names = yield* fs.readDirectory(join(cwd, wildcard.dir)).pipe(
@@ -197,9 +220,22 @@ export const readWildcardExports: (
 			if ((yield* fs.stat(join(cwd, wildcard.dir, name))).type === "File") files.add(inDir(wildcard.dir, name));
 		}
 	}
-	return yield* Effect.try({
-		try: () => expandWildcardExports(exports, [...files]),
+	const expansion = yield* Effect.try({
+		try: () => expandWildcardExports(exports, [...files], programs),
 		// `expandWildcardExports` throws nothing else.
 		catch: (error) => error as BuildConfigError,
 	});
+	if (!expansion.expanded) return expansion;
+	// The package itself may be reached through a link.
+	const root = yield* fs.realPath(cwd);
+	for (const [key, source] of Object.entries(expansion.exports as Record<string, unknown>)) {
+		if (typeof source !== "string" || key in (exports as object)) continue;
+		const real = yield* fs.realPath(join(cwd, source));
+		if (real === join(root, source)) continue;
+		return yield* refuse(
+			key,
+			`"${source}" is a link to "${relative(root, real)}", and the build cannot publish a module through one. Put the module itself there, or one that re-exports it`,
+		);
+	}
+	return expansion;
 });

@@ -96,7 +96,7 @@ export const buildEmittedManifest: (
 	}
 	// The built-output link condition is a workspace-only route and never publishes.
 	const stripped = stripBuiltCondition(options.pkg);
-	const wildcards = yield* readWildcardExports(cwd, stripped.exports);
+	const wildcards = yield* readWildcardExports(cwd, stripped.exports, [stripped.bin, options.exeRewrite?.source]);
 	const pkg = wildcards.expanded ? { ...stripped, exports: wildcards.exports } : stripped;
 	const shouldResolve = (targetGroup.isProd || devManifest === "resolve") && manifestNeedsCatalogResolution(pkg);
 	let base: Json = pkg;

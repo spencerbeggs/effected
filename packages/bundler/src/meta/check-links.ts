@@ -126,6 +126,21 @@ const typeHolds = (typeText: string, names: ReadonlyArray<string | undefined>, a
 /** Whether an entry point holds an item that it does not export, because something it does export refers to it. */
 const isCopy = (item: ApiItem): boolean => ApiExportedMixin.isBaseClassOf(item) && !item.isExported;
 
+/** Whether an item is a module exported as a namespace, and not a declaration. */
+const isModule = (item: ApiItem): boolean =>
+	item.kind === ApiItemKind.Namespace && item instanceof ApiDeclaredItem && item.excerptTokens.length === 0;
+
+/**
+ * What an entry point exports as `name`. API Extractor models a module exported under a global's name, such as `File` or
+ * `Lock`, as `File_2`, so with nothing of the name itself that one is meant.
+ */
+const exportsNamed = (entry: ApiEntryPoint, name: string): ReadonlyArray<ApiItem> => {
+	const exported = entry.members.filter((member) => !isCopy(member));
+	const exact = exported.filter((member) => member.displayName === name);
+	if (exact.length > 0) return exact;
+	return exported.filter((member) => isModule(member) && member.displayName.replace(/_\d+$/, "") === name);
+};
+
 /** The types a class or an interface extends. */
 const heritageOf = (item: ApiItem): ReadonlyArray<HeritageType> => {
 	if (item instanceof ApiInterface) return item.extendsTypes;
@@ -170,7 +185,7 @@ const reaches = (
 	const name = next.memberIdentifier?.identifier;
 	if (name === undefined) return false;
 	if (ApiItemContainerMixin.isBaseClassOf(item)) {
-		const members = item.findMembersByName(name).filter((member) => !(item instanceof ApiEntryPoint && isCopy(member)));
+		const members = item instanceof ApiEntryPoint ? exportsNamed(item, name) : item.findMembersByName(name);
 		if (members.length > 0) {
 			return members.some((member) => isSelected(member, next.selector) && reaches(member, rest));
 		}
@@ -197,10 +212,6 @@ const fileOf = (item: ApiItem | undefined): string | undefined => {
 	if (item === undefined) return undefined;
 	return (item instanceof ApiDeclaredItem ? item.fileUrlPath : undefined) ?? fileOf(item.parent);
 };
-
-/** Whether an item is a module exported as a namespace, and not a declaration. */
-const isModule = (item: ApiItem): boolean =>
-	item.kind === ApiItemKind.Namespace && item instanceof ApiDeclaredItem && item.excerptTokens.length === 0;
 
 /** The items some items declare at the top level of a module, those of a module exported as a namespace included. */
 const declarationsAmong = (items: ReadonlyArray<ApiItem>): ReadonlyArray<ApiDeclaredItem> =>
@@ -261,17 +272,10 @@ export const checkLinks = (options: {
 		readonly members: ReadonlyArray<{ readonly name: string }>;
 	};
 	const parser = new TSDocParser(model.tsdocConfiguration);
-	/**
-	 * The item of a namespace an entry exports a module as. API Extractor models one named as a global, such as `Lock` or
-	 * `File`, as `Lock_2`.
-	 */
+	/** The item of a namespace an entry exports a module as. */
 	const modulesAt = ({ exportPath, name }: NamespaceHome): ReadonlyArray<ApiItem> => {
-		const modules = model.entryPoints
-			.find((entry) => exportPathOf(entry.name) === exportPath)
-			?.members.filter(isModule);
-		const named = (modules ?? []).filter((item) => item.displayName === name);
-		if (named.length > 0) return named;
-		return (modules ?? []).filter((item) => item.displayName.replace(/_\d+$/, "") === name);
+		const entry = model.entryPoints.find(({ name }) => exportPathOf(name) === exportPath);
+		return entry === undefined ? [] : exportsNamed(entry, name).filter(isModule);
 	};
 	/** Where the names of the entry at an import path are looked up. */
 	const startsAt = (importPath: string): ReadonlyArray<ApiItem> => {

@@ -159,6 +159,52 @@ describe("checkLinks", () => {
 		assert.deepStrictEqual(deadIn(renamed, namespaceItem("Lock", [])), ["pkg/Lock#close", "pkg/Lock#missing"]);
 	});
 
+	it("reads a link through a namespace alike, renamed or not", () => {
+		const always = ["Lock", "Lock.Lock", "Lock.close", "Lock.Lock.closed", "pkg/Lock#close", "pkg#Lock.close"];
+		const dead = ["Lock.nope", "pkg#Lock.nope"];
+		const links = [...always, "close", ...dead];
+		for (const namespace of ["Lock", "Lock_2"]) {
+			const found = checkLinks({
+				modelPath: write([
+					[
+						"",
+						[
+							namespaceItem(namespace, [interfaceItem("Lock", links, [propertyItem("closed")]), functionItem("close")]),
+							namespaceItem("Other", [functionItem("other", 1, links)]),
+							interfaceItem("Root", links),
+						],
+					],
+				]),
+				packageName: "pkg",
+				namespaceOfEntry: () => ({ exportPath: ".", name: "Lock" }),
+			});
+			assert.deepStrictEqual(
+				found.map(({ item, target }) => [item, target]),
+				[
+					...dead.map((link) => [`${namespace}.Lock`, link]),
+					...["close", ...dead].map((link) => ["Other.other()", link]),
+					...["close", ...dead].map((link) => ["Root", link]),
+				],
+			);
+		}
+	});
+
+	it("reads a name as the item of that very name before a renamed namespace", () => {
+		const exact = interfaceItem("Lock", ["Lock.closed", "Lock.close"], [propertyItem("closed")]);
+		const found = checkLinks({
+			modelPath: write([["", [exact, namespaceItem("Lock_2", [functionItem("close")])]]]),
+			packageName: "pkg",
+		});
+		assert.deepStrictEqual(
+			found.map(({ target }) => target),
+			["Lock.close"],
+		);
+		// One the entry holds and does not export is nobody's to name.
+		const copy = { ...namespaceItem("Lock_2", [functionItem("close")]), canonicalReference: "pkg!~Lock_2:namespace" };
+		const user = interfaceItem("User", ["Lock.close"]);
+		assert.strictEqual(checkLinks({ modelPath: write([["", [copy, user]]]), packageName: "pkg" }).length, 1);
+	});
+
 	it("reports a dead member of a live namespace", () => {
 		const user = interfaceItem("User", ["Vault.missing"], [propertyItem("name", ["Vault.open.deeper", "gone"])]);
 		assert.deepStrictEqual(check([["", [namespaceItem("Vault", [functionItem("open")]), user]]]), [

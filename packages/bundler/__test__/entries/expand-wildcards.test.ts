@@ -11,9 +11,13 @@ const expand = (exports: Record<string, unknown>, files: ReadonlyArray<string>) 
 	return Object.entries(expansion.exports as Record<string, unknown>);
 };
 
-const refusal = (exports: unknown, files: ReadonlyArray<string>): BuildConfigError => {
+const refusal = (
+	exports: unknown,
+	files: ReadonlyArray<string>,
+	programs: ReadonlyArray<unknown> = [],
+): BuildConfigError => {
 	try {
-		expandWildcardExports(exports, files);
+		expandWildcardExports(exports, files, programs);
 	} catch (error) {
 		assert.instanceOf(error, BuildConfigError);
 		return error;
@@ -124,6 +128,21 @@ describe("expandWildcardExports", () => {
 		}
 	});
 
+	it("names a null key for the source of a bin or an exe", () => {
+		const files = ["src/bin.ts", "src/Vault.ts"];
+		for (const programs of [["./src/bin.ts"], [{ tool: "./dist/bin.js" }], [undefined, "src/bin.ts"]]) {
+			const { path, reason } = refusal(WILDCARD, files, programs);
+			assert.strictEqual(path, 'exports."./*"');
+			assert.include(reason, '"./src/bin.ts" is the source of a bin or an exe');
+			assert.include(reason, 'Keep it out with "./bin": null');
+			assert.include(reason, 'move it to "./src/internal/"');
+		}
+		assert.notInclude(refusal(WILDCARD, files, ["./src/other.ts"]).reason, "null");
+		// The fix it names works.
+		const { exports } = expandWildcardExports({ ...WILDCARD, "./bin": null }, files, ["./src/bin.ts"]);
+		assert.deepStrictEqual(exports, { "./Vault": "./src/Vault.ts", "./bin": null });
+	});
+
 	it("takes a name that is no identifier, and refuses one no specifier can carry", () => {
 		assert.deepStrictEqual(expand(WILDCARD, ["src/My-Thing.ts", "src/Élan.ts"]), [
 			["./My-Thing", "./src/My-Thing.ts"],
@@ -141,6 +160,26 @@ describe("expandWildcardExports", () => {
 		);
 		const authored = { "./Vault": "./src/Vault.ts", "./Lock": "./src/Lock.ts", "./vault": "./src/v.ts" };
 		assert.deepStrictEqual(expandWildcardExports(authored, []).collisions, [["./Vault", "./vault"]]);
+	});
+
+	it("reads the root as the index it is published as, and a null key as no file", () => {
+		const { path, reason } = refusal({ ".": "./src/main.ts", "./main": null, ...WILDCARD }, [
+			"src/main.ts",
+			"src/Index.ts",
+		]);
+		assert.strictEqual(path, 'exports."./Index"');
+		assert.include(reason, 'its files and those of "." differ only in case');
+		assert.deepStrictEqual(
+			expand({ ".": "./src/main.ts", ...WILDCARD, "./Index": null, "./vault": null }, ["src/Index.ts", "src/Vault.ts"]),
+			[
+				[".", "./src/main.ts"],
+				["./Vault", "./src/Vault.ts"],
+				["./Index", null],
+				["./vault", null],
+			],
+		);
+		const authored = { ".": "./src/main.ts", "./Index": "./src/Index.ts" };
+		assert.deepStrictEqual(expandWildcardExports(authored, []).collisions, [[".", "./Index"]]);
 	});
 
 	it("refuses a pattern that matches no module", () => {
@@ -184,10 +223,14 @@ describe("expandWildcardExports", () => {
 });
 
 describe("readWildcardExports", () => {
-	it.effect("lists the pattern's directory, following a linked file and passing a directory", () =>
+	it.effect("lists the pattern's directory, passing a directory and a link it does not publish", () =>
 		Effect.gen(function* () {
-			const { exports } = yield* readWildcardExports("/pkg", { ...ROOT, ...WILDCARD });
-			assert.deepStrictEqual(Object.keys(exports as object), [".", "./Lock", "./Vault"]);
+			const map = { ...ROOT, ...WILDCARD, "./lock": "./src/Lock.ts", "./Safe": null };
+			// The package itself may be reached through a link.
+			for (const cwd of ["/pkg", "/linked"]) {
+				const { exports } = yield* readWildcardExports(cwd, map);
+				assert.deepStrictEqual(Object.keys(exports as object), [".", "./Vault", "./lock", "./Safe"]);
+			}
 		}).pipe(
 			Effect.provide(
 				MemoryFileSystem.makeSync({
@@ -196,8 +239,35 @@ describe("readWildcardExports", () => {
 					"/pkg/src/Folder.ts/x.ts": "",
 					"/shared/Lock.ts": "",
 					"/pkg/src/Lock.ts": MemoryFileSystem.symlink("/shared/Lock.ts"),
+					"/pkg/src/Safe.ts": MemoryFileSystem.symlink("./Vault.ts"),
+					"/linked": MemoryFileSystem.symlink("/pkg"),
 					// The lock file an editor leaves beside an open file: a link to nowhere.
 					"/pkg/src/.#Vault.ts": MemoryFileSystem.symlink("nobody@host.1"),
+				}).layer,
+			),
+		),
+	);
+
+	it.effect("refuses a module that is a link, to another module or out of the package", () =>
+		Effect.gen(function* () {
+			for (const [dir, target] of [
+				["alias", "alias/Vault.ts"],
+				["outside", "../shared/Safe.ts"],
+				["folder", "../shared/Safe.ts"],
+			]) {
+				const failure = yield* Effect.flip(readWildcardExports("/pkg", { "./*": `./${dir}/*.ts` }));
+				assert.instanceOf(failure, BuildConfigError);
+				assert.strictEqual(failure.path, 'exports."./Safe"');
+				assert.include(failure.reason, `"./${dir}/Safe.ts" is a link to "${target}"`);
+			}
+		}).pipe(
+			Effect.provide(
+				MemoryFileSystem.makeSync({
+					"/shared/Safe.ts": "",
+					"/pkg/alias/Vault.ts": "",
+					"/pkg/alias/Safe.ts": MemoryFileSystem.symlink("./Vault.ts"),
+					"/pkg/outside/Safe.ts": MemoryFileSystem.symlink("/shared/Safe.ts"),
+					"/pkg/folder": MemoryFileSystem.symlink("/shared"),
 				}).layer,
 			),
 		),

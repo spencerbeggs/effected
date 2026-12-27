@@ -383,6 +383,9 @@ function validateDeclarations(config: PackageBuildConfig): void {
 	}
 }
 
+/** The source an exe is compiled from. */
+const exeSourceOf = (exe: { readonly entry?: string | undefined } | undefined): string => exe?.entry ?? "./src/bin.ts";
+
 /**
  * Refuses two export keys over one source file. A per-module tree holds one file per source, so one key's declarations
  * would not be there.
@@ -558,7 +561,10 @@ const runBuild = Effect.fnUntraced(function* (
 			// workspace-only route, and a `./dist/prod/...` target would otherwise read as a build source.
 			const builtTargets = builtConditionTargets(sourcePkg.exports);
 			const stripped = stripBuiltCondition(sourcePkg);
-			const wildcards = yield* readWildcardExports(cwd, stripped.exports);
+			const wildcards = yield* readWildcardExports(cwd, stripped.exports, [
+				stripped.bin,
+				...[config.exe ?? []].flat().map(exeSourceOf),
+			]);
 			const pkg = wildcards.expanded ? { ...stripped, exports: wildcards.exports } : stripped;
 
 			const tsconfigJsx =
@@ -613,7 +619,7 @@ const runBuild = Effect.fnUntraced(function* (
 			const exeSpec = exeSpecs[0];
 			const exeTarget = exeSpec?.targets[0];
 			const exeFileName = exeSpec && exeTarget ? computeExeFileName(exeSpec.fileName, exeTarget) : undefined;
-			const exeEntrySource = exeSpec?.entry ?? "./src/bin.ts";
+			const exeEntrySource = exeSourceOf(exeSpec);
 			const exeRewrite =
 				config.exe !== undefined && exeFileName !== undefined
 					? { source: exeEntrySource, fileName: exeFileName, dir: "bin" }
@@ -662,7 +668,7 @@ const runBuild = Effect.fnUntraced(function* (
 			const suppressor = createMessageSuppressor(config.meta === false ? [] : config.meta.tsdoc.suppressWarnings);
 			for (const [first, second] of wildcards.collisions) {
 				const code = "exports-case-collision";
-				const text = `The exports "${first}" and "${second}" differ only in case, so on a case-insensitive file system (macOS, Windows) their files are one file. Rename one.`;
+				const text = `The files of the exports "${first}" and "${second}" differ only in case, so on a case-insensitive file system (macOS, Windows) they are one. Rename one.`;
 				if (suppressor.matches(code, text)) {
 					collector.recordSuppressed(anchor, { source: "config", level: "warn", code, text });
 				} else collector.recordWarning(anchor, { source: "config", level: "warn", code, text });

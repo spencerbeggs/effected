@@ -370,6 +370,24 @@ describe("Bundler.build orchestration", () => {
 		}),
 	);
 
+	it.effect("names a null key for a bin or exe source beside a source wildcard", () =>
+		Effect.gen(function* () {
+			const { handle, cwd } = volume();
+			for (const name of ["index", "Vault", "bin"]) handle.write(join(cwd, "src", `${name}.ts`), "");
+			const pkg = { name: "base", version: "1.0.0", exports: { ".": "./src/index.ts", "./*": "./src/*.ts" } };
+			// An exe that names no entry is compiled from `src/bin.ts`.
+			const exe = { fileName: "tool", targets: [{ platform: "darwin", arch: "arm64" }] };
+			for (const h of [
+				harness({ options: { cwd }, pkg: { ...pkg, bin: { tool: "./src/bin.ts" } } }),
+				harness({ options: { cwd }, pkg, config: { exe } }),
+			]) {
+				const failure = yield* Effect.flip(buildIn(h.options, handle.layer));
+				assert.instanceOf(failure, BuildConfigError);
+				assert.include(failure.message, '"./bin": null');
+			}
+		}),
+	);
+
 	it.effect("warns of two hand-written keys that differ only in case, unless a rule suppresses it", () =>
 		Effect.gen(function* () {
 			const pkg = {

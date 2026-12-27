@@ -290,7 +290,7 @@ export const lock: Lock.Lock = close({ closed: false });
 	);
 
 	it.effect(
-		"the index keeps a native export * as statement",
+		"the index re-exports each module's own namespace",
 		() =>
 			Effect.gen(function* () {
 				const pkg = yield* build({ config: { meta: false } });
@@ -355,6 +355,39 @@ export const lock: Lock.Lock = close({ closed: false });
 				// The control: this is the shape in which API Extractor renames the namespace.
 				assert.include(referencesOf(pkg), "@fixture/wild!Lock_2:namespace");
 				assert.deepStrictEqual(issuesOf(pkg).warnings, []);
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"a link through a namespace means the same whether or not API Extractor renamed it",
+		() =>
+			Effect.gen(function* () {
+				const live = ["Lock", "Lock.Lock", "Lock.close", "Lock.Lock.closed", "@fixture/wild/Lock#close"];
+				const links = [...live, "close", "@fixture/wild#Lock.close", "Lock.nope", "@fixture/wild#Lock.nope"];
+				const comment = `/**\n * Text.\n *\n${links.map((link) => ` * - {@link ${link}}\n`).join("")} *\n * @public\n */\n`;
+				const files = {
+					"src/index.ts": `${INDEX}${comment}export const root = 1;\n`,
+					"src/Lock.ts": `${LOCK}${comment}export const inside = 1;\n`,
+					"src/Vault.ts": `${VAULT}${comment}export const other = 1;\n`,
+				};
+				const dom = (FILES["tsconfig.json"] as string).replace('["es2023"]', '["es2023","dom"]');
+				for (const [namespace, tsconfig] of [
+					["Lock", FILES["tsconfig.json"] as string],
+					["Lock_2", dom],
+				] as const) {
+					const pkg = yield* build({ files: { ...files, "tsconfig.json": tsconfig } });
+					assert.include(referencesOf(pkg), `@fixture/wild!${namespace}:namespace`);
+					const dead = ["Lock.nope", "@fixture/wild#Lock.nope"];
+					assert.sameMembers(
+						issuesOf(pkg).warnings.map(({ text }) => text.replace(/^.*resolved: /, "")),
+						[
+							...dead.map((link) => `"${link}", in the comment of "${namespace}.inside"`),
+							...["close", ...dead].map((link) => `"${link}", in the comment of "Vault.other"`),
+							...["close", ...dead].map((link) => `"${link}", in the comment of "root"`),
+						],
+					);
+				}
 			}),
 		TIMEOUT,
 	);
