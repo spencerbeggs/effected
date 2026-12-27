@@ -10,6 +10,11 @@
 		"directory": "packages/spdx"
 	},
 	"license": "MIT",
+	"author": {
+		"name": "C. Spencer Beggs",
+		"email": "spencer@beggs.codes",
+		"url": "https://spencerbeg.gs"
+	},
 	"sideEffects": false,
 	"type": "module",
 	"exports": {
