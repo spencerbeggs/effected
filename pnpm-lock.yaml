@@ -1371,6 +1371,9 @@ importers:
 
   packages/jsonl:
     dependencies:
+      '@effected/source':
+        specifier: workspace:^
+        version: link:../source
       '@effected/telemetry':
         specifier: workspace:^
         version: link:../telemetry

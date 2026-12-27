@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-27T18:53:36Z
 x-okfit-integrity:
   generated:
-    body: cb6f0e94695d834c
+    body: afff9235cee16fdb
 ---
 
 # `@effected/jsonl`
@@ -69,9 +69,10 @@ no backend for it and never imports `node:*`. The Node backend,
 taken on opt-in only and read per entrypoint the way [cli's
 `./ui`](../decisions/ui-tier-is-integrated-on-opt-in.md) is. It imports
 only the `node:fs` built-in, so it adds no install. Zero external runtime
-dependencies either way, and one `@effected/*` edge, the pure
-[`telemetry`](telemetry.md) for the guarded `causeMessage` read: the envelope is
-Effect Schema over `JSON.parse`, which core already provides.
+dependencies either way, and two `@effected/*` edges, both pure:
+[`telemetry`](telemetry.md) for the guarded `causeMessage` read and
+[`source`](source.md) for the byte order mark. The envelope is Effect Schema
+over `JSON.parse`, which core already provides.
 
 It is not a format package: `jsonc`, `yaml` and `toml` are pure-tier
 parse/edit/format packages whose subject is text and whose obligation is
