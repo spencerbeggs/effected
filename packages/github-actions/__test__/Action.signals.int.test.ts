@@ -15,8 +15,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
-import { pathToFileURL } from "node:url";
 import { afterEach, assert, describe, it } from "@effect/vitest";
+import { SourceProcess } from "@effected/testing";
 
 // Signals cannot be delivered to a Windows process the way the runner delivers
 // them on Linux and macOS: `process.kill(pid, "SIGINT")` there terminates the
@@ -24,7 +24,6 @@ import { afterEach, assert, describe, it } from "@effect/vitest";
 const WINDOWS = process.platform === "win32";
 
 const FIXTURES = join(import.meta.dirname, "fixtures");
-const HOOK = pathToFileURL(join(FIXTURES, "ts-resolve.mjs")).href;
 const ENTRY = join(FIXTURES, "signal-entry.ts");
 
 /** Polls of {@link waitFor} before it gives up: a bound on attempts, not on time. */
@@ -51,7 +50,7 @@ afterEach(async () => {
 const start = async (mode: string, env: Readonly<Record<string, string>> = {}): Promise<Entry> => {
 	const dir = await mkdtemp(join(tmpdir(), "action-signals-"));
 	dirs.push(dir);
-	const child = spawn(process.execPath, ["--import", HOOK, ENTRY, dir, mode], {
+	const child = spawn(process.execPath, ["--import", SourceProcess.register, ENTRY, dir, mode], {
 		env: { PATH: process.env.PATH ?? "", ...env },
 		stdio: ["ignore", "pipe", "pipe"],
 	});

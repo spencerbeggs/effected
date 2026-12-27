@@ -35,7 +35,7 @@ npm install @effected/commands effect
 pnpm add @effected/commands effect
 ```
 
-Requires Node.js >=24.11.0. `effect` v4 is the only peer dependency, and the only dependency of any kind — no `node:child_process` import on the main entry, no platform package, no parallel command vocabulary.
+Requires Node.js >=24.11.0. `effect` v4 is the only peer dependency; the one regular dependency is `@effected/source`, which has none of its own — no `node:child_process` import on the main entry, no platform package, no parallel command vocabulary.
 
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` — including tools that resolve in CJS mode — fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED` rather than loading a CJS build that does not exist. Import from an ES module.
 

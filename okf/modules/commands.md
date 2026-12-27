@@ -43,10 +43,10 @@ sources:
     resource: ../../packages/commands/src/internal/veil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-26T23:48:12Z
+  at: 2026-12-27T02:57:47Z
 x-okfit-integrity:
   generated:
-    body: 99385388d3087ce6
+    body: 921b41c47fde60bf
 ---
 
 # @effected/commands
@@ -126,8 +126,9 @@ inverts — see
 [contract inversion is the default answer to a tier-dragging edge](../decisions/contract-inversion-default.md)
 and [the commands-specific rationale](../decisions/commands-workspaces-edge-inverts.md).
 
-- `effect` is the only peer. Zero runtime dependencies, zero
-  `@effected/*` edges, zero `node:` imports on the main entry. Four files
+- `effect` is the only peer, and [`@effected/source`](source.md) the only
+  regular dependency: the line splitter behind `Run.stream`, which itself
+  depends on nothing. Zero `node:` imports on the main entry. Four files
   in `src/` import `node:`: `node-sync.ts` (the `./node-sync` entry),
   `ModuleResolver.ts` and `internal/anchor.ts` (the one `createRequire`
   call, shared by `ModuleResolver` and `nodePrebuiltHost`), and
@@ -189,7 +190,8 @@ and a directory (`ExecContext`), not a workspace model.
   installs `@effected/workspaces`.
 
 The graph stays acyclic by construction: `workspaces` takes the edge on
-`commands`, and `commands` has no `@effected/*` edges at all.
+`commands`, and `commands` has one `@effected/*` edge, to
+[`source`](source.md), which has none.
 
 ## Module map
 
@@ -220,7 +222,7 @@ Module-per-concept, no barrels; `src/index.ts` re-exports only. See
 | `internal/toolResolution.ts` | the pure resolution core both discovery surfaces share: name refusal, probe args, the presence rule, version reading, the copy decision; not exported |
 | `ScriptedSpawner.ts` | the public scripted `ChildProcessSpawner` double |
 | `internal/capture.ts` | bounded stream capture; not exported |
-| `internal/lines.ts` | `Run.stream`'s byte-level line splitter, bounded per line; not exported |
+| `internal/lines.ts` | `Run.stream`'s bounded lines: `@effected/source`'s `LineSplitter` over the raw bytes, an over-long line failing typed; not exported |
 | `internal/veil.ts` | the span-exit stand-ins: `veil` swaps a result for a token or stand-in inside a span, `unveil` swaps it back outside; not exported |
 
 `Run`, `Redaction` and `Retry` are static classes with a private
@@ -383,11 +385,10 @@ Three decisions follow, each taken from a precedent already in the module:
   `CommandOutputError { kind: "tooLarge" }` the moment the extra bytes
   arrive, after the lines before it, and stops the child; nothing is
   truncated, as nothing is under `maxOutputBytes`. Core's
-  `Stream.splitLines` has no bound, and the two sibling splitters
-  (`mcp-kit`'s, which drops an over-long frame, and `github-actions`',
-  which cuts a log line into marked pieces) count decoded UTF-16 code
-  units in packages `commands` cannot depend on, so `internal/lines.ts`
-  splits the bytes itself with the same break rules (LF, CRLF and a lone
+  `Stream.splitLines` has no bound, so `internal/lines.ts` splits the bytes
+  with [`LineSplitter`](source.md#the-line-splitter) from
+  `@effected/source`, which `mcp-kit` and `github-actions` use over decoded
+  text with other policies. The break rules are core's (LF, CRLF and a lone
   CR, a CRLF split across chunks one break, an empty line kept). LF and CR
   never occur inside a UTF-8 sequence, so each line decodes whole, and
   only the stream's own leading BOM is dropped, as core's decoder drops it.
@@ -411,8 +412,8 @@ Three decisions follow, each taken from a precedent already in the module:
 No span covers the stream, since its life is the consumer's, and the stop
 of a child is the usual Debug `stopChild` span.
 `__test__/Run.stream.test.ts` pins each decision over a scripted spawner
-and the e2e suite against real children, and `lines.hostile.test.ts`
-bounds the splitter's growth.
+and the e2e suite against real children; the splitter's own tests, its
+growth included, are `@effected/source`'s.
 
 ### `Run.detach` encodes an ordering invariant
 

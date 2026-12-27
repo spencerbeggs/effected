@@ -1,5 +1,5 @@
 // An action entry point for the signal tests in `Action.signals.int.test.ts`,
-// run as a real `node` process: `node --import ./ts-resolve.mjs signal-entry.ts <dir> <mode>`.
+// run as a real `node` process: `node --import <SourceProcess.register> signal-entry.ts <dir> <mode>`.
 //
 // It calls `Action.run` on a program that holds a scoped resource, writes
 // `<dir>/ready` once the resource is held, and then waits on an hour-long timer. The test

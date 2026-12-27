@@ -1,3 +1,4 @@
+import { AtomicFile } from "@effected/files";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import type { ActionConfig } from "../config/ActionConfig.js";
 import { PersistPathError } from "./ActionErrors.js";
@@ -38,6 +39,22 @@ export const within = (path: Path.Path, parent: string, child: string): boolean 
 	Option.isSome(path.resolveWithin(parent, path.relative(parent, child)));
 
 /**
+ * Where a persist to `target` really writes, whether or not it exists yet: every link on the way followed, a dangling
+ * one by its text. `None` when that cannot be found out (a link cycle, a directory that cannot be read), so nothing
+ * says the writes would stay in `root`.
+ */
+const landingOf = (target: string, root: string) =>
+	AtomicFile.checkReadable(target, { confineTo: root, links: "resolve" }).pipe(
+		Effect.map((answer): Option.Option<string> => {
+			if (answer._tag === "Confined") return Option.some(answer.path);
+			if (answer._tag === "Absent") return Option.some(answer.wouldResolve);
+			// The root itself is refused too, and it is the package's ancestor rather than outside: the caller judges.
+			return Option.fromUndefinedOr(answer.resolved ?? answer.wouldResolve);
+		}),
+		Effect.catchTag("PlatformError", () => Effect.succeedNone),
+	);
+
+/**
  * Resolves `[action.persistLocal]` against a package and its workspace root.
  *
  * @public
@@ -47,13 +64,13 @@ export class PersistTarget {
 	static readonly STAGING = STAGING;
 
 	/**
-	 * Resolves the persist target, realpathing `cwd` and `root` as `ActionBundle.build` does, and the output path's
-	 * deepest existing ancestor, so the returned `outputPath` is the real directory a persist writes to.
+	 * Resolves the persist target, realpathing `cwd` and `root` as `ActionBundle.build` does, and the output path with
+	 * every link on the way followed, so the returned `outputPath` is the real directory a persist writes to.
 	 *
 	 * @remarks
-	 * Fails with `PersistPathError` when the path leaves the workspace, when a workspace-based path lands inside the
-	 * package, when a package-based path lands in its `dist` or its staging directory, when it is, or contains, the
-	 * package (which includes the workspace root), when it is or lies inside another package (any directory below the
+	 * Fails with `PersistPathError` when the path leaves the workspace or cannot be resolved to show that it does
+	 * not, when a workspace-based path lands inside the package, when a package-based path lands in its `dist` or its
+	 * staging directory, when it is, or contains, the package (which includes the workspace root), when it is or lies inside another package (any directory below the
 	 * root holding a `package.json`), or when `dist = false` leaves nothing persisted.
 	 *
 	 * @param config - The action's config.
@@ -82,22 +99,15 @@ export class PersistTarget {
 			const fallback = base === "package" ? ".github/actions/local" : `.github/actions/${path.basename(cwd)}`;
 			const configured = config.persistLocal.path ?? fallback;
 			const lexical = path.resolve(base === "package" ? cwd : root, configured);
-			// Every check runs on the real path: an existing ancestor that is a symlink would carry the writes wherever it
-			// points, so the deepest existing ancestor is realpathed and the missing tail put back on it.
-			let existing = lexical;
-			const tail: Array<string> = [];
-			while (
-				existing !== path.dirname(existing) &&
-				!(yield* fs.exists(existing).pipe(Effect.orElseSucceed(() => false)))
-			) {
-				tail.unshift(path.basename(existing));
-				existing = path.dirname(existing);
+			// Every check runs on the real path: a link on the way would carry the writes wherever it points.
+			const landing = yield* landingOf(lexical, root);
+			if (Option.isNone(landing) || !within(path, root, landing.value)) {
+				return yield* new PersistPathError({
+					path: Option.getOrElse(landing, () => lexical),
+					reason: "outside-workspace",
+				});
 			}
-			const outputPath = path.join(yield* real(existing), ...tail);
-
-			if (!within(path, root, outputPath)) {
-				return yield* new PersistPathError({ path: outputPath, reason: "outside-workspace" });
-			}
+			const outputPath = landing.value;
 			if (base === "workspace" && within(path, cwd, outputPath)) {
 				return yield* new PersistPathError({ path: outputPath, reason: "inside-package" });
 			}

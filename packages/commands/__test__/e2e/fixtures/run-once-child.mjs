@@ -1,5 +1,6 @@
 // One contender in the RunOnce cross-process race (RunOnce.e2e.test.ts).
-// Imports the package's dev build, which the workspace pre-builds before tests.
+// Imports the package's build, which the workspace pre-builds before tests, under tsx: the build imports
+// `@effected/source`, whose workspace link is its TypeScript source.
 // argv: <dir> <key> <counterFile>. The work appends one line to the counter
 // file and holds the lock for a while, so every other contender must wait.
 import { appendFileSync } from "node:fs";

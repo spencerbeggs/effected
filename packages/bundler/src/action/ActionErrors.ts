@@ -91,8 +91,8 @@ export class ActionYmlPathError extends Schema.TaggedError<ActionYmlPathError>()
  * The persisted action path cannot be used.
  *
  * @remarks
- * `outside-workspace` means it resolves beyond the workspace root, `inside-package` means a workspace-based path
- * lands inside the package being built, or a package-based path lands in its `dist` or staging directory,
+ * `outside-workspace` means it resolves beyond the workspace root, or cannot be resolved to show that it does not (a
+ * link cycle, a directory that cannot be read), `inside-package` means a workspace-based path lands inside the package being built, or a package-based path lands in its `dist` or staging directory,
  * `contains-package` means it is the package or an ancestor of it, the workspace root included,
  * `inside-other-package` means it is, or lies inside, another directory holding a `package.json` (named in
  * `packageDir`), and `dist-without-persist` means `dist = false` with nothing persisted.

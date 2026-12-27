@@ -1,3 +1,5 @@
+import { TerminalText } from "@effected/source";
+
 /**
  * What the runner's string comparisons skip. The runner matches `::` and `##[` with .NET's culture-sensitive
  * `StartsWith` and `IndexOf` under ICU, which treat about 960 code points as if absent: controls, format characters,
@@ -10,7 +12,7 @@
  *
  * The root `__test__/invisible-character-tables.test.ts` pins how this relates to `QUOTE_ESCAPED` and `UntrustedText`.
  */
-const IGNORED_SET = String.raw`\u0000-\u0008\u000E-\u001F\u007F-\u0084\u0086-\u009F\p{Cf}\p{Mn}\p{Me}\p{Mc}\p{Default_Ignorable_Code_Point}\u0640\u07FA\u180A\u1CD3\uFE73`;
+const IGNORED_SET = String.raw`${TerminalText.HIDDEN_CONTROLS}\p{Cf}\p{Mn}\p{Me}\p{Mc}\p{Default_Ignorable_Code_Point}\u0640\u07FA\u180A\u1CD3\uFE73`;
 const IGNORED = `[${IGNORED_SET}]`;
 
 /**
@@ -52,16 +54,6 @@ const QUOTE_ESCAPED =
  * draw over that quote.
  */
 const LEADING_MARK = /^"(\p{M})/u;
-
-/** One UTF-16 code unit as JSON spells it: `\u` and four lowercase hex digits. */
-const unitEscape = (unit: number): string => `\\u${unit.toString(16).padStart(4, "0")}`;
-
-/** A code point as JSON escapes: one `\uXXXX`, or a surrogate pair of them above the BMP. */
-const jsonEscape = (char: string): string => {
-	let escaped = "";
-	for (let i = 0; i < char.length; i++) escaped += unitEscape(char.charCodeAt(i));
-	return escaped;
-};
 
 const neutralize = (line: string): string => {
 	const legacy = line.replace(LEGACY, `$1${MARKER}[`);
@@ -199,8 +191,8 @@ export class CommandNeutralizer {
 	 */
 	static quote(text: string): string {
 		return JSON.stringify(text)
-			.replace(QUOTE_ESCAPED, jsonEscape)
-			.replace(LEADING_MARK, (_, mark: string) => `"${jsonEscape(mark)}`)
+			.replace(QUOTE_ESCAPED, TerminalText.jsonEscape)
+			.replace(LEADING_MARK, (_, mark: string) => `"${TerminalText.jsonEscape(mark)}`)
 			.replace(LEGACY, "$1\\u005b");
 	}
 }

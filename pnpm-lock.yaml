@@ -770,6 +770,10 @@ importers:
         version: 7.1.2
 
   packages/commands:
+    dependencies:
+      '@effected/source':
+        specifier: workspace:^
+        version: link:../source
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -1132,6 +1136,9 @@ importers:
       '@effected/semver':
         specifier: workspace:^
         version: link:../semver
+      '@effected/source':
+        specifier: workspace:^
+        version: link:../source
       '@effected/templates':
         specifier: workspace:^
         version: link:../templates
@@ -1168,6 +1175,10 @@ importers:
         version: 7.1.2
 
   packages/github-commands:
+    dependencies:
+      '@effected/source':
+        specifier: workspace:^
+        version: link:../source
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -1342,6 +1353,10 @@ importers:
         version: 7.1.2
 
   packages/kit:
+    dependencies:
+      '@effected/source':
+        specifier: workspace:^
+        version: link:../source
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected
@@ -1561,6 +1576,10 @@ importers:
         version: 7.1.2
 
   packages/mcp-kit:
+    dependencies:
+      '@effected/source':
+        specifier: workspace:^
+        version: link:../source
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:effected

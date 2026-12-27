@@ -5,7 +5,7 @@
 [![Node.js %3E%3D24.11.0](https://img.shields.io/badge/Node.js-%3E%3D24.11.0-5fa04e.svg)](https://nodejs.org/)
 [![TypeScript 7.0](https://img.shields.io/badge/TypeScript-7.0-3178c6.svg)](https://www.typescriptlang.org/)
 
-Source-text positions as plain values: a line index that turns an offset into an LSP-style zero-based line and character and back, and the range, position and diagnostic shapes the `@effected` format packages share. No service, no platform, no `effect`, and no dependency at all.
+Source-text positions as plain values: a line index that turns an offset into an LSP-style zero-based line and character and back, and the range, position and diagnostic shapes the `@effected` format packages share. Beside it, a line splitter for streams that holds a bounded amount of text, and the characters untrusted text must not carry to a terminal. No service, no platform, no `effect`, and no dependency at all.
 
 > **Pre-`1.0.0`.** This package is part of the `@effected/*` kit, still in `0.x`
 > development. It has no dependencies, not even `effect`.
@@ -52,6 +52,34 @@ index.spanOf({ offset: 11, length: 7 });
 - **Lines end at `\n`, `\r\n` or a bare `\r`** by default. `lineBreaks: "lf"` ends them at `\n` only, and `lineBreaks: "unicode"` also at U+2028 and U+2029.
 - **Out-of-range input clamps** to the nearest valid position, as `vscode-languageserver-textdocument` does. A value that is not an integer throws a `RangeError`.
 - **`SourcePosition`, `SourceRange`, `SourceSpan`, `SourceLocation` and `SourceDiagnostic`** are structural interfaces, so the diagnostics and ranges of `@effected/jsonc`, `@effected/yaml`, `@effected/toml` and `@effected/markdown` can be read through them as they are.
+
+### Split a stream into lines, under a limit
+
+A splitter that waits for a line break holds everything until one arrives, so a peer that never writes one decides how much memory it uses. `LineSplitter` holds at most `limit` of a line, and `overflow` says what a longer one becomes: `"fail"` reports it and reads nothing more, `"drop"` reports it and resumes at the next line, `"truncate"` cuts it into pieces.
+
+```ts
+import { LineSplitter } from "@effected/source";
+
+const splitter = LineSplitter.text({ limit: 8, overflow: "drop", head: 4 });
+
+splitter.push("one\r"); // ["one"]
+splitter.push("\nfar too long"); // [{ _tag: "LineOverflow", head: "far ", limit: 8 }]
+splitter.push("\nlast"); // []
+splitter.flush(); // ["last"]
+```
+
+`LineSplitter.bytes` takes `Uint8Array` chunks, counts bytes and decodes each line as UTF-8, a character split across chunks included.
+
+### Show untrusted text on a terminal
+
+```ts
+import { TerminalText } from "@effected/source";
+
+TerminalText.replaceUnsafe("a\u001b[2Jb", (code) => `\\u{${code.toString(16)}}`);
+// "a\\u{1b}[2Jb"
+```
+
+`TerminalText` names the control characters, line separators and bidirectional controls, and the blanks that are not spaces; `replaceUnsafe` writes each of the first three as you say, line breaks and tabs included. It does not know the grammar of whatever reads the output next, such as a CI log.
 
 ## Documentation
 

@@ -1672,7 +1672,9 @@
 	"source": {
 		"EditDistance": "edit distance between two strings, levenshtein, did you mean suggestions, nearest candidate, typo hint",
 		"LineIndex": "convert offset to line and character, lsp position, count lines, line start end",
-		"LineDiff": "diff two texts line by line, hunks with context, plain values, unified diff"
+		"LineDiff": "diff two texts line by line, hunks with context, plain values, unified diff",
+		"LineSplitter": "split a stream of text or bytes into lines, bounded line length, max line bytes, truncate or drop a long line",
+		"TerminalText": "escape control and bidi characters in untrusted text, terminal-safe text, control character class, json escape"
 	},
 	"spdx": {
 		"AndNode": "spdx AND compound expression node, conjunction of two license expressions",

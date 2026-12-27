@@ -2,7 +2,7 @@
 
 Teaching page: [action reporting](../../actions/references/reporting.md).
 
-The GitHub Actions **workflow-command grammar** as pure functions: strings in, strings out. No service, no layer, no `R`, no `node:` import and no `effect` import at all — pure tier with zero dependencies and no peer, so any package at any tier may depend on it. Two modules, the same protocol seen from its two ends: `WorkflowCommand` writes a command the runner will execute, and `CommandNeutralizer` makes arbitrary text safe to write so the runner executes nothing.
+The GitHub Actions **workflow-command grammar** as pure functions: strings in, strings out. No service, no layer, no `R`, no `node:` import and no `effect` import at all — pure tier with no peer and one dependency, `@effected/source`, which has none, so any package at any tier may depend on it. Two modules, the same protocol seen from its two ends: `WorkflowCommand` writes a command the runner will execute, and `CommandNeutralizer` makes arbitrary text safe to write so the runner executes nothing.
 
 `@effected/github-actions` re-exports `WorkflowCommand` and `CommandNeutralizer` at its own entrypoint, so an action imports both from there. `@effected/cli-kit` depends on this package so its renderers, `CliMessage`, the failure report and its loggers neutralize text under GitHub Actions.
 

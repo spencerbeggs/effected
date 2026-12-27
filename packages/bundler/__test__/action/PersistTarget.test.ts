@@ -252,4 +252,46 @@ describe("PersistTarget.resolve through a symlinked ancestor", () => {
 			if (Result.isSuccess(result)) assert.strictEqual(result.success.outputPath, "/ws/tools/one");
 		}),
 	);
+
+	it.effect("a dangling link is judged by where it leads", () =>
+		Effect.gen(function* () {
+			const out = yield* resolveOver({ "/ws/.github/actions": MemoryFileSystem.symlink("/missing") });
+			assert.isTrue(Result.isFailure(out));
+			if (Result.isFailure(out)) {
+				assert.strictEqual(out.failure.reason, "outside-workspace");
+				assert.strictEqual(out.failure.path, "/missing/one");
+			}
+			const inside = yield* resolveOver({ "/ws/.github/actions": MemoryFileSystem.symlink("/ws/tools") });
+			assert.isTrue(Result.isSuccess(inside));
+			if (Result.isSuccess(inside)) assert.strictEqual(inside.success.outputPath, "/ws/tools/one");
+			const other = yield* resolveOver({ "/ws/.github/actions": MemoryFileSystem.symlink("/ws/actions/two/out") });
+			assert.isTrue(Result.isFailure(other));
+			if (Result.isFailure(other)) assert.strictEqual(other.failure.reason, "inside-other-package");
+		}),
+	);
+
+	it.effect("a path that cannot be resolved is refused as configured", () =>
+		Effect.gen(function* () {
+			const result = yield* resolveOver({
+				"/ws/.github/actions": MemoryFileSystem.symlink("/ws/loop"),
+				"/ws/loop": MemoryFileSystem.symlink("/ws/.github/actions"),
+			});
+			assert.isTrue(Result.isFailure(result));
+			if (Result.isFailure(result)) {
+				assert.strictEqual(result.failure.reason, "outside-workspace");
+				assert.strictEqual(result.failure.path, "/ws/.github/actions/one");
+			}
+		}),
+	);
+
+	it.effect("a link to the workspace root contains the package", () =>
+		Effect.gen(function* () {
+			const result = yield* resolveOver(
+				{ "/ws/root-link": MemoryFileSystem.symlink("/ws") },
+				{ base: "workspace", path: "root-link" },
+			);
+			assert.isTrue(Result.isFailure(result));
+			if (Result.isFailure(result)) assert.strictEqual(result.failure.reason, "contains-package");
+		}),
+	);
 });

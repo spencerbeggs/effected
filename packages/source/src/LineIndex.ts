@@ -122,13 +122,19 @@ const clamp = (value: number, low: number, high: number): number => Math.min(Mat
  * @public
  */
 export class LineIndex implements SourceIndex {
-	private constructor(
-		/** The text this index was built over. */
-		readonly text: string,
-		/** The rule that decided where lines end. */
-		readonly lineBreaks: LineBreaks,
-		private readonly starts: ReadonlyArray<number>,
-	) {}
+	/** The text this index was built over. */
+	readonly text: string;
+	/** The rule that decided where lines end. */
+	readonly lineBreaks: LineBreaks;
+	private readonly starts: ReadonlyArray<number>;
+
+	// Plain fields, not parameter properties: Node's type stripping cannot erase those, and a package that depends on
+	// this one must still load its source in a plain `node` child.
+	private constructor(text: string, lineBreaks: LineBreaks, starts: ReadonlyArray<number>) {
+		this.text = text;
+		this.lineBreaks = lineBreaks;
+		this.starts = starts;
+	}
 
 	/**
 	 * Build the line table for `text` with one forward scan.

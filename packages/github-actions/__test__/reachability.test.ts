@@ -224,11 +224,12 @@ describe("bundle reachability", () => {
 			"effect/http",
 		]);
 		// The workflow-command protocol is not in this package any more: it lives in the pure
-		// `@effected/github-commands` (which imports nothing, not even `effect`), and this package takes it as a peer. The
-		// modules that write commands reach it as one bare import and nothing else.
+		// `@effected/github-commands` (which imports only `@effected/source`, not even `effect`), and this package takes it as a peer. The
+		// modules that write commands reach it as one bare import. `@effected/source` is the line splitter behind
+		// `ActionLogger.command`: pure, with no dependency of its own.
 		assert.deepStrictEqual(
 			[...reachableBareImports("ActionLogger.ts")].filter((name) => name.startsWith("@effected/")),
-			["@effected/github-commands"],
+			["@effected/github-commands", "@effected/source"],
 		);
 		// Same posture for the child-env helper: a pure value builder for core's
 		// CommandOptions contract, importing nothing — not even `effect`.
@@ -245,6 +246,7 @@ describe("bundle reachability", () => {
 			"@effect/platform-node/NodeCrypto",
 			"@effect/platform-node/NodeServices",
 			"@effected/github-commands",
+			"@effected/source",
 			"effect",
 			"effect/http",
 			"effect/process",
@@ -392,7 +394,7 @@ describe("bundle reachability", () => {
 		// `IdentityToken`. The first assertion is the control: it proves the
 		// walker sees these modules' package edges at all. `@effected/github-commands`
 		// arrives through `Secret` -> `ActionOutputs`, because the issuer masks
-		// every token at issuance; it is the pure grammar, with no graph of its own.
+		// every token at issuance; it is the pure grammar, whose own graph is `@effected/source` alone.
 		assert.deepStrictEqual([...reachableBareImports("OidcTokenIssuer.ts")].sort(), [
 			"@effected/crypto",
 			"@effected/github",

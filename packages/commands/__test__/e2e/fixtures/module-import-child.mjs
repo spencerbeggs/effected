@@ -1,11 +1,13 @@
 // What the runtime's own module cache does under ModuleImport (ModuleImport.e2e.test.ts).
 // Imports the package's build, in a plain Node process: under Vitest a dynamic import
-// goes through Vite's module runner, not Node's loader. argv: <dir>.
+// goes through Vite's module runner, not Node's loader. It is ModuleImport's own module
+// rather than the entry, which reaches a workspace sibling's TypeScript source that
+// plain Node cannot load. argv: <dir>.
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Effect } from "effect";
-import { ModuleImport } from "../../../dist/prod/npm/pkg/index.js";
+import { ModuleImport } from "../../../dist/prod/npm/pkg/ModuleImport.js";
 
 const [dir] = process.argv.slice(2);
 const write = (name, text) => writeFileSync(join(dir, name), text);

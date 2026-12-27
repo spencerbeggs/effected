@@ -5,10 +5,10 @@
 [![Node.js %3E%3D24.11.0](https://img.shields.io/badge/Node.js-%3E%3D24.11.0-5fa04e.svg)](https://nodejs.org/)
 [![TypeScript 7.0](https://img.shields.io/badge/TypeScript-7.0-3178c6.svg)](https://www.typescriptlang.org/)
 
-The GitHub Actions workflow-command grammar as pure functions: render a command with the runner's escaping, and neutralize text so the runner cannot read it as one. Strings in, strings out. No service, no layer, no platform, no `effect`, and no dependency at all.
+The GitHub Actions workflow-command grammar as pure functions: render a command with the runner's escaping, and neutralize text so the runner cannot read it as one. Strings in, strings out. No service, no layer, no platform, no `effect`, and one dependency, `@effected/source`, which has none of its own.
 
 > **Pre-`1.0.0`.** This package is part of the `@effected/*` kit, still in `0.x`
-> development. It has no dependencies, not even `effect`.
+> development. It has no peer, not even `effect`.
 >
 > **Stability: unstable.** This package's API surface is not yet considered
 > complete and may change across `0.x` releases. Pin an exact version. Full
@@ -30,7 +30,7 @@ npm install @effected/github-commands
 pnpm add @effected/github-commands
 ```
 
-Requires Node.js >=24.11.0. No dependencies and no peers. ESM-only: import it from an ES module.
+Requires Node.js >=24.11.0. No peers. ESM-only: import it from an ES module.
 
 ## Usage
 

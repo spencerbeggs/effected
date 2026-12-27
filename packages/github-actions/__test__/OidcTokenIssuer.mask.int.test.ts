@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, assert, describe, it } from "@effect/vitest";
 
-// tsx rather than `fixtures/ts-resolve.mjs`: the issuer reaches kit sources Node cannot type-strip.
+// Run under tsx: the issuer reaches kit sources Node cannot type-strip.
 const ENTRY = join(import.meta.dirname, "fixtures", "oidc-mask-entry.ts");
 
 const dirs: Array<string> = [];

@@ -3,15 +3,16 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { assert, describe, it } from "vitest";
 
 /**
- * The kit keeps three tables of characters a reader cannot see, in two packages that share no dependency (#1658):
+ * The kit keeps three tables of characters a reader cannot see, in two packages (#1658):
  *
  * - `IGNORED_SET` in `packages/github-commands/src/CommandNeutralizer.ts`: what the Actions runner's string
  *   comparison skips, so what may stand inside a `::` or a `##[` without breaking it.
  * - `QUOTE_ESCAPED` in the same file: what `CommandNeutralizer.quote` spells as an escape.
  * - the classes of `packages/kit/src/UntrustedText.ts`: what `line`, `block` and `verbatim` remove or replace.
  *
- * They answer different questions, so they are not equal, and `@effected/github-commands` takes no kit dependency, so
- * they cannot share one table. This file pins how they relate instead: each difference between two of them is written
+ * They answer different questions, so they are not equal. What they have in common (the controls, the line separators,
+ * the bidirectional controls, the blank fillers) is `TerminalText` in `@effected/source`; the rest of each is its own.
+ * This file pins how the whole tables relate: each difference between two of them is written
  * below as a class with its reason, and a code point that enters or leaves one table without the others is outside
  * every class and turns a test red with its number and the table it is missing from.
  *

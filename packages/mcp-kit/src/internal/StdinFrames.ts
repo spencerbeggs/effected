@@ -1,3 +1,4 @@
+import { LineSplitter } from "@effected/source";
 import type { Cause } from "effect";
 import { Context, Effect, Fiber, Layer, References, Runtime, Stdio, Stream } from "effect";
 import { McpSchema } from "effect/ai";
@@ -47,10 +48,6 @@ export interface FrameGuardStep {
 	readonly forward: Uint8Array | undefined;
 	readonly replies: ReadonlyArray<string>;
 }
-
-const NEWLINE = 0x0a;
-
-const BYTE_ORDER_MARK = String.fromCodePoint(0xfeff);
 
 /** JSON's insignificant whitespace, minus the newline that ends the line. */
 const BLANK = /^[ \t\r]*$/;
@@ -130,69 +127,24 @@ const answerFor = (line: string): string | undefined => {
  * @internal
  */
 export const makeFrameGuard = (maxFrameLength: number = MAX_FRAME_LENGTH): ((chunk: Uint8Array) => FrameGuardStep) => {
-	// Keeps U+FEFF: only the one that opens the stream is a byte-order mark.
-	const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+	// Only LF ends a frame, as in core's decoder, and a line that is not UTF-8 is a parse error, never repaired.
+	const splitter = LineSplitter.bytes({
+		limit: maxFrameLength,
+		overflow: "drop",
+		lineBreaks: "lf",
+		invalidUtf8: "report",
+	});
 	const encoder = new TextEncoder();
-	// The held part of the current line, and its size in bytes.
-	let pending: Array<Uint8Array> = [];
-	let size = 0;
-	let atStart = true;
-	// Discarding the rest of an over-cap line, already answered, up to its newline.
-	let discarding = false;
-
-	/** The current line, ended by `last`, as text; `undefined` when it is not UTF-8. */
-	const takeLine = (last: Uint8Array): string | undefined => {
-		let line = last;
-		if (pending.length > 0) {
-			line = new Uint8Array(size);
-			let offset = 0;
-			for (const part of [...pending, last]) {
-				line.set(part, offset);
-				offset += part.length;
-			}
-		}
-		try {
-			return decoder.decode(line);
-		} catch {
-			return undefined;
-		}
-	};
-
 	return (chunk) => {
 		let forward = "";
 		const replies: Array<string> = [];
-		let start = 0;
-		while (start < chunk.length) {
-			// No multibyte UTF-8 character holds a newline byte.
-			const newline = chunk.indexOf(NEWLINE, start);
-			const complete = newline !== -1;
-			const part = chunk.subarray(start, complete ? newline : chunk.length);
-			start = complete ? newline + 1 : chunk.length;
-			if (discarding) {
-				discarding = !complete;
-				continue;
+		for (const line of splitter.push(chunk)) {
+			if (typeof line !== "string") replies.push(PARSE_ERROR_FRAME);
+			else if (!BLANK.test(line)) {
+				const answer = answerFor(line);
+				if (answer === undefined) forward += `${line}\n`;
+				else replies.push(answer);
 			}
-			size += part.length;
-			if (size > maxFrameLength) {
-				replies.push(PARSE_ERROR_FRAME);
-				discarding = !complete;
-			} else if (complete) {
-				const text = takeLine(part);
-				const line = atStart && text?.startsWith(BYTE_ORDER_MARK) ? text.slice(1) : text;
-				if (line === undefined) replies.push(PARSE_ERROR_FRAME);
-				else if (!BLANK.test(line)) {
-					const answer = answerFor(line);
-					if (answer === undefined) forward += `${line}\n`;
-					else replies.push(answer);
-				}
-			} else {
-				// A copy, since the chunk may be a view over memory its reader reuses. `slice` on a `Buffer` is another view.
-				pending.push(new Uint8Array(part));
-				continue;
-			}
-			pending = [];
-			size = 0;
-			atStart = false;
 		}
 		return { forward: forward === "" ? undefined : encoder.encode(forward), replies };
 	};
