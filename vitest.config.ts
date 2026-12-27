@@ -20,9 +20,10 @@ import {
  * `EFFECTED_TEST_TIER` splits the suite (`fast`, `e2e`, `okf`, `slow`, `hostile`, `full`; unset runs everything but
  * the hostile files), and `lib/scripts/test-tiers.ts` holds the rules and the named lists. Files leave a tier through
  * each project's own `include` and `exclude`, never through a tag filter, and a project with nothing to run under a
- * tier is dropped. On a pull request `ci:test`, `ci:test:e2e` and `ci:okf` are lanes of the Silk workflow, and
- * `slow` and `hostile` are jobs of `.github/workflows/slow-tests.yml`; none collects coverage. `full`
- * (`ci:test:full`) runs only the depth-aware files at full depth.
+ * tier is dropped. On a pull request `ci:test`, `ci:test:e2e` and `ci:okf` are lanes of the Silk workflow; `slow`,
+ * `hostile` and `full` are lanes on the release pull request alone, and `.github/workflows/deep-tests.yml` runs any
+ * of the three on dispatch. None collects coverage. `full` (`ci:test:full`) runs only the depth-aware files at full
+ * depth.
  */
 const root = fileURLToPath(new URL(".", import.meta.url));
 validateLists({

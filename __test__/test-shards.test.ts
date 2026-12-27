@@ -5,7 +5,15 @@ import { assert, describe, it } from "vitest";
 import type { TestSpecification, Vitest } from "vitest/node";
 import { ShardSequencer } from "../lib/scripts/test-sequencer.js";
 import type { ShardFile } from "../lib/scripts/test-shards.js";
-import { DEFAULT_SECONDS, FILE_SECONDS, assignShards, secondsOf } from "../lib/scripts/test-shards.js";
+import {
+	DEFAULT_SECONDS,
+	FILE_SECONDS,
+	FULL_DEPTH_SECONDS,
+	assignShards,
+	secondsOf,
+	tableOf,
+} from "../lib/scripts/test-shards.js";
+import { TIERS, isDepthAware } from "../lib/scripts/test-tiers.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -88,13 +96,28 @@ describe("assignShards", () => {
 	});
 });
 
-describe("FILE_SECONDS", () => {
+describe("FILE_SECONDS and FULL_DEPTH_SECONDS", () => {
 	// A stale entry only costs balance, so it fails here and never in the config.
-	it("names files that exist", () => {
+	it("name files that exist", () => {
+		for (const each of [FILE_SECONDS, FULL_DEPTH_SECONDS]) {
+			assert.deepStrictEqual(
+				Object.keys(each).filter((path) => !existsSync(join(ROOT, path))),
+				[],
+			);
+		}
+	});
+
+	it("keep the full-depth times to the files the full tier runs", () => {
 		assert.deepStrictEqual(
-			Object.keys(FILE_SECONDS).filter((path) => !existsSync(join(ROOT, path))),
+			Object.keys(FULL_DEPTH_SECONDS).filter((path) => !isDepthAware(path)),
 			[],
 		);
+	});
+
+	it("are chosen by the tier", () => {
+		for (const tier of [...TIERS, undefined]) {
+			assert.strictEqual(tableOf(tier), tier === "full" ? FULL_DEPTH_SECONDS : FILE_SECONDS, String(tier));
+		}
 	});
 });
 

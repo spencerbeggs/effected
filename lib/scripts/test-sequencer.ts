@@ -7,17 +7,26 @@
 import { relative } from "node:path";
 import type { TestSpecification } from "vitest/node";
 import { BaseSequencer } from "vitest/node";
-import { assignShards, secondsOf } from "./test-shards.js";
+import { assignShards, secondsOf, tableOf } from "./test-shards.js";
+import { parseTier } from "./test-tiers.js";
 
 export class ShardSequencer extends BaseSequencer {
+	/** The measured times of the tier this run selects. */
+	private readonly seconds = tableOf(parseTier(process.env.EFFECTED_TEST_TIER));
+
 	override async shard(files: Array<TestSpecification>): Promise<Array<TestSpecification>> {
 		const shard = this.ctx.config.shard;
 		if (!shard) return files;
-		const shards = assignShards(files, shard.count, (spec) => ({
-			project: spec.project.name,
-			path: this.pathOf(spec),
-			pool: spec.pool,
-		}));
+		const shards = assignShards(
+			files,
+			shard.count,
+			(spec) => ({
+				project: spec.project.name,
+				path: this.pathOf(spec),
+				pool: spec.pool,
+			}),
+			this.seconds,
+		);
 		// Vitest has already refused an index outside `1..count`.
 		return shards[shard.index - 1] ?? [];
 	}
@@ -33,7 +42,7 @@ export class ShardSequencer extends BaseSequencer {
 		return sorted.sort(
 			(a, b) =>
 				a.project.config.sequence.groupOrder - b.project.config.sequence.groupOrder ||
-				secondsOf(this.pathOf(b)) - secondsOf(this.pathOf(a)),
+				secondsOf(this.pathOf(b), this.seconds) - secondsOf(this.pathOf(a), this.seconds),
 		);
 	}
 
