@@ -195,7 +195,7 @@ The [Developer Certificate of Origin](https://developercertificate.org/) sign-of
 git commit -s -m "fix(semver): reject leading zeros in prerelease identifiers"
 ```
 
-The **DCO Check** on every pull request fails if any commit lacks the trailer, and the name and email must match the commit's author.
+The **DCO** check on every pull request fails if any commit lacks the trailer, and the name and email must match the commit's author.
 
 A **signed commit** is separate: a GPG or SSH signature GitHub can verify against a key on your account, so the commit shows as **Verified**. Register a signing key on GitHub ([SSH signing keys](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification#ssh-commit-signature-verification) are the quickest to set up), then make git sign every commit in this checkout:
 
