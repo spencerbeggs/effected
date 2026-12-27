@@ -837,6 +837,19 @@ describe("ActionCache", () => {
 			assert.strictEqual(ActionCache.literalPath("C:x", "\\"), "C:x");
 		});
 
+		// Passing the static itself to `map` and `Array.from` is what a consumer writes, so this also pins that both
+		// typecheck: each hands the index to the second parameter.
+		it("converts each element as the one-argument call does when passed to map", () => {
+			const paths = ["/a\\b", "C:\\x", "/home/ci[1]/store"];
+			const expected = ["/a/b", "C:/x", "/home/ci\\[1\\]/store"];
+			assert.deepStrictEqual(paths.map(ActionCache.literalPath), expected);
+			assert.deepStrictEqual(Array.from(paths, ActionCache.literalPath), expected);
+			assert.deepStrictEqual(
+				paths.map((path) => ActionCache.literalPath(path)),
+				expected,
+			);
+		});
+
 		// `Path.sep` is typed `string`, so this also pins that the documented call typechecks.
 		it.effect("takes a Path service's own separator", () =>
 			Effect.gen(function* () {

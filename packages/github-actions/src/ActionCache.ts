@@ -312,8 +312,9 @@ export interface ActionCacheShape {
 	 *
 	 * **A pattern is a glob, and so is an absolute path.** A path holding a glob
 	 * character (`[`, `*`, `?`, `{`, `(`, `!` or `#` at its start) matches
-	 * something else or nothing; pass it through {@link ActionCache.literalPath}
-	 * (with `Path.sep`, for a name that may hold a backslash) to save it as
+	 * something else or nothing; pass it through
+	 * {@link ActionCache.(literalPath:2) | ActionCache.literalPath} (with `Path.sep`, for a name that may hold a
+	 * backslash) to save it as
 	 * written, and pass the same escaped text to `restore`.
 	 *
 	 * Answers `"written"` when this call uploaded and finalized the entry, and
@@ -1073,19 +1074,43 @@ export class ActionCache extends Context.Service<ActionCache, ActionCacheShape>(
 	 * entry version hashes the pattern text, so a sibling `actions/cache` step
 	 * names the same entry only with the same text.
 	 *
-	 * `sep` says which platform spelled `path`, normally `Path.sep`. Under `"/"`
-	 * a backslash is a filename character, so it is kept and escaped. Under any
-	 * other value, `"\\"` among them, and when `sep` is omitted, every `\`
-	 * becomes `/` first: give `"/"` for a POSIX name that holds a backslash.
+	 * With no separator every `\` becomes `/` first: for a POSIX name that holds a
+	 * backslash, give the separator as the second argument.
+	 *
+	 * `paths.map(ActionCache.literalPath)` is that same one-argument conversion
+	 * for each element: `map` passes its index as a second argument at run time,
+	 * an index is never `"/"`, and so every `\` becomes `/`.
 	 *
 	 * @example
 	 * ```ts
 	 * import { ActionCache } from "@effected/github-actions";
 	 *
 	 * ActionCache.literalPath("/home/ci[1]/.pnpm-store"); // "/home/ci\\[1\\]/.pnpm-store"
+	 * ```
+	 *
+	 * @param path - The path to match as written.
+	 */
+	static literalPath(path: string): string;
+	/**
+	 * `path` as a pattern that matches only itself, read as the platform that
+	 * spelled it reads it.
+	 *
+	 * @remarks
+	 * `sep` says which platform spelled `path`, normally `Path.sep`. Under `"/"`
+	 * a backslash is a filename character, so it is kept and escaped. Under any
+	 * other value, `"\\"` among them, every `\` becomes `/` first.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ActionCache } from "@effected/github-actions";
+	 *
 	 * ActionCache.literalPath("/data/a\\b", "/"); // "/data/a\\\\b"
 	 * ```
+	 *
+	 * @param path - The path to match as written.
+	 * @param sep - The separator of the platform that spelled `path`.
 	 */
+	static literalPath(path: string, sep: string): string;
 	static literalPath(path: string, sep?: string): string {
 		// Not `PosixPath.fromPlatform`: it throws for a drive-relative `C:x`, and this takes any text.
 		return GlobPattern.escape(sep === "/" ? path : path.replaceAll("\\", "/"));
