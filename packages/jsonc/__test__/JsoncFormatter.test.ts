@@ -59,6 +59,43 @@ describe("JsoncFormatter", () => {
 		});
 	});
 
+	describe("line endings", () => {
+		it("formats a CRLF document with CRLF", () => {
+			assert.strictEqual(JsoncFormatter.formatToString('{"a":1,\r\n"b":2}\r\n'), '{\r\n  "a": 1,\r\n  "b": 2\r\n}\r\n');
+		});
+
+		it("keeps a mark before a CRLF document", () => {
+			assert.strictEqual(JsoncFormatter.formatToString('\uFEFF{"a":1}\r\n'), '\uFEFF{\r\n  "a": 1\r\n}\r\n');
+		});
+
+		it("an explicit eol wins", () => {
+			const out = JsoncFormatter.formatToString('{"a":1}\r\n', undefined, JsoncFormattingOptions.make({ eol: "\n" }));
+			assert.strictEqual(out, '{\n  "a": 1\n}\r\n');
+		});
+
+		it("formats a CR document with bare CR only", () => {
+			assert.strictEqual(JsoncFormatter.formatToString('{"a":1,\r"b":2}\r'), '{\r  "a": 1,\r  "b": 2\r}\r');
+		});
+
+		it("appends the document's ending as the final newline", () => {
+			assert.strictEqual(
+				JsoncFormatter.formatToString(
+					'{"a":1,\r\n"b":2}',
+					undefined,
+					JsoncFormattingOptions.make({ insertFinalNewline: true }),
+				),
+				'{\r\n  "a": 1,\r\n  "b": 2\r\n}\r\n',
+			);
+		});
+
+		it("takes the whole document's ending under a range", () => {
+			const text = '{"a":{"b":1},\r\n"c":2}\r\n';
+			// `{"b":1}` holds no break of its own.
+			const range = JsoncRange.make({ offset: text.indexOf('{"b"'), length: '{"b":1}'.length });
+			assert.strictEqual(JsoncFormatter.formatToString(text, range), '{"a": {\r\n    "b": 1\r\n  },\r\n"c":2}\r\n');
+		});
+	});
+
 	describe("idempotence (property)", () => {
 		const Sample = Schema.Struct({
 			name: Schema.String,
