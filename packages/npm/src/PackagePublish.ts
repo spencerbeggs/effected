@@ -635,7 +635,7 @@ const make = Effect.fnUntraced(function* () {
 				),
 			);
 		const existing = yield* Effect.try({
-			try: () => ByteOrderMark.split(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)),
+			try: () => ByteOrderMark.splitBytes(bytes),
 			catch: unreadable,
 		});
 		const name = keyNameOf(options.credential.kind);

@@ -348,7 +348,7 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 					),
 					Effect.flatMap((bytes) =>
 						Effect.try({
-							try: () => ByteOrderMark.split(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)),
+							try: () => ByteOrderMark.splitBytes(bytes),
 							catch: (cause) => new PackageJsonReadError({ path: target, cause }),
 						}),
 					),
