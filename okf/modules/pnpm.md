@@ -9,7 +9,7 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-27T18:53:53Z
 sources:
   - id: package-manager-model-design
     resource: ../../docs/superpowers/specs/2026-11-12-package-manager-model-design.md
@@ -33,7 +33,7 @@ sources:
     resource: ../../packages/pnpm/__test__/fixtures/pnpm-settings.README.md
 x-okfit-integrity:
   generated:
-    body: 538aa4b537d922e0
+    body: 95dc38f4908ee24f
 ---
 
 # pnpm
@@ -44,7 +44,7 @@ x-okfit-integrity:
 
 ## Tier and dependency posture
 
-Boundary tier at the root: `effect`, `@effected/npm` and `@effected/semver` are the peers, `@effected/glob`, `@effected/telemetry`, `@effected/walker` and `@effected/yaml` the dependencies, and the only IO is `PnpmSettings.load` and `PnpmNpmConfig.load`, through core `FileSystem` and `Path` in `R`. No module imports `node:*`. The dependency direction is `npm <- pnpm` and `npm <- bun`, then both `<- lockfiles <- workspaces`, with `pnpm <- workspaces` as well. No manager package depends on `lockfiles` or `workspaces`; `lockfiles` imports each manager's native document schema and owns the normalisation into its common model. The package sits one layer above `npm` and below `lockfiles` in `lib/configs/layers.json`. The `@effected/semver` peer is not used here; it closes the peer that `@effected/npm` declares.
+Boundary tier at the root: `effect`, `@effected/npm` and `@effected/semver` are the peers, `@effected/glob`, `@effected/source`, `@effected/telemetry`, `@effected/walker` and `@effected/yaml` the dependencies, and the only IO is `PnpmSettings.load` and `PnpmNpmConfig.load`, through core `FileSystem` and `Path` in `R`. No module imports `node:*`. The dependency direction is `npm <- pnpm` and `npm <- bun`, then both `<- lockfiles <- workspaces`, with `pnpm <- workspaces` as well. No manager package depends on `lockfiles` or `workspaces`; `lockfiles` imports each manager's native document schema and owns the normalisation into its common model. The package sits one layer above `npm` and below `lockfiles` in `lib/configs/layers.json`. The `@effected/semver` peer is not used here; it closes the peer that `@effected/npm` declares.
 
 ## Contents
 

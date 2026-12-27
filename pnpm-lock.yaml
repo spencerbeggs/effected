@@ -1970,6 +1970,9 @@ importers:
       '@effected/glob':
         specifier: workspace:^
         version: link:../glob
+      '@effected/source':
+        specifier: workspace:^
+        version: link:../source
       '@effected/telemetry':
         specifier: workspace:^
         version: link:../telemetry

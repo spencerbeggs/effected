@@ -423,6 +423,10 @@ describe("PnpmWorkspaceFile#write: a map that moves keeps its comments", () => {
 			"\uFEFFoverrides:\n  rules:\n    a: 1 # c\n  unused: warn\n",
 		);
 		assert.strictEqual(
+			write("\uFEFFoverrides:\r\n  a: 1 # c\r\n", next),
+			"\uFEFFoverrides:\r\n  rules:\r\n    a: 1 # c\r\n  unused: warn\r\n",
+		);
+		assert.strictEqual(
 			write("overrides: &o\n  a: 1 # c\nother: *o\n", { ...next, other: { a: 1 } }),
 			"overrides:\n  rules: &o\n    a: 1 # c\n  unused: warn\nother: *o\n",
 		);
