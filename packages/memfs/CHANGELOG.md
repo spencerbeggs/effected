@@ -1,5 +1,17 @@
 # @effected/memfs
 
+## 0.38.1
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.38.0
 
 ### Breaking Changes
@@ -33,9 +45,8 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Features
 
 - `MemoryFileSystem.marker` and `onEveryCall` run an `interleave` before the first call after a chosen point in the program, so a test can change a file between two steps without counting calls [#1789][#1789]
-
-* `MemoryFileSystem.file`, `directory` and `special` accept `uid` and `gid`, which `stat` reports, so a test can seed a file that belongs to another user. Ownership is recorded and never enforced
-* `NodeDirectorySeed.read` copies the owners of a real fixture with `owners: true` [#1787][#1787]
+- `MemoryFileSystem.file`, `directory` and `special` accept `uid` and `gid`, which `stat` reports, so a test can seed a file that belongs to another user. Ownership is recorded and never enforced
+- `NodeDirectorySeed.read` copies the owners of a real fixture with `owners: true` [#1787][#1787]
 
 ### Thanks
 

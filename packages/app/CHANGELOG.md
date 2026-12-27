@@ -1,5 +1,31 @@
 # @effected/app
 
+## 0.53.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | dependency | updated | 0.47.0 | 0.47.1 |
+| @effected/glob | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/jsonc | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/memfs | dependency | updated | 0.38.0 | 0.38.1 |
+| @effected/store | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/toml | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/walker | dependency | updated | 0.41.0 | 0.41.1 |
+| @effected/xdg | dependency | updated | 0.40.0 | 0.40.1 |
+| @effected/yaml | dependency | updated | 0.36.0 | 0.36.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.53.0
 
 ### Breaking Changes
@@ -1699,8 +1725,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
   A chain that needs the XDG resolvers anywhere but last — or not at all — has outgrown the preset: compose `ConfigFile.layer` from `@effected/config-file` directly and order the chain yourself.
 
   `AppConfigOptions` takes a third type parameter, `RR`, for those resolvers' requirements; it defaults to `never` and joins the layer's `R`. Existing code naming `AppConfigOptions<A, I>` is unaffected. [#352][#352]
-
-* ### `parseOptions` on config loading, for strict config files
+- ### `parseOptions` on config loading, for strict config files
   `ConfigFileOptions`, `ConfigReadOptions` and `AppConfigOptions` each take an optional `parseOptions`, threaded into every schema decode. The field that matters is `onExcessProperty`:
   ```ts
   const ConfigLive = AppConfig.layer(SettingsFile, {
@@ -1717,7 +1742,6 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
   `validate` cannot substitute for it: `validate` runs on the *decoded* value, by which point the excess keys are already gone and there is nothing left to detect.
 
   Keys covered by a `Schema.StructWithRest` rest are **not** excess, so a schema that deliberately admits a pass-through section — `[settings.*]` and the like — keeps working under `"error"`. [#352][#352]
-
 - ### `Cache.through` — read-through caching in one call
   `get` → decode → on miss fetch → encode → `set` was roughly twenty-five lines every consumer wrote for itself. It is now one:
   ```ts
@@ -1764,8 +1788,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
   - All 27 are published: `jsonl` reached `0.2.0` in the 27-package beta.107 wave, replacing the claim that it sat unreleased at `0.0.0` awaiting a future wave
   - Releases are changeset-driven — CI releases whatever the pending changesets name, and a package may be released on its own. This replaces the rule that the kit ships only in coordinated waves, never one package at a time
   - `@effected/toml` parses the full **TOML 1.1.0** grammar while `stringify` deliberately emits only **1.0.0** spellings; the map described both directions as 1.0.0. Neither side should be changed to match the other — the asymmetry keeps output portable [#335][#335]
-
-* Re-verifies the "effected" plugin's Effect v4 skills against `effect@4.0.0-beta.107`. The skills were last verified at beta.94–101, and the audit found claims that would have produced code compiling against nothing.
+- Re-verifies the "effected" plugin's Effect v4 skills against `effect@4.0.0-beta.107`. The skills were last verified at beta.94–101, and the audit found claims that would have produced code compiling against nothing.
   - **Three APIs the skills taught do not exist** — `Schema.asClass`, `SchemaUtils`, and `References.CurrentConcurrency`. An entire documented section was built on `Schema.asClass`; the current form is to subclass the schema value directly
   - **`Differ` was wrongly listed as removed** and is alive; `FiberRef`, `FiberRefs` and `FiberRefsPatch` genuinely are gone
   - **`asEffect()` does not exist**, despite Effect's own migration notes documenting it as the `Yieldable` trait method. Neither `Option` nor `Result` is yieldable in `Effect.gen` — both satisfy the generator protocol, so `yield*` compiles clean and then dies as a defect that bypasses every `catch`. The bridges are `Effect.fromOption` and `Effect.fromResult`
@@ -2137,8 +2160,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
   producer: a root-relative project filter run from inside a package prints a
   clean-looking zero and exits zero, so project-filtered runs belong at the repo
   root. [#130][#130]
-
-* ### effected plugin: Result-parity is taught as the ratified kit rule
+- ### effected plugin: Result-parity is taught as the ratified kit rule
   The observability and testing skills described the sync-primitive convention as an emerging pattern observed in `@effected/jsonc`. It has since been ratified kit-wide, and the skills now teach it as policy with a scope test rather than an observation.
 
   The observability skill states the rule outright: a public boundary returning `Effect` with nothing in `R`, no async step and no IO must expose the sync form as the primitive, spelled `*Result` — never `*Sync`, which the kit reserves for genuinely-blocking-IO facades — with the `Effect` variant defined in terms of it behind its named span. Interface and adapter seams are called out as out of scope, and an in-scope boundary with no `*Result` twin is now named as a review finding alongside the existing span-discipline findings.
@@ -2240,8 +2262,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Documentation
 
 - The bundled effected plugin's Effect v4 skills absorb three findings from the systems dogfood rounds: `effect-v4-idioms` and the construct map now document `Effect.catchTag`'s non-empty tag-array form (`Effect.catchTag(["A", "B"], recover)`, verified at beta.98), and `effect-v4-schema`'s make-vs-new rule now explicitly blesses the yieldable `yield* new SomeError({...})` construction for `TaggedErrorClass`, matching the house code across glob, workspaces and walker. [#91][#91]
-
-* The bundled effected plugin's package-index skill (`effected-packages`) is enriched across all 18 per-package references: each now enumerates the package's feature surface — services, schema classes, statics, options bags and error types — with generic usage examples distilled from real consumer integration, verified against the built declarations. Six stale claims were corrected along the way, including the single-entrypoint claim (workspaces now ships `./node-sync`), `Package.setVersion`'s string parameter, `GitHubAuth`'s real statics, and the previously undocumented `TsconfigLoaderSync` and `Manifest` surfaces. [#91][#91]
+- The bundled effected plugin's package-index skill (`effected-packages`) is enriched across all 18 per-package references: each now enumerates the package's feature surface — services, schema classes, statics, options bags and error types — with generic usage examples distilled from real consumer integration, verified against the built declarations. Six stale claims were corrected along the way, including the single-entrypoint claim (workspaces now ships `./node-sync`), `Package.setVersion`'s string parameter, `GitHubAuth`'s real statics, and the previously undocumented `TsconfigLoaderSync` and `Manifest` surfaces. [#91][#91]
 
 ### Dependencies
 

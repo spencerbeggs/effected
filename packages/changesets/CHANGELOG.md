@@ -1,5 +1,31 @@
 # @effected/changesets
 
+## 0.27.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/markdown | dependency | updated | 0.46.0 | 0.46.1 |
+| @effected/markdown-lint | dependency | updated | 0.6.0 | 0.6.1 |
+| @effected/npm | dependency | updated | 0.42.0 | 0.42.1 |
+| @effected/pnpm | dependency | updated | 0.11.0 | 0.11.1 |
+| @effected/semver | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+| @effected/workspaces | dependency | updated | 0.54.0 | 0.54.1 |
+| @effected/yaml | dependency | updated | 0.36.0 | 0.36.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.27.0
 
 ### Breaking Changes
@@ -827,13 +853,12 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 #### `./lint` subpath
 
 - `@effected/changesets/lint` ships `ChangesetLint`, the CSH001–CSH005 rules as a custom rule for MarkdownLint and markdownlint-cli2, matching the markdownlint engine. `@effected/markdown` and `@effected/markdown-lint` are optional peers of this subpath only.
-
-* Adds `@effected/changesets`, an Effect-native reader and planner for changesets
-* `ChangesetFile` and `ParsedChangeset` parse a changeset file; `PendingChangesets` lists a repository's pending changesets, in both Effect and synchronous forms
-* `ChangesetConfig` reads `.changeset/config.json`
-* `ReleasePlan.assemble` and `ReleasePlan.read` compute the release plan, including the ripple bumps for dependents, and single-package repositories are planned too
-* `ReleaseType` includes `none`, so a changeset can name a package without releasing it
-* The planner is checked against `@changesets/get-release-plan` as a test oracle [#1249][#1249]
+- Adds `@effected/changesets`, an Effect-native reader and planner for changesets
+- `ChangesetFile` and `ParsedChangeset` parse a changeset file; `PendingChangesets` lists a repository's pending changesets, in both Effect and synchronous forms
+- `ChangesetConfig` reads `.changeset/config.json`
+- `ReleasePlan.assemble` and `ReleasePlan.read` compute the release plan, including the ripple bumps for dependents, and single-package repositories are planned too
+- `ReleaseType` includes `none`, so a changeset can name a package without releasing it
+- The planner is checked against `@changesets/get-release-plan` as a test oracle [#1249][#1249]
 
 ### Bug Fixes
 

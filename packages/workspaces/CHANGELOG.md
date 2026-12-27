@@ -1,5 +1,35 @@
 # @effected/workspaces
 
+## 0.54.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bun | dependency | updated | 0.4.0 | 0.4.1 |
+| @effected/commands | dependency | updated | 0.31.0 | 0.31.1 |
+| @effected/git | dependency | updated | 0.51.0 | 0.51.1 |
+| @effected/glob | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/jsonc | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/lockfiles | dependency | updated | 0.39.0 | 0.39.1 |
+| @effected/npm | dependency | updated | 0.42.0 | 0.42.1 |
+| @effected/package-json | dependency | updated | 0.38.0 | 0.38.1 |
+| @effected/pnpm | dependency | updated | 0.11.0 | 0.11.1 |
+| @effected/semver | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+| @effected/walker | dependency | updated | 0.41.0 | 0.41.1 |
+| @effected/yaml | dependency | updated | 0.36.0 | 0.36.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.54.0
 
 ### Breaking Changes
@@ -230,10 +260,13 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - Every control character these packages need is now built at run time with `String.fromCodePoint`: the NUL separators of internal keys and of `git`'s `-z` input, the ESC of SGR colours and OSC 8 links, the record and unit separators of `git log` and `git stash list` output, and DEL and ETX in key handling. The strings they make are the same as before, so every key, cache key, hash input and colour sequence is unchanged. [#1682][#1682]
 
-* The `ChangeDetector` and `WorkspaceSnapshots` spans over a git read no longer end holding what git printed. They end with a stand-in (`Git.standIn`) for each `Git` failure and an empty token for the result. The caller still receives the same value and error.
-* A `CatalogAssemblyError` raised by a config dependency's resolution ladder keeps its own diagnosis (what was declared, what is installed, which stores were searched and what to run) on the new `detail` field, so it shows in `message` again now that a `hooks` cause is withheld from it. Where the diagnosis used to be the `cause`'s message, the `cause` is now what it was drawn from, such as a failed fetch's command or IO failure, or absent when there is none.
-* A failed config dependency fetch's diagnosis names the failing command with the command error's message and no longer quotes what pnpm printed. That output stays on the `cause`, and `messageWithOutput()` renders it.
-* A `CatalogAssemblyError` for a lockfile that cannot be read says so without quoting the read failure. [#1682][#1682]
+- The `ChangeDetector` and `WorkspaceSnapshots` spans over a git read no longer end holding what git printed. They end with a stand-in (`Git.standIn`) for each `Git` failure and an empty token for the result. The caller still receives the same value and error.
+
+- A `CatalogAssemblyError` raised by a config dependency's resolution ladder keeps its own diagnosis (what was declared, what is installed, which stores were searched and what to run) on the new `detail` field, so it shows in `message` again now that a `hooks` cause is withheld from it. Where the diagnosis used to be the `cause`'s message, the `cause` is now what it was drawn from, such as a failed fetch's command or IO failure, or absent when there is none.
+
+- A failed config dependency fetch's diagnosis names the failing command with the command error's message and no longer quotes what pnpm printed. That output stays on the `cause`, and `messageWithOutput()` renders it.
+
+- A `CatalogAssemblyError` for a lockfile that cannot be read says so without quoting the read failure. [#1682][#1682]
 
 ### Dependencies
 
@@ -798,8 +831,7 @@ const program = Effect.gen(function* () {
 ### Bug Fixes
 
 - `PnpmSettings.load` fails with `PnpmSettingsError` reason `"membership"` when the `packages:` patterns each compile but not together as a set
-
-* The packed-install gate message now says to run `pnpm build --filter <package>` before the packed-install tests, instead of pointing at the retired `build:prod` script [#1249][#1249]
+- The packed-install gate message now says to run `pnpm build --filter <package>` before the packed-install tests, instead of pointing at the retired `build:prod` script [#1249][#1249]
 
 ### Dependencies
 
@@ -827,9 +859,9 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - `SourceBoundary.platformFree(builtins)` (#1196) builds the boundary rule for platform-free code: every Node built-in, bare or `node:`-prefixed, and `@effect/platform*`. Pass `builtinModules` from `node:module` as `builtins`. [#1239][#1239]
 
-* `SourceBoundary` has a new `{ promiseInExclusive }` rule that flags `Effect.promise(`, `Effect.runPromise(` and `Effect.runPromiseExit(` inside a `<lane>.run(` call, where the lane is bound from `Exclusive.make` in the same file or named in `lanes` (#1184). Core's `Effect.promise` abandons the promise when the lane's timeout interrupts the body, so the permit is released while the work still runs; `Exclusive.promise` aborts and waits. Offences report the rule as `"promiseInExclusive"`.
+- `SourceBoundary` has a new `{ promiseInExclusive }` rule that flags `Effect.promise(`, `Effect.runPromise(` and `Effect.runPromiseExit(` inside a `<lane>.run(` call, where the lane is bound from `Exclusive.make` in the same file or named in `lanes` (#1184). Core's `Effect.promise` abandons the promise when the lane's timeout interrupts the body, so the permit is released while the work still runs; `Exclusive.promise` aborts and waits. Offences report the rule as `"promiseInExclusive"`.
 
-* The check is lexical: a helper called from the body, an aliased `Effect` import or a member receiver such as `this.lane.run(` passes. [#1237][#1237]
+- The check is lexical: a helper called from the body, an aliased `Effect` import or a member receiver such as `this.lane.run(` passes. [#1237][#1237]
 
 ### Dependencies
 
@@ -2278,8 +2310,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - Workspace enumeration now applies `packages:` exclusions as directories are accepted, rather than filtering the accumulated set afterwards. An excluded directory no longer costs a `package.json` existence probe or a map insert.
   - Applies to both the async enumerator and the `getWorkspacePackagesSync` escape hatch, which stay in lockstep.
   - Membership, ordering, and public API are unchanged; only when the exclusion is evaluated changed.
-
-* `VersioningStrategy.detect` now runs independent publishability checks with bounded concurrency (`10`) instead of serially probing one package at a time.
+- `VersioningStrategy.detect` now runs independent publishability checks with bounded concurrency (`10`) instead of serially probing one package at a time.
   - Classification output, tag semantics, and public API are unchanged; only probe scheduling changed. [#416][#416]
 
 ### Tests

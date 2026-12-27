@@ -1,5 +1,28 @@
 # @effected/pnpm
 
+## 0.11.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/npm | dependency | updated | 0.42.0 | 0.42.1 |
+| @effected/semver | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+| @effected/walker | dependency | updated | 0.41.0 | 0.41.1 |
+| @effected/yaml | dependency | updated | 0.36.0 | 0.36.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.11.0
 
 ### Breaking Changes
@@ -32,8 +55,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Breaking Changes
 
 - `VersioningConfig` refuses a lane name pnpm refuses: one that holds anything but letters, digits and hyphens, is all digits, or is empty, such as `alpha.1`, `a_b` or `123`. `PnpmSettings.versioning()` fails with the reason `shape` [#1810][#1810]
-
-* `PnpmSettingConversionFailure.reason` has a new value, `"TargetTooOld"`. It appears only when `convertDeprecated` is given a full version, but a `switch` that covers every reason must handle it
+- `PnpmSettingConversionFailure.reason` has a new value, `"TargetTooOld"`. It appears only when `convertDeprecated` is given a full version, but a `switch` that covers every reason must handle it
 
 ### Features
 

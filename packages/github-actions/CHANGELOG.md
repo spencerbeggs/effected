@@ -1,5 +1,39 @@
 # @effected/github-actions
 
+## 0.47.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.12.0 | 0.12.1 |
+| @effected/git | dependency | updated | 0.51.0 | 0.51.1 |
+| @effected/github | dependency | updated | 0.47.0 | 0.47.1 |
+| @effected/github-commands | dependency | updated | 0.11.1 | 0.11.2 |
+| @effected/glob | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/http | dependency | updated | 0.1.3 | 0.1.4 |
+| @effected/jwt | dependency | updated | 0.14.0 | 0.14.1 |
+| @effected/markdown | dependency | updated | 0.46.0 | 0.46.1 |
+| @effected/npm | dependency | updated | 0.42.0 | 0.42.1 |
+| @effected/oidc | dependency | updated | 0.8.0 | 0.8.1 |
+| @effected/sbom | dependency | updated | 0.25.0 | 0.25.1 |
+| @effected/semver | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/source | dependency | updated | 0.6.0 | 0.6.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+| @effected/templates | dependency | updated | 0.25.0 | 0.25.1 |
+| @effected/walker | dependency | updated | 0.41.0 | 0.41.1 |
+| @effected/yaml | dependency | updated | 0.36.0 | 0.36.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.47.0
 
 ### Breaking Changes
@@ -22,7 +56,7 @@
 
 - **Tests.** A test that runs a real `tar` must set `GITHUB_WORKSPACE` to a directory that exists. A test with a scripted spawner sees a `zstd --quiet --version` probe first, and `gtar --version` on macOS. `TestActionCacheService.missNextLookups` counts only a lookup that would have hit, the second lookup of a restore included.
 
-* `ActionLogger` now prints a log entry's cause after its message, as `message: reason`, at every level, in the step transcript and in `ActionLogger.recording()`'s detail. It used to drop the cause. The reason is joined before the line is escaped or neutralized, so an error's text cannot become a workflow command. A test that asserts an exact line for an entry logged with a cause must add the reason [#1839][#1839]
+- `ActionLogger` now prints a log entry's cause after its message, as `message: reason`, at every level, in the step transcript and in `ActionLogger.recording()`'s detail. It used to drop the cause. The reason is joined before the line is escaped or neutralized, so an error's text cannot become a workflow command. A test that asserts an exact line for an entry logged with a cause must add the reason [#1839][#1839]
 
 #### `DetachedProcess.spawn` is asynchronous
 
@@ -65,10 +99,8 @@
 ### Bug Fixes
 
 - **Security:** the `effected.github_actions.OidcTokenIssuer.token` span no longer ends with the raw OIDC token, and no HTTP client span records the request or its response. An application that exported traces was sending the token to its tracing backend [#1819][#1819]
-
-* When `ActionLogger.command` cannot start or finish its child, the `PlatformError` now shows no more of the command than the logged ` $  ` line: the `display` text when given, otherwise the same command line
-* That error's `cause` now holds only the program (or the `display` text) and the errno, without Node's `spawnargs`, `path` or `syscall`. A child ended by a signal has the signal's name in the message [#1829][#1829]
-
+- When `ActionLogger.command` cannot start or finish its child, the `PlatformError` now shows no more of the command than the logged ` $  ` line: the `display` text when given, otherwise the same command line
+- That error's `cause` now holds only the program (or the `display` text) and the errno, without Node's `spawnargs`, `path` or `syscall`. A child ended by a signal has the signal's name in the message [#1829][#1829]
 - `OidcTokenError`, and the cache and artifact errors, no longer quote a response body that is not JSON. The parse error in their cause chain now reads `invalid JSON` with the position, so a token returned as plain text cannot reach a log or a trace through the error's stack. [#1839][#1839]
 
 ### Performance
@@ -79,8 +111,7 @@
 ### Refactoring
 
 - The `Checkout` error classes and `CheckoutResult` moved into their own modules, so no module imports `Checkout` in a cycle. Every export name, class, `_tag` and declaration is unchanged [#1831][#1831]
-
-* The line cap on `ActionLogger.command` output uses `LineSplitter` from `@effected/source` [#1841][#1841]
+- The line cap on `ActionLogger.command` output uses `LineSplitter` from `@effected/source` [#1841][#1841]
 
 ### Dependencies
 
@@ -448,12 +479,11 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - `ActionLogger.command` writes the child's lines through `Console`, not Effect's logger, so none becomes an event of the span the call runs in and no other installed logger, such as an OTLP exporter, receives them. Inside a step they are the step's detail; outside one they print to the runner's log. They show when an `Info` line would, so a minimum level above `Info` hides them.
 - A `Checkout` step that fails, or recovers from a failure, writes the tail of git's output beneath its red line, scrubbed of the checkout's secrets. A cleanup failure logs the same text beneath its warning.
 - The step's red line is scrubbed of the checkout's secrets before it is written, for every failure the step fails with. [#1682][#1682]
-
-* The `ToolInstaller` doubles (`makeTest`, `layerTest`, `recording`, `layerTestOnDisk`) apply the same rule. A seeded `cached` entry's new `sha256` is the digest its record holds. An entry without a `sha256` still hits a call that gives no digest, answering `verified: false`, and is reinstalled through the double's `download` for a call that gives one. An install records the call's digest. A malformed digest fails `integrityUnverifiable` before the double's `download`. `layerTestOnDisk` writes the record file.
-* `place` leaves the record in the tool cache: the copy it places carries none.
-* A `binary` or `requires` path that names the record at the entry's root fails `layoutUnexpected` before anything downloads.
-* `ToolInstaller.integrityRecordName` names the record file, `.effected-integrity.json`, so a caller or a test can find the record without spelling the name itself.
-* The record is written at mode `0644` whatever the process umask, by both installers. A record that an umask of `077` hid from the next user of a shared tool cache would turn every later hit into a reinstall. [#1682][#1682]
+- The `ToolInstaller` doubles (`makeTest`, `layerTest`, `recording`, `layerTestOnDisk`) apply the same rule. A seeded `cached` entry's new `sha256` is the digest its record holds. An entry without a `sha256` still hits a call that gives no digest, answering `verified: false`, and is reinstalled through the double's `download` for a call that gives one. An install records the call's digest. A malformed digest fails `integrityUnverifiable` before the double's `download`. `layerTestOnDisk` writes the record file.
+- `place` leaves the record in the tool cache: the copy it places carries none.
+- A `binary` or `requires` path that names the record at the entry's root fails `layoutUnexpected` before anything downloads.
+- `ToolInstaller.integrityRecordName` names the record file, `.effected-integrity.json`, so a caller or a test can find the record without spelling the name itself.
+- The record is written at mode `0644` whatever the process umask, by both installers. A record that an umask of `077` hid from the next user of a shared tool cache would turn every later hit into a reinstall. [#1682][#1682]
 
 ### Bug Fixes
 
@@ -463,9 +493,11 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - Every control character these packages need is now built at run time with `String.fromCodePoint`: the NUL separators of internal keys and of `git`'s `-z` input, the ESC of SGR colours and OSC 8 links, the record and unit separators of `git log` and `git stash list` output, and DEL and ETX in key handling. The strings they make are the same as before, so every key, cache key, hash input and colour sequence is unchanged. [#1682][#1682]
 
-* `ToolInstaller.provisionArchive` with `format: "tar"` now extracts with `tar xf`, so tar detects the compression from the archive's own bytes. An xz tarball (`.tar.xz`, such as Zig or Node), a bzip2 tarball and an uncompressed one now install, and a gzip tarball still does. Before, GNU tar on a Linux runner failed every tarball that was not gzip with `gzip: stdin: not in gzip format`. bsdtar on macOS and Windows already ignored the `z`.
-* GNU tar runs `xz` or `bzip2` to read those formats. A runner without the program fails with `extractFailed`, carrying tar's complaint as its `stderr`.
-* `extractTar` is unchanged: its default `flags` stay `xzf`, so a direct call still reads gzip only unless it passes its own flags. [#1682][#1682]
+- `ToolInstaller.provisionArchive` with `format: "tar"` now extracts with `tar xf`, so tar detects the compression from the archive's own bytes. An xz tarball (`.tar.xz`, such as Zig or Node), a bzip2 tarball and an uncompressed one now install, and a gzip tarball still does. Before, GNU tar on a Linux runner failed every tarball that was not gzip with `gzip: stdin: not in gzip format`. bsdtar on macOS and Windows already ignored the `z`.
+
+- GNU tar runs `xz` or `bzip2` to read those formats. A runner without the program fails with `extractFailed`, carrying tar's complaint as its `stderr`.
+
+- `extractTar` is unchanged: its default `flags` stay `xzf`, so a direct call still reads gzip only unless it passes its own flags. [#1682][#1682]
 
 ### Dependencies
 
@@ -2000,8 +2032,10 @@ Thanks to [@fuleinist](https://github.com/fuleinist) for their contributions!
 
 - A program that deliberately wrote a command through `Effect.logInfo("::…")` must now use the service's own methods (`group`, `notice`, annotations, `setFailed`, `setSecret`), which are unaffected. `ActionLogger.layer` installs no logger of its own, so install both `ActionLogger.layer` and `ActionLogger.layerLogger` (as `Action.run` does) for log text to be neutralized.
 
-* The kit now builds on and peers stable `effect` `^4.0.0`, in place of an exact release-candidate pin. Move `effect` and every `@effect/*` package to the same `4.x` version in one install: Effect releases them together at one version. A package from this release cannot share an install with an `effect` release candidate. The peer is a caret range, so later `4.x` releases of Effect satisfy the kit without a kit release.
-* Kit exports are unchanged. A consumer moving to stable `effect` meets these changes in its own code:
+- The kit now builds on and peers stable `effect` `^4.0.0`, in place of an exact release-candidate pin. Move `effect` and every `@effect/*` package to the same `4.x` version in one install: Effect releases them together at one version. A package from this release cannot share an install with an `effect` release candidate. The peer is a caret range, so later `4.x` releases of Effect satisfy the kit without a kit release.
+
+- Kit exports are unchanged. A consumer moving to stable `effect` meets these changes in its own code:
+
   - `Array`, `Chunk`, `Effect` and `Record` `partition`, their `separate` helpers and `Option.partitionMap` return `[successes, failures]`. Where both sides share a type, the reversed destructuring still compiles, so search for every call.
   - `Schema.brand` takes one identifier and is type-only: the identifier is not stored on the AST and does not survive `SchemaRepresentation`. Compose distinct brands by applying `brand` more than once.
   - `TestSchema`'s round-trip assertion is `verifyRoundTrip`, with Effect forms `succeedEffect`, `failEffect` and `verifyRoundTripEffect`.

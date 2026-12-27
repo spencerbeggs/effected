@@ -1,5 +1,23 @@
 # @effected/glob
 
+## 0.28.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.28.0
 
 ### Breaking Changes
@@ -262,18 +280,17 @@ console.log(Wildcard.matches("HUMAN:*", "human:spencer", WildcardOptions.make({ 
 - A numeric range of 100 or more values, such as `{0..999}`, is one magic portion: `hasMagic` is `true`, `GlobSet` buckets it as a wildcard, and enumeration roots stop at it
 - `GlobSet` classifies its members at compile time and `matches` never throws
 - An escaped brace is no longer expanded twice
-
-* `optimizationLevel: 2` no longer lets a short pattern take minutes to compile (GHSA-g3hv-75wg-m249). Each `**/../<a>/<b>` doubled the patterns, then every pair was compared, so 16 of them (161 bytes) took about a minute. The split now stops at `braceExpandMax` patterns or 1,000,000 added path portions and fails with `ExpansionBudgetExceeded`; deduplication is linear. `{**/x,x/y}` at this level matches `x/y` again
-* A brace pattern whose expansion passes 4,000,000 characters now fails with `ExpansionBudgetExceeded` (CVE-2026-14257). The count budget alone let a 2 KB pattern such as `x…x{a,b}{a,b}…` build hundreds of megabytes and take seconds to compile
-* A long `{a},b}` rewrite chain no longer takes quadratic time. After 1,000 rewrites the rest of the pattern stays literal, as in brace-expansion 5.0.12, which counts the rewrites of a whole chain of groups together; a 64 KB pattern of that shape took 8 seconds
-* A POSIX class beside a `,`, `#`, space or `-` in one path portion, such as `[[:alpha:]]-*` or `[[:alpha:]]\{a,b}`, no longer throws a raw `SyntaxError` from `GlobPattern.compile`, `GlobPattern.compileResult`, `GlobSet` or schema decoding. It fails typed with the new `GlobPatternError` reason `InvalidRegExp`, whose `limit` and `actual` are 0. In a portion with an extglob, a loose `,`, `#`, space or `-` beside the class now compiles and matches as minimatch 11 does; a one-character class such as `[,]` beside a POSIX class still fails with `InvalidRegExp`
-* Matching a pattern with nested repeated extglobs, such as `*(*(a|b)*)`, no longer takes exponential time: a 40-byte pattern matched against its own text took over 40 seconds, and now takes about a millisecond
-* A pattern with many `!(...)` in one portion no longer runs the process out of memory at compile: `x` followed by 25 copies of `!(a)` (101 bytes) did. Such a portion is now matched directly, as minimatch 11 matches it, and compiles in linear time
-* A pattern too large for the runtime's regular-expression engine (about 32,000 literal characters and a wildcard in one path portion, or about 33,000 non-Latin-1 ones) now fails at compile with `InvalidRegExp`. Compiling runs each regular expression once on a one-byte and once on a two-byte subject, so no pattern that compiles can make `matches` throw
-* A pattern of stars separated by literals no longer takes exponential time: `*a` fourteen times then `b`, against 40 characters, took 25 seconds and now takes well under a millisecond. Every pattern portion with magic in it is matched by minimatch 11's own matcher, so `?` also takes one character of an astral file name (`?.txt` matches `😀.txt`), and `*(a)` sixteen thousand times against a 1,000-character path takes about 30 ms to compile and a few ms to match
-* A pattern with a long run of `[` that never closes no longer takes seconds to compile: 2,000 `[` in a row took about 5 seconds, and a 64 KB pattern of them would have taken minutes. Such a run now compiles in linear time
-* `*\.` and `?\.` now match `a.`. The `*.ext` shortcut compared an escaped extension with its backslash, so they matched only a name ending in `\.`
-* `GlobPattern.matches` and `GlobSet.matches` no longer throw when a match overflows the stack. The whole pattern answers as though no alternative matched: `false`, or `true` for a negated pattern. A `try`/`catch` for `RangeError` around a match can go
+- `optimizationLevel: 2` no longer lets a short pattern take minutes to compile (GHSA-g3hv-75wg-m249). Each `**/../<a>/<b>` doubled the patterns, then every pair was compared, so 16 of them (161 bytes) took about a minute. The split now stops at `braceExpandMax` patterns or 1,000,000 added path portions and fails with `ExpansionBudgetExceeded`; deduplication is linear. `{**/x,x/y}` at this level matches `x/y` again
+- A brace pattern whose expansion passes 4,000,000 characters now fails with `ExpansionBudgetExceeded` (CVE-2026-14257). The count budget alone let a 2 KB pattern such as `x…x{a,b}{a,b}…` build hundreds of megabytes and take seconds to compile
+- A long `{a},b}` rewrite chain no longer takes quadratic time. After 1,000 rewrites the rest of the pattern stays literal, as in brace-expansion 5.0.12, which counts the rewrites of a whole chain of groups together; a 64 KB pattern of that shape took 8 seconds
+- A POSIX class beside a `,`, `#`, space or `-` in one path portion, such as `[[:alpha:]]-*` or `[[:alpha:]]\{a,b}`, no longer throws a raw `SyntaxError` from `GlobPattern.compile`, `GlobPattern.compileResult`, `GlobSet` or schema decoding. It fails typed with the new `GlobPatternError` reason `InvalidRegExp`, whose `limit` and `actual` are 0. In a portion with an extglob, a loose `,`, `#`, space or `-` beside the class now compiles and matches as minimatch 11 does; a one-character class such as `[,]` beside a POSIX class still fails with `InvalidRegExp`
+- Matching a pattern with nested repeated extglobs, such as `*(*(a|b)*)`, no longer takes exponential time: a 40-byte pattern matched against its own text took over 40 seconds, and now takes about a millisecond
+- A pattern with many `!(...)` in one portion no longer runs the process out of memory at compile: `x` followed by 25 copies of `!(a)` (101 bytes) did. Such a portion is now matched directly, as minimatch 11 matches it, and compiles in linear time
+- A pattern too large for the runtime's regular-expression engine (about 32,000 literal characters and a wildcard in one path portion, or about 33,000 non-Latin-1 ones) now fails at compile with `InvalidRegExp`. Compiling runs each regular expression once on a one-byte and once on a two-byte subject, so no pattern that compiles can make `matches` throw
+- A pattern of stars separated by literals no longer takes exponential time: `*a` fourteen times then `b`, against 40 characters, took 25 seconds and now takes well under a millisecond. Every pattern portion with magic in it is matched by minimatch 11's own matcher, so `?` also takes one character of an astral file name (`?.txt` matches `😀.txt`), and `*(a)` sixteen thousand times against a 1,000-character path takes about 30 ms to compile and a few ms to match
+- A pattern with a long run of `[` that never closes no longer takes seconds to compile: 2,000 `[` in a row took about 5 seconds, and a 64 KB pattern of them would have taken minutes. Such a run now compiles in linear time
+- `*\.` and `?\.` now match `a.`. The `*.ext` shortcut compared an escaped extension with its backslash, so they matched only a name ending in `\.`
+- `GlobPattern.matches` and `GlobSet.matches` no longer throw when a match overflows the stack. The whole pattern answers as though no alternative matched: `false`, or `true` for a negated pattern. A `try`/`catch` for `RangeError` around a match can go
 
 ### Documentation
 

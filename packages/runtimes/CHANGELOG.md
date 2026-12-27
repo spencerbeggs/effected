@@ -1,5 +1,26 @@
 # @effected/runtimes
 
+## 0.26.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.12.0 | 0.12.1 |
+| @effected/http | dependency | updated | 0.1.3 | 0.1.4 |
+| @effected/semver | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.26.0
 
 ### Breaking Changes
@@ -541,8 +562,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Maintenance
 
 - Upgrades core Effect library dependencies to v4.0.6 [#1039][#1039]
-
-* Refreshed the bundled Node.js, Bun and Deno version defaults from the upstream release feeds [#1036][#1036]
+- Refreshed the bundled Node.js, Bun and Deno version defaults from the upstream release feeds [#1036][#1036]
 
 ### Thanks
 
@@ -1067,8 +1087,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
   In a local microbenchmark over 20,000 releases, this reduced resolve time by about 9.5x when the first match was mid-list and about 1.8x when no release matched.
   - Output and ordering are unchanged: resolution still returns the newest matching release.
   - Public APIs and compatibility guarantees are unchanged. [#420][#420]
-
-* `NodeResolver` now fetches the Node dist index and the Node schedule feed concurrently instead of serializing two independent network requests.
+- `NodeResolver` now fetches the Node dist index and the Node schedule feed concurrently instead of serializing two independent network requests.
   - Resolution results, errors, public API, and offline fallback behavior are unchanged; only the live-feed load path overlaps the two HTTP calls. [#414][#414]
 
 ### Patch Changes

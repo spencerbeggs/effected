@@ -1,5 +1,30 @@
 # @effected/cli
 
+## 0.45.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/commands | dependency | updated | 0.31.0 | 0.31.1 |
+| @effected/env | dependency | updated | 0.16.0 | 0.16.1 |
+| @effected/github-commands | dependency | updated | 0.11.1 | 0.11.2 |
+| @effected/glob | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/kit | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/source | dependency | updated | 0.6.0 | 0.6.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+| @effected/walker | dependency | updated | 0.41.0 | 0.41.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.45.0
 
 ### Breaking Changes
@@ -760,11 +785,10 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - `CliExit.report(code, line)` writes one stderr line, records the exit code and succeeds, for hook-style commands that must say why they exit non-zero without failing (#1178).
 - `CliExit.reportCause(cause, codeOf)` reports a failure cause as one sanitized stderr line, `<code> <tag>: <message>`, and records the code you choose for it. An interrupt-only cause re-interrupts and writes nothing.
 - `Fmt.suggest` delegates to `@effected/source`'s `EditDistance`, a new dependency. [#1237][#1237]
-
-* `CliEnvOptions.helpFlags` and the `CliHelpFlags` type let a program choose which flags request help.
-* `useStyle` gives Ink views access to the active style.
-* `TestTerminal.make({ forbidInput })` builds a test terminal that fails if the program reads input.
-* `CliTest.run` accepts `expectExit`, and failures surface as `CliTestFailure` so tests can assert on the exit code.
+- `CliEnvOptions.helpFlags` and the `CliHelpFlags` type let a program choose which flags request help.
+- `useStyle` gives Ink views access to the active style.
+- `TestTerminal.make({ forbidInput })` builds a test terminal that fails if the program reads input.
+- `CliTest.run` accepts `expectExit`, and failures surface as `CliTestFailure` so tests can assert on the exit code.
 
 ### Bug Fixes
 
@@ -889,13 +913,10 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Bug Fixes
 
 - `CliTest.spawn`'s `kill()` returns normally for a child that has already exited, on its own or at the same moment, instead of failing with `PlatformError`. A kill that fails on a child still running still fails, and `exitCode` and `result` still report how the child ended. [#1151][#1151]
-
-* `CliPrompt.fallback` and `CliUi.fallback` answer with `otherwise` again in a run that is not interactive, such as a piped agent or CI run. Core skips a `withFallbackPrompt` fallback entirely when its `TerminalCapabilities.canPrompt` is `false`, which lost the default and exited `64`. `CliInteractive.layer` and `CliInteractive.layerTest` now hold core's `canPrompt` open, so the kit's own interactivity decision governs. A `TerminalCapabilities` with `canPrompt: false` provided inside the program bypasses the kit's fallbacks.
-* `CliEnv.layer` and `CliEnv.layerTest` install core's `TerminalCapabilities` from the kit's `TerminalEnv`, so core's built-in help colour follows the kit's colour rule, where `FORCE_COLOR` wins over `NO_COLOR`. [#1145][#1145]
-
+- `CliPrompt.fallback` and `CliUi.fallback` answer with `otherwise` again in a run that is not interactive, such as a piped agent or CI run. Core skips a `withFallbackPrompt` fallback entirely when its `TerminalCapabilities.canPrompt` is `false`, which lost the default and exited `64`. `CliInteractive.layer` and `CliInteractive.layerTest` now hold core's `canPrompt` open, so the kit's own interactivity decision governs. A `TerminalCapabilities` with `canPrompt: false` provided inside the program bypasses the kit's fallbacks.
+- `CliEnv.layer` and `CliEnv.layerTest` install core's `TerminalCapabilities` from the kit's `TerminalEnv`, so core's built-in help colour follows the kit's colour rule, where `FORCE_COLOR` wins over `NO_COLOR`. [#1145][#1145]
 - `CliRuntime.main` with `helpOnUsageError: "stderr"` now routes a usage error's help through core's `CliOutput.Presenter`. A `CliOutput.Formatter` or `Console` provided inside the program is honoured: its help goes to stderr beside the errors instead of staying on stdout. A `CliOutput.Presenter` provided inside the program replaces the routing. [#1145][#1145]
-
-* `CliRuntime.main` and `CliRuntime.reportFailures` report a handler failure that carries a `CliError.userMessage` once. `Command.runWith` renders any such failure itself and re-fails with it, and the kit printed a second `[FAIL] <Tag>` line after it. The failure keeps the exit code a handler failure gets: its `exitCodes` entry by tag, then `exitCode`, then `1`. [#1145][#1145]
+- `CliRuntime.main` and `CliRuntime.reportFailures` report a handler failure that carries a `CliError.userMessage` once. `Command.runWith` renders any such failure itself and re-fails with it, and the kit printed a second `[FAIL] <Tag>` line after it. The failure keeps the exit code a handler failure gets: its `exitCodes` entry by tag, then `exitCode`, then `1`. [#1145][#1145]
 
 ### Dependencies
 
@@ -1406,9 +1427,8 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 #### `CliRuntime.main` builds the platform under the logger
 
 - The platform layer is now built under `CliLogger`, so log lines it writes while building go to stderr rather than stdout. Lines returned by a consumer `render` are neutralized under GitHub Actions and stripped of escapes for an agent or CI audience.
-
-* The kit now builds on and peers stable `effect` `^4.0.0`, in place of an exact release-candidate pin. Move `effect` and every `@effect/*` package to the same `4.x` version in one install: Effect releases them together at one version. A package from this release cannot share an install with an `effect` release candidate. The peer is a caret range, so later `4.x` releases of Effect satisfy the kit without a kit release.
-* Kit exports are unchanged. A consumer moving to stable `effect` meets these changes in its own code:
+- The kit now builds on and peers stable `effect` `^4.0.0`, in place of an exact release-candidate pin. Move `effect` and every `@effect/*` package to the same `4.x` version in one install: Effect releases them together at one version. A package from this release cannot share an install with an `effect` release candidate. The peer is a caret range, so later `4.x` releases of Effect satisfy the kit without a kit release.
+- Kit exports are unchanged. A consumer moving to stable `effect` meets these changes in its own code:
   - `Array`, `Chunk`, `Effect` and `Record` `partition`, their `separate` helpers and `Option.partitionMap` return `[successes, failures]`. Where both sides share a type, the reversed destructuring still compiles, so search for every call.
   - `Schema.brand` takes one identifier and is type-only: the identifier is not stored on the AST and does not survive `SchemaRepresentation`. Compose distinct brands by applying `brand` more than once.
   - `TestSchema`'s round-trip assertion is `verifyRoundTrip`, with Effect forms `succeedEffect`, `failEffect` and `verifyRoundTripEffect`.

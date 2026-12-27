@@ -1,5 +1,30 @@
 # @effected/pnpm-plugin-effect
 
+## 0.33.2
+
+### Bug Fixes
+
+- Installing a kit package through the catalogs works again. 0.33.1 named versions that were never published, so an install stopped with `ERR_PNPM_NO_MATCHING_VERSION`. [#1854][#1854]
+
+### Maintenance
+
+#### Updates 7 catalog:effected versions
+
+- `@effected/facts` ^0.2.2 -> ^0.2.3 (peer ^0.2.0)
+- `@effected/github-commands` ^0.11.1 -> ^0.11.2 (peer ^0.11.0)
+- `@effected/github-references` ^0.17.0 -> ^0.17.1 (peer ^0.17.0)
+- `@effected/manifest` ^0.3.0 -> ^0.3.1 (peer ^0.3.0)
+- `@effected/memfs` ^0.38.0 -> ^0.38.1 (peer ^0.38.0)
+- `@effected/source` ^0.6.0 -> ^0.6.1 (peer ^0.6.0)
+- `@effected/telemetry` ^0.2.0 -> ^0.1.1 (peer ^0.1.0)
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) and [@spencerbeggs\[bot\]](<[@spencerbeggs[bot]](https://github.com/spencerbeggs%5Bbot%5D)>) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.33.1
 
 ### Maintenance
@@ -1449,8 +1474,7 @@ Thanks to [@spencerbeggs\[bot\]](<[@spencerbeggs[bot]](https://github.com/spence
 - `@effected/walker` ^0.30.0 -> ^0.31.0 (peer ^0.31.0)
 - `@effected/workspaces` ^0.49.1 -> ^0.49.2 (peer ^0.49.0)
 - `@effected/xdg` ^0.22.0 -> ^0.23.0 (peer ^0.23.0)
-
-* The Effect family moves to 4.1.6 (`~4.1.6`, peer `~4.1.0`), and the derived graph-wide pins follow it
+- The Effect family moves to 4.1.6 (`~4.1.6`, peer `~4.1.0`), and the derived graph-wide pins follow it
 
 ## 0.27.4
 
@@ -1646,8 +1670,7 @@ Thanks to [@spencerbeggs\[bot\]](<[@spencerbeggs[bot]](https://github.com/spence
 ### Features
 
 - Serves a third runtime catalog, `effected:exact`: every `effected` entry with its operator stripped, following the frozen Effect-family versions. A tool package writes `catalog:effected:exact` to pin the kit exactly while still moving with every plugin release; libraries keep `catalog:effected` and `catalog:effected:peers`. It derives no override.
-
-* The `effected:build` catalog now carries `ink`, beside React, with its `:peers` twin. It is the renderer the CLI layer's UI runs on, so a repository building on `@effected/cli-kit` takes it from `catalog:effected:build` (dependencies) and `catalog:effected:build:peers` (peers) instead of silk's catalog. `ink` is also exempt from the release-age quarantine, like every other build-catalog member.
+- The `effected:build` catalog now carries `ink`, beside React, with its `:peers` twin. It is the renderer the CLI layer's UI runs on, so a repository building on `@effected/cli-kit` takes it from `catalog:effected:build` (dependencies) and `catalog:effected:build:peers` (peers) instead of silk's catalog. `ink` is also exempt from the release-age quarantine, like every other build-catalog member.
 
 ### Maintenance
 
@@ -2011,8 +2034,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) and [@spencerbeggs\[b
 
 - The plugin now declares a single `effected` catalog instead of declaring `effect` and `effected` separately and folding them in its `updateConfig` hook. What a consumer installs is unchanged: one `effected` catalog holding the Effect family and the kit, and the same graph-wide Effect pins.
 - The graph-wide pins are selected with `overridesFromCatalogs` `include: ["effect", "@effect/*"]`, so a kit package added to the catalog never gains an override. [#1229][#1229]
-
-* Dependents rename their imports and dependency declarations to the new package names. The `effected` catalog lists the renamed packages under their new names. [#1229][#1229]
+- Dependents rename their imports and dependency declarations to the new package names. The `effected` catalog lists the renamed packages under their new names. [#1229][#1229]
 
 ### Dependencies
 
@@ -3071,8 +3093,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - `@effected/store` ^0.13.0 -> ^0.13.1 (peer ^0.13.0)
 - `@effected/workspaces` ^0.31.0 -> ^0.32.0 (peer ^0.32.0)
 - `@effected/yaml` ^0.19.0 -> ^0.19.1 (peer ^0.19.0) [#944][#944]
-
-* The `effect` catalog moves `@effect/tsgo` to `0.48.1` (peer `0.48.0`). [#944][#944]
+- The `effect` catalog moves `@effect/tsgo` to `0.48.1` (peer `0.48.0`). [#944][#944]
 
 ### Thanks
 
@@ -4324,21 +4345,24 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 #### Updates 4 catalog:effected versions
 
 - `@effected/app` ^0.13.0 -> ^0.13.1 (peer ^0.13.0)
+
 - `@effected/package-json` ^0.12.0 -> ^0.13.0 (peer ^0.13.0)
+
 - `@effected/schema-org` ^0.0.0 -> ^0.1.0 (peer ^0.1.0)
+
 - `@effected/spdx` ^0.4.0 -> ^0.5.0 (peer ^0.5.0) [#539][#539]
 
-* `catalog:check` and `catalog:sync` now verify catalog **membership**, not only
+- `catalog:check` and `catalog:sync` now verify catalog **membership**, not only
   the versions of packages the catalog already names.
 
-* The upgrade CLI they delegate to walks the catalog literal, so a publishable
+- The upgrade CLI they delegate to walks the catalog literal, so a publishable
   package absent from it was invisible: `catalog:check` reported "Catalogs are in
   sync" on a tree whose catalog was incomplete, and the only thing that noticed
   was a test computing membership separately. `check` now exits non-zero and
   `sync` refuses before writing, both naming the missing packages and how to add
   them.
 
-* The membership test stays, pinning the same rule independently: the gate and
+- The membership test stays, pinning the same rule independently: the gate and
   the test live in different TypeScript projects, so sharing one function would
   mean widening a tsconfig to buy less than two independent checks already give. [#539][#539]
 

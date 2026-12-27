@@ -1,5 +1,30 @@
 # @effected/cli
 
+## 0.41.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli-kit | dependency | updated | 0.45.0 | 0.45.1 |
+| @effected/engine | dependency | updated | 0.30.0 | 0.30.1 |
+| @effected/env | dependency | updated | 0.16.0 | 0.16.1 |
+| @effected/github-commands | dependency | updated | 0.11.1 | 0.11.2 |
+| @effected/glob | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/kit | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+| @effected/walker | dependency | updated | 0.41.0 | 0.41.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.41.0
 
 ### Breaking Changes
@@ -26,8 +51,7 @@
 
 - A warning whose failure is carried as the log entry's cause now prints that reason on stderr after the message. The entry itself no longer holds the error's text
 - The debug line for a schemastore config that fails to load is now `the schemastore config failed to load`, with the error as its cause, not the error's stack as the message [#1839][#1839]
-
-* A warning's reason on stderr now comes from `CliLogger` itself. An interrupt-only cause no longer adds `: interrupted`, and an entry with no message prints its reason without a leading colon [#1839][#1839]
+- A warning's reason on stderr now comes from `CliLogger` itself. An interrupt-only cause no longer adds `: interrupted`, and an entry with no message prints its reason without a leading colon [#1839][#1839]
 
 ### Dependencies
 
@@ -793,8 +817,7 @@ effected action build --watch
 ### Maintenance
 
 - Takes `ink` from the `effected:build` catalog instead of silk's. The published range is unchanged.
-
-* Pins every `@effected/*` dependency to the exact version the tool was built and tested with, so a newer kit patch never reaches an installed tool without a release of the tool. Each library's kit peers resolve from these pins, so a consumer's other kit versions no longer split the tool's graph.
+- Pins every `@effected/*` dependency to the exact version the tool was built and tested with, so a newer kit patch never reaches an installed tool without a release of the tool. Each library's kit peers resolve from these pins, so a consumer's other kit versions no longer split the tool's graph.
 
 ## 0.31.0
 
@@ -892,11 +915,15 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - The command exits 0 on success, 2 on a refusal and 3 when the run cannot finish [#1295][#1295]
 
-* Adds `effected package build`, which builds the current package from its `effected.toml`; `--no-exe` skips the single-executable compile and `--verbose` measures gzip sizes for the report
-* Adds `effected action build`, which builds a GitHub Action; `--no-validate` skips validation and `--no-persist` skips copying the build to the local action directory
-* `effected action build` persists to the local action directory by default (`--no-persist` turns it off), while the MCP `action_build` tool persists only with `persist: true`
-* Both commands take `--format` like `effected schema`, and report through the exit code: 0 the build succeeded, 1 the build or its validation failed, 2 the config, a plugin or the directory is at fault (not a package, or not an action), 3 the run could not finish, 64 a usage error
-* Both commands decide CI the way `@effected/env` does: a provider marker, or a truthy `CI` or `CONTINUOUS_INTEGRATION` (`false`, `0`, `off`, `no` and empty read as unset), so `CI=false` never makes warnings fatal
+- Adds `effected package build`, which builds the current package from its `effected.toml`; `--no-exe` skips the single-executable compile and `--verbose` measures gzip sizes for the report
+
+- Adds `effected action build`, which builds a GitHub Action; `--no-validate` skips validation and `--no-persist` skips copying the build to the local action directory
+
+- `effected action build` persists to the local action directory by default (`--no-persist` turns it off), while the MCP `action_build` tool persists only with `persist: true`
+
+- Both commands take `--format` like `effected schema`, and report through the exit code: 0 the build succeeded, 1 the build or its validation failed, 2 the config, a plugin or the directory is at fault (not a package, or not an action), 3 the run could not finish, 64 a usage error
+
+- Both commands decide CI the way `@effected/env` does: a provider marker, or a truthy `CI` or `CONTINUOUS_INTEGRATION` (`false`, `0`, `off`, `no` and empty read as unset), so `CI=false` never makes warnings fatal
 
 ### Dependencies
 

@@ -1,5 +1,40 @@
 # @effected/bundler
 
+## 0.16.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/config-file | dependency | updated | 0.47.0 | 0.47.1 |
+| @effected/env | dependency | updated | 0.16.0 | 0.16.1 |
+| @effected/files | dependency | updated | 0.18.0 | 0.18.1 |
+| @effected/glob | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/images | dependency | updated | 0.14.0 | 0.14.1 |
+| @effected/jsonc | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/jsonl | dependency | updated | 0.23.0 | 0.23.1 |
+| @effected/manifest | dependency | updated | 0.3.0 | 0.3.1 |
+| @effected/npm | dependency | updated | 0.42.0 | 0.42.1 |
+| @effected/package-json | dependency | updated | 0.38.0 | 0.38.1 |
+| @effected/semver | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+| @effected/toml | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/tsconfig-json | dependency | updated | 0.34.0 | 0.34.1 |
+| @effected/walker | dependency | updated | 0.41.0 | 0.41.1 |
+| @effected/workspaces | dependency | updated | 0.54.0 | 0.54.1 |
+| @effected/yaml | dependency | updated | 0.36.0 | 0.36.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.16.0
 
 ### Breaking Changes
@@ -61,11 +96,9 @@ type CompilerOptions = PortableTsconfig["compilerOptions"];
 
 - `effected package build` now writes a control character in a string, an untagged template, a regular expression or a literal type as a `\xNN` escape, in every JavaScript and declaration file, minified or not. What it cannot escape is reported as the non-fatal warning `bundle-control-bytes`
 - The `.cjs` file of a dual-format package is now minified when `minify` is set, and keeps an inlined package's own version [#1829][#1829]
-
-* `effected action build` no longer fails a strict or CI build with `BUNDLE_CONTROL_BYTES` when a bundled dependency's literal ends up holding a raw control character, as happened to any action bundling `@effected/git`. The minifier can fold `String.fromCodePoint(30)` back into a literal holding the raw byte, which no source change could prevent
-* Bundles now spell every control character other than tab, newline and CR, and DEL, in a string, an untagged template or a regular expression as a `\xNN` escape, and the source map is adjusted to match. A regular expression that held the raw byte matches the same text, but its `source` now shows the escape
-* `BUNDLE_CONTROL_BYTES` now reports only what cannot be escaped, a comment or the text of a tagged template, and its message and hint say how to fix each [#1816][#1816]
-
+- `effected action build` no longer fails a strict or CI build with `BUNDLE_CONTROL_BYTES` when a bundled dependency's literal ends up holding a raw control character, as happened to any action bundling `@effected/git`. The minifier can fold `String.fromCodePoint(30)` back into a literal holding the raw byte, which no source change could prevent
+- Bundles now spell every control character other than tab, newline and CR, and DEL, in a string, an untagged template or a regular expression as a `\xNN` escape, and the source map is adjusted to match. A regular expression that held the raw byte matches the same text, but its `source` now shows the escape
+- `BUNDLE_CONTROL_BYTES` now reports only what cannot be escaped, a comment or the text of a tagged template, and its message and hint say how to fix each [#1816][#1816]
 - A persist path through a dangling symbolic link is now judged by where the link leads: a destination outside the workspace is refused as `outside-workspace`, where it was accepted at the link's own path
 - A persist path that cannot be resolved (a link loop, an unreadable directory) is now refused as `outside-workspace`, where it was accepted as written [#1841][#1841]
 
@@ -428,7 +461,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - No bundler option prevents it: rolldown's `output.charset: "ascii"` escapes only non-ASCII characters, and a control character is ASCII. [#1682][#1682]
 
-* The `effected.bundler.Bundler.build` span ends with an empty token for the result and, for a failure, a `BundlerError` whose cause is `CatalogResolver.standIn` of the real one, so a build's trace never holds what a hook replay printed. The caller still receives the real result and the real error. [#1682][#1682]
+- The `effected.bundler.Bundler.build` span ends with an empty token for the result and, for a failure, a `BundlerError` whose cause is `CatalogResolver.standIn` of the real one, so a build's trace never holds what a hook replay printed. The caller still receives the real result and the real error. [#1682][#1682]
 
 ### Bug Fixes
 
@@ -679,7 +712,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - **Migration:** recover with `Effect.catchTag("TsconfigResolveError", ...)` instead of matching on `Error` or on the old message text, and read `path` and `reason` from the error rather than parsing the message.
 
-* Rebuilt on Effect 4.2.0. The `effect` peer dependency (and any `@effect/*` peer) is now `~4.2.0`, so an Effect 4.1.x install no longer satisfies it. Upgrade `effect` to 4.2 alongside this release; mixing this package with a copy built on 4.1.x is unsupported.
+- Rebuilt on Effect 4.2.0. The `effect` peer dependency (and any `@effect/*` peer) is now `~4.2.0`, so an Effect 4.1.x install no longer satisfies it. Upgrade `effect` to 4.2 alongside this release; mixing this package with a copy built on 4.1.x is unsupported.
 
 ### Dependencies
 
@@ -1122,9 +1155,8 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
   - The build still fails as before, with exit code 1, `buildOk: false` and `MetaGenerationError`.
   - The CI-fatal entries are listed in `errors` at error level, with their source locations.
   - In a package with several entry points, the entries after the failing one are reported too. [#1318][#1318]
-
-* The declaration pass now picks its declarations-only option from the rolldown-plugin-dts copy tsdown will load: `dtsOnly` on 0.30 and later, `emitDtsOnly` below that. Builds on 0.30 no longer record the warning "The `emitDtsOnly` option is deprecated. Use `dtsOnly` instead." in `dist/prod/issues.json`, and builds still on 0.29, such as a workspace carrying silk's `tsdown>rolldown-plugin-dts` override, keep their declarations-only pass. No consumer action is needed.
-* `DtsPassDtsOptions` now carries `dtsOnly` or `emitDtsOnly` as optional fields, exactly one of them set, instead of a fixed `emitDtsOnly`. `dtsPassDtsOptions()` takes an optional second argument naming the rolldown-plugin-dts version to target. [#1318][#1318]
+- The declaration pass now picks its declarations-only option from the rolldown-plugin-dts copy tsdown will load: `dtsOnly` on 0.30 and later, `emitDtsOnly` below that. Builds on 0.30 no longer record the warning "The `emitDtsOnly` option is deprecated. Use `dtsOnly` instead." in `dist/prod/issues.json`, and builds still on 0.29, such as a workspace carrying silk's `tsdown>rolldown-plugin-dts` override, keep their declarations-only pass. No consumer action is needed.
+- `DtsPassDtsOptions` now carries `dtsOnly` or `emitDtsOnly` as optional fields, exactly one of them set, instead of a fixed `emitDtsOnly`. `dtsPassDtsOptions()` takes an optional second argument naming the rolldown-plugin-dts version to target. [#1318][#1318]
 
 ### Dependencies
 
@@ -1282,16 +1314,14 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - Adds `[package.build.meta] localPaths` for copying the canonical group's API model into a directory a docs site reads
 - Warns with `exports-pattern-unmatched` in `issues.json` when a manifest `exports` pattern matches no emitted file (an exports `*` spans `/`, so a wrongly nested copy still satisfies it)
 - A subpath export written as a condition object whose `import`, `default` and `types` conditions all name one TypeScript source is published under its export key, like the bare-string form; any other condition object holding a TypeScript source fails `ConfigValidationError` before any pass, instead of a manifest that points at a file the build never writes
-
-* A literal `./dist/foo.js` export or `bin` target, including an executable entry, points at the emitted file
-* A literal export or `bin` target that names no emitted file warns `exports-pattern-unmatched`
-* Every own source file in the declaration program is reported
+- A literal `./dist/foo.js` export or `bin` target, including an executable entry, points at the emitted file
+- A literal export or `bin` target that names no emitted file warns `exports-pattern-unmatched`
+- Every own source file in the declaration program is reported
 
 ### Bug Fixes
 
 - `bundledPackages` naming a workspace sibling now inlines the sibling's built declarations, as it does a registry package's, instead of failing with `tsgo did not generate a declaration file`; an unbuilt sibling fails `ConfigValidationError` before any pass, naming it and the `dependsOn: ["^build"]` its consumer needs [#1249][#1249]
-
-* A `*` pattern over build sources, a `*` key over a literal build source, and a condition object naming the executable fail with `ConfigValidationError` instead of producing a wrong manifest [#1295][#1295]
+- A `*` pattern over build sources, a `*` key over a literal build source, and a condition object naming the executable fail with `ConfigValidationError` instead of producing a wrong manifest [#1295][#1295]
 
 ### Dependencies
 
