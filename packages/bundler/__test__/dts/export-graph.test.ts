@@ -1,0 +1,172 @@
+import { assert, describe, it } from "@effect/vitest";
+import { MemoryFileSystem } from "@effected/memfs";
+import { Effect } from "effect";
+import type { EntryExports } from "../../src/dts/export-graph.js";
+import { entriesToModel, readEntryExports, resolveEntryModule } from "../../src/dts/export-graph.js";
+
+const PKG = "/ws/pkg/dist/prod/npm/pkg";
+
+/** Runs over a published tree holding `files`, named relative to it. */
+const over = <A, E, R>(files: Readonly<Record<string, string>>, effect: Effect.Effect<A, E, R>) =>
+	effect.pipe(
+		Effect.provide(
+			MemoryFileSystem.makeSync(
+				Object.fromEntries(Object.entries(files).map(([name, text]) => [`${PKG}/${name}`, text])),
+			).layer,
+		),
+	);
+
+/** Each name as `dotted.path=file#local`, sorted. */
+const summary = (exports: EntryExports): ReadonlyArray<string> =>
+	exports.names.map((n) => `${n.path.join(".")}=${n.file.slice(PKG.length + 1)}#${n.local}`).sort();
+
+const namespaces = (exports: EntryExports): Record<string, string> =>
+	Object.fromEntries([...exports.namespaces].map(([name, file]) => [name, file.slice(PKG.length + 1)]));
+
+const read = (files: Readonly<Record<string, string>>, entry = "index.d.ts") =>
+	over(files, readEntryExports(`${PKG}/${entry}`));
+
+const ATOMIC = "export declare function write(): void;\nexport interface Options { readonly a: string }\n";
+
+describe("readEntryExports", () => {
+	it.effect("follows export star and named re-exports", () =>
+		Effect.gen(function* () {
+			const found = yield* read({
+				"index.d.ts": [
+					'export * from "./star.js";',
+					'export { Git, local as renamed } from "./Git.js";',
+					'export type { T } from "./Git.js";',
+					'export { Effect } from "effect";',
+					"export declare const own: 1, other: 2;",
+				].join("\n"),
+				// A star carries no default, and a name the entry exports itself wins over the star's.
+				"star.d.ts":
+					"export declare const own: 3;\nexport declare const starred: 4;\nexport default function f(): void;\n",
+				"Git.d.ts":
+					"export declare class Git {}\ndeclare const local: 1;\nexport { local };\nexport type T = 1;\nexport declare const unused: 2;\n",
+			});
+			assert.deepStrictEqual(summary(found), [
+				"Git=Git.d.ts#Git",
+				"T=Git.d.ts#T",
+				"other=index.d.ts#other",
+				"own=index.d.ts#own",
+				"renamed=Git.d.ts#local",
+				"starred=star.d.ts#starred",
+			]);
+			assert.strictEqual(found.namespaces.size, 0);
+		}),
+	);
+
+	it.effect("follows the import and export pair rolldown writes for a re-export", () =>
+		Effect.gen(function* () {
+			const found = yield* read({
+				"index.d.ts": [
+					'import * as AtomicFile_d_exports from "./AtomicFile.js";',
+					'import main, { nested } from "./star.js";',
+					'import { Schema } from "effect";',
+					"export { AtomicFile_d_exports as AtomicFile, Schema, main, nested as alias, nested };",
+				].join("\n"),
+				"star.d.ts": 'import { nested } from "./deep/two.js";\ndeclare class M {}\nexport { M as default, nested };\n',
+				"deep/two.d.ts": "export declare const nested: 1;\n",
+				"AtomicFile.d.ts": ATOMIC,
+			});
+			assert.deepStrictEqual(summary(found), [
+				"AtomicFile.Options=AtomicFile.d.ts#Options",
+				"AtomicFile.write=AtomicFile.d.ts#write",
+				"alias=deep/two.d.ts#nested",
+				"main=star.d.ts#M",
+				"nested=deep/two.d.ts#nested",
+			]);
+			assert.deepStrictEqual(namespaces(found), { AtomicFile: "AtomicFile.d.ts" });
+		}),
+	);
+
+	it.effect("gives a namespace member its dotted path", () =>
+		Effect.gen(function* () {
+			const found = yield* read({
+				"index.d.ts": 'export * as AtomicFile from "./AtomicFile.js";\nexport * from "./more.js";\n',
+				"AtomicFile.d.ts": `${ATOMIC}export * as Inner from "./Inner.js";\n`,
+				"Inner.d.ts": "export declare const deep: 1;\nexport default deep;\n",
+				"more.d.ts": 'export * as More from "./Inner.js";\n',
+			});
+			assert.deepStrictEqual(summary(found), [
+				"AtomicFile.Inner.deep=Inner.d.ts#deep",
+				"AtomicFile.Inner.default=Inner.d.ts#deep",
+				"AtomicFile.Options=AtomicFile.d.ts#Options",
+				"AtomicFile.write=AtomicFile.d.ts#write",
+				"More.deep=Inner.d.ts#deep",
+				"More.default=Inner.d.ts#deep",
+			]);
+			// A namespace of a namespace is not one the entry exports.
+			assert.deepStrictEqual(namespaces(found), { AtomicFile: "AtomicFile.d.ts", More: "Inner.d.ts" });
+		}),
+	);
+
+	it.effect("resolves a facade entry to its module", () => {
+		const files = {
+			"index.d.ts": 'export * as Star from "./star.js";\n',
+			"facade.d.ts": 'import { a, b } from "./mod.js";\nexport { a, b };\n',
+			"star.d.ts": 'export * from "./mod.js";\n',
+			"part.d.ts": 'import { a } from "./mod.js";\nexport { a };\n',
+			"renamed.d.ts": 'export { a as b, b as a } from "./mod.js";\n',
+			"both.d.ts": 'export { a, b } from "./mod.js";\nexport { c } from "./c.js";\n',
+			"mod.d.ts": "export declare const a: 1;\nexport declare const b: 1;\n",
+			"c.d.ts": "export declare const c: 1;\n",
+			"mod.d.cts": "export declare const a: 1;\n",
+			"facade.d.cts": 'export { a } from "./mod.cjs";\n',
+		};
+		return Effect.gen(function* () {
+			const resolved = (name: string) =>
+				Effect.map(over(files, resolveEntryModule(`${PKG}/${name}`)), (file) => file.slice(PKG.length + 1));
+			assert.strictEqual(yield* resolved("facade.d.ts"), "mod.d.ts");
+			assert.strictEqual(yield* resolved("star.d.ts"), "mod.d.ts");
+			assert.strictEqual(yield* resolved("facade.d.cts"), "mod.d.cts");
+			// Less than the module, the module under other names, or two modules: each is a surface of its own.
+			for (const own of ["part.d.ts", "renamed.d.ts", "both.d.ts", "mod.d.ts", "absent.d.ts"]) {
+				assert.strictEqual(yield* resolved(own), own);
+			}
+			assert.deepStrictEqual(summary(yield* read(files, "facade.d.ts")), ["a=mod.d.ts#a", "b=mod.d.ts#b"]);
+			assert.deepStrictEqual(namespaces(yield* read(files)), { Star: "mod.d.ts" });
+		});
+	});
+
+	it.effect("ends on a re-export cycle", () =>
+		Effect.gen(function* () {
+			const found = yield* read({
+				"index.d.ts": 'export * from "./a.js";\nexport * as Self from "./index.js";\n',
+				"a.d.ts": 'export * from "./b.js";\nexport { ghost } from "./b.js";\nexport declare const a: 1;\n',
+				"b.d.ts": 'export * from "./a.js";\nexport { ghost } from "./a.js";\nexport * as A from "./a.js";\n',
+			});
+			assert.deepStrictEqual(summary(found), ["A.a=a.d.ts#a", "a=a.d.ts#a"]);
+			assert.deepStrictEqual(namespaces(found), { Self: "index.d.ts", A: "a.d.ts" });
+			const looped = { "x.d.ts": 'export * from "./y.js";\n', "y.d.ts": 'export * from "./x.js";\n' };
+			assert.match(yield* over(looped, resolveEntryModule(`${PKG}/x.d.ts`)), /[xy]\.d\.ts$/);
+		}),
+	);
+
+	it.effect("fails on an entry that has no declaration file", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(read({ "other.d.ts": "" }));
+			assert.strictEqual(error.reason._tag, "NotFound");
+		}),
+	);
+});
+
+describe("entriesToModel", () => {
+	const entries = { testing: "/p/testing.d.ts", A: "/p/A.d.ts", index: "/p/index.d.ts" };
+
+	it("models the index and the entries it does not namespace", () => {
+		const index: EntryExports = { names: [], namespaces: new Map([["A", "/p/A.d.ts"]]) };
+		assert.deepStrictEqual(entriesToModel(index, entries), ["index", "testing"]);
+	});
+
+	it("keeps the index when it namespaces itself", () => {
+		const index: EntryExports = { names: [], namespaces: new Map([["Self", "/p/index.d.ts"]]) };
+		assert.deepStrictEqual(entriesToModel(index, entries), ["index", "testing", "A"]);
+	});
+
+	it("models every entry of a package with no index", () => {
+		const { index: _index, ...rest } = entries;
+		assert.deepStrictEqual(entriesToModel(undefined, rest), ["testing", "A"]);
+	});
+});

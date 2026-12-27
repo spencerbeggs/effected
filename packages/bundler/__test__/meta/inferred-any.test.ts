@@ -101,4 +101,23 @@ describe("findInferredAnyExports", () => {
 			}).pipe(Effect.provide(handle.layer));
 		},
 	);
+
+	it.effect("mappedOnly skips a declaration with no map beside it", () => {
+		const handle = MemoryFileSystem.makeSync({
+			[join(dir, "x.d.ts")]: "export const x: any;\n",
+			[join(dir, "index.d.ts")]: "export declare const made: any;\n",
+			[join(dir, "index.d.ts.map")]: map,
+			[source]: 'import { make } from "a";\n\nexport const made = make();\n',
+		});
+		return Effect.gen(function* () {
+			const mapped = yield* findInferredAnyExports(dir, { mappedOnly: true });
+			assert.deepStrictEqual(mapped, [{ name: "made", file: source, line: 3, column: 14 }]);
+			// The control: without the option the hand-written one is reported.
+			const all = yield* findInferredAnyExports(dir);
+			assert.deepStrictEqual(
+				all.map((e) => e.name),
+				["made", "x"],
+			);
+		}).pipe(Effect.provide(handle.layer));
+	});
 });

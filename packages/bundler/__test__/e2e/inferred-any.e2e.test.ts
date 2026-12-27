@@ -3,9 +3,20 @@
  * An export whose inferred type the declaration pass cannot name, through the real tsdown, tsgo and API Extractor
  * (#1593). tsgo writes `any` for it and reports nothing; the meta pass reports each such export as
  * `inferred-any-export`, fatal under CI as `ae-forgotten-export` is, and leaves an export the source annotates `any`
- * alone.
+ * alone. Both declaration modes are covered: a rollup build is judged from its `declarations/` tree, a per-module one
+ * from the published tree itself, where a declaration file the package wrote by hand also lies.
  */
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
@@ -14,6 +25,7 @@ import { afterAll, assert, describe, it } from "@effect/vitest";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
 import { Effect, Layer } from "effect";
 import { Bundler } from "../../src/Bundler.js";
+import type { DeclarationsMode } from "../../src/config/BuildConfig.js";
 import { EffectedConfigFile } from "../../src/config/EffectedConfigFile.js";
 
 const FIXTURE = resolve(import.meta.dirname, "../fixtures/inferred-any");
@@ -30,15 +42,22 @@ afterAll(() => {
 	for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-/** A fresh copy of the fixture workspace with `@fixture/a` linked into `p`; returns `p`'s directory. */
-const makePackage = (): string => {
+/**
+ * A fresh copy of the fixture workspace with `@fixture/a` linked into `p`, which declares in `mode` and ships a
+ * hand-written declaration file that says `any`; returns `p`'s directory.
+ */
+const makePackage = (mode: DeclarationsMode): string => {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "bundler-inferred-any-")));
 	roots.push(root);
 	cpSync(FIXTURE, root, { recursive: true });
 	const links = join(root, "packages", "p", "node_modules", "@fixture");
 	mkdirSync(links, { recursive: true });
 	symlinkSync(join(root, "packages", "a"), join(links, "a"));
-	return join(root, "packages", "p");
+	const cwd = join(root, "packages", "p");
+	writeFileSync(join(cwd, "effected.toml"), `[package.build]\ndeclarations = "${mode}"\n`);
+	mkdirSync(join(cwd, "public"));
+	writeFileSync(join(cwd, "public", "ambient.d.ts"), "export const byHand: any;\n");
+	return cwd;
 };
 
 const build = (cwd: string, ci: boolean) =>
@@ -80,18 +99,23 @@ const inferredAny = (entries: ReadonlyArray<Entry>): ReadonlyArray<Entry> =>
 const named = (entries: ReadonlyArray<Entry>): ReadonlyArray<string> =>
 	entries.map((e) => /"([^"]+)"/.exec(e.text)?.[1] ?? "").sort();
 
-describe("an export the declaration pass typed any", () => {
+describe.each<{ readonly mode: DeclarationsMode; readonly tree: string }>([
+	{ mode: "rollup", tree: "declarations" },
+	{ mode: "modules", tree: "pkg" },
+])("an export the declaration pass typed any, declarations = $mode", ({ mode, tree }) => {
 	it.effect(
 		"warns locally, naming each inferred export and its source file, and skips the explicit any",
 		() =>
 			Effect.gen(function* () {
-				const cwd = makePackage();
+				const cwd = makePackage(mode);
 				yield* build(cwd, false);
 
 				// The premise: tsgo wrote `any` for both inferred exports and the annotated one alike.
-				const dts = readFileSync(join(cwd, "dist", "prod", "npm", "declarations", "index.d.ts"), "utf-8");
+				const dts = readFileSync(join(cwd, "dist", "prod", "npm", tree, "index.d.ts"), "utf-8");
 				assert.match(dts, /declare const made: any;/);
 				assert.match(dts, /declare const deliberate: any;/);
+
+				assert.isTrue(existsSync(join(cwd, "dist", "prod", "npm", "pkg", "ambient.d.ts")));
 
 				const issues = readIssues(cwd);
 				assert.strictEqual(issues.buildOk, true);
@@ -112,7 +136,7 @@ describe("an export the declaration pass typed any", () => {
 		"fails a CI build with an error naming each inferred export",
 		() =>
 			Effect.gen(function* () {
-				const cwd = makePackage();
+				const cwd = makePackage(mode);
 				const failure = yield* Effect.flip(build(cwd, true));
 				assert.strictEqual(failure._tag, "BundlerError");
 

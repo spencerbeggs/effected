@@ -57,6 +57,15 @@ export interface GenerateMetaOptions {
 	readonly aeEntryDirs?: Readonly<Record<string, string>> | undefined;
 	/** Map of entry name to the .d.ts basename (without extension) inside dtsDir. */
 	readonly entries: Record<string, string>;
+	/**
+	 * The entries to run API Extractor over, in order, when `dtsDir` holds one declaration file per source module
+	 * (`declarations = "modules"`). The entries left out are reached through a namespace of one that is listed. Omitted
+	 * means `dtsDir` holds one rolled-up declaration file per entry, and every entry is run.
+	 *
+	 * With it, the one run per entry gives both the model and the diagnostics, so `aeInputDir` is `dtsDir`. A failed run
+	 * is raised once every entry has recorded its diagnostics.
+	 */
+	readonly modelEntries?: ReadonlyArray<string> | undefined;
 	/** Map of entry name to its export path (".", "./sub"). */
 	readonly exportPaths: Record<string, string>;
 	/** Where to write the meta bundle (.api.json + package.json + tsconfig.json). */
@@ -145,6 +154,8 @@ export const generateMeta: (
 	} = options;
 	const aeInputDir = options.aeInputDir ?? dtsDir;
 	const splitDiagnostics = aeInputDir !== dtsDir;
+	/** Whether `aeInputDir` holds per-module declarations: a tree of its own, or the published one. */
+	const perModule = splitDiagnostics || options.modelEntries !== undefined;
 	/** The per-module declarations file of one entry. */
 	const aeEntryDts = (name: string): string => join(options.aeEntryDirs?.[name] ?? aeInputDir, `${entries[name]}.d.ts`);
 	const tsdocConfigPath = yield* writeTsdocConfig(cwd, tsdoc);
@@ -161,7 +172,7 @@ export const generateMeta: (
 	// Intermediate per-entry models are working files; they must not leak into the meta bundle (outMetaDir ships for the npm target).
 	const intermediateApiJsons: string[] = [];
 	let mainEntryDidTsdocMetadata = false;
-	// The first entry whose Run A failed (split mode only); raised after the loop (#1317).
+	// The first entry whose model run failed (per-module declarations only); raised after the loop (#1317).
 	let firstFailure: { readonly error: unknown } | undefined;
 	// Identity key for the rollup-only-fatal dedup: code + text. Keyed on both so a same-text but
 	// different-category message cannot collide, and only CI-fatal Run B entries are recorded (see below).
@@ -181,10 +192,11 @@ export const generateMeta: (
 	// An entry's package-relative export path (".", "./sub"); the fallback matches how entries are named.
 	const exportPathFor = (entryName: string): string =>
 		exportPaths[entryName] ?? (entryName === "index" ? "." : `./${entryName}`);
-	// Run B only (#771): map every own export specifier to its per-module declarations file so a self-name
-	// import in an emitted .d.ts resolves to the BUILT declarations, not the source manifest's `exports`.
+	// Per-module declarations only (#771): map every own export specifier to its per-module declarations file so a
+	// self-name import in an emitted .d.ts resolves to the BUILT declarations, not the source manifest's `exports`.
+	// Every entry is mapped, the ones that get no model run included.
 	const selfReferencePaths: Record<string, ReadonlyArray<string>> = {};
-	if (splitDiagnostics) {
+	if (perModule) {
 		for (const name of entryNames) {
 			const exportPath = exportPathFor(name);
 			const specifier = exportPath === "." ? packageName : packageName + exportPath.slice(1);
@@ -196,7 +208,7 @@ export const generateMeta: (
 	// Run A models and the per-module declarations Run B reads.
 	yield* scrubDeclarationMapsUnder(dtsDir);
 	if (splitDiagnostics) yield* scrubDeclarationMapsUnder(aeInputDir);
-	for (const entryName of entryNames) {
+	for (const entryName of options.modelEntries ?? entryNames) {
 		const modelEntryDts = join(dtsDir, `${entries[entryName]}.d.ts`);
 		// Entry names can contain path separators (e.g. "foo/index", "bin/cli"); flatten so the
 		// intermediate working file stays directly under outMetaDir rather than a missing subdir.
@@ -247,7 +259,8 @@ export const generateMeta: (
 				}
 			: (): void => {};
 		// Run A's failure, held until Run B and the flushes below have recorded its evidence, and raised after the
-		// entry loop (#1317). Without a split there is no Run B, so the single run's failure is raised at once.
+		// entry loop (#1317). A single run over rolled-up declarations raises its failure at once. A single run over
+		// per-module ones reports its own diagnostics, with their source locations, and its failure is held too.
 		const runAFailure: { readonly error: unknown } | undefined = yield* attempt(
 			runApiExtractor({
 				cwd,
@@ -272,12 +285,13 @@ export const generateMeta: (
 								: {}),
 						}
 					: {
+							...(perModule ? { selfReferencePaths } : {}),
 							...(onMessage !== undefined ? { onMessage } : {}),
 							...(onSuppressed !== undefined ? { onSuppressed } : {}),
 						}),
 			}),
 		);
-		if (runAFailure !== undefined && !splitDiagnostics) return yield* Effect.fail(runAFailure.error);
+		if (runAFailure !== undefined && !perModule) return yield* Effect.fail(runAFailure.error);
 		// Run B — diagnostics only. Reads the per-module declarations so locations resolve to the true
 		// source declaration. No model emitted (emitDocModel:false). Not a CI gate (Run A is); wrapped so
 		// a diagnostics-run failure never breaks a build whose model already succeeded.
@@ -366,9 +380,11 @@ export const generateMeta: (
 	// per-module declarations, whose maps lead back to the source that decides whether the `any` was written. Under CI
 	// it is an error and fails the build after every entry has recorded its diagnostics, as `ae-forgotten-export` does;
 	// locally it warns, tagged `ciFatal`. A `suppressWarnings` rule on its code suppresses it, as for any message.
-	if (splitDiagnostics) {
+	//
+	// The published tree also holds declaration files the package wrote by hand, which are no failure of the pass.
+	if (perModule) {
 		const suppressor = createMessageSuppressor(tsdoc.suppressWarnings);
-		const scan = yield* Effect.exit(findInferredAnyExports(aeInputDir));
+		const scan = yield* Effect.exit(findInferredAnyExports(aeInputDir, { mappedOnly: !splitDiagnostics }));
 		if (Exit.isFailure(scan)) {
 			onMessage?.({
 				source: "meta",

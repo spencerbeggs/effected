@@ -52,6 +52,7 @@ const build = (
 	config: typeof PackageBuildConfig.Encoded,
 	files: Readonly<Record<string, string>> = {},
 	links: Readonly<Record<string, string>> = {},
+	ci = true,
 ) =>
 	Effect.gen(function* () {
 		const cwd = makeRoot("build");
@@ -70,7 +71,7 @@ const build = (
 			bundle: undefined,
 			noExe: true,
 			plugins: [],
-			ci: true,
+			ci,
 		});
 		return join(cwd, "dist", "prod", "npm", "pkg");
 	}).pipe(Effect.provide(NodeServices.layer));
@@ -84,6 +85,20 @@ const filesUnder = (dir: string): ReadonlyArray<string> =>
 const declarations = (dir: string): ReadonlyArray<string> => filesUnder(dir).filter((name) => /\.d\.c?ts$/.test(name));
 
 const read = (dir: string, name: string): string => readFileSync(join(dir, name), "utf-8");
+
+interface Issue {
+	readonly code?: string;
+	readonly text: string;
+	readonly file?: string;
+	readonly line?: number;
+}
+
+/** The `issues.json` of the build that published `pkg`. */
+const issuesOf = (pkg: string) =>
+	JSON.parse(read(pkg, "../../issues.json")) as {
+		readonly errors: ReadonlyArray<Issue>;
+		readonly warnings: ReadonlyArray<Issue>;
+	};
 
 /** Hands `./testing`'s vault to a function taking the root's `Vault`. */
 const VAULT_CONSUMER = `import { Vault } from "@fixture/modules";
@@ -518,6 +533,103 @@ export const both: string = forIndex() + elsewhere();
 				const declared = { ...onlyDev, "package.json": manifestWith({ dependencies: { sibtypes: "^1.0.0" } }) };
 				const pkg = yield* build({ declarations: "modules" }, declared, links);
 				assert.include(read(pkg, "index.d.ts"), 'from "sibtypes"');
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"models each surface once",
+		() =>
+			Effect.gen(function* () {
+				const exports = {
+					// Ahead of the index, which still comes first in the model.
+					"./Vault": "./src/Vault.ts",
+					".": "./src/index.ts",
+					"./testing": "./src/testing.ts",
+					"./node": "./src/node.ts",
+				};
+				const files = {
+					"package.json": manifestWith({ exports }),
+					"src/index.ts": 'export * as Vault from "./Vault.js";\n',
+				};
+				const pkg = yield* build({ declarations: "modules", meta: {} }, files, {}, false);
+				const model = JSON.parse(read(pkg, "../meta/modules.api.json")) as {
+					readonly members: ReadonlyArray<{
+						readonly name: string;
+						readonly members: ReadonlyArray<{
+							readonly name: string;
+							readonly canonicalReference: string;
+							readonly members?: ReadonlyArray<unknown>;
+						}>;
+					}>;
+				};
+				assert.deepStrictEqual(
+					model.members.map((entry) => entry.name),
+					["", "testing", "node"],
+				);
+				// What the skipped entry would have held is in the root's namespace. API Extractor also writes a copy of each
+				// namespace member beside it, marked `!~` as one the entry does not export.
+				assert.deepStrictEqual(
+					model.members[0]?.members
+						.filter((item) => !item.canonicalReference.includes("!~"))
+						.map((item) => [item.name, item.members?.length]),
+					[["Vault", 2]],
+				);
+				// The entry is still published.
+				assert.isTrue(existsSync(join(pkg, "Vault.d.ts")));
+				assert.notInclude(
+					issuesOf(pkg).warnings.map((warning) => warning.code),
+					"diagnostics-harvest-failed",
+				);
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"keeps source positions in diagnostics",
+		() =>
+			Effect.gen(function* () {
+				const pkg = yield* build(
+					{ declarations: "modules", meta: {} },
+					{
+						"src/index.ts": 'export { Vault } from "./Vault.js";\nexport { untagged } from "./deep/extra.js";\n',
+						"src/deep/extra.ts": "// One line.\n\n/** U. */\nexport const untagged = 1;\n",
+					},
+					{},
+					false,
+				);
+				const found = issuesOf(pkg).warnings.filter((warning) => warning.code === "ae-missing-release-tag");
+				assert.deepStrictEqual(
+					found.map(({ file, line }) => [file?.replace(/^.*\/(?=src\/)/, ""), line]),
+					[["src/deep/extra.ts", 4]],
+				);
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"a CI build records every entry's diagnostics before the first failure ends it",
+		() =>
+			Effect.gen(function* () {
+				const cwds = roots.length;
+				yield* Effect.flip(
+					build(
+						{ declarations: "modules", meta: {} },
+						{
+							"src/testing.ts":
+								'interface Local {\n\treadonly a: string;\n}\n/** T. @public */\nexport const local = (): Local => ({ a: "" });\n',
+							"src/node.ts": "export const untagged = 1;\n",
+						},
+					),
+				);
+				const { errors, warnings } = issuesOf(join(roots[cwds] as string, "dist", "prod", "npm", "pkg"));
+				assert.deepStrictEqual(
+					errors.map(({ code, file }) => [code, file?.replace(/^.*\/(?=src\/)/, "")]),
+					[["ae-forgotten-export", "src/testing.ts"]],
+				);
+				assert.isTrue(
+					warnings.some((w) => w.code === "ae-missing-release-tag" && w.file?.endsWith("src/node.ts") === true),
+				);
 			}),
 		TIMEOUT,
 	);

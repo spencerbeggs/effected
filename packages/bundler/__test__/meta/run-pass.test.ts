@@ -61,6 +61,7 @@ describe("runMetaPass", () => {
 				exportPaths: Record<string, string>;
 				dtsDir: string;
 				aeInputDir: string | undefined;
+				modelEntries: ReadonlyArray<string> | undefined;
 			}> = [];
 			const collector = new BuildCollector();
 			yield* run({
@@ -80,6 +81,7 @@ describe("runMetaPass", () => {
 						exportPaths: opts.exportPaths,
 						dtsDir: opts.dtsDir,
 						aeInputDir: opts.aeInputDir,
+						modelEntries: opts.modelEntries,
 					});
 					return { apiJsonPath: "/x", apiJsonFilename: "pkg.api.json" };
 				},
@@ -90,6 +92,8 @@ describe("runMetaPass", () => {
 			assert.include(calls[0]?.outMetaDir, "/pkg/dist/prod/npm/meta");
 			assert.strictEqual(calls[0]?.dtsDir, join(cwd, "dist", "prod", "npm", "pkg"));
 			assert.strictEqual(calls[0]?.aeInputDir, join(cwd, "dist", "prod", "npm", "declarations"));
+			// A rollup build models every entry.
+			assert.isUndefined(calls[0]?.modelEntries);
 		}),
 	);
 
@@ -114,6 +118,53 @@ describe("runMetaPass", () => {
 			});
 			// The outSubdir partition already writes apart from the base, under the name its basename carries.
 			assert.deepStrictEqual(seen, [{ "test-kit": "/pkg/dist/prod/npm/declarations/.partition-2" }]);
+		}),
+	);
+
+	it.effect("modules mode points both inputs at pkg and names the entries to model", () =>
+		Effect.gen(function* () {
+			const pkg = "/pkg/dist/prod/npm/pkg";
+			const handle = MemoryFileSystem.makeSync({
+				[`${pkg}/index.d.ts`]: 'import * as Git_d_exports from "./Git.js";\nexport { Git_d_exports as Git };\n',
+				[`${pkg}/Git.d.ts`]: "export declare const read: 1;\nexport declare const write: 1;\n",
+				// An entry reached through the namespace under another file name, and one that is only part of the module.
+				[`${pkg}/git-alias.d.ts`]: 'export { read, write } from "./Git.js";\n',
+				[`${pkg}/node.d.ts`]: 'export { read } from "./Git.js";\n',
+				[`${pkg}/runtime/index.d.ts`]: "export declare const run: 1;\n",
+			});
+			const seen: Array<GenerateMetaOptions> = [];
+			yield* runMetaPass({
+				cwd: "/pkg",
+				packageName: "@scope/pkg",
+				tsconfigPath: "/pkg/tsconfig.json",
+				groups: [{ id: "npm", name: "@scope/pkg" }],
+				entries: {
+					Git: "./src/Git.ts",
+					node: "./src/node.ts",
+					index: "./src/index.ts",
+					"git-alias": "./src/git-alias.ts",
+					runtime: "./src/runtime/index.ts",
+					// No declaration file: it stays in the list, so API Extractor reports it as it does for a rollup.
+					absent: "./src/absent.ts",
+					"bin/cli": "./src/bin/cli.ts",
+				},
+				exportsMap: { ".": "./src/index.ts" },
+				overrides: [{ entries: ["./runtime"], outSubdir: "runtime" }, { entries: ["./node"] }],
+				declarations: "modules",
+				meta: {},
+				collector: new BuildCollector(),
+				ci: false,
+				generateMeta: async (opts) => {
+					seen.push(opts);
+					return { apiJsonPath: "/x", apiJsonFilename: "pkg.api.json" };
+				},
+			}).pipe(Effect.provide(handle.layer));
+			assert.strictEqual(seen.length, 1);
+			assert.strictEqual(seen[0]?.dtsDir, pkg);
+			assert.strictEqual(seen[0]?.aeInputDir, pkg);
+			assert.isUndefined(seen[0]?.aeEntryDirs);
+			assert.deepStrictEqual(seen[0]?.modelEntries, ["index", "node", "runtime", "absent"]);
+			assert.strictEqual(seen[0]?.entries.runtime, "runtime/index");
 		}),
 	);
 

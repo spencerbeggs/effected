@@ -179,15 +179,20 @@ const originalPosition = (
  * the `any` was written there; an export with no map back to a source is reported at its declaration, since nothing
  * shows the `any` was meant. A missing directory has none.
  *
+ * @param declarationsDir - The directory to scan, at any depth.
+ * @param options - `mappedOnly` skips a declaration file with no map beside it. In a published directory such a file was
+ * written by hand or only re-exports, and either way the declaration pass typed nothing in it.
+ *
  * @internal
  */
 export const findInferredAnyExports: (
 	declarationsDir: string,
+	options?: { readonly mappedOnly?: boolean | undefined },
 ) => Effect.Effect<
 	ReadonlyArray<InferredAnyExport>,
 	DescendError | PlatformError.PlatformError,
 	FileSystem.FileSystem | Path.Path
-> = Effect.fnUntraced(function* (declarationsDir: string) {
+> = Effect.fnUntraced(function* (declarationsDir, options) {
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
 	const root = path.resolve(declarationsDir);
@@ -200,9 +205,9 @@ export const findInferredAnyExports: (
 		const exports = anyTypedExports(yield* fs.readFileString(dtsPath), dtsPath);
 		if (exports.length === 0) continue;
 		const mapPath = `${dtsPath}.map`;
-		const map = (yield* fs.exists(mapPath))
-			? (JSON.parse(yield* fs.readFileString(mapPath)) as DeclarationMap)
-			: undefined;
+		const mapped = yield* fs.exists(mapPath);
+		if (!mapped && options?.mappedOnly === true) continue;
+		const map = mapped ? (JSON.parse(yield* fs.readFileString(mapPath)) as DeclarationMap) : undefined;
 		const sources = new Map<string, string | undefined>();
 		const readSource = (file: string) =>
 			Effect.gen(function* () {

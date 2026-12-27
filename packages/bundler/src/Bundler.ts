@@ -726,6 +726,7 @@ const runBuild = Effect.fnUntraced(function* (
 					entries,
 					exportsMap,
 					overrides: config.overrides,
+					declarations: config.declarations,
 					meta: { ...meta, ...(bundleMeta !== undefined ? { bundle: bundleMeta } : {}) },
 					collector,
 					ci: options.ci,
