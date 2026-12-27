@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T02:58:12Z
+  at: 2026-12-27T01:28:50Z
 x-okfit-integrity:
   generated:
-    body: ac3f97b6ba572266
+    body: 68504c2e3a03b9ec
 ---
 
 # @effected/github
@@ -543,7 +543,10 @@ attempt's body read inside the measured region. The recording is
 the instruments `src/internal/metrics.ts` declares, and the client is
 wrapped in `HttpTracing.withoutPropagation`, so it sends no trace context to
 GitHub, but core's own HTTP client span still records under the package's
-span. Why it is built this way:
+span. The requests that mint, refresh or revoke a credential (`GitHubApp.token`
+and `revoke`, every `GitHubUserAuth` call) and `WorkflowArtifact.download` run
+under `Effect.withTracerEnabled(false)`, so the operation's own span is the only
+one. Why it is built this way:
 [github sends through HttpClient](../decisions/github-httpclient-transport.md).
 
 Build through `pnpm build --filter @effected/github`. Naming third-party

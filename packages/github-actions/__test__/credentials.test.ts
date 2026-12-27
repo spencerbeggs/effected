@@ -6,6 +6,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
+import { SpanCapture } from "@effected/testing";
 import { Cause, Duration, Effect, Exit, Layer, Option, Redacted, Schema } from "effect";
 import { FetchHttpClient, HttpClientError, HttpClientRequest } from "effect/http";
 import { TestClock } from "effect/testing";
@@ -48,6 +49,10 @@ const assertNoSecret = (error: unknown, secrets: ReadonlyArray<string>): void =>
 	assert.isAbove(strings.length, 3, "the walk reached the error's strings");
 	for (const secret of secrets) for (const s of strings) assert.notInclude(s, secret);
 };
+
+/** A body that is a bare token, whose start V8 quotes in the error `JSON.parse` throws, and that start. */
+const RAW_TOKEN = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln";
+const RAW_TOKEN_START = "eyJh";
 
 /** The redacted `HttpClientError` an error keeps as its cause, at any depth. */
 const httpCauseOf = (error: unknown): HttpClientError.HttpClientError => {
@@ -124,6 +129,31 @@ describe("OidcTokenIssuer keeps no request token on a failure", () => {
 			}),
 		);
 	}
+
+	for (const [label, body] of [
+		["is a raw token and not JSON", RAW_TOKEN],
+		["is JSON of the wrong shape", JSON.stringify({ token: RAW_TOKEN })],
+		["has a value of the wrong type", JSON.stringify({ value: [RAW_TOKEN] })],
+	] as const) {
+		it.effect(`a body that ${label} is quoted by neither the failure nor its span`, () =>
+			Effect.gen(function* () {
+				const { exit, spans } = yield* SpanCapture.run(
+					Effect.flatMap(OidcTokenIssuer, (i) => i.token()).pipe(
+						Effect.provide(issuer(async () => new Response(body, { status: 200 }))),
+					),
+				);
+				const error = failureOf(exit);
+				assert.strictEqual(error.reason, "malformedResponse");
+				assert.isDefined(error.cause, "the failure keeps a cause");
+				assertNoSecret(error, [RAW_TOKEN_START]);
+				if (Exit.isSuccess(exit)) return assert.fail("expected a failure");
+				assert.notInclude(Cause.pretty(exit.cause), RAW_TOKEN_START);
+				const span = spans.find((each) => each.name === "effected.github_actions.OidcTokenIssuer.token");
+				if (span === undefined || Option.isNone(span.exit)) return assert.fail("the span did not end");
+				assertNoSecret(span.exit.value, [RAW_TOKEN_START, BEARER]);
+			}),
+		);
+	}
 });
 
 describe("the Twirp results client keeps no runtime token on a failure", () => {
@@ -154,6 +184,22 @@ describe("the Twirp results client keeps no runtime token on a failure", () => {
 			}),
 		);
 	}
+
+	it.effect("a body that is not JSON is quoted nowhere in the failure", () =>
+		Effect.gen(function* () {
+			const exit = yield* settle(
+				Effect.flatMap(BlobStore, (blobs) => blobs.has("k")).pipe(
+					Effect.provide(store(async () => new Response(RAW_TOKEN, { status: 200 }))),
+				),
+				TestClock.adjust(Duration.minutes(1)),
+			);
+			const error = failureOf(exit);
+			assert.strictEqual(httpCauseOf(error).reason._tag, "DecodeError");
+			assertNoSecret(error, [RAW_TOKEN_START]);
+			if (Exit.isSuccess(exit)) return assert.fail("expected a failure");
+			assert.notInclude(Cause.pretty(exit.cause), RAW_TOKEN_START);
+		}),
+	);
 });
 
 describe("the S3 BlobStore keeps no signature or session token on a failure", () => {

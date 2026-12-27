@@ -9,10 +9,11 @@
 // all three channels together and force every layer to advertise failures it
 // cannot have.
 
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { FreshnessError } from "../ResolvedVersions.js";
 import type { Runtime } from "../Runtime.js";
 import type { ReleaseIndex, Versioned } from "./releaseIndex.js";
+import { Attr } from "./telemetry.js";
 
 /** Which strategy a layer implements. */
 export type StrategyKind = "auto" | "fresh" | "offline";
@@ -56,12 +57,15 @@ export const populateAuto = <R extends Versioned, E, RIn>(
 ): Effect.Effect<void, never, RIn> =>
 	live.pipe(
 		Effect.flatMap((releases) => index.load(releases, "api")),
-		Effect.catch((cause) =>
+		Effect.catch((error) =>
 			Effect.gen(function* () {
-				yield* Effect.logWarning("Live release feed unavailable; falling back to the bundled snapshot", {
-					runtime,
-					cause,
-				});
+				// The failure goes in the entry's cause, which an application's redactor rewrites, never in its message. The
+				// runtime is in both the message, for a logger that prints no annotation, and the annotation, for one that
+				// filters on it: it is one of three fixed names.
+				yield* Effect.logWarning(
+					`Live ${runtime} release feed unavailable; falling back to the bundled snapshot`,
+					Cause.fail(error),
+				).pipe(Effect.annotateLogs(Attr.runtime, runtime));
 				const releases = yield* offline;
 				yield* index.load(releases, "cache");
 			}),

@@ -1,6 +1,7 @@
 import { inspect } from "node:util";
+import { runInNewContext } from "node:vm";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Exit, Schema } from "effect";
+import { Cause, Effect, Exit, Schema } from "effect";
 import { HttpBody, HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse, UrlParams } from "effect/http";
 import { HttpRedaction } from "../src/index.js";
 
@@ -184,7 +185,7 @@ describe("HttpRedaction.cause", () => {
 		assert.strictEqual(HttpRedaction.cause(undefined), undefined);
 	});
 
-	it("leaves a plain Error and a string untouched: only HTTP values are rebuilt", () => {
+	it("leaves a plain Error and a string untouched: only HTTP values and a SyntaxError are rebuilt", () => {
 		const plain = new TypeError("Invalid URL");
 		assert.strictEqual(HttpRedaction.cause(plain), plain);
 		assert.strictEqual(HttpRedaction.cause("text"), "text");
@@ -194,6 +195,241 @@ describe("HttpRedaction.cause", () => {
 		const scrubbed = HttpRedaction.text(`GET https://u:${PASSWORD}@h.test/?token=${QUERY_TOKEN} Bearer ${TOKEN}`);
 		for (const secret of [PASSWORD, QUERY_TOKEN, TOKEN]) assert.notInclude(scrubbed, secret);
 		assert.include(scrubbed, "h.test");
+	});
+});
+
+describe("HttpRedaction and a SyntaxError", () => {
+	const JWT = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln";
+
+	const syntaxErrorOf = (body: string): SyntaxError => {
+		try {
+			JSON.parse(body);
+		} catch (cause) {
+			if (cause instanceof SyntaxError) return cause;
+		}
+		return assert.fail("expected JSON.parse to refuse the text");
+	};
+
+	/** A client answering 200 with `body`. */
+	const answering = (body: string) =>
+		HttpClient.make((request) => Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body))));
+
+	// Each body starts with `mark`, and V8 quotes its start, its whole or its end.
+	for (const [label, body, mark] of [
+		["a raw token, whose start V8 quotes", JWT, "eyJh"],
+		["a short body, which V8 quotes whole", "short-secret14", "short-secret"],
+		["a body V8 quotes the end of, across lines", `["${JWT}"\n,}`, "c2ln"],
+	] as const) {
+		it.effect(`json() of ${label}: no part of the body is left`, () =>
+			Effect.gen(function* () {
+				const raw = yield* failureOf(
+					Effect.flatMap(answering(body).execute(tokenRequest), (response) => response.json),
+				);
+				assert.isTrue(
+					everyString(raw).some((s) => s.includes(mark)),
+					"positive control: core's error quotes the body",
+				);
+				const clean = HttpRedaction.error(raw);
+				for (const s of [...everyString(clean), Cause.pretty(Cause.fail(clean))]) assert.notInclude(s, mark);
+				assert.strictEqual(clean.reason._tag, "DecodeError");
+				const cause = clean.reason.cause;
+				if (!(cause instanceof SyntaxError)) return assert.fail("expected the cause to stay a SyntaxError");
+				assert.strictEqual(cause.message, "invalid JSON");
+				assert.include(cause.stack ?? "", "SyntaxError: invalid JSON\n    at ", "the frames are kept");
+			}),
+		);
+	}
+
+	it("rebuilds a bare SyntaxError, so a caller's own JSON.parse is covered", () => {
+		const raw = syntaxErrorOf(JWT);
+		assert.include(raw.message, "eyJh", "positive control");
+		const clean = HttpRedaction.cause(raw);
+		assert.instanceOf(clean, SyntaxError);
+		for (const s of everyString(clean)) assert.notInclude(s, "eyJh");
+	});
+
+	it("keeps the position, and the fixed message for text that ends early", () => {
+		const messageOf = (body: string) => (HttpRedaction.cause(syntaxErrorOf(body)) as SyntaxError).message;
+		assert.strictEqual(messageOf(`{"a":"${JWT}" "b"}`), "invalid JSON at position 49 (line 1 column 50)");
+		assert.strictEqual(messageOf('{"a":'), "Unexpected end of JSON input");
+	});
+
+	it("covers another engine's wording, a stack that disagrees with the message, and extra fields", () => {
+		const quoted = Object.assign(new SyntaxError(`JSON Parse error: Unexpected identifier "${JWT}"`), { body: JWT });
+		quoted.stack = `SyntaxError: ${JWT}\n    at ${JWT}`;
+		const clean = HttpRedaction.cause(quoted);
+		for (const s of everyString(clean)) assert.notInclude(s, "eyJh");
+		assert.strictEqual((clean as SyntaxError).stack, "SyntaxError: invalid JSON");
+	});
+
+	it("covers a SyntaxError of another realm", () => {
+		const foreign: unknown = runInNewContext(`try { JSON.parse(${JSON.stringify(JWT)}) } catch (error) { error }`);
+		assert.notInstanceOf(foreign, SyntaxError);
+		assert.include(String(foreign), "eyJh", "positive control");
+		for (const s of everyString(HttpRedaction.cause(foreign))) assert.notInclude(s, "eyJh");
+	});
+
+	it("does not call an error that is not about JSON one", () => {
+		assert.strictEqual((HttpRedaction.cause(new SyntaxError("bad pattern")) as SyntaxError).message, "invalid syntax");
+	});
+
+	it("is idempotent", () => {
+		for (const body of [JWT, '{"a":', `{"a":"${JWT}" "b"}`]) {
+			const once = HttpRedaction.cause(syntaxErrorOf(body)) as SyntaxError;
+			const twice = HttpRedaction.cause(once) as SyntaxError;
+			assert.deepStrictEqual([twice.message, twice.stack], [once.message, once.stack]);
+		}
+	});
+});
+
+describe("HttpRedaction on a value that cannot be read plainly", () => {
+	const transport = (cause: unknown) =>
+		new HttpClientError.HttpClientError({
+			reason: new HttpClientError.TransportError({ request: tokenRequest, cause }),
+		});
+
+	/** A property whose getter throws, beside one that does not. */
+	const throwing = (key: string): object =>
+		Object.defineProperty({ code: "ECONNRESET" }, key, {
+			enumerable: true,
+			get: () => {
+				throw new Error(`hostile ${TOKEN}`);
+			},
+		});
+
+	const revoked = (): object => {
+		const { proxy, revoke } = Proxy.revocable({}, {});
+		revoke();
+		return proxy;
+	};
+
+	for (const [name, code] of [
+		["AbortError", 20],
+		["TimeoutError", 23],
+	] as const) {
+		it(`keeps a nested ${name} a DOMException with its name, and scrubs its message`, () => {
+			const raw = transport(new DOMException(`stopped https://h.test/?token=${QUERY_TOKEN}`, name));
+			const clean = HttpRedaction.cause(raw);
+			assertClean(clean);
+			if (!HttpClientError.isHttpClientError(clean)) return assert.fail("expected an HttpClientError");
+			assert.strictEqual(clean.reason._tag, "TransportError");
+			const cause = clean.reason.cause;
+			if (!(cause instanceof DOMException)) return assert.fail("expected the cause to stay a DOMException");
+			assert.instanceOf(cause, Error);
+			assert.strictEqual(cause.name, name);
+			assert.strictEqual(cause.code, code);
+			assert.strictEqual(cause.message, "stopped https://h.test/?token=REDACTED");
+			assert.include(Cause.pretty(Cause.fail(clean)), name);
+		});
+	}
+
+	it.effect("redacts the failure of a request that a real AbortController stopped", () =>
+		Effect.gen(function* () {
+			const controller = new AbortController();
+			controller.abort();
+			const raw = yield* failureOf(
+				HttpClient.make((request) =>
+					Effect.tryPromise({
+						try: () => fetch("https://registry.test/", { signal: controller.signal }),
+						catch: (cause) =>
+							new HttpClientError.HttpClientError({ reason: new HttpClientError.TransportError({ request, cause }) }),
+					}).pipe(Effect.map((response) => HttpClientResponse.fromWeb(request, response))),
+				).execute(tokenRequest),
+			);
+			const clean = HttpRedaction.error(raw);
+			assertClean(clean);
+			assert.include(String(clean.reason.cause), "AbortError");
+		}),
+	);
+
+	it("returns a bare DOMException unchanged, as any foreign value", () => {
+		const abort = new DOMException("stopped", "AbortError");
+		assert.strictEqual(HttpRedaction.cause(abort), abort);
+	});
+
+	it("keeps an error whose class has a name getter and no setter", () => {
+		class Branded extends Error {
+			readonly #name = "BrandedError";
+			override get name(): string {
+				return this.#name;
+			}
+		}
+		const cause = HttpRedaction.error(transport(new Branded("boom"))).reason.cause;
+		if (!(cause instanceof Branded)) return assert.fail("expected the cause to keep its class");
+		assert.strictEqual(String(cause), "BrandedError: boom");
+	});
+
+	for (const key of ["name", "message", "stack", "cause", "toString", "detail", "_tag", "request"]) {
+		it(`does not throw on a getter of ${key} that throws, and keeps the fields that can be read`, () => {
+			const plain = throwing(key);
+			assert.strictEqual(HttpRedaction.cause(plain), plain);
+			const clean = HttpRedaction.error(transport(plain));
+			assertClean(clean);
+			assert.propertyVal(clean.reason.cause, "code", "ECONNRESET");
+			const thrown = Object.defineProperties(new Error("boom"), Object.getOwnPropertyDescriptors(throwing(key)));
+			assertClean(HttpRedaction.error(transport(thrown)));
+		});
+	}
+
+	it("does not throw on a revoked proxy or a platform prototype", () => {
+		for (const value of [revoked(), DOMException.prototype, Response.prototype, URL.prototype]) {
+			const clean = HttpRedaction.error(transport(value));
+			assertClean(clean);
+			assert.instanceOf(clean.reason.cause, Error);
+		}
+	});
+
+	const trap = (): never => {
+		throw new Error(`hostile ${TOKEN}`);
+	};
+
+	it("keeps no credential of an HTTP value behind a proxy whose traps throw", () => {
+		const reason = new HttpClientError.TransportError({ request: tokenRequest });
+		const error = new HttpClientError.HttpClientError({ reason });
+		const response = HttpClientResponse.fromWeb(tokenRequest, new Response("ok"));
+		for (const handler of [{ getPrototypeOf: trap }, { has: trap }]) {
+			const request = new Proxy(tokenRequest, handler);
+			assert.include(request.headers.authorization, TOKEN, "the control: the proxy still answers the token");
+			for (const value of [request, ...[reason, error, response].map((each) => new Proxy<object>(each, handler))]) {
+				assertClean(HttpRedaction.cause(value));
+			}
+		}
+		// Only the `SyntaxError` check needs the prototype, so the reason is still recognised.
+		assert.propertyVal(HttpRedaction.cause(new Proxy(reason, { getPrototypeOf: trap })), "_tag", "TransportError");
+	});
+
+	it("replaces a value it cannot look into at all", () => {
+		const kept = HttpRedaction.cause(revoked());
+		assert.instanceOf(kept, Error);
+		assert.include(String(kept), "could not be read");
+	});
+
+	it("leaves an unrelated value alone when only its prototype cannot be read", () => {
+		const proxy = new Proxy({ code: "ECONNRESET" }, { getPrototypeOf: trap });
+		assert.strictEqual(HttpRedaction.cause(proxy), proxy);
+	});
+
+	it("leaves a platform prototype alone", () => {
+		for (const value of [DOMException.prototype, Response.prototype, URL.prototype]) {
+			assert.strictEqual(HttpRedaction.cause(value), value);
+		}
+	});
+
+	it("replaces an HTTP value it cannot copy, and keeps nothing of it", () => {
+		const request = HttpClientRequest.bearerToken(HttpClientRequest.get("/"), TOKEN);
+		const reason = new HttpClientError.TransportError({ request });
+		// After the reason is built: core reads the URL to build it.
+		Object.defineProperty(request, "url", {
+			get: () => {
+				throw new Error(TOKEN);
+			},
+		});
+		assert.instanceOf(HttpRedaction.cause(request), Error);
+		assert.instanceOf(HttpRedaction.cause(reason), Error);
+		const clean = HttpRedaction.cause(new HttpClientError.HttpClientError({ reason }));
+		assert.isTrue(HttpClientError.isHttpClientError(clean));
+		for (const value of [HttpRedaction.cause(request), HttpRedaction.cause(reason), clean]) assertClean(value);
+		assert.include(String(clean), "could not be read");
 	});
 });
 

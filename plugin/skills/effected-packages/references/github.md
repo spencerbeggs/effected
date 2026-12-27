@@ -264,7 +264,10 @@ tempted to reach for `as`.
   temporary failure has already spent the refresh token: GitHub rotates it on every
   refresh it processes, so a refresh that failed after reaching GitHub answers
   `bad_refresh_token` when retried, and the user signs in again. No secret, code,
-  verifier or token appears in an error message or a kept cause.
+  verifier or token appears in an error message, a kept cause or a span: each call
+  is one span, `effected.github.GitHubUserAuth.<operation>`, with no HTTP client
+  span under it. The span has `http.response.status_code` once the whole response
+  has arrived, so a call that failed on the network or timed out has none.
 - **`BotIdentity`** — `forApp({ appSlug, appUserId? })`, `githubActions`, and
   `signoff`, which renders the DCO trailer. A commit made through the Git Data
   API bypasses `git commit -s`, and a hand-built trailer fails late as a red DCO

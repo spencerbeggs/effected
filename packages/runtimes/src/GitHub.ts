@@ -9,6 +9,7 @@ import { Config, Context, Effect, Layer, Option, Redacted, Schema } from "effect
 import { FetchHttpClient, HttpClient } from "effect/http";
 import type { HttpFailure } from "./internal/http.js";
 import { paginate } from "./internal/http.js";
+import { shownUrl } from "./internal/shownUrl.js";
 import { Attr } from "./internal/telemetry.js";
 
 // ── Errors ───────────────────────────────────────────────────────────────────
@@ -21,7 +22,13 @@ import { Attr } from "./internal/telemetry.js";
 export class AuthenticationError extends Schema.TaggedError<AuthenticationError>()("AuthenticationError", {
 	/** How the request was authenticated when it was rejected. */
 	method: Schema.Literals(["token", "anonymous"]),
-}) {}
+}) {
+	override get message(): string {
+		return this.method === "token"
+			? "GitHub rejected the token the request was sent with"
+			: "GitHub rejected the request, which was sent without a token";
+	}
+}
 
 /**
  * GitHub's rate limit was exhausted.
@@ -34,11 +41,19 @@ export class AuthenticationError extends Schema.TaggedError<AuthenticationError>
 export class RateLimitError extends Schema.TaggedError<RateLimitError>()("RateLimitError", {
 	/** Seconds to wait before retrying, when GitHub said. */
 	retryAfter: Schema.optionalKey(Schema.Number),
-	/** The request quota for the window. */
+	/** The request quota for the window. Zero when GitHub did not say. */
 	limit: Schema.Number,
 	/** Requests left in the window. */
 	remaining: Schema.Number,
-}) {}
+}) {
+	override get message(): string {
+		const known = [
+			...(this.limit > 0 ? [`${this.remaining} of ${this.limit} requests left in the window`] : []),
+			...(this.retryAfter !== undefined ? [`retry after ${this.retryAfter}s`] : []),
+		];
+		return ["GitHub's rate limit refused the request", ...(known.length > 0 ? [known.join(", ")] : [])].join(": ");
+	}
+}
 
 /**
  * A request did not complete, or completed with an unusable status.
@@ -52,7 +67,12 @@ export class NetworkError extends Schema.TaggedError<NetworkError>()("NetworkErr
 	status: Schema.optionalKey(Schema.Number),
 	/** The underlying transport failure. */
 	cause: Schema.Defect(),
-}) {}
+}) {
+	override get message(): string {
+		const what = this.status === undefined ? "could not be completed" : `answered HTTP ${this.status}`;
+		return `the request to ${shownUrl(this.url)} ${what}`;
+	}
+}
 
 /**
  * A feed responded, but not with the shape this package expects.
@@ -66,7 +86,11 @@ export class ResponseParseError extends Schema.TaggedError<ResponseParseError>()
 	source: Schema.String,
 	/** The decoding failure. */
 	cause: Schema.Defect(),
-}) {}
+}) {
+	override get message(): string {
+		return `the response from ${shownUrl(this.source)} is not in the expected shape`;
+	}
+}
 
 /**
  * Every way a fetch against a release feed can fail.

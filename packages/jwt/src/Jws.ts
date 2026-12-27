@@ -1,3 +1,4 @@
+import { HttpRedaction } from "@effected/crypto";
 import { Effect, Redacted, Result, Schema } from "effect";
 import type { Signature } from "effect/crypto";
 import { Jwks as CoreJwks, Jws as CoreJws, Jwt as CoreJwt } from "effect/jose";
@@ -46,7 +47,10 @@ const parseJson = (bytes: Uint8Array): Result.Result<unknown, JwtError> => {
 	try {
 		return Result.succeed(JSON.parse(fatalUtf8.decode(bytes)) as unknown);
 	} catch (cause) {
-		return Result.fail(JwtError.of("malformed", "the payload is not UTF-8 JSON", { cause }));
+		// `JSON.parse` quotes the text it refuses, here the token's payload.
+		return Result.fail(
+			JwtError.of("malformed", "the payload is not UTF-8 JSON", { cause: HttpRedaction.cause(cause) }),
+		);
 	}
 };
 

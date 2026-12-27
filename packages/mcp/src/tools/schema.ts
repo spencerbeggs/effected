@@ -8,7 +8,7 @@ import { ConfigLoader, SchemaRun, SchemaRunResult, SchemaValidate, ValidateRepor
 import type { ExclusiveTimeout } from "@effected/kit";
 import { Exclusive } from "@effected/kit";
 import { ToolFailure, ToolRefusal } from "@effected/mcp-kit";
-import { Effect, FileSystem, Option, Path, Ref, Schema } from "effect";
+import { Cause, Effect, FileSystem, Option, Path, Ref, Schema } from "effect";
 import { Tool } from "effect/ai";
 import { findRoot, inside } from "../root.js";
 
@@ -217,7 +217,7 @@ export const makeSchemaHandlers = (options: SchemaToolOptions = {}) =>
 						error._tag === "ToolRefusal"
 							? Effect.fail(error)
 							: Effect.gen(function* () {
-									yield* Effect.logDebug("schema tool refused", { error: error.message });
+									yield* Effect.logDebug("schema tool refused", Cause.fail(error));
 									return yield* Effect.fail(refusalOf(error, root, yield* Ref.get(warned)));
 								}),
 					),

@@ -23,6 +23,7 @@ import type { ChildProcess } from "effect/process";
 import { ChildProcessSpawner, CommandLine } from "effect/process";
 import { ActionEnvironment } from "./ActionEnvironment.js";
 import * as CappedLines from "./internal/cappedLines.js";
+import { causeReason } from "./internal/causeReason.js";
 import { commandFailure } from "./internal/commandFailure.js";
 import { outputShows } from "./internal/failureOutput.js";
 import { observeExit, observeSpawn, spawnStart } from "./internal/metrics.js";
@@ -131,6 +132,19 @@ const formatMessage = (message: unknown): string => {
 	return parts.map((part) => Inspectable.toStringUnknown(part, 0)).join(" ");
 };
 
+/**
+ * One log entry as text: its message, then its cause as `message: reason`.
+ *
+ * @remarks
+ * The kit puts a failure in a log call's cause, never in its message, so a redactor can rewrite it: a logger that
+ * dropped the cause would drop why. The text is raw, so every caller escapes or neutralizes it before it is written.
+ */
+const entryText = (entry: Pick<Logger.Options<unknown>, "message" | "cause">): string => {
+	const text = formatMessage(entry.message);
+	const reason = causeReason(entry.cause);
+	return text === "" || reason === "" ? text + reason : `${text}: ${reason}`;
+};
+
 /** A log annotation read as text, when it is text. */
 const textAnnotation = (record: Readonly<Record<string, unknown>>, key: string): string | undefined => {
 	const value = record[key];
@@ -191,17 +205,16 @@ const annotationRecord = (properties: AnnotationProperties): Record<string, unkn
  * `Info` is deliberately plain text with no command prefix — it is ordinary
  * step output, and prefixing it would make every informational line an
  * annotation in the workflow summary. It is neutralized, though: the text is
- * whatever the program logged, and the runner reads every line of stdout, so a
- * message carrying `::add-mask::` or a `##[` would be a command. The levels that
+ * whatever the program logged, and the runner reads every line of stdout, so
+ * text carrying `::add-mask::` or a `##[` would be a command. The levels that
  * render AS a command escape their data instead, and a line that starts `::` is
  * read by the runner as that command alone.
  */
 const renderEntry = (
 	level: LogLevel.LogLevel,
-	message: unknown,
+	text: string,
 	annotations: Readonly<Record<string, unknown>>,
 ): string => {
-	const text = formatMessage(message);
 	if (LogLevel.isGreaterThanOrEqualTo(level, "Warn")) {
 		const properties = readAnnotations(annotations);
 		return LogLevel.isGreaterThanOrEqualTo(level, "Error")
@@ -213,7 +226,7 @@ const renderEntry = (
 
 /** The line the runner should see for one log event, with the fiber's annotations. */
 const renderLogger: Logger.Logger<unknown, string> = Logger.make((options) =>
-	renderEntry(options.logLevel, options.message, options.fiber.getRef(References.CurrentLogAnnotations)),
+	renderEntry(options.logLevel, entryText(options), options.fiber.getRef(References.CurrentLogAnnotations)),
 );
 
 /** {@link renderLogger} written through core `Console`. */
@@ -332,7 +345,7 @@ const stepLogger = (frame: StepFrame): Logger.Logger<unknown, void> =>
 			frame.run.console.log(renderLogger.log(options));
 			return;
 		}
-		StepLog.detail(frame, formatMessage(options.message));
+		StepLog.detail(frame, entryText(options));
 	});
 
 /**
@@ -531,7 +544,7 @@ const recordingShape = (roots: Array<StepLogEntry>): Pick<ActionLoggerShape, "ph
 					}
 					return;
 				}
-				node.detail.push(...formatMessage(entry.message).split(/\r\n|\r|\n/));
+				node.detail.push(...entryText(entry).split(/\r\n|\r|\n/));
 			});
 			return effect.pipe(
 				Effect.provideService(References.MinimumLogLevel, "All"),
@@ -797,6 +810,13 @@ export class ActionLogger extends Context.Service<ActionLogger, ActionLoggerShap
 	 * `Error` and `Fatal` render `::error::`, `Warn` renders `::warning::`,
 	 * `Debug` and `Trace` render `::debug::`, and `Info` renders as plain text.
 	 * Annotations set by `annotated` travel with the entry.
+	 *
+	 * An entry's cause is written after its message, as `message: reason`, at every level and in a step's detail:
+	 * `Effect.logWarning("could not save", Cause.fail(error))` renders `::warning::could not save: disk full`. The
+	 * reason is each failure's or defect's messages along its `cause` chain, never a stack trace, with several reasons
+	 * joined by `; `. A cause that is empty, or is only an interruption, adds nothing, and an entry logged with no
+	 * message is its reason alone. The reason is escaped or neutralized with the message, so it is never a command, and
+	 * the runner masks a registered secret in it as in any line.
 	 *
 	 * It writes through core `Console`, which is what makes its output
 	 * observable in a test without a runner.

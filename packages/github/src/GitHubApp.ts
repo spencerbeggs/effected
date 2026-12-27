@@ -1214,7 +1214,11 @@ function makeAppWith(
 
 	const revoke = Effect.fn("effected.github.GitHubApp.revoke")(function* (value: Redacted.Redacted<string>) {
 		const client = yield* asBearerHere(value);
-		yield* client.request("DELETE /installation/token", {}).pipe(Effect.catch(appFailure("revoke")));
+		yield* client.request("DELETE /installation/token", {}).pipe(
+			// The bearer is the token this revokes, still live when the request fails, and core's span holds the request.
+			Effect.withTracerEnabled(false),
+			Effect.catch(appFailure("revoke")),
+		);
 	});
 
 	const scopedToken = (request: TokenRequest): Effect.Effect<InstallationToken, GitHubAppError, Scope.Scope> =>

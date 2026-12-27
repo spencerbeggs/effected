@@ -18,6 +18,28 @@ ANSI/colour API, and none exists to invent — the rendering layer emits
 nothing but the `::name key=value::message` text; GitHub's own log viewer
 colours the commands, not this package.
 
+**An entry's cause is written after its message**, as `message: reason`, at
+every level and in a step's detail. So log a failure as the cause, never inside
+the message, where a log redactor cannot rewrite it:
+
+```ts
+import { Cause, Effect } from "effect";
+
+declare const error: Error; // message: "disk full"
+
+const warned = Effect.logWarning("could not save the index", Cause.fail(error));
+// ::warning::could not save the index: disk full
+```
+
+The reason is each failure's or defect's messages along its `cause` chain,
+never a stack trace, with several reasons joined by a semicolon and a space. An empty cause, or
+one that is only an interruption, adds nothing, and a cause logged with no
+message is its reason alone. The reason is escaped or neutralized with the
+message, so an error's text cannot become a workflow command. `CliLogger` in
+`@effected/cli-kit` writes the same text. Log annotations are not printed,
+apart from the source fields `annotated` sets, so name what a reader needs in
+the message.
+
 ## The shape of a kit action's log
 
 Two levels, built on what the GitHub log can do: it is append only (no
@@ -196,7 +218,7 @@ returns `StepLogEntry` values, a phase (`{ kind: "phase", title }`) or a step
 (`{ kind: "step", name, outcome, summary, detail, steps }`) where `outcome` is
 `"success"`, `"warning"`, `"failure"` or `"interrupted"`, `summary` is the
 result line's text without its mark, count or duration, `detail` is the lines
-logged below `Warn` inside the step, and `steps` the steps opened inside it.
+logged below `Warn` inside the step (each with its cause's reason), and `steps` the steps opened inside it.
 The step log itself writes nothing to the console. A raw `Console` write inside
 a recorded step is not detail and still prints, so test `Console` or
 `@effected/cli-kit` output against the live layer with `TestConsole`.

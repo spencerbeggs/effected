@@ -283,6 +283,25 @@ exists specifically because npm succeeding at `pack` while the tarball
 can't be read back for hashing is not "npm pack failed." The SHA-256 itself
 comes from core `Digest`, which has no typed failure.
 
+`PublishError.message` names the step, the subject and the exit code, never
+what npm or pnpm printed. That is on `error.output`, and
+`error.messageWithOutput()` appends its last 2000 characters.
+
+**That text is not redacted.** `pack` and `publishTarball` keep what npm printed
+as npm wrote it, and `publishWithProvenance` replaces only the literal value of
+its own credential. Printing it puts every secret the tool printed into the run
+log, unless the runner masks that value: it masks repository secrets and what
+was registered with `ActionOutputs.setSecret`. So print it only when every
+secret the publish could see is masked. Write it through `Console`, never
+through `Effect.log*` inside a span, which records the line as a span event.
+
+An absent `output` does not mean nothing was printed:
+
+- A tool killed by a signal, or one that printed past the capture limit, has its
+  text on the command error in `error.cause`. `messageWithOutput()` renders that.
+- `npm pack` text that does not decode (`kind: "output"`) is not kept. `cause`
+  is the decoder's error, and `messageWithOutput()` is the message alone.
+
 `Digest.Digest` is not in any platform `*Services` bundle: provide
 `NodeCrypto.layerDigest` (`@effect/platform-node`) or core's
 `Digest.layerWebCrypto` beside `NodeServices.layer`.

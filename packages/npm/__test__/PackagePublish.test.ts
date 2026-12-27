@@ -658,7 +658,8 @@ describe("PackagePublish.publishTarball", () => {
 			);
 			assert.strictEqual(error.kind, "publish");
 			assert.strictEqual(error.exitCode, 1);
-			assert.include(error.message, "403");
+			assert.notInclude(error.message, "403", "npm's own text stays off the message");
+			assert.strictEqual(error.output, "npm error 403 Forbidden");
 		}),
 	);
 });

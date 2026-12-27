@@ -1,7 +1,10 @@
+import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
+import type { CapturedSpan } from "@effected/testing";
 import { SpanCapture } from "@effected/testing";
-import { ByteSize, Effect, Exit, Option } from "effect";
-import { HttpClientRequest, HttpClientResponse } from "effect/http";
+import { ByteSize, Cause, Effect, Exit, Option, Stream } from "effect";
+import type { HttpIncomingMessage } from "effect/http";
+import { HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { HttpBodyDecodeError, HttpBodyTooLargeError, ResponseBody } from "../src/index.js";
 
 const request = HttpClientRequest.get("https://example.test/body");
@@ -255,6 +258,158 @@ describe("ResponseBody.readLimitedText", () => {
 					Option.fromUndefinedOr(spans.find((s) => s.name === "effected.http.ResponseBody.readLimitedText")),
 				),
 			);
+		}),
+	);
+});
+
+describe("a read's span holds neither the live request nor the body", () => {
+	const TOKEN = "ghs_s3cretBearerToken4f1d9c";
+	const IN_PATH = "s3cretPathSegment7e2a";
+	const BODY = "s3cretBodyText0b5e";
+	const SECRETS = [TOKEN, IN_PATH, BODY];
+
+	const withToken = HttpClientRequest.get(`https://example.test/hook/${IN_PATH}`).pipe(
+		HttpClientRequest.bearerToken(TOKEN),
+	);
+
+	/** Every string and byte reachable from `value`: core redacts a request's headers when it renders, not in a walk. */
+	const reachable = (value: unknown, seen = new Set<unknown>()): ReadonlyArray<string> => {
+		if (typeof value === "string") return [value];
+		if (typeof value !== "object" || value === null || seen.has(value)) return [];
+		seen.add(value);
+		if (value instanceof Uint8Array) return [new TextDecoder().decode(value)];
+		return Reflect.ownKeys(value).flatMap((key) => {
+			const descriptor = Object.getOwnPropertyDescriptor(value, key);
+			return descriptor !== undefined && "value" in descriptor ? reachable(descriptor.value, seen) : [];
+		});
+	};
+
+	/** Everything a tracer may record of a value, by walking it or rendering it. */
+	const renderings = (value: unknown): string =>
+		[...reachable(value), inspect(value, { depth: null, showHidden: true }), JSON.stringify(value)].join("\n");
+
+	const reads = {
+		readLimited: (message: HttpClientResponse.HttpClientResponse) =>
+			Effect.map(ResponseBody.readLimited(message, { maxBytes: 64 }), (body) => new TextDecoder().decode(body)),
+		readLimitedText: (message: HttpClientResponse.HttpClientResponse) =>
+			ResponseBody.readLimitedText(message, { maxBytes: 64 }),
+	};
+
+	const spanExit = (name: string, spans: ReadonlyArray<CapturedSpan>) => {
+		const span = spans.find((each) => each.name === `effected.http.ResponseBody.${name}`);
+		if (span === undefined || Option.isNone(span.exit)) return assert.fail("the span did not end");
+		return span.exit.value;
+	};
+
+	for (const name of ["readLimited", "readLimitedText"] as const) {
+		it.effect(`${name}: a stream that breaks ends the span without the request, and the caller gets core's error`, () =>
+			Effect.gen(function* () {
+				const broken = new ReadableStream<Uint8Array>({
+					start: (controller) => controller.error(new Error(`reset while reading ${BODY}`)),
+				});
+				const { exit: ran, spans } = yield* SpanCapture.run(
+					reads[name](HttpClientResponse.fromWeb(withToken, new Response(broken))),
+				);
+				const error = yield* Effect.flip(ran);
+				if (!HttpClientError.isHttpClientError(error)) return assert.fail("expected core's HttpClientError");
+				// The control: the caller's error is core's own, live request and all.
+				assert.strictEqual(error.request.headers.authorization, `Bearer ${TOKEN}`);
+				for (const secret of SECRETS) assert.include(renderings(error), secret);
+				assert.strictEqual(error.reason._tag, "DecodeError");
+
+				const exit = spanExit(name, spans);
+				if (Exit.isSuccess(exit)) return assert.fail("the span ended as a success");
+				assert.isTrue(Exit.hasFails(exit));
+				const text = `${renderings(exit)}\n${Cause.pretty(exit.cause)}`;
+				assert.include(text, "HttpClientError", "the span still says what kind of failure it was");
+				assert.include(text, "DecodeError");
+				for (const secret of SECRETS) assert.notInclude(text, secret);
+			}),
+		);
+
+		it.effect(`${name}: a read that succeeds ends the span without the body`, () =>
+			Effect.gen(function* () {
+				const { exit: ran, spans } = yield* SpanCapture.run(
+					reads[name](HttpClientResponse.fromWeb(withToken, new Response(BODY))),
+				);
+				assert.strictEqual(yield* ran, BODY);
+				const exit = spanExit(name, spans);
+				assert.isTrue(Exit.isSuccess(exit));
+				assert.notInclude(renderings(exit), BODY);
+			}),
+		);
+	}
+
+	it.effect("this package's own failures reach the span as they are", () =>
+		Effect.gen(function* () {
+			const { exit: ran, spans } = yield* SpanCapture.run(
+				ResponseBody.readLimited(HttpClientResponse.fromWeb(withToken, new Response(BODY)), { maxBytes: 1 }),
+			);
+			const error = yield* Effect.flip(ran);
+			assert.instanceOf(error, HttpBodyTooLargeError);
+			assert.strictEqual(yield* Effect.flip(spanExit("readLimited", spans)), error);
+		}),
+	);
+
+	it.effect("a message whose stream fails with a value of its own gives the caller that value", () =>
+		Effect.gen(function* () {
+			const message = {
+				headers: {},
+				stream: Stream.fail(TOKEN),
+			} as unknown as HttpIncomingMessage.HttpIncomingMessage<string>;
+			const { exit: ran, spans } = yield* SpanCapture.run(ResponseBody.readLimited(message, { maxBytes: 1 }));
+			assert.strictEqual(yield* Effect.flip(ran), TOKEN);
+			assert.notInclude(renderings(spanExit("readLimited", spans)), TOKEN);
+		}),
+	);
+
+	it.effect("a failure that cannot be read reaches the caller as itself, and the span as a stand-in", () =>
+		Effect.gen(function* () {
+			const hostile = (): never => {
+				throw new Error(TOKEN);
+			};
+			const withGetter = (key: string) => Object.defineProperty(new Error("boom"), key, { get: hostile });
+			const failures: ReadonlyArray<object> = [
+				...["reason", "_tag", "name"].map(withGetter),
+				Object.assign(new Error("boom"), { reason: withGetter("_tag") }),
+				// Not a throwing `has` too: core's own stream asks that of every failure, and dies on it.
+				new Proxy({}, { getPrototypeOf: hostile }),
+			];
+			for (const failure of failures) {
+				const message = {
+					headers: {},
+					stream: Stream.fail(failure),
+				} as unknown as HttpIncomingMessage.HttpIncomingMessage<object>;
+				for (const name of ["readLimited", "readLimitedText"] as const) {
+					const read: Effect.Effect<unknown, unknown> = ResponseBody[name](message, { maxBytes: 1 });
+					const { exit: ran, spans } = yield* SpanCapture.run(read);
+					if (Exit.isSuccess(ran)) return assert.fail("expected a failure");
+					assert.isFalse(Exit.hasDies(ran), "a typed failure, not a defect");
+					// By identity, not `assert.strictEqual`, which reads the value to print it.
+					assert.isTrue(Option.getOrUndefined(Cause.findErrorOption(ran.cause)) === failure);
+					const exit = spanExit(name, spans);
+					assert.isTrue(Exit.hasFails(exit));
+					const text = renderings(exit);
+					assert.include(text, "the message body could not be read");
+					assert.notInclude(text, TOKEN);
+				}
+			}
+		}),
+	);
+
+	it.effect("a defect of the stream is withheld from the span and dies for the caller unchanged", () =>
+		Effect.gen(function* () {
+			const defect = new Error(`stream broke on Bearer ${TOKEN}`);
+			const message = {
+				headers: {},
+				stream: Stream.die(defect),
+			} as unknown as HttpIncomingMessage.HttpIncomingMessage<never>;
+			const { exit: ran, spans } = yield* SpanCapture.run(ResponseBody.readLimited(message, { maxBytes: 1 }));
+			if (Exit.isSuccess(ran)) return assert.fail("expected a defect");
+			assert.strictEqual(Cause.squash(ran.cause), defect);
+			const exit = spanExit("readLimited", spans);
+			assert.isTrue(Exit.hasDies(exit));
+			assert.notInclude(renderings(exit), TOKEN);
 		}),
 	);
 });

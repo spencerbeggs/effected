@@ -148,6 +148,22 @@ describe("NpmRegistry keeps no credential on a failure", () => {
 			}),
 		);
 	}
+
+	it.effect("a body that is not JSON is quoted nowhere in the decode failure", () =>
+		Effect.gen(function* () {
+			const { client } = recording(() => ({ status: 200, raw: "npm_BODYs3cret0f3e2d1c" }));
+			const error = yield* failureOf(client);
+			assert.strictEqual(error.kind, "decode");
+			const strings = [
+				...reachableStrings(error),
+				String(error),
+				inspect(error, { depth: 12, showHidden: true }),
+				Cause.pretty(Cause.fail(error)),
+			];
+			for (const s of strings) assert.notInclude(s, "npm_BODY");
+			assert.isTrue(strings.some((s) => s.includes("SyntaxError: invalid JSON")));
+		}),
+	);
 });
 
 describe("RegistryReadError keeps no registry userinfo", () => {

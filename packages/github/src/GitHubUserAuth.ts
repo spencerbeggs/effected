@@ -406,11 +406,10 @@ export class GitHubUserAuth extends Context.Service<GitHubUserAuth, GitHubUserAu
 	 * (`HttpClient.filterStatusOk`) is tolerated: the refusal is read back as the
 	 * response it carried.
 	 *
-	 * Each request also produces core's HTTP client span, under the service's own
-	 * span; an application turns it off with core's
-	 * `HttpClient.TracerDisabledWhen`. With a client that does not follow
-	 * redirects itself, each redirect hop counts as an attempt in the HTTP
-	 * metrics.
+	 * Each call is one span, the service's own, with the response status. Core's
+	 * HTTP client span is not recorded: it would hold the client secret and the
+	 * tokens. With a client that does not follow redirects itself, each redirect
+	 * hop counts as an attempt in the HTTP metrics.
 	 *
 	 * Bad wiring — an empty client id, a URL that does not parse or is not
 	 * `http(s)`, an api-version that is not `YYYY-MM-DD`, a timeout that is not
@@ -731,6 +730,10 @@ const makeUserAuth = (
 							}),
 						),
 					),
+					// Core's client span ends with the response, whose body is the tokens, and holds the request, whose form,
+					// body or Basic header is a credential. So it is not recorded, and the operation's own span is what
+					// times the request.
+					Effect.withTracerEnabled(false),
 				);
 				yield* Effect.annotateCurrentSpan({ "http.response.status_code": reply.status });
 				return reply;

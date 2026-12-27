@@ -203,6 +203,18 @@ describe("effected schema", () => {
 		}),
 	);
 
+	it.effect("--log-level debug keeps the whole load failure, its stack included, on stderr", () =>
+		Effect.gen(function* () {
+			const { code, err } = yield* runCli([...schema("build"), "--log-level", "debug"], {
+				deps: depsFor(basicConfig(), { importModule: () => Promise.reject(new Error("boom\n    at somewhere")) }),
+				seed: { [CONFIG_PATH]: "" },
+			});
+			assert.strictEqual(code, 2);
+			assert.include(report(err), "the schemastore config failed to load: ");
+			assert.include(report(err), "at somewhere");
+		}),
+	);
+
 	it.effect("a version mismatch exits 2 naming both versions, and writes nothing", () =>
 		Effect.gen(function* () {
 			const { code, out, err, volume } = yield* runCli(schema("build"), {
@@ -547,6 +559,23 @@ describe("effected schema", () => {
 				env: { GITHUB_STEP_SUMMARY: "/summary.md" },
 			});
 			assert.include(volume.text("/summary.md") ?? "", "### effected schema check");
+		}),
+	);
+
+	it.effect("a summary that cannot be written warns with its reason on stderr, and the run goes on", () =>
+		Effect.gen(function* () {
+			const { code, err, out } = yield* runCli(schema("check"), {
+				deps,
+				// The parent is a file, so the volume refuses the summary's path by itself.
+				seed: { [CONFIG_PATH]: "", "/summary": "a file" },
+				env: { GITHUB_STEP_SUMMARY: "/summary/step.md" },
+			});
+			assert.strictEqual(code, 1, "the check's own verdict: the document does not exist yet");
+			const warning = "StepSummary.append: could not update GITHUB_STEP_SUMMARY: ";
+			const line = err.find((entry) => entry.startsWith(warning));
+			assert.isDefined(line, report(err));
+			assert.match(line ?? "", /ENOTDIR|not a directory/i);
+			assert.notInclude(report(out), "GITHUB_STEP_SUMMARY");
 		}),
 	);
 

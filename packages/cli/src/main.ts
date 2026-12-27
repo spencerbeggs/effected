@@ -6,7 +6,7 @@
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { CliAudience, CliLogger, CliRuntime } from "@effected/cli-kit";
+import { CliAudience, CliRuntime } from "@effected/cli-kit";
 import type { Distribution } from "@effected/kit";
 import type { Layer } from "effect";
 import type { CliOutput } from "effect/cli";
@@ -52,9 +52,6 @@ export const mainOptions = {
 	env: { appModule: import.meta.url },
 } as const;
 
-/** stdout is the report and nothing else, so every log level goes to stderr. */
-const logger = CliLogger.layer({ stderrFrom: "All" });
-
 /**
  * The `effected` program under `CliRuntime.main`, over `platform`: what
  * {@link main} runs with the Node services, and what a test runs over a test
@@ -64,8 +61,8 @@ const logger = CliLogger.layer({ stderrFrom: "All" });
  */
 export const run = <RP, EP>(options: MainOptions, deps: CommandDeps, platform: Layer.Layer<RP, EP>) =>
 	CliRuntime.main(CliAudience.run(makeRootCommand(deps), { version: CLI_VERSION }), {
+		// The default logger, `CliLogger.layer()`: stdout is the report and nothing else, so every log level goes to stderr.
 		platform,
-		logger,
 		distribution: options.distribution ?? null,
 		exitCode: mainOptions.exitCode,
 		// A usage error's help goes to stderr beside the parse errors; an explicit

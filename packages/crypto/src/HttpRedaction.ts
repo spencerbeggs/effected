@@ -160,55 +160,141 @@ const REASON_TAGS: ReadonlySet<unknown> = new Set([
 // A bare reason (`error.reason`) kept on its own still holds the live request.
 const isReason = (u: unknown): u is HttpClientError.HttpClientErrorReason =>
 	Predicate.hasProperty(u, "_tag") &&
-	REASON_TAGS.has(u._tag) &&
-	Predicate.hasProperty(u, "request") &&
-	HttpClientRequest.isHttpClientRequest(u.request);
+	REASON_TAGS.has(read(u, "_tag")) &&
+	HttpClientRequest.isHttpClientRequest(read(u, "request"));
 
 const MAX_CAUSE_DEPTH = 8;
+
+const UNREADABLE = "a value that could not be read";
+
+// A kept cause is whatever was thrown, and reading it can throw: a hostile
+// getter, a revoked proxy, or a platform accessor that checks its receiver
+// (`DOMException.prototype.name`). A scrub that throws turns a typed failure
+// into a defect, so every read of a foreign value goes through here.
+const attempt = <A, B>(read: () => A, fallback: B): A | B => {
+	try {
+		return read();
+	} catch {
+		return fallback;
+	}
+};
+
+const read = (value: object, key: string): unknown =>
+	attempt(() => (value as Readonly<Record<string, unknown>>)[key], undefined);
+
+const readString = (value: object, key: string): string | undefined => {
+	const field = read(value, key);
+	return typeof field === "string" ? field : undefined;
+};
+
+// Defined, never assigned: an assignment throws where the prototype has a
+// getter and no setter, as `DOMException.prototype` does for `name`.
+const define = (target: object, key: string, value: unknown, enumerable: boolean): void => {
+	Object.defineProperty(target, key, { value, enumerable, writable: true, configurable: true });
+};
+
+// By name, so a `SyntaxError` thrown in another realm is one too.
+const isSyntaxError = (u: unknown): u is object =>
+	attempt(() => u instanceof SyntaxError, false) ||
+	(typeof u === "object" && u !== null && read(u, "name") === "SyntaxError");
+
+// V8's one wording for text that stops early; it quotes nothing.
+const JSON_ENDED_EARLY = "Unexpected end of JSON input";
+const JSON_POSITION = / at position \d+(?: \(line \d+ column \d+\))?$/;
+
+// The message of a `JSON.parse` failure quotes the text it refused, and for a
+// response that text is the body: V8 quotes about ten characters, or all of a
+// short text, and JavaScriptCore a whole word. So no wording is kept but the
+// position, which is only digits, and the fixed one above.
+const syntaxError = (input: object): SyntaxError => {
+	const quoted = readString(input, "message") ?? "";
+	const copy = new SyntaxError(
+		quoted === JSON_ENDED_EARLY
+			? quoted
+			: `${/json/i.test(quoted) ? "invalid JSON" : "invalid syntax"}${JSON_POSITION.exec(quoted)?.[0] ?? ""}`,
+	);
+	// The stack repeats the message, over several lines when the quoted text has
+	// them. It is cut off only where it is exactly the header, and a stack that
+	// starts otherwise is dropped, since its text cannot be told from its frames.
+	const header = `SyntaxError: ${quoted}`;
+	const stack = readString(input, "stack");
+	const frames = stack?.startsWith(header) ? text(stack.slice(header.length)) : "";
+	define(copy, "stack", `SyntaxError: ${copy.message}${frames}`, false);
+	return copy;
+};
+
+// How to copy a value this module knows the shape of, or `undefined` for one it does not.
+const copierOf = (value: unknown, depth: number): (() => unknown) | undefined => {
+	if (HttpClientError.isHttpClientError(value)) return () => error(value, depth);
+	if (HttpClientRequest.isHttpClientRequest(value)) return () => request(value);
+	if (isResponse(value)) return () => response(value);
+	if (isSyntaxError(value)) return () => syntaxError(value);
+	if (isReason(value)) return () => reason(value, depth);
+	return undefined;
+};
+
+// The redacted copy of a value `copierOf` knows, or `undefined`. One that
+// cannot be copied is replaced, never handed back: it may hold a credential.
+// So is one `copierOf` cannot ask about. Its field reads are guarded, so only
+// a proxy gets there: a revoked one, or one that throws on `in` and may still
+// answer a read of the request it hides.
+const known = (value: unknown, depth: number): unknown => {
+	const copy = attempt(
+		() => copierOf(value, depth),
+		() => undefined,
+	);
+	return copy === undefined ? undefined : (attempt(copy, undefined) ?? new Error(UNREADABLE));
+};
 
 const foreign = (value: unknown, depth: number): unknown => {
 	if (typeof value === "string") return text(value);
 	if (value === null || typeof value !== "object") return value;
 	if (depth >= MAX_CAUSE_DEPTH) return undefined;
-	if (HttpClientError.isHttpClientError(value)) return error(value, depth + 1);
-	if (HttpClientRequest.isHttpClientRequest(value)) return request(value);
-	if (isResponse(value)) return response(value);
-	if (isReason(value)) return reason(value, depth + 1);
-	const source = value as Record<string, unknown>;
-	// Same prototype, so `instanceof TypeError` still answers as it did.
-	const copy: Error =
-		value instanceof Error ? Object.create(Object.getPrototypeOf(value)) : new Error(text(safeString(value)));
-	if (value instanceof Error) {
-		Object.defineProperty(copy, "message", { value: text(value.message), writable: true, configurable: true });
-		if (value.name !== Object.getPrototypeOf(value)?.name) copy.name = value.name;
-		if (value.stack !== undefined) {
-			Object.defineProperty(copy, "stack", { value: text(value.stack), writable: true, configurable: true });
-		}
+	return known(value, depth + 1) ?? attempt(() => rebuilt(value, depth), undefined) ?? new Error(UNREADABLE);
+};
+
+// An empty error for `value`'s fields to be written on. It has the same
+// prototype, so `instanceof TypeError` still answers as it did.
+const shell = (value: Error, message: string): Error => {
+	const prototype = Object.getPrototypeOf(value);
+	// A `DOMException` (the `AbortError` an aborted fetch rejects with) is built
+	// by its constructor: its accessors throw on an object that was not.
+	if (attempt(() => value instanceof DOMException, false)) {
+		return Object.setPrototypeOf(new DOMException(message, text(readString(value, "name") ?? "Error")), prototype);
 	}
-	// Keep the primitive facts a human debugs a transport failure with
-	// (`code`, `errno`, `syscall`, `address`, `port`); drop every object.
-	for (const [key, field] of Object.entries(source)) {
-		if (key === "message" || key === "stack" || key === "cause") continue;
-		if (typeof field === "string") (copy as unknown as Record<string, unknown>)[key] = text(field);
-		else if (Predicate.isNumber(field) || Predicate.isBoolean(field)) {
-			(copy as unknown as Record<string, unknown>)[key] = field;
-		}
-	}
-	if ("cause" in source && source.cause !== undefined) {
-		const nested = foreign(source.cause, depth + 1);
-		if (nested !== undefined)
-			Object.defineProperty(copy, "cause", { value: nested, enumerable: true, writable: true, configurable: true });
-	}
+	const copy: Error = Object.create(prototype);
+	define(copy, "message", message, false);
 	return copy;
 };
 
-const safeString = (value: object): string => {
-	try {
-		return String(value);
-	} catch {
-		return Object.prototype.toString.call(value);
+const rebuilt = (value: object, depth: number): Error => {
+	const isError = value instanceof Error;
+	const copy = isError ? shell(value, text(readString(value, "message") ?? "")) : new Error(text(safeString(value)));
+	if (isError) {
+		const name = readString(value, "name");
+		if (name !== undefined && name !== read(copy, "name")) define(copy, "name", text(name), true);
+		const stack = readString(value, "stack");
+		if (stack !== undefined) define(copy, "stack", text(stack), false);
 	}
+	// Keep the primitive facts a human debugs a transport failure with
+	// (`code`, `errno`, `syscall`, `address`, `port`); drop every object.
+	for (const key of Object.keys(value)) {
+		if (key === "message" || key === "stack" || key === "cause") continue;
+		const field = read(value, key);
+		if (typeof field === "string") define(copy, key, text(field), true);
+		else if (Predicate.isNumber(field) || Predicate.isBoolean(field)) define(copy, key, field, true);
+	}
+	const cause = read(value, "cause");
+	const nested = cause === undefined ? undefined : foreign(cause, depth + 1);
+	if (nested !== undefined) define(copy, "cause", nested, true);
+	return copy;
 };
+
+const safeString = (value: object): string =>
+	attempt(
+		() => String(value),
+		attempt(() => Object.prototype.toString.call(value), UNREADABLE),
+	);
 
 const optional = <K extends string, V>(key: K, value: V | undefined): { readonly [P in K]?: V } =>
 	(value === undefined ? {} : { [key]: value }) as { readonly [P in K]?: V };
@@ -238,7 +324,12 @@ const reason = (input: HttpClientError.HttpClientErrorReason, depth: number): Ht
 };
 
 const error = (input: HttpClientError.HttpClientError, depth = 0): HttpClientError.HttpClientError =>
-	new HttpClientError.HttpClientError({ reason: reason(input.reason, depth) });
+	attempt(() => new HttpClientError.HttpClientError({ reason: reason(input.reason, depth) }), undefined) ??
+	// Only a malformed or hostile error gets here. It keeps nothing of the
+	// input, and stays the type the caller's error channel says.
+	new HttpClientError.HttpClientError({
+		reason: new HttpClientError.TransportError({ request: HttpClientRequest.empty, description: UNREADABLE }),
+	});
 
 /**
  * Credential-free copies of core HTTP client values, for keeping as an error's
@@ -271,7 +362,16 @@ const error = (input: HttpClientError.HttpClientError, depth = 0): HttpClientErr
  * answers — with its message and stack passed through
  * {@link HttpRedaction.text} and its primitive fields (`code`, `errno`,
  * `syscall`, `port`) kept; object-valued fields are dropped, since nothing
- * can vouch for what they hold.
+ * can vouch for what they hold. A `DOMException` stays one, so the
+ * `AbortError` of an aborted request keeps its name and code.
+ *
+ * A `SyntaxError`, which core's `json` keeps when a body is not JSON, quotes
+ * the start of that body in its message and its stack: ten characters of a
+ * token, or all of a short one. Its copy is a `SyntaxError` that quotes
+ * nothing and keeps the stack's frames. It says `invalid JSON`, with the
+ * position when the engine gave one, `Unexpected end of JSON input` unchanged
+ * for text that stops early, or `invalid syntax` when the original message
+ * does not mention JSON.
  *
  * Pure and dependency-free beyond core `effect/http`: no `node:` import, so
  * it runs on Cloudflare Workers.
@@ -339,22 +439,27 @@ export class HttpRedaction {
 	 * A copy of an `HttpClientError` whose request, response and nested cause
 	 * are all redacted copies. Its `_tag`, reason `_tag`, status and message
 	 * shape are unchanged.
+	 *
+	 * @remarks
+	 * It never throws. An error whose request or reason cannot be read is
+	 * replaced by a `TransportError` that says so and keeps nothing of it.
 	 */
 	static readonly error: (error: HttpClientError.HttpClientError) => HttpClientError.HttpClientError = (input) =>
 		error(input);
 
 	/**
 	 * Sanitize a value about to be kept as a `cause`: an `HttpClientError`,
-	 * one of its reasons, a request or a response becomes its redacted copy.
+	 * one of its reasons, a request or a response becomes its redacted copy,
+	 * and a `SyntaxError`, which `JSON.parse` throws with a piece of its input
+	 * in the message, becomes one that quotes nothing.
 	 * Anything else — a `SchemaError`, a kit error, a plain `Error`, a string
 	 * — is returned unchanged, by identity, so the call is safe at a site
 	 * whose cause is only sometimes an HTTP value.
+	 *
+	 * @remarks
+	 * It never throws. An HTTP value that cannot be read (a getter that throws,
+	 * say) is replaced by an `Error` that says so and keeps nothing of it, and
+	 * so is a proxy that will not say whether it is one.
 	 */
-	static readonly cause = (cause: unknown): unknown => {
-		if (HttpClientError.isHttpClientError(cause)) return error(cause);
-		if (HttpClientRequest.isHttpClientRequest(cause)) return request(cause);
-		if (isResponse(cause)) return response(cause);
-		if (isReason(cause)) return reason(cause, 0);
-		return cause;
-	};
+	static readonly cause = (cause: unknown): unknown => known(cause, 0) ?? cause;
 }

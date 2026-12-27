@@ -22,10 +22,10 @@ sources:
     resource: ../../packages/github/__test__/fixtures.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T20:10:08Z
+  at: 2026-12-27T01:28:50Z
 x-okfit-integrity:
   generated:
-    body: f390c9af780f7614
+    body: 78eee9611f7ed0ba
 ---
 
 # @effected/github sends every request through the application's HttpClient
@@ -110,9 +110,13 @@ rather than keep two raw-`fetch` paths.[^owner-ruling]
   `HttpMetrics.instrument` (see
   [outbound HTTP helpers live in `@effected/http`](outbound-http-helpers-in-http.md)).
 - Each attempt also emits core's HTTP client span under the package's own
-  span, except the two requests of `WorkflowArtifact.download`. Their spans
-  would end with a response or an error that holds a signed address, and
-  redacting the `location` attribute does not reach that exit.
+  span, except where the exchange itself is a credential. The two requests of
+  `WorkflowArtifact.download` have none: their spans would end with a response
+  or an error that holds a signed address, and redacting the `location`
+  attribute does not reach that exit. Neither do `GitHubApp.token` and
+  `GitHubApp.revoke`, nor any `GitHubUserAuth` request, whose response holds the
+  minted tokens or whose request holds the client secret or the token it
+  revokes. The operation's own span still times each one.
 - A transport failure's message is fixed text, not the platform's cause
   message: a deliberate diagnostic loss, for credential safety.
 - Tests drive the real path through core's `FetchHttpClient.layer` over a

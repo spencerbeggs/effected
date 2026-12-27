@@ -63,6 +63,8 @@ const copy = (value: unknown, depth: number): unknown => {
 	if (typeof value === "string") return HttpRedaction.text(value);
 	if (value === null || typeof value !== "object") return value;
 	if (depth >= MAX_DEPTH) return undefined;
+	// `JSON.parse` quotes the text it refuses, here a response body.
+	if (value instanceof SyntaxError) return HttpRedaction.cause(value);
 	const source = value as Record<string, unknown>;
 	// Same prototype, so `instanceof RequestError` still answers as it did.
 	const out: Error =

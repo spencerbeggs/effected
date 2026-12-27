@@ -1,6 +1,7 @@
 import { CommandNeutralizer } from "@effected/github-commands";
+import { ErrorText } from "@effected/kit";
 import type { Fiber, Layer } from "effect";
-import { Console, LogLevel, Logger, References } from "effect";
+import { Cause, Console, LogLevel, Logger, References } from "effect";
 import { sanitize } from "./Fmt.js";
 import { TrustedLine, sanitizeParts, underActionsIn } from "./internal/logSafety.js";
 
@@ -29,6 +30,21 @@ export interface CliLoggerOptions {
 	 */
 	readonly render?: ((message: unknown) => string) | undefined;
 	/**
+	 * Whether to write an entry's cause after its message, as `message: reason`. Defaults to `true`.
+	 *
+	 * @remarks
+	 * `Effect.logWarning("could not save", cause)` puts a failure in the entry's cause, apart from its message, so a
+	 * redactor can rewrite it. The reason is text alone, read as `Fmt.errorText` reads it: each failure's or defect's
+	 * messages along its `cause` chain, never a stack trace, with several reasons joined by `; `. It is sanitised as the
+	 * message is. A cause that is empty, or is only an interruption, adds nothing, and an entry logged with no message
+	 * is its reason alone.
+	 *
+	 * `render` is given the message and never the cause, and the reason follows what it returns. Pass `false` when that
+	 * would spoil the line, such as a `render` whose output a program parses, or when a failure's text must not reach
+	 * the output.
+	 */
+	readonly cause?: boolean | undefined;
+	/**
 	 * The level at and above which output goes to stderr. Defaults to `"All"`,
 	 * so every log level is a diagnostic and stdout carries only what the
 	 * program writes with `Console.log`.
@@ -43,6 +59,10 @@ export interface CliLoggerOptions {
 
 const defaultRender = (message: unknown): string =>
 	Array.isArray(message) ? message.map(String).join(" ") : String(message);
+
+/** What an entry's cause adds to its line, sanitised: `""` for an empty cause, or one that is only an interruption. */
+const reasonOf = (cause: Cause.Cause<unknown>): string =>
+	cause.reasons.every(Cause.isInterruptReason) ? "" : sanitize(ErrorText.of(cause));
 
 /**
  * A `Logger` that renders CLI output rather than service logs: no timestamp, level or fiber id, with every level
@@ -68,12 +88,12 @@ const defaultRender = (message: unknown): string =>
  * @example
  * ```ts
  * import { CliLogger } from "@effected/cli-kit"
- * import { Console, Effect } from "effect"
+ * import { Cause, Console, Effect } from "effect"
  *
  * const program = Effect.gen(function* () {
  *   yield* Effect.log("synced 3 repos")    // stderr, no timestamp — a diagnostic
  *   yield* Console.log("3 repos synced")   // stdout — the program's actual output
- *   yield* Effect.logError("one failed")   // stderr
+ *   yield* Effect.logError("one failed", Cause.fail(new Error("timed out"))) // stderr: one failed: timed out
  * })
  *
  * program.pipe(Effect.provide(CliLogger.layer()))
@@ -127,7 +147,7 @@ export const makeCliLogger = (
 	const render = custom ?? defaultRender;
 	const stderrFrom = options.stderrFrom ?? "All";
 
-	return Logger.make<unknown, void>(({ fiber, logLevel, message }) => {
+	return Logger.make<unknown, void>(({ cause, fiber, logLevel, message }) => {
 		const console = fiber.getRef(Console.Console);
 
 		// `LogToStderr` is core's own reference and its own loggers honour it, so
@@ -149,11 +169,14 @@ export const makeCliLogger = (
 		// A line the kit already rendered (the failure report) keeps the escapes it painted; everything else is a
 		// program's own text, sanitised before it is written, and the runner never reads it as a command.
 		const trusted = fiber.getRef(TrustedLine);
-		const rendered = trusted
+		const text = trusted
 			? render(message)
 			: custom === undefined
 				? sanitize(render(message))
 				: render(sanitizeParts(message));
-		write(underActions(fiber) ? CommandNeutralizer.text(rendered) : rendered);
+		// The cause as this logger was handed it, so a redactor in front of it has already run.
+		const reason = options.cause === false ? "" : reasonOf(cause);
+		const line = text === "" || reason === "" ? text + reason : `${text}: ${reason}`;
+		write(underActions(fiber) ? CommandNeutralizer.text(line) : line);
 	});
 };
