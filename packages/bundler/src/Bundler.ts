@@ -359,6 +359,29 @@ function validateCopy(config: PackageBuildConfig, hasJsEntries: boolean, path: P
 	}
 }
 
+/** Refuses `declarations = "modules"` beside a setting that inlines another package, which a per-module tree cannot hold. */
+function validateDeclarations(config: PackageBuildConfig): void {
+	if (config.declarations !== "modules") return;
+	const tables = [
+		{ prefix: "", table: config },
+		...config.overrides.map((table, index) => ({ prefix: `overrides[${index}].`, table })),
+	];
+	for (const { prefix, table } of tables) {
+		const inlining = [
+			["bundle", (table.bundle ?? []).length > 0],
+			["bundledPackages", (table.bundledPackages ?? []).length > 0],
+			["bundleNodeModules", table.bundleNodeModules === true],
+		] as const;
+		for (const [key, inlines] of inlining) {
+			if (!inlines) continue;
+			throw new BuildConfigError({
+				path: `${prefix}${key}`,
+				reason: `declarations = "modules" writes one .d.ts per source module and cannot inline another package. Remove ${key}, or set declarations = "rollup".`,
+			});
+		}
+	}
+}
+
 /** Whether `publishConfig` publishes the package, whatever the source manifest's `private` says. */
 const isPublicPublish = (publishConfig: unknown): boolean =>
 	typeof publishConfig === "object" &&
@@ -592,6 +615,7 @@ const runBuild = Effect.fnUntraced(function* (
 			}
 
 			validateCopy(config, hasJsEntries, path);
+			validateDeclarations(config);
 
 			const { partitions, baseEntries, dualExports, subdirExports } = partitionOverrides(
 				config,
@@ -654,6 +678,7 @@ const runBuild = Effect.fnUntraced(function* (
 					...(manifestVersion !== undefined ? { manifestVersion } : {}),
 					format: config.format,
 					emitDts: config.emitDts,
+					declarations: config.declarations,
 					emitDeclarations: true,
 					collector,
 					pluginTimings,
@@ -741,9 +766,11 @@ const runBuild = Effect.fnUntraced(function* (
 			}
 
 			// Strip declaration source maps from the published dirs. The meta pass reads them for original-source
-			// positions, so this runs after it, but they reference sources the tarball does not ship.
+			// positions, so this runs after it, but they reference sources the tarball does not ship. A rollup build's files
+			// keep the comment naming the map.
 			progress.phase = "dts";
-			for (const g of groups) yield* removeDeclarationMaps(join(cwd, "dist", "prod", g.id, "pkg"));
+			const dropComments = config.declarations === "modules";
+			for (const g of groups) yield* removeDeclarationMaps(join(cwd, "dist", "prod", g.id, "pkg"), { dropComments });
 
 			// The SEA step: compile the binary into each group's pkg/bin. It runs after the library build so that build's
 			// clean cannot wipe the binary. An exe-only package ran no JS pass, so its manifest is emitted here.

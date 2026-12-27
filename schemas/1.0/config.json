@@ -95,6 +95,24 @@
 					"description": "Runs the declaration pass and, with it, the meta pass. false is for JS-only artifacts; meta = false disables only the API model.",
 					"default": true
 				},
+				"declarations": {
+					"type": "string",
+					"enum": [
+						"rollup",
+						"modules"
+					],
+					"title": "Declarations mode",
+					"description": "How the published .d.ts files are laid out: rolled up per entry, or one per source module so entries share their declarations. modules refuses bundle, bundledPackages and bundleNodeModules.",
+					"default": "rollup",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"One self-contained .d.ts per entry.",
+								"One .d.ts per source module, so entries share their declarations. Refuses bundle, bundledPackages and bundleNodeModules."
+							]
+						}
+					}
+				},
 				"define": {
 					"type": "object",
 					"additionalProperties": {

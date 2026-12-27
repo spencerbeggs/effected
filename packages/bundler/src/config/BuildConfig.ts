@@ -49,6 +49,36 @@ export const BuildPlatform = Schema.Literals(["node", "browser", "neutral"]).ann
 export type BuildPlatform = typeof BuildPlatform.Type;
 
 /**
+ * How the declaration pass lays out the published `.d.ts` files.
+ *
+ * @remarks
+ * `"rollup"` writes one self-contained file per entry. A class two entries reach is then declared twice, and
+ * TypeScript refuses one where the other is expected when it has a private member. `"modules"` writes one file per
+ * source module, so every entry shares one declaration.
+ *
+ * @public
+ */
+export const DeclarationsMode = Schema.Literals(["rollup", "modules"]).annotate({
+	title: "Declarations mode",
+	description: "How the declaration pass lays out the published .d.ts files: rollup or modules.",
+	"x-taplo": {
+		docs: {
+			enumValues: [
+				"One self-contained .d.ts per entry.",
+				"One .d.ts per source module, so entries share their declarations. Refuses bundle, bundledPackages and bundleNodeModules.",
+			],
+		},
+	},
+});
+
+/**
+ * The decoded type of {@link (DeclarationsMode:variable)}.
+ *
+ * @public
+ */
+export type DeclarationsMode = typeof DeclarationsMode.Type;
+
+/**
  * Format and bundling settings pinned to some of a package's export paths, layered onto the base build.
  *
  * @remarks
@@ -559,6 +589,20 @@ export class PackageBuildConfig extends Schema.Class<PackageBuildConfig>("Packag
 				"Runs the declaration pass and, with it, the meta pass. false is for JS-only artifacts; meta = false disables only the API model.",
 			default: true,
 		}).pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+		/**
+		 * Whether the published `.d.ts` files are rolled up per entry (`"rollup"`) or written one per source module
+		 * (`"modules"`).
+		 *
+		 * @remarks
+		 * `"modules"` declares each class once however many entries reach it. It cannot absorb another package's
+		 * declarations, so it fails validation beside `bundle`, `bundledPackages` or `bundleNodeModules`, here or in an
+		 * override.
+		 */
+		declarations: DeclarationsMode.annotate({
+			description:
+				"How the published .d.ts files are laid out: rolled up per entry, or one per source module so entries share their declarations. modules refuses bundle, bundledPackages and bundleNodeModules.",
+			default: "rollup",
+		}).pipe(Schema.withDecodingDefaultKey(Effect.succeed("rollup" as const))),
 		/**
 		 * Compile-time global replacements forwarded to the build's `define`.
 		 *
