@@ -146,6 +146,28 @@ describe("JsoncFormatter", () => {
 		});
 	});
 
+	describe("the Unicode separators end a line, as the scanner reads them", () => {
+		for (const [name, separator] of [
+			["U+2028", "\u2028"],
+			["U+2029", "\u2029"],
+		] as const) {
+			const text = `{"a":1, // x${separator}/* y${separator}z */${separator}"b":2}`;
+
+			it.effect(`keeps a block comment out of the line comment before ${name}`, () =>
+				Effect.gen(function* () {
+					const out = JsoncFormatter.formatToString(text);
+					assert.strictEqual(out, `{\n  "a": 1,\n  // x\n  /* y${separator}z */\n  "b": 2\n}`);
+					assert.deepStrictEqual(yield* Jsonc.parse(out), { a: 1, b: 2 });
+				}),
+			);
+
+			it(`formatting twice is formatting once: ${name}`, () => {
+				const once = JsoncFormatter.formatToString(text);
+				assert.strictEqual(JsoncFormatter.formatToString(once), once);
+			});
+		}
+	});
+
 	describe("options", () => {
 		it("accepts a plain object literal", () => {
 			assert.strictEqual(

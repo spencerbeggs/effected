@@ -8,7 +8,7 @@
 
 import { LineEnding } from "@effected/source";
 import type { SyntaxKind } from "./internal/scanner.js";
-import { createScanner } from "./internal/scanner.js";
+import { createScanner, isLineBreak } from "./internal/scanner.js";
 import type { JsoncFormattingOptionsLike, JsoncRange } from "./JsoncEdit.js";
 import { JsoncEdit } from "./JsoncEdit.js";
 
@@ -60,8 +60,13 @@ export class JsoncFormatter {
 	}
 }
 
-// A gap holds a break when it holds any of `\n`, `\r\n` or a bare `\r`.
-const hasLineBreak = (gap: string): boolean => /[\r\n]/.test(gap);
+// The scanner's rule, so a gap holds a break exactly where the scanner ends a `//` comment.
+const hasLineBreak = (gap: string): boolean => {
+	for (let i = 0; i < gap.length; i++) {
+		if (isLineBreak(gap.charCodeAt(i))) return true;
+	}
+	return false;
+};
 
 function formatImpl(
 	text: string,
