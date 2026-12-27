@@ -523,10 +523,21 @@ const make = (
 			}),
 		);
 
-		/** The directory entry names are relative to and archives extract into: absolute, with `/` separators. */
-		const workspaceRoot = Effect.map(env.getOptional("GITHUB_WORKSPACE"), (found) =>
-			posix(path.resolve(Option.getOrElse(found, () => "."))),
-		);
+		/**
+		 * The directory entry names are relative to and archives extract into: absolute, with `/` separators.
+		 *
+		 * @remarks
+		 * It is the workspace's REAL path. `tar -C` follows a link, so the `..` steps of a path outside the workspace must
+		 * climb from the link's target, not from where the link sits: a self-hosted runner whose work directory links to
+		 * another disk would otherwise fail to find the path. A workspace not made yet has no real path and is used as given.
+		 */
+		const workspaceRoot = Effect.flatMap(env.getOptional("GITHUB_WORKSPACE"), (found) => {
+			const lexical = path.resolve(Option.getOrElse(found, () => "."));
+			return Effect.map(
+				Effect.orElseSucceed(fs.realPath(lexical), () => lexical),
+				posix,
+			);
+		});
 
 		/**
 		 * Run the archive steps in `cwd`, in order and each ONCE, keeping what a failed

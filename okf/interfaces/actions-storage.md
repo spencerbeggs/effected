@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T02:17:04Z
+  at: 2026-12-27T02:41:25Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -38,7 +38,7 @@ verified:
     at: 2026-12-13T19:20:05Z
 x-okfit-integrity:
   generated:
-    body: af0ee17d7543e408
+    body: 079591eca4972e10
   verified:
     by: human:spencer
     at: 2026-12-13T19:20:05Z
@@ -269,10 +269,14 @@ macOS: tests pin their text. The same lines were run by hand
 through GNU `tar` 1.35 on Linux, and the integration test runs whatever `tar` its
 machine has, both ways against upstream's own command lines.
 
-A name climbs out of the workspace by its lexical path, as upstream's does, so
-a `GITHUB_WORKSPACE` reached through a symbolic link cannot archive a path
-outside it: the `..` steps follow the link's target and `tar` finds nothing
-there. The runners' own workspaces are real paths.
+A name climbs out of the workspace from the workspace's **real** path, where
+upstream's climbs from the lexical one. `tar -C` follows a link, so on a
+self-hosted runner whose work directory links to another disk the `..` steps
+of a path outside the workspace must start at the link's target; from the
+lexical path `tar` finds nothing there. Where the workspace is a real path,
+as on the hosted runners, the names are the same as upstream's. One case
+remains, as upstream: an entry saved under a real workspace and restored
+under a linked one lands beside the link's target, and still reports its hit.
 
 **The second lookup is the kit's own bridge, absent upstream.** Before it
 followed upstream, `ActionCache` filed every entry as gzip with absolute names

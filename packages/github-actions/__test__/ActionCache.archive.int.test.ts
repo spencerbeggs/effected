@@ -128,6 +128,34 @@ for (const method of METHODS) {
 			),
 		);
 
+		// A self-hosted runner whose work directory links to another disk: `tar -C` follows the link, so the `..` steps
+		// to a path outside the workspace have to climb from the link's target.
+		it.live("saves and restores a path outside a workspace reached through a symlink", () =>
+			withRunners(({ root }) =>
+				Effect.gen(function* () {
+					const real = join(root, "disk", "a", "b", "work");
+					const linked = join(root, "linked");
+					mkdirSync(real, { recursive: true });
+					symlinkSync(real, linked);
+					mkdirSync(join(root, "store"));
+					writeFileSync(join(root, "store", "entry"), "stored");
+					const { runner } = service();
+					const paths = [join(root, "store")];
+					const saved = yield* Effect.flatMap(ActionCache, (cache) => cache.save(paths, "k")).pipe(
+						Effect.provide(runner(linked, method.zstd)),
+					);
+					assert.strictEqual(saved, "written");
+					rmSync(join(root, "store"), { recursive: true });
+
+					const hit = yield* Effect.flatMap(ActionCache, (cache) => cache.restore(paths, "k")).pipe(
+						Effect.provide(runner(linked, method.zstd)),
+					);
+					assert.isTrue(Option.isSome(hit));
+					assert.strictEqual(readFileSync(join(root, "store", "entry"), "utf8"), "stored");
+				}),
+			),
+		);
+
 		it.live("goes both ways between this package and upstream's command lines", () =>
 			withRunners(({ root, one, two }) =>
 				Effect.gen(function* () {
