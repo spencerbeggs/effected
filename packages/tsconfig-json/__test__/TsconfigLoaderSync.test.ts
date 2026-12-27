@@ -64,6 +64,17 @@ describe("TsconfigLoaderSync.resolve", () => {
 		assert.strictEqual(resolved.compilerOptions.strict, true);
 	});
 
+	it("resolves a marked config, and a marked base, as it does the unmarked ones", () => {
+		// The memfs port decodes the mark away; `readFileSync(path, "utf8")` keeps it, so this port puts it back.
+		const unmarked = syncFs(CHAIN_TREE);
+		const fileSystem: SyncFileSystem = { ...unmarked, readFile: (path) => `\uFEFF${unmarked.readFile(path)}` };
+		assert.strictEqual(fileSystem.readFile("/proj/base.json").charCodeAt(0), 0xfeff);
+		assert.deepStrictEqual(
+			TsconfigLoaderSync.resolve("/proj/tsconfig.json", { fileSystem, path: nodePath.posix }),
+			TsconfigLoaderSync.resolve("/proj/tsconfig.json", posixOptions(CHAIN_TREE)),
+		);
+	});
+
 	it("folds an extends chain derived-wins", () => {
 		const resolved = TsconfigLoaderSync.resolve("/proj/tsconfig.json", posixOptions(CHAIN_TREE));
 		assert.deepStrictEqual(resolved.extendedPaths, ["/proj/base.json", "/proj/tsconfig.json"]);

@@ -141,6 +141,24 @@ it("readSync reads real files from disk, sorted, and answers [] for a missing di
 	}
 });
 
+it("readSync answers the same for a changeset that starts with a byte order mark", async () => {
+	const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+	const { tmpdir } = await import("node:os");
+	const { join } = await import("node:path");
+	const root = mkdtempSync(join(tmpdir(), "changesets-"));
+	try {
+		mkdirSync(join(root, ".changeset"));
+		const file = join(root, ".changeset", "a.md");
+		writeFileSync(file, change("@effected/a", "minor", "Alpha."));
+		const unmarked = PendingChangesets.readSync(root);
+		assert.isTrue(Result.isSuccess(unmarked));
+		writeFileSync(file, `\uFEFF${change("@effected/a", "minor", "Alpha.")}`);
+		assert.deepStrictEqual(PendingChangesets.readSync(root), unmarked);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
 it("readSync reads the same directory whatever trailing separators the root carries", async () => {
 	const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
 	const { tmpdir } = await import("node:os");
