@@ -12,6 +12,7 @@ describe("LineEnding", () => {
 		["a\r\nb\r\nc\n", "\r\n"],
 		["a\r\nb\n", "\n"],
 		["a\r\nb\r", "\r\n"],
+		["a\nb\r", "\n"],
 		["a\u2028b", "\n"],
 		["\uFEFFa\r\n", "\r\n"],
 	] as const)("detects the ending of %j", (text, ending) => {

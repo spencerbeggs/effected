@@ -53,6 +53,20 @@ describe("PackageJsonFile and the byte order mark", () => {
 		}),
 	);
 
+	it.effect("write under indent preserve with its own sourceText writes no mark over a marked file", () =>
+		Effect.gen(function* () {
+			const pkg = yield* Package.decode({ name: "a", version: "2.0.0" });
+			const handle = MemoryFileSystem.makeSync({ [TARGET]: encode(`${MARK}${SOURCE}`) });
+
+			yield* Effect.gen(function* () {
+				const file = yield* PackageJsonFile;
+				yield* file.write(TARGET, pkg, { indent: "preserve", sourceText: SOURCE });
+			}).pipe(Effect.provide(layerFor(handle)));
+
+			assert.strictEqual(handle.volume.bytes(TARGET)?.[0], 0x7b);
+		}),
+	);
+
 	it.effect("an unmarked file gains no mark", () =>
 		Effect.gen(function* () {
 			const handle = MemoryFileSystem.makeSync({ [TARGET]: SOURCE });

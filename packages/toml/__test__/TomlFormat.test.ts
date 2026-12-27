@@ -81,6 +81,10 @@ describe("TomlFormat", () => {
 			assert.strictEqual(TomlFormat.formatToString(""), "");
 		});
 
+		it("appends LF to a document that ties CRLF with LF and has no final newline", () => {
+			assert.strictEqual(TomlFormat.formatToString("a = 1\r\nb = 2\nc = 3"), "a = 1\r\nb = 2\nc = 3\n");
+		});
+
 		it("keeps a byte order mark and CRLF, and refuses a document with a bare CR", () => {
 			assert.strictEqual(TomlFormat.formatToString("\uFEFFa=1\r\nb=2\r\n"), "\uFEFFa = 1\r\nb = 2\r\n");
 			assert.strictEqual(TomlFormat.formatToString("\uFEFF  a=1\r\n  \r\nb=2"), "\uFEFFa = 1\r\n\r\nb = 2\r\n");

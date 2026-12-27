@@ -483,7 +483,7 @@ describe("SchemaValidate.run", () => {
 			Effect.gen(function* () {
 				const root = yield* SchemaValidate.run(viaFile, deps());
 				assert.deepStrictEqual({ ...root.findings[0]?.location }, { file: PAYLOAD_PATH, line: 1, column: 1 });
-			}).pipe(Effect.provide(volume(located({ type: "object" }, "﻿[]")))),
+			}).pipe(Effect.provide(volume(located({ type: "object" }, "\uFEFF[]")))),
 		);
 
 		it.effect("a BOM payload still validates and locates a nested value", () =>
@@ -491,7 +491,9 @@ describe("SchemaValidate.run", () => {
 				const report = yield* SchemaValidate.run(viaFile, deps());
 				assert.deepStrictEqual({ ...report.findings[0]?.location }, { file: PAYLOAD_PATH, line: 1, column: 9 });
 			}).pipe(
-				Effect.provide(volume(located({ type: "object", properties: { name: { type: "string" } } }, '﻿{"name":5}'))),
+				Effect.provide(
+					volume(located({ type: "object", properties: { name: { type: "string" } } }, '\uFEFF{"name":5}')),
+				),
 			),
 		);
 

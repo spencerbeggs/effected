@@ -165,6 +165,13 @@ describe("JsoncFormatter", () => {
 				const once = JsoncFormatter.formatToString(text);
 				assert.strictEqual(JsoncFormatter.formatToString(once), once);
 			});
+
+			it(`keeps a gap whose only break is ${name} under keepLines`, () => {
+				assert.strictEqual(
+					JsoncFormatter.formatToString(`{"a":1,${separator}"b":2}`, undefined, { keepLines: true }),
+					`{\n  "a": 1,${separator}"b": 2\n}`,
+				);
+			});
 		}
 	});
 
