@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Zero-dependency JSONC parsing, editing and formatting as Effect schemas.",
 	"keywords": ["jsonc", "json", "comments", "parser", "effect", "schema", "ast", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/jsonc#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/jsonc#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/jsonc"
 	},
 	"license": "MIT",

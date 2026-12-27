@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Append-only, schema-validated JSONL journals as a definable Effect service.",
 	"keywords": ["jsonl", "journal", "append-only", "watch", "effect", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/jsonl#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/jsonl#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/jsonl"
 	},
 	"license": "MIT",

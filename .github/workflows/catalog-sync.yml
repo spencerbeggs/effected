@@ -52,7 +52,7 @@ jobs:
           client-id: ${{ vars.APP_CLIENT_ID }}
           # APP_PRIVATE_KEY: name of the secret holding the App's private key.
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          owner: spencerbeggs
+          owner: effected-dev
           repositories: effected
           permission-contents: write
           # Only the manual-dispatch open-pr path uses it: the PR open and auto-merge.

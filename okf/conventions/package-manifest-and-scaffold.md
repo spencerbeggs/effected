@@ -12,10 +12,10 @@ sources:
     resource: ../../packages/semver/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-05T23:09:08Z
+  at: 2026-12-27T14:42:17Z
 x-okfit-integrity:
   generated:
-    body: 134587d34d5e45a8
+    body: d6ef285b645c335e
 ---
 
 # Every package carries the same manifest shape and file set
@@ -47,7 +47,7 @@ fields:
 - `name` `@effected/X`, `version` `0.0.0` for a new package, `type` `module`, `sideEffects` `false` for pure libraries.
 - `private: true` is deliberate: the bundler's `publishConfig`-driven transform produces the publishable manifest at build time. Never set `private: false` in source.
 - `repository.directory` must be `packages/X` — easy to leave pointing at the copied sibling.
-- `homepage` must be `https://github.com/spencerbeggs/effected/tree/main/packages/X#readme`. The `/tree/main/` segment is load-bearing: the shorter form without it 404s, because GitHub reads a bare `/packages/X` path as a repo route rather than a tree path.
+- `homepage` must be `https://github.com/effected-dev/effected/tree/main/packages/X#readme`. The `/tree/main/` segment is load-bearing: the shorter form without it 404s, because GitHub reads a bare `/packages/X` path as a repo route rather than a tree path.
 - `exports`: `{ ".": "./src/index.ts", "./package.json": "./package.json" }` for a single-entrypoint package — see [a second published entrypoint](../decisions/second-published-entrypoint.md) for the two packages that add a subpath.
 - `scripts`: `build` = `effected package build`, `types:check` = `effect-tsgo tsc --noEmit`, `types:check:src` = `effect-tsgo tsc --noEmit -p tsconfig.src.json`.[^semver-package-json] The build waits on the second, which reads no test ([one build target](../decisions/one-build-target-from-source-links.md#two-typechecks-and-the-build-waits-on-the-source-one)).
 - `devDependencies`: `@effect/vitest` and `effect` at `catalog:effected`; `@types/node` and `typescript` at `catalog:effected` too. Do not add `@effect/tsgo`: it is the workspace root's devDependency, and its `effect-tsgo` bin reaches every package's scripts from there — see [types:check is effect-tsgo tsc](../decisions/effect-language-service.md).

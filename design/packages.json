@@ -3,7 +3,7 @@
 		"name": "effected",
 		"npmOrg": "@effected",
 		"tagline": "The unglamorous app plumbing that Effect leaves to you, done right.",
-		"repo": "https://github.com/spencerbeggs/effected",
+		"repo": "https://github.com/effected-dev/effected",
 		"docs": "RSPress site",
 		"runtime": "Effect v4 (TypeScript)",
 		"prerelease": true,

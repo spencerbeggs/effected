@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "OAuth sign-in for programs that act for a person: the authorization-code flow with PKCE and no client secret, refresh, revocation and token sets for Effect v4, safe for Workers.",
 	"keywords": ["oauth", "oauth2", "pkce", "public-client", "sign-in", "refresh-token", "workers", "effect", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/oauth#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/oauth#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/oauth"
 	},
 	"license": "MIT",

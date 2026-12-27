@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Resolve semver-compatible Node.js, Bun and Deno runtime versions with offline fallback.",
 	"keywords": ["node", "bun", "deno", "runtime", "version", "semver", "resolver", "effect", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/runtimes#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/runtimes#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/runtimes"
 	},
 	"license": "MIT",

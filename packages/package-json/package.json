@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "package.json parsing, editing, validation and file IO as Effect schemas.",
 	"keywords": ["package.json", "npm", "manifest", "effect", "schema", "validation", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/package-json#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/package-json#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/package-json"
 	},
 	"license": "MIT",

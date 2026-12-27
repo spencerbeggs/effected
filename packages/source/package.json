@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Source-text positions as plain values: a line index over a text, LSP-style line and character, the structural range and diagnostic shapes the kit's format packages share, a bounded line splitter for streams, and the characters unsafe on a terminal.",
 	"keywords": ["source", "position", "line", "character", "offset", "lsp", "diagnostic", "range", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/source#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/source#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/source"
 	},
 	"license": "MIT",

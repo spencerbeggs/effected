@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Platform-free primitives shared by every front end of an Effect v4 tool: distribution identity, remediation, launch context, and transport-neutral process crash guards",
 	"keywords": ["effect", "cli", "mcp", "carrier", "distribution", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/kit#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/kit#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/kit"
 	},
 	"license": "MIT",

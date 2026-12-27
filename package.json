@@ -3,13 +3,13 @@
 	"version": "0.0.0",
 	"private": true,
 	"description": "A template repository for developing and deploying Node.js modules from a pnpm monorepo structure.",
-	"homepage": "https://github.com/spencerbeggs/effected#readme",
+	"homepage": "https://github.com/effected-dev/effected#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git"
+		"url": "git+https://github.com/effected-dev/effected.git"
 	},
 	"license": "MIT",
 	"author": {
@@ -67,6 +67,7 @@
 		"types:check": "tsc --noEmit"
 	},
 	"devDependencies": {
+		"@biomejs/biome": "catalog:lint",
 		"@effect/platform-node": "catalog:effected",
 		"@effect/tsgo": "catalog:effected",
 		"@effected/changesets": "link:packages/changesets",

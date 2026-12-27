@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "The GitHub Actions runtime: env, inputs, outputs, state, logging, cache, artifacts, blob storage, OIDC and the token bridge.",
 	"keywords": ["github-actions", "actions", "runtime", "cache", "oidc", "effect", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/github-actions#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/github-actions#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/github-actions"
 	},
 	"license": "MIT",

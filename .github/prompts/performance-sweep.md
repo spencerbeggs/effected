@@ -1,6 +1,6 @@
 # Performance sweep — scheduled agent prompt
 
-You are running unattended against `spencerbeggs/effected`, a pnpm monorepo of Effect v4 libraries. Survey the repository for performance improvements, then land **exactly one** of them as a pull request.
+You are running unattended against `effected-dev/effected`, a pnpm monorepo of Effect v4 libraries. Survey the repository for performance improvements, then land **exactly one** of them as a pull request.
 
 Read `CLAUDE.md` at the repo root first. It is the map: it names every package, its tier, and its non-negotiables, and points at per-package `CLAUDE.md` files and the `okf/` knowledge bundle. Read the target package's own `CLAUDE.md` before touching its source. Those files override anything here.
 

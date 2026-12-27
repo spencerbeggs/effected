@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Managed-section blocks in user-editable files: parse, reconcile, sync and check delimited regions.",
 	"keywords": ["templates", "managed-section", "codegen", "sync", "effect", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/templates#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/templates#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/templates"
 	},
 	"license": "MIT",

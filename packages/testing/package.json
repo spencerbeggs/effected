@@ -3,13 +3,13 @@
 	"version": "0.0.0",
 	"private": true,
 	"description": "Private test support for the effected workspace: test depth, corpus sampling, growth measurement and real child processes over the package sources. Never published.",
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/testing#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/testing#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/testing"
 	},
 	"license": "MIT",

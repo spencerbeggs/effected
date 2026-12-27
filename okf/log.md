@@ -67,6 +67,7 @@
 * Updated tsconfig-json
 * Updated walker
 * Updated xdg
+* Updated Every package carries the same manifest shape and file set
 
 ## 2026-12-26
 

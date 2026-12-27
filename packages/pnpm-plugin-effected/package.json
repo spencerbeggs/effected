@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "pnpm config dependency for centralized catalog management across the Effected ecosystem.",
 	"keywords": ["pnpm", "pnpm-plugin", "config-dependency", "catalog", "monorepo", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/pnpm-plugin-effected#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/pnpm-plugin-effected#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/pnpm-plugin-effected"
 	},
 	"license": "MIT",

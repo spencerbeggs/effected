@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Image facts (format, MIME type, dimensions) from bytes, and a generated-image cache, for Effect.",
 	"keywords": ["image", "dimensions", "png", "jpeg", "webp", "avif", "cache", "effect", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/images#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/images#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/images"
 	},
 	"license": "MIT",

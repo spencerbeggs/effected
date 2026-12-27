@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Everything pnpm owns alone: its settings, versioning block, overrides grammar, workspace file editor and lockfile document.",
 	"keywords": ["pnpm", "package-manager", "effect", "schema", "effected"],
-	"homepage": "https://github.com/spencerbeggs/effected/tree/main/packages/pnpm#readme",
+	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/pnpm#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/effected/issues"
+		"url": "https://github.com/effected-dev/effected/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/effected.git",
+		"url": "git+https://github.com/effected-dev/effected.git",
 		"directory": "packages/pnpm"
 	},
 	"license": "MIT",

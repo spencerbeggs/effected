@@ -22,7 +22,7 @@ jobs:
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          owner: spencerbeggs
+          owner: effected-dev
 
       - name: Checkout
         uses: actions/checkout@v7

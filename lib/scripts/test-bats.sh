@@ -6,8 +6,12 @@
 # ELIFECYCLE line. This wrapper repeats every `not ok` line and the counts after the run, and exits with bats' own
 # status, so the last lines always say whether and what failed.
 #
-# BATS overrides the bats command, for the wrapper's own test. Arguments, when given, are the paths to run in place of
-# plugin/__test__.
+# On a runner whose checkout left the submodules out, it fetches the vendored source first: the skill anchor suite reads
+# it. With GNU parallel on the PATH the files run side by side, the tests inside one still in order; without it, or with
+# the parallel of moreutils, which bats cannot drive, one after another.
+#
+# BATS overrides the bats command, for the wrapper's own test, and turns both of those off. Arguments, when given, are
+# the paths to run in place of plugin/__test__.
 set -u -o pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -15,7 +19,18 @@ log=$(mktemp "${TMPDIR:-/tmp}/effected-bats.XXXXXX")
 trap 'rm -f "$log"' EXIT
 
 cd "$root" || exit 1
-"${BATS:-bats}" --recursive "${@:-plugin/__test__}" < /dev/null 2>&1 | tee "$log"
+jobs=()
+if [ -z "${BATS:-}" ]; then
+	if [ -n "${CI:-}" ] && [ ! -f .repos/effect/packages/effect/src/Effect.ts ]; then
+		pnpm savvy repos sync || exit 1
+	fi
+	if parallel --version 2>/dev/null | grep -q '^GNU parallel'; then
+		# Shell tests mostly wait on what they start, so two files for each CPU.
+		jobs=(--jobs "$(($(getconf _NPROCESSORS_ONLN) * 2))" --no-parallelize-within-files)
+	fi
+fi
+# The odd expansion is for macOS' bash 3.2, where an empty array under `set -u` is an error.
+"${BATS:-bats}" ${jobs[@]+"${jobs[@]}"} --recursive "${@:-plugin/__test__}" < /dev/null 2>&1 | tee "$log"
 status=${PIPESTATUS[0]}
 
 passed=$(grep -c '^ok ' "$log")

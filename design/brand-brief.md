@@ -11,7 +11,7 @@ A design brief for building the visual identity and asset system for **effected*
 It provides the boring-but-essential machinery every CLI, dev tool, and service needs — reading and writing config files, parsing `package.json` and `tsconfig.json`, walking a monorepo's workspaces and lockfiles, shelling out to git, resolving semver ranges and runtime versions, finding the right XDG directory, keeping a little durable state on disk — all as typed Effect schemas and composable services.
 
 - **Audience:** TypeScript / Effect developers building CLIs, dev tools, and services.
-- **Repo:** <https://github.com/spencerbeggs/effected> (connected to this project — read the README for the tagline, the package tables, the four tier definitions, and each package's one-line description; those are the source of truth for names and copy).
+- **Repo:** <https://github.com/effected-dev/effected> (connected to this project — read the README for the tagline, the package tables, the four tier definitions, and each package's one-line description; those are the source of truth for names and copy).
 - **Docs:** an RSPress site (theme-aware, light + dark).
 - **Relationship to Effect:** built on Effect v4. Harmonize with Effect's visual world so it reads as part of that ecosystem, but stay clearly distinct — do not copy Effect's mark or palette.
 - **Status:** shipping `0.1.0` as a pre-release; every package is currently marked `unstable`.
