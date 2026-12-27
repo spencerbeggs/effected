@@ -10,7 +10,7 @@
 
 import { Schema } from "effect";
 import { YamlEdit } from "../../YamlEdit.js";
-import type { LintContext, YamlRule } from "../../YamlLintRule.js";
+import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
 import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
 import type { YamlScalar } from "../../YamlNode.js";
 import { requoteScalarText } from "../requote.js";
@@ -38,7 +38,7 @@ interface QuotedStringsOptions {
  * fix behavior stays exactly as released; the escaping-capable mode belongs
  * to the format path's opt-in `requoteScalars`, not the lint fix.
  */
-const safeQuoteFix = (ctx: LintContext, scalar: YamlScalar, quote: '"' | "'"): YamlEdit | undefined => {
+const safeQuoteFix = (ctx: YamlLintContext, scalar: YamlScalar, quote: '"' | "'"): YamlEdit | undefined => {
 	const content = requoteScalarText(ctx.text, scalar, quote, "conservative");
 	if (content === undefined) return undefined;
 	return YamlEdit.make({ offset: scalar.offset, length: scalar.length, content });

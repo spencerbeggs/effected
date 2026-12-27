@@ -12,7 +12,7 @@ import { LineIndex } from "@effected/source";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, JsonPointer, Option, Path, Predicate, Result, Schema, SchemaTransformation } from "effect";
 import { AjvInstanceValidator } from "./AjvInstanceValidator.js";
-import type { ConfigLoadError, ConfigNotFoundError } from "./ConfigLoader.js";
+import type { ConfigNotFoundError, SchemastoreConfigLoadError } from "./ConfigLoader.js";
 import { ConfigLoader } from "./ConfigLoader.js";
 import { unsupportedDraft } from "./internal/ajv.js";
 import type { SchemaRunDeps } from "./SchemaRun.js";
@@ -373,7 +373,7 @@ export class SchemaValidate {
 		| MissingSchemaRefError
 		| SchemaResolutionError
 		| ConfigNotFoundError
-		| ConfigLoadError
+		| SchemastoreConfigLoadError
 		| VersionMismatchError
 		| InstanceValidatorError
 		| PlatformError.PlatformError,

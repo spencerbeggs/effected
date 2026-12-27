@@ -5,7 +5,7 @@
 import type { InvalidRangeError, SemVer } from "@effected/semver";
 import type { Context, DateTime } from "effect";
 import { Effect, Layer, Option } from "effect";
-import type { GitHubError } from "../GitHub.js";
+import type { GitHubReleaseFeedError } from "../GitHub.js";
 import { GitHubReleaseFeed } from "../GitHub.js";
 import type {
 	FreshnessError,
@@ -69,7 +69,7 @@ export const build = <Self, R extends { readonly version: SemVer }, E extends Fr
 	spec: GitHubRuntimeSpec<Self, R>,
 	strategy: (
 		index: ReleaseIndex.ReleaseIndex<R>,
-		live: Effect.Effect<ReadonlyArray<R>, GitHubError, GitHubReleaseFeed>,
+		live: Effect.Effect<ReadonlyArray<R>, GitHubReleaseFeedError, GitHubReleaseFeed>,
 		offline: Effect.Effect<ReadonlyArray<R>>,
 	) => Effect.Effect<void, E, RIn>,
 ): Layer.Layer<Self, never, RIn> => {

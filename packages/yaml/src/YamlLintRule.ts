@@ -79,7 +79,7 @@ export interface LintLine {
  *
  * @public
  */
-export interface LintContext {
+export interface YamlLintContext {
 	readonly text: string;
 	readonly lines: ReadonlyArray<LintLine>;
 	readonly tokens: ReadonlyArray<YamlToken>;
@@ -162,6 +162,6 @@ export type StyleObservation = StyleVote | StyleFloor;
  */
 export interface YamlRule {
 	readonly id: string;
-	readonly check: (ctx: LintContext, options: unknown) => Iterable<YamlLintDiagnostic>;
-	readonly infer?: (ctx: LintContext) => Iterable<StyleObservation>;
+	readonly check: (ctx: YamlLintContext, options: unknown) => Iterable<YamlLintDiagnostic>;
+	readonly infer?: (ctx: YamlLintContext) => Iterable<StyleObservation>;
 }

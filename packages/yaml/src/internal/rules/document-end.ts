@@ -8,7 +8,7 @@
 
 import { Schema } from "effect";
 import { YamlEdit } from "../../YamlEdit.js";
-import type { LintContext, YamlRule } from "../../YamlLintRule.js";
+import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
 import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
 import type { YamlToken } from "../../YamlToken.js";
 import { endsWithLineBreak } from "./util.js";
@@ -22,7 +22,7 @@ export const documentEndOptions = Schema.Struct({
 const TRIVIA = new Set(["newline", "whitespace", "comment", "byte-order-mark"]);
 
 /** The last non-trivia token: it decides whether the stream ends with `...`. */
-const tailToken = (ctx: LintContext): YamlToken | undefined =>
+const tailToken = (ctx: YamlLintContext): YamlToken | undefined =>
 	[...ctx.tokens].reverse().find((t) => !TRIVIA.has(t.kind));
 
 /**
@@ -33,7 +33,7 @@ const tailToken = (ctx: LintContext): YamlToken | undefined =>
  * line `buildLines` kept.
  */
 const endOfStreamPosition = (
-	ctx: LintContext,
+	ctx: YamlLintContext,
 ): { readonly offset: number; readonly length: number; readonly line: number; readonly character: number } => {
 	const lastLine = ctx.lines[ctx.lines.length - 1];
 	const trailingNewline = endsWithLineBreak(ctx.text);

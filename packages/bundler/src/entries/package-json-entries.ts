@@ -1,9 +1,9 @@
 // packages/bundler/src/entries/package-json-entries.ts
-import type { ExtractOptions, PackageJsonLike } from "./extract.js";
+import type { ExtractEntriesOptions, PackageJsonLike } from "./extract.js";
 import { extractEntries } from "./extract.js";
 
 /** @public */
-export interface PackageJsonEntriesOptions extends ExtractOptions {
+export interface PackageJsonEntriesOptions extends ExtractEntriesOptions {
 	/** The package.json to derive entries from, already read. */
 	readonly pkg: PackageJsonLike;
 }

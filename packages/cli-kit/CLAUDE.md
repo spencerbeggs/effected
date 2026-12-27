@@ -112,7 +112,7 @@ plane, `cli-kit` the presentation boundary, and neither imports the other.
 **Four regular dependencies, no new peers:** `@effected/github-commands`,
 `@effected/source` (`Fmt.suggest` delegates to its `EditDistance.suggest`; pure, no dependencies),
 `@effected/kit` (the root's `CliRuntime` imports `withDistribution` and
-`withDistributionVersion` for `MainOptions.distribution`) and
+`withDistributionVersion` for `CliMainOptions.distribution`) and
 `@effected/commands` (ONLY its `./node-sync` subpath, ONLY from
 `ui/internal/inkChalk.ts`, ONLY by a dynamic `import()` when a screen
 mounts). None of the four has an `@effected` peer, so the peer closure is unchanged.
@@ -120,7 +120,7 @@ mounts). None of the four has an `@effected` peer, so the peer closure is unchan
 `@effected/commands` module and that the Ink loader alone reaches
 `./node-sync`. Why a regular dependency on engine →
 `@./okf/decisions/cli-engine-edge.md` — Load when: adding an edge to engine
-or commands, or touching `MainOptions.distribution`.
+or commands, or touching `CliMainOptions.distribution`.
 
 ## The `./ui`, `./ui/testing` and `./ui/testing/serializer` subpaths
 

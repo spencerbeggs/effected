@@ -21,14 +21,14 @@
 | `FreshnessError` | Class | Fresh data was required and could not be obtained. | live runtime feed unreachable, layerFresh failed, no snapshot fallback allowed |
 | `GitHubAuth` | Class | How GitHub requests are authenticated. | how github api requests are authenticated, pat or GITHUB_TOKEN, anonymous auth |
 | `GitHubAuthShape` | Interface | The shape of a GitHub credential: something that can produce request headers. | |
-| `GitHubError` | TypeAlias | Every way a fetch against a release feed can fail. | |
 | `GitHubReleaseEntry` | Class | A release as `GET /repos/{owner}/{repo}/releases` returns it. | one github release as the releases API returns it, tag draft prerelease |
 | `GitHubReleaseFeed` | Class | A repository's tags and releases, read from the GitHub REST API. | list tags and releases from a github repo, github REST client over HttpClient |
+| `GitHubReleaseFeedError` | TypeAlias | Every way a fetch against a release feed can fail. | |
+| `GitHubReleaseFeedListOptions` | Interface | How much of a paginated listing to fetch. | |
 | `GitHubReleaseFeedShape` | Interface | The GitHub REST operations this package needs. | |
 | `GitHubTag` | Class | A tag as `GET /repos/{owner}/{repo}/tags` returns it. | one github tag as the tags API returns it |
 | `Increments` | Variable + TypeAlias | The granularity at which matching versions are grouped. | group matching versions by latest, minor, or patch granularity |
 | `InvalidScheduleDateError` | Class | A date in the release schedule could not be understood. | node release schedule date could not be parsed, malformed schedule.json |
-| `ListOptions` | Interface | How much of a paginated listing to fetch. | |
 | `NetworkError` | Class | A request did not complete, or completed with an unusable status. | http request to a runtime feed failed or returned a bad status |
 | `NoMatchingVersionError` | Class | No release matched the constraint. | no runtime release matched the semver range or lifecycle phases searched |
 | `NodePhase` | Variable + TypeAlias | Lifecycle phase of a Node.js major release line. | node lifecycle phase: current, active-lts, maintenance-lts, end-of-life |
@@ -40,6 +40,7 @@
 | `NodeScheduleData` | Variable + TypeAlias | The raw shape of `schedule.json` as `nodejs/Release` publishes it: a map of `"vNN"` to ISO date strings. | raw shape of nodejs/Release schedule.json before parsing |
 | `NodeScheduleEntry` | Class | One release line's lifecycle dates. | one node release line's lifecycle dates: start, lts, maintenance, end, codename |
 | `RateLimitError` | Class | GitHub's rate limit was exhausted. | github api rate limit exhausted, back off using retryAfter |
+| `ResolutionSource` | Variable + TypeAlias | Where a resolution's release data came from. | whether resolved versions came from a live api fetch or the bundled offline snapshot |
 | `ResolvedVersions` | Class | What every resolver returns: the matching versions, the newest one, and where the data came from. | what a runtime resolver returns: matching versions, latest, lts, default, and provenance |
 | `ResponseParseError` | Class | A feed responded, but not with the shape this package expects. | a runtime feed responded in an unexpected shape, upstream feed changed |
 | `Runtime` | Variable + TypeAlias | The JavaScript runtime a resolver targets. | which javascript runtime a resolver targets: node, bun, or deno |
@@ -51,7 +52,6 @@
 | `RuntimeDistribution` | Class | Where a runtime release is downloaded from, and how its archive is laid out. | from `@effected/runtimes/distribution` — node, bun or deno download url, archive format, binary path and checksum file location for a version and host, input to provisionArchive |
 | `RuntimeHost` | Class | The machine a runtime is installed onto: an operating system and an architecture in Node's `process.platform` and `process.arch` spelling. | from `@effected/runtimes/distribution` — operating system and architecture to install a runtime onto, from process.platform or `RUNNER_OS`/`RUNNER_ARCH` |
 | `RuntimeOs` | Variable + TypeAlias | A host operating system, in Node's `process.platform` spelling. | from `@effected/runtimes/distribution` — host operating system literal, linux darwin win32 aix |
-| `Source` | Variable + TypeAlias | Where a resolution's release data came from. | whether resolved versions came from a live api fetch or the bundled offline snapshot |
 | `UnresolvableDefaultError` | Class | An explicit `defaultVersion` was asked for and nothing matched it. | the caller's requested default version range matched nothing |
 | `UnsupportedHostError` | Class | The runtime publishes no archive for this host at this version. | from `@effected/runtimes/distribution` — runtime publishes no archive for this os and architecture at this version |
 | `UnsupportedVersionError` | Class | The version is outside what the distribution tables describe. | from `@effected/runtimes/distribution` — runtime version below the distribution table's minimum or a node prerelease |

@@ -126,12 +126,13 @@ fi
 
 if [ "$status" -ne 0 ]; then
 	echo >&2
-	echo "construct-index: annotation problems — push blocked." >&2
+	echo "construct-index: annotation problems or duplicate export names — push blocked." >&2
 	echo "$out" >&2
 	echo >&2
 	echo "  Fix $ANNOTATIONS:" >&2
 	echo "    - a 'stale annotation' entry names a construct that no longer exists; delete it" >&2
 	echo "    - a 'missing intent' entry is a new export; add its one-line intent" >&2
+	echo "  A 'duplicate export name' is fixed in source: import the name from its owner, or rename one." >&2
 	exit 1
 fi
 

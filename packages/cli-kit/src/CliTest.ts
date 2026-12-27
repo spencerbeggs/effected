@@ -26,7 +26,7 @@ export interface Sandbox {
  *
  * @public
  */
-export interface RunOptions {
+export interface CliTestRunOptions {
 	/** The sandbox whose environment and root the child runs in. */
 	readonly sandbox: Sandbox;
 	/** The node binary — pass `process.execPath` from the test file, never a PATH lookup. */
@@ -57,7 +57,7 @@ export interface RunOptions {
 }
 
 /**
- * A run ended otherwise than {@link RunOptions.expectExit} required.
+ * A run ended otherwise than {@link CliTestRunOptions.expectExit} required.
  *
  * @remarks
  * Audience: the person reading a failed test. The message holds what the child did and its stderr, so a suite that
@@ -123,9 +123,9 @@ export interface SpawnedBin {
 	readonly stderr: Stream.Stream<string>;
 	/**
 	 * Send `signal` (`SIGTERM` by default) and wait for the child to exit. A child still running after
-	 * {@link RunOptions.forceKillAfter} is sent `SIGKILL`, so this always ends. A child that has already exited, on its
-	 * own or at the same moment, is not an error: this returns normally, and `exitCode` and `result` keep reporting how
-	 * it ended. A kill that fails on a child still running fails with that `PlatformError`.
+	 * {@link CliTestRunOptions.forceKillAfter} is sent `SIGKILL`, so this always ends. A child that has already exited, on
+	 * its own or at the same moment, is not an error: this returns normally, and `exitCode` and `result` keep reporting
+	 * how it ended. A kill that fails on a child still running fails with that `PlatformError`.
 	 */
 	readonly kill: (signal?: ChildProcess.Signal) => Effect.Effect<void, PlatformError.PlatformError>;
 	/**
@@ -164,7 +164,7 @@ const linesFrom = (offset: number, captured: Captured): readonly [number, Readon
 const FORCE_KILL_AFTER: Duration.Input = "2 seconds";
 
 /** `options.forceKillAfter` or the default; a duration that is not finite is a wiring mistake and throws. */
-const forceKillAfterOf = (options: RunOptions): Duration.Duration => {
+const forceKillAfterOf = (options: CliTestRunOptions): Duration.Duration => {
 	const input = options.forceKillAfter ?? FORCE_KILL_AFTER;
 	const duration = Duration.fromInput(input);
 	// A NaN number becomes a zero duration, so it is refused before it is converted.
@@ -203,7 +203,7 @@ const endingOf = (
 const commandOf = (
 	bin: string,
 	args: ReadonlyArray<string>,
-	options: RunOptions,
+	options: CliTestRunOptions,
 	forceKillAfter: Duration.Duration,
 ): ChildProcess.Command =>
 	ChildProcess.make(options.execPath, [bin, ...args], {
@@ -287,7 +287,7 @@ export class CliTest {
 	static readonly run = (
 		bin: string,
 		args: ReadonlyArray<string>,
-		options: RunOptions,
+		options: CliTestRunOptions,
 	): Effect.Effect<
 		RunResult,
 		PlatformError.PlatformError | CliTestFailure,
@@ -344,7 +344,7 @@ export class CliTest {
 	static readonly spawn = (
 		bin: string,
 		args: ReadonlyArray<string>,
-		options: RunOptions,
+		options: CliTestRunOptions,
 	): Effect.Effect<SpawnedBin, PlatformError.PlatformError, ChildProcessSpawner.ChildProcessSpawner | Scope.Scope> => {
 		const forceKillAfter = forceKillAfterOf(options);
 		return Effect.gen(function* () {

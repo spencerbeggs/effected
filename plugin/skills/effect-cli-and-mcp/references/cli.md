@@ -66,7 +66,7 @@ exist.
 | `KeyTable`, `useKeys`, `KeyHelp`, `Styled`, `Viewport`, `Tabs` | `@effected/cli-kit/ui` | writing your own screen: keys as data, themed text, a scrolling list, tabs |
 | `CliTest.sandbox`/`run`/`spawn`, `TestTerminal` | `@effected/cli-kit/testing` | spawning a built bin hermetically (`run` waits and returns the result; `spawn` returns at once for a long-running bin); driving core prompts in a test |
 | `CliUiTest` | `@effected/cli-kit/ui/testing` | driving a screen or live view with keys and reading its frames and the terminal's transcript |
-| `MainOptions.distribution` | `@effected/cli-kit` | the carrier the bin was installed through: `main` provides engine's `CurrentDistribution` and ends `--version` with its `via <name> <version>` suffix |
+| `CliMainOptions.distribution` | `@effected/cli-kit` | the carrier the bin was installed through: `main` provides engine's `CurrentDistribution` and ends `--version` with its `via <name> <version>` suffix |
 | `CurrentDistribution`, `withDistributionVersion`, `distributionSuffix` | `@effected/kit` | reading the carrier inside the program, or decorating a `formatVersion` without `main` |
 | `SourceBoundary` | `@effected/workspaces/testing` | pinning which files may read `process` in a CLI's own tests |
 

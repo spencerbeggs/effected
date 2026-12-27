@@ -1,5 +1,5 @@
 // The lint engine: the rule-aware config schema and the `YamlLint`
-// facade (`run`, `fix`, `builtins`). The rule model (`LintContext`,
+// facade (`run`, `fix`, `builtins`). The rule model (`YamlLintContext`,
 // `YamlRule`, `YamlLintDiagnostic`) lives in `YamlLintRule.ts` — see the
 // cycle-firewall note there.
 //
@@ -17,7 +17,7 @@ import { endsWithLineBreak } from "./internal/rules/util.js";
 import { YamlParseError } from "./Yaml.js";
 import { documentFromRaw } from "./YamlDocument.js";
 import { YamlEdit } from "./YamlEdit.js";
-import type { LintContext, LintLine, StyleObservation, YamlLintSeverity, YamlRule } from "./YamlLintRule.js";
+import type { LintLine, StyleObservation, YamlLintContext, YamlLintSeverity, YamlRule } from "./YamlLintRule.js";
 import { YamlLintDiagnostic } from "./YamlLintRule.js";
 import type { YamlNode } from "./YamlNode.js";
 import { YamlAlias, YamlMap, YamlScalar } from "./YamlNode.js";
@@ -169,7 +169,7 @@ const buildLines = (index: LineIndex): ReadonlyArray<LintLine> => {
  * once (through the RECOVERED path, so the context exists for malformed
  * input too — the `parse-validity` rule reports what went wrong).
  */
-const buildContext = (text: string): LintContext => {
+const buildContext = (text: string): YamlLintContext => {
 	const index = LineIndex.make(text);
 	return {
 		text,
@@ -293,7 +293,7 @@ export class StyleEvidence extends Schema.Class<StyleEvidence>("StyleEvidence")(
 	 * (`fromObservations(r, [...a, ...b])` equals
 	 * `combine(fromObservations(r, a), fromObservations(r, b))`). `observe`
 	 * uses it per rule; it is public so custom tooling can construct evidence
-	 * without a {@link LintContext}.
+	 * without a {@link YamlLintContext}.
 	 */
 	static fromObservations(rule: string, observations: Iterable<StyleObservation>): StyleEvidence {
 		let acc = StyleEvidence.empty;
@@ -409,7 +409,7 @@ const overlayConfig = (
 };
 
 /** The observation loop shared by `observe` and the infer conveniences. */
-const observeContext = (ctx: LintContext, rules: ReadonlyArray<YamlRule>): StyleEvidence => {
+const observeContext = (ctx: YamlLintContext, rules: ReadonlyArray<YamlRule>): StyleEvidence => {
 	let evidence = StyleEvidence.empty;
 	for (const rule of rules) {
 		if (rule.infer === undefined) continue;
@@ -634,7 +634,7 @@ const byPosition = (a: YamlLintDiagnostic, b: YamlLintDiagnostic): number =>
  * `fix` must not tokenize and compose the same input twice.
  */
 const runRules = (
-	ctx: LintContext,
+	ctx: YamlLintContext,
 	rules: ReadonlyArray<YamlRule>,
 	config: YamlLintConfig,
 ): ReadonlyArray<YamlLintDiagnostic> => {
@@ -698,7 +698,7 @@ export class YamlLint {
 	 * Document-driven rules see the FIRST document of the stream (matching
 	 * `Yaml.parse`; split the stream `Yaml.parseAll`-style to lint every
 	 * document), while token- and line-driven rules cover the full source —
-	 * see {@link LintContext}.
+	 * see {@link YamlLintContext}.
 	 *
 	 * A rule runs when its config entry is a severity or an options object;
 	 * `"off"` and absent entries skip it — except `parse-validity`, which is

@@ -73,7 +73,7 @@ export class ResponseParseError extends Schema.TaggedError<ResponseParseError>()
  *
  * @public
  */
-export type GitHubError = AuthenticationError | RateLimitError | NetworkError | ResponseParseError;
+export type GitHubReleaseFeedError = AuthenticationError | RateLimitError | NetworkError | ResponseParseError;
 
 /**
  * Materialize the engine's raw failure record into the public error ladder.
@@ -87,7 +87,7 @@ export type GitHubError = AuthenticationError | RateLimitError | NetworkError | 
  *
  * @internal
  */
-export const mapHttpFailure = (failure: HttpFailure, method: "token" | "anonymous"): GitHubError => {
+export const mapHttpFailure = (failure: HttpFailure, method: "token" | "anonymous"): GitHubReleaseFeedError => {
 	switch (failure._kind) {
 		case "auth":
 			return new AuthenticationError({ method });
@@ -231,7 +231,7 @@ export class GitHubAuth extends Context.Service<GitHubAuth, GitHubAuthShape>()("
  *
  * @public
  */
-export interface ListOptions {
+export interface GitHubReleaseFeedListOptions {
 	/** Items per page. Defaults to 100, GitHub's maximum. */
 	readonly perPage?: number;
 	/** Pages to fetch. Defaults to 5, and is capped regardless. */
@@ -248,14 +248,14 @@ export interface GitHubReleaseFeedShape {
 	readonly listTags: (
 		owner: string,
 		repo: string,
-		options?: ListOptions,
-	) => Effect.Effect<ReadonlyArray<GitHubTag>, GitHubError>;
+		options?: GitHubReleaseFeedListOptions,
+	) => Effect.Effect<ReadonlyArray<GitHubTag>, GitHubReleaseFeedError>;
 	/** List a repository's releases, newest first. */
 	readonly listReleases: (
 		owner: string,
 		repo: string,
-		options?: ListOptions,
-	) => Effect.Effect<ReadonlyArray<GitHubReleaseEntry>, GitHubError>;
+		options?: GitHubReleaseFeedListOptions,
+	) => Effect.Effect<ReadonlyArray<GitHubReleaseEntry>, GitHubReleaseFeedError>;
 }
 
 const TagList = Schema.Array(GitHubTag);
@@ -274,7 +274,7 @@ const GITHUB_HEADERS = {
  *
  * Programs against `HttpClient` from `effect` core, so the package stays
  * boundary tier and a consumer can supply any transport. Every failure is on
- * the {@link GitHubError} ladder.
+ * the {@link GitHubReleaseFeedError} ladder.
  *
  * @public
  */
@@ -295,8 +295,8 @@ export class GitHubReleaseFeed extends Context.Service<GitHubReleaseFeed, GitHub
 				repo: string,
 				kind: "tags" | "releases",
 				schema: Schema.Codec<ReadonlyArray<A>, ReadonlyArray<I>>,
-				options: ListOptions | undefined,
-			): Effect.Effect<ReadonlyArray<A>, GitHubError> =>
+				options: GitHubReleaseFeedListOptions | undefined,
+			): Effect.Effect<ReadonlyArray<A>, GitHubReleaseFeedError> =>
 				Effect.gen(function* () {
 					const headers = yield* auth.headers;
 					// The credential is whatever the `GitHubAuth` layer produced, so the

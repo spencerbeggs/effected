@@ -16,14 +16,14 @@ import { Runtime } from "./Runtime.js";
  *
  * @public
  */
-export const Source = Schema.Literals(["api", "cache"]);
+export const ResolutionSource = Schema.Literals(["api", "cache"]);
 
 /**
  * Where a resolution's release data came from.
  *
  * @public
  */
-export type Source = typeof Source.Type;
+export type ResolutionSource = typeof ResolutionSource.Type;
 
 /**
  * The granularity at which matching versions are grouped.
@@ -50,7 +50,7 @@ export type Increments = typeof Increments.Type;
  */
 export class ResolvedVersions extends Schema.Class<ResolvedVersions>("ResolvedVersions")({
 	/** Whether this answer came from a live feed or the bundled snapshot. */
-	source: Source,
+	source: ResolutionSource,
 	/** Every matching version, newest first. */
 	versions: Schema.Array(Schema.String),
 	/** The newest matching version. Always present — an empty match is an error, not an empty result. */

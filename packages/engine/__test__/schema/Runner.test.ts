@@ -17,7 +17,7 @@ import {
 } from "@effected/schemastore";
 import { Effect, FileSystem, Layer, Path, PlatformError, Result, Schema } from "effect";
 import { AjvValidator } from "../../src/schema/AjvValidator.js";
-import type { RunOptions } from "../../src/schema/Runner.js";
+import type { RunnerOptions } from "../../src/schema/Runner.js";
 import {
 	CatalogDirError,
 	FrozenVersionIdMismatchError,
@@ -109,7 +109,7 @@ const twoSchemas = (options: { readonly schema?: Schema.Constraint; readonly dri
 		},
 	});
 
-const options = (mode: RunOptions["mode"], overrides: Partial<RunOptions> = {}): RunOptions => ({
+const options = (mode: RunnerOptions["mode"], overrides: Partial<RunnerOptions> = {}): RunnerOptions => ({
 	mode,
 	configPath: "/repo/schemastore.config.ts",
 	onDrift: "error",

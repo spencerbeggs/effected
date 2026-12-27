@@ -53,4 +53,4 @@ export {
 	parseBareLineReference,
 	parseBareLines,
 } from "./IssueReferences.js";
-export { type KeywordFamily, keywordFamily } from "./KeywordFamily.js";
+export { type IssueKeywordFamily, keywordFamily } from "./KeywordFamily.js";

@@ -1,5 +1,5 @@
 // packages/tsdown-plugins/src/meta/tsconfig-resolver.ts
-import { PortableTsconfig as PortableTsconfigFilter, TsconfigLoader } from "@effected/tsconfig-json";
+import { PortableTsconfig, TsconfigLoader } from "@effected/tsconfig-json";
 import type { FileSystem } from "effect";
 import { Effect, Path } from "effect";
 import { existsLikeNode } from "../internal/exists.js";
@@ -10,35 +10,6 @@ import { TsconfigResolveError } from "../TsconfigResolveError.js";
  * @internal
  */
 const TSCONFIG_SCHEMA_URL = "https://json.schemastore.org/tsconfig";
-
-/**
- * Compiler options with enum values converted to their string equivalents.
- *
- * @remarks
- * Open-ended record because TypeScript compiler options vary by version.
- *
- * @public
- */
-export interface ResolvedCompilerOptions {
-	[key: string]: unknown;
-}
-
-/**
- * Portable, JSON-serializable tsconfig.json (compilerOptions-only).
- *
- * @remarks
- * Designed for virtual TypeScript environments (shiki/Twoslash, API Extractor)
- * where file paths and emit settings are controlled externally. Holds no
- * machine-specific absolute paths and no emit/path/file-selection options.
- *
- * @public
- */
-export interface PortableTsconfig {
-	/** JSON schema for IDE support. */
-	$schema: string;
-	/** Compiler options with enum values converted to strings. */
-	compilerOptions: ResolvedCompilerOptions;
-}
 
 /**
  * Resolves the package's effective compiler options (following `extends`) into a
@@ -85,7 +56,7 @@ export const resolvePortableTsconfig: (
 			// a downstream virtual TypeScript environment (shiki/Twoslash, API Extractor) must load,
 			// not a filesystem path. `typeRoots` stays dropped because its entries are machine-specific
 			// or relative to the config they came from, so they do not survive relocation.
-			Effect.map((resolved): PortableTsconfig => PortableTsconfigFilter.make(resolved, { includeTypes: true })),
+			Effect.map((resolved) => PortableTsconfig.make(resolved, { includeTypes: true })),
 			Effect.mapError((error) => TsconfigResolveError.from(configPath, error)),
 		);
 	},

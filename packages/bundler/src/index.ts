@@ -111,7 +111,7 @@ export { ConfigValidator } from "./config-validation/ConfigValidator.js";
 export type { ModuleExportNames, ReexportBarrelAnalysis } from "./dts/reexport-stub.js";
 export { analyzeReexportBarrel, collectExportNames, renderReexportStub } from "./dts/reexport-stub.js";
 export { findRelativeSpecifiers } from "./dts/relative-imports.js";
-export type { DtsEmitTsconfigOptions, ResolvedTsconfig, ResolvedTsconfigOptions } from "./dts/resolved-tsconfig.js";
+export type { DtsEmitTsconfigOptions, DtsResolvedTsconfig, ResolvedTsconfigOptions } from "./dts/resolved-tsconfig.js";
 export { buildResolvedTsconfig, writeDtsEmitTsconfig, writeResolvedTsconfig } from "./dts/resolved-tsconfig.js";
 export type { AmbientDtsEntry, DtsExportClass, ExtractAmbientOptions } from "./entries/ambient-dts.js";
 export {
@@ -123,7 +123,7 @@ export {
 	mixedDtsExportError,
 } from "./entries/ambient-dts.js";
 export { deriveExportPaths } from "./entries/export-paths.js";
-export type { ExtractOptions, ExtractResult, PackageJsonLike } from "./entries/extract.js";
+export type { ExtractEntriesOptions, ExtractResult, PackageJsonLike } from "./entries/extract.js";
 export { createEntryName, extractEntries } from "./entries/extract.js";
 export type { PackageJsonEntriesOptions } from "./entries/package-json-entries.js";
 export { packageJsonEntries } from "./entries/package-json-entries.js";
@@ -176,7 +176,6 @@ export type { OgImageCacheOptions, WriteGeneratedOgImageOptions } from "./meta/o
 export { OgGenerateError, resolveOgCacheSalt, resolveOgGenerator, writeGeneratedOgImage } from "./meta/og-image.js";
 export { rewriteMetaVersions } from "./meta/optimistic.js";
 export type { RunMetaPassOptions } from "./meta/run-pass.js";
-export type { PortableTsconfig, ResolvedCompilerOptions } from "./meta/tsconfig-resolver.js";
 export { resolvePortableTsconfig } from "./meta/tsconfig-resolver.js";
 export type {
 	BuildTargetGroupsOptions,

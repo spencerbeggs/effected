@@ -87,6 +87,7 @@
 | `DtsEmitTsconfigOptions` | Interface | What a dts-emit tsconfig adds for one partition. | |
 | `DtsExportClass` | TypeAlias | Classification of a single export value for ambient-.d.ts handling. | |
 | `DtsPassDtsOptions` | Interface | The `dts` block both declaration passes hand to tsdown. | |
+| `DtsResolvedTsconfig` | Interface | The tsconfig the declaration pass compiles with: the package's own effective compiler options under the pass's overlay, and the fixed file globs the pass emits from. | |
 | `DualExports` | TypeAlias | Which exports get a CJS `require` condition. `true`/`false` apply uniformly to every TS export; a Set marks ONLY the listed export keys (e.g. "./changesets/markdownlint") as dual — used by per-entry format overrides. | |
 | `EffectedConfig` | Class | A decoded `effected.toml`. | decoded effected.toml document, typed build config |
 | `EffectedConfigError` | Class | An `effected.toml` could not be read, parsed or decoded, or the workspace around it could not be discovered. | effected.toml unreadable, unparseable, undecodable, or its workspace undiscoverable |
@@ -106,7 +107,7 @@
 | `ExeTargetConfig` | Class | A single-executable (SEA) target platform and architecture. | platform and architecture to compile a binary for |
 | `ExeTargetInput` | Interface | A target before nodeVersion defaulting (platform/arch only). | |
 | `ExtractAmbientOptions` | Interface | | |
-| `ExtractOptions` | Interface | | |
+| `ExtractEntriesOptions` | Interface | What `extractEntries` does with the entry points it reads from a `package.json`. | |
 | `ExtractResult` | Interface | | |
 | `GenerateMetaOptions` | Interface | | |
 | `GroupSize` | Variable + TypeAlias | How big one target group's output was, or under an `action` event one entry's bundle. | bytes and gzip size of one target group or action entry, compare a build's size with the last |
@@ -156,7 +157,6 @@
 | `PlainDiagnostic` | Interface | A diagnostic flattened to a plain JSON object (only defined fields are present). | |
 | `PlainDiagnosticSchema` | Variable | The schema of a `PlainDiagnostic`, for reading one back from `issues.json` or a journal. | read one diagnostic back from issues.json or a journal line |
 | `PluginLoadError` | Class | A module named in `package.build.plugins` could not be loaded as a rolldown plugin. | named rolldown plugin module failed to load or has no plugin default export |
-| `PortableTsconfig` | Interface | Portable, JSON-serializable tsconfig.json (compilerOptions-only). | |
 | `PublishTargetObject` | Interface | A single object-form publish target. Uses `from` XOR `name` (never both). | |
 | `PublishTargetValue` | TypeAlias | A `publishConfig.targets` value: `true` (well-known registry, base name), a string (name override), or an object. | |
 | `PublishTargets` | TypeAlias | The `publishConfig.targets` map, keyed by target id (`npm`, `github`, or a custom key). | |
@@ -165,14 +165,12 @@
 | `ReleaseChannel` | TypeAlias | Which release versions a target receives: every version, only final versions, or only prereleases. | |
 | `ReportTimings` | Class | | start, end and duration of a build step |
 | `ResolveManifestError` | TypeAlias | The failures of `resolveManifest`. | |
-| `ResolvedCompilerOptions` | Interface | Compiler options with enum values converted to their string equivalents. | |
 | `ResolvedConfig` | Class | The effective config `EffectedConfigFile.load` answers: an `EffectedConfig` whose `package` table is always present, with every default when no file wrote one, so a consumer never branches on its absence. | effective config with every default filled, package table always present |
 | `ResolvedEffectedConfig` | Class | A package's effective `effected.toml` config and the files it came from. | effective effected.toml plus the files it was merged from |
 | `ResolvedGroup` | Interface | A distinct byte-variant build group (one per distinct resolved name). | |
 | `ResolvedJsxConfig` | Interface | Resolved JSX transform settings. The shape mirrors the subset of rolldown's JsxOptions, but the bundler consumes it to populate the generated dts tsconfig's `jsx`/`jsxImportSource`, not by forwarding it into rolldown's input options. | |
 | `ResolvedPersist` | Class | Where an action's build is persisted, with every path absolute. | resolved absolute action persist paths, keep dist, staging directory, act template |
 | `ResolvedTarget` | Interface | A resolved registry target (one per `publishConfig.targets` key). | |
-| `ResolvedTsconfig` | Interface | | |
 | `ResolvedTsconfigOptions` | Interface | | |
 | `RunExeBuildOptions` | Interface | Options for compiling SEA binaries. | |
 | `RunMetaPassOptions` | Interface | Options for the meta-pass orchestrator. | |

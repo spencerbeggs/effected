@@ -3,7 +3,7 @@
 import type { InvalidRangeError } from "@effected/semver";
 import { Context, DateTime, Effect, Layer, Option, Ref, Schema } from "effect";
 import type { HttpClient } from "effect/http";
-import type { GitHubError } from "./GitHub.js";
+import type { GitHubReleaseFeedError } from "./GitHub.js";
 import { nodeDefaults, nodeScheduleDefaults } from "./internal/defaults/node.js";
 import { buildNodeReleases, fetchNodeReleases, fetchNodeSchedule } from "./internal/feeds.js";
 import { once } from "./internal/once.js";
@@ -122,7 +122,11 @@ export class NodeResolver extends Context.Service<
 }
 
 /** The live feed, and the snapshot. Both also refresh the schedule the resolver reads. */
-type Load = Effect.Effect<ReadonlyArray<NodeRelease>, InvalidScheduleDateError | GitHubError, HttpClient.HttpClient>;
+type Load = Effect.Effect<
+	ReadonlyArray<NodeRelease>,
+	InvalidScheduleDateError | GitHubReleaseFeedError,
+	HttpClient.HttpClient
+>;
 
 /**
  * What `NodeResolver` puts in the context.

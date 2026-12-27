@@ -12,7 +12,7 @@ edge into `src/`. What touches the process (`ProcessScope`) takes it as an
 argument. There is no IO here and nothing to provide at the edge.
 
 **Two kit packages depend on it:** `@effected/mcp-kit` as a peer, and
-`@effected/cli-kit` as a regular dependency, for `MainOptions.distribution`. A
+`@effected/cli-kit` as a regular dependency, for `CliMainOptions.distribution`. A
 front end consumes both; engine depends on neither.
 
 ## Import

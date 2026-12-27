@@ -192,7 +192,7 @@ export interface SchemaChecked {
  *
  * @public
  */
-export interface RunOptions {
+export interface RunnerOptions {
 	readonly mode: "build" | "check";
 	/** Where the config came from, echoed into the report. */
 	readonly configPath: string;
@@ -635,7 +635,7 @@ export class Runner {
 
 	static readonly run: (
 		config: SchemastoreConfig,
-		options: RunOptions,
+		options: RunnerOptions,
 	) => Effect.Effect<
 		RunReport,
 		| FrozenVersionMissingError
@@ -649,7 +649,7 @@ export class Runner {
 		| SchemaFileWriteError
 		| PlatformError.PlatformError,
 		SchemaFile | SchemaValidator | FileSystem.FileSystem | Path.Path
-	> = Effect.fn("effected.engine.Runner.run")(function* (config: SchemastoreConfig, options: RunOptions) {
+	> = Effect.fn("effected.engine.Runner.run")(function* (config: SchemastoreConfig, options: RunnerOptions) {
 		const pipelineOptions =
 			options.toJsonSchemaDocument !== undefined
 				? { ...basePipelineOptions, toJsonSchemaDocument: options.toJsonSchemaDocument }

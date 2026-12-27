@@ -5,7 +5,6 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `AnnotationLevel` | TypeAlias | The severity of a GitHub annotation. | |
 | `AnnotationOptions` | Interface | Where and how a GitHub Actions annotation is shown: its level, and an optional position and title. | |
 | `AudienceFlagInput` | Interface | The four parsed audience flags a root command carries once `CliAudience.flags` is shared onto it. | |
 | `Binding` | Interface | One row of a `KeyTable`: the keys that trigger an action, and the help line that names it. | from `@effected/cli-kit/ui` |
@@ -44,6 +43,7 @@
 | `CliLogStatusOptions` | Interface | Options for `CliLog.status`. | |
 | `CliLogger` | Class | A `Logger` that renders CLI output rather than service logs: no timestamp, level or fiber id, with every level going to stderr by default so stdout carries only what the program writes. | plain-line cli logger, no timestamp or level prefix, every level to stderr by default |
 | `CliLoggerOptions` | Interface | How a log record is turned into a line. | |
+| `CliMainOptions` | Interface | Options for `CliRuntime.main`. | |
 | `CliMessage` | Class | One-line status messages: a glyph and some text, themed for a person and plain for an agent. | print one themed success, info, warning or failure line no log level silences |
 | `CliMessageOptions` | Interface | Options for `CliMessage.status`. | |
 | `CliPath` | Class | Paths as a report shows and links them: relative to a directory for the reader, absolute for the link. | show a path relative to a directory or cwd, forward-slash relative path, join a base and a relative path, sync pure string functions without Path, windows and posix separators |
@@ -55,7 +55,8 @@
 | `CliPromptTarget` | TypeAlias | Which missing parameter a fallback stands in for, so a non-interactive run can fail with core's own error. | |
 | `CliRuntime` | Class | Report a CLI program's failures through the program's own logger. | report a cli program's failures through its own logger, set exit code |
 | `CliTest` | Class | Spawn a built CLI bin hermetically and read its exit code and streams as data. | from `@effected/cli-kit/testing` — spawn a cli bin in a sandbox, read exit and output, stream or signal |
-| `CliTestFailure` | Class | A run ended otherwise than `RunOptions.expectExit` required. | from `@effected/cli-kit/testing` — a spawned cli test run exited otherwise than expected, assert exit code, read child stderr |
+| `CliTestFailure` | Class | A run ended otherwise than `CliTestRunOptions.expectExit` required. | from `@effected/cli-kit/testing` — a spawned cli test run exited otherwise than expected, assert exit code, read child stderr |
+| `CliTestRunOptions` | Interface | How `CliTest.run` spawns a bin. | from `@effected/cli-kit/testing` |
 | `CliTheme` | Class | The presentation of a CLI: colour tokens, glyphs and statuses, decided once from the terminal. | paint text by semantic token per stream, colour level aware, status glyphs, the agent-never-gets-an-escape rule |
 | `CliThemeOptions` | Interface | Options for `CliTheme.layer`. | |
 | `CliThemeShape` | Interface | The shape of the `CliTheme` service: a colour level, a glyph set and the functions that use them. | |
@@ -97,13 +98,12 @@
 | `DocViewProps` | Interface | Props of `DocView`. | from `@effected/cli-kit/ui` |
 | `Document` | TypeAlias | A whole document: its blocks, in order. | |
 | `DocumentPart` | TypeAlias | One part `Doc.concat` joins: a block, a document, or `false`, `null` or `undefined` for a part left out. | |
-| `DurationWordsOptions` | TypeAlias | Options for `Fmt.durationWords`: `@effected/kit`'s `DurationWordsOptions`. | |
-| `DurationWordsUnit` | TypeAlias | A unit `Fmt.durationWords` can write, largest first: `@effected/kit`'s `DurationWordsUnit`. | |
 | `EditorLinks` | TypeAlias | Whether file links open in an editor. | |
 | `EscapePolicy` | TypeAlias | What happens to an escape sequence: `"remove"`, the default, takes a complete ANSI or OSC sequence out as a unit; `"reveal"` writes the control characters of it as markers and leaves the rest as the visible text it is, `<U+001B>[31m`. | |
 | `FailureDetails` | Interface | What `render` is told about a failure beyond the squashed error. | |
 | `Fmt` | Class | Small, pure formatting primitives for terminal output. | sanitize escapes, bidi controls and invisible characters out of terminal text, or reveal them as <U+202E> markers or keep them for trusted text, display width, truncate, durations (compact or in words, "2 hours 30 minutes"), plural, did-you-mean suggestions, error text |
 | `GithubAnnotation` | Class | GitHub Actions annotations, as workflow commands. | format a GitHub Actions error or warning annotation for a file and line |
+| `GithubAnnotationLevel` | TypeAlias | The severity of a GitHub annotation. | |
 | `GithubAnnotationProperties` | Interface | What an annotation says about where it points and what it is called. | |
 | `GlyphSelectOptions` | Interface | Options for `Glyphs.select`. | |
 | `GlyphSet` | Interface | The symbols a theme draws with. | |
@@ -124,7 +124,6 @@
 | `ListOptions` | Interface | Options for `Doc.list`. | |
 | `LiveHandle` | Interface | The handle of a live view. | from `@effected/cli-kit/ui` |
 | `LiveOptions` | Interface | Options for `CliUi.live`. | from `@effected/cli-kit/ui` |
-| `MainOptions` | Interface | Options for `CliRuntime.main`. | |
 | `MultiSelect` | Class | Several choices from sectioned lists: a pure reducer, its key table, a view and a ready-made screen. | from `@effected/cli-kit/ui` — checkbox list screen in sections, pick several values, pinned footer lines, how many footer lines were drawn or cut, preview pane, fill the terminal height |
 | `MultiSelectAction` | TypeAlias | What a key does in a `MultiSelect`. | from `@effected/cli-kit/ui` |
 | `MultiSelectAsideSize` | Interface | The room a `MultiSelect` gives its `aside` pane, in terminal cells. The pane is clipped to it. | from `@effected/cli-kit/ui` |
@@ -149,7 +148,6 @@
 | `RequiresAudienceFlags` | TypeAlias | Resolves to nothing for a command that carries the four audience flags, and to an unsatisfiable marker otherwise, so `CliAudience.run` on a root that forgot `Command.withSharedFlags(CliAudience.flags())` does not compile. (A plain `Input extends AudienceFlagInput` constraint does not do this: `Command` is contravariant in its input, so a command with no flags still type-checks against it.) | |
 | `RouteStreamOptions` | Interface | Options for `CliUi.routeStream`. | from `@effected/cli-kit/ui` |
 | `RoutedStream` | Interface | A stream routed line by line through a printer, from `CliUi.routeStream`. | from `@effected/cli-kit/ui` |
-| `RunOptions` | Interface | How `CliTest.run` spawns a bin. | from `@effected/cli-kit/testing` |
 | `RunResult` | Interface | What a spawned bin did, as data: a non-zero exit is a result, not a failure. | from `@effected/cli-kit/testing` |
 | `Sandbox` | Interface | A hermetic temp directory minted by `CliTest.sandbox`, removed when its scope closes. | from `@effected/cli-kit/testing` |
 | `SanitizeOptions` | Interface | Options for `Fmt.sanitize`, and the three choices every surface that sanitises text takes: a raw-text `Doc` block, the render context and `Doc.print`. | |

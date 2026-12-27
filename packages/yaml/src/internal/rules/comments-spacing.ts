@@ -7,7 +7,7 @@
 
 import { Schema } from "effect";
 import { YamlEdit } from "../../YamlEdit.js";
-import type { LintContext, YamlRule } from "../../YamlLintRule.js";
+import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
 import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
 import type { YamlToken } from "../../YamlToken.js";
 import { insideComposedScalar, nonNegativeIntegerOption } from "./util.js";
@@ -34,7 +34,7 @@ interface CommentsSpacingOptions {
  * the inference hook so the two cannot disagree about what "before" means.
  */
 const spacingBefore = (
-	ctx: LintContext,
+	ctx: YamlLintContext,
 	token: YamlToken,
 ): { readonly spaces: number; readonly hasContentBefore: boolean } => {
 	let i = token.offset - 1;
@@ -52,7 +52,7 @@ const spacingBefore = (
  * `"1- - ##"`, so inserting a space after the `#` edited the value. Such a
  * token neither reports nor votes.
  */
-const isContent = (ctx: LintContext, token: YamlToken): boolean => insideComposedScalar(ctx, token.offset);
+const isContent = (ctx: YamlLintContext, token: YamlToken): boolean => insideComposedScalar(ctx, token.offset);
 
 /** Shebang exemption: `#!` at the very start of the stream. */
 const isShebang = (token: YamlToken): boolean => token.offset === 0 && token.text.startsWith("#!");

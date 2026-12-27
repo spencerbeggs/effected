@@ -4,7 +4,7 @@ import type { InvalidRangeError } from "@effected/semver";
 import { SemVer } from "@effected/semver";
 import type { Layer } from "effect";
 import { Context, Effect, Schema } from "effect";
-import type { GitHubError, GitHubReleaseFeed } from "./GitHub.js";
+import type { GitHubReleaseFeed, GitHubReleaseFeedError } from "./GitHub.js";
 import { bunDefaults } from "./internal/defaults/bun.js";
 import type { GitHubRuntimeShape } from "./internal/githubRuntime.js";
 import { build } from "./internal/githubRuntime.js";
@@ -132,7 +132,7 @@ function mk<E extends FreshnessError, RIn>(
 	tag: Context.Key<BunResolver, GitHubRuntimeShape>,
 	strategy: (
 		index: ReleaseIndex<BunRelease>,
-		live: Effect.Effect<ReadonlyArray<BunRelease>, GitHubError, GitHubReleaseFeed>,
+		live: Effect.Effect<ReadonlyArray<BunRelease>, GitHubReleaseFeedError, GitHubReleaseFeed>,
 		offline: Effect.Effect<ReadonlyArray<BunRelease>>,
 	) => Effect.Effect<void, E, RIn>,
 ): Layer.Layer<BunResolver, never, RIn> {

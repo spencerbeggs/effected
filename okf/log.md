@@ -1,5 +1,16 @@
 # Log
 
+## 2026-12-27
+
+* Updated @effected/cli-kit
+* Updated @effected/cli-kit depends on @effected/kit as a regular dependency, for distribution
+* Updated @effected/kit
+* Updated @effected/yaml
+* Updated @effected/yaml lint system
+* Updated An upgrade-ledger entry is one change, selected by the versions a consumer's upgrade crosses
+* Updated The effected schema commands: build, check and validate
+* Updated construct-annotations.json
+
 ## 2026-12-26
 
 * Updated @effected/bundler

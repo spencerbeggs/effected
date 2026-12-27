@@ -11,7 +11,7 @@
 
 import { Schema } from "effect";
 import { YamlEdit } from "../../YamlEdit.js";
-import type { LintContext, YamlRule } from "../../YamlLintRule.js";
+import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
 import { YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
 import { positionAt, walkScalars } from "./util.js";
 
@@ -58,7 +58,7 @@ const TRUE_SET = new Set(["yes", "on", "true"]);
 /** YAML 1.1 truthy spellings outside the allowed list. */
 export const truthy: YamlRule = {
 	id: "truthy",
-	check: (ctx: LintContext, options) => {
+	check: (ctx: YamlLintContext, options) => {
 		const opts = (options ?? {}) as TruthyOptions;
 		const allowed = new Set(opts.allowed ?? ["true", "false"]);
 		const checkKeys = opts.checkKeys ?? true;

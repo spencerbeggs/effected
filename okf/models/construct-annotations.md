@@ -13,10 +13,10 @@ sources:
     resource: ../../plugin/scripts/generate-constructs.mts
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-11-28T00:21:23Z
+  at: 2026-12-27T00:19:09Z
 x-okfit-integrity:
   generated:
-    body: fe56112db4efe7f9
+    body: 234609d3b9f18b6a
 ---
 
 # construct-annotations.json
@@ -49,8 +49,26 @@ api-extractor doc model as plain JSON rather than through
 `@microsoft/api-extractor-model`, which is only in the tree transitively
 and would need a new devDependency.[^generate-constructs-mts] Its CLI is
 `generate` / `check [--require-intent]`, each taking `--only <pkg,...>`
-(directory or npm names), exiting 0 (ok), 1 (annotation problems or a usage
-error), 2 (missing doc models) or 3 (stale doc models).
+(directory or npm names), exiting 0 (ok), 1 (annotation problems, a duplicate export name or a
+usage error), 2 (missing doc models) or 3 (stale doc models).
+
+A `check` that exits 2 or 3 has still judged the packages whose models are
+current. It names every package with a missing or stale model, skips those,
+and reports the annotation problems and duplicate export names of the rest.
+The model code wins over the annotation code, and 2 wins over 3, so exit 1
+from a `check` that ran means annotation problems or duplicate names alone,
+with every model it read current. Read the output of a 2 or 3 for annotation problems as well. An
+`implements` link into a skipped package is not resolved until that package is
+rebuilt. `generate` differs: on a missing or stale model it writes nothing.
+
+`check` also fails on an export name two or more packages ship, whatever
+mix of Class, Variable, Function, Enum, Interface and TypeAlias they ship it
+as, and prints each package's kinds.
+`ALLOWED_DUPLICATES` in the generator lists the deliberate ones, each with a
+reason and exactly the packages it covers, so a further package taking the
+name is reported again. Most are the `plugin` carrier re-exporting
+`schemastore`'s declarations. Unlike the intent rule below, this check makes
+no exception for types. Only a run without `--only` compares the whole kit.
 
 `--only` confines a run to the named packages: `generate` reads and
 rewrites only their tables, leaving every other committed table

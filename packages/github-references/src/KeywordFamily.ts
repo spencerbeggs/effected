@@ -16,14 +16,14 @@ import type { ClosingKeyword } from "./IssueReferences.js";
  *
  * @public
  */
-export type KeywordFamily = "close" | "fix" | "resolve" | "ref";
+export type IssueKeywordFamily = "close" | "fix" | "resolve" | "ref";
 
 /**
  * The projection table IS the totality proof: `Record` over the union of
  * both keyword types makes a keyword added to either constant without an
  * entry here fail to compile.
  */
-const FAMILIES: Record<ClosingKeyword | ReferenceKeyword, KeywordFamily> = {
+const FAMILIES: Record<ClosingKeyword | ReferenceKeyword, IssueKeywordFamily> = {
 	close: "close",
 	closes: "close",
 	closed: "close",
@@ -58,4 +58,4 @@ const FAMILIES: Record<ClosingKeyword | ReferenceKeyword, KeywordFamily> = {
  *
  * @public
  */
-export const keywordFamily = (keyword: ClosingKeyword | ReferenceKeyword): KeywordFamily => FAMILIES[keyword];
+export const keywordFamily = (keyword: ClosingKeyword | ReferenceKeyword): IssueKeywordFamily => FAMILIES[keyword];

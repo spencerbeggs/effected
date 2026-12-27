@@ -9,7 +9,7 @@
 
 import { Schema } from "effect";
 import { YamlEdit } from "../../YamlEdit.js";
-import type { LintContext, YamlRule } from "../../YamlLintRule.js";
+import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
 import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
 import type { YamlToken } from "../../YamlToken.js";
 
@@ -22,10 +22,10 @@ export const documentStartOptions = Schema.Struct({
 const TRIVIA = new Set(["newline", "whitespace", "comment", "byte-order-mark", "directive"]);
 
 /** True when the stream carries `%YAML`/`%TAG` directives — which REQUIRE `---`. */
-const hasDirectives = (ctx: LintContext): boolean => ctx.tokens.some((t) => t.kind === "directive");
+const hasDirectives = (ctx: YamlLintContext): boolean => ctx.tokens.some((t) => t.kind === "directive");
 
 /** The first non-trivia token: it decides whether the stream is headed by `---`. */
-const headToken = (ctx: LintContext): YamlToken | undefined => ctx.tokens.find((t) => !TRIVIA.has(t.kind));
+const headToken = (ctx: YamlLintContext): YamlToken | undefined => ctx.tokens.find((t) => !TRIVIA.has(t.kind));
 
 /** The `---` marker at the head of the stream. */
 export const documentStart: YamlRule = {

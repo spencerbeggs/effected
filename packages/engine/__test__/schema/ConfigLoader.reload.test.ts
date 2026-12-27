@@ -5,7 +5,7 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, describe, it } from "@effect/vitest";
 import { SchemaFile, SchemaPipeline, SchemaValidator, SchemastoreVersion } from "@effected/schemastore";
 import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
-import { ConfigLoadError, ConfigLoader } from "../../src/schema/ConfigLoader.js";
+import { ConfigLoader, SchemastoreConfigLoadError } from "../../src/schema/ConfigLoader.js";
 
 // The bug this file exists for: a long-lived process (the MCP server) keeps
 // answering from the config it loaded first. Real filesystem, real jiti and the
@@ -107,7 +107,7 @@ describe("ConfigLoader.load reloads", () => {
 				assert.strictEqual((yield* ConfigLoader.load({ cwd: dir })).config.name, "good");
 				yield* write("schemastore.config.ts", "export default defineConfig({ ;\n");
 				const error = yield* Effect.flip(ConfigLoader.load({ cwd: dir }));
-				assert.instanceOf(error, ConfigLoadError);
+				assert.instanceOf(error, SchemastoreConfigLoadError);
 				yield* write("schemastore.config.ts", config("fixed"));
 				assert.strictEqual((yield* ConfigLoader.load({ cwd: dir })).config.name, "fixed");
 			}).pipe(Effect.provide(Platform)),
@@ -328,7 +328,7 @@ describe("ConfigLoader.load reloads", () => {
 					});`,
 				);
 				const error = yield* Effect.flip(ConfigLoader.load({ cwd: dir }));
-				assert.instanceOf(error, ConfigLoadError);
+				assert.instanceOf(error, SchemastoreConfigLoadError);
 				const [first] = error.reason.split("\n");
 				assert.include(first ?? "", "Expected a HostedSchema");
 				assert.include(first ?? "", "may be older");
@@ -346,7 +346,7 @@ describe("ConfigLoader.load reloads", () => {
 					`import { defineSchemastore } from "@effected/plugin";\nexport default defineSchemastore({});\n`,
 				);
 				const error = yield* Effect.flip(ConfigLoader.load({ cwd: dir }));
-				assert.instanceOf(error, ConfigLoadError);
+				assert.instanceOf(error, SchemastoreConfigLoadError);
 				const [first] = error.reason.split("\n");
 				assert.include(first ?? "", "@effected/plugin");
 				assert.include(first ?? "", "pnpm add -D @effected/plugin");

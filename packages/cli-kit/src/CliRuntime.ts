@@ -331,7 +331,7 @@ export interface RenderUsageErrorOptions {
  *
  * @public
  */
-export interface MainOptions<RP, EP> extends ReportFailuresOptions {
+export interface CliMainOptions<RP, EP> extends ReportFailuresOptions {
 	/**
 	 * The platform layer, usually `NodeServices.layer` or an app platform built
 	 * on it. Passed in so this package never imports a platform.
@@ -852,11 +852,11 @@ export class CliRuntime {
 	 */
 	static main<A, E, R, RP, EP>(
 		program: Effect.Effect<A, E, R>,
-		options: MainOptions<RP, EP> & { readonly env?: undefined },
+		options: CliMainOptions<RP, EP> & { readonly env?: undefined },
 	): Effect.Effect<void, Error, Exclude<Exclude<R, CliExit>, RP>>;
 	static main<A, E, R, RP, EP>(
 		program: Effect.Effect<A, E, R>,
-		options: MainOptions<RP, EP> & { readonly env: CliEnvOptions & { readonly log: CliLogFileOptions } },
+		options: CliMainOptions<RP, EP> & { readonly env: CliEnvOptions & { readonly log: CliLogFileOptions } },
 	): Effect.Effect<
 		void,
 		Error,
@@ -865,7 +865,7 @@ export class CliRuntime {
 	>;
 	static main<A, E, R, RP, EP>(
 		program: Effect.Effect<A, E, R>,
-		options: MainOptions<RP, EP> & {
+		options: CliMainOptions<RP, EP> & {
 			readonly env: CliEnvOptions & { readonly log?: CliLogOptions & { readonly file?: undefined } };
 		},
 	): Effect.Effect<
@@ -877,7 +877,7 @@ export class CliRuntime {
 	// `FileSystem | Path` required: dropping them here would let a file sink silently disappear at runtime.
 	static main<A, E, R, RP, EP>(
 		program: Effect.Effect<A, E, R>,
-		options: MainOptions<RP, EP> & { readonly env: CliEnvOptions },
+		options: CliMainOptions<RP, EP> & { readonly env: CliEnvOptions },
 	): Effect.Effect<
 		void,
 		Error,
@@ -886,7 +886,7 @@ export class CliRuntime {
 	>;
 	static main<A, E, R, RP, EP>(
 		program: Effect.Effect<A, E, R>,
-		options: MainOptions<RP, EP>,
+		options: CliMainOptions<RP, EP>,
 	): Effect.Effect<void, Error, unknown> {
 		// Bound once, so the logger and the program below share one build of it (layers memoize by reference).
 		const env = options.env === undefined ? undefined : CliEnv.layer(options.env);

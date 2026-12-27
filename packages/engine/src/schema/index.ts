@@ -7,19 +7,19 @@
 export { AjvInstanceValidator } from "./AjvInstanceValidator.js";
 export { AjvValidator } from "./AjvValidator.js";
 export {
-	ConfigLoadError,
 	type ConfigLoadOptions,
 	ConfigLoader,
 	ConfigNotFoundError,
 	type LoadedConfig,
+	SchemastoreConfigLoadError,
 } from "./ConfigLoader.js";
 export { Report } from "./Report.js";
 export {
 	CatalogDirError,
 	FrozenVersionIdMismatchError,
 	FrozenVersionMissingError,
-	type RunOptions,
 	Runner,
+	type RunnerOptions,
 	type SchemaChecked,
 } from "./Runner.js";
 export {

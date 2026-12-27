@@ -8,14 +8,13 @@ description: >-
 # Effect v4 testing with `@effect/vitest`
 
 `@effect/vitest` re-exports Vitest, so it is the single entrypoint for test APIs, except `vi.mock`. Effect programs
-run through `it.effect`, never a bare `it()` that calls `Effect.runSync` or `runPromise`. The `effect` skill's module
-index lists the `effect/testing/*` modules and the `Arbitrary` engine. This skill says how to use them.
+run through `it.effect`. The `effect` skill's module index lists the `effect/testing/*` modules and the `Arbitrary`
+engine.
 
-- **Install `@effect/vitest` from the same catalog as `effect`**, never bare or from a dist-tag. A mismatch surfaces as
-  `Cannot find module '…/effect/dist/Arbitrary.js'`. Read [migrating-a-repo.md](./references/migrating-a-repo.md)
-  before you install it or convert a plain-Vitest repo.
-- **`vi.mock` must come from `vitest`, not `@effect/vitest`.** Vitest hoists it above the imports, and the file dies at
-  load with `Cannot access '__vi_import_1__' before initialization`. `vi.fn` and `vi.spyOn` work through the re-export.
+- **Install `@effect/vitest` from the same catalog as `effect`**, never bare or from a dist-tag
+  ([migrating-a-repo.md](./references/migrating-a-repo.md)).
+- **Import `vi` from `vitest`, not `@effect/vitest`, in a file that calls `vi.mock`**, or the file dies at load. `vi.fn`
+  and `vi.spyOn` work through the re-export.
 - **A spy restored in `try`/`finally` inside `Effect.gen` leaks**, because a failing assertion leaves through the error
   channel. Acquire and release spies with `Effect.acquireUseRelease`
   ([false-greens.md](./references/false-greens.md)).
@@ -49,32 +48,21 @@ it.effect("parses objects, arrays and scalars", () =>
 );
 ```
 
-- **`it.effect` provides a per-test `Scope`, `TestClock` and `TestConsole`**, so
-  scoped effects run directly under it. **There is no `it.scoped`**:
-  `it.scoped` becomes `it.effect`, `it.scopedLive` becomes `it.live`.
-  `it.effect.skipIf` / `runIf` exist and are well-typed, but neither has `.each`:
+- **`it.effect` provides a per-test `Scope`, `TestClock` and `TestConsole`**, so scoped effects run directly under it.
+  **There is no `it.scoped`.** `it.effect.skipIf` and `runIf` exist, but neither has `.each`:
   [loop over the cases](./references/the-default-runner.md#a-table-of-conditional-tests).
-  **`it.live`** opts into the real clock. Use it only for genuine wall-clock behaviour. The third
-  argument is a Vitest timeout.
-- **Never `it("...", () => Effect.runPromise(program))`, and never a local
-  `Effect.runSync` helper "because the layer is synchronous".** An async member
-  later kills the whole block. Plain `it()` is for genuinely non-Effect code.
+- **`it.live` opts into the real clock.** Use it only for genuine wall-clock behaviour.
+- **Never run an Effect with `Effect.runPromise` or a local `Effect.runSync` helper inside a plain `it()`**, even over a
+  synchronous layer. An async member later kills the whole block. Plain `it()` is for genuinely non-Effect code.
 - **Never `it("...", () => Effect.gen(...))`** — Vitest ignores the returned
   Effect and reports **green having evaluated zero assertions**.
 - **Never build a fixture with `Effect.runSync`** — `yield*` it inside
   `it.effect`, or build a domain value with `X.make`.
-- **`yield* import(...)` throws `(intermediate value) is not iterable`**. Write
-  `yield* Effect.promise(() => import("./thing.js"))`.
-
-Before you write a helper that runs an Effect, convert `await` code to
-`yield*`, or reach for `it.live`, load
-[the-default-runner.md](./references/the-default-runner.md): two runner shapes
-pass while testing nothing.
+- **Never `yield* import(...)`**, which throws. Write `yield* Effect.promise(() => import("./thing.js"))`.
 
 ## Asserting on typed errors
 
-**`Effect.flip`** (`Effect<E,A,R>`: the typed error becomes the success value)
-is the house pattern, so the error never escapes as a defect:
+**`Effect.flip`** is the house pattern: the typed error becomes the success value.
 
 ```ts
 it.effect("fails with an aggregate JsoncParseError", () =>
@@ -86,19 +74,13 @@ it.effect("fails with an aggregate JsoncParseError", () =>
 );
 ```
 
-**`Effect.result`** (`Effect<Result<A,E>,never,R>`, the replacement for the
-removed `Either`) asserts on *both* channels in one program; **`Effect.exit`**
-(`Effect<Exit<A,E>,never,R>`) when you must inspect a `Cause`.
+Use **`Effect.result`** to assert on *both* channels in one program, and **`Effect.exit`** to inspect a `Cause`.
 
 - **`Effect.flip` is WRONG for a defect** — a defect escapes it. Defects go
   through `Effect.exit`, with an explicit fail on the non-failure branch.
 - **A narrowing `if` with no `else` asserts nothing on the other path.**
 - **Assert helpers are never type predicates** — narrow with a real `if`.
   `assert.deepStrictEqual` against literal-typed encodes needs `<unknown>`.
-
-Before you assert a defect, or prove one is not swallowed into the typed
-channel, load [asserting-errors.md](./references/asserting-errors.md): the
-discriminating assertion is the one a first draft leaves out.
 
 ## Providing test / mock layers
 
@@ -128,40 +110,30 @@ service is a test `Layer` swapped at this boundary, never inside a test body.
 ## Property testing with `it.effect.prop` and `it.prop`
 
 Feed a Schema or a class directly as the arbitrary. The engine is core's native `Arbitrary`: there is no `FastCheck`
-module and no `fastCheck: { numRuns }` option, and the bag is `arbitrary: { runs, size, … }`.
+module, and the options bag is `arbitrary: { runs, size, … }`.
 
 - **Read [property-testing.md](./references/property-testing.md) before you write a property.** A default `size` of 10
-  silently shrinks a domain, a bare `makeFilter` exhausts the generator, some `isPattern` regexes are silently dropped,
-  and `-0` is generated.
+  silently shrinks a domain, and some `isPattern` regexes are silently dropped.
 - **Pin the shrunk input as a regression test.** It is in the `--reporter=json` output, not the terminal's.
 
 ## Time-dependent logic: `TestClock`
 
 **`it.effect` ALWAYS installs a virtual `TestClock`. This is not opt-in.**
 
-- **A small REAL delay anywhere under the test — usually in `src` — hangs to
-  the vitest timeout** with no message pointing at the clock. Any `Effect.sleep`,
-  retry schedule, timeout or poll needs a driven clock or `it.live`. Grep the
-  implementation, not only the test.
-- **It starts at the EPOCH**, so clock reads return 1970 — `TestClock.setTime`.
-- **A child process's `forceKillAfter` runs on native time, not `TestClock`.**
-  `RunOptions.timeout` and `killGrace` of `@effected/commands` do run on the
-  `Clock`.
-- **Real async I/O interleaved with sleeps desyncs the drain loop** — `it.live`
-  for those tests, outside the `layer()` block. Never provide
-  `TestClock.layer()` under `it.effect`, or call `TestClock.adjust` under
-  `it.live`.
-- **Stage an interleaving with latches, not sleeps**. A *leak* test needs two.
-  Hold a filesystem call with `MemoryFileSystem.gate`. Its `calls` counts every
-  path, so read `callsTo(path)` to show that an event reached one.
-- **A timeout cannot stop synchronous code.** `Effect.timeout` and the test timeout wait on the event loop that a
-  looping call holds, so bound code that may never return from inside, with a run counter and a cap.
-- **There is no `Fiber.poll`.** `fiber.pollUnsafe()` answers the `Exit`, or
-  `undefined` while the fiber runs.
+- **A small REAL delay anywhere under the test, usually in `src`, hangs to the vitest timeout** with no message pointing
+  at the clock. Any `Effect.sleep`, retry schedule, timeout or poll needs a driven clock or `it.live`. Grep the
+  implementation, not only the test. A test that hangs for exactly five seconds is wall-clock time until proven
+  otherwise.
+- **It starts at the EPOCH**, so clock reads return 1970. Set the time with `TestClock.setTime`.
+- **Real async I/O interleaved with sleeps desyncs the drain loop.** Use `it.live` for those tests, outside the
+  `layer()` block.
+- **Never provide `TestClock.layer()` under `it.effect`, or call `TestClock.adjust` under `it.live`.**
+- **Stage an interleaving with latches, not sleeps.** A *leak* test needs two. Hold a filesystem call with
+  `MemoryFileSystem.gate`.
+- **A timeout cannot stop synchronous code.** Bound code that may never return from inside, with a run counter and a
+  cap.
 
-Before you drive a clock or test anything that sleeps, load
-[testclock.md](./references/testclock.md). A test that hangs for exactly five
-seconds is wall-clock time until proven otherwise.
+Read [testclock.md](./references/testclock.md) before you drive a clock or test anything that sleeps.
 
 ## `it.effect` also intercepts CONSOLE output — including `Effect.log*`
 
@@ -170,18 +142,14 @@ same ref, so a spy on the real `console.log` captures **nothing** and a
 `Console.*` audit misses `Effect.log*`. **A test whose only assertions are
 negative is the vacuous-pass shape**. Add a positive sibling.
 
-**Code run on a `ManagedRuntime`, or through `Effect.runPromise` inside the
-test, bypasses the test console.** Assert on it with a spy on the real
-`console` method. Before you assert on output, load
-[test-console.md](./references/test-console.md) for the immune emit paths.
+**Code run on a `ManagedRuntime`, or through `Effect.runPromise` inside the test, bypasses the test console.** Assert on
+it with a spy on the real `console` method ([test-console.md](./references/test-console.md)).
 
 ## Testing metrics
 
 Give each test its own registry: `Effect.provideService(program, Metric.MetricRegistry, new Map())`, with the
 `Metric.snapshot` read inside the same provide. Without it, counts leak between tests through the default registry.
-
-Before you assert on a counter, a gauge or a histogram, load [metrics.md](./references/metrics.md): a snapshot taken
-too early, or one `find` over a metric with two series, passes while it checks nothing.
+Read [metrics.md](./references/metrics.md) before you assert on a metric.
 
 ## A test that cannot fail is worse than no test — mutate the edges
 
@@ -211,24 +179,21 @@ A green suite proves nothing about a property no test can observe. Before you cl
 - **Build a hostile-text fixture from code points, never from typed escapes.** An agent's editing tools can turn a
   `\uXXXX` escape into the literal character, so write `String.fromCodePoint(0x1b)`, then check the file's bytes with
   the grep in [false-greens.md](./references/false-greens.md#a-control-character-typed-into-an-edit-is-not-the-escape-you-wrote).
-- **Every other false green has a probe in [false-greens.md](./references/false-greens.md).** Read it when a green run
-  surprises you, or before you test a `PubSub`, a timeout, a forked fiber, a spy or a concurrency window.
 
 ## House conventions
 
 Tests live in each package's `__test__/` directory. In the kit, write new Effect tests with `assert.*`, never
-`expect`. In a repo with an established `expect` style, follow it. There is no `assert.notDeepStrictEqual`. A service
-value that holds for the whole test is one `Effect.provideService` piped onto the `Effect.gen` block, not one per
-`yield*`. The rest is in [house-conventions.md](./references/house-conventions.md).
+`expect`. In a repo with an established `expect` style, follow it. There is no `assert.notDeepStrictEqual`. The rest is
+in [house-conventions.md](./references/house-conventions.md).
 
 ## Pages
 
-This skill names every page. Each holds the detail behind a rule above.
+Each page holds the detail behind a rule above.
 
 | Page | Load when |
 | :-- | :-- |
 | [the-default-runner.md](references/the-default-runner.md) | Writing a helper that runs an Effect, converting `await` code, skipping a table of cases, or a test that should fail stays green |
-| [asserting-errors.md](references/asserting-errors.md) | Asserting a defect, a `Cause`, or a narrowed `Exit` or `Result` |
+| [asserting-errors.md](references/asserting-errors.md) | Asserting a defect or proving one stays out of the typed channel, asserting a `Cause`, or a narrowed `Exit` or `Result` |
 | [providing-layers.md](references/providing-layers.md) | Choosing a suite boundary, providing a `FileSystem` or `Path`, or a fault-injected variant behaves like the real service |
 | [memfs.md](references/memfs.md) | Writing any test that needs a filesystem |
 | [fault-injection.md](references/fault-injection.md) | One method of a real service must fail on demand |

@@ -37,12 +37,15 @@ export class ConfigNotFoundError extends Schema.TaggedError<ConfigNotFoundError>
  *
  * @public
  */
-export class ConfigLoadError extends Schema.TaggedError<ConfigLoadError>()("ConfigLoadError", {
-	/** The config file that failed to load. */
-	path: Schema.String,
-	/** Why it failed; the first line is the message, any remainder is detail such as a stack. */
-	reason: Schema.String,
-}) {
+export class SchemastoreConfigLoadError extends Schema.TaggedError<SchemastoreConfigLoadError>()(
+	"SchemastoreConfigLoadError",
+	{
+		/** The config file that failed to load. */
+		path: Schema.String,
+		/** Why it failed; the first line is the message, any remainder is detail such as a stack. */
+		reason: Schema.String,
+	},
+) {
 	override get message(): string {
 		return `Failed to load schemastore config ${this.path}: ${this.reason}`;
 	}
@@ -418,7 +421,8 @@ export class ConfigLoader {
 		} else {
 			configPath = yield* ConfigLoader.discover(options.cwd, options.ceiling);
 		}
-		const failed = (cause: unknown) => new ConfigLoadError({ path: configPath, reason: describeImportFailure(cause) });
+		const failed = (cause: unknown) =>
+			new SchemastoreConfigLoadError({ path: configPath, reason: describeImportFailure(cause) });
 		const { module, toJsonSchemaDocument }: JitiLoaded =
 			importModule !== undefined
 				? { module: yield* Effect.tryPromise({ try: () => importModule(configPath), catch: failed }) }
@@ -429,7 +433,7 @@ export class ConfigLoader {
 		const exported = (module as { default?: unknown } | undefined)?.default ?? module;
 		if (!isSchemastoreConfig(exported)) {
 			return yield* Effect.fail(
-				new ConfigLoadError({
+				new SchemastoreConfigLoadError({
 					path: configPath,
 					reason:
 						"default export is not a defineSchemastore(...) value from @effected/plugin or a defineConfig(...) value from @effected/schemastore",
@@ -438,13 +442,13 @@ export class ConfigLoader {
 		}
 		const malformed = describeMalformed(exported);
 		if (malformed !== undefined) {
-			return yield* Effect.fail(new ConfigLoadError({ path: configPath, reason: malformed }));
+			return yield* Effect.fail(new SchemastoreConfigLoadError({ path: configPath, reason: malformed }));
 		}
 		const directory = path.dirname(configPath);
 		const config = yield* ConfigLoader.resolvePaths(exported, directory);
 		const duplicate = describeClashingPath(config, path);
 		if (duplicate !== undefined) {
-			return yield* Effect.fail(new ConfigLoadError({ path: configPath, reason: duplicate }));
+			return yield* Effect.fail(new SchemastoreConfigLoadError({ path: configPath, reason: duplicate }));
 		}
 		const loaded: LoadedConfig = {
 			path: configPath,
