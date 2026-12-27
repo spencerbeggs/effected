@@ -4,3 +4,6 @@
 # there is no API model to write.
 [package.build]
 meta = false
+# ./declarations runs on the workspace's own compiler, a devDependency here, so it stays an import. Each
+# subpath is listed, because an external is matched as written.
+externals = ["typescript/ast", "typescript/fs", "typescript/sync"]
