@@ -790,6 +790,8 @@ describe("info/exclude", () => {
 				["a", "a\nvendor/\n"],
 				["", "vendor/\n"],
 				["\uFEFF", "\uFEFFvendor/\n"],
+				// Only the first U+FEFF is a mark: the second is an unterminated line.
+				["\uFEFF\uFEFF", "\uFEFF\uFEFF\nvendor/\n"],
 			] as const) {
 				const handle = yield* MemoryFileSystem.makeHandle({ "/repo/.git/info/exclude": before });
 				const added = yield* run(

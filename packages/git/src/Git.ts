@@ -1,4 +1,5 @@
 import { AtomicFile } from "@effected/files";
+import { ByteOrderMark } from "@effected/source";
 import { unveiled, veil } from "@effected/telemetry";
 import {
 	ByteSize,
@@ -5229,7 +5230,7 @@ const parseConflictMarkers = (output: string): ReadonlyMap<string, ReadonlyArray
 
 /** An exclude file's lines with their `\n` or `\r\n` removed and a leading byte order mark dropped. */
 const excludeLines = (text: string): ReadonlyArray<string> => {
-	const body = text.startsWith("\uFEFF") ? text.slice(1) : text;
+	const body = ByteOrderMark.strip(text);
 	if (body === "") return [];
 	const lines = body.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
 	// The empty string after a final line break is not a line.
@@ -5258,7 +5259,7 @@ const appendExcludePattern = (text: string, pattern: string): string | undefined
 	if (excludeLines(text).includes(pattern)) return undefined;
 	const firstBreak = text.indexOf("\n");
 	const eol = firstBreak > 0 && text[firstBreak - 1] === "\r" ? "\r\n" : "\n";
-	const separator = text === "" || text === "\uFEFF" || text.endsWith("\n") ? "" : eol;
+	const separator = ByteOrderMark.strip(text) === "" || text.endsWith("\n") ? "" : eol;
 	return `${text}${separator}${pattern}${eol}`;
 };
 
