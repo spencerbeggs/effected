@@ -5,6 +5,7 @@
 // its backtracking front-matter regular expression, which upstream only
 // tolerates by running it under re2.
 
+import { ByteOrderMark, LineEnding } from "@effected/source";
 import { LINE_BREAK } from "./line-endings.js";
 
 const commentOpen = "<!--";
@@ -151,7 +152,7 @@ const matchFrontMatter = (text: string): number => {
  * mark dropped first, as markdownlint does.
  */
 export const frontMatterLineCount = (source: string): number => {
-	const text = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+	const text = LineEnding.normalize(ByteOrderMark.strip(source));
 	const end = matchFrontMatter(text);
 	if (end === -1) return 0;
 	const matched = text.slice(0, end);

@@ -3,7 +3,7 @@
 // empty remainder is one empty line, which is blank.
 
 import type * as Lint from "@effected/markdown-lint";
-import { preferredLineEnding } from "../internal/line-endings.js";
+import { LineEnding } from "@effected/source";
 import { firstContentLine, isBlankLine } from "../internal/lines.js";
 import { LintRule } from "../LintRule.js";
 
@@ -30,7 +30,7 @@ export const MD047: Lint.LintRule = LintRule.make({
 			context.diagnostic({
 				at: { offset: start, length: 0 },
 				range: { offset: start + lastLine.length - 1, length: 1 },
-				fix: { offset: start + lastLine.length, length: 0, content: preferredLineEnding(context.source) },
+				fix: { offset: start + lastLine.length, length: 0, content: LineEnding.detect(context.source) },
 			}),
 		);
 	},

@@ -5,8 +5,8 @@
 // holding the table line's blockquote markers.
 
 import type * as Lint from "@effected/markdown-lint";
+import { LineEnding } from "@effected/source";
 import { blockQuotePrefixText } from "../internal/containers.js";
-import { preferredLineEnding } from "../internal/line-endings.js";
 import { contentLine, errorContext, isBlankLine } from "../internal/lines.js";
 import { tables } from "../internal/tables.js";
 import { LintRule } from "../LintRule.js";
@@ -26,7 +26,7 @@ export const MD058: Lint.LintRule = LintRule.make({
 	tags: ["table"],
 	information: "https://github.com/DavidAnson/markdownlint/blob/v0.42.2/doc/md058.md",
 	check: (context, report) => {
-		const lineEnding = preferredLineEnding(context.source);
+		const lineEnding = LineEnding.detect(context.source);
 		for (const table of tables(context)) {
 			const { endLine, startLine } = table;
 			if (!isBlankLine(contentLine(context, startLine - 1))) {

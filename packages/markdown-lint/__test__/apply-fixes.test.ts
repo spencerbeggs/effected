@@ -117,6 +117,14 @@ describe("MarkdownLint.applyFixes", () => {
 		assert.strictEqual(oracleApplyFixes(source, builtIn), "# A\n\n## B\n\n### C\n");
 	});
 
+	it("keeps a byte order mark and CRLF when MD022 inserts a blank line", () => {
+		const source = "\uFEFF# a\r\ntext\r\n";
+		assert.strictEqual(
+			MarkdownLint.applyFixes(source, MarkdownLint.lint(source, [MD022])),
+			"\uFEFF# a\r\n\r\ntext\r\n",
+		);
+	});
+
 	it("deletes every line of an all-blank document under MD012 maximum 0", () => {
 		for (const source of ["\n\n", "\n\n\n"]) {
 			const findings = MarkdownLint.lint(source, [MD012], { config: { default: false, MD012: { maximum: 0 } } });

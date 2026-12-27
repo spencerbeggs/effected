@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/markdown-lint/__test__/inputs.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-27T18:54:11Z
 x-okfit-integrity:
   generated:
-    body: 77d95d9e5fdd4130
+    body: 69a218c8e6ec4747
 ---
 
 # `@effected/markdown-lint`
@@ -55,15 +55,15 @@ alternatives are in [the placement decision](../decisions/markdown-lint-package.
 **[Boundary tier](../glossary/library-tier.md).** The root, `./rules` and
 `./rules/all` perform no IO; the `./config` subpath reads files through core
 `FileSystem` and `Path`, required in `R` and provided by the consumer's
-platform layer. Four regular `workspace:^` dependencies, all pure and none a
+platform layer. Five regular `workspace:^` dependencies, all pure and none a
 shared-instance contract the
 [peer discipline](../conventions/peer-dependency-discipline.md) would ask a
 peer for: `@effected/markdown`, which every entry point uses,
-[`@effected/telemetry`](telemetry.md), and
+[`@effected/telemetry`](telemetry.md), [`@effected/source`](source.md), for
+`ByteOrderMark` and `LineEnding`, and
 `@effected/jsonc` and `@effected/yaml`, which only `./config` imports. The
 `effect` peer is the only peer, and there are **zero external runtime
-dependencies**. `@effected/source`'s `LineIndex` comes through
-`@effected/markdown`'s re-export, so there is no second edge.
+dependencies**. `LineIndex` comes through `@effected/markdown`'s re-export.
 **No markdownlint import, at any tier**: the adapter matches markdownlint's
 custom-rule contract structurally with local types, so a consumer brings
 their own markdownlint and the package cannot pin it.
