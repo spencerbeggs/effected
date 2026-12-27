@@ -1,5 +1,25 @@
 # @effected/schemastore
 
+## 0.39.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.18.0 | 0.18.1 |
+| @effected/semver | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.39.0
 
 ### Breaking Changes
@@ -189,8 +209,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Breaking Changes
 
 - A failed atomic read or write now keeps `@effected/files`' typed error as the package's own error `cause`: `ConfigFileWriteError`, `PackageJsonWriteError`, `SchemaFileWriteError`, `SectionFileError`, `PersistLocalError` and `ScaffoldWriteError` carry an `AtomicFileWriteError` (or, for `SectionFileError` on a read, an `AtomicFileReadError`) rather than its unwrapped `PlatformError`. Read the platform reason at `cause.cause.reason` instead of `cause.reason`, and the failed step at `cause.operation`. A parent directory the package creates itself still fails with the bare `PlatformError` as `cause`.
-
-* Rebuilt on Effect 4.2.0. The `effect` peer dependency (and any `@effect/*` peer) is now `~4.2.0`, so an Effect 4.1.x install no longer satisfies it. Upgrade `effect` to 4.2 alongside this release; mixing this package with a copy built on 4.1.x is unsupported.
+- Rebuilt on Effect 4.2.0. The `effect` peer dependency (and any `@effect/*` peer) is now `~4.2.0`, so an Effect 4.1.x install no longer satisfies it. Upgrade `effect` to 4.2 alongside this release; mixing this package with a copy built on 4.1.x is unsupported.
 
 ### Dependencies
 
@@ -398,10 +417,13 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - The directory holding a schema file needs write permission. [#1237][#1237]
 
-* `SchemastoreVersion` reads the `@effected/schemastore` version stamped on a `defineConfig` result and on `HostedSchema` values, so a tool can tell when a config's values came from a different copy of the package than its own.
-* `PipelineCheckResult` and the result of `SchemaFile.check` now report `generated` and `existing` so a caller can show what drifted.
-* `ResolvedSchema.hosted` exposes the hosted form of a resolved schema, and `hosted` is recognized by brand across duplicate package copies.
-* The `@effected/semver` dependency is now an exact version, so the installed `@effected/schemastore` and `@effected/semver` always agree. [#1233][#1233]
+- `SchemastoreVersion` reads the `@effected/schemastore` version stamped on a `defineConfig` result and on `HostedSchema` values, so a tool can tell when a config's values came from a different copy of the package than its own.
+
+- `PipelineCheckResult` and the result of `SchemaFile.check` now report `generated` and `existing` so a caller can show what drifted.
+
+- `ResolvedSchema.hosted` exposes the hosted form of a resolved schema, and `hosted` is recognized by brand across duplicate package copies.
+
+- The `@effected/semver` dependency is now an exact version, so the installed `@effected/schemastore` and `@effected/semver` always agree. [#1233][#1233]
 
 ### Dependencies
 
@@ -1027,8 +1049,7 @@ StoreDocument.fromSchema(schema, {
 ### Bug Fixes
 
 - `defineConfig` throws a clear "invalid catalog: expected an array of catalog entries" error when a config's `catalog` field is not an array, instead of failing later with an opaque `.map is not a function` — and its per-entry error label no longer stringifies a non-object entry as `"undefined"`. [#730][#730]
-
-* `DocumentLint.checkRef` decodes local `$ref` pointers the way ajv does — split on `/`, then percent-decode and pointer-unescape each token — so a percent-encoded pointer (core emits `encodeURI(escapeToken(name))`, e.g. `#/$defs/My%20Foo~1BarEncoded` for the class identifier `My Foo/BarEncoded`) resolves against the literal `$defs` key instead of linting as `UnresolvedRef`. Pointer-escaped (`~1`/`~0`) names and subpath refs resolve exactly as before, and a `$ref` that is not a well-formed URI fragment (a raw space, non-ASCII, `#`) resolves as the engine resolves it; only malformed percent-encoding, which ajv also refuses, warns. A `#/definitions/...` pointer stays a warning.
+- `DocumentLint.checkRef` decodes local `$ref` pointers the way ajv does — split on `/`, then percent-decode and pointer-unescape each token — so a percent-encoded pointer (core emits `encodeURI(escapeToken(name))`, e.g. `#/$defs/My%20Foo~1BarEncoded` for the class identifier `My Foo/BarEncoded`) resolves against the literal `$defs` key instead of linting as `UnresolvedRef`. Pointer-escaped (`~1`/`~0`) names and subpath refs resolve exactly as before, and a `$ref` that is not a well-formed URI fragment (a raw space, non-ASCII, `#`) resolves as the engine resolves it; only malformed percent-encoding, which ajv also refuses, warns. A `#/definitions/...` pointer stays a warning.
 
 ### Other
 

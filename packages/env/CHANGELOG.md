@@ -1,5 +1,23 @@
 # @effected/env
 
+## 0.16.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.16.0
 
 ### Breaking Changes
@@ -187,11 +205,11 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - `ShellExports.quote` is exported: a one-word shell quoter for a caller that builds its own `export` lines. It has no POSIX-sh-only mode.
 
-* `TerminalEnv.colorLevelFrom(env, isTTY)` reads a colour level from an environment record and a TTY flag, with no `Stdio` service and no Effect runtime. It applies the same rule as `TerminalEnv.layer`: `FORCE_COLOR` first, then `NO_COLOR`, `NODE_DISABLE_COLORS` and `TERM=dumb`, then the terminal table.
+- `TerminalEnv.colorLevelFrom(env, isTTY)` reads a colour level from an environment record and a TTY flag, with no `Stdio` service and no Effect runtime. It applies the same rule as `TerminalEnv.layer`: `FORCE_COLOR` first, then `NO_COLOR`, `NODE_DISABLE_COLORS` and `TERM=dumb`, then the terminal table.
 
-* `TerminalEnv.capabilities(terminal, term?)` projects a `TerminalEnv` snapshot into core's `TerminalCapabilities` value: `canColor` from the kit's colour rule, `canAnimate` from stdout being a terminal, and `canPrompt` from both stdin and stdout being terminals. `TERM=dumb` clears animation and prompting.
+- `TerminalEnv.capabilities(terminal, term?)` projects a `TerminalEnv` snapshot into core's `TerminalCapabilities` value: `canColor` from the kit's colour rule, `canAnimate` from stdout being a terminal, and `canPrompt` from both stdin and stdout being terminals. `TERM=dumb` clears animation and prompting.
 
-* Closes #1139 [#1145][#1145]
+- Closes #1139 [#1145][#1145]
 
 ### Bug Fixes
 

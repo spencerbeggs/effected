@@ -1,5 +1,24 @@
 # @effected/toml
 
+## 0.26.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/source | dependency | updated | 0.6.0 | 0.6.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.26.0
 
 ### Breaking Changes

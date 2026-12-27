@@ -1,5 +1,25 @@
 # @effected/jwt
 
+## 0.14.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.12.0 | 0.12.1 |
+| @effected/http | dependency | updated | 0.1.3 | 0.1.4 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.14.0
 
 ### Breaking Changes
@@ -13,8 +33,7 @@
 ### Bug Fixes
 
 - **Security:** the `JwtError` for a verified payload that is not JSON no longer quotes the payload in its cause [#1839][#1839]
-
-* **Security:** the `effected.jwt.Jws.sign` span, which `Jwt.sign` also records, no longer ends with the signed token. An application that exported traces was sending every token it signed to its tracing backend, a GitHub App's JWT minted through `@effected/github` included. What `sign` returns does not change [#1819][#1819]
+- **Security:** the `effected.jwt.Jws.sign` span, which `Jwt.sign` also records, no longer ends with the signed token. An application that exported traces was sending every token it signed to its tracing backend, a GitHub App's JWT minted through `@effected/github` included. What `sign` returns does not change [#1819][#1819]
 
 ### Dependencies
 

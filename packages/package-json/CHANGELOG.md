@@ -1,5 +1,28 @@
 # @effected/package-json
 
+## 0.38.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.18.0 | 0.18.1 |
+| @effected/jsonc | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/npm | dependency | updated | 0.42.0 | 0.42.1 |
+| @effected/semver | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/spdx | dependency | updated | 0.23.0 | 0.23.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.38.0
 
 ### Breaking Changes
@@ -241,8 +264,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Breaking Changes
 
 - A failed atomic read or write now keeps `@effected/files`' typed error as the package's own error `cause`: `ConfigFileWriteError`, `PackageJsonWriteError`, `SchemaFileWriteError`, `SectionFileError`, `PersistLocalError` and `ScaffoldWriteError` carry an `AtomicFileWriteError` (or, for `SectionFileError` on a read, an `AtomicFileReadError`) rather than its unwrapped `PlatformError`. Read the platform reason at `cause.cause.reason` instead of `cause.reason`, and the failed step at `cause.operation`. A parent directory the package creates itself still fails with the bare `PlatformError` as `cause`.
-
-* Rebuilt on Effect 4.2.0. The `effect` peer dependency (and any `@effect/*` peer) is now `~4.2.0`, so an Effect 4.1.x install no longer satisfies it. Upgrade `effect` to 4.2 alongside this release; mixing this package with a copy built on 4.1.x is unsupported.
+- Rebuilt on Effect 4.2.0. The `effect` peer dependency (and any `@effect/*` peer) is now `~4.2.0`, so an Effect 4.1.x install no longer satisfies it. Upgrade `effect` to 4.2 alongside this release; mixing this package with a copy built on 4.1.x is unsupported.
 
 ### Dependencies
 
@@ -387,11 +409,12 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Features
 
 - `PackageFieldEdit` (#1208, #1209) and `PackageJsonFormat.modify*` accept `insertAfter`, which places a new key directly after a named sibling, and `createParents`, which builds missing object ancestors instead of failing. A new `PackageModifyOptions` type names both options.
+
 - Edits follow the `@effected/jsonc` layout fixes: inserted values are indented to their position, CRLF files keep their line endings, and deletes clean up after themselves, so output bytes change for deletes and for callers without `formattingOptions`. [#1239][#1239]
 
-* `PackageJsonFile` writes are atomic through `@effected/files`: a crash leaves the old file or the new one, never a truncated `package.json` (#1234).
+- `PackageJsonFile` writes are atomic through `@effected/files`: a crash leaves the old file or the new one, never a truncated `package.json` (#1234).
 
-* Behaviour a consumer can trip on: the file's directory needs write permission, a read-only target is refused, the file's inode is replaced, and a symlinked target keeps its link and an existing file keeps its mode. [#1237][#1237]
+- Behaviour a consumer can trip on: the file's directory needs write permission, a read-only target is refused, the file's inode is replaced, and a symlinked target keeps its link and an existing file keeps its mode. [#1237][#1237]
 
 ### Dependencies
 

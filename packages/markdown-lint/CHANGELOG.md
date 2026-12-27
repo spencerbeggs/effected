@@ -1,5 +1,26 @@
 # @effected/markdown-lint
 
+## 0.6.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/jsonc | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/markdown | dependency | updated | 0.46.0 | 0.46.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+| @effected/yaml | dependency | updated | 0.36.0 | 0.36.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.6.0
 
 ### Breaking Changes

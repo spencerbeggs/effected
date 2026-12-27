@@ -1,5 +1,25 @@
 # @effected/git
 
+## 0.51.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.18.0 | 0.18.1 |
+| @effected/source | dependency | updated | 0.6.0 | 0.6.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.51.0
 
 ### Breaking Changes
@@ -32,8 +52,7 @@
 
 - The `body-max-line-length` and `footer-max-line-length` rules of `CommitRules` now skip a line that holds an `http://` or `https://` URL, and a trailer line ending in an email address in angle brackets, as commitlint does
 - When git cannot be started, `GitCommandError.detail` and the Debug transcript now quote git's redacted arguments in place of the platform's shell-quoted command line. A config value or URL password that holds a quote or a backslash, or a very short config value, no longer appears there [#1829][#1829]
-
-* Commit reports now escape U+061C, U+200E and U+200F. These bidirectional marks passed through raw, although every bidirectional control was documented as escaped [#1841][#1841]
+- Commit reports now escape U+061C, U+200E and U+200F. These bidirectional marks passed through raw, although every bidirectional control was documented as escaped [#1841][#1841]
 
 ### Dependencies
 

@@ -1,5 +1,24 @@
 # @effected/walker
 
+## 0.41.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.41.0
 
 ### Breaking Changes
@@ -331,8 +350,7 @@ readFile: (path) => readFileSync(path, "utf8"),
 #### `PosixPath`
 
 - A root export of synchronous POSIX path functions that never read the working directory, for pure code that cannot put `Path` in `R`: `sep`, `join`, `normalize`, `relative`, `dirname`, `basename`, `extname` and `isAbsolute`. There is no `resolve`, and `relative` throws on a question only a working directory could answer. [#1250][#1250]
-
-* `Walker.findUpwardWith` is the Effect form of the upward search, taking the new `FindUpwardWithOptions`
+- `Walker.findUpwardWith` is the Effect form of the upward search, taking the new `FindUpwardWithOptions`
 
 ### Bug Fixes
 

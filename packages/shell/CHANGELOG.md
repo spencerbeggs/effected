@@ -1,5 +1,23 @@
 # @effected/shell
 
+## 0.8.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.8.0
 
 ### Breaking Changes
@@ -27,8 +45,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Breaking Changes
 
 - `ShellTruncation.reason` has a new value, `"stopped"`. It appears only in a walk given `shouldStop`, but a `switch` that covers every reason must handle it
-
-* `ShellRedirection` has a new field, `variable`: the name in `{fd}<file`, or `None`. Code that builds a `ShellRedirection` must pass it
+- `ShellRedirection` has a new field, `variable`: the name in `{fd}<file`, or `None`. Code that builds a `ShellRedirection` must pass it
 
 ### Features
 
@@ -89,12 +106,11 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Breaking Changes
 
 - Rebuilt on Effect 4.2.0. The `effect` peer dependency (and any `@effect/*` peer) is now `~4.2.0`, so an Effect 4.1.x install no longer satisfies it. Upgrade `effect` to 4.2 alongside this release; mixing this package with a copy built on 4.1.x is unsupported.
-
-* A word written as an assignment (`NAME=`, `NAME+=`, `NAME[…]=`) now marks a `~` after its first `=` or an unquoted `:` as a tilde part, as bash expands it in any command: `ShellWord.literal` returns `None` for `export X=~/a`, `make PREFIX=~/x` or `echo > Y=~/r`, where it returned the unexpanded text bash never passes.
-* A reserved word after an assignment or redirection prefix is a command name, as in bash: `FOO=1 [[ a || git x ]]` names `[[` and `git`, and `[[`, `case`, `{` or `if` after a prefix opens nothing.
-* A `~` at a word's start ends its prefix at `:`, so `~:x`, `~user:x`, `~+:x` and `~-:x` carry a tilde part and `literal` returns `None` for them.
-* `ShellSegment` gains a required `function` field and `ShellScript` a required `functions` list, which breaks code that builds them with `make`.
-* `<`, `>`, `(` and `)` inside `[[ … ]]` are words of the test, not redirections or groups, and a `case` pattern's `)` no longer changes `groupDepth`; a `case` head is one segment, and a `[[ … ]]` segment names no command (#1498).
+- A word written as an assignment (`NAME=`, `NAME+=`, `NAME[…]=`) now marks a `~` after its first `=` or an unquoted `:` as a tilde part, as bash expands it in any command: `ShellWord.literal` returns `None` for `export X=~/a`, `make PREFIX=~/x` or `echo > Y=~/r`, where it returned the unexpanded text bash never passes.
+- A reserved word after an assignment or redirection prefix is a command name, as in bash: `FOO=1 [[ a || git x ]]` names `[[` and `git`, and `[[`, `case`, `{` or `if` after a prefix opens nothing.
+- A `~` at a word's start ends its prefix at `:`, so `~:x`, `~user:x`, `~+:x` and `~-:x` carry a tilde part and `literal` returns `None` for them.
+- `ShellSegment` gains a required `function` field and `ShellScript` a required `functions` list, which breaks code that builds them with `make`.
+- `<`, `>`, `(` and `)` inside `[[ … ]]` are words of the test, not redirections or groups, and a `case` pattern's `)` no longer changes `groupDepth`; a `case` head is one segment, and a `[[ … ]]` segment names no command (#1498).
 
 ### Features
 

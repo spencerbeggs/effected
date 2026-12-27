@@ -1,5 +1,25 @@
 # @effected/plugin
 
+## 0.20.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli | dependency | updated | 0.41.0 | 0.41.1 |
+| @effected/mcp | dependency | updated | 0.22.0 | 0.22.1 |
+| @effected/schemastore | dependency | updated | 0.39.0 | 0.39.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.20.0
 
 ### Breaking Changes
@@ -194,8 +214,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Features
 
 - `SpanCapture` from `@effected/plugin/testing` reports `timesEnded` on every captured span, so a test can assert that a span ended by hand ends exactly once. A `CapturedSpan` a test builds itself needs the field too [#1750][#1750]
-
-* `@effected/plugin/testing/schema` validates a value against a JSON Schema document inside a test, with the engine `effected schema validate` runs. Provide `AjvInstanceValidator.layer` and call `InstanceValidator.validate`, in place of starting the `effected` command in a child process [#1750][#1750]
+- `@effected/plugin/testing/schema` validates a value against a JSON Schema document inside a test, with the engine `effected schema validate` runs. Provide `AjvInstanceValidator.layer` and call `InstanceValidator.validate`, in place of starting the `effected` command in a child process [#1750][#1750]
 
 ### Bug Fixes
 
@@ -595,8 +614,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 #### See what `effected schema` replaced
 
 - Each `SchemaReport` in the `--format=json` document and in the `schema_check` / `schema_build` MCP result now has an optional `changes` field. It is present when `change` is `annotations` or `contract` and both documents parse. The human report lists up to ten of those changes under each `written`, `would write` and `DRIFT` line (for example `removed description (annotation) at /properties/name/description`), then a count of the rest. A lost `title` or `description` is therefore named even when the drift policy writes it freely. Exit codes and verdicts are unchanged.
-
-* The root re-exports `ChangeRules`, `DriftPreset`, `ChangeAction`, `ChangeDecision`, `ChangeRulesInput` and `AnnotationEdit` for writing rules in a config. The new `--allow` flag and `allow` MCP parameter write one kind of change for one run.
+- The root re-exports `ChangeRules`, `DriftPreset`, `ChangeAction`, `ChangeDecision`, `ChangeRulesInput` and `AnnotationEdit` for writing rules in a config. The new `--allow` flag and `allow` MCP parameter write one kind of change for one run.
 
 ### Dependencies
 

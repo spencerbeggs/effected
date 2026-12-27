@@ -1,5 +1,27 @@
 # @effected/mcp
 
+## 0.22.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/engine | dependency | updated | 0.30.0 | 0.30.1 |
+| @effected/glob | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/kit | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/mcp-kit | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/walker | dependency | updated | 0.41.0 | 0.41.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.22.0
 
 ### Breaking Changes
@@ -683,8 +705,9 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - The command exits 0 on success, 2 on a refusal and 3 when the run cannot finish [#1295][#1295]
 
-* Adds the `package_build` tool, which builds one package into its `dist/prod`; a failed build arrives as a `failed` verdict with its issues, not as an error
-* Adds the `action_build` tool, which builds one GitHub Action from its `effected.toml`. It writes only `dist` unless `persist` is set; `persist` defaults to false
+- Adds the `package_build` tool, which builds one package into its `dist/prod`; a failed build arrives as a `failed` verdict with its issues, not as an error
+
+- Adds the `action_build` tool, which builds one GitHub Action from its `effected.toml`. It writes only `dist` unless `persist` is set; `persist` defaults to false
 
 ### Dependencies
 

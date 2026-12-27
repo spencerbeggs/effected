@@ -1,5 +1,24 @@
 # @effected/commands
 
+## 0.31.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/source | dependency | updated | 0.6.0 | 0.6.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.31.0
 
 ### Breaking Changes
@@ -60,14 +79,12 @@ const open = (url: string) =>
 - A failed start's `cause`, on every `Run` member and on `RunOnce.commandSync`, now shows no more of the command than `command` and `args`: `redact` matches, `Redacted` arguments and the values of secret-looking flags are scrubbed from it
 - The `cause` is now a rebuilt copy. Node's `spawnargs` and other extra fields are gone, and the inner error is a plain `Error` that keeps `name`, `message`, `stack`, `code`, `errno`, `syscall` and `path`
 - `redact` now also scrubs the error's `command`, for every kind of failure [#1829][#1829]
-
-* `Run.stream` given a `maxLineBytes` of `NaN` no longer runs with no line bound: the stream now dies with a `RangeError` defect. Pass a number, or `Infinity` to leave lines unbounded on purpose
+- `Run.stream` given a `maxLineBytes` of `NaN` no longer runs with no line bound: the stream now dies with a `RangeError` defect. Pass a number, or `Infinity` to leave lines unbounded on purpose
 
 ### Documentation
 
 - `Run.detach` now states that its error holds the command's arguments, and that the span ends with them. Pass a sensitive argument as a `Redacted` [#1819][#1819]
-
-* The documentation for a detached pipeline's error now states that it names the pipeline's programs and none of their arguments [#1833][#1833]
+- The documentation for a detached pipeline's error now states that it names the pipeline's programs and none of their arguments [#1833][#1833]
 
 ### Refactoring
 

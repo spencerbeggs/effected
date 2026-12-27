@@ -1,5 +1,27 @@
 # @effected/markdown
 
+## 0.46.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/jsonc | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/source | dependency | updated | 0.6.0 | 0.6.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+| @effected/toml | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/yaml | dependency | updated | 0.36.0 | 0.36.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.46.0
 
 ### Breaking Changes
@@ -363,8 +385,7 @@ split.frontmatter?.valueStart; // 5
 - Tabs are accepted as whitespace around a link reference definition's destination and title and around an inline link's, as CommonMark allows. Documents that used them now parse to the link or definition rather than paragraph text.
 - Link reference definitions directly above a table's header row are read as definitions rather than paragraph text.
 - A literal-autolink email that follows a backslash escape or an entity has its position corrected to its source end.
-
-* A GFM footnote definition's position now ends at its last child, or just past the `[^label]:` marker when it has none, instead of running on through the blank line that closed it.
+- A GFM footnote definition's position now ends at its last child, or just past the `[^label]:` marker when it has none, instead of running on through the blank line that closed it.
 
 ### Performance
 

@@ -1,5 +1,28 @@
 # @effected/lockfiles
 
+## 0.39.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bun | dependency | updated | 0.4.0 | 0.4.1 |
+| @effected/glob | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/npm | dependency | updated | 0.42.0 | 0.42.1 |
+| @effected/pnpm | dependency | updated | 0.11.0 | 0.11.1 |
+| @effected/semver | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.39.0
 
 ### Breaking Changes
@@ -458,10 +481,9 @@ const program = Effect.gen(function* () {
 ```
 
 - Resolved versions are normalized across pnpm, bun and npm. Yarn always compares empty, because it records no importers or catalogs. Changes name importers by path (`.` for the root), and the default catalog is named `default` in every format. [#1250][#1250]
-
-* `@effected/glob` is a new peer dependency, used to match npm `workspaces` globs
-* `LockfileDiff` reads a non-workspace `file:` link as `file:<root-relative>`, and on bun and npm reads a catalog-to-workspace entry by its specifier, as pnpm records it
-* On npm, a peer provided by a `file:` directory is checked against its version
+- `@effected/glob` is a new peer dependency, used to match npm `workspaces` globs
+- `LockfileDiff` reads a non-workspace `file:` link as `file:<root-relative>`, and on bun and npm reads a catalog-to-workspace entry by its specifier, as pnpm records it
+- On npm, a peer provided by a `file:` directory is checked against its version
 
 ### Bug Fixes
 

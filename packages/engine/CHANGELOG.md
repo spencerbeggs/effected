@@ -1,5 +1,31 @@
 # @effected/engine
 
+## 0.30.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bundler | dependency | updated | 0.16.0 | 0.16.1 |
+| @effected/files | dependency | updated | 0.18.0 | 0.18.1 |
+| @effected/jsonc | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/jsonl | dependency | updated | 0.23.0 | 0.23.1 |
+| @effected/kit | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/schemastore | dependency | updated | 0.39.0 | 0.39.1 |
+| @effected/source | dependency | updated | 0.6.0 | 0.6.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+| @effected/workspaces | dependency | updated | 0.54.0 | 0.54.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.30.0
 
 ### Breaking Changes
@@ -515,8 +541,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Breaking Changes
 
 - A failed atomic read or write now keeps `@effected/files`' typed error as the package's own error `cause`: `ConfigFileWriteError`, `PackageJsonWriteError`, `SchemaFileWriteError`, `SectionFileError`, `PersistLocalError` and `ScaffoldWriteError` carry an `AtomicFileWriteError` (or, for `SectionFileError` on a read, an `AtomicFileReadError`) rather than its unwrapped `PlatformError`. Read the platform reason at `cause.cause.reason` instead of `cause.reason`, and the failed step at `cause.operation`. A parent directory the package creates itself still fails with the bare `PlatformError` as `cause`.
-
-* Runs on Effect 4.2.0: its exact `effect` dependency (and any `@effect/*` one) moves from 4.1.7 to 4.2.0, so a workspace that installs it beside kit libraries needs `effect` 4.2 as well.
+- Runs on Effect 4.2.0: its exact `effect` dependency (and any `@effect/*` one) moves from 4.1.7 to 4.2.0, so a workspace that installs it beside kit libraries needs `effect` 4.2 as well.
 
 ### Dependencies
 
@@ -929,7 +954,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - The command exits 0 on success, 2 on a refusal and 3 when the run cannot finish [#1295][#1295]
 
-* Adds a `./build` subpath with `BuildRun` and `ActionRun`, the engine side of package and action builds, and their result classes `BuildRunResult` and `ActionRunResult`; it also re-exports the bundler's `ActionValidation`, whose `isCI` answers the CI question the way `@effected/env` does [#1249][#1249]
+- Adds a `./build` subpath with `BuildRun` and `ActionRun`, the engine side of package and action builds, and their result classes `BuildRunResult` and `ActionRunResult`; it also re-exports the bundler's `ActionValidation`, whose `isCI` answers the CI question the way `@effected/env` does [#1249][#1249]
 
 ### Dependencies
 
@@ -958,7 +983,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - The output directories need write permission. [#1237][#1237]
 
-* New `@effected/engine/schema` subpath: the schema runner, report schemas, config loader, validators and version check that back `effected schema build|check|validate` and the matching MCP tools. [#1233][#1233]
+- New `@effected/engine/schema` subpath: the schema runner, report schemas, config loader, validators and version check that back `effected schema build|check|validate` and the matching MCP tools. [#1233][#1233]
 
 ### Dependencies
 

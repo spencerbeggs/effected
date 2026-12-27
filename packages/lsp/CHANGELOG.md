@@ -1,5 +1,23 @@
 # @effected/lsp
 
+## 0.17.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.17.0
 
 ### Breaking Changes
@@ -99,7 +117,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - `LspHandshakeOptions`, the `initialize` request's `rootUri`, `processId`, `capabilities` and `initializationOptions`, is exported. `LspProbeOptions` extends it, so the probe's options are unchanged. [#1682][#1682]
 
-* The `effected.lsp.LspProbe.initialize` span ends with a stand-in: an empty token for the result, and an `LspTestFailure` without `stderr` and `stdout` for a failure. The caller still receives the whole result and the whole failure. [#1682][#1682]
+- The `effected.lsp.LspProbe.initialize` span ends with a stand-in: an empty token for the result, and an `LspTestFailure` without `stderr` and `stdout` for a failure. The caller still receives the whole result and the whole failure. [#1682][#1682]
 
 ### Thanks
 

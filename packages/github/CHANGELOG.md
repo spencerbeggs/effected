@@ -1,5 +1,29 @@
 # @effected/github
 
+## 0.47.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.12.0 | 0.12.1 |
+| @effected/github-references | dependency | updated | 0.17.0 | 0.17.1 |
+| @effected/http | dependency | updated | 0.1.3 | 0.1.4 |
+| @effected/jwt | dependency | updated | 0.14.0 | 0.14.1 |
+| @effected/oidc | dependency | updated | 0.8.0 | 0.8.1 |
+| @effected/semver | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.47.0
 
 ### Breaking Changes
@@ -756,8 +780,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 #### Security: credential-free error causes
 
 - `GitHubError` and `GitHubGraphQLError` keep a scrubbed copy of the cause: no request body, options, `set-cookie`, response data or GraphQL data and errors. `instanceof` still holds but object identity does not. `@effected/github` now depends on `@effected/crypto`. [#1151][#1151]
-
-* Release-asset uploads through `GitHubApp.clientLayer` and `appClientLayer` clients go to the upload host (`uploads.github.com`, or `<ghes>/api/uploads` on GHES) with the current installation token, also after a token rotation. They were sent to the API host, and refused on GHES. [#1151][#1151]
+- Release-asset uploads through `GitHubApp.clientLayer` and `appClientLayer` clients go to the upload host (`uploads.github.com`, or `<ghes>/api/uploads` on GHES) with the current installation token, also after a token rotation. They were sent to the API host, and refused on GHES. [#1151][#1151]
 
 ### Dependencies
 
@@ -1630,8 +1653,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
   GitHubClient.layerFixture({ unstubbed: "empty" })  // {} for a request, no items for a page
   ```
   Use `"fail"` when the suite's subject *is* 404 handling — though stubbing the 404 explicitly is better. Use `"empty"` for a suite whose subject is decisions rather than endpoints. `graphql` ignores the field and always dies: its payload is decoded against the document's schema, so no empty value would satisfy it.
-
-* ### Six repository resource services, and an extension to a seventh
+- ### Six repository resource services, and an extension to a seventh
   Secrets, variables, rulesets, deployment environments, security features and CodeQL default setup — route families this package did not cover at all — plus four settings behaviours folded onto the existing `GitHubRepository`. Ported from `@spencerbeggs/reposets`, restructured onto this package's `Repo`-from-context convention.
 
   | Service | Covers |

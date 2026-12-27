@@ -1,5 +1,17 @@
 # @effected/github-references
 
+## 0.17.1
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.17.0
 
 ### Breaking Changes
@@ -404,8 +416,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
   keywordFamily("resolved"); // "resolve"
   keywordFamily("refs"); // "ref"
   ```
-
-* First release. GitHub's issue-reference grammar as pure functions — strings in, values out, no service, no layer, no client. Extracted from `@effected/github` so a consumer with no octokit can speak the grammar without pulling in that install weight.
+- First release. GitHub's issue-reference grammar as pure functions — strings in, values out, no service, no layer, no client. Extracted from `@effected/github` so a consumer with no octokit can speak the grammar without pulling in that install weight.
   ### Three dialects
   - **Inline-in-prose** — `harvestIssueReferences` scans running text (`fixes #12 and closes #13`); whitespace mandatory, no colon, each hit carries offsets.
   - **Bare-line** — `parseBareLineReference` takes a whole trimmed line as the reference (`Closes: #12`); colon optional, no offsets.

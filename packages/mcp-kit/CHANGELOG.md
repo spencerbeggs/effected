@@ -1,5 +1,25 @@
 # @effected/mcp
 
+## 0.27.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/kit | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/source | dependency | updated | 0.6.0 | 0.6.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.1.1 |
+
+### Maintenance
+
+- The package metadata names the repository's new address, [effected-dev/effected](https://github.com/effected-dev/effected). No code changes. [#1854][#1854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#1854]: https://github.com/effected-dev/effected/pull/1854
+
 ## 0.27.0
 
 ### Breaking Changes
@@ -544,8 +564,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Maintenance
 
 - Upgrades core Effect library dependencies to v4.0.7 [#1145][#1145]
-
-* `McpStdio.layer`'s stdin guard no longer intercepts lines whose `method` starts with `@effect/rpc/`. Core serves MCP with Effect's RPC control messages turned off, so such a notification is ignored and such a request is answered by core with `-32601` (`Method not found: @effect/rpc/Eof`) instead of the guard's `Method not found`. The server keeps serving either way. [#1145][#1145]
+- `McpStdio.layer`'s stdin guard no longer intercepts lines whose `method` starts with `@effect/rpc/`. Core serves MCP with Effect's RPC control messages turned off, so such a notification is ignored and such a request is answered by core with `-32601` (`Method not found: @effect/rpc/Eof`) instead of the guard's `Method not found`. The server keeps serving either way. [#1145][#1145]
 
 ### Thanks
 
@@ -751,7 +770,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - Consumers moving to this release: effect removed the `effect/unstable/*` export paths (imports become `effect/<module>`), moved `Arbitrary` to `effect`, split `effect/Encoding` into `effect/encoding/Base64`, `Base64Url` and `Hex`, and renamed the `Schema` range and string checks (`isLengthBetween` → `isBetweenLength`, `isStartsWith` → `isStartingWith`, and so on). Kit exports are otherwise unchanged; the kit's own imports moved onto the new paths. [#864][#864]
 
-* Strict tool input is now decoded and reported by core, and `McpToolkit.layer` no longer rejects unknown keys with its own `Unrecognized parameter(s): … Accepted params: …` sentence first. A rejected call now gets core's full report in one `InvalidParams`: every excess key, nested excess key, missing field and wrong type. The toolkit then appends one line per level that had an unknown key:
+- Strict tool input is now decoded and reported by core, and `McpToolkit.layer` no longer rejects unknown keys with its own `Unrecognized parameter(s): … Accepted params: …` sentence first. A rejected call now gets core's full report in one `InvalidParams`: every excess key, nested excess key, missing field and wrong type. The toolkit then appends one line per level that had an unknown key:
 
 ```text
 Invalid parameters for tool 'search': Expected no excess property
