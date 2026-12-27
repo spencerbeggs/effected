@@ -451,7 +451,7 @@ _source() {
 	local table="$BATS_TEST_TMPDIR/out/spaced.md"
 	# One exact list pins the order, the exported names (the model has File_2 and Lock_2), Lock.Lock beside Lock, the
 	# absent FileMissing_base, and the depth: Git.Refs has a row and Git.Refs.resolve has none.
-	[ "$(_constructs "$table")" = "Doubles Doubles.freeLock File File.FileMissing File.fetch File.read Git Git.Refs Git.layer Lock Lock.Lock Lock.acquire Npm Npm.layer Shapes layer" ]
+	[ "$(_constructs "$table")" = "Codec Doubles Doubles.freeLock File File.FileMissing File.fetch File.read Git Git.Refs Git.layer Lock Lock.Lock Lock.acquire Npm Npm.layer Shapes Shapes.Point layer" ]
 	# A namespace's purpose is its module's @packageDocumentation, and its intent is its annotation.
 	grep -qxF '| `File` | Namespace | Whole files, read and replaced. | read a whole file, download a file |' "$table"
 	# A member's purpose is its own comment, escaped as any other.
@@ -473,13 +473,35 @@ _source() {
 	[ "$(_reported 'missing purpose')" = "" ]
 }
 
-@test "fixture: a type-only namespace demands nothing" {
+@test "fixture: a type-only module lists its members and needs no intent, and a declared namespace of types demands nothing" {
 	_fixtures check --require-intent --only spaced
 	[ "$status" -eq 0 ]
-	# It is listed all the same, with what its module says, and its members are not.
 	_fixtures generate --out "$BATS_TEST_TMPDIR/out"
-	grep -qxF '| `Shapes` | Namespace | Shapes a caller supplies. | |' "$BATS_TEST_TMPDIR/out/spaced.md"
-	# One value among the types makes it a namespace that demands, and one inside a nested namespace does too.
+	local table="$BATS_TEST_TMPDIR/out/spaced.md"
+	grep -qxF '| `Shapes` | Namespace | Shapes a caller supplies. | |' "$table"
+	grep -qxF '| `Shapes.Point` | Interface | A point. | |' "$table"
+	# The control: `declare namespace Codec` is one row, and Codec.Encoded has none.
+	grep -qxF '| `Codec` | Namespace | Type-level helpers over a codec, declared as a namespace of types. | |' "$table"
+	run grep -F 'Codec.Encoded' "$table"
+	[ "$status" -eq 1 ]
+	# With no comment anywhere the module and its member are reported, and the declared namespace is not.
+	local repo="$BATS_TEST_TMPDIR/types"
+	local types='[{"kind":"Interface","name":"Point"}]'
+	local module="{\"kind\":\"Namespace\",\"name\":\"Shapes\",\"excerptTokens\":[],\"members\":$types}"
+	local declared="{\"kind\":\"Namespace\",\"name\":\"Codec\",\"excerptTokens\":[{\"kind\":\"Content\",\"text\":\"declare namespace Codec \"}],\"members\":$types}"
+	_fixture_pkg "$repo" one "[$module,$declared]"
+	_strict "$repo" '{}'
+	[ "$status" -eq 1 ]
+	[ "$(_reported 'missing purpose')" = "one.Shapes one.Shapes.Point" ]
+	[ "$(_reported 'missing intent annotation')" = "" ]
+	# Two packages that export the module share a name, and two that declare the namespace do not, as before.
+	_fixture_pkg "$repo" two "[$module,$declared]"
+	_check_dups "$repo"
+	[ "$status" -eq 1 ]
+	[ "$(printf '%s\n' "$output" | grep '^duplicate')" = 'duplicate export name `Shapes`: @effected/one (Namespace), @effected/two (Namespace)' ]
+}
+
+@test "one value makes a declared namespace a value, and one inside a nested namespace does too" {
 	local repo="$BATS_TEST_TMPDIR/mixed"
 	local type='{"kind":"Interface","name":"Point","docComment":"/** A point. */"}'
 	local value='{"kind":"Variable","name":"origin","docComment":"/** Zero. */"}'
@@ -538,12 +560,23 @@ _source() {
 
 @test "a name API Extractor suffixed for a global is shown as exported, and one written with the suffix is kept" {
 	local repo="$BATS_TEST_TMPDIR/renamed"
-	_fixture_pkg "$repo" renamed '[{"kind":"Class","name":"Image_2"},{"kind":"Class","name":"Sha_2"},
+	_fixture_pkg "$repo" renamed '[{"kind":"Class","name":"Image_2"},{"kind":"Class","name":"Event_2"},
+		{"kind":"Class","name":"Range_2"},{"kind":"Class","name":"Sha_2"},{"kind":"TypeAlias","name":"Md_5"},
+		{"kind":"Variable","name":"Crc_3"},{"kind":"Namespace","name":"Mod_4","members":[]},
 		{"kind":"Namespace","name":"Ns","members":[{"kind":"Function","name":"go_2"}]}]'
-	_source "$repo/renamed" index.ts 'export class Image {} export class Sha_2 {} export * as Ns from "./Ns.js";'
+	# Image_2 is in comments, Event_2 in a string and Range_2 the local name of an export: none is an exported name.
+	_source "$repo/renamed" index.ts '// Image_2, or `export class Image_2`
+/* class Image_2 */
+/** The model says {@link Image_2}. */
+export class Image {}
+export const label = "Event_2";
+export { Range_2 as Range, type Md_5, Crc as Crc_3 /* Image_2 */ } from "./Ns.js"; // Image_2
+export declare abstract class Sha_2 {}
+export * as Mod_4 from "./Mod.js";
+export * as Ns from "./Ns.js";'
 	_source "$repo/renamed" Ns.ts 'export const go_2 = () => 1;'
 	_generate "$repo" '{"renamed":{"Image":"draw a picture"}}'
-	[ "$(_constructs "$BATS_TEST_TMPDIR/out/renamed.md")" = "Image Ns Ns.go_2 Sha_2" ]
+	[ "$(_constructs "$BATS_TEST_TMPDIR/out/renamed.md")" = "Crc_3 Event Image Md_5 Mod_4 Ns Ns.go_2 Range Sha_2" ]
 	grep -qF 'draw a picture' "$BATS_TEST_TMPDIR/out/renamed.md"
 }
 
@@ -558,7 +591,7 @@ _source() {
 	_strict "$repo" '{"bare":{"Bare":"find it"}}'
 	[ "$status" -eq 1 ]
 	[ "$(_reported 'missing purpose')" = "bare.Bare bare.Bare.Quiet bare.Bare.quiet" ]
-	local purposes='{"bare":{"Bare":{"intent":"find it","purpose":"This | that."},"Bare.quiet":{"purpose":"Not read."}}}'
+	local purposes='{"bare":{"Bare":{"intent":"find it","purpose":"This | that."}}}'
 	_strict "$repo" "$purposes"
 	[ "$status" -eq 1 ]
 	[ "$(_reported 'missing purpose')" = "bare.Bare.Quiet bare.Bare.quiet" ]
@@ -580,4 +613,28 @@ export * as Bare from "./Bare.js";'
  */'
 	_generate "$repo" "$purposes"
 	grep -qF '| The module. |' "$BATS_TEST_TMPDIR/out/bare.md"
+}
+
+@test "a missing purpose names the one export form a module's comment is found through" {
+	local repo="$BATS_TEST_TMPDIR/form"
+	_fixture_pkg "$repo" form '[{"kind":"Namespace","name":"Mod","excerptTokens":[],"members":[]}]'
+	_source "$repo/form" Mod.ts '/** The module. @packageDocumentation */'
+	_source "$repo/form" index.ts 'import * as Mod from "./Mod.js";
+export { Mod };'
+	_strict "$repo" '{}'
+	[ "$status" -eq 1 ]
+	[ "$(_reported 'missing purpose')" = "form.Mod" ]
+	printf '%s\n' "$output" | grep -qF 'export * as X from "./X.js"'
+	# The control: the same module in that form has one.
+	_source "$repo/form" index.ts 'export * as Mod from "./Mod.js";'
+	_strict "$repo" '{}'
+	[ "$status" -eq 0 ]
+}
+
+@test "check fails on a purpose given to a construct that is no namespace" {
+	run node "$GEN" check --packages "$FIXTURES/constructs-repo/packages" --annotations <(printf '%s' '{"spaced":{
+		"File":{"purpose":"Files."},"File.read":{"purpose":"Reads."},"layer":{"purpose":"All."},"Git.Refs":{"purpose":"Refs."}}}')
+	echo "$output"
+	[ "$status" -eq 1 ]
+	[ "$(_reported 'misplaced purpose')" = "spaced.File.read spaced.layer" ]
 }

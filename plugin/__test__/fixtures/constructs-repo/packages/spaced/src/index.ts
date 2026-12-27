@@ -7,4 +7,5 @@ export * as Git from "./Git.js";
 export * as Lock from "./Lock.js";
 export * as Npm from "./Npm.js";
 export * as Shapes from "./Shapes.js";
+export type { Codec } from "./Codec.js";
 export { layer } from "./layer.js";

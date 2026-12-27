@@ -20,13 +20,14 @@
 // does not cover. It names each package's kinds. Only a run without --only
 // reads every package, so only that run sees the whole kit.
 //
-// A namespace that holds a value (`export * as Git from "./Git.js"`) is itself a
-// value, and each of its members has a row named `Git.layer` after it. An
+// A module exported as a namespace (`export * as Git from "./Git.js"`) has a row,
+// and each of its members has one named `Git.layer` after it. So does a declared
+// namespace that holds a value; one of types alone is a single row. An
 // annotation key and an `implements` target take that dotted name.
 //
-// Exit codes: 0 ok; 1 annotation problems (stale entries, or --require-intent
-// unmet: a value with no intent, or a namespace that is a value or one of its
-// members with no purpose), a duplicate export name or a usage error; 2 missing
+// Exit codes: 0 ok; 1 annotation problems (stale entries, a purpose given to
+// anything but a namespace, or --require-intent unmet: a value with no intent, or
+// a namespace whose members have rows, or such a member, with no purpose), a duplicate export name or a usage error; 2 missing
 // doc models ("build first"); 3 stale doc models (a package's src/ is newer than
 // its model). A check that exits 2 or 3 has named every such package and still
 // reported the others' annotation problems.
@@ -35,8 +36,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const VALUE_KINDS = new Set(["Class", "Variable", "Function", "Enum"]);
-// The kinds the duplicate-name check compares, beside a namespace that is a value: a
-// type collides with a value, or with another type, in the same import list.
+// The kinds the duplicate-name check compares, beside a namespace whose
+// members have rows: a type collides with a value, or with another type, in the
+// same import list.
 const DUPLICATE_KINDS = new Set([...VALUE_KINDS, "Interface", "TypeAlias"]);
 const KIND_ORDER = ["Class", "Variable", "Function", "Enum", "Namespace", "Interface", "TypeAlias"];
 
@@ -133,6 +135,7 @@ interface ApiMember {
 	readonly name: string;
 	readonly canonicalReference?: string;
 	readonly docComment?: string;
+	readonly excerptTokens?: readonly unknown[];
 	readonly members?: readonly ApiMember[];
 }
 
@@ -150,6 +153,8 @@ interface Row {
 	readonly purpose: string;
 	// A value: it needs an intent, unless it is a namespace's member.
 	readonly required: boolean;
+	// A namespace whose members have rows. It and they need a purpose.
+	readonly listed: boolean;
 	// A namespace's member, found by its namespace's intent.
 	readonly member: boolean;
 	// Set only when this name appears exclusively in non-root entry points —
@@ -322,6 +327,12 @@ const summaryOf = (doc: string | undefined): string => {
 // exported.
 const isForgottenExport = (member: ApiMember): boolean => /![^:]*~/.test(member.canonicalReference ?? "");
 
+// Whether a namespace is a module (`export * as X`), whose item has no text of
+// its own. A declared one has `declare namespace X`, and the hand-built fixture
+// models may leave the field out.
+const isModuleNamespace = (member: ApiMember): boolean =>
+	member.kind === "Namespace" && member.excerptTokens?.length === 0;
+
 // Whether a namespace holds something that exists at run time: a value, or a
 // namespace that holds one.
 const isValueNamespace = (member: ApiMember): boolean =>
@@ -333,24 +344,47 @@ const isValueNamespace = (member: ApiMember): boolean =>
 // API Extractor models an entry's export that shares a name with a TypeScript
 // global, such as `File`, as `File_2`, in its canonical reference too. It never
 // renames a namespace's member. The model cannot tell that from an export
-// written `File_2`, so the source decides: an author's name is in it, and one
-// API Extractor made up is not.
+// written `File_2`, so the source decides: an author's name is one some file
+// exports, by an `export` that starts a line, and one API Extractor made up is not.
+const EXPORTED_DECLARATION_RE =
+	/^\s*export\s+(?:(?:declare|abstract|async)\s+)*(?:class|interface|type|(?:const\s+)?enum|const|let|var|function\s*\*?|namespace)\s+([\w$]+)/gm;
+const EXPORTED_MODULE_RE = /^\s*export\s+(?:type\s+)?\*\s+as\s+([\w$]+)/gm;
+const EXPORT_LIST_RE = /^\s*export\s+(?:type\s+)?\{([^}]*)\}/gm;
+
+const writtenExports = (srcDir: string): ReadonlySet<string> => {
+	const names = new Set<string>();
+	for (const file of readdirSync(srcDir, { recursive: true, encoding: "utf8" })) {
+		if (!/\.[cm]?tsx?$/.test(file)) continue;
+		const source = readFileSync(join(srcDir, file), "utf8");
+		for (const pattern of [EXPORTED_DECLARATION_RE, EXPORTED_MODULE_RE]) {
+			for (const [, name] of source.matchAll(pattern)) names.add(name);
+		}
+		for (const [, list] of source.matchAll(EXPORT_LIST_RE)) {
+			// The exported name is the last word of `Name`, `type Name` and `local as Name`.
+			for (const item of list.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, "").split(","))
+				names.add(item.trim().split(/\s+/).at(-1) ?? "");
+		}
+	}
+	return names;
+};
+
 const exportedNames = (pkg: Pkg): ((name: string) => string) => {
-	let source: string | undefined;
+	let written: ReadonlySet<string> | undefined;
 	return (name) => {
-		const [, written] = /^(.+)_[2-9]$/.exec(name) ?? [];
-		if (written === undefined || !existsSync(pkg.srcDir)) return name;
-		source ??= readdirSync(pkg.srcDir, { recursive: true, encoding: "utf8" })
-			.filter((file) => /\.[cm]?tsx?$/.test(file))
-			.map((file) => readFileSync(join(pkg.srcDir, file), "utf8"))
-			.join("\n");
-		return new RegExp(`(?<![\\w$])${name.replace(/\$/g, "\\$")}(?![\\w$])`).test(source) ? name : written;
+		const [, original] = /^(.+)_[2-9]$/.exec(name) ?? [];
+		if (original === undefined || !existsSync(pkg.srcDir)) return name;
+		written ??= writtenExports(pkg.srcDir);
+		return written.has(name) ? name : original;
 	};
 };
 
 // The modules a source file exports as namespaces, by name. The model has no
 // comment for such a namespace, so its purpose is read from the source: the
-// module's `@packageDocumentation`, else a comment on the export itself.
+// module's `@packageDocumentation`, else a comment on the export itself. One form
+// is read, `export * as X from "./X.js"` in the file the manifest names for the
+// entry point (or in the module that holds a nested one). A module exported as
+// `import * as X` and `export { X }`, by `export type * as X` or through an
+// `export * from` gets no purpose from here.
 interface ModuleExport {
 	readonly file: string | undefined;
 	readonly doc: string | undefined;
@@ -393,6 +427,7 @@ interface Slot {
 	valueDoc: string | undefined;
 	moduleDoc: string | undefined;
 	isValue: boolean;
+	isListed: boolean;
 }
 
 // The rows of `scopes`, whose names start with `namespace` when they are the
@@ -412,6 +447,7 @@ const rowsIn = (scopes: readonly Scope[], npmName: string, namespace?: string): 
 				valueDoc: undefined,
 				moduleDoc: undefined,
 				isValue: false,
+				isListed: false,
 			};
 			slot.kinds.add(member.kind);
 			slot.entries.add(entry);
@@ -423,8 +459,11 @@ const rowsIn = (scopes: readonly Scope[], npmName: string, namespace?: string): 
 			if (member.kind === "Namespace") {
 				const module = modules.get(name);
 				slot.moduleDoc ??= module?.doc;
-				if (isValueNamespace(member)) {
-					slot.isValue = true;
+				const isValue = isValueNamespace(member);
+				slot.isValue ||= isValue;
+				// A declared namespace of types is one row, a module of types is not.
+				if (isValue || isModuleNamespace(member)) {
+					slot.isListed = true;
 					slot.scopes.push({ entry, file: module?.file, members: member.members ?? [] });
 				}
 			}
@@ -449,6 +488,7 @@ const rowsIn = (scopes: readonly Scope[], npmName: string, namespace?: string): 
 				kinds: [...slot.kinds].sort((a, b) => KIND_ORDER.indexOf(a) - KIND_ORDER.indexOf(b)),
 				purpose: summaryOf(slot.valueDoc ?? slot.doc ?? slot.moduleDoc),
 				required: slot.isValue,
+				listed: slot.isListed,
 				member: namespace !== undefined,
 				...(nonRootEntry === undefined ? {} : { fromEntry: `from \`${npmName}/${nonRootEntry}\`` }),
 			};
@@ -506,7 +546,7 @@ const duplicateNames = (
 	for (const [dir, rows] of rowsByPkg) {
 		for (const row of rows) {
 			// A member is reached through its namespace, so only the namespace's name can collide.
-			if (row.member || !(row.required || row.kinds.some((kind) => DUPLICATE_KINDS.has(kind)))) continue;
+			if (row.member || !(row.listed || row.kinds.some((kind) => DUPLICATE_KINDS.has(kind)))) continue;
 			owners.set(row.name, [...(owners.get(row.name) ?? []), { dir, kinds: row.kinds }]);
 		}
 	}
@@ -628,6 +668,13 @@ const main = () => {
 					console.error(`stale annotation: ${pkg}.${name} is no longer exported`);
 					failed = true;
 				}
+				if (
+					annotation.purpose !== undefined &&
+					rows.some((row) => row.name === name && !row.kinds.includes("Namespace"))
+				) {
+					console.error(`misplaced purpose: ${pkg}.${name} is no namespace, so its purpose is its TSDoc summary`);
+					failed = true;
+				}
 				if (annotation.implements) {
 					const [targetPkg, targetName] = splitTarget(annotation.implements);
 					if (unread.has(targetPkg)) continue;
@@ -650,8 +697,7 @@ const main = () => {
 						console.error(`missing intent annotation: ${pkg}.${row.name} (${row.kinds.join(" + ")})`);
 						unannotated++;
 					}
-					const needsPurpose = row.member || (row.required && row.kinds.includes("Namespace"));
-					if (needsPurpose && purposeOf(row, annotation).trim() === "") {
+					if ((row.member || row.listed) && purposeOf(row, annotation).trim() === "") {
 						console.error(`missing purpose: ${pkg}.${row.name} (${row.kinds.join(" + ")})`);
 						purposeless++;
 					}
@@ -665,7 +711,7 @@ const main = () => {
 			if (purposeless > 0) {
 				console.error(`\n${purposeless} namespaces or members of one have no purpose.`);
 				console.error(
-					"Give a member a TSDoc summary, and a namespace's module a comment tagged @packageDocumentation (or its annotation a `purpose`).",
+					"Give a member a TSDoc summary. A module's purpose is its @packageDocumentation comment, found only when the source exports it as `export * as X from \"./X.js\"`, not by `import * as X`, `export type * as X` or `export * from`. Otherwise give the namespace's annotation a `purpose`.",
 				);
 				failed = true;
 			}

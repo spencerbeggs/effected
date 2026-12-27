@@ -179,6 +179,49 @@
       "members": [
         {
           "kind": "Namespace",
+          "canonicalReference": "@effected/spaced!Codec:namespace",
+          "docComment": "/**\n * Type-level helpers over a codec, declared as a namespace of types.\n *\n * @public\n */\n",
+          "excerptTokens": [
+            {
+              "kind": "Content",
+              "text": "export declare namespace Codec "
+            }
+          ],
+          "fileUrlPath": "dist/prod/npm/pkg/Codec.d.ts",
+          "releaseTag": "Public",
+          "name": "Codec",
+          "preserveMemberOrder": false,
+          "members": [
+            {
+              "kind": "TypeAlias",
+              "canonicalReference": "@effected/spaced!Codec.Encoded:type",
+              "docComment": "/**\n * What a codec writes.\n *\n * @public\n */\n",
+              "excerptTokens": [
+                {
+                  "kind": "Content",
+                  "text": "type Encoded = "
+                },
+                {
+                  "kind": "Content",
+                  "text": "string"
+                },
+                {
+                  "kind": "Content",
+                  "text": ";"
+                }
+              ],
+              "fileUrlPath": "src/Codec.ts",
+              "releaseTag": "Public",
+              "name": "Encoded",
+              "typeTokenRange": {
+                "startIndex": 1,
+                "endIndex": 2
+              }
+            }
+          ]
+        },
+        {
+          "kind": "Namespace",
           "canonicalReference": "@effected/spaced!File_2:namespace",
           "docComment": "",
           "excerptTokens": [],
