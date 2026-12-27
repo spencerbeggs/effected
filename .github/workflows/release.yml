@@ -1,60 +1,38 @@
-name: Silk
+# Publishes a release, planned and reported by the Savvy Web bot. The bot dispatches this workflow on the default
+# branch with plan-id; savvy-web/silk fetches that plan, publishes the packed files and reports each package.
+#
+# npm's trusted publishers name this file and the npm environment: renaming either stops every publish. There is no npm
+# token.
+name: release
+# The bot finds its run by the plan id at the end of this name.
+run-name: ${{ inputs.title && format('{0} · {1}', inputs.title, inputs.plan-id) || inputs.plan-id }}
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main, changeset-release/main]
-    types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
     inputs:
-      dry_run:
-        description: Run in dry-run mode
-        type: boolean
-        default: false
-      snapshot:
-        description: Publish a snapshot of the dispatched branch instead of running the release workflow
-        type: boolean
-        default: false
-      snapshot_tag:
-        description: Dist-tag (and version prefix) for a snapshot publish; never latest
+      plan-id:
+        description: Plan id assigned by the Savvy Web App
+        required: true
         type: string
-        default: next
+      title:
+        description: What the run does, shown before the plan id in its name
+        type: string
 
-concurrency:
-  # A snapshot dispatch gets its own group, so another dispatch on the same
-  # commit (a dry-run release, say) cannot cancel it mid-publish.
-  group: release-${{ github.event_name }}${{ inputs.snapshot && '-snapshot' || '' }}-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: true
+permissions:
+  contents: read
 
+# No concurrency: a newer run must not cancel a publish half way.
 jobs:
-  workflow:
-    name: Workflow
-    uses: spencerbeggs/.github/.github/workflows/release.yml@main
+  publish:
+    name: Silk publish
+    runs-on: ubuntu-latest
+    environment: npm
     permissions:
-      contents: write
-      pull-requests: write
+      actions: read
+      contents: read
       id-token: write
-      packages: write
-      attestations: write
-      checks: write
-      artifact-metadata: write
-    with:
-      dry-run: ${{ inputs.dry_run || false }}
-      # A snapshot dispatch runs silk-release-action's snapshot phase through the
-      # reusable workflow's nested release-snapshot.yml; every other event takes
-      # the normal release path. The id-token and packages grants above are what
-      # that nested job needs for OIDC publishing and GitHub Packages.
-      snapshot: ${{ inputs.snapshot || false }}
-      snapshot-tag: ${{ inputs.snapshot_tag }}
-      auto-merge: "squash"
-      skip-claude-review: true
-      # Fails the validation phase when the effected catalog has drifted from
-      # the kit's next release versions, or when the committed plugin builds
-      # lag their source: plugin:check runs pluginfinity build --check, then
-      # diffs plugin/builds, which catches a validation build that already
-      # rewrote them, then fails on untracked or staged paths git diff
-      # cannot see. Exit-code only: the gates' own non-zero exit is the sole
-      # failure signal; stderr is not inspected.
-      on-build: pnpm catalog:check && pnpm plugin:check
-    secrets: inherit
+    steps:
+      - uses: savvy-web/silk@dev
+        with:
+          plan-id: ${{ inputs.plan-id }}
+          api-url: https://staging-api.savvyweb.systems/v1/silk
