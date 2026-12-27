@@ -1,5 +1,14 @@
 # @effected/git
 
+## 0.51.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.18.0 | 0.18.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.2.0 |
+
 ## 0.51.0
 
 ### Breaking Changes

@@ -1,5 +1,14 @@
 # @effected/mcp
 
+## 0.27.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/kit | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.2.0 |
+
 ## 0.27.0
 
 ### Breaking Changes

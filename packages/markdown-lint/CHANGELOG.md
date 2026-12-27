@@ -1,5 +1,16 @@
 # @effected/markdown-lint
 
+## 0.6.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/jsonc | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/markdown | dependency | updated | 0.46.0 | 0.46.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.2.0 |
+| @effected/yaml | dependency | updated | 0.36.0 | 0.36.1 |
+
 ## 0.6.0
 
 ### Breaking Changes

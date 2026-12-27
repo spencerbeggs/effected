@@ -1,5 +1,18 @@
 # @effected/github
 
+## 0.47.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.12.0 | 0.12.1 |
+| @effected/http | dependency | updated | 0.1.3 | 0.1.4 |
+| @effected/jwt | dependency | updated | 0.14.0 | 0.14.1 |
+| @effected/oidc | dependency | updated | 0.8.0 | 0.8.1 |
+| @effected/semver | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.2.0 |
+
 ## 0.47.0
 
 ### Breaking Changes

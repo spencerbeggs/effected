@@ -1,5 +1,14 @@
 # @effected/oidc
 
+## 0.8.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/jwt | dependency | updated | 0.14.0 | 0.14.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.2.0 |
+
 ## 0.8.0
 
 ### Breaking Changes

@@ -1,5 +1,14 @@
 # @effected/webhooks
 
+## 0.9.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/crypto | dependency | updated | 0.12.0 | 0.12.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.2.0 |
+
 ## 0.9.0
 
 ### Breaking Changes

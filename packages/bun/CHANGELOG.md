@@ -1,5 +1,16 @@
 # @effected/bun
 
+## 0.4.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/jsonc | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/npm | dependency | updated | 0.42.0 | 0.42.1 |
+| @effected/semver | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.2.0 |
+
 ## 0.4.0
 
 ### Breaking Changes

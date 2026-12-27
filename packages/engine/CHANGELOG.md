@@ -1,5 +1,20 @@
 # @effected/engine
 
+## 0.30.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bundler | dependency | updated | 0.16.0 | 0.16.1 |
+| @effected/files | dependency | updated | 0.18.0 | 0.18.1 |
+| @effected/jsonc | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/jsonl | dependency | updated | 0.23.0 | 0.23.1 |
+| @effected/kit | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/schemastore | dependency | updated | 0.39.0 | 0.39.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.2.0 |
+| @effected/workspaces | dependency | updated | 0.54.0 | 0.54.1 |
+
 ## 0.30.0
 
 ### Breaking Changes

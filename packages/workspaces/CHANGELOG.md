@@ -1,5 +1,25 @@
 # @effected/workspaces
 
+## 0.54.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bun | dependency | updated | 0.4.0 | 0.4.1 |
+| @effected/commands | dependency | updated | 0.31.0 | 0.31.1 |
+| @effected/git | dependency | updated | 0.51.0 | 0.51.1 |
+| @effected/glob | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/jsonc | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/lockfiles | dependency | updated | 0.39.0 | 0.39.1 |
+| @effected/npm | dependency | updated | 0.42.0 | 0.42.1 |
+| @effected/package-json | dependency | updated | 0.38.0 | 0.38.1 |
+| @effected/pnpm | dependency | updated | 0.11.0 | 0.11.1 |
+| @effected/semver | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.2.0 |
+| @effected/walker | dependency | updated | 0.41.0 | 0.41.1 |
+| @effected/yaml | dependency | updated | 0.36.0 | 0.36.1 |
+
 ## 0.54.0
 
 ### Breaking Changes

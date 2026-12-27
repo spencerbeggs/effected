@@ -1,5 +1,18 @@
 # @effected/package-json
 
+## 0.38.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.18.0 | 0.18.1 |
+| @effected/jsonc | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/npm | dependency | updated | 0.42.0 | 0.42.1 |
+| @effected/semver | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/spdx | dependency | updated | 0.23.0 | 0.23.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.2.0 |
+
 ## 0.38.0
 
 ### Breaking Changes

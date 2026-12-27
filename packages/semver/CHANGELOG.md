@@ -1,5 +1,13 @@
 # @effected/semver
 
+## 0.27.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.2.0 |
+
 ## 0.27.0
 
 ### Breaking Changes

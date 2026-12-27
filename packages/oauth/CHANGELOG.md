@@ -1,5 +1,17 @@
 # @effected/oauth
 
+## 0.3.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/commands | dependency | updated | 0.31.0 | 0.31.1 |
+| @effected/crypto | dependency | updated | 0.12.0 | 0.12.1 |
+| @effected/files | dependency | updated | 0.18.0 | 0.18.1 |
+| @effected/http | dependency | updated | 0.1.3 | 0.1.4 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.2.0 |
+
 ## 0.3.0
 
 ### Breaking Changes

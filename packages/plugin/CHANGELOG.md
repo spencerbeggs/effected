@@ -1,5 +1,15 @@
 # @effected/plugin
 
+## 0.20.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli | dependency | updated | 0.41.0 | 0.41.1 |
+| @effected/mcp | dependency | updated | 0.22.0 | 0.22.1 |
+| @effected/schemastore | dependency | updated | 0.39.0 | 0.39.1 |
+
 ## 0.20.0
 
 ### Breaking Changes

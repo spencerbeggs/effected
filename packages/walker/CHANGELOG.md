@@ -1,5 +1,14 @@
 # @effected/walker
 
+## 0.41.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/glob | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.2.0 |
+
 ## 0.41.0
 
 ### Breaking Changes

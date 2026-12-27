@@ -1,5 +1,18 @@
 # @effected/lockfiles
 
+## 0.39.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/bun | dependency | updated | 0.4.0 | 0.4.1 |
+| @effected/glob | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/npm | dependency | updated | 0.42.0 | 0.42.1 |
+| @effected/pnpm | dependency | updated | 0.11.0 | 0.11.1 |
+| @effected/semver | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/telemetry | dependency | updated | 0.1.0 | 0.2.0 |
+
 ## 0.39.0
 
 ### Breaking Changes
