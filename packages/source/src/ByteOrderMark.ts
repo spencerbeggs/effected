@@ -72,7 +72,9 @@ export class ByteOrderMark {
 
 	/**
 	 * `text` with a mark in front when `bom` is true, and `text` itself otherwise. It does not look at `text`, so the
-	 * two halves of a {@link ByteOrderMark.split} always give back the original.
+	 * two halves of a {@link ByteOrderMark.split} always give back the original. Pass only a text whose mark was
+	 * removed: `AtomicFile.readText` in `@effected/files` keeps the mark in its `text`, so
+	 * {@link ByteOrderMark.split} that text first, or the result has two marks.
 	 */
 	static restore(text: string, bom: boolean): string {
 		return bom ? `\uFEFF${text}` : text;

@@ -17,10 +17,10 @@ sources:
     title: "jsonc: a lenient JsoncFingerprint canonicalization mode (bigint, undefined, toJSON)"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-27T19:16:01Z
+  at: 2026-12-27T19:58:27Z
 x-okfit-integrity:
   generated:
-    body: 1de53437e93966c5
+    body: d10c74626c757ead
 ---
 
 # jsonc
@@ -68,7 +68,7 @@ Option fields are plain `Schema.optionalKey` with defaults applied at the implem
 
 ## One line ending per formatting pass
 
-`JsoncFormatter` detects one line ending for the whole document, from the text it is given. A document that mixes endings can therefore need more than one `format` pass before its output stops changing, because the edits of one pass change which break is the most common. Only line endings differ between passes, never values: `"{\r\r\r\"a\":1}\n\n"` settles by the third pass.
+`JsoncFormatter` detects one line ending for the whole document, from the text it is given. With no `eol`, a document that mixes endings can therefore need more than one `format` pass before its output stops changing, because the edits of one pass change which break is the most common. Only line endings differ between passes, never values: `"{\r\r\r\"a\":1}\n\n"` settles by the third pass.
 
 ## Value stringify is plain JSON
 
