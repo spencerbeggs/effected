@@ -62,7 +62,7 @@ website/docs/en/*/api/
 scratchpad/probes/
 scratchpad/__test__/*.test.ts
 
-# Written by catalog:sync for the workflow to read as a commit message; never committed.
+# A commit message catalog:sync writes; never committed.
 .changeset/catalog-sync.commit.txt
 
 # okfit migration scratch
