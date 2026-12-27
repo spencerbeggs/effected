@@ -19,12 +19,14 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 import { Bundler } from "../../src/Bundler.js";
 import { PackageBuildConfig } from "../../src/config/BuildConfig.js";
+import { BuildConfigError } from "../../src/errors.js";
 
 const FIXTURE = resolve(import.meta.dirname, "../fixtures/declarations-modules");
 const TSC = resolve(import.meta.dirname, "../../node_modules/.bin/tsc");
@@ -41,11 +43,15 @@ const makeRoot = (label: string): string => {
 	return root;
 };
 
-/** Builds a fresh copy of the fixture and answers its published directory. */
-const build = (config: typeof PackageBuildConfig.Encoded) =>
+/** Builds a fresh copy of the fixture, with `files` written over it, and answers its published directory. */
+const build = (config: typeof PackageBuildConfig.Encoded, files: Readonly<Record<string, string>> = {}) =>
 	Effect.gen(function* () {
 		const cwd = makeRoot("build");
 		cpSync(FIXTURE, cwd, { recursive: true });
+		for (const [name, text] of Object.entries(files)) {
+			mkdirSync(dirname(join(cwd, name)), { recursive: true });
+			writeFileSync(join(cwd, name), text);
+		}
 		yield* Bundler.build({
 			cwd,
 			config: yield* Schema.decodeUnknownEffect(PackageBuildConfig)({ meta: false, ...config }),
@@ -114,6 +120,17 @@ const typesTargets = (exports: unknown): ReadonlyArray<string> =>
 			)
 		: [];
 
+/** The fixture's manifest with `fields` over it. */
+const manifestWith = (fields: Record<string, unknown>): string =>
+	JSON.stringify({ ...JSON.parse(readFileSync(join(FIXTURE, "package.json"), "utf-8")), ...fields });
+
+/** A module two entries share, where each uses an export the other does not and neither export needs the other. */
+const SHARED = `/** For the index. @public */
+export const forIndex = (): string => "index";
+/** For another entry. @public */
+export const elsewhere = (): string => "elsewhere";
+`;
+
 const NODE_PARTITION = { entries: ["./node"], platform: "node" } as const;
 /** The same split written the other way round: `./node` stays in the base partition, which builds first. */
 const REST_PARTITION = { entries: [".", "./testing"], platform: "node" } as const;
@@ -144,6 +161,12 @@ describe('declarations = "modules"', () => {
 					const vault = read(pkg, "Vault.d.ts");
 					assert.match(vault, /export declare class Vault\b/);
 					assert.match(vault, /export declare function peek\b/);
+					// The published module holds every export its declaration file names.
+					const declared = [...vault.matchAll(/^export declare (?:class|function) (\w+)/gm)].map((match) => match[1]);
+					const module = yield* Effect.promise(
+						() => import(pathToFileURL(join(pkg, "Vault.js")).href) as Promise<Record<string, unknown>>,
+					);
+					assert.deepStrictEqual(Object.keys(module).sort(), [...declared].sort());
 				}
 			}),
 		TIMEOUT,
@@ -264,6 +287,148 @@ describe('declarations = "modules"', () => {
 				assert.match(read(pkg, "node/Vault.d.ts"), /declare function peek\b/);
 				const manifest = JSON.parse(read(pkg, "package.json")) as { readonly exports: unknown };
 				for (const target of typesTargets(manifest.exports)) assert.isTrue(existsSync(join(pkg, target)), target);
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"leaves a .cjs a bin shares with the index whole",
+		() =>
+			Effect.gen(function* () {
+				const pkg = yield* build(
+					{ declarations: "modules", format: ["esm", "cjs"] },
+					{
+						"package.json": manifestWith({ exports: { ".": "./src/index.ts" }, bin: { x: "./src/bin/x.ts" } }),
+						"src/shared.ts": SHARED,
+						"src/index.ts": 'export { forIndex } from "./shared.js";\n',
+						"src/bin/x.ts": 'import { elsewhere } from "../shared.js";\nconsole.log(elsewhere());\n',
+					},
+				);
+				for (const file of ["bin/x.cjs", "bin/x.js"]) {
+					const run = spawnSync(process.execPath, [join(pkg, file)], { encoding: "utf-8" });
+					assert.strictEqual(run.stderr, "", file);
+					assert.strictEqual(run.stdout, "elsewhere\n", file);
+				}
+				const { forIndex } = createRequire(join(pkg, "package.json"))("./index.cjs") as { forIndex: () => string };
+				assert.strictEqual(forIndex(), "index");
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"leaves the .cjs of an outSubdir file its barrel never imports able to run",
+		() =>
+			Effect.gen(function* () {
+				const pkg = yield* build(
+					{
+						declarations: "modules",
+						format: ["esm", "cjs"],
+						overrides: [{ entries: ["./runtime"], outSubdir: "runtime", format: ["esm", "cjs"] }],
+					},
+					{
+						"package.json": manifestWith({ exports: { ".": "./src/index.ts", "./runtime": "./src/runtime/index.ts" } }),
+						"src/runtime/shared.ts": SHARED,
+						"src/runtime/index.ts": 'export { forIndex } from "./shared.js";\n',
+						"src/runtime/Comp.ts":
+							'import { elsewhere } from "./shared.js";\n/** C. @public */\nexport const comp = (): string => elsewhere();\n',
+					},
+				);
+				const require = createRequire(join(pkg, "package.json"));
+				const { comp } = require("./runtime/Comp.cjs") as { readonly comp: () => string };
+				assert.strictEqual(comp(), "elsewhere");
+				const { forIndex } = require("./runtime/index.cjs") as { readonly forIndex: () => string };
+				assert.strictEqual(forIndex(), "index");
+				assert.isTrue(existsSync(join(pkg, "runtime", "index.d.cts")));
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"publishes each .cjs with the bytes the JS pass wrote: stamped, minified and with its interop footer",
+		() =>
+			Effect.gen(function* () {
+				const files = {
+					"src/index.ts": `import { depVersion } from "dep";
+export { Vault } from "./Vault.js";
+/** The version of the inlined package. @public */
+export const version: string = depVersion;
+/** The default export. @public */
+export default function main(firstArgument: number): number {
+	const intermediateValue = firstArgument * 2;
+	return intermediateValue > 10 ? intermediateValue + 1 : intermediateValue;
+}
+`,
+					"node_modules/dep/package.json": JSON.stringify({
+						name: "dep",
+						version: "9.9.9",
+						type: "module",
+						exports: { types: "./index.d.ts", default: "./index.js" },
+					}),
+					"node_modules/dep/index.js": "export const depVersion = process.env.__PACKAGE_VERSION__;\n",
+					"node_modules/dep/index.d.ts": "export declare const depVersion: string;\n",
+				};
+				const config = { declarations: "modules", format: ["esm", "cjs"], minify: true } as const;
+				const cjsOf = (pkg: string) =>
+					Object.fromEntries(
+						filesUnder(pkg)
+							.filter((name) => name.endsWith(".cjs"))
+							.map((name) => [name, read(pkg, name)]),
+					);
+				const published = cjsOf(yield* build(config, files));
+				// With declarations off, the JS pass is the only one to write a `.cjs`.
+				const jsPass = cjsOf(yield* build({ ...config, emitDts: false }, files));
+				assert.deepStrictEqual(published, jsPass);
+				assert.include(published["index.cjs"], "module.exports");
+				assert.notInclude(published["index.cjs"], "intermediateValue");
+				assert.include(Object.values(published).join("\n"), "9.9.9");
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
+		"refuses partitions on different platforms that trim a module they share",
+		() =>
+			Effect.gen(function* () {
+				const failure = yield* Effect.flip(
+					build({ declarations: "modules", overrides: [{ entries: [".", "./testing"], platform: "browser" }] }),
+				);
+				assert.instanceOf(failure, BuildConfigError);
+				assert.strictEqual(failure.path, "overrides");
+				assert.include(failure.reason, '"src/Vault.ts"');
+				assert.include(failure.reason, "entries node, and entries index, testing");
+				assert.include(failure.reason, "peek");
+				// On different platforms with nothing shared, the two still build.
+				yield* build(
+					{ declarations: "modules", overrides: [{ entries: ["./node"], platform: "browser" }] },
+					{ "src/node.ts": "/** N. @public */\nexport const n = 1;\n" },
+				);
+			}),
+		TIMEOUT,
+	);
+
+	const DEV_TYPES = {
+		"src/index.ts": 'import type { Dev } from "devtypes";\n/** D. @public */\nexport const dev: Dev = { on: true };\n',
+		"node_modules/devtypes/package.json": JSON.stringify({ name: "devtypes", version: "1.0.0", types: "./index.d.ts" }),
+		"node_modules/devtypes/index.d.ts": "export interface Dev {\n\treadonly on: boolean;\n}\n",
+	};
+
+	it.effect(
+		"refuses a declaration that needs the types of a package the manifest does not declare",
+		() =>
+			Effect.gen(function* () {
+				const onlyDev = { ...DEV_TYPES, "package.json": manifestWith({ devDependencies: { devtypes: "1.0.0" } }) };
+				const failure = yield* Effect.flip(build({ declarations: "modules" }, onlyDev));
+				assert.instanceOf(failure, BuildConfigError);
+				assert.strictEqual(failure.path, "declarations");
+				for (const part of ['"devtypes"', "peerDependencies", 'declarations = "rollup"']) {
+					assert.include(failure.reason, part);
+				}
+				// Both remedies it names work.
+				assert.include(read(yield* build({}, onlyDev), "index.d.ts"), "interface Dev");
+				const declared = { ...DEV_TYPES, "package.json": manifestWith({ dependencies: { devtypes: "1.0.0" } }) };
+				const pkg = yield* build({ declarations: "modules" }, declared);
+				assert.include(read(pkg, "index.d.ts"), 'from "devtypes"');
+				assert.isFalse(existsSync(join(pkg, "node_modules")));
 			}),
 		TIMEOUT,
 	);

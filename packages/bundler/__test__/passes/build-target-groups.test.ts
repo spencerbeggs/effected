@@ -1684,7 +1684,7 @@ describe("buildTargetGroups loose files and notices", () => {
 });
 
 describe('buildTargetGroups with declarations "modules"', () => {
-	it("runs the JS passes and one declaration pass that decides the .cjs bytes as a rollup's does", async () => {
+	it("runs one JS pass and one declaration pass over the union, and leaves the .cjs to the JS pass", async () => {
 		const calls: Array<{
 			readonly entry: Record<string, string>;
 			readonly format: ReadonlyArray<string>;
@@ -1718,21 +1718,24 @@ describe('buildTargetGroups with declarations "modules"', () => {
 		};
 		const pluginNames = (call: (typeof calls)[number] | undefined) => call?.plugins.map((plugin) => plugin.name);
 
-		const [rollup] = await run({});
 		const overrides = [{ entry: { node: "./src/node.ts" }, format: ["esm", "cjs"], dtsExternals: ["types"] }] as const;
 		const modules = await run({ declarations: "modules", overrides });
-		assert.strictEqual(calls.length, 3);
+		assert.strictEqual(calls.length, 2);
 		assert.strictEqual(modules.length, 1);
+		const [js] = calls;
+		assert.deepStrictEqual(js?.entry, { index: "./src/index.ts", "bin/cli": "./src/bin.ts", node: "./src/node.ts" });
+		assert.strictEqual(js?.minify, true);
+		assert.strictEqual(js?.clean, true);
+		assert.include(pluginNames(js) ?? [], "savvy:emit-manifest");
 		const [pass] = modules;
 		assert.deepStrictEqual(pass?.entry, { index: "./src/index.ts", node: "./src/node.ts" });
 		assert.deepStrictEqual(pass?.format, ["esm", "cjs"]);
 		assert.strictEqual(pass?.unbundle, true);
 		assert.strictEqual(pass?.clean, false);
-		assert.strictEqual(pass?.minify, true);
+		assert.isUndefined(pass?.minify);
 		assert.deepStrictEqual(pass?.deps, { neverBundle: ["ext", "types"] });
 		assert.isFunction(pass?.inputOptions);
-		assert.isNotEmpty(pluginNames(pass));
-		assert.deepStrictEqual(pluginNames(pass), pluginNames(rollup));
+		assert.deepStrictEqual(pluginNames(pass), ["effected:declarations-only", "effected:escape-controls"]);
 
 		// `emitDts: false` turns the pass off in this mode too.
 		assert.deepStrictEqual(await run({ declarations: "modules", emitDts: false }), []);

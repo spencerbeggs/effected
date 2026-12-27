@@ -1,6 +1,7 @@
 // Ported from savvy-web/systems packages/tsdown-plugins/__test__/build/target-groups.test.ts on 2026-11-06
 // packages/bundler/__test__/build/target-groups.test.ts
 import { assert, describe, it } from "@effect/vitest";
+import type { ModuleJsPartition } from "../../src/passes/target-groups.js";
 import {
 	deriveDtsPassOptions,
 	deriveModuleDtsPassOptions,
@@ -8,6 +9,7 @@ import {
 	dtsOnlyOption,
 	dtsPassDtsOptions,
 	moduleDtsPasses,
+	moduleJsPartitions,
 } from "../../src/passes/target-groups.js";
 
 /** Split the declarations-only flag off a dts block, asserting exactly one spelling is set to true. */
@@ -358,5 +360,45 @@ describe("the per-module declaration pass", () => {
 
 	it("has nothing to run over a partition of bin entries alone", () => {
 		assert.deepStrictEqual(moduleDtsPasses([{ entry: { "bin/cli": "./src/bin.ts" } }]), []);
+	});
+});
+
+describe("moduleJsPartitions", () => {
+	const index = { index: "./src/index.ts" };
+	const node = { node: "./src/node.ts" };
+
+	it("joins partitions on one platform, an unwritten one being node", () => {
+		assert.deepStrictEqual(
+			moduleJsPartitions<ModuleJsPartition>([
+				{ entry: index, externals: ["a"] },
+				{ entry: node, externals: ["b", "a"], platform: "node" },
+			]),
+			[{ entry: { ...index, ...node }, externals: ["a", "b"], format: ["esm"] }],
+		);
+	});
+
+	it("runs a pass per format when the members' formats differ, and one when they agree", () => {
+		const dual = ["esm", "cjs"] as const;
+		assert.deepStrictEqual(moduleJsPartitions<ModuleJsPartition>([{ entry: index }, { entry: node, format: dual }]), [
+			{ entry: { ...index, ...node }, externals: [], format: ["esm"] },
+			{ entry: node, externals: [], format: ["cjs"] },
+		]);
+		assert.deepStrictEqual(
+			moduleJsPartitions<ModuleJsPartition>([
+				{ entry: index, format: dual },
+				{ entry: node, format: dual },
+			]),
+			[{ entry: { ...index, ...node }, externals: [], format: ["esm", "cjs"] }],
+		);
+	});
+
+	it("leaves alone a partition on another platform, with other css, in an outSubdir, or with no partner", () => {
+		const partitions: ReadonlyArray<ModuleJsPartition> = [
+			{ entry: index, format: ["cjs"] as const },
+			{ entry: node, platform: "browser" as const },
+			{ entry: { styled: "./src/styled.ts" }, css: { modules: true } },
+			{ entry: { index: "./src/runtime/index.ts" }, outSubdir: "runtime" },
+		];
+		assert.deepStrictEqual(moduleJsPartitions(partitions), partitions);
 	});
 });

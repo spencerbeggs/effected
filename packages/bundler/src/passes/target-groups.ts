@@ -435,8 +435,8 @@ export interface ModuleDtsPass {
  * An unbundled pass trims each module to what its own entries use, so two partitions that share a module would
  * overwrite each other's copy of it. Every partition writing into `pkg/` therefore joins one pass over the union of
  * their entries, and only an `outSubdir` partition, whose tree is its own, runs alone. The union always has a `.d.ts`;
- * a `.cjs` and a `.d.cts` go to the entries whose partition asks for `cjs`, in a run of their own when that is not all
- * of them. Bin entries declare nothing and are left out, and a run left with no entry is not planned.
+ * a `.d.cts` goes to the entries whose partition asks for `cjs`, in a run of their own when that is not all of them.
+ * The pass writes no JavaScript (see `declarationsOnly`). Bin entries declare nothing and are left out, and a run left with no entry is not planned.
  *
  * @internal
  */
@@ -468,6 +468,58 @@ export function moduleDtsPasses(partitions: ReadonlyArray<ModuleDtsPartition>): 
 			partition.outSubdir === undefined ? [] : plan([partition], { outSubdir: partition.outSubdir }),
 		),
 	];
+}
+
+/**
+ * What the JS passes of a `declarations = "modules"` build read of one entry partition to decide which can run together.
+ *
+ * @internal
+ */
+export interface ModuleJsPartition extends ModuleDtsPartition {
+	readonly platform?: BuildPlatform | undefined;
+	readonly css?: unknown;
+}
+
+/**
+ * Join the partitions a per-module build can compile together, so a module they share keeps every export any of them
+ * uses.
+ *
+ * @remarks
+ * The JS pass is unbundled, so it trims a module as the declaration pass does, and the per-module declarations would
+ * then name an export the published module lacks. Partitions writing into `pkg/` on one platform with one CSS setting
+ * run as one pass over the union of their entries and externals, or as one pass per format when their formats differ:
+ * a `.cjs` still goes only to the entries that ask for one. Partitions on different platforms stay apart, because one
+ * file cannot be compiled for both, and `trackSharedModules` reports a module they trim. An `outSubdir` partition is
+ * always its own.
+ *
+ * @internal
+ */
+export function moduleJsPartitions<P extends ModuleJsPartition>(partitions: ReadonlyArray<P>): ReadonlyArray<P> {
+	const formatsOf = (partition: P): ReadonlyArray<BuildFormat> => partition.format ?? ["esm"];
+	const groups = new Map<string, Array<P>>();
+	partitions.forEach((partition, index) => {
+		const key =
+			partition.outSubdir !== undefined
+				? `outSubdir ${index}`
+				: JSON.stringify([partition.platform ?? "node", partition.css ?? null]);
+		groups.set(key, [...(groups.get(key) ?? []), partition]);
+	});
+	return [...groups.values()].flatMap((members) => {
+		const [first] = members;
+		if (first === undefined || members.length === 1) return members;
+		const join = (of: ReadonlyArray<P>, format: ReadonlyArray<BuildFormat>): P => ({
+			...first,
+			entry: Object.assign({}, ...of.map((partition) => partition.entry)),
+			externals: [...new Set(members.flatMap((partition) => partition.externals ?? []))],
+			format,
+		});
+		const byFormat = (["esm", "cjs"] as const).map((format) => ({
+			format,
+			of: members.filter((partition) => formatsOf(partition).includes(format)),
+		}));
+		if (byFormat.every(({ of }) => of.length === members.length)) return [join(members, ["esm", "cjs"])];
+		return byFormat.flatMap(({ format, of }) => (of.length === 0 ? [] : [join(of, [format])]));
+	});
 }
 
 /** @internal */
