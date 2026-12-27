@@ -9,11 +9,13 @@
  * A time only balances: a wrong, missing or stale one costs time and never drops or repeats a test, because every
  * file handed in is given to exactly one shard.
  */
+import type { Tier } from "./test-tiers.js";
 
 /**
- * The seconds of each test file that takes 5 or more, rounded, as measured on a GitHub runner on 2026-12-27, with
- * coverage on. Repo-relative; `__test__/test-shards.test.ts` fails when one no longer exists. A file under the
- * cut-off counts for {@link DEFAULT_SECONDS}.
+ * The seconds of each test file that takes 5 or more, rounded, as measured on a GitHub runner on 2026-12-27: the
+ * hostile files (the last block) with coverage off, the rest with it on. These are sample-depth times; a full-depth
+ * run uses {@link FULL_DEPTH_SECONDS}. Repo-relative; `__test__/test-shards.test.ts` fails when one no longer exists.
+ * A file under the cut-off counts for {@link DEFAULT_SECONDS}.
  */
 export const FILE_SECONDS: Readonly<Record<string, number>> = {
 	"packages/walker/__test__/ConfineByRegion.property.test.ts": 37,
@@ -70,9 +72,89 @@ export const FILE_SECONDS: Readonly<Record<string, number>> = {
 	"packages/markdown-lint/__test__/rules/MD059.parity.test.ts": 5,
 	"packages/github-commands/__test__/CommandNeutralizer.property.test.ts": 5,
 	"packages/markdown-lint/__test__/rules/MD030.parity.test.ts": 5,
+	"packages/markdown-lint/__test__/inputs.hostile.test.ts": 169,
+	"packages/shell/__test__/shell.hostile.test.ts": 143,
+	"packages/kit/__test__/UntrustedText.hostile.test.ts": 45,
+	"packages/glob/__test__/glob.hostile.test.ts": 27,
+	"packages/markdown/__test__/e2e/pathological.hostile.test.ts": 19,
+	"packages/cli-kit/__test__/Fmt.hostile.test.ts": 14,
+	"packages/testing/__test__/Growth.hostile.test.ts": 9,
+	"packages/yaml/__test__/lint-fix-guard.hostile.test.ts": 9,
+	"packages/shell/__test__/ShellScript.hostile.test.ts": 9,
+	"packages/lockfiles/__test__/lockfiles.hostile.test.ts": 6,
 };
 
-/** The seconds a file that is not in {@link FILE_SECONDS} counts for: the mean of the files under the cut-off. */
+/**
+ * {@link FILE_SECONDS} for the `full` tier, where a depth-aware file reads every input and takes many times longer:
+ * the files of 5 seconds or more, rounded, as measured on a GitHub runner on 2026-12-27 with coverage off.
+ */
+export const FULL_DEPTH_SECONDS: Readonly<Record<string, number>> = {
+	"packages/walker/__test__/ConfineByRegion.property.test.ts": 315,
+	"packages/markdown-lint/__test__/multi-rule-fixes.parity.test.ts": 203,
+	"packages/pnpm/__test__/workspaceMoves.property.test.ts": 82,
+	"packages/facts/__test__/loopFuzz.property.test.ts": 69,
+	"packages/markdown-lint/__test__/rules/MD054.parity.test.ts": 62,
+	"packages/oauth/__test__/Session.property.test.ts": 61,
+	"packages/cli-kit/__test__/Fmt.sanitize.property.test.ts": 60,
+	"packages/markdown-lint/__test__/rules/MD013.parity.test.ts": 55,
+	"packages/kit/__test__/UntrustedText.property.test.ts": 49,
+	"packages/markdown-lint/__test__/rules/MD052.parity.test.ts": 46,
+	"packages/markdown-lint/__test__/rules/MD004.parity.test.ts": 46,
+	"packages/markdown-lint/__test__/rules/MD022.parity.test.ts": 44,
+	"packages/markdown-lint/__test__/rules/MD060.parity.test.ts": 43,
+	"packages/markdown-lint/__test__/rules/MD043.parity.test.ts": 42,
+	"packages/git/__test__/integration/GitRef.parity.test.ts": 42,
+	"packages/markdown-lint/__test__/rules/MD009.parity.test.ts": 39,
+	"packages/markdown-lint/__test__/rules/MD053.parity.test.ts": 38,
+	"packages/markdown-lint/__test__/rules/MD030.parity.test.ts": 36,
+	"packages/markdown-lint/__test__/rules/MD040.parity.test.ts": 36,
+	"packages/markdown-lint/__test__/rules/MD027.parity.test.ts": 36,
+	"packages/markdown-lint/__test__/rules/MD041.parity.test.ts": 35,
+	"packages/markdown-lint/__test__/rules/MD010.parity.test.ts": 35,
+	"packages/markdown-lint/__test__/rules/MD033.parity.test.ts": 34,
+	"packages/markdown-lint/__test__/rules/MD025.parity.test.ts": 33,
+	"packages/markdown-lint/__test__/rules/MD007.parity.test.ts": 32,
+	"packages/github-commands/__test__/CommandNeutralizer.property.test.ts": 30,
+	"packages/git/__test__/integration/CommitMessage.parity.test.ts": 28,
+	"packages/markdown-lint/__test__/rules/MD031.parity.test.ts": 28,
+	"packages/markdown-lint/__test__/rules/MD055.parity.test.ts": 26,
+	"packages/markdown-lint/__test__/rules/MD051.parity.test.ts": 26,
+	"packages/markdown-lint/__test__/rules/MD003.parity.test.ts": 26,
+	"packages/markdown-lint/__test__/fix-content.parity.test.ts": 26,
+	"packages/lsp/__test__/LspPositionIndex.property.test.ts": 24,
+	"packages/markdown-lint/__test__/rules/MD012.parity.test.ts": 22,
+	"packages/markdown-lint/__test__/rules/MD001.parity.test.ts": 22,
+	"packages/markdown-lint/__test__/rules/MD035.parity.test.ts": 22,
+	"packages/markdown-lint/__test__/rules/MD029.parity.test.ts": 20,
+	"packages/markdown-lint/__test__/shared-facts.parity.test.ts": 20,
+	"packages/markdown-lint/__test__/rules/MD032.parity.test.ts": 19,
+	"packages/markdown-lint/__test__/rules/MD059.parity.test.ts": 19,
+	"packages/markdown-lint/__test__/rules/MD036.parity.test.ts": 19,
+	"packages/markdown-lint/__test__/rules/MD026.parity.test.ts": 18,
+	"packages/markdown-lint/__test__/rules/MD046.parity.test.ts": 18,
+	"packages/markdown/__test__/prose.property.test.ts": 17,
+	"packages/github/__test__/CheckRunOutput.property.test.ts": 15,
+	"packages/markdown-lint/__test__/rules/MD058.parity.test.ts": 15,
+	"packages/markdown-lint/__test__/rules/MD049.parity.test.ts": 15,
+	"packages/markdown-lint/__test__/rules/MD050.parity.test.ts": 15,
+	"packages/markdown-lint/__test__/rules/MD048.parity.test.ts": 15,
+	"packages/source/__test__/LineSplitter.property.test.ts": 14,
+	"packages/yaml/__test__/lint-fix-values.property.test.ts": 14,
+	"packages/markdown-lint/__test__/rules/MD056.parity.test.ts": 13,
+	"packages/markdown-lint/__test__/rules/MD034.parity.test.ts": 13,
+	"packages/markdown-lint/__test__/rules/MD042.parity.test.ts": 13,
+	"packages/markdown-lint/__test__/rules/MD039.parity.test.ts": 12,
+	"packages/markdown-lint/__test__/deep-image-labels.parity.test.ts": 11,
+	"packages/markdown/__test__/outline.property.test.ts": 11,
+	"packages/markdown-lint/__test__/rules/MD024.parity.test.ts": 11,
+	"packages/markdown-lint/__test__/differential-harness.parity.test.ts": 10,
+	"packages/markdown-lint/__test__/rules/MD044.parity.test.ts": 9,
+	"packages/markdown-lint/__test__/rules/MD014.parity.test.ts": 7,
+	"packages/kit/__test__/UntrustedText.hazards.property.test.ts": 7,
+	"packages/markdown-lint/__test__/rules/MD038.parity.test.ts": 5,
+};
+
+/** The seconds a file that is not in the table in use counts for: the mean of the sample-depth files under the cut-off. */
 export const DEFAULT_SECONDS = 0.4;
 
 /** One thing Vitest runs: a file, under a project and a pool. */
@@ -86,6 +168,10 @@ export interface ShardFile {
 /** The seconds `path` counts for. */
 export const secondsOf = (path: string, table: Readonly<Record<string, number>> = FILE_SECONDS): number =>
 	(Object.hasOwn(table, path) ? table[path] : undefined) ?? DEFAULT_SECONDS;
+
+/** The table `tier`'s shards are balanced by. */
+export const tableOf = (tier: Tier | undefined): Readonly<Record<string, number>> =>
+	tier === "full" ? FULL_DEPTH_SECONDS : FILE_SECONDS;
 
 /** By UTF-16 code unit, which, unlike `localeCompare`, is the same on every machine. */
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);

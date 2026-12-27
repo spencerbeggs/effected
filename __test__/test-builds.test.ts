@@ -58,18 +58,18 @@ describe("the packages a test tier builds", () => {
 		}
 	});
 
-	it("builds the listed packages alone for the e2e, hostile and full tiers", () => {
-		const expected = everyRead.map((name) => `--filter=${name}`);
-		for (const tier of ["e2e", "hostile", "full"] as const) {
-			assert.deepStrictEqual(buildFilters(tier), expected, tier);
-		}
+	it("builds the listed packages alone for the e2e tier", () => {
+		assert.deepStrictEqual(
+			buildFilters("e2e"),
+			everyRead.map((name) => `--filter=${name}`),
+		);
 		// No dependency closure: a `...` filter is what made a test tier build 41 packages.
 		assert.isFalse(buildFilters("e2e").some((filter) => filter.includes("...")));
 	});
 
-	it("builds nothing for the fast and okf tiers, whatever a run selects", () => {
+	it("builds nothing for the fast, okf, hostile and full tiers, whatever a run selects", () => {
 		const selection = { projects: [...workspaceNames], packedInstall: false };
-		for (const tier of ["fast", "okf"] as const) {
+		for (const tier of ["fast", "okf", "hostile", "full"] as const) {
 			assert.deepStrictEqual(buildFilters(tier), [], tier);
 			assert.deepStrictEqual(buildFilters(tier, selection), [], tier);
 		}
@@ -79,6 +79,8 @@ describe("the packages a test tier builds", () => {
 	it("runs no build command as a script for a tier with nothing to build", () => {
 		assert.isUndefined(scriptCommand("fast"));
 		assert.isUndefined(scriptCommand("okf"));
+		assert.isUndefined(scriptCommand("hostile"));
+		assert.isUndefined(scriptCommand("full"));
 		assert.deepStrictEqual(scriptCommand("e2e"), buildCommand("e2e"));
 	});
 

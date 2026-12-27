@@ -10,10 +10,11 @@
  * pre-test build off, the tests that read a build failed in exactly these packages. To measure it again, remove the
  * build output, run a tier with `EFFECTED_TEST_NO_BUILD=1`, and read what fails. The `fast` tier builds nothing: the
  * test files that read a build are the `.e2e.test.ts` files and `BUILD_READING_TESTS` (`test-tiers.ts`), which the
- * `e2e` tier runs behind these lists. The `okf` tier builds nothing either. A runner starts from a clean checkout, so
- * a test that comes to read a build these lists do not name fails there. `__test__/reads-own-build.test.ts` catches
- * the common shape of that omission: a package test that builds a path into `dist/prod` from its own location, in a
- * package these lists do not name, or in a file the `fast` tier runs.
+ * `e2e` tier runs behind these lists. The `okf`, `hostile` and `full` tiers build nothing either. A runner starts
+ * from a clean checkout, so a test that comes to read a build these lists do not name fails there.
+ * `__test__/reads-own-build.test.ts` catches the common shape of that omission: a package test that builds a path
+ * into `dist/prod` from its own location, in a package these lists do not name, or in a file the `fast` tier runs,
+ * and a hostile or depth-aware file that does so itself or through a helper it imports.
  *
  * A run builds only for the projects it selects: `vitest.setup.ts` passes the selected test files, so a type error
  * mid-edit in one listed package no longer fails the build, and so the run, for a package with no edge to it. Run as
@@ -102,10 +103,10 @@ const everyBuildRead = (): ReadonlyArray<string> => [
  * With no selection, which is the CI script's case, the tier's whole list: the slow tier, and a run with no tier,
  * which includes the slow files, add the packed-install closure. With a selection, only the packages its projects
  * read, and the closure only when the packed-install e2e is selected. An empty result means nothing to build, which
- * is always so for the `fast` and `okf` tiers: none of their files reads a build.
+ * is always so for the `fast`, `okf`, `hostile` and `full` tiers: none of their files reads a build.
  */
 export const buildFilters = (tier: Tier | undefined, selection?: Selection): ReadonlyArray<string> => {
-	if (tier === "fast" || tier === "okf") return [];
+	if (tier === "fast" || tier === "okf" || tier === "hostile" || tier === "full") return [];
 	const packages =
 		selection === undefined ? everyBuildRead() : [...new Set(selection.projects.flatMap((p) => buildsReadBy(p)))];
 	const own = packages.map((name) => `--filter=${name}`);
