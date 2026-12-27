@@ -14,7 +14,7 @@ sources:
     resource: ../../packages/package-json/__test__/fixtures
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T19:16:01Z
+  at: 2026-12-27T19:33:04Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:16.643Z
@@ -28,7 +28,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 5bde6167d3106bb3
+    body: 5a2af4276de255c3
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -77,7 +77,9 @@ stable contract:
   symbol), surface as `PackageJsonModifyError` with the jsonc error on
   `cause`; a navigation failure wins when both apply.
 
-A leading byte order mark is accepted: `parseObjectResult` reads past it, and the text statics that answer a document keep it. Only the first U+FEFF is a mark.\n\n`PackageJsonFile.modify` is the same surgical operation read-modify-write
+A leading byte order mark is accepted: `parseObjectResult` reads past it, and the text statics that answer a document keep it. Only the first U+FEFF is a mark.
+
+`PackageJsonFile.modify` is the same surgical operation read-modify-write
 against a path, with those two options per edit, skipping the write entirely when the result is
 byte-identical to what was read.
 
