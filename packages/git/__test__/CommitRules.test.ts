@@ -375,4 +375,13 @@ describe("CommitReport.format", () => {
 		assert.include(plain, "a\\u{1b}b");
 		assert.include(plain, "suggestion: \\u{202e}");
 	});
+
+	it("escapes the marks too, which are bidirectional controls that draw nothing", () => {
+		const marks = [0x061c, 0x200e, 0x200f].map((code) => String.fromCodePoint(code)).join("");
+		const text = CommitRules.run(
+			[{ name: "echo", severity: "error", check: (message) => [{ message: message.header.text }] }],
+			`a${marks}b`,
+		).format();
+		assert.include(text, "a\\u{61c}\\u{200e}\\u{200f}b");
+	});
 });

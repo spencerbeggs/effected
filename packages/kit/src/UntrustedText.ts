@@ -1,3 +1,5 @@
+import { TerminalText } from "@effected/source";
+
 /**
  * Options for {@link UntrustedText.block}.
  *
@@ -214,15 +216,14 @@ const WHITE_SPACE = /\s+/gu;
 /** One white-space character that is not U+0020. By the time it runs the controls are spaces already. */
 const WHITE_SPACE_NOT_SPACE = /[^\S ]/gu;
 
-/** What {@link UntrustedText.verbatim} removes: controls, line and paragraph separators, bidi controls, TAGs. */
-const UNSAFE = /[\p{Cc}\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\u{E0000}-\u{E007F}]/gu;
-const IS_UNSAFE = new RegExp(UNSAFE.source, "u");
+/** The TAG block, which {@link UntrustedText.verbatim} removes beside what is unsafe on a terminal. */
+const TAG = /[\u{E0000}-\u{E007F}]/gu;
 
 /** The three bidi marks: zero-width, and able to move only the neutral characters beside them. */
 const BIDI_MARK = "\\u061C\\u200E\\u200F";
 
 /** The controls `block` removes: all of them but tab, line feed, carriage return and the three it turns to a space. */
-const BLOCK_CONTROL = "\\u0000-\\u0008\\u000E-\\u001F\\u007F-\\u0084\\u0086-\\u009F";
+const BLOCK_CONTROL: string = TerminalText.HIDDEN_CONTROLS;
 
 /**
  * One character {@link UntrustedText.block} removes wherever it stands: a control, or a format or default-ignorable
@@ -797,7 +798,7 @@ export class UntrustedText {
 	 * @param text - the name, path or id
 	 */
 	static verbatim(text: string): string {
-		return text.replace(UNSAFE, "");
+		return TerminalText.replaceUnsafe(text, () => "").replace(TAG, "");
 	}
 
 	/**
@@ -851,7 +852,7 @@ export class UntrustedText {
 				length: char.length,
 				codePoint,
 				kind: hazardKind(codePoint, char),
-				verbatim: IS_UNSAFE.test(char),
+				verbatim: TerminalText.isUnsafe(codePoint) || UntrustedText.isTag(codePoint),
 			});
 		}
 		return hazards;
@@ -922,7 +923,7 @@ export class UntrustedText {
 	 * (general category Cc). Tab, line feed and carriage return are controls.
 	 */
 	static isControl(codePoint: number): boolean {
-		return (codePoint >= 0 && codePoint <= 0x1f) || (codePoint >= 0x7f && codePoint <= 0x9f);
+		return TerminalText.isControl(codePoint);
 	}
 
 	/**
@@ -930,9 +931,7 @@ export class UntrustedText {
 	 * the line and paragraph separators U+2028 and U+2029.
 	 */
 	static isLineBreak(codePoint: number): boolean {
-		return (
-			(codePoint >= 0x0a && codePoint <= 0x0d) || codePoint === 0x85 || codePoint === 0x2028 || codePoint === 0x2029
-		);
+		return (codePoint >= 0x0a && codePoint <= 0x0d) || codePoint === 0x85 || TerminalText.isLineSeparator(codePoint);
 	}
 
 	/**
@@ -941,13 +940,7 @@ export class UntrustedText {
 	 * to U+2069.
 	 */
 	static isBidiControl(codePoint: number): boolean {
-		return (
-			codePoint === 0x061c ||
-			codePoint === 0x200e ||
-			codePoint === 0x200f ||
-			(codePoint >= 0x202a && codePoint <= 0x202e) ||
-			(codePoint >= 0x2066 && codePoint <= 0x2069)
-		);
+		return TerminalText.isBidiControl(codePoint);
 	}
 
 	/** Whether a code point is in the Unicode TAG block, U+E0000 to U+E007F. */
@@ -973,13 +966,7 @@ export class UntrustedText {
 	 * fillers U+3164, U+115F, U+1160 and U+FFA0.
 	 */
 	static isBlankFiller(codePoint: number): boolean {
-		return (
-			codePoint === 0x2800 ||
-			codePoint === 0x3164 ||
-			codePoint === 0x115f ||
-			codePoint === 0x1160 ||
-			codePoint === 0xffa0
-		);
+		return TerminalText.isBlankFiller(codePoint);
 	}
 
 	/** Whether a code point is the zero-width non-joiner U+200C or the zero-width joiner U+200D. */

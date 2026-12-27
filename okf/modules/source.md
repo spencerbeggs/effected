@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/source"
-description: "Source-text positions as plain values: a LineIndex from offsets to LSP-style zero-based line and character and back, a pure LineDiff of two texts into unified-diff hunks, and the structural range, position and diagnostic shapes the kit's format packages share."
+description: "Source-text positions as plain values: a LineIndex from offsets to LSP-style zero-based line and character and back, a pure LineDiff of two texts into unified-diff hunks, the structural range, position and diagnostic shapes the kit's format packages share, a bounded LineSplitter for streams, and TerminalText, the characters unsafe on a terminal."
 status: draft
 x-okfit-kind: package
 resource: ../../packages/source
@@ -22,15 +22,18 @@ sources:
   - id: issue-1030
     resource: https://github.com/spencerbeggs/effected/issues/1030
     title: "markdown: a markdownlint-compatible lint shape"
+  - id: issue-1721
+    resource: https://github.com/spencerbeggs/effected/issues/1721
+    title: "three helpers duplicated across packages"
   - id: lsp-position
     resource: https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#position
     title: "LSP 3.17 Position: zero-based, UTF-16 by default, line endings \\n, \\r\\n and \\r"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-08T17:07:16Z
+  at: 2026-12-27T02:57:47Z
 x-okfit-integrity:
   generated:
-    body: 4b7ffd99b6f8994d
+    body: 15e62e02b061369a
 ---
 
 # @effected/source
@@ -70,11 +73,19 @@ convenience:
   `MarkdownDiagnostic.fromRaw` and `MarkdownDocument.lineIndex` take or return
   `SourceIndex`; a type-level test in each package passes a second-copy
   stand-in with its own `private` members. `LineIndex` is the only class in
-  the surface and the only one with `private` or `#private` members.
+  the surface with `private` or `#private` members; the others are static
+  namespaces with a private constructor, and their options and results are
+  interfaces.
 
 [`@effected/config-file`](config-file.md) depends on it too, beyond the
 format packages, for the `SourceDiagnostic` its `ConfigCodecError.diagnostic`
-returns.
+returns. So do [`commands`](commands.md),
+[`github-actions`](github-actions.md) and [`mcp-kit`](mcp-kit.md) for
+`LineSplitter`, and [`kit`](kit.md),
+[`github-commands`](github-commands.md), [`git`](git.md) and
+[`cli-kit`](cli-kit.md) for `TerminalText`: helpers each had written for
+itself, homed here because this is the one package all of them can depend
+on ([#1721][issue-1721]).
 
 This is not the rejected shared errors package
 (`okf/decisions/no-shared-errors-package.md`). It ships no error class, no
@@ -90,6 +101,8 @@ API. `SourceDiagnostic` only names the shape they already share, so a consumer
 | `LineIndex` | `LineIndex`, `LineBreaks`, `LineIndexOptions` | A line table built once over a text by one forward scan; every query is a binary search. `positionAt` / `offsetAt` convert both ways; `lineCount`, `lineAt`, `lineStart`, `lineEnd` (excluding the terminator) and `lineText`; `spanOf` / `rangeOf` between offsets and an LSP `Range`; `locationOf` for the shape a diagnostic carries. |
 | `LineDiff` | `LineDiff`, `LineDiffHunk`, `LineDiffLine`, `LineDiffOptions` | A pure line diff: `compute(before, after, options?)` runs Myers over the lines (common prefix and suffix trimmed first; past `maxEditDistance`, default 4096, the middle becomes one remove-all, add-all block) and groups the edits into unified-diff hunks with `context` lines (default 3); `unified(hunks, labels)` prints git-style text. Lines split on `\n` (a final `\n` ends the last line; an unterminated last line carries `noNewline`) and keep a trailing `\r`. No Effect, no colour. |
 | `EditDistance` | `EditDistance`, `EditDistanceSuggestOptions` | Pure Levenshtein: `between(a, b)` is the distance over UTF-16 code units, case-sensitive; `suggest(input, candidates, { maxDistance? })` is the candidates at the smallest distance up to the maximum (2 by default; a number, or a function of the input for a threshold that grows with a longer word), ties in the order given, each once, `[]` when none is that close. Only the band of the matrix within the maximum of its diagonal is computed and a candidate whose length is further off is skipped, so cost is linear in the candidates. A resolved maximum that is not a non-negative integer throws a `RangeError`. It exists so a library that may not depend on boundary-tier `@effected/cli-kit` gets a "did you mean" (#1190); `Fmt.suggest` delegates to it. |
+| `LineSplitter` | `LineSplitter`, `ChunkSplitter`, `LineOverflow`, `LineNotUtf8`, `LineSplitterOptions`, `LineSplitterReportOptions`, `LineSplitterStrictOptions`, `LineSplitterTruncateOptions` | A stream of chunks into lines, holding at most `limit` of a line. See [the line splitter](#the-line-splitter). |
+| `TerminalText` | `TerminalText` | The characters untrusted text must not carry to a terminal. See [terminal text](#terminal-text). |
 | `SourceIndex` | `SourceIndex` | `LineIndex`'s public surface as a structural interface: the type to name in a signature that takes or returns an index, so two installed copies interoperate. |
 | `SourcePosition` | `SourcePosition` | `{ line, character }`, zero-based, `character` in UTF-16 code units: an LSP `Position`. |
 | `SourceRange` | `SourceRange` | `{ offset, length }` in UTF-16 code units. |
@@ -101,6 +114,57 @@ API. `SourceDiagnostic` only names the shape they already share, so a consumer
 `LineIndex.positionAt(text, offset)`), so a one-shot conversion is
 `LineIndex.make(text).positionAt(offset)`; building the table costs the same
 single scan the hand-rolled loops cost.
+
+## The line splitter
+
+`LineSplitter.text(options)` splits decoded text and counts UTF-16 code
+units; `LineSplitter.bytes(options)` splits bytes, counts bytes and decodes
+each line as UTF-8. Both answer a mutable `ChunkSplitter` (`push`, `flush`,
+`held`), which a caller drives from its own stream, since this package has
+no `effect`. Two units are needed, not one: `commands` promises a limit in
+raw bytes, as `maxOutputBytes` counts, and the other two promise one in
+decoded text, as core's stdio frame cap counts.
+
+A line ends at LF, CRLF or a lone CR, a CRLF split across chunks being one
+break, as core's `Stream.splitLines` splits; `lineBreaks: "lf"` ends it at LF
+alone and keeps the CR, as core's NDJSON decoder reads frames. The break is
+not counted, an empty line is kept, and an unterminated last line comes from
+`flush`. `overflow` decides what a line past the limit becomes:
+
+| `overflow` | The line past the limit | Then | Caller |
+| --- | --- | --- | --- |
+| `"fail"` | one `LineOverflow`, after the lines before it | the splitter reads nothing more | `commands`' `Run.stream` |
+| `"drop"` | one `LineOverflow`, as soon as it passes | the rest is dropped, reading resumes at the next line | `mcp-kit`'s test clients and its stdin frame guard |
+| `"truncate"` | cut into pieces of at most the limit, each later one starting with `continuation` | the next line starts afresh | `github-actions`' `ActionLogger.command` |
+
+- A `LineOverflow` holds only the `head` its caller asks for, none by
+  default, so an error built from it holds no stream content by accident.
+- No cut separates a surrogate pair or a UTF-8 sequence, so `"truncate"` has
+  a smallest limit of 2 code units or 4 bytes.
+- `bytes` drops the stream's own leading byte-order mark after counting it.
+  A line that is not UTF-8 reads with U+FFFD, or is a `LineNotUtf8` under
+  `invalidUtf8: "report"`, which spoils no other line.
+- A `NaN` limit throws `RangeError`: every comparison with it is false, so it
+  would bound nothing. A fraction is rounded down and `Infinity` never cuts.
+
+## Terminal text
+
+`TerminalText` is what the kit's neutralizers agree on, as predicates over
+one code point: `isControl` (C0, DEL, C1), `isLineSeparator` (U+2028,
+U+2029), `isBidiControl` (every `Bidi_Control` character, the three marks
+that draw nothing included), `isUnsafe` (any of those) and `isBlankFiller`
+(the braille blank and the Hangul fillers). `replaceUnsafe` writes each
+unsafe character as its caller says, and `jsonEscape` spells text as
+`\uXXXX`. `HIDDEN_CONTROLS`, every control that is not white space, is a
+regular-expression class body rather than a predicate because `kit` and
+`github-commands` compose larger classes from it.
+
+What stays with each caller is its own grammar: the runner's two command
+parsers and `quote` in `github-commands`, the line, block and verbatim
+profiles, the emoji and joiner rules and the TAG block in `kit`'s
+`UntrustedText`, the escape spelling in `git`'s commit report. The bundler's
+`control-bytes` is not a caller: it works on the bytes of emitted code and
+keeps the tab and line breaks.
 
 ## Rulings
 
@@ -241,12 +305,20 @@ oracle**: a regular-expression splitter sharing no code with it, over every
 string of up to six characters drawn from `{a, \n, \r, U+2028, \uD83D,
 \uDE00}`, every offset, and all three rules, including the
 position-to-offset round trip. `__test__/entrypoints.test.ts` pins the export
-list (`EditDistance`, `LineDiff` and `LineIndex` are the only runtime values), that `src/`
+list (`EditDistance`, `LineDiff`, `LineIndex`, `LineSplitter` and `TerminalText` are the only runtime values), that `src/`
 imports nothing but itself, and that the manifest declares no dependency or
 peer.
 
+`LineSplitter.test.ts` runs one table of streams through every policy, both
+units and every way to cut each stream into three chunks;
+`LineSplitter.property.test.ts` checks it against a regular-expression split
+of the whole text, and `LineSplitter.hostile.test.ts` bounds its growth.
+`TerminalText.test.ts` checks each class against Unicode's own properties
+over every code point.
+
 [issue-1126]: https://github.com/spencerbeggs/effected/issues/1126
 [issue-1127]: https://github.com/spencerbeggs/effected/issues/1127
+[issue-1721]: https://github.com/spencerbeggs/effected/issues/1721
 [issue-1030]: https://github.com/spencerbeggs/effected/issues/1030
 
 [^owner]: The owner approved a new pure `@effected/source` package on

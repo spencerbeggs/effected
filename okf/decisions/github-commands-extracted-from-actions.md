@@ -6,10 +6,10 @@ status: stable
 tags: [architecture, deps, security]
 generated:
   by: okfit/claude-code
-  at: 2026-12-09T19:44:24Z
+  at: 2026-12-27T02:57:47Z
 x-okfit-integrity:
   generated:
-    body: 340409412615b620
+    body: de75369d2db3c58a
   verified:
     by: human:spencer
     at: 2026-12-10T01:35:52Z
@@ -54,7 +54,8 @@ dependency and drops its copies.
 
 It is a regular dependency, not a peer, because the peer-or-regular choice is the
 [shared-instance contract](../conventions/peer-dependency-discipline.md), and this
-package has none: no dependencies, no `effect`, no service, tag or schema class,
+package has none: no `effect`, no dependency but
+[`@effected/source`](../modules/source.md), which has none itself, no service, tag or schema class,
 static functions and a structural interface, and no `instanceof` anywhere, so two
 copies in a tree behave identically and are harmless. The singletons that do need
 one shared instance, `effect` and `@effect/platform-node`, are already peers of

@@ -5,6 +5,7 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
+| `ChunkSplitter` | Interface | A splitter's state across the chunks of one stream. It is mutable: make one per stream. | |
 | `EditDistance` | Class | Edit distance and "did you mean" as plain functions: no Effect, no IO. | edit distance between two strings, levenshtein, did you mean suggestions, nearest candidate, typo hint |
 | `EditDistanceSuggestOptions` | Interface | Options for `EditDistance.suggest`. | |
 | `LineBreaks` | TypeAlias | Which characters end a line, for `LineIndex.make`. | |
@@ -14,9 +15,17 @@
 | `LineDiffOptions` | Interface | Options for `LineDiff.compute`. | |
 | `LineIndex` | Class | A line table over one source text, built once and queried many times: offset to `{ line, character }` and back, the number of lines, and where each line starts and ends. | convert offset to line and character, lsp position, count lines, line start end |
 | `LineIndexOptions` | Interface | Options for `LineIndex.make`. | |
+| `LineNotUtf8` | Interface | A line of bytes that is not UTF-8, in the place of the line itself. Only a splitter made with `LineSplitterStrictOptions.invalidUtf8` emits one. | |
+| `LineOverflow` | Interface | A line that outgrew the limit, in the place of the line itself. Emitted once, as soon as the line passes the limit, so a stream that never ends its line is reported without waiting for the break. | |
+| `LineSplitter` | Class | Splits the chunks of a stream into lines without ever holding more than a limit for the line not yet ended, whatever the stream carries. | split a stream of text or bytes into lines, bounded line length, max line bytes, truncate or drop a long line |
+| `LineSplitterOptions` | Interface | What every `LineSplitter` takes. | |
+| `LineSplitterReportOptions` | Interface | The options of a splitter that reports a line over the limit instead of passing any of it on. | |
+| `LineSplitterStrictOptions` | Interface | `LineSplitterReportOptions` for a splitter over bytes that also reports a line that is not UTF-8. | |
+| `LineSplitterTruncateOptions` | Interface | The options of a splitter that cuts a line over the limit into pieces and loses nothing. | |
 | `SourceDiagnostic` | Interface | A diagnostic about a source text: a machine-readable `code`, a human-readable `message`, and its `SourceLocation`. | |
 | `SourceIndex` | Interface | The public surface of a line index, as a structural interface: what `LineIndex` answers, with nothing that ties a value to one copy of this package. | |
 | `SourceLocation` | Interface | Where something sits in a source text, said both ways: the `SourceRange` (`offset`, `length`) and the `SourcePosition` of its start (`line`, `character`, zero-based). | |
 | `SourcePosition` | Interface | A zero-based line and character in a source text, the shape of an LSP `Position`. | |
 | `SourceRange` | Interface | A span of a source text as a start offset and a length, both in UTF-16 code units: the characters `[offset, offset + length)`. | |
 | `SourceSpan` | Interface | A span of a source text as two `SourcePosition`s, the shape of an LSP `Range`. `end` is exclusive. | |
+| `TerminalText` | Class | Which code points of a text someone else wrote can act on a terminal or change the order a reader sees, and the two operations a caller builds its own escaping from. | escape control and bidi characters in untrusted text, terminal-safe text, control character class, json escape |

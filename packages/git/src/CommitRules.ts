@@ -1,7 +1,7 @@
 // Commit-message rules as values, a runner over a ruleset, and the
 // Conventional Commits baseline `@commitlint/config-conventional` enforces.
 
-import { EditDistance } from "@effected/source";
+import { EditDistance, TerminalText } from "@effected/source";
 import { Schema } from "effect";
 import { CommitMessage } from "./CommitMessage.js";
 
@@ -139,24 +139,9 @@ const SGR: Record<CommitReportRole, readonly [string, string]> = {
 	summary: ["\u001b[1m", "\u001b[22m"],
 };
 
-// C0 and C1 controls, DEL, the line and paragraph separators and the bidirectional controls: a finding quotes the
-// commit message, which is untrusted, so none of them may reach a terminal or a check-run summary as itself.
-const isUnsafe = (code: number): boolean =>
-	code <= 0x1f ||
-	(code >= 0x7f && code <= 0x9f) ||
-	code === 0x2028 ||
-	code === 0x2029 ||
-	(code >= 0x202a && code <= 0x202e) ||
-	(code >= 0x2066 && code <= 0x2069);
-
-const neutralize = (text: string): string => {
-	let out = "";
-	for (const char of text) {
-		const code = char.codePointAt(0) ?? 0;
-		out += isUnsafe(code) ? `\\u{${code.toString(16)}}` : char;
-	}
-	return out;
-};
+// A finding quotes the commit message, which is untrusted, so no control character, line separator or bidirectional
+// control in it may reach a terminal or a check-run summary as itself.
+const neutralize = (text: string): string => TerminalText.replaceUnsafe(text, (code) => `\\u{${code.toString(16)}}`);
 
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`;
 

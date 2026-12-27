@@ -21,10 +21,10 @@ sources:
     resource: ../../packages/github-actions/src/internal/cappedLines.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-11T20:11:29Z
+  at: 2026-12-27T02:57:47Z
 x-okfit-integrity:
   generated:
-    body: dbc6bc70683ebe95
+    body: 33105e923a1dbc1e
 ---
 
 # actions-step-log
@@ -238,6 +238,7 @@ and `step` bodies through and model neither nesting nor the step log.
     `Effect.timeout` stopping the child, and a signal-ended child.
 
 [^capped-lines]: `packages/github-actions/src/internal/cappedLines.ts` — the
-    line splitter `ActionLogger.command` logs through, with its cut and its
-    continuation mark; pinned by
-    `packages/github-actions/__test__/cappedLines.test.ts`.
+    line splitter `ActionLogger.command` logs through and its continuation
+    mark, over [`LineSplitter`](../modules/source.md#the-line-splitter) in
+    `@effected/source`, whose tests pin the split and the cut;
+    `packages/github-actions/__test__/cappedLines.test.ts` pins the mark.

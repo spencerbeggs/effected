@@ -20,6 +20,14 @@
 * Updated actions-runtime
 * Updated actions-storage
 * Updated github-actions
+* Updated @effected/commands
+* Updated @effected/github-commands
+* Updated @effected/mcp-kit
+* Updated @effected/source
+* Updated The workflow-command grammar left github-actions for its own pure package
+* Updated actions-step-log
+* Updated effected
+* Updated A tool installed only globally also probes as local, because the package manager's exec falls through to PATH
 
 ## 2026-12-26
 

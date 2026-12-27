@@ -8,10 +8,10 @@ resource: ../../packages/github-commands
 tags: [github, security, bundle]
 generated:
   by: okfit/claude-code
-  at: 2026-12-10T17:13:18Z
+  at: 2026-12-27T02:57:47Z
 x-okfit-integrity:
   generated:
-    body: 7feb62f6c761bf53
+    body: f661443f9dc2d674
 ---
 
 # @effected/github-commands
@@ -85,8 +85,9 @@ code point above U+FFFF), `12n + 2` with the quotes. It is not idempotent:
 quoting a quoted name quotes it again.
 
 The ignored class, the class `quote` escapes and the classes of
-`UntrustedText` in `@effected/kit` are three tables that stay apart (this
-package takes no kit edge); the root `__test__/invisible-character-tables.test.ts`
+`UntrustedText` in `@effected/kit` are three tables that answer different
+questions and stay apart. The controls they share come from
+[`TerminalText`](source.md#terminal-text) in `@effected/source`; the root `__test__/invisible-character-tables.test.ts`
 scans every code point through the public functions and pins each difference
 between them as a named class, so a character added to one table alone fails
 with its number and the table it is missing from (#1658).
@@ -120,9 +121,11 @@ The key is pinned by test: changing it would silently split the count.
 ## Tier and dependencies
 
 **Pure tier**, per [the tier taxonomy](../glossary/library-tier.md), the lowest
-layer. Zero regular dependencies and no peer: nothing in it needs `effect`.
-It takes no `@effected/*` edge, ever, so any package at any tier can depend on
-it.
+layer. No peer: nothing in it needs `effect`. Its one regular dependency is
+[`@effected/source`](source.md), for the control class and the JSON escape
+the kit's neutralizers share; `source` depends on nothing, so any package at
+any tier can still depend on this one. It takes no other `@effected/*` edge,
+ever.
 
 Consumers: `@effected/github-actions` (a regular dependency: `ActionLogger`
 neutralizes the log text it writes, and the whole actions runtime emits commands

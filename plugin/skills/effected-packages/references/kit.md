@@ -6,7 +6,8 @@ Platform-free primitives shared by every front end of an Effect v4 tool: carrier
 distribution identity, a remediation shape, never-throwing error text, launch-context resolution, a
 one-permit lane and scoped restores for process-global state, and
 transport-neutral process crash guards (`./guard`). Pure
-tier: `effect` is the only peer, and the only dependency of any kind — no
+tier: `effect` is the only peer, and `@effected/source`, which depends on nothing,
+the only regular dependency — no
 `process`, no `node:` import, no platform package, not even as a devDependency
 edge into `src/`. What touches the process (`ProcessScope`) takes it as an
 argument. There is no IO here and nothing to provide at the edge.

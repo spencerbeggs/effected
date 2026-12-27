@@ -43,6 +43,7 @@
 		"@effected/oidc": "workspace:^",
 		"@effected/sbom": "workspace:^",
 		"@effected/semver": "workspace:^",
+		"@effected/source": "workspace:^",
 		"@effected/templates": "workspace:^",
 		"@effected/walker": "workspace:^",
 		"@effected/yaml": "workspace:^"

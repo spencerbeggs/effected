@@ -14,14 +14,16 @@ capability belongs here versus in `@effected/cli-kit` or a consumer's own
 
 ## Pure tier — one licensed exception, behind `./node`
 
-`effect` is the only peer, and the only dependency of any kind. No
+`effect` is the only peer, and `@effected/source` (pure, itself
+dependency-free) the only regular dependency: `UntrustedText`'s terminal
+character classes, and `purity.test.ts` waives it in that file alone. No
 `process`, no `node:` import, no platform package — not even as a
 devDependency edge into `src/`. There is no IO here and nothing to provide
 at the edge.
 
 The one licence: `src/StdoutDivert.ts`, exported only from `./node`
 (`src/node.ts`), imports `node:buffer` (a string chunk's encoding).
-`__test__/purity.test.ts` waives exactly that import in exactly that file,
+`__test__/purity.test.ts` waives that import in exactly that file,
 and `__test__/entrypoints.test.ts` pins that neither `.` nor `./guard`
 reaches it and that `./node` (source and built) reaches only `effect` and
 `node:buffer`. It still reads no `process`: the host is passed in.

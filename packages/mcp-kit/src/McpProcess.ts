@@ -1,9 +1,9 @@
+import type { LineOverflow } from "@effected/source";
 import type { Cause, PlatformError, Scope } from "effect";
 import { Deferred, Duration, Effect, Option, Queue, Ref, Stream, SubscriptionRef } from "effect";
 import { McpProtocol } from "effect/ai";
 import type { ChildProcess } from "effect/process";
 import { ChildProcessSpawner } from "effect/process";
-import type { LineOverflow } from "./internal/boundedLines.js";
 import { isOverflow, overflowMessage, splitLines } from "./internal/boundedLines.js";
 import {
 	DEFAULT_CLIENT_INFO,

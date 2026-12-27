@@ -69,8 +69,9 @@ const entryType = (file: string) =>
 	});
 
 /**
- * Where `file` really lands: its deepest existing ancestor realpathed, with the missing tail put back, as
- * `PersistTarget.resolve` does for the output path. `None` when that ancestor cannot be realpathed (a dangling link).
+ * Where `file` really lands: its deepest existing ancestor realpathed, with the missing tail put back. Unlike
+ * `PersistTarget.resolve` it follows no link that dangles: `None` when that ancestor cannot be
+ * realpathed (a dangling link).
  */
 const realDestination = Effect.fnUntraced(function* (file: string) {
 	const fs = yield* FileSystem.FileSystem;

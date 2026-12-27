@@ -1,8 +1,8 @@
 import { ErrorText } from "@effected/kit";
+import type { LineOverflow } from "@effected/source";
 import type { Cause, Context, Scope } from "effect";
 import { Console, Deferred, Effect, Exit, Fiber, Layer, Queue, Sink, Stdio, Stream } from "effect";
 import { McpProtocol } from "effect/ai";
-import type { LineOverflow } from "./internal/boundedLines.js";
 import { isOverflow, overflowMessage, splitLines } from "./internal/boundedLines.js";
 import type { ClientInfo } from "./internal/wire.js";
 import {

@@ -6,7 +6,8 @@ Structured command running and CLI tool discovery over core's
 plus `RunOnce`, `PrebuiltBinary`, `LocalExec.parse`, `ExecutableLookup`,
 `ModuleImport`, behind `./node-sync`,
 `ModuleResolver`, and behind `./node-bounded`, `runBounded` for a plain
-Node program that loads no Effect. Boundary tier; `effect` is the only peer.
+Node program that loads no Effect. Boundary tier; `effect` is the only peer
+and `@effected/source` (the bounded line splitter) the only dependency.
 
 Durable knowledge about this package lives in the OKF bundle, not here. Start
 at `okf/modules/commands.md` and load what the task needs:

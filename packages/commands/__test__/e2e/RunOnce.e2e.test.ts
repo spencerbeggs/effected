@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { SourceProcess } from "@effected/testing";
 import { Result } from "effect";
 import { nodeProcessLiveness, nodeRunOnceHost } from "../../src/node-sync.js";
 import { RunOnce } from "../../src/RunOnce.js";
@@ -27,7 +28,9 @@ const withDir = async <A>(f: (dir: string) => Promise<A> | A): Promise<A> => {
 
 const runChild = (dir: string, counter: string): Promise<string> =>
 	new Promise((resolve, reject) => {
-		const child = spawn(process.execPath, [CHILD, dir, "race", counter], { stdio: ["ignore", "pipe", "inherit"] });
+		const child = spawn(process.execPath, ["--import", SourceProcess.register, CHILD, dir, "race", counter], {
+			stdio: ["ignore", "pipe", "inherit"],
+		});
 		let out = "";
 		child.stdout.on("data", (chunk) => {
 			out += String(chunk);

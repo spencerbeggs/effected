@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T14:48:11Z
+  at: 2026-12-27T02:57:47Z
 x-okfit-integrity:
   generated:
-    body: 2509ee1f4ece0496
+    body: a84c8cc7b04faefc
 ---
 
 # effected
@@ -64,7 +64,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `github` | integrated | port-with-redesign of `@savvy-web/github-action-effects`'s GitHub half |
 | `github-references` | pure | extraction from `github`; the issue-reference grammar as pure functions |
 | `github-commands` | pure | extraction from `github-actions`; the workflow-command grammar (`WorkflowCommand`, and `CommandNeutralizer`, the runner's two-parser rule) as pure functions; a regular dependency of `github-actions` and `cli-kit` |
-| `source` | pure | extraction of the line/character conversion `jsonc`, `yaml`, `toml` and `markdown` each hand-rolled; `LineIndex` (offset to LSP-style zero-based `{ line, character }` and back) and the structural `SourcePosition`/`SourceRange`/`SourceSpan`/`SourceLocation`/`SourceDiagnostic` shapes, no dependency at all; a regular dependency for its adopters |
+| `source` | pure | extraction of the line/character conversion `jsonc`, `yaml`, `toml` and `markdown` each hand-rolled; `LineIndex` (offset to LSP-style zero-based `{ line, character }` and back) and the structural `SourcePosition`/`SourceRange`/`SourceSpan`/`SourceLocation`/`SourceDiagnostic` shapes, no dependency at all; also the bounded `LineSplitter` and `TerminalText`, the characters unsafe on a terminal, that seven kit packages shared; a regular dependency for its adopters |
 | `facts` | pure | port of okfit's fact graph; a memoized derivation graph (`FactGraph`: sources, facts, keyed families, one-batch commits with early cutoff, failures and cycles as values) as a contract over core's unstable `effect/reactivity`, which no public type names; `effect` is its only peer and it has no dependency at all |
 | `github-actions` | integrated | port-with-redesign of the same package's Actions half |
 | `sbom` | integrated | port-with-redesign of the same package's `Attest` knot |

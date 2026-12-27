@@ -9,10 +9,10 @@ x-okfit-layer: pure
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T00:19:09Z
+  at: 2026-12-27T02:57:47Z
 x-okfit-integrity:
   generated:
-    body: 6f880769913e25fe
+    body: 31191b6fed7f63ef
 ---
 
 # @effected/kit
@@ -245,12 +245,16 @@ Its contract:
 ## Tier and dependency rules
 
 [Pure tier](../glossary/library-tier.md): `effect` is the only peer and
-the only dependency of any kind, no `process`, no `node:` import, no
+[`@effected/source`](source.md) the only regular dependency: the terminal
+character classes `UntrustedText` shares with `github-commands` and `git`,
+from a package that depends on nothing. No `process`, no `node:` import, no
 platform package. `ProcessScope`, `ProcessGuard` and `StdoutDivert` take the
 process state they touch as structural hosts or plain records, so the
 purity holds by construction. The one licensed exception is
 `StdoutDivert.ts`'s `node:buffer` import, behind `./node`;
-`purity.test.ts` waives exactly that import in exactly that file.
+`purity.test.ts` waives exactly that import in exactly that file, and
+`@effected/source` in `UntrustedText.ts` alone; `./guard` still loads no
+package at all.
 
 Two kit packages depend on `@effected/kit`: `@effected/mcp-kit`
 (see [`mcp-kit.md`](mcp-kit.md)) as a peer, and `@effected/cli-kit`
