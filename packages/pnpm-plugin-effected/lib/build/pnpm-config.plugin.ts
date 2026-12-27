@@ -222,8 +222,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/config-file": {
-					dependency: "^0.46.1",
-					peer: { value: "^0.46.0", strategy: "lock-minor" },
+					dependency: "^0.47.0",
+					peer: { value: "^0.47.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/crypto": {
@@ -282,8 +282,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/github-references": {
-					dependency: "^0.16.0",
-					peer: { value: "^0.16.0", strategy: "lock-minor" },
+					dependency: "^0.17.0",
+					peer: { value: "^0.17.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/glob": {
@@ -322,8 +322,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/markdown": {
-					dependency: "^0.45.0",
-					peer: { value: "^0.45.0", strategy: "lock-minor" },
+					dependency: "^0.46.0",
+					peer: { value: "^0.46.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/mcp": {
@@ -447,8 +447,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/yaml": {
-					dependency: "^0.35.0",
-					peer: { value: "^0.35.0", strategy: "lock-minor" },
+					dependency: "^0.36.0",
+					peer: { value: "^0.36.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				// The kit's build chain: what `effected package build` runs (tsdown, rolldown, the
