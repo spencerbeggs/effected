@@ -164,16 +164,20 @@ default is a real answer or a fabrication wearing a real answer's shape.
   (`ACTIONS_RESULTS_URL`, `ACTIONS_RUNTIME_TOKEN`) into
   `ActionEnvironment.layerTest` and provide `service.httpClient`. Set
   `GITHUB_WORKSPACE` to a directory that exists: the double's default,
-  `/workspace`, does not, and `tar` runs with `-C` on it. Pass its real path
-  (`realpathSync(tmpdir())` on macOS), because entry names climb out of it with
-  `..`. A lookup finds only a finalized entry, and the primary key counts as a prefix as on
+  `/workspace`, does not, and `tar` runs with `-C` on it. `tmpdir()` will
+  do, a link on macOS included. A lookup finds only a finalized entry, and the primary key counts as a prefix as on
   the real service. `entries()` and `calls()` snapshot what the double holds
   and was asked; `missNextLookups(count)` answers the next lookups
-  that would have hit as a miss. A save makes one lookup before it packs, and a
-  restore makes one, plus a second after a miss that spends no forced miss: `1` before a restore is another job saving the key between the two, so
-  the save answers `"exists"` without packing, and `2` is a job still writing at
-  the save's lookup, so the save packs and answers `"exists"` at the
-  reservation. For an action running as
+  that would have hit as a miss. A save makes one lookup before it packs. A
+  restore makes one and, after a miss, may make a second for a gzip entry. With
+  one entry held for the key, the second finds nothing and spends nothing: `1`
+  before a restore is another job saving the key between the two, so the save
+  answers `"exists"` without packing, and `2` is a job still writing at the
+  save's lookup, so the save packs and answers `"exists"` at the reservation.
+  With a gzip entry held beside a zstd one, `1` makes the restore a non-exact
+  hit on the gzip entry, and the restore spends all of `2`, so the save never
+  packs. Call `missNextLookups(1)` right before the save to miss its lookup
+  whatever the restore did; each call replaces the count. For an action running as
   a separate process, mount `service.handle` on a server of your own and point
   the variables at it with `service.envFor(origin)`. **The archive depends on
   the machine**: the live cache runs `zstd --quiet --version` and takes gzip

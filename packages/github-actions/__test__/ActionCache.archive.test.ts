@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { SpawnScript } from "@effected/commands";
 import { ScriptedSpawner } from "@effected/commands";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Effect, Layer, Option, Path } from "effect";
+import { Effect, FileSystem, Layer, Option, Path } from "effect";
 import { FetchHttpClient } from "effect/http";
 import type { ActionCacheError, FileBlobTransfer } from "../src/index.js";
 import { ActionCache, ActionEnvironment, CacheKey } from "../src/index.js";
@@ -44,11 +44,12 @@ const host = (
 		CreateCacheEntry: () => json({ ok: true, signedUploadUrl: URL }),
 		FinalizeCacheEntryUpload: () => json({ ok: true }),
 	});
+	const volume = MemoryFileSystem.layerWith({ "/w/a.txt": "a", ...files });
 	const layer = ActionCache.layerWith(idle).pipe(
+		Layer.provideMerge(volume),
 		Layer.provide(
 			Layer.mergeAll(
 				ActionEnvironment.layerTest({ ...RESULTS_ENV, GITHUB_WORKSPACE: "/w", ...env }),
-				MemoryFileSystem.layerWith({ "/w/a.txt": "a", ...files }),
 				Path.layer,
 				spawner.layer,
 				FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(fetch))),
@@ -136,6 +137,52 @@ describe("an archive step", () => {
 			const error = yield* Effect.flip(Effect.flatMap(ActionCache, (cache) => cache.restore(PATHS, "k")));
 			assert.strictEqual(error.reason, "archiveFailed");
 		}).pipe(Effect.provide(layer));
+	});
+});
+
+describe("the workspace", () => {
+	// `tar` follows the link by itself, so both directions name the workspace as the runner does.
+	it.effect("reaches tar as the runner spells it, link or not", () => {
+		const env = { ...LINUX, GITHUB_WORKSPACE: "/linked" };
+		const { layer, spawner } = host(noZstd, [gzipVersion], env);
+		return Effect.gen(function* () {
+			yield* Effect.flatMap(FileSystem.FileSystem, (fs) => fs.symlink("/w", "/linked"));
+			const cache = yield* ActionCache;
+			yield* cache.restore(PATHS, "k");
+			yield* Effect.exit(cache.save(["a.txt"], "k"));
+			assert.deepStrictEqual(
+				spawner.spawns.filter(({ command }) => command === "tar").map(({ args }) => args[args.indexOf("-C") + 1]),
+				["/linked", "/linked"],
+			);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect("matches one file whichever of its two paths a pattern uses, and no other", () => {
+		const env = { ...LINUX, GITHUB_WORKSPACE: "/linked" };
+		return Effect.gen(function* () {
+			// Every match is excluded again, so a pair that names one file resolves to nothing.
+			for (const [include, exclude] of [
+				["a.txt", "/linked/a.txt"],
+				["/linked/a.txt", "a.txt"],
+				["/w/a.txt", "/linked/a.txt"],
+			]) {
+				const { layer } = host(noZstd, [], env);
+				const error = yield* Effect.gen(function* () {
+					yield* Effect.flatMap(FileSystem.FileSystem, (fs) => fs.symlink("/w", "/linked"));
+					return yield* Effect.flip(
+						Effect.flatMap(ActionCache, (cache) => cache.save([`${include}`, `!${exclude}`], "k")),
+					);
+				}).pipe(Effect.provide(layer));
+				assert.include(error.detail, "no file or directory matched");
+			}
+			// `/linked-too` only starts like the workspace.
+			const { layer, programs } = host(noZstd, [], env, { "/linked-too/a.txt": "a" });
+			yield* Effect.gen(function* () {
+				yield* Effect.flatMap(FileSystem.FileSystem, (fs) => fs.symlink("/w", "/linked"));
+				yield* Effect.exit(Effect.flatMap(ActionCache, (cache) => cache.save(["/linked-too/a.txt", "!a.txt"], "k")));
+			}).pipe(Effect.provide(layer));
+			assert.include(programs(), "tar");
+		});
 	});
 });
 

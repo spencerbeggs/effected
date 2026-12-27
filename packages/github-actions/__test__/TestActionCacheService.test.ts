@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -6,13 +7,23 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
 import type { ActionCacheSaveOptions, TestActionCacheServiceEnv, TestActionCacheServiceShape } from "../src/index.js";
 import { ActionCache, ActionEnvironment, CacheKey, TestActionCacheService } from "../src/index.js";
+import { withoutZstd } from "./helpers/zstdProbe.js";
 
-/** The workspace, real because an entry name climbs out of it by its real parents and macOS links `/var`. */
-const TMP = realpathSync(tmpdir());
+const hasZstd = ["zstd", "zstdmt", "unzstd"].every(
+	(program) => spawnSync(program, ["--version"], { stdio: "ignore" }).status === 0,
+);
+
+/** The workspace. Not its real path: on macOS `/var` is a link, so every test here runs under a linked workspace there. */
+const TMP = tmpdir();
 
 /** The live cache over the double: real path resolution, real `tar`, real Twirp and blob transfer. */
-const liveOver = (service: TestActionCacheServiceShape, env: TestActionCacheServiceEnv = service.env) =>
+const liveOver = (
+	service: TestActionCacheServiceShape,
+	env: TestActionCacheServiceEnv = service.env,
+	spawner: typeof withoutZstd = (machine) => machine,
+) =>
 	ActionCache.layer.pipe(
+		Layer.provide(spawner(NodeServices.layer)),
 		Layer.provide(
 			Layer.mergeAll(
 				ActionEnvironment.layerTest({ GITHUB_WORKSPACE: TMP, ...env }),
@@ -112,6 +123,48 @@ describe("TestActionCacheService under the live ActionCache", () => {
 					assert.strictEqual(yield* cache.save([store], "k"), "exists");
 					assert.strictEqual(service.calls().at(-1), "CreateCacheEntry", "the save stopped at the 409");
 				}).pipe(Effect.provide(liveOver(service)));
+			}),
+		),
+	);
+
+	// A second entry under the version `restore` asks for after a miss is found by that lookup, and a forced miss spends
+	// itself on it. What the double's own documentation says about `1` and `2` is pinned here.
+	it.live.skipIf(!hasZstd)("forced misses where a gzip entry is held beside the zstd one", () =>
+		withStore((store) =>
+			Effect.gen(function* () {
+				const service = yield* TestActionCacheService.make();
+				// `zstd` is found on `PATH`, which the default test environment leaves out.
+				const env = { ...service.env, PATH: process.env.PATH ?? "" };
+				const saves = Effect.flatMap(ActionCache, (cache) => cache.save([store], "k"));
+				assert.strictEqual(yield* saves.pipe(Effect.provide(liveOver(service, env, withoutZstd))), "written");
+				assert.strictEqual(yield* saves.pipe(Effect.provide(liveOver(service, env))), "written");
+				yield* Effect.gen(function* () {
+					const cache = yield* ActionCache;
+					const during = <A, E>(effect: Effect.Effect<A, E>) =>
+						Effect.gen(function* () {
+							const before = service.calls().length;
+							return { answer: yield* effect, calls: service.calls().slice(before) };
+						});
+					const LOOKUP = "GetCacheEntryDownloadURL";
+
+					service.missNextLookups(1);
+					const one = yield* during(cache.restore([store], "k"));
+					assert.isFalse(Option.getOrThrow(one.answer).exact, "the second lookup found the gzip entry");
+					assert.deepStrictEqual(yield* during(cache.save([store], "k")), { answer: "exists", calls: [LOOKUP] });
+
+					service.missNextLookups(2);
+					const two = yield* during(cache.restore([store], "k"));
+					assert.isTrue(Option.isNone(two.answer), "the restore spent both");
+					assert.deepStrictEqual(two.calls, [LOOKUP, LOOKUP]);
+					assert.deepStrictEqual(yield* during(cache.save([store], "k")), { answer: "exists", calls: [LOOKUP] });
+
+					// A call of its own right before the save is the race at the reservation, whatever the restore spent.
+					service.missNextLookups(1);
+					assert.deepStrictEqual(yield* during(cache.save([store], "k")), {
+						answer: "exists",
+						calls: [LOOKUP, "CreateCacheEntry"],
+					});
+				}).pipe(Effect.provide(liveOver(service, env)));
 			}),
 		),
 	);

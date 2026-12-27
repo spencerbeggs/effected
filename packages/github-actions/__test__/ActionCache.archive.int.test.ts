@@ -8,6 +8,7 @@ import {
 	realpathSync,
 	rmSync,
 	symlinkSync,
+	unlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -81,6 +82,20 @@ const service = () => {
 	return { blobs, url, runner };
 };
 
+/** The runner's workspace, `given`, is a link to `real`, which sits at another depth; `real` holds `store`. */
+const withLinkedWorkspace = <A, E>(use: (dirs: { root: string; given: string; real: string }) => Effect.Effect<A, E>) =>
+	withRunners(({ root }) => {
+		const real = join(root, "disk", "a", "b", "work");
+		const given = join(root, "linked");
+		mkdirSync(join(real, "store"), { recursive: true });
+		for (const name of ["keep", "secret"]) writeFileSync(join(real, "store", name), name);
+		symlinkSync(real, given);
+		return use({ root, given, real });
+	});
+
+const save = (paths: ReadonlyArray<string>) => Effect.flatMap(ActionCache, (cache) => cache.save(paths, "k"));
+const restore = (paths: ReadonlyArray<string>) => Effect.flatMap(ActionCache, (cache) => cache.restore(paths, "k"));
+
 const METHODS = [
 	{ name: "gzip", zstd: false, pack: ["-z"], unpack: ["-z"], file: "cache.tgz", magic: [0x1f, 0x8b] },
 	{
@@ -152,6 +167,92 @@ for (const method of METHODS) {
 					);
 					assert.isTrue(Option.isSome(hit));
 					assert.strictEqual(readFileSync(join(root, "store", "entry"), "utf8"), "stored");
+				}),
+			),
+		);
+
+		/** The names in the one archive `blobs` holds, directories without their trailing `/`. */
+		const names = (root: string, blobs: ReadonlyMap<string, Uint8Array>) => {
+			const [archive] = blobs.values();
+			writeFileSync(join(root, method.file), archive ?? "");
+			const listed = execFileSync(TAR, ["-tf", join(root, method.file), ...method.unpack], { encoding: "utf8" });
+			return listed
+				.trim()
+				.split("\n")
+				.map((name) => name.replace(/\/$/, ""))
+				.sort();
+		};
+
+		it.live("an exclusion under a linked workspace holds however either pattern spells the workspace", () =>
+			withLinkedWorkspace(({ root, given, real }) =>
+				Effect.gen(function* () {
+					const spellings = ["", `${given}/`, `${real}/`];
+					for (const include of spellings) {
+						for (const exclude of spellings) {
+							const { blobs, runner } = service();
+							const paths = [`${include}store/*`, `!${exclude}store/secret`];
+							yield* save(paths).pipe(Effect.provide(runner(given, method.zstd)));
+							assert.deepStrictEqual(names(root, blobs), ["store/keep"], paths.join(" "));
+						}
+					}
+				}),
+			),
+		);
+
+		it.live("an absolute path inside a linked workspace follows the workspace when the link moves", () =>
+			withLinkedWorkspace(({ root, given, real }) =>
+				Effect.gen(function* () {
+					for (const spelled of [given, real]) {
+						const { blobs, runner } = service();
+						const paths = [join(spelled, "store")];
+						yield* save(paths).pipe(Effect.provide(runner(given, method.zstd)));
+						assert.deepStrictEqual(names(root, blobs), ["store", "store/keep", "store/secret"]);
+
+						const moved = join(root, spelled === given ? "moved" : "again");
+						mkdirSync(moved);
+						unlinkSync(given);
+						symlinkSync(moved, given);
+						const hit = yield* restore(paths).pipe(Effect.provide(runner(given, method.zstd)));
+						assert.isTrue(Option.getOrThrow(hit).exact);
+						assert.strictEqual(readFileSync(join(moved, "store", "keep"), "utf8"), "keep");
+						unlinkSync(given);
+						symlinkSync(real, given);
+					}
+				}),
+			),
+		);
+
+		it.live("a relative path that climbs out of a linked workspace starts at the link's target", () =>
+			withLinkedWorkspace(({ root, given, real }) =>
+				Effect.gen(function* () {
+					mkdirSync(join(real, "..", "beside"));
+					writeFileSync(join(real, "..", "beside", "entry"), "beside");
+					const { blobs, runner } = service();
+					yield* save(["../beside"]).pipe(Effect.provide(runner(given, method.zstd)));
+					assert.deepStrictEqual(names(root, blobs), ["../beside", "../beside/entry"]);
+				}),
+			),
+		);
+
+		// The link is the directory ABOVE the workspace, `_work` itself: the workspace and what is beside it move together.
+		it.live("a path beside the workspace under a linked parent is named as upstream names it", () =>
+			withRunners(({ root, two }) =>
+				Effect.gen(function* () {
+					const disk = join(root, "disk", "a", "b");
+					mkdirSync(join(disk, "repo"), { recursive: true });
+					mkdirSync(join(disk, "store"));
+					writeFileSync(join(disk, "store", "entry"), "stored");
+					writeFileSync(join(disk, "store", "secret"), "secret");
+					const parent = join(root, "_work");
+					symlinkSync(disk, parent);
+					const { blobs, runner } = service();
+					const paths = [join(parent, "store", "*"), "!../store/secret"];
+					yield* save(paths).pipe(Effect.provide(runner(join(parent, "repo"), method.zstd)));
+					assert.deepStrictEqual(names(root, blobs), ["../store/entry"]);
+
+					// A runner with no link finds it beside its own workspace.
+					yield* restore(paths).pipe(Effect.provide(runner(two, method.zstd)));
+					assert.strictEqual(readFileSync(join(two, "..", "store", "entry"), "utf8"), "stored");
 				}),
 			),
 		);

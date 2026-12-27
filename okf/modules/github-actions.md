@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T02:17:04Z
+  at: 2026-12-27T03:09:40Z
 x-okfit-integrity:
   generated:
-    body: 5d51007f6edf9c81
+    body: 9d5f747803c2782c
 ---
 
 # github-actions
@@ -659,7 +659,9 @@ The doubles worth knowing before writing a test:
   a web-standard handler for an action's bundle running as a separate process,
   `entries()` and `calls()` journal what it holds and was asked, and
   `missNextLookups(count)`, which only a lookup that would have hit spends, models another job saving the key between a restore
-  and a save (`1`), or still writing it at the save's own lookup (`2`). Like `TestOidcRunner` it is a free-standing root export in a
+  and a save (`1`), or still writing it at the save's own lookup (`2`). That holds
+  with one entry for the key; with one under each version a restore's second lookup
+  spends a forced miss too, so a test calls it again before the save. Like `TestOidcRunner` it is a free-standing root export in a
   module of its own, and the reachability suite pins that no other module
   reaches it.
 - `BlobStore.layerMemory` runs the real envelope framing, so a round trip

@@ -125,13 +125,22 @@ export interface TestActionCacheServiceShape {
 	 * Answer the next `count` lookups that would have found an entry as a miss.
 	 *
 	 * @remarks
-	 * A lookup that finds nothing anyway does not count, so the second one a
-	 * restore makes after a miss (see `ActionCacheShape.restore`) spends none.
-	 * A save makes one lookup before it archives. So `1` before a restore is
-	 * another job saving the key between this job's restore and its save, which
-	 * then answers `"exists"` without archiving. `2` covers the save's lookup as
-	 * well: the other job had not finished by then, and the save archives its
-	 * paths before the reservation answers `"exists"`.
+	 * A lookup that finds nothing anyway does not count. A save makes one lookup
+	 * before it archives. A restore makes one and, after a miss, may make a
+	 * second under another version (see `ActionCacheShape.restore`).
+	 *
+	 * With one entry held for the key, that second lookup finds nothing and
+	 * spends nothing. So `1` before a restore is another job saving the key
+	 * between this job's restore and its save, which then answers `"exists"`
+	 * without archiving. `2` covers the save's lookup as well: the other job had
+	 * not finished by then, and the save archives its paths before the
+	 * reservation answers `"exists"`.
+	 *
+	 * With an entry under each version, the second lookup finds one too. `1` then
+	 * makes the restore a hit on that entry, not `exact`, and `2` is spent whole
+	 * by the restore, a miss, so the save's lookup finds the key and nothing is
+	 * archived. To miss the save's lookup whatever the restore spends, call this
+	 * with `1` again between the two: each call replaces the count.
 	 */
 	readonly missNextLookups: (count: number) => void;
 }

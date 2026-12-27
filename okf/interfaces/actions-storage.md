@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T02:41:25Z
+  at: 2026-12-27T03:09:40Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -38,7 +38,7 @@ verified:
     at: 2026-12-13T19:20:05Z
 x-okfit-integrity:
   generated:
-    body: 079591eca4972e10
+    body: 01b29968bf91e9ae
   verified:
     by: human:spencer
     at: 2026-12-13T19:20:05Z
@@ -261,7 +261,7 @@ sibling `actions/cache` step and this package restore each other's entries.
   Windows Git's GNU `tar.exe`, else a GNU `tar` on `PATH`, else the system BSD
   one, which packs and compresses in two processes. The steps run in the
   scratch directory with `MSYS=winsymlinks:nativestrict`, and any exit but 0
-  fails.
+  fails; a bridged entry on Windows, below, is the exception.
 
 The Windows command lines, `tar` selection and version marker are **built from
 the upstream source, not run on a Windows runner**, and neither is GNU `tar` on
@@ -269,14 +269,30 @@ macOS: tests pin their text. The same lines were run by hand
 through GNU `tar` 1.35 on Linux, and the integration test runs whatever `tar` its
 machine has, both ways against upstream's own command lines.
 
-A name climbs out of the workspace from the workspace's **real** path, where
-upstream's climbs from the lexical one. `tar -C` follows a link, so on a
-self-hosted runner whose work directory links to another disk the `..` steps
-of a path outside the workspace must start at the link's target; from the
-lexical path `tar` finds nothing there. Where the workspace is a real path,
-as on the hosted runners, the names are the same as upstream's. One case
-remains, as upstream: an entry saved under a real workspace and restored
-under a linked one lands beside the link's target, and still reports its hit.
+**A workspace reached through a symbolic link is read through its real path**,
+which is this package's one departure from upstream's names. `tar -C` follows a
+link, so on a self-hosted runner whose work directory links to another disk the
+`..` steps of a path outside the workspace must start at the link's target; from
+the lexical path `tar` finds nothing there. `save` pairs the workspace, and each
+directory above it whose real path is another one, with that real path, and
+rewrites the literal part of a pattern that falls under one of them. Matching
+and naming then both happen in real paths, so:
+
+| Path, with the workspace a link | Entry name |
+| --- | --- |
+| Inside the workspace, relative, by the link or by its real path | `store/…`, and an exclusion matches in any spelling |
+| Outside, sharing no linked directory with the workspace | `..` steps from the link's target |
+| Outside, beside the workspace under a linked parent (`_work`) | `../store`, as upstream names it |
+| A relative pattern with `..` | Climbs from the link's target, as a shell in the workspace does |
+
+The rewrite is textual, so an exclusion that reaches the link's own name through
+a wildcard (`!**/linked/store/secret`) does not match. A workspace that is a real path,
+as on the hosted runners, or that does not exist, is used as given, and the names
+are upstream's. `tar -C` and the directory a restore creates are always the
+workspace as given, so a restore follows the link wherever it points then. One
+case remains, as upstream: an outside path saved under a real workspace and
+restored under a linked one lands beside the link's target, and still reports its
+hit.
 
 **The second lookup is the kit's own bridge, absent upstream.** Before it
 followed upstream, `ActionCache` filed every entry as gzip with absolute names
@@ -287,7 +303,10 @@ Windows), in one best-effort attempt, and extracts it as it was written: the
 <workspace>` is added, because a runner without zstd now files
 workspace-relative archives under the same version off Windows. Such a hit is
 never `exact`, so a caller that saves on every non-exact hit replaces the entry
-and the bridge serves it once. A save neither looks for that version nor
+and the bridge serves it once. Without zstd and off Windows the two versions are
+one: the first lookup finds the old entry, which can be `exact`, and no second is
+made. The bridge also lets a runner with zstd read a gzip entry a runner without
+it saves today, off Windows, though not the other way round. A save neither looks for that version nor
 writes it. The bridge may be deleted at any time, for one miss per entry not
 yet replaced.
 

@@ -295,13 +295,19 @@ export interface ActionCacheShape {
 	 * {@link ActionCacheShape.restore | restore}, which resolves nothing, derives
 	 * the same version from the same list for free. The method is zstd when the
 	 * runner has `zstd` and gzip when it does not, so two runners share an entry
-	 * only when both have it or neither does, as with `actions/cache`.
+	 * fully only when both have it or neither does, as with `actions/cache`. Off
+	 * Windows, a runner with `zstd` still finds a gzip entry through the second
+	 * lookup of {@link ActionCacheShape.restore}, never as `exact`.
 	 *
 	 * The archive names every match **relative to the workspace**
 	 * (`GITHUB_WORKSPACE`, falling back to the working directory), `../..` and
 	 * all, as `actions/cache` does: a sibling `actions/cache` step restores what
 	 * this saved and the other way round, and a runner whose workspace is
-	 * somewhere else gets the files beside its own workspace.
+	 * somewhere else gets the files beside its own workspace. A workspace reached
+	 * through a symbolic link is read through its real path: a file inside it has
+	 * a plain relative name and matches both a pattern built from
+	 * `GITHUB_WORKSPACE` and a relative one, and a path outside it is named by the
+	 * `..` steps from the link's target, where `tar` starts.
 	 *
 	 * **A pattern is a glob, and so is an absolute path.** A path holding a glob
 	 * character (`[`, `*`, `?`, `{`, `(`, `!` or `#` at its start) matches
@@ -358,6 +364,12 @@ export interface ActionCacheShape {
 	 * It is best effort, so a lookup it cannot make is a miss, and a hit on it is
 	 * never `exact`: a caller that saves on every non-exact hit then stores an
 	 * entry its next restore, and a sibling `actions/cache` step, finds directly.
+	 * Where the two versions are equal there is no second lookup, and such an
+	 * entry can be an `exact` hit of the first.
+	 *
+	 * Extraction overwrites the files it finds, and any non-zero exit of `tar`
+	 * fails `archiveFailed`. The exception is a hit of the second lookup on
+	 * Windows, which keeps files that already exist and accepts exit code 1.
 	 */
 	readonly restore: (
 		paths: ReadonlyArray<string>,
@@ -523,21 +535,36 @@ const make = (
 			}),
 		);
 
+		/** The workspace as the runner spells it, absolute with `/` separators: what `tar -C` is given, as upstream gives it. */
+		const workspaceRoot = Effect.map(env.getOptional("GITHUB_WORKSPACE"), (found) =>
+			posix(path.resolve(Option.getOrElse(found, () => "."))),
+		);
+
 		/**
-		 * The directory entry names are relative to and archives extract into: absolute, with `/` separators.
+		 * The workspace and each directory above it whose real path is another one, nearest first, as `[given, real]`:
+		 * empty when no link leads to the workspace, or when it does not exist.
 		 *
 		 * @remarks
-		 * It is the workspace's REAL path. `tar -C` follows a link, so the `..` steps of a path outside the workspace must
-		 * climb from the link's target, not from where the link sits: a self-hosted runner whose work directory links to
-		 * another disk would otherwise fail to find the path. A workspace not made yet has no real path and is used as given.
+		 * `tar -C` follows a link, so an entry's `..` steps climb from the workspace's REAL path, and a self-hosted runner's
+		 * work directory may be a link to another disk. `save` therefore resolves and names everything in real paths, and
+		 * reads the part of a pattern it shares with the workspace through these pairs. Both spellings of a file then
+		 * match each other and give one name: upstream's, for a path spelled through the workspace as the runner spells it,
+		 * wherever `tar` can find the file by that name.
 		 */
-		const workspaceRoot = Effect.flatMap(env.getOptional("GITHUB_WORKSPACE"), (found) => {
-			const lexical = path.resolve(Option.getOrElse(found, () => "."));
-			return Effect.map(
-				Effect.orElseSucceed(fs.realPath(lexical), () => lexical),
-				posix,
-			);
-		});
+		const linkedDirectories = (workspace: string): Effect.Effect<ReadonlyArray<readonly [string, string]>> =>
+			Effect.gen(function* () {
+				const pairs: Array<readonly [string, string]> = [];
+				for (let given = workspace; ; ) {
+					const real = posix(yield* Effect.orElseSucceed(fs.realPath(given), () => given));
+					const parent = posix(path.dirname(given));
+					// Nothing above a directory that is its own real path is a link.
+					if (real === given || parent === given) {
+						return pairs;
+					}
+					pairs.push([given, real]);
+					given = parent;
+				}
+			});
 
 		/**
 		 * Run the archive steps in `cwd`, in order and each ONCE, keeping what a failed
@@ -687,24 +714,27 @@ const make = (
 		 * inert). A fully empty resolution is the toolkit's hard
 		 * "Path Validation Error" (`cache.ts:662-666`) and a typed failure here.
 		 *
-		 * The matches are absolute; `save` makes them relative to the workspace.
+		 * The matches are absolute, under real paths where the workspace is reached through a link (see
+		 * `linkedDirectories`); `save` makes them relative to the workspace.
 		 * One knowing departure: the walk does not follow directory symlinks,
 		 * where the toolkit's globber does.
 		 */
 		const resolvePaths = (
 			patterns: ReadonlyArray<string>,
 			base: string,
+			linked: ReadonlyArray<readonly [string, string]>,
 			key: string,
 		): Effect.Effect<ReadonlyArray<string>, ActionCacheError> =>
 			Effect.gen(function* () {
 				const failed = (detail: string, cause?: unknown) =>
 					new ActionCacheError({ reason: "archiveFailed", key, detail, ...(cause === undefined ? {} : { cause }) });
 				const cleaned = patterns.map((pattern) => pattern.trim()).filter((p) => p !== "" && !p.startsWith("#"));
-				// `base` is the workspace. The toolkit roots relative patterns at the
+				// `base` is the workspace's real path. The toolkit roots relative patterns at the
 				// process working directory and relativizes matches against
 				// GITHUB_WORKSPACE; on a runner the two are the same directory, and the
 				// variable is the one a test controls.
 
+				const prefixes = linked.map(([given, real]) => [GlobPattern.escape(given), GlobPattern.escape(real)] as const);
 				const rooted: Array<string> = [];
 				for (const pattern of cleaned) {
 					const excluded = pattern.startsWith("!");
@@ -726,6 +756,10 @@ const make = (
 						// (`Pattern.globEscape`) — a `[` in a directory name is a path
 						// here, not a character class.
 						target = `${GlobPattern.escape(base)}/${target}`;
+					}
+					const shared = prefixes.find(([given]) => target === given || target.startsWith(`${given}/`));
+					if (shared !== undefined) {
+						target = `${shared[1]}${target.slice(shared[0].length)}`;
 					}
 					rooted.push(excluded ? `!${target}` : target);
 				}
@@ -828,7 +862,9 @@ const make = (
 					const transfer = transferFor(bounds.stall);
 					const work = Effect.gen(function* () {
 						const workspace = yield* workspaceRoot;
-						const resolved = yield* resolvePaths(paths, workspace, primary);
+						const linked = yield* linkedDirectories(workspace);
+						const base = linked[0]?.[1] ?? workspace;
+						const resolved = yield* resolvePaths(paths, base, linked, primary);
 						const method = yield* compression;
 						const version = versionOf(paths, method, options);
 						if (yield* isTaken(primary, fallbacks, version, bounds.request)) {
@@ -841,7 +877,7 @@ const make = (
 								// like `${workspace}/**` resolves to tens of thousands of paths
 								// and overflows the kernel's argv limit (E2BIG) before tar ever
 								// runs.
-								const entries = resolved.map((match) => manifestEntry(posix(path.relative(workspace, match))));
+								const entries = resolved.map((match) => manifestEntry(posix(path.relative(base, match))));
 								yield* fs
 									.writeFileString(path.join(scratch, MANIFEST), `${entries.join("\n")}\n`)
 									.pipe(Effect.mapError(archiveFailed(primary)));
