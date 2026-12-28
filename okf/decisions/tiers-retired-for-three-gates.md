@@ -1,6 +1,6 @@
 ---
 type: Decision
-title: Library tiers are retired in favour of three root gates
+title: Library tiers are retired in favour of three gates
 description: "The pure, boundary and integrated classification of @effected libraries is dropped; three tests now check what a package reaches at run time and which direction its edges point."
 status: draft
 tags:
@@ -17,13 +17,13 @@ sources:
     resource: ../../packages/workspaces/__test__/integration/layering.int.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-28T19:00:34Z
 x-okfit-integrity:
   generated:
-    body: c49ef258eae35ccd
+    body: ae04a097274f09c2
 ---
 
-# Library tiers are retired in favour of three root gates
+# Library tiers are retired in favour of three gates
 
 ## Context
 
@@ -41,7 +41,10 @@ one word.
 
 ## Decision
 
-Retire the tiers. State each rule by the check that holds it.
+Retire the tiers. State each rule by the check that holds it. The first two
+checks are root tests, run by `pnpm vitest run --project effected`. The third
+is an integration test of `@effected/workspaces`, which that command does not
+run.
 
 - A library's main entry, `src/index.ts`, reaches no Node-only or Bun-only
   module or platform package.[^main-entry] `__test__/main-entry-runtime.test.ts`

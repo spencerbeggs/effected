@@ -16,10 +16,10 @@ sources:
     resource: ../../packages/lockfiles/src
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-28T19:00:34Z
 x-okfit-integrity:
   generated:
-    body: 18b02685ada6d281
+    body: e5aea987f282c7f1
 ---
 
 # Dependency policy: R1-R4
@@ -28,8 +28,10 @@ Four rules govern what a library may depend on. The framing default is to
 stay as Effect-native as possible: a program built only from Effect
 primitives composes and typechecks as one thing.
 
-Three root gates check what a package reaches at run time and which
-direction its edges point. None of them checks R1. See
+Three gates check what a package reaches at run time and which direction its
+edges point. Two are root tests. The layering check is an integration test of
+`@effected/workspaces`, so the root project does not run it. None of them
+checks R1. See
 [tiers retired for three gates](../decisions/tiers-retired-for-three-gates.md).
 
 ## R1: external runtime dependencies are a recorded decision
@@ -37,7 +39,8 @@ direction its edges point. None of them checks R1. See
 > A library peer-depends on `effect` and may take `@effected/*` edges
 > (`workspace:^`, whether the edge is a peer or a regular dependency),
 > nothing else. An external runtime dependency is a decision recorded in
-> that package's design doc, never a default.
+> that package's design doc, never a default. An `@effect/*` package is
+> external too.
 
 `@effected/schemastore` once took `ajv` directly for build-time schema
 validation[^schemastore-build] (2026-08-04). What made that admissible:
@@ -78,14 +81,14 @@ takes on no external runtime dependency by that edge.[^config-file-package-json]
 
 ## R4: a package is judged by its own surface, never its consumers'
 
-> What a package does follows its own surface (plus R2 for dependencies),
-> never its consumers'.
+> A package's IO and dependencies are judged from what it imports and does
+> (plus R2), never from who consumes it.
 
 A package that wraps `parse`/`stringify` and never touches `FileSystem`
 does no IO even when its only consumer does. `@effected/lockfiles` is the
 example: every entrypoint takes `content: string`, and the file reading
-lives in `@effected/workspaces` instead.[^lockfiles-src] Conversely, a
-package does IO the moment it performs IO itself, however thin.
+lives in `@effected/workspaces` instead.[^lockfiles-src] Conversely, IO a
+package performs itself counts as its own, however thin.
 
 ## What the gates hold
 

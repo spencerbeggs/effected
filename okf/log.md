@@ -115,6 +115,8 @@
 * Updated walker
 * Updated xdg
 * Updated xdg does not depend on store
+* Updated Library tiers are retired in favour of three gates
+* Updated The config companion is named @effected/plugin, not built yet
 
 ## 2026-12-27
 

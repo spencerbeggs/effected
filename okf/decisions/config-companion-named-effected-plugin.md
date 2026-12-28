@@ -12,7 +12,7 @@ sources:
     resource: ../../packages/pnpm-plugin-effected/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-01T19:24:32Z
+  at: 2026-12-28T19:00:34Z
 verified:
   - by: human:spencer
     at: 2026-10-09T17:01:48Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-02T00:23:24Z
 x-okfit-integrity:
   generated:
-    body: f7a0432a696c7c1d
+    body: 2e7df3028fb85d4d
   verified:
     by: human:spencer
     at: 2026-12-02T00:23:24Z
@@ -91,6 +91,7 @@ first version — is decided by this record.
     and `"@vitest-agent/plugin": "catalog:vitest-agent"`, the two companion packages
     this repo already consumes in the shape the config companion would
     follow.
-[^pnpm-plugin-effect-claude]: `packages/pnpm-plugin-effect/CLAUDE.md` —
-    "Companion is a *category, not a fourth tier*… it exposes no API and
-    it has no tier."
+[^pnpm-plugin-effect-claude]: `packages/pnpm-plugin-effected/CLAUDE.md`.
+    At the time of this decision it read "Companion is a *category, not a
+    fourth tier*… it exposes no API and it has no tier." The file has since
+    been reworded.
