@@ -31,6 +31,8 @@
 * Updated @effected/memfs
 * Updated workspace
 * Updated The package-json decode-free text path
+* Updated A public name must not collide with an effect root export
+* Added One name per concept across the kit
 
 ## 2026-12-27
 
