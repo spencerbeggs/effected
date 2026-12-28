@@ -21,10 +21,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-28T17:25:45Z
+  at: 2026-12-28T17:30:26Z
 x-okfit-integrity:
   generated:
-    body: 9b5ac61ced3f4246
+    body: 4f5bbc6031c340a0
 ---
 
 # One name per concept across the kit
@@ -49,7 +49,7 @@ Paths in the Effect column are relative to `packages/effect/src` at Effect
 
 | Concept | Rule | Spellings it retires | Affected | Effect |
 | --- | --- | --- | --- | --- |
-| Text to model | `parse` for text, `decode` for unknown values and bytes. The bare name is the `Effect` form, and the `Result` form is `parseResult` or `decodeResult`. A parser whose only miss is absence returns `Option` and one that cannot fail returns the value, both under the bare name with no `Result` twin. The traced `Effect` form of a function that cannot fail is `parseEffect`: the suffix `Effect` on the bare name. | `parseSync`; `decode` and `decodeResult` on text (`ActionManifest`); `decode` as an error constructor (`GitHubError`, `GitHubGraphQLError`) | 5 renamed, 9 gain a `Result` twin. `ShellSyntax.parseEffect` and `MarkdownLint.lintEffect` already conform | `SemVer.ts:373` `parse`; `Schema.ts:1741` `decodeUnknownResult`; `Number.ts:742` `parse` as `Option`; `encoding/Ndjson.ts:334` `decode`; `Schema.ts:1540` `decodeUnknownEffect` for the suffix |
+| Text to model | `parse` for text, `decode` for unknown values and bytes. The bare name is the `Effect` form, and the `Result` form is `parseResult` or `decodeResult`. A parser whose only miss is absence returns `Option` and one that cannot fail returns the value, both under the bare name with no `Result` twin. The traced `Effect` form of a function that cannot fail is `parseEffect`: the suffix `Effect` on the bare name. In any module, the suffix `Result` is only for a function that returns a `Result`. | `parseSync`; `decode` and `decodeResult` on text (`ActionManifest`); `decode` as an error constructor (`GitHubError`, `GitHubGraphQLError`); `readResult` that returns an `Effect` (`EnvOverride`) | 6 renamed, 9 gain a `Result` twin. `ShellSyntax.parseEffect` and `MarkdownLint.lintEffect` already conform | `SemVer.ts:373` `parse`; `Schema.ts:1741` `decodeUnknownResult`; `Number.ts:742` `parse` as `Option`; `encoding/Ndjson.ts:334` `decode`; `Schema.ts:1540` `decodeUnknownEffect` for the suffix |
 | String codec schema | The constant is `FromString`. | `JsoncFromString`, `YamlFromString`, `TomlFromString`, `MarkdownFromString`, `TsconfigJsonFromString` | 5 (12 already conform) | `chat/ChatThread.ts:119` `FromString` |
 | Other codecs | A codec constant is `FromX`, where X is the encoded side: `FromRecord`, `FromValue`, `FromField`. `schema` is only a function that returns a `Config` (`ActionInput.schema`). | `schema` as a record codec (`Manifest`, `Package`, `PackageManifest`, `Person`); `schema` as a decoder builder (`MarkdownFrontmatter`, which becomes `decodeWith`) | 5 (5 `FromX` and `ActionInput.schema` stay) | `cluster/Snowflake.ts:115` `SnowflakeFromBigInt`, for naming the encoded side only: it repeats its module's name, which this ruleset does not; `Config.ts:868` `schema` |
 | Structured to model | `make` from fields, `fromX` from another value, named for its source. `empty` stays. In a module with more than one type, `make` builds the main type and `makeX` another one. New names are in [the list](#new-names-for-each-retired-name). | `of` (17), `assemble` (2), `named` (2) | 21 | `SemVer.ts:310` `make`; `SemVer.ts:410` `fromInput`; `Chunk.ts:318` `empty`; `DateTime.ts:788` `makeZoned` |
@@ -64,8 +64,8 @@ Paths in the Effect column are relative to `packages/effect/src` at Effect
 
 | Concept | Recommended | Affected | Effect |
 | --- | --- | --- | --- |
-| Throwing twin of a `Result` function | Suffix `Unsafe`: `parseResult` and `parseUnsafe`. No other public name ends in `Unsafe`. | 3. `CacheKey.of` is a throwing twin today and becomes `fromSegmentsUnsafe`, beside `fromSegments`. `TerminalText.isUnsafe` and `replaceUnsafe` do not throw and become `isUnsafeCodePoint` and `replaceUnsafeCodePoints` | `SemVer.ts:384` `parseUnsafe`; `ByteSize.ts:252` `fromStringUnsafe` |
-| String codec constant and factory | Constant `FromString`, with default options. At most one factory in a module, `schemaFromString`. In a module that decodes to any value (`Jsonc`, `Toml`, `Yaml`) it takes the target schema first, and `Schema.Unknown` is the target for the undecoded value. In a module with one fixed result (`Markdown`, `YamlDocument`) it takes only options. | 5 constants and 10 factories, listed in [the list](#new-names-for-each-retired-name) | `chat/ChatThread.ts:119` `FromString`; `http/HttpIncomingMessage.ts:80` `schemaBodyJson`, a function that takes a schema and starts with `schema` |
+| Throwing twin of a `Result` function | Suffix `Unsafe`: `parseResult` and `parseUnsafe`. No other public name ends in `Unsafe`. | 3. `CacheKey.of` is a throwing twin today and becomes `fromSegmentsUnsafe`, beside `fromSegments`. A throwing twin takes the same parameters as the `Result` form, so `fromSegmentsUnsafe` takes one array, not the rest arguments of `of`. `TerminalText.isUnsafe` and `replaceUnsafe` do not throw and become `isUnsafeCodePoint` and `replaceUnsafeCodePoints` | `SemVer.ts:384` `parseUnsafe`; `ByteSize.ts:252` `fromStringUnsafe` |
+| String codec constant and factory | Constant `FromString`, with default options. One factory for each text shape a module reads: `schemaFromString` for one document, and `schemaAllFromString` for a text that holds several (`Yaml` only). In a module that decodes to any value (`Jsonc`, `Toml`, `Yaml`) a factory takes the target schema first, and `Schema.Unknown` is the target for the undecoded value. In a module with one fixed result (`Markdown`, `YamlDocument`) it takes only options. A factory has an options parameter only where the parser has options, which `Toml` does not. | 5 constants and 10 factories, listed in [the list](#new-names-for-each-retired-name) | `chat/ChatThread.ts:119` `FromString`; `http/HttpIncomingMessage.ts:80` `schemaBodyJson`, a function that takes a schema and starts with `schema` |
 | Lint entry verb | `lint` for a rule run over a document that returns findings. `check` for one fixed policy over a model. | 4: `CommitRules.run` and `YamlLint.run` become `lint`, `PeerCheck.run` and `DuplicateCheck.run` become `check` | `ui/testing/Story.ts:632` `check`. Effect has no lint verb, and its `run` executes a program (`Stream.ts:11195`) |
 | Modules that collide with an Effect root name | See the next table. | 5 names, and 2 more module files | `index.ts` |
 
@@ -113,7 +113,7 @@ missing here follows from its row in the tables.
 | `SemVer.of`, `License.of`, `LicenseException.of`, `InTotoStatement.of`, `JwtError.of`, `WebhookVerificationError.of` | `make` in the same module |
 | `RepoRef.of` | `Repo.makeRef` |
 | `GitHubAppError.of` | `GitHubApp.makeError` |
-| `CacheKey.of` | `CacheKey.fromSegmentsUnsafe` |
+| `CacheKey.of` | `CacheKey.fromSegmentsUnsafe(segments)`, which takes one array as `fromSegments` does |
 | `MarkdownOutline.of`, `MarkdownProse.of`, `NtiaReport.of` | `fromDocument` in the same module |
 | `PositionMapping.of` | `PositionMapping.fromSource` |
 | `BuiltDeclarations.of` | `BuiltDeclarations.fromFiles` |
@@ -147,12 +147,15 @@ missing here follows from its row in the tables.
 | `PublishabilityDetector.none` | `noop` in the same module |
 | `Default` in `@effected/npm` | `Resolvers.layerNoop`, in a new `Resolvers` module |
 | `recording` | `makeRecording` in the same module |
-| `Jsonc.fromString`, `Toml.fromString`, `Yaml.fromString` | removed: `schemaFromString(Schema.Unknown, options)`, or `FromString` |
-| `Jsonc.schema`, `Toml.schema`, `Yaml.schema` | `schemaFromString(target, options?)` in the same module |
+| `Jsonc.fromString(options?)`, `Yaml.fromString(options?)` | removed: `FromString`, or `schemaFromString(Schema.Unknown, options)` when options are given |
+| `Toml.fromString()` | removed: `Toml.FromString`, because it takes no options |
+| `Jsonc.schema`, `Yaml.schema` | `schemaFromString(target, options?)` in the same module |
+| `Toml.schema` | `Toml.schemaFromString(target)` |
 | `Yaml.allFromString` | `Yaml.schemaAllFromString(target, options?)`, where the target is the schema of one document |
 | `Markdown.fromString` | `Markdown.schemaFromString(options?)` |
 | `YamlDocument.schema` | `YamlDocument.schemaFromString(options?)`, and a `FromString` constant beside it |
 | `TomlDocument.schema` | `TomlDocument.FromString`, because it takes no options |
+| `EnvOverride.readResult` | `EnvOverride.readOutcome`, because it returns an `Effect` of what happened: the accepted or the rejected value |
 | `GitHubError.decode`, `GitHubGraphQLError.decode` | `GitHubError.decodeFailed`, `GraphQL.decodeFailed`, beside `notFound` and `rejected` |
 
 ## Choices
@@ -174,8 +177,9 @@ Each entry is the recommendation, then the rejected alternative.
   - Rejected: `YamlFromString`, because `Yaml.YamlFromString` says it twice.
 - **String codec factory.**
   - Recommended: `schemaFromString`, because the name says it returns a schema.
-    One factory per module, because a second one with another first argument
-    could be told apart only by reading the call.
+    One factory for each text shape, because two factories for the same shape
+    with different first arguments could be told apart only by reading the
+    call.
   - Rejected: `fromString`, close to `Schema.fromJsonString`, because Effect
     also uses `fromString` to convert a value (`BigDecimal.ts:1358`), which is
     what `fromX` means here.
