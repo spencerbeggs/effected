@@ -124,7 +124,8 @@ export interface ReachOptions {
 
 /**
  * The target `exports` gives `key`: its own entry, else the `*` pattern with the longest prefix that matches, a tie
- * going to the longer pattern as Node has it. `null` closes the key, and `undefined` means nothing names it. Source manifests write each target as a string or `null`.
+ * going to the longer pattern as Node has it. `null` closes the key, and `undefined` means nothing names it. Source
+ * manifests write each target as a string or `null`.
  */
 const exportTarget = (exports: Readonly<Record<string, unknown>>, key: string): string | null | undefined => {
 	let target = exports[key];
@@ -212,29 +213,15 @@ const optionalPeers = (pkg: KitPackage): ReadonlySet<string> => {
 	return new Set(Object.keys(meta).filter((name) => meta[name]?.optional === true));
 };
 
-/**
- * What installing `pkg` always installs: its dependencies and the peers it does not mark optional, and theirs in turn
- * for each that is one of the kit `packages`.
- */
-const installed = (pkg: KitPackage, packages: ReadonlyArray<KitPackage>): ReadonlySet<string> => {
-	const kit = new Map(packages.map((each) => [each.name, each]));
-	const names = new Set<string>();
-	const queue = [pkg];
-	for (const { manifest, ...each } of queue) {
-		const optional = optionalPeers({ manifest, ...each });
-		const { dependencies, peerDependencies } = manifest as {
-			readonly dependencies?: Readonly<Record<string, string>>;
-			readonly peerDependencies?: Readonly<Record<string, string>>;
-		};
-		const peers = Object.keys(peerDependencies ?? {}).filter((name) => !optional.has(name));
-		for (const name of [...Object.keys(dependencies ?? {}), ...peers]) {
-			if (names.has(name)) continue;
-			names.add(name);
-			const next = kit.get(name);
-			if (next !== undefined) queue.push(next);
-		}
-	}
-	return names;
+/** What `pkg` declares it cannot do without: its dependencies and the peers it does not mark optional. */
+const required = (pkg: KitPackage): ReadonlySet<string> => {
+	const optional = optionalPeers(pkg);
+	const { dependencies, peerDependencies } = pkg.manifest as {
+		readonly dependencies?: Readonly<Record<string, string>>;
+		readonly peerDependencies?: Readonly<Record<string, string>>;
+	};
+	const peers = Object.keys(peerDependencies ?? {}).filter((name) => !optional.has(name));
+	return new Set([...Object.keys(dependencies ?? {}), ...peers]);
 };
 
 /** The package a bare specifier names, its subpath dropped. */
@@ -246,24 +233,37 @@ const dependencyOf = (specifier: string): string =>
 
 /**
  * Each specifier `entry` reaches that names a heavy dependency, an optional peer of `pkg`, or an optional peer of the
- * kit package whose file imports it that installing `pkg` does not always bring. Kit packages are read from the `packages/` that holds `pkg`.
+ * kit package whose file imports it. The last is excused when `pkg`, or a kit package earlier on the chain, requires
+ * it. Kit packages are read from the `packages/` that holds `pkg`.
+ *
+ * @remarks
+ * A chain is judged per importing file, and each has one shortest chain, so a second route to the same file is not.
  */
 export const deniedReach = (pkg: KitPackage, entry: string): ReadonlyArray<Denied> => {
 	const root = resolve(pkg.dir, "..", "..");
-	const packages = kitPackages(root);
-	const owners = packages.map((each) => ({ prefix: `${each.dir}${sep}`, optional: optionalPeers(each) }));
+	const owners = kitPackages(root).map((each) => ({
+		prefix: `${each.dir}${sep}`,
+		optional: optionalPeers(each),
+		required: required(each),
+	}));
+	const ownerOf = (file: string) => owners.find(({ prefix }) => file.startsWith(prefix));
 	const own = optionalPeers(pkg);
-	const always = installed(pkg, packages);
-	const optionalFor = (dependency: string, importer: string): boolean =>
-		own.has(dependency) ||
-		(!always.has(dependency) &&
-			owners.some(({ prefix, optional }) => importer.startsWith(prefix) && optional.has(dependency)));
+	const ownRequired = required(pkg);
+	const optionalFor = (dependency: string, chain: ReadonlyArray<string>): boolean => {
+		if (own.has(dependency)) return true;
+		const importer = ownerOf(chain[chain.length - 1] ?? "");
+		if (importer?.optional.has(dependency) !== true || ownRequired.has(dependency)) return false;
+		return !chain.some((file) => {
+			const owner = ownerOf(file);
+			return owner !== importer && owner?.required.has(dependency) === true;
+		});
+	};
 	return reach(entry, { followKit: true, root }).flatMap(({ specifier, chains }): ReadonlyArray<Denied> => {
 		const dependency = dependencyOf(specifier);
 		if (HEAVY.includes(dependency)) {
 			return [{ specifier, dependency, kind: "heavy dependency", via: chains[0] ?? [] }];
 		}
-		const via = chains.find((chain) => optionalFor(dependency, chain[chain.length - 1] ?? ""));
+		const via = chains.find((chain) => optionalFor(dependency, chain));
 		return via === undefined ? [] : [{ specifier, dependency, kind: "optional peer", via }];
 	});
 };

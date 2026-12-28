@@ -5,9 +5,9 @@
  *
  * @remarks
  * An optional peer is a name `peerDependenciesMeta` marks `optional`, in the package's own manifest or in that of the
- * kit package whose file imports it, unless installing the package always brings it. The walk follows relative and `@effected/` imports, `import()` of a literal
- * included, and counts no type-only import. The fixtures under `__test__/fixtures/index-reach/` hold the gate to what
- * it must reject.
+ * kit package whose file imports it. The latter is excused when the package, or a kit package earlier on the import
+ * chain, requires it. The walk follows relative and `@effected/` imports, `import()` of a literal included, and counts
+ * no type-only import. The fixtures under `__test__/fixtures/index-reach/` hold the gate to what it must reject.
  */
 import { join, relative } from "node:path";
 import { assert, describe, it } from "vitest";
@@ -78,8 +78,8 @@ describe("the index-reach check", () => {
 		violations(fixture(name), FIXTURES).map(({ message }) => message);
 
 	it("holds every fixture package", () => {
-		assert.strictEqual(packages.length, 8);
-		assert.strictEqual(packages.filter((pkg) => pkg.converted).length, 7);
+		assert.strictEqual(packages.length, 11);
+		assert.strictEqual(packages.filter((pkg) => pkg.converted).length, 10);
 	});
 
 	it("accepts an index that leaves out the module reaching an optional peer, and lists that module", () => {
@@ -123,9 +123,23 @@ describe("the index-reach check", () => {
 		assert.deepStrictEqual(subpathOnlyModules(fixture("@effected/sibling")), ["Walk"]);
 	});
 
-	it("accepts a sibling's optional peer a kit dependency depends on, which is always installed", () => {
-		assert.deepStrictEqual(violationsOf("@effected/installed"), []);
-		assert.deepStrictEqual(subpathOnlyModules(fixture("@effected/installed")), []);
+	it("names a sibling's optional peer that only a package off the import chain depends on (positive control)", () => {
+		assert.deepStrictEqual(violationsOf("@effected/installed"), [
+			"@effected/installed reaches optional peer optional-engine through packages/installed/src/Walk.ts: " +
+				"packages/installed/src/index.ts -> packages/installed/src/Walk.ts -> packages/direct/src/index.ts -> " +
+				"packages/direct/src/Yaml.ts",
+		]);
+		assert.deepStrictEqual(subpathOnlyModules(fixture("@effected/installed")), ["Walk"]);
+	});
+
+	it("accepts a sibling's optional peer a package earlier on the import chain depends on", () => {
+		assert.deepStrictEqual(violationsOf("@effected/relayed"), []);
+		assert.deepStrictEqual(subpathOnlyModules(fixture("@effected/relayed")), []);
+	});
+
+	it("accepts a sibling's optional peer the package itself requires as a peer", () => {
+		assert.deepStrictEqual(violationsOf("@effected/declared"), []);
+		assert.deepStrictEqual(subpathOnlyModules(fixture("@effected/declared")), []);
 	});
 });
 
