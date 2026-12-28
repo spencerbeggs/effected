@@ -4,8 +4,23 @@
 		"entry": ".",
 		"member": "AtomicFile.write",
 		"marker": "effected.files.AtomicFile.write",
-		"rolldown": 35500,
-		"esbuild": 36500
+		"absent": {
+			"rolldown": ["effected.files.AtomicFile.withLock", "effected.files.AtomicFile.update"]
+		},
+		"rolldown": 11000,
+		"esbuild": 37000
+	},
+	{
+		"package": "@effected/files",
+		"entry": "./AtomicFile",
+		"member": "write",
+		"marker": "effected.files.AtomicFile.write",
+		"absent": {
+			"rolldown": ["effected.files.AtomicFile.withLock", "effected.files.AtomicFile.update"],
+			"esbuild": ["effected.files.AtomicFile.withLock", "effected.files.AtomicFile.update"]
+		},
+		"rolldown": 11000,
+		"esbuild": 11500
 	},
 	{
 		"package": "@effected/semver",

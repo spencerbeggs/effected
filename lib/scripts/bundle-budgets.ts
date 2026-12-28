@@ -4,7 +4,10 @@
  * @remarks
  * Each budget in `lib/configs/bundle-budgets.json` names one member. {@link measure} writes a consumer that imports
  * that member alone from the package's built output, bundles it, and counts the minified bytes with `effect`
- * external. `__test__/bundle-budgets.test.ts` fails when a size passes its budget.
+ * external. `__test__/bundle-budgets.test.ts` fails when a size passes its budget, or when a bundle holds one of the
+ * strings the budget lists under `absent` for that bundler, which belong to code the member does not use. The list is
+ * per bundler because esbuild keeps every member of a namespace reached through `export * as`, so a package-root
+ * consumer can only be held to it under rolldown.
  *
  * The consumer's `node_modules` holds a link to the build of the package and of every kit package it depends on,
  * which is what an install gives it. The workspace's own links resolve to `src`, so a missing build is an error.
@@ -13,9 +16,6 @@
  * Budgets are per bundler, because the two drop unused code and minify by different rules: esbuild keeps an unused
  * class whose member has a computed key (okf/measurements/esbuild-keeps-unused-schema-classes.md). Neither number is
  * always the larger.
- *
- * The 32,827 bytes the rewrite's design gives for `AtomicFile.write` were not reproduced: rolldown gives 34,515
- * here on 2026-12-28. With the kit dependencies left external it is 33,027, so the design's figure likely left them out.
  *
  * A budget is seeded 500 to 1,000 bytes above its measured size, on a multiple of 500. Plain rounding up left as
  * little as 13 bytes, and a gate that trips on a reworded message teaches people to raise it without looking.
@@ -62,6 +62,8 @@ export interface Budget {
 	readonly member: string;
 	/** A string literal of the member's own code, which minifying keeps and dropping the member removes. */
 	readonly marker: string;
+	/** By bundler, string literals of code the member does not use, none of which that bundler's output may hold. */
+	readonly absent?: Readonly<Partial<Record<Bundler, ReadonlyArray<string>>>>;
 	readonly rolldown: number;
 	readonly esbuild: number;
 }
@@ -72,6 +74,8 @@ export interface Measurement {
 	readonly esbuild: number;
 	readonly markerFound: boolean;
 	readonly markerMissing: ReadonlyArray<Bundler>;
+	/** Each of the budget's `absent` strings a bundle holds, with the bundler whose output holds it. */
+	readonly absentFound: ReadonlyArray<{ readonly bundler: Bundler; readonly marker: string }>;
 }
 
 /** A consumer that could not be measured. */
@@ -83,6 +87,12 @@ const Budgets = Schema.Array(
 		entry: Schema.String,
 		member: Schema.String,
 		marker: Schema.String,
+		absent: Schema.optionalKey(
+			Schema.Struct({
+				rolldown: Schema.optionalKey(Schema.Array(Schema.String)),
+				esbuild: Schema.optionalKey(Schema.Array(Schema.String)),
+			}),
+		),
 		rolldown: Schema.Number,
 		esbuild: Schema.Number,
 	}),
@@ -96,7 +106,9 @@ export const parseBudgets = (value: unknown): ReadonlyArray<Budget> =>
 export const readBudgets = (): ReadonlyArray<Budget> =>
 	parseBudgets(JSON.parse(readFileSync(join(ROOT, BUDGETS_FILE), "utf8")));
 
-const nameOf = (budget: Budget): string => `${budget.package} ${budget.member}`;
+const specifierOf = (budget: Budget): string => budget.package + budget.entry.slice(1);
+
+const nameOf = (budget: Budget): string => `${specifierOf(budget)} ${budget.member}`;
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -167,9 +179,8 @@ const RUN: Readonly<Record<Bundler, (input: string) => Promise<string>>> = {
 
 /** The consumer of `budget`: one import, kept alive by a global. */
 const consumerOf = (budget: Budget): string => {
-	const specifier = budget.package + budget.entry.slice(1);
 	const [imported] = budget.member.split(".");
-	return `import { ${imported} } from "${specifier}";\nglobalThis.keep = ${budget.member};\n`;
+	return `import { ${imported} } from "${specifierOf(budget)}";\nglobalThis.keep = ${budget.member};\n`;
 };
 
 /** The minified output of the one-member consumer of `budget` under `bundler`, from the builds under `root`. */
@@ -202,6 +213,14 @@ export const bundle = (budget: Budget, bundler: Bundler, root: string = ROOT): E
 		Effect.provide(NodeFileSystem.layer),
 	);
 
+/** Each string `budget` lists as absent for a bundler that the bundler's output in `code` holds. */
+export const absentFoundIn = (budget: Budget, code: Readonly<Record<Bundler, string>>): Measurement["absentFound"] =>
+	BUNDLERS.flatMap((bundler) =>
+		(budget.absent?.[bundler] ?? [])
+			.filter((marker) => code[bundler].includes(marker))
+			.map((marker) => ({ bundler, marker })),
+	);
+
 /** Bundles the one-member consumer of `budget` with each bundler, from the builds under `root`. */
 export const measure = (budget: Budget, root: string = ROOT): Effect.Effect<Measurement, BudgetError> =>
 	Effect.gen(function* () {
@@ -215,15 +234,22 @@ export const measure = (budget: Budget, root: string = ROOT): Effect.Effect<Meas
 			esbuild: Buffer.byteLength(code.esbuild),
 			markerFound: markerMissing.length === 0,
 			markerMissing,
+			absentFound: absentFoundIn(budget, code),
 		};
 	});
 
 const markerFailure = (budget: Budget, { markerMissing }: Measurement): string =>
 	`${nameOf(budget)}: the marker "${budget.marker}" is not in the consumer bundled under ${markerMissing.join(" and ")}, so its size is not the member's.`;
 
+const absentFailures = (budget: Budget, { absentFound }: Measurement): ReadonlyArray<string> =>
+	absentFound.map(
+		({ bundler, marker }) => `${nameOf(budget)}  ${bundler}  contains "${marker}", which the member does not use`,
+	);
+
 /** Why `measured` breaks `budget`, a line per reason; empty when it holds. */
 export const budgetFailures = (budget: Budget, measured: Measurement): ReadonlyArray<string> => {
 	const failures = measured.markerFound ? [] : [markerFailure(budget, measured)];
+	failures.push(...absentFailures(budget, measured));
 	for (const bundler of BUNDLERS) {
 		if (measured[bundler] <= budget[bundler]) continue;
 		failures.push(
@@ -241,7 +267,10 @@ const seed = (current: number, size: number): number => {
 	return Math.ceil((size + STEP) / STEP) * STEP;
 };
 
-/** `budgets` with each number outside the headroom band seeded from its size. Throws when a marker is absent. */
+/**
+ * `budgets` with each number outside the headroom band seeded from its size. Throws when a marker is missing, or when
+ * a bundle holds an `absent` string.
+ */
 export const rewriteBudgets = (
 	budgets: ReadonlyArray<Budget>,
 	measurements: ReadonlyArray<Measurement>,
@@ -250,12 +279,38 @@ export const rewriteBudgets = (
 		const measured = measurements[index];
 		if (measured === undefined) throw new Error(`${nameOf(budget)}: not measured`);
 		if (!measured.markerFound) throw new Error(markerFailure(budget, measured));
+		const [unused] = absentFailures(budget, measured);
+		if (unused !== undefined) throw new Error(unused);
 		return {
 			...budget,
 			rolldown: seed(budget.rolldown, measured.rolldown),
 			esbuild: seed(budget.esbuild, measured.esbuild),
 		};
 	});
+
+/** The budgets file's format: what the repo's JSON formatter leaves unchanged. */
+const WIDTH = 120;
+const TAB_WIDTH = 2;
+
+/**
+ * The text of the budgets file for `budgets`: tab-indented JSON, with a list of strings on one line while that line
+ * fits the formatter's width.
+ */
+export const formatBudgets = (budgets: ReadonlyArray<Budget>): string => {
+	const text = JSON.stringify(budgets, null, "\t").replace(
+		/^(\t*)("[^"\n]+": )\[\n((?:\t+"(?:[^"\\\n]|\\.)*",?\n)+)\t*\](,?)$/gm,
+		(expanded, indent: string, key: string, items: string, comma: string) => {
+			const list = items
+				.trim()
+				.split("\n")
+				.map((item) => item.trim())
+				.join(" ");
+			const line = `${key}[${list}]${comma}`;
+			return indent.length * TAB_WIDTH + line.length <= WIDTH ? `${indent}${line}` : expanded;
+		},
+	);
+	return `${text}\n`;
+};
 
 /** Old and new for every entry, and what a raise asks of the commit. */
 export const describeWrite = (before: ReadonlyArray<Budget>, after: ReadonlyArray<Budget>): string => {
@@ -310,7 +365,7 @@ const main = async (): Promise<void> => {
 	const measurements = await Effect.runPromise(Effect.forEach(budgets, (budget) => measure(budget)));
 	if (process.argv.includes("--write")) {
 		const rewritten = rewriteBudgets(budgets, measurements);
-		writeFileSync(join(ROOT, BUDGETS_FILE), `${JSON.stringify(rewritten, null, "\t")}\n`);
+		writeFileSync(join(ROOT, BUDGETS_FILE), formatBudgets(rewritten));
 		process.stdout.write(describeWrite(budgets, rewritten));
 		return;
 	}
