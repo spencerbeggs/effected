@@ -17,7 +17,15 @@
  * The 32,827 bytes the rewrite's design gives for `AtomicFile.write` were not reproduced: rolldown gives 34,515
  * here on 2026-12-28. With the kit dependencies left external it is 33,027, so the design's figure likely left them out.
  *
- * With `--write` it rewrites the budgets from the current sizes and prints old and new for each.
+ * A budget is seeded 500 to 1,000 bytes above its measured size, on a multiple of 500. Plain rounding up left as
+ * little as 13 bytes, and a gate that trips on a reworded message teaches people to raise it without looking.
+ *
+ * `--write` prints old and new for each budget. It leaves one alone while its headroom is within that band, so a
+ * second run changes nothing, and a size that shrank lowers its budget only once the headroom passes 1,000 bytes.
+ * A new entry starts at 0.
+ *
+ * A consumer gets `effect` and the kit packages alone, so a budget for a package with a third-party runtime
+ * dependency fails as unresolved.
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -36,7 +44,7 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 const BUDGETS_FILE = "lib/configs/bundle-budgets.json";
 
-/** A budget is a measured size rounded up to a multiple of this many bytes. */
+/** The bytes budgets are multiples of, and the least headroom one is seeded with; twice this is the most. */
 const STEP = 500;
 
 /** The bundlers every budget holds a number for. */
@@ -58,11 +66,12 @@ export interface Budget {
 	readonly esbuild: number;
 }
 
-/** The sizes of one consumer, and whether every output held the marker. */
+/** The sizes of one consumer, whether every output held the marker, and the bundlers whose output did not. */
 export interface Measurement {
 	readonly rolldown: number;
 	readonly esbuild: number;
 	readonly markerFound: boolean;
+	readonly markerMissing: ReadonlyArray<Bundler>;
 }
 
 /** A consumer that could not be measured. */
@@ -196,21 +205,25 @@ export const bundle = (budget: Budget, bundler: Bundler, root: string = ROOT): E
 /** Bundles the one-member consumer of `budget` with each bundler, from the builds under `root`. */
 export const measure = (budget: Budget, root: string = ROOT): Effect.Effect<Measurement, BudgetError> =>
 	Effect.gen(function* () {
-		const rolldown = yield* bundle(budget, "rolldown", root);
-		const esbuilt = yield* bundle(budget, "esbuild", root);
+		const code: Readonly<Record<Bundler, string>> = {
+			rolldown: yield* bundle(budget, "rolldown", root),
+			esbuild: yield* bundle(budget, "esbuild", root),
+		};
+		const markerMissing = BUNDLERS.filter((bundler) => !code[bundler].includes(budget.marker));
 		return {
-			rolldown: Buffer.byteLength(rolldown),
-			esbuild: Buffer.byteLength(esbuilt),
-			markerFound: [rolldown, esbuilt].every((code) => code.includes(budget.marker)),
+			rolldown: Buffer.byteLength(code.rolldown),
+			esbuild: Buffer.byteLength(code.esbuild),
+			markerFound: markerMissing.length === 0,
+			markerMissing,
 		};
 	});
 
-const markerFailure = (budget: Budget): string =>
-	`${nameOf(budget)}: the marker "${budget.marker}" is not in the bundled consumer, so its size is not the member's.`;
+const markerFailure = (budget: Budget, { markerMissing }: Measurement): string =>
+	`${nameOf(budget)}: the marker "${budget.marker}" is not in the consumer bundled under ${markerMissing.join(" and ")}, so its size is not the member's.`;
 
 /** Why `measured` breaks `budget`, a line per reason; empty when it holds. */
 export const budgetFailures = (budget: Budget, measured: Measurement): ReadonlyArray<string> => {
-	const failures = measured.markerFound ? [] : [markerFailure(budget)];
+	const failures = measured.markerFound ? [] : [markerFailure(budget, measured)];
 	for (const bundler of BUNDLERS) {
 		if (measured[bundler] <= budget[bundler]) continue;
 		failures.push(
@@ -221,7 +234,14 @@ export const budgetFailures = (budget: Budget, measured: Measurement): ReadonlyA
 	return failures;
 };
 
-/** `budgets` with each number set to its measured size, rounded up. Throws when a marker is absent. */
+/** The budget for `size`: `current` while its headroom is within the band, or a new one. */
+const seed = (current: number, size: number): number => {
+	const headroom = current - size;
+	if (headroom >= STEP && headroom <= 2 * STEP) return current;
+	return Math.ceil((size + STEP) / STEP) * STEP;
+};
+
+/** `budgets` with each number outside the headroom band seeded from its size. Throws when a marker is absent. */
 export const rewriteBudgets = (
 	budgets: ReadonlyArray<Budget>,
 	measurements: ReadonlyArray<Measurement>,
@@ -229,9 +249,12 @@ export const rewriteBudgets = (
 	budgets.map((budget, index) => {
 		const measured = measurements[index];
 		if (measured === undefined) throw new Error(`${nameOf(budget)}: not measured`);
-		if (!measured.markerFound) throw new Error(markerFailure(budget));
-		const roundUp = (size: number): number => Math.ceil(size / STEP) * STEP;
-		return { ...budget, rolldown: roundUp(measured.rolldown), esbuild: roundUp(measured.esbuild) };
+		if (!measured.markerFound) throw new Error(markerFailure(budget, measured));
+		return {
+			...budget,
+			rolldown: seed(budget.rolldown, measured.rolldown),
+			esbuild: seed(budget.esbuild, measured.esbuild),
+		};
 	});
 
 /** Old and new for every entry, and what a raise asks of the commit. */
@@ -240,10 +263,10 @@ export const describeWrite = (before: ReadonlyArray<Budget>, after: ReadonlyArra
 	const lines = after.flatMap((budget, index) =>
 		BUNDLERS.map((bundler) => {
 			const to = budget[bundler];
-			const from = before[index]?.[bundler];
-			const isRaise = from !== undefined && to > from;
+			const from = (before[index] as Budget)[bundler];
+			const isRaise = to > from;
 			if (isRaise) raised += 1;
-			return `${nameOf(budget)}  ${bundler}  ${from ?? "none"} -> ${to}${isRaise ? "  RAISED" : ""}\n`;
+			return `${nameOf(budget)}  ${bundler}  ${from} -> ${to}${isRaise ? "  RAISED" : ""}\n`;
 		}),
 	);
 	if (raised > 0) {

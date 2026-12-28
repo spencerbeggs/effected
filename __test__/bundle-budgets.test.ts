@@ -76,6 +76,7 @@ describe("a budget the gate must judge", () => {
 		assert.deepStrictEqual(rest, []);
 		assert.include(failure, "@effected/semver SemVer");
 		assert.include(failure, "effected.semver.NoSuchMember");
+		assert.include(failure, "under rolldown and esbuild");
 	});
 
 	for (const bundler of BUNDLERS) {
@@ -180,22 +181,47 @@ describe("the builds a budget needs", () => {
 });
 
 describe("pnpm bundle:budgets --write", () => {
-	const at = (size: number, markerFound = true): Measurement => ({ rolldown: size, esbuild: size, markerFound });
+	const at = (size: number, markerMissing: Measurement["markerMissing"] = []): Measurement => ({
+		rolldown: size,
+		esbuild: size,
+		markerFound: markerMissing.length === 0,
+		markerMissing,
+	});
+	const seededAt = (budget: Budget, size: number): ReadonlyArray<number | undefined> => {
+		const [rewritten] = rewriteBudgets([budget], [at(size)]);
+		return BUNDLERS.map((bundler) => rewritten?.[bundler]);
+	};
+	const budgeted = (limit: number): Budget => ({ ...semver, rolldown: limit, esbuild: limit });
 
-	it("rounds each size up to the next 500 bytes and leaves an exact multiple alone", () => {
-		for (const [size, budget] of [
-			[1, 500],
-			[500, 500],
-			[501, 1000],
-			[9298, 9500],
+	it("seeds a new entry, which starts at 0, with 500 to 1,000 bytes of headroom", () => {
+		for (const [size, limit] of [
+			[1, 1000],
+			[499, 1000],
+			[500, 1000],
+			[501, 1500],
+			[48_987, 49_500],
+			[49_000, 49_500],
+			[49_001, 50_000],
 		] as const) {
-			const [rewritten] = rewriteBudgets([semver], [at(size)]);
-			assert.deepStrictEqual([rewritten?.rolldown, rewritten?.esbuild], [budget, budget]);
+			assert.deepStrictEqual(seededAt(budgeted(0), size), [limit, limit], `${size}`);
 		}
 	});
 
+	it("changes nothing when run again on the same sizes", () => {
+		for (let size = 9000; size <= 10_000; size++) {
+			const seeded = rewriteBudgets([budgeted(0)], [at(size)]);
+			assert.deepStrictEqual(rewriteBudgets(seeded, [at(size)]), seeded, `${size}`);
+		}
+	});
+
+	it("leaves a budget with 500 to 1,000 bytes of headroom alone, and rewrites one outside that band", () => {
+		for (const size of [9000, 9250, 9500]) assert.deepStrictEqual(seededAt(budgeted(10_000), size), [10_000, 10_000]);
+		assert.deepStrictEqual(seededAt(budgeted(10_000), 9501), [10_500, 10_500]);
+		assert.deepStrictEqual(seededAt(budgeted(10_000), 8999), [9500, 9500]);
+	});
+
 	it("refuses to write when a marker is absent, since the size is not the member's", () => {
-		assert.throws(() => rewriteBudgets([semver], [at(10, false)]), /@effected\/semver SemVer/);
+		assert.throws(() => rewriteBudgets([semver], [at(10, ["esbuild"])]), /@effected\/semver SemVer.*under esbuild/);
 	});
 
 	it("prints old and new for every entry, and asks for the reason only when one is raised", () => {
