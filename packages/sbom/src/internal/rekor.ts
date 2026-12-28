@@ -2,23 +2,19 @@
 // map the answer into the form a Sigstore bundle carries.
 //
 // The request body holds the whole signed payload, which the log itself keeps
-// only a hash of. Core's `HttpClientError`, its client span and a response
-// decode error can each carry that body or an echo of it, so no failure here
-// keeps any of them: a failure's `cause` is a sentence written in this file, a
-// status number or a reason tag.
+// only a hash of, so a failure's `cause` is a sentence written in this file or
+// in `send.ts`, whose header says what a failure may carry.
 
-import { ResponseBody } from "@effected/http";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
-import type { HttpClientResponse } from "effect/http";
-import { FetchHttpClient, HttpClient, HttpClientError, HttpClientRequest } from "effect/http";
-import * as Option from "effect/Option";
+import type { HttpClient } from "effect/http";
+import { HttpClientRequest } from "effect/http";
 import * as Result from "effect/Result";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-
-/** The most of an answer that is read. An entry with its proof is a few KiB. */
-const ANSWER_LIMIT = "1 MiB";
+import type { DsseEnvelope } from "./dsse.js";
+import { envelopeJson } from "./dsse.js";
+import type { Attempt, Service } from "./send.js";
+import { send } from "./send.js";
 
 /** A Rekor entry's UUID is hex, and it goes into a request path. */
 const UUID = /^[0-9a-f]+$/i;
@@ -29,23 +25,12 @@ const UUID = /^[0-9a-f]+$/i;
  * @internal
  */
 export class RekorFailure extends Schema.TaggedError<RekorFailure>()("RekorFailure", {
-	/** What went wrong. It never holds the request, the response or the payload. */
+	/** What went wrong. It never holds the request or the payload. */
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {
 		return "Failed to record the entry in Rekor";
 	}
-}
-
-/**
- * A DSSE envelope with its one signature.
- *
- * @internal
- */
-export interface DsseEnvelope {
-	readonly payload: Uint8Array;
-	readonly payloadType: string;
-	readonly signature: Uint8Array;
 }
 
 /**
@@ -72,14 +57,6 @@ export interface TransparencyLogEntry {
 	};
 	readonly canonicalizedBody: string;
 }
-
-/** A failed attempt, and whether sending the request again could help. */
-class Attempt extends Schema.TaggedError<Attempt>()("Attempt", {
-	detail: Schema.String,
-	transient: Schema.Boolean,
-	/** The `Location` of the entry a 409 says the log already holds. */
-	existing: Schema.optionalKey(Schema.String),
-}) {}
 
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
@@ -144,72 +121,11 @@ const logEntry = (text: string): Result.Result<TransparencyLogEntry, string> => 
 	});
 };
 
-/** The envelope as `@sigstore/bundle` writes it: an empty member is left out, and no `keyid` is set. */
-const envelopeJson = ({ payload, payloadType, signature }: DsseEnvelope): string =>
-	JSON.stringify({
-		...(payload.length === 0 ? {} : { payload: Base64.encode(payload) }),
-		...(payloadType === "" ? {} : { payloadType }),
-		signatures: [{ sig: Base64.encode(signature) }],
-	});
-
-const refused = (response: HttpClientResponse.HttpClientResponse) => {
-	const { status, headers } = response;
-	return new Attempt({
-		detail: `Rekor answered with status ${status}`,
-		transient: status >= 500,
-		...(status === 409 && headers.location !== undefined ? { existing: headers.location } : {}),
-	});
-};
-
-/** An `HttpClientError` as a failed attempt, keeping nothing that holds the request. */
-const fromClientError = (error: HttpClientError.HttpClientError): Attempt =>
-	error.reason._tag === "StatusCodeError"
-		? // A client with `filterStatusOk` makes a failure of the answer.
-			refused(error.reason.response)
-		: new Attempt({
-				detail: `The request to Rekor failed (${error.reason._tag})`,
-				transient: error.reason._tag === "TransportError",
-			});
-
-const readAnswer = (response: HttpClientResponse.HttpClientResponse): Effect.Effect<string, Attempt> =>
-	response.status < 200 || response.status >= 300
-		? Effect.fail(refused(response))
-		: ResponseBody.readLimitedText(response, { maxBytes: ANSWER_LIMIT }).pipe(
-				Effect.mapError((error) =>
-					HttpClientError.isHttpClientError(error)
-						? fromClientError(error)
-						: new Attempt({ detail: `Rekor's answer could not be read (${error._tag})`, transient: false }),
-				),
-			);
-
-/** One request, within a scope that closes a connection whose answer is not read. */
-const attempt = (request: HttpClientRequest.HttpClientRequest) =>
-	Effect.gen(function* () {
-		const client = HttpClient.withScope(yield* HttpClient.HttpClient);
-		const init = Option.getOrUndefined(yield* Effect.serviceOption(FetchHttpClient.RequestInit));
-		const response = yield* client.execute(request).pipe(
-			Effect.mapError(fromClientError),
-			// A followed 307 or 308 would send the payload on to the address it names.
-			Effect.provideService(FetchHttpClient.RequestInit, { ...init, redirect: "manual" }),
-		);
-		return yield* readAnswer(response);
-	}).pipe(Effect.scoped);
-
-/** `attempt`, repeated twice for a lost connection or a 5xx. */
-const send = (request: HttpClientRequest.HttpClientRequest) =>
-	attempt(request).pipe(
-		Effect.retry({
-			schedule: Schedule.exponential("500 millis"),
-			times: 2,
-			while: (failure) => failure.transient,
-		}),
-	);
-
 /** The answer for the entry the log already holds, at the UUID ending `location`. */
-const fetchExisting = (entries: string, location: string, conflict: Attempt) => {
+const fetchExisting = (rekor: Service, entries: string, location: string, conflict: Attempt) => {
 	const uuid = location.slice(location.lastIndexOf("/") + 1);
 	return UUID.test(uuid)
-		? send(HttpClientRequest.get(`${entries}/${uuid}`).pipe(HttpClientRequest.acceptJson))
+		? send(rekor, HttpClientRequest.get(`${entries}/${uuid}`).pipe(HttpClientRequest.acceptJson))
 		: Effect.fail(conflict);
 };
 
@@ -218,10 +134,7 @@ const fetchExisting = (entries: string, location: string, conflict: Attempt) => 
  * in `certificatePem`.
  *
  * @remarks
- * An entry the log already holds (a 409 with a `Location`) is read back. A lost
- * connection or a 5xx is retried twice, with a growing delay. Redirects are
- * refused. The requests are made with tracing off, since core's client span
- * would end holding the request and its body.
+ * An entry the log already holds (a 409 with a `Location`) is read back.
  *
  * @internal
  */
@@ -239,14 +152,23 @@ export const createEntry = (options: {
 				apiVersion: "0.0.1",
 				kind: "dsse",
 				spec: {
-					proposedContent: { envelope: envelopeJson(envelope), verifiers: [Base64.encode(certificatePem)] },
+					proposedContent: {
+						envelope: JSON.stringify(envelopeJson(envelope)),
+						verifiers: [Base64.encode(certificatePem)],
+					},
 				},
 			}),
 		);
 
-		const text = yield* send(request).pipe(
+		const rekor: Service = {
+			name: "Rekor",
+			withheld: [Base64.encode(envelope.payload), new TextDecoder().decode(envelope.payload)],
+		};
+		const text = yield* send(rekor, request).pipe(
 			Effect.catch((failure) =>
-				failure.existing === undefined ? Effect.fail(failure) : fetchExisting(entries, failure.existing, failure),
+				failure.existing === undefined
+					? Effect.fail(failure)
+					: fetchExisting(rekor, entries, failure.existing, failure),
 			),
 			Effect.mapError((failure) => RekorFailure.make({ cause: new Error(failure.detail) })),
 		);
@@ -254,4 +176,4 @@ export const createEntry = (options: {
 		return yield* Effect.fromResult(logEntry(text)).pipe(
 			Effect.mapError((detail) => RekorFailure.make({ cause: new Error(detail) })),
 		);
-	}).pipe(Effect.withTracerEnabled(false));
+	});

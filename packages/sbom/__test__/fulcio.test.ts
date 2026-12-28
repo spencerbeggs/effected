@@ -4,7 +4,9 @@
 import { verify } from "node:crypto";
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Base64 from "effect/encoding/Base64";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Fiber from "effect/Fiber";
@@ -27,6 +29,9 @@ const LEAF = Uint8Array.from({ length: 100 }, (_, index) => index);
 
 const pem = (der: Uint8Array): string =>
 	`-----BEGIN CERTIFICATE-----\n${(Base64.encode(der).match(/.{1,64}/g) ?? []).join("\n")}\n-----END CERTIFICATE-----\n`;
+
+/** What `requestCertificate` answers for `chain`: the first certificate's text as it was sent, and its DER. */
+const ISSUED = { pem: pem(LEAF), der: LEAF };
 
 const chain = { chain: { certificates: [pem(LEAF), pem(Uint8Array.of(9, 9, 9))] } };
 
@@ -144,7 +149,7 @@ describe("requestCertificate", () => {
 
 			const certificate = yield* call(key).pipe(Effect.provide(http.layer));
 
-			assert.deepStrictEqual(certificate, LEAF);
+			assert.deepStrictEqual(certificate, ISSUED);
 			assert.strictEqual(http.sent.length, 1);
 			const request = http.sent[0]?.request;
 			assert.isDefined(request);
@@ -186,10 +191,89 @@ describe("requestCertificate", () => {
 		}),
 	);
 
-	it.effect("accepts the detached form when the embedded form is absent", () =>
+	it.effect("accepts either form of the certificate, with the other absent or null", () =>
 		Effect.gen(function* () {
-			const http = scripted({ status: 201, body: { signedCertificateDetachedSct: chain } });
-			assert.deepStrictEqual(yield* call(stubKey).pipe(Effect.provide(http.layer)), LEAF);
+			for (const body of [
+				{ signedCertificateDetachedSct: chain },
+				{ signedCertificateEmbeddedSct: null, signedCertificateDetachedSct: chain },
+				{ signedCertificateEmbeddedSct: chain, signedCertificateDetachedSct: null },
+			]) {
+				const http = scripted({ status: 201, body });
+				assert.deepStrictEqual(yield* call(stubKey).pipe(Effect.provide(http.layer)), ISSUED);
+			}
+		}),
+	);
+
+	it.effect("gives the certificate's text exactly as Fulcio sent it", () =>
+		Effect.gen(function* () {
+			// No trailing newline and one long line: not what a PEM encoder would write back.
+			const sentPem = `-----BEGIN CERTIFICATE-----\n${Base64.encode(LEAF)}\n-----END CERTIFICATE-----`;
+			const http = scripted({
+				status: 200,
+				body: { signedCertificateEmbeddedSct: { chain: { certificates: [sentPem] } } },
+			});
+			const certificate = yield* call(stubKey).pipe(Effect.provide(http.layer));
+			assert.deepStrictEqual(certificate, { pem: sentPem, der: LEAF });
+		}),
+	);
+
+	it.effect("says what Fulcio said when it refuses, on one line and cut short", () =>
+		Effect.gen(function* () {
+			const refusal = (body: unknown) =>
+				Effect.flip(call(stubKey)).pipe(
+					Effect.provide(scripted({ status: 400, body }).layer),
+					Effect.map((error) => (error.cause as Error).message),
+				);
+			assert.strictEqual(
+				yield* refusal({
+					code: 3,
+					message: "There was an error\r\n::error::processing\u001b[31m the token",
+					details: [],
+				}),
+				"Fulcio answered with status 400 (code 3: There was an error ::error::processing [31m the token)",
+			);
+			assert.strictEqual(yield* refusal({ code: 3 }), "Fulcio answered with status 400 (code 3)");
+			assert.strictEqual(yield* refusal({ message: "no" }), "Fulcio answered with status 400 (no)");
+			assert.strictEqual(
+				yield* refusal({ message: "x".repeat(10_000) }),
+				`Fulcio answered with status 400 (${"x".repeat(500)})`,
+			);
+			// A body that is not the error shape, or is over the cap, leaves the status.
+			for (const body of ["<html>", { code: "3" }, { message: "x".repeat(2 * 1024 * 1024) }]) {
+				assert.strictEqual(yield* refusal(body), "Fulcio answered with status 400");
+			}
+		}),
+	);
+
+	it.effect("reports the status alone when the refusal repeats the token or a segment of it", () =>
+		Effect.gen(function* () {
+			const [header, payload, signature] = TOKEN.split(".");
+			const echoes = [TOKEN, header, payload, signature, `${payload?.slice(0, 20)}\n${payload?.slice(20)}`];
+			for (const echo of echoes) {
+				const http = scripted({ status: 400, body: { code: 3, message: `could not parse "${echo}"` } });
+				const layers = [http.client, HttpClient.filterStatusOk(http.client)];
+				for (const client of layers) {
+					const error = yield* Effect.flip(call(stubKey)).pipe(Effect.provideService(HttpClient.HttpClient, client));
+					assert.strictEqual((error.cause as Error).message, "Fulcio answered with status 400");
+				}
+			}
+		}),
+	);
+
+	it.effect("replaces a defect of the transport, which may hold the request", () =>
+		Effect.gen(function* () {
+			for (const client of [
+				HttpClient.make((request) => Effect.die(request)),
+				HttpClient.make((request) => {
+					throw Object.assign(new Error(sentBody(request)), { request });
+				}),
+			]) {
+				const exit = yield* Effect.exit(call(stubKey)).pipe(Effect.provideService(HttpClient.HttpClient, client));
+				assert.isTrue(Exit.isFailure(exit));
+				if (!Exit.isFailure(exit)) return;
+				assert.include(Cause.pretty(exit.cause), "The HTTP client died during a request to Fulcio");
+				assert.notInclude(rendered(exit.cause), TOKEN);
+			}
 		}),
 	);
 
@@ -232,7 +316,7 @@ describe("requestCertificate", () => {
 			yield* TestClock.adjust("1 millis");
 			assert.strictEqual(http.sent.length, 3);
 
-			assert.deepStrictEqual(yield* Fiber.join(fiber), LEAF);
+			assert.deepStrictEqual(yield* Fiber.join(fiber), ISSUED);
 		}),
 	);
 

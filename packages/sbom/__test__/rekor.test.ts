@@ -9,7 +9,7 @@ import type { HttpClientRequest } from "effect/http";
 import { FetchHttpClient, HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import * as Layer from "effect/Layer";
 import { TestClock } from "effect/testing";
-import type { DsseEnvelope } from "../src/internal/rekor.js";
+import type { DsseEnvelope } from "../src/internal/dsse.js";
 import { createEntry } from "../src/internal/rekor.js";
 import response from "./fixtures/rekor/entry.json" with { type: "json" };
 
@@ -329,6 +329,23 @@ describe("createEntry", () => {
 				assert.include(rendered(error), String(status));
 				assertNoPayload(error);
 				assert.strictEqual(http.sent.length, 1, `${status}`);
+			}
+		}),
+	);
+
+	it.effect("says what Rekor said when it refuses, unless that repeats the payload", () =>
+		Effect.gen(function* () {
+			const refusal = (message: string) =>
+				Effect.flip(call()).pipe(
+					Effect.provide(scripted({ status: 400, body: { code: 400, message } }).layer),
+					Effect.map((error) => (error.cause as Error).message),
+				);
+			assert.strictEqual(
+				yield* refusal("verifying signature"),
+				"Rekor answered with status 400 (code 400: verifying signature)",
+			);
+			for (const echo of [PAYLOAD, base64(PAYLOAD)]) {
+				assert.strictEqual(yield* refusal(`rejected ${echo}`), "Rekor answered with status 400");
 			}
 		}),
 	);

@@ -1,26 +1,20 @@
 // The Fulcio client: prove possession of an ephemeral key and get a short-lived
 // signing certificate bound to an OIDC identity.
 //
-// The request body holds the identity token, and core's `HttpClientError`,
-// its client span and a response decode error can all carry that body or an
-// echo of it. So no failure here keeps any of them: a failure's `cause` is a
-// sentence written in this file, a status number or a reason tag.
+// The request body holds the identity token, so a failure's `cause` is a
+// sentence written in this file or in `send.ts`, whose header says what a
+// failure may carry.
 
-import { ResponseBody } from "@effected/http";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as Base64Url from "effect/encoding/Base64Url";
-import type { HttpClientResponse } from "effect/http";
-import { FetchHttpClient, HttpClient, HttpClientError, HttpClientRequest } from "effect/http";
-import * as Option from "effect/Option";
+import type { HttpClient } from "effect/http";
+import { HttpClientRequest } from "effect/http";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import type { EphemeralKey } from "./ecdsa.js";
-
-/** The most of an answer that is read. A certificate chain is a few KiB. */
-const ANSWER_LIMIT = "1 MiB";
+import { send } from "./send.js";
 
 /**
  * Raised when no signing certificate could be had from Fulcio.
@@ -28,19 +22,13 @@ const ANSWER_LIMIT = "1 MiB";
  * @internal
  */
 export class FulcioFailure extends Schema.TaggedError<FulcioFailure>()("FulcioFailure", {
-	/** What went wrong. It never holds the request, the response or the identity token. */
+	/** What went wrong. It never holds the request or the identity token. */
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {
 		return "Failed to get a signing certificate from Fulcio";
 	}
 }
-
-/** A failed attempt, and whether sending the request again could help. */
-class Attempt extends Schema.TaggedError<Attempt>()("Attempt", {
-	detail: Schema.String,
-	transient: Schema.Boolean,
-}) {}
 
 const Claims = Schema.Struct({
 	email: Schema.optional(Schema.NullOr(Schema.String)),
@@ -79,74 +67,52 @@ const CertificateChain = Schema.Struct({
 	chain: Schema.Struct({ certificates: Schema.Array(Schema.String) }),
 });
 
+// Fulcio fills one of the two, and the other may be absent or null.
 const SigningCertificate = Schema.Struct({
-	signedCertificateEmbeddedSct: Schema.optional(CertificateChain),
-	signedCertificateDetachedSct: Schema.optional(CertificateChain),
+	signedCertificateEmbeddedSct: Schema.optional(Schema.NullOr(CertificateChain)),
+	signedCertificateDetachedSct: Schema.optional(Schema.NullOr(CertificateChain)),
 });
 
 const decodeAnswer = Schema.decodeUnknownResult(Schema.fromJsonString(SigningCertificate));
 
 const PEM_CERTIFICATE = /^\s*-----BEGIN CERTIFICATE-----([\s\S]*?)-----END CERTIFICATE-----\s*$/;
 
-/** The DER of the first certificate in Fulcio's answer. */
-const leafCertificate = (text: string): Result.Result<Uint8Array, string> => {
+/**
+ * A signing certificate in the two forms its readers take.
+ *
+ * @internal
+ */
+export interface LeafCertificate {
+	/** The PEM text exactly as Fulcio sent it. Rekor records these bytes. */
+	readonly pem: string;
+	/** The DER inside it. A bundle carries this. */
+	readonly der: Uint8Array;
+}
+
+/** The first certificate in Fulcio's answer. */
+const leafCertificate = (text: string): Result.Result<LeafCertificate, string> => {
 	const answer = decodeAnswer(text);
 	if (Result.isFailure(answer)) return Result.fail("Fulcio's answer is not a signing certificate");
 
 	const { signedCertificateEmbeddedSct: embedded, signedCertificateDetachedSct: detached } = answer.success;
-	const leaf = (embedded ?? detached)?.chain.certificates[0];
-	if (leaf === undefined) return Result.fail("Fulcio's answer holds no certificate");
+	const pem = (embedded ?? detached)?.chain.certificates[0];
+	if (pem === undefined) return Result.fail("Fulcio's answer holds no certificate");
 
-	const body = PEM_CERTIFICATE.exec(leaf)?.[1];
+	const body = PEM_CERTIFICATE.exec(pem)?.[1];
 	const der = body === undefined ? undefined : Result.getOrUndefined(Base64.decode(body.replace(/\s/g, "")));
-	return der === undefined || der.length === 0 ? Result.fail("Fulcio's certificate is not PEM") : Result.succeed(der);
+	return der === undefined || der.length === 0
+		? Result.fail("Fulcio's certificate is not PEM")
+		: Result.succeed({ pem, der });
 };
 
-const refused = (status: number) =>
-	new Attempt({ detail: `Fulcio answered with status ${status}`, transient: status >= 500 });
-
-/** An `HttpClientError` as a failed attempt, keeping its tag and status and nothing that holds the request. */
-const fromClientError = (error: HttpClientError.HttpClientError): Attempt =>
-	error.reason._tag === "StatusCodeError"
-		? // A client with `filterStatusOk` makes a failure of the answer.
-			refused(error.reason.response.status)
-		: new Attempt({
-				detail: `The request to Fulcio failed (${error.reason._tag})`,
-				transient: error.reason._tag === "TransportError",
-			});
-
-const readAnswer = (response: HttpClientResponse.HttpClientResponse): Effect.Effect<string, Attempt> =>
-	response.status < 200 || response.status >= 300
-		? Effect.fail(refused(response.status))
-		: ResponseBody.readLimitedText(response, { maxBytes: ANSWER_LIMIT }).pipe(
-				Effect.mapError((error) =>
-					HttpClientError.isHttpClientError(error)
-						? fromClientError(error)
-						: new Attempt({ detail: `Fulcio's answer could not be read (${error._tag})`, transient: false }),
-				),
-			);
-
-/** One request, within a scope that closes a connection whose answer is not read. */
-const send = (request: HttpClientRequest.HttpClientRequest) =>
-	Effect.gen(function* () {
-		const client = HttpClient.withScope(yield* HttpClient.HttpClient);
-		const init = Option.getOrUndefined(yield* Effect.serviceOption(FetchHttpClient.RequestInit));
-		const response = yield* client.execute(request).pipe(
-			Effect.mapError(fromClientError),
-			// A followed 307 or 308 would send the token on to the address it names.
-			Effect.provideService(FetchHttpClient.RequestInit, { ...init, redirect: "manual" }),
-		);
-		return yield* readAnswer(response);
-	}).pipe(Effect.scoped);
-
 /**
- * The leaf certificate, in DER, that Fulcio at `baseUrl` issues for `key` and
- * the identity in `token`.
+ * The leaf certificate that Fulcio at `baseUrl` issues for `key` and the
+ * identity in `token`.
  *
  * @remarks
- * A lost connection or a 5xx is retried twice, with a growing delay. Redirects
- * are refused. The requests are made with tracing off, since core's client
- * span would end holding the request and its body.
+ * The token is opened here and nowhere else in the package, for three uses: the
+ * claim the proof of possession signs is read from it, the request body carries
+ * it, and a refusal's message is checked against it before it is kept.
  *
  * @internal
  */
@@ -154,10 +120,11 @@ export const requestCertificate = (options: {
 	readonly baseUrl: string;
 	readonly token: Redacted.Redacted<string>;
 	readonly key: EphemeralKey;
-}): Effect.Effect<Uint8Array, FulcioFailure, HttpClient.HttpClient> =>
+}): Effect.Effect<LeafCertificate, FulcioFailure, HttpClient.HttpClient> =>
 	Effect.gen(function* () {
-		const { baseUrl, token, key } = options;
-		const subject = yield* Effect.fromResult(tokenSubject(Redacted.value(token))).pipe(
+		const { baseUrl, key } = options;
+		const token = Redacted.value(options.token);
+		const subject = yield* Effect.fromResult(tokenSubject(token)).pipe(
 			Effect.mapError((detail) => FulcioFailure.make({ cause: new Error(detail) })),
 		);
 		const proof = yield* key
@@ -166,7 +133,7 @@ export const requestCertificate = (options: {
 
 		const request = HttpClientRequest.post(`${baseUrl}/api/v2/signingCert`).pipe(
 			HttpClientRequest.bodyJsonUnsafe({
-				credentials: { oidcIdentityToken: Redacted.value(token) },
+				credentials: { oidcIdentityToken: token },
 				publicKeyRequest: {
 					publicKey: { algorithm: "ECDSA", content: key.publicKeyPem },
 					proofOfPossession: Base64.encode(proof),
@@ -174,16 +141,11 @@ export const requestCertificate = (options: {
 			}),
 		);
 
-		const text = yield* send(request).pipe(
-			Effect.retry({
-				schedule: Schedule.exponential("500 millis"),
-				times: 2,
-				while: (failure) => failure.transient,
-			}),
+		const text = yield* send({ name: "Fulcio", withheld: [token, ...token.split(".")] }, request).pipe(
 			Effect.mapError((failure) => FulcioFailure.make({ cause: new Error(failure.detail) })),
 		);
 
 		return yield* Effect.fromResult(leafCertificate(text)).pipe(
 			Effect.mapError((detail) => FulcioFailure.make({ cause: new Error(detail) })),
 		);
-	}).pipe(Effect.withTracerEnabled(false));
+	});

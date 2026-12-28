@@ -10,3 +10,26 @@ for each error, without the fields that can hold a secret or a child's output. T
 | `effected.sbom.Sbom.write` | Info | sealed | `packages/sbom/src/Sbom.ts` |
 | `effected.sbom.Sha256Digest.parse` | Info | sealed | `packages/sbom/src/InTotoStatement.ts` |
 | `effected.sbom.SigstoreSigner.sign` | Info | sealed | `packages/sbom/src/SigstoreSigner.ts` |
+
+## Metrics
+
+The metric instruments this package declares in `src/internal/metrics.ts`.
+
+| Name | Kind | Unit | Description | File |
+| --- | --- | --- | --- | --- |
+| `effected.sbom.http.duration` | histogram | `s` | Duration of one outbound HTTP request attempt, until its response headers arrive | `packages/sbom/src/internal/metrics.ts` |
+| `effected.sbom.http.requests` | counter | `{request}` | Outbound HTTP request attempts, by method and status class | `packages/sbom/src/internal/metrics.ts` |
+| `effected.sbom.http.retries` | counter | `{retry}` | Outbound HTTP request retries the signer performs, by method | `packages/sbom/src/internal/metrics.ts` |
+
+## Metric tags
+
+The tag keys each instrument is updated with, and each key's closed value set, read from `Metric.withAttributes`
+and the constructor's static attributes. A value the scanner cannot reduce to literals is listed as not read
+statically, with its source text.
+
+| Metric | Tag key | Values |
+| --- | --- | --- |
+| `effected.sbom.http.duration` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
+| `effected.sbom.http.requests` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
+| `effected.sbom.http.requests` | `status_class` | `2xx`, `3xx`, `4xx`, `5xx`, `error`, `cancelled` |
+| `effected.sbom.http.retries` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
