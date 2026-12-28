@@ -34,6 +34,7 @@
 		"ci:test:full": "CI=\"true\" EFFECTED_TEST_TIER=full EFFECTED_TEST_DEPTH=full vitest run --passWithNoTests",
 		"ci:test:hostile": "tsx lib/scripts/ci-hostile.ts",
 		"ci:test:slow": "CI=\"true\" tsx lib/scripts/test-builds.ts slow && CI=\"true\" EFFECTED_TEST_TIER=slow vitest run",
+		"ci:typecheck": "CI=\"true\" turbo run types:check --log-order=grouped --output-logs=errors-only --log-prefix=none",
 		"ci:version": "savvy changeset version",
 		"claude": "NODE_OPTIONS= claude --plugin-dir plugin/builds/claude",
 		"claude:debug": "NODE_OPTIONS= PLUGINFINITY_DEBUG=1 claude --plugin-dir plugin/builds/claude",
