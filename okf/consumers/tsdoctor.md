@@ -7,10 +7,10 @@ status: stable
 tags: [bundle, dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-08T22:56:47Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 199ae28c6b4db45d
+    body: 1e1597a926b2cc80
 ---
 
 # spencerbeggs/tsdoctor
@@ -65,7 +65,7 @@ two unpack roots — npm's `package/` and the release asset's `meta/` —
 behind one locator. The kit supplies the fetch and the cache; which
 artifact is authoritative is the bundle spec's own question.
 
-The pure document tier, at the seams a renderer cares about:
+The pure document layer, at the seams a renderer cares about:
 [`@effected/markdown`](../modules/markdown.md)'s
 `Markdown.parsePhrasingResult` replaced a full parse plus a `Paragraph`
 splice for prose cross-linking, and the package's MDX vocabulary has a

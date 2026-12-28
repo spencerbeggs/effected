@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 85e267f89b5a3d1f
+    body: f736334499ddec8b
 ---
 
 # tsconfig-json
@@ -25,9 +25,9 @@ x-okfit-integrity:
 
 A split into a pure schema package plus a boundary IO package was considered and rejected — see [tsconfig-json is one package, not two](../decisions/tsconfig-one-package-not-two.md). The two-layer instinct survives as **internal architecture**: pure schema and codec modules that never import `FileSystem`, and separate loader, resolver and discovery modules that do.
 
-## Tier and dependency posture
+## Dependency posture
 
-[Boundary tier](../glossary/library-tier.md). All file IO — loading, extends resolution, discovery — goes exclusively through core `FileSystem`/`Path` arriving via the `R` channel, and `PlatformError` flows through untranslated. `effect` is the only non-workspace peer; `jsonc` (the decode engine) and `walker` (upward traversal) are `workspace:^` peers mirrored by plain `workspace:*` devDependencies. The one runtime dependency is [`@effected/telemetry`](telemetry.md), which itself depends only on `effect`.
+All file IO — loading, extends resolution, discovery — goes exclusively through core `FileSystem`/`Path` arriving via the `R` channel, and `PlatformError` flows through untranslated. `effect` is the only non-workspace peer; `jsonc` (the decode engine) and `walker` (upward traversal) are `workspace:^` peers mirrored by plain `workspace:*` devDependencies. The one runtime dependency is [`@effected/telemetry`](telemetry.md), which itself depends only on `effect`.
 
 **Hard rule: zero `typescript` imports anywhere, including type imports.** The version-coupled enum mappings are owned as plain data (see [the numeric-enum codec](#the-numeric-enum-codec-data-not-typescript)); anything shaped like `ts.CompilerOptions` is typed structurally. No services, no layers: the package exposes effectful statics requiring `FileSystem`/`Path` in `R`, discharged once by the consumer's platform layer at the edge — there is no per-consumer state that would earn a `Context.Service`.
 

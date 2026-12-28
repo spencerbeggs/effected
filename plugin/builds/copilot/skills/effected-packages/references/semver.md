@@ -1,6 +1,6 @@
 # @effected/semver
 
-Strict SemVer 2.0.0 versions, ranges and comparators as Effect Schema classes — parse, compare, range matching, range algebra, and a version cache service. Pure tier: peers only on `effect`, one runtime dependency (`@effected/telemetry`, which itself depends only on `effect`), no IO. The kit's DX north star: everything is class-based statics and instance methods, no floating functions.
+Strict SemVer 2.0.0 versions, ranges and comparators as Effect Schema classes — parse, compare, range matching, range algebra, and a version cache service. Peers only on `effect`, one runtime dependency (`@effected/telemetry`, which itself depends only on `effect`), no IO. The kit's DX north star: everything is class-based statics and instance methods, no floating functions.
 
 ## Import
 
@@ -57,7 +57,7 @@ const version = parsed.success;
 
 **Never wrap `SemVer.parse` in `Effect.runSync` inside a `try`/`catch`.** It spins up a runtime for a pure string parse and flattens the typed `InvalidVersionError` into a thrown fiber failure that you then re-catch untyped — losing exactly the type information the schema exists to give you.
 
-The same policy holds across the kit's pure packages (`jsonc`, `yaml`, `toml`, `glob`, `markdown`, `spdx`, `templates`): grep for `parseResult` before concluding a boundary is Effect-only.
+The same policy holds across the kit's parsing packages (`jsonc`, `yaml`, `toml`, `glob`, `markdown`, `spdx`, `templates`): grep for `parseResult` before concluding a boundary is Effect-only.
 
 ## Usage
 

@@ -4,7 +4,7 @@ Two atomic writes, the read that feeds them, a locked read-modify-write over bot
 
 **Design doc:** `@./okf/modules/files.md`, load before changing the choreography or a ruling.
 
-**Tier: boundary.** `FileSystem` and `Path` are in `R`. `effect` is the only peer, the two dependencies are the pure `@effected/telemetry` (for `causeMessage`) and `@effected/source` (for `ByteOrderMark`), and there is no `node:` import. `@effected/memfs` is a devDependency for tests. Adopters take this as a regular `workspace:^` dependency.
+`FileSystem` and `Path` are in `R`. `effect` is the only peer, the two dependencies are the pure `@effected/telemetry` (for `causeMessage`) and `@effected/source` (for `ByteOrderMark`), and there is no `node:` import. `@effected/memfs` is a devDependency for tests. Adopters take this as a regular `workspace:^` dependency.
 
 ## Module layout
 

@@ -30,7 +30,7 @@ carrier -> {cli, mcp, lsp, ...front ends} -> engine -> [profiles] -> core
 ```
 
 Every edge points **down**. A higher role may depend on a lower one; a
-lower role never depends on a higher one, and two roles at the same tier
+lower role never depends on a higher one, and two roles at the same level
 never depend on each other.
 
 - **core** — the domain model. Zero opinions, no `node:*` imports, no

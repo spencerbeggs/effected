@@ -97,15 +97,15 @@ or nowhere. Presentation and interactive UI are in scope —
 `@./okf/decisions/cli-grows-presentation-layer.md` — Load when: deciding
 whether a capability belongs in this package.
 
-Tier: **boundary** for the root. No platform package, required or optional. The
+The root takes no platform package, required or optional. The
 moment `@effect/platform-node` appears here the package stops being usable from
-Bun and Deno for no benefit. `./ui` is integrated, but only for a consumer who
+Bun and Deno for no benefit. `./ui` brings `ink` and `react`, but only to a consumer who
 installs its optional peers — `@./okf/decisions/ui-tier-is-integrated-on-opt-in.md`
 — Load when: adding a dependency or a peer to this package.
 
 **Nothing in the kit may depend on this but an application or a companion.**
-The one kit package that does is `@effected/cli`, a tool package that carries no
-tier and imports only the boundary root, so nothing inherits a tier from `./ui`.
+The one kit package that does is `@effected/cli`, a tool package that imports
+only the root, so no library inherits the `./ui` peers.
 Same posture as `app`: the two are siblings, not layers — `app` is the control
 plane, `cli-kit` the presentation boundary, and neither imports the other.
 

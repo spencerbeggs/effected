@@ -1,8 +1,7 @@
 # @effected/plugin
 
 The carrier of the `effected` tool: installed so its two bins arrive, and exporting
-the authoring surface of a `schemastore.config.ts`. It is an application package rather than a library, so no
-library tier applies (the tool packages carry none, like the companions).
+the authoring surface of a `schemastore.config.ts`. It is an application package rather than a library.
 
 ## Install
 

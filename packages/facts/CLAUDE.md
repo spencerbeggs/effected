@@ -4,7 +4,7 @@ A memoized derivation graph: `FactGraph.make()` gives named sources, facts compu
 
 **Design doc:** `@./okf/modules/facts.md`. Load when: changing the contract, a fixed setting, loop detection or how members are released. The choice of engine is `@./okf/decisions/facts-over-effect-reactivity.md`.
 
-**Tier: pure.** `effect` is the only peer, there are no dependencies, and there is no `node:` import. `@effected/testing` is a devDependency for the test depth.
+`effect` is the only peer, there are no dependencies, and there is no `node:` import. `@effected/testing` is a devDependency for the test depth.
 
 ## Layout
 

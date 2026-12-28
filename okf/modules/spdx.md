@@ -8,10 +8,10 @@ resource: ../../packages/spdx
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 447c7e908a927b9a
+    body: cda143643bf9859e
 ---
 
 # @effected/spdx
@@ -25,13 +25,13 @@ format packages.
 
 Owning the grammar rather than depending on `spdx-expression-parse` is what
 keeps `@effected/package-json` free of a foreign CJS runtime edge, and
-therefore at boundary tier. That is the same move `@effected/toml` and
+therefore with no external runtime dependency. That is the same move `@effected/toml` and
 `@effected/glob` made: vendoring a grammar *is* the wrapper, under the
 kit's dependency policy.
 
-## Tier and dependencies
+## Dependencies and IO
 
-Pure tier, per [the tier taxonomy](../glossary/library-tier.md): no IO, no
+No IO, no
 services, no layers, no `R`. All inputs are strings, all outputs are values
 or typed errors. `effect` is the only peer, the one dependency is
 `@effected/telemetry` (which itself depends only on `effect`) and
@@ -248,8 +248,8 @@ never on the known-good catalog at module load.
 `@effected/package-json` delegates core SPDX expression validity to this
 package and nothing more. It keeps its npm-specific special cases —
 `UNLICENSED` and `SEE LICENSE IN <file>` — because those are npm semantics,
-not SPDX. The `workspace:^` edge does not lift package-json's tier: an edge
-to a pure package leaves the boundary-tier consumer at boundary, exactly as
+not SPDX. The `workspace:^` edge adds nothing to package-json's install: an edge
+to a package with no external dependency costs a consumer nothing, exactly as
 its semver and npm edges do.
 
 ## Testing

@@ -2,7 +2,7 @@
 
 Teaching page: [MCP servers](../../effect-cli-and-mcp/references/mcp.md).
 
-The boundary layer of an `effect/ai` MCP server: stdio wiring that keeps stdout the JSON-RPC wire, tool-failure shaping, strict-by-default toolkit registration, and JSON Schema input walkers for `Tool.dynamic` tools, the `ok: false` outcome envelope and idempotent replay for write tools, a Node-only `./node` stdout capture for in-process libraries, plus a `./testing` module of clients for driving a built server from a test. Tier: boundary. `effect` and `@effected/kit` are the only peers, and `@effected/source` and `@effected/telemetry` the only regular dependencies — no `@effect/platform*` package and no `console.*` call anywhere in `src/`, and no `node:` import outside `./node` (whose one module imports `node:async_hooks` and `node:stream`).
+The boundary layer of an `effect/ai` MCP server: stdio wiring that keeps stdout the JSON-RPC wire, tool-failure shaping, strict-by-default toolkit registration, and JSON Schema input walkers for `Tool.dynamic` tools, the `ok: false` outcome envelope and idempotent replay for write tools, a Node-only `./node` stdout capture for in-process libraries, plus a `./testing` module of clients for driving a built server from a test. `effect` and `@effected/kit` are the only peers, and `@effected/source` and `@effected/telemetry` the only regular dependencies — no `@effect/platform*` package and no `console.*` call anywhere in `src/`, and no `node:` import outside `./node` (whose one module imports `node:async_hooks` and `node:stream`).
 
 ## Import
 

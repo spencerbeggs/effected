@@ -1,6 +1,6 @@
 # @effected/package-json
 
-package.json parsing, editing, validation and file IO as Effect schemas. Boundary tier: no runtime dependency outside the kit; `@effected/npm`, `@effected/semver`, `@effected/spdx`, `@effected/jsonc`, `@effected/files` (atomic writes, bounded reads), `@effected/source` and `@effected/telemetry` come with it.
+package.json parsing, editing, validation and file IO as Effect schemas. No runtime dependency outside the kit; `@effected/npm`, `@effected/semver`, `@effected/spdx`, `@effected/jsonc`, `@effected/files` (atomic writes, bounded reads), `@effected/source` and `@effected/telemetry` come with it.
 
 ## Import
 

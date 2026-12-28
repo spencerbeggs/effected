@@ -8,10 +8,10 @@ resource: ../../packages/github-references
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 989d8c3e20ed123d
+    body: 8172eb565899bf62
 ---
 
 # @effected/github-references
@@ -36,9 +36,9 @@ The test before hosting the next pure vendor rule is not "does a client
 already link here" but "can the consumers most likely to re-derive it
 actually reach it".
 
-## Tier and dependencies
+## Dependencies and IO
 
-**Pure tier**, per [the tier taxonomy](../glossary/library-tier.md). `effect`
+It does no IO. `effect`
 is the only peer; zero regular dependencies, no services, no layers, no `R`
 anywhere, `"sideEffects": false`. The inline and bare-line dialects are regex
 and string work; everything in `ClosingList.ts` is a regex-free character

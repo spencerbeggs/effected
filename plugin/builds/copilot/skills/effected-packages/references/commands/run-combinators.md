@@ -100,7 +100,7 @@ alone can't pass by accident.
 
 **Not in `Run`, with named homes elsewhere:** signalling a bare pid later —
 no handle survives an Actions main→post process boundary, and the signal
-call needs a process-global import a boundary package may not take; home is
+call needs a process-global import a main entry may not take; home is
 `@effected/github-actions`'s `DetachedProcess`, see [action state and secrets](../../../actions/references/state-and-secrets.md).
 A detached child's output goes to a log file with core alone: `stdout` and
 `stderr` on `ChildProcess.CommandOptions` take the descriptor of a file you

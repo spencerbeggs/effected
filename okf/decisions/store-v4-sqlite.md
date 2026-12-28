@@ -12,10 +12,10 @@ sources:
     resource: ../../packages/store/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-05T17:44:20Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: e4a37e3c8d2b5790
+    body: 2cc9ca23e5c8239e
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -77,7 +77,7 @@ a hand-rolled reversible ledger engine instead.
 ## Consequences
 
 `@effect/sql-sqlite-node` is store's one runtime dependency and is what
-makes it [integrated tier](../glossary/library-tier.md) — see
+makes it integrated tier — see
 [store is named for its primitive](store-named-for-primitive.md) for why
 that dependency does not become the package's name. Every consumer of
 store becomes tier 3 in turn, which is the reasoning behind

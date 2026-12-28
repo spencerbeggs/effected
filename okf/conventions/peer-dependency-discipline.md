@@ -12,10 +12,10 @@ sources:
     resource: ../../pnpm-workspace.yaml
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T19:44:24Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 4b93b393a0c4198a
+    body: c154a8584d70f104
 ---
 
 # Peer-dependency discipline
@@ -138,7 +138,7 @@ Whether an edge is a peer or a regular dependency
 is decided per edge at design time — that choice is about the
 shared-instance contract, not the version range. Floating the regular
 edges too, not only the peers, lets a consumer's paths dedupe onto one
-sibling copy, which matters where an integrated package surfaces a
+sibling copy, which matters where a package with external dependencies surfaces a
 sibling's types across its own public API.
 
 `^` and `~` resolve identically for every package in this kit today. At

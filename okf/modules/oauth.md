@@ -66,19 +66,19 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: b65146bf085abdd3
+    body: 7cc85d4503dd81f3
 ---
 
 # `@effected/oauth`
 
 `@effected/oauth` signs a person in from a program that acts for them and cannot keep a secret: the authorization-code flow with PKCE, refresh and revocation.[^issue-1792] [`oidc`](oidc.md) and [`jwt`](jwt.md) are the other side of that exchange, where a server reads and verifies tokens.
 
-## Tier and dependencies
+## Dependencies and IO
 
-Boundary tier: `HttpClient`, `Digest`, `SecureRandom` and, for `./node`, `ChildProcessSpawner`, `FileSystem`, `Path` and `Aead` come from `R`. `effect` is the only peer. The root's regular dependencies are [`http`](http.md), [`crypto`](crypto.md) and [`telemetry`](telemetry.md). No Node module is reachable from the root or `./testing`, and neither is [`files`](files.md) or [`commands`](commands.md): what needs them belongs behind `./node`. `__test__/entrypoints.test.ts` holds that per entry, that the root does not reach `./testing`, and that `./node` imports no platform package.[^owner] `files` writes and locks the store's file, and `commands` runs the keychain programs.
+`HttpClient`, `Digest`, `SecureRandom` and, for `./node`, `ChildProcessSpawner`, `FileSystem`, `Path` and `Aead` come from `R`. `effect` is the only peer. The root's regular dependencies are [`http`](http.md), [`crypto`](crypto.md) and [`telemetry`](telemetry.md). No Node module is reachable from the root or `./testing`, and neither is [`files`](files.md) or [`commands`](commands.md): what needs them belongs behind `./node`. `__test__/entrypoints.test.ts` holds that per entry, that the root does not reach `./testing`, and that `./node` imports no platform package.[^owner] `files` writes and locks the store's file, and `commands` runs the keychain programs.
 
 ## Modules
 

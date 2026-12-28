@@ -6,10 +6,10 @@ status: stable
 tags: [compat, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 4d71df942c08b36e
+    body: e158c31cd8fbb816
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -83,4 +83,4 @@ A consumer that holds a stronger-typed value (an `SpdxExpression`, a
 neither package needs to change to support that consumer. The package's
 dependency graph stays at zero `@effected/*` edges, which is itself
 evidence, on a spot-check, that the tier-purity claim in [the schema-org
-Module](../modules/schema-org.md#tier-and-dependencies) holds.
+Module](../modules/schema-org.md#dependencies-and-io) holds.

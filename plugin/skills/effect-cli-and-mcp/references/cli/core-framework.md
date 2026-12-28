@@ -49,7 +49,7 @@ convention applies to `Config` (`Config.String`/`Int`/`Boolean`/`Redacted`/
 `effect/http` carries `HttpClient` and `FetchHttpClient`.
 **`FetchHttpClient.layer` is `Layer<HttpClient>` with no error channel and no
 requirements** — it needs no platform package at all, so an HTTP-calling CLI does
-not become integrated tier on the HTTP client's account.
+not take a platform dependency on the HTTP client's account.
 
 ## `Flag.Boolean` has no implicit `false` — omission is `MissingOption`
 
@@ -127,7 +127,7 @@ validated command with the whole union, or pass the final handler to
 A check inside the handler runs after the command has started, and its failure
 is the handler's error, not a usage error.
 
-## `Command.Environment` — the fact that decides your package tier
+## `Command.Environment` — the fact that decides your package's dependencies
 
 ~~~ts
 import type { Command } from "effect/cli"
@@ -149,8 +149,8 @@ almost none of them for Node:**
 | `ChildProcessSpawner` | the contract and the `ChildProcess` command values, but **no layer** — see below |
 
 So a CLI you actually intend to run needs `@effect/platform-node` for the real
-`Terminal` / `FileSystem` / `Stdio` implementations. **That is what makes a CLI
-package integrated tier**, not pure — and it is a structural fact about core, not
+`Terminal` / `FileSystem` / `Stdio` implementations. **That is what gives a CLI
+package an external dependency** — and it is a structural fact about core, not
 a naming detail you can design around. Budget for the dependency at design time;
 do not discover it when the first `Effect.provide` fails to typecheck.
 
@@ -178,6 +178,6 @@ modules (`process/index.ts`):
 What core does **not** ship is a **layer** for `ChildProcessSpawner` — the
 contract is declared, the Node implementation is not (it arrives with
 `NodeServices.layer` from `@effect/platform-node`). That is the same structural
-class of gap as `Terminal`, with the same tier consequence for a CLI that
+class of gap as `Terminal`, with the same dependency consequence for a CLI that
 actually shells out. Requiring `ChildProcessSpawner` in `R` is free; taking
 `@effect/platform-node` as a dependency edge is not.

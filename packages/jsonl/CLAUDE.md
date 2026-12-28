@@ -15,7 +15,7 @@ entry point to two children:
 - `@./okf/interfaces/jsonl-slice.md` — Load when: working
   on `Slice`, `query`/`changes`/`projection`, or the read economy.
 
-## Tier: boundary
+## Dependencies and IO
 
 `effect` is the only peer. **Two runtime dependencies, the pure `@effected/telemetry` (for
 `causeMessage`) and `@effected/source` (for `ByteOrderMark`), and no other `@effected/*` edge.** `FileSystem` and `JournalWatcher` are required in `R`; `Path` is not —
@@ -27,8 +27,8 @@ through every write and read path **untranslated** rather than being wrapped.
 **The root never imports `node:*`.** The one platform surface is the
 `./node` subpath (`src/node.ts` → `NodeJournalWatcher`, `JournalFile`): Node-only, read
 per entrypoint like `@effected/cli-kit`'s `./ui`. It adds no package — only the
-`node:fs` built-in — so it does not make the package integrated by
-`okf/glossary/library-tier.md`; it does make that entry unusable off Node.
+`node:fs` built-in — so it adds no external dependency;
+it does make that entry unusable off Node.
 `__test__/entrypoints.test.ts` holds the boundary: nothing reachable from
 `src/index.ts` imports `node:*` or the Node watcher, with positive controls.
 `node.ts` names root types through `import type * as Jsonl from

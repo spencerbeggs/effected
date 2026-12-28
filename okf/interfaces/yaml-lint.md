@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/YamlLint.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T00:19:09Z
+  at: 2026-12-28T18:52:35Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:11.119Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-10T01:35:52Z
 x-okfit-integrity:
   generated:
-    body: c544b9520a636626
+    body: eaeef2dc1de97dd1
   verified:
     by: human:spencer
     at: 2026-12-10T01:35:52Z
@@ -31,7 +31,7 @@ x-okfit-integrity:
 
 # @effected/yaml lint system
 
-A yamllint-class lint system inside pure-tier [`@effected/yaml`](../modules/yaml.md):
+A yamllint-class lint system inside [`@effected/yaml`](../modules/yaml.md):
 a public positioned token stream, a rule engine whose first built-in rule is
 parse-validity, surgical comment-safe autofix, and config inference that
 reads a corpus's existing style back out as a config. It lives in
@@ -59,18 +59,18 @@ engine underneath is unchanged.
 
 ## The governing constraint: the pure half only
 
-The lint system stays inside pure-tier `@effected/yaml`: the rule engine,
+The lint system stays inside `@effected/yaml`, which does no IO: the rule engine,
 the built-in rule catalog, and a config *schema* — a validating
-`Schema.Struct`, not a config-file loader. Everything with a tier smell
-belongs to a later, separate boundary or integrated package, or to the
+`Schema.Struct`, not a config-file loader. Everything that does IO
+belongs to a later, separate package, or to the
 host: file discovery, config-file loading, reading and writing files, a
 CLI, and autofix-to-disk.
 
-This is the load-bearing decision — see [the no-second-tier-violation
+This is the load-bearing decision — see [the pure-half-only
 Decision](../decisions/yaml-lint-pure-half-only.md). A pure package that owns
 its parser must not also own its runner. The pure engine stays pure —
 strings in, diagnostics or edits out — and the runner is someone else's
-tier.
+job.
 
 ## The four verbs, composed
 

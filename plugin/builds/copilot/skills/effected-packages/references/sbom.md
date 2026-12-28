@@ -2,7 +2,7 @@
 
 Supply-chain artifacts as Effect schemas: a CycloneDX 1.6 SBOM emitter, the
 NTIA minimum-elements report, in-toto Statement v1, the SLSA Provenance v1
-predicate, and Sigstore DSSE signing. **Integrated tier**, but only barely and
+predicate, and Sigstore DSSE signing. **External runtime dependencies**, but only barely and
 only in one module: `@sigstore/sign` and `@sigstore/bundle` are real runtime
 dependencies — this is cryptography against Fulcio and Rekor, and
 re-implementing it would be a security defect rather than a bug — while every

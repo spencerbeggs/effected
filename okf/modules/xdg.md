@@ -15,15 +15,15 @@ sources:
     resource: ../../packages/xdg/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: f9caf7e55469a52a
+    body: 6b1d84349e41ade4
 ---
 
 # xdg
 
-## Purpose and tier
+## Purpose
 
 `@effected/xdg` is XDG Base Directory resolution. Its one job is to turn
 the environment into paths: read the XDG Base Directory environment, map
@@ -31,8 +31,7 @@ it onto a platform, namespace it for an application, create the
 directories on demand, and expose that as a config-file resolver chain.
 No database, no cache, no format parsing.
 
-**Boundary tier** — see [the library-tier glossary
-entry](../glossary/library-tier.md). IO happens exclusively through
+IO happens exclusively through
 `effect` core's `FileSystem` and `Path`, arriving via the `R` channel
 from the consumer's platform layer, so there is no `@effect/platform`
 peer and no platform-node devDependency even in
@@ -41,8 +40,7 @@ tests.[^xdg-package-json] `peerDependencies` is `effect`,
 `@effected/jsonc`, `@effected/toml` and `@effected/yaml`, which those two
 bring into the closure; the **one runtime dependency** is
 [`@effected/telemetry`](telemetry.md), which itself depends only on `effect`. The two
-direct workspace edges, `walker` and `config-file`, are boundary→boundary
-and therefore non-propagating; the other four are pure-tier peers that
+direct workspace edges, `walker` and `config-file`, bring no external dependency; the other four are peers that
 complete the closure. `walker` depends on nothing, keeping the graph acyclic,
 and `config-file` is a peer rather than a regular dependency because the
 bridge exposes config-file's types in xdg's own public signatures, so a

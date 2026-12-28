@@ -35,7 +35,7 @@ Durable project knowledge lives as OKF concepts under `okf/`, not in prose here.
 
 ### Detail folded into the bundle
 
-- Package roster with tiers and provenance → `okf/project.md` — Load when: choosing which package owns a capability, or checking a package's tier or scope.
+- Package roster with provenance → `okf/project.md` — Load when: choosing which package owns a capability, or checking a package's scope.
 - The `effected` tool's build commands, config and artifacts (`effected package build`, `effected action build`, `effected action init`, the `package_build`, `action_build` and `action_init` MCP tools, every `effected.toml` key, `dist/prod`, `targets.json`, `issues.json`, the journals and who reads each) → `okf/interfaces/build-commands.md`, `okf/interfaces/effected-toml.md`, `okf/interfaces/build-artifacts.md` — Load when: changing `packages/cli/src/commands/{package,action}`, `packages/engine/src/build`, `packages/mcp/src/tools/{package,action}.ts` or a load-bearing bundler output, or reading a build's result.
 - Build and test mechanics (turbo/bundler pipeline, typechecking, vitest pre-build and gates, turbo cache keys, the fast, e2e, okf, slow, hostile and full test tiers and their shards, test depth, the private `@effected/testing` kit, what the pull request run costs) → `okf/modules/workspace.md`, `okf/conventions/build-through-turbo-only.md`, `okf/conventions/testing-standards.md`, `okf/conventions/evidence-ladder.md`, `okf/conventions/state-the-reason-when-a-gate-count-moves.md`, `okf/gotchas/root-workspace-devdeps-hash.md`, `okf/decisions/build-task-hash-inputs.md`, `okf/decisions/vitest-test-tiers.md`, `okf/modules/testing.md`, `okf/measurements/ci-test-duration.md`, `okf/measurements/corpus-sample-test-time.md` — Load when: asking how the turbo/bundler pipeline, typechecking or the vitest setup actually works, editing the root `package.json`'s dependencies or `turbo.json`'s inputs, reading a CI run with no cache hits, adding a test file to `SLOW_TESTS`, `BUILD_READING_TESTS` or `OKF_TESTS`, naming a test file `.hostile`, `.parity`, `.corpus` or `.property`, writing a growth check, or reading a Hostile Tests, Slow Tests or Full-Depth Tests run.
 - Dependency catalogs and peer closure → `okf/modules/workspace.md`, `okf/conventions/peer-dependency-discipline.md`, `okf/conventions/one-resolved-effect-copy.md`, `okf/gotchas/expected-peers-check-occupant.md` — Load when: reading a `pnpm peers check` warning, or touching catalogs and peer declarations.
@@ -63,7 +63,7 @@ The roster (libraries, the companion `pnpm-plugin-effected`, and the four `effec
 
 ### Package context files
 
-Each package has its own `CLAUDE.md` and documents itself. Read it before working there; do not duplicate its content here. The roster of all 59 — what each one is, and the parenthetical tier tag every **library** carries (pure / boundary / integrated, per `okf/glossary/library-tier.md`) — lives in `okf/project.md`'s packages table. Load it when: choosing which package owns a capability, or checking a package's tier or scope before working in it.
+Each package has its own `CLAUDE.md` and documents itself. Read it before working there; do not duplicate its content here. The roster of all 59, and what each one is, lives in `okf/project.md`'s packages table. Load it when: choosing which package owns a capability, or checking a package's scope before working in it.
 
 ## Build Pipeline
 

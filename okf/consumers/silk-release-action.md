@@ -7,13 +7,13 @@ status: stable
 tags: [ci, release]
 generated:
   by: okfit/claude-code
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-28T18:52:35Z
 sources:
   - id: repo
     resource: "https://github.com/savvy-web/silk-release-action"
 x-okfit-integrity:
   generated:
-    body: da7576ca3f047807
+    body: c81f51228182fd3a
 ---
 
 # silk-release-action
@@ -101,8 +101,8 @@ pipeline: the ordering is release policy, and the pieces are not.
    a bundler metadata folder into a byte-reproducible artifact, and nothing
    has yet needed that badly enough to justify a kit package for it. The
    kit itself makes an equivalent `tar` shell-out reading a published
-   package back, deliberately, to keep that surface at boundary tier — an
-   archive package would have to justify its own tier before it justified
+   package back, deliberately, to keep an archive dependency out of `npm`: an
+   archive package would have to justify its own dependency before it justified
    its API.
 2. **The supply-chain surface has one consumer.** `@effected/sbom`'s shape
    is validated by this pipeline alone. A second consumer is the only thing

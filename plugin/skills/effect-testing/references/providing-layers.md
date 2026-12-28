@@ -143,12 +143,12 @@ eagerly logs calls that never executed — `layerNoop({ readFileString: (p) => {
 calls.push(p); … } })` records a read that was only *described*. Worked probe →
 [false-greens.md](./false-greens.md).
 
-## A boundary-tier package tests real IO with no platform package
+## A package that does IO tests it for real with no platform package
 
 `Path.layer` comes from `effect` core and is the POSIX `Path` only (`/`
 separator, POSIX semantics): provide it in tests, never in code under `src/`,
 where it would give Windows users POSIX paths. The filesystem double is
-`@effected/memfs`, a pure package with no `node:*` import. So a package such as
+`@effected/memfs`, a package with no `node:*` import. So a package such as
 `@effected/walker` tests filesystem behavior with zero `@effect/platform-node`
 devDependency:
 

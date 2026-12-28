@@ -7,7 +7,7 @@ renderer when the same parameters were already rendered.
 **Design doc:** `@./okf/modules/images.md` — load before changing behavior; it is
 the contract this package implements.
 
-## Tier: boundary
+## Dependencies and IO
 
 `effect` is the only peer. **Two runtime dependencies, `@effected/crypto`
 (`workspace:^`, for its `Sha256Hex` schema) and `@effected/telemetry` (for

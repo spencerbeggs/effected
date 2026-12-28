@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/schemastore/src/SchemaValidator.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-06T01:55:28Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: f56c84b0ccdf21ab
+    body: 8d997a623d8a17d3
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -99,7 +99,7 @@ the `SchemaValidator` service, `SchemaValidatorShape`,
 `noop`, `makeTest` and `layerTest`.[^schema-validator] `ajv` and
 `ajv-formats` leave its dependencies; `@effected/semver` is its only
 runtime dependency.[^library-package-json] Under
-[R1](../conventions/dependency-policy.md#r1--tiers-1-and-2-take-no-external-runtime-dependencies)
+[R1](../conventions/dependency-policy.md#r1-external-runtime-dependencies-are-a-recorded-decision)
 that is a boundary package, and the tier flips back.
 
 The engine package is an application package with no library tier:

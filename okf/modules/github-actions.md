@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: badcecbef2d4f2c8
+    body: b3c37d6a1a281581
 ---
 
 # github-actions
@@ -37,15 +37,15 @@ storage and provisioning ([`actions-storage`](../interfaces/actions-storage.md))
 the reporting suite ([`actions-reporting`](../interfaces/actions-reporting.md))
 and the attestation seam ([`actions-attestation`](../interfaces/actions-attestation.md)).
 
-## Tier and dependencies
+## Dependencies and IO
 
-Integrated tier by construction, and the one package in the kit where
+This is the one package in the kit where
 `@effect/platform-node` is a required peer — see
 [the platform-node peer decision](../decisions/platform-node-peer-in-one-package.md).
 A GitHub Action always compiles into a Node process on a GitHub-provided
 runner, so there is no second platform to abstract over.
 
-Two consequences follow from that tier that the rest of the kit does not
+Two consequences follow from that peer that the rest of the kit does not
 get: a direct `node:` import is sanctioned here, and the platform layer is
 composed here rather than left to the consumer, which is the point of
 `Action.run`. **Sanctioned is not unlimited** — the list is closed and

@@ -1,6 +1,6 @@
 # @effected/yaml
 
-YAML 1.2 parsing, editing and formatting as Effect schemas. Inputs are strings; outputs are values, documents, edits, streams or typed errors. Pure tier: peers only on `effect`, with one regular dependency on the dependency-free `@effected/source` for positions; the lex→CST→compose→stringify engine is vendored from the `yaml` npm package with attribution — never add `yaml` itself as a dependency alongside it.
+YAML 1.2 parsing, editing and formatting as Effect schemas. Inputs are strings; outputs are values, documents, edits, streams or typed errors. No IO: peers only on `effect`, with one regular dependency on the dependency-free `@effected/source` for positions; the lex→CST→compose→stringify engine is vendored from the `yaml` npm package with attribution — never add `yaml` itself as a dependency alongside it.
 
 ## Import
 

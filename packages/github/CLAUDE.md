@@ -3,14 +3,14 @@
 Typed GitHub REST and GraphQL over the package's own transport and the
 application's `HttpClient`, typed by `@octokit/types` (types only), with App
 auth, one resource service per GitHub noun, and the configuration-write half.
-**Integrated tier** — it owns GitHub's transport and semantics so nothing
+It owns GitHub's transport and semantics so nothing
 downstream has to, and no `@octokit/*` package runs.
 
 Durable knowledge lives in the bundle, not here. Start at
 `okf/modules/github.md` and load the child a task needs:
 
-- `okf/modules/github.md` — Load when: starting any work here. Tier and
-  dependency table, why `@octokit/rest` / `@octokit/auth-app` are absent and
+- `okf/modules/github.md` — Load when: starting any work here. The dependency
+  table, why `@octokit/rest` / `@octokit/auth-app` are absent and
   the sealed-box primitives are confined, the measured bundle-reachability invariant,
   module topology, the per-call `Repo` coordinate, Actions decoupling, the
   test harnesses and the fixture client's contract.

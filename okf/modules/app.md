@@ -15,15 +15,15 @@ sources:
     resource: ../../packages/app/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-06T20:09:15Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 0c34467b22122cce
+    body: bdb99d41a69e50fa
 ---
 
 # app
 
-## Purpose and tier
+## Purpose
 
 `@effected/app` is the thin composition layer that wires
 [xdg](xdg.md), [config-file](config-file.md) and [store](store.md) into
@@ -36,16 +36,15 @@ error class, and it **re-exports nothing** — see
 [app is composition, not an umbrella](../decisions/app-is-composition-not-umbrella.md).
 The entire public surface is layer factories, one config preset and one
 type alias. **Nothing may depend on `@effected/app`**: a library taking
-an application control plane as a dependency would drag tier 3 into its
+an application control plane as a dependency would drag the SQLite driver into its
 consumers' trees, the exact leak [the dependency
 policy](../conventions/dependency-policy.md)'s R2 exists to prevent. This
 package sits at the top of the dependency graph.
 
-**Integrated tier by R2 alone**: `@effected/store` is tier 3 through
-`@effect/sql-sqlite-node`, and tier 3 propagates. The package has **zero
+It carries `@effect/sql-sqlite-node` through `@effected/store` alone ([R2](../conventions/dependency-policy.md)). The package has **zero
 external runtime dependencies of its own** and does no IO the three
-packages beneath it do not already do — its tier is inherited, not
-earned.[^app-package-json] `peerDependencies` is `effect` plus
+packages beneath it do not already do — the driver is inherited, not
+its own.[^app-package-json] `peerDependencies` is `effect` plus
 `@effected/xdg`, `@effected/store`, `@effected/config-file` and
 `@effected/memfs` (and the closure peers those require); `dependencies`
 is empty. The workspace edges are **peers, not regular dependencies**,
@@ -59,10 +58,10 @@ so a peer. It is an **optional** peer, reached only from the `./testing`
 entrypoint, so the root never loads it and a consumer that uses `AppTest`
 adds memfs as a devDependency → [app's test layer lives behind
 ./testing](../decisions/app-testing-entrypoint.md). It is
-tier-neutral under [the dependency policy](../conventions/dependency-policy.md):
+free of new external dependencies under [the dependency policy](../conventions/dependency-policy.md):
 memfs is pure, with zero `@effected/*` edges by
 [law](../decisions/memfs-zero-effected-edges.md), so R1 is untouched, and
-this package is integrated already, so R2 adds nothing. Direction is
+this package already carries the SQLite driver, so R2 adds nothing. Direction is
 acyclic and one-way: app → {xdg, store, config-file, memfs}.
 `@effect/platform-node` is a devDependency for the real-filesystem
 integration tests only.

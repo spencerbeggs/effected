@@ -5,18 +5,18 @@ XDG Base Directory resolution. Eleventh migration, and the XDG half of the
 
 **Design doc:** `@./okf/modules/xdg.md`
 
-## Tier: boundary
+## Dependencies and IO
 
 `effect`, `@effected/walker` and `@effected/config-file` are the peers, plus
 `@effected/glob`, `@effected/jsonc`, `@effected/toml` and `@effected/yaml`, which
 those two bring into the closure; the **one runtime dependency** is `@effected/telemetry` (which itself depends only on `effect`). IO goes through `effect`-core `FileSystem` and
 `Path`, arriving via the `R` channel. The two direct workspace edges (`walker`,
-`config-file`) are boundary→boundary, and tier 2 does not propagate (R3); the
-other four are pure-tier peers that complete the closure, so xdg's consumers pay
+`config-file`) bring no external dependency (R2); the
+other four are peers that complete the closure, so xdg's consumers pay
 nothing for them.
 
-**xdg does NOT depend on `@effected/store`, and must not.** Store is integrated
-tier; depending on it would propagate (R2) and drag `@effect/sql-sqlite-node`
+**xdg does NOT depend on `@effected/store`, and must not.** Store carries a SQLite
+driver; depending on it would propagate (R2) and drag `@effect/sql-sqlite-node`
 into every consumer. That split is the whole reason this package is small. The
 glue that wires an `AppDirs` path into a `Store` belongs in `@effected/app`.
 

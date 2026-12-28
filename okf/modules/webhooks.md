@@ -25,19 +25,19 @@ sources:
     title: "InboundRequest and the verification-failure status mapping"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: ab34a26cf7fbfc40
+    body: 89fd0313d5671f13
 ---
 
 # `@effected/webhooks`
 
 `@effected/webhooks` verifies that an inbound webhook delivery was signed by the sender it claims to come from. It lifts the signature schemes out of the `savvy-web/build` intake service, which implemented each vendor's scheme over its own `node:crypto` HMAC helpers, into one platform-free package built on [`crypto`](crypto.md).[^owner][^intake-vendors]
 
-## Tier and dependencies
+## Dependencies and IO
 
-Boundary tier, with no `node:` import, so a verifier runs in a Node service or a Workers handler alike. It depends on [`crypto`](crypto.md) as a regular dependency, since that is a pure-function package with no shared-instance contract, and on [`telemetry`](telemetry.md); `peerDependencies` is `effect`. It takes no HTTP framework: the input is plain data, so it works under core `effect/http`, a Workers `Request`, or a test. Every preset's HMAC and secret comparison runs on core's `Mac.Mac` through `crypto`, so every `verify` requires `Mac.Mac` in `R`, per [the backend split](../decisions/crypto-backends.md): a consumer provides `Mac.layerWebCrypto` with `SecureRandom.layerWebCrypto`, or `NodeCrypto.layerMac`.
+There is no `node:` import, so a verifier runs in a Node service or a Workers handler alike. It depends on [`crypto`](crypto.md) as a regular dependency, since that is a pure-function package with no shared-instance contract, and on [`telemetry`](telemetry.md); `peerDependencies` is `effect`. It takes no HTTP framework: the input is plain data, so it works under core `effect/http`, a Workers `Request`, or a test. Every preset's HMAC and secret comparison runs on core's `Mac.Mac` through `crypto`, so every `verify` requires `Mac.Mac` in `R`, per [the backend split](../decisions/crypto-backends.md): a consumer provides `Mac.layerWebCrypto` with `SecureRandom.layerWebCrypto`, or `NodeCrypto.layerMac`.
 
 ## What stays with the caller
 

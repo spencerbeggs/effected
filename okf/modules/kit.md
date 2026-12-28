@@ -9,10 +9,10 @@ x-okfit-layer: pure
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: af291b546a1e3855
+    body: 7a85b344d5f71956
 ---
 
 # @effected/kit
@@ -242,9 +242,9 @@ Its contract:
   `effect`. A launcher that wants the shared words passes
   `guard.useFormat(ErrorText.of)` once its graph has loaded.
 
-## Tier and dependency rules
+## Dependency rules
 
-[Pure tier](../glossary/library-tier.md): `effect` is the only peer, and there are two regular dependencies:
+`effect` is the only peer, and there are two regular dependencies:
 [`@effected/source`](source.md), the terminal character classes
 `UntrustedText` shares with `github-commands` and `git`, from a package that
 depends on nothing, and [`@effected/telemetry`](telemetry.md), the

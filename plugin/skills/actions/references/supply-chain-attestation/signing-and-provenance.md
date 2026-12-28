@@ -46,7 +46,7 @@ contract service** — there is nothing to swap and no IO to invert.
 
 Signing needs a workload identity token. Issuing one needs the Actions
 runtime (a platform HTTP client reading `ACTIONS_ID_TOKEN_REQUEST_URL`),
-which lives in `@effected/github-actions` — an integrated package with a
+which lives in `@effected/github-actions` — a package with a
 **required** `@effect/platform-node` peer. `@effected/sbom` must not take
 that edge, so the dependency is inverted, joining `@effected/npm`'s
 `CatalogResolver` and `@effected/commands`' `LocalExec`. The contract lives

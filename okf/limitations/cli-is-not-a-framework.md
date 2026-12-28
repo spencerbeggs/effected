@@ -8,10 +8,10 @@ x-okfit-bounds: ../modules/cli-kit.md
 tags: [dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-02T15:49:39Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 7474d4aca94a18f3
+    body: 08f18a1edcbba271
 ---
 
 # @effected/cli-kit is not a CLI framework
@@ -32,7 +32,7 @@ input.
 
 ## Why this is acceptable
 
-`@effected/cli-kit` is boundary tier and scoped narrowly to presentation: how
+`@effected/cli-kit` does IO through core contracts and is scoped narrowly to presentation: how
 output reaches a human, how a failure is reported, and how a schema issue
 renders into a sentence. Adding a parser or an interactive-UI dependency
 would move it off that scope and, in the platform-package case, would make

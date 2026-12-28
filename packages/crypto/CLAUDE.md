@@ -4,7 +4,7 @@ HMAC, message digests (`Hash`, the digest counterpart to `Hmac.sign`, sharing it
 
 **Design doc:** `@../../okf/modules/crypto.md` — load before changing behavior; it is the contract this package implements. Backends: `okf/decisions/crypto-backends.md`. Known edge: `okf/limitations/constant-time-compare.md`.
 
-## Tier: boundary
+## Dependencies and IO
 
 `effect` is the only peer. **The one runtime dependency is `@effected/telemetry` (which itself depends only on `effect`), and there is no `node:` import anywhere under `src/`.** Every HMAC goes through core `Mac.Mac` (`effect/crypto`), required in `R` — `Hmac`, `ConstantTime.secretsEqual` (blinds with `Mac.generateKey(Mac.hmacSha256)` + `sign`, checks with `Mac.verify`) and SigV4's key derivation; never `crypto.subtle` directly. Every digest of a payload goes through core `Digest.Digest`, required in `R` — never `subtle.digest`. Byte comparison is core `Mac.timingSafeEqual` or `Mac.verify`; never hand-roll the loop. The error channel is core's `CryptoError` (`effect/crypto`); this package defines no crypto error of its own, and does not re-export core's. On the WebCrypto layers a runtime with no `crypto.subtle` **dies** rather than failing. WebCrypto calls are truly asynchronous; say so in the `@remarks` of anything that awaits one on `Mac.layerWebCrypto`. Hex and base64 are core `effect/encoding`; never hand-roll them. Tests provide `Mac.layerWebCrypto` with `SecureRandom.layerWebCrypto` (and may cross-check on `NodeCrypto.layerMac`); tests may use `node:crypto`, `src/` may not.
 

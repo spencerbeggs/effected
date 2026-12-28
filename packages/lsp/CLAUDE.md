@@ -13,7 +13,7 @@ whatever the consumer serves the protocol with (okfit's `okfit-lsp` runs
 surface, the framing rules, or the probe's lifecycle sequence.
 `okf/modules/lsp.md` stays `status: draft` until the user verifies it.
 
-## Tier: boundary — no exceptions in `src/`
+## No platform imports in `src/`
 
 The main entry does no IO of its own: `LspStdio` returns an Effect for the
 caller's `runMain` and a `Runtime.Teardown`, and takes the process as a

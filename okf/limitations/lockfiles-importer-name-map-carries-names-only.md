@@ -8,10 +8,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 1c99fe44582c83f5
+    body: a72e306a02cfcec9
 ---
 
 # The importer-name map carries names only
@@ -26,7 +26,7 @@ After the rewrite, the resolved packages carry their correct real names, but eac
 
 ## Why this is acceptable
 
-`Lockfile.parse` only has the lockfile text to work from, and a pnpm lockfile names workspace packages by importer path with a placeholder version — the real name and version both live in the corresponding `package.json` files, which this pure package deliberately never reads (see the package's [pure tier posture](../modules/lockfiles.md#tier-and-dependency-posture)). `withImporterNames` was designed to close the naming gap specifically, using a map the consumer builds from manifest IO it already has to perform. Extending the map value to also carry a version was not part of that original need, so the version gap remained.
+`Lockfile.parse` only has the lockfile text to work from, and a pnpm lockfile names workspace packages by importer path with a placeholder version — the real name and version both live in the corresponding `package.json` files, which this package deliberately never reads (see the package's [dependency posture](../modules/lockfiles.md#dependency-posture)). `withImporterNames` was designed to close the naming gap specifically, using a map the consumer builds from manifest IO it already has to perform. Extending the map value to also carry a version was not part of that original need, so the version gap remained.
 
 ## What the fix would take
 

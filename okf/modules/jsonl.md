@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T16:22:48Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: e8fb483c016a6984
+    body: a54566587662b0ac
 ---
 
 # `@effected/jsonl`
@@ -50,7 +50,7 @@ one of them.
 
 ## Kit positioning
 
-**Boundary tier at the root.** `FileSystem` and the package's own
+At the root, IO goes through core contracts. `FileSystem` and the package's own
 `JournalWatcher` are required in `R`, and `Path` deliberately is not: the package takes journal paths as given and never joins, resolves
 or normalizes one, so requiring `Path` would charge every consumer for a
 service it does not use. The one sanctioned piece of path arithmetic —
@@ -74,7 +74,7 @@ dependencies either way, and two `@effected/*` edges, both pure:
 [`source`](source.md) for the byte order mark. The envelope is Effect Schema
 over `JSON.parse`, which core already provides.
 
-It is not a format package: `jsonc`, `yaml` and `toml` are pure-tier
+It is not a format package: `jsonc`, `yaml` and `toml` are I/O-free
 parse/edit/format packages whose subject is text and whose obligation is
 the [fidelity obligation](../decisions/format-fidelity-obligation.md) — a
 round trip must preserve every byte of meaning the author wrote. None of

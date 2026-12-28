@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 48c3599dff4f01bb
+    body: 6fc2497616ea53ee
 ---
 
 # lockfiles
@@ -21,9 +21,9 @@ x-okfit-integrity:
 
 `@effected/lockfiles` is lockfile parsing as pure string→model decoding. It holds the three package-manager lockfile normalizers — bun's JSONC, npm's JSON and pnpm's YAML, each reading its document through its manager package — the unified `Lockfile` model they all normalize into, pure integrity checking of that model against workspace manifests, and a pure comparison of two lockfiles (`LockfileDiff`). Its consumer is `workspaces`, whose `LockfileReader` service does the root find, package-manager detection and file read, then calls into this package; the `LockfileReader` service itself lives in the consumer, never here.
 
-## Tier and dependency posture
+## Dependency posture
 
-[Pure tier](../glossary/library-tier.md). No services, no layers, no IO, no `R` anywhere — a lockfile parser that reached for the filesystem would be boundary tier, so the IO stays out by construction: every entrypoint takes content as a string, and integrity checking takes manifests as input rather than reading them. Peers are `effect` plus `workspace:^` edges to `npm` (the shared specifier, dependency-field and integrity-hash vocabulary, `PackageLockDocument`, `LockfileDocumentError`), `pnpm` (`PnpmLockDocument`, `PnpmEnvDocument`, `PnpmExtension`), `bun` (`BunLockDocument`, `BunExtension`), `semver` for integrity's range satisfaction and `glob` (added for #1267) for matching npm link targets against the root `workspaces` globs, each mirrored by a plain `workspace:*` devDependency, the two specifiers deliberately differing so a published patch floats. `jsonc` and `yaml` stay declared peers, though the text engines are now reached only through the manager packages. The one regular dependency is `@effected/telemetry`, which itself depends only on `effect`. Zero external runtime dependencies: the text-parsing and glob engines arrive through the sibling packages, so there is nothing to vendor here.
+No services, no layers, no IO, no `R` anywhere — a lockfile parser that reached for the filesystem would have to require a platform service, so the IO stays out by construction: every entrypoint takes content as a string, and integrity checking takes manifests as input rather than reading them. Peers are `effect` plus `workspace:^` edges to `npm` (the shared specifier, dependency-field and integrity-hash vocabulary, `PackageLockDocument`, `LockfileDocumentError`), `pnpm` (`PnpmLockDocument`, `PnpmEnvDocument`, `PnpmExtension`), `bun` (`BunLockDocument`, `BunExtension`), `semver` for integrity's range satisfaction and `glob` (added for #1267) for matching npm link targets against the root `workspaces` globs, each mirrored by a plain `workspace:*` devDependency, the two specifiers deliberately differing so a published patch floats. `jsonc` and `yaml` stay declared peers, though the text engines are now reached only through the manager packages. The one regular dependency is `@effected/telemetry`, which itself depends only on `effect`. Zero external runtime dependencies: the text-parsing and glob engines arrive through the sibling packages, so there is nothing to vendor here.
 
 ## The supported input domain
 
@@ -132,7 +132,7 @@ Before the ceilings, the memo and the literal lookups, 999 wildcard negations ov
 
 ## Observability
 
-Pure-tier house rule: a named `Effect.fn` span on each public fallible boundary (`Lockfile.parse`, `PnpmEnvLockfile.packageManager`, `PnpmEnvLockfile.configDependencies`) and nothing else. The total methods are span-free. Operational logging belongs to the consumer's reader, which owns the IO story. No metrics, telemetry-agnostic.
+The house rule for a library with no IO: a named `Effect.fn` span on each public fallible boundary (`Lockfile.parse`, `PnpmEnvLockfile.packageManager`, `PnpmEnvLockfile.configDependencies`) and nothing else. The total methods are span-free. Operational logging belongs to the consumer's reader, which owns the IO story. No metrics, telemetry-agnostic.
 
 ## Testing
 

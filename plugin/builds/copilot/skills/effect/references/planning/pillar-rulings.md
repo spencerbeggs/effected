@@ -4,20 +4,20 @@ The `SKILL.md` names each pillar's decisions in a line or two. This reference
 holds the rulings behind them, the reasoning, and the cases that decide the
 close calls. Read the pillar you are filling a summary row for.
 
-## Placement: does the target package's tier admit the capability?
+## Placement: do the target package's dependency rules admit the capability?
 
 Confirm it before designing, not after. IO or a service dropped into a
-pure-tier package (semver/jsonc/yaml/glob kind) is a **stop**, not a detail to
+pure library (semver/jsonc/yaml/glob kind) is a **stop**, not a detail to
 sort out later. And check the dependency direction against the peer graph: a
 capability that must import a sibling which already peers on the target closes
 a cycle.
 
 The worked case: a `compileAndExpand` that walks the filesystem, proposed for
-pure-tier `@effected/glob`, is wrong twice. `@effected/walker` peers on
+the pure library `@effected/glob`, is wrong twice. `@effected/walker` peers on
 `glob`, so `glob` importing `walker` closes a `glob → walker → glob` cycle, and
-the function does filesystem IO in a pure package. It belongs in `walker`. The
-tier tags in the `effected-packages` index are the authority on which package
-admits what.
+the function does filesystem IO in a pure library. It belongs in `walker`. Each
+package's reference in the `effected-packages` index states its IO and
+dependencies, which decide what it admits.
 
 ## Pillar 0 — Pure core, effectful edge
 
@@ -117,15 +117,15 @@ layer split now** — it is pillar 4's raw material, not an afterthought.
 Composition posture (`mergeAll` vs `provide` vs `provideMerge`),
 provide-once-at-the-boundary, and build-once memoization (a parameterized
 `static layer(opts)` mints fresh state per call — bind it to a `const`).
-**Pure-tier default: no service at all** — a module of functions is usually
+**Pure-library default: no service at all** — a module of functions is usually
 right; do not manufacture a `Context.Service` for stateless pure code.
 
 ## Pillar 3 — Observability
 
-- **Pure-tier:** defer to the house rule — named `Effect.fn` spans on public
+- **Pure library:** defer to the house rule — named `Effect.fn` spans on public
   fallible boundaries, *uniform* across a service's fallible methods, no metrics,
   telemetry-agnostic. Often the whole answer is one line.
-- **Service-tier:** four rulings —
+- **Service:** four rulings —
   - **Inject a logger? No.** Do not parameterize a service with a logger.
     Logging flows through the fiber via the `Effect.log*` family; `Logger` is
     configured once at the app edge. A `logger` constructor parameter is the

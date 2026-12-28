@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: e335c4bd8b514ba7
+    body: c712f1287e204798
 ---
 
 # semver
@@ -21,9 +21,9 @@ x-okfit-integrity:
 
 `@effected/semver` implements strict SemVer 2.0.0 — parsing, comparison, range matching, range algebra, and a version cache — entirely as Effect Schema classes. It is the repository's DX north star: when another package's API shape is in question, this package is the precedent to copy.
 
-## Tier and dependency posture
+## Dependency posture
 
-[Pure tier](../glossary/library-tier.md): `effect` is the only peer, no IO anywhere, `"sideEffects": false`, and one cross-`@effected` edge, a regular dependency on [`telemetry`](telemetry.md), which itself depends only on `effect`. The dependency direction is one-way — downstream packages depend on semver, never the reverse.
+`effect` is the only peer, no IO anywhere, `"sideEffects": false`, and one cross-`@effected` edge, a regular dependency on [`telemetry`](telemetry.md), which itself depends only on `effect`. The dependency direction is one-way — downstream packages depend on semver, never the reverse.
 
 ## Module layout
 

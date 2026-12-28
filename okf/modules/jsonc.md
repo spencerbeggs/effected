@@ -1,7 +1,7 @@
 ---
 type: Module
 title: jsonc
-description: Pure-tier JSONC parsing, editing and formatting as Effect Schema classes, with RFC 8785 fingerprints.
+description: JSONC parsing, editing and formatting as Effect Schema classes, with RFC 8785 fingerprints.
 status: stable
 x-okfit-kind: package
 resource: ../../packages/jsonc
@@ -17,10 +17,10 @@ sources:
     title: "jsonc: a lenient JsoncFingerprint canonicalization mode (bigint, undefined, toJSON)"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-27T19:58:27Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: d10c74626c757ead
+    body: 632502b7ed53312f
 ---
 
 # jsonc
@@ -29,13 +29,13 @@ x-okfit-integrity:
 
 `@effected/jsonc` is zero-dependency JSONC (JSON with Comments) parsing, editing and formatting as Effect schemas. All inputs are strings; all outputs are values, edits, streams or domain errors. Four things define its shape: a vendored zero-dependency scanner/parser core, an **edits-not-mutations** model (byte-minimal edits that preserve comments and whitespace — the whole value proposition over a `JSON.parse`/`stringify` round trip), a parent-pointer-free AST, and a single aggregate parse error. It is the reference template for [yaml](yaml.md): the two share a structural vocabulary bound by the [jsonc/yaml parity convention](#jsoncyaml-parity-convention).
 
-## Tier and dependency posture
+## Dependency posture
 
-[Pure tier](../glossary/library-tier.md): `effect` is the only peer, no `@effect/platform*` imports, no `node:` imports, and two outbound `@effected` edges, both **regular dependencies**: [`@effected/source`](source.md), and [`@effected/telemetry`](telemetry.md) for the guarded `causeMessage` read. The edges are sound only because both are pure, neither has a dependency of its own and neither carries a shared-instance contract, which the [peer discipline](../conventions/peer-dependency-discipline.md) admits as a regular dependency. `config-file` and `workspaces` depend on this package, never the reverse. `"sideEffects": false`.
+`effect` is the only peer, no `@effect/platform*` imports, no `node:` imports, and two outbound `@effected` edges, both **regular dependencies**: [`@effected/source`](source.md), and [`@effected/telemetry`](telemetry.md) for the guarded `causeMessage` read. The edges are sound only because both are pure, neither has a dependency of its own and neither carries a shared-instance contract, which the [peer discipline](../conventions/peer-dependency-discipline.md) admits as a regular dependency. `config-file` and `workspaces` depend on this package, never the reverse. `"sideEffects": false`.
 
 ## Module layout
 
-Module-per-concept: `Jsonc.ts` (the facade — a static class over the parser and schema layers, owning the parse/stringify option and error vocabulary, not itself a schema class), `JsoncNode.ts` (the recursive AST node plus `JsoncPath`/`JsoncSegment`), `JsoncEdit.ts` (the edit class, `applyAll`, and the shared `JsoncRange`/`JsoncFormattingOptions` vocabulary), `JsoncFormatter.ts`, `JsoncModifier.ts`, `JsoncVisitor.ts` (formatting, path modification, the SAX stream), and `JsoncFingerprint.ts` (RFC 8785 canonical JSON plus SHA-256 content fingerprints — see [Fingerprinting](#fingerprinting-canonical-json-and-content-hashes)). `internal/` holds the private engine: the scanner, the recursive-descent parser, a scanner-based navigator, the shared `skipBalancedValue`, and `limits.ts`. `JsoncFormatter` is its own module rather than folded into the facade so the facade stays small and the jsonc/yaml surfaces stay structurally symmetric. The engine is **vendored** — ported with attribution to Microsoft's `jsonc-parser` design (MIT), house policy for pure-tier format packages: vendor and attribute, never take a runtime dependency.
+Module-per-concept: `Jsonc.ts` (the facade — a static class over the parser and schema layers, owning the parse/stringify option and error vocabulary, not itself a schema class), `JsoncNode.ts` (the recursive AST node plus `JsoncPath`/`JsoncSegment`), `JsoncEdit.ts` (the edit class, `applyAll`, and the shared `JsoncRange`/`JsoncFormattingOptions` vocabulary), `JsoncFormatter.ts`, `JsoncModifier.ts`, `JsoncVisitor.ts` (formatting, path modification, the SAX stream), and `JsoncFingerprint.ts` (RFC 8785 canonical JSON plus SHA-256 content fingerprints — see [Fingerprinting](#fingerprinting-canonical-json-and-content-hashes)). `internal/` holds the private engine: the scanner, the recursive-descent parser, a scanner-based navigator, the shared `skipBalancedValue`, and `limits.ts`. `JsoncFormatter` is its own module rather than folded into the facade so the facade stays small and the jsonc/yaml surfaces stay structurally symmetric. The engine is **vendored** — ported with attribution to Microsoft's `jsonc-parser` design (MIT), house policy for format packages: vendor and attribute, never take a runtime dependency.
 
 ## Engine/facade split
 
@@ -119,7 +119,7 @@ That strictness is the **default**, not the only mode. `JsoncCanonicalizeOptions
 
 No option touches functions, symbols, lone surrogates, other non-plain objects, throwing getters or the depth cap. A cycle therefore still lands on `NestingDepthExceeded` under every lenient rule, whether it runs through properties or through successive `toJSON` results. `nonFinite` goes beyond the three knobs the issue named because YAML decodes `.nan`/`.inf` to non-finite numbers, which okfit's serializer writes `null`; without it a concept carrying one would move from "hashed" to "failed". Lone surrogates remain a known gap against okfit's serializer, which escapes them. Lenient output is deterministic JSON text but no longer RFC 8785 canonical JSON: values differing only where a rule applied fingerprint alike.
 
-Hashing requires core's `Digest.Digest` service (`effect/crypto`) in `R`, and that does not lift the package's tier: `hash`/`hashText` need a real digest backend this pure-tier package does not own, so the sanctioned pattern is a service required in `R` with the backend supplied by the consumer at the edge (core's `Digest.layerWebCrypto`, or a platform family layer such as `@effect/platform-node`'s `NodeCrypto.layerDigest`). Core's digest cannot fail with a typed error, so `hashText`'s error channel is `never` and `hash` fails only with `JsoncCanonicalizeError`; without `crypto.subtle` a SHA digest dies. This is not a tier violation — the dependency policy governs runtime *dependencies* and IO ownership, not service *requirements* threaded through `R`; jsonc's only runtime dependency is the dependency-free `@effected/source`, and it owns no backend.
+Hashing requires core's `Digest.Digest` service (`effect/crypto`) in `R`, and that adds no dependency: `hash`/`hashText` need a real digest backend this package does not own, so the sanctioned pattern is a service required in `R` with the backend supplied by the consumer at the edge (core's `Digest.layerWebCrypto`, or a platform family layer such as `@effect/platform-node`'s `NodeCrypto.layerDigest`). Core's digest cannot fail with a typed error, so `hashText`'s error channel is `never` and `hash` fails only with `JsoncCanonicalizeError`; without `crypto.subtle` a SHA digest dies. This breaks no rule — the dependency policy governs runtime *dependencies* and IO ownership, not service *requirements* threaded through `R`; jsonc's only runtime dependency is the dependency-free `@effected/source`, and it owns no backend.
 
 The sync hashing twins (`hashResult`/`hashTextResult`) bind the platform in the *caller*, not the package: they take a `JsoncDigest` (`(bytes: Uint8Array) => Uint8Array`) and return a `Result`, so a consumer inside a synchronous host hook (a bundler plugin's `preprocess`, a cache `read`/`write` with no fiber to run an `Effect` in) can fingerprint at all — the same shape as `tsconfig-json`'s `TsconfigLoaderSyncOptions`. They are named `*Result`, never `*Sync`, per the [sync primitive policy](../conventions/sync-primitive-policy.md). A caller-supplied digest can fail two ways a `Digest` layer cannot — throwing (an unknown algorithm name) or returning the wrong width — and both arrive as a typed `InvalidDigest` at path `""` rather than crashing the synchronous host. The output format is a cross-package guarantee: exactly 64 lowercase hex characters, no algorithm prefix — the same bare-hex vocabulary `sbom`'s `Sha256Digest` schema decodes, so a fingerprint flows downstream into an attestation subject without jsonc taking a dependency edge on `sbom`. `hashText`/`hashTextResult` additionally expose `normalizeEol` for file content that must fingerprint identically across checkout line-ending settings. Equal JSON values canonicalize (and therefore hash) identically regardless of object key order.
 

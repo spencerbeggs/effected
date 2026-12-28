@@ -13,7 +13,7 @@ surface, the stdio launch/teardown shape, the tool-failure message contract,
 or the strict-input walker. `okf/modules/mcp-kit.md` stays `status: draft` until
 the user verifies it.
 
-## Tier: boundary — one licensed exception in `src/`
+## IO through core, one licensed exception in `src/`
 
 `src/` never reads `process` (the guard is `__test__/boundary.test.ts` over
 `SourceBoundary.scan` from `@effected/workspaces/testing`; it skips comments,

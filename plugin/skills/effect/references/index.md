@@ -47,7 +47,7 @@ page.
 ## planning
 
 - [planning.md](planning.md) — Effect v4 feature planning. Load when: About to design, build, add, extend or modify a feature, module, service or schema, before any implementation code.
-- [planning/carve-outs.md](planning/carve-outs.md) — The three carve-outs from buy-in. Load when: you are running as a delegated subagent, an edit you did not make appears in your files, you are fixing a bug in a pure-tier engine, or you are passing a value through existing functions.
+- [planning/carve-outs.md](planning/carve-outs.md) — The three carve-outs from buy-in. Load when: you are running as a delegated subagent, an edit you did not make appears in your files, you are fixing a bug in a pure engine, or you are passing a value through existing functions.
 - [planning/pillar-rulings.md](planning/pillar-rulings.md) — The pillar rulings in full. Load when: choosing which package a capability goes in, filling a summary row you are unsure of, deciding whether a bad option is a typed error or a defect, or running the inventory for a new service.
 
 ## reactivity

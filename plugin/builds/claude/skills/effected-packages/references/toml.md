@@ -1,6 +1,6 @@
 # @effected/toml
 
-TOML parsing, editing and formatting as Effect schemas on a from-scratch engine (the one format package with no vendored code): parse to plain values or a byte-exact linear CST, compute comment-preserving edits, format, modify by path, visit as a `Stream`. Pure tier: peers only on `effect`, with two regular dependencies, the dependency-free `@effected/source` and `@effected/telemetry` (which itself depends only on `effect`).
+TOML parsing, editing and formatting as Effect schemas on a from-scratch engine (the one format package with no vendored code): parse to plain values or a byte-exact linear CST, compute comment-preserving edits, format, modify by path, visit as a `Stream`. No IO: peers only on `effect`, with two regular dependencies, the dependency-free `@effected/source` and `@effected/telemetry` (which itself depends only on `effect`).
 
 The two directions target different spec versions on purpose: `parse` accepts the full **TOML 1.1.0** grammar, while `stringify` deliberately emits only **1.0.0** spellings (`src/index.ts:2`, `src/Toml.ts:27`). Every 1.0 document is valid 1.1, so the narrower output is portable to any consumer. Do not "fix" either side to match the other — the asymmetry is the design.
 

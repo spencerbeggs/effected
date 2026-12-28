@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T00:36:12Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: db20900066d46083
+    body: eae04fda2cb92f57
 ---
 
 # git
@@ -26,7 +26,7 @@ working tree, and a clearly-marked **mutating tier** that changes it (see
 `packages/git/src/Git.ts` for the surface). It programs against core's
 subprocess contract (`ChildProcessSpawner` and `ChildProcess.Command`
 values from `effect/process`), requiring the spawner in its `R`
-channel exactly as the kit's boundary packages require core
+channel exactly as the kit's IO packages require core
 `FileSystem`; the consumer's platform layer discharges it once at the
 edge.
 
@@ -61,9 +61,9 @@ Those responsibilities live here instead, behind a small typed surface.
 `workspaces`' `ChangeDetector` and `WorkspaceSnapshots` service stand on
 this package.
 
-## Tier and dependencies
+## Dependencies and IO
 
-Boundary tier. `effect` is the only peer, the `@effected` edges are
+`effect` is the only peer, the `@effected` edges are
 regular dependencies on [`files`](files.md) (itself boundary, peering on
 `effect` alone, so R3 keeps this package boundary), [`source`](source.md) and
 [`telemetry`](telemetry.md) (both pure), and there are no
@@ -90,9 +90,9 @@ its own `R` (see `GitRemote` below). Requiring a core-declared service in `R`
 costs the consumer nothing: the IO is discharged by the platform layer
 provided once at the edge, the same argument that keeps
 [`walker`](walker.md), [`xdg`](xdg.md) and [`config-file`](config-file.md)
-at boundary tier over core `FileSystem`. `@effect/platform-node` appears
+over core `FileSystem`. `@effect/platform-node` appears
 only in `devDependencies`, for the integration suites — devDependencies
-never count toward tier.
+are not part of the published dependency surface.
 
 ## Public surface
 
@@ -1725,7 +1725,7 @@ collapsed `.changeset/pre/` entry.
 
 ### `GitRemote` — remote-address parsing
 
-`GitRemote.ts` is a pure module inside the boundary package, with one
+`GitRemote.ts` is a pure module inside a package that does IO, with one
 exception: no spawn, no `Git` service, no regex, no recursion, total and
 linear, except `GitRemote.sameLocal`, which resolves paths through
 `FileSystem | Path` in its own `R` (below).
@@ -2028,7 +2028,7 @@ Seventeen source modules, per the module-per-concept standard: `GitCommand.ts`
 live layer and test double, the error taxonomy, `classify`/`runClassified`
 and the parsed-result models, `TreeIdentity` and `UpstreamBranch`
 included), `GitRemote.ts` (the pure remote-address parser, a pure module
-inside the boundary package), `GitFile.ts` (the pure gitfile parser,
+inside a package that does IO), `GitFile.ts` (the pure gitfile parser,
 likewise), `GitRef.ts` (the pure ref-name validator, likewise),
 `GitPatch.ts` (the pure patch-header reader, likewise), `CommitMessage.ts`
 and `CommitRules.ts` (the commit-message parse and rule runner behind the

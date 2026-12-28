@@ -12,10 +12,10 @@ sources:
     resource: ../../packages/commands/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-16T17:04:15Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: dad822ef380789b0
+    body: 8710fe18716994c3
 ---
 
 # The github-split (program name)
@@ -40,10 +40,10 @@ packages' own decisions:
   `node:` directly — see [the platform-node peer decision](../decisions/platform-node-peer-in-one-package.md).
   The blob transport (plain `HttpClient`, no Azure SDK) is confined to three
   of its modules, so a consumer importing `ActionOutputs` alone cannot link it.
-- **`commands` stays boundary tier only because the workspaces edge
+- **`commands` stays light only because the workspaces edge
   inverts** — a direct `commands` → `workspaces` dependency edge would
-  have made four packages integrated, a pure one (`lockfiles`) among
-  them, under the dependency policy's tier-propagation rule. See
+  have handed four packages, `lockfiles` among them, everything
+  `workspaces` carries. See
   [contract inversion is the default](../decisions/contract-inversion-default.md).
 - **`sbom` declines `@cyclonedx/cyclonedx-library` and owns its own
   CycloneDX emitter** — the library weighs 6.6 MB with seven optional
@@ -53,7 +53,7 @@ packages' own decisions:
 ## The five extended packages
 
 The program also extended five already-published packages rather than
-adding new ones: `@effected/npm` (retiered to boundary, guardrailed),
+adding new ones: `@effected/npm` (given its own IO, guardrailed),
 `@effected/workspaces` (release and tracking tags, a versioning strategy,
 the `LocalExec` layer, the publishability seam), `@effected/config-file`,
 `@effected/package-json` and `@effected/markdown`.
@@ -63,8 +63,8 @@ the `LocalExec` layer, the publishability seam), `@effected/config-file`,
 After the initial split, consumer dogfooding added three in-kit
 dependency edges onto `@effected/github-actions`: `@effected/templates`,
 `@effected/markdown` and `@effected/sbom`.[^commands-package] None of the
-three changes `github-actions`' own tier — it was already integrated and
-nothing depends on it — and each edge stays confined to the modules that
+three changes what `github-actions` costs anyone — it already had external
+dependencies and nothing depends on it — and each edge stays confined to the modules that
 actually need it, pinned by the same bundle-reachability test suite that
 confines the blob transport. One of the three closes the inverted
 contract described above: `sbom` declares the `IdentityToken` contract

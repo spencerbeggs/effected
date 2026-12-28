@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/changesets"
-description: "Boundary-tier reader for changeset files and .changeset/config.json, a release planner (snapshots included, and pnpm-native versioning held to pnpm), release application and changelog assembly as data, each held to its @changesets/* engine as a test oracle, so consumers stop carrying those packages at runtime."
+description: "Reader for changeset files and .changeset/config.json, a release planner (snapshots included, and pnpm-native versioning held to pnpm), release application and changelog assembly as data, each held to its @changesets/* engine as a test oracle, so consumers stop carrying those packages at runtime."
 status: draft
 x-okfit-kind: package
 resource: ../../packages/changesets
@@ -32,10 +32,10 @@ sources:
     title: "The bundler research report and the owner's rulings"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 61ed35ada5453162
+    body: 78c66ca848c61463
 ---
 
 # @effected/changesets
@@ -50,9 +50,9 @@ It exists because `@savvy-web/tsdown-plugins` carries `@changesets/get-release-p
 
 `PendingChangesets.read` and `readSync` are all or nothing: the first file that does not read or parse fails the whole read, as `@changesets/*` does, and that is what the planner and `catalog:sync` rely on. `readSettled` and `readSettledSync` read the same files in the same order but skip a bad one, answering `{ changesets, failures }`. Each failure is `{ file, error }`, where `error` is the typed `ChangesetParseError` or `PlatformError`, never a string. They exist for read-only consumers that want a best-effort view of pending bumps, such as a CLI that projects next versions, where one bad file should not hide every other bump.[^issue-1306] A directory that cannot be listed still fails the settled read too, because then it is unknown which files exist.
 
-## Tier and dependency posture
+## Dependency posture
 
-[Boundary tier](../glossary/library-tier.md): the file parsers are pure, and reading a workspace's changesets requires core's `FileSystem` and `Path` in `R`, with the platform layer supplied at the edge. Its runtime dependencies are [`yaml`](yaml.md) for frontmatter, [`semver`](semver.md) for ranges and bumps, [`glob`](glob.md) for `ignore` patterns, [`pnpm`](pnpm.md) for `PnpmSettings` (release-manager detection), [`telemetry`](telemetry.md) for the guarded `causeMessage` read, and [`workspaces`](workspaces.md) for the packages and dependency edges a plan walks. Each edge follows the [peer discipline](../conventions/peer-dependency-discipline.md).
+The file parsers are pure, and reading a workspace's changesets requires core's `FileSystem` and `Path` in `R`, with the platform layer supplied at the edge. Its runtime dependencies are [`yaml`](yaml.md) for frontmatter, [`semver`](semver.md) for ranges and bumps, [`glob`](glob.md) for `ignore` patterns, [`pnpm`](pnpm.md) for `PnpmSettings` (release-manager detection), [`telemetry`](telemetry.md) for the guarded `causeMessage` read, and [`workspaces`](workspaces.md) for the packages and dependency edges a plan walks. Each edge follows the [peer discipline](../conventions/peer-dependency-discipline.md).
 
 The changeset front-matter lint rules ship from a separate `./lint` entry point, whose [`markdown`](markdown.md) and [`markdown-lint`](markdown-lint.md) edges are **optional peers**. They are peers because a consumer passes the package's `LintRule` instances to its own `MarkdownLint` or `MarkdownlintAdapter`, which is a shared-instance contract. They are optional because a consumer of the planner alone never installs them, and the root entry never imports either, the same layout [`config-file`](config-file.md) uses to keep its codec engines off its root.
 

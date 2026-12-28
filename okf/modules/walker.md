@@ -15,15 +15,15 @@ sources:
     resource: ../../packages/walker/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 3321c235bc4d050e
+    body: ee4ffe8cc3ff680f
 ---
 
 # walker
 
-## Scope and tier
+## Scope
 
 `@effected/walker` is path traversal as a small, testable library, in two
 directions. **Upward**: ascend a directory chain toward the filesystem
@@ -36,8 +36,7 @@ The upward walk is the repository's **one absorbing traversal loop** —
 [config-file](config-file.md), [xdg](xdg.md) and `@effected/workspaces`
 all discover files through it.
 
-**Boundary tier** — see [the library-tier glossary
-entry](../glossary/library-tier.md). `peerDependencies` is `effect` and
+It does IO through core `FileSystem` and `Path`. `peerDependencies` is `effect` and
 `@effected/glob`; the **one runtime dependency** is
 [`@effected/telemetry`](telemetry.md), which itself depends only on
 `effect`.[^walker-package-json]

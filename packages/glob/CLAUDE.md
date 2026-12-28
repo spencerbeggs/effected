@@ -4,7 +4,7 @@ Full-fidelity glob matching as Effect schemas: the complete minimatch dialect
 compiled to pure string predicates, plus the separate `Wildcard` matcher.
 Seventh migration. 14 `src/` files (11 engine + 3 facade), 9 test files.
 
-**Tier: pure.** Peer-depends on `effect` only. One runtime dep, `@effected/telemetry` (which
+Peer-depends on `effect` only. One runtime dep, `@effected/telemetry` (which
 itself depends only on `effect`), no IO, no services. The `minimatch` devDependency is the **test oracle only** — pinned
 exactly to 11.0.21, the version whose behaviour the engine follows, and imported
 only under `__test__/`, always as `minimatch/raw`: the main entry is a bundle with

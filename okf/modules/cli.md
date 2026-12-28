@@ -10,15 +10,15 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-23T04:58:41Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: bf0cd087910c2f85
+    body: 6ae32d24a811601e
 ---
 
 # @effected/cli
 
-`@effected/cli` is the `effected` command, a front end of the [effected tool](../decisions/one-tool-beside-the-libraries.md). It is an application package with no library tier. A consumer installs [`@effected/plugin`](plugin.md), not this package; the CLI presentation library is [`@effected/cli-kit`](cli-kit.md) ([the rename](../decisions/carrier-libraries-take-kit-names.md)).
+`@effected/cli` is the `effected` command, a front end of the [effected tool](../decisions/one-tool-beside-the-libraries.md). It is an application package, not a library. A consumer installs [`@effected/plugin`](plugin.md), not this package; the CLI presentation library is [`@effected/cli-kit`](cli-kit.md) ([the rename](../decisions/carrier-libraries-take-kit-names.md)).
 
 ## Surface
 

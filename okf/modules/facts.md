@@ -33,10 +33,10 @@ sources:
     resource: ../decisions/facts-over-effect-reactivity.md
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-23T19:40:29Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 81a73a3c3e923b58
+    body: f7ea00defd86de23
 ---
 
 # @effected/facts
@@ -46,9 +46,9 @@ a change reaches. It serves a long-lived process that sees one input change at a
 time, such as a language server over a set of documents.[^issue] It was ported
 from okfit's engine, which ran it first; okfit is its first consumer.
 
-## Tier and dependencies
+## Dependencies and IO
 
-**Pure.** `effect` is the only peer, there is no dependency, no `node:` import
+`effect` is the only peer, there is no dependency, no `node:` import
 and no IO. The graph is synchronous: an Effect runs outside it and its result is
 committed as a source. It defines no service and no layer, because a graph is a
 value its owner makes and disposes of.

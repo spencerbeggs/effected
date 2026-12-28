@@ -16,14 +16,14 @@ Observability row blank.
 1. **Locate the work on two axes, then check it can live where you're putting it.**
    Answer all three before anything else:
    - **Mode** — *greenfield* (new code) or *brownfield* (modifying existing code)?
-   - **Altitude** — *pure-tier* (parser / engine / schema library, no runtime
-     dependencies — semver/jsonc/yaml kind) or *service-tier* (real services,
+   - **Altitude** — *pure library* (parser / engine / schema library, no runtime
+     dependencies — semver/jsonc/yaml kind) or *service* (real services,
      layers, I/O, lifecycle)?
-   - **Placement — does the target package's tier *admit* this capability?**
-     IO or a service in a pure-tier package is a **stop**, and so is an import
-     of a sibling that already peers on the target, which closes a cycle. The
-     tier tags in the [effected-packages](../../effected-packages/SKILL.md) index
-     decide what a package admits.
+   - **Placement — do the target package's dependency rules *admit* this capability?**
+     IO or a service in a pure library is a **stop**, and so is an import
+     of a sibling that already peers on the target, which closes a cycle. Each
+     package's reference in the [effected-packages](../../effected-packages/SKILL.md) index
+     states its IO and dependencies, which decide what it admits.
 2. **Walk the four pillars** (below), routing into the detailed page each owns.
    Brownfield: read the existing code through each pillar as an *audit lens*.
 3. **Emit the design summary** — the required-slot block. Greenfield fills the
@@ -31,7 +31,7 @@ Observability row blank.
 4. **Get buy-in, then build.** Present the summary and wait for the user before
    writing implementation code. The summary is cheap to correct; code is not.
    Three carve-outs, below: a **delegated subagent** has no user to wait on, and a
-   **small pure-tier bugfix** or a **pure threading change** collapses the summary
+   **small pure-library bugfix** or a **pure threading change** collapses the summary
    to one line. None waives step 3.
 
 > Step 3 is not optional and not a formality. If you find yourself writing
@@ -51,7 +51,7 @@ Consult the linked page; do not re-derive it here. **Before you fill a pillar's
 summary row and are unsure of its ruling, load
 [pillar-rulings.md](planning/pillar-rulings.md)**: it holds the schema
 decisions, the error-attribute table, the input-vs-wiring ruling, the inventory
-gate's full procedure and the service-tier observability rulings. A row filled
+gate's full procedure and the service observability rulings. A row filled
 from instinct is the drift this page exists to stop.
 
 ### Pillar 0 — Pure core, effectful edge (runs before all four)
@@ -103,16 +103,16 @@ what each check found, or the query that found nothing.
 Then: the dependency closure, the v4 `Context.Service<Self, Shape>()("id")` form,
 the **Live/Test layer split designed now**, the composition posture, and
 build-once memoization (bind a parameterized `static layer(opts)` to a `const`).
-**Pure-tier default: no service at all.**
+**Pure-library default: no service at all.**
 
 ### Pillar 3 — Observability → [observability](observability.md)
 
 **This is the pillar agents silently drop. It is a required row in the summary —
 fill it even if the answer is "none."**
 
-- **Pure-tier:** named `Effect.fn` spans on public fallible boundaries, uniform
+- **Pure library:** named `Effect.fn` spans on public fallible boundaries, uniform
   across a service's fallible methods, no metrics. Often one line.
-- **Service-tier:** never inject a logger; structured `Effect.log*` values at
+- **Service:** never inject a logger; structured `Effect.log*` values at
   boundaries only; OTel at the app edge only; PubSub only when the feature is
   genuinely event-driven (default **no**).
 
@@ -129,7 +129,7 @@ pillar-1 schemas, and anything that reads time reads `Clock` so the test drives
 
 ```text
 ## Design: <feature>
-- Altitude: pure-tier | service-tier
+- Altitude: pure library | service
 - Inventory: <capability → core module / kit construct reused, or "none: <query run>">
 - Data types: <schemas + Struct/Class/brand/codec choices>
 - Errors: <ErrorName → kind / shape / audience>   (one row per error)
@@ -155,7 +155,7 @@ gap-by-gap:
 
 ```text
 ## Audit: <what you're changing>
-- Altitude: pure-tier | service-tier   Mode: brownfield
+- Altitude: pure library | service   Mode: brownfield
 
 | Pillar | Current | Best-practice target | Recommended disposition |
 |--------|---------|----------------------|-------------------------|
@@ -189,8 +189,8 @@ how heavy the summary has to be.
   instructions as the buy-in, and proceed. A decision that **contradicts** the
   instructions is a stop; one that **exceeds** them without contradicting them is
   proceed-and-flag; evidence of a **concurrent writer** in your files is a stop.
-- **A small pure-tier bugfix** collapses the summary to one line, naming the test
-  that now fails, when all four hold: pure-tier, behaviour-preserving apart from
+- **A small pure-library bugfix** collapses the summary to one line, naming the test
+  that now fails, when all four hold: pure library, behaviour-preserving apart from
   the bug, no public API change, no new error case.
 - **A pure threading change** (such as one optional field passed through several
   functions) collapses the summary to one line naming the field, its path and the
@@ -218,5 +218,5 @@ Proceeding past a collision multiplies the reconcile cost with every edit.
 
 ## Additional resources
 
-- [references/pillar-rulings.md](planning/pillar-rulings.md) — the placement check with its peer-cycle case, pillar 0's cost of a sealed algorithm, the schema decisions, the error-attribute table and input-vs-wiring ruling, the contract-inventory gate and style consult, the service-tier observability rulings and the testability rules. Load when: choosing which package a capability goes in, filling a summary row you are unsure of, deciding whether a bad option is a typed error or a defect, or running the inventory for a new service.
-- [references/carve-outs.md](planning/carve-outs.md) — the subagent carve-out with its stop, proceed-and-flag and concurrent-writer cases, and the small-bugfix and pure-threading fast paths with their conditions and templates. Load when: you are running as a delegated subagent, an edit you did not make appears in your files, you are fixing a bug in a pure-tier engine, or you are passing a value through existing functions.
+- [references/pillar-rulings.md](planning/pillar-rulings.md) — the placement check with its peer-cycle case, pillar 0's cost of a sealed algorithm, the schema decisions, the error-attribute table and input-vs-wiring ruling, the contract-inventory gate and style consult, the service observability rulings and the testability rules. Load when: choosing which package a capability goes in, filling a summary row you are unsure of, deciding whether a bad option is a typed error or a defect, or running the inventory for a new service.
+- [references/carve-outs.md](planning/carve-outs.md) — the subagent carve-out with its stop, proceed-and-flag and concurrent-writer cases, and the small-bugfix and pure-threading fast paths with their conditions and templates. Load when: you are running as a delegated subagent, an edit you did not make appears in your files, you are fixing a bug in a pure engine, or you are passing a value through existing functions.

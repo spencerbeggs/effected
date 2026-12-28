@@ -18,7 +18,7 @@ cut across packages.
   `ChildProcess.Command` values built with core's own constructors; `Run` adds
   the outcome (collected output, typed failure), the policy (timeout,
   redaction, transience) and the tool. It ships no spawner backend — you provide
-  a platform layer at the edge, as with any boundary package.
+  a platform layer at the edge, as with any package that does IO.
 - **`@effected/github-actions` is the ONE package in the kit with a required
   `@effect/platform-node` peer.** An action always compiles into Node on a
   GitHub runner, so there is no second platform to abstract over. Its
@@ -76,7 +76,7 @@ cut across packages.
   `@effected/toml`) installed.
 - **No library or package may depend on `@effected/app`** — but the application
   itself is exactly its intended consumer. It is the application control plane;
-  a library taking it as a dependency drags integrated tier into every consumer,
+  a library taking it as a dependency drags the SQLite driver into every consumer,
   so libraries compose `xdg`/`store`/`config-file` directly.
 
 ## Cross-cutting facts

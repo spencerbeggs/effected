@@ -16,10 +16,10 @@ Module routing (what `Tracer`, `Logger`, `References` are) lives in
 
 The official Effect observability guide endorses this exactly: "business code
 stays observability-agnostic; OpenTelemetry is introduced at the infrastructure
-layer, not inside domain operations." Our pure-tier libraries (semver, jsonc,
+layer, not inside domain operations." Our pure libraries (semver, jsonc,
 yaml) are a *specialization* of that guide, not a deviation.
 
-**Our specialization for pure-tier parser/engine libraries:** instrument
+**Our specialization for pure parser and engine libraries:** instrument
 **public fallible boundaries only** with named `Effect.fn` spans.
 **No per-node / hot-path spans.** No metrics on internal helpers. Apps compose an
 exporter (core's `Otlp` layers) at their edge and get traces/metrics/logs from the
@@ -268,7 +268,7 @@ Facts that shape an instrument:
 
 Guide rule: metrics belong on **boundaries** — endpoint/queue/job handlers,
 repository ops, external-API calls, retries — never on every internal helper. For
-pure-tier libraries the honest default is **no metrics at all**; let the app meter
+pure libraries the honest default is **no metrics at all**; let the app meter
 its call to the library.
 
 ## OpenTelemetry — at the app edge only

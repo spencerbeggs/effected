@@ -4,7 +4,7 @@ A minimal client for one bucket of an S3-compatible store (S3, R2, MinIO, Spaces
 
 **Design doc:** `@../../okf/modules/s3.md` — load before changing behaviour; it is the contract this package implements. Why a package of its own and why the listing is strict: `okf/decisions/s3-object-client-package.md`.
 
-## Tier: boundary
+## Dependencies and IO
 
 `effect` is the only peer; the dependencies are `@effected/crypto`, `@effected/http` and `@effected/telemetry` (`workspace:^`). **No `node:` import anywhere under `src/`** (Workers-safe); `__test__/entrypoints.test.ts` walks the import graph and fails on one, and on any bare import other than `effect`, `effect/*` and `@effected/crypto`. Core `HttpClient.HttpClient`, `Digest.Digest` and `Mac.Mac` are required in `R` when the client is made and resolved once there, so every method's `R` is `never`.
 

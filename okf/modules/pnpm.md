@@ -9,7 +9,7 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T16:22:48Z
+  at: 2026-12-28T18:52:35Z
 sources:
   - id: package-manager-model-design
     resource: ../../docs/superpowers/specs/2026-11-12-package-manager-model-design.md
@@ -33,7 +33,7 @@ sources:
     resource: ../../packages/pnpm/__test__/fixtures/pnpm-settings.README.md
 x-okfit-integrity:
   generated:
-    body: 2e83233e5590335e
+    body: c6d1470f784946d5
 ---
 
 # pnpm
@@ -42,9 +42,9 @@ x-okfit-integrity:
 
 `@effected/pnpm` holds every concept that is pnpm's alone.[^package-manager-model-design] The owner's rule is that a concept that is one manager's alone lives in that manager's package, and a concept shared by several managers lives in the lowest package they all depend on, which is [npm](npm.md). pnpm's settings, `versioning` block and lockfile document are not shared with npm or bun, so they live here.
 
-## Tier and dependency posture
+## Dependency posture
 
-Boundary tier at the root: `effect`, `@effected/npm` and `@effected/semver` are the peers, `@effected/glob`, `@effected/source`, `@effected/telemetry`, `@effected/walker` and `@effected/yaml` the dependencies, and the only IO is `PnpmSettings.load` and `PnpmNpmConfig.load`, through core `FileSystem` and `Path` in `R`. No module imports `node:*`. The dependency direction is `npm <- pnpm` and `npm <- bun`, then both `<- lockfiles <- workspaces`, with `pnpm <- workspaces` as well. No manager package depends on `lockfiles` or `workspaces`; `lockfiles` imports each manager's native document schema and owns the normalisation into its common model. The package sits one layer above `npm` and below `lockfiles` in `lib/configs/layers.json`. The `@effected/semver` peer is not used here; it closes the peer that `@effected/npm` declares.
+At the root, `effect`, `@effected/npm` and `@effected/semver` are the peers, `@effected/glob`, `@effected/source`, `@effected/telemetry`, `@effected/walker` and `@effected/yaml` the dependencies, and the only IO is `PnpmSettings.load` and `PnpmNpmConfig.load`, through core `FileSystem` and `Path` in `R`. No module imports `node:*`. The dependency direction is `npm <- pnpm` and `npm <- bun`, then both `<- lockfiles <- workspaces`, with `pnpm <- workspaces` as well. No manager package depends on `lockfiles` or `workspaces`; `lockfiles` imports each manager's native document schema and owns the normalisation into its common model. The package sits one layer above `npm` and below `lockfiles` in `lib/configs/layers.json`. The `@effected/semver` peer is not used here; it closes the peer that `@effected/npm` declares.
 
 ## Contents
 

@@ -4,9 +4,9 @@ Strict SemVer 2.0.0 versions, ranges and comparators as Effect schemas. First
 migrated package and the repo's **DX north star** — when in doubt about API
 shape elsewhere, copy what this package does.
 
-**Pure tier:** peer-depends on `effect` only, one runtime dep (`@effected/telemetry`, which depends only on `effect`), no IO,
+Peer-depends on `effect` only, one runtime dep (`@effected/telemetry`, which depends only on `effect`), no IO,
 `"sideEffects": false`. Never add a filesystem, network or clock dependency
-here; a boundary-tier consumer owns that.
+here; a consumer that does IO owns that.
 
 **Design doc:** `@./okf/modules/semver.md` — load when
 changing the public API, the error set, or the grammar pipeline.

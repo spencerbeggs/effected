@@ -9,7 +9,7 @@ tags:
   - architecture
 generated:
   by: "claude-code/sonnet-5.5"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 sources:
   - id: package-manager-model-design
     resource: ../../docs/superpowers/specs/2026-11-12-package-manager-model-design.md
@@ -17,7 +17,7 @@ sources:
     resource: ../../packages/bun/src/BunLockDocument.ts
 x-okfit-integrity:
   generated:
-    body: 4ac95c1591f705d8
+    body: beac3f961d718b1f
 ---
 
 # bun
@@ -26,9 +26,9 @@ x-okfit-integrity:
 
 `@effected/bun` holds every concept that is bun's alone.[^package-manager-model-design] The owner's rule is that a concept that is one manager's alone lives in that manager's package, and a concept shared by several managers lives in the lowest package they all depend on, which is [npm](npm.md). Today bun's alone is the `bun.lock` document and `BunExtension`.
 
-## Tier and dependency posture
+## Dependency posture
 
-Pure tier at the root: `effect` and `@effected/semver` (closing `@effected/npm`'s peer) are the peers, `@effected/npm`, `@effected/jsonc` and `@effected/telemetry` the dependencies, no IO. The dependency direction is `npm <- bun`, then `bun <- lockfiles <- workspaces`. No manager package depends on `lockfiles` or `workspaces`; `lockfiles` imports the native document schema and owns the normalisation into its common model. The package sits one layer above `npm` and below `lockfiles` in `lib/configs/layers.json`; [pnpm](pnpm.md) shares that layer.
+At the root there is no IO. `effect` and `@effected/semver` (closing `@effected/npm`'s peer) are the peers, `@effected/npm`, `@effected/jsonc` and `@effected/telemetry` the dependencies, no IO. The dependency direction is `npm <- bun`, then `bun <- lockfiles <- workspaces`. No manager package depends on `lockfiles` or `workspaces`; `lockfiles` imports the native document schema and owns the normalisation into its common model. The package sits one layer above `npm` and below `lockfiles` in `lib/configs/layers.json`; [pnpm](pnpm.md) shares that layer.
 
 ## Contents
 

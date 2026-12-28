@@ -2,7 +2,7 @@
 
 Lint markdown with markdownlint's rules and configuration over `@effected/markdown` trees, and write your own rules once for two hosts: a pure programmatic linter, or markdownlint itself (and so markdownlint-cli2 and the VS Code extension) as a custom rule. Line numbers, ranges and fixes come from the kit's own positions, so both hosts report the same findings on the same lines. **It imports no markdownlint**: the adapter satisfies markdownlint's custom-rule contract structurally, so you bring your own and this package never pins it.
 
-Boundary tier, by subpath: the root, `./rules` and `./rules/all` do no IO; `./config` reads files through core `FileSystem` and `Path`, required in `R`. Regular dependencies `@effected/markdown`, `@effected/source`, `@effected/telemetry`, and `@effected/jsonc` and `@effected/yaml` (reached only from `./config`); the `effect` peer.
+IO is by subpath: the root, `./rules` and `./rules/all` do no IO; `./config` reads files through core `FileSystem` and `Path`, required in `R`. Regular dependencies `@effected/markdown`, `@effected/source`, `@effected/telemetry`, and `@effected/jsonc` and `@effected/yaml` (reached only from `./config`); the `effect` peer.
 
 Reach for it to lint markdown in-process with markdownlint's rule set, or when a rule would otherwise be written twice, over kit nodes for your own linter and over markdownlint's micromark tokens for the editor. To read a parse's own facts (`frontmatterFence`, `unresolvedFootnoteReferences`) without any rule machinery, `@effected/markdown` alone suffices.
 

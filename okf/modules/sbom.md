@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 98944b166963530a
+    body: 55ca6345a83988e5
 ---
 
 # sbom
@@ -35,9 +35,9 @@ A consumer that only wants an SBOM must not pull the Sigstore stack into
 its bundle, and a consumer that only signs provenance must not pull an
 SBOM emitter — see [bundle reachability](#bundle-reachability).
 
-## Tier and the dependency decision
+## The dependency decision
 
-Integrated tier, unavoidably: `@sigstore/sign` and `@sigstore/bundle` are
+External runtime dependencies, unavoidably: `@sigstore/sign` and `@sigstore/bundle` are
 real external runtime dependencies with no honest way around them. The
 design question is not *whether* to be integrated but how small the
 integrated surface can be — one module,
@@ -166,7 +166,7 @@ for Sigstore stays inside this package rather than becoming a caller
 parameter, because it is Sigstore's requirement, not the caller's
 knowledge. `IdentityToken` is an inverted contract: OIDC token issuance
 belongs to the Actions runtime, and this package must not depend on
-[`github-actions`](github-actions.md), since that package is integrated
+[`github-actions`](github-actions.md), since that package has external dependencies
 with a required `@effect/platform-node` peer and taking the edge would
 drag a platform peer into every SBOM consumer. The contract is declared
 in [`oidc`](oidc.md), the kit's OIDC home (see

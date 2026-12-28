@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T00:36:12Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: a6a91e11f876ac23
+    body: cf0de4db8f054517
 ---
 
 # `@effected/markdown`
@@ -77,9 +77,9 @@ Markdown→HTML and HTML→markdown conversion are permanently out of scope as
 product features; HTML exists only as test-harness machinery for the
 CommonMark conformance corpus (`packages/markdown/__test__/e2e/support/htmlWriter.ts`).
 
-## Tier and dependency posture
+## Dependency posture
 
-**Pure tier.** No IO; the engine is owned entirely in `src/internal/`. The
+No IO; the engine is owned entirely in `src/internal/`. The
 runtime dependencies are [`@effected/source`](source.md) and
 [`@effected/telemetry`](telemetry.md), which itself depends only on `effect`,
 both regular `workspace:^` dependencies: pure and carrying no
@@ -105,7 +105,7 @@ generated from the WHATWG HTML standard's entity document
 `packages/markdown/__test__/tools/generate-entities.ts` — hand-run, never in
 CI or the test suite, and the only thing that fetches — so nothing at runtime
 carries a dependency for a table of roughly two thousand entries, which is
-what keeps the pure tier's zero-runtime-dependency claim true. Only
+what keeps the zero-external-runtime-dependency claim true. Only
 semicolon-terminated entity names are kept, since CommonMark's entity grammar
 requires the semicolon. The generator used to flatten the `entities` npm
 package's packed binary trie instead, with `entities` as an exact-pinned
@@ -125,7 +125,7 @@ construct-per-module under `src/internal/`, with dialect-keyed registries (a
 block-starts table and an inline-trigger table per dialect) — micromark's
 decomposition without its continuation-passing-style machinery. Wrapping
 mdast/remark as runtime dependencies was rejected as violating the kit's
-pure-tier dependency rule; porting micromark directly was rejected as several
+external-dependency rule; porting micromark directly was rejected as several
 times the effort for an extension ecosystem that would not plug into an
 Effect port anyway; and parser combinators cannot express lazy continuation
 or the emphasis delimiter algorithm, because CommonMark deliberately has no
@@ -731,7 +731,7 @@ are real one-member unions rather than aliases of their single member.
 
 ## Observability
 
-Pure-tier rule: named `Effect.fn` spans on the public fallible boundaries
+The rule for a library with no IO: named `Effect.fn` spans on the public fallible boundaries
 only. No per-construct instrumentation inside the block or inline passes. No
 metrics; telemetry-agnostic.
 

@@ -20,10 +20,10 @@ sources:
     title: "@tsdoctor/manifest 0.4.0, the package this schema came from"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-11-08T22:56:47Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 42c2f67256fd6b67
+    body: 672ab9c3b0aa1bb6
 ---
 
 # @effected/manifest
@@ -44,9 +44,9 @@ platform's, and tsdoctor adopts the name. Why a package of its own rather
 than a subpath, and why no `tsdoctor.json` alias:
 [the manifest package](../decisions/manifest-package.md).
 
-## Tier and dependencies
+## Dependencies and IO
 
-**Pure.** `effect` is the only peer (`catalog:effected:peers`). There is no
+`effect` is the only peer (`catalog:effected:peers`). There is no
 dependency of any kind, no `node:` import, no IO and no service, and
 `"sideEffects": false`. Unlike [`@effected/source`](source.md) it does carry
 the `effect` peer, because the shapes are Effect Schemas with encode and
