@@ -1,6 +1,10 @@
 #:schema https://raw.githubusercontent.com/spencerbeggs/effected/main/schemas/1.0/config.json
 
 [package.build]
+# Not the kit's defaults: "modules" refuses a build that inlines other packages, and pnpm loads this one as a config
+# dependency, so no bundler ever drops anything from it.
+declarations = "rollup"
+pureCalls = false
 bundleNodeModules = true
 # Holds the catalog literal at its PnpmConfigPlugin(...) call, which the upgrade CLI walks statically.
 plugins = ["./lib/build/pnpm-config.plugin.ts"]

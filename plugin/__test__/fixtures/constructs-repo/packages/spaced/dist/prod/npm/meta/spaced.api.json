@@ -1,0 +1,805 @@
+{
+  "metadata": {
+    "toolPackage": "@microsoft/api-extractor",
+    "toolVersion": "7.61.2",
+    "schemaVersion": 1011,
+    "oldestForwardsCompatibleVersion": 1001,
+    "tsdocConfig": {
+      "$schema": "https://developer.microsoft.com/json-schemas/tsdoc/v0/tsdoc.schema.json",
+      "noStandardTags": true,
+      "tagDefinitions": [
+        {
+          "tagName": "@alpha",
+          "syntaxKind": "modifier"
+        },
+        {
+          "tagName": "@beta",
+          "syntaxKind": "modifier"
+        },
+        {
+          "tagName": "@defaultValue",
+          "syntaxKind": "block"
+        },
+        {
+          "tagName": "@decorator",
+          "syntaxKind": "block",
+          "allowMultiple": true
+        },
+        {
+          "tagName": "@deprecated",
+          "syntaxKind": "block"
+        },
+        {
+          "tagName": "@eventProperty",
+          "syntaxKind": "modifier"
+        },
+        {
+          "tagName": "@example",
+          "syntaxKind": "block",
+          "allowMultiple": true
+        },
+        {
+          "tagName": "@experimental",
+          "syntaxKind": "modifier"
+        },
+        {
+          "tagName": "@inheritDoc",
+          "syntaxKind": "inline"
+        },
+        {
+          "tagName": "@internal",
+          "syntaxKind": "modifier"
+        },
+        {
+          "tagName": "@label",
+          "syntaxKind": "inline"
+        },
+        {
+          "tagName": "@link",
+          "syntaxKind": "inline",
+          "allowMultiple": true
+        },
+        {
+          "tagName": "@override",
+          "syntaxKind": "modifier"
+        },
+        {
+          "tagName": "@packageDocumentation",
+          "syntaxKind": "modifier"
+        },
+        {
+          "tagName": "@param",
+          "syntaxKind": "block",
+          "allowMultiple": true
+        },
+        {
+          "tagName": "@privateRemarks",
+          "syntaxKind": "block"
+        },
+        {
+          "tagName": "@public",
+          "syntaxKind": "modifier"
+        },
+        {
+          "tagName": "@readonly",
+          "syntaxKind": "modifier"
+        },
+        {
+          "tagName": "@remarks",
+          "syntaxKind": "block"
+        },
+        {
+          "tagName": "@returns",
+          "syntaxKind": "block"
+        },
+        {
+          "tagName": "@sealed",
+          "syntaxKind": "modifier"
+        },
+        {
+          "tagName": "@see",
+          "syntaxKind": "block"
+        },
+        {
+          "tagName": "@throws",
+          "syntaxKind": "block",
+          "allowMultiple": true
+        },
+        {
+          "tagName": "@typeParam",
+          "syntaxKind": "block",
+          "allowMultiple": true
+        },
+        {
+          "tagName": "@virtual",
+          "syntaxKind": "modifier"
+        },
+        {
+          "tagName": "@jsx",
+          "syntaxKind": "block"
+        },
+        {
+          "tagName": "@jsxRuntime",
+          "syntaxKind": "block"
+        },
+        {
+          "tagName": "@jsxFrag",
+          "syntaxKind": "block"
+        },
+        {
+          "tagName": "@jsxImportSource",
+          "syntaxKind": "block"
+        }
+      ],
+      "supportForTags": {
+        "@alpha": true,
+        "@beta": true,
+        "@defaultValue": true,
+        "@decorator": true,
+        "@deprecated": true,
+        "@eventProperty": true,
+        "@example": true,
+        "@experimental": true,
+        "@inheritDoc": true,
+        "@internal": true,
+        "@label": true,
+        "@link": true,
+        "@override": true,
+        "@packageDocumentation": true,
+        "@param": true,
+        "@privateRemarks": true,
+        "@public": true,
+        "@readonly": true,
+        "@remarks": true,
+        "@returns": true,
+        "@sealed": true,
+        "@see": true,
+        "@throws": true,
+        "@typeParam": true,
+        "@virtual": true,
+        "@jsx": true,
+        "@jsxRuntime": true,
+        "@jsxFrag": true,
+        "@jsxImportSource": true
+      },
+      "reportUnsupportedHtmlElements": true
+    }
+  },
+  "kind": "Package",
+  "canonicalReference": "@effected/spaced!",
+  "docComment": "",
+  "name": "@effected/spaced",
+  "preserveMemberOrder": false,
+  "members": [
+    {
+      "kind": "EntryPoint",
+      "canonicalReference": "@effected/spaced!",
+      "name": "",
+      "preserveMemberOrder": false,
+      "members": [
+        {
+          "kind": "Namespace",
+          "canonicalReference": "@effected/spaced!Codec:namespace",
+          "docComment": "/**\n * Type-level helpers over a codec, declared as a namespace of types.\n *\n * @public\n */\n",
+          "excerptTokens": [
+            {
+              "kind": "Content",
+              "text": "export declare namespace Codec "
+            }
+          ],
+          "fileUrlPath": "dist/prod/npm/pkg/Codec.d.ts",
+          "releaseTag": "Public",
+          "name": "Codec",
+          "preserveMemberOrder": false,
+          "members": [
+            {
+              "kind": "TypeAlias",
+              "canonicalReference": "@effected/spaced!Codec.Encoded:type",
+              "docComment": "/**\n * What a codec writes.\n *\n * @public\n */\n",
+              "excerptTokens": [
+                {
+                  "kind": "Content",
+                  "text": "type Encoded = "
+                },
+                {
+                  "kind": "Content",
+                  "text": "string"
+                },
+                {
+                  "kind": "Content",
+                  "text": ";"
+                }
+              ],
+              "fileUrlPath": "src/Codec.ts",
+              "releaseTag": "Public",
+              "name": "Encoded",
+              "typeTokenRange": {
+                "startIndex": 1,
+                "endIndex": 2
+              }
+            }
+          ]
+        },
+        {
+          "kind": "Namespace",
+          "canonicalReference": "@effected/spaced!File_2:namespace",
+          "docComment": "",
+          "excerptTokens": [],
+          "fileUrlPath": "dist/prod/npm/pkg/index.d.ts",
+          "releaseTag": "None",
+          "name": "File_2",
+          "preserveMemberOrder": false,
+          "members": [
+            {
+              "kind": "Function",
+              "canonicalReference": "@effected/spaced!File_2.fetch:function(1)",
+              "docComment": "/**\n * Downloads a file.\n *\n * @public\n */\n",
+              "excerptTokens": [
+                {
+                  "kind": "Content",
+                  "text": "fetch: (url: "
+                },
+                {
+                  "kind": "Content",
+                  "text": "string"
+                },
+                {
+                  "kind": "Content",
+                  "text": ") => "
+                },
+                {
+                  "kind": "Content",
+                  "text": "string"
+                }
+              ],
+              "fileUrlPath": "src/File.ts",
+              "returnTypeTokenRange": {
+                "startIndex": 3,
+                "endIndex": 4
+              },
+              "releaseTag": "Public",
+              "overloadIndex": 1,
+              "parameters": [
+                {
+                  "parameterName": "url",
+                  "parameterTypeTokenRange": {
+                    "startIndex": 1,
+                    "endIndex": 2
+                  },
+                  "isOptional": false
+                }
+              ],
+              "name": "fetch"
+            },
+            {
+              "kind": "Class",
+              "canonicalReference": "@effected/spaced!File_2.FileMissing:class",
+              "docComment": "/**\n * A read that found nothing at `path`.\n *\n * @public\n */\n",
+              "excerptTokens": [
+                {
+                  "kind": "Content",
+                  "text": "export declare class FileMissing extends "
+                },
+                {
+                  "kind": "Reference",
+                  "text": "FileMissing_base",
+                  "canonicalReference": "@effected/spaced!~FileMissing_base"
+                },
+                {
+                  "kind": "Content",
+                  "text": " "
+                }
+              ],
+              "fileUrlPath": "dist/prod/npm/pkg/File.d.ts",
+              "releaseTag": "Public",
+              "isAbstract": false,
+              "name": "FileMissing",
+              "preserveMemberOrder": false,
+              "members": [],
+              "extendsTokenRange": {
+                "startIndex": 1,
+                "endIndex": 2
+              },
+              "implementsTokenRanges": []
+            },
+            {
+              "kind": "Function",
+              "canonicalReference": "@effected/spaced!File_2.read:function(1)",
+              "docComment": "/**\n * Reads a file as text | bytes.\n *\n * @public\n */\n",
+              "excerptTokens": [
+                {
+                  "kind": "Content",
+                  "text": "read: (path: "
+                },
+                {
+                  "kind": "Content",
+                  "text": "string"
+                },
+                {
+                  "kind": "Content",
+                  "text": ") => "
+                },
+                {
+                  "kind": "Content",
+                  "text": "string"
+                }
+              ],
+              "fileUrlPath": "src/File.ts",
+              "returnTypeTokenRange": {
+                "startIndex": 3,
+                "endIndex": 4
+              },
+              "releaseTag": "Public",
+              "overloadIndex": 1,
+              "parameters": [
+                {
+                  "parameterName": "path",
+                  "parameterTypeTokenRange": {
+                    "startIndex": 1,
+                    "endIndex": 2
+                  },
+                  "isOptional": false
+                }
+              ],
+              "name": "read"
+            }
+          ]
+        },
+        {
+          "kind": "Variable",
+          "canonicalReference": "@effected/spaced!~FileMissing_base:var",
+          "docComment": "",
+          "excerptTokens": [
+            {
+              "kind": "Content",
+              "text": "FileMissing_base: "
+            },
+            {
+              "kind": "Reference",
+              "text": "Schema.Class",
+              "canonicalReference": "effect!Class:interface"
+            },
+            {
+              "kind": "Content",
+              "text": "<"
+            },
+            {
+              "kind": "Reference",
+              "text": "FileMissing",
+              "canonicalReference": "@effected/spaced!File_2.FileMissing:class"
+            },
+            {
+              "kind": "Content",
+              "text": ", "
+            },
+            {
+              "kind": "Reference",
+              "text": "Schema.Struct",
+              "canonicalReference": "effect!Struct:interface"
+            },
+            {
+              "kind": "Content",
+              "text": "<{\n  readonly path: "
+            },
+            {
+              "kind": "Reference",
+              "text": "Schema.String",
+              "canonicalReference": "effect!String:interface"
+            },
+            {
+              "kind": "Content",
+              "text": ";\n}>, {}>"
+            }
+          ],
+          "fileUrlPath": "dist/prod/npm/pkg/File.d.ts",
+          "isReadonly": true,
+          "releaseTag": "Public",
+          "name": "FileMissing_base",
+          "variableTypeTokenRange": {
+            "startIndex": 1,
+            "endIndex": 9
+          }
+        },
+        {
+          "kind": "Namespace",
+          "canonicalReference": "@effected/spaced!Git:namespace",
+          "docComment": "",
+          "excerptTokens": [],
+          "fileUrlPath": "dist/prod/npm/pkg/index.d.ts",
+          "releaseTag": "None",
+          "name": "Git",
+          "preserveMemberOrder": false,
+          "members": [
+            {
+              "kind": "Variable",
+              "canonicalReference": "@effected/spaced!Git.layer:var",
+              "docComment": "/**\n * The live git service.\n *\n * @public\n */\n",
+              "excerptTokens": [
+                {
+                  "kind": "Content",
+                  "text": "layer = "
+                },
+                {
+                  "kind": "Content",
+                  "text": "\"git\""
+                }
+              ],
+              "fileUrlPath": "dist/prod/npm/pkg/Git.d.ts",
+              "initializerTokenRange": {
+                "startIndex": 1,
+                "endIndex": 2
+              },
+              "isReadonly": true,
+              "releaseTag": "Public",
+              "name": "layer",
+              "variableTypeTokenRange": {
+                "startIndex": 0,
+                "endIndex": 0
+              }
+            },
+            {
+              "kind": "Namespace",
+              "canonicalReference": "@effected/spaced!Git.Refs:namespace",
+              "docComment": "",
+              "excerptTokens": [],
+              "fileUrlPath": "dist/prod/npm/pkg/Git.d.ts",
+              "releaseTag": "None",
+              "name": "Refs",
+              "preserveMemberOrder": false,
+              "members": [
+                {
+                  "kind": "Function",
+                  "canonicalReference": "@effected/spaced!Git.Refs.resolve:function(1)",
+                  "docComment": "/**\n * Resolves a ref to a commit.\n *\n * @public\n */\n",
+                  "excerptTokens": [
+                    {
+                      "kind": "Content",
+                      "text": "resolve: (ref: "
+                    },
+                    {
+                      "kind": "Content",
+                      "text": "string"
+                    },
+                    {
+                      "kind": "Content",
+                      "text": ") => "
+                    },
+                    {
+                      "kind": "Content",
+                      "text": "string"
+                    }
+                  ],
+                  "fileUrlPath": "src/Refs.ts",
+                  "returnTypeTokenRange": {
+                    "startIndex": 3,
+                    "endIndex": 4
+                  },
+                  "releaseTag": "Public",
+                  "overloadIndex": 1,
+                  "parameters": [
+                    {
+                      "parameterName": "ref",
+                      "parameterTypeTokenRange": {
+                        "startIndex": 1,
+                        "endIndex": 2
+                      },
+                      "isOptional": false
+                    }
+                  ],
+                  "name": "resolve"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Variable",
+          "canonicalReference": "@effected/spaced!layer:var",
+          "docComment": "/**\n * Every live service.\n *\n * @public\n */\n",
+          "excerptTokens": [
+            {
+              "kind": "Content",
+              "text": "layer = "
+            },
+            {
+              "kind": "Content",
+              "text": "\"all\""
+            }
+          ],
+          "fileUrlPath": "dist/prod/npm/pkg/layer.d.ts",
+          "initializerTokenRange": {
+            "startIndex": 1,
+            "endIndex": 2
+          },
+          "isReadonly": true,
+          "releaseTag": "Public",
+          "name": "layer",
+          "variableTypeTokenRange": {
+            "startIndex": 0,
+            "endIndex": 0
+          }
+        },
+        {
+          "kind": "Namespace",
+          "canonicalReference": "@effected/spaced!Lock_2:namespace",
+          "docComment": "",
+          "excerptTokens": [],
+          "fileUrlPath": "dist/prod/npm/pkg/index.d.ts",
+          "releaseTag": "None",
+          "name": "Lock_2",
+          "preserveMemberOrder": false,
+          "members": [
+            {
+              "kind": "Function",
+              "canonicalReference": "@effected/spaced!Lock_2.acquire:function(1)",
+              "docComment": "/**\n * Takes a lock.\n *\n * @public\n */\n",
+              "excerptTokens": [
+                {
+                  "kind": "Content",
+                  "text": "acquire: () => "
+                },
+                {
+                  "kind": "Reference",
+                  "text": "Lock",
+                  "canonicalReference": "@effected/spaced!Lock_2.Lock:interface"
+                }
+              ],
+              "fileUrlPath": "src/Lock.ts",
+              "returnTypeTokenRange": {
+                "startIndex": 1,
+                "endIndex": 2
+              },
+              "releaseTag": "Public",
+              "overloadIndex": 1,
+              "parameters": [],
+              "name": "acquire"
+            },
+            {
+              "kind": "Interface",
+              "canonicalReference": "@effected/spaced!Lock_2.Lock:interface",
+              "docComment": "/**\n * A lock file's holder.\n *\n * @public\n */\n",
+              "excerptTokens": [
+                {
+                  "kind": "Content",
+                  "text": "export interface Lock "
+                }
+              ],
+              "fileUrlPath": "dist/prod/npm/pkg/Lock.d.ts",
+              "releaseTag": "Public",
+              "name": "Lock",
+              "preserveMemberOrder": false,
+              "members": [
+                {
+                  "kind": "PropertySignature",
+                  "canonicalReference": "@effected/spaced!Lock_2.Lock#held:member",
+                  "docComment": "/**\n * Whether it is held.\n */\n",
+                  "excerptTokens": [
+                    {
+                      "kind": "Content",
+                      "text": "readonly held: "
+                    },
+                    {
+                      "kind": "Content",
+                      "text": "boolean"
+                    },
+                    {
+                      "kind": "Content",
+                      "text": ";"
+                    }
+                  ],
+                  "fileUrlPath": "src/Lock.ts",
+                  "isReadonly": true,
+                  "isOptional": false,
+                  "releaseTag": "Public",
+                  "name": "held",
+                  "propertyTypeTokenRange": {
+                    "startIndex": 1,
+                    "endIndex": 2
+                  }
+                }
+              ],
+              "extendsTokenRanges": []
+            }
+          ]
+        },
+        {
+          "kind": "Namespace",
+          "canonicalReference": "@effected/spaced!Npm:namespace",
+          "docComment": "",
+          "excerptTokens": [],
+          "fileUrlPath": "dist/prod/npm/pkg/index.d.ts",
+          "releaseTag": "None",
+          "name": "Npm",
+          "preserveMemberOrder": false,
+          "members": [
+            {
+              "kind": "Variable",
+              "canonicalReference": "@effected/spaced!Npm.layer:var",
+              "docComment": "/**\n * The live registry client.\n *\n * @public\n */\n",
+              "excerptTokens": [
+                {
+                  "kind": "Content",
+                  "text": "layer = "
+                },
+                {
+                  "kind": "Content",
+                  "text": "\"npm\""
+                }
+              ],
+              "fileUrlPath": "dist/prod/npm/pkg/Npm.d.ts",
+              "initializerTokenRange": {
+                "startIndex": 1,
+                "endIndex": 2
+              },
+              "isReadonly": true,
+              "releaseTag": "Public",
+              "name": "layer",
+              "variableTypeTokenRange": {
+                "startIndex": 0,
+                "endIndex": 0
+              }
+            }
+          ]
+        },
+        {
+          "kind": "Namespace",
+          "canonicalReference": "@effected/spaced!~Refs_d_exports:namespace",
+          "docComment": "",
+          "excerptTokens": [],
+          "fileUrlPath": "dist/prod/npm/pkg/Git.d.ts",
+          "releaseTag": "None",
+          "name": "Refs_d_exports",
+          "preserveMemberOrder": false,
+          "members": [
+            {
+              "kind": "Function",
+              "canonicalReference": "@effected/spaced!~Refs_d_exports.resolve:function(1)",
+              "docComment": "/**\n * Resolves a ref to a commit.\n *\n * @public\n */\n",
+              "excerptTokens": [
+                {
+                  "kind": "Content",
+                  "text": "resolve: (ref: "
+                },
+                {
+                  "kind": "Content",
+                  "text": "string"
+                },
+                {
+                  "kind": "Content",
+                  "text": ") => "
+                },
+                {
+                  "kind": "Content",
+                  "text": "string"
+                }
+              ],
+              "fileUrlPath": "src/Refs.ts",
+              "returnTypeTokenRange": {
+                "startIndex": 3,
+                "endIndex": 4
+              },
+              "releaseTag": "Public",
+              "overloadIndex": 1,
+              "parameters": [
+                {
+                  "parameterName": "ref",
+                  "parameterTypeTokenRange": {
+                    "startIndex": 1,
+                    "endIndex": 2
+                  },
+                  "isOptional": false
+                }
+              ],
+              "name": "resolve"
+            }
+          ]
+        },
+        {
+          "kind": "Namespace",
+          "canonicalReference": "@effected/spaced!Shapes:namespace",
+          "docComment": "",
+          "excerptTokens": [],
+          "fileUrlPath": "dist/prod/npm/pkg/index.d.ts",
+          "releaseTag": "None",
+          "name": "Shapes",
+          "preserveMemberOrder": false,
+          "members": [
+            {
+              "kind": "Interface",
+              "canonicalReference": "@effected/spaced!Shapes.Point:interface",
+              "docComment": "/**\n * A point.\n *\n * @public\n */\n",
+              "excerptTokens": [
+                {
+                  "kind": "Content",
+                  "text": "export interface Point "
+                }
+              ],
+              "fileUrlPath": "dist/prod/npm/pkg/Shapes.d.ts",
+              "releaseTag": "Public",
+              "name": "Point",
+              "preserveMemberOrder": false,
+              "members": [
+                {
+                  "kind": "PropertySignature",
+                  "canonicalReference": "@effected/spaced!Shapes.Point#x:member",
+                  "docComment": "/**\n * Across.\n */\n",
+                  "excerptTokens": [
+                    {
+                      "kind": "Content",
+                      "text": "readonly x: "
+                    },
+                    {
+                      "kind": "Content",
+                      "text": "number"
+                    },
+                    {
+                      "kind": "Content",
+                      "text": ";"
+                    }
+                  ],
+                  "fileUrlPath": "src/Shapes.ts",
+                  "isReadonly": true,
+                  "isOptional": false,
+                  "releaseTag": "Public",
+                  "name": "x",
+                  "propertyTypeTokenRange": {
+                    "startIndex": 1,
+                    "endIndex": 2
+                  }
+                }
+              ],
+              "extendsTokenRanges": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "EntryPoint",
+      "canonicalReference": "@effected/spaced/testing!",
+      "name": "testing",
+      "preserveMemberOrder": false,
+      "members": [
+        {
+          "kind": "Namespace",
+          "canonicalReference": "@effected/spaced/testing!Doubles:namespace",
+          "docComment": "",
+          "excerptTokens": [],
+          "fileUrlPath": "dist/prod/npm/pkg/testing.d.ts",
+          "releaseTag": "None",
+          "name": "Doubles",
+          "preserveMemberOrder": false,
+          "members": [
+            {
+              "kind": "Variable",
+              "canonicalReference": "@effected/spaced/testing!Doubles.freeLock:var",
+              "docComment": "/**\n * A lock nobody else holds.\n *\n * @public\n */\n",
+              "excerptTokens": [
+                {
+                  "kind": "Content",
+                  "text": "freeLock = "
+                },
+                {
+                  "kind": "Content",
+                  "text": "\"free\""
+                }
+              ],
+              "fileUrlPath": "dist/prod/npm/pkg/Doubles.d.ts",
+              "initializerTokenRange": {
+                "startIndex": 1,
+                "endIndex": 2
+              },
+              "isReadonly": true,
+              "releaseTag": "Public",
+              "name": "freeLock",
+              "variableTypeTokenRange": {
+                "startIndex": 0,
+                "endIndex": 0
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

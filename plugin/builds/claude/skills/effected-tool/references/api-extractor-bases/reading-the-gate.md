@@ -39,12 +39,13 @@ a clean tree with nothing else building. If you mutate source to prove a fix is
 load-bearing, **rebuild afterward** — otherwise you leave an artifact that
 describes a tree no commit ever contained.
 
-## `issues.json` lines point at the `.d.ts`
+## An `issues.json` line is a hint
 
-Its `file` names the source, but its `line` indexes the **generated `.d.ts`**.
-Locate a `tsdoc-*` or `ae-unresolved-link` defect textually, not by jumping to
-that line number — the position routinely lands on a class declaration thirty
-lines from the offending comment.
+Its `file` names the source, but its `line` can be a neighbouring declaration's,
+and inside a class factory's type it can be further off. Locate a `tsdoc-*` or
+`ae-unresolved-link` defect textually, not by jumping to that line number. A
+dead link from a build with `declarations = "modules"` usually has no line at
+all: its text names the item whose comment holds the link.
 
 ## Dollar-alias names are correct output
 

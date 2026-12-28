@@ -9,7 +9,7 @@ The authority for every key is `PackageBuildConfig` (the `[package.build]` table
 | `effected package build [--format=human\|json] [--no-exe] [--quiet\|--verbose]` | `@effected/plugin` bin | building one package from its own directory |
 | `package_build` MCP tool (`cwd?`, `noExe?`) | `effected-mcp` | an agent building without a shell; same result as data, builds serialized |
 | `"build": "effected package build"` + turbo `build` with `dependsOn: ["types:check"]` | the package's `package.json` and `turbo.json` | the normal route: turbo holds the typecheck gate and the cache |
-| `[package.build]` | `effected.toml` | formats, externals and bundling, `copy`, `plugins`, `overrides`, `looseFiles`, `exe`, `manifest` |
+| `[package.build]` | `effected.toml` | formats, `declarations`, `pureCalls`, externals and bundling, `copy`, `plugins`, `overrides`, `looseFiles`, `exe`, `manifest` |
 | `[package.build.meta]`, `[package.build.meta.tsdoc]` | `effected.toml` | the API model: `localPaths`, `optimistic`, `suppressWarnings`, `tagDefinitions` |
 | `[package.bundle]` | `effected.toml` | the emitted `bundle.json`: `name`, `tagline`, `description`, `openGraph`, `registries` |
 | `publishConfig.targets` | `package.json` | publishing more than one name or registry: it decides the publish groups |
@@ -34,6 +34,8 @@ The authority for every key is `PackageBuildConfig` (the `[package.build]` table
 
 - A turbo cache hit replays a clean log verbatim and restores `issues.json` with it; `generatedAt`, not the log or the file's mtime, says whether a build ran. Before you say a build ran, load [reading-issues.md](building-a-package/reading-issues.md).
 - A crashed build can leave every bucket empty, identical to a clean gate; only `buildOk` tells them apart. Before you say a build passed, load [reading-issues.md](building-a-package/reading-issues.md).
+- Two entries whose own signatures name one class ship two copies of it under the default `declarations = "rollup"`, and a consumer cannot pass one for the other. Before you add a second entry, load [effected-toml.md](building-a-package/effected-toml.md#choosing-a-declaration-layout).
+- A `"./*": "./src/*.ts"` export publishes every module of the directory, but leaves out a `.tsx` or `.mts` file without a word. Before you write one, load [outputs.md](building-a-package/outputs.md#one-export-per-module-with-a-wildcard).
 - A `suppressWarnings` list replaces the default `_base` rule rather than adding to it. Before you set `suppressWarnings` in `effected.toml`, load [effected-toml.md](building-a-package/effected-toml.md).
 - `copy = [{ from = "../../schemas", to = "schemas" }]` nests as `pkg/schemas/schemas/...`; a directory keeps its own basename. Before you write a `copy` entry, load [outputs.md](building-a-package/outputs.md).
 - `bundledPackages` naming a workspace sibling inlines its **built** declarations, so the sibling builds first (`dependsOn: ["^build"]`). Before you bundle a sibling's declarations, load [outputs.md](building-a-package/outputs.md).
@@ -44,9 +46,9 @@ The authority for every key is `PackageBuildConfig` (the `[package.build]` table
 
 ## Additional resources
 
-- [references/effected-toml.md](building-a-package/effected-toml.md) — every `[package.build]`, `[package.build.meta]` and `[package.bundle]` key with its default, discovery and merge, and the refusals before any pass. Load when: writing or reviewing an `effected.toml`, or reading an `EffectedConfigError` or `BuildConfigError`.
+- [references/effected-toml.md](building-a-package/effected-toml.md) — every `[package.build]`, `[package.build.meta]` and `[package.bundle]` key with its default, discovery and merge, the two declaration layouts, `pureCalls`, and the refusals before any pass. Load when: writing or reviewing an `effected.toml`, or reading an `EffectedConfigError` or `BuildConfigError`.
 - [references/targets-and-groups.md](building-a-package/targets-and-groups.md) — `publishConfig.targets`, how targets collapse into publish groups, `dist/prod/<group>/{pkg,meta}` and `targets.json`. Load when: publishing to more than one registry or under more than one name, or reading `targets.json`.
-- [references/outputs.md](building-a-package/outputs.md) — `copy`, `plugins`, `looseFiles`, `overrides` with `outSubdir`, `exe`, manifest `drop`/`set`, `bundledPackages` from a sibling, and literal `exports` rewriting. Load when: shipping assets, adding a rolldown plugin, emitting a standalone file, building a framework runtime, a single-executable binary, or renaming the emitted package.
+- [references/outputs.md](building-a-package/outputs.md) — `copy`, `plugins`, `looseFiles`, `overrides` with `outSubdir`, `exe`, manifest `drop`/`set`, `bundledPackages` from a sibling, what each declaration layout publishes, and literal and wildcard `exports`. Load when: publishing an entry per module, shipping assets, adding a rolldown plugin, emitting a standalone file, building a framework runtime, a single-executable binary, or renaming the emitted package.
 - [references/workspace-wiring.md](building-a-package/workspace-wiring.md) — links to `src/`, the scripts and turbo tasks, `nodeOptions` tsx, self-registering bins, tests of built output and built bins, and the `effected-built` condition. Load when: setting up a workspace on the kit, wiring a test that reads `dist`, or a plain-Node consumer such as `rspress build` cannot load a workspace sibling.
 - [references/reading-issues.md](building-a-package/reading-issues.md) — the `issues.json` shape, the read order (`buildOk`, `ciFatal`, warnings), freshness, the journals, and a `jq` recipe. Load when: deciding whether a build passed, or before fixing anything it reported.
 - [TSDoc](tsdoc.md) — the release-tag policy, the supported-tag allow-list, custom tags and every `ae-*`/`tsdoc-*` fix. Load when: `issues.json` reports an `ae-*` or `tsdoc-*` code.

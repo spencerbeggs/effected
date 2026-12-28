@@ -13,10 +13,10 @@ sources:
     resource: ../../plugin/scripts/generate-constructs.mts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T18:34:18Z
+  at: 2026-12-28T00:36:12Z
 x-okfit-integrity:
   generated:
-    body: b08708ba125e2560
+    body: c449de51e3018670
 ---
 
 # construct-annotations.json
@@ -30,14 +30,16 @@ exported construct with an agent-authored **intent** column, under
 `plugin/skills/effected-packages/references/constructs/<pkg>.md`.
 Each row is **construct | kind | purpose | intent keywords**, where
 purpose is the TSDoc summary, mechanically extracted, and intent keywords
-are the one part a human or agent authors by hand.
+are the one part a human or agent authors by hand. A row is a top-level
+export of an entry point, or [a member of a namespace](#namespaces).
 
 ## Data model and generator
 
 `plugin/scripts/construct-annotations.json` is that
 authored sidecar — plain JSON rather than JSONC so the generator needs no
 parser dependency — keyed package → construct, holding the intent-keyword
-string plus an optional `implements` field.[^construct-annotations-json]
+string plus an optional `implements` field, and for a namespace an optional
+`purpose`.[^construct-annotations-json]
 The `implementedBy` side is never authored; the generator derives it by
 inverting every `implements` link, so a cross-package contract↔
 implementation pair — for example `ActionsIdentityToken` implementing
@@ -103,12 +105,36 @@ reading the `packages/` directory on disk — subdirectories containing a
 has no import surface and so can never grow a doc model). Rendering is
 deterministic: facts from the doc model joined with the annotations.
 
+## Namespaces
+
+A module an index exports as a namespace, `export * as File from "./File.js"`,
+gets a row of its own and one row per member, named with a dot: `File`, then
+`File.read`. A namespace written with the `namespace` keyword gets member rows
+only when it holds a value; one that holds types alone is a single row.
+
+- **An annotation key and an `implements` target take the dotted name.** The
+  target splits at its first dot, so `git.File.read` is the member `File.read`
+  of the package `git`.
+- **A namespace's purpose is its module's `@packageDocumentation` summary,**
+  else the comment on the export in the index, else the annotation's `purpose`
+  field. That field is for a namespace alone: on any other construct it is a
+  `misplaced purpose` failure, with or without `--require-intent`.
+- **A member's purpose is its own TSDoc summary.** A nested namespace gets a
+  member row, and its own members get none.
+- **The duplicate-name check compares the namespace, not its members,** so two
+  modules can each have a `make`.
+- **A name API Extractor suffixed for a global prints as it is exported:** the
+  model's `File_2` is `File`, unless the source exports the suffixed name.
+
 ## Coverage bar
 
 Class, Function and Variable entries **require** an intent annotation —
 a missing one is a `check --require-intent` failure naming the
 construct. Interface and TypeAlias rows ride on their TSDoc summary
-alone, and annotating them is optional. The rationale is that every
+alone, and annotating them is optional. A namespace that holds a value
+requires one intent, for the namespace; its members require none. A
+namespace with member rows, and each of those members, must also have a
+purpose, or the check fails `missing purpose`, naming it. The rationale is that every
 documented discoverability miss on record was a value-level capability.
 
 ## Enforcement
@@ -151,15 +177,16 @@ fragility class and provides TSDoc for free.
 ## What breaks if an entry is wrong
 
 A missing `intent` on a Class, Function or Variable construct fails
-`check --require-intent` by name. A stale or wrong `implements` link
+`check --require-intent` by name. A key naming nothing exported, a dotted one
+included, fails `check` as `stale annotation`. A stale or wrong `implements` link
 produces a misleading cross-reference in the generated table on both
 sides of the pair — the contract side and the implementation side — since
 the `implementedBy` inverse is derived rather than independently
 checked.
 
 [^construct-annotations-json]: `plugin/scripts/construct-annotations.json` —
-    package → construct keyed intent strings, with an optional
-    `implements` field per entry.
+    package → construct keyed intent strings, with optional `implements`
+    and `purpose` fields per entry.
 [^generate-constructs-mts]: `plugin/scripts/generate-constructs.mts` —
     the dependency-free generator, CLI `generate` / `check [--require-intent]`
     with `--only <pkg,...>` and the exit-3 staleness guard.

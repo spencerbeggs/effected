@@ -4,6 +4,53 @@ Every case below is an instance of one rule: `{@link}` resolves **only to
 symbols the entry point exports, under the name it exports them by**.
 Everything else is a backtick span.
 
+**The `{@link}` sections after the next one describe
+`declarations = "rollup"`, the default, where API Extractor resolves links.**
+The two `tsdoc-*` sections at the end hold in both layouts.
+
+## With per-module declarations
+
+With `declarations = "modules"` the build checks each `{@link}` against the
+finished API model, because API Extractor cannot follow a link through a module
+exported as a namespace. A dead link is still an `ae-unresolved-link` warning,
+with one text for every cause:
+
+```text
+The @link reference could not be resolved: "Vault.missing", in the comment of "linked"
+```
+
+**A `suppressWarnings` `pattern` written for API Extractor's wording, such as
+`does not have an export`, stops matching.** Fix the link, or rewrite the
+pattern against this text.
+
+| Link | Under a rollup | Under `"modules"` |
+| --- | --- | --- |
+| `{@link File.read}`, through `export * as File from "./File.js"` | dead | live |
+| a bare link to an overloaded function or a merged value and type | ambiguous | live |
+| a link with a kind or an overload index | must match one declaration | live when any declaration matches |
+| a root export, linked from `./testing` | dead | live, bare or as `@scope/pkg#Name` |
+| an export of `./testing`, linked by its path, `@scope/pkg/testing#Name` | dead: "Import paths are not supported" | looked up in that entry |
+| a `Schema.Class` field | dead | live |
+| a member inherited from a class or interface of this package | dead | live |
+| a static that Effect's factory gives a class, `{@link Foo.make}` | dead | dead: write backticks |
+| a private member, or an `@internal` member or export | live | dead |
+| an item no entry exports | dead | dead |
+
+**A link answers to the names an entry exports, and to no other, in both
+layouts.** With `export { impl as one, impl as two }`, `{@link one}` and
+`{@link two}` are live and `{@link impl}` is dead. `{@link default}` is live
+when the entry has a default export. The model names such an item once, by the
+name it is declared under, so a docs site built from the model lands on `impl`.
+
+Three limits to know:
+
+- **A member inherited from another package's class is never reported,** right
+  or wrong, because the model does not hold its members.
+- **A name that is also a TypeScript global, such as `File`, is `File_2` in the
+  model.** Link `{@link File}`: it resolves, and `{@link File_2}` is dead, when
+  the entry exports `File` and no `File_2`.
+- **A comment on an `@internal` item is not checked.**
+
 ## Six ways a name fails the rule
 
 - **A schema-declared `Schema.Class` field** — the class owns it, but only

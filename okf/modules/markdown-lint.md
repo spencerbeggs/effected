@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/markdown-lint/__test__/inputs.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T00:36:12Z
 x-okfit-integrity:
   generated:
-    body: 77d95d9e5fdd4130
+    body: 817cc6b992ae39f7
 ---
 
 # `@effected/markdown-lint`
@@ -83,10 +83,11 @@ purity gate in `rules-metadata.test.ts` walks the source import graph and
 fails if the root reaches a rule or config module, `node:` or a format
 engine. The subpaths name root types through `import type * as Lint from
 "@effected/markdown-lint"` and import values relatively, so one `LintRule`
-class exists at runtime; `effected.toml` keeps that name external in the
-declarations (`dtsExternals`) and scopes an `ae-forgotten-export` suppression
-to the three subpath entries, the `cli-kit` `./ui` precedent, and
-`subpaths.test.ts` pins that no subpath declaration leaks a local.
+class exists at runtime. [Per-module
+declarations](../decisions/per-module-declarations-are-the-kit-default.md)
+declare each root type once, so the package needs no `effected.toml`, and
+`subpaths.test.ts` pins that each subpath names the root's own declarations
+and no type a consumer cannot import.
 
 ## Surface
 

@@ -1,4 +1,4 @@
-// Root types are named through the package's own name, so the emitted cache.d.ts imports them from "@effected/images".
+// Root types are named through the package's own name, and the emitted ImageBackend.d.ts imports the root's own modules.
 
 import { Sha256Hex } from "@effected/crypto";
 import type * as Images from "@effected/images";

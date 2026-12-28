@@ -10,7 +10,7 @@ An exported declaration has no release tag. Add `@public` or `@internal` per [re
 
 ## `ae-forgotten-export`
 
-*`The symbol "Foo" needs to be exported by the entry point index.d.ts`*: a declaration the entry exports names `Foo`, which the entry does not export. CI-fatal. Identify which of four cases it is before touching anything.
+*`The symbol "Foo" needs to be exported by the entry point index.d.ts`*: a declaration the entry exports names `Foo`, which the entry does not export. CI-fatal. With `declarations = "modules"` it is reported only when **no** entry exports `Foo`. Identify which of four cases it is before touching anything.
 
 ### 1. An `X_base` symbol
 
@@ -60,15 +60,17 @@ Three escapes look like they should work and do not:
 
 ### 4. A dependency's type inlined into the declarations
 
-A type from another package can be physically inlined into the bundled `.d.ts` (it shows up renamed, such as `FileSystem_2`), and then it is forgotten whatever the referencing member's release tag. A **declared dependency's** types resolve as externals instead: the emitted `.d.ts` imports them, and nothing is forgotten. So:
+With `declarations = "rollup"`, a type from another package can be physically inlined into the bundled `.d.ts` (it shows up renamed, such as `FileSystem_2`), and then it is forgotten whatever the referencing member's release tag. A **declared dependency's** types resolve as externals instead: the emitted `.d.ts` imports them, and nothing is forgotten. So:
 
 - make the package a `dependencies` or `peerDependencies` entry, not a `devDependency` or a transitive one, so the declarations can import it;
 - if the JS bundles it but its types cannot be inlined safely, list it in `dtsExternals` (and still declare it);
 - or reshape the signature so the type is not on the public surface.
 
-Some of these appear only in the bundled rollup and carry no `file` or `line`: find them by the symbol in the message. A type reached through a second export entry (`./testing`, `./node`) must be exported from that entry too; [class-factory bases and links](../api-extractor-bases.md) covers that rule.
+`declarations = "modules"` inlines nothing: a type from an undeclared package fails the build at `declarations`, naming the package.
 
-When a subpath's signature names a type that the root or another subpath of the same package exports, there are two fixes. Type the parameter structurally, with the members the function reads, when it reads a few. Use a self-import with a suppression scoped to that entry when the whole nominal type must cross. Both are in [entry points](../api-extractor-bases/entry-points.md#a-subpath-that-names-the-roots-types-a-structural-parameter-or-a-self-import).
+Some of these appear only in the bundled rollup and carry no `file` or `line`: find them by the symbol in the message. Under a rollup, a type reached through a second export entry (`./testing`, `./node`) must be exported from that entry too; [class-factory bases and links](../api-extractor-bases.md) covers that rule.
+
+When a subpath's signature names a type that the root or another subpath of the same package exports, set `declarations = "modules"`: the entries then share one declaration and nothing is forgotten. A package that must stay on the rollup, because it inlines another package, has two fixes. Type the parameter structurally, with the members the function reads, when it reads a few. Use a self-import with a suppression scoped to that entry when the whole nominal type must cross. All three are in [entry points](../api-extractor-bases/entry-points.md#a-subpath-that-names-the-roots-types-a-structural-parameter-or-a-self-import).
 
 ## `ae-incompatible-release-tags`
 
@@ -88,7 +90,9 @@ export interface RawState { /* ... */ }
 
 ## `ae-unresolved-link`
 
-An `{@link Target}` that does not resolve. The rule is that `{@link}` resolves only to a symbol the entry exports, under the name it exports it by; everything else is a backtick span. That includes a symbol the entry does not export, and one tagged `@internal`: write `` `Name` ``, or export the target as `@public` when a reader needs it. Selectors for merged value-and-type names (`{@link (Name:interface)}`), overload indexes (`{@link (fn:1)}`), namespace-object members, inherited and schema-declared members, cross-package symbols and second entry points are all in [class-factory bases and links](../api-extractor-bases.md). Never fix one by deleting a link that a selector would resolve.
+An `{@link Target}` that does not resolve. The rule is that `{@link}` resolves only to a symbol the entry exports, under the name it exports it by; everything else is a backtick span. That includes a symbol the entry does not export, and, with `declarations = "modules"`, one tagged `@internal`: write `` `Name` ``, or export the target as `@public` when a reader needs it. Selectors for merged value-and-type names (`{@link (Name:interface)}`), overload indexes (`{@link (fn:1)}`), namespace-object members, inherited and schema-declared members, cross-package symbols and second entry points are all in [class-factory bases and links](../api-extractor-bases.md). Never fix one by deleting a link that a selector would resolve.
+
+Those selector rules are API Extractor's, for `declarations = "rollup"`. With `"modules"` the build checks links itself, accepts more of them, and words the warning differently: [link resolution](../api-extractor-bases/link-resolution.md#with-per-module-declarations) has the table.
 
 ## `ae-wrong-input-file-type`
 

@@ -49,6 +49,38 @@ export const BuildPlatform = Schema.Literals(["node", "browser", "neutral"]).ann
 export type BuildPlatform = typeof BuildPlatform.Type;
 
 /**
+ * How the declaration pass lays out the published `.d.ts` files.
+ *
+ * @remarks
+ * `"rollup"` writes one self-contained file per entry. The exception is an entry that only re-exports, by name, names
+ * the `.` entry also exports: it is written as a stub importing them from the index, when both build in one partition
+ * and the index has no `export * from`. A class two self-contained files reach is declared twice, and TypeScript
+ * refuses one where the other is expected when it has a private member. `"modules"` writes one file per source module,
+ * so every entry shares one declaration.
+ *
+ * @public
+ */
+export const DeclarationsMode = Schema.Literals(["rollup", "modules"]).annotate({
+	title: "Declarations mode",
+	description: "How the declaration pass lays out the published .d.ts files: rollup or modules.",
+	"x-taplo": {
+		docs: {
+			enumValues: [
+				"One .d.ts per entry, self-contained unless it only re-exports names of the index.",
+				"One .d.ts per source module, so entries share their declarations. Refuses bundle, bundledPackages and bundleNodeModules.",
+			],
+		},
+	},
+});
+
+/**
+ * The decoded type of {@link (DeclarationsMode:variable)}.
+ *
+ * @public
+ */
+export type DeclarationsMode = typeof DeclarationsMode.Type;
+
+/**
  * Format and bundling settings pinned to some of a package's export paths, layered onto the base build.
  *
  * @remarks
@@ -559,6 +591,57 @@ export class PackageBuildConfig extends Schema.Class<PackageBuildConfig>("Packag
 				"Runs the declaration pass and, with it, the meta pass. false is for JS-only artifacts; meta = false disables only the API model.",
 			default: true,
 		}).pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+		/**
+		 * Whether the published `.d.ts` files are rolled up per entry (`"rollup"`) or written one per source module
+		 * (`"modules"`).
+		 *
+		 * @remarks
+		 * `"modules"` declares each class once however many entries reach it. It cannot absorb another package's
+		 * declarations, so it fails validation beside `bundle`, `bundledPackages` or `bundleNodeModules`, here or in an
+		 * override.
+		 */
+		declarations: DeclarationsMode.annotate({
+			description:
+				"How the published .d.ts files are laid out: rolled up per entry, or one per source module so entries share their declarations. modules refuses bundle, bundledPackages and bundleNodeModules.",
+			default: "rollup",
+		}).pipe(Schema.withDecodingDefaultKey(Effect.succeed("rollup" as const))),
+		/**
+		 * Marks each call the published JavaScript binds while it loads as pure, so a consumer's bundler can drop the ones
+		 * whose binding it never uses: `true` for every module, or a table naming the modules to leave out.
+		 *
+		 * @remarks
+		 * A mark goes on a call or `new` in a variable initializer, a default export, a class's `extends` or a static field,
+		 * and never on a bare statement or inside a function. An output file that holds another package's code or an
+		 * excluded module is left unmarked whole, and so is every loose file.
+		 *
+		 * A bound call made for its effect vanishes from a consumer that does not read the binding:
+		 * `export const registered = register(x)`, or an `Object.assign(target, …)` or `Object.defineProperty(target, …)`
+		 * whose target is used elsewhere and then lacks the change. List its module in `exclude`, as a path relative to the
+		 * package, or make the call a statement of its own.
+		 *
+		 * A mark covers a call, not the property reads among its arguments. A class whose fields read a property of an
+		 * imported namespace, such as a `Schema.Class` or a `Schema.TaggedError` with a `Schema.String` field, is kept,
+		 * marked or not, by a bundler that treats such a read as an effect: esbuild, and rolldown with `minify: false`.
+		 */
+		pureCalls: Schema.Union([
+			Schema.Boolean,
+			Schema.Struct({
+				/** Source modules whose calls stay unmarked, as package-relative paths. */
+				exclude: Schema.Array(Schema.String).annotate({
+					description: "Source modules whose calls stay unmarked, as paths relative to the package.",
+					examples: [["src/Registry.ts"]],
+				}),
+			}).annotate({
+				title: "Pure calls",
+				description: "Marks every module's calls but those of the modules named in exclude.",
+			}),
+		])
+			.annotate({
+				description:
+					"Marks each call the published JavaScript binds while it loads as pure, so a consumer's bundler can drop the ones it never uses. true marks every module but no loose file. A call made for its effect, such as register(x), Object.assign(target, ...) or Object.defineProperty(target, ...) in an initializer, is dropped too when its binding is unused: name its module in a table's exclude. A class whose fields read an imported namespace's properties, such as a Schema.Class with Schema.String fields, is still kept by a bundler that treats a property read as an effect.",
+				default: false,
+			})
+			.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/**
 		 * Compile-time global replacements forwarded to the build's `define`.
 		 *

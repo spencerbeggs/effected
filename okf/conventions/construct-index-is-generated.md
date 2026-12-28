@@ -11,10 +11,10 @@ sources:
     resource: ../../plugin/scripts/generate-constructs.mts
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-17T18:30:15Z
+  at: 2026-12-28T00:36:12Z
 x-okfit-integrity:
   generated:
-    body: c8a60491c9a77684
+    body: 112d4da129aa7a9f
 ---
 
 # Never hand-edit the construct index — regenerate it
@@ -33,8 +33,9 @@ To change what the index says:
 
 1. Build the target package if its doc model is missing or stale: `pnpm
    build --filter @effected/<pkg>`.
-2. Edit the intent keywords or `implements` link in
-   `plugin/scripts/construct-annotations.json`.
+2. Edit the intent keywords, the `implements` link or a namespace's
+   `purpose` in `plugin/scripts/construct-annotations.json`. A member of a
+   namespace is keyed by its dotted name, `File.read`.
 3. Regenerate, naming the packages you changed:
    `pnpm constructs:generate --only <pkg,...>` (the root script runs
    `node plugin/scripts/generate-constructs.mts generate`). `--only`
@@ -45,8 +46,9 @@ To change what the index says:
    hit onto an unchanged model.
 4. Confirm coverage with `pnpm constructs:check --only <pkg,...>` (`check
    --require-intent`), naming the packages you changed. It fails naming any
-   Class, Function or Variable construct still missing an intent
-   annotation. Without `--only` it needs every package's model fresh, so
+   Class, Function or Variable construct, or namespace holding a value,
+   still missing an intent annotation, and any namespace or member with no
+   purpose. Without `--only` it needs every package's model fresh, so
    mid-branch it exits 3 on packages you never touched; run it unscoped only
    after a full build.
 5. Rebuild the plugin with `pnpm build --filter @effected/ai-plugins`,

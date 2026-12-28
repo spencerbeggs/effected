@@ -1,76 +1,85 @@
-// The ./settings entry's built declarations. `effected.toml` suppresses
-// `ae-forgotten-export` for `entry point settings.d.ts` because the second API
-// Extractor pass reports every root type the catalog reaches through the
-// self-referencing `@effected/pnpm` import. That suppression would also hide a
-// type local to the settings entry left unexported; this test is what makes it
-// safe, by reading the built declarations the root vitest setup refreshes.
+// The ./settings entry's built declarations name the root's types, never copies of them: a consumer passes the
+// settings it loaded through the root to the catalog and gets the root's types back. The build setup in the root
+// vitest config refreshes what this reads.
 
-import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { BuiltDeclarations } from "@effected/testing/declarations";
 
 const BUILT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "dist", "prod", "npm", "pkg");
-
-/** A top-level declaration in a rolled-up `.d.ts`: whether the line exports it, and its name. */
-const TOP_LEVEL_DECLARATION =
-	/^(export\s+)?(?:declare\s+)?(?:abstract\s+)?(?:class|interface|type|const|let|var|function|enum|namespace)\s+([A-Za-z_$][\w$]*)/gm;
-
-/** Names exported through `export { … }` / `export type { … }` blocks with no `from`. */
-const exportBlockNames = (dts: string): ReadonlyArray<string> =>
-	[...dts.matchAll(/^export\s+(?:type\s+)?\{([^}]*)\}\s*;?\s*$/gm)].flatMap((match) =>
-		(match[1] ?? "")
-			.split(",")
-			.map((name) => name.trim().replace(/^type\s+/, ""))
-			.filter((name) => name.length > 0),
-	);
-
-/** The entry's declarations: each name and whether it is exported, sorted by name. */
-const declarationsOf = (dts: string): ReadonlyArray<readonly [string, boolean]> => {
-	const blockExports = new Set(exportBlockNames(dts));
-	return [...dts.matchAll(TOP_LEVEL_DECLARATION)]
-		.map((match): readonly [string, boolean] => {
-			const name = match[2] ?? "";
-			return [name, match[1] !== undefined || blockExports.has(name)];
-		})
-		.sort(([a], [b]) => a.localeCompare(b));
-};
+const ENTRY = "settings.d.ts";
+/** The module that declares the catalog `./settings` re-exports. */
+const CATALOG = "settings/PnpmSettingsCatalog.d.ts";
+/** The root types the catalog's signatures name. */
+const ROOT_TYPES = ["PeerDependencyRules", "PnpmSettings", "VersioningConfig"];
 
 describe("the built ./settings declarations", () => {
-	const dts = readFileSync(join(BUILT, "settings.d.ts"), "utf8");
+	const files = BuiltDeclarations.files(BUILT);
+	const built = BuiltDeclarations.of(files);
 
-	it("declare only the exported settings surface", () => {
-		assert.deepStrictEqual(declarationsOf(dts), [
-			["Pnpm13Catalog", true],
-			["Pnpm13SettingEntries", true],
-			["Pnpm13SettingName", true],
-			["PnpmMajor", true],
-			["PnpmSetting", true],
-			["PnpmSettingConversion", true],
-			["PnpmSettingConversionFailure", true],
-			["PnpmSettingDeprecation", true],
-			["PnpmSettingEnvFormat", true],
-			["PnpmSettingHook", true],
-			["PnpmSettingKind", true],
-			["PnpmSettingLocation", true],
-			["PnpmSettingName", true],
-			["PnpmSettingsCatalog", true],
-			["PnpmSettingsConversion", true],
-			["PnpmSettingSuccessorBehavior", true],
-			["PnpmSettingType", true],
-			["PnpmSettingUnset", true],
+	it("export exactly the settings surface, every declaration release-tagged", () => {
+		assert.deepStrictEqual(built.exportsOf(ENTRY), [
+			"Pnpm13Catalog",
+			"Pnpm13SettingEntries",
+			"Pnpm13SettingName",
+			"PnpmMajor",
+			"PnpmSetting",
+			"PnpmSettingConversion",
+			"PnpmSettingConversionFailure",
+			"PnpmSettingDeprecation",
+			"PnpmSettingEnvFormat",
+			"PnpmSettingHook",
+			"PnpmSettingKind",
+			"PnpmSettingLocation",
+			"PnpmSettingName",
+			"PnpmSettingSuccessorBehavior",
+			"PnpmSettingType",
+			"PnpmSettingUnset",
+			"PnpmSettingsCatalog",
+			"PnpmSettingsConversion",
 		]);
+		assert.deepStrictEqual(built.untaggedBy(ENTRY, "public"), []);
 	});
 
-	it("name the root's types through the root rather than carrying copies", () => {
-		assert.match(dts, /^import \{[^}]*\bPeerDependencyRules\b[^}]*\} from "@effected\/pnpm";$/m);
-		assert.match(dts, /^import \{[^}]*\bVersioningConfig\b[^}]*\} from "@effected\/pnpm";$/m);
-		assert.match(dts, /^import \{[^}]*\bPnpmSettings\b[^}]*\} from "@effected\/pnpm";$/m);
-		assert.notMatch(dts, /^(?:export\s+)?declare\s+class\s+(?:PnpmSettings|PeerDependencyRules|VersioningConfig)\b/m);
+	it("name nothing a consumer cannot import", () => {
+		assert.deepStrictEqual(built.forgottenBy(ENTRY), []);
 	});
 
-	it("mutation control: an unexported local declaration is reported", () => {
-		const mutated = `${dts}\ninterface Leaked {\n}\n`;
-		assert.deepInclude(declarationsOf(mutated), ["Leaked", false]);
+	it("leave the root's types declared once, in the root's modules", () => {
+		for (const name of ROOT_TYPES) {
+			assert.deepStrictEqual(built.filesDeclaring(name), [`${name}.d.ts`], name);
+			assert.deepStrictEqual(built.declarationOf("index.d.ts", name), [`${name}.d.ts`], name);
+		}
+	});
+
+	it("take the root's PnpmSettings from a consumer and answer the root's types", () => {
+		const consumer = (settings: string): ReadonlyArray<string> =>
+			BuiltDeclarations.typeErrors(
+				BUILT,
+				`import type { PeerDependencyRules, PnpmSettings, PnpmSettingsError, VersioningConfig } from "@effected/pnpm";
+import { PnpmSettingsCatalog } from "@effected/pnpm/settings";
+import type { Option, Result } from "effect";
+type Read<A> = Result.Result<Option.Option<A>, PnpmSettingsError>;
+declare const settings: ${settings};
+export const rules: Read<PeerDependencyRules> = PnpmSettingsCatalog.read(settings, "peerDependencyRules");
+export const versioning: Read<VersioningConfig> = PnpmSettingsCatalog.read(settings, "versioning");
+`,
+			);
+		assert.deepStrictEqual(consumer("PnpmSettings"), []);
+		assert.match(consumer("string").join("\n"), /not assignable/, "live control: anything else is refused");
+	});
+
+	it("mutation control: a type no entry exports, a copy of a root type, an extra export and a lost tag are reported", () => {
+		const catalog = files[CATALOG] ?? "";
+		const mutated = (text: string) => BuiltDeclarations.of({ ...files, [CATALOG]: text });
+		const leak = "\ninterface Leaked {}\nexport interface PnpmSettingsCatalog { readonly leaked: Leaked }\n";
+		const leaked = mutated(`${catalog}${leak}`);
+		assert.deepStrictEqual(leaked.forgottenBy(ENTRY), [`Leaked (${CATALOG})`]);
+		assert.deepStrictEqual(leaked.untaggedBy(ENTRY), ["PnpmSettingsCatalog"], "its second declaration has no tag");
+		const copied = mutated(`${catalog}\ndeclare class PnpmSettings {}\n`);
+		assert.deepStrictEqual(copied.filesDeclaring("PnpmSettings"), ["PnpmSettings.d.ts", CATALOG]);
+		const extra = BuiltDeclarations.of({ ...files, [ENTRY]: `${files[ENTRY]}\nexport declare const extra: number;` });
+		assert.include(extra.exportsOf(ENTRY), "extra");
 	});
 });

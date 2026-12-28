@@ -4,10 +4,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { ModuleGraph } from "@effected/testing";
+import { BuiltDeclarations } from "@effected/testing/declarations";
 
 const PACKAGE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(PACKAGE, "src");
-/** The npm group of the build: the test pre-build refreshes it, and its declaration rollup is the one that ships. */
+/** The npm group of the build: the test pre-build refreshes it, and its declarations are the ones that ship. */
 const BUILT = join(PACKAGE, "dist", "prod", "npm");
 const TSC = join(PACKAGE, "node_modules", ".bin", "tsc");
 
@@ -193,144 +195,67 @@ const compileConsumers = (): ReadonlyArray<string> => {
 	}
 };
 
-/** A top-level declaration in a rolled-up `.d.ts`: its name, and whether the line itself exports it. */
-const TOP_LEVEL_DECLARATION =
-	/^(export\s+)?(?:declare\s+)?(?:abstract\s+)?(?:class|interface|type|const|let|var|function|enum|namespace)\s+([A-Za-z_$][\w$]*)/gm;
-/** An `export { … }` or `export type { … }` list without a `from`: the names it exports from this file. */
-const EXPORT_LIST = /^export\s+(?:type\s+)?\{([^}]*)\}\s*;?\s*$/gm;
-
-/**
- * The top-level declarations a rolled-up `.d.ts` keeps but does not export. In a rollup a forgotten export shows up as
- * exactly this, a local `declare`, `interface` or `type` a public signature names. The `_base` constants a Schema
- * or Context class extends are the one sanctioned kind.
- */
-const unexportedDeclarations = (dts: string): ReadonlyArray<string> => {
-	const declared = new Map<string, boolean>();
-	for (const match of dts.matchAll(TOP_LEVEL_DECLARATION)) declared.set(match[2] ?? "", match[1] !== undefined);
-	const listed = new Set(
-		[...dts.matchAll(EXPORT_LIST)].flatMap((match) =>
-			(match[1] ?? "")
-				.split(",")
-				.map(
-					(name) =>
-						name
-							.trim()
-							.replace(/^type\s+/, "")
-							.split(/\s+as\s+/)[0] ?? "",
-				)
-				.filter((name) => name !== ""),
-		),
-	);
-	return [...declared]
-		.filter(([name, inline]) => !inline && !listed.has(name) && !name.endsWith("_base"))
-		.map(([name]) => name)
-		.sort();
-};
-
-/** The names a rolled-up `.d.ts` exports: inline `export declare …` lines and `export { … }` lists, by public name. */
-const builtExports = (dts: string): ReadonlyArray<string> => {
-	const inline = [...dts.matchAll(TOP_LEVEL_DECLARATION)]
-		.filter((match) => match[1] !== undefined)
-		.map((match) => match[2] ?? "");
-	const listed = [...dts.matchAll(EXPORT_LIST)].flatMap((match) =>
-		(match[1] ?? "")
-			.split(",")
-			.map((name) =>
-				(
-					name
-						.trim()
-						.replace(/^type\s+/, "")
-						.split(/\s+as\s+/)
-						.at(-1) ?? ""
-				).trim(),
-			)
-			.filter((name) => name !== ""),
-	);
-	// A name exported as both a type and a value (`export type UiKey` beside `export declare const UiKey`) is one name.
-	return [...new Set([...inline, ...listed])].sort();
-};
-
-/** Each source entrypoint, the rolled-up declarations built from it, and the package import it must keep external. */
-const ENTRIES: ReadonlyArray<{ readonly source: string; readonly built: string; readonly external: string }> = [
-	{ source: "ui.ts", built: "ui.d.ts", external: "@effected/cli-kit" },
-	{ source: "ui-testing.ts", built: "ui-testing.d.ts", external: "@effected/cli-kit/ui" },
+/** Each source entrypoint with a surface of its own beside the root's, and the declarations built from it. */
+const ENTRIES: ReadonlyArray<{ readonly source: string; readonly built: string }> = [
+	{ source: "ui.ts", built: "ui.d.ts" },
+	{ source: "ui-testing.ts", built: "ui-testing.d.ts" },
 ];
 
-/**
- * The exported names of a rolled-up `.d.ts` whose declaration carries no release tag. API Extractor's own
- * `ae-missing-release-tag` never reaches the build report for the ui entries (its per-module pass fails on the
- * self-referencing import), so this re-pins it: every declaration of every exported name must be preceded by a TSDoc
- * block with `@public`, `@beta`, `@alpha` or `@internal`.
- */
-const untaggedExports = (dts: string): ReadonlyArray<string> => {
-	// Each export by its public name, with the rollup-local name its declaration carries (`export { Foo$1 as Foo }`).
-	const bindings = new Map<string, string>();
-	for (const match of dts.matchAll(TOP_LEVEL_DECLARATION)) {
-		if (match[1] !== undefined) bindings.set(match[2] ?? "", match[2] ?? "");
-	}
-	for (const match of dts.matchAll(EXPORT_LIST)) {
-		for (const entry of (match[1] ?? "").split(",")) {
-			const [local, exported] = entry
-				.trim()
-				.replace(/^type\s+/, "")
-				.split(/\s+as\s+/);
-			if (local !== undefined && local !== "") bindings.set((exported ?? local).trim(), local.trim());
-		}
-	}
-	const escapeRegex = (name: string): string => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-	return [...bindings]
-		.filter(([, local]) => {
-			const declarations = [
-				...dts.matchAll(
-					new RegExp(
-						`(\\/\\*\\*(?:(?!\\*\\/)[\\s\\S])*\\*\\/\\s*)?^(?:export\\s+)?(?:declare\\s+)?(?:abstract\\s+)?(?:class|interface|type|const|let|var|function|enum|namespace)\\s+${escapeRegex(local)}(?![\\w$])`,
-						"gm",
-					),
-				),
-			];
-			return (
-				declarations.length === 0 ||
-				declarations.some((match) => !/@(?:public|beta|alpha|internal)\b/.test(match[1] ?? ""))
-			);
-		})
-		.map(([exported]) => exported)
-		.sort();
-};
+const files = BuiltDeclarations.files(join(BUILT, "pkg"));
+const built = BuiltDeclarations.of(files);
+
+/** The built package with `text` added to one of its declaration files. */
+const withText = (file: string, text: string): BuiltDeclarations =>
+	BuiltDeclarations.of({ ...files, [file]: `${files[file]}\n${text}` });
 
 describe("the built declarations", () => {
 	it("match the source entrypoints they were built from, or the gates below would read a stale build", () => {
 		for (const entry of ENTRIES) {
 			const source = sourceExports(readFileSync(join(SRC, entry.source), "utf8"));
-			const dts = readFileSync(join(BUILT, "pkg", entry.built), "utf8");
 			assert.isNotEmpty(source, `${entry.source} was read`);
 			assert.deepStrictEqual(
-				builtExports(dts),
+				built.exportsOf(entry.built),
 				source,
 				`${entry.built} does not export what ${entry.source} does: run pnpm build --filter @effected/cli-kit`,
 			);
-			assert.include(
-				dts,
-				`from "${entry.external}";`,
-				`${entry.built} imports ${entry.external} instead of copying it`,
-			);
+		}
+	});
+
+	it("declare each type the entries share once, so no entry carries a copy of another's", () => {
+		// CliUi.run's requirement, a type ./ui takes, and the types ./ui/testing takes from ./ui.
+		for (const [entry, name, file] of [
+			["index.d.ts", "CliTheme", "CliTheme.d.ts"],
+			["index.d.ts", "StreamTheme", "CliTheme.d.ts"],
+			["ui.d.ts", "CliUi", "ui/CliUi.d.ts"],
+			["ui.d.ts", "Screen", "ui/CliUi.d.ts"],
+		] as const) {
+			assert.deepStrictEqual(built.declarationOf(entry, name), [file], name);
+			assert.deepStrictEqual(built.filesDeclaring(name), [file], name);
 		}
 	});
 
 	it("mutation control: an export missing from, or extra in, the built declarations is a mismatch", () => {
 		const source = 'export { A, type B } from "./a.js";\nexport type { C as D } from "./c.js";\n';
 		assert.deepStrictEqual(sourceExports(source), ["A", "B", "D"]);
-		const built = "export declare class A {}\ninterface B {}\ntype D = string;\nexport type { B, D };\n";
-		assert.deepStrictEqual(builtExports(built), sourceExports(source));
-		assert.notDeepEqual(
-			builtExports(built.replace("export type { B, D };", "export type { B };")),
-			sourceExports(source),
-		);
-		assert.notDeepEqual(builtExports(`${built}export declare class E {}\n`), sourceExports(source));
+		const dts = "export declare class A {}\ninterface B {}\ntype D = string;\nexport type { B, D };\n";
+		const exportsOf = (text: string) => BuiltDeclarations.of({ "index.d.ts": text }).exportsOf("index.d.ts");
+		assert.deepStrictEqual(exportsOf(dts), sourceExports(source));
+		assert.notDeepEqual(exportsOf(dts.replace("export type { B, D };", "export type { B };")), sourceExports(source));
+		assert.notDeepEqual(exportsOf(`${dts}export declare class E {}\n`), sourceExports(source));
 		assert.deepStrictEqual(
-			builtExports(`${built}export declare const D: unknown;\n`),
-			sourceExports(source),
+			exportsOf("export type D = string;\nexport declare const D: unknown;\n"),
+			["D"],
 			"a name exported as both a type and a value counts once",
 		);
+		// The same against the real build.
+		for (const { built: entry } of ENTRIES) {
+			assert.include(withText(entry, "export declare class Extra {}").exportsOf(entry), "Extra", entry);
+		}
+	});
+
+	it("mutation control: a copy of the root's CliTheme in a ui module is a second declaration", () => {
+		const copied = withText("ui/CliUi.d.ts", "declare class CliTheme {}");
+		assert.deepStrictEqual(copied.filesDeclaring("CliTheme"), ["CliTheme.d.ts", "ui/CliUi.d.ts"]);
 	});
 
 	it("let a consumer provide CliUi.run's CliTheme from the root entrypoint, leaving no requirement", () => {
@@ -345,76 +270,36 @@ describe("the built declarations", () => {
 		);
 	}, 60_000);
 
-	it("leave no top-level declaration in ui.d.ts or ui-testing.d.ts unexported, so the scoped suppression hides nothing", () => {
-		for (const entry of ["ui.d.ts", "ui-testing.d.ts"]) {
-			const dts = readFileSync(join(BUILT, "pkg", entry), "utf8");
-			assert.isAbove([...dts.matchAll(TOP_LEVEL_DECLARATION)].length, 0, `${entry} was read and parsed`);
-			assert.deepStrictEqual(unexportedDeclarations(dts), [], entry);
-		}
+	it("name nothing in ui.d.ts or ui-testing.d.ts that a consumer cannot import", () => {
+		for (const { built: entry } of ENTRIES) assert.deepStrictEqual(built.forgottenBy(entry), [], entry);
 	});
 
-	it("give every export of ui.d.ts and ui-testing.d.ts a release tag, which API Extractor does not report for them", () => {
-		for (const entry of ENTRIES) {
-			const dts = readFileSync(join(BUILT, "pkg", entry.built), "utf8");
-			assert.isNotEmpty(builtExports(dts), `${entry.built} was read`);
-			assert.deepStrictEqual(untaggedExports(dts), [], entry.built);
-		}
+	it("give every export of ui.d.ts and ui-testing.d.ts a release tag", () => {
+		for (const { built: entry } of ENTRIES) assert.deepStrictEqual(built.untaggedBy(entry), [], entry);
+	});
+
+	it("mutation control: an unexported ui type a signature names is flagged, an exported or _base one is not", () => {
+		const leak = "interface Forgotten {}\nexport interface CliUi { readonly forgotten: Forgotten }";
+		assert.deepStrictEqual(withText("ui/CliUi.d.ts", leak).forgottenBy("ui.d.ts"), ["Forgotten (ui/CliUi.d.ts)"]);
+		const exported = `${leak}\nexport { type Forgotten as CliUiForgotten };`;
+		const listed = BuiltDeclarations.of({
+			...files,
+			"ui/CliUi.d.ts": `${files["ui/CliUi.d.ts"]}\n${exported}`,
+			"ui.d.ts": `${files["ui.d.ts"]}\nexport { type CliUiForgotten } from "./ui/CliUi.js";`,
+		});
+		assert.deepStrictEqual(listed.forgottenBy("ui.d.ts"), [], "exporting it, renamed, answers the report");
+		const base =
+			"declare const Forgotten_base: unknown;\nexport interface CliUi { readonly base: typeof Forgotten_base }";
+		assert.deepStrictEqual(withText("ui/CliUi.d.ts", base).forgottenBy("ui.d.ts"), []);
 	});
 
 	it("mutation control: an untagged export, or an untagged second declaration of a name, is flagged", () => {
-		const tagged = [
-			"/**\n * A thing.\n *\n * @public\n */\nexport declare class A {}",
-			"/** B. @public */\ninterface B {}",
-			"/**\n * C, the type.\n * @public\n */\nexport type C = string;",
-			"/**\n * C, the value.\n * @public\n */\nexport declare const C: unknown;",
-			"export type { B };",
-		].join("\n");
-		assert.deepStrictEqual(untaggedExports(tagged), []);
-		assert.deepStrictEqual(untaggedExports(`${tagged}\nexport declare const D: number;`), ["D"]);
-		assert.deepStrictEqual(
-			untaggedExports(`${tagged}\n/** E, documented but untagged. */\nexport declare function E(): void;`),
-			["E"],
-		);
-		assert.deepStrictEqual(
-			untaggedExports(tagged.replace("/**\n * C, the value.\n * @public\n */\n", "")),
-			["C"],
-			"every declaration of a name needs its own tag",
-		);
-		assert.deepStrictEqual(
-			untaggedExports(tagged.replace("/** B. @public */\n", "/** B. @public */\n// spacer\n")),
-			["B"],
-			"a tag in a block that does not immediately precede the declaration does not count",
-		);
-	});
-
-	it("mutation control: a name with regex characters, and an export renamed from a rollup-local name, resolve", () => {
-		const dollar = "/** A dollar name. @public */\nexport declare const a$b: number;";
-		assert.deepStrictEqual(untaggedExports(dollar), [], "a $ in a name is matched literally");
-		assert.deepStrictEqual(untaggedExports("export declare const a$b: number;"), ["a$b"]);
-		const aliased = "/**\n * Foo.\n * @public\n */\ndeclare class Foo$1 {}\nexport { Foo$1 as Foo };";
-		assert.deepStrictEqual(untaggedExports(aliased), [], "the alias resolves to the local declaration");
-		assert.deepStrictEqual(untaggedExports("declare class Foo$1 {}\nexport { Foo$1 as Foo };"), ["Foo"]);
-	});
-
-	it("mutation control: an unexported ui-local declaration is flagged, an exported or _base one is not", () => {
-		const clean = [
-			'import * as Cli from "@effected/cli-kit";',
-			"interface Shape {\n\treadonly a: Cli.StreamTheme;\n}",
-			"type Alias<A> = (a: A) => void;",
-			"declare const Thing_base: unknown;",
-			"export declare class Thing extends Thing_base {}",
-			"export declare function run(): void;",
-			"export type { Alias, Shape as ShapeOut };",
-		].join("\n");
-		assert.deepStrictEqual(unexportedDeclarations(clean), []);
-		assert.deepStrictEqual(unexportedDeclarations(`${clean}\ninterface Forgotten {}`), ["Forgotten"]);
-		assert.deepStrictEqual(unexportedDeclarations(`${clean}\ndeclare class Cancelled {}`), ["Cancelled"]);
-		assert.deepStrictEqual(unexportedDeclarations(`${clean}\ntype Leaked = string;`), ["Leaked"]);
-		assert.deepStrictEqual(
-			unexportedDeclarations(clean.replace("export type { Alias, Shape as ShapeOut };", "export type { Alias };")),
-			["Shape"],
-			"dropping a name from the export list is a forgotten export",
-		);
+		const untagged = "/** E, documented but untagged. */\nexport declare function E(): void;";
+		assert.deepStrictEqual(withText("ui.d.ts", untagged).untaggedBy("ui.d.ts"), ["E"]);
+		const tagged = "/**\n * E.\n * @public\n */\nexport declare function E(): void;";
+		assert.deepStrictEqual(withText("ui.d.ts", tagged).untaggedBy("ui.d.ts"), []);
+		const second = withText("ui/CliUi.d.ts", "export interface CliUi { readonly more: string }");
+		assert.deepStrictEqual(second.untaggedBy("ui.d.ts"), ["CliUi"], "every declaration of a name needs its own tag");
 	});
 });
 
@@ -539,8 +424,8 @@ const UI_TESTING_TYPES_AND_VALUES = [
 
 describe("the published manifest", () => {
 	it("declares every type package ui.d.ts imports as an optional peer, beside the runtime peers it types", () => {
-		const ui = readFileSync(join(BUILT, "pkg", "ui.d.ts"), "utf8");
-		assert.match(ui, /from "react"/, "the control: ui.d.ts names React's types");
+		const { packages } = ModuleGraph.walk(join(BUILT, "pkg", "ui.d.ts"), { extension: ".d.ts" });
+		assert.include(packages, "react", "the control: what ui.d.ts reaches names React's types");
 		const manifest = JSON.parse(readFileSync(join(BUILT, "pkg", "package.json"), "utf8")) as {
 			readonly peerDependencies?: Record<string, string>;
 			readonly peerDependenciesMeta?: Record<string, { readonly optional?: boolean }>;
@@ -553,11 +438,8 @@ describe("the published manifest", () => {
 
 describe("the reviewed ./ui and ./ui/testing surfaces", () => {
 	it("each built .d.ts exports exactly the reviewed names", () => {
-		assert.deepStrictEqual(builtExports(readFileSync(join(BUILT, "pkg", "ui.d.ts"), "utf8")), UI_TYPES_AND_VALUES);
-		assert.deepStrictEqual(
-			builtExports(readFileSync(join(BUILT, "pkg", "ui-testing.d.ts"), "utf8")),
-			UI_TESTING_TYPES_AND_VALUES,
-		);
+		assert.deepStrictEqual(built.exportsOf("ui.d.ts"), UI_TYPES_AND_VALUES);
+		assert.deepStrictEqual(built.exportsOf("ui-testing.d.ts"), UI_TESTING_TYPES_AND_VALUES);
 	});
 
 	it("each built module exports exactly the reviewed values", async () => {
@@ -568,27 +450,18 @@ describe("the reviewed ./ui and ./ui/testing surfaces", () => {
 	});
 
 	it("the members the reviewed lists add are on the built declarations", () => {
-		const ui = readFileSync(join(BUILT, "pkg", "ui.d.ts"), "utf8");
-		const testing = readFileSync(join(BUILT, "pkg", "ui-testing.d.ts"), "utf8");
-		for (const member of [
-			"static readonly columnKeys",
-			"static readonly root",
-			"static readonly prompt",
-			"static readonly fallback",
-			"readonly printAbove:",
-		]) {
-			assert.include(ui, member, member);
-		}
-		for (const member of [
-			"static readonly session",
-			"static readonly view",
-			"static readonly cancelReason",
-			"readonly chunk:",
-			"readonly next:",
-			"readonly mounts:",
-			"readonly write:",
-		]) {
-			assert.include(testing, member, member);
+		for (const [entry, name, members] of [
+			["ui.d.ts", "Tabs", ["columnKeys"]],
+			["ui.d.ts", "KeyTable", ["root"]],
+			["ui.d.ts", "CliUi", ["prompt", "fallback"]],
+			["ui.d.ts", "LiveHandle", ["printAbove"]],
+			["ui.d.ts", "DetachedLive", ["printAbove"]],
+			["ui-testing.d.ts", "CliUiTest", ["session", "view", "cancelReason"]],
+			["ui-testing.d.ts", "CliUiTestScreen", ["chunk"]],
+			["ui-testing.d.ts", "CliUiTestSession", ["next", "mounts"]],
+			["ui-testing.d.ts", "CliUiTestLive", ["write"]],
+		] as const) {
+			assert.includeMembers([...built.membersOf(entry, name)], [...members], `${name} of ${entry}`);
 		}
 	});
 });

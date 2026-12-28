@@ -1,4 +1,4 @@
-// Root types are named through the package's own name, so the emitted ui.d.ts imports them from "@effected/cli-kit".
+// Root types are named through the package's own name, as every ui file names them; the emitted .d.ts imports the root's modules.
 import type * as Cli from "@effected/cli-kit";
 import type { FunctionComponent, ReactElement } from "react";
 import { identity } from "../internal/displayPath.js";

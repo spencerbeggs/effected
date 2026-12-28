@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-24T19:41:38Z
+  at: 2026-12-28T00:49:25Z
 x-okfit-integrity:
   generated:
-    body: 0fc6977820e402a3
+    body: 86d881697a5fa674
 ---
 
 # @effected/memfs
@@ -588,9 +588,10 @@ It is synchronous because its caller is a suite building a volume at
   run of slashes that is not trailing (CodeQL #39).
 
 The seed types' TSDoc names `MemoryFileSystem.file`, `directory` and
-`symlink` in backticks rather than `{@link}`: `./node-sync` re-exports the
-types without the class, and a link to a symbol an entry point does not
-export is an `ae-unresolved-link` in that entry's API Extractor pass.
+`symlink` in backticks. `./node-sync` re-exports the types without the class,
+and a `{@link}` to the class would resolve there too, because [the build checks
+links against one model of the whole
+package](bundler.md#links-checked-against-the-finished-model).
 
 ## What the volume does not see
 

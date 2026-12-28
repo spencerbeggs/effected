@@ -55,6 +55,7 @@ it("the root exports exactly the public surface", () => {
 		"ConfigValidator",
 		"CopyEntry",
 		"DEFAULT_EXE_NODE_VERSION",
+		"DeclarationsMode",
 		"DiagnosticEntry",
 		"DriftEntry",
 		"EffectedConfig",

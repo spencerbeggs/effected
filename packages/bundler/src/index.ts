@@ -82,6 +82,7 @@ export {
 	BundleOpenGraphImage,
 	BundleRegistryRef,
 	CopyEntry,
+	DeclarationsMode,
 	EffectedConfig,
 	EntryOverride,
 	ExeConfig,
@@ -188,6 +189,7 @@ export { cjsDefaultInterop } from "./passes/cjs-default-interop.js";
 export type { LooseFileSpec as LooseFileOptions, LooseFiles, NormalizedLooseFile } from "./passes/loose-files.js";
 export { normalizeLooseFiles } from "./passes/loose-files.js";
 export { nodeBuiltinDefaultInterop } from "./passes/node-builtin-default-interop.js";
+export type { RemoveDeclarationMapsOptions } from "./passes/strip-maps.js";
 export { removeDeclarationMaps } from "./passes/strip-maps.js";
 export type { CopyAmbientDtsOptions, CopyPublicDirError } from "./passes/sync-public.js";
 export { copyAmbientDts, copyPublicDir } from "./passes/sync-public.js";

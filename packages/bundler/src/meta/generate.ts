@@ -1,19 +1,26 @@
 import type { ManifestSource, OpenGraphImage } from "@effected/manifest";
 import { BUNDLE_MANIFEST_FILENAME, encodeBundleManifest } from "@effected/manifest";
 import { Cause, Effect, Exit, FileSystem, Path } from "effect";
+import type { EntryExports } from "../dts/export-graph.js";
+import { exportPathOfEntry, makeExportGraph, ownSpecifiersOf } from "../dts/export-graph.js";
 import { BundleManifestEmitError, MetaGenerationError } from "../errors.js";
 import type { DiagnosticInput } from "../report/collector.js";
-import { runApiExtractor } from "./api-extractor.js";
+import { UNRESOLVED_LINK, forgottenName, runApiExtractor } from "./api-extractor.js";
 import type { BundleMetaOptions } from "./bundle-config.js";
 import type { ManifestRepository, ManifestTarget } from "./bundle-manifest.js";
 import { composeBundleManifest, ogImageInfoOf } from "./bundle-manifest.js";
 import { RETIRED_MANIFEST_FILENAME } from "./bundle-source.js";
+import type { NamespaceHome } from "./check-links.js";
+import { checkLinks } from "./check-links.js";
 import type { NormalizedMeta } from "./config.js";
 import { INFERRED_ANY_EXPORT, findInferredAnyExports, inferredAnyText } from "./inferred-any.js";
 import { mergeApiModels } from "./merge-models.js";
 import { createMessageSuppressor } from "./message-suppressor.js";
+import { readNestedComments } from "./nested-comments.js";
 import { resolveOgCacheSalt, writeGeneratedOgImage } from "./og-image.js";
 import { scrubDeclarationMapsUnder } from "./scrub-declaration-maps.js";
+import type { EntryScope } from "./shared-declarations.js";
+import { collectShared, makeEntryScope, rehomeShared, sharedByName } from "./shared-declarations.js";
 import { resolvePortableTsconfig } from "./tsconfig-resolver.js";
 import { writeTsdocConfig } from "./tsdoc-config.js";
 
@@ -57,6 +64,21 @@ export interface GenerateMetaOptions {
 	readonly aeEntryDirs?: Readonly<Record<string, string>> | undefined;
 	/** Map of entry name to the .d.ts basename (without extension) inside dtsDir. */
 	readonly entries: Record<string, string>;
+	/**
+	 * The entries to run API Extractor over, in order, when `dtsDir` holds one declaration file per source module
+	 * (`declarations = "modules"`). The entries left out are reached through a namespace of one that is listed. Omitted
+	 * means `dtsDir` holds one rolled-up declaration file per entry, and every entry is run.
+	 *
+	 * With it, the one run per entry gives both the model and the diagnostics, so `aeInputDir` is `dtsDir`. A failed run
+	 * is raised once every entry has recorded its diagnostics, and the links of the finished model are checked before it
+	 * is. They go unchecked only when API Extractor stopped before it had written some entry's model.
+	 */
+	readonly modelEntries?: ReadonlyArray<string> | undefined;
+	/**
+	 * The declaration file each of the package's own export specifiers (`pkg`, `pkg/sub`) names, for a declaration that
+	 * imports the package by its own name. Omitted means the per-module file of every entry in `entries`.
+	 */
+	readonly ownSpecifiers?: Readonly<Record<string, string>> | undefined;
 	/** Map of entry name to its export path (".", "./sub"). */
 	readonly exportPaths: Record<string, string>;
 	/** Where to write the meta bundle (.api.json + package.json + tsconfig.json). */
@@ -145,6 +167,8 @@ export const generateMeta: (
 	} = options;
 	const aeInputDir = options.aeInputDir ?? dtsDir;
 	const splitDiagnostics = aeInputDir !== dtsDir;
+	/** Whether `aeInputDir` holds per-module declarations: a tree of its own, or the published one. */
+	const perModule = splitDiagnostics || options.modelEntries !== undefined;
 	/** The per-module declarations file of one entry. */
 	const aeEntryDts = (name: string): string => join(options.aeEntryDirs?.[name] ?? aeInputDir, `${entries[name]}.d.ts`);
 	const tsdocConfigPath = yield* writeTsdocConfig(cwd, tsdoc);
@@ -161,7 +185,7 @@ export const generateMeta: (
 	// Intermediate per-entry models are working files; they must not leak into the meta bundle (outMetaDir ships for the npm target).
 	const intermediateApiJsons: string[] = [];
 	let mainEntryDidTsdocMetadata = false;
-	// The first entry whose Run A failed (split mode only); raised after the loop (#1317).
+	// The first entry whose model run failed (per-module declarations only); raised after the loop (#1317).
 	let firstFailure: { readonly error: unknown } | undefined;
 	// Identity key for the rollup-only-fatal dedup: code + text. Keyed on both so a same-text but
 	// different-category message cannot collide, and only CI-fatal Run B entries are recorded (see below).
@@ -179,30 +203,124 @@ export const generateMeta: (
 		...(e.ciFatal !== undefined ? { ciFatal: e.ciFatal } : {}),
 	});
 	// An entry's package-relative export path (".", "./sub"); the fallback matches how entries are named.
-	const exportPathFor = (entryName: string): string =>
-		exportPaths[entryName] ?? (entryName === "index" ? "." : `./${entryName}`);
-	// Run B only (#771): map every own export specifier to its per-module declarations file so a self-name
-	// import in an emitted .d.ts resolves to the BUILT declarations, not the source manifest's `exports`.
-	const selfReferencePaths: Record<string, ReadonlyArray<string>> = {};
-	if (splitDiagnostics) {
-		for (const name of entryNames) {
-			const exportPath = exportPathFor(name);
-			const specifier = exportPath === "." ? packageName : packageName + exportPath.slice(1);
-			selfReferencePaths[specifier] = [aeEntryDts(name)];
-		}
-	}
+	const exportPathFor = (entryName: string): string => exportPathOfEntry(exportPaths, entryName);
+	// Per-module declarations only (#771): map every own export specifier to its per-module declarations file so a
+	// self-name import in an emitted .d.ts resolves to the BUILT declarations, not the source manifest's `exports`.
+	// Every entry is mapped, the ones that get no model run included.
+	const selfReferences = !perModule
+		? {}
+		: (options.ownSpecifiers ??
+			ownSpecifiersOf(
+				packageName,
+				Object.fromEntries(entryNames.map((name) => [name, aeEntryDts(name)])),
+				exportPaths,
+			));
+	const selfReferencePaths = Object.fromEntries(Object.entries(selfReferences).map(([key, file]) => [key, [file]]));
 	// API Extractor reads the `.d.ts.map` beside every input it analyzes and crashes (EISDIR) on a
 	// source-less mapping segment (#817). Scrub both inputs once, before any run: the bundled dts
 	// Run A models and the per-module declarations Run B reads.
 	yield* scrubDeclarationMapsUnder(dtsDir);
 	if (splitDiagnostics) yield* scrubDeclarationMapsUnder(aeInputDir);
-	for (const entryName of entryNames) {
+	// A published per-module tree declares a name once, in its own file, so an entry reaches another entry's names by
+	// import. What each entry exports and can name decides which of its messages and model items are another entry's.
+	const entryExports = new Map<string, EntryExports>();
+	const scopes = new Map<string, EntryScope>();
+	/** The source each declaration file was emitted from, for the ones emitted from one. */
+	const sourceOf = new Map<string, string>();
+	/** Every declaration file a modelled entry reaches. */
+	const declarationFiles = new Set<string>();
+	/** The declaration file of each entry that gets no model run, by its export path. */
+	const unmodelled = new Map<string, string>();
+	if (options.modelEntries !== undefined) {
+		const graph = yield* makeExportGraph(selfReferences);
+		for (const name of entryNames) {
+			if (options.modelEntries.includes(name)) continue;
+			unmodelled.set(exportPathFor(name), yield* graph.entryModule(join(dtsDir, `${entries[name]}.d.ts`)));
+		}
+		for (const name of options.modelEntries) {
+			const entryDts = join(dtsDir, `${entries[name]}.d.ts`);
+			// API Extractor reports an entry with no declaration file.
+			if (!(yield* fs.exists(entryDts))) continue;
+			const exports = yield* graph.entryExports(entryDts);
+			entryExports.set(name, exports);
+			const modules = yield* graph.scopes(entryDts);
+			scopes.set(name, makeEntryScope(modules, exports));
+			for (const { file, sources } of modules) {
+				declarationFiles.add(file);
+				const [source, ...others] = sources;
+				if (source !== undefined && others.length === 0) sourceOf.set(file, source);
+			}
+		}
+	}
+	// A lone model is not merged, so its entry keeps the root's place in it whatever its export path.
+	const [onlyEntry, ...otherEntries] = options.modelEntries ?? [];
+	const modelPaths = onlyEntry !== undefined && otherEntries.length === 0 ? { [onlyEntry]: "." } : exportPaths;
+	const sharedDeclarations = collectShared(entryExports, modelPaths);
+	const scopeAt = new Map([...scopes].map(([name, scope]) => [modelPaths[name] ?? exportPathFor(name), scope]));
+	/** The names each entry exports, by its export path, each with the name it is declared under. */
+	const exportedNames = new Map(
+		[...entryExports].map(([name, { locals }]) => [modelPaths[name] ?? exportPathFor(name), locals]),
+	);
+	/** The namespaces that export something each declaration file declares. */
+	const namespacesOf = new Map<string, NamespaceHome[]>();
+	for (const [entryName, { names }] of entryExports) {
+		const exportPath = modelPaths[entryName] ?? exportPathFor(entryName);
+		for (const { file, path } of names) {
+			const [name, member] = path;
+			if (name === undefined || member === undefined) continue;
+			const homes = namespacesOf.get(file) ?? [];
+			namespacesOf.set(file, homes);
+			if (!homes.some((home) => home.exportPath === exportPath && home.name === name)) homes.push({ exportPath, name });
+		}
+	}
+	/** The first namespace, so the root's, that holds the module of an entry with no model run, by the entry's path. */
+	const namespaceOfEntry = new Map<string, NamespaceHome>();
+	for (const [entryPath, module] of unmodelled) {
+		for (const [entryName, { namespaces }] of entryExports) {
+			const [name] = [...namespaces].find(([, file]) => file === module) ?? [];
+			if (name === undefined || namespaceOfEntry.has(entryPath)) continue;
+			namespaceOfEntry.set(entryPath, { exportPath: modelPaths[entryName] ?? exportPathFor(entryName), name });
+		}
+	}
+	/** The answers {@link runApiExtractor} classifies an entry's messages by. None over rolled-up declarations. */
+	const classificationFor = (scope: EntryScope | undefined) =>
+		scope === undefined
+			? {}
+			: {
+					isSharedDeclaration: (file: string | undefined, local: string): boolean => {
+						if (file === undefined) return sharedByName(sharedDeclarations, local) !== undefined;
+						const candidates = scope.candidates(file, local);
+						return candidates.length > 0 && candidates.every((key) => sharedDeclarations.has(key));
+					},
+					isBaseConstant: scope.isBase,
+					isUnexportedDeclaration: scope.isUnexported,
+				};
+	// Every entry that reaches a forgotten declaration reports it. The first report stands, and the root's comes first.
+	const forgottenReported = new Set<string>();
+	const onEntryMessage = (scope: EntryScope | undefined, sink: (entry: DiagnosticInput) => void) =>
+		scope === undefined
+			? sink
+			: (entry: DiagnosticInput): void => {
+					const name = forgottenName(entry.code, entry.text);
+					const candidates =
+						name === undefined || entry.file === undefined ? [] : scope.candidates(resolve(cwd, entry.file), name);
+					const key = candidates.length === 1 ? candidates[0] : undefined;
+					if (key !== undefined && forgottenReported.has(key)) {
+						onSuppressed?.(entry);
+						return;
+					}
+					if (key !== undefined) forgottenReported.add(key);
+					sink(entry);
+				};
+	for (const entryName of options.modelEntries ?? entryNames) {
 		const modelEntryDts = join(dtsDir, `${entries[entryName]}.d.ts`);
 		// Entry names can contain path separators (e.g. "foo/index", "bin/cli"); flatten so the
 		// intermediate working file stays directly under outMetaDir rather than a missing subdir.
 		const safeEntry = entryName.replace(/[\\/]/g, "__");
 		const perEntryApiJson = join(outMetaDir, `${safeEntry}.entry.api.json`);
 		intermediateApiJsons.push(perEntryApiJson);
+		// Its presence after the run is what tells a model was written.
+		if (options.modelEntries !== undefined) yield* removeForce(perEntryApiJson);
 		const isMain = exportPathFor(entryName) === ".";
 		// Run A — the model. Reads the bundled dts so the shipped .api.json is unchanged. When we will
 		// re-run for diagnostics, this run's (wrong-location) diagnostics are normally silenced, since
@@ -247,7 +365,8 @@ export const generateMeta: (
 				}
 			: (): void => {};
 		// Run A's failure, held until Run B and the flushes below have recorded its evidence, and raised after the
-		// entry loop (#1317). Without a split there is no Run B, so the single run's failure is raised at once.
+		// entry loop (#1317). A single run over rolled-up declarations raises its failure at once. A single run over
+		// per-module ones reports its own diagnostics, with their source locations, and its failure is held too.
 		const runAFailure: { readonly error: unknown } | undefined = yield* attempt(
 			runApiExtractor({
 				cwd,
@@ -272,12 +391,15 @@ export const generateMeta: (
 								: {}),
 						}
 					: {
-							...(onMessage !== undefined ? { onMessage } : {}),
+							...(perModule
+								? { selfReferencePaths, linksCheckedLater: true, ...classificationFor(scopes.get(entryName)) }
+								: {}),
+							...(onMessage !== undefined ? { onMessage: onEntryMessage(scopes.get(entryName), onMessage) } : {}),
 							...(onSuppressed !== undefined ? { onSuppressed } : {}),
 						}),
 			}),
 		);
-		if (runAFailure !== undefined && !splitDiagnostics) return yield* Effect.fail(runAFailure.error);
+		if (runAFailure !== undefined && !perModule) return yield* Effect.fail(runAFailure.error);
 		// Run B — diagnostics only. Reads the per-module declarations so locations resolve to the true
 		// source declaration. No model emitted (emitDocModel:false). Not a CI gate (Run A is); wrapped so
 		// a diagnostics-run failure never breaks a build whose model already succeeded.
@@ -351,11 +473,12 @@ export const generateMeta: (
 				}
 			}
 		}
-		// A failed Run A wrote no model to read. Its failure is raised once every entry has recorded its
+		// A failed Run A's model is not published. Its failure is raised once every entry has recorded its
 		// diagnostics, so a CI build of a multi-entry package reports the entries after the failing one too.
+		// Over per-module declarations a run that only reported errors has written its model, which the link check reads.
 		if (runAFailure !== undefined) {
 			firstFailure ??= runAFailure;
-			continue;
+			if (options.modelEntries === undefined || !(yield* fs.exists(perEntryApiJson))) continue;
 		}
 		if (isMain) mainEntryDidTsdocMetadata = true;
 		perEntryModels.set(entryName, JSON.parse(yield* fs.readFileString(perEntryApiJson)) as Record<string, unknown>);
@@ -366,9 +489,11 @@ export const generateMeta: (
 	// per-module declarations, whose maps lead back to the source that decides whether the `any` was written. Under CI
 	// it is an error and fails the build after every entry has recorded its diagnostics, as `ae-forgotten-export` does;
 	// locally it warns, tagged `ciFatal`. A `suppressWarnings` rule on its code suppresses it, as for any message.
-	if (splitDiagnostics) {
+	//
+	// The published tree also holds declaration files the package wrote by hand, which are no failure of the pass.
+	if (perModule) {
 		const suppressor = createMessageSuppressor(tsdoc.suppressWarnings);
-		const scan = yield* Effect.exit(findInferredAnyExports(aeInputDir));
+		const scan = yield* Effect.exit(findInferredAnyExports(aeInputDir, { mappedOnly: !splitDiagnostics }));
 		if (Exit.isFailure(scan)) {
 			onMessage?.({
 				source: "meta",
@@ -407,23 +532,94 @@ export const generateMeta: (
 		}
 	}
 
-	// The first failed Run A fails the build, unchanged; the intermediates are removed as a passing build removes them.
-	if (firstFailure !== undefined) {
+	/** Merges the entries' models, or takes the single one. */
+	const finishModel = (): Record<string, unknown> => {
+		const mergedModel =
+			perEntryModels.size === 1
+				? (perEntryModels.values().next().value as Record<string, unknown>)
+				: mergeApiModels({ perEntryModels, packageName, exportPaths });
+		return options.modelEntries === undefined
+			? mergedModel
+			: rehomeShared(mergedModel, sharedDeclarations, packageName, (exportPath, file, name) =>
+					scopeAt.get(exportPath)?.declaration(resolve(cwd, file), name),
+				);
+	};
+
+	// API Extractor reports a link through a module exported as a namespace as unresolved, whatever it names, so over
+	// per-module declarations its own verdict is dropped and every link is looked up in the finished model instead. It
+	// also reads comments the model has no item for, which come from the declarations.
+	const checkFinishedLinks = Effect.fnUntraced(function* (finished: Record<string, unknown>) {
+		const checkedModelPath = join(outMetaDir, "finished.links.api.json");
+		intermediateApiJsons.push(checkedModelPath);
+		yield* fs.writeFileString(checkedModelPath, JSON.stringify(finished));
+		const nested = yield* readNestedComments(declarationFiles);
+		const dead = yield* Effect.try({
+			try: () =>
+				checkLinks({
+					modelPath: checkedModelPath,
+					packageName,
+					namespaceOfEntry: (exportPath) => namespaceOfEntry.get(exportPath),
+					namespacesOf: (exportPath, file) =>
+						namespacesOf.get(scopeAt.get(exportPath)?.module(resolve(cwd, file)) ?? "") ?? [],
+					exportedNames: (exportPath) => exportedNames.get(exportPath),
+					nestedComments: (exportPath, file, name) =>
+						nested.get(scopeAt.get(exportPath)?.declaration(resolve(cwd, file), name) ?? "") ?? [],
+				}),
+			catch: (cause) =>
+				new MetaGenerationError({
+					entry: checkedModelPath,
+					reason: `the finished model could not be read to check its links: ${String(cause)}`,
+				}),
+		});
+		const suppressor = createMessageSuppressor(tsdoc.suppressWarnings);
+		for (const { item, target, file, line, column } of dead) {
+			const declaring = file === undefined ? undefined : resolve(cwd, file);
+			const entry: DiagnosticInput = {
+				source: "api-extractor",
+				level: "warn",
+				code: UNRESOLVED_LINK,
+				text: `The @link reference could not be resolved: "${target}", in the comment of "${item}"`,
+				...(declaring === undefined ? {} : { file: sourceOf.get(declaring) ?? declaring }),
+				...(line === undefined ? {} : { line }),
+				...(column === undefined ? {} : { column }),
+			};
+			if (suppressor.matches(UNRESOLVED_LINK, entry.text)) onSuppressed?.(entry);
+			else onMessage?.(entry);
+		}
+	});
+	const removeIntermediates = Effect.gen(function* () {
 		for (const intermediate of intermediateApiJsons) yield* removeForce(intermediate);
+	});
+
+	// The first failure fails the build, unchanged; the intermediates are removed as a passing build removes them. Its
+	// dead links are recorded beside it when every entry still wrote a model, and a check that fails is a warning, since
+	// the build already has its reason to fail.
+	if (firstFailure !== undefined) {
+		if (options.modelEntries !== undefined && perEntryModels.size === options.modelEntries.length) {
+			const checked = yield* Effect.exit(Effect.suspend(() => checkFinishedLinks(finishModel())));
+			if (Exit.isFailure(checked)) {
+				onMessage?.({
+					source: "meta",
+					level: "warn",
+					code: "link-check-failed",
+					text: `Could not check the links of the finished model: ${String(Cause.squash(checked.cause))}`,
+				});
+			}
+		}
+		yield* removeIntermediates;
 		return yield* Effect.fail(firstFailure.error);
 	}
 
-	// Merge or take the single model.
-	const finalModel =
-		perEntryModels.size === 1
-			? (perEntryModels.values().next().value as Record<string, unknown>)
-			: mergeApiModels({ perEntryModels, packageName, exportPaths });
+	const finalModel = finishModel();
+	if (options.modelEntries !== undefined) {
+		yield* checkFinishedLinks(finalModel).pipe(Effect.onError(() => Effect.ignore(removeIntermediates)));
+	}
 
 	const apiJsonPath = join(outMetaDir, apiJsonFilename);
 	yield* fs.writeFileString(apiJsonPath, `${JSON.stringify(finalModel, null, 2)}\n`);
 
 	// Remove the per-entry working files now that the final merged model is written.
-	for (const intermediate of intermediateApiJsons) yield* removeForce(intermediate);
+	yield* removeIntermediates;
 
 	// The meta bundle is a self-contained virtual TS env for shiki/Twoslash. It carries a portable,
 	// derived tsconfig (compilerOptions-only, no absolute paths or emit settings). The portable config

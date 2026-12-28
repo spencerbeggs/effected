@@ -4,7 +4,7 @@ import type { ParserOptions } from "rolldown/parseAst";
 import { hexEscape, isControlByte } from "../internal/control-bytes.js";
 
 /** One replacement in a chunk, as UTF-16 offsets. */
-interface Edit {
+export interface Edit {
 	readonly start: number;
 	readonly end: number;
 	readonly text: string;
@@ -56,7 +56,8 @@ const controlEdits = async (code: string, options: ParserOptions): Promise<Reado
 	return edits.sort((a, b) => a.start - b.start);
 };
 
-const applyEdits = (code: string, edits: ReadonlyArray<Edit>): string => {
+/** `code` with each of `edits` made, which are in order and do not overlap. */
+export const applyEdits = (code: string, edits: ReadonlyArray<Edit>): string => {
 	const parts: Array<string> = [];
 	let from = 0;
 	for (const { start, end, text } of edits) {
@@ -88,7 +89,7 @@ const shiftMappings = (mappings: string, code: string, edits: ReadonlyArray<Edit
 };
 
 /** How a chunk reads: a declaration file as one, and CommonJS as sloppy code, whose octals a module would refuse. */
-const parserOptionsFor = (fileName: string, format: string | undefined): ParserOptions =>
+export const parserOptionsFor = (fileName: string, format: string | undefined): ParserOptions =>
 	/\.d\.[cm]?ts$/.test(fileName) ? { lang: "dts" } : format === "cjs" ? { sourceType: "commonjs" } : {};
 
 /**

@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T18:34:18Z
+  at: 2026-12-28T00:49:25Z
 x-okfit-integrity:
   generated:
-    body: f6f29a5aef0f23fb
+    body: 1afd065ee6b0776d
 ---
 
 # workspace
@@ -36,7 +36,7 @@ Build tooling is `@effected/bundler`, run by the `effected` tool from source, wi
 
 ## Build pipeline
 
-`pnpm build` runs `turbo run build`, leaving out the frozen `docs` site. Each package's `build` script is `effected package build`, and there is one target: `dist/prod/<group>/{pkg,meta}`, `dist/prod/targets.json` and `dist/prod/issues.json`. `build` depends on the package's `types:check:src`, the typecheck of its program without `__test__`, which chains over `^types:check:src`, and it has no `^build`, because workspace links resolve to each sibling's source. Neither task hashes `__test__`, so a type error in a test blocks no build and a test edit moves no build's hash. The full `types:check` (sources and tests) depends on its own and its dependencies' `types:check:src`, and is what `pnpm typecheck`, the commit hook and CI run. See [one build target](../decisions/one-build-target-from-source-links.md). Config is `effected.toml`, which only ten packages need (`cli-kit`, `config-file`, `images`, `jsonl`, `jwt`, `markdown-lint`, `npm`, `plugin`, `pnpm`, `pnpm-plugin-effected`); each build appends to `.cache/effected/build.jsonl` and `issues.jsonl` at the workspace root. `@effected/plugin` is a root devDependency, never a package's dependency, and `effected` runs from source as [the bootstrap decision](../decisions/bundler-bootstraps-from-source.md) describes. Build through `pnpm build --filter <pkg>`: a direct `effected package build` is allowed but skips the typecheck gate and the cache.
+`pnpm build` runs `turbo run build`, leaving out the frozen `docs` site. Each package's `build` script is `effected package build`, and there is one target: `dist/prod/<group>/{pkg,meta}`, `dist/prod/targets.json` and `dist/prod/issues.json`. `build` depends on the package's `types:check:src`, the typecheck of its program without `__test__`, which chains over `^types:check:src`, and it has no `^build`, because workspace links resolve to each sibling's source. Neither task hashes `__test__`, so a type error in a test blocks no build and a test edit moves no build's hash. The full `types:check` (sources and tests) depends on its own and its dependencies' `types:check:src`, and is what `pnpm typecheck`, the commit hook and CI run. See [one build target](../decisions/one-build-target-from-source-links.md). Config is `effected.toml`: the root file sets the kit's defaults, and only `plugin`, `pnpm-plugin-effected` and `testing` carry their own; each build appends to `.cache/effected/build.jsonl` and `issues.jsonl` at the workspace root. `@effected/plugin` is a root devDependency, never a package's dependency, and `effected` runs from source as [the bootstrap decision](../decisions/bundler-bootstraps-from-source.md) describes. Build through `pnpm build --filter <pkg>`: a direct `effected package build` is allowed but skips the typecheck gate and the cache.
 
 The root `package.json` declares its kit devDependencies (`@effected/plugin`, `@effected/changesets`, `@effected/workspaces`) as `link:packages/<name>`, never `workspace:*`: turbo folds the root's internal dependencies into the global hash, so at `workspace:*` an edit anywhere in their closure missed every task's cache ([the root devDependency hash gotcha](../gotchas/root-workspace-devdeps-hash.md)). `build` hashes the `CI` and `GITHUB_ACTIONS` variables and not `.changeset/**`, since pending changesets only feed optimistic next versions, which CI turns off ([the build task's hash inputs](../decisions/build-task-hash-inputs.md)).
 

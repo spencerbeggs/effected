@@ -98,7 +98,8 @@ effected package build [--format=human|json] [--no-exe] [--verbose]
 
 Builds the package in the current directory from its `package.json` plus an
 optional `effected.toml`; a package with neither needs no config. The
-`[package.build]` table holds `format`, `externals`, `bundle`, `bundledPackages`,
+`[package.build]` table holds `format`, `declarations` (`"rollup"` or
+`"modules"`), `pureCalls`, `externals`, `bundle`, `bundledPackages`,
 `dtsExternals`, `bundleNodeModules`, `minify`, `emitDts`, `define`, `plugins`
 (module paths exporting a rolldown plugin), `overrides`, `looseFiles`, `copy`, `jsx`,
 `manifest.drop`, `meta` and `exe`; `[package.bundle]` shapes the emitted

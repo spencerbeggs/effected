@@ -23,11 +23,50 @@ copy = ["../../schemas", { from = "assets/*.png", to = "img" }]
 
 **A local build of a package a pending changeset bumps writes `<version>+next.<next>`**, such as `0.44.0+next.0.45.0`, as the `version` of `pkg/package.json`; a CI build writes the plain version. Compare that field as SemVer, or strip the `+next.` suffix first, never as a string.
 
+## The files each declaration layout publishes
+
+| | `declarations = "rollup"` | `declarations = "modules"` |
+| --- | --- | --- |
+| `.d.ts` in `pkg/` | one per entry | one per source module |
+| `.cjs` of a dual package | one bundled file per entry | one per source module |
+| `dist/prod/<group>/declarations` | a working tree for the build's diagnostics | not written; one found there is an earlier build's |
+
+The `.js` files are one per source module in both, except in a build that sets `bundleNodeModules`. When to pick which is in [effected-toml.md](effected-toml.md#choosing-a-declaration-layout).
+
+## One export per module, with a wildcard
+
+A `*` key over a source pattern publishes every module of a directory:
+
+```json
+{
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts",
+    "./testing": "./src/testing.ts",
+    "./internal/*": null
+  }
+}
+```
+
+The build writes one explicit key per module into the emitted manifest, such as `"./Vault"`, in place of the pattern. The rules:
+
+- **The value is a bare string `./<dir>/*.ts` or `./<dir>/*.tsx`, and the key ends in `/*`.** `"./rules/*": "./src/rules/*.ts"` works too.
+- **It takes the files directly in that directory.** It skips `src/index.ts`, declaration files, `*.test.ts`, `*.test.tsx` and dotfiles.
+- **A file with another extension is left out, and nothing reports it.** `./src/*.ts` publishes no `.tsx` or `.mts` file. Give `.tsx` files their own pattern and an `.mts` file an explicit key.
+- **An explicit key over the same source wins.** `./testing` above is published once.
+- **A `null` key keeps its matches private:** `"./Draft": null` hides `src/Draft.ts`. A `*` matches one or more characters, so `"./Draft*": null` hides `src/DraftVault.ts` and still publishes `src/Draft.ts`.
+- **Every published name starts with an uppercase letter.** A lowercase file fails the build. Move it to `internal/`, or give it an explicit key.
+- **These fail `BuildConfigError` too:** a pattern matching no module, a source two patterns publish, a module that is a symbolic link, a `X.json.ts` name, and two keys that differ only in case.
+
+Pair it with `declarations = "modules"`. Under `"rollup"` every module becomes an entry with a rollup of its own, and each that declares something carries a copy of the types it shares with the others.
+
+**Two hand-written keys whose files differ only in case warn `exports-case-collision`** (`source: "config"`), since macOS and Windows hold them as one file. The key `.` counts as `./index`. Rename one.
+
 ## Literal exports and their sources
 
 Export from source and the build rewrites the target to what it emits: `"./foo": "./src/foo.ts"`. A literal target written as the built file, `./dist/foo.js`, is built from `./src/foo.ts` and published at the emitted name. These fail `BuildConfigError` before any pass, so write one literal export per entry instead:
 
-- a `*` pattern over build sources (`./dist/*.js`, `./src/*.ts`);
+- a `*` pattern over build sources other than [the wildcard above](#one-export-per-module-with-a-wildcard), such as `./dist/*.js` or one inside a condition object;
 - a `*` export key over one literal build source;
 - a condition object naming an `exe` entry source.
 
@@ -41,7 +80,7 @@ plugins = ["./lib/build/banner.ts"]
 - Each entry is a module path resolved against the package directory, so `build/x.ts` is a file, not a package name. Modules load through jiti, so a `.ts` file works.
 - The default export is a rolldown plugin (an object with a string `name`), or a factory of one, called once with no arguments.
 - Loading runs the module's code and stops at the first failure, `PluginLoadError`, which `effected package build` reports as exit 2.
-- **The plugin runs in the JS pass and again in the declaration pass.** In a dual-format build the declaration pass re-emits the `.cjs` chunk, so a `renderChunk` or `generateBundle` hook fires twice, and the second emit is the file that ships. Apply a transformation on every call, or the re-emitted `.cjs` loses it; guard only a side effect that must happen once, such as writing a file outside the output or logging.
+- **The plugin runs in the JS pass and again in the declaration pass.** In a dual-format build with `declarations = "rollup"` the declaration pass re-emits the `.cjs` chunk, so a `renderChunk` or `generateBundle` hook fires twice, and the second emit is the file that ships. Apply a transformation on every call, or the re-emitted `.cjs` loses it; guard only a side effect that must happen once, such as writing a file outside the output or logging.
 
 An inline plugin value has no place in `effected.toml`: move it to its own file.
 
@@ -88,7 +127,7 @@ Verify by listing `dist/prod/<group>/pkg/runtime/` and checking `issues.json` fo
 
 ## `bundledPackages` naming a workspace sibling
 
-A sibling resolves to source, and the declaration pass cannot declare source outside its own project, so a `bundledPackages` entry that is a workspace sibling inlines from **the sibling's built declarations**, as a registry package's would.
+A sibling resolves to source, and the declaration pass cannot declare source outside its own project, so a `bundledPackages` entry that is a workspace sibling inlines from **the sibling's built declarations**, as a registry package's would. It needs `declarations = "rollup"`.
 
 - **Build the sibling first.** With no `dist/prod/<canonical group>/pkg/index.d.ts` the build fails `BuildConfigError` naming it. Give that package's own turbo `build` task `dependsOn: ["^build"]`; no other package needs it.
 - A subpath matches exactly: `bundledPackages = ["@x/a"]` leaves an import of `@x/a/sub` in place until `@x/a/sub` is listed too.
