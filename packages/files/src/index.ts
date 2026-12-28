@@ -25,63 +25,15 @@
  * @packageDocumentation
  */
 
-export {
-	AtomicDirectory,
-	AtomicDirectoryError,
-	type AtomicDirectoryFiles,
-	type AtomicDirectoryOptions,
-} from "./AtomicDirectory.js";
-export { AtomicFile } from "./AtomicFile.js";
-export type {
-	AtomicFileAbsent,
-	AtomicFileConfineOptions,
-	AtomicFileConfinement,
-	AtomicFileConfinementReason,
-	AtomicFileLinkLeads,
-	AtomicFileParentsOptions,
-	AtomicFileReadRefusalReason,
-	AtomicFileReadableOptions,
-	AtomicFileRefusalReason,
-} from "./AtomicFileConfinement.js";
-export {
-	AtomicFileCreateError,
-	type AtomicFileCreateOptions,
-	type AtomicFileCreateStep,
-	AtomicFileExistsError,
-} from "./AtomicFileCreate.js";
-export {
-	AtomicFileLockBusyError,
-	AtomicFileLockConflictError,
-	AtomicFileLockError,
-	type AtomicFileLockHolder,
-	type AtomicFileLockOwner,
-	type AtomicFileLockStep,
-	type AtomicFileWithLockError,
-	type AtomicFileWithLockOptions,
-} from "./AtomicFileLock.js";
-export {
-	type AtomicFileBytes,
-	AtomicFileBytesError,
-	type AtomicFileBytesStep,
-	AtomicFileNotRegularError,
-	type AtomicFilePrefix,
-	type AtomicFileReadBytesOptions,
-	AtomicFileReadError,
-	type AtomicFileReadOptions,
-	type AtomicFileReadStep,
-	type AtomicFileText,
-} from "./AtomicFileRead.js";
-export {
-	AtomicFileChangedError,
-	AtomicFileGoneError,
-	type AtomicFileLockOptions,
-	AtomicFileLockedError,
-	AtomicFileStepError,
-	type AtomicFileUpdateCreateOptions,
-	type AtomicFileUpdateError,
-	type AtomicFileUpdateExistingOptions,
-	type AtomicFileUpdateOptions,
-	type AtomicFileUpdateStep,
-} from "./AtomicFileUpdate.js";
-export { type AtomicFileOptions, AtomicFileWriteError, type AtomicFileWriteStep } from "./AtomicFileWrite.js";
-export { OpenFile } from "./OpenFile.js";
+/** Atomic replacement of a whole directory over core `FileSystem`, staged in a sibling and renamed into place. */
+export * as AtomicDirectory from "./AtomicDirectory.js";
+/**
+ * Atomic single-file writes over core `FileSystem` and `Path`, with the reads, the exclusive create, the locked update
+ * and the lock file that go with them.
+ */
+export * as AtomicFile from "./AtomicFile.js";
+/**
+ * What an open `FileSystem.File` can say about itself beyond core's interface: its descriptor, and where the operating
+ * system says it is.
+ */
+export * as OpenFile from "./OpenFile.js";

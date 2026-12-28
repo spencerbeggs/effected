@@ -12,7 +12,7 @@
 // `catalogDir` is the union of every slice there; both are compared
 // structurally against what is on disk.
 
-import { AtomicFile } from "@effected/files";
+import * as AtomicFile from "@effected/files/AtomicFile";
 import type {
 	CanonicalJsonError,
 	ChangeAction,

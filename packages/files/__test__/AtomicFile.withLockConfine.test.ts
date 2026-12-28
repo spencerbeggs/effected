@@ -8,7 +8,6 @@ import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effec
 import { MemoryFileSystem } from "@effected/memfs";
 import { Deferred, Effect, Fiber, FileSystem, Option, PlatformError } from "effect";
 import { TestClock } from "effect/testing";
-import type { AtomicFileLockOwner, AtomicFileWithLockError } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 
 const LOCK = "/root/git/a.lock";
@@ -24,7 +23,7 @@ const seeded = (seed: MemoryFileSystemSeed, faults?: MemoryFileSystemFaultsFacto
 	MemoryFileSystem.layerWithPath({ ...DIRECTORY, ...seed }, faults === undefined ? {} : { faults });
 
 /** Processes 100 and 200 are running and every other one is gone. */
-const owner: AtomicFileLockOwner = { pid: 100, host: "here", isAlive: (asked) => asked === 100 || asked === 200 };
+const owner: AtomicFile.LockOwner = { pid: 100, host: "here", isAlive: (asked) => asked === 100 || asked === 200 };
 const record = (pid: number, token: string) => JSON.stringify({ pid, host: "here", at: 0, token });
 const STALE = record(999, "stale");
 
@@ -37,7 +36,7 @@ const outside = Effect.map(MemoryFileSystem.Volume, (volume) => volume.readDirec
 /** Let forked fibers run until they block. */
 const settle = Effect.yieldNow.pipe(Effect.repeat({ times: 200 }));
 
-const assertRefused = (error: AtomicFileWithLockError) => {
+const assertRefused = (error: AtomicFile.WithLockError) => {
 	assert.strictEqual(error._tag, "AtomicFileLockError");
 	if (error._tag !== "AtomicFileLockError") return;
 	assert.strictEqual(error.operation, "confine");

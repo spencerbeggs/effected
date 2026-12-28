@@ -4,13 +4,13 @@
 import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 import * as Predicate from "effect/Predicate";
-import type { AtomicFileConfinementReason, AtomicFileLinkLeads } from "../../AtomicFileConfinement.js";
+import type { ConfinementReason, LinkLeads } from "./parts/confinement.js";
 
 /** What an error says about a refusal: the rule, and the sentence. */
 export interface Refused {
-	readonly reason: AtomicFileConfinementReason;
+	readonly reason: ConfinementReason;
 	readonly description: string;
-	readonly linkLeads?: AtomicFileLinkLeads | undefined;
+	readonly linkLeads?: LinkLeads | undefined;
 	readonly danglingLink?: string | undefined;
 	/** The file was replaced or removed while it was open, and no link is involved: a read may try again. */
 	readonly replaced?: true;
@@ -38,7 +38,7 @@ export const refuse = (target: string, refusal: Refused, method = "write"): Plat
 export const refused = (cause: PlatformError.PlatformError): boolean =>
 	cause.reason._tag === "PermissionDenied" && cause.reason.module === "AtomicFile";
 
-const CONFINEMENT_REASONS: Readonly<Record<AtomicFileConfinementReason, true>> = {
+const CONFINEMENT_REASONS: Readonly<Record<ConfinementReason, true>> = {
 	outside: true,
 	"linked-directory": true,
 	"resolved-elsewhere": true,
@@ -52,17 +52,17 @@ const CONFINEMENT_REASONS: Readonly<Record<AtomicFileConfinementReason, true>> =
 const carriedBy = (error: PlatformError.PlatformError): unknown => (refused(error) ? error.reason.cause : undefined);
 
 /** The rule a refusal carries. */
-export const reasonOf = (error: PlatformError.PlatformError): Option.Option<AtomicFileConfinementReason> => {
+export const reasonOf = (error: PlatformError.PlatformError): Option.Option<ConfinementReason> => {
 	const carried = carriedBy(error);
 	return Predicate.hasProperty(carried, "refusal") &&
 		typeof carried.refusal === "string" &&
 		Object.hasOwn(CONFINEMENT_REASONS, carried.refusal)
-		? Option.some(carried.refusal as AtomicFileConfinementReason)
+		? Option.some(carried.refusal as ConfinementReason)
 		: Option.none();
 };
 
 /** Where the link behind a refusal leads, carried beside the rule. */
-export const linkLeadsOf = (error: PlatformError.PlatformError): Option.Option<AtomicFileLinkLeads> => {
+export const linkLeadsOf = (error: PlatformError.PlatformError): Option.Option<LinkLeads> => {
 	const carried = carriedBy(error);
 	return Predicate.hasProperty(carried, "linkLeads") &&
 		(carried.linkLeads === "inside" || carried.linkLeads === "outside")

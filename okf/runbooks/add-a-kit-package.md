@@ -8,10 +8,10 @@ tags:
   - architecture
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-28T23:24:56Z
 x-okfit-integrity:
   generated:
-    body: f250e76f8ea9ac97
+    body: e2a923fb6db2753c
 ---
 
 # Add a kit package
@@ -26,7 +26,8 @@ that does not yet exist.
 1. **Analyze** the target surface — API, dependencies, IO boundaries —
    from the consumer survey that scoped the package.
 2. **Design.** Write the package's `okf/modules/<pkg>.md` Module concept
-   before building anything, stating its target class-based API, its layer in `lib/configs/layers.json` and its dependencies
+   before building anything, stating its
+   [module-shaped](../conventions/module-shape.md) API, its layer in `lib/configs/layers.json` and its dependencies
    (see [the dependency policy](../conventions/dependency-policy.md)), with the module-per-concept layout described
    in [module layout is module-per-concept](../conventions/module-per-concept-layout.md).
    Any durable choice with rejected alternatives that the design surfaces

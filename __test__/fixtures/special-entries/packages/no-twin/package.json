@@ -1,0 +1,12 @@
+{
+	"name": "no-twin",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./node": "./src/node.ts",
+		"./bun": "./src/bun.ts",
+		"./internal/*": null,
+		"./*": "./src/*.ts"
+	}
+}

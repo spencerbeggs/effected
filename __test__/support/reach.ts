@@ -11,11 +11,11 @@
  * A specifier computed at run time is not read either.
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { SyntaxKind } from "typescript/ast";
 import { ROOT } from "./package-counts.js";
 import type { KitPackage } from "./packages.js";
-import { kitPackages } from "./packages.js";
+import { MODULE_NAME, kitPackages } from "./packages.js";
 import type { Token } from "./tokenize.js";
 import { tokenize } from "./tokenize.js";
 
@@ -40,8 +40,11 @@ const isErased = (clause: ReadonlyArray<Token>): boolean => {
 	return first?.kind === SyntaxKind.TypeKeyword && clause.length > 2 && second?.kind !== SyntaxKind.CommaToken;
 };
 
-/** The specifier of the `import("x")` call whose `import` keyword is at `start`, unless it is a type query. */
-const dynamicSpecifier = (tokens: ReadonlyArray<Token>, start: number): string | undefined => {
+/** The specifier of the `import("x")` whose `import` keyword is at `start`, and whether it is a type query. */
+const dynamicSpecifier = (
+	tokens: ReadonlyArray<Token>,
+	start: number,
+): { readonly specifier: string; readonly erased: boolean } | undefined => {
 	const [open, literal, close, dot, member] = tokens.slice(start + 1, start + 6);
 	if (open?.kind !== SyntaxKind.OpenParenToken) return undefined;
 	if (literal?.kind !== SyntaxKind.StringLiteral && literal?.kind !== SyntaxKind.NoSubstitutionTemplateLiteral) {
@@ -49,36 +52,46 @@ const dynamicSpecifier = (tokens: ReadonlyArray<Token>, start: number): string |
 	}
 	// A comma starts the import options; anything else builds the specifier from the literal.
 	if (close?.kind !== SyntaxKind.CloseParenToken && close?.kind !== SyntaxKind.CommaToken) return undefined;
-	if (tokens[start - 1]?.kind === SyntaxKind.TypeOfKeyword) return undefined;
-	if (dot?.kind === SyntaxKind.DotToken && !PROMISE_MEMBERS.has(member?.value ?? "")) return undefined;
-	return literal.value;
+	const erased =
+		tokens[start - 1]?.kind === SyntaxKind.TypeOfKeyword ||
+		(dot?.kind === SyntaxKind.DotToken && !PROMISE_MEMBERS.has(member?.value ?? ""));
+	return { specifier: literal.value, erased };
 };
 
-/** The specifier of `import x = require("x")` whose `import` keyword is at `start`, unless it imports types. */
+/** The specifier of `import x = require("x")` whose name follows the token at `start`. */
 const requiredSpecifier = (tokens: ReadonlyArray<Token>, start: number): string | undefined => {
-	// `import type = require("x")` binds a value named `type`; with anything else after `type` it is erased.
 	const [name, equals, call, open, literal] = tokens.slice(start + 1, start + 6);
 	if (name === undefined || equals?.kind !== SyntaxKind.EqualsToken) return undefined;
 	if (call?.kind !== SyntaxKind.RequireKeyword || open?.kind !== SyntaxKind.OpenParenToken) return undefined;
 	return literal?.kind === SyntaxKind.StringLiteral ? literal.value : undefined;
 };
 
-/**
- * The specifiers `text` loads at run time, as written, in source order: each import and re-export it loads as it
- * starts, and with `dynamic`, each `import()` of a string literal.
- */
-export const loadedSpecifiers = (text: string, options: { readonly dynamic: boolean }): ReadonlyArray<string> => {
+/** A specifier a file names, as written. */
+interface Written {
+	readonly specifier: string;
+	/** Whether it is an `import("x")`, a type query included. */
+	readonly dynamic: boolean;
+	/** Whether the statement or the query is for types alone, so nothing of it is left at run time. */
+	readonly erased: boolean;
+}
+
+/** Every specifier `text` names in an import, a re-export or an `import()` of a string literal, in source order. */
+const specifiersIn = (text: string): ReadonlyArray<Written> => {
 	const tokens = tokenize(text);
-	const specifiers: Array<string> = [];
+	const specifiers: Array<Written> = [];
 	tokens.forEach((token, start) => {
 		if (token.kind !== SyntaxKind.ImportKeyword && token.kind !== SyntaxKind.ExportKeyword) return;
-		if (options.dynamic && token.kind === SyntaxKind.ImportKeyword) {
-			const specifier = dynamicSpecifier(tokens, start);
-			if (specifier !== undefined) specifiers.push(specifier);
-		}
 		if (token.kind === SyntaxKind.ImportKeyword) {
-			const specifier = requiredSpecifier(tokens, start);
-			if (specifier !== undefined) specifiers.push(specifier);
+			const queried = dynamicSpecifier(tokens, start);
+			if (queried !== undefined) specifiers.push({ ...queried, dynamic: true });
+			// `import type = require("x")` binds a value named `type`; with anything else after `type` it is erased.
+			const value = requiredSpecifier(tokens, start);
+			const type =
+				tokens[start + 1]?.kind === SyntaxKind.TypeKeyword ? requiredSpecifier(tokens, start + 1) : undefined;
+			const required = value ?? type;
+			if (required !== undefined) {
+				specifiers.push({ specifier: required, dynamic: false, erased: value === undefined });
+			}
 		}
 		for (let at = start + 1; at < tokens.length; at++) {
 			const next = tokens[at];
@@ -87,15 +100,57 @@ export const loadedSpecifiers = (text: string, options: { readonly dynamic: bool
 			const sideEffect = token.kind === SyntaxKind.ImportKeyword && at === start + 1;
 			// A quoted name in the list (`{ a as "b-c" }`) is no specifier: `from` comes before that one.
 			if (!sideEffect && tokens[at - 1]?.kind !== SyntaxKind.FromKeyword) continue;
-			if (!isErased(tokens.slice(start + 1, at))) specifiers.push(next.value);
+			specifiers.push({ specifier: next.value, dynamic: false, erased: isErased(tokens.slice(start + 1, at)) });
 			return;
 		}
 	});
 	return specifiers;
 };
 
+/**
+ * The specifiers `text` loads at run time, as written, in source order: each import and re-export it loads as it
+ * starts, and with `dynamic`, each `import()` of a string literal.
+ */
+export const loadedSpecifiers = (text: string, options: { readonly dynamic: boolean }): ReadonlyArray<string> =>
+	specifiersIn(text).flatMap(({ specifier, dynamic, erased }) =>
+		erased || (dynamic && !options.dynamic) ? [] : [specifier],
+	);
+
+/** Every specifier `text` names, those named for types alone included, in source order. */
+export const writtenSpecifiers = (text: string): ReadonlyArray<string> =>
+	specifiersIn(text).map(({ specifier }) => specifier);
+
 /** Whether `file` is a source module, which has edges of its own. */
 export const isModule = (file: string): boolean => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(file) && !/\.d\.[cm]?ts$/.test(file);
+
+/** Every source file under `dir`, however deep, in path order, none when there is no such folder. */
+export const sourceFiles = (dir: string): ReadonlyArray<string> => {
+	if (!existsSync(dir)) return [];
+	return readdirSync(dir, { withFileTypes: true, recursive: true })
+		.filter((entry) => !entry.isDirectory())
+		.map((entry) => join(entry.parentPath, entry.name))
+		.filter(isModule)
+		.sort();
+};
+
+/** A file named as a module of a converted package is, and that name without its extension. */
+export interface ModuleFile {
+	readonly name: string;
+	readonly file: string;
+}
+
+/** The module files directly in `dir`, by absolute path and in name order, none when there is no such folder. */
+export const moduleFiles = (dir: string): ReadonlyArray<ModuleFile> => {
+	if (!existsSync(dir)) return [];
+	return readdirSync(dir, { withFileTypes: true })
+		.filter((entry) => !entry.isDirectory())
+		.map((entry) => entry.name)
+		.sort()
+		.flatMap((file) => {
+			const name = /^(.+)\.tsx?$/.exec(file)?.[1] ?? "";
+			return MODULE_NAME.test(name) ? [{ name, file: join(dir, file) }] : [];
+		});
+};
 
 /** The paths a relative specifier written as `path` may name, a `.js` or `.jsx` one standing for its source. */
 export const sourceCandidates = (path: string): ReadonlyArray<string> => [
@@ -159,22 +214,47 @@ const exportTarget = (exports: Readonly<Record<string, unknown>>, key: string): 
 
 /**
  * Resolves an `@effected/` specifier to the source file the workspace link loads, `null` when its package does not
- * publish it. A specifier that resolves to no file throws.
+ * publish it, `undefined` when it names no file.
  */
-const kitResolver = (root: string): ((specifier: string, importer: string) => string | null) => {
+const kitTarget = (root: string): ((specifier: string) => string | null | undefined) => {
 	const packages = new Map(kitPackages(root).map((pkg) => [pkg.name, pkg]));
-	return (specifier, importer) => {
+	return (specifier) => {
 		const [scope, name, ...rest] = specifier.split("/");
 		const pkg = packages.get(`${scope}/${name}`);
 		const exports = pkg?.manifest.exports as Readonly<Record<string, unknown>> | undefined;
 		const target = exports === undefined ? undefined : exportTarget(exports, [".", ...rest].join("/"));
 		if (target === null) return null;
 		const file = pkg !== undefined && target !== undefined ? join(pkg.dir, target) : undefined;
-		if (file === undefined || !existsSync(file)) {
-			throw new Error(`${importer} imports ${specifier}, which resolves to nothing`);
-		}
-		return file;
+		return file !== undefined && existsSync(file) ? file : undefined;
 	};
+};
+
+/** {@link kitTarget}, throwing on a specifier that names no file. */
+const kitResolver = (root: string): ((specifier: string, importer: string) => string | null) => {
+	const targetOf = kitTarget(root);
+	return (specifier, importer) => {
+		const target = targetOf(specifier);
+		if (target === undefined) throw new Error(`${importer} imports ${specifier}, which resolves to nothing`);
+		return target;
+	};
+};
+
+/**
+ * Each `@effected/` specifier a source file of `pkg` names that its package does not publish, or that resolves to
+ * nothing, one message for each file and specifier. Kit packages are read from the `packages/` that holds `pkg`.
+ */
+export const kitSpecifierProblems = (pkg: KitPackage): ReadonlyArray<string> => {
+	const targetOf = kitTarget(resolve(pkg.dir, "..", ".."));
+	return sourceFiles(join(pkg.dir, "src")).flatMap((file) => {
+		const named = new Set(writtenSpecifiers(readFileSync(file, "utf8")));
+		return [...named].flatMap((specifier) => {
+			const target = specifier.startsWith("@effected/") ? targetOf(specifier) : file;
+			if (typeof target === "string") return [];
+			const from = relative(pkg.dir, file).split(sep).join("/");
+			const why = target === null ? "which its package does not publish" : "which resolves to nothing";
+			return [`${pkg.name}: ${from} imports ${specifier}, ${why}`];
+		});
+	});
 };
 
 /**

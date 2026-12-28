@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { AtomicFileWriteError } from "@effected/files";
+import * as AtomicFile from "@effected/files/AtomicFile";
 import type { MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Layer, Path, PlatformError, Schema } from "effect";
@@ -52,8 +52,8 @@ describe("ConfigFile.write", () => {
 			assert.strictEqual((error as ConfigFileWriteError).path, "/ro/.apprc");
 			// The filesystem failure survives structurally; v3 flattened it to String(e).
 			const failure = (error as ConfigFileWriteError).cause;
-			assert.instanceOf(failure, AtomicFileWriteError);
-			if (!(failure instanceof AtomicFileWriteError)) return;
+			assert.instanceOf(failure, AtomicFile.AtomicFileWriteError);
+			if (!(failure instanceof AtomicFile.AtomicFileWriteError)) return;
 			// AtomicFile names the step: the temp file it opens beside the target.
 			assert.strictEqual(failure.operation, "open");
 			const cause = failure.cause;

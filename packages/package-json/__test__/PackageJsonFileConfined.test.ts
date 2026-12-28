@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { AtomicFileWriteError } from "@effected/files";
+import * as AtomicFile from "@effected/files/AtomicFile";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Cause, Effect, Exit, Layer, PlatformError } from "effect";
 import { Package } from "../src/Package.js";
@@ -28,14 +28,16 @@ const assertRefused = (error: unknown) => {
 	assert.instanceOf(error, PackageJsonWriteError);
 	// A refused write carries AtomicFile's step error; a refused makeParents its bare PlatformError.
 	const failure = (error as PackageJsonWriteError).cause;
-	if (failure instanceof AtomicFileWriteError) assert.strictEqual(failure.operation, "confine");
+	if (failure instanceof AtomicFile.AtomicFileWriteError) assert.strictEqual(failure.operation, "confine");
 	else assert.instanceOf(failure, PlatformError.PlatformError);
-	const cause = (failure instanceof AtomicFileWriteError ? failure.cause : failure) as PlatformError.PlatformError;
+	const cause = (
+		failure instanceof AtomicFile.AtomicFileWriteError ? failure.cause : failure
+	) as PlatformError.PlatformError;
 	assert.strictEqual(cause.reason._tag, "PermissionDenied");
 	if (cause.reason._tag === "BadArgument") return assert.fail("expected a SystemError");
 	assert.strictEqual(cause.reason.module, "AtomicFile");
 	// Only makeParents fails bare: a write's refusal unwrapped from its step error would read method "write".
-	if (!(failure instanceof AtomicFileWriteError)) assert.strictEqual(cause.reason.method, "makeParents");
+	if (!(failure instanceof AtomicFile.AtomicFileWriteError)) assert.strictEqual(cause.reason.method, "makeParents");
 };
 
 describe("PackageJsonFile confineTo", () => {

@@ -7,7 +7,6 @@ import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/mem
 import { MemoryFileSystem } from "@effected/memfs";
 import type { PlatformError } from "effect";
 import { Effect, Exit, FileSystem } from "effect";
-import type { AtomicFileReadError } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 
 const TARGET = "/work/notes.md";
@@ -168,7 +167,7 @@ describe("AtomicFile.readText with confineTo", () => {
 		}),
 	});
 
-	const assertRefused = (error: AtomicFileReadError, description?: string) => {
+	const assertRefused = (error: AtomicFile.AtomicFileReadError, description?: string) => {
 		assert.strictEqual(error._tag, "AtomicFileReadError");
 		assert.strictEqual(error.operation, "confine");
 		if (error.cause.reason._tag === "BadArgument") return assert.fail("expected a SystemError");
@@ -303,7 +302,7 @@ describe('AtomicFile.readText with links: "resolve"', () => {
 	const layer = MemoryFileSystem.layerWithPath(seed);
 	const resolve = (target: string, confineTo = ROOT) => AtomicFile.readText(target, { confineTo, links: "resolve" });
 
-	const assertRefused = (error: AtomicFileReadError, description: string) => {
+	const assertRefused = (error: AtomicFile.AtomicFileReadError, description: string) => {
 		assert.strictEqual(error._tag, "AtomicFileReadError");
 		assert.strictEqual(error.operation, "confine");
 		if (error.cause.reason._tag === "BadArgument") return assert.fail("expected a SystemError");

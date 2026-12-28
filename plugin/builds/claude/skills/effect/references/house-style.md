@@ -15,7 +15,8 @@ these before inventing a local convention.
   Write free functions, declared under their public names. Never write a class
   that holds only statics, or an object literal that serves as a namespace: a
   bundler keeps every member of a container it keeps, and drops the unused
-  exports of a module.
+  exports of a module. Rolldown drops them through the index too; esbuild does
+  so only when the consumer imports the module's subpath.
 - **Only entry files re-export**: `src/index.ts` and the package's special
   entries, such as the file behind `./testing`. Each holds one
   `export * as X from "./X.js";` line per module, in the order your formatter

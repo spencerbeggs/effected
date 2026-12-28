@@ -7,7 +7,6 @@ import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effec
 import { MemoryFileSystem } from "@effected/memfs";
 import { Cause, Deferred, Effect, Exit, Fiber, FileSystem, PlatformError, Result } from "effect";
 import { TestClock } from "effect/testing";
-import type { AtomicFileLockOwner } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 
 const LOCK = "/work/settle.lock";
@@ -19,7 +18,7 @@ const seeded = (seed: MemoryFileSystemSeed, faults?: MemoryFileSystemFaultsFacto
 	MemoryFileSystem.layerWithPath(seed, faults === undefined ? {} : { faults });
 
 /** The owner double: process 100 on host "here", with processes 100 and 200 running and every other one gone. */
-const owner = (pid = 100): AtomicFileLockOwner => ({
+const owner = (pid = 100): AtomicFile.LockOwner => ({
 	pid,
 	host: "here",
 	isAlive: (asked) => asked === 100 || asked === 200,
@@ -535,7 +534,7 @@ describe("AtomicFile.withLock", () => {
 
 			it.effect("one that names another host is never probed, so only its age decides", () => {
 				const asked: Array<number> = [];
-				const probing: AtomicFileLockOwner = {
+				const probing: AtomicFile.LockOwner = {
 					pid: 100,
 					host: "here",
 					isAlive: (pid) => {
@@ -591,7 +590,7 @@ describe("AtomicFile.withLock", () => {
 			] as const) {
 				it.effect(`${name} is not a record: the modification time decides and nothing is probed`, () => {
 					let probed = false;
-					const probing: AtomicFileLockOwner = {
+					const probing: AtomicFile.LockOwner = {
 						pid: 100,
 						host: "here",
 						isAlive: () => {

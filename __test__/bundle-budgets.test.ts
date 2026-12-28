@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,15 +7,17 @@ import { afterAll, assert, beforeAll, describe, it } from "vitest";
 import type { Budget, Measurement } from "../lib/scripts/bundle-budgets.js";
 import {
 	BUNDLERS,
+	absentFoundIn,
 	budgetFailures,
 	bundle,
 	describeWrite,
+	formatBudgets,
 	measure,
 	parseBudgets,
 	readBudgets,
 	rewriteBudgets,
 } from "../lib/scripts/bundle-budgets.js";
-import { budgetPackages, buildFilters, kitClosure } from "../lib/scripts/test-builds.js";
+import { budgetPackages, buildFilters, kitClosure, packageDir } from "../lib/scripts/test-builds.js";
 
 /**
  * A consumer that imports one member of a kit package stays at or under its size budget.
@@ -31,14 +33,25 @@ const budgets = readBudgets();
 
 const run = (budget: Budget, root?: string): Promise<Measurement> => Effect.runPromise(measure(budget, root));
 
+/** Each `absent` string of `budget` that no `.js` file of its built package holds, so no bundle could ever hold it. */
+const absentNowhere = (budget: Budget): ReadonlyArray<string> => {
+	const built = join(packageDir(budget.package, ROOT), "dist", "prod", "npm", "pkg");
+	const code = readdirSync(built, { recursive: true, encoding: "utf8" })
+		.filter((file) => file.endsWith(".js"))
+		.map((file) => readFileSync(join(built, file), "utf8"));
+	const markers = new Set(BUNDLERS.flatMap((bundler) => budget.absent?.[bundler] ?? []));
+	return [...markers].filter((marker) => !code.some((text) => text.includes(marker)));
+};
+
 const semver = budgets.find((budget) => budget.package === "@effected/semver") as Budget;
 
 describe("the budgets", () => {
-	it("cover the four one-member consumers, each with a number per bundler", () => {
+	it("cover the five one-member consumers, each with a number per bundler", () => {
 		assert.deepStrictEqual(
-			budgets.map((budget) => `${budget.package} ${budget.member}`),
+			budgets.map((budget) => `${budget.package}${budget.entry.slice(1)} ${budget.member}`),
 			[
 				"@effected/files AtomicFile.write",
+				"@effected/files/AtomicFile write",
 				"@effected/semver SemVer",
 				"@effected/jsonc Jsonc.parse",
 				"@effected/glob GlobPattern.compile",
@@ -58,7 +71,7 @@ describe("the budgets", () => {
 	});
 
 	for (const budget of budgets) {
-		it(`hold ${budget.package} ${budget.member}`, async () => {
+		it(`hold ${budget.package}${budget.entry.slice(1)} ${budget.member}`, async () => {
 			assert.deepStrictEqual(budgetFailures(budget, await run(budget)), []);
 		});
 	}
@@ -93,15 +106,69 @@ describe("a budget the gate must judge", () => {
 		});
 	}
 
+	it("an absent marker found in the bundle fails", async () => {
+		const markers = ["effected.semver.SemVer.parse"];
+		const listed = { ...semver, absent: { rolldown: markers, esbuild: markers } };
+		assert.deepStrictEqual(
+			budgetFailures(listed, await run(listed)),
+			BUNDLERS.map(
+				(bundler) =>
+					`@effected/semver SemVer  ${bundler}  contains "effected.semver.SemVer.parse", which the member does not use`,
+			),
+		);
+	});
+
+	it("an absent marker that is missing passes", async () => {
+		const markers = ["effected.semver.NoSuchMember"];
+		const listed = { ...semver, absent: { rolldown: markers, esbuild: markers } };
+		assert.deepStrictEqual(budgetFailures(listed, await run(listed)), []);
+	});
+
+	it("an absent marker listed for one bundler passes when only the other bundle holds it", () => {
+		const marker = "effected.semver.Range.parse";
+		const listed = { ...semver, absent: { rolldown: [marker] } };
+		const consumer = {
+			rolldown: `"effected.semver.SemVer.parse"`,
+			esbuild: `"effected.semver.SemVer.parse""${marker}"`,
+		};
+		assert.deepStrictEqual(absentFoundIn(listed, consumer), []);
+		assert.deepStrictEqual(absentFoundIn({ ...semver, absent: { esbuild: [marker] } }, consumer), [
+			{ bundler: "esbuild", marker },
+		]);
+	});
+
+	it("lists no absent marker the built package does not hold, which no bundle could fail on", () => {
+		assert.isTrue(
+			budgets.some((budget) => budget.absent !== undefined),
+			"no budget lists an absent marker",
+		);
+		assert.deepStrictEqual(
+			budgets.flatMap((budget) => absentNowhere(budget).map((marker) => `${budget.package} ${marker}`)),
+			[],
+			"a renamed span or message leaves its old text here; write the new one",
+		);
+	});
+
+	it("names an absent marker the built package does not hold (positive control)", () => {
+		const renamed = "effected.semver.SemVer.renamedAway";
+		const listed = { ...semver, absent: { rolldown: ["effected.semver.SemVer.parse", renamed], esbuild: [renamed] } };
+		assert.deepStrictEqual(absentNowhere(listed), [renamed]);
+	});
+
+	it("refuse an absent key that names no bundler", () => {
+		assert.throws(() => parseBudgets([{ ...semver, absent: { rollup: ["x"] } }]), /rollup/);
+	});
+
 	it("does not find a budget's marker in a consumer of another member, so the marker proves the member", async () => {
 		const others: Readonly<Record<string, string>> = {
 			"@effected/files": "OpenFile",
+			"@effected/files/AtomicFile": "readFileStringOption",
 			"@effected/semver": "EmptyCacheError",
 			"@effected/jsonc": "JsoncRange",
 			"@effected/glob": "WildcardOptions",
 		};
 		for (const budget of budgets) {
-			const member = others[budget.package] as string;
+			const member = others[budget.package + budget.entry.slice(1)] as string;
 			for (const bundler of BUNDLERS) {
 				const code = await Effect.runPromise(bundle({ ...budget, member }, bundler));
 				assert.isAbove(code.length, 0, member);
@@ -181,11 +248,16 @@ describe("the builds a budget needs", () => {
 });
 
 describe("pnpm bundle:budgets --write", () => {
-	const at = (size: number, markerMissing: Measurement["markerMissing"] = []): Measurement => ({
+	const at = (
+		size: number,
+		markerMissing: Measurement["markerMissing"] = [],
+		absentFound: Measurement["absentFound"] = [],
+	): Measurement => ({
 		rolldown: size,
 		esbuild: size,
 		markerFound: markerMissing.length === 0,
 		markerMissing,
+		absentFound,
 	});
 	const seededAt = (budget: Budget, size: number): ReadonlyArray<number | undefined> => {
 		const [rewritten] = rewriteBudgets([budget], [at(size)]);
@@ -224,6 +296,13 @@ describe("pnpm bundle:budgets --write", () => {
 		assert.throws(() => rewriteBudgets([semver], [at(10, ["esbuild"])]), /@effected\/semver SemVer.*under esbuild/);
 	});
 
+	it("refuses to write when a bundle holds an absent marker", () => {
+		assert.throws(
+			() => rewriteBudgets([semver], [at(10, [], [{ bundler: "esbuild", marker: "effected.semver.Range.parse" }])]),
+			/@effected\/semver SemVer {2}esbuild {2}contains "effected\.semver\.Range\.parse"/,
+		);
+	});
+
 	it("prints old and new for every entry, and asks for the reason only when one is raised", () => {
 		const old = { ...semver, rolldown: 9500 };
 		const raised = describeWrite([old], [{ ...old, rolldown: 10000 }]);
@@ -239,6 +318,16 @@ describe("pnpm bundle:budgets --write", () => {
 
 	it("is what formatted the committed file", () => {
 		const text = readFileSync(join(ROOT, "lib/configs/bundle-budgets.json"), "utf8");
-		assert.strictEqual(text, `${JSON.stringify(budgets, null, "\t")}\n`);
+		assert.strictEqual(text, formatBudgets(budgets));
+	});
+
+	it("writes a list on one line while it fits the formatter's width, and one item a line beyond it", () => {
+		const withAbsent = (markers: ReadonlyArray<string>): string =>
+			formatBudgets([{ ...semver, absent: { rolldown: markers } }]);
+		assert.include(withAbsent(["a", "b"]), '\n\t\t\t"rolldown": ["a", "b"]\n');
+		// Three tabs of width 2, the key and the brackets leave room for a string of 98 characters in 120 columns.
+		const widest = "x".repeat(98);
+		assert.include(withAbsent([widest]), `\n\t\t\t"rolldown": ["${widest}"]\n`);
+		assert.include(withAbsent([`${widest}x`]), `\n\t\t\t"rolldown": [\n\t\t\t\t"${widest}x"\n\t\t\t]\n`);
 	});
 });

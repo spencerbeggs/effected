@@ -2,13 +2,13 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
-import type { AtomicFileBytesStep, AtomicFileReadBytesOptions } from "../../AtomicFileRead.js";
-import { AtomicFileBytesError, AtomicFileNotRegularError } from "../../AtomicFileRead.js";
 import type { Capped } from "./cappedRead.js";
 import { readCapped } from "./cappedRead.js";
 import { planConfined, planResolved, refusing, unresolved } from "./confinement.js";
 import type { Replaced } from "./openedFile.js";
 import { checkOpened, movedSince, replaced, settle, twiceIfReplaced } from "./openedFile.js";
+import type { BytesStep, ReadBytesOptions } from "./parts/read.js";
+import { AtomicFileBytesError, AtomicFileNotRegularError } from "./parts/read.js";
 import type { Refused } from "./refusal.js";
 import { danglingLinkOf } from "./refusal.js";
 import { validateRead } from "./validate.js";
@@ -22,7 +22,7 @@ import { validateRead } from "./validate.js";
 export const readBounded = (
 	method: "readBytes" | "readPrefix",
 	target: string,
-	options: AtomicFileReadBytesOptions,
+	options: ReadBytesOptions,
 	prefix = false,
 ): Effect.Effect<
 	Extract<Capped, { readonly _tag: "Bytes" }>,
@@ -43,7 +43,7 @@ export const readBounded = (
 			);
 		}
 		const fs = yield* FileSystem.FileSystem;
-		const at = <A, R>(operation: AtomicFileBytesStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
+		const at = <A, R>(operation: BytesStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
 			Effect.mapError(effect, (cause) =>
 				AtomicFileBytesError.make({ operation, path: target, cause, ...danglingLinkOf(cause) }),
 			);

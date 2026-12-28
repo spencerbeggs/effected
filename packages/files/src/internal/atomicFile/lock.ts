@@ -12,19 +12,13 @@ import type * as PlatformError from "effect/PlatformError";
 import * as Random from "effect/Random";
 import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
-import type { AtomicFileCreateOptions } from "../../AtomicFileCreate.js";
-import type {
-	AtomicFileLockHolder,
-	AtomicFileLockOwner,
-	AtomicFileLockStep,
-	AtomicFileWithLockError,
-	AtomicFileWithLockOptions,
-} from "../../AtomicFileLock.js";
-import { AtomicFileLockBusyError, AtomicFileLockConflictError, AtomicFileLockError } from "../../AtomicFileLock.js";
 import { absentAsNone } from "./absent.js";
 import { readCapped } from "./cappedRead.js";
 import { confineLock } from "./confinedLock.js";
 import { createWith } from "./create.js";
+import type { CreateOptions } from "./parts/create.js";
+import type { LockHolder, LockOwner, LockStep, WithLockError, WithLockOptions } from "./parts/lock.js";
+import { AtomicFileLockBusyError, AtomicFileLockConflictError, AtomicFileLockError } from "./parts/lock.js";
 import { sameBytes } from "./sameBytes.js";
 import { validate, validateMode } from "./validate.js";
 
@@ -35,7 +29,7 @@ const LOCK_BYTES = 4096;
  * A lock file's record. `token` is present on a record this package wrote and absent on one another tool wrote, which
  * is therefore never any call's own.
  */
-interface Held extends AtomicFileLockHolder {
+interface Held extends LockHolder {
 	readonly token?: string;
 }
 
@@ -55,7 +49,7 @@ const parseHeld = (bytes: Uint8Array): Held | undefined => {
 	const { pid, host, at, token } = value as Record<string, unknown>;
 	if (typeof pid !== "number" || typeof at !== "number" || !Number.isFinite(at)) return undefined;
 	if (host !== undefined && typeof host !== "string") return undefined;
-	const holder: AtomicFileLockHolder = host === undefined ? { pid, at } : { pid, host, at };
+	const holder: LockHolder = host === undefined ? { pid, at } : { pid, host, at };
 	if (typeof token === "string") return { ...holder, token };
 	return Number.isSafeInteger(pid) && pid > 0 ? holder : undefined;
 };
@@ -82,7 +76,7 @@ const staleRecord = (held: Held, now: number, limits: StaleLimits): boolean =>
  * Whether the holder a lock records is known to be gone: only with an owner to ask, for a process id that names one
  * process, recorded on this host or with no host on either side. A probe that throws settles nothing.
  */
-const holderGone = (held: Held, owner: AtomicFileLockOwner | undefined): boolean => {
+const holderGone = (held: Held, owner: LockOwner | undefined): boolean => {
 	if (owner === undefined || !Number.isSafeInteger(held.pid) || held.pid <= 0) return false;
 	if (held.host !== undefined && owner.host !== undefined && held.host !== owner.host) return false;
 	try {
@@ -95,7 +89,7 @@ const holderGone = (held: Held, owner: AtomicFileLockOwner | undefined): boolean
 /** What a lock path holds: nothing, a lock that is held, or one that is stale, with the exact bytes that were judged. */
 type LockVerdict =
 	| { readonly _tag: "Gone" }
-	| { readonly _tag: "Live"; readonly holder: AtomicFileLockHolder | undefined }
+	| { readonly _tag: "Live"; readonly holder: LockHolder | undefined }
 	| { readonly _tag: "Stale"; readonly raw: Uint8Array };
 
 /**
@@ -105,8 +99,8 @@ type LockVerdict =
 export const withLockWith = <A, E, R>(
 	lock: string,
 	effect: Effect.Effect<A, E, R>,
-	options: AtomicFileWithLockOptions | undefined,
-): Effect.Effect<A, E | AtomicFileWithLockError, R | FileSystem.FileSystem | Path.Path> =>
+	options: WithLockOptions | undefined,
+): Effect.Effect<A, E | WithLockError, R | FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const confineTo: unknown = options?.confineTo;
 		yield* validate("AtomicFile.withLock", confineTo, undefined);
@@ -126,9 +120,9 @@ export const withLockWith = <A, E, R>(
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 
-		const inLock = <B, R2>(operation: AtomicFileLockStep, step: Effect.Effect<B, PlatformError.PlatformError, R2>) =>
+		const inLock = <B, R2>(operation: LockStep, step: Effect.Effect<B, PlatformError.PlatformError, R2>) =>
 			Effect.mapError(step, (cause) => AtomicFileLockError.make({ operation, lock, cause }));
-		const busy = (holder?: AtomicFileLockHolder) =>
+		const busy = (holder?: LockHolder) =>
 			AtomicFileLockBusyError.make({ lock, ...(holder === undefined ? {} : { holder }) });
 
 		// Under confineTo the check runs again on each pass of the wait, and before each refresh, rename, link and remove,
@@ -145,7 +139,7 @@ export const withLockWith = <A, E, R>(
 				owned: lock,
 			},
 		);
-		const createOptions: AtomicFileCreateOptions = {
+		const createOptions: CreateOptions = {
 			...(typeof confineTo === "string" ? { confineTo } : {}),
 			...(options?.mode === undefined ? {} : { mode: options.mode }),
 		};

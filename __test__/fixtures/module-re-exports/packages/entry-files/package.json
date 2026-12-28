@@ -1,0 +1,12 @@
+{
+	"name": "entry-files",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./all": { "types": "./src/all.ts", "default": "./src/all.ts" },
+		"./Git": "./src/Git.ts",
+		"./internal/*": null,
+		"./*": "./src/*.ts"
+	}
+}

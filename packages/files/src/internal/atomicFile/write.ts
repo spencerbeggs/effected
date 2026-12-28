@@ -4,11 +4,11 @@ import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Random from "effect/Random";
 import * as Result from "effect/Result";
-import type { AtomicFileOptions, AtomicFileWriteStep } from "../../AtomicFileWrite.js";
-import { AtomicFileWriteError } from "../../AtomicFileWrite.js";
 import { syncEntry } from "../syncEntry.js";
 import { planConfined, refusing } from "./confinement.js";
 import { checkOpened, checkTemp } from "./openedFile.js";
+import type { WriteOptions, WriteStep } from "./parts/write.js";
+import { AtomicFileWriteError } from "./parts/write.js";
 import type { Refused } from "./refusal.js";
 import { validate, validateMode } from "./validate.js";
 
@@ -20,7 +20,7 @@ import { validate, validateMode } from "./validate.js";
 export const writeWith = <E = never>(
 	target: string,
 	content: string | Uint8Array,
-	options: AtomicFileOptions | undefined,
+	options: WriteOptions | undefined,
 	beforeRename: ((final: string) => Effect.Effect<void, E>) | undefined,
 ): Effect.Effect<void, E | AtomicFileWriteError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
@@ -34,7 +34,7 @@ export const writeWith = <E = never>(
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		/** Name the step a filesystem failure came from. */
-		const at = <A, R>(operation: AtomicFileWriteStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
+		const at = <A, R>(operation: WriteStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
 			Effect.mapError(effect, (cause) => AtomicFileWriteError.make({ operation, path: target, cause }));
 		const refuseWrite = (realRoot: string, refusal: Refused) =>
 			at("confine", refusing(fs, path, realRoot, target, refusal, "write"));

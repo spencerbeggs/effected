@@ -1,5 +1,5 @@
 import { nodeProcessLiveness } from "@effected/commands/node-sync";
-import { AtomicFile } from "@effected/files";
+import * as AtomicFile from "@effected/files/AtomicFile";
 import { sealSpan } from "@effected/telemetry";
 import * as Context from "effect/Context";
 import type { Aead, Digest, SecureRandom } from "effect/crypto";

@@ -1,0 +1,10 @@
+{
+	"name": "folder-wildcard",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./internal/*": null,
+		"./*": "./src/modules/*.ts"
+	}
+}

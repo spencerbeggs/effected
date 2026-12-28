@@ -5,7 +5,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaults } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Deferred, Effect, Fiber, Layer, Path, PlatformError } from "effect";
-import { AtomicDirectory } from "../src/AtomicDirectory.js";
+import { AtomicDirectory } from "../src/index.js";
 
 const ROOT = "/cache/pkg";
 const STAGING = "/cache/.pkg.staging";

@@ -126,6 +126,8 @@
 * Updated CI's Run Tests step took 21 minutes, half of the file time in five files
 * Updated Pin heavy-dependency confinement with a reachability suite that has a positive control
 * Updated silk-sync-action
+* Added Convert a package to one namespace per module
+* Added Converting @effected/files to modules cut its one-member bundle from 34.5 KB to 10.1 KB under rolldown, left the esbuild root import at 36 KB, and did not slow its build
 
 ## 2026-12-27
 

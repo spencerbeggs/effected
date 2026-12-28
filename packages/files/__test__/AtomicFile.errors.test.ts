@@ -7,13 +7,7 @@ import type { MemoryFileSystemFaults, MemoryFileSystemFaultsFactory, MemoryFileS
 import { MemoryFileSystem } from "@effected/memfs";
 import type { FileSystem, Path } from "effect";
 import { Effect, Option, PlatformError } from "effect";
-import type {
-	AtomicFileBytesError,
-	AtomicFileNotRegularError,
-	AtomicFileReadStep,
-	AtomicFileWriteStep,
-} from "../src/index.js";
-import { AtomicFile, AtomicFileReadError, AtomicFileWriteError } from "../src/index.js";
+import { AtomicFile } from "../src/index.js";
 
 const DIR = "/work";
 const TARGET = "/work/config.json";
@@ -48,7 +42,7 @@ describe("AtomicFile.write failures name their step", () => {
 	const seed: MemoryFileSystemSeed = { [TARGET]: "old" };
 	const cases: ReadonlyArray<
 		readonly [
-			AtomicFileWriteStep,
+			AtomicFile.WriteStep,
 			(error: PlatformError.PlatformError) => MemoryFileSystemFaults | MemoryFileSystemFaultsFactory,
 		]
 	> = [
@@ -68,7 +62,7 @@ describe("AtomicFile.write failures name their step", () => {
 			() =>
 				Effect.gen(function* () {
 					const failure = yield* Effect.flip(AtomicFile.write(TARGET, "new"));
-					assert.instanceOf(failure, AtomicFileWriteError);
+					assert.instanceOf(failure, AtomicFile.AtomicFileWriteError);
 					assert.strictEqual(failure.operation, operation);
 					assert.strictEqual(failure.path, TARGET);
 					assert.strictEqual(failure.cause, error);
@@ -183,8 +177,8 @@ describe("AtomicFile.write failures name their step", () => {
 });
 
 describe("AtomicFile.readText failures name their step", () => {
-	const expectRead = (operation: AtomicFileReadStep, failure: AtomicFileReadError, path: string) => {
-		assert.instanceOf(failure, AtomicFileReadError);
+	const expectRead = (operation: AtomicFile.ReadStep, failure: AtomicFile.AtomicFileReadError, path: string) => {
+		assert.instanceOf(failure, AtomicFile.AtomicFileReadError);
 		assert.strictEqual(failure.operation, operation);
 		assert.strictEqual(failure.path, path);
 		assert.include(failure.message, `atomic file read failed at ${operation} for "${path}"`);
@@ -482,7 +476,7 @@ describe("refusalReason says which confinement rule refused", () => {
 			let resolves = 0;
 			const read: Effect.Effect<
 				unknown,
-				AtomicFileReadError | AtomicFileBytesError | AtomicFileNotRegularError,
+				AtomicFile.AtomicFileReadError | AtomicFile.AtomicFileBytesError | AtomicFile.AtomicFileNotRegularError,
 				FileSystem.FileSystem | Path.Path
 			> =
 				method === "readText"

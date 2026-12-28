@@ -5,7 +5,6 @@ import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Exit, Fiber, FileSystem, Latch, Option, Path, PlatformError, Random } from "effect";
-import type { AtomicFileWriteError } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 
 const DIR = "/work";
@@ -938,7 +937,7 @@ describe("AtomicFile.write confineTo option", () => {
 		});
 
 	/** Asserts a confinement refusal: the confine step, its cause PermissionDenied from AtomicFile itself. */
-	const assertRefused = (error: AtomicFileWriteError) => {
+	const assertRefused = (error: AtomicFile.AtomicFileWriteError) => {
 		assert.strictEqual(error._tag, "AtomicFileWriteError");
 		assert.strictEqual(error.operation, "confine");
 		assert.strictEqual(error.cause.reason._tag, "PermissionDenied");

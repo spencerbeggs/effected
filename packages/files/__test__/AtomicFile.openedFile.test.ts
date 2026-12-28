@@ -10,12 +10,6 @@ import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSpies } from "@effe
 import { MemoryFileSystem } from "@effected/memfs";
 import type { Path } from "effect";
 import { Effect, FileSystem, Layer, Option } from "effect";
-import type {
-	AtomicFileBytesError,
-	AtomicFileCreateError,
-	AtomicFileReadError,
-	AtomicFileWriteError,
-} from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 import { onLinux } from "./openedFiles.js";
 
@@ -54,7 +48,11 @@ const swapped = (twice = false, races = 1) => {
 const REFUSED = /^the open file is \/outside\/.+, outside confineTo \(\/root\)$/;
 
 type Services = FileSystem.FileSystem | Path.Path;
-type Refusable = AtomicFileReadError | AtomicFileBytesError | AtomicFileWriteError | AtomicFileCreateError;
+type Refusable =
+	| AtomicFile.AtomicFileReadError
+	| AtomicFile.AtomicFileBytesError
+	| AtomicFile.AtomicFileWriteError
+	| AtomicFile.AtomicFileCreateError;
 
 /** The text a read answered, so the bounded read and the text read are one shape. */
 const textOf = (

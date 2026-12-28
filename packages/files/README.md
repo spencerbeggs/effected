@@ -30,12 +30,26 @@ pnpm add @effected/files effect
 
 Requires Node.js >=24.11.0. `effect` is a peer dependency. ESM-only: import it from an ES module.
 
+## Modules
+
+The root exports three namespaces, `AtomicDirectory`, `AtomicFile` and `OpenFile`, and each is also a subpath:
+
+```ts
+import { AtomicFile } from "@effected/files";
+// or
+import * as AtomicFile from "@effected/files/AtomicFile";
+```
+
+Types and error classes are reached through the namespace, as `AtomicFile.WriteOptions` and `AtomicFile.AtomicFileWriteError`. An error's `_tag` is its class name alone, such as `"AtomicFileWriteError"`, and that is how this page names errors. The types of `AtomicDirectory` are `AtomicDirectory.Files` and `AtomicDirectory.Options`.
+
+Rolldown drops the members you do not use when you import from the package root. Under esbuild, import the module subpath (`@effected/files/AtomicFile`) to get the same.
+
 ## Usage
 
 ```ts
 import { AtomicFile } from "@effected/files";
 
-// Effect<void, AtomicFileWriteError, FileSystem.FileSystem | Path.Path>
+// Effect<void, AtomicFile.AtomicFileWriteError, FileSystem.FileSystem | Path.Path>
 const save = AtomicFile.write("/home/me/.config/tool/config.json", '{"theme":"dark"}\n');
 ```
 

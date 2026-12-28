@@ -75,7 +75,7 @@ describe("entry points", () => {
 		const imports = importsOf("src/node.ts");
 		assert.include(imports, "node:http");
 		// What the root may not reach, so its own check below is about something that is there.
-		assert.include(imports, "@effected/files");
+		assert.include(imports, "@effected/files/AtomicFile");
 		assert.include(imports, "@effected/commands");
 		assert.deepStrictEqual(
 			imports.filter((specifier) => specifier.startsWith("@effect/")),

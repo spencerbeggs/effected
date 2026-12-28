@@ -13,6 +13,10 @@ sources:
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: "2026-12-27T00:00:00Z"
+  - id: owner-layout-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2026-12-28T00:00:00Z"
   - id: module-index
     resource: ../../__test__/module-index.test.ts
   - id: main-entry
@@ -21,6 +25,14 @@ sources:
     resource: ../../__test__/index-reach.test.ts
   - id: reach
     resource: ../../__test__/support/reach.ts
+  - id: special-entries
+    resource: ../../__test__/special-entries.test.ts
+  - id: module-re-exports
+    resource: ../../__test__/module-re-exports.test.ts
+  - id: kit-specifiers
+    resource: ../../__test__/kit-specifiers.test.ts
+  - id: files-pilot
+    resource: ../measurements/files-pilot-conversion.md
   - id: exports-case
     resource: ../../__test__/exports-case.test.ts
   - id: bundle-budgets
@@ -33,10 +45,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T20:44:03Z
+  at: 2026-12-28T23:24:56Z
 x-okfit-integrity:
   generated:
-    body: 5986a7c6be5fa171
+    body: 0794f294d8cc2450
 ---
 
 # A converted package publishes one namespace per module
@@ -51,8 +63,7 @@ not read it.[^module-index]
 The shape is Effect's own: one file per module, `export * as X` in the index,
 and a subpath per module.[^owner-ruling] Names inside a module follow the
 [naming ruleset](naming-ruleset.md). This page does not repeat them. The ruleset
-is a draft awaiting the owner's approval, and no package is converted by it
-before then.
+is stable and conversions follow it.
 
 ### Module files
 
@@ -72,9 +83,15 @@ before then.
   static that is bound to the class stays.
 - An error lives in the module that raises it and is reached through that
   module's namespace. A name has one home: never export an error both flat and
-  through a namespace. The one exception, for an error that `internal/`
-  constructs, is in
-  [the module layout](module-per-concept-layout.md#the-exception-a-part-that-internal-constructs).
+  through a namespace.
+- Declare a part that `internal/` constructs, such as an error class or a
+  result class, under `src/internal/`. The concept's module re-exports it by
+  name, so a caller reaches it through that module's
+  namespace.[^owner-layout-ruling] A type that `internal/` names may be declared
+  there too, and is re-exported the same way.
+- A module makes no other re-export, and a name has one home: one module
+  re-exports it. A file that is neither a module nor an entry file, in any
+  folder of `src/`, re-exports nothing.[^module-re-exports]
 - Put what is not public under `src/internal/`. A public signature never names
   an unexported internal type.
 
@@ -111,6 +128,7 @@ The manifest declares the wildcard and closes the internals:
 {
   "exports": {
     ".": "./src/index.ts",
+    "./node": "./src/node.ts",
     "./*": "./src/*.ts",
     "./internal/*": null,
     "./package.json": "./package.json"
@@ -124,6 +142,12 @@ Name such a file with letters and digits only, so that its name can be a
 namespace. A path with a folder in it, such as `@effected/x/sub/Foo`, resolves
 in the workspace and is never published, so do not import one.
 
+No key publishes a file of `src/internal/`. A key more specific than
+`"./internal/*": null` wins over it, so an added `"./internal/parts"` or
+`"./parts"` would reopen what the null key closes.[^module-index] When a
+consumer cannot name an internal type, re-export the type from its concept's
+module instead.
+
 Give a module file no explicit key but its own name. The build publishes a file
 an explicit key names under that key alone, so `"./foo": "./src/Foo.ts"` takes
 `./Foo` away.
@@ -131,7 +155,21 @@ an explicit key names under that key alone, so `"./foo": "./src/Foo.ts"` takes
 A module that reaches an optional peer or a heavy dependency is
 **subpath-only**. It is published under `./*` and left out of the index, and
 nothing the index lists may reach it. `subpathOnlyModules` computes which
-modules these are, so there is no list to maintain.[^reach]
+modules these are, so there is no list to maintain.[^reach] A guarded lazy
+`import()` counts as reach, so a module that lazy-loads an optional peer or a
+heavy dependency is subpath-only.[^owner-layout-ruling][^index-reach]
+
+Kit source imports a converted kit package by module subpath, never through its
+index:[^owner-layout-ruling]
+
+```ts
+import * as AtomicFile from "@effected/files/AtomicFile";
+```
+
+A module behind a special entry has no subpath. Import its namespace from the
+entry: `import { NodeJournalWatcher } from "@effected/jsonl/node"`. The
+workspace link resolves `@effected/jsonl/node/NodeJournalWatcher` too, and an
+installed copy does not.[^kit-specifiers]
 
 ### Special entries
 
@@ -139,13 +177,33 @@ A PascalCase key is a module. A lowercase key is a special entry with an
 explicit key of its own. If an entry is a module, give it a PascalCase name
 under `./*` instead.
 
+The files behind `./node`, `./bun` and `./testing` sit in a folder of the same
+name, `src/node/<Module>.ts`, and the entry file, `src/node.ts`, lists each one
+with a namespace line:[^owner-layout-ruling][^special-entries]
+
+```ts
+export * as NodeGit from "./node/NodeGit.js";
+```
+
+A module in `src/node/` that supplies the runtime layer of a main-entry service
+takes the prefix: `NodeGit` beside `Git`, and `BunGit` in `src/bun/`. A module
+that exists only there keeps its own name. No module in `src/node/` or
+`src/bun/` shares a name with a module in `src/`.[^owner-layout-ruling]
+
+Such a folder holds its modules, each named in PascalCase, and an `internal/`
+folder for what they share. It holds no other source file and no other
+folder.[^special-entries]
+
+Nothing else in `src/`, in any folder, imports a special entry file or anything
+behind one, by path or by the package's own name. A type-only import is erased
+and does not count.[^special-entries]
+
 - `./testing` holds test doubles, fixtures and test layers that are too heavy
   or too specific to tests for the production module. A small `layerTest`,
   `layerNoop` or `layerMemory` stays on the production module.
 - `./node` holds everything that needs the Node runtime: the layers and the
-  sync primitives. There is no separate `./node-sync` or `./node-bounded`.
-  Modules keep their own names inside it. A module of sync primitives there
-  imports no Effect code.
+  sync primitives. There is no separate `./node-sync` or `./node-bounded`. A
+  module of sync primitives there imports no Effect code.
 - `./bun` offers everything `./node` does, or does not exist. Code the two
   share is factored inside the package, not into a package of its own.
 - `src/index.ts` reaches no Node-only or Bun-only module. The gate's `EXEMPT`
@@ -153,54 +211,41 @@ under `./*` instead.
   package known to load Node modules is denied by name, in
   `NODE_ONLY_PACKAGES`, because the walk does not enter a third-party
   package.[^main-entry]
-- A main entry imports no module a sibling keeps unpublished, such as one
-  closed by `"./internal/*": null`. The workspace link resolves it, and an
-  installed copy does not.[^main-entry]
+- No source file imports a module a sibling keeps unpublished, such as one
+  closed by `"./internal/*": null`, not even for its types. The workspace link
+  resolves it, and an installed copy does not.[^kit-specifiers]
 - Any other lowercase entry marks a program or asset boundary.
 
 ### Spans
 
 A public operation keeps its span, named
 `effected.<segment>.<Module>.<operation>`, as the
-[observability standards](observability-standards.md) say. The module shape
-changes no span name.
+[observability standards](observability-standards.md) say. `<Module>` and
+`<operation>` are the code identifiers, so a span keeps its name unless the
+ruleset renames its module or its operation. Then the span takes the new name.
 
 ## Why
 
 - A consumer that imports one member should ship about that member. A bundler
   drops the unused exports of a module, but keeps every static of a class it
-  keeps.
+  keeps. Rolldown drops them through the index too. esbuild does so only when
+  the consumer imports the module subpath.[^files-pilot]
 - An unbundled Node consumer has no tree-shaker. A subpath per module lets it
   load one module and not the whole index.
 - A reader who knows Effect already knows this shape.
 
-## Not yet decided
+## Decided for a later conversion
 
-Do not settle these in passing. Each needs a decision before the package it
-affects is converted.
+Each of these is decided and applies when the package it names is
+converted.[^owner-layout-ruling]
 
-- **Where the files behind a special entry sit.** The wildcard publishes every
-  PascalCase file directly in `src/`, and two gates hold each one: the
-  module-list gate wants it in the index, and the main-entry gate then refuses
-  it if it needs Node. `packages/mcp-kit/src/StdioCapture.ts` is such a file. So
-  the modules behind `./node`, `./bun` and `./testing` need a place of their
-  own, for example `src/node/<Module>.ts` with `src/node.ts` listing them. It is
-  also open whether a special entry exports a namespace with the service's own
-  name or a distinct one. Until this is decided, no gate checks a subpath-only
-  module or a special entry for what it reaches in Node.
-- **Dotted module file names.** `packages/github-actions/src/BlobStore.s3.ts`
-  and `BlobStore.githubCache.ts` cannot be index namespaces, because a
-  namespace name holds no dot. They must be renamed when the package is
-  converted: the module-list gate fails on them from then on. The new names
-  are open.
-- **A guarded lazy `import()`.** Whether it counts as an index reaching a
-  dependency. The gate counts it today.[^index-reach]
-- **`@effected/config-file`'s codec subpaths.** Whether `./jsonc`, `./yaml` and
-  `./toml` stay as special entries or give way to the module subpaths. Either
-  way the index never reaches an engine
+- **`@effected/github-actions`.** `BlobStore.s3.ts` and
+  `BlobStore.githubCache.ts` become `BlobStoreS3` and `BlobStoreGithubCache`,
+  both subpath-only. A namespace name holds no dot.
+- **`@effected/config-file`.** The `./jsonc`, `./yaml` and `./toml` entries
+  retire. The codecs become the subpath-only modules `JsoncCodec`, `YamlCodec`
+  and `TomlCodec`, so the index still never reaches an engine
   ([the codecs decision](../decisions/codecs-are-free-standing-named-exports.md)).
-- **A module prefix on types and errors.** The question is open in the
-  [naming ruleset](naming-ruleset.md#open-question-module-prefixes-on-types-and-errors).
 
 ## Where stated
 
@@ -208,8 +253,26 @@ Root tests, run by `pnpm vitest run --project effected`:
 
 - `__test__/module-index.test.ts`: a converted package's `src/index.ts` holds
   only namespace lines and lists every module that is not subpath-only, each
-  published file has a name a namespace can have, and the manifest closes
-  `./internal/*`.[^module-index]
+  published file has a name a namespace can have, the manifest closes
+  `./internal/*`, no other key publishes a file of `src/internal/`, and the
+  `"./*"` value is `./src/*.ts` or `./src/*.tsx`.[^module-index]
+- `__test__/special-entries.test.ts`: in a converted package, each of `./node`,
+  `./bun` and `./testing` is the file `src/<entry>.ts`, holds only
+  `export * as` lines and lists exactly the modules of its folder. No module in
+  `src/node/` or `src/bun/` has the name of a module in `src/`. Where both
+  entries exist, each module `./node` lists has a twin in `./bun`, under the
+  same name or with `Bun` for `Node`. An entry's folder holds nothing but module
+  files and `internal/`. No other file under `src/` imports an entry file or a
+  path behind one, type-only imports aside, whether or not the manifest has the
+  entry's key.[^special-entries]
+- `__test__/module-re-exports.test.ts`: in a converted package, a module file
+  re-exports only named parts of its own `src/internal/`, with no star
+  re-export. Every other file under `src/` re-exports nothing, `internal/`
+  included, and a declaration is re-exported by one module. An entry file, one
+  an explicit export key names, is not read.[^module-re-exports]
+- `__test__/kit-specifiers.test.ts`: in every package, converted or not, an
+  `@effected/` specifier in any file under `src/` names something the target
+  package publishes, type-only imports included.[^kit-specifiers]
 - `__test__/main-entry-runtime.test.ts`: a main entry reaches no Node-only or
   Bun-only module, and no sibling module that its package does not
   publish.[^main-entry]
@@ -221,29 +284,50 @@ Root tests, run by `pnpm vitest run --project effected`:
 - `__test__/effect-subpath-imports.test.ts`: kit source
   [imports Effect modules by subpath](effect-modules-by-subpath.md).
 
-`__test__/bundle-budgets.test.ts` holds four one-member consumers to the sizes
-in `lib/configs/bundle-budgets.json`, one per bundler. It measures built
-packages, so it runs in the `e2e` tier.[^bundle-budgets]
+`__test__/bundle-budgets.test.ts` holds a set of one-member consumers to the
+sizes in `lib/configs/bundle-budgets.json`, one per bundler. An entry's `absent`
+lists strings of code the member does not use, which the bundle must not hold
+and the built package must. It measures built packages, so it runs in the `e2e`
+tier.[^bundle-budgets]
 
 The main-entry and index-reach gates read every package, converted or not, and
 each has a `KNOWN` list of the packages that break it today. Never add to
 those lists. The gates call a package converted when its manifest has the
-`"./*"` key, and do not check the key's value.
+`"./*"` key.
 
 No gate checks these rules. Review holds them:
 
 - A public class has no computed member key.
 - A module holds no static-only class and no namespace object.
+- A module does not pass on another module's member through a constant, as
+  `export const walk = Walk.walk` or `export const All = Walk` would. A name has
+  one home.
+- What a subpath-only module or a special entry reaches in Node or Bun. The
+  runtime gate walks main entries only, so a green run says nothing of the
+  others.
 - Each function is declared under its public name.
 - Names follow the [naming ruleset](naming-ruleset.md).
-- A special entry holds only `export * as X` lines, and no other module has an
-  `export … from`. The module-list gate reads `src/index.ts` alone.
+- Kit source imports a converted kit package by module subpath.
+- A module behind `./node` or `./bun` that supplies a main-entry service's layer
+  takes the prefix.
 - A module file name does not collide with an export of Effect's root, unless
   the naming ruleset exempts it.
-- `./bun` offers everything `./node` does.
+- `./bun` offers every member `./node` does. The special-entry gate compares
+  module names only.
 
 [^owner-ruling]: conversation with the repository owner, 2026-12-27: the full
     Effect shape, `X.X` names included, with a subpath per module.
+[^owner-layout-ruling]: conversation with the repository owner, 2026-12-28: the
+    layout of special entries, the parts `internal/` constructs, reach through a
+    lazy import, imports between kit packages, and the two later conversions.
+[^special-entries]: `__test__/special-entries.test.ts` and
+    `__test__/support/special-entries.ts`: `specialEntryProblems`.
+[^module-re-exports]: `__test__/module-re-exports.test.ts` and
+    `__test__/support/re-exports.ts`: `reExportProblems`.
+[^kit-specifiers]: `__test__/kit-specifiers.test.ts` and
+    `__test__/support/reach.ts`: `kitSpecifierProblems`.
+[^files-pilot]: [The pilot's measurement](../measurements/files-pilot-conversion.md):
+    its results and the esbuild reproduction.
 [^module-index]: `__test__/module-index.test.ts`: its header and
     `moduleListProblems`.
 [^main-entry]: `__test__/main-entry-runtime.test.ts`: its header, `EXEMPT` and

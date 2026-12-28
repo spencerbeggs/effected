@@ -48,6 +48,8 @@ export const READS_OWN_BUILD = [
 	"@effected/cli-kit",
 	"@effected/commands",
 	"@effected/config-file",
+	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/files",
 	// Its testing-declarations test reads the built `./testing` declarations.
 	"@effected/git",
 	"@effected/kit",
@@ -65,6 +67,8 @@ export const READS_OWN_BUILD = [
 
 /** The projects with a test that reads another package's built output, and the packages it reads. */
 export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>> = {
+	// The built-package test's consumer installs the builds of the kit packages files depends on.
+	"@effected/files": ["@effected/source", "@effected/telemetry"],
 	// The plugin's entry test loads the engine's built build entry; the engine's own tests read no build.
 	"@effected/plugin": ["@effected/engine"],
 };

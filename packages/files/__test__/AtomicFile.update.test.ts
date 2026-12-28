@@ -7,7 +7,6 @@ import type { MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Deferred, Effect, Fiber, FileSystem, Option, PlatformError } from "effect";
 import { TestClock } from "effect/testing";
-import type { AtomicFileUpdateCreateOptions, AtomicFileUpdateExistingOptions } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 
 const TARGET = "/work/config.json";
@@ -216,9 +215,9 @@ describe("AtomicFile.update", () => {
 	it.effect("options built apart from the call select their overload through the named types", () =>
 		Effect.gen(function* () {
 			// Options bound to an unannotated const widen mayCreate to boolean, as does a value typed as the shared
-			// AtomicFileUpdateOptions, and match neither overload: the named types keep the literal.
-			const existing: AtomicFileUpdateExistingOptions = { lock: { timeout: "1 second" } };
-			const create: AtomicFileUpdateCreateOptions = { mayCreate: true };
+			// AtomicFile.UpdateOptions, and match neither overload: the named types keep the literal.
+			const existing: AtomicFile.UpdateExistingOptions = { lock: { timeout: "1 second" } };
+			const create: AtomicFile.UpdateCreateOptions = { mayCreate: true };
 			yield* AtomicFile.update(TARGET, (text: string) => Effect.succeed(`${text}+`), existing);
 			yield* AtomicFile.update(
 				"/work/new.json",
@@ -262,7 +261,7 @@ const denied = (method: string, path: string) =>
 	PlatformError.systemError({ _tag: "PermissionDenied", module: "FileSystem", method, pathOrDescriptor: path });
 
 /** Run an update that is expected to fail, returning its error. */
-const failed = (options?: AtomicFileUpdateExistingOptions) =>
+const failed = (options?: AtomicFile.UpdateExistingOptions) =>
 	AtomicFile.update(TARGET, (text) => Effect.succeed(`${text}!`), options).pipe(Effect.flip);
 
 // A filesystem failure says which step it came from, and keeps the PlatformError whole as its cause.
@@ -375,7 +374,7 @@ describe("AtomicFile.update failure steps", () => {
 // with one answer instead of waiting out the timeout. These run under it.effect's TestClock, which never advances on
 // its own: an update that waited would hang here, not pass.
 describe("AtomicFile.update: an entry at the lock path that is not a lock file", () => {
-	const conflictEntry = (options?: AtomicFileUpdateExistingOptions) =>
+	const conflictEntry = (options?: AtomicFile.UpdateExistingOptions) =>
 		Effect.gen(function* () {
 			const error = yield* failed(options);
 			assert.strictEqual(error._tag, "AtomicFileLockConflictError");

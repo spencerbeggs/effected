@@ -5,7 +5,7 @@
 // statics over the same two services, needing no layer. Resolution is not fused into `write`
 // (compose `Package.resolve` explicitly).
 
-import { AtomicFile } from "@effected/files";
+import * as AtomicFile from "@effected/files/AtomicFile";
 import type { JsoncPath } from "@effected/jsonc";
 import { ByteOrderMark } from "@effected/source";
 import { sealSpan } from "@effected/telemetry";
@@ -153,7 +153,7 @@ export interface PackageJsonWriteOptions {
 	 */
 	readonly links?: "follow" | "replace";
 	/**
-	 * A directory the write must stay inside, as `AtomicFileOptions.confineTo`
+	 * A directory the write must stay inside, as `AtomicFile.WriteOptions.confineTo`
 	 * on `AtomicFile.write`. Unset, the write is not confined.
 	 *
 	 * @remarks
@@ -188,7 +188,7 @@ export interface PackageJsonReadFieldOptions {
 	 */
 	readonly maxBytes?: number;
 	/**
-	 * A directory the read must stay inside, as `AtomicFileReadBytesOptions.confineTo`
+	 * A directory the read must stay inside, as `AtomicFile.ReadBytesOptions.confineTo`
 	 * on `AtomicFile.readBytes`. Unset, the read is not confined and links are
 	 * followed.
 	 *

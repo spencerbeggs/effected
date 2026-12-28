@@ -1,0 +1,10 @@
+{
+	"name": "tsx-wildcard",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./internal/*": null,
+		"./*": "./src/*.tsx"
+	}
+}
