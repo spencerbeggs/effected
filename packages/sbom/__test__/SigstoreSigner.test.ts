@@ -3,7 +3,7 @@
 // is the independent oracle for them. The clients' own wire behaviour is held by
 // `fulcio.test.ts` and `rekor.test.ts`.
 
-import { verify } from "node:crypto";
+import { createPublicKey, generateKeyPairSync, verify } from "node:crypto";
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { IdentityToken, IdentityTokenError } from "@effected/oidc";
@@ -41,10 +41,15 @@ const SUBJECT = "repo:effected-dev/effected:ref:refs/heads/main";
 
 const TOKEN = [base64Url({ alg: "RS256" }), base64Url({ sub: SUBJECT }), "dG9rZW4tc2lnbmF0dXJl"].join(".");
 
-const CERTIFICATE_DER = base64("stand-in-certificate");
+/** A stand-in certificate, in base64, that holds the key a request to Fulcio carries, as a real one does. */
+const certificateDer = (fulcioBody: string): string => {
+	const key = createPublicKey(JSON.parse(fulcioBody).publicKeyRequest.publicKey.content);
+	const spki = key.export({ type: "spki", format: "der" });
+	return Buffer.concat([Buffer.from("stand-in-certificate"), spki]).toString("base64");
+};
 
 /** Not what a PEM encoder would write, so a rebuilt text would differ. */
-const CERTIFICATE = `-----BEGIN CERTIFICATE-----\n${CERTIFICATE_DER}\n-----END CERTIFICATE-----`;
+const certificatePem = (der: string): string => `-----BEGIN CERTIFICATE-----\n${der}\n-----END CERTIFICATE-----`;
 
 const ENTRY = Object.values(logEntry)[0] as (typeof logEntry)[keyof typeof logEntry];
 
@@ -55,26 +60,28 @@ interface Answer {
 	readonly body: unknown;
 }
 
-const issued: Answer = {
+/** Fulcio's answer with the certificate `der` holds, in base64. */
+const issued = (der: string): Answer => ({
 	status: 200,
-	body: { signedCertificateEmbeddedSct: { chain: { certificates: [CERTIFICATE] } } },
-};
+	body: { signedCertificateEmbeddedSct: { chain: { certificates: [certificatePem(der)] } } },
+});
 
 const recorded: Answer = { status: 201, body: logEntry };
 
 const refused: Answer = { status: 400, body: { code: 3, message: "no" } };
 
-type Endpoint = (request: HttpClientRequest.HttpClientRequest) => Effect.Effect<Answer>;
+type Endpoint = (request: HttpClientRequest.HttpClientRequest, body: string) => Effect.Effect<Answer>;
 
 /** A client that records every request and answers for the two services by host. */
 const sigstore = (endpoints: { readonly fulcio?: Endpoint; readonly rekor?: Endpoint } = {}) => {
-	const { fulcio = () => Effect.succeed(issued), rekor = () => Effect.succeed(recorded) } = endpoints;
+	const { fulcio = (_, body) => Effect.succeed(issued(certificateDer(body))), rekor = () => Effect.succeed(recorded) } =
+		endpoints;
 	const sent: Array<{ readonly url: string; readonly body: string }> = [];
 	const client = HttpClient.make((request, url) =>
 		Effect.suspend(() => {
 			const body = request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
 			sent.push({ url: url.toString(), body });
-			return url.host.startsWith("fulcio.") ? fulcio(request) : rekor(request);
+			return url.host.startsWith("fulcio.") ? fulcio(request, body) : rekor(request, body);
 		}).pipe(
 			Effect.map(({ status, body }) =>
 				HttpClientResponse.fromWeb(request, new Response(JSON.stringify(body), { status })),
@@ -131,7 +138,8 @@ describe("the media type constant", () => {
 describe("SigstoreSigner.sign", () => {
 	it.effect("produces a v0.3 bundle of the certificate, the log entry and the envelope", () =>
 		Effect.gen(function* () {
-			const bundle = yield* signWith(sigstore());
+			const http = sigstore();
+			const bundle = yield* signWith(http);
 
 			assert.instanceOf(bundle, SigstoreBundle);
 			// The text, so member order and every left-out member count too.
@@ -140,7 +148,7 @@ describe("SigstoreSigner.sign", () => {
 				JSON.stringify({
 					mediaType: "application/vnd.dev.sigstore.bundle.v0.3+json",
 					verificationMaterial: {
-						certificate: { rawBytes: CERTIFICATE_DER },
+						certificate: { rawBytes: certificateDer(http.sent[0]?.body ?? "") },
 						tlogEntries: [
 							{
 								logIndex: "700000000",
@@ -199,7 +207,7 @@ describe("SigstoreSigner.sign", () => {
 			assert.strictEqual(http.sent.length, 2);
 			const { envelope, verifiers } = JSON.parse(http.sent[1]?.body ?? "").spec.proposedContent;
 			assert.strictEqual(envelope, JSON.stringify(bundle.dsseEnvelope));
-			assert.deepStrictEqual(verifiers, [base64(CERTIFICATE)]);
+			assert.deepStrictEqual(verifiers, [base64(certificatePem(certificateDer(http.sent[0]?.body ?? "")))]);
 		}),
 	);
 
@@ -248,7 +256,7 @@ describe("SigstoreSigner.sign", () => {
 			assert.strictEqual(http.sent.length, 1);
 			// Protobuf JSON leaves an empty list out, so there is no `tlogEntries` at all.
 			assert.deepStrictEqual(bundle.verificationMaterial, {
-				certificate: { rawBytes: CERTIFICATE_DER },
+				certificate: { rawBytes: certificateDer(http.sent[0]?.body ?? "") },
 				timestampVerificationData: {},
 			});
 		}),
@@ -338,6 +346,18 @@ describe("SigstoreSigner.sign failures", () => {
 			const error = yield* Effect.flip(signWith(http));
 			assert.strictEqual(error.kind, "certificate");
 			assert.include(Cause.pretty(Cause.fail(error)), "Fulcio answered with status 400 (code 3: no)");
+			assert.strictEqual(http.sent.length, 1);
+		}),
+	);
+
+	it.effect("a certificate for another key is kind `certificate`, and nothing is logged", () =>
+		Effect.gen(function* () {
+			const { publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+			const other = publicKey.export({ type: "spki", format: "der" }).toString("base64");
+			const http = sigstore({ fulcio: () => Effect.succeed(issued(other)) });
+			const error = yield* Effect.flip(signWith(http));
+			assert.strictEqual(error.kind, "certificate");
+			assert.include(Cause.pretty(Cause.fail(error)), "Fulcio's certificate is not for the key that was sent");
 			assert.strictEqual(http.sent.length, 1);
 		}),
 	);

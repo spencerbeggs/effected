@@ -26,7 +26,21 @@ const jwt = (claims: unknown): string =>
 
 const TOKEN = jwt({ sub: "repo:effected-dev/effected:ref:refs/heads/main" });
 
-const LEAF = Uint8Array.from({ length: 100 }, (_, index) => index);
+/** A key whose signature is immediate, so a test that drives the clock does no real async work. */
+const stubKey: EphemeralKey = {
+	publicKeyPem: "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n",
+	publicKeyDer: Uint8Array.from({ length: 91 }, (_, index) => index),
+	sign: () => Effect.succeed(Uint8Array.of(1, 2, 3)),
+};
+
+/** A stand-in certificate of `length` bytes that holds `key`, last, as a certificate for it would. */
+const certificateFor = (key: EphemeralKey, length = 100): Uint8Array => {
+	const der = new Uint8Array(length).fill(0x30);
+	der.set(key.publicKeyDer, length - key.publicKeyDer.length);
+	return der;
+};
+
+const LEAF = certificateFor(stubKey);
 
 const pem = (der: Uint8Array): string =>
 	`-----BEGIN CERTIFICATE-----\n${(Base64.encode(der).match(/.{1,64}/g) ?? []).join("\n")}\n-----END CERTIFICATE-----\n`;
@@ -35,12 +49,6 @@ const pem = (der: Uint8Array): string =>
 const ISSUED = { pem: pem(LEAF), der: LEAF };
 
 const chain = { chain: { certificates: [pem(LEAF), pem(Uint8Array.of(9, 9, 9))] } };
-
-/** A key whose signature is immediate, so a test that drives the clock does no real async work. */
-const stubKey: EphemeralKey = {
-	publicKeyPem: "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n",
-	sign: () => Effect.succeed(Uint8Array.of(1, 2, 3)),
-};
 
 /** One scripted answer: a status with a JSON or text body, or a connection that fails. */
 type Answer = { readonly status: number; readonly body?: unknown } | "unreachable";
@@ -70,6 +78,12 @@ const scripted = (...answers: ReadonlyArray<Answer>) => {
 };
 
 const ok = { status: 200, body: { signedCertificateEmbeddedSct: chain } };
+
+/** Fulcio's answer with `der` as the leaf certificate. */
+const issuing = (der: Uint8Array) => ({
+	status: 200,
+	body: { signedCertificateEmbeddedSct: { chain: { certificates: [pem(der)] } } },
+});
 
 const call = (key: EphemeralKey, token: string = TOKEN) =>
 	requestCertificate({ baseUrl: "https://fulcio.test", token: Redacted.make(token), key });
@@ -145,12 +159,13 @@ describe("tokenSubject", () => {
 describe("requestCertificate", () => {
 	it.effect("posts the token, the public key and a proof of possession", () =>
 		Effect.gen(function* () {
-			const http = scripted(ok);
 			const key = yield* generateEphemeralKey;
+			const leaf = certificateFor(key);
+			const http = scripted(issuing(leaf));
 
 			const certificate = yield* call(key).pipe(Effect.provide(http.layer));
 
-			assert.deepStrictEqual(certificate, ISSUED);
+			assert.deepStrictEqual(certificate, { pem: pem(leaf), der: leaf });
 			assert.strictEqual(http.sent.length, 1);
 			const request = http.sent[0]?.request;
 			assert.isDefined(request);
@@ -215,6 +230,46 @@ describe("requestCertificate", () => {
 			});
 			const certificate = yield* call(stubKey).pipe(Effect.provide(http.layer));
 			assert.deepStrictEqual(certificate, { pem: sentPem, der: LEAF });
+		}),
+	);
+
+	it.effect("refuses a certificate that is not for the key that was sent", () =>
+		Effect.gen(function* () {
+			const refusal = (der: Uint8Array) =>
+				Effect.flip(call(stubKey)).pipe(
+					Effect.provide(scripted(issuing(der)).layer),
+					Effect.map((error) => (error.cause as Error).message),
+				);
+			const oneByteOff = certificateFor(stubKey);
+			oneByteOff.fill(0xff, 99);
+			for (const der of [
+				certificateFor(yield* generateEphemeralKey),
+				oneByteOff,
+				LEAF.subarray(0, 99),
+				Uint8Array.of(0x30),
+			]) {
+				assert.strictEqual(yield* refusal(der), "Fulcio's certificate is not for the key that was sent");
+			}
+
+			// The key is held to the leaf: a later certificate of the chain that has it does not count.
+			const certificates = [pem(certificateFor(yield* generateEphemeralKey)), pem(LEAF)];
+			const http = scripted({ status: 200, body: { signedCertificateEmbeddedSct: { chain: { certificates } } } });
+			const error = yield* Effect.flip(call(stubKey)).pipe(Effect.provide(http.layer));
+			assert.strictEqual((error.cause as Error).message, "Fulcio's certificate is not for the key that was sent");
+		}),
+	);
+
+	it.effect("refuses a certificate larger than 16 KiB, and takes one of exactly that", () =>
+		Effect.gen(function* () {
+			const limit = 16 * 1024;
+			const largest = certificateFor(stubKey, limit);
+			const taken = yield* call(stubKey).pipe(Effect.provide(scripted(issuing(largest)).layer));
+			assert.strictEqual(taken.der.length, limit);
+
+			const http = scripted(issuing(certificateFor(stubKey, limit + 1)));
+			const error = yield* Effect.flip(call(stubKey)).pipe(Effect.provide(http.layer));
+			assert.strictEqual((error.cause as Error).message, "Fulcio's certificate is larger than 16 KiB");
+			assert.strictEqual(http.sent.length, 1);
 		}),
 	);
 

@@ -69,12 +69,16 @@ describe("generateEphemeralKey", () => {
 
 	it.effect("writes the SPKI PEM with the PUBLIC KEY label and 64-character lines", () =>
 		Effect.gen(function* () {
-			const { publicKeyPem } = yield* generateEphemeralKey;
+			const { publicKeyPem, publicKeyDer } = yield* generateEphemeralKey;
 			const lines = publicKeyPem.split("\n");
 			assert.strictEqual(lines[0], "-----BEGIN PUBLIC KEY-----");
 			assert.strictEqual(lines[1]?.length, 64);
 			// Node's own encoder is the reference for the whole text.
 			assert.strictEqual(publicKeyPem, createPublicKey(publicKeyPem).export({ type: "spki", format: "pem" }));
+			assert.deepStrictEqual(
+				[...publicKeyDer],
+				[...createPublicKey(publicKeyPem).export({ type: "spki", format: "der" })],
+			);
 		}),
 	);
 

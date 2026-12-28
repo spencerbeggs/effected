@@ -89,8 +89,23 @@ export interface LeafCertificate {
 	readonly der: Uint8Array;
 }
 
-/** The first certificate in Fulcio's answer. */
-const leafCertificate = (text: string): Result.Result<LeafCertificate, string> => {
+/** The most a certificate may hold, in bytes. One of Fulcio's is about 1 KiB. */
+const CERTIFICATE_LIMIT = 16 * 1024;
+
+const containsBytes = (bytes: Uint8Array, part: Uint8Array): boolean => {
+	for (let start = 0; start + part.length <= bytes.length; start++) {
+		if (part.every((byte, index) => bytes[start + index] === byte)) return true;
+	}
+	return false;
+};
+
+/**
+ * The first certificate in Fulcio's answer, which must be for `publicKeyDer`.
+ *
+ * A certificate holds its subject's key as the DER the key exports as, so one without those bytes is for another key
+ * and the signature made next would not verify against it. That is the whole check: the certificate is not parsed.
+ */
+const leafCertificate = (text: string, publicKeyDer: Uint8Array): Result.Result<LeafCertificate, string> => {
 	const answer = decodeAnswer(text);
 	if (Result.isFailure(answer)) return Result.fail("Fulcio's answer is not a signing certificate");
 
@@ -100,9 +115,11 @@ const leafCertificate = (text: string): Result.Result<LeafCertificate, string> =
 
 	const body = PEM_CERTIFICATE.exec(pem)?.[1];
 	const der = body === undefined ? undefined : Result.getOrUndefined(Base64.decode(body.replace(/\s/g, "")));
-	return der === undefined || der.length === 0
-		? Result.fail("Fulcio's certificate is not PEM")
-		: Result.succeed({ pem, der });
+	if (der === undefined || der.length === 0) return Result.fail("Fulcio's certificate is not PEM");
+	if (der.length > CERTIFICATE_LIMIT) return Result.fail("Fulcio's certificate is larger than 16 KiB");
+	return containsBytes(der, publicKeyDer)
+		? Result.succeed({ pem, der })
+		: Result.fail("Fulcio's certificate is not for the key that was sent");
 };
 
 /**
@@ -145,7 +162,7 @@ export const requestCertificate = (options: {
 			Effect.mapError((failure) => FulcioFailure.make({ cause: new Error(failure.detail) })),
 		);
 
-		return yield* Effect.fromResult(leafCertificate(text)).pipe(
+		return yield* Effect.fromResult(leafCertificate(text, key.publicKeyDer)).pipe(
 			Effect.mapError((detail) => FulcioFailure.make({ cause: new Error(detail) })),
 		);
 	});

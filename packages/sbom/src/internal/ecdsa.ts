@@ -29,6 +29,8 @@ export class CryptoFailure extends Schema.TaggedError<CryptoFailure>()("CryptoFa
 export interface EphemeralKey {
 	/** The public key: SPKI in PEM, label `PUBLIC KEY`. */
 	readonly publicKeyPem: string;
+	/** The same key's DER: a SubjectPublicKeyInfo, as a certificate for the key holds it. */
+	readonly publicKeyDer: Uint8Array;
 	/** ECDSA over the SHA-256 of `data`, DER-encoded. */
 	readonly sign: (data: Uint8Array) => Effect.Effect<Uint8Array, CryptoFailure>;
 }
@@ -83,9 +85,11 @@ export const generateEphemeralKey: Effect.Effect<EphemeralKey, CryptoFailure> = 
 		globalThis.crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]),
 	);
 	const spki = yield* webCrypto(() => globalThis.crypto.subtle.exportKey("spki", pair.publicKey));
+	const publicKeyDer = new Uint8Array(spki);
 
 	return {
-		publicKeyPem: toPem(new Uint8Array(spki)),
+		publicKeyPem: toPem(publicKeyDer),
+		publicKeyDer,
 		sign: (data) =>
 			// The copy gives WebCrypto's types a view over a plain `ArrayBuffer`.
 			webCrypto(() =>
