@@ -5,7 +5,8 @@
  * @remarks
  * A package is converted when its source `package.json` has the `"./*"` export. A module file the index leaves out is
  * one a consumer reaches by subpath and no reader of the index finds. `subpathOnlyModules` names the modules that are left
- * out on purpose. A published file whose name is no namespace name can never be listed, so it fails. The order of the
+ * out on purpose. A published file whose name is no namespace name can never be listed, so it fails. A `"./*"` value
+ * other than `./src/*.ts` or `./src/*.tsx` lists no module the gate can read, so it fails too. The order of the
  * lines is the formatter's, and is not checked. The fixtures under `__test__/fixtures/module-index/` hold the gate to what it must reject.
  */
 import { readFileSync } from "node:fs";
@@ -25,6 +26,14 @@ const moduleListProblems = (pkg: KitPackage): ReadonlyArray<string> => {
 	const src = join(pkg.dir, "src");
 	const problems: Array<string> = [];
 	const exports = pkg.manifest.exports as Readonly<Record<string, unknown>>;
+	// No module can be listed from a wildcard the gate cannot read, so this problem is returned alone.
+	const wildcard = exports["./*"];
+	if (typeof wildcard !== "string") {
+		return [`${pkg.name}: "./*" must be a string, "./src/*.ts" or "./src/*.tsx"`];
+	}
+	if (wildcard !== "./src/*.ts" && wildcard !== "./src/*.tsx") {
+		return [`${pkg.name}: "./*" must be "./src/*.ts" or "./src/*.tsx", not "${wildcard}"`];
+	}
 	if (exports["./internal/*"] !== null) problems.push(`${pkg.name}: package.json must export "./internal/*": null`);
 
 	const index = indexModules(readFileSync(join(src, "index.ts"), "utf8"));
@@ -138,6 +147,22 @@ describe("the module-list check", () => {
 
 	it("names a .tsx module the index leaves out when the wildcard publishes .tsx files (positive control)", () => {
 		assert.deepStrictEqual(problemsOf("tsx-modules"), ["tsx-modules: src/View.tsx is missing from src/index.ts"]);
+	});
+
+	it("a wildcard that names a folder is refused", () => {
+		assert.deepStrictEqual(problemsOf("folder-wildcard"), [
+			'folder-wildcard: "./*" must be "./src/*.ts" or "./src/*.tsx", not "./src/modules/*.ts"',
+		]);
+	});
+
+	it("a wildcard with conditions is refused", () => {
+		assert.deepStrictEqual(problemsOf("conditional-wildcard"), [
+			'conditional-wildcard: "./*" must be a string, "./src/*.ts" or "./src/*.tsx"',
+		]);
+	});
+
+	it("a tsx wildcard is read", () => {
+		assert.deepStrictEqual(problemsOf("tsx-wildcard"), []);
 	});
 
 	it("does not ask for a file the wildcard does not publish", () => {
