@@ -19,10 +19,10 @@ sources:
     resource: ../../effected.toml
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T23:59:25Z
+  at: 2026-12-28T00:04:01Z
 x-okfit-integrity:
   generated:
-    body: 0ff851dfd8d2c109
+    body: 44d996b88b58d2e1
 ---
 
 # Per-module declarations and pure marks cut the kit's forced full build from about 107 s to 70 s, with no package slower
@@ -37,7 +37,7 @@ Both sides were measured on 2026-12-27.[^local-runs]
 | --- | --- | --- |
 | Commit on the branch that made the switch | `1cdd7c647` | `1ef551290` |
 
-Between the two commits no package's `src/` changed except `@effected/testing`, which gained a module. The later commit also carries a merge of `main` that changed CI and test scripts, and drops self-name declaration externals from ten packages' `effected.toml`.
+Between the two commits no package's `src/` changed except `@effected/testing`, which gained a module. The later commit also carries a merge of `main` that changed CI and test scripts, and drops self-name declaration externals from ten packages' `effected.toml`. Those other changes are not separated from the two settings either.
 
 The machine was a Mac16,11 (Apple M4 Pro, 14 cores, 10 performance and 4 efficiency, 64 GiB), macOS 27.3.1, Node 26.15.0, pnpm 12.31.0, turbo 2.11.17. A desktop session with editors, agent sessions and idle language servers was running, and no other build or test run was seen. A turbo remote cache was configured on both sides: `--force` skips cache reads, but a run may still upload its outputs, so wall times can include upload time.
 
@@ -78,7 +78,7 @@ Every run on both sides had 122 successful tasks (61 builds, 60 `types:check:src
 | Summed `types:check:src` time before, s | 51.0 | 50.4 | 50.0 |
 | Summed `types:check:src` time after, s | 51.0 | 52.1 | 49.1 |
 
-The spread of the three wall times is 2.7 s before and 1.8 s after. The median moved from 107.3 s to 69.8 s, 35% less. The typecheck tasks, which the switch does not touch, took the same summed time on both sides. The load the runs left behind was higher after the switch (16 to 18 against 10 to 13), so the second and third runs after it started on a busier machine than their counterparts; why was not examined.
+The spread of the three wall times is 2.7 s before and 1.8 s after. The median moved from 107.3 s to 69.8 s, 35% less. The typecheck tasks, which the switch does not touch, took about the same summed time on both sides: 50.0 to 51.0 s before and 49.1 to 52.1 s after. The load the runs left behind was higher after the switch (16 to 18 against 10 to 13), so the second and third runs after it started on a busier machine than their counterparts; why was not examined.
 
 ### Single packages
 
@@ -122,7 +122,7 @@ Only `@effected/plugin`'s median grew, by 0.1 s. The five that grew most are the
 | `@effected/testing` | 4.6 / 4.5 / 4.7 | 3.2 / 3.4 / 3.2 | -1.3 |
 | `@effected/crypto` | 7.4 / 6.6 / 8.0 | 5.7 / 5.8 / 4.8 | -1.7 |
 
-Task durations are measured while other tasks run beside them, so part of a package's gain can be less contention. `@effected/pnpm-plugin-effected` still builds rolled-up declarations and its median fell 1.1 s all the same.
+Task durations are measured while other tasks run beside them, so part of a package's gain can be less contention. `@effected/pnpm-plugin-effected` still builds rolled-up declarations and its median fell 1.2 s all the same.
 
 ### Declarations
 
@@ -153,7 +153,7 @@ These count only each package's own code, since its dependencies are external.
 
 ## CI before the switch
 
-CI after the switch is not yet measured: the branch had no pull request when this was written. Measure it on that pull request's runs, comparing turbo's `Cached:` line first, because the rows differ in remote-cache hit rate. These are the rows to compare against, all on `ubuntu-latest` on 2026-12-27.[^ci-runs] The build step includes the plugin check that follows the turbo build.
+CI after the switch is not yet measured: the branch had no pull request when this was written. Measure it on that pull request's runs, comparing turbo's `Cached:` line first, because the rows differ in remote-cache hit rate. These are the rows to compare against, all on `ubuntu-latest` on 2026-12-27.[^ci-runs] The build step includes the plugin check that follows the turbo build. Six more rows from before the repository moved to `effected-dev`, three publishes and three release-PR validations, are left out because they ran under the old release workflow with another remote-cache arrangement and do not compare with these.
 
 | Run | What | Build step, s | turbo time, s | Cached |
 | --- | --- | --- | --- | --- |
