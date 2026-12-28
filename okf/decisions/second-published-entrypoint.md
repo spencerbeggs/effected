@@ -21,10 +21,10 @@ sources:
     resource: ../../packages/mcp-kit/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:05:51Z
+  at: 2026-12-28T19:24:10Z
 x-okfit-integrity:
   generated:
-    body: bca75315d2a8ed32
+    body: 7f1ea062b432b2f0
   verified:
     by: human:spencer
     at: 2026-12-28T16:40:17Z
@@ -112,6 +112,12 @@ The wiring is three parts:
    [per-module declarations](per-module-declarations-are-the-kit-default.md)
    let the two entries share the types they both name.
 
+The next paragraph is for a package that is not converted. In a converted
+package an entry file holds only `export * as X` lines
+([the re-export rule](../conventions/no-barrel-re-exports.md)), so a type is
+reached through the namespace of the module that declares it, and no entry
+re-exports a type or a value by name.
+
 A type named by the second entrypoint's signatures should be exported
 **from that entrypoint**, so a consumer of the subpath can name it from where it
 imports. The kit's build does not enforce this: a type the root exports is the
@@ -126,10 +132,12 @@ value re-export is required and is the honest cost of the split. Record which
 one it is and why, at the re-export site.
 
 The corollary is a test obligation: review cannot enforce a reachability
-boundary. Two root gates hold every main entry clear of Node-only modules
+boundary. Two root gates hold main entries clear of Node-only modules
 (`__test__/main-entry-runtime.test.ts`) and of optional peers and heavy
-dependencies (`__test__/index-reach.test.ts`). For any other boundary, a package with a split ships a structural test asserting it,
-with a positive control — assert that the light entrypoint's transitive
+dependencies (`__test__/index-reach.test.ts`), except the packages each gate
+lists as known or exempt. `workspaces` is one of the known ones. For any other
+boundary, a package with a split ships a structural test asserting it, with a
+positive control — assert that the light entrypoint's transitive
 module graph excludes the heavy module, and that the heavy entrypoint's
 graph includes it, so a test that has quietly stopped resolving anything
 fails instead of passing vacuously. Walker, app and mcp each carry theirs in

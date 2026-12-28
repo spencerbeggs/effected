@@ -40,9 +40,9 @@ primitives). Outside `index.ts`, modules import explicitly — no barrels.
   Instance methods are canonical, and ops with no instance counterpart are
   `Fn.dual` statics on the owning class (`Range.satisfies`,
   `SemVer.truncate`, ...). Give no static an instance member's name: API
-  Extractor cannot resolve a `{@link}` to either. On conversion, a static that does not need the class
-  becomes a module function. A module function may share a name with an instance
-  member (`Range.filter`).
+  Extractor cannot resolve a `{@link}` to either. On conversion, a static that does
+  not need the class becomes a module function. A module function may share a
+  name with an instance member (`Range.filter`).
 - **Construct with `.make()`**, never `new` — `make` runs validation.
   `SemVer.of(1, 2, 3)` is the positional convenience form.
 - **Errors** are `Schema.TaggedError` with a `message` getter derived from

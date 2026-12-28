@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/bundler/src/passes/pure-calls-plugin.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:13:18Z
+  at: 2026-12-28T19:24:10Z
 x-okfit-integrity:
   generated:
-    body: 40102023d8d82bdb
+    body: 2aef14641c8f3af7
 ---
 
 # esbuild keeps an unused class when a member's key is computed, and the wrap rule set for the pure-call pass does not free semver's classes
@@ -120,7 +120,7 @@ The pass does not do this. It would leave `semver` as it is, and it needs one mo
 - **The limit stands for the kit as built.** esbuild keeps an unused class that has a computed member key other than a `Symbol` property, along with all that the class uses.
 - **It rules out the `extends` call as the cause.** A marked `extends` call is dropped, as an expression or a declaration, with a getter or without. Writing the class as a declaration or an expression makes no difference, and neither does hoisting the key. Putting the class in a marked function does.
 - **What a consumer can do:** bundle with rolldown, or pass esbuild's unminified output through rolldown with `minify` on. The second gave 63,568 bytes for the `InvalidComparatorError` consumer, without `InvalidVersionError`. esbuild's own `minify` does not help, and it removes the marks that a later tool would need.
-- **The source could avoid it,** which is a choice about how the kit writes classes and not a build pass. String-literal keys for `Equal` and `Hash`, and the inspect method in a mixin applied by a marked call, free all four classes. They cost a consumer that uses `SemVer` 55 bytes under esbuild and 66 or 67 under rolldown. Nothing has adopted this.
+- **The source could avoid it,** which is a choice about how the kit writes classes and not a build pass. String-literal keys for `Equal` and `Hash`, and the inspect method in a mixin applied by a marked call, free all four classes. They cost a consumer that uses `SemVer` 55 bytes under esbuild and 66 or 67 under rolldown. [The module shape](../conventions/module-shape.md#no-computed-member-keys) makes this the rule for the public classes of a converted package. No package is converted yet, so all 11 classes still have their computed keys.
 
 [^local-probe]: Local scripts that bundled each consumer, statement and form with both bundlers and searched and counted the output, 2026-12-28.
 [^esbuild-source]: `internal/js_ast/js_ast_helpers.go` at v0.28.2: `ClassCanBeRemovedIfUnused` for the class, `ExprCanBeRemovedIfUnused` for a call's arguments and a property read, `IsPrimitiveLiteral` and `IsSymbolInstance` for the key.

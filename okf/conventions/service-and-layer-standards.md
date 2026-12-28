@@ -19,10 +19,10 @@ sources:
     resource: ../../packages/workspaces/src/Workspaces.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:05:51Z
+  at: 2026-12-28T19:24:10Z
 x-okfit-integrity:
   generated:
-    body: eec1111cb0bb0900
+    body: a5a9a0955e36d371
 ---
 
 # Services and layers standards
@@ -37,8 +37,8 @@ x-okfit-integrity:
 - A package whose `package.json` has no `"./*"` export is not converted: its
   layers are still statics on the service class or on a facade class, as the
   examples below show.
-  `Layer.succeed` for pure prebuilt implementations; `Layer.effect` for
-  effectful or scoped construction; never hide effectful initialization
+- Use `Layer.succeed` for pure prebuilt implementations and `Layer.effect` for
+  effectful or scoped construction. Never hide effectful initialization
   inside `Layer.succeed`.
 - Compose subsystem wiring locally, application wiring at the edge:
   `Layer.mergeAll` (side by side), `Layer.provide` (plug in dependencies,

@@ -8,20 +8,19 @@ resource: ../../packages/spdx
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-28T19:24:10Z
 x-okfit-integrity:
   generated:
-    body: cda143643bf9859e
+    body: e40f555a0e2a8264
 ---
 
 # @effected/spdx
 
 `@effected/spdx` is SPDX license identifiers, exceptions and license
 expressions as Effect Schema classes: parse, validate and model the SPDX
-grammar, all pure. It follows the semver north star — a strict-grammar
-package whose class *is* the schema, with a catalog held as static data on
-its owning class — rather than the parse/edit/format shape of the kit's
-format packages.
+grammar, all pure. It is a strict-grammar package: the class *is* the schema,
+and a catalog is held as static data on its owning class. It does not have the
+parse/edit/format shape of the kit's format packages.
 
 Owning the grammar rather than depending on `spdx-expression-parse` is what
 keeps `@effected/package-json` free of a foreign CJS runtime edge, and
@@ -195,9 +194,8 @@ produced. That shared tail is the invariant to preserve: three per-branch
 `WITH` checks is how the reference forms drifted from the id form in the
 first place.
 
-The `SpdxExpression` facade is an `as const` object, not a static class —
-a recorded holdout from the kit's static-class-conversion sweep rather than
-an oversight: the AST union already claims that name as a type alias, and a
+The `SpdxExpression` facade is an `as const` object, not a static class,
+because the AST union already claims that name as a type alias, and a
 type alias cannot merge with a class (only an interface can), so
 `export class SpdxExpression` would be a duplicate-identifier error. The
 cost is that the facade's member TSDoc is exposed to the `as const`

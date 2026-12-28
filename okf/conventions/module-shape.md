@@ -33,10 +33,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:05:51Z
+  at: 2026-12-28T19:24:10Z
 x-okfit-integrity:
   generated:
-    body: 1da8ce1aa6f7965f
+    body: e971dafbc6b63cea
 ---
 
 # A converted package publishes one namespace per module
@@ -50,7 +50,9 @@ not read it.[^module-index]
 
 The shape is Effect's own: one file per module, `export * as X` in the index,
 and a subpath per module.[^owner-ruling] Names inside a module follow the
-[naming ruleset](naming-ruleset.md). This page does not repeat them.
+[naming ruleset](naming-ruleset.md). This page does not repeat them. The ruleset
+is a draft awaiting the owner's approval, and no package is converted by it
+before then.
 
 ### Module files
 
@@ -88,8 +90,8 @@ key, with everything the class uses. See
   `"~effect/Hash"`, and declare `implements Equal.Equal` on the class. Those
   strings are the values and the types of `Equal.symbol` and
   `Hash.symbol`.[^effect-equal][^effect-hash] Effect documents the constants,
-  not the strings, as the way to write the key. The `implements` clause makes
-  the typecheck fail if a key ever changes.
+  not the strings, as the way to write the key. The `implements` clause
+  fails the kit's typecheck when it moves to an `effect` that changed the key.
 - Attach an inspect method, keyed `Symbol.for("nodejs.util.inspect.custom")`,
   with a mixin applied by a call marked `/* @__PURE__ */`.
 
@@ -136,7 +138,8 @@ under `./*` instead.
   sync primitives. There is no separate `./node-sync` or `./node-bounded`.
   Modules keep their own names inside it. A module of sync primitives there
   imports no Effect code.
-- `./bun` offers everything `./node` does, or does not exist.
+- `./bun` offers everything `./node` does, or does not exist. Code the two
+  share is factored inside the package, not into a package of its own.
 - `src/index.ts` reaches no Node-only or Bun-only module. The gate's `EXEMPT`
   map names the entries that may, each with its reason.[^main-entry]
 - Any other lowercase entry marks a program or asset boundary.
@@ -167,6 +170,10 @@ affects is converted.
   namespace name holds no dot. The module-list gate does not see them.
 - **A guarded lazy `import()`.** Whether it counts as an index reaching a
   dependency. The gate counts it today.[^index-reach]
+- **`@effected/config-file`'s codec subpaths.** Whether `./jsonc`, `./yaml` and
+  `./toml` stay as special entries or give way to the module subpaths. Either
+  way the index never reaches an engine
+  ([the codecs decision](../decisions/codecs-are-free-standing-named-exports.md)).
 - **A module prefix on types and errors.** The question is open in the
   [naming ruleset](naming-ruleset.md#open-question-module-prefixes-on-types-and-errors).
 

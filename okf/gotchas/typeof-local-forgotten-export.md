@@ -14,12 +14,15 @@ sources:
     resource: ../../packages/npm/src/IntegrityHash.ts
   - id: spdx-expression-ts
     resource: ../../packages/spdx/src/SpdxExpression.ts
+  - id: alias-probe
+    resource: local declaration emit of a one-file module with TypeScript 7.1.2
+    last_modified: 2026-12-28T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:05:51Z
+  at: 2026-12-28T19:24:10Z
 x-okfit-integrity:
   generated:
-    body: 9849b213c3a5d0b5
+    body: 0c820307ed760136
   verified:
     by: human:spencer
     at: 2026-11-08T18:25:54Z
@@ -50,12 +53,15 @@ keyword or a suppression entry in its build config.
 Declarations are now emitted by TypeScript 7.1 (tsgo). A public member
 whose initializer is a bare identifier naming a non-exported module local
 is declared as `typeof local`, where TypeScript 6 inlined its
-signature.[^systems-gotcha] The shapes:
+signature.[^systems-gotcha] The shapes of such a member:
 
-- an exported alias, `export const write = writeImpl`;
 - a class static, `static readonly x = x`;
 - an `Object.assign` statics object, `Object.assign(schema, { isRange })`;
 - an object literal, `{ firstMatch, layeredMerge } as const`.
+
+An exported alias is declared the same way. `export const write = writeImpl`,
+with `writeImpl` not exported, comes out as
+`export declare const write: typeof writeImpl`.[^alias-probe]
 
 API Extractor then sees a public declaration naming an unexported symbol.
 This is a different symbol from the un-nameable `_base` heritage type in
@@ -101,3 +107,7 @@ it in either the warnings or the suppressed bucket.
     and `CorepackIntegrityHashStatics`.
 [^spdx-expression-ts]: `packages/spdx/src/SpdxExpression.ts` — the annotated
     facade locals, each with its reason comment.
+[^alias-probe]: `tsc --declaration --emitDeclarationOnly` at 7.1.2 over one file
+    with a function and an arrow function, each exported through an alias, and
+    one arrow function exported directly, 2026-12-28. Both aliases came out as
+    `typeof` the local, and the direct export kept its signature.
