@@ -123,6 +123,7 @@
 * Updated New ae-forgotten-export errors after a bundler bump are TypeScript 7.1 emitting typeof a module local, not a bundler regression
 * Updated Only entry files re-export; never a barrel or a namespace object literal
 * Updated Services and layers standards
+* Updated CI's Run Tests step took 21 minutes, half of the file time in five files
 
 ## 2026-12-27
 

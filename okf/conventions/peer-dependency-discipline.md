@@ -14,10 +14,10 @@ sources:
     resource: ../../packages/workspaces/__test__/integration/peerClosure.int.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:05:51Z
+  at: 2026-12-28T19:50:38Z
 x-okfit-integrity:
   generated:
-    body: b05908674df8ddfd
+    body: f728550487abd39c
 ---
 
 # Peer-dependency discipline
@@ -92,7 +92,9 @@ with each catalog advance.
   `typescript: catalog:effected`; `@effect/tsgo` is not a package
   dependency.
 - The root `package.json` carries the toolchain devDependencies: silk, the
-  vitest-agent plugin, `tsx` and `@effected/plugin`. `@effected/plugin` carries
+  vitest-agent plugin, `tsx`, `esbuild` and `@effected/plugin`. `esbuild` is the
+  second bundler the bundle budgets measure. Its range is a literal, outside
+  every catalog, because no package uses it. `@effected/plugin` carries
   the `effected` bin every package builds through, and it must never be a
   package's dependency, or the publishable manifest ships a build tool at
   runtime.

@@ -18,10 +18,10 @@ sources:
     resource: ../../__test__/index-reach.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:05:51Z
+  at: 2026-12-28T19:50:38Z
 x-okfit-integrity:
   generated:
-    body: ee964a6a5a47b1d0
+    body: c6cbe4fa1fcb3d2a
 ---
 
 # Only entry files re-export; never a barrel or a namespace object literal
@@ -35,7 +35,8 @@ the module that defines them. Never write an intermediate barrel file, an
 `export * from` facade, or a re-export of a dependency's surface.
 
 `__test__/module-index.test.ts` holds a converted package's `src/index.ts` to
-this.[^module-index] The rest of the shape is in
+this.[^module-index] It checks no other file, so review holds the special
+entries and the ban on re-exports everywhere else. The rest of the shape is in
 [the module shape](module-shape.md).
 
 A package whose `package.json` has no `"./*"` export is not converted: its

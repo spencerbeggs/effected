@@ -16,10 +16,10 @@ sources:
     resource: ../../packages/lockfiles/src
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:05:51Z
+  at: 2026-12-28T19:50:38Z
 x-okfit-integrity:
   generated:
-    body: c3e2852ac6cb3a55
+    body: 4988d5fd5824edfa
 ---
 
 # Dependency policy: R1-R4
@@ -95,7 +95,11 @@ package that touches `FileSystem` itself does IO, however thin the wrapper.
 The related facts that a test holds are these. A library's main entry
 reaches no Node-only or Bun-only module
 (`__test__/main-entry-runtime.test.ts`). Its index reaches no optional peer
-and no heavy dependency (`__test__/index-reach.test.ts`). Each edge sits in
+and no heavy dependency (`__test__/index-reach.test.ts`). An optional peer
+counts when the package marks it optional, or when the sibling whose file
+imports it does. The sibling's case is excused only when a package on the import
+chain before the importing one, the checked package included, declares the
+dependency in `dependencies` or as a peer that is not optional. Each edge sits in
 its layer (`lib/configs/layers.json`, checked by `LayerPolicy`). The first
 two carry a list of known violations. A package split is still the answer
 when one half of a package needs an external dependency and the other half's

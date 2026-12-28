@@ -33,10 +33,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:24:10Z
+  at: 2026-12-28T19:50:38Z
 x-okfit-integrity:
   generated:
-    body: e971dafbc6b63cea
+    body: 6d57825e55f40f34
 ---
 
 # A converted package publishes one namespace per module
@@ -97,7 +97,8 @@ key, with everything the class uses. See
 
 ### The index and the exports map
 
-`src/index.ts` holds one line per module, sorted by name, and no other export:
+`src/index.ts` holds one line per module and no other export. The lines are in
+the order the formatter gives, and no gate checks it:
 
 ```ts
 export * as AtomicFile from "./AtomicFile.js";
@@ -117,8 +118,15 @@ The manifest declares the wildcard and closes the internals:
 }
 ```
 
-The build writes `"./*"` out as one published key per module
-file.[^expand-wildcards]
+The build writes `"./*"` out as one published key per module file: each file
+directly in `src/` that starts with an uppercase letter.[^expand-wildcards]
+Name such a file with letters and digits only, so that its name can be a
+namespace. A path with a folder in it, such as `@effected/x/sub/Foo`, resolves
+in the workspace and is never published, so do not import one.
+
+Give a module file no explicit key but its own name. The build publishes a file
+an explicit key names under that key alone, so `"./foo": "./src/Foo.ts"` takes
+`./Foo` away.
 
 A module that reaches an optional peer or a heavy dependency is
 **subpath-only**. It is published under `./*` and left out of the index, and
@@ -141,7 +149,12 @@ under `./*` instead.
 - `./bun` offers everything `./node` does, or does not exist. Code the two
   share is factored inside the package, not into a package of its own.
 - `src/index.ts` reaches no Node-only or Bun-only module. The gate's `EXEMPT`
-  map names the entries that may, each with its reason.[^main-entry]
+  map names the main entries that may, each with its reason. A third-party
+  package known to load Node modules is denied by name (`@sigstore/sign`),
+  because the walk does not enter a third-party package.[^main-entry]
+- A main entry imports no module a sibling keeps unpublished, such as one
+  closed by `"./internal/*": null`. The workspace link resolves it, and an
+  installed copy does not.[^main-entry]
 - Any other lowercase entry marks a program or asset boundary.
 
 ### Spans
@@ -165,9 +178,20 @@ changes no span name.
 Do not settle these in passing. Each needs a decision before the package it
 affects is converted.
 
+- **Where the files behind a special entry sit.** The wildcard publishes every
+  PascalCase file directly in `src/`, and two gates hold each one: the
+  module-list gate wants it in the index, and the main-entry gate then refuses
+  it if it needs Node. `packages/mcp-kit/src/StdioCapture.ts` is such a file. So
+  the modules behind `./node`, `./bun` and `./testing` need a place of their
+  own, for example `src/node/<Module>.ts` with `src/node.ts` listing them. It is
+  also open whether a special entry exports a namespace with the service's own
+  name or a distinct one. Until this is decided, no gate checks a subpath-only
+  module or a special entry for what it reaches in Node.
 - **Dotted module file names.** `packages/github-actions/src/BlobStore.s3.ts`
   and `BlobStore.githubCache.ts` cannot be index namespaces, because a
-  namespace name holds no dot. The module-list gate does not see them.
+  namespace name holds no dot. They must be renamed when the package is
+  converted: the module-list gate fails on them from then on. The new names
+  are open.
 - **A guarded lazy `import()`.** Whether it counts as an index reaching a
   dependency. The gate counts it today.[^index-reach]
 - **`@effected/config-file`'s codec subpaths.** Whether `./jsonc`, `./yaml` and
@@ -181,15 +205,18 @@ affects is converted.
 
 Root tests, run by `pnpm vitest run --project effected`:
 
-- `__test__/module-index.test.ts`: a converted package's index holds only
-  sorted namespace lines, lists every module that is not subpath-only, and its
-  manifest closes `./internal/*`.[^module-index]
+- `__test__/module-index.test.ts`: a converted package's `src/index.ts` holds
+  only namespace lines and lists every module that is not subpath-only, each
+  published file has a name a namespace can have, and the manifest closes
+  `./internal/*`.[^module-index]
 - `__test__/main-entry-runtime.test.ts`: a main entry reaches no Node-only or
-  Bun-only module.[^main-entry]
+  Bun-only module, and no sibling module that its package does not
+  publish.[^main-entry]
 - `__test__/index-reach.test.ts`: an index reaches no optional peer and no
   heavy dependency.[^index-reach]
 - `__test__/exports-case.test.ts`: no two subpaths of a package differ only in
-  case.[^exports-case]
+  case, and a converted package gives a module file no explicit key but its own
+  name.[^exports-case]
 - `__test__/effect-subpath-imports.test.ts`: kit source
   [imports Effect modules by subpath](effect-modules-by-subpath.md).
 
@@ -199,8 +226,20 @@ packages, so it runs in the `e2e` tier.[^bundle-budgets]
 
 The main-entry and index-reach gates read every package, converted or not, and
 each has a `KNOWN` list of the packages that break it today. Never add to
-those lists. No gate checks the rule on computed member keys, or that a module
-holds no static-only class. Review holds both.
+those lists. The gates call a package converted when its manifest has the
+`"./*"` key, and do not check the key's value.
+
+No gate checks these rules. Review holds them:
+
+- A public class has no computed member key.
+- A module holds no static-only class and no namespace object.
+- Each function is declared under its public name.
+- Names follow the [naming ruleset](naming-ruleset.md).
+- A special entry holds only `export * as X` lines, and no other module has an
+  `export … from`. The module-list gate reads `src/index.ts` alone.
+- A module file name does not collide with an export of Effect's root, unless
+  the naming ruleset exempts it.
+- `./bun` offers everything `./node` does.
 
 [^owner-ruling]: conversation with the repository owner, 2026-12-27: the full
     Effect shape, `X.X` names included, with a subpath per module.

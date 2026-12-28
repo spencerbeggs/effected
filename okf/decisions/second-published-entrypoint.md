@@ -21,10 +21,10 @@ sources:
     resource: ../../packages/mcp-kit/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:24:10Z
+  at: 2026-12-28T19:50:38Z
 x-okfit-integrity:
   generated:
-    body: 7f1ea062b432b2f0
+    body: 8ca96b20226202ec
   verified:
     by: human:spencer
     at: 2026-12-28T16:40:17Z
@@ -98,7 +98,7 @@ production importer of `App` must never load; see
 [app's test layer lives behind ./testing](app-testing-entrypoint.md).
 `mcp-kit`'s `./node` is the same mechanism for a Node-only capability: it
 carries `StdioCapture`, whose `node:async_hooks` and `node:stream` imports
-the boundary-tier root must never load; see
+the package's root must never load; see
 [`@effected/mcp-kit` ships `StdioCapture` behind `./node`](mcp-node-subpath.md).
 
 The wiring is three parts:
@@ -112,15 +112,15 @@ The wiring is three parts:
    [per-module declarations](per-module-declarations-are-the-kit-default.md)
    let the two entries share the types they both name.
 
-The next paragraph is for a package that is not converted. In a converted
-package an entry file holds only `export * as X` lines
+In a package that is not converted, a type named by the second entrypoint's
+signatures should be exported **from that entrypoint**, so a consumer of the
+subpath can name it from where it imports. In a converted package an entry file
+holds only `export * as X` lines
 ([the re-export rule](../conventions/no-barrel-re-exports.md)), so a type is
 reached through the namespace of the module that declares it, and no entry
 re-exports a type or a value by name.
 
-A type named by the second entrypoint's signatures should be exported
-**from that entrypoint**, so a consumer of the subpath can name it from where it
-imports. The kit's build does not enforce this: a type the root exports is the
+The rest holds for every package. The kit's build does not enforce this: a type the root exports is the
 same declaration through either entry, and API Extractor's `ae-forgotten-export`
 for it is recorded as suppressed. A type that **no** entry exports is still an
 error under CI. A package that sets `declarations = "rollup"` keeps the stricter

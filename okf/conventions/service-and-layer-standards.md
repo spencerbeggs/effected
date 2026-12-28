@@ -19,10 +19,10 @@ sources:
     resource: ../../packages/workspaces/src/Workspaces.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:24:10Z
+  at: 2026-12-28T19:50:38Z
 x-okfit-integrity:
   generated:
-    body: a5a9a0955e36d371
+    body: e6faa1f270a64ab1
 ---
 
 # Services and layers standards
@@ -32,7 +32,10 @@ x-okfit-integrity:
   naturally.[^effect-context] Interfaces stay small and focused.
 - A service's layers and helpers are plain exports beside the class, in the
   same module file, never statics on it: `Git.Git`, `Git.layer`,
-  `Git.layerTest`. See [the module shape](module-shape.md) for the file and
+  `Git.layerTest`. This holds while a layer needs only what the service's
+  module already depends on. A layer that needs more goes
+  [in the module that owns that dependency](#a-layer-belongs-to-the-module-owning-the-dependency-it-needs),
+  and that rule wins where the two meet. See [the module shape](module-shape.md) for the file and
   the [naming ruleset](naming-ruleset.md) for the names.
 - A package whose `package.json` has no `"./*"` export is not converted: its
   layers are still statics on the service class or on a facade class, as the
@@ -79,7 +82,11 @@ callable directly as well. `Publishability.npm`
 
 ## A layer belongs to the module owning the dependency it needs
 
-Never to the module declaring the service — this is the bundle-confinement
+A layer lives beside its service's class when its dependencies are already
+those of the service's module. It moves out as soon as it needs something that
+module must not reach. A module's imports serve all of its exports: an
+unbundled consumer loads every one, and an optional peer that is not installed
+fails the import. This is the bundle-confinement
 corollary of [no barrel re-exports](no-barrel-re-exports.md). A layer
 variant homed on the service's own module makes that variant's dependency
 reachable from every importer of the service, even one that never wants
