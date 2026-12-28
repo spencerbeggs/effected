@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,7 +17,7 @@ import {
 	readBudgets,
 	rewriteBudgets,
 } from "../lib/scripts/bundle-budgets.js";
-import { budgetPackages, buildFilters, kitClosure } from "../lib/scripts/test-builds.js";
+import { budgetPackages, buildFilters, kitClosure, packageDir } from "../lib/scripts/test-builds.js";
 
 /**
  * A consumer that imports one member of a kit package stays at or under its size budget.
@@ -32,6 +32,16 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const budgets = readBudgets();
 
 const run = (budget: Budget, root?: string): Promise<Measurement> => Effect.runPromise(measure(budget, root));
+
+/** Each `absent` string of `budget` that no `.js` file of its built package holds, so no bundle could ever hold it. */
+const absentNowhere = (budget: Budget): ReadonlyArray<string> => {
+	const built = join(packageDir(budget.package, ROOT), "dist", "prod", "npm", "pkg");
+	const code = readdirSync(built, { recursive: true, encoding: "utf8" })
+		.filter((file) => file.endsWith(".js"))
+		.map((file) => readFileSync(join(built, file), "utf8"));
+	const markers = new Set(BUNDLERS.flatMap((bundler) => budget.absent?.[bundler] ?? []));
+	return [...markers].filter((marker) => !code.some((text) => text.includes(marker)));
+};
 
 const semver = budgets.find((budget) => budget.package === "@effected/semver") as Budget;
 
@@ -125,6 +135,24 @@ describe("a budget the gate must judge", () => {
 		assert.deepStrictEqual(absentFoundIn({ ...semver, absent: { esbuild: [marker] } }, consumer), [
 			{ bundler: "esbuild", marker },
 		]);
+	});
+
+	it("lists no absent marker the built package does not hold, which no bundle could fail on", () => {
+		assert.isTrue(
+			budgets.some((budget) => budget.absent !== undefined),
+			"no budget lists an absent marker",
+		);
+		assert.deepStrictEqual(
+			budgets.flatMap((budget) => absentNowhere(budget).map((marker) => `${budget.package} ${marker}`)),
+			[],
+			"a renamed span or message leaves its old text here; write the new one",
+		);
+	});
+
+	it("names an absent marker the built package does not hold (positive control)", () => {
+		const renamed = "effected.semver.SemVer.renamedAway";
+		const listed = { ...semver, absent: { rolldown: ["effected.semver.SemVer.parse", renamed], esbuild: [renamed] } };
+		assert.deepStrictEqual(absentNowhere(listed), [renamed]);
 	});
 
 	it("refuse an absent key that names no bundler", () => {

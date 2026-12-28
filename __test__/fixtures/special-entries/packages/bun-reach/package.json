@@ -1,0 +1,11 @@
+{
+	"name": "bun-reach",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./bun": "./src/bun.ts",
+		"./internal/*": null,
+		"./*": "./src/*.ts"
+	}
+}

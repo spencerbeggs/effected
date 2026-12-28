@@ -5,12 +5,12 @@
  * Statements are read from tokens, so one a comment or a string quotes is none. A type-only re-export counts as one,
  * which is why the edges of `reach.ts`, erased with their types, do not serve here.
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { SyntaxKind } from "typescript/ast";
 import type { KitPackage } from "./packages.js";
-import { MODULE_NAME } from "./packages.js";
-import { isModule } from "./reach.js";
+import { exportTargets } from "./packages.js";
+import { moduleFiles, sourceFiles } from "./reach.js";
 import { ENTRIES } from "./special-entries.js";
 import type { Token } from "./tokenize.js";
 import { tokenize } from "./tokenize.js";
@@ -139,30 +139,10 @@ const reExports = (text: string): ReadonlyArray<ReExport> => {
 	return found;
 };
 
-/** The module files directly in `dir`, none when there is no such folder. */
-const moduleFiles = (dir: string): ReadonlyArray<string> => {
-	if (!existsSync(dir)) return [];
-	return readdirSync(dir, { withFileTypes: true })
-		.filter((entry) => !entry.isDirectory())
-		.map((entry) => entry.name)
-		.filter((file) => MODULE_NAME.test(/^(.+)\.tsx?$/.exec(file)?.[1] ?? ""))
-		.sort()
-		.map((file) => join(dir, file));
-};
-
-/** Every source file under `dir`, however deep, none when there is no such folder. */
-const sourceFiles = (dir: string): ReadonlyArray<string> => {
-	if (!existsSync(dir)) return [];
-	return readdirSync(dir, { withFileTypes: true, recursive: true })
-		.filter((entry) => !entry.isDirectory())
-		.map((entry) => join(entry.parentPath, entry.name))
-		.filter(isModule)
-		.sort();
-};
-
 /**
- * What is wrong with the re-exports of `pkg`, one message each. Only a converted package is read, and of it the module
- * files, those of `src/` and of the special entries' folders, and `src/internal/`. An entry file is not read.
+ * What is wrong with the re-exports of `pkg`, one message each. Only a converted package is read, and of it every source
+ * file but the entry files, which are those an explicit export key names. A module file is judged as one even when a key
+ * names it. A file that is neither, wherever it sits, re-exports nothing, as no file of `src/internal/` does.
  */
 export const reExportProblems = (pkg: KitPackage): ReadonlyArray<string> => {
 	if (!pkg.converted) return [];
@@ -173,7 +153,8 @@ export const reExportProblems = (pkg: KitPackage): ReadonlyArray<string> => {
 	/** The module file that first re-exports each declaration of `internal/`, by its file and its name there. */
 	const homes = new Map<string, string>();
 
-	for (const file of [src, ...ENTRIES.map((entry) => join(src, entry))].flatMap(moduleFiles)) {
+	const modules = [src, ...ENTRIES.map((entry) => join(src, entry))].flatMap(moduleFiles).map(({ file }) => file);
+	for (const file of modules) {
 		/** What this file re-exports from `internal/`: each name there, by its key in `homes`. */
 		const own = new Map<string, string>();
 		for (const each of reExports(readFileSync(file, "utf8"))) {
@@ -183,7 +164,9 @@ export const reExportProblems = (pkg: KitPackage): ReadonlyArray<string> => {
 			}
 			const target = resolve(dirname(file), each.specifier);
 			if (each.specifier.startsWith(".") && target.startsWith(internal)) {
-				for (const name of each.names) own.set(JSON.stringify([target, name]), name);
+				// `./parts`, `./parts.js` and `./parts.ts` are one file.
+				const source = target.replace(/\.[cm]?[jt]sx?$/, "");
+				for (const name of each.names) own.set(JSON.stringify([source, name]), name);
 			} else {
 				problems.push(
 					`${pkg.name}: ${shown(file)} re-exports from ${each.specifier}; a module re-exports only named parts from ./internal/`,
@@ -199,10 +182,20 @@ export const reExportProblems = (pkg: KitPackage): ReadonlyArray<string> => {
 		}
 	}
 
-	for (const file of sourceFiles(join(src, "internal"))) {
-		if (reExports(readFileSync(file, "utf8")).length > 0) {
-			problems.push(`${pkg.name}: ${shown(file)} re-exports; internal files only declare`);
-		}
+	const entryFiles = new Set(
+		Object.entries(pkg.manifest.exports as Readonly<Record<string, unknown>>).flatMap(([key, value]) =>
+			key.includes("*") ? [] : exportTargets(value).map((target) => join(pkg.dir, target)),
+		),
+	);
+	for (const file of sourceFiles(src)) {
+		const isInternal = file.startsWith(internal);
+		if (modules.includes(file) || (entryFiles.has(file) && !isInternal)) continue;
+		if (reExports(readFileSync(file, "utf8")).length === 0) continue;
+		problems.push(
+			isInternal
+				? `${pkg.name}: ${shown(file)} re-exports; internal files only declare`
+				: `${pkg.name}: ${shown(file)} re-exports; it is neither a module nor an entry file`,
+		);
 	}
 	return problems;
 };

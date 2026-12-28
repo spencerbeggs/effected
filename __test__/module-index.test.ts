@@ -1,6 +1,7 @@
 /**
  * A converted package's `src/index.ts` is its module list: one `export * as X from "./X.js"` line per module, with
- * every module file `"./*"` publishes in it, and its manifest closes `./internal/*`.
+ * every module file `"./*"` publishes in it, and its manifest closes `./internal/*` and publishes nothing under
+ * `src/internal/` by another key.
  *
  * @remarks
  * A package is converted when its source `package.json` has the `"./*"` export. A module file the index leaves out is
@@ -15,7 +16,7 @@ import * as Result from "effect/Result";
 import { assert, describe, it } from "vitest";
 import { ROOT, workspace } from "./support/package-counts.js";
 import type { KitPackage } from "./support/packages.js";
-import { MODULE_NAME, indexModules, kitPackages } from "./support/packages.js";
+import { MODULE_NAME, exportTargets, indexModules, kitPackages } from "./support/packages.js";
 import { publishedModules, subpathOnlyModules } from "./support/reach.js";
 import { workingFiles } from "./support/tracked-files.js";
 
@@ -35,6 +36,12 @@ const moduleListProblems = (pkg: KitPackage): ReadonlyArray<string> => {
 		return [`${pkg.name}: "./*" must be "./src/*.ts" or "./src/*.tsx", not "${wildcard}"`];
 	}
 	if (exports["./internal/*"] !== null) problems.push(`${pkg.name}: package.json must export "./internal/*": null`);
+	for (const [key, value] of Object.entries(exports)) {
+		// A more specific key wins over the null one, so closing `./internal/*` does not close a file another key names.
+		if (exportTargets(value).some((target) => target.startsWith("./src/internal/"))) {
+			problems.push(`${pkg.name}: "${key}" publishes a file of src/internal/`);
+		}
+	}
 
 	const index = indexModules(readFileSync(join(src, "index.ts"), "utf8"));
 	if (Result.isFailure(index)) {
@@ -130,6 +137,14 @@ describe("the module-list check", () => {
 	it("names a manifest that leaves internal modules open (positive control)", () => {
 		assert.deepStrictEqual(problemsOf("open-internal"), [
 			'open-internal: package.json must export "./internal/*": null',
+		]);
+	});
+
+	it("names each key that publishes a file of internal (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("reopened-internal"), [
+			'reopened-internal: "./parts" publishes a file of src/internal/',
+			'reopened-internal: "./internal/parts" publishes a file of src/internal/',
+			'reopened-internal: "./internal/deep/*" publishes a file of src/internal/',
 		]);
 	});
 

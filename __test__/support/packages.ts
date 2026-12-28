@@ -37,6 +37,12 @@ export const kitPackages = (root: string = ROOT): ReadonlyArray<KitPackage> =>
 			};
 		});
 
+/** Every string an `exports` value holds, whatever conditions it sits under. */
+export const exportTargets = (value: unknown): ReadonlyArray<string> => {
+	if (typeof value === "string") return [value];
+	return typeof value === "object" && value !== null ? Object.values(value).flatMap(exportTargets) : [];
+};
+
 const COMMENT = /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
 /** The names a module of a converted package may have: PascalCase, letters and digits only. */
 export const MODULE_NAME = /^[A-Z][A-Za-z0-9]*$/;

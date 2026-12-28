@@ -1,0 +1,13 @@
+{
+	"name": "reopened-internal",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./internal/*": null,
+		"./parts": "./src/internal/parts.ts",
+		"./internal/parts": { "types": "./src/internal/parts.ts" },
+		"./internal/deep/*": "./src/internal/deep/*.ts",
+		"./*": "./src/*.ts"
+	}
+}

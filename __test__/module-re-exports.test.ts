@@ -91,6 +91,31 @@ describe("the re-export check", () => {
 		]);
 	});
 
+	it("names a re-export directly in internal (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("internal-direct"), [
+			"internal-direct: src/internal/more.ts re-exports; internal files only declare",
+		]);
+	});
+
+	it("names a re-export in a file that is no module and no entry (positive control)", () => {
+		const helper = (file: string) => `helper-barrel: ${file} re-exports; it is neither a module nor an entry file`;
+		assert.deepStrictEqual(problemsOf("helper-barrel"), [
+			helper("src/helper.ts"),
+			helper("src/node/internal/more.ts"),
+			helper("src/shared/all.ts"),
+		]);
+	});
+
+	it("does not read a file an explicit key names, unless it is a module file (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("entry-files"), [outside("entry-files", "src/Git.ts", "./all.js")]);
+	});
+
+	it("counts one declaration under two spellings of its file as one (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("two-spellings"), [
+			"two-spellings: WriteError is re-exported by src/Git.ts and src/Walk.ts; a name has one home",
+		]);
+	});
+
 	it("names a name with two homes (positive control)", () => {
 		assert.deepStrictEqual(problemsOf("two-homes"), [
 			"two-homes: WriteError is re-exported by src/Git.ts and src/Walk.ts; a name has one home",

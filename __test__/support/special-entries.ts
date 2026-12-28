@@ -5,8 +5,8 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { KitPackage } from "./packages.js";
-import { MODULE_NAME, readIndex } from "./packages.js";
-import { isModule, loadedSpecifiers, sourceCandidates } from "./reach.js";
+import { readIndex } from "./packages.js";
+import { isModule, loadedSpecifiers, moduleFiles, sourceFiles } from "./reach.js";
 
 /** The special entries, each also the name of its folder in `src/`. */
 export const ENTRIES = ["node", "bun", "testing"] as const;
@@ -15,29 +15,17 @@ type Entry = (typeof ENTRIES)[number];
 /** The prefix a module behind a runtime entry takes to stand apart from a main module of its name. */
 const PREFIX: Readonly<Partial<Record<Entry, string>>> = { node: "Node", bun: "Bun" };
 
-/** The names of the module files directly in `dir`, none when there is no such folder. */
-const moduleNames = (dir: string): ReadonlyArray<string> => {
-	if (!existsSync(dir)) return [];
-	return readdirSync(dir, { withFileTypes: true })
-		.filter((entry) => !entry.isDirectory())
-		.flatMap((entry) => {
-			const name = /^(.+)\.tsx?$/.exec(entry.name)?.[1];
-			return name !== undefined && MODULE_NAME.test(name) ? [name] : [];
-		})
-		.sort();
-};
+/** The names of the module files directly in `dir`. */
+const moduleNames = (dir: string): ReadonlyArray<string> => moduleFiles(dir).map(({ name }) => name);
 
-/** Each file of `src/` that belongs to the main entry: those directly in it, and all of `internal/`. */
-const mainFiles = (src: string): ReadonlyArray<string> => {
-	const files = (dir: string, deep: boolean): ReadonlyArray<string> =>
-		existsSync(dir)
-			? readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-					const path = join(dir, entry.name);
-					if (entry.isDirectory()) return deep ? files(path, deep) : [];
-					return isModule(path) ? [path] : [];
-				})
-			: [];
-	return [...files(src, false), ...files(join(src, "internal"), true)].sort();
+/**
+ * Whether `target`, an import resolved to an absolute path, is an entry file or sits in an entry's folder. The entry
+ * file is the door to everything behind it, so reaching it is reaching them.
+ */
+const isBehindEntry = (src: string, target: string): boolean => {
+	const [top = "", ...rest] = relative(src, target).split(sep);
+	const name = rest.length > 0 ? top : top.replace(/\.[cm]?[jt]sx?$/, "");
+	return ENTRIES.some((entry) => entry === name);
 };
 
 /**
@@ -45,7 +33,8 @@ const mainFiles = (src: string): ReadonlyArray<string> => {
  *
  * @remarks
  * An import is read as the reach gates read one: a type-only statement is erased, so it is none, and an `import()` of a
- * string literal is one.
+ * string literal is one. One of the package's own name is read as the path in `src/` it stands for. Every source file
+ * is held but the entry files and what sits in their folders, whether or not the manifest has the entry's key.
  */
 export const specialEntryProblems = (pkg: KitPackage): ReadonlyArray<string> => {
 	if (!pkg.converted) return [];
@@ -56,6 +45,25 @@ export const specialEntryProblems = (pkg: KitPackage): ReadonlyArray<string> => 
 	const problems: Array<string> = [];
 	/** The namespaces each entry lists, for an entry whose file could be read. */
 	const namespaces = new Map<Entry, ReadonlyArray<string>>();
+
+	for (const entry of ENTRIES) {
+		const folder = join(src, entry);
+		if (!existsSync(folder)) continue;
+		const modules = new Set(moduleFiles(folder).map(({ file }) => file));
+		for (const each of readdirSync(folder, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+			const path = join(folder, each.name);
+			if (each.isDirectory()) {
+				if (each.name === "internal") continue;
+				problems.push(
+					`${pkg.name}: src/${entry}/${each.name}/ is a folder; src/${entry}/ holds its modules and internal/ alone`,
+				);
+			} else if (isModule(path) && !modules.has(path)) {
+				problems.push(
+					`${pkg.name}: src/${entry}/${each.name} is no module file; name it in PascalCase with a .ts or .tsx extension, or move it to src/${entry}/internal/`,
+				);
+			}
+		}
+	}
 
 	for (const entry of entries) {
 		const files = moduleNames(join(src, entry));
@@ -95,16 +103,13 @@ export const specialEntryProblems = (pkg: KitPackage): ReadonlyArray<string> => 
 		}
 	}
 
-	const entryFiles = new Set(entries.map((entry) => join(src, `${entry}.ts`)));
-	for (const file of mainFiles(src)) {
-		if (entryFiles.has(file)) continue;
+	for (const file of sourceFiles(src)) {
+		if (isBehindEntry(src, file)) continue;
 		for (const specifier of loadedSpecifiers(readFileSync(file, "utf8"), { dynamic: true })) {
-			if (!specifier.startsWith(".")) continue;
-			const target = resolve(dirname(file), specifier);
-			const [top, ...rest] = relative(src, target).split(sep);
-			const behind = rest.length > 0 && entries.some((entry) => entry === top);
-			// The entry file is the door to everything behind it, so reaching it is reaching them.
-			if (!behind && !sourceCandidates(target).some((path) => entryFiles.has(path))) continue;
+			const own = specifier.startsWith(`${pkg.name}/`);
+			if (!own && !specifier.startsWith(".")) continue;
+			const target = own ? join(src, specifier.slice(pkg.name.length)) : resolve(dirname(file), specifier);
+			if (!isBehindEntry(src, target)) continue;
 			const from = relative(pkg.dir, file).split(sep).join("/");
 			problems.push(`${pkg.name}: ${from} imports ${specifier}, which is behind a special entry`);
 		}
