@@ -1,20 +1,21 @@
 /**
- * A converted package's `src/index.ts` is its module list: one `export * as X from "./X.js"` line per module, sorted,
- * with every PascalCase module file in it, and its manifest closes `./internal/*`.
+ * A converted package's `src/index.ts` is its module list: one `export * as X from "./X.js"` line per module, with
+ * every module file `"./*"` publishes in it, and its manifest closes `./internal/*`.
  *
  * @remarks
  * A package is converted when its source `package.json` has the `"./*"` export. A module file the index leaves out is
  * one a consumer reaches by subpath and no reader of the index finds. `subpathOnlyModules` names the modules that are left
- * out on purpose. The fixtures under `__test__/fixtures/module-index/` hold the gate to what it must reject.
+ * out on purpose. A published file whose name is no namespace name can never be listed, so it fails. The order of the
+ * lines is the formatter's, and is not checked. The fixtures under `__test__/fixtures/module-index/` hold the gate to what it must reject.
  */
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as Result from "effect/Result";
 import { assert, describe, it } from "vitest";
 import { ROOT, workspace } from "./support/package-counts.js";
 import type { KitPackage } from "./support/packages.js";
-import { indexModules, kitPackages } from "./support/packages.js";
-import { subpathOnlyModules } from "./support/reach.js";
+import { MODULE_NAME, indexModules, kitPackages } from "./support/packages.js";
+import { publishedModules, subpathOnlyModules } from "./support/reach.js";
 import { workingFiles } from "./support/tracked-files.js";
 
 const FIXTURES = join(ROOT, "__test__", "fixtures", "module-index");
@@ -32,14 +33,13 @@ const moduleListProblems = (pkg: KitPackage): ReadonlyArray<string> => {
 		return problems;
 	}
 	const modules = index.success;
-	const sorted = [...modules].sort();
-	if (sorted.join() !== modules.join()) {
-		problems.push(`${pkg.name}: src/index.ts is not sorted by module name; expected ${sorted.join(", ")}`);
-	}
 	const listed = new Set([...modules, ...subpathOnlyModules(pkg)]);
-	for (const file of readdirSync(src).sort()) {
-		const module = /^([A-Z][A-Za-z0-9]*)\.ts$/.exec(file)?.[1];
-		if (module !== undefined && !listed.has(module)) {
+	for (const { name, file } of publishedModules(pkg)) {
+		if (!MODULE_NAME.test(name)) {
+			problems.push(
+				`${pkg.name}: src/${file} is published, but its name is no namespace name; rename it in PascalCase`,
+			);
+		} else if (!listed.has(name)) {
 			problems.push(`${pkg.name}: src/${file} is missing from src/index.ts`);
 		}
 	}
@@ -60,6 +60,11 @@ describe("indexModules", () => {
 
 	it("refuses a namespace named differently from its file", () => {
 		assert.isTrue(Result.isFailure(indexModules('export * as Files from "./AtomicFile.js";\n')));
+	});
+
+	it("refuses a lowercase namespace", () => {
+		const line = 'export * as testing from "./testing.js";';
+		assert.deepStrictEqual(indexModules(`${line}\n`), Result.fail(line));
 	});
 
 	it("refuses a namespace that reaches into internal", () => {
@@ -119,10 +124,24 @@ describe("the module-list check", () => {
 		]);
 	});
 
-	it("names an unsorted index (positive control)", () => {
-		assert.deepStrictEqual(problemsOf("unsorted"), [
-			"unsorted: src/index.ts is not sorted by module name; expected AtomicFile, Walk",
+	it("accepts the formatter's order, which is not the code-unit one", () => {
+		assert.deepStrictEqual(problemsOf("formatter-order"), []);
+	});
+
+	it("names a published file whose name is no namespace name (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("unindexable"), [
+			"unindexable: src/Blob-Store.ts is published, but its name is no namespace name; rename it in PascalCase",
+			"unindexable: src/Blob.cache.ts is published, but its name is no namespace name; rename it in PascalCase",
+			"unindexable: src/Blob_Store.ts is published, but its name is no namespace name; rename it in PascalCase",
 		]);
+	});
+
+	it("names a .tsx module the index leaves out when the wildcard publishes .tsx files (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("tsx-modules"), ["tsx-modules: src/View.tsx is missing from src/index.ts"]);
+	});
+
+	it("does not ask for a file the wildcard does not publish", () => {
+		assert.deepStrictEqual(problemsOf("unpublished"), []);
 	});
 
 	it("names a line of the index that is no namespace export (positive control)", () => {

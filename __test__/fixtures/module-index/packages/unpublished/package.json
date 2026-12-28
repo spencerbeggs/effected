@@ -1,0 +1,11 @@
+{
+	"name": "unpublished",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./Draft": null,
+		"./internal/*": null,
+		"./*": "./src/*.ts"
+	}
+}

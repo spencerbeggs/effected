@@ -1,0 +1,1 @@
+{ "name": "@effected/renamed-module", "private": true, "exports": { ".": "./src/index.ts", "./foo": "./src/Foo.ts", "./bar": { "import": "./src/Bar.ts" }, "./Walk": "./src/Walk.ts", "./*": "./src/*.ts" } }

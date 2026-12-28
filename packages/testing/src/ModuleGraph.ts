@@ -270,9 +270,9 @@ export class ModuleGraph {
 	};
 
 	/**
-	 * `effect` for a core Effect module's subpath (`effect/Schema`), and any other specifier as it is. A module loads
-	 * the same whether it names the root or the subpath, so "reaches only effect" holds for both; a grouped subpath
-	 * (`effect/http`) is a wider dependency and keeps its name.
+	 * `effect` for a core Effect module's subpath (`effect/Schema`), and any other specifier as it is. The root and
+	 * the subpath name the same dependency, so "reaches only effect" holds for both; a grouped subpath (`effect/http`)
+	 * is a wider dependency and keeps its name.
 	 */
 	static readonly foldCoreModule = (specifier: string): string => (CORE_MODULE.test(specifier) ? "effect" : specifier);
 

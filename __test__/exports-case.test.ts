@@ -1,6 +1,6 @@
 /**
  * No package has two subpaths that differ only in case: on a case-insensitive file system (macOS, Windows) the files
- * the build writes for them are one.
+ * the build writes for them are one. And a converted package gives a module file no key but its own name.
  *
  * @remarks
  * A package's subpaths are its source `exports` keys, plus `./<name>` for each module file `"./*"` would publish:
@@ -11,8 +11,12 @@
  * not a subpath. `"."` is written out as `index`, so it is compared as `./index`, and `src/Index.ts` collides with it.
  *
  * The rule: two different subpaths, extension left off, that are equal after `toLowerCase()`. The bundler's
- * `exports-case-collision` folds export keys the same way; this gate adds the module files and needs no build. The
- * fixtures under `__test__/fixtures/exports-case/` hold the gate to what it must reject.
+ * `exports-case-collision` folds export keys the same way; this gate adds the module files and needs no build.
+ *
+ * The second rule: in a converted package, an explicit key whose target is a module file directly in `src/`, one that
+ * starts with an uppercase letter, is `./<FileName>`. The build publishes such a file under the explicit key alone, so
+ * any other key takes away the subpath the file's name promises. The fixtures under `__test__/fixtures/exports-case/`
+ * hold the gate to what it must reject.
  */
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -52,6 +56,17 @@ const subpathsOf = (exports: Record<string, unknown>, files: ReadonlyArray<strin
 	});
 	return [...keys, ...modules];
 };
+
+/** One sentence for each explicit key that publishes a module file of `src/` under another name than the file's. */
+const renamedModules = (pkg: KitPackage): ReadonlyArray<string> =>
+	Object.entries((pkg.manifest.exports ?? {}) as Record<string, unknown>).flatMap(([key, value]) => {
+		if (!pkg.converted || key.includes("*")) return [];
+		return stringsIn(value).flatMap((target) => {
+			const [, file, name] = /^\.\/src\/((\p{Lu}[^/]*)\.tsx?)$/u.exec(target) ?? [];
+			if (name === undefined || /\.(?:d|test)$/.test(name) || key === `./${name}`) return [];
+			return [`${pkg.name}: "${key}" names the module file src/${file}, whose key is "./${name}"`];
+		});
+	});
 
 /** One sentence for each collision in a package. */
 const violations = (pkg: KitPackage): ReadonlyArray<string> => {
@@ -99,7 +114,7 @@ describe("the exports-case check", () => {
 	};
 
 	it("holds every fixture package", () => {
-		assert.strictEqual(fixtures.size, 5);
+		assert.strictEqual(fixtures.size, 6);
 	});
 
 	it("accepts a clean package", () => {
@@ -129,6 +144,32 @@ describe("the exports-case check", () => {
 	});
 });
 
+describe("the module-key check", () => {
+	const fixtures = new Map(kitPackages(FIXTURES).map((pkg) => [pkg.name, pkg]));
+	const renamedIn = (name: string): ReadonlyArray<string> => {
+		const pkg = fixtures.get(name);
+		assert.isDefined(pkg, `no fixture package ${name}`);
+		return renamedModules(pkg);
+	};
+
+	it("names an explicit key that is not its module file's name (positive control)", () => {
+		assert.deepStrictEqual(renamedIn("@effected/renamed-module"), [
+			'@effected/renamed-module: "./foo" names the module file src/Foo.ts, whose key is "./Foo"',
+			'@effected/renamed-module: "./bar" names the module file src/Bar.ts, whose key is "./Bar"',
+		]);
+	});
+
+	it("accepts a special entry over a lowercase file", () => {
+		assert.deepStrictEqual(renamedIn("@effected/clean"), []);
+	});
+
+	it("reads no package that is not converted", () => {
+		const pkg = fixtures.get("@effected/renamed-module");
+		assert.isDefined(pkg);
+		assert.deepStrictEqual(renamedModules({ ...pkg, converted: false }), []);
+	});
+});
+
 describe("the kit's subpaths", () => {
 	const packages = kitPackages();
 
@@ -136,5 +177,10 @@ describe("the kit's subpaths", () => {
 		assert.strictEqual(packages.length, workspace, "the listing must reach every package");
 		assert.deepStrictEqual(packages.flatMap(violations), [], "rename one of the two");
 		console.log(`exports-case: ${packages.length} packages are held`);
+	});
+
+	it("name each module file of a converted package by its own name", () => {
+		assert.strictEqual(packages.length, workspace, "the listing must reach every package");
+		assert.deepStrictEqual(packages.flatMap(renamedModules), [], "give the file its own name as its key, or none");
 	});
 });

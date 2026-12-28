@@ -111,7 +111,7 @@ export interface Reached {
 	readonly via: ReadonlyArray<string>;
 	/** One such chain for each file that imports it, `via` first. */
 	readonly chains: ReadonlyArray<ReadonlyArray<string>>;
-	/** Whether it names a kit module whose package closes it with a `null` export target. */
+	/** Whether it names a kit module its package closes with `null`, or one the build publishes no key for. */
 	readonly refused: boolean;
 }
 
@@ -122,10 +122,21 @@ export interface ReachOptions {
 	readonly root?: string;
 }
 
+/** Whether the build writes the pattern `key` out as one key per module file, as it does `"./*": "./src/*.ts"`. */
+const isSourceWildcard = (key: string, value: unknown): boolean =>
+	/^\.\/(?:[^*]+\/)?\*$/.test(key) && typeof value === "string" && /^\.\/(?:[^*]+\/)?\*\.tsx?$/.test(value);
+
+/** A name the build publishes by source wildcard: a file directly in the directory, starting with an uppercase letter. */
+const WILDCARD_NAME = /^\p{Lu}[^/]*$/u;
+
 /**
  * The target `exports` gives `key`: its own entry, else the `*` pattern with the longest prefix that matches, a tie
  * going to the longer pattern as Node has it. `null` closes the key, and `undefined` means nothing names it. Source
  * manifests write each target as a string or `null`.
+ *
+ * @remarks
+ * A source wildcard answers `null` for a name the build would not publish, though the workspace link resolves it: the
+ * `*` spans `/` in Node, and the bundler's `expandWildcardExports` takes only {@link WILDCARD_NAME}.
  */
 const exportTarget = (exports: Readonly<Record<string, unknown>>, key: string): string | null | undefined => {
 	let target = exports[key];
@@ -139,15 +150,16 @@ const exportTarget = (exports: Readonly<Record<string, unknown>>, key: string): 
 		if (pattern === undefined) return undefined;
 		const [prefix = "", suffix = ""] = pattern.split("*");
 		const value = exports[pattern];
-		target =
-			typeof value === "string" ? value.replace("*", key.slice(prefix.length, key.length - suffix.length)) : value;
+		const match = key.slice(prefix.length, key.length - suffix.length);
+		if (isSourceWildcard(pattern, value) && !WILDCARD_NAME.test(match)) return null;
+		target = typeof value === "string" ? value.replace("*", match) : value;
 	}
 	return target === null || typeof target === "string" ? target : undefined;
 };
 
 /**
- * Resolves an `@effected/` specifier to the source file the workspace link loads, `null` when its package closes it.
- * A specifier that resolves to no file throws.
+ * Resolves an `@effected/` specifier to the source file the workspace link loads, `null` when its package does not
+ * publish it. A specifier that resolves to no file throws.
  */
 const kitResolver = (root: string): ((specifier: string, importer: string) => string | null) => {
 	const packages = new Map(kitPackages(root).map((pkg) => [pkg.name, pkg]));
@@ -268,12 +280,35 @@ export const deniedReach = (pkg: KitPackage, entry: string): ReadonlyArray<Denie
 	});
 };
 
+/** A module file `"./*"` publishes: the file's name in `src/`, and that name without its extension. */
+export interface PublishedModule {
+	readonly name: string;
+	readonly file: string;
+}
+
 /**
- * The modules of `pkg` its index must leave out, to be imported by subpath: each PascalCase `src/*.ts` whose own graph
+ * The modules the `"./*"` export of `pkg` publishes, by the rule of the bundler's `expandWildcardExports`: each file
+ * directly in `src/` that has the wildcard's extension and starts with an uppercase letter, declaration files and tests
+ * aside. A file whose own subpath another key closes or answers with another file is none.
+ */
+export const publishedModules = (pkg: KitPackage): ReadonlyArray<PublishedModule> => {
+	const exports = (pkg.manifest.exports ?? {}) as Readonly<Record<string, unknown>>;
+	return readdirSync(join(pkg.dir, "src"), { withFileTypes: true })
+		.filter((entry) => !entry.isDirectory())
+		.map((entry) => entry.name)
+		.sort()
+		.flatMap((file) => {
+			const name = /^(\p{Lu}.*)\.tsx?$/u.exec(file)?.[1];
+			if (name === undefined || /\.(?:d|test)$/.test(name)) return [];
+			return exportTarget(exports, `./${name}`) === `./src/${file}` ? [{ name, file }] : [];
+		});
+};
+
+/**
+ * The modules of `pkg` its index must leave out, to be imported by subpath: each published module whose own graph
  * reaches a denied dependency.
  */
 export const subpathOnlyModules = (pkg: KitPackage): ReadonlyArray<string> =>
-	readdirSync(join(pkg.dir, "src"))
-		.flatMap((file) => /^([A-Z][A-Za-z0-9]*)\.ts$/.exec(file)?.[1] ?? [])
-		.filter((module) => deniedReach(pkg, join(pkg.dir, "src", `${module}.ts`)).length > 0)
-		.sort();
+	publishedModules(pkg)
+		.filter(({ file }) => deniedReach(pkg, join(pkg.dir, "src", file)).length > 0)
+		.map(({ name }) => name);

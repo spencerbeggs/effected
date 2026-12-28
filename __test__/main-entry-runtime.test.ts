@@ -21,13 +21,15 @@ import { reach } from "./support/reach.js";
 const REACH_FIXTURES = join(ROOT, "__test__", "fixtures", "reach");
 const GATE_FIXTURES = join(ROOT, "__test__", "fixtures", "main-entry-runtime");
 
-/** The entry files allowed to load runtime-specific modules, by path under `packages/`, each with why. */
+/**
+ * The main entries allowed to load runtime-specific modules, by path under `packages/`, each with why.
+ *
+ * @remarks
+ * Only main entries are walked, so only they are listed. `cli-kit/src/ui.ts`, the `./ui` entry, renders to a Node
+ * terminal; it needs no exemption, and cli-kit's main entry stays held.
+ */
 const EXEMPT: ReadonlyMap<string, string> = new Map([
 	["github-actions/src/index.ts", "a GitHub Action runs on Node"],
-	[
-		"cli-kit/src/ui.ts",
-		"the ./ui subpath entry renders to a Node terminal; it is no main entry, and cli-kit's main entry stays held",
-	],
 	["cli/src/index.ts", "a tool package, which runs on Node"],
 	["mcp/src/index.ts", "a tool package, which runs on Node"],
 	["engine/src/index.ts", "a tool package, which runs on Node"],
@@ -223,7 +225,7 @@ describe("the main-entry check", () => {
 	};
 
 	it("holds every fixture package", () => {
-		assert.strictEqual(fixtures.size, 9);
+		assert.strictEqual(fixtures.size, 10);
 	});
 
 	it("accepts a clean package", () => {
@@ -269,6 +271,13 @@ describe("the main-entry check", () => {
 			"@effected/via-internal reaches @effected/provider/internal/secret, which its package does not export: packages/via-internal/src/index.ts",
 		]);
 	});
+
+	it('names a kit file "./*" resolves in the workspace and the build does not publish (positive control)', () => {
+		assert.deepStrictEqual(violationsOf("@effected/via-nested"), [
+			"@effected/via-nested reaches @effected/provider/sub/Nested, which its package does not export: packages/via-nested/src/index.ts",
+			"@effected/via-nested reaches @effected/provider/lower, which its package does not export: packages/via-nested/src/index.ts",
+		]);
+	});
 });
 
 describe("the kit's main entries", () => {
@@ -284,7 +293,7 @@ describe("the kit's main entries", () => {
 			[],
 			"an exempt entry names no file",
 		);
-		// Seven of the eight exempt entries are main entries; `cli-kit/src/ui.ts` is not one.
+		assert.strictEqual(EXEMPT.size, 7);
 		assert.strictEqual(held.length, workspace - 7);
 		console.log(`main-entry-runtime: ${held.length} of ${packages.length} main entries are held`);
 	});

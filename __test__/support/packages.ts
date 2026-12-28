@@ -38,7 +38,10 @@ export const kitPackages = (root: string = ROOT): ReadonlyArray<KitPackage> =>
 		});
 
 const COMMENT = /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
-const NAMESPACE_EXPORT = /^export \* as ([A-Za-z_$][\w$]*) from "\.\/([^"/]+)\.js";$/;
+/** The names a module of a converted package may have: PascalCase, letters and digits only. */
+export const MODULE_NAME = /^[A-Z][A-Za-z0-9]*$/;
+
+const NAMESPACE_EXPORT = /^export \* as ([A-Z][A-Za-z0-9]*) from "\.\/([^"/]+)\.js";$/;
 
 /**
  * The module names of an index that holds only `export * as X from "./X.js"` lines, comments and blank lines aside;
