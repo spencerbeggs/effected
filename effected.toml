@@ -1,0 +1,6 @@
+#:schema https://raw.githubusercontent.com/spencerbeggs/effected/main/schemas/1.0/config.json
+
+# The kit's build defaults. A package's own effected.toml merges over them.
+[package.build]
+declarations = "modules"
+pureCalls = true

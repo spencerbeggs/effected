@@ -19,9 +19,10 @@ export interface ModuleGraphOptions {
 	readonly read?: ModuleGraphRead;
 	/**
 	 * The extension a relative `.js` specifier is read as. Unset, a specifier is read as written, which is right for a
-	 * built `dist` graph; `".ts"` walks `src/`, whose imports name the `.js` they compile to.
+	 * built `dist` graph; `".ts"` walks `src/`, whose imports name the `.js` they compile to, and `".d.ts"` walks a
+	 * built package's declaration files.
 	 */
-	readonly extension?: ".ts";
+	readonly extension?: ".ts" | ".d.ts";
 	/** Whether a dynamic `import("<literal>")` is an edge. Defaults to `true`; `false` walks the static graph alone. */
 	readonly dynamic?: boolean;
 	/**

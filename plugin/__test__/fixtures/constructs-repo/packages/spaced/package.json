@@ -1,0 +1,16 @@
+{
+	"name": "@effected/spaced",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./testing": "./src/testing.ts"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"peerDependencies": {
+		"effect": "^4.0.0"
+	}
+}

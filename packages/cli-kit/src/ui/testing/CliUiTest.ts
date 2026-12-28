@@ -1,5 +1,5 @@
-// Root and ./ui types are named through the package's own name, so the emitted ui-testing.d.ts imports them rather
-// than carrying copies a consumer's own layers and screens could not satisfy.
+// Root and ./ui types are named through the package's own name, and the emitted declarations import their own
+// modules, so a consumer's own layers and screens satisfy these signatures.
 import type * as Cli from "@effected/cli-kit";
 import type { KeyName, LiveHandle, LiveOptions, Screen, ScreenControl } from "@effected/cli-kit/ui";
 import type { ColorLevel } from "@effected/env";

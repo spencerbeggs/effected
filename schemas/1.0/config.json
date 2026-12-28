@@ -95,6 +95,56 @@
 					"description": "Runs the declaration pass and, with it, the meta pass. false is for JS-only artifacts; meta = false disables only the API model.",
 					"default": true
 				},
+				"declarations": {
+					"type": "string",
+					"enum": [
+						"rollup",
+						"modules"
+					],
+					"title": "Declarations mode",
+					"description": "How the published .d.ts files are laid out: rolled up per entry, or one per source module so entries share their declarations. modules refuses bundle, bundledPackages and bundleNodeModules.",
+					"default": "rollup",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"One .d.ts per entry, self-contained unless it only re-exports names of the index.",
+								"One .d.ts per source module, so entries share their declarations. Refuses bundle, bundledPackages and bundleNodeModules."
+							]
+						}
+					}
+				},
+				"pureCalls": {
+					"anyOf": [
+						{
+							"type": "boolean"
+						},
+						{
+							"type": "object",
+							"properties": {
+								"exclude": {
+									"type": "array",
+									"description": "Source modules whose calls stay unmarked, as paths relative to the package.",
+									"examples": [
+										[
+											"src/Registry.ts"
+										]
+									],
+									"items": {
+										"type": "string"
+									}
+								}
+							},
+							"required": [
+								"exclude"
+							],
+							"additionalProperties": false,
+							"title": "Pure calls",
+							"description": "Marks every module's calls but those of the modules named in exclude."
+						}
+					],
+					"description": "Marks each call the published JavaScript binds while it loads as pure, so a consumer's bundler can drop the ones it never uses. true marks every module but no loose file. A call made for its effect, such as register(x), Object.assign(target, ...) or Object.defineProperty(target, ...) in an initializer, is dropped too when its binding is unused: name its module in a table's exclude. A class whose fields read an imported namespace's properties, such as a Schema.Class with Schema.String fields, is still kept by a bundler that treats a property read as an effect.",
+					"default": false
+				},
 				"define": {
 					"type": "object",
 					"additionalProperties": {

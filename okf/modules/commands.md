@@ -43,10 +43,10 @@ sources:
     resource: ../../packages/telemetry/src/SpanVeil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T00:49:25Z
 x-okfit-integrity:
   generated:
-    body: 747022907c126d69
+    body: b124bb026b7293bc
 ---
 
 # @effected/commands
@@ -843,8 +843,9 @@ that cannot start reported through `error`; a throw also reads as absence).
   `windowsVerbatimArguments` through for a `cmd.exe /d /s /c` argv),
   `nodeRunOnceHost` (all of these, with `Date.now`, an `Atomics.wait`
   sleep and a 96-bit `crypto.randomBytes` nonce), and `ModuleResolver`.
-  A type re-exported from both entries must not `{@link}` a symbol only
-  `.` exports. It is a subpath so its `node:` imports never reach `.`;
+  A type re-exported from both entries can `{@link}` a symbol only `.`
+  exports, because [the build checks links against one model of the whole
+  package](bundler.md#links-checked-against-the-finished-model). It is a subpath so its `node:` imports never reach `.`;
   `__test__/entrypoints.test.ts` pins that `.` reaches neither `node-sync`
   nor any `node:` import,[^entrypoints-test] per
   [the second-entrypoint decision](../decisions/second-published-entrypoint.md).
@@ -1323,9 +1324,8 @@ The stop of a timed-out or over-limit child is one more span at Debug,
 Build through `pnpm build --filter @effected/commands`, never the raw
 script. The bundler's default config carries the narrow `_base` suppression for the
 synthesized class-factory bases; never widen it. A genuine
-`ae-unresolved-link` warning is fixed, not suppressed: a schema-declared
-field and a shape-interface member are not `{@link}` targets, so spell them
-in backticks.
+`ae-unresolved-link` warning is fixed, not suppressed: correct the link, or
+spell the name in backticks.
 
 ## Consumers
 

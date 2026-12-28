@@ -150,19 +150,19 @@ snapshot test here uses `expect` for the snapshot alone. `okf/modules/cli-kit.md
   loads them as values (held by `boundary.test.ts`); a missing peer in an interactive run is a defect
   naming both, never a silent fallback.
 - **The ui declarations name the root by its package name.** `src/ui/**`
-  imports root types as `import type * as Cli from "@effected/cli-kit"`, and
-  `effected.toml` keeps `@effected/cli-kit` and `@effected/cli-kit/ui` external
-  (`dtsExternals`), so `ui.d.ts` imports the root instead of inlining a copy
-  a consumer's root layers could not satisfy —
+  imports root types as `import type * as Cli from "@effected/cli-kit"`, never
+  a value, held by `boundary.test.ts`. The build publishes one `.d.ts` per
+  module, so `CliTheme` is declared once and a consumer's root layers satisfy
+  `CliUi.run` —
   `@./okf/decisions/ui-declarations-reference-the-root-by-name.md` — Load
-  when: touching `effected.toml`, an entrypoint, or a root type a ui
-  signature names. API Extractor's per-module pass cannot read those
-  entries, so `declarations.test.ts` stands in for it: the built exports
-  match the source and the pinned reviewed lists, every export carries a
-  release tag, nothing is left unexported, and a consumer compiled against
-  `dist/prod/npm/pkg` resolves `CliTheme` from the root. `tsdocLinks.test.ts` keeps
-  `{@link}` targets resolvable. The two "could not harvest per-module source
-  locations" build warnings are those entries and are accepted.
+  when: touching an entrypoint, or a root type a ui signature names.
+  `declarations.test.ts` pins the built files: the exports match the source and
+  the pinned reviewed lists, each type the entries share is declared once, the
+  ui entries name nothing a consumer cannot import, every export carries a
+  release tag, and a consumer compiled against `dist/prod/npm/pkg` resolves
+  `CliTheme` from the root. `tsdocLinks.test.ts` keeps `{@link}` targets
+  resolvable. The package has no `effected.toml`, and a clean build has no
+  warnings.
 - **`CliUi.live` is a scoped live view over a `Stream`, not a screen.** It folds
   events into state in a fiber of the caller's scope and draws runs: a run begins
   at `isStart` (or where an optional `begins(event, before, after)` says, for a

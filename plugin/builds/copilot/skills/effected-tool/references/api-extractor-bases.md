@@ -86,6 +86,14 @@ and the declared-dependency condition for third-party types.
 > `{@link}` resolves **only to symbols the entry point exports, under the name it
 > exports them by**. Everything else is a backtick span.
 
+The table is for `declarations = "rollup"`, the default. With `"modules"` the
+build checks links itself: an overloaded or merged name resolves bare, a link
+to the root resolves from `./testing`, a `Schema.Class` field resolves, and the
+warning reads `The @link reference could not be resolved: "X.y", in the comment
+of "Z"`.
+[link-resolution.md](api-extractor-bases/link-resolution.md#with-per-module-declarations)
+has the rules.
+
 Read the diagnostic rather than pattern-matching on "unresolved":
 
 | Diagnostic says | Means | Fix |
@@ -96,7 +104,7 @@ Read the diagnostic rather than pattern-matching on "unresolved":
 | *"does not have an export"* | No selector ever will | Link through the exported const (`{@link Walker.ascend}`), else backticks |
 | *"not supported yet by the resolver"* | The resolver cannot follow the declaration | Backticks |
 
-Backticks are the only answer for an inherited member (`SemVer.make`), a
+Under a rollup, backticks are the only answer for an inherited member (`SemVer.make`), a
 `Schema.Class` field, a symbol you only `import type` from another package, a
 module-private const, and a root-only symbol linked from a second entry
 point's module.
@@ -111,8 +119,8 @@ Two traps that report on the wrong line:
   `tsdoc-escape-right-brace` and `tsdoc-malformed-inline-tag` warnings below
   the comment. Rejoin the span; never escape the braces.
 
-`issues.json`'s `line` indexes the generated `.d.ts`, not your source, so find a
-`tsdoc-*` or `ae-unresolved-link` defect by its text.
+`issues.json`'s `line` can name a neighbouring declaration, and a dead link may
+carry none, so find a `tsdoc-*` or `ae-unresolved-link` defect by its text.
 
 Before you fix any `ae-unresolved-link`, `tsdoc-at-sign-in-word` or
 `tsdoc-code-span-missing-delimiter`, load
@@ -122,17 +130,19 @@ wrong selector or an escaped brace costs a full build cycle to discover.
 
 ## Entry points
 
-Each entry point in `exports` is its own API Extractor pass and its own closed
+With `declarations = "rollup"` each entry point in `exports` is its own closed
 surface. **Re-export from a second entry point (`./testing`, `./node`) every
-kit type its own signatures name**; "already exported from `.`" never satisfies
-that entry point's gate. A bin-only package (`exports` only
+type its own signatures name**; "already exported from `.`" never satisfies
+that entry point's gate. With `"modules"` a type any entry exports satisfies
+all of them, so a second entry that names the root's types needs no config. A bin-only package (`exports` only
 `"./package.json"`) fails with `Cannot merge zero API models`: set
 `[package.build] emitDts = false`, never a fake `index.ts`.
 
 Before you add a second subpath, make one import its own root's types, or
 build a bin-only package, load [entry-points.md](api-extractor-bases/entry-points.md):
-the self-import pattern needs three parts together (`dtsExternals`, an
-entry-scoped suppression and a declaration test), and two alone hide a real
+`declarations = "modules"` is the first fix to try. A package that must stay on
+the rollup needs the self-import pattern's three parts together (`dtsExternals`,
+an entry-scoped suppression and a declaration test), and two alone hide a real
 leak.
 
 ## Reading the gate
@@ -151,9 +161,9 @@ dollar-alias names that look like a defect and are not.
 ## Additional resources
 
 - [references/class-factory-bases.md](api-extractor-bases/class-factory-bases.md) — why the `_base` suppression is principled (the emitted `.d.ts`), the factory kinds it is proven on, the retired `@public X_base` idiom and the grep for packages that override the default, the internal-type-on-a-signature leak, third-party generics, and the type-argument leak with its diagnostic. Load when: a forgotten-export names a type that is not `X_base`, a reviewer challenges the suppression, a recursive class or `Context.Service` seems to need an annotation, or you find a `@public X_base` const.
-- [references/link-resolution.md](api-extractor-bases/link-resolution.md) — every way a name fails the export rule, member-reference selectors for merged names, const-only namespace members, the four backtick-only cases, the overload index selector and its probe table, selector-keyword member names, `tsdoc-at-sign-in-word` and `tsdoc-code-span-missing-delimiter`. Load when: the build reports `ae-unresolved-link` or a `tsdoc-*` code, you add an overload to an exported function, or you write a `{@link}` to a field, an inherited member or another package's type.
-- [references/entry-points.md](api-extractor-bases/entry-points.md) — a second entry point's own surface with a worked example, the three-part self-import pattern, and the bin-only `emitDts = false` shape. Load when: adding or reviewing a subpath export, a subpath's gate reports a forgotten export the root already exports, or a build fails with `Cannot merge zero API models`.
-- [references/reading-the-gate.md](api-extractor-bases/reading-the-gate.md) — the four rules for trusting `issues.json`, the `.d.ts`-relative line numbers and the dollar-alias names in built declarations. Load when: deciding whether a package build passed, a build looks flaky, or you are about to report a gate result.
+- [references/link-resolution.md](api-extractor-bases/link-resolution.md) — every way a name fails the export rule, member-reference selectors for merged names, const-only namespace members, the four backtick-only cases, the overload index selector and its probe table, selector-keyword member names, `tsdoc-at-sign-in-word` and `tsdoc-code-span-missing-delimiter`, and what `declarations = "modules"` changes. Load when: the build reports `ae-unresolved-link` or a `tsdoc-*` code, you add an overload to an exported function, or you write a `{@link}` to a field, an inherited member or another package's type.
+- [references/entry-points.md](api-extractor-bases/entry-points.md) — per-module declarations as the fix for entries whose types meet, a second entry point's own surface under a rollup with a worked example, the three-part self-import pattern, and the bin-only `emitDts = false` shape. Load when: adding or reviewing a subpath export, a subpath's gate reports a forgotten export the root already exports, or a build fails with `Cannot merge zero API models`.
+- [references/reading-the-gate.md](api-extractor-bases/reading-the-gate.md) — the four rules for trusting `issues.json`, how far to trust a line number and the dollar-alias names in built declarations. Load when: deciding whether a package build passed, a build looks flaky, or you are about to report a gate result.
 
 ## Related pages
 

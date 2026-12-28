@@ -1,20 +1,21 @@
 // packages/bundler/src/passes/build-target-groups.ts
 import type { DescendError } from "@effected/walker";
 import type { PlatformError } from "effect";
-import { Effect, FileSystem, Path } from "effect";
+import { Effect, FileSystem, Option, Path } from "effect";
 import type { InputOptions, Plugin } from "rolldown";
-import type { CopyEntry } from "../config/BuildConfig.js";
+import type { CopyEntry, DeclarationsMode, WarningSuppressionRule } from "../config/BuildConfig.js";
 import { packageNameOf, resolveBundledSiblings, siblingPaths } from "../dts/bundled-siblings.js";
 import { analyzeReexportBarrel, collectExportNames, renderReexportStub } from "../dts/reexport-stub.js";
 import { writeDtsEmitTsconfig } from "../dts/resolved-tsconfig.js";
 import { extractAmbientDts } from "../entries/ambient-dts.js";
 import type { PackageJsonLike } from "../entries/extract.js";
-import type { BuildConfigError } from "../errors.js";
+import { BuildConfigError } from "../errors.js";
 import type { ControlBytes } from "../internal/control-bytes.js";
 import { describeControlBytes } from "../internal/control-bytes.js";
 import type { TargetGroupRef } from "../manifest/emit-manifest.js";
 import { emitManifest } from "../manifest/emit-manifest.js";
 import type { DualExports, ExeRewrite } from "../manifest/transform.js";
+import { createMessageSuppressor } from "../meta/message-suppressor.js";
 import type { BuildCollector, PassKind } from "../report/collector.js";
 import { buildMetricsPlugin } from "../report/metrics-plugin.js";
 import type { PassTracking } from "../report/progress.js";
@@ -25,15 +26,27 @@ import { bundlePatterns, bundledEverywhere } from "./bundled-deps.js";
 import { cjsDefaultInterop } from "./cjs-default-interop.js";
 import { escapeControlsPlugin } from "./escape-controls-plugin.js";
 import type { NormalizedLooseFile } from "./loose-files.js";
+import type { TrimmedModule, WrittenModules } from "./module-tree.js";
+import { declarationsOnly, foreignOriginOf, trackSharedModules } from "./module-tree.js";
 import { nodeBuiltinDefaultInterop } from "./node-builtin-default-interop.js";
+import { pureCallsPlugin } from "./pure-calls-plugin.js";
 import { stampVersions } from "./stamp-versions.js";
 import { copyAmbientDts, copyPublicDir } from "./sync-public.js";
-import type { BuildFormat, BuildGroupSpec, BuildPlatform } from "./target-groups.js";
+import type {
+	BuildFormat,
+	BuildGroupSpec,
+	BuildPlatform,
+	DerivedDtsPassOptions,
+	DtsPassOptions,
+} from "./target-groups.js";
 import {
 	declarationsDirFor,
 	deriveDeclarationsPassOptions,
 	deriveDtsPassOptions,
+	deriveModuleDtsPassOptions,
 	deriveTargetGroupOptions,
+	moduleDtsPasses,
+	moduleJsPartitions,
 	outDirFor,
 } from "./target-groups.js";
 import type { InlinedPackage } from "./third-party-licenses.js";
@@ -65,8 +78,9 @@ export interface CssOptions {
  * only — an option this override omits is simply absent for this partition, not inherited
  * from the base build (partition 0 in `buildTargetGroups`). Callers that want a base-build
  * value to also apply to an override must pass it again explicitly. An override can
- * therefore depend on NOT inheriting the base build's externals. `entry` is a subset of the package's
- * entries (`entryName -> source path`).
+ * therefore depend on NOT inheriting the base build's externals. The exception is `declarations: "modules"`:
+ * partitions without an `outSubdir` that run as one pass use the union of their externals, the base build's included.
+ * `entry` is a subset of the package's entries (`entryName -> source path`).
  * @public
  */
 export interface EntryOverride {
@@ -143,6 +157,14 @@ export interface BuildTargetGroupsOptions {
 	 * false — this builder targets Node libraries where readable output is preferred.
 	 */
 	readonly minify?: boolean | undefined;
+	/**
+	 * Marks the calls each published chunk binds while it loads as pure, in every partition, but not a loose file's. A
+	 * chunk holding a module of `exclude`, a path relative to `cwd`, is left as it is, and so is one with a source map,
+	 * which only a dev group writes.
+	 */
+	readonly pureCalls?: { readonly exclude: ReadonlyArray<string> } | undefined;
+	/** Rules that put a `pure-calls-exclude-unmatched` warning in the report's suppressed bucket. */
+	readonly suppressWarnings?: ReadonlyArray<WarningSuppressionRule> | undefined;
 	/** Top-level `package.json` keys deleted from every emitted manifest, after the standard stripping. */
 	readonly drop?: ReadonlyArray<string> | undefined;
 	/** Top-level string keys written over every emitted manifest after `drop`; `name` is carried by each group. */
@@ -220,6 +242,15 @@ export interface BuildTargetGroupsOptions {
 	 * `copyPublicDir` still run. Defaults to `true` (current two/three-pass behavior).
 	 */
 	readonly emitDts?: boolean | undefined;
+	/**
+	 * How the published declarations are laid out. `"rollup"`, the default, bundles one `.d.ts` per entry. `"modules"`
+	 * writes one per source module into `pkg/`, in one pass over the entries of every partition that has no `outSubdir`,
+	 * and runs neither the per-entry rollups nor the separate `declarations/` pass. It inlines no package, so do not
+	 * combine it with `bundle`, `bundledPackages` or `bundleNodeModules`; `Bundler.build` refuses them. The build fails
+	 * `BuildConfigError` when a declaration needs the types of another package the manifest does not declare, and
+	 * when partitions on different platforms trim a module they share.
+	 */
+	readonly declarations?: DeclarationsMode | undefined;
 }
 
 /**
@@ -247,7 +278,7 @@ const copyEntriesFor = (
 /**
  * Run tsdown.build() per TargetGroup. Composable so the escape hatch gets multi-group too.
  *
- * Each group runs TWO passes to the SAME outDir:
+ * Each group of a `"rollup"` build runs TWO passes to the SAME outDir:
  *  1. JS pass — per-module JS (`unbundle: true`, `dts: false`), with the `emitManifest` plugin
  *     and the `public/` copy. Default `clean: true` gives it a fresh outDir.
  *  2. dts pass — bundled declarations only (`unbundle: false`, `dts: { dtsOnly: true }` (`emitDtsOnly` below rolldown-plugin-dts 0.30),
@@ -266,6 +297,10 @@ const copyEntriesFor = (
  * which `npm pack` then strips, breaking the "self-contained" promise `bundleNodeModules`
  * already makes. Scoped to that flag alone; every other build's JS pass is unaffected.
  *
+ * With `declarations: "modules"` the partitions that can share a JS pass do (see `moduleJsPartitions`), and one unbundled
+ * declaration pass over every partition's entries follows them (see `moduleDtsPasses`). That pass writes declarations
+ * alone, so the `.cjs` is the JS pass's own.
+ *
  * The bundler's own reads and writes (the manifest, the tsconfigs, the stubs, `public/`) go through `FileSystem` and
  * `Path`; tsdown always works on the host disk. A tsdown rejection is a defect, carrying the thrown value.
  * @public
@@ -280,6 +315,16 @@ export const buildTargetGroups: (
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
 	const { dirname, isAbsolute, join, relative, sep } = path;
+	const perModule = options.declarations === "modules";
+	/** The whole source subtree of an `outSubdir` partition, from its one barrel entry. */
+	const subtreeOf = (entry: Record<string, string>): ReadonlyArray<string> => {
+		const srcDir = dirname(Object.values(entry)[0] ?? "");
+		return [
+			`${srcDir}/**/*.{ts,tsx,mts,cts}`,
+			`!${srcDir}/**/*.{test,spec}.{ts,tsx,mts,cts}`,
+			`!${srcDir}/**/*.d.{ts,cts,mts}`,
+		];
+	};
 	const build: TsdownBuild =
 		options.build ?? ((yield* Effect.promise(() => import("tsdown"))).build as unknown as TsdownBuild);
 	const publicDir = join(options.cwd, "public");
@@ -366,6 +411,21 @@ export const buildTargetGroups: (
 	// A package inlined only by `bundle` everywhere leaves the emitted manifest; the JS pass holds its code.
 	const bundled = bundledEverywhere(options.bundle, options.overrides ?? []);
 
+	// A module is known to rolldown by its real path.
+	const packageDir = yield* fs.realPath(options.cwd).pipe(Effect.orElseSucceed(() => options.cwd));
+	const pureCalls = options.pureCalls;
+	const unmatchedExcludes = new Set(pureCalls?.exclude);
+	const markPureCalls = (): ReadonlyArray<Plugin> =>
+		pureCalls === undefined
+			? []
+			: [
+					pureCallsPlugin({
+						packageDir,
+						exclude: pureCalls.exclude,
+						onExcluded: (path) => unmatchedExcludes.delete(path),
+					}),
+				];
+
 	for (const group of options.groups) {
 		// One set per group: every partition writes into the group's pkg/, and the last pass writes the whole set.
 		const licensesFound = new Map<string, InlinedPackage>();
@@ -383,7 +443,7 @@ export const buildTargetGroups: (
 		if (collector !== undefined) collector.registerGroup(group.id, Object.keys(options.entry));
 
 		// Partition 0 is the base (options-level config); the rest come from options.overrides.
-		const partitions: ReadonlyArray<EntryOverride> = [
+		const configured: ReadonlyArray<EntryOverride> = [
 			{
 				entry: options.entry,
 				...(options.format !== undefined ? { format: options.format } : {}),
@@ -395,6 +455,89 @@ export const buildTargetGroups: (
 			},
 			...(options.overrides ?? []),
 		];
+		const partitions = perModule ? moduleJsPartitions(configured) : configured;
+		const writtenModules: WrittenModules = new Map();
+		const trimmedModules: Array<TrimmedModule> = [];
+		const declaredModules = new Set<string>();
+		const sharedModules = (entry: Record<string, string>, outSubdir: string | undefined, outDir: string) =>
+			trackSharedModules({
+				cwd: options.cwd,
+				path,
+				entries: Object.keys(entry)
+					.map((name) => (outSubdir === undefined ? name : `${outSubdir}/${name}`))
+					.join(", "),
+				written: writtenModules,
+				fileKey: (fileName) => relative(groupOutDir, join(outDir, fileName)),
+				onTrimmed: (trimmed) => trimmedModules.push(trimmed),
+			});
+		const refuseTrimmed = Effect.suspend(() => {
+			const [trimmed] = trimmedModules;
+			return trimmed === undefined
+				? Effect.void
+				: Effect.fail(
+						new BuildConfigError({
+							path: "overrides",
+							reason: `"${trimmed.module}" is shared by two entry partitions that do not build together, because their platform or css differs or one has an outSubdir: entries ${trimmed.passes[0]}, and entries ${trimmed.passes[1]}. The second build's copy lacks ${trimmed.missing.join(", ")}, which the first needs. Give both partitions the same platform and css, or move the shared exports to modules only one of them uses.`,
+						}),
+					);
+		});
+
+		// One declaration build into `outDir`: a rollup of one entry, or a whole per-module tree.
+		const declare = (
+			dts:
+				| DerivedDtsPassOptions
+				| (Omit<DtsPassOptions, "entry"> & { readonly entry: Record<string, string> | ReadonlyArray<string> }),
+			outDir: string,
+			deps: Record<string, unknown>,
+			modulePlugins: () => ReadonlyArray<Plugin> = () => [],
+		): Effect.Effect<unknown> => {
+			const hasCjs = dts.format.includes("cjs");
+			return tsdown({
+				config: false,
+				cwd: options.cwd,
+				entry: dts.entry,
+				outDir,
+				format: dts.format,
+				platform: dts.platform,
+				sourcemap: dts.sourcemap,
+				unbundle: dts.unbundle,
+				...(hasCjs && !perModule && dts.isProd && options.minify === true ? { minify: true } : {}),
+				clean: false,
+				fixedExtension: dts.fixedExtension,
+				dts: dts.dts,
+				define: dts.define,
+				...timingChecks,
+				...instrument(group.id),
+				...deps,
+				// A per-module pass drops every JS chunk and leaves the JS pass's files alone. A rollup keeps them: it
+				// runs declarations-only, but for dual format tsdown still RE-EMITS the
+				// `.cjs` JS chunk in this pass, overwriting the JS pass's `.cjs` (verified): this pass writes the
+				// published one, bundled into a single file per entry. So it takes what decides that file's
+				// bytes from the JS pass: `minify` above (tsdown applies it to no declaration), the stamp that keeps an
+				// inlined package's own version, the pure marks, and the interop plugins whose footer belongs on the FINAL
+				// `.cjs`. Fresh interop instances per build — rolldown plugin factories are not safe to
+				// reuse across builds; the stamp holds only a cache of the versions it read.
+				plugins: [
+					...modulePlugins(),
+					...(hasCjs && !perModule ? [stampPlugin, nodeBuiltinDefaultInterop(), cjsDefaultInterop()] : []),
+					...(options.extraPlugins ?? []),
+					...(hasCjs && !perModule ? markPureCalls() : []),
+					escapeControls(outDir),
+					...metricsPlugins(group.id, "dts", hasCjs),
+				],
+				// tsdown emits the `.d.cts` from a build of its own that takes no `plugins`.
+				...(hasCjs
+					? {
+							inputOptions: (
+								input: InputOptions,
+								_format: unknown,
+								{ cjsDts }: { readonly cjsDts: boolean },
+							): InputOptions =>
+								cjsDts ? { ...input, plugins: [input.plugins, ...modulePlugins(), escapeControls(outDir)] } : input,
+						}
+					: {}),
+			});
+		};
 
 		for (let p = 0; p < partitions.length; p++) {
 			const part = partitions[p];
@@ -436,18 +579,11 @@ export const buildTargetGroups: (
 			// broken alias targets. Globbing over the barrel's source directory ships every file.
 			// The barrel source is the single value in `part.entry` (e.g. `./src/runtime/index.tsx`);
 			// its `dirname` is the sub-package root (`./src/runtime`). The dts pass below keeps the
-			// single named barrel entry so it still rolls up one bundled `<subdir>/index.d.ts`.
+			// single named barrel entry so it still rolls up one bundled `<subdir>/index.d.ts`; a per-module
+			// declaration pass takes the glob too, so its files match these.
 			//
 			// Test/declaration files are excluded so they do not emit into the runtime output.
-			const srcDir = dirname(Object.values(part.entry)[0] ?? "");
-			const jsEntry =
-				part.outSubdir !== undefined
-					? [
-							`${srcDir}/**/*.{ts,tsx,mts,cts}`,
-							`!${srcDir}/**/*.{test,spec}.{ts,tsx,mts,cts}`,
-							`!${srcDir}/**/*.d.{ts,cts,mts}`,
-						]
-					: js.entry;
+			const jsEntry = part.outSubdir !== undefined ? subtreeOf(part.entry) : js.entry;
 
 			// Manifest is emitted ONCE per group, by the base partition's JS pass, covering the
 			// whole package's exports with per-entry dual conditions.
@@ -459,7 +595,8 @@ export const buildTargetGroups: (
 						...(options.set !== undefined ? { set: options.set } : {}),
 						...(options.manifestVersion !== undefined ? { version: options.manifestVersion } : {}),
 						sourceDir: options.cwd,
-						dual: options.dualExports ?? js.format.includes("cjs"),
+						// The base's own format: a joined partition may hold one format of several.
+						dual: options.dualExports ?? options.format?.includes("cjs") ?? false,
 						emitDts: options.emitDts !== false,
 						bundled,
 						...(options.subdirExports !== undefined ? { subdirExports: options.subdirExports } : {}),
@@ -517,7 +654,9 @@ export const buildTargetGroups: (
 						...(manifestPlugin ? [manifestPlugin] : []),
 						...(js.format.includes("cjs") ? [nodeBuiltinDefaultInterop(), cjsDefaultInterop()] : []),
 						...(options.extraPlugins ?? []),
+						...markPureCalls(),
 						escapeControls(partOutDir),
+						...(perModule ? [sharedModules(part.entry, part.outSubdir, partOutDir)] : []),
 						// The cjs branch above installs cjsDefaultInterop(), which makes rolldown's
 						// MIXED_EXPORTS warning moot for this pass — suppress it wherever that footer
 						// lands (here, the dts pass, and a cjs loose file) and nowhere else.
@@ -525,6 +664,8 @@ export const buildTargetGroups: (
 					],
 				}),
 			);
+
+			yield* refuseTrimmed;
 
 			const dtsNeverBundle = [...(partExternals ?? []), ...(partDtsExternals ?? [])];
 
@@ -537,6 +678,8 @@ export const buildTargetGroups: (
 			// dts-derived meta pass and has nothing to do once the dts pass itself is off. An empty
 			// entry map would otherwise cause tsdown to throw "No input files".
 			if (options.emitDts === false || Object.keys(dts.entry).length === 0) continue;
+			// A per-module build declares every partition's entries together, after this loop.
+			if (perModule) continue;
 
 			// The dts pass's bundling posture tracks the JS pass's. There are three cases:
 			//
@@ -651,48 +794,7 @@ export const buildTargetGroups: (
 							}
 							continue;
 						}
-						yield* tsdown({
-							config: false,
-							cwd: options.cwd,
-							entry: { [entryName]: entrySource },
-							outDir: partOutDir,
-							format: dts.format,
-							platform: dts.platform,
-							sourcemap: dts.sourcemap,
-							unbundle: dts.unbundle,
-							...(js.minify && dts.format.includes("cjs") ? { minify: true } : {}),
-							clean: false,
-							fixedExtension: dts.fixedExtension,
-							dts: dts.dts,
-							define: dts.define,
-							...timingChecks,
-							...instrument(group.id),
-							...dtsDeps,
-							// The dts pass runs declarations-only, but for dual format tsdown still RE-EMITS the
-							// `.cjs` JS chunk in this pass, overwriting the JS pass's `.cjs` (verified): this pass writes the
-							// published one, bundled into a single file per entry. So it takes what decides that file's bytes
-							// from the JS pass: `minify` above (tsdown applies it to no declaration), the stamp that keeps an
-							// inlined package's own version, and the interop plugins whose footer belongs on the FINAL
-							// `.cjs`. Fresh interop instances per entry-build — rolldown plugin factories are not safe to
-							// reuse across builds; the stamp holds only a cache of the versions it read.
-							plugins: [
-								...(dts.format.includes("cjs") ? [stampPlugin, nodeBuiltinDefaultInterop(), cjsDefaultInterop()] : []),
-								...(options.extraPlugins ?? []),
-								escapeControls(partOutDir),
-								...metricsPlugins(group.id, "dts", dts.format.includes("cjs")),
-							],
-							// tsdown emits the `.d.cts` from a build of its own that takes no `plugins`.
-							...(dts.format.includes("cjs")
-								? {
-										inputOptions: (
-											input: InputOptions,
-											_format: unknown,
-											{ cjsDts }: { readonly cjsDts: boolean },
-										): InputOptions =>
-											cjsDts ? { ...input, plugins: [input.plugins, escapeControls(partOutDir)] } : input,
-									}
-								: {}),
-						});
+						yield* declare({ ...dts, entry: { [entryName]: entrySource } }, partOutDir, dtsDeps);
 					}
 				}),
 			);
@@ -758,6 +860,47 @@ export const buildTargetGroups: (
 							text: `Could not emit per-module declarations for API Extractor diagnostics: ${String(err)}`,
 						});
 					}
+				});
+			}
+		}
+
+		const modulePasses = perModule && options.emitDts !== false ? moduleDtsPasses(configured) : [];
+		if (modulePasses.length > 0) {
+			yield* timed(
+				group.id,
+				"dts",
+				Effect.forEach(modulePasses, (pass) => {
+					const outDir = pass.outSubdir !== undefined ? join(groupOutDir, pass.outSubdir) : groupOutDir;
+					const dts = deriveModuleDtsPassOptions({
+						group: group.id,
+						cwd: options.cwd,
+						version: options.version,
+						entry: pass.entry,
+						tsconfigPath: dtsEmitTsconfigPath,
+						devManifest: options.devManifest,
+						format: pass.format,
+						...(options.define !== undefined ? { define: options.define } : {}),
+					});
+					return declare(
+						pass.outSubdir !== undefined ? { ...dts, entry: subtreeOf(pass.entry) } : dts,
+						outDir,
+						pass.neverBundle.length > 0 ? { deps: { neverBundle: pass.neverBundle } } : {},
+						() => [
+							declarationsOnly((id) => declaredModules.add(id)),
+							sharedModules(pass.entry, pass.outSubdir, outDir),
+						],
+					);
+				}),
+			);
+			yield* refuseTrimmed;
+			// Another package's declarations land in this one's tree: under pkg/node_modules/, which npm leaves out of the
+			// tarball, so the import of them dangles, or for a workspace link under a directory of their own.
+			const origins = yield* Effect.forEach(declaredModules, (id) => foreignOriginOf(packageDir, id));
+			const foreign = [...new Set(origins.flatMap(Option.toArray))].sort();
+			if (foreign.length > 0) {
+				return yield* new BuildConfigError({
+					path: "declarations",
+					reason: `the published declarations use types from ${foreign.map((name) => `"${name}"`).join(", ")}, which package.json does not declare as a runtime dependency, and declarations = "modules" cannot inline another package. Declare it in dependencies or peerDependencies, or set declarations = "rollup".`,
 				});
 			}
 		}
@@ -844,5 +987,17 @@ export const buildTargetGroups: (
 		// every group, every build path (dev/prod, front door AND self-hosting escape hatches).
 		if (ambient.length > 0) yield* copyAmbientDts({ ambient, srcCwd: options.cwd, outDir: groupOutDir });
 		yield* tracker?.done(group.id) ?? Effect.void;
+	}
+
+	// Every group builds the same modules, so an exclude that named none is said once, once every pass has run.
+	const anchor = options.groups[0]?.id;
+	if (collector === undefined || anchor === undefined) return;
+	const suppressor = createMessageSuppressor(options.suppressWarnings ?? []);
+	for (const path of unmatchedExcludes) {
+		const code = "pure-calls-exclude-unmatched";
+		const text = `pureCalls.exclude names "${path}", which is no module the build wrote, so it leaves nothing unmarked. Name a source file relative to the package, such as "src/Registry.ts", or remove it.`;
+		const entry = { source: "config", level: "warn", code, text } as const;
+		if (suppressor.matches(code, text)) collector.recordSuppressed(anchor, entry);
+		else collector.recordWarning(anchor, entry);
 	}
 });

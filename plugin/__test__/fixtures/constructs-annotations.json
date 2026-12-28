@@ -9,5 +9,14 @@
 			"intent": "mint a runner OIDC token",
 			"implements": "demo.IdentityToken"
 		}
+	},
+	"spaced": {
+		"File": "read a whole file, download a file",
+		"Git": "read a repository's state",
+		"Lock": "hold a file against other processes",
+		"Npm": "query the npm registry",
+		"Npm.layer": { "implements": "spaced.Git.layer" },
+		"Doubles": "in-memory test doubles",
+		"layer": "every live service at once"
 	}
 }

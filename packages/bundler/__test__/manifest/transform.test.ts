@@ -395,6 +395,11 @@ describe("transformExports — built-path (./dist/*.js) exports (#1259)", () => 
 			/Drop the `types` condition and write "\.\/foo": "\.\/dist\/foo\.js"/,
 		);
 	});
+	it("keeps a null pattern key as it is written", () => {
+		const map = { "./internal/*": null };
+		assert.deepStrictEqual(transformExports(map), map);
+		assert.doesNotThrow(() => assertBuildableConditionExports(map));
+	});
 	it("refuses a ./dist/*.js or ./src/*.ts pattern, bare or under a condition", () => {
 		assert.throws(() => transformExports({ "./*": "./dist/*.js" }), /exports\."\.\/\*".*pattern over build sources/);
 		assert.throws(() => transformExports({ "./*": "./src/*.ts" }), /pattern over build sources/);

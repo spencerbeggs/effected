@@ -18,7 +18,7 @@
  *    every entry, its CI-fatal entries at error level, before the first failure is re-raised (#1317)
  */
 
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -44,6 +44,7 @@ vi.mock("../../src/meta/api-extractor.js", () => ({
 		Effect.try({ try: () => (mockRunApiExtractor as (o: unknown) => void)(options), catch: (error) => error }),
 }));
 
+import { MetaGenerationError } from "../../src/errors.js";
 // Import AFTER the mock is set up.
 import type { GenerateMetaOptions } from "../../src/meta/generate.js";
 import { generateMeta } from "../../src/meta/generate.js";
@@ -81,6 +82,62 @@ function scaffold(): { cwd: string; dtsDir: string; aeInputDir: string } {
 	mkdirSync(aeInputDir, { recursive: true });
 	return { cwd, dtsDir, aeInputDir };
 }
+
+it.effect("a finished model that cannot be read fails the link check with a MetaGenerationError", () =>
+	Effect.gen(function* () {
+		const { cwd, dtsDir } = scaffold();
+		// The stub's model is an empty object.
+		const failure = yield* Effect.flip(
+			generateMeta({
+				cwd,
+				packageName: "@scope/fixture",
+				tsconfigPath: join(cwd, "tsconfig.json"),
+				dtsDir,
+				modelEntries: ["index"],
+				entries: { index: "index" },
+				exportPaths: { index: "." },
+				outMetaDir: join(cwd, "meta"),
+				localPaths: [],
+				tsdoc: { suppressWarnings: [], tagDefinitions: [] },
+			}),
+		);
+		assert.instanceOf(failure, MetaGenerationError);
+		assert.include(failure.reason, "could not be read to check its links");
+	}).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("a failed entry's own error is raised when checking its links fails too", () =>
+	Effect.gen(function* () {
+		const original = new Error("the entry failed");
+		// `null` cannot be finished into a model, and `{}` can, though it cannot be read back.
+		for (const model of ["null", "{}"]) {
+			const { cwd, dtsDir } = scaffold();
+			mockRunApiExtractor.mockImplementationOnce((options: { apiJsonPath: string }) => {
+				writeFileSync(options.apiJsonPath, model, "utf-8");
+				throw original;
+			});
+			const codes: Array<string | undefined> = [];
+			const failure = yield* Effect.flip(
+				generateMeta({
+					cwd,
+					packageName: "@scope/fixture",
+					tsconfigPath: join(cwd, "tsconfig.json"),
+					dtsDir,
+					modelEntries: ["index"],
+					entries: { index: "index" },
+					exportPaths: { index: "." },
+					outMetaDir: join(cwd, "meta"),
+					localPaths: [],
+					tsdoc: { suppressWarnings: [], tagDefinitions: [] },
+					onMessage: ({ code }) => codes.push(code),
+				}),
+			);
+			assert.strictEqual<unknown>(failure, original);
+			assert.deepStrictEqual(codes, ["link-check-failed"]);
+			assert.deepStrictEqual(readdirSync(join(cwd, "meta")), []);
+		}
+	}).pipe(Effect.provide(NodeServices.layer)),
+);
 
 describe("generateMeta — two-input split wiring", () => {
 	beforeEach(() => {

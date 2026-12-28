@@ -1682,3 +1682,66 @@ describe("buildTargetGroups loose files and notices", () => {
 		}
 	}, 30_000);
 });
+
+describe('buildTargetGroups with declarations "modules"', () => {
+	it("runs one JS pass and one declaration pass over the union, and leaves the .cjs to the JS pass", async () => {
+		const calls: Array<{
+			readonly entry: Record<string, string>;
+			readonly format: ReadonlyArray<string>;
+			readonly unbundle: boolean;
+			readonly clean: boolean;
+			readonly dts: unknown;
+			readonly minify?: boolean;
+			readonly deps?: unknown;
+			readonly inputOptions?: unknown;
+			readonly plugins: ReadonlyArray<{ readonly name?: string }>;
+		}> = [];
+		const run = async (options: Partial<BuildTargetGroupsOptions>) => {
+			calls.length = 0;
+			await runBuildTargetGroups({
+				cwd: "/abs/pkg",
+				version: "1.0.0",
+				entry: { index: "./src/index.ts", "bin/cli": "./src/bin.ts" },
+				tsconfigPath: "/abs/none/tsconfig.json",
+				groups: [{ id: "npm", name: "base" }],
+				devManifest: "preserve",
+				format: ["esm", "cjs"],
+				minify: true,
+				externals: ["ext"],
+				emitDeclarations: true,
+				build: (async (config: (typeof calls)[number]) => {
+					calls.push(config);
+				}) as never,
+				...options,
+			});
+			return calls.filter((call) => call.dts !== false);
+		};
+		const pluginNames = (call: (typeof calls)[number] | undefined) => call?.plugins.map((plugin) => plugin.name);
+
+		const overrides = [{ entry: { node: "./src/node.ts" }, format: ["esm", "cjs"], dtsExternals: ["types"] }] as const;
+		const modules = await run({ declarations: "modules", overrides });
+		assert.strictEqual(calls.length, 2);
+		assert.strictEqual(modules.length, 1);
+		const [js] = calls;
+		assert.deepStrictEqual(js?.entry, { index: "./src/index.ts", "bin/cli": "./src/bin.ts", node: "./src/node.ts" });
+		assert.strictEqual(js?.minify, true);
+		assert.strictEqual(js?.clean, true);
+		assert.include(pluginNames(js) ?? [], "savvy:emit-manifest");
+		const [pass] = modules;
+		assert.deepStrictEqual(pass?.entry, { index: "./src/index.ts", node: "./src/node.ts" });
+		assert.deepStrictEqual(pass?.format, ["esm", "cjs"]);
+		assert.strictEqual(pass?.unbundle, true);
+		assert.strictEqual(pass?.clean, false);
+		assert.isUndefined(pass?.minify);
+		assert.deepStrictEqual(pass?.deps, { neverBundle: ["ext", "types"] });
+		assert.isFunction(pass?.inputOptions);
+		assert.deepStrictEqual(pluginNames(pass), [
+			"effected:declarations-only",
+			"effected:shared-modules",
+			"effected:escape-controls",
+		]);
+
+		// `emitDts: false` turns the pass off in this mode too.
+		assert.deepStrictEqual(await run({ declarations: "modules", emitDts: false }), []);
+	});
+});

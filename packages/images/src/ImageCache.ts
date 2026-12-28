@@ -1,5 +1,5 @@
-// Root types are named through the package's own name, so the emitted cache.d.ts imports them from "@effected/images"
-// (kept external by dtsExternals) instead of carrying copies.
+// Root types are named through the package's own name, and the emitted ImageCache.d.ts imports the root's own modules,
+// never copies.
 
 import type * as Images from "@effected/images";
 import { sealSpan } from "@effected/telemetry";

@@ -75,7 +75,7 @@ Mechanics → `okf/modules/workspace.md`, `okf/conventions/build-through-turbo-o
 
 **Workspace links resolve to `src/`.** There is no dev build and no `prepare`, so a sibling never needs building before a typecheck or a test. Only tests that read their own `dist` build first, through `vitest.setup.ts`.
 
-**The config is `effected.toml`, and only a few packages need one** (keys → `okf/interfaces/effected-toml.md`). Within a tier the first file found is the only one read: root `.config/effected.toml`, then `effected.toml`; package `.config/effected.toml`, then `effected.toml`, then `lib/configs/effected.toml`. The package tier merges over the root: objects per key, arrays and scalars replace.
+**The config is `effected.toml`: the root file sets the kit's build defaults, and only `plugin`, `pnpm-plugin-effected` and `testing` carry their own** (keys → `okf/interfaces/effected-toml.md`). The defaults are `declarations = "modules"`, one published `.d.ts` per source module, and `pureCalls = true`; a package that inlines another package sets `declarations = "rollup"` → `okf/decisions/per-module-declarations-are-the-kit-default.md`. Within a tier the first file found is the only one read: root `.config/effected.toml`, then `effected.toml`; package `.config/effected.toml`, then `effected.toml`, then `lib/configs/effected.toml`. The package tier merges over the root: objects per key, arrays and scalars replace.
 
 **The `effected` bin runs from source.** In a pnpm script or turbo task, `nodeOptions` in `pnpm-workspace.yaml` loads tsx. A direct run of `node_modules/.bin/effected` or `effected-mcp` registers tsx itself. Why → `okf/decisions/bundler-bootstraps-from-source.md`.
 

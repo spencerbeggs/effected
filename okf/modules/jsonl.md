@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T18:53:36Z
+  at: 2026-12-28T16:22:48Z
 x-okfit-integrity:
   generated:
-    body: afff9235cee16fdb
+    body: e8fb483c016a6984
 ---
 
 # `@effected/jsonl`
@@ -238,14 +238,13 @@ Module-per-concept, no barrels, no namespace objects. See `packages/jsonl/src/`:
   are logical (past any BOM), the service's own, so a cursor crosses between
   the two. Both return `Result`, failing `JournalNotFound` or an
   untranslated core `PlatformError`, and never throw.
-  `node.ts` names root types through `import type * as Jsonl from
-  "@effected/jsonl"`, and `effected.toml` keeps that import external in the
-  declarations (`dtsExternals`) and suppresses `ae-forgotten-export` for the
-  `node.d.ts` entry point only — the same arrangement as [cli's ui
+  `NodeJournalWatcher.ts` names root types through `import type * as Jsonl from
+  "@effected/jsonl"`, the same arrangement as [cli's ui
   declarations](../decisions/ui-declarations-reference-the-root-by-name.md).
-  The prod build's `_base` suppression now covers nine entries, one of them
-  `JournalWatcher_base`, and the one "could not harvest per-module source
-  locations" warning for `node` is accepted, as cli's are.
+  The package has no `effected.toml`: per-module declarations, the kit default,
+  declare each root type once, and the build itself records as suppressed the
+  root types that `node.d.ts` names and does not export. A clean build reports
+  no warnings.
 - **The errors**: `JsonlError.ts` — an eight-tag taxonomy (`MalformedLine`,
   `UnknownEvent`, `InvalidData`, `UnserializableData`, `TerminalViolation`,
   `JournalClosed`, `JournalNotFound`, `JournalResync`), each tag naming a

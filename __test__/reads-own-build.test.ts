@@ -38,15 +38,19 @@ const DIST_PROD = /dist\/prod|["'`]dist["'`]\s*,\s*["'`]prod["'`]/;
  */
 const NOT_A_BUILD_READ: ReadonlyMap<string, string> = new Map([
 	...[
+		"packages/bundler/__test__/e2e/annotated-suite.e2e.test.ts",
 		"packages/bundler/__test__/e2e/bundled-closure.e2e.test.ts",
 		"packages/bundler/__test__/e2e/ci-meta.e2e.test.ts",
 		"packages/bundler/__test__/e2e/copy-assets.e2e.test.ts",
+		"packages/bundler/__test__/e2e/declarations-modules.e2e.test.ts",
 		"packages/bundler/__test__/e2e/exe-only.e2e.test.ts",
 		"packages/bundler/__test__/e2e/inferred-any.e2e.test.ts",
 		"packages/bundler/__test__/e2e/kit-leaf.e2e.test.ts",
 		"packages/bundler/__test__/e2e/parity.e2e.test.ts",
+		"packages/bundler/__test__/e2e/pure-calls.e2e.test.ts",
 		"packages/bundler/__test__/e2e/runtime-subdir.e2e.test.ts",
 		"packages/bundler/__test__/e2e/sibling-inline.e2e.test.ts",
+		"packages/bundler/__test__/e2e/wildcard-exports.e2e.test.ts",
 		"packages/bundler/__test__/readme-example.test.ts",
 		"packages/bundler/__test__/report/issues-bytes.test.ts",
 	].map((file) => [file, "builds a fixture package into a scratch directory and reads that build"] as const),

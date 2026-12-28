@@ -44,12 +44,14 @@ It absorbs the synthesized `X_base` heritage types of Effect's class factories, 
 
 `pattern` is compiled as a JavaScript regular expression and tested against the message text, and it falls back to a plain substring only when it is not a valid one. So `.`, `(` and `?` are metacharacters: escape them (`'index\.d\.ts$'`) and use TOML's single-quoted literal strings so backslashes survive. A matched message is moved to `issues.json`'s `suppressed` bucket, counted in the build log, and can no longer fail CI.
 
+**A `pattern` for `ae-unresolved-link` depends on the layout.** With `declarations = "modules"` the text is the build's own, `The @link reference could not be resolved: "X.y", in the comment of "Z"`, so a pattern copied from API Extractor's message no longer matches.
+
 ### What is legitimate
 
 A suppression is a reviewed, human decision, with its reason in a comment beside the rule. An agent never adds one to make a build green. The cases that have earned one:
 
 - **The default `_base` rule.**
-- **A second entry point naming the root's types through the package's own name.** A subpath such as `./testing` imports `import type * as Root from "@scope/pkg"`, the package lists itself in `dtsExternals` so the subpath refers to the root's types instead of carrying copies, and API Extractor still reports the root types it reaches as forgotten from that entry. The rule is scoped to that entry and, where it can be, to the exact symbols, and a test over the built declarations pins what it would otherwise hide:
+- **With `declarations = "rollup"` only, a second entry point naming the root's types through the package's own name.** Try [`declarations = "modules"`](../api-extractor-bases/entry-points.md#with-per-module-declarations) first: it needs no rule. For a package that cannot use it, a subpath such as `./testing` imports `import type * as Root from "@scope/pkg"`, the package lists itself in `dtsExternals` so the subpath refers to the root's types instead of carrying copies, and API Extractor still reports the root types it reaches as forgotten from that entry. The rule is scoped to that entry and, where it can be, to the exact symbols, and a test over the built declarations pins what it would otherwise hide:
 
   ```toml
   [package.build]
