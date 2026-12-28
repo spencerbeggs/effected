@@ -73,6 +73,12 @@ describe("the re-export check", () => {
 		]);
 	});
 
+	it("names a namespace import that is exported again (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("namespace-again"), [
+			"namespace-again: src/Git.ts has a star re-export; only an entry file may",
+		]);
+	});
+
 	it("names a re-export in an internal file (positive control)", () => {
 		assert.deepStrictEqual(problemsOf("internal-re-export"), [
 			"internal-re-export: src/internal/deep/more.ts re-exports; internal files only declare",

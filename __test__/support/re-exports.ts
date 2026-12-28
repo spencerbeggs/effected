@@ -130,7 +130,10 @@ const reExports = (text: string): ReadonlyArray<ReExport> => {
 		for (const { local } of names) {
 			const imported = bindings.get(local);
 			if (imported === undefined) continue;
-			found.push({ star: false, specifier: imported.specifier, names: [imported.name] });
+			// A namespace passes on the whole file, however it is spelled.
+			found.push(
+				imported.name === "*" ? { star: true } : { star: false, specifier: imported.specifier, names: [imported.name] },
+			);
 		}
 	});
 	return found;
