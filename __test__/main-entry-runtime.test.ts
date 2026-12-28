@@ -57,13 +57,6 @@ const KNOWN: ReadonlyMap<string, { readonly specifiers: ReadonlyArray<string>; r
 			reason: "src/PendingChangesets.ts imports node:fs; src/ReleasePlan.ts also reaches workspaces' root",
 		},
 	],
-	[
-		"sbom",
-		{
-			specifiers: ["@sigstore/sign"],
-			reason: "src/SigstoreSigner.ts",
-		},
-	],
 	["store", { specifiers: ["@effect/sql-sqlite-node/SqliteClient"], reason: "src/Cache.ts" }],
 	[
 		"workspaces",
@@ -83,10 +76,7 @@ const PLATFORM_PACKAGES = [
 ];
 
 /** Third-party packages known to load Node modules, denied with or without a subpath. */
-const NODE_ONLY_PACKAGES = [
-	// Its build requires `crypto`, `os` and `http2`.
-	"@sigstore/sign",
-];
+const NODE_ONLY_PACKAGES: ReadonlyArray<string> = [];
 
 const BUILTINS: ReadonlySet<string> = new Set(builtinModules);
 
@@ -196,7 +186,6 @@ describe("the denied modules", () => {
 			"@effect/platform-node-shared/NodeStream",
 			"@effect/platform-bun",
 			"@effect/sql-sqlite-node",
-			"@sigstore/sign",
 			"path/posix",
 			"util/types",
 		]) {
@@ -208,7 +197,6 @@ describe("the denied modules", () => {
 			"@effect/platform-nodes",
 			"fsevents",
 			"@effected/fs",
-			"@sigstore/bundle",
 			"events-emitter/x",
 		]) {
 			assert.isFalse(isDenied(specifier), specifier);
