@@ -54,11 +54,11 @@ The build writes one explicit key per module into the emitted manifest, such as 
 - **It takes the files directly in that directory.** It skips `src/index.ts`, declaration files, `*.test.ts`, `*.test.tsx` and dotfiles.
 - **A file with another extension is left out, and nothing reports it.** `./src/*.ts` publishes no `.tsx` or `.mts` file. Give `.tsx` files their own pattern and an `.mts` file an explicit key.
 - **An explicit key over the same source wins.** `./testing` above is published once.
-- **A `null` key keeps its matches private:** `"./Draft*": null` hides `src/Draft.ts`.
+- **A `null` key keeps its matches private:** `"./Draft": null` hides `src/Draft.ts`. A `*` matches one or more characters, so `"./Draft*": null` hides `src/DraftVault.ts` and still publishes `src/Draft.ts`.
 - **Every published name starts with an uppercase letter.** A lowercase file fails the build. Move it to `internal/`, or give it an explicit key.
 - **These fail `BuildConfigError` too:** a pattern matching no module, a source two patterns publish, a module that is a symbolic link, a `X.json.ts` name, and two keys that differ only in case.
 
-Pair it with `declarations = "modules"`. Under `"rollup"` every module becomes an entry with a rollup of its own, and each carries a copy of the types it shares with the others.
+Pair it with `declarations = "modules"`. Under `"rollup"` every module becomes an entry with a rollup of its own, and each that declares something carries a copy of the types it shares with the others.
 
 **Two hand-written keys whose files differ only in case warn `exports-case-collision`** (`source: "config"`), since macOS and Windows hold them as one file. The key `.` counts as `./index`. Rename one.
 

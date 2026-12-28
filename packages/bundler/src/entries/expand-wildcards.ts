@@ -142,7 +142,8 @@ const caseCollisions = (exports: unknown): ReadonlyArray<readonly [string, strin
  *
  * @remarks
  * `src/index.ts`, declaration files, tests and dotfiles are no modules. A module is left out when an explicit key names
- * its source, and when Node would answer its subpath by another key, so `"./Draft*": null` keeps `src/Draft.ts` private.
+ * its source, and when Node would answer its subpath by another key, so `"./Draft": null` keeps `src/Draft.ts` private.
+ * A `*` matches one or more characters: `"./Draft*": null` covers `src/DraftVault.ts` and not `src/Draft.ts`.
  * Only a bare string with one `*` in place of a whole file name, under a key whose last segment is `*`, is expanded. Any
  * other `*` stays as written, for the manifest transform to refuse or pass through.
  *

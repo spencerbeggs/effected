@@ -34,7 +34,7 @@ The authority for every key is `PackageBuildConfig` (the `[package.build]` table
 
 - A turbo cache hit replays a clean log verbatim and restores `issues.json` with it; `generatedAt`, not the log or the file's mtime, says whether a build ran. Before you say a build ran, load [reading-issues.md](building-a-package/reading-issues.md).
 - A crashed build can leave every bucket empty, identical to a clean gate; only `buildOk` tells them apart. Before you say a build passed, load [reading-issues.md](building-a-package/reading-issues.md).
-- Two entries that share a class ship two copies of it under the default `declarations = "rollup"`, and a consumer cannot pass one for the other. Before you add a second entry, load [effected-toml.md](building-a-package/effected-toml.md#choosing-a-declaration-layout).
+- Two entries whose own signatures name one class ship two copies of it under the default `declarations = "rollup"`, and a consumer cannot pass one for the other. Before you add a second entry, load [effected-toml.md](building-a-package/effected-toml.md#choosing-a-declaration-layout).
 - A `"./*": "./src/*.ts"` export publishes every module of the directory, but leaves out a `.tsx` or `.mts` file without a word. Before you write one, load [outputs.md](building-a-package/outputs.md#one-export-per-module-with-a-wildcard).
 - A `suppressWarnings` list replaces the default `_base` rule rather than adding to it. Before you set `suppressWarnings` in `effected.toml`, load [effected-toml.md](building-a-package/effected-toml.md).
 - `copy = [{ from = "../../schemas", to = "schemas" }]` nests as `pkg/schemas/schemas/...`; a directory keeps its own basename. Before you write a `copy` entry, load [outputs.md](building-a-package/outputs.md).

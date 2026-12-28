@@ -39,10 +39,10 @@ sources:
     resource: ../../packages/bundler/src/action/validation-codes.ts
 generated:
   by: "claude-code/sonnet-5.5"
-  at: 2026-12-28T00:36:12Z
+  at: 2026-12-28T00:49:25Z
 x-okfit-integrity:
   generated:
-    body: 848bdf8cfb49e416
+    body: e3523db5ddf77849
 ---
 
 # effected.toml: the build config's tables, defaults and discovery
@@ -107,7 +107,7 @@ An override's `entries` is required and each must be a canonical export path, `"
 
 `declarations` decides what a consumer's TypeScript reads. The default is the bundler's; [the kit's root config sets `"modules"`](../decisions/per-module-declarations-are-the-kit-default.md).
 
-- **`"rollup"` bundles one self-contained `.d.ts` per entry.** A type two entries reach is declared in each, and TypeScript refuses one copy of a class for the other when the class has a private member.
+- **`"rollup"` bundles one self-contained `.d.ts` per entry.** A type two entries reach is declared in each, and TypeScript refuses one copy of a class for the other when the class has a private member. An entry that only re-exports names the index exports is the exception: it is a stub that imports them from the index.
 - **`"modules"` writes one `.d.ts` per source module, which every entry imports.** A type is declared once. Under a dual `format` the `.cjs` and `.d.cts` files are one per module too.[^declarations]
 
 `"modules"` refuses, as `BuildConfigError`:
@@ -117,7 +117,7 @@ An override's `entries` is required and each must be a canonical export path, `"
 | a non-empty `bundle` or `bundledPackages`, or `bundleNodeModules = true` | the key, such as `bundle` or `overrides[1].bundle` | before any pass |
 | two export keys naming one source file | `exports."<key>"` | before any pass |
 | a type from a package that the manifest does not list in `dependencies` or `peerDependencies` | `declarations` | in the declaration pass |
-| two override partitions that trim a module they share, and cannot build together because their `platform` or `css` differs or one has an `outSubdir` | `overrides` | in the JS pass |
+| two override partitions that trim a module they share, and cannot build together because their `platform` or `css` differs or one has an `outSubdir` | `overrides` | after the JS pass or the declaration pass |
 
 A package that names its own root in a subpath's types (`import type * as Root from "@scope/pkg"`) needs `dtsExternals = ["@scope/pkg"]` only under `"rollup"`. `"modules"` follows that import to the root's module.
 
@@ -153,7 +153,7 @@ A `*` export key over a source pattern publishes one key per module. It is `pack
 - **Only a bare string `./<dir>/*.ts` or `./<dir>/*.tsx` under a key ending in `/*` expands.** `"./rules/*": "./src/rules/*.ts"` is one too. The emitted manifest lists each key it became in place of the pattern.
 - **It takes the files directly in the directory,** not those below it. `src/index.ts`, declaration files, `*.test.ts`, `*.test.tsx` and dotfiles are skipped.
 - **A file with another extension is left out and nothing says so.** `./src/*.ts` publishes no `.tsx` or `.mts` file. Give `.tsx` files a pattern of their own; `.mts` has none and needs an explicit key.
-- **An explicit key over the same source wins,** and the wildcard adds no second one. A `null` key keeps what it covers private, by Node's own matching: `"./Draft*": null` hides `src/Draft.ts`.
+- **An explicit key over the same source wins,** and the wildcard adds no second one. A `null` key keeps what it covers private, by Node's own matching: `"./Draft": null` hides `src/Draft.ts`. A `*` matches one or more characters, so `"./Draft*": null` hides `src/DraftVault.ts` and still publishes `src/Draft.ts`.
 - **Every published name starts with an uppercase letter,** so a module key cannot be mistaken for a special entry such as `./testing`. A lowercase file is refused; move it to `internal/`, or give it an explicit key.
 - **Refused as `BuildConfigError`:** a pattern that matches no module, a source two patterns publish, a module that is a symbolic link, a name such as `X.json.ts`, because the build reads a `.json` key as a data file, and two keys that differ only in case once a wildcard expanded.[^wildcards]
 

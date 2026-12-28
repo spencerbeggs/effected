@@ -27,6 +27,9 @@
 * Updated npm
 * Updated pnpm
 * Updated The release build reads no turbo remote cache, and its 120 cacheable tasks of 122 had already run on the release pull request
+* Updated @effected/commands
+* Updated @effected/memfs
+* Updated workspace
 
 ## 2026-12-27
 

@@ -59,7 +59,7 @@ Some rules no schema can state are checked after decoding and before any build w
 
 `declarations` decides what a consumer's TypeScript reads:
 
-- **`"rollup"`** bundles one self-contained `.d.ts` per entry. Two entries that reach one type each carry a copy of it, and TypeScript refuses one copy of a class for the other when the class has a private member.
+- **`"rollup"`** bundles one self-contained `.d.ts` per entry. Two entries that reach one type each carry a copy of it, and TypeScript refuses one copy of a class for the other when the class has a private member. An entry that only re-exports names the index exports is the exception: it is a stub that imports them from the index.
 - **`"modules"`** writes one `.d.ts` per source module, and the entries import them. Each type is declared once.
 
 **Pick `"modules"` when the package has more than one entry whose types meet**, such as a `./testing` that returns the root's service, or an entry per module. Keep `"rollup"` when the package inlines another package's code or types, or has one entry.
@@ -74,7 +74,7 @@ What `"modules"` refuses, each as a `BuildConfigError` naming the fix:
 - **`bundle`, `bundledPackages` or `bundleNodeModules`.** It cannot inline another package.
 - **Two export keys over one source file.** Drop one, or give it a module that re-exports the other.
 - **A published type from a package the manifest does not declare.** Declare it in `dependencies` or `peerDependencies`. The declaration pass finds this one, after the JS is built.
-- **Two overrides that share a module and cannot build together**, because their `platform` or `css` differs or one has an `outSubdir`. The build fails at `overrides` when one's copy of the module lacks an export the other needs.
+- **Two overrides that share a module and cannot build together**, because their `platform` or `css` differs or one has an `outSubdir`. The build fails at `overrides`, after a pass, when one's copy of the module lacks an export the other needs.
 
 What else changes: [the published files](outputs.md#the-files-each-declaration-layout-publishes), [the second-entry rules](../api-extractor-bases/entry-points.md#with-per-module-declarations) and [how a `{@link}` is checked](../api-extractor-bases/link-resolution.md#with-per-module-declarations).
 

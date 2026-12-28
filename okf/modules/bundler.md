@@ -39,10 +39,10 @@ sources:
     title: "The link check"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T00:36:12Z
+  at: 2026-12-28T00:49:25Z
 x-okfit-integrity:
   generated:
-    body: 9117dccefbaf7036
+    body: 1e0729519fab2335
 ---
 
 # @effected/bundler
@@ -196,7 +196,7 @@ The edge this leaves: **a sibling's public function whose return type its entry 
 - **Inherited members resolve** through the bases the model holds, an unexported `X_base` included. Where a base lies in another package the members cannot be known, so nothing is reported and a misspelling passes.
 - **A link to an item the model leaves out is dead:** a private or `@internal` item, or one no entry exports. A static that `Schema.Class` or another Effect factory gives a class is one the model does not hold.
 - **An item API Extractor renamed is found by its own name.** It writes an entity named like a global, such as `File`, as `File_2` in the model, in both layouts. The check reads `{@link File}` as `File_2` only when the entry exports `File` and not `File_2`.
-- **Known limit: an item exported under two names answers to one of them.** The model holds it once, so a link by the other name is reported.
+- **Known limit: an item exported under several names answers to the name it is declared under,** whatever the order of the exports, because the model holds it once. When that name is not among them, as in `export { impl as one, impl as two }`, no link resolves. An item exported under one new name answers to that name.
 - **A check that cannot read the model fails the build.** When the build has already failed it is a warning instead, `link-check-failed` (source `meta`), so it cannot hide the first failure. Links go unchecked when API Extractor stopped before it wrote every entry's model.
 
 ## Pure marks on the published JavaScript

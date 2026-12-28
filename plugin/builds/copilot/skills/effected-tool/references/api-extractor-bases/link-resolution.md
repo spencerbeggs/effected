@@ -29,18 +29,22 @@ pattern against this text.
 | a bare link to an overloaded function or a merged value and type | ambiguous | live |
 | a link with a kind or an overload index | must match one declaration | live when any declaration matches |
 | a root export, linked from `./testing` | dead | live, bare or as `@scope/pkg#Name` |
-| an export of `./testing`, linked by its path, `@scope/pkg/testing#Name` | looked up in the entry being built | looked up in that entry |
+| an export of `./testing`, linked by its path, `@scope/pkg/testing#Name` | dead: "Import paths are not supported" | looked up in that entry |
 | a `Schema.Class` field | dead | live |
 | a member inherited from a class or interface of this package | dead | live |
 | a static that Effect's factory gives a class, `{@link Foo.make}` | dead | dead: write backticks |
-| a private, `@internal` or unexported item | dead | dead |
+| a private member, or an `@internal` member or export | live | dead |
+| an item no entry exports | dead | dead |
 
 Four limits to know:
 
 - **A member inherited from another package's class is never reported,** right
   or wrong, because the model does not hold its members.
-- **An item exported under two names answers to one of them.** A link by the
-  other name is reported: link by the first, or write backticks.
+- **An item exported under several names answers to the name it is declared
+  under,** whatever the order of the exports. With
+  `export { impl as one, impl as two }` that name is not exported, so no link
+  resolves: write backticks. An item exported under one new name,
+  `export { Route as RestRoute }`, answers to that name.
 - **A name that is also a TypeScript global, such as `File`, is `File_2` in the
   model.** `{@link File}` still resolves, when the entry exports `File` and no
   `File_2`.

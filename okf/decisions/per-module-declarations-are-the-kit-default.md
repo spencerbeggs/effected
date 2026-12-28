@@ -29,15 +29,12 @@ sources:
   - id: modules-e2e
     resource: ../../packages/bundler/__test__/e2e/declarations-modules.e2e.test.ts
     title: The layout, compiled against by a consumer
-  - id: api-design
-    resource: the design of the kit's API rewrite, dated 2026-12-27
-    last_modified: 2026-12-27T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T00:36:12Z
+  at: 2026-12-28T00:49:25Z
 x-okfit-integrity:
   generated:
-    body: 9d569a34c636acfe
+    body: 8e8e62ea0316cbf8
 ---
 
 # Per-module declarations are the kit default
@@ -49,18 +46,18 @@ x-okfit-integrity:
 - `"rollup"` bundles one self-contained `.d.ts` per entry.
 - `"modules"` writes one `.d.ts` per source module, and each entry imports the ones it needs.
 
-Under a rollup, two entries that reach one type each carry a copy of it. That costs twice:
+Under a rollup, two entries that reach one type each carry a copy of it. An entry that only re-exports names the index exports is the exception: it is a stub that imports them. The copies cost twice:
 
 - **The copies are different types.** TypeScript refuses one copy of a class for the other when the class has a private member, so a value made through one entry does not fit a signature of another. [cli-kit's `./ui`](ui-declarations-reference-the-root-by-name.md) hit this first, and ten packages came to carry a self-name external and a scoped suppression to avoid it.
 - **The copies are large.** A consumer's subpath whose types came from its main entry carried about 8,000 lines of the main entry's declarations, and the consumer dropped the subpath.[^issue-1780]
 
-The kit is also moving to a public entry per module. A trial build of `github-actions` with 39 entries took 93.8 s with a rollup per entry, against 9.3 s with the entries it has.[^api-design]
+The kit is also moving to a public entry per module. In an unpublished design spike, `github-actions` built with 39 entries took 93.8 s with a rollup per entry, against 9.3 s with the entries it has. Those two timings come from that spike and are not a measurement of the kit: [the build-time measurement](../measurements/per-module-declarations-build-time.md) has the kit's own.
 
 ## Decision
 
 **The root `effected.toml` sets `declarations = "modules"`, so every kit package publishes one `.d.ts` per source module.**[^root-config] A type two entries reach is declared once, in its own module, and both entries name that declaration.[^modules-e2e]
 
-**The bundler's own default stays `"rollup"`.**[^build-config] The kit's config is the kit's, and a package outside the kit reads none of it. `"modules"` refuses builds that `"rollup"` accepts: one that inlines another package, two export keys over one source file, and declarations that name a package the manifest does not declare.[^bundler][^declaration-pass] A changed default would turn those builds red, and the new layout was to reach consumers in an ordinary, non-breaking release.[^api-design]
+**The bundler's own default stays `"rollup"`.**[^build-config] The kit's config is the kit's, and a package outside the kit reads none of it. `"modules"` refuses builds that `"rollup"` accepts: one that inlines another package, two export keys over one source file, and declarations that name a package the manifest does not declare.[^bundler][^declaration-pass] A changed default would turn those builds red, and the new layout was to reach consumers in an ordinary, non-breaking release.
 
 **A package that inlines another package sets `"rollup"` itself.** A tree with one file per module of the package's own has nowhere to put another package's declarations. Two packages do:
 
@@ -71,7 +68,7 @@ Both also set `pureCalls = false`, for the reasons their configs give.
 
 ## Alternatives rejected
 
-- **Keep a rollup per entry.** It is self-contained, and it can inline another package. It also declares a shared class once per entry, and its build grows with the number of entries. The workaround was carried by hand in each package that needed it: a type import of the package's own name, that name in `dtsExternals`, a suppression scoped to the entry, and a test over the built file to show the suppression hid nothing.
+- **Keep a rollup per entry.** It is self-contained, and it can inline another package. It also declares a shared class again in each entry whose signatures name it, and its build grows with the number of entries. The workaround was carried by hand in each package that needed it: a type import of the package's own name, that name in `dtsExternals`, a suppression scoped to the entry, and a test over the built file to show the suppression hid nothing.
 - **One rollup over all entries, sharing a chunk.** The issue suggested it.[^issue-1780] Rolldown puts the shared declarations in a sibling file named by a content hash, and neither which modules land in it nor its name is the same from one build to the next. Two builds of one source then publish different bytes, and the API model changes with them, which is why the rollup runs one build per entry.[^declaration-pass]
 - **Make `"modules"` the bundler's default.** See the Decision: it would refuse builds that pass today outside this repository.
 
@@ -92,4 +89,3 @@ Both also set `pureCalls = false`, for the reasons their configs give.
 [^build-config]: `packages/bundler/src/config/BuildConfig.ts`: `DeclarationsMode` and the key's decoding default.
 [^bundler]: `packages/bundler/src/Bundler.ts`: `validateDeclarations` and `assertOneKeyPerSource`.
 [^modules-e2e]: `packages/bundler/__test__/e2e/declarations-modules.e2e.test.ts`.
-[^api-design]: The design of the kit's API rewrite, dated 2026-12-27, which records the trial build, the kit default and the release order.
