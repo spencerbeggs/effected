@@ -1,8 +1,8 @@
 ---
 type: Convention
 title: One name per concept across the kit
-description: "Draft naming ruleset for the namespace-shaped API: one rule per concept, the spellings each rule retires, the number of members it touches and the Effect source it follows, with a recommendation for every choice the owner still has to approve."
-status: draft
+description: "Naming ruleset for the namespace-shaped API: one rule per concept, the spellings each rule retires, the number of members it touches, the Effect source it follows and the alternative each choice rejects."
+status: stable
 stale_after: "2027-06-28T00:00:00Z"
 tags:
   - architecture
@@ -17,6 +17,10 @@ sources:
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: "2026-12-28T00:00:00Z"
+  - id: owner-prefix-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2026-12-28T00:00:00Z"
   - id: effect-src
     resource: ../../.repos/effect/packages/effect/src
   - id: kit-src
@@ -25,10 +29,17 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-28T17:58:48Z
+  at: 2026-12-28T22:22:39Z
 x-okfit-integrity:
   generated:
-    body: 3f9cd561cae90d6b
+    body: 387446441c62de4f
+  verified:
+    by: human:spencer
+    at: 2026-12-28T21:58:33Z
+    content: c6cd5dd77af0fde8
+verified:
+  - by: human:spencer
+    at: 2026-12-28T21:58:33Z
 ---
 
 # One name per concept across the kit
@@ -41,9 +52,9 @@ namespace, so a function is a bare verb inside it (`AtomicFile.write`,
 (`SemVer.SemVer`).[^owner-ruling] Choose the clearest name, not the one that
 keeps a call site unchanged.[^owner-ruling]
 
-This ruleset is a draft. Convert no member by it until the owner has approved
-it. Each choice is listed under [Choices](#choices) with the recommendation
-first and the rejected alternative second.
+This ruleset is stable and conversions follow it. Each choice is listed under
+[Choices](#choices) with the form the rules take first and the rejected
+alternative second.
 
 Paths in the Effect column are relative to `packages/effect/src` at Effect
 4.2.2.[^effect-src] "Affected" counts the public members a rule renames.
@@ -171,7 +182,8 @@ missing here follows from its row in the tables.
 
 ## Choices
 
-Each entry is the recommendation, then the rejected alternative.
+Each entry is the recommendation, which the rules follow, then the rejected
+alternative.
 
 - **Text to model.**
   - Recommended: `parse` is the `Effect` form and `parseResult` the `Result`
@@ -273,6 +285,10 @@ Each entry is the recommendation, then the rejected alternative.
 - **`Runtime`.**
   - Recommended: `JsRuntime`.
   - Rejected: `RuntimeName`, because `Runtime` would still read as Effect's.
+- **Module prefixes.**
+  - Recommended: a type drops the prefix and an error class keeps it.
+  - Rejected: keep every prefix, because `Hash.HashInput` says it twice and the
+    function rule already drops it.
 - **Boolean positionals.**
   - Recommended: an options object, because the call site names each flag.
   - Rejected: keep a single trailing boolean, because the next flag then
@@ -281,20 +297,22 @@ Each entry is the recommendation, then the rejected alternative.
     Effect's `Latch.makeUnsafe(open)` does (`Latch.ts:164`), because
     `lfsInstall(true)` is the unreadable call this rule exists to prevent.
 
-## Open question: module prefixes on types and errors
+## Module prefixes on types and errors
+
+Inside a namespace:[^owner-prefix-ruling]
+
+- A type or schema drops its module prefix: `Hash.HashInput` becomes
+  `MessageDigest.Input`. Effect's `SemVer.Components` (`SemVer.ts:241`) and
+  `ByteSize.FormatOptions` (`ByteSize.ts:132`) have none.
+- An error class keeps it: `Store.StoreError` stays, as Effect's
+  `SemVer.SemVerError` (`SemVer.ts:73`) has one. Its tag equals its class name,
+  and a tag must be clear outside the namespace.
+- A union alias of errors drops it.
+- A type keeps the prefix when the short name is already taken in its module.
+- The options type of a module's one main operation is `Options`, and that of a
+  named operation is `<Operation>Options`.
 
 839 public names start with their module's name, and 98 of them are errors.
-The owner has not ruled on whether they keep that prefix inside a namespace.
-
-- Recommended: a type or schema drops the prefix and an error keeps it. So
-  `Hash.HashInput` becomes `MessageDigest.Input`, and `Store.StoreError` stays. Effect does both: `SemVer.Components` (`SemVer.ts:241`)
-  and `ByteSize.FormatOptions` (`ByteSize.ts:132`) have no prefix, and
-  `SemVer.SemVerError` (`SemVer.ts:73`) has one. An error keeps it because its
-  tag equals its class name and a tag must be clear outside the namespace. A
-  type also keeps the prefix when the short name is already taken in its module.
-- Rejected: keep every prefix, because `Hash.HashInput` says it twice and the
-  function rule already drops it.
-- Until the owner rules, a conversion renames no type for this reason.
 
 ## Names this ruleset leaves alone
 
@@ -332,6 +350,8 @@ even when a schema and a type share it.
     better developer experience ahead of unchanged call sites.
 [^owner-mount-ruling]: conversation with the repository owner, 2026-12-28: the
     `live` functions in `@effected/cli-kit` become `mount`.
+[^owner-prefix-ruling]: conversation with the repository owner, 2026-12-28:
+    module prefixes on types and errors, and the names of options types.
 [^effect-src]: `.repos/effect/packages/effect/src`, Effect 4.2.2. Each row
     names its file and line.
 [^kit-src]: `packages/*/src`.

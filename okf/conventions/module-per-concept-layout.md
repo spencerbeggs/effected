@@ -18,10 +18,10 @@ sources:
     resource: ../../__test__/import-cycles.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:05:51Z
+  at: 2026-12-28T22:22:39Z
 x-okfit-integrity:
   generated:
-    body: 71edb7ee9ab7d738
+    body: 2055943e13144a90
 ---
 
 # Module layout is module-per-concept, not kind-based folders
@@ -58,6 +58,12 @@ their own errors and, where relevant, their own service and layer,
 alongside `internal/` for what none of that is public.
 
 ## The exception: a part that `internal/` constructs
+
+A converted package declares such a part under `src/internal/`, and the
+concept's module re-exports it by name, as
+[the module shape](module-shape.md#module-files) says. It has no part file
+beside the concept. The rest of this section applies to a package that is not
+converted.
 
 When a module under `src/internal/` builds one of a concept's errors or its
 result, and the concept's file imports that module, keeping the class in the
