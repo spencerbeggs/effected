@@ -25,12 +25,8 @@
  * @packageDocumentation
  */
 
-export {
-	AtomicDirectory,
-	AtomicDirectoryError,
-	type AtomicDirectoryFiles,
-	type AtomicDirectoryOptions,
-} from "./AtomicDirectory.js";
+/** Atomic replacement of a whole directory over core `FileSystem`, staged in a sibling and renamed into place. */
+export * as AtomicDirectory from "./AtomicDirectory.js";
 export { AtomicFile } from "./AtomicFile.js";
 export type {
 	AtomicFileAbsent,
@@ -84,4 +80,8 @@ export {
 	type AtomicFileUpdateStep,
 } from "./AtomicFileUpdate.js";
 export { type AtomicFileOptions, AtomicFileWriteError, type AtomicFileWriteStep } from "./AtomicFileWrite.js";
-export { OpenFile } from "./OpenFile.js";
+/**
+ * What an open `FileSystem.File` can say about itself beyond core's interface: its descriptor, and where the operating
+ * system says it is.
+ */
+export * as OpenFile from "./OpenFile.js";
