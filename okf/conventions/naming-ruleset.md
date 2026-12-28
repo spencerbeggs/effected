@@ -13,6 +13,10 @@ sources:
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: "2026-12-27T00:00:00Z"
+  - id: owner-mount-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2026-12-28T00:00:00Z"
   - id: effect-src
     resource: ../../.repos/effect/packages/effect/src
   - id: kit-src
@@ -21,10 +25,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-28T17:30:58Z
+  at: 2026-12-28T17:58:48Z
 x-okfit-integrity:
   generated:
-    body: c8310029142a0b6a
+    body: 3f9cd561cae90d6b
 ---
 
 # One name per concept across the kit
@@ -67,6 +71,7 @@ Paths in the Effect column are relative to `packages/effect/src` at Effect
 | Throwing twin of a `Result` function | Suffix `Unsafe`: `parseResult` and `parseUnsafe`. No other public name ends in `Unsafe`. | 3. `CacheKey.of` is a throwing twin today and becomes `fromSegmentsUnsafe`, beside `fromSegments`. A throwing twin takes the same parameters as the `Result` form, so `fromSegmentsUnsafe` takes one array, not the rest arguments of `of`. `TerminalText.isUnsafe` and `replaceUnsafe` do not throw and become `isUnsafeCodePoint` and `replaceUnsafeCodePoints` | `SemVer.ts:384` `parseUnsafe`; `ByteSize.ts:252` `fromStringUnsafe` |
 | String codec constant and factory | Constant `FromString`, with default options. One factory for each text shape a module reads: `schemaFromString` for one document, and `schemaAllFromString` for a text that holds several (`Yaml` only). In a module that decodes to any value (`Jsonc`, `Toml`, `Yaml`) a factory takes the target schema first, and `Schema.Unknown` is the target for the undecoded value. In a module with one fixed result (`Markdown`, `YamlDocument`) it takes only options. A factory has an options parameter only where the parser has options, which `Toml` does not. | 5 constants and 10 factories, listed in [the list](#new-names-for-each-retired-name) | `chat/ChatThread.ts:119` `FromString`; `http/HttpIncomingMessage.ts:80` `schemaBodyJson`, a function that takes a schema and starts with `schema` |
 | Lint entry verb | `lint` for a rule run over a document that returns findings. `check` for one fixed policy over a model. | 4: `CommitRules.run` and `YamlLint.run` become `lint`, `PeerCheck.run` and `DuplicateCheck.run` become `check` | `ui/testing/Story.ts:632` `check`. Effect has no lint verb, and its `run` executes a program (`Stream.ts:11195`) |
+| View in a terminal region | `mount` starts a view in a terminal region, and closing its scope unmounts it. No public function, constant, type or module is named with the word `live` or `Live`, because it reads as a layer. Decided by the owner.[^owner-mount-ruling] | 8: 3 functions and 5 types, all in `@effected/cli-kit`. `layerLive` is counted under Layers | `ui/Renderer.ts:1056` `mount`, which needs a `Scope` |
 | Modules that collide with an Effect root name | See the next table. | 5 names, and 2 more module files | `index.ts` |
 
 ### Modules that collide with an Effect root name
@@ -156,6 +161,12 @@ missing here follows from its row in the tables.
 | `YamlDocument.schema` | `YamlDocument.schemaFromString(options?)`, and a `FromString` constant beside it |
 | `TomlDocument.schema` | `TomlDocument.FromString`, because it takes no options |
 | `EnvOverride.readResult` | `EnvOverride.readOutcome`, because it returns an `Effect` of what happened: the accepted or the rejected value |
+| `CliUi.live`, `CliUi.liveDetached` | `CliUi.mount`, `CliUi.mountDetached` |
+| `CliUiTest.live` | `CliUiTest.mount` |
+| Types `LiveHandle`, `LiveOptions` | `MountHandle`, `MountOptions` |
+| Types `DetachedLive`, `DetachedLiveOptions` | `DetachedMount`, `DetachedMountOptions` |
+| Type `CliUiTestLive` | `CliUiTestMount` |
+| Module file `ui/CliUiLive` | `ui/CliUiMount` |
 | `GitHubError.decode`, `GitHubGraphQLError.decode` | `GitHubError.decodeFailed`, `GraphQL.decodeFailed`, beside `notFound` and `rejected` |
 
 ## Choices
@@ -236,6 +247,13 @@ Each entry is the recommendation, then the rejected alternative.
   - Rejected: bare nouns, which Effect uses for the reasons inside an error
     (`crypto/CryptoError.ts:35` `InvalidArgument`), because the kit's bare
     nouns are failures themselves.
+- **View in a terminal region.** Decided by the owner on
+  2026-12-28.[^owner-mount-ruling]
+  - Decided: `mount`, because the view is mounted in a scope and unmounted when
+    the scope closes.
+  - Rejected: `region`, because it names the place and not the action.
+  - Rejected: keep `live`, because `CliUi.live` beside `CliUi.layer` reads as a
+    layer in the Effect v3 style.
 - **`SemVer`.**
   - Recommended: keep the name. The cost is that a wrong auto-import can pick
     Effect's module, whose `parse` returns `Result` instead of `Effect`.
@@ -280,8 +298,9 @@ The owner has not ruled on whether they keep that prefix inside a namespace.
 
 ## Names this ruleset leaves alone
 
-- `CliUi.live`, `CliUi.liveDetached` and `CliUiTest.live` are not layers. They
-  return a handle on a live screen region.
+- The field `live` on `FingerprintDecideInput` and `DriftDetected` in
+  `@effected/crypto` stays. It is data: the fingerprint a resource holds now.
+  `ProcessLiveness` stays too, because liveness is a different word.
 - `standIn` on `Git`, `CatalogResolver` and `CatalogAssemblyError` is not a
   stub service. It maps an error to a copy that is safe to put on a span.
 - `UiKey.named` and `UiKey.char` build the two variants of a tagged union. They
@@ -311,6 +330,8 @@ even when a schema and a type share it.
 [^owner-ruling]: conversation with the repository owner, 2026-12-27: the full
     Effect shape with the shared name, bare verbs inside namespaces, and a
     better developer experience ahead of unchanged call sites.
+[^owner-mount-ruling]: conversation with the repository owner, 2026-12-28: the
+    `live` functions in `@effected/cli-kit` become `mount`.
 [^effect-src]: `.repos/effect/packages/effect/src`, Effect 4.2.2. Each row
     names its file and line.
 [^kit-src]: `packages/*/src`.
