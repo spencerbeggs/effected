@@ -1,0 +1,13 @@
+{
+	"name": "@effected/holder",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./internal/*": null,
+		"./*": "./src/*.ts"
+	},
+	"dependencies": {
+		"optional-engine": "^1.0.0"
+	}
+}

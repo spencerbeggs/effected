@@ -10,10 +10,11 @@
  * A bare `require("x")` call is out of scope: in ESM it needs a `require` made by `node:module`, which the walk reports.
  * A specifier computed at run time is not read either.
  */
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
 import { SyntaxKind } from "typescript/ast";
 import { ROOT } from "./package-counts.js";
+import type { KitPackage } from "./packages.js";
 import { kitPackages } from "./packages.js";
 import type { Token } from "./tokenize.js";
 import { tokenize } from "./tokenize.js";
@@ -108,6 +109,8 @@ export const sourceCandidates = (path: string): ReadonlyArray<string> => [
 export interface Reached {
 	readonly specifier: string;
 	readonly via: ReadonlyArray<string>;
+	/** One such chain for each file that imports it, `via` first. */
+	readonly chains: ReadonlyArray<ReadonlyArray<string>>;
 	/** Whether it names a kit module whose package closes it with a `null` export target. */
 	readonly refused: boolean;
 }
@@ -120,8 +123,8 @@ export interface ReachOptions {
 }
 
 /**
- * The target `exports` gives `key`: its own entry, else the `*` pattern with the longest prefix that matches. `null`
- * closes the key, and `undefined` means nothing names it. Source manifests write each target as a string or `null`.
+ * The target `exports` gives `key`: its own entry, else the `*` pattern with the longest prefix that matches, a tie
+ * going to the longer pattern as Node has it. `null` closes the key, and `undefined` means nothing names it. Source manifests write each target as a string or `null`.
  */
 const exportTarget = (exports: Readonly<Record<string, unknown>>, key: string): string | null | undefined => {
 	let target = exports[key];
@@ -131,7 +134,7 @@ const exportTarget = (exports: Readonly<Record<string, unknown>>, key: string): 
 				const [prefix = "", suffix] = each.split("*");
 				return suffix !== undefined && key.length >= each.length && key.startsWith(prefix) && key.endsWith(suffix);
 			})
-			.sort((a, b) => b.indexOf("*") - a.indexOf("*"));
+			.sort((a, b) => b.indexOf("*") - a.indexOf("*") || b.length - a.length);
 		if (pattern === undefined) return undefined;
 		const [prefix = "", suffix = ""] = pattern.split("*");
 		const value = exports[pattern];
@@ -167,7 +170,7 @@ const kitResolver = (root: string): ((specifier: string, importer: string) => st
  */
 export const reach = (entry: string, options: ReachOptions): ReadonlyArray<Reached> => {
 	const resolveKit = options.followKit ? kitResolver(options.root ?? ROOT) : undefined;
-	const found = new Map<string, Reached>();
+	const found = new Map<string, Reached & { readonly chains: Array<ReadonlyArray<string>> }>();
 	const start = resolve(entry);
 	const chains = new Map<string, ReadonlyArray<string>>([[start, [start]]]);
 	// Breadth first, so the first chain to a file or a specifier is a shortest one. A Map yields what is added to it
@@ -184,9 +187,93 @@ export const reach = (entry: string, options: ReachOptions): ReadonlyArray<Reach
 				continue;
 			}
 			const target = specifier.startsWith("@effected/") ? resolveKit?.(specifier, file) : undefined;
-			if (!found.has(specifier)) found.set(specifier, { specifier, via, refused: target === null });
+			const known = found.get(specifier);
+			if (known === undefined) found.set(specifier, { specifier, via, chains: [via], refused: target === null });
+			else if (!known.chains.includes(via)) known.chains.push(via);
 			if (typeof target === "string") follow(target);
 		}
 	}
 	return [...found.values()];
 };
+
+/** Dependencies too large to load for a consumer who did not ask for them, whatever a manifest says of them. */
+export const HEAVY: ReadonlyArray<string> = ["typescript"];
+
+/** A dependency `pkg` may not load from its main entry, reached through `specifier` by the files of `via`. */
+export interface Denied {
+	readonly specifier: string;
+	readonly dependency: string;
+	readonly kind: "optional peer" | "heavy dependency";
+	readonly via: ReadonlyArray<string>;
+}
+
+const optionalPeers = (pkg: KitPackage): ReadonlySet<string> => {
+	const meta = (pkg.manifest.peerDependenciesMeta ?? {}) as Readonly<Record<string, { readonly optional?: boolean }>>;
+	return new Set(Object.keys(meta).filter((name) => meta[name]?.optional === true));
+};
+
+/**
+ * What installing `pkg` always installs: its dependencies and the peers it does not mark optional, and theirs in turn
+ * for each that is one of the kit `packages`.
+ */
+const installed = (pkg: KitPackage, packages: ReadonlyArray<KitPackage>): ReadonlySet<string> => {
+	const kit = new Map(packages.map((each) => [each.name, each]));
+	const names = new Set<string>();
+	const queue = [pkg];
+	for (const { manifest, ...each } of queue) {
+		const optional = optionalPeers({ manifest, ...each });
+		const { dependencies, peerDependencies } = manifest as {
+			readonly dependencies?: Readonly<Record<string, string>>;
+			readonly peerDependencies?: Readonly<Record<string, string>>;
+		};
+		const peers = Object.keys(peerDependencies ?? {}).filter((name) => !optional.has(name));
+		for (const name of [...Object.keys(dependencies ?? {}), ...peers]) {
+			if (names.has(name)) continue;
+			names.add(name);
+			const next = kit.get(name);
+			if (next !== undefined) queue.push(next);
+		}
+	}
+	return names;
+};
+
+/** The package a bare specifier names, its subpath dropped. */
+const dependencyOf = (specifier: string): string =>
+	specifier
+		.split("/")
+		.slice(0, specifier.startsWith("@") ? 2 : 1)
+		.join("/");
+
+/**
+ * Each specifier `entry` reaches that names a heavy dependency, an optional peer of `pkg`, or an optional peer of the
+ * kit package whose file imports it that installing `pkg` does not always bring. Kit packages are read from the `packages/` that holds `pkg`.
+ */
+export const deniedReach = (pkg: KitPackage, entry: string): ReadonlyArray<Denied> => {
+	const root = resolve(pkg.dir, "..", "..");
+	const packages = kitPackages(root);
+	const owners = packages.map((each) => ({ prefix: `${each.dir}${sep}`, optional: optionalPeers(each) }));
+	const own = optionalPeers(pkg);
+	const always = installed(pkg, packages);
+	const optionalFor = (dependency: string, importer: string): boolean =>
+		own.has(dependency) ||
+		(!always.has(dependency) &&
+			owners.some(({ prefix, optional }) => importer.startsWith(prefix) && optional.has(dependency)));
+	return reach(entry, { followKit: true, root }).flatMap(({ specifier, chains }): ReadonlyArray<Denied> => {
+		const dependency = dependencyOf(specifier);
+		if (HEAVY.includes(dependency)) {
+			return [{ specifier, dependency, kind: "heavy dependency", via: chains[0] ?? [] }];
+		}
+		const via = chains.find((chain) => optionalFor(dependency, chain[chain.length - 1] ?? ""));
+		return via === undefined ? [] : [{ specifier, dependency, kind: "optional peer", via }];
+	});
+};
+
+/**
+ * The modules of `pkg` its index must leave out, to be imported by subpath: each PascalCase `src/*.ts` whose own graph
+ * reaches a denied dependency.
+ */
+export const subpathOnlyModules = (pkg: KitPackage): ReadonlyArray<string> =>
+	readdirSync(join(pkg.dir, "src"))
+		.flatMap((file) => /^([A-Z][A-Za-z0-9]*)\.ts$/.exec(file)?.[1] ?? [])
+		.filter((module) => deniedReach(pkg, join(pkg.dir, "src", `${module}.ts`)).length > 0)
+		.sort();

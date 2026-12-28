@@ -4,7 +4,7 @@
  *
  * @remarks
  * A package is converted when its source `package.json` has the `"./*"` export. A module file the index leaves out is
- * one a consumer reaches by subpath and no reader of the index finds. `subpathOnly` names the modules that are left
+ * one a consumer reaches by subpath and no reader of the index finds. `subpathOnlyModules` names the modules that are left
  * out on purpose. The fixtures under `__test__/fixtures/module-index/` hold the gate to what it must reject.
  */
 import { readFileSync, readdirSync } from "node:fs";
@@ -13,7 +13,8 @@ import * as Result from "effect/Result";
 import { assert, describe, it } from "vitest";
 import { ROOT, workspace } from "./support/package-counts.js";
 import type { KitPackage } from "./support/packages.js";
-import { indexModules, kitPackages, subpathOnly } from "./support/packages.js";
+import { indexModules, kitPackages } from "./support/packages.js";
+import { subpathOnlyModules } from "./support/reach.js";
 import { workingFiles } from "./support/tracked-files.js";
 
 const FIXTURES = join(ROOT, "__test__", "fixtures", "module-index");
@@ -35,7 +36,7 @@ const moduleListProblems = (pkg: KitPackage): ReadonlyArray<string> => {
 	if (sorted.join() !== modules.join()) {
 		problems.push(`${pkg.name}: src/index.ts is not sorted by module name; expected ${sorted.join(", ")}`);
 	}
-	const listed = new Set([...modules, ...subpathOnly(pkg)]);
+	const listed = new Set([...modules, ...subpathOnlyModules(pkg)]);
 	for (const file of readdirSync(src).sort()) {
 		const module = /^([A-Z][A-Za-z0-9]*)\.ts$/.exec(file)?.[1];
 		if (module !== undefined && !listed.has(module)) {
@@ -102,6 +103,10 @@ describe("the module-list check", () => {
 
 	it("accepts a conforming package", () => {
 		assert.deepStrictEqual(problemsOf("conforming"), []);
+	});
+
+	it("accepts an index that leaves out a module reaching an optional peer", () => {
+		assert.deepStrictEqual(problemsOf("subpath-only"), []);
 	});
 
 	it("names a module file the index leaves out (positive control)", () => {

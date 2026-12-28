@@ -1,0 +1,10 @@
+{
+	"name": "@effected/sibling",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./internal/*": null,
+		"./*": "./src/*.ts"
+	}
+}

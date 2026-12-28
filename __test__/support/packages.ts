@@ -37,9 +37,6 @@ export const kitPackages = (root: string = ROOT): ReadonlyArray<KitPackage> =>
 			};
 		});
 
-/** The modules of `pkg` that its index leaves out on purpose, reached by subpath alone. */
-export const subpathOnly = (_pkg: KitPackage): ReadonlyArray<string> => [];
-
 const COMMENT = /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
 const NAMESPACE_EXPORT = /^export \* as ([A-Za-z_$][\w$]*) from "\.\/([^"/]+)\.js";$/;
 

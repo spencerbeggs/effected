@@ -1,0 +1,9 @@
+{
+	"name": "@effected/star-first",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./*": "./absent/*",
+		"./*.js": "./src/*.ts"
+	}
+}

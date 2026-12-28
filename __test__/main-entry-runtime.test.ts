@@ -157,6 +157,16 @@ describe("reach", () => {
 		assert.throws(follow("kit-missing-module"), /@effected\/provider\/Gone/);
 	});
 
+	it("breaks a tie between export patterns by the longer key, as Node does", () => {
+		const tree = join(REACH_FIXTURES, "pattern-tie");
+		assert.deepStrictEqual(
+			reach(join(tree, "index.ts"), { followKit: true, root: tree }).flatMap(({ specifier }) =>
+				specifier.startsWith("node:") ? [specifier] : [],
+			),
+			["node:fs", "node:os"],
+		);
+	});
+
 	it("reports a package specifier", () => {
 		assert.deepStrictEqual(reached("sqlite"), [{ specifier: "@effect/sql-sqlite-node", via: ["index.ts"] }]);
 	});
