@@ -58,8 +58,8 @@ from instinct is the drift this page exists to stop.
 
 Not a fifth pillar — a cut you make **first**. Every feature that touches IO also
 contains something that does not: a parse, a merge, a reconciliation, a decision
-about what to write. Put the algorithm in a **pure surface** (a `Schema.Class`
-with statics, or a module of functions) and reduce the service to a thin IO shell
+about what to write. Put the algorithm in a **pure surface** (a module of
+functions and the `Schema.Class` values they work on) and reduce the service to a thin IO shell
 that reads, calls the pure thing, and writes.
 
 > Ask literally, before designing any service: **"is any of this pure, and can it
@@ -80,7 +80,7 @@ all of this is IO" if you genuinely looked and found none.
   (typed or defect; one aggregate or several), **shape** (what a caller needs to
   recover) and **audience** (end user, calling code, operator).
 - **Input vs. wiring:** malformed runtime input is always a typed error; a bad
-  option passed to `static layer(opts)` is a programming mistake, so prefer a
+  option passed to `layerWith(opts)` is a programming mistake, so prefer a
   defect at construction.
 
 ### Pillar 2 — Services & Layers → [services and layers](services-layers.md)
@@ -102,7 +102,7 @@ what each check found, or the query that found nothing.
 
 Then: the dependency closure, the v4 `Context.Service<Self, Shape>()("id")` form,
 the **Live/Test layer split designed now**, the composition posture, and
-build-once memoization (bind a parameterized `static layer(opts)` to a `const`).
+build-once memoization (bind a parameterized `layerWith(opts)` to a `const`).
 **Pure-library default: no service at all.**
 
 ### Pillar 3 — Observability → [observability](observability.md)

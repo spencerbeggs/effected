@@ -23,8 +23,8 @@ dependencies, which decide what it admits.
 
 Every feature that touches IO also contains something that does not: a parse, a
 merge, a reconciliation, a decision about what to write. Split them. Put the
-algorithm in a **pure surface** — a `Schema.Class` with statics, or a plain
-module of functions — and reduce the service to a thin IO shell that reads,
+algorithm in a **pure surface** — a plain module of functions and the
+`Schema.Class` values they work on — and reduce the service to a thin IO shell that reads,
 calls the pure thing, and writes.
 
 The cost of skipping the cut: a reconciliation algorithm written *inside* a
@@ -68,7 +68,7 @@ late (shape first, business-rule `.check(...)` after).
 
 **Input vs. wiring — the ruling.** Malformed *runtime input* is always a
 recoverable typed error. A *developer wiring/config* error — bad options passed
-to `static layer(opts)`, an invalid limit, a nonsensical duration — is a
+to `layerWith(opts)`, an invalid limit, a nonsensical duration — is a
 programming mistake: **strongly prefer a defect surfaced at construction**
 (`Effect.die` / a thrown validation) so the runtime error channel stays exactly
 the domain errors a caller branches on. Override only for a compelling reason —
@@ -116,7 +116,7 @@ with the v4 `Context.Service<Self, Shape>()("id")` form. **Design the Live/Test
 layer split now** — it is pillar 4's raw material, not an afterthought.
 Composition posture (`mergeAll` vs `provide` vs `provideMerge`),
 provide-once-at-the-boundary, and build-once memoization (a parameterized
-`static layer(opts)` mints fresh state per call — bind it to a `const`).
+`layerWith(opts)` mints fresh state per call — bind it to a `const`).
 **Pure-library default: no service at all** — a module of functions is usually
 right; do not manufacture a `Context.Service` for stateless pure code.
 

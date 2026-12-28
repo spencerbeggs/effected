@@ -323,13 +323,14 @@ plain `Error` whose `.message` is exactly `"Schema validation failed"`, while
 `decodeUnknownSync` throws a `SchemaError` whose `.message` is formatted and
 whose `.issue` is structured.
 
-### String codecs as class statics (`FromString`)
+### String codecs as module constants (`FromString`)
 
-Give every string-shaped domain class a `FromString` codec so the string is the
-encoded form of the *same* schema — round-trips and arbitraries come free:
+Give every string-shaped domain class a `FromString` codec, exported beside the
+class, so the string is the encoded form of the *same* schema — round-trips and
+arbitraries come free:
 
 ```ts
-static readonly FromString: Schema.Codec<SemVer, string> = Schema.String.pipe(
+export const FromString: Schema.Codec<SemVer, string> = Schema.String.pipe(
  Schema.decodeTo(
   SemVer,
   SchemaTransformation.transformEffect({
@@ -356,11 +357,10 @@ static readonly FromString: Schema.Codec<SemVer, string> = Schema.String.pipe(
   transformation against the instance and typechecks. The common `FromString`
   case above (decode → encoded record, target = the class) is unchanged; this is
   only for codecs that hand back already-constructed instances.
-- **The explicit `Schema.Codec<Self, string>` annotation is load-bearing**: a
-  static initializer that references its own class (`Schema.decodeTo(SemVer,
-  ...)`) otherwise trips TypeScript's circular-inference error. Annotating with
-  the instance type (not `typeof SemVer`) breaks the cycle.
-- Keep a `parse` static (`Effect.fn("X.parse")`) that raises the concept's own
+- **Annotate it `Schema.Codec<Self, string>`** (the instance type, not
+  `typeof SemVer`), so the public type says what the codec does and not how it
+  is built. Declare it after the class, which it reads when the module loads.
+- Keep a `parse` function (`Effect.fn("X.parse")`) that raises the concept's own
   `Schema.TaggedError` with rich payload (`input`, `position`) by calling
   the same internal grammar directly — `SchemaError` never escapes the package,
   and the schema path and the parse path cannot drift because both delegate to
@@ -401,33 +401,27 @@ const UserId = Schema.String.pipe(Schema.brand("UserId")); // nominal refinement
 `Schema.brand` takes one concrete string-literal identifier and composes by applying `brand` again; it is type-only, so the identifier is not stored in AST annotations and does not survive `SchemaRepresentation` or generated schema code.
 
 **Export the branded type as `string & Brand.Brand<"Name">`, not `typeof X.Type`
-— for EVERY exported brand**, whether or not it carries a statics namespace. Both
+— for EVERY exported brand**, whether or not helpers sit beside it. Both
 forms resolve to the same type, but `typeof X.Type` reads as an opaque alias on
 the public surface while the explicit `string & Brand.Brand<"Name">` is
 self-documenting. The `"Name"` string must match the schema's `Schema.brand("Name")`
-literal exactly. (The statics-namespace case below is one instance of this rule,
-not the only one it applies to.)
+literal exactly.
 
-**A branded scalar that also needs a statics namespace** (first boundary port):
-a `const` brand schema and a TS `namespace` of the same name **cannot merge** (a
-namespace only merges with a class/function/enum, never a `const`). Attach the
-statics with `Object.assign` instead, and keep two typing rules straight:
+**A branded scalar that also needs helpers** exports them as plain functions
+beside the brand, in its module. Do not collect them into a namespace object
+on the schema:
 
 ```ts
-// leave the brand const type-inferred — an explicit annotation would name the
-// private Schema.filter internals:
-const PackageName = Object.assign(
- Schema.String.pipe(Schema.brand("PackageName")),
- { of: (s: string): PackageName => /* … */ } satisfies PackageNameStatics,
-);
-// type the EXPORTED brand so @public doesn't leak the private brand const:
+// PackageName.ts — leave the brand const type-inferred: an explicit
+// annotation would name the private Schema.filter internals
+export const PackageName = Schema.String.pipe(Schema.brand("PackageName"));
+// type the EXPORTED brand explicitly
 export type PackageName = string & Brand.Brand<"PackageName">;
+export const scopeOf = (name: PackageName): string | undefined => /* … */;
 ```
 
 - Don't annotate the brand `const` — inference keeps the private `Schema.filter`
   type out of the public surface; an explicit annotation drags it in.
-- `satisfies` the statics object against an interface so the shape is checked
-  without widening.
 - Export the type as `string & Brand.Brand<"Name">`, not `typeof PackageName`,
   so the `@public` type is clean.
 
@@ -502,9 +496,9 @@ Then the property test is one honest line of intent:
 it.effect.prop("round-trips decode(encode(v))", [SemVer], ([v]) => /* … */);
 ```
 
-## Watch the import graph when placing statics
+## Watch the import graph when placing functions
 
-A delegating static (`SemVer.diff` → `VersionDiff.between`) is an import edge. If
+A delegating function (`SemVer.diff` calling `VersionDiff.between`) is an import edge. If
 the target module's fields reference the source class (`VersionDiff.from: SemVer`),
 the delegation creates a cycle — `noImportCycles` is an error in this repo.
 Prefer one canonical entry point on the concept that owns the result type

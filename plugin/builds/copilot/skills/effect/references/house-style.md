@@ -105,8 +105,8 @@ these before inventing a local convention.
   `<Operation>Error`** (`ConfigLoadError = A | B | C`), each with TSDoc
   stating exactly what is excluded and why. A type-only union costs nothing
   and is not a namespace object.
-- **A string codec is named `FromString`** and explicitly typed
-  `Schema.Codec<Self, string>` (the annotation breaks circular inference).
+- **A string codec is named `FromString`**, a constant exported beside its class
+  and typed `Schema.Codec<Self, string>`.
 
 ## Typed error taxonomy
 

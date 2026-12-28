@@ -72,7 +72,7 @@ page.
 - [schema/14-middlewares.md](schema/14-middlewares.md) — Middlewares. Load when: a decode needs a fallback value or a wrapper.
 - [schema/15-advanced-topics.md](schema/15-advanced-topics.md) — Advanced Topics. Load when: writing a generic helper over schemas.
 - [schema/16-integrations.md](schema/16-integrations.md) — Integrations. Load when: wiring Schema into one of those frameworks.
-- [schema/classes-and-construction.md](schema/classes-and-construction.md) — Class-factory patterns — statics, nested fields, equality, tags and defaults. Load when: adding a static, a nested or recursive class field, a foreign `type` discriminator, a constructor default or an error `message` getter.
+- [schema/classes-and-construction.md](schema/classes-and-construction.md) — Class-factory patterns — parsers, nested fields, equality, tags and defaults. Load when: adding a parser, a nested or recursive class field, a foreign `type` discriminator, a constructor default or an error `message` getter.
 - [schema/codecs-and-wire-fidelity.md](schema/codecs-and-wire-fidelity.md) — Codecs and wire fidelity — `transformEffect`, encode-lossy unions and provenance. Load when: writing a fallible transformation, a union of an object and its string shorthand, or a codec that must remember its input encoding.
 - [schema/exact-optional-fields.md](schema/exact-optional-fields.md) — `Schema.optional` is not exact-optional. Load when: declaring an optional field, or a `{ field: undefined }` compiled when it should not.
 - [schema/excess-keys.md](schema/excess-keys.md) — Excess keys — what a decode drops, and the only strict path. Load when: decoding config a person wrote, validating record keys, or a typo'd key "passed validation".
@@ -84,7 +84,7 @@ page.
 
 - [services-layers.md](services-layers.md) — Services & Layers (Effect v4). Load when: Defining a service or wiring layers: `Context.Service`, layer construction and composition, providing once, memoization, platform capabilities.
 - [services-layers/edge-cases.md](services-layers/edge-cases.md) — Service and layer edge cases. Load when: "service not provided" in a graph that provides it, a sync facade, a collection of generic values, an option or parameter that takes a caller's layer, or a factory that takes a consumer's key.
-- [services-layers/layer-statics-and-construction.md](services-layers/layer-statics-and-construction.md) — Layer statics and construction — `this`, import-time reads, and naming. Load when: writing a `layer` static or a `make`, or a suite reports `0 tests passed` after a layer change.
+- [services-layers/layer-statics-and-construction.md](services-layers/layer-statics-and-construction.md) — Layer construction — declaration order, import-time reads, and naming. Load when: writing a layer or a `make`, or a suite reports `0 tests passed` after a layer change.
 - [services-layers/memoization.md](services-layers/memoization.md) — Memoization — layers build once, by reference. Load when: a resource is built twice, state splits in two, or a layer holds per-run state.
 - [services-layers/platform-capabilities.md](services-layers/platform-capabilities.md) — Platform capabilities — require in R, never own a backend. Load when: a library needs IO, a subprocess, a terminal or crypto.
 - [services-layers/service-design.md](services-layers/service-design.md) — Service-design rules that decide module shape. Load when: designing a service shape, adding a member to one, a contract has several implementations, or an opt-in option should narrow what a member can fail with.

@@ -28,9 +28,8 @@ reports it as "missing property" errors scattered across the test suite, far
 from the service shape that caused them.
 
 **House rule: no non-effectful members on a service shape.** A service is an IO
-contract. A pure helper belongs on a static, a namespace, or a plain exported
-function next to the pure class that owns the algorithm — never inside the
-`Context.Service` shape. That keeps every member effect-valued, which keeps
+contract. A pure helper belongs in a plain exported function, beside the class
+that owns the algorithm — never inside the `Context.Service` shape. That keeps every member effect-valued, which keeps
 every member optional, which keeps `Layer.mock` doing the one job it exists for.
 
 > **The wrong fix: wrapping the pure helper in `Effect.succeed` to satisfy the
@@ -42,14 +41,13 @@ every member optional, which keeps `Layer.mock` doing the one job it exists for.
 > (see [planning](../planning.md), pillar 1) exists to avoid. **Move the member off
 > the shape. Do not decorate it into compliance.**
 
-## `dual` belongs on pure classes, never on a service shape
+## `dual` belongs on exported functions, never on a service shape
 
 `Function.dual` (the kit imports it as `Fn`) gives a combinator both the
-data-first and data-last spelling — `Package.addDependency(pkg, name, spec)`
-*and* `pkg.pipe(Package.addDependency(name, spec))`. That is the right shape on
-a **pure** class: `@effected/package-json`'s `Package` and `@effected/semver`'s
-`Range` / `SemVer` all use it, and they are pure Schema classes with no layer
-anywhere near them.
+data-first and data-last spelling — `addDependency(pkg, name, spec)`
+*and* `pkg.pipe(addDependency(name, spec))`. That is the right shape for an
+exported function over a **pure** value, as `@effected/package-json`'s
+`Package.addDependency` shows: no layer is anywhere near it.
 
 Putting a dual member on a `Context.Service` shape costs more than it looks:
 
@@ -64,8 +62,8 @@ Putting a dual member on a `Context.Service` shape costs more than it looks:
   required on top of being overload-shaped.
 
 The two rules compose into one design instruction: **service shapes carry plain,
-single-signature, effect-returning methods. Everything cleverer lives on the
-pure class.**
+single-signature, effect-returning methods. Everything cleverer lives in an
+exported function over pure values.**
 
 ## The value-only service: the bounded exception to "no non-effectful members"
 
@@ -103,33 +101,33 @@ standing invitation to a future defect: whoever adds the first method must also
 move the data off, or accept `Layer.mock` degrading everywhere. Say so in the
 service's TSDoc when you declare one.
 
-## A layer static belongs to the module that owns the dependency
+## A layer variant belongs to the module that owns the dependency
 
-The reflex is that `Svc.layer` lives on `Svc`. That is right when the layer's
-dependencies are already the service module's dependencies. It is **wrong** the
-moment a layer variant needs something the service's own module must not reach —
-because **statics on one class share one module**, and a module is the unit of
-reachability for a bundler.
+The reflex is that every layer of a service lives beside its class. That is
+right when the layer's dependencies are already the service module's
+dependencies. It is **wrong** the moment a layer variant needs something the
+service's own module must not reach — because **a module's imports serve all of
+its exports**. An unbundled consumer loads them all, and an absent optional peer
+fails the import.
 
-> A layer-family static belongs to the module that **owns the dependency it
-> needs**, not to the module that **declares the service**.
+> A layer variant belongs to the module that **owns the dependency it needs**,
+> not to the module that **declares the service**.
 
 Three uses in the kit, each with the confinement it buys:
 
-| Static | Declared in | Confines |
+| Layer | Declared in | Confines |
 | --- | --- | --- |
-| `GitHubApp.clientLayer` | `@effected/github`'s `GitHubApp.ts` | the JWT signer. A third static on `GitHubClient` would make every token-only consumer link it. |
+| `GitHubApp.clientLayer` | `@effected/github`'s `GitHubApp.ts` | the JWT signer. Declared beside `GitHubClient`, it would make every token-only consumer link it. |
 | `Workspaces.localExecLayer` | `@effected/workspaces` | builds `@effected/commands`' `LocalExec` service, so `commands` takes no edge to `@effected/workspaces`; `@effected/source` is its one `@effected` dependency. |
-| `GitHubCacheBlobStore.layer` | `@effected/github-actions`'s `BlobStore.githubCache.ts` | The Twirp cache protocol and blob transport. `BlobStore.layerGitHubCache` would make them reachable from every module that reads a blob. |
+| `GitHubCacheBlobStore.layer` | `@effected/github-actions`'s `BlobStore.githubCache.ts` | The Twirp cache protocol and blob transport. Declared beside `BlobStore`, it would make them reachable from every module that reads a blob. |
 
-The naming follows the same logic: the static is named for the **variant** it
-builds (`clientLayer`, `localExecLayer`), because it is no longer *the* layer of
-the class it hangs on.
+The naming follows the same logic: name the layer for the **variant** it builds
+(`layerClient`), because it is no longer *the* layer of the service module.
 
-The test for whether you are in this case: *would putting this static on the
-service class make a dependency reachable from a consumer that does not use it?*
-If yes, move the static — the tree-shaking invariant then holds structurally
-rather than by convention, which is the only way it survives a refactor.
+The test for whether you are in this case: *would declaring this layer in the
+service's module make a dependency reachable from a consumer that does not use
+it?* If yes, move the layer — the invariant then holds structurally rather than
+by convention, which is the only way it survives a refactor.
 
 ## Swappable contracts: no ambient default, and ship values as well as layers
 
@@ -171,11 +169,13 @@ For each implementation, export the **shape value** and derive the layer from
 it:
 
 ```ts
-static readonly npm: PublishabilityDetectorShape = { detect: (pkg) => … };
-static readonly none: PublishabilityDetectorShape = { detect: () => Effect.succeed([]) };
+export class Detector extends Context.Service<Detector, DetectorShape>()("app/Detector") {}
 
-static readonly layerNpm: Layer.Layer<PublishabilityDetector> = Layer.succeed(this, this.npm);
-static readonly layerNone: Layer.Layer<PublishabilityDetector> = Layer.succeed(this, this.none);
+export const npm: DetectorShape = { detect: (name) => … };
+export const none: DetectorShape = { detect: () => Effect.succeed([]) };
+
+export const layerNpm: Layer.Layer<Detector> = Layer.succeed(Detector, npm);
+export const layerNone: Layer.Layer<Detector> = Layer.succeed(Detector, none);
 ```
 
 The layer-only form quietly forbids the most common real composition: a consumer
@@ -184,8 +184,9 @@ package is internal" — cannot use a layer without re-entering the tag it is
 trying to replace. Given the value, that consumer writes
 
 ```ts
-Layer.succeed(PublishabilityDetector, {
- detect: (pkg) => isInternal(pkg) ? Effect.succeed([]) : PublishabilityDetector.npm.detect(pkg),
+// `Publishability` is the namespace of the module above
+Layer.succeed(Publishability.Detector, {
+ detect: (name) => isInternal(name) ? Effect.succeed([]) : Publishability.npm.detect(name),
 });
 ```
 
