@@ -127,10 +127,10 @@ upload; this file is the surface map. Uploading a bundle is
   twice; a request that hangs is ended by `timeout` and is not retried. A
   refusal's body is read for at most 3 seconds, and its message is dropped when
   it repeats the identity token or a whole segment of it (Fulcio), or the signed
-  payload (Rekor), as text, base64, base64url or hex. No redirect is followed, no client span
-  is opened and no trace header is sent. Do not provide a client wrapped in
-  `HttpClient.followRedirects`, which would send the token wherever an answer
-  names. Over `fetch`, a proxy's dispatcher belongs in the
+  payload (Rekor), as text, base64, base64url or hex. No redirect is followed,
+  no client span is opened and no trace header is sent. Do not provide a client
+  wrapped in `HttpClient.followRedirects`, which would send the token wherever
+  an answer names. Over `fetch`, a proxy's dispatcher belongs in the
   `FetchHttpClient.RequestInit` where `sign` runs, not on the client's layer
   alone.
 - **`SigningError`** — `kind: identity | certificate | transparencyLog | bundle`,
@@ -166,8 +166,9 @@ to "give me a token". Both also ship `layerTest(overrides?)`.
 
 - **Never introduce a namespace object** — an `Sbom = { generate, sign }`
   convenience would put the signer, with its Fulcio and Rekor clients and core's
-  `effect/http`, on every SBOM-only consumer's graph, silently. `__test__/reachability.test.ts` walks the runtime import graph and
-  asserts the wall, with a control so the suite can fail. `Sbom` and
+  `effect/http`, on every SBOM-only consumer's graph, silently.
+  `__test__/reachability.test.ts` walks the runtime import graph and asserts the
+  wall, with a control so the suite can fail. `Sbom` and
   `SbomMetadataSource` are static classes rather than `as const` objects because
   an `as const` object's member types are inferred in the built `.d.ts` and lose
   their TSDoc.
