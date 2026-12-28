@@ -1,0 +1,34 @@
+[
+	{
+		"package": "@effected/files",
+		"entry": ".",
+		"member": "AtomicFile.write",
+		"marker": "effected.files.AtomicFile.write",
+		"rolldown": 35000,
+		"esbuild": 36000
+	},
+	{
+		"package": "@effected/semver",
+		"entry": ".",
+		"member": "SemVer",
+		"marker": "effected.semver.SemVer.parse",
+		"rolldown": 9500,
+		"esbuild": 9000
+	},
+	{
+		"package": "@effected/jsonc",
+		"entry": ".",
+		"member": "Jsonc.parse",
+		"marker": "effected.jsonc.Jsonc.parse",
+		"rolldown": 18500,
+		"esbuild": 18500
+	},
+	{
+		"package": "@effected/glob",
+		"entry": ".",
+		"member": "GlobPattern.compile",
+		"marker": "effected.glob.GlobPattern.compile",
+		"rolldown": 50000,
+		"esbuild": 49000
+	}
+]

@@ -21,6 +21,7 @@
 	"scripts": {
 		"benchmark": "tsx lib/scripts/benchmark.ts",
 		"build": "turbo run build --filter=!docs --log-order=grouped --log-prefix=none",
+		"bundle:budgets": "tsx lib/scripts/bundle-budgets.ts",
 		"carrier:check": "tsx lib/scripts/carrier-freshness.ts",
 		"catalog:check": "pnpm --filter '@effected/pnpm-plugin-effected' run catalog:check",
 		"catalog:sync": "pnpm --filter '@effected/pnpm-plugin-effected' run catalog:sync",
@@ -83,6 +84,7 @@
 		"@savvy-web/silk": "catalog:silk",
 		"@vitest-agent/plugin": "catalog:vitest-agent",
 		"effect": "catalog:effected",
+		"esbuild": "^0.28.2",
 		"tsx": "catalog:effected"
 	},
 	"engines": {

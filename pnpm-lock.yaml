@@ -395,6 +395,9 @@ importers:
       effect:
         specifier: catalog:effected
         version: 4.2.2
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       tsx:
         specifier: catalog:effected
         version: 4.23.16

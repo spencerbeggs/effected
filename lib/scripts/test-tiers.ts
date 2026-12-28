@@ -63,6 +63,7 @@ export const SLOW_TESTS: ReadonlyArray<string> = [
  * pass. A test that comes to read a build and is not listed here fails `ci:test` on a runner's clean checkout.
  */
 export const BUILD_READING_TESTS: ReadonlyArray<string> = [
+	"__test__/bundle-budgets.test.ts",
 	"packages/cli-kit/__test__/declarations.test.ts",
 	"packages/commands/__test__/entrypoints.test.ts",
 	"packages/config-file/__test__/subpaths.test.ts",

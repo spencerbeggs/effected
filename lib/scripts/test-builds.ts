@@ -79,10 +79,55 @@ const PACKED_INSTALL_CLOSURE = "@effected/plugin...";
 /** The test file the packed-install closure is built for, repo-relative. */
 export const PACKED_INSTALL_E2E = "packages/plugin/__test__/e2e/packed-install.e2e.test.ts";
 
-/** What a run selects: the projects its test files belong to, and whether the packed-install e2e is among them. */
+/** The root test that bundles the {@link budgetPackages}, repo-relative. */
+export const BUNDLE_BUDGETS_TEST = "__test__/bundle-budgets.test.ts";
+
+const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+
+/** The directory of the kit package `name` under `root`: `@effected/files` is `packages/files`. */
+export const packageDir = (name: string, root: string): string =>
+	join(root, "packages", name.replace(/^@effected\//, ""));
+
+/** Reads a kit package's source manifest under `root`, by the package's name. */
+export const manifestReader =
+	(root: string) =>
+	(name: string): unknown =>
+		JSON.parse(readFileSync(join(packageDir(name, root), "package.json"), "utf8"));
+
+/** `names` and every `@effected/*` package an install of them brings: dependencies and peers, transitively, sorted. */
+export const kitClosure = (
+	names: ReadonlyArray<string>,
+	manifestOf: (name: string) => unknown = manifestReader(REPO_ROOT),
+): ReadonlyArray<string> => {
+	const reached = new Set(names);
+	for (const name of reached) {
+		const manifest = manifestOf(name) as Partial<
+			Record<"dependencies" | "peerDependencies", Readonly<Record<string, string>>>
+		>;
+		for (const each of Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies })) {
+			if (each.startsWith("@effected/")) reached.add(each);
+		}
+	}
+	return [...reached].sort();
+};
+
+/** The packages the bundle budgets read a build of: each budget's package and its kit dependencies. */
+export const budgetPackages = (): ReadonlyArray<string> => {
+	const budgets = JSON.parse(
+		readFileSync(join(REPO_ROOT, "lib/configs/bundle-budgets.json"), "utf8"),
+	) as ReadonlyArray<{
+		readonly package: string;
+	}>;
+	return kitClosure(budgets.map((budget) => budget.package));
+};
+
+/** What a run selects: the projects its test files belong to, and which of the files with builds of their own. */
 export interface Selection {
 	readonly projects: ReadonlyArray<string>;
+	/** Whether the packed-install e2e is among the files. */
 	readonly packedInstall: boolean;
+	/** Whether the bundle budgets' test is among the files. */
+	readonly bundleBudgets?: boolean;
 }
 
 /** The packages a project's tests read built output from: its own when it is listed, and the others it reads. */
@@ -93,7 +138,7 @@ export const buildsReadBy = (project: string): ReadonlyArray<string> => [
 
 /** Every package some test reads built output from, each once. */
 const everyBuildRead = (): ReadonlyArray<string> => [
-	...new Set([...READS_OWN_BUILD, ...Object.values(READS_OTHER_BUILDS).flat()]),
+	...new Set([...READS_OWN_BUILD, ...Object.values(READS_OTHER_BUILDS).flat(), ...budgetPackages()]),
 ];
 
 /**
@@ -102,13 +147,21 @@ const everyBuildRead = (): ReadonlyArray<string> => [
  * @remarks
  * With no selection, which is the CI script's case, the tier's whole list: the slow tier, and a run with no tier,
  * which includes the slow files, add the packed-install closure. With a selection, only the packages its projects
- * read, and the closure only when the packed-install e2e is selected. An empty result means nothing to build, which
- * is always so for the `fast`, `okf`, `hostile` and `full` tiers: none of their files reads a build.
+ * read, those of the bundle budgets when their test is selected, and the closure only when the packed-install e2e is.
+ * An empty result means nothing to build, which is always so for the `fast`, `okf`, `hostile` and `full` tiers: none
+ * of their files reads a build.
  */
 export const buildFilters = (tier: Tier | undefined, selection?: Selection): ReadonlyArray<string> => {
 	if (tier === "fast" || tier === "okf" || tier === "hostile" || tier === "full") return [];
 	const packages =
-		selection === undefined ? everyBuildRead() : [...new Set(selection.projects.flatMap((p) => buildsReadBy(p)))];
+		selection === undefined
+			? everyBuildRead()
+			: [
+					...new Set([
+						...selection.projects.flatMap((p) => buildsReadBy(p)),
+						...(selection.bundleBudgets ? budgetPackages() : []),
+					]),
+				];
 	const own = packages.map((name) => `--filter=${name}`);
 	const closure = selection === undefined ? tier === "slow" || tier === undefined : selection.packedInstall;
 	return closure ? [`--filter=${PACKED_INSTALL_CLOSURE}`, ...own] : own;
@@ -183,7 +236,7 @@ const packageNameFromDisk = (dir: string): string | undefined => {
 
 /**
  * The selection the absolute test `files` make: each file under `packages/<dir>/` selects that package's project.
- * A root test selects nothing to build.
+ * A root test selects nothing to build, but for the bundle budgets' own.
  */
 export const selectionOf = (
 	files: ReadonlyArray<string>,
@@ -192,15 +245,22 @@ export const selectionOf = (
 ): Selection => {
 	const projects = new Set<string>();
 	const packedInstall = resolve(root, PACKED_INSTALL_E2E);
+	const bundleBudgets = resolve(root, BUNDLE_BUDGETS_TEST);
 	let selectsPackedInstall = false;
+	let selectsBundleBudgets = false;
 	for (const file of files) {
 		if (resolve(file) === packedInstall) selectsPackedInstall = true;
+		if (resolve(file) === bundleBudgets) selectsBundleBudgets = true;
 		const [top, dir] = relative(root, resolve(file)).split(sep);
 		if (top !== "packages" || dir === undefined) continue;
 		const name = nameOf(join(root, "packages", dir));
 		if (name !== undefined) projects.add(name);
 	}
-	return { projects: [...projects].sort(), packedInstall: selectsPackedInstall };
+	return {
+		projects: [...projects].sort(),
+		packedInstall: selectsPackedInstall,
+		...(selectsBundleBudgets ? { bundleBudgets: true } : {}),
+	};
 };
 
 /** A turbo task that failed: `package#task`, with the directory it ran in and its exit code when turbo said. */
