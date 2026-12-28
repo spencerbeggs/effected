@@ -1,0 +1,1 @@
+{ "name": "@effected/two-keys", "private": true, "exports": { ".": "./src/index.ts", "./Glob": "./src/a.ts", "./glob": "./src/b.ts" } }

@@ -1,0 +1,1 @@
+{ "name": "@effected/root-and-index", "private": true, "exports": { ".": "./src/main.ts" } }
