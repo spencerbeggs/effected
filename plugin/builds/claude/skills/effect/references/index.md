@@ -10,7 +10,6 @@ page.
 
 - [house-style.md](house-style.md) — Effect v4 house style. Load when: Laying out a module, naming things, the typed error taxonomy, sum types, the API surface, and the house habits for layers and tests.
 - [house-style/silent-misuse-docs.md](house-style/silent-misuse-docs.md) — Documenting an API whose misuse is silent. Load when: documenting an upsert, a multi-step sequence, or any API where the wrong call order typechecks and reports success.
-- [house-style/static-containers.md](house-style/static-containers.md) — Static containers: the class form and its holdouts. Load when: exporting several same-concept values or layer factories from one module, a container must share its name with a type or interface, or reviewing an exported `as const` object.
 
 ## idioms
 
