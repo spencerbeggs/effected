@@ -104,6 +104,8 @@ const containsBytes = (bytes: Uint8Array, part: Uint8Array): boolean => {
  *
  * A certificate holds its subject's key as the DER the key exports as, so one without those bytes is for another key
  * and the signature made next would not verify against it. That is the whole check: the certificate is not parsed.
+ * Holding the bytes is not proof the certificate is for the key, since they could sit in another field: the check
+ * catches a wrong or broken answer, and a verifier remains the judge of the bundle.
  */
 const leafCertificate = (text: string, publicKeyDer: Uint8Array): Result.Result<LeafCertificate, string> => {
 	const answer = decodeAnswer(text);
