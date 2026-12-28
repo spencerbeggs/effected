@@ -82,6 +82,18 @@ describe("the special-entry check", () => {
 			"internal-reach: src/internal/deep/load.ts imports ../../testing/TestGit.js, which is behind a special entry",
 		]);
 	});
+
+	it("names a main module that imports an entry file (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("main-entry-reach"), [
+			"main-entry-reach: src/Git.ts imports ./node.js, which is behind a special entry",
+		]);
+	});
+
+	it("names an internal module that imports an entry file (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("internal-entry-reach"), [
+			"internal-entry-reach: src/internal/load.ts imports ../testing.js, which is behind a special entry",
+		]);
+	});
 });
 
 describe("the kit's converted packages", () => {

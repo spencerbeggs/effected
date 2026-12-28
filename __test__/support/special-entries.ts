@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { KitPackage } from "./packages.js";
 import { MODULE_NAME, readIndex } from "./packages.js";
-import { isModule, loadedSpecifiers } from "./reach.js";
+import { isModule, loadedSpecifiers, sourceCandidates } from "./reach.js";
 
 const ENTRIES = ["node", "bun", "testing"] as const;
 type Entry = (typeof ENTRIES)[number];
@@ -99,8 +99,11 @@ export const specialEntryProblems = (pkg: KitPackage): ReadonlyArray<string> => 
 		if (entryFiles.has(file)) continue;
 		for (const specifier of loadedSpecifiers(readFileSync(file, "utf8"), { dynamic: true })) {
 			if (!specifier.startsWith(".")) continue;
-			const [top, ...rest] = relative(src, resolve(dirname(file), specifier)).split(sep);
-			if (rest.length === 0 || !entries.some((entry) => entry === top)) continue;
+			const target = resolve(dirname(file), specifier);
+			const [top, ...rest] = relative(src, target).split(sep);
+			const behind = rest.length > 0 && entries.some((entry) => entry === top);
+			// The entry file is the door to everything behind it, so reaching it is reaching them.
+			if (!behind && !sourceCandidates(target).some((path) => entryFiles.has(path))) continue;
 			const from = relative(pkg.dir, file).split(sep).join("/");
 			problems.push(`${pkg.name}: ${from} imports ${specifier}, which is behind a special entry`);
 		}
