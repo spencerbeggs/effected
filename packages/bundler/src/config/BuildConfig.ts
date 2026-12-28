@@ -52,9 +52,10 @@ export type BuildPlatform = typeof BuildPlatform.Type;
  * How the declaration pass lays out the published `.d.ts` files.
  *
  * @remarks
- * `"rollup"` writes one self-contained file per entry. A class two entries reach is then declared twice, and
- * TypeScript refuses one where the other is expected when it has a private member. `"modules"` writes one file per
- * source module, so every entry shares one declaration.
+ * `"rollup"` writes one self-contained file per entry, except that a single-segment entry such as `./testing` which
+ * only re-exports, by name, what the `.` entry also exports is written as a stub pointing at it. A class two
+ * self-contained files reach is declared twice, and TypeScript refuses one where the other is expected when it has a
+ * private member. `"modules"` writes one file per source module, so every entry shares one declaration.
  *
  * @public
  */
