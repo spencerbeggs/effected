@@ -19,11 +19,12 @@
 //                       checkpoint.envelope, canonicalizedBody       this entry's, from Rekor's answer
 //
 // Without a log there is no second request, so there the signature is masked with
-// nothing to hold it to.
+// nothing in the exchanges to hold it to: `node:crypto` verifies it instead.
 //
 // The second parity test gives both signers one recorded answer of the public
 // log, so there nothing under `tlogEntries` is masked.
 
+import { X509Certificate, verify } from "node:crypto";
 import { assert, describe, it } from "@effect/vitest";
 import { IdentityToken } from "@effected/oidc";
 import { Depth } from "@effected/testing";
@@ -158,6 +159,18 @@ const masked = (json: string, values: Readonly<Record<string, string>>): string 
 const issuedPem = ([fulcio]: ReadonlyArray<Exchange>): string =>
 	JSON.parse(fulcio?.answer ?? "").signedCertificateEmbeddedSct.chain.certificates[0];
 
+/** Whether the bundle's signature is one over the pre-authentication encoding, by the key of the issued certificate. */
+const signatureVerifies = ({ bundle, exchanges }: Signed): boolean => {
+	const { payload, payloadType, signatures } = JSON.parse(bundle).dsseEnvelope;
+	const bytes = Buffer.from(payload, "base64");
+	const encoding = Buffer.concat([
+		Buffer.from(`DSSEv1 ${Buffer.byteLength(payloadType)} ${payloadType} ${bytes.length} `),
+		bytes,
+	]);
+	const { publicKey } = new X509Certificate(issuedPem(exchanges));
+	return verify("sha256", encoding, publicKey, Buffer.from(signatures[0].sig, "base64"));
+};
+
 const pemBody = (pem: string): string => pem.replace(/-----.*-----|\s/g, "");
 
 /** What was sent to Fulcio, with the key and its proof masked. */
@@ -263,6 +276,14 @@ describe("beside @sigstore/sign", () => {
 			assert.strictEqual(kit.exchanges.length, 1);
 			assert.deepStrictEqual(fulcioRequest(kit), fulcioRequest(library));
 			assert.strictEqual(maskedBundle(kit, "no entry"), maskedBundle(library, "no entry"));
+
+			for (const signed of [library, kit]) {
+				assert.isTrue(signatureVerifies(signed));
+				// The log entry would have been the bundle's only trusted time, which is what the verifier misses first.
+				assert.strictEqual(verdict(services, signed.bundle), "TIMESTAMP_ERROR");
+			}
+			// The control: the other signing's certificate is for another key.
+			assert.isFalse(signatureVerifies({ bundle: kit.bundle, exchanges: library.exchanges }));
 		}),
 	);
 });
@@ -329,6 +350,19 @@ describe("before @sigstore/verify", () => {
 			const { certificateAuthorities } = others.trustMaterial;
 			const trustMaterial = { ...services.trustMaterial, certificateAuthorities };
 			assert.strictEqual(verdict({ ...services, trustMaterial }, bundle), "CERTIFICATE_ERROR");
+		}),
+	);
+
+	it.live("is refused by who trusts another signature log, or another certificate log", () =>
+		Effect.gen(function* () {
+			const { services, bundle } = yield* signed;
+			const { tlogs, ctlogs } = (yield* harness()).trustMaterial;
+			const trusting = (other: Partial<Harness["trustMaterial"]>): Harness => ({
+				...services,
+				trustMaterial: { ...services.trustMaterial, ...other },
+			});
+			assert.strictEqual(verdict(trusting({ tlogs }), bundle), "TLOG_INCLUSION_PROMISE_ERROR");
+			assert.strictEqual(verdict(trusting({ ctlogs }), bundle), "CERTIFICATE_ERROR");
 		}),
 	);
 

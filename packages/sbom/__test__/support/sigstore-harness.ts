@@ -5,9 +5,10 @@
 // The authority and the logs are `@sigstore/mock`'s, the Sigstore project's own
 // test double: the certificates, the timestamp embedded in each, the signed entry
 // timestamps, and the one-leaf inclusion proofs with their signed checkpoints are
-// real. Two things it leaves out are done here, because the services do them:
-// Fulcio's check of the proof of possession, and the record Rekor makes of a
-// proposed `dsse` entry (hashes in place of the envelope).
+// real. Three things it leaves out are done here, because the services do them:
+// Fulcio's check of the proof of possession, the refusal of a signature that is
+// not standard base64, and the record Rekor makes of a proposed `dsse` entry
+// (hashes in place of the envelope).
 
 import { createHash, generateKeyPairSync, verify } from "node:crypto";
 import type { Server } from "node:http";
@@ -46,6 +47,9 @@ const newKeyPair = () => generateKeyPairSync("ec", { namedCurve: "P-256" });
 
 const sha256 = (data: string | Uint8Array): Buffer => createHash("sha256").update(data).digest();
 
+/** Whether `text` is standard base64 with its padding: `Buffer` also reads base64url, and skips what is neither. */
+const isStandardBase64 = (text: string): boolean => /^[A-Za-z0-9+/]+={0,2}$/.test(text) && text.length % 4 === 0;
+
 /** The claims of the token in a certificate request, and which of them the proof of possession signs. */
 const identityIn = (body: string) => {
 	const token: string = JSON.parse(body).credentials.oidcIdentityToken;
@@ -57,13 +61,15 @@ const identityIn = (body: string) => {
 const provesPossession = (body: string): boolean => {
 	const { claims, subjectClaim } = identityIn(body);
 	const { publicKey, proofOfPossession } = JSON.parse(body).publicKeyRequest;
-	return verify(
-		"sha256",
-		Buffer.from(claims[subjectClaim]),
-		publicKey.content,
-		Buffer.from(proofOfPossession, "base64"),
+	return (
+		isStandardBase64(proofOfPossession) &&
+		verify("sha256", Buffer.from(claims[subjectClaim]), publicKey.content, Buffer.from(proofOfPossession, "base64"))
 	);
 };
+
+/** The signature in the envelope of a proposed `dsse` entry. */
+const envelopeSignature = (body: string): string =>
+	JSON.parse(JSON.parse(body).spec.proposedContent.envelope).signatures[0].sig;
 
 /** What Rekor records for a proposed `dsse` entry. */
 const recordOf = (body: string): object => {
@@ -102,61 +108,69 @@ export const startHarness = async (options: { readonly rekorAnswer?: string } = 
 		requests.push({ method, path, contentType: headers["content-type"], body, answer: answer.body });
 		response.writeHead(answer.status, { "content-type": "application/json" }).end(answer.body);
 	});
+	const close = (): Promise<void> =>
+		new Promise((resolve, reject) => {
+			server.close((error) => (error ? reject(error) : resolve()));
+			// The library's agent keeps its connections open.
+			server.closeAllConnections();
+		});
 	const origin = await listen(server);
 	const fulcioUrl = `${origin}/fulcio`;
 	const rekorUrl = `${origin}/rekor`;
 
-	const ctlog = await initializeCTLog(newKeyPair());
-	const ca = await initializeCA(newKeyPair(), ctlog);
-	const tlog = await initializeTLog(rekorUrl, newKeyPair());
+	// The server listens before the rest is set up, and a caller whose start failed has nothing to close it with.
+	try {
+		const ctlog = await initializeCTLog(newKeyPair());
+		const ca = await initializeCA(newKeyPair(), ctlog);
+		const tlog = await initializeTLog(rekorUrl, newKeyPair());
 
-	respond = async (path, body) => {
-		if (path === "/fulcio/api/v2/signingCert") {
-			if (!provesPossession(body)) return { status: 400, body: "the proof of possession does not verify" };
-			const { subjectClaim } = identityIn(body);
-			const issued = await fulcioHandler(ca, { subjectClaim }).fn(body);
-			return { status: issued.statusCode, body: String(issued.response) };
-		}
-		if (path === "/rekor/api/v1/log/entries") {
-			return { status: 201, body: options.rekorAnswer ?? JSON.stringify(await tlog.log(recordOf(body))) };
-		}
-		return { status: 404, body: "" };
-	};
+		respond = async (path, body) => {
+			if (path === "/fulcio/api/v2/signingCert") {
+				if (!provesPossession(body)) return { status: 400, body: "the proof of possession does not verify" };
+				const { subjectClaim } = identityIn(body);
+				const issued = await fulcioHandler(ca, { subjectClaim }).fn(body);
+				return { status: issued.statusCode, body: String(issued.response) };
+			}
+			if (path === "/rekor/api/v1/log/entries") {
+				if (!isStandardBase64(envelopeSignature(body))) return { status: 400, body: "the signature is not base64" };
+				return { status: 201, body: options.rekorAnswer ?? JSON.stringify(await tlog.log(recordOf(body))) };
+			}
+			return { status: 404, body: "" };
+		};
 
-	const logInstance = (baseUrl: string, publicKey: Buffer) => ({
-		baseUrl,
-		hashAlgorithm: 1, // SHA2_256
-		publicKey: { rawBytes: publicKey, keyDetails: 5 /* PKIX_ECDSA_P256_SHA_256 */ },
-		logId: { keyId: sha256(publicKey) },
-		checkpointKeyId: undefined,
-		operator: "",
-	});
-	const root = ca.rootCertificate;
+		const logInstance = (baseUrl: string, publicKey: Buffer) => ({
+			baseUrl,
+			hashAlgorithm: 1, // SHA2_256
+			publicKey: { rawBytes: publicKey, keyDetails: 5 /* PKIX_ECDSA_P256_SHA_256 */ },
+			logId: { keyId: sha256(publicKey) },
+			checkpointKeyId: undefined,
+			operator: "",
+		});
+		const root = ca.rootCertificate;
 
-	return {
-		fulcioUrl,
-		rekorUrl,
-		requests,
-		trustMaterial: toTrustMaterial({
-			mediaType: "application/vnd.dev.sigstore.trustedroot+json;version=0.1",
-			certificateAuthorities: [
-				{
-					subject: { organization: "sigstore.mock", commonName: "sigstore" },
-					uri: fulcioUrl,
-					certChain: { certificates: [{ rawBytes: Buffer.from(root.buffer, root.byteOffset, root.byteLength) }] },
-					validFor: undefined,
-					operator: "",
-				},
-			],
-			timestampAuthorities: [],
-			tlogs: [logInstance(rekorUrl, tlog.publicKey)],
-			ctlogs: [logInstance(`${origin}/ctlog`, ctlog.publicKey)],
-		}),
-		close: () =>
-			new Promise((resolve, reject) => {
-				server.close((error) => (error ? reject(error) : resolve()));
-				// The library's agent keeps its connections open.
-				server.closeAllConnections();
+		return {
+			fulcioUrl,
+			rekorUrl,
+			requests,
+			trustMaterial: toTrustMaterial({
+				mediaType: "application/vnd.dev.sigstore.trustedroot+json;version=0.1",
+				certificateAuthorities: [
+					{
+						subject: { organization: "sigstore.mock", commonName: "sigstore" },
+						uri: fulcioUrl,
+						certChain: { certificates: [{ rawBytes: Buffer.from(root.buffer, root.byteOffset, root.byteLength) }] },
+						validFor: undefined,
+						operator: "",
+					},
+				],
+				timestampAuthorities: [],
+				tlogs: [logInstance(rekorUrl, tlog.publicKey)],
+				ctlogs: [logInstance(`${origin}/ctlog`, ctlog.publicKey)],
 			}),
-	};
+			close,
+		};
+	} catch (error) {
+		await close();
+		throw error;
+	}
 };
