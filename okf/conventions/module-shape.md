@@ -33,10 +33,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:50:38Z
+  at: 2026-12-28T20:44:03Z
 x-okfit-integrity:
   generated:
-    body: 6d57825e55f40f34
+    body: 5986a7c6be5fa171
 ---
 
 # A converted package publishes one namespace per module
@@ -150,8 +150,9 @@ under `./*` instead.
   share is factored inside the package, not into a package of its own.
 - `src/index.ts` reaches no Node-only or Bun-only module. The gate's `EXEMPT`
   map names the main entries that may, each with its reason. A third-party
-  package known to load Node modules is denied by name (`@sigstore/sign`),
-  because the walk does not enter a third-party package.[^main-entry]
+  package known to load Node modules is denied by name, in
+  `NODE_ONLY_PACKAGES`, because the walk does not enter a third-party
+  package.[^main-entry]
 - A main entry imports no module a sibling keeps unpublished, such as one
   closed by `"./internal/*": null`. The workspace link resolves it, and an
   installed copy does not.[^main-entry]

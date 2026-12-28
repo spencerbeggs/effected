@@ -9,11 +9,11 @@ tags:
   - architecture
   - bundle
 generated:
-  by: "claude-code/opus-5.5"
-  at: 2026-12-28T18:52:35Z
+  by: "okfit/claude-code"
+  at: 2026-12-28T21:05:23Z
 x-okfit-integrity:
   generated:
-    body: 55ca6345a83988e5
+    body: e6f67d43bf13748a
 ---
 
 # sbom
@@ -31,17 +31,19 @@ signing.
 Two capabilities live in one package and must stay independently
 reachable. Generating and validating an SBOM is pure computation over a
 manifest. Signing is network-bound cryptography against Fulcio and Rekor.
-A consumer that only wants an SBOM must not pull the Sigstore stack into
+A consumer that only wants an SBOM must not pull the signing clients into
 its bundle, and a consumer that only signs provenance must not pull an
 SBOM emitter — see [bundle reachability](#bundle-reachability).
 
 ## The dependency decision
 
-External runtime dependencies, unavoidably: `@sigstore/sign` and `@sigstore/bundle` are
-real external runtime dependencies with no honest way around them. The
-design question is not *whether* to be integrated but how small the
-integrated surface can be — one module,
-`packages/sbom/src/SigstoreSigner.ts`, roughly 380 KB. See
+No `@sigstore/*` package is a runtime dependency. Signing is the kit's own
+code over WebCrypto and core's `HttpClient`: `SigstoreSigner.ts` and, under
+`src/internal/`, the ephemeral key, the DSSE encoding, the Fulcio and Rekor
+clients and the transport they share. So the package's main entry loads in any
+JavaScript runtime that has both. The Sigstore libraries are test-only
+devDependencies, which is what the signer is held against: see
+[testing](#testing). See
 [sbom owns its emitter](../decisions/sbom-owns-its-emitter.md) for the
 declined `@cyclonedx/cyclonedx-library` alternative.
 
@@ -59,8 +61,11 @@ case decodes and is lowered at every site (`isValid`, `parseResult`,
 `parse` and a schema decode alike), as the kit's other digest sites do,
 and a digest `runtimes` or `Fingerprint` computes is the same type.
 `crypto` peers only `effect`, so the statement module stays verifier-safe.
-[`telemetry`](telemetry.md), which itself depends only on `effect`, is a
-regular dependency too.
+[`oidc`](oidc.md) declares the identity contract the signer asks,
+[`http`](http.md) gives it the capped body read, the outbound metric family
+and the client that sends no trace context, and
+[`telemetry`](telemetry.md), which itself depends only on `effect`, seals its
+spans.
 No `github` edge exists in either direction: a `SigstoreBundle` crosses
 that seam as a structural JSON value
 (`{ mediaType, verificationMaterial, dsseEnvelope }`), `github` types the
@@ -71,12 +76,12 @@ a package across a seam.
 
 ## Module map
 
-Module-per-concept; `packages/sbom/src/index.ts` re-exports only. There is
-deliberately no `src/internal/`: the JSON normalizer sits in the module
-whose serializer it is, git-URL normalization belongs to
-[`package-json`](package-json.md), and purl encoding is public because a
-caller assembling its own components or naming an in-toto subject needs
-the same encoder.
+Module-per-concept; `packages/sbom/src/index.ts` re-exports only.
+`src/internal/` holds the signer's mechanisms and nothing public. The SBOM
+half keeps none there: the JSON normalizer sits in the module whose serializer
+it is, git-URL normalization belongs to [`package-json`](package-json.md), and
+purl encoding is public because a caller assembling its own components or
+naming an in-toto subject needs the same encoder.
 
 | Module | Owns | Reaches |
 | --- | --- | --- |
@@ -86,8 +91,11 @@ the same encoder.
 | `NtiaReport.ts` | the seven-element report | — |
 | `InTotoStatement.ts` | statements, subjects, digests, predicate types | crypto (`Sha256Hex`) |
 | `SlsaProvenance.ts` | the typed SLSA Provenance v1 predicate and its GitHub-workflow constructor | — |
-| `SigstoreBundle.ts` | the DSSE bundle value and its media types; imports nothing from `@sigstore/*` | — |
-| `SigstoreSigner.ts` | the only module importing `@sigstore/*`: the signer service, its layers, `SigningError` | `@sigstore/*` |
+| `SigstoreBundle.ts` | the DSSE bundle value and its media types | — |
+| `SigstoreSigner.ts` | the signer service, its layers, `SigningError` | oidc, telemetry, `src/internal/` |
+| `internal/{ecdsa,dsse}.ts` | the ephemeral P-256 key and the DSSE encoding | WebCrypto |
+| `internal/{fulcio,rekor}.ts` | the certificate request and the log entry | `internal/send.ts` |
+| `internal/{send,metrics}.ts` | the one transport: redirects, redaction, capped reads, retries, metrics | http, `effect/http` |
 
 `Sbom` and `SbomMetadataSource` are static classes with a private
 constructor, not `as const` namespace objects, because an `as const`
@@ -161,14 +169,16 @@ unset.
 
 ## Signing and the identity seam
 
-`SigstoreSigner.sign(statement)` is the whole surface. The audience string
-for Sigstore stays inside this package rather than becoming a caller
-parameter, because it is Sigstore's requirement, not the caller's
+`SigstoreSigner.sign(statement)` is the whole surface: it serializes the
+statement, asks for a token, makes an ephemeral key, has Fulcio certify it,
+signs the DSSE envelope, records it in Rekor and assembles a v0.3 bundle. The
+audience string for Sigstore stays inside this package rather than becoming a
+caller parameter, because it is Sigstore's requirement, not the caller's
 knowledge. `IdentityToken` is an inverted contract: OIDC token issuance
 belongs to the Actions runtime, and this package must not depend on
-[`github-actions`](github-actions.md), since that package has external dependencies
-with a required `@effect/platform-node` peer and taking the edge would
-drag a platform peer into every SBOM consumer. The contract is declared
+[`github-actions`](github-actions.md), since that package has external
+dependencies with a required `@effect/platform-node` peer and taking the edge
+would drag a platform peer into every SBOM consumer. The contract is declared
 in [`oidc`](oidc.md), the kit's OIDC home (see
 [the oidc package scope](../decisions/oidc-package-scope.md)), whose
 `IdentityToken.ts` imports nothing but `effect`, so this package links
@@ -177,17 +187,48 @@ holds a token; `github-actions` ships the implementing layer,
 `ActionsIdentityToken` (see
 [`actions-attestation`](../interfaces/actions-attestation.md)).
 
-`SigningError`'s `kind` is chosen by reading Sigstore's own internal error
-codes (`CA_*`, `TLOG_*`, `TSA_*`, `IDENTITY_TOKEN_*`) rather than guessed;
-an unattributable failure is `kind: "bundle"` rather than assigned to a
-step it may not belong to. There is no cause-chain-to-string flattener,
-because `cause: Schema.Defect()` keeps the original structurally and such
-a walk exists only to turn an error into a message. The bundle's media
-type is carried through from the builder rather than declared as a
-literal, since the builder picks a version depending on whether a
-certificate chain is present. An unwitnessed bundle has no
-`tlogEntries` key at all, because protobuf JSON omits empty repeated
-fields.
+The live layers require `IdentityToken` and core's `HttpClient`, under
+[require core in R](../conventions/require-in-r-default.md). The options are
+`fulcioBaseUrl` and `rekorBaseUrl` (the public-good instances by default;
+staging is `https://fulcio.sigstage.dev` and `https://rekor.sigstage.dev`),
+`transparencyLog` (on by default) and `timeout` (60 seconds by default, over
+everything from the token request on). With the log off the bundle has no
+`tlogEntries` key at all, because protobuf JSON omits empty repeated fields.
+
+`SigningError`'s `kind` is the step that was running: `identity`,
+`certificate`, `transparencyLog` or `bundle`. A time limit reached takes that
+step's kind, with core's `TimeoutError` as `cause`. There is no
+cause-chain-to-string flattener, because `cause: Schema.Defect()` keeps the
+failure structurally. A log entry without an inclusion proof fails, since a
+v0.3 bundle that holds it does not verify.
+
+### What the transport will not do
+
+A request body holds the identity token (Fulcio) or the whole signed payload
+(Rekor), so both clients go through one transport that keeps neither in a
+failure. It writes each failure itself, and gives a refusal's body 3 seconds
+before reporting the status alone. A refusal's message is dropped when it
+repeats the identity token or a whole segment of it (Fulcio), or the signed
+payload (Rekor), as text, base64, base64url or hex; a part of a segment, or
+another encoding, is not recognized. The transport refuses redirects, sends no
+trace context and runs with tracing off, so no core client span holds the
+request. It records the
+[outbound HTTP metric family](../conventions/observability-standards.md).
+
+Retries cover fast failures: a lost connection, a 5xx, a 408 or a 429 is
+retried twice. A hang is ended by `timeout` and is not retried.
+
+### What is checked in the answers
+
+The certificate Fulcio returns must be for the generated key: its DER has to
+hold the key's SubjectPublicKeyInfo, and it is capped at 16 KiB. This is a
+byte search and not an X.509 parse. The log entry Rekor returns is not matched
+to the envelope that was sent, as in `@sigstore/sign`; a verifier catches a
+mismatch.
+
+The redirect rule has two limits a caller can cross, and the signer's TSDoc
+states both: a client wrapped in core's `HttpClient.followRedirects`, and
+`fetch` options given to the client's layer alone.
 
 ## The attestation seam
 
@@ -200,55 +241,54 @@ shape.
 
 ## Bundle reachability
 
-The invariant: an SBOM-only consumer must not reach `@sigstore/*`, and a
+The invariant: an SBOM-only consumer must not reach the signing clients, and a
 signing-only consumer must not reach the SBOM emitter. Three mechanisms
 hold it, in order of how load-bearing they are:
 
-1. **One module imports `@sigstore/*`** — `SigstoreSigner.ts` — and
+1. **One public module reaches the clients** — `SigstoreSigner.ts` — and
    nothing in the document, emitter, report, metadata or provenance
    modules names it, transitively or otherwise.
 2. **Free-standing named exports, never a namespace object** — see
    [no barrel re-exports](../conventions/no-barrel-re-exports.md). A
    `Sbom = { generate, sign }` convenience object would make every SBOM
-   consumer reachable to Fulcio's HTTP stack, silently.
+   consumer reachable to Fulcio's client, silently.
 3. **A reachability test with a control** —
    `packages/sbom/__test__/reachability.test.ts` walks the runtime import
-   graph of `src` statically and asserts no `@sigstore/*` edge appears
-   from the SBOM surface, **and** that the signer module does reach
-   them, so the suite can fail. See
+   graph of `src` statically and asserts that no pure module reaches
+   `effect/http` or the transport, **and** that the signer does, so the suite
+   can fail. It also holds that no module under `src` imports `@sigstore/*`
+   or a `node:` module. See
    [the bundle-reachability suite convention](../conventions/bundle-reachability-suite.md).
 
-The suite constrains the **import** graph, not the **resolver** graph:
-`@sigstore/*` is a declared runtime dependency of the whole package, so
-it is installed wherever `sbom` is, and a bundler's resolver walks it
-regardless. That distinction has a live consequence, not a theoretical
-one: [`github-actions`](github-actions.md) depends on this package for
-two small seam adapters
-(see [`actions-attestation`](../interfaces/actions-attestation.md)), so
-every consumer of `github-actions` installs `sbom`'s dependencies even
-if it never signs anything. The claim this design supports is "a
-consumer that does not import the signer links nothing from it, and a
-tree-shaking bundler can drop it"; it does not support "the dependency is
-absent from the consumer's tree by construction".
+[`github-actions`](github-actions.md) depends on this package for the
+predicate `ActionsProvenance` builds (see
+[`actions-attestation`](../interfaces/actions-attestation.md)), which reaches
+no signer, so it installs this package's kit dependencies and no Sigstore
+library.
 
 The reachability walker in this package's test suite strips **line**
 comments before block comments, deliberately: the reverse order lets a
-`/*`-containing token inside prose (this package's own doc comments
-mention `` `@sigstore/*` ``) open a phantom block comment that deletes
-everything up to the next doc comment, imports included — reported here
-as a module that imports `effect` appearing to import nothing. See
-[the bundle-reachability suite convention](../conventions/bundle-reachability-suite.md).
+`/*`-containing token inside prose, such as `` `@sigstore/*` ``, open a
+phantom block comment that deletes everything up to the next doc comment,
+imports included — reported as a module that imports `effect` appearing to
+import nothing.
 
 ## Testing
 
-`@effect/vitest`, `it.effect`, `assert.*` — never `expect`. The DSSE
-bundle builder takes a signer and a witness by interface, so a test
-supplies a stub signer returning a fixed key and certificate and a stub
-witness returning a canned log entry — no network, no keys, no OIDC — and
-the code under test is the **real** builder, so envelope and bundle
-assembly are genuinely exercised. The discriminating proof it ran: the
-stub signer receives the DSSE pre-authentication encoding, not the raw
-payload. `SigstoreSigner`'s own test double dies **when run** unstubbed (calling
+`@effect/vitest`, `it.effect`, `assert.*` — never `expect`.
+
+The signer is held against the library it does not depend on, at test time
+only. `__test__/support/sigstore-harness.ts` serves Fulcio and Rekor on
+`127.0.0.1` with `@sigstore/mock`'s certificate authority and logs.
+`SigstoreSigner.parity.test.ts` signs one statement with `@sigstore/sign` and
+with the kit and compares request bodies and bundles as text, masking a value
+only when it equals what that signing's own exchange says it should be, and
+then judges the bundles with `@sigstore/verify`. Both halves are needed: the
+signatures are masked in the comparison, so only the verifier sees what was
+signed. A recorded entry of Sigstore's public log covers the long inclusion
+proof a local log cannot make.
+
+`SigstoreSigner`'s own test double dies **when run** unstubbed (calling
 `sign` only builds the effect; the defect is in its `Exit`), because a
 fabricated bundle would be a signature-shaped lie. CycloneDX
 conformance is pinned against the published JSON schema, vendored as a
@@ -256,10 +296,13 @@ test fixture at `packages/sbom/__test__/fixtures/bom-1.6.SNAPSHOT.schema.json`,
 so declining the object-model library costs no conformance confidence.
 The NTIA suite's discriminating direction is the negative case: a
 validator that returns satisfied unconditionally passes every positive
-test. An opt-in end-to-end run against Sigstore *staging* exists to catch
-upstream protocol drift and never runs in default CI. No secrets appear in
-spans: the identity token is carried as `Redacted` end to end and
-declassified exactly once, inside the live signer.
+test. `SigstoreSigner.staging.e2e.test.ts` signs against Sigstore *staging* to
+catch upstream protocol drift. It proves acceptance by Fulcio and Rekor and
+does not verify the bundle, and it is skipped unless `SIGSTORE_STAGING_E2E=1`
+and `SIGSTORE_STAGING_OIDC_TOKEN` are both set. No secrets appear in spans or failures:
+the identity token stays `Redacted` until the Fulcio client opens it, for the
+subject the proof of possession signs, the request body, and the check of a
+refusal's text.
 
 ## Deliberately not here
 

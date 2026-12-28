@@ -64,10 +64,10 @@ sources:
     resource: ../../packages/telemetry/src/SpawnMetrics.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-28T21:05:23Z
 x-okfit-integrity:
   generated:
-    body: 092d1922105dec3e
+    body: 7d7a82ab246c9533
 ---
 
 # Observability standards
@@ -254,13 +254,17 @@ core's, not the kit's: they sit outside the 20-span budget and the
 `effected.` naming, and the application turns them off with core's
 `HttpClient.TracerDisabledWhen`.[^effect-http-client][^owner-ruling]
 
-None of those packages sends trace context. Each wraps its client in
+`sbom` sends through `HttpClient` too and emits no client span: both of its
+requests, to Fulcio and to Rekor, run with tracing off, since their bodies
+hold the identity token and the signed payload.
+
+None of those packages, `sbom` included, sends trace context. Each wraps its client in
 `@effected/http`'s `HttpTracing.withoutPropagation`, which turns core's
 `HttpClient.TracerPropagationEnabled` off on every request it sends, so no
 `traceparent` or `b3` header carries the process's trace and span ids to a
 third-party host. Core ships no client combinator for the reference, so the
-transform is written once there, never inlined. The client span is still
-recorded locally.[^effect-http-client]
+transform is written once there, never inlined. For the others, the
+client span is still recorded locally.[^effect-http-client]
 
 Define a traced operation with `Effect.fn("effected.<segment>.<Module>.<operation>")(function* () { ... })`
 rather than a function returning an anonymous `Effect.gen`, which loses
@@ -354,7 +358,7 @@ before `Effect.provideService(Tracer.ParentSpan, span)`.
 
 | Family | Instruments | Packages |
 | :-- | :-- | :-- |
-| Outbound HTTP | `http.requests` counter, `http.duration` histogram, `http.retries` counter where the client retries | `github`, `github-actions`, `npm`, `s3`, `runtimes`, `jwt`; retries in `github`, `github-actions` and `runtimes` |
+| Outbound HTTP | `http.requests` counter, `http.duration` histogram, `http.retries` counter where the client retries | `github`, `github-actions`, `npm`, `s3`, `runtimes`, `jwt`, `sbom`; retries in `github`, `github-actions`, `runtimes` and `sbom` |
 | Caches | `cache.lookups` counter, tagged `hit` | `store`, `images` |
 | Subprocesses | `spawn.count` counter, `spawn.duration` histogram | `commands`, `git`, `github-actions` |
 | Filesystem traversal | `walk.entries` histogram per top-level walk | `walker` |
@@ -393,7 +397,7 @@ before `Effect.provideService(Tracer.ParentSpan, span)`.
     timed, so `spawn.duration`'s count is the processes that ended).
 - `http.duration` does not mean the same in every package, and each
   instrument's description says which it measures. In `github-actions`,
-  `npm`, `s3`, `runtimes` and `jwt` (`HttpMetrics.instrument`) it runs from
+  `npm`, `s3`, `runtimes`, `jwt` and `sbom` (`HttpMetrics.instrument`) it runs from
   sending an attempt until its response headers arrive, so a cancel while
   the caller reads the body is already counted by status class. In `github`
   (`HttpMetrics.instrumentWithBody`) the body is read inside the counted

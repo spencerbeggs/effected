@@ -3,9 +3,8 @@
  * NTIA minimum-elements report, in-toto statements and SLSA provenance, and
  * Sigstore DSSE signing.
  *
- * The SBOM half is pure and reaches no external dependency; only
- * `SigstoreSigner` imports `@sigstore/*`, so a consumer that emits an SBOM
- * never pulls Fulcio's transport into its bundle.
+ * The SBOM half is pure; only `SigstoreSigner` reaches the Fulcio and Rekor
+ * clients, so a consumer that emits an SBOM never pulls them into its bundle.
  *
  * @packageDocumentation
  */

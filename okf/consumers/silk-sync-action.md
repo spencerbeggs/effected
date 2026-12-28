@@ -7,13 +7,13 @@ status: stable
 tags: [ci, bundle]
 generated:
   by: okfit/claude-code
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-28T20:44:03Z
 sources:
   - id: repo
     resource: "https://github.com/savvy-web/silk-sync-action"
 x-okfit-integrity:
   generated:
-    body: 7aed87adf66b9640
+    body: f224fb71630c09a8
 ---
 
 # silk-sync-action
@@ -80,15 +80,12 @@ as the answer. No second consumer has asked for a combinator since.
    documents a dependency graph that does not exist. Worth carrying
    because it is the failure mode of a successful upstream fix: nothing
    breaks, so nobody cleans up.
-2. **The seam edge that does cost something is the sigstore signing
-   stack.** [`@effected/github-actions`](../modules/github-actions.md)
-   depends on [`@effected/sbom`](../modules/sbom.md) for two small adapter
-   modules, so every consumer of the Actions package installs
-   `@effected/sbom`'s runtime dependencies — the sigstore stack among them —
-   whether or not it ever signs anything. The kit's reachability tests
-   confine those modules in the import graph, which is what lets a
-   tree-shaking bundler drop them given a side-effect-free package marker;
-   they say nothing about the resolver graph, where a declared dependency
-   is installed regardless. Import-graph confinement is not resolver-graph
-   absence, and only a consumer that bundles or audits its install tree
-   finds the difference.
+2. **The seam edge costs an install, not a bundle.**
+   [`@effected/github-actions`](../modules/github-actions.md) depends on
+   [`@effected/sbom`](../modules/sbom.md) for one adapter module, so every
+   consumer of the Actions package installs `@effected/sbom` and its kit
+   dependencies whether or not it ever attests anything. The kit's
+   reachability tests confine that module in the import graph, which is what
+   lets a tree-shaking bundler drop it given a side-effect-free package
+   marker; they say nothing about the resolver graph, where a declared
+   dependency is installed regardless.

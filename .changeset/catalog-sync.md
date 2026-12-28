@@ -47,7 +47,7 @@
 - `@effected/pnpm` ^0.11.1 -> ^0.11.2 (peer ^0.11.0)
 - `@effected/runtimes` ^0.26.1 -> ^0.26.2 (peer ^0.26.0)
 - `@effected/s3` ^0.5.1 -> ^0.5.2 (peer ^0.5.0)
-- `@effected/sbom` ^0.25.1 -> ^0.25.2 (peer ^0.25.0)
+- `@effected/sbom` ^0.25.1 -> ^0.26.0 (peer ^0.26.0)
 - `@effected/schema-org` ^0.18.1 -> ^0.18.2 (peer ^0.18.0)
 - `@effected/schemastore` ^0.39.1 -> ^0.39.2 (peer ^0.39.0)
 - `@effected/semver` ^0.27.1 -> ^0.27.2 (peer ^0.27.0)

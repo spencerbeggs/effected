@@ -32,10 +32,12 @@ import { OidcTokenIssuer } from "./OidcTokenIssuer.js";
  * import { ActionsIdentityToken, OidcTokenIssuer } from "@effected/github-actions";
  * import { SigstoreSigner } from "@effected/sbom";
  * import { Layer } from "effect";
+ * import { FetchHttpClient } from "effect/http";
  *
  * const signing = SigstoreSigner.layer.pipe(
  *   Layer.provide(ActionsIdentityToken.layer),
  *   Layer.provide(OidcTokenIssuer.layer),
+ *   Layer.provide(FetchHttpClient.layer),
  * );
  * ```
  *
