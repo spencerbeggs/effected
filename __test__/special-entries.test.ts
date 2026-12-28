@@ -132,6 +132,20 @@ describe("the special-entry check", () => {
 			"internal-entry-reach: src/internal/load.ts imports ../testing.js, which is behind a special entry",
 		]);
 	});
+
+	it("names another key that publishes a file behind ./testing (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("other-key-testing"), [
+			'other-key-testing: "./doubles" publishes a file behind ./testing',
+		]);
+	});
+
+	it("names another key that publishes a file behind ./node (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("other-key-node"), ['other-key-node: "./x" publishes a file behind ./node']);
+	});
+
+	it("an entry's own key is not another key", () => {
+		assert.deepStrictEqual(problemsOf("node-key-alone"), []);
+	});
 });
 
 describe("the kit's converted packages", () => {

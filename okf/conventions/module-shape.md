@@ -45,10 +45,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T23:24:56Z
+  at: 2026-12-28T23:59:35Z
 x-okfit-integrity:
   generated:
-    body: 0794f294d8cc2450
+    body: 9c511b059fed6d52
 ---
 
 # A converted package publishes one namespace per module
@@ -264,7 +264,8 @@ Root tests, run by `pnpm vitest run --project effected`:
   same name or with `Bun` for `Node`. An entry's folder holds nothing but module
   files and `internal/`. No other file under `src/` imports an entry file or a
   path behind one, type-only imports aside, whether or not the manifest has the
-  entry's key.[^special-entries]
+  entry's key. No export key but an entry's own publishes a file of that
+  entry's folder, whether or not the manifest has the entry's key.[^special-entries]
 - `__test__/module-re-exports.test.ts`: in a converted package, a module file
   re-exports only named parts of its own `src/internal/`, with no star
   re-export. Every other file under `src/` re-exports nothing, `internal/`

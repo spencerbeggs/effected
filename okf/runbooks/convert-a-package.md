@@ -19,10 +19,10 @@ sources:
     resource: ../../lib/scripts/bundle-budgets.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T23:24:56Z
+  at: 2026-12-28T23:59:35Z
 x-okfit-integrity:
   generated:
-    body: 51a1ffd209d00bad
+    body: b0daa22385c16fbe
 ---
 
 # Convert a package to one namespace per module
@@ -54,7 +54,7 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - Turn each static into an export declared under its public name, with its annotation and TSDoc, and delete the static-only class. A boolean positional becomes a named field of an options object ([the rule](../conventions/naming-ruleset.md#boolean-positionals-become-option-bags)). A span keeps its name unless its module or operation is renamed; then the span takes the new name ([span names](../conventions/observability-standards.md#span-names)).
    - A service becomes a `Context.Service` class with an empty body, and its layers and helpers become exports beside it. `Git` is then reached as `Git.Git`, so every `yield* Git` changes: a package that uses the service is an importer to update, which puts the module in step 4 ([module files](../conventions/module-shape.md#module-files)).
    - A Schema or Data class stays a class. A static bound to the class stays on it, and every other static becomes an export of the module ([module files](../conventions/module-shape.md#module-files)).
-   - Remove each computed member key of a public class, which no gate checks ([no computed member keys](../conventions/module-shape.md#no-computed-member-keys)).
+   - Remove each computed member key of a public class except a well-known symbol such as `[Symbol.iterator]`, which no gate checks ([no computed member keys](../conventions/module-shape.md#no-computed-member-keys)).
    - In the same edit, change the module's lines in `src/index.ts` to one `export * as X from "./X.js"` with a doc comment, and rename its types, members, errors and module by the ruleset. An error's `_tag` changes with its class name, and a `catchTag` string is checked only where the error type is known, so grep the kit for the old tag as well. The old `export { X } from "./X.js"` no longer compiles.
    - Rename its keys in `plugin/scripts/construct-annotations.json` to `<Module>.<name>`, types included. Without the key rename and the doc comment, `constructs:check` fails.
 
@@ -72,7 +72,7 @@ Run every command from the repository root. `<pkg>` is the directory name under 
 
    Run `pnpm vitest run packages/<pkg>/`, the dependents' tests, `pnpm turbo run types:check --filter "...@effected/<pkg>"`, `pnpm lint:effect <pkg> <dependents>` and `pnpm vitest run --project effected`. Expected: all pass and the `module-index` line counts one more converted package.
 
-5. Regenerate what is derived from the package and update the prose. Run `pnpm build --filter @effected/<pkg>`, then `pnpm constructs:generate --only <pkg>`, `node plugin/scripts/generate-constructs.mts check --only <pkg> --require-intent` and `pnpm spans:generate && pnpm spans:check`. Expected: the only span names that change are those of the renamed members. List them in the ledger entry, because dashboards query them. Update the package's README, `CLAUDE.md`, `okf/modules/<pkg>.md` and skill page to the new names, stating that an esbuild consumer imports the module subpath to drop unused members. That advice does not apply to a special entry, whose modules have no subpath: an esbuild consumer of `./node` ships every module of the entry. Re-derive skill anchors with `node plugin/scripts/rederive-anchors.mjs` (a report first, then `--write`). Run `pnpm build --filter @effected/ai-plugins`, then `pnpm --filter @effected/ai-plugins exec pluginfinity build --check`. Commit a skill page and the rebuilt `plugin/builds` together: the commit hook refuses a staged skill page without rebuilt builds.
+5. Regenerate what is derived from the package and update the prose. Run `pnpm build --filter @effected/<pkg>`, then `pnpm constructs:generate --only <pkg>`, `node plugin/scripts/generate-constructs.mts check --only <pkg> --require-intent` and `pnpm spans:generate && pnpm spans:check`. Expected: the only span names that change are those of the renamed modules and members. List them in the ledger entry, because dashboards query them. Update the package's README, `CLAUDE.md`, `okf/modules/<pkg>.md` and skill page to the new names, stating that an esbuild consumer imports the module subpath to drop unused members. That advice does not apply to a special entry, whose modules have no subpath: an esbuild consumer of `./node` ships every module of the entry. Re-derive skill anchors with `node plugin/scripts/rederive-anchors.mjs` (a report first, then `--write`). Run `pnpm build --filter @effected/ai-plugins`, then `pnpm --filter @effected/ai-plugins exec pluginfinity build --check`. Commit a skill page and the rebuilt `plugin/builds` together: the commit hook refuses a staged skill page without rebuilt builds.
 
    In a git worktree the bats skill-anchor tests cannot run, because `.repos/effect` is not there. Make a directory, outside the worktree, holding a symlink to each top-level entry of the worktree plus `.repos` linked to the main checkout's `.repos`. Link `.repos` only once, create nothing under `.repos/`, and run `node plugin/__test__/helpers/skill-anchors.mjs --repo <that directory> --skills <worktree>/plugin/skills --manifest <worktree>/plugin/__test__/helpers/skill-anchors.json`. Expected: `0 failures`. `rederive-anchors.mjs` takes the same three options.
 
