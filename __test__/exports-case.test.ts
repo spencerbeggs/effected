@@ -4,10 +4,11 @@
  *
  * @remarks
  * A package's subpaths are its source `exports` keys, plus `./<name>` for each module file `"./*"` would publish:
- * every `.ts` or `.tsx` file directly in `src/`, converted or not. As the bundler reads them, `index.ts`, declaration
- * files, tests and dotfiles are no modules, a file an explicit key names is published under that key alone, and a key
- * set to `null` publishes nothing. A key holding a `*` is a pattern, not a subpath. `"."` is written out as `index`,
- * so it is compared as `./index`, and `src/Index.ts` collides with it.
+ * every `.ts` or `.tsx` file directly in `src/`, converted or not. This is deliberately wider than the bundler, which
+ * matches only the wildcard's own extension (`"./src/*.ts"` publishes no `.tsx` file), so it errs toward reporting. As
+ * the bundler reads them, `index.ts`, declaration files, tests and dotfiles are no modules, a file an explicit key
+ * names is published under that key alone, and a key set to `null` publishes nothing. A key holding a `*` is a pattern,
+ * not a subpath. `"."` is written out as `index`, so it is compared as `./index`, and `src/Index.ts` collides with it.
  *
  * The rule: two different subpaths, extension left off, that are equal after `toLowerCase()`. The bundler's
  * `exports-case-collision` folds export keys the same way; this gate adds the module files and needs no build. The
