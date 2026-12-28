@@ -39,10 +39,10 @@ sources:
     resource: ../../packages/bundler/src/action/validation-codes.ts
 generated:
   by: "claude-code/sonnet-5.5"
-  at: 2026-12-28T00:49:25Z
+  at: 2026-12-28T01:09:24Z
 x-okfit-integrity:
   generated:
-    body: e3523db5ddf77849
+    body: 87a458a185ebbf5f
 ---
 
 # effected.toml: the build config's tables, defaults and discovery
@@ -107,7 +107,7 @@ An override's `entries` is required and each must be a canonical export path, `"
 
 `declarations` decides what a consumer's TypeScript reads. The default is the bundler's; [the kit's root config sets `"modules"`](../decisions/per-module-declarations-are-the-kit-default.md).
 
-- **`"rollup"` bundles one self-contained `.d.ts` per entry.** A type two entries reach is declared in each, and TypeScript refuses one copy of a class for the other when the class has a private member. An entry that only re-exports names the index exports is the exception: it is a stub that imports them from the index.
+- **`"rollup"` bundles one self-contained `.d.ts` per entry.** A type two entries reach is declared in each, and TypeScript refuses one copy of a class for the other when the class has a private member. The exception is an entry whose source is nothing but `export { ... } from` statements, every name of which the index exports too: it is a stub that re-exports them from the index. It is still a full rollup when the index has an `export * from`, or when an override puts the entry in another partition than the index.
 - **`"modules"` writes one `.d.ts` per source module, which every entry imports.** A type is declared once. Under a dual `format` the `.cjs` and `.d.cts` files are one per module too.[^declarations]
 
 `"modules"` refuses, as `BuildConfigError`:

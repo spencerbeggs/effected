@@ -59,7 +59,7 @@ Some rules no schema can state are checked after decoding and before any build w
 
 `declarations` decides what a consumer's TypeScript reads:
 
-- **`"rollup"`** bundles one self-contained `.d.ts` per entry. Two entries that reach one type each carry a copy of it, and TypeScript refuses one copy of a class for the other when the class has a private member. An entry that only re-exports names the index exports is the exception: it is a stub that imports them from the index.
+- **`"rollup"`** bundles one self-contained `.d.ts` per entry. Two entries that reach one type each carry a copy of it, and TypeScript refuses one copy of a class for the other when the class has a private member. The exception is an entry whose source is nothing but `export { ... } from` statements, every name of which the index exports too: it is a stub that re-exports them from the index. It is still a full rollup when the index has an `export * from`, or when an override puts the entry in another partition than the index.
 - **`"modules"`** writes one `.d.ts` per source module, and the entries import them. Each type is declared once.
 
 **Pick `"modules"` when the package has more than one entry whose types meet**, such as a `./testing` that returns the root's service, or an entry per module. Keep `"rollup"` when the package inlines another package's code or types, or has one entry.
