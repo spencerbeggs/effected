@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/markdown-lint/__test__/inputs.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T00:36:12Z
+  at: 2026-12-28T16:22:48Z
 x-okfit-integrity:
   generated:
-    body: 817cc6b992ae39f7
+    body: 5fdcb477c3c2a30a
 ---
 
 # `@effected/markdown-lint`
@@ -55,15 +55,15 @@ alternatives are in [the placement decision](../decisions/markdown-lint-package.
 **[Boundary tier](../glossary/library-tier.md).** The root, `./rules` and
 `./rules/all` perform no IO; the `./config` subpath reads files through core
 `FileSystem` and `Path`, required in `R` and provided by the consumer's
-platform layer. Four regular `workspace:^` dependencies, all pure and none a
+platform layer. Five regular `workspace:^` dependencies, all pure and none a
 shared-instance contract the
 [peer discipline](../conventions/peer-dependency-discipline.md) would ask a
 peer for: `@effected/markdown`, which every entry point uses,
-[`@effected/telemetry`](telemetry.md), and
+[`@effected/telemetry`](telemetry.md), [`@effected/source`](source.md), for
+`ByteOrderMark` and `LineEnding`, and
 `@effected/jsonc` and `@effected/yaml`, which only `./config` imports. The
 `effect` peer is the only peer, and there are **zero external runtime
-dependencies**. `@effected/source`'s `LineIndex` comes through
-`@effected/markdown`'s re-export, so there is no second edge.
+dependencies**. `LineIndex` comes through `@effected/markdown`'s re-export.
 **No markdownlint import, at any tier**: the adapter matches markdownlint's
 custom-rule contract structurally with local types, so a consumer brings
 their own markdownlint and the package cannot pin it.
@@ -72,10 +72,10 @@ their own markdownlint and the package cannot pin it.
 
 | Entry | Holds | May import |
 | --- | --- | --- |
-| `.` | `LintRule`, `LintContext`, `LintDiagnostic`, `PositionMapping`, `LintConfig`, `InlineDirectives`, the `MarkdownLint` host and the `MarkdownlintAdapter` | `@effected/markdown` and `effect`; never a rule module, `./config`, `node:` or a format engine |
-| `./rules` | the 53 ported built-in rules, one free-standing named export each (`MD001` … `MD060`) | the root, through the package's own name for types |
+| `.` | `LintRule`, `LintContext`, `LintDiagnostic`, `PositionMapping`, `LintConfig`, `InlineDirectives`, the `MarkdownLint` host and the `MarkdownlintAdapter` | `@effected/markdown`, `@effected/source`, `@effected/telemetry` and `effect`; never a rule module, `./config`, `node:` or a format engine |
+| `./rules` | the 53 ported built-in rules, one free-standing named export each (`MD001` … `MD060`) | the root, through the package's own name for types, `@effected/markdown`, `@effected/source` and `effect` |
 | `./rules/all` | `rules`, every port in markdownlint's order, and `uncovered`, the built-in rule names with no port: none since every built-in rule is ported | the rule modules |
-| `./config` | `MarkdownlintConfigFile` and `MarkdownlintConfigError` | the root, `@effected/jsonc`, `@effected/yaml`, `FileSystem` and `Path` |
+| `./config` | `MarkdownlintConfigFile` and `MarkdownlintConfigError` | the root, `@effected/jsonc`, `@effected/telemetry`, `@effected/yaml`, `FileSystem` and `Path` |
 
 The rules are separate exports so a consumer pays only for the rules it
 imports; `./rules/all` is the one module that reaches every rule. The root

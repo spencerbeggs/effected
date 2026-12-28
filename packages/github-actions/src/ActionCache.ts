@@ -1,5 +1,6 @@
 import { GlobPattern, GlobSet } from "@effected/glob";
 import { unveiled, veil } from "@effected/telemetry";
+import { PosixPath } from "@effected/walker";
 import { Context, Duration, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import { HttpClient } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -311,8 +312,10 @@ export interface ActionCacheShape {
 	 *
 	 * **A pattern is a glob, and so is an absolute path.** A path holding a glob
 	 * character (`[`, `*`, `?`, `{`, `(`, `!` or `#` at its start) matches
-	 * something else or nothing; pass it through {@link ActionCache.literalPath}
-	 * to save it as written, and pass the same escaped text to `restore`.
+	 * something else or nothing; pass it through
+	 * {@link ActionCache.(literalPath:1) | ActionCache.literalPath} (with `Path.sep`, for a name that may hold a
+	 * backslash) to save it as
+	 * written, and pass the same escaped text to `restore`.
 	 *
 	 * Answers `"written"` when this call uploaded and finalized the entry, and
 	 * `"exists"` when the key was already taken: cache entries are immutable, so
@@ -494,8 +497,12 @@ const make = (
 			refused: (detail) => new ActionCacheError({ reason: "refused", key, detail }),
 		});
 
-		/** Platform separators to the dialect's — applied to paths WE produce, never to the caller's pattern text, where a backslash is minimatch's escape character. */
-		const posix = (value: string): string => value.replaceAll("\\", "/");
+		/**
+		 * Platform separators to the dialect's — applied to paths WE produce, never to the caller's pattern text, where a
+		 * backslash is minimatch's escape character. Every value is absolute, relative from `path.relative`, or a listing
+		 * name; never drive-relative, which `fromPlatform` would throw on.
+		 */
+		const posix = (value: string): string => PosixPath.fromPlatform(value, path.sep);
 
 		/** Every variable a helper gets, `MSYS` as `actions/cache` sets it: Git for Windows' tar then makes real links. */
 		const archiveEnvironment = Effect.map(helperEnvironment(env), (withheld) => ({
@@ -877,11 +884,12 @@ const make = (
 								// like `${workspace}/**` resolves to tens of thousands of paths
 								// and overflows the kernel's argv limit (E2BIG) before tar ever
 								// runs.
-								const entries = resolved.map((match) => manifestEntry(posix(path.relative(base, match))));
+								const tool = yield* tar;
+								const entries = resolved.map((match) => manifestEntry(posix(path.relative(base, match)), tool.family));
 								yield* fs
 									.writeFileString(path.join(scratch, MANIFEST), `${entries.join("\n")}\n`)
 									.pipe(Effect.mapError(archiveFailed(primary)));
-								const steps = createSteps({ tar: yield* tar, platform, compression: method, workspace });
+								const steps = createSteps({ tar: tool, platform, compression: method, workspace });
 								yield* run(steps, scratch, primary);
 								const size = yield* fs.stat(archive).pipe(Effect.mapError(archiveFailed(primary)));
 
@@ -1054,19 +1062,44 @@ export class ActionCache extends Context.Service<ActionCache, ActionCacheShape>(
 	> => Layer.effect(ActionCache, make(transfer));
 
 	/**
+	 * `path` as a pattern that matches only itself, read as the platform that
+	 * spelled it reads it.
+	 *
+	 * @remarks
+	 * `sep` says which platform spelled `path`, normally `Path.sep`. Under `"/"`
+	 * a backslash is a filename character, so it is kept and escaped. Under any
+	 * other value, `"\\"` among them, every `\` becomes `/` first.
+	 *
+	 * @example
+	 * ```ts
+	 * import { ActionCache } from "@effected/github-actions";
+	 *
+	 * ActionCache.literalPath("/data/a\\b", "/"); // "/data/a\\\\b"
+	 * ```
+	 *
+	 * @param path - The path to match as written.
+	 * @param sep - The separator of the platform that spelled `path`.
+	 */
+	static literalPath(path: string, sep: string): string;
+	/**
 	 * `path` as a pattern that matches only itself, for a `save` or `restore`
 	 * path list.
 	 *
 	 * @remarks
 	 * `paths` are glob patterns, so a path holding a glob character (a `HOME`
 	 * with a `[` in it, say) matches something else or nothing, and a save that
-	 * matches nothing fails `archiveFailed`. This turns every `\` into `/`, as
-	 * the resolver does for the paths it builds itself, so a POSIX file name
-	 * holding a backslash cannot be passed literally; it then escapes
-	 * every magic character with `@effected/glob`'s `GlobPattern.escape`, the
-	 * engine the resolver matches with. Pass the escaped text to both `save`
-	 * and `restore`: the entry version hashes the pattern text, so a sibling
-	 * `actions/cache` step names the same entry only with the same text.
+	 * matches nothing fails `archiveFailed`. This escapes every magic character
+	 * with `@effected/glob`'s `GlobPattern.escape`, the engine the resolver
+	 * matches with. Pass the escaped text to both `save` and `restore`: the
+	 * entry version hashes the pattern text, so a sibling `actions/cache` step
+	 * names the same entry only with the same text.
+	 *
+	 * With no separator every `\` becomes `/` first: for a POSIX name that holds a
+	 * backslash, give the separator as the second argument.
+	 *
+	 * `paths.map(ActionCache.literalPath)` is that same one-argument conversion
+	 * for each element: `map` passes its index as a second argument at run time,
+	 * an index is never `"/"`, and so every `\` becomes `/`.
 	 *
 	 * @example
 	 * ```ts
@@ -1074,9 +1107,13 @@ export class ActionCache extends Context.Service<ActionCache, ActionCacheShape>(
 	 *
 	 * ActionCache.literalPath("/home/ci[1]/.pnpm-store"); // "/home/ci\\[1\\]/.pnpm-store"
 	 * ```
+	 *
+	 * @param path - The path to match as written.
 	 */
-	static literalPath(path: string): string {
-		return GlobPattern.escape(path.replaceAll("\\", "/"));
+	static literalPath(path: string): string;
+	static literalPath(path: string, sep?: string): string {
+		// Not `PosixPath.fromPlatform`: it throws for a drive-relative `C:x`, and this takes any text.
+		return GlobPattern.escape(sep === "/" ? path : path.replaceAll("\\", "/"));
 	}
 
 	/**

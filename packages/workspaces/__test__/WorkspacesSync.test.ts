@@ -986,3 +986,30 @@ describe("getWorkspacePackagesSync — an unusable root package.json as the patt
 		}),
 	);
 });
+
+describe("the sync facade and a byte order mark", () => {
+	const MARK = "\uFEFF";
+
+	it("reads manifests that start with a byte order mark", () => {
+		const handle = MemoryFileSystem.makeSync({
+			"/repo/pnpm-workspace.yaml": `${MARK}packages:\n  - packages/*\n`,
+			"/repo/package.json": `${MARK}{"name":"root","version":"0.0.0","private":true}`,
+			"/repo/packages/a/package.json": `${MARK}{"name":"a","version":"1.0.0"}`,
+		});
+		const skipped: Array<string> = [];
+		const packages = getWorkspacePackagesSync("/repo", {
+			fileSystem: {
+				...handle.sync,
+				// The port must keep the mark, as node's `readFileSync(p, "utf8")` does.
+				readFile: (path) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(handle.volume.bytes(path)),
+			},
+			path: nodePath.posix,
+			onSkip: (skip) => skipped.push(skip.path),
+		});
+		assert.deepStrictEqual(
+			packages.map((pkg) => pkg.name),
+			["root", "a"],
+		);
+		assert.deepStrictEqual(skipped, []);
+	});
+});

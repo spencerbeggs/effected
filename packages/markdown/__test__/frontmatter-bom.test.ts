@@ -127,6 +127,7 @@ describe("FrontmatterSource.join of a BOM-skipping split", () => {
 	it("re-emits the mark, so the round trip is byte-exact for every fence state", () => {
 		for (const source of [
 			`${BOM}---\ntype: x\n---\nbody\n`,
+			`${BOM}---\r\na: 1\r\n---\r\nx\r\n`,
 			`${BOM}+++\na = 1\n+++\n`,
 			`${BOM}---\nunclosed\n`,
 			`${BOM}# no block\n`,

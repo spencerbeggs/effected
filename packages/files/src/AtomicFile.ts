@@ -601,6 +601,11 @@ export class AtomicFile {
 	 *
 	 * A confined read whose file was replaced makes its calls a second time.
 	 *
+	 * The `text` keeps a byte order mark, so writing it back is byte-identical.
+	 * Do not give it to `ByteOrderMark.restore` as it is, which would add a
+	 * second mark: take it apart with `ByteOrderMark.split` from
+	 * `@effected/source` first.
+	 *
 	 * @param target - The file to read.
 	 * @param options - The root a confined read must stay inside.
 	 * @returns An `Effect` of the text and whether it starts with a byte order

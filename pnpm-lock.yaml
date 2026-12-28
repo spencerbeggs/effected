@@ -1017,6 +1017,9 @@ importers:
 
   packages/files:
     dependencies:
+      '@effected/source':
+        specifier: workspace:^
+        version: link:../source
       '@effected/telemetry':
         specifier: workspace:^
         version: link:../telemetry
@@ -1374,6 +1377,9 @@ importers:
 
   packages/jsonl:
     dependencies:
+      '@effected/source':
+        specifier: workspace:^
+        version: link:../source
       '@effected/telemetry':
         specifier: workspace:^
         version: link:../telemetry
@@ -1596,6 +1602,9 @@ importers:
       '@effected/markdown':
         specifier: workspace:^
         version: link:../markdown
+      '@effected/source':
+        specifier: workspace:^
+        version: link:../source
       '@effected/telemetry':
         specifier: workspace:^
         version: link:../telemetry
@@ -1737,6 +1746,9 @@ importers:
       '@effected/http':
         specifier: workspace:^
         version: link:../http
+      '@effected/source':
+        specifier: workspace:^
+        version: link:../source
       '@effected/telemetry':
         specifier: workspace:^
         version: link:../telemetry
@@ -1845,6 +1857,9 @@ importers:
       '@effected/semver':
         specifier: workspace:^
         version: link:../semver
+      '@effected/source':
+        specifier: workspace:^
+        version: link:../source
       '@effected/spdx':
         specifier: workspace:^
         version: link:../spdx
@@ -1964,6 +1979,9 @@ importers:
       '@effected/glob':
         specifier: workspace:^
         version: link:../glob
+      '@effected/source':
+        specifier: workspace:^
+        version: link:../source
       '@effected/telemetry':
         specifier: workspace:^
         version: link:../telemetry

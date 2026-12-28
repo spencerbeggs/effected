@@ -127,12 +127,22 @@ describe("the archive steps", () => {
 		assert.deepStrictEqual(bridgeStep("win32", "D:/w", "C:/t/a").args, ["xzPkf", "C:/t/a", "-C", "D:/w"]);
 	});
 
+	// GNU tar decodes backslash escapes in a `--files-from` list and BSD tar reads the line as written.
+	it("a manifest line keeps a backslash in each tar's own spelling", () => {
+		assert.strictEqual(manifestEntry("a\\b", "gnu"), "a\\\\b");
+		assert.strictEqual(manifestEntry("a\\b", "bsd"), "a\\b");
+		assert.strictEqual(manifestEntry("-a\\b\\c", "gnu"), "./-a\\\\b\\\\c");
+		assert.strictEqual(manifestEntry("-a\\b\\c", "bsd"), "./-a\\b\\c");
+	});
+
 	it("a manifest line is never an option", () => {
-		assert.strictEqual(manifestEntry(""), ".");
-		assert.strictEqual(manifestEntry("-C"), "./-C");
-		assert.strictEqual(manifestEntry(" --owner=x"), "./ --owner=x");
-		assert.strictEqual(manifestEntry("../../a-b"), "../../a-b");
-		assert.strictEqual(manifestEntry("dir/-x"), "dir/-x");
+		for (const family of ["gnu", "bsd"] as const) {
+			assert.strictEqual(manifestEntry("", family), ".");
+			assert.strictEqual(manifestEntry("-C", family), "./-C");
+			assert.strictEqual(manifestEntry(" --owner=x", family), "./ --owner=x");
+			assert.strictEqual(manifestEntry("../../a-b", family), "../../a-b");
+			assert.strictEqual(manifestEntry("dir/-x", family), "dir/-x");
+		}
 	});
 });
 

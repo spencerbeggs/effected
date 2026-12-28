@@ -19,9 +19,11 @@ doesn't matter to the version; only the literal strings do.
 An absolute path is a pattern too. A path holding a glob character (a
 `HOME` with a `[` in it) matches something else or nothing, and a save
 that matches nothing fails `archiveFailed`. Pass such a path through
-`ActionCache.literalPath(path)`, which turns `\` into `/` and escapes it
-with `@effected/glob`'s `GlobPattern.escape`, and pass the same escaped
-text to `restore`. Never hand-roll the escaping.
+`ActionCache.literalPath(path, sep)`, `sep` being `Path.sep`, which escapes
+it with `@effected/glob`'s `GlobPattern.escape`, and pass the same escaped
+text to `restore`. Never hand-roll the escaping. Under `"/"` a backslash is
+part of the name and is kept; under `"\\"`, or with `sep` omitted, every `\`
+becomes `/` first.
 
 Treat `tar: **/…: Cannot stat` as the signature of a resolution step being
 skipped — patterns handed to `tar` verbatim rather than resolved first.

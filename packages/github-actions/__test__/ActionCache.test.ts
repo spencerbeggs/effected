@@ -3,10 +3,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/testing";
-import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Layer, Option, Redacted } from "effect";
+import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Layer, Option, Path, Redacted, flow } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
@@ -820,6 +821,72 @@ describe("ActionCache", () => {
 					assert.strictEqual(readFileSync(join(store, "entry.txt"), "utf8"), "stored");
 				}),
 			),
+		);
+	});
+
+	describe("literalPath", () => {
+		it("turns a backslash into a separator with one argument, and keeps it under the POSIX one", () => {
+			assert.strictEqual(ActionCache.literalPath("/a\\b"), "/a/b");
+			assert.strictEqual(ActionCache.literalPath("/a\\b", "/"), "/a\\\\b");
+			assert.strictEqual(ActionCache.literalPath("C:\\x", "\\"), "C:/x");
+		});
+
+		it("takes a drive-relative path without throwing, whatever the separator", () => {
+			assert.strictEqual(ActionCache.literalPath("C:x"), "C:x");
+			assert.strictEqual(ActionCache.literalPath("C:x", "/"), "C:x");
+			assert.strictEqual(ActionCache.literalPath("C:x", "\\"), "C:x");
+		});
+
+		// Passing the static itself to `map` and `Array.from` is what a consumer writes, so this also pins that both
+		// typecheck: each hands the index to the second parameter.
+		it("converts each element as the one-argument call does when passed to map", () => {
+			const paths = ["/a\\b", "C:\\x", "/home/ci[1]/store"];
+			const expected = ["/a/b", "C:/x", "/home/ci\\[1\\]/store"];
+			assert.deepStrictEqual(paths.map(ActionCache.literalPath), expected);
+			assert.deepStrictEqual(Array.from(paths, ActionCache.literalPath), expected);
+			assert.deepStrictEqual(
+				paths.map((path) => ActionCache.literalPath(path)),
+				expected,
+			);
+		});
+
+		// A generic such as `flow` reads the LAST overload, so this typechecks only while that is the one-argument one.
+		it("composes as a one-argument function", () => {
+			const length: (path: string) => number = flow(ActionCache.literalPath, (literal) => literal.length);
+			assert.strictEqual(length("/a\\b"), 4);
+		});
+
+		// `Path.sep` is typed `string`, so this also pins that the documented call typechecks.
+		it.effect("takes a Path service's own separator", () =>
+			Effect.gen(function* () {
+				const literal = Effect.map(Path.Path, (path) => ActionCache.literalPath("/a\\b", path.sep));
+				assert.strictEqual(yield* Effect.provide(literal, NodePath.layerPosix), "/a\\\\b");
+				assert.strictEqual(yield* Effect.provide(literal, NodePath.layerWin32), "/a/b");
+			}),
+		);
+
+		// The version hashes the pattern text, so a change in it would orphan every entry already saved.
+		it.effect("files a path with no backslash under the same version, with or without a separator", () =>
+			Effect.gen(function* () {
+				const path = "/home/ci[1]/.pnpm-store";
+				const spellings = [
+					ActionCache.literalPath(path),
+					ActionCache.literalPath(path, "/"),
+					ActionCache.literalPath(path, "\\"),
+				];
+				const { transfer } = fileTransfer();
+				const { calls, fetch } = twirpFetch({ GetCacheEntryDownloadURL: () => json({ ok: false }) });
+				for (const literal of spellings) {
+					assert.strictEqual(literal, "/home/ci\\[1\\]/.pnpm-store");
+					yield* Effect.flatMap(ActionCache, (cache) => cache.restore([literal], "k")).pipe(
+						Effect.provide(live(fetch, transfer)),
+					);
+				}
+				assert.deepStrictEqual(
+					calls.map((call) => call.body.version),
+					spellings.map(() => "e10024912a8605cceb8934034325da8dfa7ae11118330ed1bd614a89ac661e2b"),
+				);
+			}),
 		);
 	});
 

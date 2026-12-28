@@ -1,7 +1,9 @@
+// node:path's win32 is allowed here only to build a win32 Path service, so the Windows spelling runs on any host.
+import { win32 } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
-import type { FileSystem, Path } from "effect";
-import { Effect, Option } from "effect";
+import type { FileSystem } from "effect";
+import { Effect, Layer, Option, Path } from "effect";
 import { ActionCheck, DriftEntry } from "../../src/index.js";
 
 const STAGE = "/stage";
@@ -44,6 +46,41 @@ const distOf = (targetDir: string) =>
 		target: "dist",
 		includeActionYml: false,
 	});
+
+/** A win32 `Path` over node's win32 implementation. */
+const win32Path = Path.make({
+	sep: win32.sep,
+	basename: win32.basename,
+	dirname: win32.dirname,
+	extname: win32.extname,
+	format: win32.format,
+	isAbsolute: win32.isAbsolute,
+	join: win32.join,
+	normalize: win32.normalize,
+	parse: win32.parse,
+	relative: win32.relative,
+	resolve: win32.resolve,
+	toNamespacedPath: win32.toNamespacedPath,
+	fromFileUrl: () => Effect.die("fromFileUrl is not used"),
+	toFileUrl: () => Effect.die("toFileUrl is not used"),
+});
+
+/** A win32-spelled path as the POSIX volume holds it. */
+const toVolume = (path: string) => path.replaceAll("\\", "/");
+
+/** The volume under a win32 `Path`, with the members the comparison calls respelled at the boundary. */
+const win32Layer = (files: Readonly<Record<string, string>>) =>
+	Layer.merge(
+		MemoryFileSystem.layerWith(files, {
+			faults: (base) => ({
+				access: (path, options) => base.access(toVolume(path), options),
+				lstat: (path) => base.lstat(toVolume(path)),
+				readDirectory: (path, options) => base.readDirectory(toVolume(path), options),
+				readFile: (path) => base.readFile(toVolume(path)),
+			}),
+		}),
+		Layer.succeed(Path.Path, win32Path),
+	);
 
 describe("ActionCheck.compare", () => {
 	it.effect("identical trees have no drift", () =>
@@ -97,6 +134,35 @@ describe("ActionCheck.compare", () => {
 					new DriftEntry({ target: "dist", path: "z.js", kind: "extra" }),
 				]);
 			}),
+		),
+	);
+
+	it.effect("a backslash in a POSIX file name stays part of the name", () =>
+		inVolume(
+			{ [`${STAGE}/a\\b.js`]: "x\n" },
+			Effect.gen(function* () {
+				assert.deepStrictEqual(yield* persisted(), [
+					new DriftEntry({ target: "persisted", path: "dist/a\\b.js", kind: "missing" }),
+				]);
+			}),
+		),
+	);
+
+	it.effect("a win32 nested file is reported with forward slashes", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* persisted(), [
+				new DriftEntry({ target: "persisted", path: "dist/lib/old.js", kind: "extra" }),
+				new DriftEntry({ target: "persisted", path: "dist/lib/util.js", kind: "missing" }),
+			]);
+		}).pipe(
+			Effect.provide(
+				win32Layer({
+					[`${STAGE}/lib/util.js`]: "util\n",
+					[SOURCE_YML]: "name: x\n",
+					[`${PERSISTED}/action.yml`]: "name: x\n",
+					[`${PERSISTED}/dist/lib/old.js`]: "old\n",
+				}),
+			),
 		),
 	);
 

@@ -7,9 +7,9 @@
 
 import type { Code } from "@effected/markdown";
 import type * as Lint from "@effected/markdown-lint";
+import { LineEnding } from "@effected/source";
 import { fencedEndLine } from "../internal/code-blocks.js";
 import { flowNodesWithAncestors } from "../internal/containers.js";
-import { preferredLineEnding } from "../internal/line-endings.js";
 import { contentLine, errorContext, isBlankLine } from "../internal/lines.js";
 import { inMathBlock, mathFlowBlocks } from "../internal/math-flow.js";
 import { rawSetting } from "../internal/settings.js";
@@ -37,7 +37,7 @@ export const MD031: Lint.LintRule = LintRule.make({
 		// markdownlint's `(list_items === undefined) || !!list_items`.
 		const listItems = rawSetting(context.config, "list_items");
 		const includeListItems = listItems === undefined || !!listItems;
-		const lineEnding = preferredLineEnding(context.source);
+		const lineEnding = LineEnding.detect(context.source);
 		const math = mathFlowBlocks(context);
 		const addError = (lineNumber: number, top: boolean): void => {
 			const line = contentLine(context, lineNumber) as string;

@@ -38,7 +38,7 @@ import {
 	SchemaPipeline,
 	SchemaVersioning,
 } from "@effected/schemastore";
-import { LineDiff } from "@effected/source";
+import { ByteOrderMark, LineDiff } from "@effected/source";
 import { sealSpan } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Order, Path, Predicate, Result, Schema } from "effect";
@@ -286,7 +286,7 @@ const alignKeys = (value: unknown, order: unknown): unknown => {
 const canonicalForm = (existing: string, generated: string): string => {
 	// Core's `readFileString` decodes through `TextDecoder`, which already drops a
 	// BOM on real and memfs reads. This covers a `FileSystem` that overrides it.
-	const text = existing.charCodeAt(0) === 0xfeff ? existing.slice(1) : existing;
+	const text = ByteOrderMark.strip(existing);
 	const parsed = decodeJson(text);
 	if (Result.isFailure(parsed) || Result.isFailure(CanonicalJson.serializeResult(parsed.success))) {
 		return text;

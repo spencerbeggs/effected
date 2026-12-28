@@ -9,13 +9,12 @@
 import { Buffer } from "node:buffer";
 import * as NFS from "node:fs";
 import type * as Jsonl from "@effected/jsonl";
+import { ByteOrderMark } from "@effected/source";
 import { Option, PlatformError, Result, Schema } from "effect";
 import { Envelope } from "./Envelope.js";
 import { JournalNotFound } from "./JsonlError.js";
 import { Line } from "./Line.js";
 
-/** UTF-8 BOM, as bytes. */
-const BOM = [0xef, 0xbb, 0xbf] as const;
 /** Byte value of `\n`. Cannot occur inside a UTF-8 multi-byte sequence. */
 const LF = 0x0a;
 /** The first tail window, as the service's `latest` starts. */
@@ -167,9 +166,9 @@ const readAt = (fd: number, from: number, to: number): Uint8Array => {
 
 /** Bytes of leading BOM in a file of physical `size`. */
 const bomBytes = (fd: number, size: number): number => {
-	if (size < BOM.length) return 0;
-	const head = readAt(fd, 0, BOM.length);
-	return head[0] === BOM[0] && head[1] === BOM[1] && head[2] === BOM[2] ? BOM.length : 0;
+	// `size` is checked first: a mark appended after `size` was read must not count, or the logical size goes negative.
+	if (size < ByteOrderMark.byteLength) return 0;
+	return ByteOrderMark.detectBytes(readAt(fd, 0, ByteOrderMark.byteLength)) ? ByteOrderMark.byteLength : 0;
 };
 
 /** Open `path`, run `body` over it, and close it, with every `node:fs` throw as a typed failure. */

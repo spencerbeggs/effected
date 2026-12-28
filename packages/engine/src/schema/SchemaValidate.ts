@@ -8,7 +8,7 @@ import type { JsoncNode } from "@effected/jsonc";
 import { Jsonc } from "@effected/jsonc";
 import type { InstanceValidatorError, SchemastoreConfig } from "@effected/schemastore";
 import { InstanceValidator } from "@effected/schemastore";
-import { LineIndex } from "@effected/source";
+import { ByteOrderMark, LineIndex } from "@effected/source";
 import { sealSpan } from "@effected/telemetry";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, JsonPointer, Option, Path, Predicate, Result, Schema, SchemaTransformation } from "effect";
@@ -174,13 +174,11 @@ class ReadJsonError extends Schema.TaggedError<ReadJsonError>()("ReadJsonError",
 }) {}
 
 // A leading BOM is not content: the editor counts no column for it, and
-// `JSON.parse` refuses it. Dropped once, so every offset below agrees.
-const stripBom = (text: string): string => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
-
+// `JSON.parse` refuses it. Dropped once, here, so every offset below agrees.
 const readText = (file: string) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
-		return stripBom(
+		return ByteOrderMark.strip(
 			yield* fs
 				.readFileString(file)
 				.pipe(Effect.mapError((cause) => new ReadJsonError({ path: file, reason: cause.message }))),

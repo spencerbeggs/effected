@@ -4,10 +4,11 @@
 // markdownlint's order by each finding's `fixInfo` and applying the chosen
 // edits to the text.
 
+import { ByteOrderMark, LineEnding } from "@effected/source";
 import { Option } from "effect";
 import type { LintDiagnostic } from "../LintDiagnostic.js";
 import { PositionMapping } from "../PositionMapping.js";
-import { LINE_BREAK, preferredLineEnding } from "./line-endings.js";
+import { LINE_BREAK } from "./line-endings.js";
 
 interface Fix {
 	readonly lineNumber: number;
@@ -54,7 +55,7 @@ export const applyFixesCounted = (
 	source: string,
 	findings: ReadonlyArray<LintDiagnostic>,
 ): { readonly text: string; readonly skipped: number } => {
-	const lead = source.charCodeAt(0) === 0xfeff ? 1 : 0;
+	const lead = ByteOrderMark.detect(source) ? 1 : 0;
 	const mapping = PositionMapping.of(source.slice(lead));
 	const fixes: Array<Fix> = [];
 	for (const finding of inMarkdownlintOrder(findings)) {
@@ -185,7 +186,7 @@ export const applyFixesCounted = (
 	const result = pieces.reverse().join("");
 	// markdownlint splits the file on every line break (a lone `\r` too) and joins it with the line ending it
 	// prefers for the original, so a fixed file comes back with one line ending throughout, fixed or not.
-	const ending = preferredLineEnding(source.slice(lead));
+	const ending = LineEnding.detect(source.slice(lead));
 	const text = source.slice(0, lead) + result.slice(lead).split(LINE_BREAK).join(ending);
 	return { text, skipped };
 };

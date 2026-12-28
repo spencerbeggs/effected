@@ -11,6 +11,7 @@ import type {
 	MarkdownRangeLike,
 } from "@effected/markdown";
 import { FrontmatterSource, MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
+import { ByteOrderMark } from "@effected/source";
 import { Option, Result } from "effect";
 import { InlineDirectives } from "../InlineDirectives.js";
 import type { LintConfigRecord, LintSeverity } from "../LintConfig.js";
@@ -139,7 +140,7 @@ export const readSource = (
  */
 export const alignedReading = (document: MarkdownDocument): Option.Option<Reading> => {
 	const source = document.source;
-	if (source.charCodeAt(0) === 0xfeff) return Option.none();
+	if (ByteOrderMark.detect(source)) return Option.none();
 	const count = frontMatterLineCount(source);
 	if (maskContent(source, count) !== source) return Option.none();
 	const captured = Option.isSome(document.frontmatter);

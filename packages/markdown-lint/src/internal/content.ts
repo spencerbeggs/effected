@@ -4,6 +4,7 @@
 
 import type { MarkdownNode } from "@effected/markdown";
 import { Mdast } from "@effected/markdown";
+import { ByteOrderMark } from "@effected/source";
 import { Option, Result } from "effect";
 import type { LintDiagnostic } from "../LintDiagnostic.js";
 import { applyFixes } from "./apply-fixes.js";
@@ -70,7 +71,7 @@ const targetOf = (
 
 /** The content of `source` as the linter reads it, its comments as written; none when the parser refuses it. */
 const contentOf = (source: string, settings: ParseSettings, abbreviate: Abbreviate): Option.Option<Content> => {
-	const text = source.charCodeAt(0) === 0xfeff ? source.slice(1) : source;
+	const text = ByteOrderMark.strip(source);
 	const read = readSource(text, frontMatterLineCount(source), settings);
 	if (Result.isFailure(read)) return Option.none();
 	const { document, frontmatter } = read.success;

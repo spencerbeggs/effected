@@ -4,6 +4,7 @@
  * @packageDocumentation
  */
 
+import { ByteOrderMark } from "./ByteOrderMark.js";
 import type { LineBreaks } from "./LineIndex.js";
 
 /**
@@ -42,9 +43,10 @@ export interface LineNotUtf8 {
  */
 export interface LineSplitterOptions {
 	/**
-	 * The most units one line may hold, its line break not counted: UTF-16 code units for {@link LineSplitter.text},
-	 * bytes for {@link LineSplitter.bytes}. A line of exactly this length is within it. A fraction is rounded down,
-	 * `Infinity` bounds nothing, and `NaN` throws a `RangeError`.
+	 * The most units one line may hold, its line break not counted: UTF-16 code units for
+	 * {@link LineSplitter.(text:1) | LineSplitter.text}, bytes for
+	 * {@link LineSplitter.(bytes:1) | LineSplitter.bytes}. A line of exactly this length is within it. A fraction is
+	 * rounded down, `Infinity` bounds nothing, and `NaN` throws a `RangeError`.
 	 */
 	readonly limit: number;
 	/**
@@ -233,9 +235,9 @@ const byteUnits = (lfOnly: boolean, limit: number, report: boolean): Units<Uint8
 	};
 	/** `bytes` without the byte-order mark of the stream, once. */
 	const opened = (bytes: Uint8Array): Uint8Array => {
-		const marked = first && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+		if (!first) return bytes;
 		first = false;
-		return marked ? bytes.subarray(3) : bytes;
+		return ByteOrderMark.stripBytes(bytes);
 	};
 	const decode = (bytes: Uint8Array): string | LineNotUtf8 => {
 		const line = opened(bytes);
@@ -401,8 +403,8 @@ const machine = <Chunk extends string | Uint8Array, Line>(
  * byte-order mark split across two chunks each read as they would whole. An empty line is a line, and a stream that
  * ends in a break has no empty line after it.
  *
- * {@link LineSplitter.text} takes text that is already decoded and counts UTF-16 code units. {@link LineSplitter.bytes}
- * takes UTF-8, counts bytes, and decodes each line whole.
+ * {@link LineSplitter.(text:1) | LineSplitter.text} takes text that is already decoded and counts UTF-16 code units.
+ * {@link LineSplitter.(bytes:1) | LineSplitter.bytes} takes UTF-8, counts bytes, and decodes each line whole.
  *
  * In an Effect `Stream`, one splitter is the state of a `Stream.mapAccum`, and `flush` its `onHalt`.
  *

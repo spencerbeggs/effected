@@ -99,6 +99,7 @@
 * Updated walker
 * Updated xdg
 * Updated Every package carries the same manifest shape and file set
+* Updated Treat line endings as a first-class invariant in any file-rewriting code
 * Updated Add a kit package
 * Updated An unprotected environment runs fork code with secrets
 * Updated Enable fork pull-request review on a repository
@@ -116,6 +117,7 @@
 * Updated pnpm-plugin-effected
 * Updated workspace
 * Updated @effected/testing
+* Updated The package-json decode-free text path
 * Added Per-module declarations and pure marks cut the kit's forced full build from about 107 s to 70 s, with no package slower
 
 ## 2026-12-26

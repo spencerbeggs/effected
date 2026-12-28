@@ -14,11 +14,9 @@
 // Every offset in and out of this module is LOGICAL — post-BOM — except where a
 // name says physical.
 
+import { ByteOrderMark } from "@effected/source";
 import type { FileSystem, PlatformError } from "effect";
 import { ByteSize, Effect, Option, Stream } from "effect";
-
-/** UTF-8 BOM, as bytes. `U+FEFF` encodes to these three. */
-const BOM = [0xef, 0xbb, 0xbf] as const;
 
 /** Byte value of `\n`. Cannot occur inside a UTF-8 multi-byte sequence. */
 const LF = 0x0a;
@@ -122,8 +120,8 @@ export const probeBomBytes = (
 ): Effect.Effect<number, PlatformError.PlatformError> =>
 	Effect.gen(function* () {
 		const file = yield* fs.open(path, { flag: "r" });
-		const head = yield* readAt(file, 0, BOM.length);
-		return head.length >= 3 && head[0] === BOM[0] && head[1] === BOM[1] && head[2] === BOM[2] ? BOM.length : 0;
+		const head = yield* readAt(file, 0, ByteOrderMark.byteLength);
+		return ByteOrderMark.detectBytes(head) ? ByteOrderMark.byteLength : 0;
 	}).pipe(Effect.scoped);
 
 /**

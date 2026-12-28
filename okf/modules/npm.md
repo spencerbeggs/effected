@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T00:36:12Z
+  at: 2026-12-28T16:22:48Z
 x-okfit-integrity:
   generated:
-    body: 2fb043dd3e1e13e0
+    body: 2f1048c512c31943
 ---
 
 # npm
@@ -24,7 +24,7 @@ x-okfit-integrity:
 
 ## Tier and dependency posture
 
-Boundary tier — not because of an [R2](../conventions/dependency-policy.md) edge (the `@effected/commands` dependency is itself boundary, with only pure dependencies, and boundary does not propagate), but because the package performs IO itself through core-declared contracts (`HttpClient`, `ChildProcessSpawner`, `FileSystem`, `Path`, and `Digest` from `effect/crypto`) required in `R` — the same shape `walker`, `xdg` and `git` share. `peerDependencies` is `effect` plus one pure-to-pure `@effected/semver` edge, used only so the range case validates through `Range.FromString`. `dependencies` is `@effected/commands`, `@effected/crypto` (pure `HttpRedaction`, which scrubs the credential out of a kept HTTP cause) `@effected/glob` (pure, zero-dependency, for `NpmWorkspacePatterns`; a regular dependency because no glob value crosses this package's surface) and `@effected/http` (boundary, for the outbound HTTP family and the propagation-off client) and [`@effected/telemetry`](telemetry.md) (pure, effect-only, for the span veil and `causeMessage`) and nothing else — zero external runtime dependencies. `@effected/package-json`, `@effected/lockfiles` and `@effected/workspaces` all depend on this package; the dependency arrows point at it, never away from it.
+Boundary tier — not because of an [R2](../conventions/dependency-policy.md) edge (the `@effected/commands` dependency is itself boundary, with only pure dependencies, and boundary does not propagate), but because the package performs IO itself through core-declared contracts (`HttpClient`, `ChildProcessSpawner`, `FileSystem`, `Path`, and `Digest` from `effect/crypto`) required in `R` — the same shape `walker`, `xdg` and `git` share. `peerDependencies` is `effect`, the optional `@effect/platform-node` and one pure-to-pure `@effected/semver` edge, used only so the range case validates through `Range.FromString`. `dependencies` is `@effected/commands`, `@effected/crypto` (pure `HttpRedaction`, which scrubs the credential out of a kept HTTP cause), `@effected/glob` (pure, zero-dependency, for `NpmWorkspacePatterns`; a regular dependency because no glob value crosses this package's surface), `@effected/http` (boundary, for the outbound HTTP family and the propagation-off client), [`@effected/source`](source.md) (pure, for `ByteOrderMark`, so `setupAuth` keeps a mark on the npmrc) and [`@effected/telemetry`](telemetry.md) (pure, effect-only, for the span veil and `causeMessage`), and nothing else — zero external runtime dependencies. `@effected/package-json`, `@effected/lockfiles` and `@effected/workspaces` all depend on this package; the dependency arrows point at it, never away from it.
 
 This package was pure until 2026-07-25, when the registry/tarball/publish services landed; a guardrail keeps it from drifting further to integrated — see [the tier guardrail](../decisions/npm-tier-guardrail.md).
 

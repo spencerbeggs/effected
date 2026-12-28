@@ -52,7 +52,7 @@
 - `@effected/schemastore` ^0.39.1 -> ^0.39.2 (peer ^0.39.0)
 - `@effected/semver` ^0.27.1 -> ^0.27.2 (peer ^0.27.0)
 - `@effected/shell` ^0.8.1 -> ^0.8.2 (peer ^0.8.0)
-- `@effected/source` ^0.6.1 -> ^0.6.2 (peer ^0.6.0)
+- `@effected/source` ^0.6.1 -> ^0.7.0 (peer ^0.7.0)
 - `@effected/spdx` ^0.23.1 -> ^0.23.2 (peer ^0.23.0)
 - `@effected/store` ^0.28.1 -> ^0.28.2 (peer ^0.28.0)
 - `@effected/telemetry` ^0.1.1 -> ^0.1.2 (peer ^0.1.0)

@@ -634,3 +634,27 @@ layer(
 		}),
 	);
 });
+
+// ---------------------------------------------------------------------------
+// A backslash is a filename character on POSIX
+// ---------------------------------------------------------------------------
+
+layer(fixtureLayer(tree(["/w/a\\b/tsconfig.json", `{ "extends": "./base.json" }`], ["/w/a\\b/base.json", EMPTY])))(
+	"TsconfigLoader, a POSIX directory holding a backslash",
+	(it) => {
+		it.effect("keeps the backslash in every path", () =>
+			Effect.gen(function* () {
+				const resolved = yield* TsconfigLoader.resolve("/w/a\\b/tsconfig.json");
+				assert.strictEqual(resolved.configPath, "/w/a\\b/tsconfig.json");
+				assert.deepStrictEqual(resolved.extendedPaths, ["/w/a\\b/base.json", "/w/a\\b/tsconfig.json"]);
+			}),
+		);
+
+		it.effect("load reads the file under it", () =>
+			Effect.gen(function* () {
+				const doc = yield* TsconfigLoader.load("/w/a\\b/tsconfig.json");
+				assert.strictEqual(doc.extends, "./base.json");
+			}),
+		);
+	},
+);

@@ -402,8 +402,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/source": {
-					dependency: "^0.6.2",
-					peer: { value: "^0.6.0", strategy: "lock-minor" },
+					dependency: "^0.7.0",
+					peer: { value: "^0.7.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/spdx": {

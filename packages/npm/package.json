@@ -36,6 +36,7 @@
 		"@effected/crypto": "workspace:^",
 		"@effected/glob": "workspace:^",
 		"@effected/http": "workspace:^",
+		"@effected/source": "workspace:^",
 		"@effected/telemetry": "workspace:^"
 	},
 	"devDependencies": {

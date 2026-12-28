@@ -264,3 +264,16 @@ describe("ResolvedTsconfig.substituteConfigDir — E5 final phase", () => {
 		assert.strictEqual(out.compilerOptions.rootDir, `src/\${configDir}/x`);
 	});
 });
+
+describe("ResolvedTsconfig.merge, backslashes in the derived path", () => {
+	const declaring = { compilerOptions: { paths: { "@app/*": ["src/*"] } } };
+
+	it("converts a Windows absolute path", () => {
+		assert.strictEqual(merge(seed(), declaring, "C:\\proj\\tsconfig.json").pathsBase, "C:/proj");
+		assert.strictEqual(merge(seed(), declaring, "\\\\server\\share\\tsconfig.json").pathsBase, "//server/share");
+	});
+
+	it("keeps a backslash in a POSIX path", () => {
+		assert.strictEqual(merge(seed(), declaring, "/w/a\\b/tsconfig.json").pathsBase, "/w/a\\b");
+	});
+});

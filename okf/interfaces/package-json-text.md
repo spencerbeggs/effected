@@ -14,7 +14,7 @@ sources:
     resource: ../../packages/package-json/__test__/fixtures
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-05T18:21:57Z
+  at: 2026-12-27T19:58:27Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:16.643Z
@@ -28,7 +28,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: bdae357cc466e363
+    body: cf384d79a3228151
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -76,6 +76,11 @@ stable contract:
   cannot be serialized (a `bigint`, a circular structure, a function or
   symbol), surface as `PackageJsonModifyError` with the jsonc error on
   `cause`; a navigation failure wins when both apply.
+
+A leading byte order mark is accepted: `parseObjectResult` reads past it, and
+the text statics that answer a document keep it. Only the first U+FEFF is a
+mark. `PackageJsonFile.write` and `writeManifest` keep a file's mark only with
+`indent: "preserve"` and no `sourceText`.
 
 `PackageJsonFile.modify` is the same surgical operation read-modify-write
 against a path, with those two options per edit, skipping the write entirely when the result is

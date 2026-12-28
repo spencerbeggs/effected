@@ -7,8 +7,7 @@ import { assert, describe, it } from "vitest";
  * One search decides which fixes a lint may apply, and it is written twice: `settleFixes` in
  * `packages/yaml/src/YamlLint.ts` and in `packages/markdown-lint/src/internal/content.ts`. One trial applies every fix;
  * when that damages the document the set is halved, down to the fixes responsible, within a budget of trials.
- * `markdown-lint`'s root may reach neither a format engine nor `@effected/source`, so the two have no shared home that
- * is not new public API.
+ * `markdown-lint`'s root may reach no format engine, so the two have no shared home that is not new public API.
  *
  * What the copies check a trial with is each package's own, so they are compared by what they do: one plan of fixes is
  * written out as YAML and as markdown, and the public `fixReport` of each must reach the same verdicts. A plan longer
