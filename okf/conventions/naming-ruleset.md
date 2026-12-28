@@ -21,10 +21,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-28T17:18:07Z
+  at: 2026-12-28T17:25:45Z
 x-okfit-integrity:
   generated:
-    body: 530dcb3308439008
+    body: 9b5ac61ced3f4246
 ---
 
 # One name per concept across the kit
@@ -49,23 +49,23 @@ Paths in the Effect column are relative to `packages/effect/src` at Effect
 
 | Concept | Rule | Spellings it retires | Affected | Effect |
 | --- | --- | --- | --- | --- |
-| Text to model | `parse` for text, `decode` for unknown values and bytes. The bare name is the `Effect` form, and the `Result` form is `parseResult` or `decodeResult`. A parser whose only miss is absence returns `Option` and one that cannot fail returns the value, both under the bare name with no `Result` twin. | `parseSync`; `decode` and `decodeResult` on text (`ActionManifest`); `decode` as an error constructor (`GitHubError`, `GitHubGraphQLError`) | 5 renamed, 9 gain a `Result` twin | `SemVer.ts:373` `parse`; `Schema.ts:1741` `decodeUnknownResult`; `Number.ts:742` `parse` as `Option`; `encoding/Ndjson.ts:334` `decode` |
+| Text to model | `parse` for text, `decode` for unknown values and bytes. The bare name is the `Effect` form, and the `Result` form is `parseResult` or `decodeResult`. A parser whose only miss is absence returns `Option` and one that cannot fail returns the value, both under the bare name with no `Result` twin. The traced `Effect` form of a function that cannot fail is `parseEffect`: the suffix `Effect` on the bare name. | `parseSync`; `decode` and `decodeResult` on text (`ActionManifest`); `decode` as an error constructor (`GitHubError`, `GitHubGraphQLError`) | 5 renamed, 9 gain a `Result` twin. `ShellSyntax.parseEffect` and `MarkdownLint.lintEffect` already conform | `SemVer.ts:373` `parse`; `Schema.ts:1741` `decodeUnknownResult`; `Number.ts:742` `parse` as `Option`; `encoding/Ndjson.ts:334` `decode`; `Schema.ts:1540` `decodeUnknownEffect` for the suffix |
 | String codec schema | The constant is `FromString`. | `JsoncFromString`, `YamlFromString`, `TomlFromString`, `MarkdownFromString`, `TsconfigJsonFromString` | 5 (12 already conform) | `chat/ChatThread.ts:119` `FromString` |
-| Other codecs | A codec constant is `FromX`, where X is the encoded side: `FromRecord`, `FromValue`, `FromField`. `schema` is only a function that returns a `Config` (`ActionInput.schema`). | `schema` as a record codec (`Manifest`, `Package`, `PackageManifest`, `Person`); `schema` as a decoder builder (`MarkdownFrontmatter`, which becomes `decodeWith`) | 5 (5 `FromX` and `ActionInput.schema` stay) | `cluster/Snowflake.ts:115` `SnowflakeFromBigInt`; `Config.ts:868` `schema` |
-| Structured to model | `make` from fields, `fromX` from another value, named for its source. `empty` stays. | `of` (17), `assemble` (2), `named` (2) | 21 | `SemVer.ts:310` `make`; `SemVer.ts:410` `fromInput`; `Chunk.ts:318` `empty` |
+| Other codecs | A codec constant is `FromX`, where X is the encoded side: `FromRecord`, `FromValue`, `FromField`. `schema` is only a function that returns a `Config` (`ActionInput.schema`). | `schema` as a record codec (`Manifest`, `Package`, `PackageManifest`, `Person`); `schema` as a decoder builder (`MarkdownFrontmatter`, which becomes `decodeWith`) | 5 (5 `FromX` and `ActionInput.schema` stay) | `cluster/Snowflake.ts:115` `SnowflakeFromBigInt`, for naming the encoded side only: it repeats its module's name, which this ruleset does not; `Config.ts:868` `schema` |
+| Structured to model | `make` from fields, `fromX` from another value, named for its source. `empty` stays. In a module with more than one type, `make` builds the main type and `makeX` another one. New names are in [the list](#new-names-for-each-retired-name). | `of` (17), `assemble` (2), `named` (2) | 21 | `SemVer.ts:310` `make`; `SemVer.ts:410` `fromInput`; `Chunk.ts:318` `empty`; `DateTime.ts:788` `makeZoned` |
 | Edit entry points | One `XFormat` module holds `format` and `modify` and their variants. | `JsoncFormatter`, `JsoncModifier` (become `JsoncFormat`) | 4, in 2 modules | `SemVerRange.ts:455` `format`. Effect has no edit module |
-| Layers | `layer` is always a prefix, never a suffix. `layer` alone is the default layer, `layerWith` takes options, `layerFromX` names its source. A layer that needs a runtime is `layer` in the `/node` entry. | `testLayer`, `formatterLayer`, `clientLayer` (2), `appClientLayer`, `cachedClientLayer`, `localExecLayer`, `resolverLayer`, `layerLive`; `layerFrom` with no source (8) | 17 | `Path.ts:931` `layer`; `cluster/SqlRunnerStorage.ts:1023` `layerWith`; `observability/Otlp.ts:147` `layerFromConfig` |
-| No-op, stub and in-memory services | `layerNoop` does nothing and is safe in production. `layerTest` takes overrides and is for tests. `layerMemory` works, in memory. The bare service value is `makeNoop` or `makeTest`. A double that returns a handle with its log is `makeRecording`. | `noop` as a layer (4), `layerNone` (3), `none` as a service (1), `recording` (6) | 14 | `cluster/MessageStorage.ts:1392` `layerNoop`; `graphql/GraphQLClient.ts:892` `layerTest` and `:841` `makeTest`; `persistence/KeyValueStore.ts:376` `layerMemory`; `FileSystem.ts:728` `makeNoop` |
-| Disk read | `read` takes the exact location. `load` starts from a directory or options, finds the file, reads it and decodes it. An absent file as `Option` takes the suffix `Option`. | `load` of one given path (`TsconfigLoader`, `TsconfigLoaderSync`, `LayerPolicy`); `resolve` that finds and reads (`MarkdownlintConfigFile`); `readFileStringOption` (becomes `readTextOption`); `read` over a value in hand (`PnpmPackageMap.read` and `readResult` become `decodeLenient` and `decodeResult`, `PnpmSettingsCatalog.read` becomes `get`) | 8 | `FileSystem.ts:321` `readFileString` takes a path; `Schema.ts:1707` `decodeOption`. Effect has no public `load` in this sense |
+| Layers | Every member that is a layer, or returns a new one, starts with `layer`. A function that takes a layer and changes it does not. `layer` alone is the default layer, `layerWith` takes options, `layerFromX` names its source. A layer that needs a runtime is `layer` in the `/node` entry. New names are in [the list](#new-names-for-each-retired-name). | `testLayer`, `formatterLayer`, `clientLayer` (2), `appClientLayer`, `cachedClientLayer`, `localExecLayer`, `resolverLayer`, `layerLive` (9 in all); layers with no `layer` in the name (9); `layerFrom` with no source (8) | 26 | `Path.ts:931` `layer`; `cluster/SqlRunnerStorage.ts:1023` `layerWith`; `observability/Otlp.ts:147` `layerFromConfig`. The `/node` clause is the owner's layout decision:[^owner-ruling] the vendored Effect source holds no runtime package to cite |
+| No-op, stub and in-memory services | `layerNoop` does nothing and is safe in production. `layerTest` takes overrides and is for tests. `layerMemory` works, in memory. The bare service value is `noop`, or `makeNoop` and `makeTest` when a function builds it. A double that returns a handle with its log is `makeRecording`. | `noop` as a layer (4), `layerNone` (3), `none` as a service (1), `Default` in `@effected/npm` (1), `recording` (7) | 16 | `cluster/MessageStorage.ts:1392` `layerNoop`; `graphql/GraphQLClient.ts:892` `layerTest` and `:841` `makeTest`; `persistence/KeyValueStore.ts:376` `layerMemory`; `FileSystem.ts:728` `makeNoop`; `cluster/MessageStorage.ts:997` `noop`, a service value |
+| Disk read | `read` takes the path of the very thing it reads. `load` takes a root, a start directory or options, and works out which files to read. The suffix `Option` marks the twin of a reader that fails on a missing file; a reader for which a missing file is normal returns `Option` under the bare name. | `load` of one given path (`TsconfigLoader`, `TsconfigLoaderSync`, `LayerPolicy`); `resolve` that finds and reads (`MarkdownlintConfigFile`); `readFileStringOption` (becomes `readTextOption`); `read` over a value in hand (`PnpmPackageMap.read` and `readResult` become `decodeLenient` and `decodeResult`, `PnpmSettingsCatalog.read` becomes `get`); `read` from a root, in `@effected/changesets` (9): `ChangesetConfig.read`, `Ledger.read`, `PreState.read`, `PendingChangesets.read`, `readSettled`, `readSync` and `readSettledSync`, `ReleasePlan.read` and `readWithContext`, each with `load` in place of `read` | 17 | `FileSystem.ts:321` `readFileString` takes a path; `Schema.ts:1707` `decodeOption`. Effect has no public `load` in this sense |
 | Lint entry | See [the lint verb](#names-that-had-no-rule). | `run` on a lint or check module | 4 | see below |
-| Errors | Every error class ends in `Error`, and its tag equals its class name. | `XFailed` (8), `XFailure` (4), bare nouns such as `Cancelled` and `S3NotFound` (27) | 39 of 369 | `sql/SqlError.ts:424` `SqlError`; `crypto/CryptoError.ts:202` `CryptoError` |
+| Errors | Every error class ends in `Error`, and its tag equals its class name. | `XFailed` (8), `XFailure` (4), bare nouns such as `Cancelled` and `S3NotFound` (27). `XFailure` becomes `XError`; every other one gains the suffix (`S3NotFoundError`, `BuildFailedError`). No new name is taken | 39 of 369, all public. One is in the private `testing` package. 3 internal classes also break the pattern (`ChildSignaled`, `OutputTooLarge`, `DeadlineExceeded`), but no package exports them | `sql/SqlError.ts:424` `SqlError`; `crypto/CryptoError.ts:202` `CryptoError` |
 
 ### Names that had no rule
 
 | Concept | Recommended | Affected | Effect |
 | --- | --- | --- | --- |
-| Throwing twin of a `Result` function | Suffix `Unsafe`: `parseResult` and `parseUnsafe`. No other name ends in `Unsafe`. | 0 twins exist. `TerminalText.replaceUnsafe` replaces unsafe characters and does not throw, so it is renamed `replaceUnsafeCharacters` | `SemVer.ts:384` `parseUnsafe`; `ByteSize.ts:252` `fromStringUnsafe` |
-| String codec constant and factory | Constant `FromString`. Factory `schemaFromString(target, options?)`, or `schemaFromString(options?)` where the target is fixed. | 5 constants and 10 factories: `fromString` (4), `allFromString` (1, becomes `schemaAllFromString`), `schema` on `Jsonc`, `Toml`, `Yaml`, `TomlDocument` and `YamlDocument` (5) | `chat/ChatThread.ts:119` `FromString`; `http/HttpIncomingMessage.ts:80` `schemaBodyJson`, a function that takes a schema and starts with `schema` |
+| Throwing twin of a `Result` function | Suffix `Unsafe`: `parseResult` and `parseUnsafe`. No other public name ends in `Unsafe`. | 3. `CacheKey.of` is a throwing twin today and becomes `fromSegmentsUnsafe`, beside `fromSegments`. `TerminalText.isUnsafe` and `replaceUnsafe` do not throw and become `isUnsafeCodePoint` and `replaceUnsafeCodePoints` | `SemVer.ts:384` `parseUnsafe`; `ByteSize.ts:252` `fromStringUnsafe` |
+| String codec constant and factory | Constant `FromString`, with default options. At most one factory in a module, `schemaFromString`. In a module that decodes to any value (`Jsonc`, `Toml`, `Yaml`) it takes the target schema first, and `Schema.Unknown` is the target for the undecoded value. In a module with one fixed result (`Markdown`, `YamlDocument`) it takes only options. | 5 constants and 10 factories, listed in [the list](#new-names-for-each-retired-name) | `chat/ChatThread.ts:119` `FromString`; `http/HttpIncomingMessage.ts:80` `schemaBodyJson`, a function that takes a schema and starts with `schema` |
 | Lint entry verb | `lint` for a rule run over a document that returns findings. `check` for one fixed policy over a model. | 4: `CommitRules.run` and `YamlLint.run` become `lint`, `PeerCheck.run` and `DuplicateCheck.run` become `check` | `ui/testing/Story.ts:632` `check`. Effect has no lint verb, and its `run` executes a program (`Stream.ts:11195`) |
 | Modules that collide with an Effect root name | See the next table. | 5 names, and 2 more module files | `index.ts` |
 
@@ -92,16 +92,68 @@ modules under `./*`, so they need a name too:
 
 ### Boolean positionals become option bags
 
-A boolean parameter beside any other parameter moves into an options object,
-as a named optional field. A function whose only parameter is a boolean keeps
-it, as `Latch.makeUnsafe(open)` does (`Latch.ts:164`).
+A boolean parameter moves into an options object, as a named field. There is
+no exception for a function whose only parameter is a boolean:
+`lfsInstall(true)` becomes `lfsInstall({ local: true })`.
 
 The counted case is `GitCommand`: 38 of its statics take at least one boolean
 positional, and `push` takes four.[^git-command] So
 `push(remote, refspec, force, ...)` becomes
 `push(remote, refspec, { force: true })`. Another 14 public functions outside
-`GitCommand` take one, a few as their only parameter. Effect's shape is
+`GitCommand` take one. Effect's shape is
 `FileSystem.remove(path, { recursive, force })` (`FileSystem.ts:341`).
+
+### New names for each retired name
+
+The new name is written as the namespace a caller reaches it through. A name
+missing here follows from its row in the tables.
+
+| Today | New name |
+| --- | --- |
+| `SemVer.of`, `License.of`, `LicenseException.of`, `InTotoStatement.of`, `JwtError.of`, `WebhookVerificationError.of` | `make` in the same module |
+| `RepoRef.of` | `Repo.makeRef` |
+| `GitHubAppError.of` | `GitHubApp.makeError` |
+| `CacheKey.of` | `CacheKey.fromSegmentsUnsafe` |
+| `MarkdownOutline.of`, `MarkdownProse.of`, `NtiaReport.of` | `fromDocument` in the same module |
+| `PositionMapping.of` | `PositionMapping.fromSource` |
+| `BuiltDeclarations.of` | `BuiltDeclarations.fromFiles` |
+| `Fingerprint.of`, `ErrorText.of` | `fromUnknown` in the same module, as `ConfigProvider.fromUnknown` |
+| `SchemastoreVersion.of` | `SchemastoreVersion.get`, because it is a lookup that returns `Option` |
+| `ReleasePlan.assemble`, `CatalogEntry.assemble` | `make` in the same module |
+| `Tool.named` | `Tool.make` |
+| `Token.named` | `Token.fromColor` |
+| `CliColor.formatterLayer` | `CliColor.layerFormatter` |
+| `ConfigFile.testLayer` | `ConfigFile.layerTest` |
+| `GitHubApp.clientLayer`, `appClientLayer`, `cachedClientLayer` | `GitHubApp.layerClient`, `layerAppClient`, `layerCachedClient` |
+| `GitHubToken.clientLayer` | `GitHubToken.layerClient` |
+| `ConfigDependencyHooks.layerLive` | `ConfigDependencyHooks.layerInProcess` |
+| `Workspaces.localExecLayer` | `Workspaces.layerLocalExec` |
+| `Workspaces.resolvers`, `resolverLayer` | `Workspaces.layerResolvers`, `layerResolversWith` |
+| `WorkspaceCatalogs.catalogResolver` | `WorkspaceCatalogs.layerCatalogResolver` |
+| `WorkspaceDiscovery.workspaceResolver` | `WorkspaceDiscovery.layerWorkspaceResolver` |
+| `Store.sqlClient` | `Store.layerSqlClient` |
+| `CliPrompt.gateTerminal`, `gateWizard` | `CliPrompt.layerGateTerminal`, `layerGateWizard` |
+| `CliTheme.promptTheme` | `CliTheme.layerPromptTheme` |
+| `GitHubAuth.anonymous`, `token` in `@effected/runtimes` | `GitHub.layerAuthAnonymous`, `layerAuthToken` |
+| `RegistryVersions.layerFrom` | `RegistryVersions.layerFromNpmConfig` |
+| `ProcessLiveness.layerFrom` | `RunOnce.layerLiveness` |
+| `CurrentRuntimeEnv.layerFrom` | `RuntimeEnv.layerFromEnv` |
+| `ActionEnvironment.layerFrom` | `ActionEnvironment.layerFromEnv` |
+| `DryRun.layerFrom(enabled)` | `DryRun.layerWith({ enabled })` |
+| `ImageBackend.layerFrom` | `ImageBackend.layerFromService` |
+| `ConfigDependencyHooks.layerFrom` | `ConfigDependencyHooks.layerFromPnpmfiles` |
+| `Xdg.layerFrom` | `Xdg.layerFromPaths` |
+| `noop` and `layerNone` as layers | `layerNoop` in the same module |
+| `PublishabilityDetector.none` | `noop` in the same module |
+| `Default` in `@effected/npm` | `Resolvers.layerNoop`, in a new `Resolvers` module |
+| `recording` | `makeRecording` in the same module |
+| `Jsonc.fromString`, `Toml.fromString`, `Yaml.fromString` | removed: `schemaFromString(Schema.Unknown, options)`, or `FromString` |
+| `Jsonc.schema`, `Toml.schema`, `Yaml.schema` | `schemaFromString(target, options?)` in the same module |
+| `Yaml.allFromString` | `Yaml.schemaAllFromString(target, options?)`, where the target is the schema of one document |
+| `Markdown.fromString` | `Markdown.schemaFromString(options?)` |
+| `YamlDocument.schema` | `YamlDocument.schemaFromString(options?)`, and a `FromString` constant beside it |
+| `TomlDocument.schema` | `TomlDocument.FromString`, because it takes no options |
+| `GitHubError.decode`, `GitHubGraphQLError.decode` | `GitHubError.decodeFailed`, `GraphQL.decodeFailed`, beside `notFound` and `rejected` |
 
 ## Choices
 
@@ -113,11 +165,17 @@ Each entry is the recommendation, then the rejected alternative.
     [the sync form is already named](../decisions/sync-form-named-result.md).
   - Rejected: bare `parse` returning `Result`, as Effect's own text modules do,
     because every traced twin would then need a new suffix.
+- **`Effect` form of a parser that cannot fail.**
+  - Recommended: `parseEffect`, because the bare name is already the plain
+    value and the suffix names what differs.
+  - Rejected: no `Effect` form, because the caller would lose the span.
 - **String codec constant.**
   - Recommended: `FromString`, because the namespace already says whose.
   - Rejected: `YamlFromString`, because `Yaml.YamlFromString` says it twice.
 - **String codec factory.**
   - Recommended: `schemaFromString`, because the name says it returns a schema.
+    One factory per module, because a second one with another first argument
+    could be told apart only by reading the call.
   - Rejected: `fromString`, close to `Schema.fromJsonString`, because Effect
     also uses `fromString` to convert a value (`BigDecimal.ts:1358`), which is
     what `fromX` means here.
@@ -137,7 +195,7 @@ Each entry is the recommendation, then the rejected alternative.
   - Rejected: split every package into a formatter and a modifier, because
     both return the same edits.
 - **Layers.**
-  - Recommended: `layer` as a prefix, and `layerInProcess` for
+  - Recommended: `layer` as a prefix on every layer, and `layerInProcess` for
     `ConfigDependencyHooks.layerLive`, because its twin is `layerSubprocess`.
   - Rejected: `XLayer` and `layerLive`, because they do not sort or complete
     beside `layer`, and every layer that is not a double is live.
@@ -146,17 +204,24 @@ Each entry is the recommendation, then the rejected alternative.
     because each says how the service behaves. Effect has no precedent for
     `makeRecording`, and its `FileSystem.layerNoop` (`FileSystem.ts:864`) takes
     overrides, which is `layerTest` here.
-  - Rejected: `noop`, `layerNone` and `recording`, because they do not say
-    whether the value is a layer, a service or a handle.
+  - Rejected: `noop` for a layer, `layerNone` and `recording`, because they do
+    not say whether the value is a layer, a service or a handle.
 - **Disk read.**
-  - Recommended: `read` for a given path and `load` for a search, because the
-    caller learns whether the kit picks the file.
+  - Recommended: `read` for a given path and `load` for everything else,
+    because the parameter alone decides the name and the caller learns whether
+    the kit picks the files.
+  - Rejected: `read` also for a fixed file under a given root, as
+    `ChangesetConfig.read` does today, because the path is then the kit's
+    choice and the line between a fixed place and a search is hard to hold.
   - Rejected: `load` for anything that also decodes, because `ConfigFile.read`
     and `ActionManifest.read` decode too.
 - **Throwing twin.**
   - Recommended: `Unsafe`, because Effect pairs `parse` with `parseUnsafe`.
   - Rejected: `OrThrow`, because Effect keeps it for unwrapping a value
     (`Result.ts:1236` `getOrThrow`).
+  - Also recommended: keep the suffix for this one meaning, which renames the
+    two `TerminalText` members. Rejected: allow `isUnsafe`, because a reader
+    then has to check whether each `Unsafe` throws.
 - **Lint verb.**
   - Recommended: `lint` and `check`, because three of the five lint modules
     and six check entry points already use them.
@@ -190,6 +255,24 @@ Each entry is the recommendation, then the rejected alternative.
   - Recommended: an options object, because the call site names each flag.
   - Rejected: keep a single trailing boolean, because the next flag then
     breaks the signature or adds a second one.
+  - Also rejected: exempt a function whose only parameter is a boolean, as
+    Effect's `Latch.makeUnsafe(open)` does (`Latch.ts:164`), because
+    `lfsInstall(true)` is the unreadable call this rule exists to prevent.
+
+## Open question: module prefixes on types and errors
+
+839 public names start with their module's name, and 98 of them are errors.
+The owner has not ruled on whether they keep that prefix inside a namespace.
+
+- Recommended: a type or schema drops the prefix and an error keeps it. So
+  `Hash.HashInput` becomes `MessageDigest.Input`, and `Store.StoreError` stays. Effect does both: `SemVer.Components` (`SemVer.ts:241`)
+  and `ByteSize.FormatOptions` (`ByteSize.ts:132`) have no prefix, and
+  `SemVer.SemVerError` (`SemVer.ts:73`) has one. An error keeps it because its
+  tag equals its class name and a tag must be clear outside the namespace. A
+  type also keeps the prefix when the short name is already taken in its module.
+- Rejected: keep every prefix, because `Hash.HashInput` says it twice and the
+  function rule already drops it.
+- Until the owner rules, a conversion renames no type for this reason.
 
 ## Names this ruleset leaves alone
 
@@ -197,6 +280,10 @@ Each entry is the recommendation, then the rejected alternative.
   return a handle on a live screen region.
 - `standIn` on `Git`, `CatalogResolver` and `CatalogAssemblyError` is not a
   stub service. It maps an error to a copy that is safe to put on a span.
+- `UiKey.named` and `UiKey.char` build the two variants of a tagged union. They
+  do not convert a value, so they keep the variant's name.
+- `ModuleResolver.load` and `loadOptional` import a module. The disk-read rule
+  does not cover them, nor a `read` of an environment variable or saved state.
 - `*Sync` stays for functions that do blocking IO, as the
   [sync-primitive policy](sync-primitive-policy.md) says.
 
@@ -214,7 +301,8 @@ when it is a public static of a class, or a property of a namespace object,
 that a `package.json` export reaches through re-exports. The scan has no type
 checker, so a member re-exported under another name counts under its own
 name. The groups inside a row (fields or source, text or value) were sorted by
-reading each signature.
+reading each signature. A name that starts with its module's name counts once
+even when a schema and a type share it.
 
 [^owner-ruling]: conversation with the repository owner, 2026-12-27: the full
     Effect shape with the shared name, bare verbs inside namespaces, and a
