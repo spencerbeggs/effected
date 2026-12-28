@@ -53,10 +53,10 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T00:36:12Z
+  at: 2026-12-28T17:56:12Z
 x-okfit-integrity:
   generated:
-    body: 999bb34f98dc4a8f
+    body: c38fa3da80940be0
 ---
 
 # @effected/testing
@@ -413,7 +413,12 @@ by `packages/testing/__test__/OtlpCollector.test.ts` over a real child
 `subpaths` tests share.[^module-graph-ts] `ModuleGraph.walk(entry, options?)`
 follows relative imports from a source or built entry and answers `{ modules,
 packages, imports }`: every module read (absolute paths, sorted), every bare
-specifier they load (sorted), and each module's own specifiers. Each file is
+specifier they load (sorted), and each module's own specifiers. In
+`packages` a core Effect module's subpath (`effect/Schema`: PascalCase, one
+segment deep) is reported as `effect` by `ModuleGraph.foldCoreModule`, so
+"reaches only effect" holds under
+[subpath imports](../conventions/effect-modules-by-subpath.md); a grouped
+subpath (`effect/http`) and `imports` stay as written. Each file is
 lexed first, with comments, strings, templates and regular-expression
 literals blanked, so a specifier quoted in a TSDoc example, a string or a
 comment is never an edge; a specifier is a literal after `from`, a
@@ -632,7 +637,7 @@ here.
 [^spawn-faults-ts]: `packages/testing/src/SpawnFaults.ts` —
     `dyingFinalizer`.
 [^module-graph-ts]: `packages/testing/src/ModuleGraph.ts` — `walk`,
-    `specifiers` and `files`.
+    `specifiers`, `foldCoreModule` and `files`.
 [^effected-toml]: `packages/testing/effected.toml` — `meta = false`.
 [^testing-turbo-json]: `packages/testing/turbo.json` — the `build` task's
     `inputs`.

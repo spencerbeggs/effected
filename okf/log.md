@@ -33,6 +33,8 @@
 * Updated The package-json decode-free text path
 * Updated A public name must not collide with an effect root export
 * Added One name per concept across the kit
+* Added Import Effect modules by subpath in kit source
+* Added Subpath Effect imports cut an esbuild consumer of semver from about 912 KB to 250 KB, and leave rolldown unchanged
 
 ## 2026-12-27
 

@@ -43,6 +43,7 @@
 		"copilot": "NODE_OPTIONS= copilot --plugin-dir plugin/builds/copilot",
 		"copilot:debug": "NODE_OPTIONS= PLUGINFINITY_DEBUG=1 copilot --plugin-dir plugin/builds/copilot",
 		"dev": "turbo run dev --filter=docs",
+		"imports:effect": "tsx lib/scripts/effect-subpath-imports.ts",
 		"lint": "biome check --max-diagnostics=none",
 		"lint:effect": "tsx lib/scripts/effect-report.ts",
 		"lint:fix": "biome check --write --max-diagnostics=none",
