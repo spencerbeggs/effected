@@ -32,6 +32,7 @@
 	},
 	"dependencies": {
 		"@effected/crypto": "workspace:^",
+		"@effected/http": "workspace:^",
 		"@effected/oidc": "workspace:^",
 		"@effected/package-json": "workspace:^",
 		"@effected/spdx": "workspace:^",

@@ -2103,6 +2103,9 @@ importers:
       '@effected/crypto':
         specifier: workspace:^
         version: link:../crypto
+      '@effected/http':
+        specifier: workspace:^
+        version: link:../http
       '@effected/oidc':
         specifier: workspace:^
         version: link:../oidc
