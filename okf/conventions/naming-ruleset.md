@@ -35,11 +35,13 @@ x-okfit-integrity:
     body: 2ebc4b189da16e4c
   verified:
     by: human:spencer
-    at: 2026-12-28T21:58:33Z
-    content: c6cd5dd77af0fde8
+    at: 2026-12-28T23:38:40Z
+    content: 64e02a12f217d628
 verified:
   - by: human:spencer
     at: 2026-12-28T21:58:33Z
+  - by: human:spencer
+    at: 2026-12-28T23:38:40Z
 ---
 
 # One name per concept across the kit
