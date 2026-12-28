@@ -61,6 +61,7 @@ describe("the Effect import codemod", () => {
 			'// import { Effect } from "effect";\n',
 			"const a = 'import { Effect } from \"effect\";';\n",
 			'const a = `import { Effect } from "effect";`;\n',
+			// biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture is source text that holds a template
 			'const a = `${b}\nimport { Effect } from "effect";\n`;\n',
 		]) {
 			assert.strictEqual(rewriteEffectImports(source, SUBPATHS), source);
