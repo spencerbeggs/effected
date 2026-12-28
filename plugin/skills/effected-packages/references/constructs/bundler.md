@@ -78,6 +78,7 @@
 | `CopyPublicDirError` | TypeAlias | The failures of `copyPublicDir`: a collision, a walk failure, or an IO failure the guard does not own. | |
 | `CssOptions` | Interface | CSS handling for a partition's JS pass, forwarded VERBATIM to tsdown's `css` option (consumed by `@tsdown/css`). Structurally typed so tsdown-plugins takes no dependency on `@tsdown/css`. The package whose runtime is built must install `@tsdown/css`; tsdown loads it lazily. | |
 | `DEFAULT_EXE_NODE_VERSION` | Variable | Default Node runtime embedded in the SEA (parity with the vitest-agent reference). | node runtime version embedded in a single-executable binary by default |
+| `DeclarationsMode` | Variable + TypeAlias | How the declaration pass lays out the published `.d.ts` files. | declaration layout choices, rolled up per entry or one .d.ts per module |
 | `DeriveOptions` | Interface | | |
 | `DerivedDtsPassOptions` | Interface | The dts pass: bundled (rolled-up, self-contained) declarations only, no JS. | |
 | `DerivedTsdownOptions` | Interface | The JS pass: per-module JavaScript, no declarations. | |
@@ -163,6 +164,7 @@
 | `RELEASE_CHANNELS` | Variable | Every `ReleaseChannel` value, in declaration order. | every release channel value, for iterating or validating channels |
 | `ReexportBarrelAnalysis` | Interface | The analysis of an entry source treated as a candidate re-export barrel. | |
 | `ReleaseChannel` | TypeAlias | Which release versions a target receives: every version, only final versions, or only prereleases. | |
+| `RemoveDeclarationMapsOptions` | Interface | Options for `removeDeclarationMaps`. | |
 | `ReportTimings` | Class | | start, end and duration of a build step |
 | `ResolveManifestError` | TypeAlias | The failures of `resolveManifest`. | |
 | `ResolvedConfig` | Class | The effective config `EffectedConfigFile.load` answers: an `EffectedConfig` whose `package` table is always present, with every default when no file wrote one, so a consumer never branches on its absence. | effective config with every default filled, package table always present |
