@@ -1,7 +1,7 @@
 // A segment: one simple command, split from its neighbours on the control
 // operators, with its words, assignments, redirections and source span.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { SHELL_OPERATORS, SHELL_SEGMENT_ROLES } from "./internal/raw.js";
 import { ShellAssignment } from "./ShellAssignment.js";
 import type { ShellHeredoc } from "./ShellHeredoc.js";

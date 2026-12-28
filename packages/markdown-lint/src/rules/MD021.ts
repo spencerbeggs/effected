@@ -4,7 +4,7 @@
 // `whitespace` tokens, is read from the heading's source span.
 
 import type * as Lint from "@effected/markdown-lint";
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import { atxParts, headingNodes, headingStyle } from "../internal/headings.js";
 import { errorContext } from "../internal/lines.js";
 import { LintRule } from "../LintRule.js";

@@ -1,7 +1,16 @@
 import { AtomicFile } from "@effected/files";
 import { sealSpan } from "@effected/telemetry";
-import type { SchemaAST } from "effect";
-import { Context, DateTime, Effect, FileSystem, Layer, Option, Path, PubSub, Schema, Semaphore } from "effect";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as PubSub from "effect/PubSub";
+import * as Schema from "effect/Schema";
+import type * as SchemaAST from "effect/SchemaAST";
+import * as Semaphore from "effect/Semaphore";
 import type { ConfigCodec } from "./ConfigCodec.js";
 import { ConfigCodecError } from "./ConfigCodec.js";
 import type { ConfigEventPayload, ConfigEvents, ConfigEventsShape } from "./ConfigEvent.js";

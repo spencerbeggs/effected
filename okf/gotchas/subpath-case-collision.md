@@ -1,69 +1,75 @@
 ---
 type: Gotcha
-title: A subpath entrypoint named after its own concept module fails at two layers
-description: Naming a subpath export key the same as one of its concept modules, differing only in case, first breaks tsc outright and then, once renamed, resurfaces as a misleading CI-fatal API Extractor error.
+title: Two subpaths that differ only in case can build clean
+description: 'An export key that differs only in case from a module name builds with no diagnostic today, and fails the build once the package takes "./*".'
 status: stable
-stale_after: "2027-01-13T00:00:00Z"
-resource: ../../packages/schema-org/package.json
+stale_after: "2027-06-28T00:00:00Z"
+resource: ../../packages/bundler/src/entries/expand-wildcards.ts
 tags:
   - bundle
   - dx
 sources:
+  - id: expand-wildcards
+    resource: ../../packages/bundler/src/entries/expand-wildcards.ts
+  - id: bundler
+    resource: ../../packages/bundler/src/Bundler.ts
+  - id: gate
+    resource: ../../__test__/exports-case.test.ts
   - id: schema-org-package-json
     resource: ../../packages/schema-org/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-28T18:34:48Z
 x-okfit-integrity:
   generated:
-    body: 2526db8ee65aafbe
+    body: f971834fb5c5d70a
 ---
 
-# A subpath entrypoint named after its own concept module fails at two layers
+# Two subpaths that differ only in case can build clean
 
 ## What a reader sees
 
-A new subpath entrypoint is added for a concept module named
-`Conformance.ts`, and the export key is chosen to match: `"./conformance":
-"./src/conformance.ts"`. `tsc` immediately reports **TS1149**, "differs
-from already included file name only in casing" — `src/conformance.ts`
-collides with `src/Conformance.ts` on a case-insensitive filesystem, which
-is every macOS dev machine.
+A package gets a hand-written key such as `"./conformance"`, over an entry
+file of another name, while it also has a module `src/Conformance.ts`. The
+build succeeds with no warning. The published files hold `conformance.js`
+for the key and `Conformance2.js` for the module, under both declaration
+layouts.
 
 ## What a reader wrongly concludes
 
-Renaming the *source file* — say to `src/conformanceEntry.ts` while
-leaving the export key as `"./conformance"` — looks like it fixes the
-collision, because `tsc` stops complaining.
+The two names do not clash, or the bundler would have said so.
 
 ## What is actually true
 
-The emitted declaration name derives from the **export key**, not the
-source file name. `"./conformance"` still emits `conformance.d.ts`, which
-collides with the module's own `Conformance.d.ts`. The bundler sidesteps
-the naming collision by writing `conformance2.d.ts`, but API Extractor —
-still pointed at `conformance.d.ts` — resolves case-insensitively onto
-the **module** instead of the entry. The symptom is a **CI-fatal
-`ae-forgotten-export`** naming a symbol the entry visibly exports, which
-sends a reader hunting a missing export that is not missing at all.
+On macOS and Windows, `conformance.js` and `Conformance.js` are one file.
+The build's output shows the module's file renamed to `Conformance2.js`, with no
+message about it. The `exports-case-collision` check reads only export keys, and
+a module that no key names has none.[^expand-wildcards]
 
-This is a live trap rather than a curiosity because the house convention
-names concept modules in PascalCase for their API (see
-[module-per-concept layout](../conventions/module-per-concept-layout.md)),
-so any package growing a subpath named after one of its own concepts
-walks straight into it.
+The check is `exports-case-collision`, and its severity depends on the map:
+
+- A map with a `"./*"` pattern gives every module a key. Two keys that differ
+  only in case then fail the build with a `BuildConfigError`.[^expand-wildcards]
+- A map written by hand warns with `exports-case-collision`. The warning never
+  fails a build, and a `suppressWarnings` rule can silence it.[^bundler]
+
+So a shape that builds today breaks when the package takes `"./*"`.
+
+The root test `exports-case.test.ts` refuses it before any build. It reads
+every package's export keys and the module files directly in `src/`, and
+compares them in lower case.[^gate]
 
 ## The check
 
-Name the subpath for what it *does*, not for the class it happens to
-lead with, and give the entry file a distinct name: `./validate` →
-`src/conformance-entry.ts`, as `@effected/schema-org` does.[^schema-org-package-json]
-This usually produces a better key anyway — `./validate` describes the
-entry's whole contents where `./conformance` described only one of its
-exports. Renaming the *concept module* to dodge the collision is the
-wrong fix: it sacrifices the API-name convention to a build-tool
-artifact.
+Name a subpath for what it does, and give its entry file a name of its own.
+`@effected/schema-org` publishes `./validate` from
+`src/conformance-entry.ts`, beside the module `Conformance.ts`.[^schema-org-package-json] Do not rename
+the module: its name is the API name, per
+[module-per-concept layout](../conventions/module-per-concept-layout.md).
 
-[^schema-org-package-json]: `packages/schema-org/package.json` — `"./validate":
-    "./src/conformance-entry.ts"`, an entry file name distinct from any
-    concept module it re-exports.
+To keep a module from becoming a subpath, set its key to `null`.
+
+[^expand-wildcards]: `packages/bundler/src/entries/expand-wildcards.ts`
+[^bundler]: `packages/bundler/src/Bundler.ts`
+[^gate]: `__test__/exports-case.test.ts`
+[^schema-org-package-json]: `packages/schema-org/package.json`

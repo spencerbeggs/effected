@@ -9,7 +9,7 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T20:46:04Z
+  at: 2026-12-28T18:52:35Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:41.636Z
@@ -25,7 +25,7 @@ verified:
     at: 2026-12-14T21:05:15Z
 x-okfit-integrity:
   generated:
-    body: 61b97ca5a2f4ca3a
+    body: 836b8567ea450bbf
   verified:
     by: human:spencer
     at: 2026-12-14T21:05:15Z
@@ -151,7 +151,7 @@ the declaration by shape into a tagged union, and this is the full grammar
 contract:
 
 - **By URL** and **by path** are carried as data and never resolved
-  in-package — no IO in the pure tier.
+  in-package — the package does no IO.
 - **Inline** (the value is a mapping) is likewise carried as data,
   interpretable only via an external resolver. The kit deliberately has no
   JSON Schema engine.

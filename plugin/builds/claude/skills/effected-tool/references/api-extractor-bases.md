@@ -25,10 +25,10 @@ export class SemVer extends Schema.Class<SemVer>("SemVer")({
   major: nonNegativeInteger,
   minor: nonNegativeInteger,
   patch: nonNegativeInteger,
-}) {
-  /** ... */
-  static readonly FromString = /* ... */;
-}
+}) {}
+
+/** ... @public */
+export const FromString = /* ... */;
 ```
 
 That yields `dist/prod/issues.json` = `{ warnings: 0, errors: 0, suppressed: N }`,
@@ -52,8 +52,8 @@ surface leaks are never masked. The binary release-tag rule still applies:
 does not cover, both real and both to be fixed, not suppressed:
 
 - **An internal type on a `@public` method or function signature** — watch the
-  `X.fromRaw` / `X.of` / codec-adapter statics that bridge an internal engine to
-  the public classes. **Inline the type structurally** on the signature (best
+  `fromRaw` / `of` / codec-adapter functions (or statics) that bridge an internal
+  engine to the public classes. **Inline the type structurally** on the signature (best
   for anything under `src/internal/`), or tag it `@public` and re-export it when
   it is genuinely API.
 - **An unexported interface passed as a factory's type argument**

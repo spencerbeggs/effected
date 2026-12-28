@@ -1,7 +1,10 @@
 import { GlobSet } from "@effected/glob";
 import { DependencyField } from "@effected/npm";
 import { causeMessage, sealSpan } from "@effected/telemetry";
-import { Effect, FileSystem, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { ALL_DEPENDENCY_FIELDS } from "./internal/dependencyFields.js";
 
 const REQUIRED_EDGE = /^\S+ -> \S+$/u;

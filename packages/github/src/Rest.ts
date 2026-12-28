@@ -1,5 +1,5 @@
 import type { Endpoints, RequestHeaders } from "@octokit/types";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import type { PaginatingRouteNamespaces } from "./internal/paginatingRoutes.js";
 
 /**

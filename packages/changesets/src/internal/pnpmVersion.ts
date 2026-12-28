@@ -9,7 +9,7 @@
  */
 
 import { Range, SemVer } from "@effected/semver";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import { parseRange } from "./versions.js";
 
 /** The largest number a prerelease identifier holds in pnpm, `u64::MAX`. */

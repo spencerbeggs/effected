@@ -13,7 +13,7 @@ caller running two mutating calls (or a mutating call alongside a read)
 against the same `cwd` owns the race. Alongside the service sits a **pure
 git-config document core** (`GitConfig` + `Gitmodules`) with no subprocess
 anywhere near it, a remote-address parser (`GitRemote`, pure except
-`sameLocal`) and a pure ref-name validator (`GitRef`). Boundary tier: zero
+`sameLocal`) and a pure ref-name validator (`GitRef`). It has zero
 `node:` imports, three kit dependencies (`@effected/files`, for the atomic
 `info/exclude` write, `@effected/source` and `@effected/telemetry`) — `Git.layer` requires `ChildProcessSpawner`,
 `FileSystem` and `Path`, discharged once by the consumer's platform layer.

@@ -12,8 +12,10 @@ import type {
 } from "@effected/engine/schema";
 import { SchemaValidate, ValidateReport } from "@effected/engine/schema";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { fromValidate } from "../../render/from/validate.js";
 import type { CommandServices, ConflictingLevelError, NoInput } from "../output.js";
 import { emit, quietFlag, resolveOutput, verboseFlag } from "../output.js";

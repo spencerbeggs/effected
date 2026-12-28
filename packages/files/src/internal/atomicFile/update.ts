@@ -1,4 +1,9 @@
-import { Effect, FileSystem, Option, Path, PlatformError, Schedule } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
+import * as Schedule from "effect/Schedule";
 import { AtomicFileLockConflictError } from "../../AtomicFileLock.js";
 import { AtomicFileReadError } from "../../AtomicFileRead.js";
 import type { AtomicFileUpdateError, AtomicFileUpdateOptions, AtomicFileUpdateStep } from "../../AtomicFileUpdate.js";

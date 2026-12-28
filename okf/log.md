@@ -30,6 +30,100 @@
 * Updated @effected/commands
 * Updated @effected/memfs
 * Updated workspace
+* Updated The package-json decode-free text path
+* Updated A public name must not collide with an effect root export
+* Added One name per concept across the kit
+* Added Import Effect modules by subpath in kit source
+* Added Subpath Effect imports cut an esbuild consumer of semver from about 912 KB to 250 KB, and leave rolldown unchanged
+* Added esbuild keeps an unused class when a member's key is computed, and no form the pure-call pass may emit changes that
+* Updated esbuild keeps an unused class when a member's key is computed, and the pure-call pass cannot safely free semver's
+* Updated esbuild keeps an unused class when a member's key is computed, and the wrap rule set for the pure-call pass does not free semver's classes
+* Updated Two subpaths that differ only in case can build clean
+* Updated @effected/changesets
+* Updated @effected/cli
+* Updated @effected/cli-kit
+* Updated @effected/cli-kit grows a presentation layer and interactive UI
+* Updated @effected/cli-kit is not a CLI framework
+* Updated @effected/crypto
+* Updated @effected/engine
+* Updated @effected/env
+* Updated @effected/facts
+* Updated @effected/files
+* Updated @effected/github
+* Updated @effected/github-commands
+* Updated @effected/github-references
+* Updated @effected/http
+* Updated @effected/kit
+* Updated @effected/lsp
+* Updated @effected/manifest
+* Updated @effected/markdown frontmatter
+* Updated @effected/mcp
+* Updated @effected/mcp-kit
+* Updated @effected/mcp-kit ships StdioCapture behind a Node-only ./node subpath, licensed for two node: imports
+* Updated @effected/oauth
+* Updated @effected/oidc
+* Updated @effected/s3
+* Updated @effected/schema-org
+* Updated @effected/schema-org declines both available @effected edges
+* Updated @effected/schemastore
+* Updated @effected/shell
+* Updated @effected/source
+* Updated @effected/spdx
+* Updated @effected/telemetry
+* Updated @effected/templates
+* Updated @effected/webhooks
+* Updated @effected/workspaces catalogs and the config-dependency seam
+* Updated @effected/workspaces: monorepo tooling
+* Updated @effected/yaml
+* Updated @effected/yaml lint system
+* Updated A shared telemetry package, and still no wrapper around Effect.fn
+* Updated Add a kit package
+* Updated Companion package
+* Updated Dependency policy: R1-R4
+* Added Library tiers are retired in favour of three root gates
+* Updated Observability standards
+* Updated Peer-dependency discipline
+* Updated Require the consolidated core's contract in R; never re-implement or re-declare it
+* Updated Schemastore retiers from boundary to integrated for a direct ajv dependency
+* Updated Store is built on effect's own SQL core and @effect/sql-sqlite-node
+* Updated Sync-primitive policy
+* Updated The ajv engine lives in the effected tool, and the library returns to boundary tier
+* Updated The cli root stays boundary, and ./ui is integrated only for consumers who opt in
+* Updated The github-split (program name)
+* Updated The importer-name map carries names only
+* Updated The libsodium sealed box stays in @effected/github until a second consumer appears
+* Updated actions-runtime
+* Updated ai-plugin
+* Updated app
+* Updated bun
+* Updated effected
+* Updated github-actions
+* Updated glob
+* Updated jsonc
+* Updated lockfiles
+* Updated package-json
+* Updated pnpm-plugin-effected
+* Updated runtimes
+* Updated sbom
+* Updated semver
+* Updated silk-release-action
+* Updated spencerbeggs/tsdoctor
+* Updated store
+* Updated toml
+* Updated tsconfig-json
+* Updated tsconfig-json is one package, not a pure-schema/boundary-IO split
+* Updated walker
+* Updated xdg
+* Updated xdg does not depend on store
+* Updated Library tiers are retired in favour of three gates
+* Updated The config companion is named @effected/plugin, not built yet
+* Added A converted package publishes one namespace per module
+* Updated A special entry is a measured cost, not a convenience; a module subpath needs no case
+* Updated Module layout is module-per-concept, not kind-based folders
+* Updated New ae-forgotten-export errors after a bundler bump are TypeScript 7.1 emitting typeof a module local, not a bundler regression
+* Updated Only entry files re-export; never a barrel or a namespace object literal
+* Updated Services and layers standards
+* Updated CI's Run Tests step took 21 minutes, half of the file time in five files
 
 ## 2026-12-27
 

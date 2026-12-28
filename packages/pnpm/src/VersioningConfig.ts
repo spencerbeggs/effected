@@ -1,7 +1,7 @@
 // The `versioning` block of pnpm-workspace.yaml: pnpm's native release
 // management settings. Pure schemas; `PnpmSettings.versioning` reads it.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * A release lane name as pnpm reads one: a prerelease identifier of its own,

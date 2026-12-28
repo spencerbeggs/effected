@@ -14,7 +14,9 @@
 //
 // @see https://www.ntia.gov/files/ntia/publications/sbom_minimum_elements_report.pdf
 
-import { DateTime, Option, Schema } from "effect";
+import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { SbomDocument } from "./SbomDocument.js";
 
 /**

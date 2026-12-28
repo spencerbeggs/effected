@@ -3,7 +3,11 @@
 // the exported `Mdast` class.
 
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Predicate, Result, Schema, SchemaIssue } from "effect";
+import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
 import { GuardExceeded, isGuardExceeded } from "./internal/carriers.js";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 import { unescapeString } from "./internal/unescape.js";

@@ -4,7 +4,7 @@ HTTP helpers over core `effect/http` that every kit package shares. Bounded read
 
 **Design doc:** `@../../okf/modules/http.md` — load before changing behavior; it is the contract this package implements.
 
-## Tier: boundary
+## Dependencies and IO
 
 `effect` is the only peer. **One runtime dependency, `@effected/telemetry` (pure, for the span veil), and no `node:` import anywhere under `src/`** (`jwt` runs on Cloudflare workerd through it; `__test__/entrypoints.test.ts` walks every reachable module for a `node:` specifier). Nothing is required in `R`: a read takes the message and reads its own stream.
 

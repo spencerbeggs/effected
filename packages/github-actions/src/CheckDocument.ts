@@ -1,5 +1,13 @@
 import { sealSpan } from "@effected/telemetry";
-import { Clock, Context, Duration, Effect, Latch, Layer, Ref, Schema, Semaphore } from "effect";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Latch from "effect/Latch";
+import * as Layer from "effect/Layer";
+import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import { CheckState } from "./CheckState.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";

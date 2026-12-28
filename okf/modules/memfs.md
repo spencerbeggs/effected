@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T00:49:25Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 86d881697a5fa674
+    body: 583a5ea9e352a5f6
 ---
 
 # @effected/memfs
@@ -75,9 +75,9 @@ never an in-place edit. Every deliberate delta is listed in
 [the adaptation ledger](#adaptation-ledger); anything else diverging
 from `c0528bd5` is drift, not design.
 
-## Tier and dependencies: a pure main entry plus one boundary subpath, with a zero-@effected-edges law
+## Dependencies and IO: a pure main entry plus one Node subpath, with a zero-@effected-edges law
 
-**Pure main entry, one boundary subpath.** The package stays pure tier: `effect` is its only peer, zero runtime dependencies, zero `@effected/*` edges. The `./node-sync` subpath (`src/NodeSyncFileSystem.ts`) is the single module allowed to import `node:*`, following the `@effected/workspaces/node-sync` precedent, and nothing reachable from `src/index.ts` imports it. Verify with an import-specifier grep or a module-graph walk — a bare `node:` grep is vacuous, since it matches prose and the substring in `Inode:`.
+**Pure main entry, one Node subpath.** The package stays minimal: `effect` is its only peer, zero runtime dependencies, zero `@effected/*` edges. The `./node-sync` subpath (`src/NodeSyncFileSystem.ts`) is the single module allowed to import `node:*`, following the `@effected/workspaces/node-sync` precedent, and nothing reachable from `src/index.ts` imports it. Verify with an import-specifier grep or a module-graph walk — a bare `node:` grep is vacuous, since it matches prose and the substring in `Inode:`.
 
 The main entry performs no host IO — the volume is immutable in-memory
 state (a `HashMap`-backed inode table) behind a one-permit semaphore —

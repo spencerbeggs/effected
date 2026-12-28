@@ -2,7 +2,7 @@
 
 The kit's build pipeline as a library: `Bundler.build` takes a package directory and a decoded config and writes `dist/prod`: the JS and declaration passes over tsdown, the emitted manifest, `targets.json`, the API Extractor meta bundle with its `bundle.json`, an optional SEA binary, and `issues.json`.
 
-**Tier: integrated.** It imports tsdown, rolldown, `rolldown-plugin-dts`, `@microsoft/api-extractor` and `@tsdown/exe` at runtime, and peers `typescript`, as the tool's `cli`, `mcp` and `plugin` do. It is the only kit package that imports it. `satori` and `@resvg/resvg-js` are optional peers. Every read and write the bundler makes itself, the tsdown and meta passes included, goes through core `FileSystem` and `Path` in `R`, so a real build needs the host's layers (`NodeServices.layer`): tsdown, rolldown, API Extractor and the SEA compiler always use the host disk. The few remaining `node:fs`/`node:path` imports each carry their reason at the import and are listed in `okf/modules/bundler.md`.
+It imports tsdown, rolldown, `rolldown-plugin-dts`, `@microsoft/api-extractor` and `@tsdown/exe` at runtime, and peers `typescript`, as the tool's `cli`, `mcp` and `plugin` do. It is the only kit package that imports it. `satori` and `@resvg/resvg-js` are optional peers. Every read and write the bundler makes itself, the tsdown and meta passes included, goes through core `FileSystem` and `Path` in `R`, so a real build needs the host's layers (`NodeServices.layer`): tsdown, rolldown, API Extractor and the SEA compiler always use the host disk. The few remaining `node:fs`/`node:path` imports each carry their reason at the import and are listed in `okf/modules/bundler.md`.
 
 **For the full design:** → `@./okf/modules/bundler.md`
 

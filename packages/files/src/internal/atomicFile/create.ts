@@ -1,5 +1,8 @@
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Path, Random } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Random from "effect/Random";
 import type { AtomicFileCreateOptions, AtomicFileCreateStep } from "../../AtomicFileCreate.js";
 import { AtomicFileCreateError, AtomicFileExistsError } from "../../AtomicFileCreate.js";
 import { syncEntry } from "../syncEntry.js";

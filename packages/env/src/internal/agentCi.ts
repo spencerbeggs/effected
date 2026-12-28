@@ -1,6 +1,6 @@
 // Agent detection from a pure env record. The agent table is transcribed, in order, from std-env 4.3.0
 // (dist/index.mjs). CI detection lives in ci.ts.
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import type { Env } from "./types.js";
 
 type AgentRule =

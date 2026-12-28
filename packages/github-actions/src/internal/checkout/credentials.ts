@@ -1,10 +1,17 @@
 import type { GitCommandError, GitShape, NotARepositoryError, UnknownRefError } from "@effected/git";
 import { Git } from "@effected/git";
-import { Effect, Exit, FileSystem, Option, Path, PlatformError, Redacted, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import { Base64 } from "effect/encoding";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import type { ActionEnvironmentError } from "../../ActionEnvironment.js";
 import { ActionEnvironment } from "../../ActionEnvironment.js";
 import { ActionLogger } from "../../ActionLogger.js";

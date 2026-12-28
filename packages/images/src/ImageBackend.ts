@@ -3,7 +3,14 @@
 import { Sha256Hex } from "@effected/crypto";
 import type * as Images from "@effected/images";
 import { sealSpan } from "@effected/telemetry";
-import { Context, Effect, FileSystem, Layer, Option, Path, Random, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Random from "effect/Random";
+import * as Schema from "effect/Schema";
 import { ImageBackendError } from "./ImageBackendError.js";
 import { EXTENSIONS, MIME_TYPES } from "./ImageFormat.js";
 

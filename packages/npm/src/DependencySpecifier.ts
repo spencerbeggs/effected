@@ -18,8 +18,13 @@
 // `Schema.decodeUnknownExit` — no `Effect.runSync` inside a getter.
 
 import { Range } from "@effected/semver";
-import type { Brand } from "effect";
-import { Effect, Exit, Option, Schema, SchemaIssue, SchemaTransformation } from "effect";
+import type * as Brand from "effect/Brand";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 /**
  * Indicates that a string could not be parsed as a valid dependency specifier.

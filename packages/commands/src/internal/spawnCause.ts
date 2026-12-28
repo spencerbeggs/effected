@@ -1,4 +1,5 @@
-import { PlatformError, Redacted } from "effect";
+import * as PlatformError from "effect/PlatformError";
+import * as Redacted from "effect/Redacted";
 import { REDACTED, Redaction } from "../Redaction.js";
 import { errorCodeField, readField } from "./errorCode.js";
 

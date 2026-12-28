@@ -13,7 +13,10 @@ import { join } from "node:path";
 import { CatalogAssemblyError } from "@effected/npm";
 import { PackageJsonFormat } from "@effected/package-json";
 import { causeMessage } from "@effected/telemetry";
-import { Effect, Option, Predicate, Result } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
 import type { HookReplayContext } from "../ConfigDependencyHooks.js";
 
 /** The typed `hooks`-source failure every rung of the ladder reports through. */

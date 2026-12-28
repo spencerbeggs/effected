@@ -6,8 +6,9 @@ import type {
 } from "@effected/npm";
 import { Manifest } from "@effected/npm";
 import { Workspaces } from "@effected/workspaces";
-import type { FileSystem, Path } from "effect";
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import type * as Path from "effect/Path";
 
 /**
  * Minimal shape of a `package.json` manifest needed to resolve catalog and

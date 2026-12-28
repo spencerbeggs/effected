@@ -1,6 +1,6 @@
 # @effected/store
 
-Durable local state: `Store` is a schema-versioned, migrated SQLite `SqlClient`; `Cache` is a `key → Uint8Array` TTL cache with tags, eviction and an event stream. **Store is your schema — migrations create your tables, `client` queries them.** It is not a key-value store; the KV shape is `Cache` (or core's `KeyValueStore`). Integrated tier: it owns the one real backend dependency in the kit (`@effect/sql-sqlite-node`), and depending on it makes YOUR package integrated too.
+Durable local state: `Store` is a schema-versioned, migrated SQLite `SqlClient`; `Cache` is a `key → Uint8Array` TTL cache with tags, eviction and an event stream. **Store is your schema — migrations create your tables, `client` queries them.** It is not a key-value store; the KV shape is `Cache` (or core's `KeyValueStore`). It owns the one real backend dependency in the kit (`@effect/sql-sqlite-node`), and depending on it puts that driver in YOUR consumers' install too.
 
 ## Import
 

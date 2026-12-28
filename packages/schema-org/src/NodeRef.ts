@@ -1,5 +1,7 @@
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 
 /**
  * Indicates that a string is not usable as a JSON-LD node identifier: it is

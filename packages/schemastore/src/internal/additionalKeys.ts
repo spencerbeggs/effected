@@ -1,4 +1,4 @@
-import { RegExp as RegEx } from "effect";
+import * as RegEx from "effect/RegExp";
 
 /**
  * The JSON Schema `pattern` that matches every key but `names`. `StructWithAdditional` emits it, because core's

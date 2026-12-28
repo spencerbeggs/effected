@@ -9,7 +9,7 @@ import { KeywordFamilies } from "@effected/schemastore";
 import { Ajv } from "ajv";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import ajvFormats from "ajv-formats";
-import { Predicate } from "effect";
+import * as Predicate from "effect/Predicate";
 
 // `ajv-formats` does `module.exports = exports = formatsPlugin` but declares
 // `export default` in its `.d.ts`, so TypeScript models the default import as

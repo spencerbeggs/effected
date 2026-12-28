@@ -1,7 +1,7 @@
 # @effected/package-json
 
-package.json parsing, editing, validation and file IO as Effect schemas —
-boundary tier. **One module per concept in `src/`**; the consolidation is the
+package.json parsing, editing, validation and file IO as Effect schemas.
+**One module per concept in `src/`**; the consolidation is the
 point, do not re-fragment it. Everything exports from `src/index.ts` (single
 entry point, no barrel re-exports below it) — read it for the inventory of
 what each module owns.
@@ -12,14 +12,14 @@ Durable knowledge lives under `okf/`; `okf/project.md` is authoritative on the
 package roster. Load the concept a task needs:
 
 - `okf/modules/package-json.md` — Load when: changing the public surface, the
-  tier or dependency posture, the module layout, the `rest` wire transform and
+  dependency posture, the module layout, the `rest` wire transform and
   `.extend()` story, wire provenance and the guarded replay, `Funding`,
   `Repository.directoryUrl`, `PackageManager` versus `PackageManagerRange`
   (its `packageManager` and `devEngines.packageManager` readers and three
   renderings), the error set, `PackageJsonFile`, or the Effect-wrapping policy.
 - `okf/decisions/package-json-tolerance-ladder.md` — Load when: choosing
   between `Package`, `PackageManifest`, `LenientManifest`, npm's `Manifest`
-  and the text path, or adding a tier.
+  and the text path, or adding a tolerance tier.
 - `okf/interfaces/package-json-text.md` — Load when: working on the decode-free
   text path — `PackageJsonFormat.parseObjectResult` (the text-to-object
   parse other packages read package.json through), the canonical key order,

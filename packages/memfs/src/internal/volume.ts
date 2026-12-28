@@ -61,22 +61,20 @@
 // - Directory descriptors: a directory opens with flag `r`, as on the host, so
 //   `stat` and `sync` work on its handle. Upstream refused it at `open`.
 
-import type { Cause } from "effect";
-import {
-	Brand,
-	ByteSize,
-	Data,
-	DateTime,
-	Effect,
-	FileSystem,
-	HashMap,
-	Layer,
-	Option,
-	PlatformError as PlatformErrorNs,
-	Queue,
-	Semaphore,
-	Stream,
-} from "effect";
+import * as Brand from "effect/Brand";
+import * as ByteSize from "effect/ByteSize";
+import type * as Cause from "effect/Cause";
+import * as Data from "effect/Data";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as HashMap from "effect/HashMap";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as PlatformErrorNs from "effect/PlatformError";
+import * as Queue from "effect/Queue";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
 
 import type { ErrnoCode } from "./errno.js";
 import { ErrnoException, errnoError } from "./errno.js";

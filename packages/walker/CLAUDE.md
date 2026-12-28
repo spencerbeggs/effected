@@ -12,9 +12,9 @@ than ported from a `*-effect` repo.
 
 **Design doc:** `@./okf/modules/walker.md`
 
-## Tier: boundary
+## Dependencies and IO
 
-**Boundary tier**: `effect` and `@effected/glob` are the only peers and the one
+`effect` and `@effected/glob` are the only peers and the one
 runtime dependency is `@effected/telemetry` (which itself depends only on
 `effect`), but walker does IO. `FileSystem` and `Path` arrive
 through the `R` channel from `effect` core, so the consumer's platform layer is

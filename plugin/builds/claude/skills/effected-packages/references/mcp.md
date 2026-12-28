@@ -1,7 +1,7 @@
 # @effected/mcp
 
 The `effected-mcp` server: a front end of the `effected` tool, on `effect/ai` and
-`@effected/mcp-kit`. Application package, no library tier. A consumer installs
+`@effected/mcp-kit`. An application package, not a library. A consumer installs
 `@effected/plugin`, not this package. (The MCP boundary library is
 `@effected/mcp-kit`.)
 

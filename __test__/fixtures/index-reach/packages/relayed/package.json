@@ -1,0 +1,13 @@
+{
+	"name": "@effected/relayed",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./internal/*": null,
+		"./*": "./src/*.ts"
+	},
+	"dependencies": {
+		"@effected/relay": "workspace:*"
+	}
+}

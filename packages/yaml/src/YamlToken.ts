@@ -9,7 +9,9 @@
 // layer above it.
 
 import { LineIndex } from "@effected/source";
-import { Result, Schema, Stream } from "effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { lexAll } from "./internal/lexer.js";
 import type { YamlParseError } from "./Yaml.js";
 

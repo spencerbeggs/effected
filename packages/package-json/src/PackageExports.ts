@@ -16,7 +16,10 @@
 import type { SemVer } from "@effected/semver";
 import { Range } from "@effected/semver";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Option, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { ConditionMatcher, ExportsFailureReason, MatchedEntry } from "./internal/exports.js";
 import {
 	ExportsFailure,

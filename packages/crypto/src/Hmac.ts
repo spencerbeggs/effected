@@ -1,8 +1,9 @@
 import { sealSpan } from "@effected/telemetry";
-import type { Redacted } from "effect";
-import { Effect, Result } from "effect";
 import type { CryptoError } from "effect/crypto";
 import { Mac } from "effect/crypto";
+import * as Effect from "effect/Effect";
+import type * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import { messageBytes, secretBytes } from "./internal/bytes.js";
 import { decodeBytes, encodeBytes } from "./internal/encoding.js";
 import { hmacBytes, macAlgorithm } from "./internal/hmac.js";

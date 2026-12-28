@@ -2,7 +2,7 @@
 
 The `bundle.json` bundle manifest as a pure schema: `BundleManifest` (spec 1) and its parts (`RegistryRef`, `OpenGraphImage`, `OpenGraphConfig`, `SbomRef`, `ProjectIdentity`), the `decodeBundleManifest` / `encodeBundleManifest` boundaries, `BundleManifestError`, `MANIFEST_SPEC`, `BUNDLE_MANIFEST_FILENAME`, the registry-family helpers, and `ManifestSource`, the authoring-file shape a writer decodes. `@effected/bundler` writes the file; doc-site readers such as `@tsdoctor/bundle` decode it.
 
-**Tier: pure.** `effect` is the only peer, there is no dependency of any kind, no `node:` import, no IO and no service, `"sideEffects": false`. Never add one: the point of the package is that a reader running inside an RSPress or VitePress build can take it without installing the build toolchain. `__test__/entrypoints.test.ts` pins the export list, the import set and the manifest.
+`effect` is the only peer, there is no dependency of any kind, no `node:` import, no IO and no service, `"sideEffects": false`. Never add one: the point of the package is that a reader running inside an RSPress or VitePress build can take it without installing the build toolchain. `__test__/entrypoints.test.ts` pins the export list, the import set and the manifest.
 
 **Design doc:** `@./okf/modules/manifest.md`. Load when: changing a field, the decode tolerance rules, or the spec version. The package split itself: `@./okf/decisions/manifest-package.md`.
 

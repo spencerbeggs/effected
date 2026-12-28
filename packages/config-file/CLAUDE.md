@@ -1,14 +1,14 @@
 # @effected/config-file
 
 Composable config file loading for Effect: pluggable codecs, resolution
-strategies and merge behaviors. The repo's **first boundary-tier port**.
+strategies and merge behaviors. The repo's **first port that does IO**.
 
-**Boundary tier:** it reads and writes files through `effect`-core platform
+It reads and writes files through `effect`-core platform
 abstractions — `FileSystem`/`Path` arrive from the consumer's platform layer —
 and depends on `effect` and `@effected/*` alone: **zero external runtime
-dependencies**. `@effected/*` peers do not change that (tier does not propagate,
-R3), but an *external* format parser or crypto library would make it
-**integrated** — hence the codecs wrap `@effected/{jsonc,yaml,toml}` and
+dependencies**. `@effected/*` peers do not change that (R2 of the dependency
+policy), but an *external* format parser or crypto library would reach
+every consumer — hence the codecs wrap `@effected/{jsonc,yaml,toml}` and
 `internal/crypto.ts` is hand-rolled over **WebCrypto**: `globalThis.crypto.subtle`
 for PBKDF2 derivation and AES-GCM, `globalThis.crypto.getRandomValues` for the
 AES-GCM nonces (IVs) only — the PBKDF2 salt is always the caller's. Base64 is

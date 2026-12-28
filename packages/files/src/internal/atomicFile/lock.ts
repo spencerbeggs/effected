@@ -1,8 +1,17 @@
 // The lock file behind `AtomicFile.withLock`: its record, when one is stale, and the
 // takeover. `AtomicFile.update`'s lock is not this one (see update.ts).
 
-import type { PlatformError } from "effect";
-import { Clock, Duration, Effect, Fiber, FileSystem, Option, Path, Random, Schedule, Scope } from "effect";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Random from "effect/Random";
+import * as Schedule from "effect/Schedule";
+import * as Scope from "effect/Scope";
 import type { AtomicFileCreateOptions } from "../../AtomicFileCreate.js";
 import type {
 	AtomicFileLockHolder,

@@ -1,7 +1,7 @@
 // pnpm's `peerDependencyRules` block. The per-pattern grammar lives in
 // `internal/peerPatterns.ts`, public as `PnpmMatcher.compile`.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { PnpmMatcher } from "./PnpmMatcher.js";
 
 /**

@@ -1,7 +1,11 @@
 // The path display a program chose through `CliEnv.layer`'s `displayPath`, as a reference `Render.context` reads, so
 // `Doc.print`, a live view's `final` and the failure report all show a path the same way.
 
-import { Context, Effect, Layer, Option, Path } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 
 /** Turns an absolute path into its display form. */
 export type DisplayPath = (absolute: string) => string;

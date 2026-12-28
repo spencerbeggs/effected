@@ -1,5 +1,5 @@
-import type { Effect } from "effect";
-import { Context } from "effect";
+import * as Context from "effect/Context";
+import type * as Effect from "effect/Effect";
 
 /**
  * The variable `GitFixture.recordSpawns` reads a `Git` member's own spawn directory from: while

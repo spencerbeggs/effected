@@ -4,7 +4,7 @@
 // definition time, so an adapted rule can never be refused by markdownlint's
 // custom-rule validation at lint time.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import type { LintContext } from "./LintContext.js";
 import type { LintDiagnostic } from "./LintDiagnostic.js";
 

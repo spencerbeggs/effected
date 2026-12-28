@@ -1,7 +1,7 @@
 // eof-newline: a non-empty document must end with a newline. The fix
 // inserts one — a zero-length surgical edit at end-of-input.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { YamlEdit } from "../../YamlEdit.js";
 import type { YamlRule } from "../../YamlLintRule.js";
 import { YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";

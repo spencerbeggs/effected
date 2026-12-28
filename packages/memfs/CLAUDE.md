@@ -4,7 +4,7 @@ In-memory implementation of core Effect's `FileSystem` service: the `MemoryFileS
 
 **Design doc:** `@./okf/modules/memfs.md` — load when changing the engine, the seeding API, the adaptation ledger, or re-vendoring against a newer upstream head.
 
-## Tier: pure — and the zero-edges law
+## The zero-edges law
 
 `effect` is the only peer; zero runtime dependencies; the layer's `R` is `never` (the package *provides* `FileSystem`, requiring nothing). **The main entry imports nothing from `node:*`** — only `src/NodeSyncFileSystem.ts` (the `./node-sync` subpath) may, and nothing reachable from `src/index.ts` imports it. Check with an import-specifier grep or a graph walk from `index.ts`, never a bare `node:` grep (it matches prose and the substring in `Inode:`).
 

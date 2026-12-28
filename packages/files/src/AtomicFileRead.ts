@@ -1,7 +1,8 @@
 // The options, answers and errors of `AtomicFile`'s reads: `readText`, `readBytes` and `readPrefix`.
 
-import type { Option } from "effect";
-import { PlatformError, Schema } from "effect";
+import type * as Option from "effect/Option";
+import * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
 import type { AtomicFileConfinementReason, AtomicFileLinkLeads } from "./AtomicFileConfinement.js";
 import { linkLeadsOf, reasonOf, refused } from "./internal/atomicFile/refusal.js";
 import { withCause } from "./internal/atomicFile/withCause.js";

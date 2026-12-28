@@ -1,6 +1,7 @@
 import { TraceLevel } from "@effected/kit";
-import type { LogLevel } from "effect";
-import { Effect, Option } from "effect";
+import * as Effect from "effect/Effect";
+import type * as LogLevel from "effect/LogLevel";
+import * as Option from "effect/Option";
 
 /**
  * The trace level, as `CliLog`'s level is read: the explicit `level` when given (the variable is then not read at all),

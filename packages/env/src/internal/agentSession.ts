@@ -1,5 +1,5 @@
 // Agent session identity from a pure env record: the id of the conversation an agent host runs this process in.
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import type { Env } from "./types.js";
 
 /**

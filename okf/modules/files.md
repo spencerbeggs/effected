@@ -10,19 +10,19 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T18:57:33Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: dcc2185e77e18b14
+    body: 5ee2ff22e160f202
 ---
 
 # `@effected/files`
 
 `@effected/files` holds the one atomic single-file write the kit shares. A plain `writeFile` truncates its target first, so a crash during the write leaves the user with a short or empty file. `AtomicFile.write` refuses a target the caller may not write, then leaves either the old content or the new content, whole. A symlinked target is followed by default or replaced on request. When following, a link `realPath` cannot follow is the one exception: it is written through directly.
 
-## Tier and dependencies
+## Dependencies and IO
 
-Boundary tier: it does IO through core `FileSystem` and `Path`, both in `R`. `effect` is the only peer, and the two dependencies are [`@effected/telemetry`](telemetry.md) (pure, on `effect` alone), for the guarded `causeMessage` read, and [`@effected/source`](source.md) (pure, with no dependency), for the byte order mark `readText` reports. [`@effected/memfs`](memfs.md) is a devDependency for tests only. An adopter takes this package as a regular `workspace:^` dependency, because it carries no shared-instance contract.
+It does IO through core `FileSystem` and `Path`, both in `R`. `effect` is the only peer, and the two dependencies are [`@effected/telemetry`](telemetry.md) (pure, on `effect` alone), for the guarded `causeMessage` read, and [`@effected/source`](source.md) (pure, with no dependency), for the byte order mark `readText` reports. [`@effected/memfs`](memfs.md) is a devDependency for tests only. An adopter takes this package as a regular `workspace:^` dependency, because it carries no shared-instance contract.
 
 ## Public surface
 

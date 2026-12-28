@@ -15,8 +15,12 @@
 // name says physical.
 
 import { ByteOrderMark } from "@effected/source";
-import type { FileSystem, PlatformError } from "effect";
-import { ByteSize, Effect, Option, Stream } from "effect";
+import * as ByteSize from "effect/ByteSize";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import type * as PlatformError from "effect/PlatformError";
+import * as Stream from "effect/Stream";
 
 /** Byte value of `\n`. Cannot occur inside a UTF-8 multi-byte sequence. */
 const LF = 0x0a;

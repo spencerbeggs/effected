@@ -29,10 +29,15 @@
 // error code and request id, and the url with its SAS credential fields
 // redacted. The request itself — `sig` included — is never kept.
 
-import type { Effect, FileSystem } from "effect";
-import { Duration, Effect as E, PlatformError, Schedule, Stream } from "effect";
+import * as Duration from "effect/Duration";
+import type * as Effect from "effect/Effect";
+import * as E from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
 import type { HttpClient, HttpClientResponse } from "effect/http";
 import { HttpBody, HttpClientRequest } from "effect/http";
+import * as PlatformError from "effect/PlatformError";
+import * as Schedule from "effect/Schedule";
+import * as Stream from "effect/Stream";
 import type { DataBlobTransfer, FileBlobTransfer } from "../BlobTransfer.js";
 import { BlobTransferError } from "../BlobTransfer.js";
 import { blobUrl } from "./blobCause.js";

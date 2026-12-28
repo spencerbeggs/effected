@@ -1,5 +1,7 @@
 import { SemVer } from "@effected/semver";
-import { Option, Predicate, Result } from "effect";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
 import { booleanFromValue } from "../../internal/coerce.js";
 import type { PnpmMajor } from "../PnpmSetting.js";
 import type {

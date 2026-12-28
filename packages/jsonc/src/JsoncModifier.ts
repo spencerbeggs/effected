@@ -6,7 +6,9 @@
 // navigation miss; value serialization goes through `Jsonc.stringifyResult`.
 
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 import type { Insert, Located } from "./internal/navigate.js";
 import { isBlank, isLineBreak, navigate } from "./internal/navigate.js";

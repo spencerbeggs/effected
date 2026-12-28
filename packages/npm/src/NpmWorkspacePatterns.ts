@@ -1,4 +1,4 @@
-import type { Result } from "effect";
+import type * as Result from "effect/Result";
 import { workspaceMatcher } from "./internal/workspacePatterns.js";
 import type { NpmWorkspacePatternsError } from "./NpmWorkspacePatternsError.js";
 

@@ -3,8 +3,9 @@ import { MemoryFileSystem } from "@effected/memfs";
 import type { CacheError, CacheOptions, StoreError, StoreMigrationError, StoreOptions } from "@effected/store";
 import { Cache, Store } from "@effected/store";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
-import type { FileSystem } from "effect";
-import { Layer, Path } from "effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 
 /**
  * Options for {@link AppTest.layer}.

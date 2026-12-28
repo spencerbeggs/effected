@@ -7,7 +7,9 @@ import { CliFailure, CliRuntime, Doc, Fmt } from "@effected/cli-kit";
 import type { WatchTrigger } from "@effected/engine/build";
 import type { TerminalEnv } from "@effected/env";
 import { Audience } from "@effected/env";
-import { Cause, Effect, Schema } from "effect";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 /** How many changed paths the line before a rebuild names before it counts the rest. */
 const LISTED_PATHS = 3;

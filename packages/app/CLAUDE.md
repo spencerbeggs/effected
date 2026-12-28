@@ -19,12 +19,11 @@ If a change here wants a `Context.Service`, that is the signal the change
 belongs in `xdg`, `store` or `config-file` instead. A consumer who wants config
 files alone takes `config-file` alone.
 
-## Tier: integrated
+## Dependencies and IO
 
-Integrated by **R2 alone**: `@effected/store` is tier 3 (through
-`@effect/sql-sqlite-node`) and tier 3 propagates. This package has **zero
+It carries `@effect/sql-sqlite-node` through `@effected/store` alone. This package has **zero
 runtime dependencies of its own** and does no IO the three packages beneath it
-do not already do. Its tier is inherited, not earned.
+do not already do. The driver is inherited, not its own.
 
 `peerDependencies` is `effect` plus `@effected/xdg`, `@effected/store`,
 `@effected/config-file` and `@effected/memfs` (each `workspace:^`, so a
@@ -51,8 +50,8 @@ CacheError`, narrower than `AppError`: `Xdg.layerFrom` and `AppDirs.layer`
 cannot fail. Why the split → `okf/decisions/app-testing-entrypoint.md`.
 
 **Nothing may depend on `@effected/app`.** A library taking an application
-control plane drags tier 3 into its consumers under R2 — the leak the taxonomy
-exists to prevent. This is also why no consumer was blocked on it and why it
+control plane drags the SQLite driver into its consumers' trees, the leak R2 of
+the dependency policy describes. This is also why no consumer was blocked on it and why it
 could be sequenced last.
 
 ## Four modules, and the split is load-bearing

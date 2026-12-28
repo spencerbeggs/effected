@@ -9,7 +9,15 @@
 
 import { PackageJsonFormat } from "@effected/package-json";
 import { sealSpan } from "@effected/telemetry";
-import { Context, Effect, FileSystem, Layer, Option, Path, Predicate, Result, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { PackageManagerVerdict } from "./internal/packageManagerDecision.js";
 import { MARKER_FILES, decidePackageManager } from "./internal/packageManagerDecision.js";
 import { WorkspaceManifestError } from "./WorkspacePackage.js";

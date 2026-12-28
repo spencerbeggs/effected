@@ -1,9 +1,13 @@
 import type { IncomingMessage } from "node:http";
 import { ConstantTime } from "@effected/crypto";
 import { sealSpan } from "@effected/telemetry";
-import type { Duration, Scope } from "effect";
-import { Deferred, Effect, Redacted, Schema } from "effect";
 import type { SecureRandom } from "effect/crypto";
+import * as Deferred from "effect/Deferred";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 import { ERROR_CODE } from "./internal/answer.js";
 import type { Answer } from "./internal/callbackServer.js";
 import { serve } from "./internal/callbackServer.js";

@@ -1,4 +1,8 @@
-import { Effect, Option, Schema, SchemaIssue, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 const encoder = new TextEncoder();
 // `fatal` is the whole point: the default decoder substitutes U+FFFD for

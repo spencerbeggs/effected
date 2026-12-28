@@ -1,4 +1,4 @@
-import type { Effect } from "effect";
+import type * as Effect from "effect/Effect";
 import type { HttpClient } from "effect/http";
 import { discover } from "./internal/discovery.js";
 import { TIMEOUT } from "./internal/request.js";

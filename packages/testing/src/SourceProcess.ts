@@ -1,7 +1,8 @@
 import { fileURLToPath } from "node:url";
-import type { PlatformError } from "effect";
-import { Effect, Stream } from "effect";
+import * as Effect from "effect/Effect";
+import type * as PlatformError from "effect/PlatformError";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Stream from "effect/Stream";
 
 /** What {@link SourceProcess.run} and {@link SourceProcess.command} take besides the script. */
 export interface SourceProcessOptions {

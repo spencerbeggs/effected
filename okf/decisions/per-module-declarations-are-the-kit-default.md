@@ -2,7 +2,7 @@
 type: Decision
 title: Per-module declarations are the kit default
 description: 'The root effected.toml sets declarations = "modules", so a kit package publishes one .d.ts per source module and its entries share them, while the bundler''s own default stays "rollup" and the two packages that inline other packages set "rollup" themselves.'
-status: draft
+status: stable
 tags: [architecture, bundle, dx]
 sources:
   - id: root-config
@@ -35,6 +35,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 67f412a7d5770f85
+  verified:
+    by: human:spencer
+    at: 2026-12-28T16:40:24Z
+    content: c9fde3e0508fb800
+verified:
+  - by: human:spencer
+    at: 2026-12-28T16:40:24Z
 ---
 
 # Per-module declarations are the kit default

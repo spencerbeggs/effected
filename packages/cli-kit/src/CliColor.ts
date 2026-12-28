@@ -1,7 +1,8 @@
 import { TerminalEnv } from "@effected/env";
-import type { Stdio } from "effect";
-import { Effect, Layer } from "effect";
 import { CliOutput } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import type * as Stdio from "effect/Stdio";
 
 /**
  * How subcommand help renders flags the command does not own, as core's `CliOutput.defaultFormatter` takes them.

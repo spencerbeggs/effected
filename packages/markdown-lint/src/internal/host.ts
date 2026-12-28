@@ -12,7 +12,8 @@ import type {
 } from "@effected/markdown";
 import { FrontmatterSource, MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
 import { ByteOrderMark } from "@effected/source";
-import { Option, Result } from "effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import { InlineDirectives } from "../InlineDirectives.js";
 import type { LintConfigRecord, LintSeverity } from "../LintConfig.js";
 import { LintConfig } from "../LintConfig.js";

@@ -1,8 +1,11 @@
 import type { CacheError, CacheOptions, CacheShape, CacheSqliteOptions } from "@effected/store";
 import { Cache } from "@effected/store";
 import type { AppDirs, AppDirsError } from "@effected/xdg";
-import type { Context, FileSystem, Path } from "effect";
-import { Effect, Layer } from "effect";
+import type * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import type * as Path from "effect/Path";
 import { ensureLocation, resolveLocation } from "./internal/location.js";
 
 /**

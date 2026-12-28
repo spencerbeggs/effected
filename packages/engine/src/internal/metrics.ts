@@ -1,4 +1,9 @@
-import { Cause, Clock, Effect, Exit, Metric, Option } from "effect";
+import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Metric from "effect/Metric";
+import * as Option from "effect/Option";
 import type { BuildRunResult } from "../build/BuildRunResult.js";
 
 /**

@@ -17,10 +17,10 @@ sources:
     resource: ../../packages/commands/src
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-06T01:55:28Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 93b77ae4de120a63
+    body: 059a3b9081dbce2a
 ---
 
 # Require the consolidated core's contract in R; never re-implement or re-declare it
@@ -47,10 +47,10 @@ services for behaviour, layers that compose. It never re-implements
 platform specifics. A library that needs a platform capability requires
 the core-declared service in its `R` channel, and the application
 provides the platform layer once at the edge. This is free under
-[R3](dependency-policy.md#r3--tier-2-does-not-propagate) — it is how
+[R3](dependency-policy.md#r3-a-platform-requirement-does-not-propagate) — it is how
 `walker`, `xdg` and `config-file` consume `FileSystem` — and it is
 categorically different from taking `@effect/platform-*` as a dependency
-edge, which is what [R2](dependency-policy.md#r2--tier-3-propagates)
+edge, which is what [R2](dependency-policy.md#r2-an-external-dependency-propagates)
 taxes. The two must not be conflated.
 
 Three operating rules follow:
@@ -171,7 +171,7 @@ never a habit.
     modules match.
 [^effect-filesystem]: `.repos/effect/packages/effect/src/FileSystem.ts` —
     the core-declared `FileSystem` service contract, implemented by
-    `@effect/platform-node` and required in `R` by boundary packages
+    `@effect/platform-node` and required in `R` by packages
     such as `walker` and `config-file`.
 [^git-src]: `packages/git/src/` — requires core's `ChildProcessSpawner`
     in `R` rather than owning a subprocess backend.

@@ -10,7 +10,7 @@ issues, pull requests, comments, checks, releases, workflow dispatch,
 attestations, and the configuration-write six (secrets, variables, rulesets,
 deployment environments, security toggles, code scanning). It also owns GitHub
 App authentication and the libsodium sealed box GitHub's secrets
-API demands (in-house copies of audited `@noble` code, no third-party crypto dependency). **Integrated tier** — it owns route expansion, the request call and the
+API demands (in-house copies of audited `@noble` code, no third-party crypto dependency). It owns route expansion, the request call and the
 `Link`-header walk itself, so no `@octokit/*` package runs in a consumer's
 bundle, ends its spans without success values through `@effected/telemetry`
 (a runtime dependency), and signs the App JWT with `@effected/jwt` over core

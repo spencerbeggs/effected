@@ -10,7 +10,8 @@
 // the bytes between the two RPCs stays in the three modules licensed to import
 // it (`__test__/reachability.test.ts`).
 
-import { Effect, Option } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import type { TwirpResult } from "./twirp.js";
 import { CONFLICT, isOk, stringField } from "./twirp.js";
 

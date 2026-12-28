@@ -1,5 +1,11 @@
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Function as Fn, Option, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as Fn from "effect/Function";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { Comparator } from "./Comparator.js";
 import { formatRange, parseRange } from "./internal/grammar.js";
 import { normalizeSets } from "./internal/normalize.js";

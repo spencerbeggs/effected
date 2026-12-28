@@ -1,7 +1,9 @@
 import { sealSpan } from "@effected/telemetry";
-import type { Struct } from "effect";
-import { Effect, Option, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { KeyValueStore } from "effect/persistence";
+import * as Schema from "effect/Schema";
+import type * as Struct from "effect/Struct";
 import { Attr } from "./internal/telemetry.js";
 import { ToolOutcome } from "./ToolOutcome.js";
 

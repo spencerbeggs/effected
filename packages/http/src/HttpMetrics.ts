@@ -1,6 +1,11 @@
-import { Cause, Clock, Effect, Exit, Metric, Option } from "effect";
+import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import type { HttpClientResponse } from "effect/http";
 import { HttpClient, HttpClientError } from "effect/http";
+import * as Metric from "effect/Metric";
+import * as Option from "effect/Option";
 
 /**
  * The value of the `http.request.method` tag: a standard method in upper

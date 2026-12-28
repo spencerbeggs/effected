@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T00:49:25Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 1afd065ee6b0776d
+    body: 51f4fb2205404d2f
 ---
 
 # workspace
@@ -25,7 +25,7 @@ The repository root: the `packages/*` layout, the pnpm workspace and Effect cata
 ## Layout
 
 - `packages/*` — one directory per `@effected` library.
-- `packages/pnpm-plugin-effected` — the kit's companion (pnpm catalog/config plugin): published with the kit and installable by consumers, but not a library, so it carries no tier.
+- `packages/pnpm-plugin-effected` — the kit's companion (pnpm catalog/config plugin): published with the kit and installable by consumers, but not a library.
 - `plugin/` — the "effected" agent plugin, `@effected/ai-plugins`: a private tracking package that versions it but never publishes to npm, holding one pluginfinity source built into committed Claude Code and Copilot plugins under `plugin/builds/`. See [ai-plugin](ai-plugin.md).
 - `.claude/skills/improve` — the project-level self-improvement skill that maintains `plugin/skills/`.
 - `.repos/` — read-only vendored sources as sparse git submodules; see [Vendored source](#vendored-source).

@@ -5,7 +5,9 @@
 // loggers to the same lines.
 
 import { causeMessage } from "@effected/telemetry";
-import { Cause, Exit, Predicate } from "effect";
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
+import * as Predicate from "effect/Predicate";
 
 /** A value with no message anywhere along its `cause` chain, as text. Never throws. */
 const describe = (value: unknown): string => {

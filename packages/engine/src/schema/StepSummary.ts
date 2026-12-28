@@ -3,7 +3,11 @@
 // never fatal to the run it is reporting on — it is logged and swallowed.
 
 import { sealSpan } from "@effected/telemetry";
-import { Cause, Config, Effect, FileSystem, Option } from "effect";
+import * as Cause from "effect/Cause";
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 
 // `ConfigProvider` is a `Context.Reference` defaulting to `fromEnv()`, so the
 // read never enters `R`; a test swaps the provider. An empty string is

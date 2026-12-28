@@ -16,12 +16,12 @@ rule below; it means a library re-verifies its usage when the installed
 - **A library that needs a platform capability requires the core-declared
   service in its `R` channel** and the application provides the platform layer
   once at the edge. Requiring-in-R is free — it adds no dependency edge and no
-  tier cost. This is how `walker`, `xdg` and `config-file` consume
+  install cost. This is how `walker`, `xdg` and `config-file` consume
   `FileSystem`, and how anything subprocess-shaped consumes
   `ChildProcessSpawner`.
 - **Taking `@effect/platform-*` as a dependency edge is categorically
-  different** — it drags the platform package into every consumer's tree
-  (integrated tier). Do not conflate the two: "platform-node is tier 3" is a
+  different** — it drags the platform package into every consumer's tree.
+  Do not conflate the two: "platform-node is a heavy dependency" is a
   statement about dependency edges, never about `R`.
 - Platform packages are legitimate **devDependencies for integration tests**,
   and legitimate **dependencies only in applications and app-edge packages**

@@ -1,6 +1,13 @@
 import { sealSpan } from "@effected/telemetry";
-import { Context, Effect, Exit, Layer, Option, Request, RequestResolver, Schema } from "effect";
 import type { NonEmptyArray } from "effect/Array";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Request from "effect/Request";
+import * as RequestResolver from "effect/RequestResolver";
+import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubGraphQLError, GraphQLDocument } from "./GraphQL.js";
 import { Attr } from "./internal/telemetry.js";

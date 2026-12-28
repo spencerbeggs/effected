@@ -1,4 +1,7 @@
-import type { DateTime, Duration, Option, Redacted } from "effect";
+import type * as DateTime from "effect/DateTime";
+import type * as Duration from "effect/Duration";
+import type * as Option from "effect/Option";
+import type * as Redacted from "effect/Redacted";
 
 /**
  * One inbound delivery, as every preset's `verify` takes it.

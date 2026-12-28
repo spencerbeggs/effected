@@ -3,7 +3,7 @@
 CommonMark 0.31.2 + GFM as pure Effect schemas: parse into mdast-shaped nodes
 with byte offsets, compute offset-splice edits, format, modify by node, project
 to and from plain mdast, walk as a `Stream`, and read and write frontmatter
-through free-standing codecs. **Tier: pure** — no IO, two runtime deps (the dependency-free `@effected/source`,
+through free-standing codecs. It does no IO and has two runtime deps (the dependency-free `@effected/source`,
 whose `LineIndex` positions every node and diagnostic, and `@effected/telemetry`, which depends only on `effect`),
 optional kit peers only for the frontmatter codecs.
 

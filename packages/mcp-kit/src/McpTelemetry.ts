@@ -1,5 +1,7 @@
 import { ProcessTelemetry } from "@effected/kit";
-import type { Effect, Layer, Logger } from "effect";
+import type * as Effect from "effect/Effect";
+import type * as Layer from "effect/Layer";
+import type * as Logger from "effect/Logger";
 
 /**
  * Options for {@link McpTelemetry.make}.

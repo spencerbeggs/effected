@@ -1,5 +1,6 @@
 import { IntegrityHash } from "@effected/npm";
-import { Effect, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 const EMPTY_DEPENDENCIES: { readonly [name: string]: string } = {};
 

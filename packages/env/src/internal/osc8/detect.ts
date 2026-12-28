@@ -1,5 +1,5 @@
 // Ported from std-osc8 v0.2.0 (MIT, C. Spencer Beggs), src/detect.ts. Pure: no process reads.
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import type { Env } from "../types.js";
 import { envIsTruthy } from "./env.js";
 import { compareSemver } from "./semver.js";

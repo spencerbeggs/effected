@@ -1,5 +1,7 @@
 import type { TerminalEnvShape } from "@effected/env";
-import { Config, Effect, Option } from "effect";
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 /**
  * Whether the terminal facts let a run prompt: a terminal on standard input and on standard output, and a `TERM` that

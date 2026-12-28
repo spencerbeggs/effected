@@ -1,5 +1,7 @@
-import { Context, Effect, Semaphore } from "effect";
 import { McpSchema, McpServer } from "effect/ai";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Semaphore from "effect/Semaphore";
 
 /**
  * One resource of a {@link McpResourceSet}: what `resources/list` shows for it, and how a read gets its content.

@@ -1,5 +1,6 @@
 import { catchCauseAlways, mapCauseValues, unveil, unveiled, veil } from "@effected/telemetry";
-import type { Cause, Effect } from "effect";
+import type * as Cause from "effect/Cause";
+import type * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
 import { commandStandIn } from "./Run.js";
 

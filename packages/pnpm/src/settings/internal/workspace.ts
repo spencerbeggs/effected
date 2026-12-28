@@ -1,5 +1,5 @@
 import { PnpmPackageMap } from "@effected/pnpm";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { Bool, Integer, Str, StringArray, StringRecord, UnknownRecord, entry } from "./schemas.js";
 
 /** The workspace-structure settings: membership, catalogs, linking and recursive selection. */

@@ -1,5 +1,6 @@
 import type { Remediation } from "@effected/kit";
-import { Effect, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { ToolFailure } from "./ToolFailure.js";
 import { ToolOutputSchema } from "./ToolOutputSchema.js";
 

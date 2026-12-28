@@ -1,6 +1,6 @@
 # @effected/xdg
 
-XDG Base Directory resolution: environment → paths, app-namespaced directories, native OS conventions, and config-file resolver chains. Boundary tier: peers on `effect`, `@effected/walker` and `@effected/config-file` (plus `@effected/glob`, `@effected/jsonc`, `@effected/toml` and `@effected/yaml`, which those two bring); one runtime dependency, `@effected/telemetry` (which itself depends only on `effect`). (The SQLite half of local state is `@effected/store`; the two compose in `@effected/app`.)
+XDG Base Directory resolution: environment → paths, app-namespaced directories, native OS conventions, and config-file resolver chains. It peers on `effect`, `@effected/walker` and `@effected/config-file` (plus `@effected/glob`, `@effected/jsonc`, `@effected/toml` and `@effected/yaml`, which those two bring); one runtime dependency, `@effected/telemetry` (which itself depends only on `effect`). (The SQLite half of local state is `@effected/store`; the two compose in `@effected/app`.)
 
 ## Import
 

@@ -1,25 +1,23 @@
 import { nodeProcessLiveness } from "@effected/commands/node-sync";
 import { AtomicFile } from "@effected/files";
 import { sealSpan } from "@effected/telemetry";
-import type { Duration } from "effect";
-import {
-	Context,
-	Deferred,
-	Effect,
-	Exit,
-	FileSystem,
-	Layer,
-	Option,
-	Path,
-	Redacted,
-	Ref,
-	Result,
-	Schedule,
-	Schema,
-	Scope,
-} from "effect";
+import * as Context from "effect/Context";
 import type { Aead, Digest, SecureRandom } from "effect/crypto";
+import * as Deferred from "effect/Deferred";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import type { ChildProcessSpawner } from "effect/process";
+import * as Redacted from "effect/Redacted";
+import * as Ref from "effect/Ref";
+import * as Result from "effect/Result";
+import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import { identify, identityOf } from "./internal/identity.js";
 import type { KeychainItem } from "./internal/keychain.js";
 import { keychainOf } from "./internal/keychain.js";

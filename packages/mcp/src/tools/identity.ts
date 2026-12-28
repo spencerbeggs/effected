@@ -1,7 +1,7 @@
 import { Identity, IdentityReport } from "@effected/engine";
 import type { Distribution } from "@effected/kit";
-import { Effect } from "effect";
 import { Tool } from "effect/ai";
+import * as Effect from "effect/Effect";
 import { MCP_VERSION } from "../version.js";
 
 /**

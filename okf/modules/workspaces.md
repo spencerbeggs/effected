@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/workspaces: monorepo tooling"
-description: The boundary-tier package that finds a workspace root, enumerates its packages, walks the dependency graph, detects the package manager, assembles pnpm catalogs, checks peer dependencies, and reads git-scoped snapshots.
+description: The package that finds a workspace root, enumerates its packages, walks the dependency graph, detects the package manager, assembles pnpm catalogs, checks peer dependencies, and reads git-scoped snapshots.
 status: stable
 x-okfit-kind: package
 resource: ../../packages/workspaces
@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/workspaces/src/schema.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: d183e4aa12486f63
+    body: 0c9432cfe344284a
 ---
 
 # @effected/workspaces: monorepo tooling
@@ -47,13 +47,12 @@ with a filesystem and a package manager under it: root discovery, the
 pnpm catalog assembly, peer-dependency checking, and git-scoped snapshots. It
 composes the pure parsers around it — [lockfiles](../interfaces/workspaces-discovery.md),
 `@effected/glob`, `@effected/git` — over one workspace model, and it fills
-two service contracts that boundary-tier packages declare but cannot
+two service contracts that packages below it declare but cannot
 implement themselves.
 
-## Tier and dependency posture
+## Dependency posture
 
-The package is **boundary tier**: every runtime dependency is an
-`@effected/*` package of boundary tier or lower, and its IO runs through
+Every runtime dependency is an `@effected/*` package, and its IO runs through
 core contracts in `R`.[^package-json] pnpm's catalog semantics are restated
 in `src/internal/catalogs.ts` against pnpm 12's Rust crates rather than taken
 from pnpm 11's `@pnpm/catalogs.*` JavaScript packages, whose resolver
@@ -116,9 +115,10 @@ The second inverted contract this package fills is `@effected/commands`'
 `LocalExec`, on the same reasoning: `@effected/commands` needs
 package-manager detection and workspace-root resolution for its tool
 discovery, and both live here, but a direct `commands` → `workspaces` edge
-would make `commands` — a boundary-tier package — integrated, and through
-the `npm` → `commands` edge would drag `npm`, `lockfiles` (pure) and
-`package-json` up a tier with it. See
+would hand `commands` every dependency `workspaces` carries, and through
+the `npm` → `commands` edge hand them to `npm`, `lockfiles` and
+`package-json` too. `commands` also sits below `workspaces` in
+`lib/configs/layers.json`, so the edge would point upward. See
 [the contract-inversion decision](../decisions/contract-inversion-default.md)
 for the program-wide rule this follows.
 

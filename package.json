@@ -21,6 +21,7 @@
 	"scripts": {
 		"benchmark": "tsx lib/scripts/benchmark.ts",
 		"build": "turbo run build --filter=!docs --log-order=grouped --log-prefix=none",
+		"bundle:budgets": "tsx lib/scripts/bundle-budgets.ts",
 		"carrier:check": "tsx lib/scripts/carrier-freshness.ts",
 		"catalog:check": "pnpm --filter '@effected/pnpm-plugin-effected' run catalog:check",
 		"catalog:sync": "pnpm --filter '@effected/pnpm-plugin-effected' run catalog:sync",
@@ -34,6 +35,7 @@
 		"ci:test:full": "CI=\"true\" EFFECTED_TEST_TIER=full EFFECTED_TEST_DEPTH=full vitest run --passWithNoTests",
 		"ci:test:hostile": "tsx lib/scripts/ci-hostile.ts",
 		"ci:test:slow": "CI=\"true\" tsx lib/scripts/test-builds.ts slow && CI=\"true\" EFFECTED_TEST_TIER=slow vitest run",
+		"ci:typecheck": "CI=\"true\" turbo run types:check --log-order=grouped --output-logs=errors-only --log-prefix=none",
 		"ci:version": "savvy changeset version",
 		"claude": "NODE_OPTIONS= claude --plugin-dir plugin/builds/claude",
 		"claude:debug": "NODE_OPTIONS= PLUGINFINITY_DEBUG=1 claude --plugin-dir plugin/builds/claude",
@@ -42,6 +44,7 @@
 		"copilot": "NODE_OPTIONS= copilot --plugin-dir plugin/builds/copilot",
 		"copilot:debug": "NODE_OPTIONS= PLUGINFINITY_DEBUG=1 copilot --plugin-dir plugin/builds/copilot",
 		"dev": "turbo run dev --filter=docs",
+		"imports:effect": "tsx lib/scripts/effect-subpath-imports.ts",
 		"lint": "biome check --max-diagnostics=none",
 		"lint:effect": "tsx lib/scripts/effect-report.ts",
 		"lint:fix": "biome check --write --max-diagnostics=none",
@@ -81,6 +84,7 @@
 		"@savvy-web/silk": "catalog:silk",
 		"@vitest-agent/plugin": "catalog:vitest-agent",
 		"effect": "catalog:effected",
+		"esbuild": "catalog:effected:local",
 		"tsx": "catalog:effected"
 	},
 	"engines": {

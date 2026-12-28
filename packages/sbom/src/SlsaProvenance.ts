@@ -15,7 +15,7 @@
 // `attestProvenance`, because a verifier must see the same structure whichever
 // path produced the attestation.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import type { PredicateType } from "./InTotoStatement.js";
 
 /**

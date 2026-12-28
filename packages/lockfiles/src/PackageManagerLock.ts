@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * The package manager a `pnpm-lock.yaml` pins, with the integrity pnpm

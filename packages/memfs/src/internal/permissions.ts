@@ -6,8 +6,10 @@
 // fault injection (okf/modules/memfs.md, "Modes are metadata, never enforced"):
 // this is that injection, written once, so a test does not hand-walk the tree.
 
-import type { FileSystem, PlatformError } from "effect";
-import { Effect, Option } from "effect";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import type * as PlatformError from "effect/PlatformError";
 import type { MemoryFileSystemFaultHandlers } from "../MemoryFileSystem.js";
 import { errnoError } from "./errno.js";
 import { lexicallyNormalized } from "./lexical.js";

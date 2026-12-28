@@ -5,11 +5,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "vitest";
 import {
+	BUNDLE_BUDGETS_TEST,
 	GATE_TASK,
 	PACKED_INSTALL_E2E,
 	READS_OTHER_BUILDS,
 	READS_OWN_BUILD,
 	REPORT_BOUNDS,
+	budgetPackages,
 	buildCommand,
 	buildFilters,
 	buildOnlyCommand,
@@ -45,7 +47,9 @@ const workspaceNames = new Set(
 );
 
 describe("the packages a test tier builds", () => {
-	const everyRead = [...new Set([...READS_OWN_BUILD, ...Object.values(READS_OTHER_BUILDS).flat()])];
+	const everyRead = [
+		...new Set([...READS_OWN_BUILD, ...Object.values(READS_OTHER_BUILDS).flat(), ...budgetPackages()]),
+	];
 
 	it("names only workspace packages, each once", () => {
 		assert.isAbove(READS_OWN_BUILD.length, 0);
@@ -134,6 +138,17 @@ describe("the packages a selected run builds (#1487)", () => {
 
 	it("marks the packed-install e2e when it is selected", () => {
 		assert.isTrue(selectionOf([join(root, PACKED_INSTALL_E2E)], root, nameOf).packedInstall);
+	});
+
+	it("builds the budgeted packages when their root test is selected, and only then", () => {
+		const selected = selectionOf([join(root, BUNDLE_BUDGETS_TEST)], root, nameOf);
+		assert.deepStrictEqual(selected, { projects: [], packedInstall: false, bundleBudgets: true });
+		assert.deepStrictEqual(
+			buildFilters("e2e", selected),
+			budgetPackages().map((name) => `--filter=${name}`),
+		);
+		const other = selectionOf([join(root, "__test__/test-tiers.test.ts")], root, nameOf);
+		assert.deepStrictEqual(buildFilters("e2e", other), []);
 	});
 
 	it("builds only what the selected projects read, so a listed sibling outside the run is never built", () => {

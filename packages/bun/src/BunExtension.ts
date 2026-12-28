@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * Extension data specific to bun lockfiles, attached to `Lockfile.extension`

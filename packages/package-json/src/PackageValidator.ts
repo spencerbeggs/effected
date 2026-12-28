@@ -4,7 +4,13 @@
 // set) and the genuinely-parameterized `PackageValidator.layerRules` factory.
 
 import { sealSpan } from "@effected/telemetry";
-import { Context, Effect, HashMap, Layer, Option, Result, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as HashMap from "effect/HashMap";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { Package } from "./Package.js";
 
 /**

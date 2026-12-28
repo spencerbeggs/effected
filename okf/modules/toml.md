@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: c2a776a3c8c11aaf
+    body: 8091dc261f3bb59d
 ---
 
 # toml
@@ -21,9 +21,9 @@ x-okfit-integrity:
 
 `@effected/toml` is TOML 1.1.0 as pure Effect schemas on a from-scratch, Effect-native engine: parse, stringify, Schema integration, a lossless CST, edit-in-place, a formatter and a visitor. It is a full-parity format sibling of [jsonc](jsonc.md), [yaml](yaml.md) and [markdown](markdown.md), sharing their surface contract — see [toml is a full-parity package built from scratch](../decisions/toml-full-parity-from-scratch.md) for why both halves of that sentence were deliberate. `smol-toml` appears only as a devDependency differential-test oracle, never as a runtime dependency.
 
-## Tier and dependency posture
+## Dependency posture
 
-[Pure tier](../glossary/library-tier.md): `effect` is the only peer, and the runtime dependencies are [`@effected/telemetry`](telemetry.md) (which itself depends only on `effect`) and [`@effected/source`](source.md), taken as a **regular dependency** because it is pure, has no dependency of its own and carries no shared-instance contract (the [peer discipline](../conventions/peer-dependency-discipline.md) admits exactly that case). No IO, no services, no layers, no `R` — all inputs are strings, all outputs are values, documents, edits, streams or typed errors. `smol-toml` is pinned exact as a devDependency only, imported solely by the oracle test file. `"sideEffects": false`.
+`effect` is the only peer, and the runtime dependencies are [`@effected/telemetry`](telemetry.md) (which itself depends only on `effect`) and [`@effected/source`](source.md), taken as a **regular dependency** because it is pure, has no dependency of its own and carries no shared-instance contract (the [peer discipline](../conventions/peer-dependency-discipline.md) admits exactly that case). No IO, no services, no layers, no `R` — all inputs are strings, all outputs are values, documents, edits, streams or typed errors. `smol-toml` is pinned exact as a devDependency only, imported solely by the oracle test file. `"sideEffects": false`.
 
 ## Architecture: linear CST plus semantic pass
 

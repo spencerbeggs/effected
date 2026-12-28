@@ -1,9 +1,13 @@
 // What a sign-in's file is called and holds, in its plain and its encrypted form.
 import { Hash } from "@effected/crypto";
-import { Effect, Option, Redacted, Result, Schema } from "effect";
 import type { Digest } from "effect/crypto";
 import { Aead, SecureRandom } from "effect/crypto";
+import * as Effect from "effect/Effect";
 import { Hex } from "effect/encoding";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { TokenSet } from "../TokenSet.js";
 
 /** The 32 hex digits that name a sign-in, or a place, without saying which it is. */

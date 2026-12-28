@@ -15,7 +15,11 @@
 // This module imports nothing but `effect`, so `@effected/sbom`, which needs
 // only the contract, links no JWT code. `__test__/reachability.test.ts` pins it.
 
-import { Context, Effect, Layer, Redacted, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 
 /**
  * Raised when an identity token cannot be obtained.

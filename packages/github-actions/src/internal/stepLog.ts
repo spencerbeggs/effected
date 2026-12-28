@@ -1,6 +1,8 @@
 import { CommandNeutralizer, WorkflowCommand } from "@effected/github-commands";
-import type { Console, LogLevel } from "effect";
-import { Context, Inspectable } from "effect";
+import type * as Console from "effect/Console";
+import * as Context from "effect/Context";
+import * as Inspectable from "effect/Inspectable";
+import type * as LogLevel from "effect/LogLevel";
 
 /** ESC, built at run time: a bundler may print a control-character escape into a bundle as a raw byte. */
 const ESC = String.fromCodePoint(0x1b);

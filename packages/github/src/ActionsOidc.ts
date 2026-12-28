@@ -1,9 +1,11 @@
 import type { JwksResolver, JwtError } from "@effected/jwt";
 import { Oidc } from "@effected/oidc";
 import { sealSpan } from "@effected/telemetry";
-import type { Duration } from "effect";
-import { Effect, Schema, SchemaTransformation } from "effect";
 import type { Signature } from "effect/crypto";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 /** The issuer of every GitHub Actions OIDC token on github.com. */
 const ISSUER = "https://token.actions.githubusercontent.com";

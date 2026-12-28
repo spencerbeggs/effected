@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/markdown-lint/__test__/inputs.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T16:22:48Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 5fdcb477c3c2a30a
+    body: f2fe463b458e6d88
 ---
 
 # `@effected/markdown-lint`
@@ -50,9 +50,9 @@ markdownlint's micromark tokens — and that duplication was what kept
 systems#804 on two stacks[^issue-1030]. Placement and its rejected
 alternatives are in [the placement decision](../decisions/markdown-lint-package.md).
 
-## Tier and dependency posture
+## Dependency posture
 
-**[Boundary tier](../glossary/library-tier.md).** The root, `./rules` and
+The root, `./rules` and
 `./rules/all` perform no IO; the `./config` subpath reads files through core
 `FileSystem` and `Path`, required in `R` and provided by the consumer's
 platform layer. Five regular `workspace:^` dependencies, all pure and none a

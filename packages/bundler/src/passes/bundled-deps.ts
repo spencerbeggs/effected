@@ -1,5 +1,5 @@
 import { GlobPattern } from "@effected/glob";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 
 /** A bare package name, `name` or `@scope/name`, with no subpath and no glob syntax. */
 const PACKAGE_NAME = /^(?:@[^/*?{}[\]!]+\/)?[^/@*?{}[\]!][^/*?{}[\]!]*$/;

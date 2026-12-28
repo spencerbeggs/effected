@@ -19,21 +19,29 @@ sources:
     resource: ../../packages/workspaces/src/Workspaces.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-28T19:50:38Z
 x-okfit-integrity:
   generated:
-    body: 7cb3ef41db1128c9
+    body: e6faa1f270a64ab1
 ---
 
 # Services and layers standards
 
-- Services are classes extending `Context.Service` — identifier and shape
-  live in one place, and `yield* ServiceName` works
+- A service is a class extending `Context.Service` with an empty body:
+  identifier and shape live in one place, and `yield* ServiceName` works
   naturally.[^effect-context] Interfaces stay small and focused.
-- Layers are exported alongside their service in the same module file
-  (see [module-per-concept layout](module-per-concept-layout.md)).
-  `Layer.succeed` for pure prebuilt implementations; `Layer.effect` for
-  effectful or scoped construction; never hide effectful initialization
+- A service's layers and helpers are plain exports beside the class, in the
+  same module file, never statics on it: `Git.Git`, `Git.layer`,
+  `Git.layerTest`. This holds while a layer needs only what the service's
+  module already depends on. A layer that needs more goes
+  [in the module that owns that dependency](#a-layer-belongs-to-the-module-owning-the-dependency-it-needs),
+  and that rule wins where the two meet. See [the module shape](module-shape.md) for the file and
+  the [naming ruleset](naming-ruleset.md) for the names.
+- A package whose `package.json` has no `"./*"` export is not converted: its
+  layers are still statics on the service class or on a facade class, as the
+  examples below show.
+- Use `Layer.succeed` for pure prebuilt implementations and `Layer.effect` for
+  effectful or scoped construction. Never hide effectful initialization
   inside `Layer.succeed`.
 - Compose subsystem wiring locally, application wiring at the edge:
   `Layer.mergeAll` (side by side), `Layer.provide` (plug in dependencies,
@@ -72,9 +80,13 @@ callable directly as well. `Publishability.npm`
 (`PublishabilityDetectorShape`) is exported beside
 `Publishability.layerNpm` for exactly this reason.[^workspaces-publishability]
 
-## A layer-family static belongs to the module owning the dependency it needs
+## A layer belongs to the module owning the dependency it needs
 
-Never to the module declaring the service — this is the bundle-confinement
+A layer lives beside its service's class when its dependencies are already
+those of the service's module. It moves out as soon as it needs something that
+module must not reach. A module's imports serve all of its exports: an
+unbundled consumer loads every one, and an optional peer that is not installed
+fails the import. This is the bundle-confinement
 corollary of [no barrel re-exports](no-barrel-re-exports.md). A layer
 variant homed on the service's own module makes that variant's dependency
 reachable from every importer of the service, even one that never wants

@@ -1,8 +1,12 @@
 import type { ManifestSource } from "@effected/manifest";
 import { BUNDLE_MANIFEST_FILENAME, decodeManifestSource } from "@effected/manifest";
 import { WorkspaceDiscovery, WorkspaceRootNotFoundError, Workspaces } from "@effected/workspaces";
-import type { PlatformError } from "effect";
-import { Cause, Data, Effect, FileSystem, Path } from "effect";
+import * as Cause from "effect/Cause";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import { existsLikeNode } from "../internal/exists.js";
 
 /**

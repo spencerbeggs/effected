@@ -10,7 +10,9 @@
 // classes, so this module imports nothing from `ToolDiscovery.ts`, which
 // imports it.
 
-import { Option, Predicate, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 import type { ExecContext } from "../LocalExec.js";
 import type { Tool, VersionProbe } from "../Tool.js";
 

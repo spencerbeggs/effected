@@ -1,4 +1,7 @@
-import { Config, ConfigProvider, Effect, Option } from "effect";
+import * as Config from "effect/Config";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import type { AudienceKind } from "./Audience.js";
 import { Audience } from "./Audience.js";
 import { isProvider } from "./internal/envRecord.js";

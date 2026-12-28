@@ -1,5 +1,5 @@
 import { RegisteredClaims } from "@effected/jwt";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * The claims of an OpenID Connect ID token: RFC 7519's registered claims

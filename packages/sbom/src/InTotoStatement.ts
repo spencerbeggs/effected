@@ -9,7 +9,9 @@
 
 import { Sha256Hex } from "@effected/crypto";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 
 /**
  * The in-toto Statement v1 type URI, stamped onto every statement this package

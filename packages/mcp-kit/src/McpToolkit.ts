@@ -1,6 +1,9 @@
-import type { JsonSchema } from "effect";
-import { Context, Effect, Layer, Schema } from "effect";
 import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import type * as JsonSchema from "effect/JsonSchema";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import { ToolFailure } from "./ToolFailure.js";
 import type { UnknownKeysLevel } from "./ToolInputSchema.js";
 import { ToolInputSchema } from "./ToolInputSchema.js";

@@ -22,7 +22,8 @@
 
 import { SemVer } from "@effected/semver";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { renderJson, resolveFormatOptions } from "./internal/format.js";
 import { makeWire } from "./internal/wire.js";
 import type { PackageFormatOptions } from "./Package.js";

@@ -3,8 +3,11 @@
 
 import type { HmacKey, HmacMessage, HmacStringEncoding } from "@effected/crypto";
 import { ConstantTime, Hmac } from "@effected/crypto";
-import { DateTime, Duration, Effect, Option } from "effect";
 import type { Mac } from "effect/crypto";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import type { FreshnessOptions, WebhookRequest } from "../WebhookRequest.js";
 import type { WebhookPreset, WebhookVerificationReason } from "../WebhookVerificationError.js";
 import { WebhookVerificationError } from "../WebhookVerificationError.js";

@@ -1,8 +1,10 @@
 // The two drivers of `upwardMachine.ts`. A driver only maps its platform's
 // answers and failures — every rule lives in the machine.
 
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Option } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import type * as PlatformError from "effect/PlatformError";
 import type {
 	EntryAnswer,
 	PresentAnswer,

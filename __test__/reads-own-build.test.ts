@@ -2,7 +2,7 @@ import { existsSync, globSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "vitest";
-import { READS_OTHER_BUILDS, READS_OWN_BUILD, buildsReadBy } from "../lib/scripts/test-builds.js";
+import { READS_OTHER_BUILDS, READS_OWN_BUILD, buildFilters, selectionOf } from "../lib/scripts/test-builds.js";
 import { BUILD_READING_TESTS, SLOW_TESTS, isDepthAware, isE2e, isHostile } from "../lib/scripts/test-tiers.js";
 
 /**
@@ -164,12 +164,11 @@ describe("the tests that read built output", () => {
 		assert.deepStrictEqual(inFast, [], "name it .e2e.test.ts, or add it to BUILD_READING_TESTS in test-tiers.ts");
 	});
 
-	it("include every file BUILD_READING_TESTS names in a package a local run builds for", () => {
+	it("include every file BUILD_READING_TESTS names, each selecting a build in a local run", () => {
 		assert.isAbove(BUILD_READING_TESTS.length, 0);
-		const unbuilt = BUILD_READING_TESTS.filter((file) => {
-			const [top, dir] = file.split("/") as [string, string];
-			return top !== "packages" || buildsReadBy(nameOf(dir)).length === 0;
-		});
+		const unbuilt = BUILD_READING_TESTS.filter(
+			(file) => buildFilters("e2e", selectionOf([join(ROOT, file)], ROOT)).length === 0,
+		);
 		assert.deepStrictEqual(unbuilt, []);
 	});
 

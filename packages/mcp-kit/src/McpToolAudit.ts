@@ -1,4 +1,4 @@
-import type { JsonSchema } from "effect";
+import type * as JsonSchema from "effect/JsonSchema";
 import type { ServedTool } from "./McpWire.js";
 
 /**

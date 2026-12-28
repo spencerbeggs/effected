@@ -23,7 +23,7 @@
 import type { MarkdownNode } from "@effected/markdown";
 import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
 import type * as Lint from "@effected/markdown-lint";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import { CONTAINERS } from "../internal/containers.js";
 import { htmlTagInfo } from "../internal/html-text.js";
 import { inMathText, outsideMath } from "../internal/inline.js";

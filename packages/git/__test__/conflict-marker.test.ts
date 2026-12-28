@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { ModuleGraph } from "@effected/testing";
 import { ConflictMarker } from "../src/ConflictMarker.js";
 import { conflictMarkerKind, scanConflictMarkers } from "../src/conflict-marker.js";
 
@@ -92,7 +93,7 @@ const reachedFrom = (entry: string, read: (file: string) => string): ReadonlyArr
 		if (file === undefined || seen.has(file)) continue;
 		seen.add(file);
 		for (const specifier of specifiersOf(read(file))) {
-			specifiers.add(specifier);
+			specifiers.add(ModuleGraph.foldCoreModule(specifier));
 			if (specifier.startsWith(".")) queue.push(resolve(dirname(file), specifier));
 		}
 	}

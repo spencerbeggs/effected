@@ -5,7 +5,7 @@
 // runtime tokens or command files. A command a caller gives this package
 // (`ActionLogger.command`) is not a helper and keeps the caller's own
 // environment.
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import type { ActionEnvironmentShape } from "../ActionEnvironment.js";
 import type { WithheldEnv } from "../ChildEnv.js";
 import { ChildEnv } from "../ChildEnv.js";

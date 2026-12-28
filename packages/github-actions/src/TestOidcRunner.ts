@@ -2,9 +2,10 @@ import { ActionsOidc } from "@effected/github";
 import type { JwtError } from "@effected/jwt";
 import type { TestIssuerShape } from "@effected/jwt/testing";
 import { TestIssuer } from "@effected/jwt/testing";
-import { Effect, Layer } from "effect";
 import type { Signature } from "effect/crypto";
+import * as Effect from "effect/Effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
+import * as Layer from "effect/Layer";
 
 /** The token-request route the double answers, with the query string the runner's own URL carries. */
 const REQUEST_URL = "https://runner.actions.test/_apis/idtoken?api-version=2.0";

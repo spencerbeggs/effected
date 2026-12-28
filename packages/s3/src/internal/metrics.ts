@@ -1,5 +1,5 @@
 import type { HttpInstruments } from "@effected/http";
-import { Metric } from "effect";
+import * as Metric from "effect/Metric";
 
 /**
  * Metric instruments this package emits, and the tag keys and values each takes.

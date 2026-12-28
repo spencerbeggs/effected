@@ -9,10 +9,10 @@ x-okfit-layer: boundary
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: a3aaae9047c9b3d2
+    body: d61498b7c678b716
 ---
 
 # @effected/lsp
@@ -40,9 +40,9 @@ stdout-trap workaround, the exit-code mapping and an explicit process
 exit, and its e2e suite hand-wrote a Content-Length client with a frame
 hygiene check.
 
-## Tier and dependency posture
+## Dependency posture
 
-[Boundary tier](../glossary/library-tier.md). The main entry does no IO
+The main entry does no IO
 of its own: `LspFrame` is pure, and `LspStdio` returns an Effect for the
 caller's `runMain` and a `Runtime.Teardown`, taking the process as a
 structural `LspExitHost` parameter rather than reading it; `./testing` does IO only through core's

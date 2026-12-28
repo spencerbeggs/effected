@@ -1,6 +1,9 @@
 import { sealSpan } from "@effected/telemetry";
 import { Yaml } from "@effected/yaml";
-import { Effect, FileSystem, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { inputVariable } from "./ActionInput.js";
 import { ActionManifestInput, ScalarText } from "./ActionManifestInput.js";
 

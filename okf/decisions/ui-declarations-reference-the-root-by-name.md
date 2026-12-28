@@ -25,8 +25,8 @@ x-okfit-integrity:
     body: af60c773556d8013
   verified:
     by: human:spencer
-    at: 2026-11-08T18:25:54Z
-    content: 74bdd6d6bedcc364
+    at: 2026-12-28T16:40:19Z
+    content: b2fe53715ebabcff
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -34,6 +34,8 @@ verified:
     at: 2026-11-02T17:04:46Z
   - by: human:spencer
     at: 2026-11-08T18:25:54Z
+  - by: human:spencer
+    at: 2026-12-28T16:40:19Z
 ---
 
 # The ui declarations reference the root's types by the package's own name

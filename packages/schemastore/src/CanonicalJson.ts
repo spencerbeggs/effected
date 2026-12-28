@@ -1,5 +1,8 @@
 import { sealSpan } from "@effected/telemetry";
-import { Effect, JsonPointer, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as JsonPointer from "effect/JsonPointer";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 
 /**

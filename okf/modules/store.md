@@ -16,15 +16,15 @@ sources:
     resource: ../../packages/store/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: ba7a9c7c35b678ac
+    body: 2dfb7a51d51a11d8
 ---
 
 # store
 
-## Purpose and tier
+## Purpose
 
 `@effected/store` is durable local state for Effect applications: two
 services over one shared primitive.
@@ -46,15 +46,14 @@ XDG concepts are out of scope: every layer takes a `filename` or an
 abstract `SqlClient`, so [xdg](xdg.md) and [app](app.md) wire `AppDirs ->
 filename` without store knowing about either.
 
-**Integrated tier**, the only package in the kit that is — see
-[the library-tier glossary entry](../glossary/library-tier.md). Its
+The store is the one kit package that carries a SQLite driver. Its
 `dependencies` is `@effect/sql-sqlite-node` and the pure
 [`@effected/telemetry`](telemetry.md) (the guarded `causeMessage` read), and the
-driver is what makes it tier 3 — see
+driver is its one external dependency — see
 [store is v4 SQLite](../decisions/store-v4-sqlite.md) for why that driver
 and not another. `peerDependencies` is `effect` alone, so the peer
 closure is complete by construction and store adds no
-`@effected/*` edges. Consumers of store become tier 3 in turn (per
+`@effected/*` edges. Consumers of store install the driver in turn (per
 [the dependency policy](../conventions/dependency-policy.md)'s R2), which
 is why the SQLite services were split out of [xdg](xdg.md) rather than
 living beside XDG resolution — see

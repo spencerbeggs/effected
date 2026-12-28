@@ -3,7 +3,7 @@
 //
 // Private implementation module — never re-exported from `index.ts`.
 
-import { Predicate } from "effect";
+import * as Predicate from "effect/Predicate";
 
 /**
  * Whether `value` is a plain object (not `null`, not an array) whose every own

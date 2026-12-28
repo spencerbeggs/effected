@@ -1,9 +1,12 @@
 // KIT EXTENSION (seeding). The seed applier and the `root` option, kept out of
 // the facade so every seeded constructor shares one path.
-import type { FileSystem } from "effect";
-import { Effect, Option, Result } from "effect";
+
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import type { PlatformError } from "effect/PlatformError";
 import { badArgument } from "effect/PlatformError";
+import * as Result from "effect/Result";
 import type {
 	MemoryFileSystemOptions,
 	MemoryFileSystemSeed,

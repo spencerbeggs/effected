@@ -3,7 +3,7 @@
 // Blank lines inside scalar content are the value's business and are
 // skipped. The fix deletes the excess lines surgically.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { YamlEdit } from "../../YamlEdit.js";
 import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
 import { StyleFloor, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";

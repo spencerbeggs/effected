@@ -2,7 +2,8 @@
 // catalog share. They live under the root so the root never reaches the
 // catalog; the catalog imports them from here.
 
-import { Schema, SchemaTransformation } from "effect";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 /** Any mapping: the outer shape a closed section is checked against. */
 const UnknownRecord = Schema.Record(Schema.String, Schema.Unknown);

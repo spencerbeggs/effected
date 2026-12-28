@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { CreativeWorkFields } from "./CreativeWork.js";
 import { NodeRef } from "./NodeRef.js";
 

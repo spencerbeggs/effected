@@ -1,10 +1,8 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SyntaxKind } from "typescript/ast";
 import { assert, describe, it } from "vitest";
-import type { Token } from "./support/tokenize.js";
-import { tokenize } from "./support/tokenize.js";
+import { isModule, loadedSpecifiers, sourceCandidates } from "./support/reach.js";
 import { workingFiles } from "./support/tracked-files.js";
 
 /**
@@ -29,49 +27,6 @@ const KNOWN: ReadonlyMap<string, string> = new Map();
 /** Each module's edges, by repo-relative path. */
 type Graph = ReadonlyMap<string, ReadonlyArray<string>>;
 
-/** Tokens no `import … from` or `export … from` clause holds: reaching one means the statement is something else. */
-const ENDS_CLAUSE: ReadonlySet<SyntaxKind> = new Set([
-	SyntaxKind.OpenParenToken,
-	SyntaxKind.DotToken,
-	SyntaxKind.EqualsToken,
-	SyntaxKind.ColonToken,
-	SyntaxKind.SemicolonToken,
-	SyntaxKind.ImportKeyword,
-	SyntaxKind.ExportKeyword,
-]);
-
-/**
- * Whether the tokens between `import` or `export` and its specifier open with `type`, so the statement is erased. A
- * `type` written on each name (`import { type A }`) erases the names and keeps the load under `verbatimModuleSyntax`.
- */
-const isErased = (clause: ReadonlyArray<Token>): boolean => {
-	const [first, second] = clause;
-	// `import type from "x"` and `import type, { a } from "x"` bind a value named `type`.
-	return first?.kind === SyntaxKind.TypeKeyword && clause.length > 2 && second?.kind !== SyntaxKind.CommaToken;
-};
-
-/** The relative specifiers `text` loads as it starts. */
-const loadedSpecifiers = (text: string): ReadonlyArray<string> => {
-	const tokens = tokenize(text);
-	const specifiers: Array<string> = [];
-	tokens.forEach((token, start) => {
-		if (token.kind !== SyntaxKind.ImportKeyword && token.kind !== SyntaxKind.ExportKeyword) return;
-		for (let at = start + 1; at < tokens.length; at++) {
-			const next = tokens[at];
-			if (next === undefined || ENDS_CLAUSE.has(next.kind)) return;
-			if (next.kind !== SyntaxKind.StringLiteral) continue;
-			const sideEffect = token.kind === SyntaxKind.ImportKeyword && at === start + 1;
-			// A quoted name in the list (`{ a as "b-c" }`) is no specifier: `from` comes before that one.
-			if (!sideEffect && tokens[at - 1]?.kind !== SyntaxKind.FromKeyword) continue;
-			if (next.value.startsWith(".") && !isErased(tokens.slice(start + 1, at))) specifiers.push(next.value);
-			return;
-		}
-	});
-	return specifiers;
-};
-
-const isModule = (file: string): boolean => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(file) && !/\.d\.[cm]?ts$/.test(file);
-
 /** The import graph of the modules among `files`, and every relative specifier that names none of `files`. */
 const graphOf = (
 	files: ReadonlyArray<string>,
@@ -82,14 +37,9 @@ const graphOf = (
 	const graph = new Map<string, ReadonlyArray<string>>();
 	for (const file of files.filter(isModule)) {
 		const edges = new Set<string>();
-		for (const specifier of loadedSpecifiers(read(file))) {
-			const written = posix.join(posix.dirname(file), specifier);
-			const target = [
-				written,
-				written.replace(/js$/, "ts"),
-				written.replace(/js$/, "tsx"),
-				written.replace(/jsx$/, "tsx"),
-			].find((path) => present.has(path));
+		const relative = loadedSpecifiers(read(file), { dynamic: false }).filter((each) => each.startsWith("."));
+		for (const specifier of relative) {
+			const target = sourceCandidates(posix.join(posix.dirname(file), specifier)).find((path) => present.has(path));
 			if (target === undefined) unresolved.push(`${file}: ${specifier}`);
 			else if (isModule(target)) edges.add(target);
 		}

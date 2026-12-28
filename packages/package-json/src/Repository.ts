@@ -13,7 +13,9 @@
 // rewriting the field. A caller that wants a browsable link asks for one; a
 // caller that wants the bytes it read keeps them.
 
-import { Option, Schema, SchemaTransformation } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 /** The shorthand hosts npm resolves without a scheme. */
 const SHORTHAND_HOSTS: ReadonlyMap<string, string> = new Map([

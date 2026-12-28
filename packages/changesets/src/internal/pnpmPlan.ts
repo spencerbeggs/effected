@@ -91,7 +91,7 @@
 import type { VersioningConfig } from "@effected/pnpm";
 import { PnpmMatcher } from "@effected/pnpm";
 import type { WorkspacePackage } from "@effected/workspaces";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import type { BumpType, ReleaseType } from "../BumpType.js";
 import { AmbiguousPackageError, UnknownPackageError, VersioningError } from "../errors.js";
 import type { Ledger } from "../Ledger.js";

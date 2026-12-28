@@ -1,7 +1,10 @@
 // `AtomicFile.update`'s options, and the errors it fails with.
 
-import type { Duration, Option, Schedule } from "effect";
-import { PlatformError, Schema } from "effect";
+import type * as Duration from "effect/Duration";
+import type * as Option from "effect/Option";
+import * as PlatformError from "effect/PlatformError";
+import type * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import type { AtomicFileConfinementReason, AtomicFileLinkLeads } from "./AtomicFileConfinement.js";
 import type { AtomicFileLockConflictError } from "./AtomicFileLock.js";
 import { linkLeadsOf, reasonOf, refused } from "./internal/atomicFile/refusal.js";

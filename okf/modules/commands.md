@@ -43,10 +43,10 @@ sources:
     resource: ../../packages/telemetry/src/SpanVeil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T00:49:25Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: b124bb026b7293bc
+    body: de471f618fb48fc6
 ---
 
 # @effected/commands
@@ -119,11 +119,11 @@ deleting that and porting `@effect/platform-node-shared`'s spawner
 directly into the package. The second attempt is the subtle one, and the
 reason the rule is phrased to cover implementation as well as invention.
 
-## Tier and dependencies
+## Dependencies and IO
 
-**Boundary tier**, and it stays there only because the workspaces edge
+`commands` stays free of the `workspaces` dependency tree only because the workspaces edge
 inverts — see
-[contract inversion is the default answer to a tier-dragging edge](../decisions/contract-inversion-default.md)
+[contract inversion is the default answer to a dependency-dragging edge](../decisions/contract-inversion-default.md)
 and [the commands-specific rationale](../decisions/commands-workspaces-edge-inverts.md).
 
 - `effect` is the only peer, and there are two regular dependencies, both
@@ -154,9 +154,9 @@ and [the commands-specific rationale](../decisions/commands-workspaces-edge-inve
 project-local binary (`pnpm exec`, `npx --no --`, `yarn exec`, `bun x
 --no-install`), which means knowing the workspace root and the package
 manager — both `@effected/workspaces`' knowledge, and `workspaces` is
-integrated tier. Taking that edge directly would drag this package to
+a much larger dependency tree. Taking that edge directly would give this package that tree
 integrated, and through the `@effected/npm` → `commands` edge would drag
-`npm`, `lockfiles` (pure) and `package-json` up a tier with it — four
+`npm`, `lockfiles` and `package-json` into the same dependency tree — four
 packages, including a pure one.
 
 So the contract inverts: `commands` declares `LocalExec` in
@@ -437,7 +437,7 @@ past the buffer and with a program that must end before its child does.
 
 One half of a detached child's lifecycle is deliberately not here:
 signalling a bare pid later. No handle survives an Actions `main` → `post`
-boundary, and it needs `node:process.kill`, which a boundary package may
+and it needs `node:process.kill`, which this package's main entry may
 not import. It belongs to `@effected/github-actions`, which is licensed for
 `node:` imports. Routing a detached child's output to a log file needs no
 member: core's `CommandOptions` takes a caller-owned descriptor for `stdin`,

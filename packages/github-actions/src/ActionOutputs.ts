@@ -1,5 +1,10 @@
 import { CommandNeutralizer, WorkflowCommand } from "@effected/github-commands";
-import { Console, Context, Effect, FileSystem, Layer, Schema } from "effect";
+import * as Console from "effect/Console";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import { ActionEnvironment } from "./ActionEnvironment.js";
 import { heredocBlock, isUsableName } from "./internal/runnerFile.js";
 import { unstubbed } from "./internal/unstubbed.js";

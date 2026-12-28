@@ -1,5 +1,5 @@
-import type { Schema } from "effect";
-import { Result } from "effect";
+import * as Result from "effect/Result";
+import type * as Schema from "effect/Schema";
 import type { ChangeRules, DriftTolerance } from "./DriftPolicy.js";
 import { DriftPolicy } from "./DriftPolicy.js";
 import type { SchemaVersion } from "./SchemaVersioning.js";

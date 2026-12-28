@@ -6,7 +6,7 @@
 // overrides are rejected at config-validation time by YamlLint's config),
 // and its options schema accepts no options.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
 import { YamlLintDiagnostic } from "../../YamlLintRule.js";
 

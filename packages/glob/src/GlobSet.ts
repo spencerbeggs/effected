@@ -11,7 +11,9 @@
 // negating extglob, where it expands).
 
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { GlobPattern } from "./GlobPattern.js";
 import { GlobPatternError, patternWithEngine } from "./GlobPattern.js";
 import type { CompileBudget } from "./internal/ast.js";

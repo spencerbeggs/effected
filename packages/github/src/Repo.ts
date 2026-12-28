@@ -1,5 +1,10 @@
 import { sealSpan } from "@effected/telemetry";
-import { Config, Context, Effect, Layer, Result, Schema } from "effect";
+import * as Config from "effect/Config";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 
 /**
  * A repository slug was not `owner/repo`.

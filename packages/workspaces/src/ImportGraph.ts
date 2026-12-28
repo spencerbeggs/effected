@@ -1,6 +1,10 @@
 import { GlobSet } from "@effected/glob";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, FileSystem, Option, Path, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import { isTypePositionImport } from "./internal/importPosition.js";
 import type { SourceLiteral } from "./internal/sourceText.js";
 import { isIdentifierChar, lex, locate, specifierLiterals, wordEndingAt } from "./internal/sourceText.js";

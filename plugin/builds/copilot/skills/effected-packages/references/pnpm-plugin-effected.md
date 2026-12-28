@@ -1,6 +1,6 @@
 # @effected/pnpm-plugin-effected
 
-The kit's one **companion** package (a category, not a tier): published and installable, but not a library — there is no *application-facing* API to import. It is a pnpm **config dependency** that serves one pnpm catalog, `effected`: the Effect family and the whole kit at the versions the kit is built and tested against, and the build chain `effected package build` runs.
+The kit's one **companion** package: published and installable, but not a library — there is no *application-facing* API to import. It is a pnpm **config dependency** that serves one pnpm catalog, `effected`: the Effect family and the whole kit at the versions the kit is built and tested against, and the build chain `effected package build` runs.
 
 Its source exports one value from the published entrypoint — `catalogs` from `@effected/pnpm-plugin-effected`, the consumer catalog `effected` and its `effected:peers` twin, as a `ReadonlyMap` — plus `hooks` from an internal `src/pnpmfile.ts` module that carries no package.json export path (pnpm's config-dependency loader finds the built `pnpmfile.mjs` by convention). Both exist for pnpm's own tooling; nothing in a normal application dependency graph imports either.
 

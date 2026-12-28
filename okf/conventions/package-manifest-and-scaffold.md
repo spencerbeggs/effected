@@ -1,7 +1,7 @@
 ---
 type: Convention
 title: Every package carries the same manifest shape and file set
-description: A pure-tier package mirrors a sibling's file manifest and package.json shape byte-for-byte except for the fields that are load-bearing per-package.
+description: A package that does no IO mirrors a sibling's file manifest and package.json shape byte-for-byte except for the fields that are load-bearing per-package.
 status: stable
 stale_after: "2027-03-13T00:00:00Z"
 tags:
@@ -12,15 +12,15 @@ sources:
     resource: ../../packages/semver/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T00:36:12Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 26f227a3acc81428
+    body: dcc5f5d5a714a1f0
 ---
 
 # Every package carries the same manifest shape and file set
 
-Copy a sibling pure-tier package and rename it rather than building a new
+Copy a sibling package that does no IO and rename it rather than building a new
 package from scratch. `packages/semver`, `packages/jsonc` and
 `packages/yaml` are the canonical siblings to copy: their manifests and
 supporting files are byte-identical except for the fields this convention
@@ -44,7 +44,7 @@ A package `packages/X` (npm name `@effected/X`) carries these files:
 Mirror a sibling's `package.json` and change only the package-specific
 fields:
 
-- `name` `@effected/X`, `version` `0.0.0` for a new package, `type` `module`, `sideEffects` `false` for pure libraries.
+- `name` `@effected/X`, `version` `0.0.0` for a new package, `type` `module`, `sideEffects` `false` for libraries with no import-time side effect.
 - `private: true` is deliberate: the bundler's `publishConfig`-driven transform produces the publishable manifest at build time. Never set `private: false` in source.
 - `repository.directory` must be `packages/X` — easy to leave pointing at the copied sibling.
 - `homepage` must be `https://github.com/effected-dev/effected/tree/main/packages/X#readme`. The `/tree/main/` segment is load-bearing: the shorter form without it 404s, because GitHub reads a bare `/packages/X` path as a repo route rather than a tree path.
@@ -68,5 +68,5 @@ Wiring is mostly automatic once the files exist:
 - `catalog:effected` and `catalog:effected:peers` live in `pnpm-workspace.yaml`, and the build chain is part of them: they supply `@types/node` and `typescript` too.
 - **The `effected` catalog is not automatic.** A new publishable package must be added to the `effected` catalog literal in `packages/pnpm-plugin-effected/lib/build/pnpm-config.plugin.ts` and to that package's `turbo.json` `build` `inputs` list. The plugin's catalog test asserts the catalog covers every package whose manifest has `publishConfig.access === "public"`, so skipping this turns a scaffold into a failing test suite.
 
-[^semver-package-json]: `packages/semver/package.json` — a complete pure-tier
+[^semver-package-json]: `packages/semver/package.json` — a complete
     manifest matching every field described above.

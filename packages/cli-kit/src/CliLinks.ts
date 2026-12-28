@@ -1,8 +1,14 @@
 import type { AudienceKind } from "@effected/env";
 import { CurrentRuntimeEnv } from "@effected/env";
 import { Walker } from "@effected/walker";
-import type { Layer as LayerType } from "effect";
-import { Config, Context, Effect, FileSystem, Layer, Option, Path } from "effect";
+import * as Config from "effect/Config";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import type * as LayerType from "effect/Layer";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import type { LinkTarget } from "./Doc.js";
 import { sanitize } from "./Fmt.js";
 import { isAllowedLinkUrl } from "./internal/linkScheme.js";

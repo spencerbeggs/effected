@@ -1,8 +1,10 @@
 // Reads of an open file that hold no more than a cap, and the read that opens only
 // a regular file. Confinement is the caller's, through `checked` and `settled`.
 
-import type { FileSystem, PlatformError } from "effect";
-import { Effect, Option } from "effect";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import type * as PlatformError from "effect/PlatformError";
 
 /** What a path holds when it is not a regular file. */
 type NonFile = Exclude<FileSystem.File.Type, "File">;

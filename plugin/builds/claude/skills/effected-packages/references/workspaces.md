@@ -1,6 +1,6 @@
 # @effected/workspaces
 
-Monorepo tooling as Effect services: workspace root discovery, package enumeration, the dependency graph, package-manager detection, pnpm/bun catalog resolution, lockfile IO, unsatisfied peer-dependency detection, git change detection and point-in-time snapshots. Boundary tier: every runtime dependency is a kit package (most of the lower tiers, `@effected/pnpm` included); pnpm 12's catalog semantics are restated in one internal module, with no `@pnpm/*` dependency.
+Monorepo tooling as Effect services: workspace root discovery, package enumeration, the dependency graph, package-manager detection, pnpm/bun catalog resolution, lockfile IO, unsatisfied peer-dependency detection, git change detection and point-in-time snapshots. Every runtime dependency is a kit package (`@effected/pnpm` included); pnpm 12's catalog semantics are restated in one internal module, with no `@pnpm/*` dependency.
 
 ## Import
 

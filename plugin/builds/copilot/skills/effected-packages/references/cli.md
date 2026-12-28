@@ -1,7 +1,7 @@
 # @effected/cli
 
 The `effected` command: a front end of the `effected` tool, on `effect/cli` and
-`@effected/cli-kit`. Application package, no library tier. A consumer installs
+`@effected/cli-kit`. An application package, not a library. A consumer installs
 `@effected/plugin`, not this package. (The CLI presentation library is
 `@effected/cli-kit`.)
 

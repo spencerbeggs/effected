@@ -1,6 +1,6 @@
-import { Result } from "effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as EncodingError from "effect/encoding/EncodingError";
+import * as Result from "effect/Result";
 import { blake2b } from "./blake2b.js";
 import { x25519, x25519PublicKey } from "./x25519.js";
 import { hsalsaKey, secretbox } from "./xsalsa20poly1305.js";

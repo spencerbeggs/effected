@@ -11,8 +11,11 @@
 // `Schema.Union` value on the read path, because discriminating through a
 // union would decode every line's payload eagerly.
 
-import type { DateTime } from "effect";
-import { DateTime as DateTimeValue, Option, Result, Schema } from "effect";
+import type * as DateTime from "effect/DateTime";
+import * as DateTimeValue from "effect/DateTime";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { DecodeError } from "./JsonlError.js";
 import { InvalidData, UnknownEvent, UnserializableData } from "./JsonlError.js";
 import type { DataSchema, JsonlEvent } from "./JsonlEvent.js";

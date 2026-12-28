@@ -72,8 +72,8 @@ again.
 
 `@effected/commands` **declares** `LocalExec`; `@effected/workspaces`
 **implements** it. The decisive argument is topological, not stylistic: a
-direct `@effected/workspaces` edge would pull `commands` up a dependency
-tier, and drag everything that depends on `commands` up with it.
+direct `@effected/workspaces` edge would give `commands` every dependency `workspaces`
+has, and hand them to everything that depends on `commands`.
 `LocalExec` wants only "an argv prefix and a directory to run it in" — not a
 workspace root, a package-manager name, or a manifest:
 

@@ -4,7 +4,9 @@
 // `.repos/pnpm/pnpm/crates/workspace/src/map_settings.rs` and
 // `map_settings/specifiers.rs`, whose `ReadSection` visitor is the rule).
 
-import { Predicate, Result, Schema } from "effect";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { UnusedPolicy, closed } from "./internal/sections.js";
 import { OverrideKey } from "./OverrideKey.js";
 

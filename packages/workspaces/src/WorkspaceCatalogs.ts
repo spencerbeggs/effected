@@ -13,21 +13,19 @@ import { PackageJsonFormat } from "@effected/package-json";
 import { PartialReleaseAgeGate, PeerDependencyRules, PnpmPackageMap, ReleaseAgeGate } from "@effected/pnpm";
 import { sealSpan } from "@effected/telemetry";
 import { Yaml } from "@effected/yaml";
-import {
-	Context,
-	Duration,
-	Effect,
-	Exit,
-	FileSystem,
-	Layer,
-	Option,
-	Path,
-	PlatformError,
-	Predicate,
-	Result,
-	Schema,
-} from "effect";
+import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
+import * as Predicate from "effect/Predicate";
 import type { ChildProcessSpawner } from "effect/process";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type {
 	ConfigDependencyHooksShape,
 	ConfigDependencyHooksSubprocessOptions,

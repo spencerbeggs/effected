@@ -11,19 +11,19 @@ tags:
   - performance
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T00:36:12Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: dfea492dca8bb17d
+    body: 85e168d21bffc6ab
 ---
 
 # `@effected/images`
 
 `@effected/images` reads format, MIME type and pixel dimensions from image bytes, with the parse failure typed once, and offers a cache that answers "have I already generated an image from these parameters?" so a build stops re-running an expensive renderer on every run.
 
-## Tier and dependencies
+## Dependencies and IO
 
-Boundary tier: the `./cache` surface does IO with `FileSystem` and `Path` in `R`, so the package is boundary. `peerDependencies` is `effect` alone. It has two runtime dependencies: [`@effected/telemetry`](telemetry.md), for the guarded `causeMessage` read, and [`@effected/crypto`](crypto.md) (`workspace:^`, a regular dependency rather than a peer because a brand is a type, not a shared instance), for the `Sha256Hex` schema the cache key and the directory backend validate digests with; it has no third-party runtime dependency. [`@effected/store`](store.md) and [`@effected/memfs`](memfs.md) are devDependencies for tests only, and `@effect/platform-node` is a devDependency supplying `NodeCrypto.layer` for tests. No published declaration names a store type; see [the structural port decision](../decisions/image-backend-is-a-structural-port.md). The format readers are in-house, per [the in-house readers decision](../decisions/image-formats-read-in-house.md).
+The `./cache` surface does IO with `FileSystem` and `Path` in `R`. `peerDependencies` is `effect` alone. It has two runtime dependencies: [`@effected/telemetry`](telemetry.md), for the guarded `causeMessage` read, and [`@effected/crypto`](crypto.md) (`workspace:^`, a regular dependency rather than a peer because a brand is a type, not a shared instance), for the `Sha256Hex` schema the cache key and the directory backend validate digests with; it has no third-party runtime dependency. [`@effected/store`](store.md) and [`@effected/memfs`](memfs.md) are devDependencies for tests only, and `@effect/platform-node` is a devDependency supplying `NodeCrypto.layer` for tests. No published declaration names a store type; see [the structural port decision](../decisions/image-backend-is-a-structural-port.md). The format readers are in-house, per [the in-house readers decision](../decisions/image-formats-read-in-house.md).
 
 ## Subpath layout
 
@@ -67,7 +67,7 @@ Per the [input-hardening standards](../conventions/input-hardening-standards.md)
 
 ## Excluded
 
-SVG (no intrinsic pixel size), BMP, ICO, TIFF, HEIC, JPEG XL, EXIF orientation, any image transformation, and cache eviction or TTL in the directory backend. A remote image check (`./remote`, `HttpClient` in `R`) is anticipated and out of scope for the first release; the layout leaves room for it. Dependencies and tiers follow the [dependency policy](../conventions/dependency-policy.md).
+SVG (no intrinsic pixel size), BMP, ICO, TIFF, HEIC, JPEG XL, EXIF orientation, any image transformation, and cache eviction or TTL in the directory backend. A remote image check (`./remote`, `HttpClient` in `R`) is anticipated and out of scope for the first release; the layout leaves room for it. Dependencies follow the [dependency policy](../conventions/dependency-policy.md).
 
 ## Dogfood consumers
 

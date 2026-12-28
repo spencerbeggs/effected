@@ -3,7 +3,7 @@
 The GitHub Actions **runtime**: the services an action needs to talk to the
 runner it runs inside — workflow commands, inputs/outputs/state, cache and blob
 store, OIDC, artifacts, tool install, the reporting suite and the
-`@effected/sbom` adapters. Integrated tier; peers `effect` and
+`@effected/sbom` adapters. Peers `effect` and
 `@effect/platform-node`; every `@effected/*` arrow points inward.
 
 **`github` talks to the GitHub API; this package talks to the runner.** They

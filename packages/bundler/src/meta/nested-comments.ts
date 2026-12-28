@@ -1,5 +1,7 @@
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Path } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import type { Node, SourceFile } from "typescript/ast";
 import { SyntaxKind, isIdentifier } from "typescript/ast";
 import { withParsedSource } from "../dts/parse.js";

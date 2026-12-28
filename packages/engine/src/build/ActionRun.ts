@@ -20,8 +20,14 @@ import { ActionBuildResult, ActionBuilder, BuildJournal, BuildResult, EffectedCo
 import { NodeJournalWatcher } from "@effected/jsonl/node";
 import { sealSpan } from "@effected/telemetry";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
-import type { FileSystem, PlatformError } from "effect";
-import { DateTime, Effect, Layer, Option, Path, Schema } from "effect";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
 import { ActionRunResult } from "./ActionRunResult.js";
 import type { BuildRunDeps, NotAPackageError } from "./BuildRun.js";
 import { readPackageName, workspaceRootOf } from "./BuildRun.js";

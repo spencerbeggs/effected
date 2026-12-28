@@ -2,10 +2,16 @@
 // import the root's own modules, so a consumer's root layers satisfy these signatures.
 import type * as Cli from "@effected/cli-kit";
 import { Audience } from "@effected/env";
-import type { Layer, Scope } from "effect";
-import { Cause, Deferred, Effect, Exit, Option, Semaphore } from "effect";
+import * as Cause from "effect/Cause";
 import type { Param } from "effect/cli";
 import { Prompt } from "effect/cli";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import type * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import type { ReactElement, ReactNode } from "react";
 import { Cancelled } from "../Cancelled.js";
 import { CliInteractive } from "../CliInteractive.js";

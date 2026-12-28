@@ -269,6 +269,10 @@ catalogs:
     typescript:
       specifier: 7.1.2
       version: 7.1.2
+  effected:local:
+    esbuild:
+      specifier: ^0.28.2
+      version: 0.28.2
   effected:peers:
     ink:
       specifier: ^8.0.0
@@ -395,6 +399,9 @@ importers:
       effect:
         specifier: catalog:effected
         version: 4.2.2
+      esbuild:
+        specifier: catalog:effected:local
+        version: 0.28.2
       tsx:
         specifier: catalog:effected
         version: 4.23.16

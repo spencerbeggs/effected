@@ -1,5 +1,5 @@
 // Terminal / multiplexer session identity and the raw TERM_PROGRAM pair, from a pure env record.
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import type { Env } from "./types.js";
 
 /**

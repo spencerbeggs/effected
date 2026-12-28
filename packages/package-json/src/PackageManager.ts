@@ -22,7 +22,12 @@
 
 import { CorepackIntegrityHash } from "@effected/npm";
 import { SemVer } from "@effected/semver";
-import { Effect, Exit, Option, Schema, SchemaIssue, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 // The name half of the grammar, deliberately looser than
 // `PackageManagerPin`'s four literals — see the class remarks for why.

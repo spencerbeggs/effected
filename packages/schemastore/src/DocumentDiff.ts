@@ -7,7 +7,10 @@
 // Pure — no IO. `SchemaFile` consumes it to answer what changed alongside
 // whether it wrote.
 
-import { Option, Predicate, Result, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { CanonicalJson } from "./CanonicalJson.js";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 import { KeywordFamilies } from "./KeywordFamilies.js";

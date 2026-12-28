@@ -27,10 +27,10 @@ sources:
     title: "GNU Bash Reference Manual: shell syntax, quoting, expansions, redirections"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: e8d6c90374b3387c
+    body: cafcb1a402351dd8
 ---
 
 # @effected/shell
@@ -47,9 +47,9 @@ The owner ruled for a new pure package (option 2 of the issue) on
 never-fail, never-evaluate contract are recorded in
 [shell syntax is its own package](../decisions/shell-syntax-package.md).
 
-## Tier and dependencies
+## Dependencies and IO
 
-[Pure tier](../glossary/library-tier.md): `effect` is the only peer, the one
+`effect` is the only peer, the one
 runtime dependency is [`@effected/telemetry`](telemetry.md) (which itself depends only on `effect`), no `node:` import, no service and no layer.
 `"sideEffects": false`. Line and character positions are deliberately left to
 the caller: every span is a pair of UTF-16 offsets into `ShellScript.source`,

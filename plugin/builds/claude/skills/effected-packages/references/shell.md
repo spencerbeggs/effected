@@ -1,6 +1,6 @@
 # @effected/shell
 
-A tolerant shell-syntax lexer and segmenter for guards and agent tooling. It answers one question about an untrusted command string: **which simple commands would this run, and with which words?** Nothing is expanded, nothing is executed, and the parse never fails. Pure tier: `effect` is the only peer, `@effected/telemetry` the only runtime dependency, no `node:` import, no service and no layer.
+A tolerant shell-syntax lexer and segmenter for guards and agent tooling. It answers one question about an untrusted command string: **which simple commands would this run, and with which words?** Nothing is expanded, nothing is executed, and the parse never fails. No IO: `effect` is the only peer, `@effected/telemetry` the only runtime dependency, no `node:` import, no service and no layer.
 
 Reach for it in an agent hook, an MCP tool or any guard that inspects a Bash command before it runs, instead of `shell-quote` or a regex. Splitting with a tokenizer and reading the first words misses `git add -A && git commit -m "…"`, so the guard never sees the commit; reading a word as literal when the shell would expand it falls open on `git {commit,}`, which runs `git commit`. The result types are deliberately not core `CommandLine`'s, so analyzer output cannot be handed straight to a spawner: validate, then build what you run with `CommandLine`, and `@effected/commands` for the outcome and policy.
 

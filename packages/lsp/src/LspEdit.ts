@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import { splitsCrlf, splitsPair } from "./internal/codeUnits.js";
 import type { LspPosition, LspPositionEncoding } from "./LspPositionIndex.js";
 import { LspPositionIndex } from "./LspPositionIndex.js";

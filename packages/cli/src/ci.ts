@@ -9,7 +9,7 @@
  */
 
 import { RuntimeEnv } from "@effected/env";
-import { Option } from "effect";
+import * as Option from "effect/Option";
 
 export const isCI = (env: Readonly<Record<string, string | undefined>>): boolean =>
 	Option.isSome(RuntimeEnv.fromRecord(env).ci);

@@ -7,7 +7,10 @@
 // three modules share is the piece with no dependencies.
 
 import { Jws } from "@effected/jwt";
-import { Effect, Option, Redacted, Result } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import type { ActionEnvironmentShape } from "../ActionEnvironment.js";
 
 /**

@@ -1,5 +1,6 @@
 import { fail } from "node:assert/strict";
-import { Effect, Metric } from "effect";
+import * as Effect from "effect/Effect";
+import * as Metric from "effect/Metric";
 
 /**
  * One series of an instrument, as {@link MetricSnapshot.series} answers it.

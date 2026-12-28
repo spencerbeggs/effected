@@ -1,5 +1,12 @@
-import type { Layer, SchemaAST } from "effect";
-import { Config, ConfigProvider, Context, Effect, Redacted, Schema, SchemaIssue } from "effect";
+import * as Config from "effect/Config";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import type * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import type * as SchemaAST from "effect/SchemaAST";
+import * as SchemaIssue from "effect/SchemaIssue";
 import { decodeJson } from "./internal/json.js";
 
 /**

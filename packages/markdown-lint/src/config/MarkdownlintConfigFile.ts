@@ -26,7 +26,12 @@ import { Jsonc, JsoncParseOptions } from "@effected/jsonc";
 import type * as Lint from "@effected/markdown-lint";
 import { sealSpan } from "@effected/telemetry";
 import { Yaml } from "@effected/yaml";
-import { Effect, FileSystem, Path, Predicate, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { LintConfig } from "../LintConfig.js";
 
 /** The most `extends` links one chain may follow. */

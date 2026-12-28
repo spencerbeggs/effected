@@ -8,12 +8,12 @@ consumer composition (the pipeline).
 
 **Design doc:** `@./okf/modules/sbom.md`
 
-## Tier: integrated
+## Dependencies and IO
 
 `@sigstore/sign` + `@sigstore/bundle` are real runtime dependencies — this is
 cryptography and a wire protocol against Fulcio and Rekor, and re-implementing
 either is a security defect rather than a bug. The design question was never
-*whether* to be integrated but **how small the integrated surface is**: one
+*whether* to take the dependency but **how small the surface that does is**: one
 module, ~380 KB.
 
 | Edge | Why |

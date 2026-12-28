@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { ModuleGraph } from "@effected/testing";
 
 /**
  * The tree-shaking invariant, as a test rather than a promise.
@@ -76,7 +77,7 @@ const reachableBareImports = (entry: string): ReadonlySet<string> => {
 	const bare = new Set<string>();
 	for (const file of walk(entry)) {
 		for (const specifier of runtimeSpecifiers(readFileSync(file, "utf8"))) {
-			if (!specifier.startsWith(".")) bare.add(specifier);
+			if (!specifier.startsWith(".")) bare.add(ModuleGraph.foldCoreModule(specifier));
 		}
 	}
 	return bare;

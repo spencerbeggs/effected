@@ -1,7 +1,14 @@
 import { sealSpan } from "@effected/telemetry";
-import type { Duration } from "effect";
-import { Cause, Data, Deferred, Effect, Exit, Fiber, Option, Ref } from "effect";
+import * as Cause from "effect/Cause";
+import * as Data from "effect/Data";
+import * as Deferred from "effect/Deferred";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import type { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Ref from "effect/Ref";
 import { OutputTooLarge } from "./capture.js";
 import { Attr } from "./telemetry.js";
 

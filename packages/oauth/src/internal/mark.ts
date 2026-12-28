@@ -1,5 +1,5 @@
 // What one of this package's objects says of itself to the rest of the package, and to nobody else.
-import { Redacted } from "effect";
+import * as Redacted from "effect/Redacted";
 
 /**
  * A mark under a symbol and not in a table by the object, so that a copy such as `{ ...store }` keeps it. The symbol is a

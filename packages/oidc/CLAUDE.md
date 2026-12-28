@@ -4,7 +4,7 @@ The kit's OpenID Connect vocabulary over `@effected/jwt`: the `IdentityToken` is
 
 **Design doc:** `@../../okf/modules/oidc.md` — load before changing behavior. Scope: `okf/decisions/oidc-package-scope.md`.
 
-## Tier: boundary
+## Dependencies and IO
 
 `effect` is the only peer; `@effected/jwt` and `@effected/telemetry` are the only runtime dependencies. No `node:` import.
 

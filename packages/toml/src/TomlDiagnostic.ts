@@ -8,7 +8,7 @@
 // engine only.
 
 import { LineIndex } from "@effected/source";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import {
 	TOML_LEX_ERROR_CODES,
 	TOML_PARSE_ERROR_CODES,

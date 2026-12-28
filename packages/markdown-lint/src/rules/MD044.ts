@@ -8,7 +8,7 @@
 import type { MarkdownNode } from "@effected/markdown";
 import { MarkdownDocument as Document, MarkdownParseOptions } from "@effected/markdown";
 import type * as Lint from "@effected/markdown-lint";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import type { DataSegment } from "../internal/inline.js";
 import { textTokens } from "../internal/inline.js";
 import { unmaskedSource } from "../internal/memo.js";

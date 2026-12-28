@@ -17,7 +17,7 @@
 // replayed `updateConfig` hooks is a consumer concern (config IO), not this
 // pure-tier module's.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 // pnpm's release-age is measured in minutes; the filter converts to ms.
 const MS_PER_MINUTE = 60_000;

@@ -1,6 +1,10 @@
 import { sealSpan } from "@effected/telemetry";
 import { Yaml } from "@effected/yaml";
-import { Effect, FileSystem, Path, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { ReleaseType } from "./BumpType.js";
 import { ChangesetParseError, ChangesetRenderError } from "./errors.js";
 import { METADATA_KEY, lineAt, nameProblem, readFrontMatter } from "./internal/frontMatter.js";

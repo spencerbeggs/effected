@@ -92,7 +92,8 @@ pureCalls = { exclude = ["src/Registry.ts"] }
 - A path is a source file relative to the package. One that names no module the build wrote warns `pure-calls-exclude-unmatched`.
 - Never marked: a bare statement, a call inside a function or a static block, an awaited call, `require`, the right side of an assignment, a loose file, and a call whose callee holds an `await`, an `import()`, a `require`, an assignment, an update, a `delete`, a static block or a discarded call.
 - **An output file is marked whole or not at all.** One that holds an excluded module, or another package's code, is left as it is. With `declarations = "rollup"` a dual package's `.cjs` is one file per entry, so one exclude unmarks all of it.
-- **The mark covers a call, not a property read.** A `Schema.Class` whose fields read `Schema.String` is kept, used or not, by a bundler that treats a property read as an effect: esbuild, and rolldown with `minify` off.
+- **The mark covers a call, not a property read.** esbuild can drop an unused class that extends a marked call, such as a `Schema.Class`, when `Schema` is a namespace import from `effect/Schema`; `Schema.String` read off a `Schema` imported from the `effect` root keeps it. rolldown with `minify` off keeps it with either import. A static block that calls something, a property read passed as an argument (`Number.MAX_SAFE_INTEGER`) and a computed member key also keep a class.
+- **A computed member key keeps a class.** esbuild keeps an unused class that has a member keyed by anything computed other than a literal or a property of the global `Symbol`, such as `Symbol.iterator`, along with all the class uses. `[Equal.symbol]` and `[Symbol.for("k")]` both keep it.
 - **An esbuild consumer gains from a subpath import** (`@scope/pkg/File`), not from a root index of `export * as File`. Publish the subpaths, which [one wildcard export](outputs.md#one-export-per-module-with-a-wildcard) does.
 
 ### Choosing a bundling key

@@ -10,7 +10,11 @@
 // engine only, so `noImportCycles` stays satisfied.
 
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { isRawTomlError } from "./internal/diagnostics.js";
 import { isGuardExceeded } from "./internal/limits.js";
 import { parseExpressions } from "./internal/parser.js";

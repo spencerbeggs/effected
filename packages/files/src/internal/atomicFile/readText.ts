@@ -1,6 +1,9 @@
 import { ByteOrderMark } from "@effected/source";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, FileSystem, Path, PlatformError } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
 import type { AtomicFileReadOptions, AtomicFileReadStep, AtomicFileText } from "../../AtomicFileRead.js";
 import { AtomicFileReadError } from "../../AtomicFileRead.js";
 import { drain } from "./cappedRead.js";

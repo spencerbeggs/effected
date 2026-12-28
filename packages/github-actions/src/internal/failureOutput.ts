@@ -1,5 +1,10 @@
 import { CommandNeutralizer } from "@effected/github-commands";
-import { Console, Context, Effect, LogLevel, Logger, References } from "effect";
+import * as Console from "effect/Console";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Logger from "effect/Logger";
+import * as LogLevel from "effect/LogLevel";
+import * as References from "effect/References";
 
 /**
  * The output tail an error renders after its `message`, for an error that keeps a child's output off its `message`

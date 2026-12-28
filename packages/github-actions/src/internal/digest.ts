@@ -10,9 +10,11 @@
 // makes the licence auditable in one place.
 
 import { createHash } from "node:crypto";
-import type { FileSystem, PlatformError } from "effect";
-import { Effect, Stream } from "effect";
+import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
+import type * as FileSystem from "effect/FileSystem";
+import type * as PlatformError from "effect/PlatformError";
+import * as Stream from "effect/Stream";
 
 /** The raw SHA-256 of a string or byte array held in memory. @internal */
 export const sha256 = (value: string | Uint8Array): Uint8Array =>

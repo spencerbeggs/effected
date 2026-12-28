@@ -1,6 +1,6 @@
 import { errorTypeOf, sealSpan } from "@effected/telemetry";
-import type { Cause } from "effect";
-import { Effect } from "effect";
+import type * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
 import { Attr } from "./internal/telemetry.js";
 

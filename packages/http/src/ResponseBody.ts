@@ -1,6 +1,10 @@
 import { unveiled, veil } from "@effected/telemetry";
-import { ByteSize, Effect, Predicate, Result, Stream } from "effect";
+import * as ByteSize from "effect/ByteSize";
+import * as Effect from "effect/Effect";
 import type { HttpIncomingMessage } from "effect/http";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Stream from "effect/Stream";
 import { HttpBodyDecodeError } from "./HttpBodyDecodeError.js";
 import { HttpBodyTooLargeError } from "./HttpBodyTooLargeError.js";
 import { Attr } from "./internal/telemetry.js";

@@ -31,7 +31,7 @@ and [action state and secrets](state-and-secrets.md) before you touch the `Secre
   and `repositories` or `repositoryIds`. See
   [`references/client-construction.md`](github-app-tokens/client-construction.md).
 - **`GitHubApp.clientLayer` lives on `GitHubApp`, not `GitHubClient`.** A
-  layer-family static belongs to the module that owns the dependency it
+  layer variant belongs to the module that owns the dependency it
   needs; putting it on `GitHubClient` would drag the JWT signer into every
   token-only consumer's bundle. See
   [`references/client-construction.md`](github-app-tokens/client-construction.md).

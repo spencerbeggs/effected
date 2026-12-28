@@ -1,6 +1,6 @@
 import type { ConfigCodec } from "@effected/config-file";
 import { Yaml } from "@effected/yaml";
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import { ConfigCodecError } from "./ConfigCodec.js";
 
 /**

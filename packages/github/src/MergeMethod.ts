@@ -1,4 +1,5 @@
-import { Schema, SchemaTransformation } from "effect";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 /**
  * How a pull request is merged, in the kit's lowercase spelling.

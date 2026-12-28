@@ -10,10 +10,10 @@ sources:
     resource: ../../packages/schemastore/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-06T01:55:28Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: c6fd1f760ef2b7a1
+    body: 95074659d18f4da5
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -49,7 +49,7 @@ retiered after it had already published.
 ## Decision
 
 Move `@effected/schemastore` from boundary to integrated tier, per
-[R1](../conventions/dependency-policy.md#r1--tiers-1-and-2-take-no-external-runtime-dependencies),
+[R1](../conventions/dependency-policy.md#r1-external-runtime-dependencies-are-a-recorded-decision),
 by taking `ajv` as a direct runtime dependency and shipping a real
 engine implementation rather than a contract-only seam. `ajv` stays the
 only third-party runtime dependency and the sole reason for the tier,
@@ -59,7 +59,7 @@ Two facts made the retier admissible, and both must hold for any future
 retier to cite this as precedent:
 
 - **Nothing in the kit depends on `schemastore`**, so
-  [R2](../conventions/dependency-policy.md#r2--tier-3-propagates)
+  [R2](../conventions/dependency-policy.md#r2-an-external-dependency-propagates)
   propagates the tier to nobody.
 - **`ajv` is build-time tooling a consumer installs as a devDependency**
   of their own generator script, so the runtime-graph weight R1 exists

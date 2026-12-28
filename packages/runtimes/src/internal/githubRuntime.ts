@@ -4,8 +4,11 @@
 
 import type { InvalidRangeError, SemVer } from "@effected/semver";
 import { sealSpan } from "@effected/telemetry";
-import type { Context, DateTime } from "effect";
-import { Effect, Layer, Option } from "effect";
+import type * as Context from "effect/Context";
+import type * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import type { GitHubReleaseFeedError } from "../GitHub.js";
 import { GitHubReleaseFeed } from "../GitHub.js";
 import type {

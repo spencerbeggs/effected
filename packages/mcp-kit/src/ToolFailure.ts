@@ -1,5 +1,5 @@
 import { Remediation, UntrustedText } from "@effected/kit";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /** Terminal punctuation, then any closing quotes or brackets: the part already ends a sentence. */
 const SENTENCE_END = /[.!?…]["'”’)\]}»]*$/u;

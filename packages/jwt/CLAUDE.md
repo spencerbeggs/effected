@@ -4,7 +4,7 @@ JWS, JWT, JWK and JWKS sign and verify, safe for Cloudflare Workers: a thin laye
 
 **Design doc:** `@./okf/modules/jwt.md` — load before changing behavior; it is the contract this package implements.
 
-## Tier: boundary
+## Dependencies and IO
 
 `effect` is the only peer. **The three runtime dependencies are `@effected/telemetry`** (pure, on `effect` alone), **`@effected/crypto`** (WebCrypto-only, no `node:` import, workerd-safe; for `HttpRedaction`, which scrubs a kept fetch cause) **and `@effected/http`** (no `node:` import; `ResponseBody.readLimitedText` reads a discovery document or JWKS under the 1 MiB cap), **and there is no `node:` import anywhere under `src/`.** Add no other dependency. **No crypto engine lives here**: never call `crypto.subtle`, build DER, keep an algorithm table or encode segments — delegate to core `effect/jose` / `effect/crypto`, and translate its `JoseError` in `src/internal/jose.ts`. Signing and verifying require core's `Signature` service in `R`; tests provide it from `__test__/crypto.ts` with `layer(CryptoLive, { buildPerTest: true })` (per-test, so each test keeps its own `TestClock`). Tests may use `node:crypto`; `src/` may not.
 

@@ -1,6 +1,6 @@
 # @effected/facts
 
-A memoized derivation graph. Declare named sources, and facts computed from them. A commit recomputes only the facts a change reaches, and stops at a fact whose new result equals its old one. It is a contract over core's `effect/reactivity` (`Atom`, `AtomRegistry`), fixed in the one configuration where the memo and the cutoff hold. Pure tier: `effect` is the only peer, and there is no service, no layer and no `node:` import.
+A memoized derivation graph. Declare named sources, and facts computed from them. A commit recomputes only the facts a change reaches, and stops at a fact whose new result equals its old one. It is a contract over core's `effect/reactivity` (`Atom`, `AtomRegistry`), fixed in the one configuration where the memo and the cutoff hold. No IO: `effect` is the only peer, and there is no service, no layer and no `node:` import.
 
 Use it in a long-lived process that derives many values from many inputs and sees one change at a time: a language server, a watch mode, a build planner. Do not use it for a one-shot run (nothing is persisted), for an asynchronous compute, or as a cache with expiry or a size limit (core `Cache`, or `@effected/store`).
 

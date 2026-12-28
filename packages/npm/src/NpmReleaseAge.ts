@@ -5,7 +5,9 @@
 // before `now - days`, or when the package name is excluded.
 
 import { GlobPattern } from "@effected/glob";
-import { Option, Result, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { NpmConfig } from "./NpmConfig.js";
 
 const MS_PER_DAY = 86_400_000;

@@ -1,4 +1,4 @@
-import { PlatformError } from "effect";
+import * as PlatformError from "effect/PlatformError";
 import type { ChildProcess } from "effect/process";
 
 /** The programs `command` runs, without their arguments. */

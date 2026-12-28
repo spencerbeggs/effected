@@ -2,7 +2,8 @@
 // the parse recorded, with the questions a guard asks of it, and the walk
 // through every nested substitution that `allCommands` returns.
 
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { AliasTable } from "./aliases.js";
 import { aliasTable, expandAliases } from "./aliases.js";
 import { materialize } from "./materialize.js";

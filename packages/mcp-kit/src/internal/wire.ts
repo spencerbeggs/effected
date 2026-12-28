@@ -1,5 +1,5 @@
-import { Result } from "effect";
 import type { McpProtocol } from "effect/ai";
+import * as Result from "effect/Result";
 import type { JsonRpcMessage } from "../McpWire.js";
 
 /** @internal */

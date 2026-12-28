@@ -1,6 +1,6 @@
 # @effected/manifest
 
-The documentation-bundle manifest as an Effect schema: the platform-neutral `bundle.json` sidecar that `@effected/bundler` writes into each package's `meta/` folder beside its API Extractor model, and the source files an author checks in at a package or workspace root. Pure tier: `effect` is the only peer, with no dependency, no `node:` import and no IO, so a docs site (an RSPress or VitePress build, a bundle reader) decodes the manifest without installing the build toolchain. `@effected/bundler` depends on it and re-exports every name from its root as the same value.
+The documentation-bundle manifest as an Effect schema: the platform-neutral `bundle.json` sidecar that `@effected/bundler` writes into each package's `meta/` folder beside its API Extractor model, and the source files an author checks in at a package or workspace root. `effect` is the only peer, with no dependency, no `node:` import and no IO, so a docs site (an RSPress or VitePress build, a bundle reader) decodes the manifest without installing the build toolchain. `@effected/bundler` depends on it and re-exports every name from its root as the same value.
 
 ## Import
 

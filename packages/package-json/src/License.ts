@@ -4,8 +4,10 @@
 
 import type { SpdxExpression } from "@effected/spdx";
 import { SpdxExpression as SpdxExpressionOps, isValidExpression } from "@effected/spdx";
-import type { Brand, Option } from "effect";
-import { Result, Schema } from "effect";
+import type * as Brand from "effect/Brand";
+import type * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 
 /**
  * Indicates that a string is not a valid SPDX license identifier or expression.

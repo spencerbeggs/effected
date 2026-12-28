@@ -565,6 +565,26 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 		// runs its membership section.
 	},
 	local: {
+		// A catalog for this repository alone. `local` is applied by `export` only, so `effected:local`
+		// is written to this workspace's pnpm-workspace.yaml and never reaches the built plugin or a
+		// consumer. It holds what the workspace root needs and no package uses: esbuild is the second
+		// bundler the bundle budgets measure (`lib/scripts/bundle-budgets.ts`).
+		//
+		// The value is the plain map `export` lays over the file, package to range. The type asks for
+		// the served catalogs' `{ packages }` declaration, which `export` writes through verbatim and
+		// pnpm then refuses to parse. `export` reads this file statically and takes literals only, so
+		// the map cannot be asserted: the two type errors are expected until the type and the export
+		// agree.
+		catalogs: {
+			value: {
+				// @ts-expect-error -- the plain map is what `export` reads; see above.
+				"effected:local": {
+					esbuild: "^0.28.2",
+				},
+			},
+			// @ts-expect-error -- with a plain map as the value, the type reads this as a catalog name.
+			strategy: "union",
+		},
 		minimumReleaseAgeExclude: {
 			value: [
 				"@savvy-web/pnpm-plugin-silk",

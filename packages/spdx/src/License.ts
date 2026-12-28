@@ -1,5 +1,8 @@
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Option, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { DEPRECATED_LICENSE_IDS, LICENSE_IDS } from "./internal/licenseIds.js";
 import { LICENSE_META, META_FLAG_FSF_LIBRE, META_FLAG_OSI_APPROVED } from "./internal/licenseMeta.js";
 

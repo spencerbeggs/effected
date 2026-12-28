@@ -9,7 +9,9 @@
 // - **Concurrency.** State lives in a `Ref`; `load` is one atomic write.
 
 import type { Range, SemVer } from "@effected/semver";
-import { Effect, Option, Ref } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
 import type { RawSource } from "./types.js";
 
 /** The minimum a release must carry to be indexed. */

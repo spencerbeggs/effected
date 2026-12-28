@@ -1,16 +1,14 @@
 import { sealSpan } from "@effected/telemetry";
-import {
-	Effect,
-	Equal,
-	Function as Fn,
-	Hash,
-	Option,
-	Order,
-	Result,
-	Schema,
-	SchemaIssue,
-	SchemaTransformation,
-} from "effect";
+import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
+import * as Fn from "effect/Function";
+import * as Hash from "effect/Hash";
+import * as Option from "effect/Option";
+import * as Order from "effect/Order";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { formatVersion, parseVersion } from "./internal/grammar.js";
 import { compareBuild, comparePrereleaseIdentifier } from "./internal/order.js";
 

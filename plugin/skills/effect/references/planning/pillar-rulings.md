@@ -4,27 +4,27 @@ The `SKILL.md` names each pillar's decisions in a line or two. This reference
 holds the rulings behind them, the reasoning, and the cases that decide the
 close calls. Read the pillar you are filling a summary row for.
 
-## Placement: does the target package's tier admit the capability?
+## Placement: do the target package's dependency rules admit the capability?
 
 Confirm it before designing, not after. IO or a service dropped into a
-pure-tier package (semver/jsonc/yaml/glob kind) is a **stop**, not a detail to
+pure library (semver/jsonc/yaml/glob kind) is a **stop**, not a detail to
 sort out later. And check the dependency direction against the peer graph: a
 capability that must import a sibling which already peers on the target closes
 a cycle.
 
 The worked case: a `compileAndExpand` that walks the filesystem, proposed for
-pure-tier `@effected/glob`, is wrong twice. `@effected/walker` peers on
+the pure library `@effected/glob`, is wrong twice. `@effected/walker` peers on
 `glob`, so `glob` importing `walker` closes a `glob → walker → glob` cycle, and
-the function does filesystem IO in a pure package. It belongs in `walker`. The
-tier tags in the `effected-packages` index are the authority on which package
-admits what.
+the function does filesystem IO in a pure library. It belongs in `walker`. Each
+package's reference in the `effected-packages` index states its IO and
+dependencies, which decide what it admits.
 
 ## Pillar 0 — Pure core, effectful edge
 
 Every feature that touches IO also contains something that does not: a parse, a
 merge, a reconciliation, a decision about what to write. Split them. Put the
-algorithm in a **pure surface** — a `Schema.Class` with statics, or a plain
-module of functions — and reduce the service to a thin IO shell that reads,
+algorithm in a **pure surface** — a plain module of functions and the
+`Schema.Class` values they work on — and reduce the service to a thin IO shell that reads,
 calls the pure thing, and writes.
 
 The cost of skipping the cut: a reconciliation algorithm written *inside* a
@@ -68,7 +68,7 @@ late (shape first, business-rule `.check(...)` after).
 
 **Input vs. wiring — the ruling.** Malformed *runtime input* is always a
 recoverable typed error. A *developer wiring/config* error — bad options passed
-to `static layer(opts)`, an invalid limit, a nonsensical duration — is a
+to `layerWith(opts)`, an invalid limit, a nonsensical duration — is a
 programming mistake: **strongly prefer a defect surfaced at construction**
 (`Effect.die` / a thrown validation) so the runtime error channel stays exactly
 the domain errors a caller branches on. Override only for a compelling reason —
@@ -116,16 +116,16 @@ with the v4 `Context.Service<Self, Shape>()("id")` form. **Design the Live/Test
 layer split now** — it is pillar 4's raw material, not an afterthought.
 Composition posture (`mergeAll` vs `provide` vs `provideMerge`),
 provide-once-at-the-boundary, and build-once memoization (a parameterized
-`static layer(opts)` mints fresh state per call — bind it to a `const`).
-**Pure-tier default: no service at all** — a module of functions is usually
+`layerWith(opts)` mints fresh state per call — bind it to a `const`).
+**Pure-library default: no service at all** — a module of functions is usually
 right; do not manufacture a `Context.Service` for stateless pure code.
 
 ## Pillar 3 — Observability
 
-- **Pure-tier:** defer to the house rule — named `Effect.fn` spans on public
+- **Pure library:** defer to the house rule — named `Effect.fn` spans on public
   fallible boundaries, *uniform* across a service's fallible methods, no metrics,
   telemetry-agnostic. Often the whole answer is one line.
-- **Service-tier:** four rulings —
+- **Service:** four rulings —
   - **Inject a logger? No.** Do not parameterize a service with a logger.
     Logging flows through the fiber via the `Effect.log*` family; `Logger` is
     configured once at the app edge. A `logger` constructor parameter is the

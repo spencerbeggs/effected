@@ -1,7 +1,13 @@
 import { AtomicFile } from "@effected/files";
 import { sealSpan } from "@effected/telemetry";
-import type { Option, PlatformError } from "effect";
-import { Context, Effect, FileSystem, Layer, Path, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import type * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
 import { Attr } from "./internal/telemetry.js";
 import type { Section, SectionId } from "./Section.js";
 import type { SectionRenderError } from "./SectionDialect.js";

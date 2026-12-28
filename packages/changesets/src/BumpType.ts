@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * A semver bump a changeset can request: `patch`, `minor` or `major`.

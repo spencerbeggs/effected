@@ -22,13 +22,15 @@ x-okfit-integrity:
     body: '54e4572256833024'
   verified:
     by: human:spencer
-    at: 2026-12-10T01:35:52Z
-    content: c6ed5ce6256d241f
+    at: 2026-12-28T16:40:22Z
+    content: 03c40579b5c878fb
 verified:
   - by: human:spencer
     at: 2026-11-08T18:25:54Z
   - by: human:spencer
     at: 2026-12-10T01:35:52Z
+  - by: human:spencer
+    at: 2026-12-28T16:40:22Z
 ---
 
 # The kit has one build target, and workspace links point at package roots

@@ -30,61 +30,61 @@ catalogs:
     "@effect/sql-sqlite-wasm": 4.2.2
     "@effect/tsgo": 0.79.0
     "@effect/vitest": 4.2.2
-    "@effected/app": ^0.51.0
-    "@effected/bundler": ^0.15.2
-    "@effected/changesets": ^0.25.1
-    "@effected/cli": ^0.40.0
-    "@effected/cli-kit": ^0.44.0
-    "@effected/commands": ^0.30.0
-    "@effected/config-file": ^0.45.0
-    "@effected/crypto": ^0.11.0
-    "@effected/engine": ^0.29.0
-    "@effected/env": ^0.15.1
-    "@effected/files": ^0.17.0
-    "@effected/git": ^0.50.1
-    "@effected/github": ^0.44.0
-    "@effected/github-actions": ^0.46.9
-    "@effected/github-commands": ^0.11.0
-    "@effected/github-references": ^0.16.0
-    "@effected/glob": ^0.27.2
-    "@effected/images": ^0.13.1
-    "@effected/jsonc": ^0.27.0
-    "@effected/jsonl": ^0.22.0
-    "@effected/jwt": ^0.13.4
-    "@effected/kit": ^0.25.0
-    "@effected/lockfiles": ^0.37.3
-    "@effected/lsp": ^0.16.0
-    "@effected/manifest": ^0.3.0
-    "@effected/markdown": ^0.44.0
-    "@effected/markdown-lint": ^0.5.8
-    "@effected/mcp": ^0.21.22
-    "@effected/mcp-kit": ^0.26.0
-    "@effected/memfs": ^0.37.0
-    "@effected/npm": ^0.41.3
-    "@effected/oidc": ^0.7.4
-    "@effected/package-json": ^0.36.1
-    "@effected/plugin": ^0.19.0
-    "@effected/runtimes": ^0.25.5
-    "@effected/s3": ^0.4.4
-    "@effected/sbom": ^0.24.8
-    "@effected/schema-org": ^0.17.0
-    "@effected/schemastore": ^0.38.4
-    "@effected/semver": ^0.26.0
-    "@effected/shell": ^0.6.0
-    "@effected/source": ^0.5.1
-    "@effected/spdx": ^0.22.0
-    "@effected/store": ^0.27.2
-    "@effected/templates": ^0.24.6
-    "@effected/toml": ^0.25.0
-    "@effected/tsconfig-json": ^0.33.0
-    "@effected/walker": ^0.40.0
-    "@effected/webhooks": ^0.8.2
-    "@effected/workspaces": ^0.53.8
-    "@effected/xdg": ^0.38.0
-    "@effected/yaml": ^0.34.2
+    "@effected/app": ^0.53.2
+    "@effected/bundler": ^0.17.0
+    "@effected/changesets": ^0.27.2
+    "@effected/cli": ^0.41.2
+    "@effected/cli-kit": ^0.45.2
+    "@effected/commands": ^0.31.2
+    "@effected/config-file": ^0.47.2
+    "@effected/crypto": ^0.12.2
+    "@effected/engine": ^0.30.2
+    "@effected/env": ^0.16.2
+    "@effected/files": ^0.18.2
+    "@effected/git": ^0.51.2
+    "@effected/github": ^0.47.2
+    "@effected/github-actions": ^0.47.2
+    "@effected/github-commands": ^0.11.3
+    "@effected/github-references": ^0.17.2
+    "@effected/glob": ^0.28.2
+    "@effected/images": ^0.14.2
+    "@effected/jsonc": ^0.28.2
+    "@effected/jsonl": ^0.23.2
+    "@effected/jwt": ^0.14.2
+    "@effected/kit": ^0.26.2
+    "@effected/lockfiles": ^0.39.2
+    "@effected/lsp": ^0.17.2
+    "@effected/manifest": ^0.3.2
+    "@effected/markdown": ^0.46.2
+    "@effected/markdown-lint": ^0.6.2
+    "@effected/mcp": ^0.22.2
+    "@effected/mcp-kit": ^0.27.2
+    "@effected/memfs": ^0.38.2
+    "@effected/npm": ^0.42.2
+    "@effected/oidc": ^0.8.2
+    "@effected/package-json": ^0.38.2
+    "@effected/plugin": ^0.20.2
+    "@effected/runtimes": ^0.26.2
+    "@effected/s3": ^0.5.2
+    "@effected/sbom": ^0.25.2
+    "@effected/schema-org": ^0.18.2
+    "@effected/schemastore": ^0.39.2
+    "@effected/semver": ^0.27.2
+    "@effected/shell": ^0.8.2
+    "@effected/source": ^0.7.0
+    "@effected/spdx": ^0.23.2
+    "@effected/store": ^0.28.2
+    "@effected/templates": ^0.25.2
+    "@effected/toml": ^0.26.2
+    "@effected/tsconfig-json": ^0.34.2
+    "@effected/walker": ^0.41.2
+    "@effected/webhooks": ^0.9.2
+    "@effected/workspaces": ^0.54.2
+    "@effected/xdg": ^0.40.2
+    "@effected/yaml": ^0.36.2
     effect: 4.2.2
-    "@effected/bun": ^0.3.12
-    "@effected/pnpm": ^0.9.3
+    "@effected/bun": ^0.4.2
+    "@effected/pnpm": ^0.11.2
     "@effect/chat-discord": 4.2.2
     "@effect/chat-slack": 4.2.2
     "@effect/chat-teams": 4.2.2
@@ -107,9 +107,10 @@ catalogs:
     tsdown: ^0.23.11
     tsx: ^4.23.16
     typescript: 7.1.2
-    "@effected/http": ^0.1.2
-    "@effected/facts": ^0.2.1
-    "@effected/oauth": ^0.1.0
+    "@effected/http": ^0.1.5
+    "@effected/facts": ^0.2.4
+    "@effected/oauth": ^0.3.2
+    "@effected/telemetry": ^0.1.2
   effected:peers:
     "@effect/ai-anthropic": ~4.2.0
     "@effect/ai-openai": ~4.2.0
@@ -138,61 +139,61 @@ catalogs:
     "@effect/sql-sqlite-wasm": ~4.2.0
     "@effect/tsgo": ^0.79.0
     "@effect/vitest": ~4.2.0
-    "@effected/app": ^0.51.0
-    "@effected/bundler": ^0.15.0
-    "@effected/changesets": ^0.25.0
-    "@effected/cli": ^0.40.0
-    "@effected/cli-kit": ^0.44.0
-    "@effected/commands": ^0.30.0
-    "@effected/config-file": ^0.45.0
-    "@effected/crypto": ^0.11.0
-    "@effected/engine": ^0.29.0
-    "@effected/env": ^0.15.0
-    "@effected/files": ^0.17.0
-    "@effected/git": ^0.50.0
-    "@effected/github": ^0.44.0
-    "@effected/github-actions": ^0.46.0
+    "@effected/app": ^0.53.0
+    "@effected/bundler": ^0.17.0
+    "@effected/changesets": ^0.27.0
+    "@effected/cli": ^0.41.0
+    "@effected/cli-kit": ^0.45.0
+    "@effected/commands": ^0.31.0
+    "@effected/config-file": ^0.47.0
+    "@effected/crypto": ^0.12.0
+    "@effected/engine": ^0.30.0
+    "@effected/env": ^0.16.0
+    "@effected/files": ^0.18.0
+    "@effected/git": ^0.51.0
+    "@effected/github": ^0.47.0
+    "@effected/github-actions": ^0.47.0
     "@effected/github-commands": ^0.11.0
-    "@effected/github-references": ^0.16.0
-    "@effected/glob": ^0.27.0
-    "@effected/images": ^0.13.0
-    "@effected/jsonc": ^0.27.0
-    "@effected/jsonl": ^0.22.0
-    "@effected/jwt": ^0.13.0
-    "@effected/kit": ^0.25.0
-    "@effected/lockfiles": ^0.37.0
-    "@effected/lsp": ^0.16.0
+    "@effected/github-references": ^0.17.0
+    "@effected/glob": ^0.28.0
+    "@effected/images": ^0.14.0
+    "@effected/jsonc": ^0.28.0
+    "@effected/jsonl": ^0.23.0
+    "@effected/jwt": ^0.14.0
+    "@effected/kit": ^0.26.0
+    "@effected/lockfiles": ^0.39.0
+    "@effected/lsp": ^0.17.0
     "@effected/manifest": ^0.3.0
-    "@effected/markdown": ^0.44.0
-    "@effected/markdown-lint": ^0.5.0
-    "@effected/mcp": ^0.21.0
-    "@effected/mcp-kit": ^0.26.0
-    "@effected/memfs": ^0.37.0
-    "@effected/npm": ^0.41.0
-    "@effected/oidc": ^0.7.0
-    "@effected/package-json": ^0.36.0
-    "@effected/plugin": ^0.19.0
-    "@effected/runtimes": ^0.25.0
-    "@effected/s3": ^0.4.0
-    "@effected/sbom": ^0.24.0
-    "@effected/schema-org": ^0.17.0
-    "@effected/schemastore": ^0.38.0
-    "@effected/semver": ^0.26.0
-    "@effected/shell": ^0.6.0
-    "@effected/source": ^0.5.0
-    "@effected/spdx": ^0.22.0
-    "@effected/store": ^0.27.0
-    "@effected/templates": ^0.24.0
-    "@effected/toml": ^0.25.0
-    "@effected/tsconfig-json": ^0.33.0
-    "@effected/walker": ^0.40.0
-    "@effected/webhooks": ^0.8.0
-    "@effected/workspaces": ^0.53.0
-    "@effected/xdg": ^0.38.0
-    "@effected/yaml": ^0.34.0
+    "@effected/markdown": ^0.46.0
+    "@effected/markdown-lint": ^0.6.0
+    "@effected/mcp": ^0.22.0
+    "@effected/mcp-kit": ^0.27.0
+    "@effected/memfs": ^0.38.0
+    "@effected/npm": ^0.42.0
+    "@effected/oidc": ^0.8.0
+    "@effected/package-json": ^0.38.0
+    "@effected/plugin": ^0.20.0
+    "@effected/runtimes": ^0.26.0
+    "@effected/s3": ^0.5.0
+    "@effected/sbom": ^0.25.0
+    "@effected/schema-org": ^0.18.0
+    "@effected/schemastore": ^0.39.0
+    "@effected/semver": ^0.27.0
+    "@effected/shell": ^0.8.0
+    "@effected/source": ^0.7.0
+    "@effected/spdx": ^0.23.0
+    "@effected/store": ^0.28.0
+    "@effected/templates": ^0.25.0
+    "@effected/toml": ^0.26.0
+    "@effected/tsconfig-json": ^0.34.0
+    "@effected/walker": ^0.41.0
+    "@effected/webhooks": ^0.9.0
+    "@effected/workspaces": ^0.54.0
+    "@effected/xdg": ^0.40.0
+    "@effected/yaml": ^0.36.0
     effect: ~4.2.0
-    "@effected/bun": ^0.3.0
-    "@effected/pnpm": ^0.9.0
+    "@effected/bun": ^0.4.0
+    "@effected/pnpm": ^0.11.0
     "@effect/chat-discord": ~4.2.0
     "@effect/chat-slack": ~4.2.0
     "@effect/chat-teams": ~4.2.0
@@ -217,7 +218,8 @@ catalogs:
     typescript: 7.1.2
     "@effected/http": ^0.1.0
     "@effected/facts": ^0.2.0
-    "@effected/oauth": ^0.1.0
+    "@effected/oauth": ^0.3.0
+    "@effected/telemetry": ^0.1.0
   effected:exact:
     "@effect/ai-anthropic": 4.2.2
     "@effect/ai-openai": 4.2.2
@@ -246,61 +248,61 @@ catalogs:
     "@effect/sql-sqlite-wasm": 4.2.2
     "@effect/tsgo": 0.79.0
     "@effect/vitest": 4.2.2
-    "@effected/app": 0.51.0
-    "@effected/bundler": 0.15.2
-    "@effected/changesets": 0.25.1
-    "@effected/cli": 0.40.0
-    "@effected/cli-kit": 0.44.0
-    "@effected/commands": 0.30.0
-    "@effected/config-file": 0.45.0
-    "@effected/crypto": 0.11.0
-    "@effected/engine": 0.29.0
-    "@effected/env": 0.15.1
-    "@effected/files": 0.17.0
-    "@effected/git": 0.50.1
-    "@effected/github": 0.44.0
-    "@effected/github-actions": 0.46.9
-    "@effected/github-commands": 0.11.0
-    "@effected/github-references": 0.16.0
-    "@effected/glob": 0.27.2
-    "@effected/images": 0.13.1
-    "@effected/jsonc": 0.27.0
-    "@effected/jsonl": 0.22.0
-    "@effected/jwt": 0.13.4
-    "@effected/kit": 0.25.0
-    "@effected/lockfiles": 0.37.3
-    "@effected/lsp": 0.16.0
-    "@effected/manifest": 0.3.0
-    "@effected/markdown": 0.44.0
-    "@effected/markdown-lint": 0.5.8
-    "@effected/mcp": 0.21.22
-    "@effected/mcp-kit": 0.26.0
-    "@effected/memfs": 0.37.0
-    "@effected/npm": 0.41.3
-    "@effected/oidc": 0.7.4
-    "@effected/package-json": 0.36.1
-    "@effected/plugin": 0.19.0
-    "@effected/runtimes": 0.25.5
-    "@effected/s3": 0.4.4
-    "@effected/sbom": 0.24.8
-    "@effected/schema-org": 0.17.0
-    "@effected/schemastore": 0.38.4
-    "@effected/semver": 0.26.0
-    "@effected/shell": 0.6.0
-    "@effected/source": 0.5.1
-    "@effected/spdx": 0.22.0
-    "@effected/store": 0.27.2
-    "@effected/templates": 0.24.6
-    "@effected/toml": 0.25.0
-    "@effected/tsconfig-json": 0.33.0
-    "@effected/walker": 0.40.0
-    "@effected/webhooks": 0.8.2
-    "@effected/workspaces": 0.53.8
-    "@effected/xdg": 0.38.0
-    "@effected/yaml": 0.34.2
+    "@effected/app": 0.53.2
+    "@effected/bundler": 0.17.0
+    "@effected/changesets": 0.27.2
+    "@effected/cli": 0.41.2
+    "@effected/cli-kit": 0.45.2
+    "@effected/commands": 0.31.2
+    "@effected/config-file": 0.47.2
+    "@effected/crypto": 0.12.2
+    "@effected/engine": 0.30.2
+    "@effected/env": 0.16.2
+    "@effected/files": 0.18.2
+    "@effected/git": 0.51.2
+    "@effected/github": 0.47.2
+    "@effected/github-actions": 0.47.2
+    "@effected/github-commands": 0.11.3
+    "@effected/github-references": 0.17.2
+    "@effected/glob": 0.28.2
+    "@effected/images": 0.14.2
+    "@effected/jsonc": 0.28.2
+    "@effected/jsonl": 0.23.2
+    "@effected/jwt": 0.14.2
+    "@effected/kit": 0.26.2
+    "@effected/lockfiles": 0.39.2
+    "@effected/lsp": 0.17.2
+    "@effected/manifest": 0.3.2
+    "@effected/markdown": 0.46.2
+    "@effected/markdown-lint": 0.6.2
+    "@effected/mcp": 0.22.2
+    "@effected/mcp-kit": 0.27.2
+    "@effected/memfs": 0.38.2
+    "@effected/npm": 0.42.2
+    "@effected/oidc": 0.8.2
+    "@effected/package-json": 0.38.2
+    "@effected/plugin": 0.20.2
+    "@effected/runtimes": 0.26.2
+    "@effected/s3": 0.5.2
+    "@effected/sbom": 0.25.2
+    "@effected/schema-org": 0.18.2
+    "@effected/schemastore": 0.39.2
+    "@effected/semver": 0.27.2
+    "@effected/shell": 0.8.2
+    "@effected/source": 0.7.0
+    "@effected/spdx": 0.23.2
+    "@effected/store": 0.28.2
+    "@effected/templates": 0.25.2
+    "@effected/toml": 0.26.2
+    "@effected/tsconfig-json": 0.34.2
+    "@effected/walker": 0.41.2
+    "@effected/webhooks": 0.9.2
+    "@effected/workspaces": 0.54.2
+    "@effected/xdg": 0.40.2
+    "@effected/yaml": 0.36.2
     effect: 4.2.2
-    "@effected/bun": 0.3.12
-    "@effected/pnpm": 0.9.3
+    "@effected/bun": 0.4.2
+    "@effected/pnpm": 0.11.2
     "@effect/chat-discord": 4.2.2
     "@effect/chat-slack": 4.2.2
     "@effect/chat-teams": 4.2.2
@@ -323,9 +325,12 @@ catalogs:
     tsdown: 0.23.11
     tsx: 4.23.16
     typescript: 7.1.2
-    "@effected/http": 0.1.2
-    "@effected/facts": 0.2.1
-    "@effected/oauth": 0.1.0
+    "@effected/http": 0.1.5
+    "@effected/facts": 0.2.4
+    "@effected/oauth": 0.3.2
+    "@effected/telemetry": 0.1.2
+  effected:local:
+    esbuild: ^0.28.2
 configDependencies:
   "@okfit/pnpm-plugin-okfit": 0.1.14
   "@savvy-web/pnpm-plugin-silk": 6.3.0

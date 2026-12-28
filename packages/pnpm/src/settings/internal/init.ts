@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { Bool, Str, entry } from "./schemas.js";
 
 /** The `pnpm init` defaults, which pnpm documents with the command (`cli/init`). */

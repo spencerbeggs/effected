@@ -6,8 +6,14 @@
 // lowest common denominator.
 
 import { sealSpan } from "@effected/telemetry";
-import { Config, Context, Effect, Layer, Option, Redacted, Schema } from "effect";
+import * as Config from "effect/Config";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import type { HttpFailure } from "./internal/http.js";
 import { paginate } from "./internal/http.js";
 import { shownUrl } from "./internal/shownUrl.js";

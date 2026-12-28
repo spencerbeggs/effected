@@ -3,7 +3,7 @@
 // value (a recorded divergence from yamllint, which flags content too; a
 // layout rule must not corrupt values, and its fix certainly must not).
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { YamlEdit } from "../../YamlEdit.js";
 import type { YamlRule } from "../../YamlLintRule.js";
 import { YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";

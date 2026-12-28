@@ -1,8 +1,9 @@
 import { JwksResolver, Jws, Jwt, JwtError } from "@effected/jwt";
 import { sealSpan } from "@effected/telemetry";
-import type { Duration } from "effect";
-import { Effect, Schema } from "effect";
 import type { Signature } from "effect/crypto";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { Attr } from "./internal/telemetry.js";
 
 /**

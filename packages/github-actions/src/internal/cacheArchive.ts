@@ -11,7 +11,8 @@
 // macOS (`gtar`); BSD tar on macOS is run for real by `__test__/ActionCache.archive.int.test.ts`.
 //
 // Pure but for `selectTar`, which is handed its probes. `ActionCache.ts` runs the commands.
-import { Effect, Option } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { sha256Hex } from "./digest.js";
 import type { RunnerPlatform } from "./runner.js";
 

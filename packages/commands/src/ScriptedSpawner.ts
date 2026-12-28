@@ -1,7 +1,13 @@
-import type { Duration } from "effect";
-import { Deferred, Effect, Layer, PlatformError, Redacted, Sink, Stream } from "effect";
+import * as Deferred from "effect/Deferred";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as PlatformError from "effect/PlatformError";
 import type { CommandLine } from "effect/process";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Redacted from "effect/Redacted";
+import * as Sink from "effect/Sink";
+import * as Stream from "effect/Stream";
 
 /**
  * One chunk of a scripted stream, given as a list in a {@link ScriptResult}'s

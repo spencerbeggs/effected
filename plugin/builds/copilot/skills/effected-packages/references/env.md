@@ -2,7 +2,7 @@
 
 Teaching page: [CLIs](../../effect-cli-and-mcp/references/cli.md) (the `presentation.md` reference).
 
-Detects who is running a program and what its terminal can do: an agent, a CI job or a person; colour level, hyperlink support and width per stream. Boundary tier with `effect` as its only peer and `@effected/telemetry` its only runtime dependency: no `node:` import, no platform package, nothing read at import time, and **every environment variable read through `Config`**, so a test swaps a `ConfigProvider` instead of mutating `process.env`. It is its own package so an MCP server, an engine or a test reporter can detect the audience without depending on `@effected/cli-kit`; `@effected/cli-kit` peers on it and builds every service here through `CliEnv`.
+Detects who is running a program and what its terminal can do: an agent, a CI job or a person; colour level, hyperlink support and width per stream. It has `effect` as its only peer and `@effected/telemetry` its only runtime dependency: no `node:` import, no platform package, nothing read at import time, and **every environment variable read through `Config`**, so a test swaps a `ConfigProvider` instead of mutating `process.env`. It is its own package so an MCP server, an engine or a test reporter can detect the audience without depending on `@effected/cli-kit`; `@effected/cli-kit` peers on it and builds every service here through `CliEnv`.
 
 ## Import
 

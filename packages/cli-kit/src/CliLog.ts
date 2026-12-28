@@ -1,20 +1,19 @@
 import type { AudienceKind, RuntimeEnv } from "@effected/env";
 import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
 import { CommandNeutralizer } from "@effected/github-commands";
-import type { Fiber, FileSystem } from "effect";
-import {
-	Cause,
-	Config,
-	Console,
-	Context,
-	Effect,
-	Layer,
-	LogLevel,
-	Logger,
-	Option,
-	Path as PathModule,
-	References,
-} from "effect";
+import * as Cause from "effect/Cause";
+import * as Config from "effect/Config";
+import * as Console from "effect/Console";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import type * as Fiber from "effect/Fiber";
+import type * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
+import * as LogLevel from "effect/LogLevel";
+import * as Option from "effect/Option";
+import * as PathModule from "effect/Path";
+import * as References from "effect/References";
 import type { CliLoggerOptions } from "./CliLogger.js";
 import { makeCliLogger } from "./CliLogger.js";
 import { CliTheme } from "./CliTheme.js";

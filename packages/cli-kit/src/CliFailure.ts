@@ -1,5 +1,7 @@
-import type { Cause as CauseType } from "effect";
-import { Cause, Context, SchemaIssue } from "effect";
+import type * as CauseType from "effect/Cause";
+import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
+import * as SchemaIssue from "effect/SchemaIssue";
 import { Cancelled } from "./Cancelled.js";
 import type { Block, Document, InlineOf, TreeInput } from "./Doc.js";
 import { Doc } from "./Doc.js";

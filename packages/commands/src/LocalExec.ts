@@ -1,6 +1,10 @@
-import type { Effect } from "effect";
-import { Context, Effect as Eff, Layer, Option, Schema } from "effect";
+import * as Context from "effect/Context";
+import type * as Effect from "effect/Effect";
+import * as Eff from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { ChildProcess } from "effect/process";
+import * as Schema from "effect/Schema";
 
 /**
  * The package managers whose project-local exec argv this package knows.

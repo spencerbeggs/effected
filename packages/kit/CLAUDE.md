@@ -12,7 +12,7 @@ surface, adding a new cross-front-end primitive, or deciding whether a
 capability belongs here versus in `@effected/cli-kit` or a consumer's own
 `engine` package.
 
-## Pure tier — one licensed exception, behind `./node`
+## No IO, with one licensed exception behind `./node`
 
 `effect` is the only peer, and there are two regular dependencies, both pure:
 `@effected/source` (`UntrustedText`'s terminal character classes) and
@@ -147,7 +147,7 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   `ProcessScopeError`: scoped restores of the working directory and an env
   record. The state is passed in (structural host, plain record), so the
   module reads no `process`. No temp-dir helper: it would be IO, which this
-  pure tier does not do.
+  package does not do.
 - `src/ProcessGuard.ts` — `ProcessGuard` (`run`, `parseInjectCrash`) plus the
   `ProcessGuardHost`, `ProcessGuardPolicy`, `ProcessGuardControl`,
   `ProcessGuardOptions` and `ProcessGuardInjection` types: transport-neutral

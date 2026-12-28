@@ -4,7 +4,10 @@
 // `exists` with `false` and `remove` with success, so a program that probes
 // or deletes passes it silently.
 
-import { Effect, FileSystem, Sink, Stream } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Sink from "effect/Sink";
+import * as Stream from "effect/Stream";
 import type { MemoryFileSystemFaultMethod } from "../MemoryFileSystem.js";
 import type { DerivedMember } from "./faults.js";
 import { callPaths } from "./recorder.js";

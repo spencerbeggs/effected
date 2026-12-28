@@ -81,13 +81,12 @@ built from the surrounding context and the result requires that service):
 ```ts
 import { Context, Effect, FileSystem, Layer } from "effect";
 
-class MyService extends Context.Service<MyService, { readonly stage: () => Effect.Effect<void> }>()("MyService") {
-  static readonly layer = Layer.succeed(MyService, { stage: () => Effect.void });
-}
+class MyService extends Context.Service<MyService, { readonly stage: () => Effect.Effect<void> }>()("MyService") {}
+const layer = Layer.succeed(MyService, { stage: () => Effect.void });
 declare const failOnceAfterFirst: (fs: FileSystem.FileSystem) => FileSystem.FileSystem["writeFileString"]
 
 const subjectWithFailingWrite = Layer.updateService(
-  MyService.layer,
+  layer,
   FileSystem.FileSystem,
   (fs) => ({ ...fs, writeFileString: failOnceAfterFirst(fs) }),
 ); // Layer<MyService, E, FileSystem.FileSystem | …> — provide the real FS beneath

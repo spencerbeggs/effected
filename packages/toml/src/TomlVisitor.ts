@@ -19,7 +19,10 @@
 // throws raw carriers (`RawTomlError`, `GuardExceeded`); this module builds
 // the typed `TomlParseError`, never letting a raw carrier escape as a defect.
 
-import { Data, Effect, Result, Stream } from "effect";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Stream from "effect/Stream";
 import { parseExpressions } from "./internal/parser.js";
 import { scanComment, scanNewline, scanWhitespace } from "./internal/scanner.js";
 import { analyze } from "./internal/semantic.js";

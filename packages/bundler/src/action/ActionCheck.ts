@@ -1,7 +1,11 @@
 import { sealSpan } from "@effected/telemetry";
 import { PosixPath } from "@effected/walker";
-import type { Option, PlatformError } from "effect";
-import { Effect, FileSystem, Path, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import type * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
 import { sameBytes, walk } from "./tree.js";
 
 /**

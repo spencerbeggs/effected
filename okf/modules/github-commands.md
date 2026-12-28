@@ -8,10 +8,10 @@ resource: ../../packages/github-commands
 tags: [github, security, bundle]
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T02:57:47Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: f661443f9dc2d674
+    body: 3170db850a63bc04
 ---
 
 # @effected/github-commands
@@ -118,13 +118,12 @@ at `0`, and provides `depth + 1` around the body; `Render.context` reads it into
 collapsible as plain text. A consumer's own group wrapper joins the same way.
 The key is pinned by test: changing it would silently split the count.
 
-## Tier and dependencies
+## Dependencies and IO
 
-**Pure tier**, per [the tier taxonomy](../glossary/library-tier.md), the lowest
-layer. No peer: nothing in it needs `effect`. Its one regular dependency is
+It does no IO and sits in a low layer of `lib/configs/layers.json`. No peer: nothing in it needs `effect`. Its one regular dependency is
 [`@effected/source`](source.md), for the control class and the JSON escape
 the kit's neutralizers share; `source` depends on nothing, so any package at
-any tier can still depend on this one. It takes no other `@effected/*` edge,
+any package can still depend on this one. It takes no other `@effected/*` edge,
 ever.
 
 Consumers: `@effected/github-actions` (a regular dependency: `ActionLogger`

@@ -24,7 +24,9 @@ TypeScript 7.1's declaration emit types a public member whose initializer is a b
 - an `Object.assign` statics object: `Object.assign(schema, { isRange })`;
 - an object literal: `export const Facade = { firstMatch, layeredMerge } as const`.
 
-Fix each site, in this order of preference:
+Where you are free to change the API, export the function itself from its module under its public name, not through a container: there is then no member to type as `typeof local`.
+
+Otherwise fix each site, in this order of preference:
 
 1. **Inline the body into the member**, so the initializer is the function itself rather than a reference to it.
 2. **Make the member a static method.**

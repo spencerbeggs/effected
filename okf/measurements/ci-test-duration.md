@@ -21,10 +21,10 @@ sources:
     resource: ../../vitest.config.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-28T02:22:45Z
+  at: 2026-12-28T19:50:38Z
 x-okfit-integrity:
   generated:
-    body: 3402273a00101e7e
+    body: d9b3327c50bee046
 ---
 
 # CI's Run Tests step took 21 minutes, half of the file time in five files
@@ -67,6 +67,8 @@ PR 1444, measured 2026-11-28 on GitHub-hosted `ubuntu-latest` runners, twice: a 
 | Construct Index job | 6 min 8 s (47 of 113 cached) | 34 s (111 of 113 cached) |
 
 The Run Tests step went from 21 minutes to about 5 warm and 10 cold. The BATS step had spent about 4.5 of its 4.6 minutes building doc models for the construct-index check; with that check in its own job it takes under 40 seconds. The cold column is the worst case a pull request meets: one that changes a package the `effected` tool loads, which misses every build. These numbers set the time budget in [the test tiers](../decisions/vitest-test-tiers.md#time-budget).
+
+Unmeasured: the e2e lane now also builds the closure of the bundle budgets, six more package builds, and no run has been timed with them.
 
 [^pr-1382-run]: GitHub Actions, the Silk workflow's Run Tests step on PR 1382, 2026-11-21.
 [^pr-1444-runs]: GitHub Actions, the Silk and Slow Tests workflow runs on PR 1444 at commits 645b08e (cold) and ed21cef (warm), 2026-11-28.

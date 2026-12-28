@@ -20,7 +20,8 @@ import type { GlobPatternError } from "@effected/glob";
 import { GlobSet } from "@effected/glob";
 import type { NpmWorkspacePatternsError } from "@effected/npm";
 import { NpmWorkspacePatterns } from "@effected/npm";
-import { Option, Result } from "effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import type { MarkerFile } from "./packageManagerDecision.js";
 import { decidePackageManager } from "./packageManagerDecision.js";
 

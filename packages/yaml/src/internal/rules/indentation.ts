@@ -13,7 +13,7 @@
 // or flow collections are skipped — their layout is value or flow syntax,
 // not block indentation. No fix: reindenting is formatting.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import type { LintLine, YamlLintContext, YamlRule } from "../../YamlLintRule.js";
 import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
 import { coveringToken, isScalarContinuationLine, nonNegativeIntegerOption } from "./util.js";

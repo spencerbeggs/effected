@@ -1,5 +1,5 @@
 // What the operating system says of itself, where a test can say something else.
-import { Context } from "effect";
+import * as Context from "effect/Context";
 
 /** The operating system, as `process.platform` spells it. */
 export const Platform = Context.Reference<string>("@effected/oauth/internal/Platform", {

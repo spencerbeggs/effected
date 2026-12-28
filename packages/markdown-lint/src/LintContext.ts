@@ -4,7 +4,7 @@
 // so a rule cannot tell which host is running it.
 
 import type { Frontmatter, MarkdownDocument, MarkdownNode, MarkdownRangeLike, Root } from "@effected/markdown";
-import type { Option } from "effect";
+import type * as Option from "effect/Option";
 import type { LintDiagnostic } from "./LintDiagnostic.js";
 import type { LintEditLike, PositionMapping } from "./PositionMapping.js";
 

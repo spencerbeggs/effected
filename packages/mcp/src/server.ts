@@ -1,10 +1,14 @@
 import type { Distribution } from "@effected/kit";
 import { Exclusive } from "@effected/kit";
 import { McpStdio, McpToolkit } from "@effected/mcp-kit";
-import type { FileSystem, Path, Scope, Stdio } from "effect";
-import { Effect, Layer } from "effect";
 import type { McpServer } from "effect/ai";
 import { McpProtocol, Toolkit } from "effect/ai";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import type * as Path from "effect/Path";
+import type * as Scope from "effect/Scope";
+import type * as Stdio from "effect/Stdio";
 import { actionBuild, actionInit, makeActionHandlers } from "./tools/action.js";
 import { handleIdentity, identity } from "./tools/identity.js";
 import type { PackageToolOptions } from "./tools/package.js";

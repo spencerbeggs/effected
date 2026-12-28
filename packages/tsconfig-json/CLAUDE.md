@@ -4,7 +4,7 @@ tsconfig.json schemas, `extends`-chain resolution and config discovery. The one 
 
 **Design doc:** `@./okf/modules/tsconfig-json.md` — load when changing the merge semantics, the extends-target engine, or the enum tables.
 
-## Tier: boundary
+## Dependencies and IO
 
 `effect` is the only non-workspace peer (`catalog:effected:peers` in this manifest); `@effected/jsonc` and `@effected/walker` are `workspace:^` in `peerDependencies` (so a published patch floats), mirrored by the plain `workspace:*` in `devDependencies` — the two specifiers now deliberately differ. The one runtime dependency is `@effected/telemetry` (which itself depends only on `effect`) — **zero external runtime dependencies**. All IO goes through core `FileSystem`/`Path` in `R`; a `PlatformError` from the underlying IO flows through **untranslated**.
 

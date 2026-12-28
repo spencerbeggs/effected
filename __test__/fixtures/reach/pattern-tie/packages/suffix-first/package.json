@@ -1,0 +1,9 @@
+{
+	"name": "@effected/suffix-first",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./*.js": "./src/*.ts",
+		"./*": "./absent/*"
+	}
+}

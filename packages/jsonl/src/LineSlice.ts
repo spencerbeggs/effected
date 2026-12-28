@@ -1,6 +1,6 @@
 // One candidate line of a JSONL journal, located in the source by byte.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * A single candidate line: its text, and where it lives in the source **in

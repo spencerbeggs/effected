@@ -1,4 +1,4 @@
-import { Runtime } from "effect";
+import * as Runtime from "effect/Runtime";
 
 /**
  * The failure `McpStdio.launch` re-raises after reporting a launch failure on

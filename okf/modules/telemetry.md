@@ -30,19 +30,19 @@ sources:
     title: "src/internal/effect.ts: withSpanAndFrame ends a span with its effect's exit; endSpanUnsafe returns early on a span whose status is Ended"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: c0e2e8fadd1870d1
+    body: 3c040657133f70fc
 ---
 
 # `@effected/telemetry`
 
 `@effected/telemetry` holds the telemetry helpers that were copied from package to package: how a span's exit is kept free of live values, how a subprocess is counted, and how an error is named and read. It ships pipeables and pure helpers only. It opens no span, names no span, declares no metric instrument and wraps neither `Effect.fn` nor `Effect.withSpan`, so every span site keeps its literal name where the scanner and grep read it.[^owner][^decision]
 
-## Tier and dependencies
+## Dependencies and IO
 
-Pure tier: no IO, and nothing in `R` that the wrapped effect did not already need. `effect` is its only peer and it has no dependency. There is no `node:` import and no `process` read, so `jwt`, `s3` and `http` keep running on Cloudflare workerd through it; the entrypoint test walks every reachable module for both. It sits in the lowest kit layer beside [`source`](source.md).
+No IO, and nothing in `R` that the wrapped effect did not already need. `effect` is its only peer and it has no dependency. There is no `node:` import and no `process` read, so `jwt`, `s3` and `http` keep running on Cloudflare workerd through it; the entrypoint test walks every reachable module for both. It sits in the lowest kit layer beside [`source`](source.md).
 
 A consumer takes it as a **regular dependency**, `workspace:^` (`workspace:*` in the `effected` tool's packages). Two pieces hold module-private state, and neither is a shared-instance contract:
 

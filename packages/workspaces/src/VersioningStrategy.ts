@@ -14,7 +14,8 @@
 // `Publishability.ts` and `ReleaseTag.ts` import `effect` alone.
 
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { WorkspaceDiscoveryKey } from "./internal/discoveryKey.js";
 import { PublishabilityDetector } from "./Publishability.js";
 import type { TagFormatOptions, TagStyle } from "./ReleaseTag.js";

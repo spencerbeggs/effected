@@ -1,4 +1,9 @@
-import { ConfigProvider, Context, Effect, Layer, Option, Schema } from "effect";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { CiName } from "./CiName.js";
 import { detectAgent, detectAgents } from "./internal/agentCi.js";
 import { AGENT_SESSION_RULES, detectAgentSession, sessionOf } from "./internal/agentSession.js";

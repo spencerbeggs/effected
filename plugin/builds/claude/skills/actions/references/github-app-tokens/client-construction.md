@@ -25,8 +25,8 @@ error type didn't really mean "no token configured."
 
 **`GitHubApp.clientLayer` lives on `GitHubApp`, not as a third static on
 `GitHubClient`** (and so do `appClientLayer` and `cachedClientLayer`). This
-follows the general rule for layer-family statics: a
-layer-family static belongs to the module that owns the dependency it
+follows the general rule for layer variants: a
+layer variant belongs to the module that owns the dependency it
 needs, not the module that declares the service. `GitHubApp`'s module is the
 only one in the package importing the JWT-signing library that mints an app
 JWT. Putting `clientLayer` on `GitHubClient` would make every token-only

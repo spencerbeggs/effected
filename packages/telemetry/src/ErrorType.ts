@@ -1,4 +1,5 @@
-import { Cause, Predicate } from "effect";
+import * as Cause from "effect/Cause";
+import * as Predicate from "effect/Predicate";
 
 /** One property of `value`, or `undefined` when `value` is not an object or reading the property throws. */
 const property = (value: unknown, key: string): unknown => {

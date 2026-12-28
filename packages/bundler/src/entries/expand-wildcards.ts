@@ -1,6 +1,9 @@
 import { PackageExports } from "@effected/package-json";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Path, Result } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Result from "effect/Result";
 import { BuildConfigError } from "../errors.js";
 import { declarationExt } from "./ambient-dts.js";
 import { resolveToTypeScript } from "./extract.js";

@@ -46,7 +46,8 @@ describe("@effected/manifest entrypoint", () => {
 		assert.includeMembers(files, ["index.ts", "BundleManifest.ts", "ManifestSource.ts"]);
 		const foreign = files.flatMap((file) =>
 			specifiersIn(codeOf(readFileSync(resolve(SRC, file), "utf8")))
-				.filter((specifier) => !specifier.startsWith("./") && specifier !== "effect")
+				// A core Effect module (`effect/Schema`) counts as effect; a grouped subpath (`effect/http`) does not.
+				.filter((specifier) => !specifier.startsWith("./") && !/^effect(?:\/[A-Z][^/]*)?$/.test(specifier))
 				.map((specifier) => `${file}: ${specifier}`),
 		);
 		assert.deepStrictEqual(foreign, []);

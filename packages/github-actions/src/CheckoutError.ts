@@ -1,5 +1,5 @@
 import { GitCommandError } from "@effected/git";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { withOutputTail } from "./internal/outputTail.js";
 
 /**

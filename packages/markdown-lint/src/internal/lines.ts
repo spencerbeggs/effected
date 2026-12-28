@@ -2,7 +2,7 @@
 // markdownlint hands its rules (after the front matter), blank lines and
 // markdownlint's error-context text.
 
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import type { LintContext } from "../LintContext.js";
 import { LINE_BREAK } from "./line-endings.js";
 

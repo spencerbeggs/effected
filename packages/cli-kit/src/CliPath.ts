@@ -1,5 +1,5 @@
 import { UntrustedText } from "@effected/kit";
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import { sanitize } from "./Fmt.js";
 import { relative, resolve } from "./internal/paths.js";
 

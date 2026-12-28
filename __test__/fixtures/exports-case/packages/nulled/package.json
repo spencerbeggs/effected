@@ -1,0 +1,1 @@
+{ "name": "@effected/nulled", "private": true, "exports": { ".": "./src/main.ts", "./vault": null, "./Index": null, "./deep/*": "./src/deep/*.ts" } }

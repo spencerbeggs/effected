@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /** Characters of captured output `messageWithOutput` renders, from the tail. */
 const MAX_OUTPUT_TAIL_CHARS = 2000;

@@ -1,9 +1,11 @@
 import type { AudienceKind, AudienceShape } from "@effected/env";
 import { Audience, TerminalEnv } from "@effected/env";
-import type { Terminal } from "effect";
-import { Effect, Option, Stdio } from "effect";
 import type { Command } from "effect/cli";
 import { CliConfig, CliError, Command as CommandModule, Flag, GlobalFlag } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Stdio from "effect/Stdio";
+import type * as Terminal from "effect/Terminal";
 import { CliInteractive } from "./CliInteractive.js";
 import { canPrompt } from "./internal/canPrompt.js";
 import { refreshFailureTarget } from "./internal/failureTarget.js";

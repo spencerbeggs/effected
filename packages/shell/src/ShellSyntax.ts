@@ -4,7 +4,7 @@
 // `ShellScript.allCommands` shares.
 
 import { sealSpan } from "@effected/telemetry";
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import { materialize } from "./materialize.js";
 import { ShellScript } from "./ShellScript.js";
 

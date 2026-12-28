@@ -3,8 +3,12 @@
 // `internal/regionMachine.ts`; this module only maps the outcome.
 
 import { sealSpan } from "@effected/telemetry";
-import type { FileSystem, PlatformError } from "effect";
-import { Effect, Path, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { WalkerSyncOps } from "./DescendSync.js";
 import type { RegionOutcome } from "./internal/regionMachine.js";
 import { confineByRegionMachine } from "./internal/regionMachine.js";

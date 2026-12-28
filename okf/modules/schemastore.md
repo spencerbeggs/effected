@@ -30,10 +30,10 @@ sources:
     resource: ../../packages/schemastore/__test__/struct-with-additional.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T19:05:51Z
 x-okfit-integrity:
   generated:
-    body: 93d91907eaee0a93
+    body: 3730fc63bd9b7176
 ---
 
 # @effected/schemastore
@@ -71,7 +71,7 @@ test fixtures, submitting PRs to SchemaStore (the package produces
 artifacts; humans submit), and presentation formatting beyond canonical
 JSON.
 
-## Tier and dependencies: boundary (integrated 2026-08-04 → 2026-09-15)
+## Dependencies and IO (`ajv` was a direct dependency 2026-08-04 to 2026-09-15)
 
 The runtime dependencies are `@effected/files`,
 [`@effected/telemetry`](telemetry.md) (which itself depends only on
@@ -93,7 +93,7 @@ directly ([the retier decision](../decisions/schemastore-retier-to-integrated.md
 now superseded), and 2026-09-15, when the command became the only
 real-engine consumer and the adapter moved out
 ([the engine lives in the effected tool](../decisions/schemastore-engine-lives-in-the-cli.md)).
-A second retier is a fresh decision held to the same two facts, not a
+Taking an engine back is a fresh decision held to the same two facts, not a
 free ride on either.
 
 ## What SchemaStore's contract requires
@@ -771,9 +771,8 @@ recorded probe but a permanent test.[^annotation-tests]
 The bundler's default config carries the narrow
 `{ messageId: "ae-forgotten-export", pattern: "_base" }` suppression for
 the heritage symbols, and `SchemaTarget`'s class/interface merge carries
-a house `biome-ignore lint/suspicious/noUnsafeDeclarationMerging` under
-the statics-only justification recorded in
-[no barrel re-exports](../conventions/no-barrel-re-exports.md#a-sanctioned-grouped-statics-container-is-a-class-not-an-as-const-object).
+a `biome-ignore lint/suspicious/noUnsafeDeclarationMerging` because the class
+holds only statics, so the merge adds nothing to an instance.
 
 [^package-json]: `packages/schemastore/package.json` —
     `@effected/files`, `@effected/semver` and `@effected/telemetry` as the

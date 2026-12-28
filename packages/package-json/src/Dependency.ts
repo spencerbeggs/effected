@@ -7,7 +7,8 @@
 import type { DependencyProtocol } from "@effected/npm";
 import { DependencyKind, DependencySpecifier } from "@effected/npm";
 import type { Range } from "@effected/semver";
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 /**
  * A resolved dependency entry pairing a package name with its version

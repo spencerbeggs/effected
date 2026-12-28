@@ -14,8 +14,11 @@
 import type { GlobPatternOptions } from "@effected/glob";
 import { GlobPattern, GlobPatternError } from "@effected/glob";
 import { sealSpan } from "@effected/telemetry";
-import type { FileSystem, Path } from "effect";
-import { Effect, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import type * as Path from "effect/Path";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { DescendOptions } from "./Descend.js";
 import { DescendError, descend } from "./Descend.js";
 

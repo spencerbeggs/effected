@@ -1,7 +1,8 @@
 import type { FrontmatterCodec, Frontmatter as FrontmatterNode } from "@effected/markdown";
 import { sealSpan } from "@effected/telemetry";
 import { Yaml } from "@effected/yaml";
-import { Effect, Result } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import { FrontmatterDecodeError, FrontmatterEncodeError, FrontmatterFormatMismatchError } from "./Frontmatter.js";
 
 // The primitives the exported codec's Effect forms are built from.

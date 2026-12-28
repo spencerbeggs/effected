@@ -7,7 +7,8 @@
 //
 // Private implementation module — never re-exported from `index.ts`.
 
-import { Schema, SchemaTransformation } from "effect";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 const RawJson = Schema.Record(Schema.String, Schema.Unknown);
 

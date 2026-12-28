@@ -10,15 +10,15 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-03T18:34:21Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: ec7cd72386648351
+    body: 7ad37cfabdfa88c0
 ---
 
 # @effected/mcp
 
-`@effected/mcp` is the `effected-mcp` server, a front end of the [effected tool](../decisions/one-tool-beside-the-libraries.md). It is an application package with no library tier. A consumer installs [`@effected/plugin`](plugin.md), not this package; the MCP boundary library is [`@effected/mcp-kit`](mcp-kit.md) ([the rename](../decisions/carrier-libraries-take-kit-names.md)). The [effected agent plugin](ai-plugin.md) launches it.
+`@effected/mcp` is the `effected-mcp` server, a front end of the [effected tool](../decisions/one-tool-beside-the-libraries.md). It is an application package, not a library. A consumer installs [`@effected/plugin`](plugin.md), not this package; the MCP boundary library is [`@effected/mcp-kit`](mcp-kit.md) ([the rename](../decisions/carrier-libraries-take-kit-names.md)). The [effected agent plugin](ai-plugin.md) launches it.
 
 ## Surface
 

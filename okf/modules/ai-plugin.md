@@ -19,10 +19,10 @@ sources:
     resource: "npm:pluginfinity"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T18:34:18Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 2d88af6ee8822cb8
+    body: 59e94658e4141201
 ---
 
 # ai-plugin
@@ -320,7 +320,7 @@ reads the source.
   `scripts/skill-anchors-core.mjs`.
 
 What no check pins is prose about the kit rather than about the plugin —
-package counts, tier labels and publication status inside the
+package counts and publication status inside the
 `effected-packages` routing map are exactly that class, and re-verifying
 them belongs to a release wave, not a test.
 

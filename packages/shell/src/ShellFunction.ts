@@ -1,7 +1,7 @@
 // A function definition: its name, its span from head to body, and the
 // definition it sits in.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * One function definition of a script, `NAME() body` or `function NAME body`:

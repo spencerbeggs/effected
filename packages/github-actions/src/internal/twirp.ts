@@ -7,10 +7,12 @@
 // reports is about *its* operation, not about HTTP.
 
 import { HttpRedaction } from "@effected/crypto";
-import type { Redacted } from "effect";
-import { Duration, Effect, Schedule } from "effect";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import type { HttpClient } from "effect/http";
 import { HttpClientRequest } from "effect/http";
+import type * as Redacted from "effect/Redacted";
+import * as Schedule from "effect/Schedule";
 import { countingRetries } from "./outbound.js";
 
 /**

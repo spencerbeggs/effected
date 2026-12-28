@@ -50,14 +50,14 @@ environment, or when you want the contract stated before the code. When the
 impl is small and owned by the service, use the **shape-inferred `make` form**:
 
 ```ts
-class UserRepo extends Context.Service<UserRepo>()("UserRepo", {
+export class UserRepo extends Context.Service<UserRepo>()("UserRepo", {
  make: Effect.gen(function* () {
   const config = yield* Config;
   return { getById: (id: string) => Effect.succeed({ id, from: config.url }) };
  }),
-}) {
- static readonly layer = Layer.effect(this, this.make).pipe(Layer.provide(ConfigLayer));
-}
+}) {}
+
+export const layer = Layer.effect(UserRepo, UserRepo.make).pipe(Layer.provide(ConfigLayer));
 ```
 
 - **`make` does NOT auto-generate a layer** — there is no `.Default`; build the
@@ -117,7 +117,7 @@ discharges no requirement.
   on other services **and/or own a scoped resource**. It strips `Scope` from
   `R`, which is why there is **no `Layer.scoped`**: `Layer.effect` over
   `Effect.acquireRelease` *is* the scoped constructor. Both are dual
-  (`Layer.effect(this, this.make)` works).
+  (`Layer.effect(UserRepo, UserRepo.make)` works).
 
 ```ts
 const DatabaseLayer = Layer.effect(Database)(
@@ -129,30 +129,30 @@ const DatabaseLayer = Layer.effect(Database)(
 );
 ```
 
-- **In a layer static, refer to the service as `this`, and read a module-local
-  `make` through an arrow** (`Effect.map(Dep, (dep) => make(dep))`). Naming the
-  class from a `const`-bound class expression, or passing a `make` declared
-  below the class, **throws at import time while typechecking clean**, and the
-  only signal is vitest reporting `0 tests passed`.
+- **Layers are module exports beside the service class**, declared after the
+  class and after every `const` they read. The typecheck reports a direct read
+  of a later `const` or class (TS2448, TS2449), but not a read hidden in a
+  function the layer calls, which **throws at import time while typechecking
+  clean**, and the only signal is vitest reporting `0 tests passed`.
 - **Resolve a dependency in `make` only when it is stable.** A dependency the
   caller is meant to vary is read per call, or `Effect.provideService` around
   the call silently changes nothing.
 - **Name the primary layer `layer`**, never `Default` or `Live`; variants take
-  suffixes (`layerTest`). `Default` is right only for the `index.ts` composite
-  that merges two concept modules, which lives there to avoid an import cycle.
+  suffixes (`layerTest`, `layerWith`). A composite that merges two concept
+  modules lives in its own module, which imports both and exports `layer`.
 
-Before you write a layer static, a `make` that yields a dependency, or a
-composite layer, load
+Before you write a layer, a `make` that yields a dependency, or a composite
+layer, load
 [layer-statics-and-construction.md](./services-layers/layer-statics-and-construction.md):
-the import-time throw it prevents is a false green, not a red test.
+the import-time throw it covers is a false green, not a red test.
 
-**A layer-family static belongs to the module that owns the dependency it
-needs**, not the module that declares the service, and is named for its variant
-(`clientLayer`). **A swappable contract** — an implementation that is a policy
+**A layer variant belongs to the module that owns the dependency it needs**,
+not the module that declares the service, and is named for its variant
+(`layerClient`). **A swappable contract** — an implementation that is a policy
 choice — gets **no ambient default** in the composite (`Layer.mergeAll` is
 last-wins, so a merged default silently beats the consumer's override), and
 ships every implementation **as a value as well as a layer**. Before you place
-a layer static or design a contract with several implementations, load
+a layer variant or design a contract with several implementations, load
 [service-design.md](./services-layers/service-design.md).
 
 ### Composition operators
@@ -238,7 +238,7 @@ const DatabaseLayer = makeDatabaseLayer();
 const AppLayer = Layer.mergeAll(DatabaseLayer, OtherLayer);
 ```
 
-- **A parameterized layer static (`Svc.layer(opts)`) is a factory**, so every
+- **A parameterized layer (`Database.layerWith(opts)`) is a factory**, so every
   call site is a fresh reference.
 - **The symptoms are silent:** two connections to one file, two caches each
   holding half the writes, a `PubSub` whose subscriber sees half the events.
@@ -274,7 +274,7 @@ const DatabaseTest = Layer.mock(Database, {
 **`Layer.mock`'s optionality covers only effect-returning members**: one plain
 member (a sync function, a data property) is required in every mock. **So a
 service shape carries no non-effectful members** — move a pure helper to a
-static or a plain function; never wrap it in `Effect.succeed` to comply. The
+plain exported function; never wrap it in `Effect.succeed` to comply. The
 one exception is a shape that is *entirely* one immutable value, whose double
 is `Layer.succeed`. Keep test wiring close to the production composition: the
 Live/Test difference is one swapped layer at the edge, nothing deeper.
@@ -286,8 +286,8 @@ breaks every existing `Layer.mock` call site, far from the cause.
 ## Additional resources
 
 - [service-shape-types.md](./services-layers/service-shape-types.md) — `Context.Service.Shape`, the indexed `["Service"]` form, why the class instance type is not the shape, pinning a consumer's key, `use`/`useSync`, and the class as an Effect. Load when: a factory returns a service implementation, a parameter takes a consumer's key, or TS2353 names a service class.
-- [layer-statics-and-construction.md](./services-layers/layer-statics-and-construction.md) — the `this` rule and the two import-time TDZ throws, resolving a dependency once versus per call, layer naming, where a composite lives, and the top-level type helpers. Load when: writing a `layer` static or a `make`, or a suite reports `0 tests passed` after a layer change.
-- [service-design.md](./services-layers/service-design.md) — `Layer.mock`'s `PartialEffectful` split and the no-plain-members rule, `dual` on pure classes, the value-only service, layer statics in the dependency's module, swappable contracts, and overloaded call signatures for a literal option that narrows a member's error channel. Load when: designing a service shape, adding a member to one, a contract has several implementations, or an opt-in option should narrow what a member can fail with.
+- [layer-statics-and-construction.md](./services-layers/layer-statics-and-construction.md) — declaration order and the import-time TDZ throw the typecheck misses, resolving a dependency once versus per call, layer naming, where a composite lives, and the top-level type helpers. Load when: writing a layer or a `make`, or a suite reports `0 tests passed` after a layer change.
+- [service-design.md](./services-layers/service-design.md) — `Layer.mock`'s `PartialEffectful` split and the no-plain-members rule, `dual` on exported functions, the value-only service, layer variants in the dependency's module, swappable contracts, and overloaded call signatures for a literal option that narrows a member's error channel. Load when: designing a service shape, adding a member to one, a contract has several implementations, or an opt-in option should narrow what a member can fail with.
 - [memoization.md](./services-layers/memoization.md) — the `MemoMap` nesting rule, the resource-count probes, the symptoms, the discipline, and `Layer.fresh` with a per-run cell worked through. Load when: a resource is built twice, state splits in two, or a layer holds per-run state.
 - [platform-capabilities.md](./services-layers/platform-capabilities.md) — which contracts core declares, what `NodeServices.layer` provides, the `@stability unstable` note, and the require-in-R rules. Load when: a library needs IO, a subprocess, a terminal or crypto.
 - [edge-cases.md](./services-layers/edge-cases.md) — split graphs and counting copies in a bundle, sync facades, heterogeneous requirement unions, an option typed to accept any layer, and a key over a wider shape with the `NoInfer` form. Load when: "service not provided" in a graph that provides it, a sync facade, a collection of generic values, an option or parameter that takes a caller's layer, or a factory that takes a consumer's key.

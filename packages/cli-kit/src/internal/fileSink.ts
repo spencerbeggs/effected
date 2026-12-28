@@ -1,6 +1,15 @@
 import { CommandNeutralizer } from "@effected/github-commands";
-import type { LogLevel, Scope } from "effect";
-import { Cause, Console, Effect, Exit, Fiber, FileSystem, Logger, Path, Queue } from "effect";
+import * as Cause from "effect/Cause";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import * as Logger from "effect/Logger";
+import type * as LogLevel from "effect/LogLevel";
+import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
+import type * as Scope from "effect/Scope";
 import { sanitize } from "../Fmt.js";
 import { formatNdjson, passes } from "./diagnostics.js";
 

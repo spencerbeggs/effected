@@ -11,7 +11,7 @@
 // identical (same field names, types, optionality and semantics) so consumer
 // code can be written once over "a document codec's Edit/Range/Path".
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * A range within a JSONC document, expressed as a zero-based character

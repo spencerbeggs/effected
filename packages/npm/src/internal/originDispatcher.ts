@@ -11,7 +11,8 @@
 
 import { Agent, Dispatcher, ProxyAgent } from "@effect/platform-node/Undici";
 import type { NpmConfig, NpmRegistryTls } from "@effected/npm";
-import { Option, Redacted } from "effect";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 
 /** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
 const NUL = String.fromCodePoint(0);

@@ -5,7 +5,9 @@
 // stack.
 
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Graph, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Graph from "effect/Graph";
+import * as Schema from "effect/Schema";
 import { PackageNotFoundError } from "./WorkspaceDiscovery.js";
 import { WorkspacePackage } from "./WorkspacePackage.js";
 

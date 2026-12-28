@@ -13,7 +13,9 @@ import {
 	TableRow,
 	Text,
 } from "@effected/markdown";
-import { Result, Schema, SchemaAST } from "effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SchemaAST from "effect/SchemaAST";
 
 /**
  * A heading level GitHub renders, `1` through `6`.

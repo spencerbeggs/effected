@@ -5,8 +5,8 @@ Pattern: [design patterns](../../effect-cli-and-mcp/references/design-patterns.m
 Platform-free primitives shared by every front end of an Effect v4 tool: carrier
 distribution identity, a remediation shape, never-throwing error text, launch-context resolution, a
 one-permit lane and scoped restores for process-global state, and
-transport-neutral process crash guards (`./guard`). Pure
-tier: `effect` is the only peer, and the pure `@effected/source` and `@effected/telemetry`
+transport-neutral process crash guards (`./guard`). No IO:
+`effect` is the only peer, and `@effected/source` and `@effected/telemetry`
 the only regular dependencies — no
 `process`, no `node:` import, no platform package, not even as a devDependency
 edge into `src/`. What touches the process (`ProcessScope`) takes it as an

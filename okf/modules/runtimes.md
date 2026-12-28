@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: bc8d5a2a08812817
+    body: 02904b82d9a02c6f
 ---
 
 # runtimes
@@ -34,13 +34,13 @@ The library and its CLI live in different repositories, deliberately. A
 `runtime-resolver` binary ships from the external `runtime-resolver`
 repository against the published `@effected/runtimes`; nothing in this
 workspace builds it. A CLI needs `@effect/platform-node`, an
-integrated-tier dependency, and keeping the binary out is what keeps that
+external dependency, and keeping the binary out is what keeps that
 dependency out of this library's own consumers — the library reaches the
 consuming applications, the binary does not.
 
-## Tier and dependencies
+## Dependencies and IO
 
-Boundary tier. IO goes entirely through `effect`-core abstractions; the
+IO goes entirely through `effect`-core abstractions; the
 consumer provides the platform layer at the edge. `peerDependencies` is
 `effect` alone; `dependencies` is `@effected/semver`
 (`packages/runtimes/package.json`), for all version math, and

@@ -1,7 +1,7 @@
 ---
 type: Decision
-title: A second published entrypoint is a measured cost, not a convenience
-description: A package adds a subpath export only when a structural test proves an unbundled consumer would otherwise pay to load a part of the graph it never touches.
+title: A special entry is a measured cost, not a convenience; a module subpath needs no case
+description: 'Every module of a converted package has its own subpath under "./*", which is what spares an unbundled consumer the rest of the graph; a lowercase special entry is added only when a structural test proves the main entry stays clear of what it holds.'
 status: stable
 tags:
   - bundle
@@ -21,14 +21,14 @@ sources:
     resource: ../../packages/mcp-kit/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T00:36:12Z
+  at: 2026-12-28T19:50:38Z
 x-okfit-integrity:
   generated:
-    body: daed734d0e5d1a7b
+    body: 8ca96b20226202ec
   verified:
     by: human:spencer
-    at: 2026-12-02T00:23:24Z
-    content: 0197cae0a65e0656
+    at: 2026-12-28T16:40:17Z
+    content: acfdd50a1516673a
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -40,9 +40,11 @@ verified:
     at: 2026-11-02T17:04:46Z
   - by: human:spencer
     at: 2026-12-02T00:23:24Z
+  - by: human:spencer
+    at: 2026-12-28T16:40:17Z
 ---
 
-# A second published entrypoint is a measured cost, not a convenience
+# A special entry is a measured cost, not a convenience; a module subpath needs no case
 
 ## Context
 
@@ -70,9 +72,17 @@ questions:
 
 ## Decision
 
-A subpath entrypoint is the only mechanism that makes a heavy, optional
-part of a package cost zero for the consumers that do not use it, and it
-is justified by measurement rather than preference. `schema-org` split
+**A module subpath needs no justification.** A converted package declares
+`"./*"`, so each module has a subpath, and an unbundled consumer that imports
+one loads that module's graph and no other. See
+[the module shape](../conventions/module-shape.md). A package whose
+`package.json` has no `"./*"` export is not converted, and there the rule below
+applies to every subpath it adds.
+
+**A special entry does.** This is a lowercase key such as `./testing` or
+`./node`. A subpath is the only mechanism that makes a heavy, optional
+part of a package cost zero for the consumers that do not use it, and a special
+entry is justified by measurement rather than preference. `schema-org` split
 `./validate` because the vocabulary table behind it is raw bytes an
 graph-only consumer would otherwise load on every import — the raw
 figure is the one that matters, not the gzip figure, because parse cost
@@ -88,12 +98,12 @@ production importer of `App` must never load; see
 [app's test layer lives behind ./testing](app-testing-entrypoint.md).
 `mcp-kit`'s `./node` is the same mechanism for a Node-only capability: it
 carries `StdioCapture`, whose `node:async_hooks` and `node:stream` imports
-the boundary-tier root must never load; see
+the package's root must never load; see
 [`@effected/mcp-kit` ships `StdioCapture` behind `./node`](mcp-node-subpath.md).
 
 The wiring is three parts:
 
-1. One extra `exports` key, for example `"./validate": "./src/conformance-entry.ts"`.
+1. One explicit `exports` key, for example `"./validate": "./src/conformance-entry.ts"`.
 2. One entry file beside `src/index.ts`, re-exports only, carrying a
    `@packageDocumentation` block stating why the split exists. It is a source
    file of its own: with per-module declarations two keys cannot name one file.
@@ -102,9 +112,15 @@ The wiring is three parts:
    [per-module declarations](per-module-declarations-are-the-kit-default.md)
    let the two entries share the types they both name.
 
-A type named by the second entrypoint's signatures should be exported
-**from that entrypoint**, so a consumer of the subpath can name it from where it
-imports. The kit's build does not enforce this: a type the root exports is the
+In a package that is not converted, a type named by the second entrypoint's
+signatures should be exported **from that entrypoint**, so a consumer of the
+subpath can name it from where it imports. In a converted package an entry file
+holds only `export * as X` lines
+([the re-export rule](../conventions/no-barrel-re-exports.md)), so a type is
+reached through the namespace of the module that declares it, and no entry
+re-exports a type or a value by name.
+
+The rest holds for every package. The kit's build does not enforce this: a type the root exports is the
 same declaration through either entry, and API Extractor's `ae-forgotten-export`
 for it is recorded as suppressed. A type that **no** entry exports is still an
 error under CI. A package that sets `declarations = "rollup"` keeps the stricter
@@ -116,8 +132,12 @@ value re-export is required and is the honest cost of the split. Record which
 one it is and why, at the re-export site.
 
 The corollary is a test obligation: review cannot enforce a reachability
-boundary, so a package with a split ships a structural test asserting it,
-with a positive control — assert that the light entrypoint's transitive
+boundary. Two root gates hold main entries clear of Node-only modules
+(`__test__/main-entry-runtime.test.ts`) and of optional peers and heavy
+dependencies (`__test__/index-reach.test.ts`), except the packages each gate
+lists as known or exempt. `workspaces` is one of the known ones. For any other
+boundary, a package with a split ships a structural test asserting it, with a
+positive control — assert that the light entrypoint's transitive
 module graph excludes the heavy module, and that the heavy entrypoint's
 graph includes it, so a test that has quietly stopped resolving anything
 fails instead of passing vacuously. Walker, app and mcp each carry theirs in
@@ -145,13 +165,13 @@ the naming trap a subpath walks into on a case-insensitive filesystem.
 - **Ship everything from `.` and rely on `sideEffects: false`.** Rejected
   because it only helps a bundled consumer; an unbundled Node consumer
   still pays for the whole graph on any import.
-- **Split every package defensively.** Rejected as unmeasured cost: a
-  subpath is justified only when a measured, heavy, optional part of the
+- **Add special entries defensively.** Rejected as unmeasured cost: one is
+  justified only when a measured, heavy, optional part of the
   graph exists — most packages have no such part.
 
 ## Consequences
 
-A package considering a split must first measure the raw byte cost of
+A package considering a special entry must first measure the raw byte cost of
 the candidate module and write the reachability test before adding the
 `exports` key, not after.
 

@@ -1,4 +1,6 @@
-import { Effect, Record, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
+import * as Schema from "effect/Schema";
 import { VALIDATION_WARNINGS } from "../action/validation-codes.js";
 
 // Every `title`, `description`, `default` and `examples` below is editor

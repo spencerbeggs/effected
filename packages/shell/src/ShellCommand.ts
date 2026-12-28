@@ -3,7 +3,8 @@
 // unwrap the wrappers that run another command, and read the command name
 // only when it is a literal.
 
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { splitEnvString } from "./internal/envSplit.js";
 import { NO_VARS, SHELL_RESERVED_WORDS, removeContinuations } from "./internal/raw.js";
 import type { ShellAssignmentBuiltin } from "./ShellAssignmentBuiltin.js";

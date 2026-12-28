@@ -1,5 +1,5 @@
-import { Stream } from "effect";
 import { ChildProcess } from "effect/process";
+import * as Stream from "effect/Stream";
 import { REDACTED, credentialSegments, maskSecrets, maskUserinfoAnywhere } from "./internal/redact.js";
 import { redactRemoteText, remoteSecrets } from "./internal/redactRemote.js";
 

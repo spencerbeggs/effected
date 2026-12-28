@@ -4,7 +4,7 @@
 // can serve it without loading `WorkspacePackage`, whose module reaches the
 // glob, lockfile and package.json packages.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * The `publishConfig` fields workspace tooling reads.

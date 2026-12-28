@@ -1,5 +1,10 @@
-import type { LogLevel } from "effect";
-import { Config, Effect, Layer, Option, References, Tracer } from "effect";
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import type * as LogLevel from "effect/LogLevel";
+import * as Option from "effect/Option";
+import * as References from "effect/References";
+import * as Tracer from "effect/Tracer";
 
 const LEVELS: ReadonlyMap<string, LogLevel.LogLevel> = new Map<string, LogLevel.LogLevel>([
 	["all", "All"],

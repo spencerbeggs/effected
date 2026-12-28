@@ -1,7 +1,7 @@
 # @effected/engine
 
 The `effected` tool's shared logic, consumed by `@effected/cli` and
-`@effected/mcp`. Application package, no library tier. (The cross-front-end
+`@effected/mcp`. An application package, not a library. (The cross-front-end
 primitives library, which this builds on, is `@effected/kit`.)
 
 ## Import

@@ -1,5 +1,8 @@
-import type { PlatformError } from "effect";
-import { Data, Effect, Ref, Stream } from "effect";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import type * as PlatformError from "effect/PlatformError";
+import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
 
 /**
  * Raised when a captured stream exceeds its byte budget.

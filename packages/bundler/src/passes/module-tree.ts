@@ -1,5 +1,7 @@
-import type { FileSystem } from "effect";
-import { Effect, Option, Path } from "effect";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import type { Plugin } from "rolldown";
 import { packageNameOf } from "../dts/bundled-siblings.js";
 import { packageOwnerOf } from "../internal/package-owner.js";

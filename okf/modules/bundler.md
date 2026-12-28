@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/bundler"
-description: "The kit's build pipeline as an integrated library: package and GitHub Action builds, API Extractor and the bundle.json schema, SEA executables, the issues.json report and the build journals, returned as typed results that the effected tool's engine wraps for its two front ends."
+description: "The kit's build pipeline as a library: package and GitHub Action builds, API Extractor and the bundle.json schema, SEA executables, the issues.json report and the build journals, returned as typed results that the effected tool's engine wraps for its two front ends."
 status: draft
 x-okfit-kind: package
 resource: ../../packages/bundler
@@ -39,10 +39,10 @@ sources:
     title: "The link check"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T01:31:50Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 3ca376ab09a9a18a
+    body: 944a57c329c9e2c3
 ---
 
 # @effected/bundler
@@ -53,9 +53,9 @@ x-okfit-integrity:
 
 It exists to end a loop. The kit built with a tool that depended on the kit, so an Effect minor advance had to pass through a kit release, two builder releases and a tsdoctor release before the kit could build on it.[^spec] `@savvy-web/rspress-builder` is not ported, because the [website](website.md) is frozen.
 
-## Tier and dependency posture
+## Dependency posture
 
-[Integrated tier](../glossary/library-tier.md): it imports tsdown, rolldown, `rolldown-plugin-dts`, `@microsoft/api-extractor` and `@tsdown/exe` at runtime. It stands on kit libraries rather than hand-rolling what they own, among them [`config-file`](config-file.md) and [`toml`](toml.md) for its config and [`jsonl`](jsonl.md) for its journals.
+It imports tsdown, rolldown, `rolldown-plugin-dts`, `@microsoft/api-extractor` and `@tsdown/exe` at runtime. It stands on kit libraries rather than hand-rolling what they own, among them [`config-file`](config-file.md) and [`toml`](toml.md) for its config and [`jsonl`](jsonl.md) for its journals.
 
 - [`@effected/changesets`](changesets.md) is a `workspace:*` dependency, published exact, and so is this package under [`@effected/engine`](engine.md), per [the pin chain](../conventions/peer-dependency-discipline.md#cross-effected-dependencies).
 - `effect` is a peerDependency from `catalog:effected:peers` with a devDependency from `catalog:effected`, like every kit package; the systems bundler's regular-dependency choice is not carried over, because [the one-resolved-effect-copy rule](../conventions/one-resolved-effect-copy.md) needs the consumer's copy.
@@ -207,7 +207,7 @@ The edge this leaves: **a sibling's public function whose return type its entry 
 - **A chunk is marked whole or not at all.** One that holds an excluded module or another package's, or that has a source map, keeps every byte, and so does one the parser refuses. Loose files are never marked. So in a dual rollup build, whose `.cjs` is one file per entry, one excluded module leaves the whole `.cjs` unmarked.
 - **The hazard is a call that binds a value and also changes something else,** such as `const registry = Object.assign(shared, { x })`. The mark says dropping it is safe. Such a module belongs in `exclude`.
 - **An `exclude` that names no module the build wrote warns `pure-calls-exclude-unmatched`,** once per build.
-- **The marks have limits.** esbuild, and rolldown with `minify` off, keep a `Schema.Class` whose fields read `Schema.X`, because a property read may run code. An esbuild consumer gains from a subpath import and not from a root index of `export * as X`. Minified rolldown output keeps the comments of what it retains; [the measurement](../measurements/per-module-declarations-build-time.md) has the sizes.
+- **The marks have limits.** esbuild keeps an unused class that has a computed member key such as `[Equal.symbol]`, and all that the class uses, whatever marks the pass writes; [the measurement](../measurements/esbuild-keeps-unused-schema-classes.md) has the forms tried. It also keeps a `Schema.Class` whose fields read `Schema.X` when `Schema` comes from the `effect` root, because a property read may run code. rolldown with `minify` off keeps one when Effect is external, however `Schema` is imported. An esbuild consumer gains from a subpath import and not from a root index of `export * as X`. Minified rolldown output keeps the comments of what it retains; [the build measurement](../measurements/per-module-declarations-build-time.md) has the sizes.
 
 ## Exports the declaration pass typed any
 

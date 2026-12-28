@@ -1,4 +1,6 @@
-import type { Graph, Option, Result } from "effect";
+import type * as Graph from "effect/Graph";
+import type * as Option from "effect/Option";
+import type * as Result from "effect/Result";
 import type { FactFailure } from "./FactFailure.js";
 import { labelOf, makeGraph, nodeIdOf, set } from "./internal/graph.js";
 

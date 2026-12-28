@@ -1,7 +1,9 @@
 import { ConstantTime, Hmac } from "@effected/crypto";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema } from "effect";
 import type { Mac } from "effect/crypto";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { Attr } from "./internal/telemetry.js";
 import { annotateOutcome, readHeader, readRawHeader, reject } from "./internal/verify.js";
 import type { WebhookRequest } from "./WebhookRequest.js";

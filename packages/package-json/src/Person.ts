@@ -12,7 +12,10 @@
 // object form land in `rest` and flatten back on encode, instead of being
 // silently dropped.
 
-import { Effect, Option, Schema, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 const parsePersonString = (input: string): Person => {
 	const emailMatch = input.match(/<([^>]+)>/);

@@ -1,6 +1,7 @@
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result } from "effect";
 import { Digest } from "effect/crypto";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import type { DriftDecision } from "./DriftDecision.js";
 import { DriftApply, DriftDetected, DriftUnchanged } from "./DriftDecision.js";
 import { FingerprintError } from "./FingerprintError.js";

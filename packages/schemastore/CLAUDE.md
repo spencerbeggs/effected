@@ -10,7 +10,7 @@ change classification, and the validation **contracts** — `SchemaValidator`
 each is `@effected/engine/schema`'s `AjvValidator` and
 `AjvInstanceValidator`.
 
-Tier: **boundary**. The runtime dependencies are `@effected/semver`,
+The runtime dependencies are `@effected/semver`,
 `@effected/files` and `@effected/telemetry`; `effect` is the peer. All IO lives in `src/SchemaFile.ts` over core
 `FileSystem`/`Path` required in `R`; every other module is pure — keep it
 that way. **No ajv here, ever** — an application that imports this package
@@ -21,7 +21,7 @@ at runtime (for `HostedSchema`) must never pull an engine into its install.
 Durable knowledge lives in `okf/`, not here. Start at `okf/modules/schemastore.md`
 and follow its links; load the specific concept a task needs:
 
-- Design, module surface, scope fence, tier history, annotation admission,
+- Design, module surface, scope fence, dependency history, annotation admission,
   versioning grammar, `defineConfig`/`HostedSchema`, the pipeline's two
   policies, and the test layout → `okf/modules/schemastore.md` — Load when:
   changing an emitted shape, the versioning grammar, the config contract

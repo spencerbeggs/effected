@@ -2,7 +2,7 @@
 // domain-named `kind` discriminant. Nothing here is expanded: an expansion is
 // a marked part with its source span, and its body is opaque text.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { removeDoubleQuoteEscapes } from "./internal/raw.js";
 
 /**

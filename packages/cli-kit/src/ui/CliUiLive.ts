@@ -2,23 +2,21 @@
 import type * as Cli from "@effected/cli-kit";
 import { Audience, TerminalEnv } from "@effected/env";
 import { CommandNeutralizer } from "@effected/github-commands";
-import type { Console } from "effect";
-import {
-	Cause,
-	Clock,
-	Duration,
-	Effect,
-	Exit,
-	Fiber,
-	Option,
-	PubSub,
-	Pull,
-	Queue,
-	Schedule,
-	Scheduler,
-	Scope,
-	Stream,
-} from "effect";
+import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
+import type * as Console from "effect/Console";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
+import * as Pull from "effect/Pull";
+import * as Queue from "effect/Queue";
+import * as Schedule from "effect/Schedule";
+import * as Scheduler from "effect/Scheduler";
+import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import type { FunctionComponent, ReactElement, ReactNode } from "react";
 import { CliInteractive } from "../CliInteractive.js";
 import { CliLinks } from "../CliLinks.js";

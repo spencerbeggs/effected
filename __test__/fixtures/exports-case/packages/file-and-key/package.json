@@ -1,0 +1,1 @@
+{ "name": "@effected/file-and-key", "private": true, "exports": { ".": "./src/index.ts", "./Node": "./src/other.ts" } }

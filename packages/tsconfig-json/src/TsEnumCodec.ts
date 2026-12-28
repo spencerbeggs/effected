@@ -41,7 +41,7 @@
 //     `encodeCompilerOptions({ target: "es2023", strict: true, lib: ["esnext"] })`
 //     → `{ target: 10, strict: true, lib: ["lib.esnext.d.ts"] }`.
 
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import type { CompilerOptions } from "./CompilerOptions.js";
 
 /**

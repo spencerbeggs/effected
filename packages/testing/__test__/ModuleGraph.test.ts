@@ -70,6 +70,31 @@ describe("ModuleGraph.walk", () => {
 		assert.deepStrictEqual(ModuleGraph.specifiers(text, { typeImports: false }), ["node:os", "node:fs"]);
 	});
 
+	it("reports a core Effect module as effect, and a grouped or nested subpath as written", () => {
+		const files = {
+			"/p/index.js": 'import * as Schema from "effect/Schema";\nexport * from "./a.js";',
+			"/p/a.js": 'import * as Effect from "effect/Effect";\nimport { pipe } from "effect";',
+		};
+		assert.deepStrictEqual(walk(files).packages, ["effect"]);
+		assert.deepStrictEqual(
+			walk(files).imports.get("/p/index.js"),
+			["effect/Schema", "./a.js"],
+			"imports stay as written",
+		);
+		const wider = {
+			...files,
+			"/p/a.js":
+				'import "effect/http";\nimport "effect/unstable/Http";\nimport "effect/ui/html";\nimport "effect-x/Schema";',
+		};
+		assert.deepStrictEqual(walk(wider).packages, [
+			"effect",
+			"effect-x/Schema",
+			"effect/http",
+			"effect/ui/html",
+			"effect/unstable/Http",
+		]);
+	});
+
 	it("throws for a relative import it cannot read, so a broken link never reads as clean", () => {
 		assert.throws(() => walk({ "/p/index.js": 'import "./missing.js";' }), /missing\.js/);
 	});

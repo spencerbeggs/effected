@@ -23,10 +23,10 @@ sources:
     title: "Membership, the exact Effect-family entries and families, the owner-scoped pins, the build chain, the absence of any peer rule and the one consumer catalog"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T18:03:48Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 6c6313eb59c6b30a
+    body: 34516e3f359880b7
 ---
 
 # pnpm-plugin-effected
@@ -35,7 +35,7 @@ x-okfit-integrity:
 
 `@effected/pnpm-plugin-effected` is the kit's [companion](../glossary/companion-package.md) package: published and installable, but not a library. It is a pnpm **config dependency** (installed through `configDependencies`, not as a normal dependency) that centralizes the versions a consumer builds against. Installing it gives a workspace one catalog, `effected`, for what code runs on and what it builds with, and a set of `overrides` that pin the Effect family on the kit's own edges.
 
-Nothing can depend on this package, since there is nothing to import and nothing to call, so tier does not apply. It publishes with the kit on the release gate like every other package. **Installing it is optional for the consumer**, who can pin Effect by hand, but shipping it is not optional for the release.
+Nothing can depend on this package, since there is nothing to import and nothing to call. It publishes with the kit on the release gate like every other package. **Installing it is optional for the consumer**, who can pin Effect by hand, but shipping it is not optional for the release.
 
 It replaces `@effected/pnpm-plugin-effect` and continues that package's version line; the old name gets no further release. Why one catalog, and why the rename came with it: [consumers see one catalog](../decisions/consumer-catalog-fold.md). Why it is also declared as one: [the one declared effected catalog](../decisions/one-declared-effected-catalog.md). Why the build chain lives in it too: [the build chain is folded into the effected catalog](../decisions/build-chain-catalog-fold.md).
 

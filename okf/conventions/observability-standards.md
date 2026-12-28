@@ -64,10 +64,10 @@ sources:
     resource: ../../packages/telemetry/src/SpawnMetrics.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T05:07:20Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: cb31d8d8ec6b9f85
+    body: 092d1922105dec3e
 ---
 
 # Observability standards
@@ -87,7 +87,7 @@ The outbound HTTP helpers live in an HTTP package instead: [`@effected/http`](..
 HTTP family's recording rule (`HttpMetrics`) and the client that sends no
 trace context (`HttpTracing.withoutPropagation`), because every package that
 calls a third party over core's `HttpClient` needs the same two and their
-copies drifted. It is boundary tier with `effect` as its only peer and no
+copies drifted. It has `effect` as its only peer and no
 `node:` import, so `jwt` and `s3` still run on workerd through it. The
 instruments themselves stay each package's own. See
 [outbound HTTP helpers live in `@effected/http`](../decisions/outbound-http-helpers-in-http.md).[^owner-ruling-http]

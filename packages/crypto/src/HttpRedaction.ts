@@ -1,5 +1,6 @@
-import { Option, Predicate } from "effect";
 import { Headers, HttpBody, HttpClientError, HttpClientRequest, HttpClientResponse, UrlParams } from "effect/http";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 
 /**
  * The value written in place of a sensitive header or query parameter.

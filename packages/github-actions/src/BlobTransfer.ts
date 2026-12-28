@@ -1,5 +1,5 @@
-import type { Effect } from "effect";
-import { Schema } from "effect";
+import type * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 /**
  * Raised when bytes could not be moved to or from a signed blob url.

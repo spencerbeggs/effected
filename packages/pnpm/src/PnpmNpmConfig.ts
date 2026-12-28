@@ -9,8 +9,11 @@
 import type { NpmConfigSource } from "@effected/npm";
 import { NpmConfig, NpmConfigError } from "@effected/npm";
 import { sealSpan } from "@effected/telemetry";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Path, Result } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Result from "effect/Result";
 import type { LinesResult } from "./internal/pnpmNpmrc.js";
 import { environmentCredentialLines, expandPlaceholders, npmrcLines, overlayLines } from "./internal/pnpmNpmrc.js";
 import type { PnpmSettings, PnpmSettingsLoadOptions } from "./PnpmSettings.js";

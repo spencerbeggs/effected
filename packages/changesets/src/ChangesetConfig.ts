@@ -1,6 +1,10 @@
 import { sealSpan } from "@effected/telemetry";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Path, Schema, SchemaGetter } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
+import * as SchemaGetter from "effect/SchemaGetter";
 import { ChangesetConfigError } from "./errors.js";
 
 const Groups = Schema.Array(Schema.Array(Schema.String));

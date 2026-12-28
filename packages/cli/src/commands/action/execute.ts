@@ -4,8 +4,10 @@
 import { CliRuntime } from "@effected/cli-kit";
 import type { ActionRunDeps, ActionRunProgress } from "@effected/engine/build";
 import { sealSpan } from "@effected/telemetry";
-import type { Option } from "effect";
-import { Console, Effect, Schema } from "effect";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import type * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { fromAction, initialAction, reduceAction } from "../../render/from/action.js";
 import { directoryName } from "../../render/paths.js";
 import { runLive } from "../live.js";
