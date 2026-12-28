@@ -147,7 +147,7 @@ Effect.runPromise(program.pipe(Effect.provide(SignerLayer))).then(console.log);
 // SigstoreBundle: { mediaType, verificationMaterial, dsseEnvelope }
 ```
 
-Signing uses WebCrypto and the `HttpClient` you provide, so it runs on any runtime that has both. One `sign` takes at most 60 seconds, retries included. `SigstoreSigner.layerWith` changes that with `timeout`, and points the signer at another Sigstore instance with `fulcioBaseUrl` and `rekorBaseUrl`: `https://fulcio.sigstage.dev` and `https://rekor.sigstage.dev` are the staging one.
+Signing uses WebCrypto and the `HttpClient` you provide, so it runs on any runtime that has both. A lost connection and a 5xx, 408 or 429 answer are retried twice. One `sign` takes at most 60 seconds, retries included, and that limit is what ends a request that hangs. `SigstoreSigner.layerWith` changes that with `timeout`, and points the signer at another Sigstore instance with `fulcioBaseUrl` and `rekorBaseUrl`: `https://fulcio.sigstage.dev` and `https://rekor.sigstage.dev` are the staging one.
 
 The request to Fulcio carries the identity token, so no redirect is followed. Do not provide a client wrapped in `HttpClient.followRedirects`: it would send the token wherever an answer names. Over `fetch`, options such as a proxy's dispatcher belong in the `FetchHttpClient.RequestInit` where `sign` runs: options provided to the client's own layer alone are replaced by the ones that stop redirects.
 

@@ -162,8 +162,9 @@ followed: one fails the step. Do not provide a client wrapped in
 names. Over `fetch`, options such as a proxy's dispatcher belong in the
 `FetchHttpClient.RequestInit` where `sign` runs: options provided to the
 client's own layer alone are replaced by the ones that stop redirects. A lost
-connection or a 5xx is retried twice, a refusal's body is read for at most 3
-seconds, and neither request opens a client span or sends a trace header.
+connection, a 5xx, a 408 or a 429 is retried twice, and `timeout` ends a request
+that hangs. A refusal's body is read for at most 3 seconds, and neither request
+opens a client span or sends a trace header.
 
 **A bundle signed without a log has NO `tlogEntries` key at all.** Protobuf JSON
 omits empty repeated fields, so with `transparencyLog: false` there is no

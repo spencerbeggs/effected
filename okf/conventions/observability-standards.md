@@ -64,10 +64,10 @@ sources:
     resource: ../../packages/telemetry/src/SpawnMetrics.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T20:44:03Z
+  at: 2026-12-28T21:05:23Z
 x-okfit-integrity:
   generated:
-    body: 69317988bf35c58f
+    body: 7d7a82ab246c9533
 ---
 
 # Observability standards
@@ -263,8 +263,8 @@ None of those packages, `sbom` included, sends trace context. Each wraps its cli
 `HttpClient.TracerPropagationEnabled` off on every request it sends, so no
 `traceparent` or `b3` header carries the process's trace and span ids to a
 third-party host. Core ships no client combinator for the reference, so the
-transform is written once there, never inlined. The client span is still
-recorded locally.[^effect-http-client]
+transform is written once there, never inlined. For the others, the
+client span is still recorded locally.[^effect-http-client]
 
 Define a traced operation with `Effect.fn("effected.<segment>.<Module>.<operation>")(function* () { ... })`
 rather than a function returning an anonymous `Effect.gen`, which loses

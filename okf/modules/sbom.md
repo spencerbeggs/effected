@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T20:44:03Z
+  at: 2026-12-28T21:05:23Z
 x-okfit-integrity:
   generated:
-    body: d1a31f9018161198
+    body: e6f67d43bf13748a
 ---
 
 # sbom
@@ -206,12 +206,25 @@ v0.3 bundle that holds it does not verify.
 
 A request body holds the identity token (Fulcio) or the whole signed payload
 (Rekor), so both clients go through one transport that keeps neither in a
-failure. It writes each failure itself, keeps a refusal's message only when
-it echoes nothing that was sent (plain, base64 or base64url), and gives a
-refusal's body 3 seconds before reporting the status alone. It retries a lost
-connection or a 5xx twice, refuses redirects, sends no trace context and runs
-with tracing off, so no core client span holds the request. It records the
+failure. It writes each failure itself, and gives a refusal's body 3 seconds
+before reporting the status alone. A refusal's message is dropped when it
+repeats the identity token or a whole segment of it (Fulcio), or the signed
+payload (Rekor), as text, base64, base64url or hex; a part of a segment, or
+another encoding, is not recognized. The transport refuses redirects, sends no
+trace context and runs with tracing off, so no core client span holds the
+request. It records the
 [outbound HTTP metric family](../conventions/observability-standards.md).
+
+Retries cover fast failures: a lost connection, a 5xx, a 408 or a 429 is
+retried twice. A hang is ended by `timeout` and is not retried.
+
+### What is checked in the answers
+
+The certificate Fulcio returns must be for the generated key: its DER has to
+hold the key's SubjectPublicKeyInfo, and it is capped at 16 KiB. This is a
+byte search and not an X.509 parse. The log entry Rekor returns is not matched
+to the envelope that was sent, as in `@sigstore/sign`; a verifier catches a
+mismatch.
 
 The redirect rule has two limits a caller can cross, and the signer's TSDoc
 states both: a client wrapped in core's `HttpClient.followRedirects`, and
@@ -284,8 +297,9 @@ so declining the object-model library costs no conformance confidence.
 The NTIA suite's discriminating direction is the negative case: a
 validator that returns satisfied unconditionally passes every positive
 test. `SigstoreSigner.staging.e2e.test.ts` signs against Sigstore *staging* to
-catch upstream protocol drift, and is skipped unless
-`SIGSTORE_STAGING_OIDC_TOKEN` is set. No secrets appear in spans or failures:
+catch upstream protocol drift. It proves acceptance by Fulcio and Rekor and
+does not verify the bundle, and it is skipped unless `SIGSTORE_STAGING_E2E=1`
+and `SIGSTORE_STAGING_OIDC_TOKEN` are both set. No secrets appear in spans or failures:
 the identity token stays `Redacted` until the Fulcio client opens it, for the
 subject the proof of possession signs, the request body, and the check of a
 refusal's text.

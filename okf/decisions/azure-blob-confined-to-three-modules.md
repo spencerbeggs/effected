@@ -9,7 +9,7 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T20:44:03Z
+  at: 2026-11-16T17:04:15Z
 verified:
   - by: human:spencer
     at: 2026-10-09T16:29:07Z
@@ -17,7 +17,7 @@ verified:
     at: 2026-10-13T21:42:59Z
 x-okfit-integrity:
   generated:
-    body: b6a36a4745dcaf01
+    body: 20aebaee50585407
   verified:
     by: human:spencer
     at: 2026-10-13T21:42:59Z
@@ -84,7 +84,8 @@ include the helper's importers, defeating the point.
 
 ## Consequences
 
-Every heavy edge here — Azure, `markdown` and `npm` — remains a **declared dependency** of the package
+Every heavy edge here — Azure, `markdown`, `npm`, and through `sbom` the
+Sigstore stack — remains a **declared dependency** of the package
 regardless of the confinement, so it is installed for every consumer and
 a bundler's resolver still walks it. Import-graph confinement is not
 resolver-graph absence; only a consumer that actually bundles and

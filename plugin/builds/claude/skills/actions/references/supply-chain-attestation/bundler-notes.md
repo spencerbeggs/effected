@@ -6,9 +6,10 @@ Load when: auditing why a dependency is (or isn't) declared in
 ## Never introduce a namespace object
 
 An `Sbom = { generate, sign }` convenience object would make every
-SBOM-only consumer reachable to Fulcio's HTTP stack, silently — the same
-config-codec barrel hazard with sharper teeth, because here the extra
-weight is a live network client, not just bundle size. A reachability test
+SBOM-only consumer reachable to the signer, silently: its Fulcio and Rekor
+clients and core's `effect/http`. It is the config-codec barrel hazard with
+sharper teeth, because here the extra weight can send requests, not just bundle
+size. A reachability test
 measures the confinement with a control (the signer *does* reach its Fulcio
 and Rekor clients and `effect/http`) so the suite can fail meaningfully rather
 than passing vacuously.

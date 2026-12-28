@@ -124,9 +124,9 @@
 * Updated Only entry files re-export; never a barrel or a namespace object literal
 * Updated Services and layers standards
 * Updated CI's Run Tests step took 21 minutes, half of the file time in five files
-* Updated Azure is confined to three modules, not two
 * Updated Pin heavy-dependency confinement with a reachability suite that has a positive control
 * Updated silk-sync-action
+* Updated Azure is confined to three modules, not two
 
 ## 2026-12-27
 

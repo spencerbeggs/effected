@@ -98,11 +98,20 @@ stayed within each file — no new imports, so the reachability wall holds.
   `https://rekor.sigstage.dev`.
 - **A request body holds the token (Fulcio) or the whole payload (Rekor).** So
   no failure keeps an `HttpClientError`, a defect of the transport or a
-  refusal's text unchecked: `send.ts` writes each failure itself, drops a
-  refusal message that echoes what was sent (plain, base64 or base64url), and
-  gives a refusal's body 3 seconds, after which the status stands alone.
-- A lost connection or a 5xx is retried twice. Redirects are refused: a
-  followed 307 would send the body on. Core's
+  refusal's text unchecked: `send.ts` writes each failure itself and gives a
+  refusal's body 3 seconds, after which the status stands alone. A refusal's
+  message is dropped when it repeats the identity token or a whole segment of
+  it (Fulcio), or the signed payload (Rekor), as text, base64, base64url or
+  hex. A part of a segment, or another encoding, gets through.
+- Retries cover fast failures: a lost connection, a 5xx, a 408 or a 429 is
+  retried twice. A hang is ended by `timeout` and is not retried.
+- The leaf certificate must hold the generated key's DER
+  SubjectPublicKeyInfo and be at most 16 KiB. That is a byte search, not an
+  X.509 parse, so a stand-in certificate in a test must embed the key.
+- The entry Rekor returns is **not** matched to the envelope that was sent, as
+  in `@sigstore/sign`. A verifier catches a mismatch.
+- Slashes at the end of the two base URLs are dropped.
+- Redirects are refused: a followed 307 would send the body on. Core's
   `HttpClient.followRedirects` wrapper defeats that, and so would
   `FetchHttpClient.RequestInit` given to the client's layer alone, which the
   per-request value replaces.
@@ -236,8 +245,9 @@ local log cannot make.
 
 **The signing harness is `__test__/support/sigstore-harness.ts`**: Fulcio and
 Rekor on `127.0.0.1` over `@sigstore/mock`, with a certificate authority and
-logs of their own. It also checks the proof of possession and turns a proposed
-`dsse` entry into Rekor's record, which the mock leaves out.
+logs of their own. It also checks the proof of possession, refuses a signature
+that is not standard base64, and turns a proposed `dsse` entry into Rekor's
+record, which the mock leaves out.
 
 `SigstoreSigner.parity.test.ts` signs the same statement with `@sigstore/sign`
 and with the kit and compares both request bodies and the bundle as text, then
@@ -246,9 +256,11 @@ equals what that signing's own exchange says it should be. Parity alone is not
 enough: the signatures are masked, so only the verifier sees what was signed.
 
 `SigstoreSigner.staging.e2e.test.ts` signs against Sigstore **staging**, the
-way to catch upstream protocol drift. It is skipped unless
-`SIGSTORE_STAGING_OIDC_TOKEN` holds a token with audience `sigstore`, so no
-default run reaches the network.
+way to catch upstream protocol drift. It proves that Fulcio and Rekor accept
+what the signer sends, and does not verify the bundle. It is skipped unless
+`SIGSTORE_STAGING_E2E=1` is set **and** `SIGSTORE_STAGING_OIDC_TOKEN` holds a
+token with audience `sigstore`: each run writes a public log entry, so an
+exported token alone must not start it.
 
 ## Build
 
