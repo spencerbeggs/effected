@@ -22,7 +22,7 @@ import { send } from "./send.js";
  * @internal
  */
 export class FulcioFailure extends Schema.TaggedError<FulcioFailure>()("FulcioFailure", {
-	/** What went wrong. It never holds the request or the identity token. */
+	/** What went wrong, without the request. `send.ts` says when a refusal's message is dropped. */
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {

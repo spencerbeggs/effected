@@ -237,6 +237,17 @@ describe("SigstoreSigner.sign", () => {
 		}),
 	);
 
+	it.effect("drops the slashes at the end of an endpoint, and no other", () =>
+		Effect.gen(function* () {
+			const http = sigstore();
+			yield* signWith(http, { fulcioBaseUrl: "https://fulcio.test/a/", rekorBaseUrl: "https://rekor.test/b//" });
+			assert.deepStrictEqual(
+				http.sent.map(({ url }) => url),
+				["https://fulcio.test/a/api/v2/signingCert", "https://rekor.test/b/api/v1/log/entries"],
+			);
+		}),
+	);
+
 	it.effect("SigstoreSigner.layer signs as layerWith with no options does", () =>
 		Effect.gen(function* () {
 			const http = sigstore();

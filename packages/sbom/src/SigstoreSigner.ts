@@ -61,8 +61,17 @@ export type SigningErrorKind = typeof SigningErrorKind.Type;
  * is preserved structurally on `cause` rather than flattened into a message.
  *
  * When signing takes longer than its time limit, `kind` is the step that was
- * running and `cause` is core's `TimeoutError`. The signer never puts the
- * identity token, or a request that carried it, on `cause`.
+ * running and `cause` is core's `TimeoutError`.
+ *
+ * A failed request to Fulcio or Rekor leaves the request itself out of `cause`.
+ * What the service said when it refused is kept, cut short, unless it repeats
+ * what was sent: Fulcio's message is dropped when it holds the identity token
+ * or a whole segment of it, and Rekor's when it holds the signed payload, as
+ * text, base64, base64url or hex. A part of a segment, or another encoding, is
+ * not recognized.
+ *
+ * Match on `kind`. The tags of the errors under `cause` are for reading, not
+ * for matching: they are not part of this package's API.
  *
  * @public
  */
@@ -97,9 +106,9 @@ const TIMEOUT = Duration.seconds(60);
  * @public
  */
 export interface SigstoreSignerOptions {
-	/** Fulcio's base URL, without a slash at the end. Defaults to the public-good instance. */
+	/** Fulcio's base URL. Defaults to the public-good instance. Slashes at the end are dropped. */
 	readonly fulcioBaseUrl?: string | undefined;
-	/** Rekor's base URL, without a slash at the end. Defaults to the public-good instance. */
+	/** Rekor's base URL. Defaults to the public-good instance. Slashes at the end are dropped. */
 	readonly rekorBaseUrl?: string | undefined;
 	/**
 	 * Whether the signature is recorded in Rekor: `true` by default. With `false`
@@ -131,6 +140,13 @@ export interface SigstoreSignerShape {
 	readonly sign: (statement: InTotoStatement) => Effect.Effect<SigstoreBundle, SigningError>;
 }
 
+/** `url` without the slashes at its end. A loop, since `/\/+$/` backtracks over a run of them. */
+const withoutTrailingSlashes = (url: string): string => {
+	let end = url.length;
+	while (url[end - 1] === "/") end--;
+	return url.slice(0, end);
+};
+
 /** Rekor's entry for the envelope. One without an inclusion proof fails: a v0.3 bundle that holds it does not verify. */
 const provenEntry = (options: Parameters<typeof createEntry>[0]) =>
 	createEntry(options).pipe(
@@ -146,7 +162,9 @@ const make = (
 	Effect.gen(function* () {
 		const identity = yield* IdentityToken;
 		const client = yield* HttpClient.HttpClient;
-		const { fulcioBaseUrl = FULCIO_URL, rekorBaseUrl = REKOR_URL, transparencyLog = true } = options;
+		const { transparencyLog = true } = options;
+		const fulcioBaseUrl = withoutTrailingSlashes(options.fulcioBaseUrl ?? FULCIO_URL);
+		const rekorBaseUrl = withoutTrailingSlashes(options.rekorBaseUrl ?? REKOR_URL);
 		const timeout = Duration.fromInputUnsafe(options.timeout ?? TIMEOUT);
 
 		const sign = Effect.fn("effected.sbom.SigstoreSigner.sign")(function* (statement: InTotoStatement) {
@@ -216,8 +234,9 @@ const dies = unstubbed(
  * and signs with WebCrypto, so it runs wherever those three are.
  *
  * Each `sign` makes a key of its own and sends the identity token to Fulcio in
- * one request body. A lost connection or a 5xx answer is retried twice. Neither
- * request opens an HTTP client span or sends a trace header, and no redirect is
+ * one request body. A lost connection and a 5xx, 408 or 429 answer are retried
+ * twice. A request that hangs is not: the time limit ends it. Neither request
+ * opens an HTTP client span or sends a trace header, and no redirect is
  * followed: one fails the step it happened in.
  *
  * The redirect rule has two limits:

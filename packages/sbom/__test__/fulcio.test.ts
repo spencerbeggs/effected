@@ -338,6 +338,37 @@ describe("requestCertificate", () => {
 		}),
 	);
 
+	it.effect("reports the status alone when the refusal repeats the token or a segment of it in hex", () =>
+		Effect.gen(function* () {
+			for (const secret of [TOKEN, ...TOKEN.split(".")]) {
+				const hex = Buffer.from(`"${secret}"`).toString("hex");
+				for (const echo of [hex, hex.toUpperCase(), `${hex.slice(0, 9)}\n${hex.slice(9)}`]) {
+					const http = scripted({ status: 400, body: { code: 3, message: `could not parse ${echo}` } });
+					const error = yield* Effect.flip(call(stubKey)).pipe(Effect.provide(http.layer));
+					assert.strictEqual((error.cause as Error).message, "Fulcio answered with status 400", echo);
+				}
+			}
+			// Control: other hex is no reason to withhold a message.
+			const other = Buffer.from("some other text, as long as a segment").toString("hex");
+			const http = scripted({ status: 400, body: { message: other } });
+			const error = yield* Effect.flip(call(stubKey)).pipe(Effect.provide(http.layer));
+			assert.strictEqual((error.cause as Error).message, `Fulcio answered with status 400 (${other})`);
+		}),
+	);
+
+	it.effect("keeps a refusal's message when a segment of the token is empty", () =>
+		Effect.gen(function* () {
+			const unsigned = `${TOKEN.split(".").slice(0, 2).join(".")}.`;
+			const refusal = (message: string) =>
+				Effect.flip(call(stubKey, unsigned)).pipe(
+					Effect.provide(scripted({ status: 400, body: { message } }).layer),
+					Effect.map((error) => (error.cause as Error).message),
+				);
+			assert.strictEqual(yield* refusal("no signature"), "Fulcio answered with status 400 (no signature)");
+			assert.strictEqual(yield* refusal(`rejected ${unsigned}`), "Fulcio answered with status 400");
+		}),
+	);
+
 	it.effect("reports the status of a refusal whose body never ends, and retries a 5xx", () =>
 		Effect.gen(function* () {
 			for (const [status, requests] of [
@@ -377,9 +408,26 @@ describe("requestCertificate", () => {
 		}),
 	);
 
-	it.effect("fails a 4xx without retrying it", () =>
+	it.effect("retries a 408 and a 429", () =>
 		Effect.gen(function* () {
-			for (const status of [400, 401, 429]) {
+			for (const status of [408, 429]) {
+				const http = scripted({ status }, { status }, ok);
+				for (const client of [http.client, HttpClient.filterStatusOk(http.client)]) {
+					http.sent.length = 0;
+					const fiber = yield* Effect.forkChild(
+						call(stubKey).pipe(Effect.provideService(HttpClient.HttpClient, client)),
+					);
+					yield* TestClock.adjust("1 minute");
+					assert.deepStrictEqual(yield* Fiber.join(fiber), ISSUED);
+					assert.strictEqual(http.sent.length, 3, `${status}`);
+				}
+			}
+		}),
+	);
+
+	it.effect("fails any other 4xx without retrying it", () =>
+		Effect.gen(function* () {
+			for (const status of [400, 401, 403, 404, 422]) {
 				const http = scripted({ status, body: { message: `rejected ${TOKEN}` } });
 				const error = yield* failureAfterRetries(call(stubKey).pipe(Effect.provide(http.layer)));
 				assert.strictEqual(error._tag, "FulcioFailure");

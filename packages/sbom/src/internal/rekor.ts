@@ -25,7 +25,7 @@ const UUID = /^[0-9a-f]+$/i;
  * @internal
  */
 export class RekorFailure extends Schema.TaggedError<RekorFailure>()("RekorFailure", {
-	/** What went wrong. It never holds the request or the payload. */
+	/** What went wrong, without the request. `send.ts` says when a refusal's message is dropped. */
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {

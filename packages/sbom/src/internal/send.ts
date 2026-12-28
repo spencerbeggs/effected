@@ -10,6 +10,7 @@
 import { HttpMetrics, ResponseBody } from "@effected/http";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
+import * as Hex from "effect/encoding/Hex";
 import type { HttpClientRequest, HttpClientResponse } from "effect/http";
 import { FetchHttpClient, HttpClient, HttpClientError } from "effect/http";
 import * as Option from "effect/Option";
@@ -36,8 +37,8 @@ export interface Service {
 	/** Its name, as a failure says it. */
 	readonly name: string;
 	/**
-	 * What was sent that no failure may repeat. A refusal whose message holds one of these, as it is or in base64 or
-	 * base64url, is reported by its status alone.
+	 * What was sent that a failure must not repeat. A refusal whose message holds one of these, as it is or in base64,
+	 * base64url or hex, is reported by its status alone. An empty string is no secret, and is passed over.
 	 */
 	readonly withheld: ReadonlyArray<string>;
 }
@@ -48,7 +49,7 @@ export interface Service {
  * @internal
  */
 export class Attempt extends Schema.TaggedError<Attempt>()("Attempt", {
-	/** What went wrong. It never holds the request or what `withheld` names. */
+	/** What went wrong, without the request. A refusal's message is checked against `withheld` before it is kept. */
 	detail: Schema.String,
 	transient: Schema.Boolean,
 	/** The `Location` a 409 names: what the service already holds. */
@@ -84,7 +85,11 @@ const holds = (message: string, secret: string): boolean => {
 	// Without blanks, so an echo that was wrapped or spaced out is found too.
 	const squeezed = squeeze(message);
 	const base64 = squeezed.replaceAll("-", "+").replaceAll("_", "/");
-	return squeezed.includes(squeeze(secret)) || base64Cores(secret).some((core) => base64.includes(core));
+	return (
+		squeezed.includes(squeeze(secret)) ||
+		squeezed.toLowerCase().includes(Hex.encode(secret)) ||
+		base64Cores(secret).some((core) => base64.includes(core))
+	);
 };
 
 /** What a refusal's body adds to its status: its numeric code and its message, on one line, or nothing. */
@@ -92,11 +97,14 @@ const explanation = (text: string, withheld: ReadonlyArray<string>): string => {
 	const refusal = decodeRefusal(text);
 	if (Result.isFailure(refusal)) return "";
 	const { code, message = "" } = refusal.success;
-	if (withheld.some((secret) => holds(message, secret))) return "";
+	if (withheld.some((secret) => secret !== "" && holds(message, secret))) return "";
 	const line = Array.from(message.replace(BLANK, " ").trim()).slice(0, MESSAGE_LIMIT).join("");
 	const parts = [...(code === undefined ? [] : [`code ${code}`]), ...(line === "" ? [] : [line])];
 	return parts.length === 0 ? "" : ` (${parts.join(": ")})`;
 };
+
+/** Whether a refusal with `status` may pass: a fault of the service, a request it timed out on, or a rate limit. */
+const isTransient = (status: number): boolean => status >= 500 || status === 408 || status === 429;
 
 /** A refusal as a failed attempt. A body that cannot be read, or not in time, leaves the status, which says enough. */
 const refused = (service: Service, response: HttpClientResponse.HttpClientResponse): Effect.Effect<never, Attempt> => {
@@ -108,7 +116,7 @@ const refused = (service: Service, response: HttpClientResponse.HttpClientRespon
 			Effect.fail(
 				new Attempt({
 					detail: `${service.name} answered with status ${status}${explanation(text, service.withheld)}`,
-					transient: status >= 500,
+					transient: isTransient(status),
 					...(status === 409 && headers.location !== undefined ? { existing: headers.location } : {}),
 				}),
 			),
@@ -163,8 +171,8 @@ const attempt = (service: Service, request: HttpClientRequest.HttpClientRequest)
  * The text of `service`'s 2xx answer to `request`.
  *
  * @remarks
- * A lost connection or a 5xx is retried twice, with a growing delay. Redirects
- * are refused. The requests are made with tracing off, since core's client
+ * A lost connection, a 5xx, a 408 or a 429 is retried twice, with a growing
+ * delay. Redirects are refused. The requests are made with tracing off, since core's client
  * span would end holding the request and its body.
  *
  * @internal

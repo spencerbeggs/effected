@@ -370,9 +370,9 @@ describe("createEntry", () => {
 		}),
 	);
 
-	it.effect("fails a 4xx without retrying it", () =>
+	it.effect("fails a 4xx that is no 408 or 429 without retrying it", () =>
 		Effect.gen(function* () {
-			for (const status of [400, 401, 429]) {
+			for (const status of [400, 401, 403, 404, 422]) {
 				const http = scripted({ status, body: { message: `rejected ${base64(PAYLOAD)}` } });
 				const error = yield* failureAfterRetries(call().pipe(Effect.provide(http.layer)));
 				assert.strictEqual(error._tag, "RekorFailure");
@@ -394,7 +394,8 @@ describe("createEntry", () => {
 				yield* refusal("verifying signature"),
 				"Rekor answered with status 400 (code 400: verifying signature)",
 			);
-			for (const echo of [PAYLOAD, base64(PAYLOAD)]) {
+			const hex = Buffer.from(PAYLOAD).toString("hex");
+			for (const echo of [PAYLOAD, base64(PAYLOAD), hex, hex.toUpperCase()]) {
 				assert.strictEqual(yield* refusal(`rejected ${echo}`), "Rekor answered with status 400");
 			}
 			// A payload whose base64 has the characters that base64url writes differently.
