@@ -1,4 +1,5 @@
-import { Runtime, Schema } from "effect";
+import * as Runtime from "effect/Runtime";
+import * as Schema from "effect/Schema";
 
 /**
  * A command needed to prompt, but there is no terminal to prompt on.

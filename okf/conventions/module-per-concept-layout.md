@@ -18,10 +18,10 @@ sources:
     resource: ../../__test__/import-cycles.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-26T23:48:12Z
+  at: 2026-12-28T19:05:51Z
 x-okfit-integrity:
   generated:
-    body: f53939fa72b5b8bd
+    body: 71edb7ee9ab7d738
 ---
 
 # Module layout is module-per-concept, not kind-based folders
@@ -34,17 +34,22 @@ tell the pieces apart once they are separated.
 
 ## The layout
 
-- `src/index.ts` — the public surface, re-exports only. See
-  [no barrel re-exports](no-barrel-re-exports.md) for what else is and is
-  not allowed to live there.
+- `src/index.ts` — the public surface, `export * as X` lines only. See
+  [no barrel re-exports](no-barrel-re-exports.md) for what may not live
+  there.
 - `src/<Concept>.ts` — one PascalCase file per public concept (for example
   `SemVer.ts`, `Range.ts`, `ConfigCodec.ts`). The file owns everything that
-  concept needs: its `Schema.Class` domain model(s) with static and
-  instance methods, the `Schema.TaggedError`s that concept raises, and —
-  when the concept is a service — the `Context.Service` class plus its
-  layer(s) in the same file.[^config-file-src]
+  concept needs, as plain named exports: its `Schema.Class` domain
+  model(s), the functions over them, the `Schema.TaggedError`s that concept
+  raises, and, when the concept is a service, the `Context.Service` class
+  with its layer(s) beside it.[^config-file-src] What each export looks like
+  is in [the module shape](module-shape.md).
 - `src/internal/` — private implementation helpers, never exported from
   `index.ts`.
+
+A package whose `package.json` has no `"./*"` export is not converted: it has
+the same files, but its index re-exports by name and its functions and layers
+are statics of a class until it is.
 
 `@effected/config-file`'s `src/` is a working example of the shape at
 scale: `ConfigFile.ts`, `ConfigCodec.ts`, `ConfigResolver.ts`,
@@ -79,9 +84,9 @@ Each new file still sits directly under `src/`, named for its concept, and
 The file name IS the public name it exports, which eliminates the
 disambiguation suffixes a kind-based layout forces once the parts of one
 concept are separated into different folders — no `SemVerParserLive.ts`,
-no one-class `InvalidVersionError.ts` file (the exception above aside), no `utils/` folder of floating
-functions that should have been statics or instance methods on a schema
-class instead. `@effected/memfs`'s `MemoryFileSystem.ts` shows the same
+no one-class `InvalidVersionError.ts` file (the exception above aside), and no
+`utils/` folder. A free function belongs in the module of the concept it works
+on, not in a folder named for being a helper. `@effected/memfs`'s `MemoryFileSystem.ts` shows the same
 discipline for a service: the class, its errors, and its several layer
 constructors (`layer`, `layerWith`, `makeHandle`, and others) all live in the one
 file the concept is named for.[^memfs-fs]

@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { PNPM_PROVENANCE_FLOOR } from "./internal/pnpmFloor.js";
 import { isCommandError, tail, withheldText } from "./internal/resolverOutput.js";
 
@@ -114,7 +114,7 @@ export class PublishError extends Schema.TaggedError<PublishError>()("PublishErr
 	 * is counted (`...[N chars truncated from head]...`), as `@effected/commands`' errors render theirs; `output` holds
 	 * the whole. An `"output"` error for text that does not decode renders the `message` alone.
 	 *
-	 * It is whatever the tool wrote, not redacted (see {@link PublishError.output}), so it belongs only where the caller
+	 * It is whatever the tool wrote, not redacted (see `output`), so it belongs only where the caller
 	 * chose to put it. In a CI log, every secret the tool printed that the CI service does not mask is readable. Never
 	 * put it in an `Effect.log*` line inside a span, which records it as a span event.
 	 */

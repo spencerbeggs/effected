@@ -11,7 +11,9 @@
 // frontmatter value or the body: string level only, decoding is the codec
 // modules' business.
 
-import { Effect, Schema } from "effect";
+import { ByteOrderMark } from "@effected/source";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { scanRawFence } from "./internal/blocks/frontmatter.js";
 import { contentStart } from "./internal/preprocess.js";
 import { FrontmatterFormat } from "./MarkdownNode.js";
@@ -290,16 +292,19 @@ export class FrontmatterSource {
 	 * @returns The combined source string.
 	 */
 	static join(split: FrontmatterSourceSplit): string {
-		const bom = split.bom === true ? "\uFEFF" : "";
+		const bom = split.bom === true;
 		const block = split.frontmatter;
 		if (block === undefined) {
-			return `${bom}${split.body}`;
+			return ByteOrderMark.restore(split.body, bom);
 		}
 		const newline = block.newline ?? "\n";
 		const value =
 			block.value === "" || block.value.endsWith("\n") || block.value.endsWith("\r")
 				? block.value
 				: `${block.value}${newline}`;
-		return `${bom}${OPEN_FENCE[block.format]}${newline}${value}${CLOSE_FENCE[block.format]}${newline}${split.body}`;
+		return ByteOrderMark.restore(
+			`${OPEN_FENCE[block.format]}${newline}${value}${CLOSE_FENCE[block.format]}${newline}${split.body}`,
+			bom,
+		);
 	}
 }

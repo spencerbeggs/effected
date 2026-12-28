@@ -1,4 +1,7 @@
-import { Context, Effect, Exit, Tracer } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Tracer from "effect/Tracer";
 import { Attr } from "./internal/telemetry.js";
 
 /** The spans already sealed, so a span sealed again keeps one replacement of its `end`. */

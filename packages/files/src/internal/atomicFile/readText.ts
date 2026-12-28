@@ -1,5 +1,9 @@
+import { ByteOrderMark } from "@effected/source";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, FileSystem, Path, PlatformError } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
 import type { AtomicFileReadOptions, AtomicFileReadStep, AtomicFileText } from "../../AtomicFileRead.js";
 import { AtomicFileReadError } from "../../AtomicFileRead.js";
 import { drain } from "./cappedRead.js";
@@ -76,7 +80,7 @@ export const readText: (
 		return yield* readOpened(plan.final, plan.realRoot, path, confineTo, enforce);
 	});
 	const bytes = yield* twiceIfReplaced(attempt);
-	const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+	const bom = ByteOrderMark.detectBytes(bytes);
 	const text = yield* at(
 		"decode",
 		Effect.try({

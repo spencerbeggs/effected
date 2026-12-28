@@ -8,10 +8,10 @@ resource: ../../packages/templates
 tags: [dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: bfd4258fdfe5d0d2
+    body: 39f8d6259618db89
 ---
 
 # @effected/templates
@@ -47,9 +47,9 @@ definition" is not a shell abstraction; it is a section id with
 `commentStyle` pre-bound to `#`, a `const` at a consumer's call site — see
 [mechanism, not content, is the design's spine](../decisions/templates-mechanism-not-content.md).
 
-## Tier and dependencies
+## Dependencies and IO
 
-**Boundary tier.** `effect` is the only peer; the `@effected` edges are
+`effect` is the only peer; the `@effected` edges are
 `@effected/files` and [`@effected/telemetry`](telemetry.md), and there are no external runtime dependencies.
 `FileSystem` and `Path` arrive in `R` from the consumer's platform layer,
 the walker/xdg/git pattern. `Path` is required because a sync replaces the
@@ -60,7 +60,7 @@ for the integration suite only. No diff engine, no template engine, no
 
 `Section.ts` imports `Effect` as a value — `Schema.withConstructorDefault`
 takes an effect, for the attribute default below — which is still
-`effect`, not a new dependency, and does not move the boundary-tier split.
+`effect`, not a new dependency, and does not move the split between IO and the rest.
 
 ## Module layout
 

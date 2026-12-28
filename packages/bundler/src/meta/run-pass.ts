@@ -1,6 +1,12 @@
-import type { FileSystem } from "effect";
-import { Cause, Effect, Path } from "effect";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import { resolveNextVersions as realResolveNextVersions } from "../changesets/next-versions.js";
+import type { DeclarationsMode } from "../config/BuildConfig.js";
+import type { OwnSpecifiers } from "../dts/export-graph.js";
+import { entriesToModel, makeExportGraph, ownSpecifiersOf } from "../dts/export-graph.js";
 import { deriveExportPaths } from "../entries/export-paths.js";
 import { createEntryName } from "../entries/extract.js";
 import { BundleManifestEmitError } from "../errors.js";
@@ -31,6 +37,11 @@ export interface RunMetaPassOptions {
 	readonly entries: Record<string, string>;
 	readonly exportsMap: Record<string, string> | undefined;
 	readonly overrides?: ReadonlyArray<{ entries: ReadonlyArray<string>; outSubdir?: string | undefined }> | undefined;
+	/**
+	 * How the published declarations are laid out. Under `"modules"` the published tree is both the model's input and the
+	 * diagnostics', and an entry the index re-exports as a namespace gets no model run of its own. Defaults to `"rollup"`.
+	 */
+	readonly declarations?: DeclarationsMode | undefined;
 	readonly meta: MetaOptions;
 	readonly collector: BuildCollector;
 	readonly ci: boolean;
@@ -48,6 +59,30 @@ export interface RunMetaPassOptions {
 	/** Injectable for tests; defaults to the real loadBundleManifestSources. */
 	readonly loadBundleManifestSources?: (cwd: string) => Promise<BundleManifestSources>;
 }
+
+/**
+ * The entries of one published per-module tree that need a model run of their own. An entry with no declaration file
+ * stays in, so API Extractor is the one to report it, and a missing index re-exports nothing.
+ */
+const modelEntriesOf: (
+	entryDts: Readonly<Record<string, string>>,
+	ownSpecifiers: OwnSpecifiers,
+) => Effect.Effect<ReadonlyArray<string>, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =
+	Effect.fnUntraced(function* (entryDts, ownSpecifiers) {
+		const graph = yield* makeExportGraph(ownSpecifiers);
+		const modules: Record<string, string> = {};
+		for (const [name, file] of Object.entries(entryDts)) modules[name] = yield* graph.entryModule(file);
+		const index =
+			modules.index === undefined
+				? undefined
+				: yield* graph.entryExports(modules.index).pipe(
+						Effect.catchIf(
+							(e) => e.reason._tag === "NotFound",
+							() => Effect.undefined,
+						),
+					);
+		return entriesToModel(index, modules);
+	});
 
 /**
  * Meta-pass orchestrator: derives export paths, filters bin/ entries, resolves optimistic
@@ -166,13 +201,19 @@ export const runMetaPass: (o: RunMetaPassOptions) => Effect.Effect<void, unknown
 			const targets = (o.targets ?? [])
 				.filter((t) => t.group === g.id)
 				.map((t) => ({ name: t.id, registry: t.registry }));
+			const pkgDir = join(o.cwd, "dist", "prod", g.id, "pkg");
+			const entryDts = Object.fromEntries(
+				Object.entries(dtsBasenames).map(([name, basename]) => [name, join(pkgDir, `${basename}.d.ts`)]),
+			);
+			const ownSpecifiers = ownSpecifiersOf(o.packageName, entryDts, exportPaths);
 			yield* gen({
 				cwd: o.cwd,
 				packageName: o.packageName,
 				tsconfigPath: o.tsconfigPath,
-				dtsDir: join(o.cwd, "dist", "prod", g.id, "pkg"),
-				aeInputDir: declarationsDirFor(o.cwd, g.id),
-				aeEntryDirs: entryDirsFor(g.id),
+				dtsDir: pkgDir,
+				...(o.declarations === "modules"
+					? { aeInputDir: pkgDir, modelEntries: yield* modelEntriesOf(entryDts, ownSpecifiers), ownSpecifiers }
+					: { aeInputDir: declarationsDirFor(o.cwd, g.id), aeEntryDirs: entryDirsFor(g.id) }),
 				entries: dtsBasenames,
 				exportPaths,
 				outMetaDir: join(o.cwd, "dist", "prod", g.id, "meta"),

@@ -14,8 +14,11 @@
 // rule, applied verbatim).
 
 import type { SourceDiagnostic } from "@effected/source";
-import type { Result } from "effect";
-import { Effect, Option, Predicate, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import type * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { MarkdownDocument } from "./MarkdownDocument.js";
 import { MarkdownEdit } from "./MarkdownEdit.js";
 import type { Frontmatter as FrontmatterNode } from "./MarkdownNode.js";

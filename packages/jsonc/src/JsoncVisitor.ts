@@ -8,7 +8,8 @@
 // infallible at the type level. There is no collecting variant:
 // `Stream.filter` + `Stream.runCollect` cover it.
 
-import { Data, Stream } from "effect";
+import * as Data from "effect/Data";
+import * as Stream from "effect/Stream";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 import { scanErrorToCode } from "./internal/parser.js";
 import type { SyntaxKind } from "./internal/scanner.js";

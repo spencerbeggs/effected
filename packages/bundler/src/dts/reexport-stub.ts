@@ -1,5 +1,5 @@
 // packages/bundler/src/dts/reexport-stub.ts
-import type { BindingName, SourceFile } from "typescript/ast";
+import type { BindingName, SourceFile, Statement } from "typescript/ast";
 import {
 	ModifierFlags,
 	isBindingElement,
@@ -97,19 +97,44 @@ export function collectExportNames(source: string, fileName = "entry.ts"): Modul
 	return withParsedSource(fileName, source, (sf) => collectNames(sf));
 }
 
+/**
+ * A statement's modifier flags. Only variable, function, class and other declaration statements carry any.
+ *
+ * @internal
+ */
+export const modifierFlagsOf = (stmt: Statement): ModifierFlags =>
+	(stmt as { readonly modifierFlags?: ModifierFlags }).modifierFlags ?? 0;
+
+/** Every identifier a binding name binds, the ones inside a destructuring pattern included. */
+const boundNames = (name: BindingName): ReadonlyArray<string> =>
+	isIdentifier(name)
+		? [name.text]
+		: name.elements.flatMap((el) => (isBindingElement(el) && el.name !== undefined ? boundNames(el.name) : []));
+
+/**
+ * The names a declaration statement declares, whether or not it exports them.
+ *
+ * @internal
+ */
+export const declaredNames = (stmt: Statement): ReadonlyArray<string> => {
+	if (isVariableStatement(stmt)) {
+		return stmt.declarationList.declarations.flatMap((decl) => (decl.name !== undefined ? boundNames(decl.name) : []));
+	}
+	return (isFunctionDeclaration(stmt) ||
+		isClassDeclaration(stmt) ||
+		isInterfaceDeclaration(stmt) ||
+		isTypeAliasDeclaration(stmt) ||
+		isEnumDeclaration(stmt) ||
+		isModuleDeclaration(stmt)) &&
+		stmt.name !== undefined &&
+		isIdentifier(stmt.name)
+		? [stmt.name.text]
+		: [];
+};
+
 function collectNames(sf: SourceFile): ModuleExportNames {
 	const names = new Set<string>();
 	let complete = true;
-	const addBindingName = (name: BindingName): void => {
-		if (isIdentifier(name)) {
-			names.add(name.text);
-		} else {
-			// Destructuring `export const { a, b } = …` — collect each bound identifier.
-			for (const el of name.elements) {
-				if (isBindingElement(el) && el.name !== undefined) addBindingName(el.name);
-			}
-		}
-	};
 	for (const stmt of sf.statements) {
 		if (isExportDeclaration(stmt)) {
 			const clause = stmt.exportClause;
@@ -125,23 +150,8 @@ function collectNames(sf: SourceFile): ModuleExportNames {
 			for (const el of clause.elements) names.add(el.name.text);
 			continue;
 		}
-		// Only modifier-bearing statements (variable/function/class/… declarations) carry flags.
-		const modifierFlags = (stmt as { readonly modifierFlags?: ModifierFlags }).modifierFlags ?? 0;
-		if ((modifierFlags & ModifierFlags.Export) === 0) continue;
-		if (isVariableStatement(stmt)) {
-			for (const decl of stmt.declarationList.declarations) if (decl.name !== undefined) addBindingName(decl.name);
-		} else if (
-			(isFunctionDeclaration(stmt) ||
-				isClassDeclaration(stmt) ||
-				isInterfaceDeclaration(stmt) ||
-				isTypeAliasDeclaration(stmt) ||
-				isEnumDeclaration(stmt) ||
-				isModuleDeclaration(stmt)) &&
-			stmt.name !== undefined &&
-			isIdentifier(stmt.name)
-		) {
-			names.add(stmt.name.text);
-		}
+		if ((modifierFlagsOf(stmt) & ModifierFlags.Export) === 0) continue;
+		for (const name of declaredNames(stmt)) names.add(name);
 	}
 	return { names, complete };
 }

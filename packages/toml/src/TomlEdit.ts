@@ -10,7 +10,7 @@
 // semantics) so consumer code can be written once over "a document codec's
 // Edit/Range/Path".
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * A single path segment: a `string` for table keys or a `number` for array

@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T22:19:25Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 4ea98c6bf7526dc9
+    body: b7693c49ff412d33
 ---
 
 # Sync-primitive policy
@@ -141,8 +141,9 @@ mint dead surface.
 As of this writing, `grep -rl parseResult packages/*/src` names: `git`,
 `github`, `github-actions`, `jsonc`, `jsonl`, `markdown`, `npm`,
 `package-json`, `sbom`, `schemastore`, `semver`, `spdx`, `templates`, `toml`,
-`workspaces` and `yaml`. Every pure-tier format and grammar package in the
-kit is built on this policy, plus the pure cores of some boundary packages;
+`workspaces` and `yaml`. Every format and grammar package in the
+kit that does no IO is built on this policy, plus the pure cores of some packages
+that do;
 each package's own documentation names its own primitives.
 
 A missing twin on an in-scope boundary is a review finding, not a

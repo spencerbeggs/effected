@@ -9,7 +9,7 @@
 // option.
 
 import { License, isValidExpression } from "@effected/spdx";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /** The BOM format discriminator. CycloneDX requires this exact string. */
 export const BOM_FORMAT = "CycloneDX" as const;

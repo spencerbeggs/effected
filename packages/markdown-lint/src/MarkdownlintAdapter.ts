@@ -10,7 +10,8 @@
 // this repository's own markdown linter — runs.
 
 import type { MarkdownDialect, MarkdownParseError } from "@effected/markdown";
-import { Option, Result } from "effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import type { Reading } from "./internal/host.js";
 import { parseSettings, readSource, refusalDiagnostic, runRule } from "./internal/host.js";
 import type { LintDiagnostic } from "./LintDiagnostic.js";

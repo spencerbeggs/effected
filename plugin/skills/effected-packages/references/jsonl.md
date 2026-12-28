@@ -1,6 +1,6 @@
 # @effected/jsonl
 
-Append-only, schema-validated JSONL journals as a definable Effect service: an event registry plus an envelope contract (`at`/`event`/`scope`/`data`), a pure synchronous core for runtime-free readers, and one `Journal` service whose scoped layer watches the file so cooperating writers cross-observe each other's appends. Boundary tier: `FileSystem` and `JournalWatcher` required in `R` (`Path` deliberately not — paths are opaque strings), zero external runtime dependencies, and the pure `@effected/telemetry` the only `@effected/*` edge. The root never imports `node:*`; the Node backend is the opt-in `@effected/jsonl/node` subpath.
+Append-only, schema-validated JSONL journals as a definable Effect service: an event registry plus an envelope contract (`at`/`event`/`scope`/`data`), a pure synchronous core for runtime-free readers, and one `Journal` service whose scoped layer watches the file so cooperating writers cross-observe each other's appends. `FileSystem` and `JournalWatcher` required in `R` (`Path` deliberately not — paths are opaque strings), zero external runtime dependencies, and the pure `@effected/telemetry` and `@effected/source` the only `@effected/*` edges. The root never imports `node:*`; the Node backend is the opt-in `@effected/jsonl/node` subpath.
 
 ## Import
 

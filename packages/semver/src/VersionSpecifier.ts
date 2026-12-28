@@ -1,5 +1,9 @@
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { formatVersion } from "./internal/grammar.js";
 import { SemVer } from "./SemVer.js";
 

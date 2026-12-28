@@ -9,7 +9,7 @@
 
 import type { SourceIndex } from "@effected/source";
 import { LineIndex } from "@effected/source";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { MARKDOWN_PARSE_ERROR_CODES } from "./internal/carriers.js";
 
 /**

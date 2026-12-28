@@ -31,7 +31,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Graph, Option } from "effect";
+import * as Graph from "effect/Graph";
+import * as Option from "effect/Option";
 import { parseSync } from "oxc-parser";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));

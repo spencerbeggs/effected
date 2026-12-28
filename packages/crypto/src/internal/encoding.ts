@@ -2,10 +2,10 @@
 // One pair of helpers, so the two cannot drift on what `hex` or `base64url`
 // means.
 
-import type { Result } from "effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Hex from "effect/encoding/Hex";
+import type * as Result from "effect/Result";
 
 /**
  * Bytes in one of the kit's output encodings: `bytes` passes through, `hex`

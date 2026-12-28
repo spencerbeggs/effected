@@ -6,7 +6,11 @@
 
 import { PackageJsonFormat } from "@effected/package-json";
 import { Yaml } from "@effected/yaml";
-import { Effect, FileSystem, Option, Path, Result } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Result from "effect/Result";
 
 /** The reason a pattern read failed, with the file it failed on. */
 export interface PatternReadFailure {

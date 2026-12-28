@@ -7,20 +7,19 @@
 
 import { AtomicFile } from "@effected/files";
 import type { JsoncPath } from "@effected/jsonc";
+import { ByteOrderMark } from "@effected/source";
 import { sealSpan } from "@effected/telemetry";
-import {
-	Context,
-	Effect,
-	FileSystem,
-	Layer,
-	Option,
-	Path,
-	PlatformError,
-	Predicate,
-	Result,
-	Schema,
-	SchemaIssue,
-} from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
 import { substituteEveryStar, substituteFirstStar } from "./internal/exports.js";
 import type { PackageFormatOptions } from "./Package.js";
 import { Package, PackageDecodeError } from "./Package.js";
@@ -236,7 +235,8 @@ export interface PackageJsonFileShape {
 	 * Serialize and write a package.json file. Fails with
 	 * `PackageJsonWriteError`. With `indent: "preserve"` and no explicit
 	 * `sourceText`, the existing file at `path` (when readable) supplies the
-	 * source text whose indentation is preserved.
+	 * source text whose indentation is preserved, and its byte order mark is
+	 * kept. Otherwise the written file has no mark.
 	 */
 	readonly write: (
 		path: string,
@@ -260,7 +260,8 @@ export interface PackageJsonFileShape {
 	 * Serialize and write a {@link PackageManifest}. Fails with
 	 * `PackageJsonWriteError`. Shares `write`'s `indent: "preserve"` behavior:
 	 * with no explicit `sourceText`, the existing file at `path` (when
-	 * readable) supplies the source text whose indentation is preserved.
+	 * readable) supplies the source text whose indentation is preserved, and
+	 * its byte order mark is kept.
 	 */
 	readonly writeManifest: (
 		path: string,
@@ -274,7 +275,11 @@ export interface PackageJsonFileShape {
 	 * is byte-identical to what was read. Every byte outside the edited spans
 	 * is preserved (key order, indentation, line endings, trailing newline),
 	 * which is what keeps a one-field change reviewable in someone else's
-	 * repository. Succeeds with the file's final text.
+	 * repository. A byte order mark is kept in the file. Succeeds with the
+	 * file's final text without it, so the text parses with `JSON.parse`. A
+	 * file with two leading marks is the exception: the second is content, so
+	 * the edits apply but the text starts with U+FEFF and does not parse, and
+	 * `read` rejects the file.
 	 *
 	 * Invalid JSON at `path` (or JSON that is not an object) fails as
 	 * `PackageJsonParseError` — the same tag `read` uses for it. An edit that
@@ -329,43 +334,50 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 			const fs = yield* FileSystem.FileSystem;
 			const path = yield* Path.Path;
 
-			// Read the file's text directly — no `exists` pre-check (that TOCTOU
+			// Read the file directly — no `exists` pre-check (that TOCTOU
 			// race reports a file deleted between the two calls as
 			// PackageJsonReadError). The core FileSystem fails with a
 			// PlatformError whose `reason._tag` is "NotFound" for a missing file;
-			// route only that to NotFound.
+			// route only that to NotFound. Read as bytes because `readFileString`
+			// drops a byte order mark, which an edit must put back.
 			const readText = (target: string) =>
-				fs
-					.readFileString(target)
-					.pipe(
-						Effect.mapError((cause) =>
-							cause.reason._tag === "NotFound"
-								? new PackageJsonNotFoundError({ path: target })
-								: new PackageJsonReadError({ path: target, cause }),
-						),
-					);
+				fs.readFile(target).pipe(
+					Effect.mapError((cause) =>
+						cause.reason._tag === "NotFound"
+							? new PackageJsonNotFoundError({ path: target })
+							: new PackageJsonReadError({ path: target, cause }),
+					),
+					Effect.flatMap((bytes) =>
+						Effect.try({
+							try: () => ByteOrderMark.splitBytes(bytes),
+							catch: (cause) => new PackageJsonReadError({ path: target, cause }),
+						}),
+					),
+				);
 
 			const readJson = (target: string) =>
 				Effect.gen(function* () {
-					const content = yield* readText(target);
+					const { text } = yield* readText(target);
 					return yield* Effect.try({
-						try: () => JSON.parse(content) as unknown,
+						try: () => JSON.parse(text) as unknown,
 						catch: (cause) => new PackageJsonParseError({ path: target, cause }),
 					});
 				});
 
 			// `indent: "preserve"` with no source text in hand: detect the
-			// indentation from the file being overwritten. Any read failure (most
-			// commonly a fresh file) falls back to the default indent.
+			// indentation from the file being overwritten, and report its byte
+			// order mark so the write keeps it. Any read failure (most commonly a
+			// fresh file) falls back to the default indent and no mark.
 			const withPreservedSource = (target: string, options?: PackageFormatOptions) =>
 				Effect.gen(function* () {
+					const unread = { format: options, bom: false };
 					if (options?.indent !== "preserve" || options.sourceText !== undefined) {
-						return options;
+						return unread;
 					}
-					const existing = yield* fs
-						.readFileString(target)
-						.pipe(Effect.catch(() => Effect.succeed<string | undefined>(undefined)));
-					return existing === undefined ? options : { ...options, sourceText: existing };
+					return yield* readText(target).pipe(
+						Effect.map(({ bom, text }) => ({ format: { ...options, sourceText: text }, bom })),
+						Effect.orElseSucceed(() => unread),
+					);
 				});
 
 			const writeText = (target: string, json: string, options?: PackageJsonWriteOptions) =>
@@ -402,8 +414,8 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 				options?: PackageFormatOptions & PackageJsonWriteOptions,
 			) {
 				const { links, confineTo, ...format } = options ?? {};
-				const effective = yield* withPreservedSource(target, format);
-				yield* writeText(target, pkg.toJsonString(effective), {
+				const preserved = yield* withPreservedSource(target, format);
+				yield* writeText(target, ByteOrderMark.restore(pkg.toJsonString(preserved.format), preserved.bom), {
 					...(links !== undefined && { links }),
 					...(confineTo !== undefined && { confineTo }),
 				});
@@ -419,8 +431,8 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 				options?: PackageFormatOptions & PackageJsonWriteOptions,
 			) {
 				const { links, confineTo, ...format } = options ?? {};
-				const effective = yield* withPreservedSource(target, format);
-				yield* writeText(target, manifest.toJsonString(effective), {
+				const preserved = yield* withPreservedSource(target, format);
+				yield* writeText(target, ByteOrderMark.restore(manifest.toJsonString(preserved.format), preserved.bom), {
 					...(links !== undefined && { links }),
 					...(confineTo !== undefined && { confineTo }),
 				});
@@ -431,7 +443,7 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 				edits: ReadonlyArray<PackageFieldEdit>,
 				writeOptions?: PackageJsonWriteOptions,
 			) {
-				const source = yield* readText(target);
+				const { bom, text: source } = yield* readText(target);
 				let text = source;
 				for (const edit of edits) {
 					// Each edit re-navigates the current text, so a later edit may
@@ -447,7 +459,7 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 				// A no-op edit set leaves the bytes alone entirely — no write, no
 				// mtime churn.
 				if (text !== source) {
-					yield* writeText(target, text, writeOptions);
+					yield* writeText(target, ByteOrderMark.restore(text, bom), writeOptions);
 				}
 				return text;
 			}, sealSpan);

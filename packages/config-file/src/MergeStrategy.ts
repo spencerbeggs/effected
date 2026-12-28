@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import type { ConfigMatch } from "./ConfigResolver.js";
 import { deepMerge } from "./internal/deepMerge.js";
 

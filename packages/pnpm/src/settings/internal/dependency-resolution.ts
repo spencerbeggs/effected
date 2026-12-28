@@ -1,5 +1,5 @@
 import { PnpmPackageMap } from "@effected/pnpm";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { closed } from "../../internal/sections.js";
 import { Bool, Str, StringArray, StringRecord, UnknownRecord, Unsigned, entry } from "./schemas.js";
 

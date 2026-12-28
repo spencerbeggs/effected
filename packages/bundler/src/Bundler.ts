@@ -1,9 +1,14 @@
 import { CatalogResolver } from "@effected/npm";
 import { causeMessage, unveiled, veil } from "@effected/telemetry";
-import type { FileSystem, Path } from "effect";
-import { Cause, Effect, Exit, Option, Schema } from "effect";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import type * as FileSystem from "effect/FileSystem";
 import * as Fs from "effect/FileSystem";
+import * as Option from "effect/Option";
+import type * as Path from "effect/Path";
 import * as PathService from "effect/Path";
+import * as Schema from "effect/Schema";
 import type { Plugin } from "rolldown";
 import type { BundlerPhase } from "./BundlerError.js";
 import { BundlerError } from "./BundlerError.js";
@@ -12,9 +17,9 @@ import { MetaConfig } from "./config/BuildConfig.js";
 import { ConfigValidator } from "./config-validation/ConfigValidator.js";
 import { writeResolvedTsconfig } from "./dts/resolved-tsconfig.js";
 import { assertNoEntryCollisions, extractAmbientDts } from "./entries/ambient-dts.js";
+import { readWildcardExports } from "./entries/expand-wildcards.js";
 import { deriveExportPaths } from "./entries/export-paths.js";
-import { createEntryName } from "./entries/extract.js";
-import { packageJsonEntries } from "./entries/package-json-entries.js";
+import { createEntryName, extractEntries } from "./entries/extract.js";
 import { BuildConfigError } from "./errors.js";
 import type { RunExeBuildOptions } from "./exe/build.js";
 import { normalizeExeOptions } from "./exe/config.js";
@@ -33,6 +38,7 @@ import type { OgImageGenerator } from "./meta/bundle-config.js";
 import { bundleMetaOptionsOf } from "./meta/bundle-config.js";
 import type { MetaOptions } from "./meta/config.js";
 import type { GenerateMetaOptions, MetaResult } from "./meta/generate.js";
+import { createMessageSuppressor } from "./meta/message-suppressor.js";
 import type { OgGenerateError } from "./meta/og-image.js";
 import { resolveOgGenerator } from "./meta/og-image.js";
 import type { RunMetaPassOptions } from "./meta/run-pass.js";
@@ -359,6 +365,55 @@ function validateCopy(config: PackageBuildConfig, hasJsEntries: boolean, path: P
 	}
 }
 
+/** Refuses `declarations = "modules"` beside a setting that inlines another package, which a per-module tree cannot hold. */
+function validateDeclarations(config: PackageBuildConfig): void {
+	if (config.declarations !== "modules") return;
+	const tables = [
+		{ prefix: "", table: config },
+		...config.overrides.map((table, index) => ({ prefix: `overrides[${index}].`, table })),
+	];
+	for (const { prefix, table } of tables) {
+		const inlining = [
+			["bundle", (table.bundle ?? []).length > 0],
+			["bundledPackages", (table.bundledPackages ?? []).length > 0],
+			["bundleNodeModules", table.bundleNodeModules === true],
+		] as const;
+		for (const [key, inlines] of inlining) {
+			if (!inlines) continue;
+			throw new BuildConfigError({
+				path: `${prefix}${key}`,
+				reason: `declarations = "modules" writes one .d.ts per source module and cannot inline another package. Remove ${key}, or set declarations = "rollup".`,
+			});
+		}
+	}
+}
+
+/** The source an exe is compiled from. */
+const exeSourceOf = (exe: { readonly entry?: string | undefined } | undefined): string => exe?.entry ?? "./src/bin.ts";
+
+/**
+ * Refuses two export keys over one source file. A per-module tree holds one file per source, so one key's declarations
+ * would not be there.
+ */
+function assertOneKeyPerSource(
+	entries: Readonly<Record<string, string>>,
+	exportPaths: Readonly<Record<string, string>>,
+	path: Path.Path,
+): void {
+	const keyBySource = new Map<string, string>();
+	for (const [name, key] of Object.entries(exportPaths)) {
+		const source = path.normalize(entries[name] as string);
+		const first = keyBySource.get(source);
+		if (first !== undefined) {
+			throw new BuildConfigError({
+				path: `exports."${key}"`,
+				reason: `"${first}" and "${key}" both name "${source}", and declarations = "modules" writes one file per source. Drop one key, or give it a module of its own that re-exports the other.`,
+			});
+		}
+		keyBySource.set(source, key);
+	}
+}
+
 /** Whether `publishConfig` publishes the package, whatever the source manifest's `private` says. */
 const isPublicPublish = (publishConfig: unknown): boolean =>
 	typeof publishConfig === "object" &&
@@ -510,7 +565,12 @@ const runBuild = Effect.fnUntraced(function* (
 			// The built-output link condition is checked here and removed before anything reads the exports: it is a
 			// workspace-only route, and a `./dist/prod/...` target would otherwise read as a build source.
 			const builtTargets = builtConditionTargets(sourcePkg.exports);
-			const pkg = stripBuiltCondition(sourcePkg);
+			const stripped = stripBuiltCondition(sourcePkg);
+			const wildcards = yield* readWildcardExports(cwd, stripped.exports, [
+				stripped.bin,
+				...[config.exe ?? []].flat().map(exeSourceOf),
+			]);
+			const pkg = wildcards.expanded ? { ...stripped, exports: wildcards.exports } : stripped;
 
 			const tsconfigJsx =
 				seams.readTsconfigJsx !== undefined ? seams.readTsconfigJsx(cwd) : yield* readTsconfigJsx(cwd);
@@ -564,16 +624,16 @@ const runBuild = Effect.fnUntraced(function* (
 			const exeSpec = exeSpecs[0];
 			const exeTarget = exeSpec?.targets[0];
 			const exeFileName = exeSpec && exeTarget ? computeExeFileName(exeSpec.fileName, exeTarget) : undefined;
-			const exeEntrySource = exeSpec?.entry ?? "./src/bin.ts";
+			const exeEntrySource = exeSourceOf(exeSpec);
 			const exeRewrite =
 				config.exe !== undefined && exeFileName !== undefined
 					? { source: exeEntrySource, fileName: exeFileName, dir: "bin" }
 					: undefined;
 
-			const entries = packageJsonEntries({
-				pkg: { exports: pkg.exports, bin: pkg.bin },
-				...(config.exe !== undefined ? { excludeSources: [exeEntrySource] } : {}),
-			});
+			const { entries, exportPaths } = extractEntries(
+				{ exports: pkg.exports, bin: pkg.bin },
+				config.exe !== undefined ? { excludeSources: [exeEntrySource] } : {},
+			);
 			const hasJsEntries = Object.keys(entries).length > 0;
 
 			// Ambient types-only .d.ts exports are validated here (mixed-export + collision) and copied by the build.
@@ -592,6 +652,8 @@ const runBuild = Effect.fnUntraced(function* (
 			}
 
 			validateCopy(config, hasJsEntries, path);
+			validateDeclarations(config);
+			if (config.declarations === "modules") assertOneKeyPerSource(entries, exportPaths, path);
 
 			const { partitions, baseEntries, dualExports, subdirExports } = partitionOverrides(
 				config,
@@ -606,6 +668,16 @@ const runBuild = Effect.fnUntraced(function* (
 			const anchor = resolution.groups[0]?.id ?? "npm";
 			for (const text of releaseWarnings(resolution)) {
 				collector.recordWarning(anchor, { source: "config", level: "warn", code: "targets-no-final-release", text });
+			}
+			// A map with a wildcard was refused for the same thing; one written by hand still builds.
+			const suppressWarnings = config.meta === false ? [] : config.meta.tsdoc.suppressWarnings;
+			const suppressor = createMessageSuppressor(suppressWarnings);
+			for (const [first, second] of wildcards.collisions) {
+				const code = "exports-case-collision";
+				const text = `The files of the exports "${first}" and "${second}" differ only in case, so on a case-insensitive file system (macOS, Windows) they are one. Rename one.`;
+				if (suppressor.matches(code, text)) {
+					collector.recordSuppressed(anchor, { source: "config", level: "warn", code, text });
+				} else collector.recordWarning(anchor, { source: "config", level: "warn", code, text });
 			}
 
 			// A pure-binary (exe-only) package has no JS entries, and tsdown would throw "No input files". Its manifest is
@@ -654,6 +726,7 @@ const runBuild = Effect.fnUntraced(function* (
 					...(manifestVersion !== undefined ? { manifestVersion } : {}),
 					format: config.format,
 					emitDts: config.emitDts,
+					declarations: config.declarations,
 					emitDeclarations: true,
 					collector,
 					pluginTimings,
@@ -666,6 +739,9 @@ const runBuild = Effect.fnUntraced(function* (
 					...(config.bundleNodeModules ? { bundleNodeModules: true } : {}),
 					...(config.bundle.length > 0 ? { bundle: config.bundle } : {}),
 					...(config.minify ? { minify: true } : {}),
+					...(config.pureCalls !== false
+						? { pureCalls: config.pureCalls === true ? { exclude: [] } : config.pureCalls, suppressWarnings }
+						: {}),
 					...(Object.keys(config.define).length > 0 ? { define: config.define } : {}),
 					...(partitions.length > 0 ? { overrides: partitions } : {}),
 					...(dualExports !== undefined ? { dualExports } : {}),
@@ -701,6 +777,7 @@ const runBuild = Effect.fnUntraced(function* (
 					entries,
 					exportsMap,
 					overrides: config.overrides,
+					declarations: config.declarations,
 					meta: { ...meta, ...(bundleMeta !== undefined ? { bundle: bundleMeta } : {}) },
 					collector,
 					ci: options.ci,
@@ -741,9 +818,11 @@ const runBuild = Effect.fnUntraced(function* (
 			}
 
 			// Strip declaration source maps from the published dirs. The meta pass reads them for original-source
-			// positions, so this runs after it, but they reference sources the tarball does not ship.
+			// positions, so this runs after it, but they reference sources the tarball does not ship. A rollup build's files
+			// keep the comment naming the map.
 			progress.phase = "dts";
-			for (const g of groups) yield* removeDeclarationMaps(join(cwd, "dist", "prod", g.id, "pkg"));
+			const dropComments = config.declarations === "modules";
+			for (const g of groups) yield* removeDeclarationMaps(join(cwd, "dist", "prod", g.id, "pkg"), { dropComments });
 
 			// The SEA step: compile the binary into each group's pkg/bin. It runs after the library build so that build's
 			// clean cannot wipe the binary. An exe-only package ran no JS pass, so its manifest is emitted here.

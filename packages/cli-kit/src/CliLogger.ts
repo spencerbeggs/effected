@@ -1,7 +1,12 @@
 import { CommandNeutralizer } from "@effected/github-commands";
 import { ErrorText } from "@effected/kit";
-import type { Fiber, Layer } from "effect";
-import { Cause, Console, LogLevel, Logger, References } from "effect";
+import * as Cause from "effect/Cause";
+import * as Console from "effect/Console";
+import type * as Fiber from "effect/Fiber";
+import type * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
+import * as LogLevel from "effect/LogLevel";
+import * as References from "effect/References";
 import { sanitize } from "./Fmt.js";
 import { TrustedLine, sanitizeParts, underActionsIn } from "./internal/logSafety.js";
 

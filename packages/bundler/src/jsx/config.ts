@@ -1,6 +1,9 @@
 import type { CompilerOptions } from "@effected/tsconfig-json";
 import { JsxConfig, TsconfigLoader } from "@effected/tsconfig-json";
-import { Effect, FileSystem, Option, Path } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 
 /**
  * Resolved JSX transform settings. The shape mirrors the subset of rolldown's JsxOptions, but the

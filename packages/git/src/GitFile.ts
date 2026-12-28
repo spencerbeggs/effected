@@ -15,7 +15,9 @@
 //   - git reads the path as a C string, so a NUL ends it.
 
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 
 const PREFIX = "gitdir: ";
 

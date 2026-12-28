@@ -86,6 +86,30 @@ describe("SchemaValidate discovery", () => {
 });
 
 describe("SchemaValidate.run", () => {
+	// The `FileSystem` decoder drops a BOM, so a fault delivers the text one that
+	// keeps it would.
+	it.effect("a payload read with its BOM gives the same verdict and findings as one without", () =>
+		Effect.gen(function* () {
+			const seed = located({ type: "object", properties: { name: { type: "string" } }, required: ["name"] }, "{}");
+			const run = (text: string) =>
+				SchemaValidate.run(viaFile, deps()).pipe(
+					Effect.provide(
+						Layer.merge(
+							Path.layer,
+							MemoryFileSystem.layerWith(seed, {
+								faults: {
+									readFileString: (path) => (path === PAYLOAD_PATH ? Effect.succeed(text) : undefined),
+								},
+							}),
+						),
+					),
+				);
+			const plain = yield* run("{}");
+			assert.isFalse(plain.valid);
+			assert.deepStrictEqual(yield* run("\uFEFF{}"), plain);
+		}),
+	);
+
 	it.effect("a conforming payload validates against its $schema identity", () =>
 		Effect.gen(function* () {
 			const report = yield* SchemaValidate.run(input(), deps(basicConfig()));
@@ -459,7 +483,7 @@ describe("SchemaValidate.run", () => {
 			Effect.gen(function* () {
 				const root = yield* SchemaValidate.run(viaFile, deps());
 				assert.deepStrictEqual({ ...root.findings[0]?.location }, { file: PAYLOAD_PATH, line: 1, column: 1 });
-			}).pipe(Effect.provide(volume(located({ type: "object" }, "﻿[]")))),
+			}).pipe(Effect.provide(volume(located({ type: "object" }, "\uFEFF[]")))),
 		);
 
 		it.effect("a BOM payload still validates and locates a nested value", () =>
@@ -467,7 +491,9 @@ describe("SchemaValidate.run", () => {
 				const report = yield* SchemaValidate.run(viaFile, deps());
 				assert.deepStrictEqual({ ...report.findings[0]?.location }, { file: PAYLOAD_PATH, line: 1, column: 9 });
 			}).pipe(
-				Effect.provide(volume(located({ type: "object", properties: { name: { type: "string" } } }, '﻿{"name":5}'))),
+				Effect.provide(
+					volume(located({ type: "object", properties: { name: { type: "string" } } }, '\uFEFF{"name":5}')),
+				),
 			),
 		);
 

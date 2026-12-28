@@ -1,7 +1,12 @@
-import type { Context } from "effect";
-import { Cause, Console, Effect, Exit, Option, Stdio } from "effect";
+import * as Cause from "effect/Cause";
+import * as Console from "effect/Console";
+import type * as Context from "effect/Context";
 import type { Flag } from "effect/cli";
 import { CliConfig, CliError, CliOutput, Command, CommandSpec, GlobalFlag } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
+import * as Stdio from "effect/Stdio";
 import { guardConsumerLines } from "./failureTarget.js";
 
 /**

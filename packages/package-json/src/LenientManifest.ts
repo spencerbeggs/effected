@@ -15,7 +15,12 @@
 //   PackageJsonFormat — decode-free text path.
 
 import { sealSpan } from "@effected/telemetry";
-import { Cause, Effect, Exit, Predicate, Result, Schema } from "effect";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { ExportsField, PackageDecodeError, PublishConfigField } from "./Package.js";
 import type { PackageJsonSyntaxError } from "./PackageJsonFormat.js";
 import { PackageJsonFormat } from "./PackageJsonFormat.js";

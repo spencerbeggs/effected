@@ -1,6 +1,11 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, FileSystem, Path, PlatformError, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { ReleaseType } from "./BumpType.js";
 import { ChangesetFile, ChangesetMetadata } from "./ChangesetFile.js";
 import { ChangesetParseError } from "./errors.js";

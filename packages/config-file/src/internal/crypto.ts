@@ -13,7 +13,7 @@
  *
  * @internal
  */
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 
 /** AES-GCM's standard IV length, in bytes. @internal */

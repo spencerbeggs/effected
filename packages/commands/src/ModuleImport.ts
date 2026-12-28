@@ -5,8 +5,12 @@
 // comes through core's `FileSystem`, so nothing here is Node's.
 
 import { sealSpan } from "@effected/telemetry";
-import type { Duration } from "effect";
-import { Effect, FileSystem, Path, Redacted, Schema } from "effect";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import { errorCodeField } from "./internal/errorCode.js";
 import { dynamicImport } from "./internal/importer.js";
 

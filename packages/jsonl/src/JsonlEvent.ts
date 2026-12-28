@@ -4,7 +4,7 @@
 // schema, defined once and collected into a group — so a reader who knows that
 // module recognizes this one. The mechanism is ours; the vocabulary is theirs.
 
-import type { Schema } from "effect";
+import type * as Schema from "effect/Schema";
 
 /**
  * The bound every registered payload schema must satisfy: a codec requiring

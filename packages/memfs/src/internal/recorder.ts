@@ -6,7 +6,7 @@
 // `MemoryFileSystem.spiesWith`) iterates its keys, and the recorder is built
 // on `makeSpiesWith`, so the two cannot disagree on which members they spy.
 
-import type { FileSystem } from "effect";
+import type * as FileSystem from "effect/FileSystem";
 import type {
 	MemoryFileSystemCall,
 	MemoryFileSystemFaultMethod,

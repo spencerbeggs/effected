@@ -9,7 +9,7 @@ running a program, which terminal session it is in, what the terminal can do
 surface, adding a detector, or deciding whether a capability belongs here
 versus in `@effected/cli-kit` or `@effected/kit`.
 
-## Boundary tier — purity rules
+## Purity rules
 
 `effect` is the only peer, and `@effected/telemetry` (which itself depends
 only on `effect`) the one runtime dependency. **Never add another.** `@effected/workspaces` is a devDependency for the `SourceBoundary`

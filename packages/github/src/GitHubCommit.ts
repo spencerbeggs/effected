@@ -1,5 +1,10 @@
 import { sealSpan } from "@effected/telemetry";
-import { Context, Effect, Layer, Option, Schema, Stream } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
 import type { PageSource } from "./internal/paginate.js";

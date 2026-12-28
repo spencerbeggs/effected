@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import type { McpGuardedServer } from "../McpGuard.js";
 import { McpStdio } from "../McpStdio.js";
 

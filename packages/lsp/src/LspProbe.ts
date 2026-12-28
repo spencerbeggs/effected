@@ -1,7 +1,9 @@
 import { unveiled, veil } from "@effected/telemetry";
-import type { PlatformError } from "effect";
-import { Duration, Effect, Ref } from "effect";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import type * as PlatformError from "effect/PlatformError";
 import type { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Ref from "effect/Ref";
 import { stderrOutput } from "./internal/messages.js";
 import type { LspMessage } from "./LspMessage.js";
 import type { LspHandshakeOptions } from "./LspProcess.js";

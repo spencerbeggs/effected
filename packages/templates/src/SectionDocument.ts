@@ -1,5 +1,9 @@
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Equal, Option, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { reconcile } from "./internal/reconcile.js";
 import { SCAN_FAILURE_REASONS, detectEol, identityOf, normalizeEol, scan } from "./internal/scan.js";
 import type { Section, SectionId } from "./Section.js";

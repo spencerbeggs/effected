@@ -3,7 +3,7 @@ import { GlobPattern } from "@effected/glob";
 import type { ComparatorSet } from "@effected/semver";
 import { Range, SemVer } from "@effected/semver";
 import type { WorkspacePackage } from "@effected/workspaces";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import type { BumpType, ReleaseType } from "../BumpType.js";
 
 /**

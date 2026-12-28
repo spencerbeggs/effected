@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * An npm transport setting could not be applied, so no HTTP client was built.

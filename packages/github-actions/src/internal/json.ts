@@ -2,7 +2,7 @@
 // payload and JSON-valued action inputs. Each caller maps the `SchemaError` to
 // its own error.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * Parse JSON text to an unknown value, failing with a `SchemaError` on text that is not JSON.

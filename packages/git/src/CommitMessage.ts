@@ -32,7 +32,7 @@
 //     separator is the `:` of `://` and no space or tab comes before it, so a
 //     bare URL such as `https://example.com` stays prose.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /** git's isspace: space, tab, LF and CR. Not `\v` or `\f`. */
 const isGitSpace = (char: string | undefined): boolean =>

@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T03:09:40Z
+  at: 2026-12-27T19:16:01Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -38,7 +38,7 @@ verified:
     at: 2026-12-13T19:20:05Z
 x-okfit-integrity:
   generated:
-    body: 01b29968bf91e9ae
+    body: 61715a692fd9449f
   verified:
     by: human:spencer
     at: 2026-12-13T19:20:05Z
@@ -237,9 +237,9 @@ version for free and `paths` must be the same literal list the save used.
 The engine is
 [`glob`](../modules/glob.md), never `@actions/glob`. An absolute path is a
 pattern like any other, so a path holding a glob character matches
-something else or nothing; `ActionCache.literalPath` turns `\` into `/`
-and escapes the path with `GlobPattern.escape`, and a caller passes the
-escaped text on both sides.
+something else or nothing. `ActionCache.literalPath(path, sep)` escapes the
+path with `GlobPattern.escape`, turning `\` into `/` first unless `sep` is
+`"/"`, and a caller passes the escaped text on both sides.
 
 **Version, compression and archive layout are `actions/cache`'s own**, so a
 sibling `actions/cache` step and this package restore each other's entries.

@@ -1,6 +1,7 @@
 import type { SchemastoreConfig } from "@effected/schemastore";
 import { SchemastoreVersion } from "@effected/schemastore";
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 // An unbuilt source run reads this, and it says nothing about which release a
 // value came from.

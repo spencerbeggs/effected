@@ -17,8 +17,11 @@
 // tagged TomlModificationError. The dependency edge runs facade → engine
 // only.
 
+import { ByteOrderMark, LineEnding } from "@effected/source";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { TomlErrorCodeRaw } from "./internal/diagnostics.js";
 import { isRawTomlError } from "./internal/diagnostics.js";
 import { MAX_NESTING_DEPTH, isGuardExceeded } from "./internal/limits.js";
@@ -141,7 +144,6 @@ const CR = 0x0d;
 const SPACE = 0x20;
 const BANG = 0x21;
 const HASH = 0x23;
-const BOM = 0xfeff;
 
 const isWs = (code: number): boolean => code === SPACE || code === TAB;
 
@@ -161,21 +163,12 @@ const scanWsBack = (source: string, pos: number, start: number): number => {
 	return i;
 };
 
-/** The document's dominant newline: CRLF only when CRLF pairs outnumber bare LFs. */
-const dominantNewline = (source: string): "\n" | "\r\n" => {
-	let lf = 0;
-	let crlf = 0;
-	for (let i = 0; i < source.length; i++) {
-		if (source.charCodeAt(i) === LF) {
-			if (i > 0 && source.charCodeAt(i - 1) === CR) {
-				crlf++;
-			} else {
-				lf++;
-			}
-		}
-	}
-	return crlf > lf ? "\r\n" : "\n";
-};
+/**
+ * The newline to write into a parsed document: CRLF when it is the document's
+ * ending, else LF. Call it on text that parsed: a bare CR is not TOML, so
+ * `LineEnding.detect` is counting LF and CRLF only.
+ */
+const dominantNewline = (source: string): "\n" | "\r\n" => (LineEnding.detect(source) === "\r\n" ? "\r\n" : "\n");
 
 // ── Internal: format ─────────────────────────────────────────────────────────
 
@@ -224,7 +217,7 @@ class FormatEmitter {
 /** Rule 2: strip the expression's leading indentation (the first line's BOM excluded). */
 const formatLeading = (source: string, emit: FormatEmitter, expr: TomlExpression): void => {
 	let start = expr.offset;
-	if (start === 0 && source.charCodeAt(0) === BOM) {
+	if (start === 0 && ByteOrderMark.detect(source)) {
 		start = 1;
 	}
 	const end = scanWs(source, start, expr.offset + expr.length);
@@ -288,7 +281,7 @@ const formatTrivia = (source: string, emit: FormatEmitter, expr: TomlTrivia): vo
 			j++;
 		}
 		let start = lineStart;
-		if (start === 0 && source.charCodeAt(0) === BOM) {
+		if (start === 0 && ByteOrderMark.detect(source)) {
 			start = 1;
 		}
 		const wsEnd = scanWs(source, start, j);

@@ -1,4 +1,4 @@
-import { Runtime } from "effect";
+import * as Runtime from "effect/Runtime";
 
 /**
  * The failure `CliRuntime.main` raises when a successful program recorded a

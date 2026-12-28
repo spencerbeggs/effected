@@ -1,8 +1,11 @@
 // One request to the issuer: sent once, with nothing of the caller's added, within limits of time and size.
 import { HttpTracing, ResponseBody } from "@effected/http";
-import { Context, Duration, Effect, Option } from "effect";
+import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import type { HttpClientRequest } from "effect/http";
 import { FetchHttpClient, HttpClient, HttpClientError } from "effect/http";
+import * as Option from "effect/Option";
 import { neverSent } from "./neverSent.js";
 
 /** How long a request may take, unless the caller says otherwise. */

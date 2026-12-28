@@ -1,3 +1,4 @@
+import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, describe, it } from "@effect/vitest";
 import type { SpawnScript } from "@effected/commands";
 import { ScriptedSpawner } from "@effected/commands";
@@ -34,6 +35,7 @@ const host = (
 	held: ReadonlyArray<string> = [],
 	env: Readonly<Record<string, string>> = LINUX,
 	files: Readonly<Record<string, string>> = {},
+	paths: Layer.Layer<Path.Path> = Path.layer,
 ) => {
 	const spawner = ScriptedSpawner.make(script);
 	const { calls, fetch } = twirpFetch({
@@ -50,7 +52,7 @@ const host = (
 		Layer.provide(
 			Layer.mergeAll(
 				ActionEnvironment.layerTest({ ...RESULTS_ENV, GITHUB_WORKSPACE: "/w", ...env }),
-				Path.layer,
+				paths,
 				spawner.layer,
 				FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(fetch))),
 			),
@@ -85,6 +87,18 @@ describe("the probes", () => {
 			yield* cache.restore(PATHS, "b");
 			assert.deepStrictEqual(programs(), ["zstd", "gtar", "gtar", "gtar"]);
 			assert.include(spawner.spawns[2]?.args, "--delay-directory-restore");
+		}).pipe(Effect.provide(layer));
+	});
+});
+
+describe("a backslash-separator Path", () => {
+	it.effect("the path resolver turns the backslashes of a HOME into separators", () => {
+		const { layer, programs } = host(noZstd, [], { ...LINUX, HOME: "\\w" }, {}, NodePath.layerWin32);
+		return Effect.gen(function* () {
+			const cache = yield* ActionCache;
+			// The scripted tar writes no archive, so the save stops after it; reaching it means the path matched.
+			yield* Effect.exit(cache.save(["~/a.txt"], "k"));
+			assert.include(programs(), "tar");
 		}).pipe(Effect.provide(layer));
 	});
 });

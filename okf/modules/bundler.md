@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/bundler"
-description: "The kit's build pipeline as an integrated library: package and GitHub Action builds, API Extractor and the bundle.json schema, SEA executables, the issues.json report and the build journals, returned as typed results that the effected tool's engine wraps for its two front ends."
+description: "The kit's build pipeline as a library: package and GitHub Action builds, API Extractor and the bundle.json schema, SEA executables, the issues.json report and the build journals, returned as typed results that the effected tool's engine wraps for its two front ends."
 status: draft
 x-okfit-kind: package
 resource: ../../packages/bundler
@@ -25,12 +25,24 @@ sources:
   - id: spike
     resource: ../../packages/bundler/__test__/e2e/kit-leaf.e2e.test.ts
     title: "The source-sibling spike, run with EFFECTED_SPIKE=1"
+  - id: modules-e2e
+    resource: ../../packages/bundler/__test__/e2e/declarations-modules.e2e.test.ts
+    title: "Per-module declarations, built and compiled against"
+  - id: pure-calls-tests
+    resource: ../../packages/bundler/__test__/passes/pure-calls-plugin.test.ts
+    title: "Which calls take a mark"
+  - id: wildcard-tests
+    resource: ../../packages/bundler/__test__/entries/expand-wildcards.test.ts
+    title: "What a source wildcard expands to and refuses"
+  - id: check-links
+    resource: ../../packages/bundler/src/meta/check-links.ts
+    title: "The link check"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 2aefed52b4601534
+    body: 944a57c329c9e2c3
 ---
 
 # @effected/bundler
@@ -41,9 +53,9 @@ x-okfit-integrity:
 
 It exists to end a loop. The kit built with a tool that depended on the kit, so an Effect minor advance had to pass through a kit release, two builder releases and a tsdoctor release before the kit could build on it.[^spec] `@savvy-web/rspress-builder` is not ported, because the [website](website.md) is frozen.
 
-## Tier and dependency posture
+## Dependency posture
 
-[Integrated tier](../glossary/library-tier.md): it imports tsdown, rolldown, `rolldown-plugin-dts`, `@microsoft/api-extractor` and `@tsdown/exe` at runtime. It stands on kit libraries rather than hand-rolling what they own, among them [`config-file`](config-file.md) and [`toml`](toml.md) for its config and [`jsonl`](jsonl.md) for its journals.
+It imports tsdown, rolldown, `rolldown-plugin-dts`, `@microsoft/api-extractor` and `@tsdown/exe` at runtime. It stands on kit libraries rather than hand-rolling what they own, among them [`config-file`](config-file.md) and [`toml`](toml.md) for its config and [`jsonl`](jsonl.md) for its journals.
 
 - [`@effected/changesets`](changesets.md) is a `workspace:*` dependency, published exact, and so is this package under [`@effected/engine`](engine.md), per [the pin chain](../conventions/peer-dependency-discipline.md#cross-effected-dependencies).
 - `effect` is a peerDependency from `catalog:effected:peers` with a devDependency from `catalog:effected`, like every kit package; the systems bundler's regular-dependency choice is not carried over, because [the one-resolved-effect-copy rule](../conventions/one-resolved-effect-copy.md) needs the consumer's copy.
@@ -56,11 +68,11 @@ Module-per-concept under `src/` groups, with `Bundler.ts` the orchestrator over 
 | Group | Owns |
 | --- | --- |
 | `config/`, `config-validation/` | the `EffectedConfig` schema, `effected.toml` discovery and merge, plugin module loading, the fast-fail validator |
-| `entries/`, `catalog/` | the package's entry points, `catalog:` and `workspace:` resolution |
+| `entries/`, `catalog/` | the package's entry points, `expand-wildcards.ts` (a `./src/*.ts` export pattern into one key per module), `catalog:` and `workspace:` resolution |
 | `manifest/` | the emitted `package.json` |
 | `targets/` | publish targets and `targets.json` |
-| `passes/`, `dts/`, `tsconfig/`, `jsx/` | the JS pass and the declaration pass, and the tsconfigs they run on |
-| `meta/` | API Extractor, the API models, composing and emitting `bundle.json` (its schema is [`@effected/manifest`](manifest.md), see [the manifest package](../decisions/manifest-package.md)), the Open Graph image |
+| `passes/`, `dts/`, `tsconfig/`, `jsx/` | the JS pass and the declaration pass in [both layouts](#the-two-declaration-layouts), `pure-calls-plugin.ts` ([the marks](#pure-marks-on-the-published-javascript)), and the tsconfigs they run on |
+| `meta/` | API Extractor, the API models, `check-links.ts` ([the link check](#links-checked-against-the-finished-model)), composing and emitting `bundle.json` (its schema is [`@effected/manifest`](manifest.md), see [the manifest package](../decisions/manifest-package.md)), the Open Graph image |
 | `exe/` | single-executable (SEA) builds |
 | `report/` | the issue collector, `issues.json`, and `progress.ts`: `BundlerProgress`, the internal `PassTracker` that emits it, and `PassTracking`, the part of it a `buildTargetGroups` seam is handed |
 | `journal/` | the two `.cache/effected/*.jsonl` journals, the `build` and `action` events, and `BuildJournal.previous` |
@@ -120,7 +132,7 @@ Other tools read these, so a change to one moves with its readers. The full cont
 | `.cache/effected/build.jsonl`, `.cache/effected/issues.jsonl` | the root journals, keyed by package; the build journal's `sizes` are what the next build's size change is read from |
 | `process.env.__PACKAGE_VERSION__` | the define that `packages/plugin/src/version.ts` and `packages/cli/src/version.ts` read |
 
-An `exports` target written as the built path, `./dist/foo.js` bare or under `import`/`default`/`types`, is a build source: the entry pass builds it from `./src/foo.ts` and names the output after the export key, so the emitted manifest points it at that file, as for `./src/foo.ts`. A `bin` written that way is rewritten the same way. For an exe build, the entry source in either form (`./src/bin.ts` or `./dist/bin.js`) is left out of the JS pass, and a bare-string export or bin naming it points at the binary. A build source holding a `*` (`./dist/*.js`, `./src/*.ts`), and a `*` export key over a literal build source, fail `BuildConfigError` before any pass, since the build emits one entry per key from one literal source and names it after the key; so does a condition object naming the exe source, which only a bare string can point at the binary. A literal `exports` or `bin` target that is not a file in the emitted package warns `exports-pattern-unmatched`, as a pattern matching nothing does; the SEA's path is exempt, since `--no-exe` writes no binary.
+An `exports` target written as the built path, `./dist/foo.js` bare or under `import`/`default`/`types`, is a build source: the entry pass builds it from `./src/foo.ts` and names the output after the export key, so the emitted manifest points it at that file, as for `./src/foo.ts`. A `bin` written that way is rewritten the same way. For an exe build, the entry source in either form (`./src/bin.ts` or `./dist/bin.js`) is left out of the JS pass, and a bare-string export or bin naming it points at the binary. A bare `./src/*.ts` or `./src/*.tsx` under a `*` key is [expanded into one key per module](../interfaces/effected-toml.md#publishing-every-module-with-a-wildcard) before anything reads the exports, and again in `buildEmittedManifest`, which rereads `package.json` from disk.[^wildcard-tests] Any other build source holding a `*` (`./dist/*.js`, or one inside a condition object), and a `*` export key over a literal build source, fail `BuildConfigError` before any pass, since the build emits one entry per key from one literal source and names it after the key; so does a condition object naming the exe source, which only a bare string can point at the binary. A literal `exports` or `bin` target that is not a file in the emitted package warns `exports-pattern-unmatched`, as a pattern matching nothing does; the SEA's path is exempt, since `--no-exe` writes no binary.
 
 The source manifest's `effected-built` condition (`manifest/built-condition.ts`) is checked and stripped before anything reads the exports, because its `./dist/prod/...` target would otherwise read as a build source; it never reaches the emitted manifest. `[package.build.manifest] set` (`manifest/manifest-set.ts`) writes string keys over the emitted manifest, and its `name` becomes the base name of the publish groups and the API model while `issues.json` keeps the source name. Both are specified in [`effected.toml`](../interfaces/effected-toml.md#renaming-the-emitted-package).
 
@@ -150,16 +162,59 @@ What the result rests on:
 
 **An own-source leak is judged from the program's file list, not from that one message.** API Extractor reports `ae-wrong-input-file-type` for only the first non-declaration file of its program, so a sibling's file sorting first would hide an own `.ts` behind it. After each run the handler reads the program's source files and reports, as a warning with the same code and in the program's own path form, every non-declaration `.ts`, `.tsx`, `.mts` or `.cts` whose realpath lies inside the package and outside its `node_modules`, skipping a file API Extractor's own message already named. One rule decides own versus foreign for both: a file under the package's `node_modules`, linked or real, is foreign, so its message is suppressed too. `suppressWarnings` applies to the scanned file as to the message. An own `.js` reached under `allowJs` is not scanned.
 
-Inlining is the other edge: **tsgo declares only the package's own project, so `bundledPackages` naming a sibling inlines the sibling's built declarations rather than its source.** The partition's dts-emit tsconfig maps that sibling, and only that sibling, to `dist/prod/<canonical group>/pkg`, the one case that writes `paths`, and a sibling with no build fails `BuildConfigError` before any pass. A package inlining a sibling therefore needs `dependsOn: ["^build"]`, the single exception to the no-`^build` verdict. The spike pins both halves, and no kit package sets `bundledPackages`; [vitest-agent](../consumers/vitest-agent.md) does, for its reporter and UI API docs.
+Inlining is the other edge: **tsgo declares only the package's own project, so `bundledPackages` naming a sibling inlines the sibling's built declarations rather than its source.** The partition's dts-emit tsconfig maps that sibling, and only that sibling, to `dist/prod/<canonical group>/pkg`, the one case that writes `paths`, and a sibling with no build fails `BuildConfigError` before any pass. A package inlining a sibling therefore needs `dependsOn: ["^build"]`, the single exception to the no-`^build` verdict. The spike pins both halves. In the kit only [`@effected/plugin`](plugin.md) sets `bundledPackages`; [vitest-agent](../consumers/vitest-agent.md) does too, for its reporter and UI API docs.
 
 The edge this leaves: **a sibling's public function whose return type its entry point does not export gives a consumer's inferred declaration an `any` from source**, which tsgo writes without a diagnostic. The rolled-up `dist` gave a different wrong answer for the same site, a dangling name or a copied structure. The kit is guarded twice: the sibling's own API Extractor gate makes a public function returning an unexported type fatal in CI, and the meta pass reports the consumer's `any` itself, as [an inferred-any export](#exports-the-declaration-pass-typed-any).
+
+## The two declaration layouts
+
+[`[package.build] declarations`](../interfaces/effected-toml.md#declarations-one-file-per-entry-or-per-module) chooses how the published `.d.ts` files are laid out. The bundler's default is `"rollup"`; the kit's root config sets `"modules"`, for the reasons in [the Decision](../decisions/per-module-declarations-are-the-kit-default.md). What differs inside a build:[^modules-e2e]
+
+| | `"rollup"` | `"modules"` |
+| --- | --- | --- |
+| Declaration pass | one build per entry, bundling | one unbundled build over every partition's entries, plus one per `outSubdir` partition |
+| `.d.ts` in `pkg/` | one per entry | one per source module, which entries import |
+| `dist/prod/<group>/declarations` | a second, per-module tree for API Extractor's diagnostics | not written |
+| The published `.cjs` of a dual package | the declaration pass's, one bundled file per entry | the JS pass's, one per module |
+| `overrides` partitions | each builds on its own | those with one `platform` and `css` and no `outSubdir` share a JS pass per format |
+| API Extractor | a model run over each rolled-up entry and a diagnostics run over the per-module tree | one run per surface, over `pkg/` |
+| `{@link}` targets | checked by API Extractor | [checked by the build](#links-checked-against-the-finished-model) |
+
+- **`"modules"` cannot inline another package.** `Bundler.build` refuses a non-empty `bundle` or `bundledPackages` and `bundleNodeModules = true`, in the base or in any override, before any pass. A type that the declarations reach in a package the manifest does not declare as a runtime dependency is found only when the pass runs, and fails then. Both are `BuildConfigError`.
+- **One source file publishes one declaration file,** so two export keys over one source are refused, naming both keys. A module of its own that re-exports the other answers it.
+- **Partitions that cannot share a pass must not trim a module they share.** Each build keeps only the exports its own entries use, so the later one would replace the earlier one's copy with less in it. The build compares them and fails `BuildConfigError` at `overrides`, naming the module and what it lacks.
+- **An entry's module that the index re-exports as a namespace gets no model run of its own.** The index's run holds it. Every other entry gets one, and all are merged into one model.
+- **API Extractor reads this layout as if it were a fault.** It calls a type forgotten when one entry names it and another exports it, and asks for a release tag on a constant such as `X_base` that no entry exports. Those messages go to the `suppressed` bucket (`isRestatedMessage`). A type that no entry exports is reported as before, once however many entries reach it, and fails under CI.
+
+## Links checked against the finished model
+
+**With `declarations = "modules"` the build checks every `{@link}` itself, over the package's one finished model.** API Extractor cannot follow a link through a module exported as a namespace (`{@link AtomicFile.write}`) and calls it unresolved, so its own `ae-unresolved-link` messages are dropped and `meta/check-links.ts` answers instead.[^check-links] A rollup build keeps API Extractor's.
+
+- **A dead link is an `ae-unresolved-link` warning, source `api-extractor`, with the build's own text:** `The @link reference could not be resolved: "Vault.missing", in the comment of "linked"`. A `suppressWarnings` rule reaches it, but a `pattern` written for API Extractor's wording does not match it. It is never fatal, and it carries a line only for a comment written inside a type.
+- **A name is looked up in the root's exports, in its own entry's, and in the module it is written in** when that module is exported as a namespace. A link by path, `pkg/sub#X`, is looked up in that entry, or in the namespace that holds it. A link into another package is not checked.
+- **Any declaration of an overloaded or merged name answers a bare link.** API Extractor calls that link ambiguous. A link with a selector must match it.
+- **Inherited members resolve** through the bases the model holds, an unexported `X_base` included. Where a base lies in another package the members cannot be known, so nothing is reported and a misspelling passes.
+- **A link to an item the model leaves out is dead:** a private or `@internal` item, or one no entry exports. A static that `Schema.Class` or another Effect factory gives a class is one the model does not hold.
+- **An item API Extractor renamed is found by its own name.** It writes an entity named like a global, such as `File`, as `File_2` in the model, in both layouts. The check reads `{@link File}` as `File_2` only when the entry exports `File` and not `File_2`, and then `{@link File_2}` is dead.
+- **A link answers to the names an entry exports, and to no other,** as in a rollup build. With `export { impl as one, impl as two }`, `{@link one}` and `{@link two}` are live and `{@link impl}` is dead, and `{@link default}` is live when the entry has a default export. The export graph gives the check each exported name with the one it is declared under (`EntryExports.locals`), because the model holds an item exported under several names, or as the default, once, by its declared name. A docs site built from the model therefore lands on that name.
+- **A check that cannot read the model fails the build.** When the build has already failed it is a warning instead, `link-check-failed` (source `meta`), so it cannot hide the first failure. Links go unchecked when API Extractor stopped before it wrote every entry's model.
+
+## Pure marks on the published JavaScript
+
+[`[package.build] pureCalls`](../interfaces/effected-toml.md#pure-marks-on-top-level-calls) puts `/* @__PURE__ */` on the calls a published module makes while it loads and binds to something: a variable's initializer, a default export, a class's `extends` and a static field. A consumer's bundler can then drop the ones whose binding it never uses. `passes/pure-calls-plugin.ts` works on each finished chunk.[^pure-calls-tests]
+
+- **A call is marked only where dropping it loses nothing but its value.** A bare statement, a call inside a function, an awaited call, `require`, the right side of an assignment and a static block's calls are left alone, and so is a call whose callee holds an `await`, an `import()`, a `require`, an assignment, an update, a `delete`, a static block or a discarded call.
+- **A chunk is marked whole or not at all.** One that holds an excluded module or another package's, or that has a source map, keeps every byte, and so does one the parser refuses. Loose files are never marked. So in a dual rollup build, whose `.cjs` is one file per entry, one excluded module leaves the whole `.cjs` unmarked.
+- **The hazard is a call that binds a value and also changes something else,** such as `const registry = Object.assign(shared, { x })`. The mark says dropping it is safe. Such a module belongs in `exclude`.
+- **An `exclude` that names no module the build wrote warns `pure-calls-exclude-unmatched`,** once per build.
+- **The marks have limits.** esbuild keeps an unused class that has a computed member key such as `[Equal.symbol]`, and all that the class uses, whatever marks the pass writes; [the measurement](../measurements/esbuild-keeps-unused-schema-classes.md) has the forms tried. It also keeps a `Schema.Class` whose fields read `Schema.X` when `Schema` comes from the `effect` root, because a property read may run code. rolldown with `minify` off keeps one when Effect is external, however `Schema` is imported. An esbuild consumer gains from a subpath import and not from a root index of `export * as X`. Minified rolldown output keeps the comments of what it retains; [the build measurement](../measurements/per-module-declarations-build-time.md) has the sizes.
 
 ## Exports the declaration pass typed any
 
 **When tsgo cannot name an export's inferred type, it declares the export `any` and reports nothing to the build** (TS2883 appears only in a typecheck with `declaration` on). `@effected/cli` once published `export declare const makeRootCommand: any;` from a clean build this way. Issue 1593 added the check, `meta/inferred-any.ts`, which the meta pass runs once per group after its API Extractor runs:
 
-- **Each `overrides` partition has its own per-module declarations.** The base writes `dist/prod/<group>/declarations`, the partition at position N writes `.partition-N` inside it, and an `outSubdir` partition writes its subdirectory. The pass trims a module to what its own entries use, so in one shared directory the later of two partitions that reach the same module, their own or an inlined one, replaced the earlier one's copy, and API Extractor then failed with `diagnostics-harvest-failed`.
-- **It reads the per-module declarations, not the rollup.** Each `.d.ts` under `dist/prod/<group>/declarations` is parsed for a top-level export typed exactly `any`: an exported `const`, `let` or `var` declared `: any`, an exported function returning `any`, or a local declared that way that an `export { … }` clause or `export default` names. API Extractor sees only a well-formed `any`, which is why the check is not an API Extractor message.
+- **In a rollup build each `overrides` partition has its own per-module declarations.** The base writes `dist/prod/<group>/declarations`, the partition at position N writes `.partition-N` inside it, and an `outSubdir` partition writes its subdirectory. The pass trims a module to what its own entries use, so in one shared directory the later of two partitions that reach the same module, their own or an inlined one, replaced the earlier one's copy, and API Extractor then failed with `diagnostics-harvest-failed`.
+- **It reads the per-module declarations, never a rolled-up entry.** They are under `dist/prod/<group>/declarations` in a rollup build and are `pkg/` itself with `declarations = "modules"`, where a `.d.ts` with no map is a hand-written one and is skipped. Each file is parsed for a top-level export typed exactly `any`: an exported `const`, `let` or `var` declared `: any`, an exported function returning `any`, or a local declared that way that an `export { … }` clause or `export default` names. API Extractor sees only a well-formed `any`, which is why the check is not an API Extractor message.
 - **The source decides.** The `.d.ts.map` beside the file leads to the source file and line. An export the source annotates `: any`, initializes with an `as any` or `<any>` assertion, or (for a function) annotates as returning `any` is skipped. An export with no map back to a source is reported at its declaration.
 - **Code `inferred-any-export`, source `meta`, naming the export and its source file and line.** Locally it is a warning tagged `ciFatal`. Under `ci: true` it is an error and the build fails with `MetaGenerationError` once every entry has recorded its diagnostics, the same shape as `ae-forgotten-export`. A `suppressWarnings` rule with `messageId = "inferred-any-export"` suppresses it into the `suppressed` bucket. A scan that cannot read the declarations warns `inferred-any-check-failed` and fails nothing.
 - **It runs only with the meta pass.** A build with no meta pass, or `emitDts = false`, gets no such report.
@@ -168,9 +223,9 @@ The kit's own gate also catches this class: each package builds after `types:che
 
 ## The `.cjs` of a dual package
 
-**With `format = ["esm", "cjs"]` the declaration pass writes the published `.cjs`, over the JS pass's.** tsdown's `dtsOnly` drops only the ES module chunks. The two files differ: the JS pass emits one file per module, the declaration pass one bundled file per entry. So the pass is given what decides that file's bytes in the JS pass: `minify`, the version stamp that keeps an inlined package's own version, the interop plugins and the control-byte escape. Without the first two, a minified package shipped an unminified `index.cjs`, and a package inlined by `bundle` reported the bundling package's version there while `index.js` reported its own.
+**With `format = ["esm", "cjs"]` and rolled-up declarations, the declaration pass writes the published `.cjs`, over the JS pass's.** With `declarations = "modules"` that pass writes no JavaScript, so the JS pass's `.cjs` ships, one file per module, already minified, stamped, marked and escaped. The rest of this section is about the rollup. tsdown's `dtsOnly` drops only the ES module chunks. The two files differ: the JS pass emits one file per module, the declaration pass one bundled file per entry. So the pass is given what decides that file's bytes in the JS pass: `minify`, the version stamp that keeps an inlined package's own version, the interop plugins and the control-byte escape. It also gets [the pure marks](#pure-marks-on-the-published-javascript). Without the first two, a minified package shipped an unminified `index.cjs`, and a package inlined by `bundle` reported the bundling package's version there while `index.js` reported its own.
 
-- **Dropping the re-emitted `.cjs` was rejected:** the per-module file would take its place, changing what every dual package publishes.
+- **Dropping the re-emitted `.cjs` was rejected:** the per-module file would take its place, changing what every dual package with rolled-up declarations publishes.
 - `minify` is passed only when it is on. An explicit `false` replaces tsdown's `dce-only` default and rewrites unminified output.
 - Declarations are byte-identical with it on and off, since tsdown minifies none.
 
@@ -178,7 +233,7 @@ The kit's own gate also catches this class: each package builds after `types:che
 
 **A package build escapes raw control bytes in every JS and declaration file it writes, minified or not** (#1820). Rolldown prints some controls raw in any mode: `"\x01"` and `"\x7f"` came out as bytes in `index.js`, `index.cjs` and a loose file with `minify` off and on, and the declaration pass printed `"\x1b["` raw in a literal type. `passes/escape-controls-plugin.ts`, the plugin [the action bundle](#action-bundle-spike) uses, therefore runs in the JS, declaration and loose-file passes, after the configured plugins.
 
-- **The declaration pass needs it for more than declarations.** Under a dual format it writes the `.cjs` again over the JS pass's. tsdown emits the `.d.cts` from a separate build that takes no `plugins`, so the pass adds the plugin there through `inputOptions`.
+- **The declaration pass needs it for more than declarations.** Under a dual format with rolled-up declarations it writes the `.cjs` again over the JS pass's. tsdown emits the `.d.cts` from a separate build that takes no `plugins`, so the pass adds the plugin there through `inputOptions`.
 - **What has no escape is a warning, `bundle-control-bytes`.** A comment and a tagged template's text keep their bytes. Each group reports one warning per file, from the last pass that wrote it, so the offsets are the published file's. A chunk rolldown's parser refuses keeps its bytes and is reported the same way.
 - **It is never fatal, under `ci: true` either.** The two `ciFatal` codes mean the published types are wrong. Here the package works, the byte may sit in a dependency's licence comment, and a package build has no allow list for it, so a fatal finding could leave an author no way to release. It follows `exports-pattern-unmatched`.
 - The SEA binary and files copied from `public/` or by `copy` are not read.
@@ -232,6 +287,9 @@ What still imports `node:fs` or `node:path`, each with a comment at the import:
 - `meta/api-extractor.ts`: `canonicalPath` (`realpathSync.native`) runs inside API Extractor's synchronous `messageCallback`, which has to decide a message's suppression before it returns, and core `FileSystem` has no synchronous `realPath`.
 - `passes/target-groups.ts`: the installed `rolldown-plugin-dts` version, read from the bundler's own toolchain through `import.meta.resolve`, and pure `join`s in its synchronous, exported derivers.
 - `meta/og-satori.ts`: the bundled font and the renderer peers' versions, both read from the bundler's own install through module-relative paths.
+- `meta/check-links.ts`: `node:fs` only, because API Extractor's model reader is synchronous and reads the host disk, and the link check runs beside it.
+- `internal/native-realpath.ts`: `realpathSync.native` again, for the canonical path tsgo looks a project up by.
+- `passes/pure-calls-plugin.ts`: pure string operations from `node:path` in a synchronous plugin factory.
 - `passes/loose-files.ts`: `basename` and `extname`, pure string operations in a synchronous, exported normalizer.
 - `exe/build.ts`: the scratch directory is the SEA compiler's own working tree.
 - `action/import-check.ts`: the scratch directory is the HOME, TMPDIR and cwd of the child Node.
@@ -244,6 +302,7 @@ Live-view e2e coverage on a real pty is also a follow-up, because a captured run
 ## Decisions
 
 - [One build target from source links](../decisions/one-build-target-from-source-links.md)
+- [Per-module declarations are the kit default](../decisions/per-module-declarations-are-the-kit-default.md)
 - [The bundler bootstraps from source](../decisions/bundler-bootstraps-from-source.md)
 - [`effected.toml` is the build config](../decisions/effected-toml-is-the-build-config.md)
 - [Build logs are journals](../decisions/build-logs-are-journals.md)
@@ -253,4 +312,8 @@ Live-view e2e coverage on a real pty is also a follow-up, because a captured run
 [^issue-1227]: Issue 1227, `plugin: build GitHub Actions through the effected CLI`.
 [^spec]: `docs/superpowers/specs/2026-11-06-bundler-research.md`, sections 1, 2, 5 and 12.
 [^spike]: `packages/bundler/__test__/e2e/kit-leaf.e2e.test.ts`.
+[^modules-e2e]: `packages/bundler/__test__/e2e/declarations-modules.e2e.test.ts`; the refusals before any pass are pinned in `__test__/config/BuildConfig.test.ts` and `__test__/Bundler.test.ts`.
+[^pure-calls-tests]: `packages/bundler/__test__/passes/pure-calls-plugin.test.ts`, and the built package in `__test__/e2e/pure-calls.e2e.test.ts`.
+[^wildcard-tests]: `packages/bundler/__test__/entries/expand-wildcards.test.ts`, and the built package in `__test__/e2e/wildcard-exports.e2e.test.ts`.
+[^check-links]: `packages/bundler/src/meta/check-links.ts` and `generate.ts`; the cases are in `__test__/meta/check-links.test.ts`.
 [^inferred-any-e2e]: `packages/bundler/__test__/e2e/inferred-any.e2e.test.ts` and its fixture `__test__/fixtures/inferred-any`.

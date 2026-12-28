@@ -11,8 +11,11 @@
 
 import type { GlobPattern } from "@effected/glob";
 import { sealSpan } from "@effected/telemetry";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Path, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
 import type { DescendRequest, LstatAnswer, ReadAnswer, StatAnswer } from "./internal/descendMachine.js";
 import { descendMachine, failureOf } from "./internal/descendMachine.js";
 import { observeWalk } from "./internal/metrics.js";

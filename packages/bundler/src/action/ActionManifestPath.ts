@@ -1,7 +1,10 @@
 import { confineReal } from "@effected/walker";
 import { Yaml, YamlFormat } from "@effected/yaml";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Path, Result } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Result from "effect/Result";
 import type { ActionConfig } from "../config/ActionConfig.js";
 import { ActionYmlPathError, ManifestPathError } from "./ActionErrors.js";
 import { within } from "./PersistTarget.js";

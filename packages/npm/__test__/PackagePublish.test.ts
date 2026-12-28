@@ -869,6 +869,26 @@ describe("PackagePublish.setupAuth replaces its own key", () => {
 			assert.strictEqual(npmrcOf(h), `${sibling}\n${scoped}=s3cr3t-token\n`);
 		}),
 	);
+
+	// Bytes, not `volume.text`, which drops a byte order mark.
+	const assertBytes = (h: Harness, expected: string) =>
+		assert.deepStrictEqual(h.fs.volume.bytes(NPMRC), new TextEncoder().encode(expected));
+
+	for (const [name, before, expected] of [
+		["replaces a key in a marked file", `\uFEFFa=1\n${KEY}=old\n`, `\uFEFFa=1\n${KEY}=s3cr3t-token\n`],
+		["replaces a key on the marked first line", `\uFEFF${KEY}=old\n`, `\uFEFF${KEY}=s3cr3t-token\n`],
+		["appends to a marked file", "\uFEFFa=1\n", `\uFEFFa=1\n${KEY}=s3cr3t-token\n`],
+		["appends to a file holding only a mark", "\uFEFF", `\uFEFF${KEY}=s3cr3t-token\n`],
+		["gives a new file no mark", undefined, `${KEY}=s3cr3t-token\n`],
+	] as const) {
+		it.effect(name, () =>
+			Effect.gen(function* () {
+				const h = harness(before === undefined ? {} : { files: { [NPMRC]: before } });
+				yield* run(h);
+				assertBytes(h, expected);
+			}),
+		);
+	}
 });
 
 describe("PackagePublish.setupAuth with a workload credential", () => {

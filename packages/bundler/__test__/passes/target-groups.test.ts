@@ -1,11 +1,15 @@
 // Ported from savvy-web/systems packages/tsdown-plugins/__test__/build/target-groups.test.ts on 2026-11-06
 // packages/bundler/__test__/build/target-groups.test.ts
 import { assert, describe, it } from "@effect/vitest";
+import type { ModuleJsPartition } from "../../src/passes/target-groups.js";
 import {
 	deriveDtsPassOptions,
+	deriveModuleDtsPassOptions,
 	deriveTargetGroupOptions,
 	dtsOnlyOption,
 	dtsPassDtsOptions,
+	moduleDtsPasses,
+	moduleJsPartitions,
 } from "../../src/passes/target-groups.js";
 
 /** Split the declarations-only flag off a dts block, asserting exactly one spelling is set to true. */
@@ -297,5 +301,104 @@ describe("deriveDeclarationsPassOptions", () => {
 
 	it("declarationsDirFor points at the prod declarations sibling of pkg", () => {
 		assert.strictEqual(declarationsDirFor("/repo/pkg", "github"), "/repo/pkg/dist/prod/github/declarations");
+	});
+});
+
+describe("the per-module declaration pass", () => {
+	const base = {
+		group: "npm",
+		cwd: "/repo/pkg",
+		version: "1.2.3",
+		tsconfigPath: "/tmp/tsconfig.json",
+		devManifest: "preserve" as const,
+	};
+
+	it("the modules pass takes the union of entries, unbundled, without bin entries", () => {
+		const passes = moduleDtsPasses([
+			{ entry: { index: "./src/index.ts", "bin/cli": "./src/bin.ts" }, externals: ["a"], dtsExternals: ["b"] },
+			{ entry: { node: "./src/node.ts" }, externals: ["c"], dtsExternals: ["d", "a"] },
+		]);
+		assert.strictEqual(passes.length, 1);
+		const [pass] = passes;
+		assert.deepStrictEqual(pass?.neverBundle, ["a", "b", "c", "d"]);
+		assert.isUndefined(pass?.outSubdir);
+		const options = deriveModuleDtsPassOptions({ ...base, entry: pass?.entry ?? {}, format: pass?.format });
+		assert.deepStrictEqual(options.entry, { index: "./src/index.ts", node: "./src/node.ts" });
+		assert.strictEqual(options.unbundle, true);
+		assert.strictEqual(options.clean, false);
+		assert.strictEqual(options.sourcemap, false);
+		assert.deepStrictEqual(options.format, ["esm"]);
+		assert.strictEqual(options.outDir, "/repo/pkg/dist/prod/npm/pkg");
+	});
+
+	it("gives an outSubdir partition a pass of its own", () => {
+		const passes = moduleDtsPasses([
+			{ entry: { index: "./src/index.ts" }, externals: ["a"] },
+			{ entry: { index: "./src/runtime/index.ts" }, outSubdir: "runtime", externals: ["b"] },
+		]);
+		assert.deepStrictEqual(passes, [
+			{ entry: { index: "./src/index.ts" }, format: ["esm"], neverBundle: ["a"] },
+			{ entry: { index: "./src/runtime/index.ts" }, format: ["esm"], neverBundle: ["b"], outSubdir: "runtime" },
+		]);
+	});
+
+	it("runs both formats at once when every entry is dual, and cjs over its own entries when only some are", () => {
+		const index = { index: "./src/index.ts" };
+		const node = { node: "./src/node.ts" };
+		assert.deepStrictEqual(
+			moduleDtsPasses([
+				{ entry: index, format: ["esm", "cjs"] },
+				{ entry: node, format: ["esm", "cjs"] },
+			]),
+			[{ entry: { ...index, ...node }, format: ["esm", "cjs"], neverBundle: [] }],
+		);
+		assert.deepStrictEqual(moduleDtsPasses([{ entry: index }, { entry: node, format: ["cjs"] }]), [
+			{ entry: { ...index, ...node }, format: ["esm"], neverBundle: [] },
+			{ entry: node, format: ["cjs"], neverBundle: [] },
+		]);
+	});
+
+	it("has nothing to run over a partition of bin entries alone", () => {
+		assert.deepStrictEqual(moduleDtsPasses([{ entry: { "bin/cli": "./src/bin.ts" } }]), []);
+	});
+});
+
+describe("moduleJsPartitions", () => {
+	const index = { index: "./src/index.ts" };
+	const node = { node: "./src/node.ts" };
+
+	it("joins partitions on one platform, an unwritten one being node", () => {
+		assert.deepStrictEqual(
+			moduleJsPartitions<ModuleJsPartition>([
+				{ entry: index, externals: ["a"] },
+				{ entry: node, externals: ["b", "a"], platform: "node" },
+			]),
+			[{ entry: { ...index, ...node }, externals: ["a", "b"], format: ["esm"] }],
+		);
+	});
+
+	it("runs a pass per format when the members' formats differ, and one when they agree", () => {
+		const dual = ["esm", "cjs"] as const;
+		assert.deepStrictEqual(moduleJsPartitions<ModuleJsPartition>([{ entry: index }, { entry: node, format: dual }]), [
+			{ entry: { ...index, ...node }, externals: [], format: ["esm"] },
+			{ entry: node, externals: [], format: ["cjs"] },
+		]);
+		assert.deepStrictEqual(
+			moduleJsPartitions<ModuleJsPartition>([
+				{ entry: index, format: dual },
+				{ entry: node, format: dual },
+			]),
+			[{ entry: { ...index, ...node }, externals: [], format: ["esm", "cjs"] }],
+		);
+	});
+
+	it("leaves alone a partition on another platform, with other css, in an outSubdir, or with no partner", () => {
+		const partitions: ReadonlyArray<ModuleJsPartition> = [
+			{ entry: index, format: ["cjs"] as const },
+			{ entry: node, platform: "browser" as const },
+			{ entry: { styled: "./src/styled.ts" }, css: { modules: true } },
+			{ entry: { index: "./src/runtime/index.ts" }, outSubdir: "runtime" },
+		];
+		assert.deepStrictEqual(moduleJsPartitions(partitions), partitions);
 	});
 });

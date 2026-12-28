@@ -2,7 +2,7 @@
 // catalog or a stale tree as data, because the MCP returns them as data; here they become failures, after the report
 // has been emitted.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 const DriftedSchema = Schema.Struct({
 	$id: Schema.String,

@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { closed } from "../../internal/sections.js";
 import { Bool, Str, StringArray, Unsigned, entry } from "./schemas.js";
 

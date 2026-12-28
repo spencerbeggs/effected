@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: cb6f0e94695d834c
+    body: a54566587662b0ac
 ---
 
 # `@effected/jsonl`
@@ -50,7 +50,7 @@ one of them.
 
 ## Kit positioning
 
-**Boundary tier at the root.** `FileSystem` and the package's own
+At the root, IO goes through core contracts. `FileSystem` and the package's own
 `JournalWatcher` are required in `R`, and `Path` deliberately is not: the package takes journal paths as given and never joins, resolves
 or normalizes one, so requiring `Path` would charge every consumer for a
 service it does not use. The one sanctioned piece of path arithmetic —
@@ -69,11 +69,12 @@ no backend for it and never imports `node:*`. The Node backend,
 taken on opt-in only and read per entrypoint the way [cli's
 `./ui`](../decisions/ui-tier-is-integrated-on-opt-in.md) is. It imports
 only the `node:fs` built-in, so it adds no install. Zero external runtime
-dependencies either way, and one `@effected/*` edge, the pure
-[`telemetry`](telemetry.md) for the guarded `causeMessage` read: the envelope is
-Effect Schema over `JSON.parse`, which core already provides.
+dependencies either way, and two `@effected/*` edges, both pure:
+[`telemetry`](telemetry.md) for the guarded `causeMessage` read and
+[`source`](source.md) for the byte order mark. The envelope is Effect Schema
+over `JSON.parse`, which core already provides.
 
-It is not a format package: `jsonc`, `yaml` and `toml` are pure-tier
+It is not a format package: `jsonc`, `yaml` and `toml` are I/O-free
 parse/edit/format packages whose subject is text and whose obligation is
 the [fidelity obligation](../decisions/format-fidelity-obligation.md) — a
 round trip must preserve every byte of meaning the author wrote. None of
@@ -237,14 +238,13 @@ Module-per-concept, no barrels, no namespace objects. See `packages/jsonl/src/`:
   are logical (past any BOM), the service's own, so a cursor crosses between
   the two. Both return `Result`, failing `JournalNotFound` or an
   untranslated core `PlatformError`, and never throw.
-  `node.ts` names root types through `import type * as Jsonl from
-  "@effected/jsonl"`, and `effected.toml` keeps that import external in the
-  declarations (`dtsExternals`) and suppresses `ae-forgotten-export` for the
-  `node.d.ts` entry point only — the same arrangement as [cli's ui
+  `NodeJournalWatcher.ts` names root types through `import type * as Jsonl from
+  "@effected/jsonl"`, the same arrangement as [cli's ui
   declarations](../decisions/ui-declarations-reference-the-root-by-name.md).
-  The prod build's `_base` suppression now covers nine entries, one of them
-  `JournalWatcher_base`, and the one "could not harvest per-module source
-  locations" warning for `node` is accepted, as cli's are.
+  The package has no `effected.toml`: per-module declarations, the kit default,
+  declare each root type once, and the build itself records as suppressed the
+  root types that `node.d.ts` names and does not export. A clean build reports
+  no warnings.
 - **The errors**: `JsonlError.ts` — an eight-tag taxonomy (`MalformedLine`,
   `UnknownEvent`, `InvalidData`, `UnserializableData`, `TerminalViolation`,
   `JournalClosed`, `JournalNotFound`, `JournalResync`), each tag naming a

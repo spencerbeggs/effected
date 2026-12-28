@@ -1,7 +1,10 @@
 import { sealSpan } from "@effected/telemetry";
-import { Clock, Duration, Effect, Schema } from "effect";
+import * as Clock from "effect/Clock";
 import type { Signature } from "effect/crypto";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import { Jwks as CoreJwks, Jwt as CoreJwt } from "effect/jose";
+import * as Schema from "effect/Schema";
 import { asymmetricAlgorithms, keySetFor, kidOf, makeState, toJwtError, toleranceSeconds } from "./internal/jose.js";
 import { observeVerification } from "./internal/metrics.js";
 import type { JoseHeader } from "./Jws.js";

@@ -3,7 +3,12 @@ import { PathContainment } from "@effected/kit";
 import type { SchemastoreConfig } from "@effected/schemastore";
 import { CatalogEntry, SchemaVersioning, isSchemastoreConfig } from "@effected/schemastore";
 import { causeMessage, sealSpan } from "@effected/telemetry";
-import { Effect, FileSystem, Path, Predicate, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { createJiti } from "jiti";
 import { flattenSchemaError } from "./internal/decode.js";
 

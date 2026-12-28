@@ -6,9 +6,9 @@
 
 import type { Heading } from "@effected/markdown";
 import type * as Lint from "@effected/markdown-lint";
+import { LineEnding } from "@effected/source";
 import { blockQuotePrefixText, flowNodes } from "../internal/containers.js";
 import { headingNodes } from "../internal/headings.js";
-import { preferredLineEnding } from "../internal/line-endings.js";
 import { contentLine, firstContentLine, isBlankLine } from "../internal/lines.js";
 import { perReading } from "../internal/memo.js";
 import {
@@ -96,7 +96,7 @@ export const MD022: Lint.LintRule = LintRule.make({
 		const above = linesFunction(context.config, "lines_above");
 		const below = linesFunction(context.config, "lines_below");
 		const includeFrontMatter = flagSetting(context.config, "include_front_matter");
-		const lineEnding = preferredLineEnding(context.source);
+		const lineEnding = LineEnding.detect(context.source);
 		const first = firstContentLine(context);
 		const last = context.lines.length;
 		// markdownlint's `getLine`, by whole-source line number: a content line, a front matter line when allowed, or "".

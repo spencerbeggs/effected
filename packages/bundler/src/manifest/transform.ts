@@ -225,7 +225,7 @@ const conditionObjectSource = (exportKey: string, value: unknown): string | unde
 };
 
 /**
- * Refuse a build source holding a `*`. The entry pass builds one entry per export key from one literal source path,
+ * Refuse a build source holding a `*`, past the ones `readWildcardExports` has written out. The entry pass builds one entry per export key from one literal source path,
  * so a pattern such as `./dist/*.js` or `./src/*.ts` names no file it can build, and the files a consumer would
  * resolve through it are never written. A `*` in the export KEY over a literal build source is refused too: the output
  * is named after the key, so it would be named with the `*` in it.
@@ -236,7 +236,7 @@ const assertNoWildcardSource = (exportKey: string, value: unknown): void => {
 	if (pattern !== undefined) {
 		throw conditionObjectError(
 			exportKey,
-			`"${pattern}" is a pattern over build sources; the build emits one entry per export key from one source, so list each subpath with its own source`,
+			`"${pattern}" is a pattern over build sources the build cannot expand. Write it as a bare string ending in "/*.ts" or "/*.tsx" under a key ending in "/*", or list each subpath with its own source`,
 		);
 	}
 	// A pattern key over one literal source would name its emitted file after the key, `*` and all.

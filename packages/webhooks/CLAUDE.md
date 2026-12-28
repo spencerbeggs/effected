@@ -4,7 +4,7 @@ Inbound webhook signature verification as pure functions over a header lookup, t
 
 **Design doc:** `@../../okf/modules/webhooks.md` — load before changing behavior; it is the contract this package implements.
 
-## Tier: boundary
+## Dependencies and IO
 
 `effect` is the only peer; `@effected/crypto` and `@effected/telemetry` are the only runtime dependencies. **No `node:` import anywhere under `src/`.** Every preset's HMAC and secret comparison runs on core's `Mac.Mac` (`effect/crypto`) through `@effected/crypto`, so every `verify` requires `Mac.Mac` in `R`; a `CryptoError` is a defect (`orDie`), and every `verify`'s `E` stays `WebhookVerificationError` alone (`SharedSecret.attest`/`verifyAttested` add `AttestationContextError`). Tests provide `MacLive` from `__test__/helpers.ts` (`Mac.layerWebCrypto` with `SecureRandom.layerWebCrypto`). No HTTP framework: input is plain data. Tests may use `node:crypto`, `svix` and `stripe`; `src/` may not.
 

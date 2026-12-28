@@ -1,5 +1,6 @@
-import type { SchemaAST, Types } from "effect";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
+import type * as SchemaAST from "effect/SchemaAST";
+import type * as Types from "effect/Types";
 import { undeclaredKeysPattern } from "./internal/additionalKeys.js";
 
 /**

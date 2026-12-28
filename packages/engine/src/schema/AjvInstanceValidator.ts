@@ -1,6 +1,7 @@
 import { InstanceFinding, InstanceValidator, InstanceValidatorError } from "@effected/schemastore";
 import type { ErrorObject } from "ajv";
-import { Effect, Layer } from "effect";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { makeInstanceAjv } from "./internal/ajv.js";
 
 // `InstanceFinding` carries the same structure `ValidationFinding` does, but

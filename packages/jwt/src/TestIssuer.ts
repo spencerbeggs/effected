@@ -1,10 +1,12 @@
-// Root types are named through the package's own name, so the emitted testing.d.ts imports them from "@effected/jwt"
-// instead of carrying copies. Runtime values are imported relatively; the build emits one module per source file, so the
-// classes here are the same runtime instances the root exports.
+// Root types are named through the package's own name, and the emitted TestIssuer.d.ts imports the root's own modules, never
+// copies. Runtime values are imported relatively; the build emits one module per source file, so the classes here are
+// the same runtime instances the root exports.
 import type * as Root from "@effected/jwt";
-import { Clock, Effect, Layer } from "effect";
+import * as Clock from "effect/Clock";
 import type { Signature } from "effect/crypto";
+import * as Effect from "effect/Effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
+import * as Layer from "effect/Layer";
 import { isAcceptedIssuer } from "./internal/issuer.js";
 import { JwksResolver } from "./JwksResolver.js";
 import { JwksStore } from "./JwksStore.js";

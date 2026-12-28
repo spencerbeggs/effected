@@ -1,5 +1,5 @@
-import type { SchemaIssue } from "effect";
-import { Equal } from "effect";
+import * as Equal from "effect/Equal";
+import type * as SchemaIssue from "effect/SchemaIssue";
 import { MAX_MERGE_DEPTH, canMerge, deepMerge, isPlainObject, isRecordLike } from "./deepMerge.js";
 
 /**

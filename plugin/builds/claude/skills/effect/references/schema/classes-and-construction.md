@@ -1,4 +1,4 @@
-# Class-factory patterns — statics, nested fields, equality, tags and defaults
+# Class-factory patterns — parsers, nested fields, equality, tags and defaults
 
 ## The reserved `make` collision: `parse` / `parseResult` is the house resolution
 
@@ -13,20 +13,20 @@ TS2417: Class static side 'typeof Version' incorrectly extends base class static
       type '(input: ReadonlyMakeIn<{ readonly major: Number; }>, options?: MakeOptions) => Version'
 ```
 
-There is no overload escape: `make` belongs to the base. The kit's answer,
-used by the kit's `SemVer`, `Range`, `Comparator`, `Jsonc`, `Markdown`, `MarkdownDocument`
-and `Lockfile`, is a **pair** — the sync `Result` primitive plus the `Effect`
-form defined in terms of it:
+There is no overload escape: `make` belongs to the base. The answer is a
+**pair** of module functions beside the class — the sync `Result` primitive plus
+the `Effect` form defined in terms of it (the published kit's `SemVer`, `Range`
+and `Lockfile` expose the same pair as statics, so call them on the class):
 
 ```ts
-export class SemVer extends Schema.Class<SemVer>("SemVer")({ /* fields */ }) {
-  // sync, total, no Effect runtime needed — the primitive
-  static parseResult(input: string): Result.Result<SemVer, InvalidVersionError> { /* ... */ }
+export class SemVer extends Schema.Class<SemVer>("SemVer")({ /* fields */ }) {}
 
-  // the Effect form: a named span + the Result bridge, nothing more
-  static readonly parse = Effect.fn("SemVer.parse")((input: string) =>
-    Effect.fromResult(SemVer.parseResult(input)));
-}
+// sync, total, no Effect runtime needed — the primitive
+export const parseResult = (input: string): Result.Result<SemVer, InvalidVersionError> => { /* ... */ };
+
+// the Effect form: a named span + the Result bridge, nothing more
+export const parse = Effect.fn("SemVer.parse")((input: string) =>
+  Effect.fromResult(parseResult(input)));
 ```
 
 `make` stays what the factory made it — the validated field constructor —

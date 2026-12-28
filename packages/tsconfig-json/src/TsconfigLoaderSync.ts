@@ -15,7 +15,14 @@
 // layers, so there is no memoization to poison across calls with different
 // options).
 
-import { Cause, Effect, Exit, FileSystem, Option, Path, PlatformError, Result } from "effect";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
+import * as Result from "effect/Result";
 import type { CompilerOptions } from "./CompilerOptions.js";
 import type { ResolvedTsconfig } from "./ResolvedTsconfig.js";
 import type { TsconfigJson } from "./TsconfigJson.js";
@@ -106,8 +113,9 @@ const unsupported = (member: string): never => {
 const makePathService = (path: SyncPath): Path.Path =>
 	Path.Path.of({
 		[Path.TypeId]: Path.TypeId,
+		// A `SyncPath` carries no separator, so it is read off what `join` puts between two names.
 		get sep(): string {
-			return unsupported("sep");
+			return path.join("a", "b").charAt(1);
 		},
 		basename: (p: string) => path.basename(p),
 		dirname: (p: string) => path.dirname(p),

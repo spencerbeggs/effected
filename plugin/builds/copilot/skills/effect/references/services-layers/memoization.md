@@ -41,10 +41,10 @@ provide sites opened the resource **twice**; the same factory called once and
 bound to a `const` opened it **once**. The two-provide dedup is real, but it can
 only dedup a reference it can recognize.
 
-**A parameterized layer static is exactly this shape.** `static readonly layer =
-(opts) => Layer.effect(...)` is a factory, and every `Svc.layer(opts)` at a
-provide site is a fresh reference — the "it's a static, so it must be a
-singleton" intuition is false.
+**A parameterized layer is exactly this shape.** `export const layerWith =
+(opts) => Layer.effect(...)` is a factory, and every `Database.layerWith(opts)`
+at a provide site is a fresh reference — the "it's a module constant, so it must
+be a singleton" intuition is false.
 
 ## The symptoms
 

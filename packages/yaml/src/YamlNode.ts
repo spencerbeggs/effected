@@ -7,7 +7,8 @@
 // relationships are expressed via `items`/`key`/`value`, and the recursive
 // types are handled with `Schema.suspend`.
 
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { YamlPath } from "./YamlEdit.js";
 import { YamlRange } from "./YamlEdit.js";
 

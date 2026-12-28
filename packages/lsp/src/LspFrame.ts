@@ -1,5 +1,8 @@
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema, Stream } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 
 /** The longest header block, terminator excluded, the decoder buffers before failing `HeaderTooLarge`. */
 const MAX_HEADER_BYTES = 8192;

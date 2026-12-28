@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SemVer } from "@effected/semver";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 
 /**
  * A build group id: "dev" or any prod byte-variant id (e.g. "npm", "github", a custom key).
@@ -347,6 +347,10 @@ export function deriveTargetGroupOptions(options: DeriveOptions): DerivedTsdownO
 	};
 }
 
+/** An entry map without its bin entries. */
+const withoutBins = (entry: Record<string, string>): Record<string, string> =>
+	Object.fromEntries(Object.entries(entry).filter(([name]) => !name.startsWith("bin/")));
+
 /**
  * Derive the dts-pass tsdown options for one TargetGroup (bundled declarations only).
  *
@@ -359,7 +363,7 @@ export function deriveDtsPassOptions(options: DeriveOptions): DerivedDtsPassOpti
 	// produces an empty `export {};` chunk that makes rolldown-plugin-dts:fake-js emit a spurious
 	// SOURCEMAP_BROKEN warning. Excluding them from the dts pass eliminates the warning without
 	// affecting the JS pass (bin/cli.js still builds — only declarations are skipped).
-	const entry = Object.fromEntries(Object.entries(options.entry).filter(([name]) => !name.startsWith("bin/")));
+	const entry = withoutBins(options.entry);
 	return {
 		outDir: outDirFor(options.cwd, options.group),
 		sourcemap: false,
@@ -377,6 +381,148 @@ export function deriveDtsPassOptions(options: DeriveOptions): DerivedDtsPassOpti
 		isProd,
 		...(options.bundledPackages !== undefined ? { bundledPackages: options.bundledPackages } : {}),
 	};
+}
+
+/**
+ * The per-module declaration pass of a `declarations = "modules"` build: {@link DerivedDtsPassOptions} with the module
+ * tree kept, and no package to inline.
+ *
+ * @internal
+ */
+export interface DtsPassOptions extends Omit<DerivedDtsPassOptions, "unbundle" | "bundledPackages"> {
+	readonly unbundle: true;
+}
+
+/**
+ * Derive the per-module declaration pass for one TargetGroup, into the same `pkg/` the JS pass wrote.
+ *
+ * @internal
+ */
+export function deriveModuleDtsPassOptions(options: DeriveOptions): DtsPassOptions {
+	const { bundledPackages: _refused, ...dts } = deriveDtsPassOptions(options);
+	return { ...dts, unbundle: true };
+}
+
+/**
+ * What the per-module declaration pass reads of one entry partition.
+ *
+ * @internal
+ */
+export interface ModuleDtsPartition {
+	readonly entry: Record<string, string>;
+	readonly format?: ReadonlyArray<BuildFormat> | undefined;
+	readonly externals?: ReadonlyArray<string> | undefined;
+	readonly dtsExternals?: ReadonlyArray<string> | undefined;
+	readonly outSubdir?: string | undefined;
+}
+
+/**
+ * One run of the per-module declaration pass.
+ *
+ * @internal
+ */
+export interface ModuleDtsPass {
+	readonly entry: Record<string, string>;
+	readonly format: ReadonlyArray<BuildFormat>;
+	readonly neverBundle: ReadonlyArray<string>;
+	readonly outSubdir?: string;
+}
+
+/**
+ * Plan a group's per-module declaration passes.
+ *
+ * @remarks
+ * An unbundled pass trims each module to what its own entries use, so two partitions that share a module would
+ * overwrite each other's copy of it. Every partition writing into `pkg/` therefore joins one pass over the union of
+ * their entries, and only an `outSubdir` partition, whose tree is its own, runs alone and last. That run declares the
+ * partition's whole source subtree, as its JS pass compiles it, so a module the first pass also wrote there is written
+ * again with every export. The union always has a `.d.ts`;
+ * a `.d.cts` goes to the entries whose partition asks for `cjs`, in a run of their own when that is not all of them.
+ * The pass writes no JavaScript (see `declarationsOnly`). Bin entries declare nothing and are left out, and a run left
+ * with no entry is not planned.
+ *
+ * @internal
+ */
+export function moduleDtsPasses(partitions: ReadonlyArray<ModuleDtsPartition>): ReadonlyArray<ModuleDtsPass> {
+	const plan = (
+		members: ReadonlyArray<ModuleDtsPartition>,
+		rest: Pick<ModuleDtsPass, "outSubdir">,
+	): ReadonlyArray<ModuleDtsPass> => {
+		const union = (of: ReadonlyArray<ModuleDtsPartition>): Record<string, string> =>
+			withoutBins(Object.assign({}, ...of.map((partition) => partition.entry)));
+		const entry = union(members);
+		const cjsEntry = union(members.filter((partition) => partition.format?.includes("cjs")));
+		const neverBundle = [...new Set(members.flatMap((p) => [...(p.externals ?? []), ...(p.dtsExternals ?? [])]))];
+		const count = Object.keys(entry).length;
+		const cjsCount = Object.keys(cjsEntry).length;
+		if (count === 0) return [];
+		if (cjsCount === count) return [{ entry, format: ["esm", "cjs"], neverBundle, ...rest }];
+		return [
+			{ entry, format: ["esm"], neverBundle, ...rest },
+			...(cjsCount > 0 ? [{ entry: cjsEntry, format: ["cjs"] as const, neverBundle, ...rest }] : []),
+		];
+	};
+	return [
+		...plan(
+			partitions.filter((partition) => partition.outSubdir === undefined),
+			{},
+		),
+		...partitions.flatMap((partition) =>
+			partition.outSubdir === undefined ? [] : plan([partition], { outSubdir: partition.outSubdir }),
+		),
+	];
+}
+
+/**
+ * What the JS passes of a `declarations = "modules"` build read of one entry partition to decide which can run together.
+ *
+ * @internal
+ */
+export interface ModuleJsPartition extends ModuleDtsPartition {
+	readonly platform?: BuildPlatform | undefined;
+	readonly css?: unknown;
+}
+
+/**
+ * Join the partitions a per-module build can compile together, so a module they share keeps every export any of them
+ * uses.
+ *
+ * @remarks
+ * The JS pass is unbundled, so it trims a module as the declaration pass does, and the per-module declarations would
+ * then name an export the published module lacks. Partitions writing into `pkg/` on one platform with one CSS setting
+ * run as one pass over the union of their entries and externals, or as one pass per format when their formats differ:
+ * a `.cjs` still goes only to the entries that ask for one. Partitions on different platforms stay apart, because one
+ * file cannot be compiled for both, and `trackSharedModules` reports a module they trim. An `outSubdir` partition is
+ * always its own.
+ *
+ * @internal
+ */
+export function moduleJsPartitions<P extends ModuleJsPartition>(partitions: ReadonlyArray<P>): ReadonlyArray<P> {
+	const formatsOf = (partition: P): ReadonlyArray<BuildFormat> => partition.format ?? ["esm"];
+	const groups = new Map<string, Array<P>>();
+	partitions.forEach((partition, index) => {
+		const key =
+			partition.outSubdir !== undefined
+				? `outSubdir ${index}`
+				: JSON.stringify([partition.platform ?? "node", partition.css ?? null]);
+		groups.set(key, [...(groups.get(key) ?? []), partition]);
+	});
+	return [...groups.values()].flatMap((members) => {
+		const [first] = members;
+		if (first === undefined || members.length === 1) return members;
+		const join = (of: ReadonlyArray<P>, format: ReadonlyArray<BuildFormat>): P => ({
+			...first,
+			entry: Object.assign({}, ...of.map((partition) => partition.entry)),
+			externals: [...new Set(members.flatMap((partition) => partition.externals ?? []))],
+			format,
+		});
+		const byFormat = (["esm", "cjs"] as const).map((format) => ({
+			format,
+			of: members.filter((partition) => formatsOf(partition).includes(format)),
+		}));
+		if (byFormat.every(({ of }) => of.length === members.length)) return [join(members, ["esm", "cjs"])];
+		return byFormat.flatMap(({ format, of }) => (of.length === 0 ? [] : [join(of, [format])]));
+	});
 }
 
 /** @internal */
@@ -401,7 +547,7 @@ export interface DerivedDeclarationsPassOptions {
  * @internal
  */
 export function deriveDeclarationsPassOptions(options: DeriveOptions): DerivedDeclarationsPassOptions {
-	const entry = Object.fromEntries(Object.entries(options.entry).filter(([name]) => !name.startsWith("bin/")));
+	const entry = withoutBins(options.entry);
 	return {
 		outDir: declarationsDirFor(options.cwd, options.group),
 		sourcemap: false,

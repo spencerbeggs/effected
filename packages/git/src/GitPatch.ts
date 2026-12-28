@@ -14,7 +14,7 @@
 //     0x7f is written C-quoted: `"a/tab\tname"`, bytes as three-digit octal escapes.
 //   - git appends a tab to a `---` / `+++` name that holds a space.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 const DIFF_HEADER = "diff --git ";
 const LINE_FEED = 0x0a;

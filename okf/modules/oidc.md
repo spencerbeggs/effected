@@ -26,19 +26,19 @@ sources:
     title: "jwt already performs issuer discovery and JWKS resolution"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 15bdc9fb71b875ba
+    body: af2e6779b5212b93
 ---
 
 # `@effected/oidc`
 
 `@effected/oidc` is the kit's OpenID Connect vocabulary: the contract for obtaining an ID token, the standard ID-token claims, and the two ways to read one. It is deliberately thin. [`jwt`](jwt.md) already does the hard work (issuer discovery and JWKS resolution with rotation, over core `effect/jose`, which runs the signature and claim checks), so this package names the OIDC concepts on top of it and gives them one home. Why it exists at all, and why it hosts the issuer contract, is [its own decision](../decisions/oidc-package-scope.md).[^owner][^jwt-resolver]
 
-## Tier and dependencies
+## Dependencies and IO
 
-Boundary tier. Regular dependencies on [`jwt`](jwt.md) and [`telemetry`](telemetry.md); `peerDependencies` is `effect`. No `node:` import. Its consumers are [`sbom`](sbom.md), [`github`](github.md) and [`github-actions`](github-actions.md). Signing a person in to get tokens is [`oauth`](oauth.md)'s; neither package depends on the other.
+Regular dependencies on [`jwt`](jwt.md) and [`telemetry`](telemetry.md); `peerDependencies` is `effect`. No `node:` import. Its consumers are [`sbom`](sbom.md), [`github`](github.md) and [`github-actions`](github-actions.md). Signing a person in to get tokens is [`oauth`](oauth.md)'s; neither package depends on the other.
 
 ## Modules
 

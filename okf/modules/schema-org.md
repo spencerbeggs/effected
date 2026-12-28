@@ -8,10 +8,10 @@ resource: ../../packages/schema-org
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 83e340620fc733f9
+    body: 2d3f18f2775cf12f
 ---
 
 # @effected/schema-org
@@ -45,9 +45,9 @@ vocabulary package; that one thing is a security boundary.
 The validator, the vocabulary read API and the vendored dataset have their
 own contract: [the schema-org validate interface](../interfaces/schema-org-validate.md).
 
-## Tier and dependencies
+## Dependencies and IO
 
-Pure tier, per [the tier taxonomy](../glossary/library-tier.md), and the
+The package does no IO, and the
 argument is not just "no `FileSystem` import":
 
 - **No IO, including for the vendored data.** The vocabulary is a
@@ -55,7 +55,7 @@ argument is not just "no `FileSystem` import":
   load. The generator that produces it reads files, and it is a hand-run
   script in `lib/scripts/`, never shipped and never on any code path in
   `src/`. If validation ever needed to *fetch* the vocabulary, this would
-  be a boundary package; it deliberately does not.
+  require `FileSystem` or `HttpClient`; it deliberately does not.
 - **No services, no layers, no `R`.** Inputs are values and strings,
   outputs are values, typed errors and one string.
 - **No external runtime dependency.** `effect` is the only peer,
@@ -351,4 +351,4 @@ Class factories written inline, with the bundler's default config suppressing
 `@public` shared field records are genuine surface, documented as such
 rather than suppressed. Two entrypoints means two `exports` keys and
 `src/conformance-entry.ts` beside `src/index.ts`; everything else is the
-standard pure-tier manifest.
+standard library manifest.

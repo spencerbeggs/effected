@@ -1,6 +1,6 @@
 # @effected/telemetry
 
-Telemetry helpers for a library that opens its own spans and declares its own metrics. `sealSpan` keeps a success value out of the span around it, `veil` keeps the error out too, `observeSpawn` and `observeExit` record subprocess metrics on instruments you declare, and `causeMessage` and `errorTypeOf` read an error without throwing. Pure tier: `effect` the only peer, no dependency and no `node:` import, so it runs on Node, Bun, Deno, browsers and Cloudflare Workers. Take it as a regular dependency.
+Telemetry helpers for a library that opens its own spans and declares its own metrics. `sealSpan` keeps a success value out of the span around it, `veil` keeps the error out too, `observeSpawn` and `observeExit` record subprocess metrics on instruments you declare, and `causeMessage` and `errorTypeOf` read an error without throwing. `effect` the only peer, no dependency and no `node:` import, so it runs on Node, Bun, Deno, browsers and Cloudflare Workers. Take it as a regular dependency.
 
 **It is no wrapper and no exporter.** It never opens or names a span: write `Effect.fn("name")` and `Effect.withSpan("name")` yourself. To wire an exporter into an application, use the `telemetry` skill. To strip values from every span a tracer records, whoever opened it, use `TelemetryRedaction` from [`@effected/kit`](kit.md); the CLI, MCP and Actions carriers apply it by default.
 

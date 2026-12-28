@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T20:44:03Z
 x-okfit-integrity:
   generated:
-    body: badcecbef2d4f2c8
+    body: d04ed6c2f174872b
 ---
 
 # github-actions
@@ -37,15 +37,15 @@ storage and provisioning ([`actions-storage`](../interfaces/actions-storage.md))
 the reporting suite ([`actions-reporting`](../interfaces/actions-reporting.md))
 and the attestation seam ([`actions-attestation`](../interfaces/actions-attestation.md)).
 
-## Tier and dependencies
+## Dependencies and IO
 
-Integrated tier by construction, and the one package in the kit where
+This is the one package in the kit where
 `@effect/platform-node` is a required peer — see
 [the platform-node peer decision](../decisions/platform-node-peer-in-one-package.md).
 A GitHub Action always compiles into a Node process on a GitHub-provided
 runner, so there is no second platform to abstract over.
 
-Two consequences follow from that tier that the rest of the kit does not
+Two consequences follow from that peer that the rest of the kit does not
 get: a direct `node:` import is sanctioned here, and the platform layer is
 composed here rather than left to the consumer, which is the point of
 `Action.run`. **Sanctioned is not unlimited** — the list is closed and
@@ -258,7 +258,7 @@ blob transport. Three rules hold the confinement and one measures it:
 
 What that test does **not** prove: it constrains the runtime *import*
 graph of `src`, not the *resolver* graph. Every heavy edge here —
-`markdown`, `npm`, and through `sbom` the Sigstore stack — is a declared
+`markdown` and `npm` — is a declared
 dependency of this package, so it is installed for every consumer and a
 bundler's resolver still walks it; only a consumer that actually bundles
 and tree-shakes sees the benefit. The composed runtime layer

@@ -6,7 +6,14 @@ import type { ImageBackendSetParams } from "@effected/images/cache";
 import { ImageBackend, ImageCache, ImageCacheKey } from "@effected/images/cache";
 import type { OpenGraphImage } from "@effected/manifest";
 import { causeMessage } from "@effected/telemetry";
-import { Data, Effect, FileSystem, Layer, Option, Path, Predicate, Schema } from "effect";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 import type { OgImageGenerator, OgImageInfo } from "./bundle-config.js";
 
 /**

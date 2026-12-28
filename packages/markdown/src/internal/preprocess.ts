@@ -9,7 +9,10 @@
 // Everything else (the NUL replacement, the trailing-newline rule, the
 // tab-stop arithmetic) is upstream's behavior verbatim.
 //
-// Leaf module: imports nothing.
+// Leaf module: imports no module of this package, only `@effected/source`, which
+// depends on nothing.
+
+import { ByteOrderMark } from "@effected/source";
 
 /** Columns of indentation that open an indented code block. */
 export const CODE_INDENT = 4;
@@ -75,14 +78,11 @@ export const preprocessLines = (text: string, from = 0): ReadonlyArray<SourceLin
 	return lines;
 };
 
-/** U+FEFF, the byte order mark, as a UTF-16 code unit. */
-const BOM = 0xfeff;
-
 /**
  * Where a document's content begins: `1` when `skip` is set and `text` opens
  * with one byte order mark, else `0`. A second mark is ordinary content.
  */
-export const contentStart = (text: string, skip: boolean): 0 | 1 => (skip && text.charCodeAt(0) === BOM ? 1 : 0);
+export const contentStart = (text: string, skip: boolean): 0 | 1 => (skip && ByteOrderMark.detect(text) ? 1 : 0);
 
 /** The spec's security substitution: U+0000 becomes U+FFFD, 1:1 by length. */
 export const replaceNul = (line: string): string =>

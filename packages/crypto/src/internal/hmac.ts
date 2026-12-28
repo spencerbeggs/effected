@@ -2,9 +2,9 @@
 // and `SigV4.sign` carry the spans, and SigV4's key derivation calls this five
 // times per signature.
 
-import { Effect } from "effect";
 import type { CryptoError } from "effect/crypto";
 import { Mac } from "effect/crypto";
+import * as Effect from "effect/Effect";
 
 /**
  * The core `Mac` algorithm for a kit hash name.

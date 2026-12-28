@@ -1,6 +1,6 @@
 // The shared vocabulary of resolution: what a resolver returns, and how it fails.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { NodePhase } from "./NodeSchedule.js";
 import { Runtime } from "./Runtime.js";
 

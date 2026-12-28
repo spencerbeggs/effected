@@ -24,10 +24,15 @@
 // `ConfigDependencySpec.integrity` (the legacy inline `configDependencies`
 // integrity) is its first consumer.
 
-import type { Brand } from "effect";
-import { Effect, Option, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
+import type * as Brand from "effect/Brand";
+import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as Hex from "effect/encoding/Hex";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 /**
  * A supported integrity hash algorithm.

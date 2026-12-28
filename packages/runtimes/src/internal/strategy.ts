@@ -9,7 +9,8 @@
 // all three channels together and force every layer to advertise failures it
 // cannot have.
 
-import { Cause, Effect } from "effect";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
 import { FreshnessError } from "../ResolvedVersions.js";
 import type { Runtime } from "../Runtime.js";
 import type { ReleaseIndex, Versioned } from "./releaseIndex.js";

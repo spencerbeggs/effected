@@ -6,9 +6,10 @@
 // symmetric. Both statics are pure and total: computing edits never fails, so
 // there is no `Effect` wrapper.
 
+import { LineEnding } from "@effected/source";
 import type { SyntaxKind } from "./internal/scanner.js";
-import { createScanner } from "./internal/scanner.js";
-import type { JsoncFormattingOptions, JsoncRange } from "./JsoncEdit.js";
+import { createScanner, isLineBreak } from "./internal/scanner.js";
+import type { JsoncFormattingOptionsLike, JsoncRange } from "./JsoncEdit.js";
 import { JsoncEdit } from "./JsoncEdit.js";
 
 /**
@@ -34,12 +35,13 @@ export class JsoncFormatter {
 	 *
 	 * @param text - The JSONC source to format.
 	 * @param range - Optional sub-range; only edits within it are returned.
-	 * @param options - Optional {@link JsoncFormattingOptions}; absent fields use
-	 *   defaults (tabSize 2, spaces, `"\n"`, no final newline, reflow).
+	 * @param options - Optional {@link JsoncFormattingOptionsLike}; absent fields use
+	 *   defaults (tabSize 2, spaces, the line ending of `text`, no final newline,
+	 *   reflow). The default line ending is the whole document's, `range` or not.
 	 * @returns The edits that bring `text` (or `range`) to canonical shape;
 	 *   apply them with `JsoncEdit.applyAll`.
 	 */
-	static format(text: string, range?: JsoncRange, options?: JsoncFormattingOptions): ReadonlyArray<JsoncEdit> {
+	static format(text: string, range?: JsoncRange, options?: JsoncFormattingOptionsLike): ReadonlyArray<JsoncEdit> {
 		return formatImpl(text, range, options);
 	}
 
@@ -49,23 +51,31 @@ export class JsoncFormatter {
 	 *
 	 * @param text - The JSONC source to format.
 	 * @param range - Optional sub-range; only edits within it are applied.
-	 * @param options - Optional {@link JsoncFormattingOptions}; see
+	 * @param options - Optional {@link JsoncFormattingOptionsLike}; see
 	 *   {@link JsoncFormatter.format} for defaults.
 	 * @returns The formatted text.
 	 */
-	static formatToString(text: string, range?: JsoncRange, options?: JsoncFormattingOptions): string {
+	static formatToString(text: string, range?: JsoncRange, options?: JsoncFormattingOptionsLike): string {
 		return JsoncEdit.applyAll(text, formatImpl(text, range, options));
 	}
 }
 
+// The scanner's rule, so a gap holds a break exactly where the scanner ends a `//` comment.
+const hasLineBreak = (gap: string): boolean => {
+	for (let i = 0; i < gap.length; i++) {
+		if (isLineBreak(gap.charCodeAt(i))) return true;
+	}
+	return false;
+};
+
 function formatImpl(
 	text: string,
 	range: JsoncRange | undefined,
-	options: JsoncFormattingOptions | undefined,
+	options: JsoncFormattingOptionsLike | undefined,
 ): ReadonlyArray<JsoncEdit> {
 	const tabSize = options?.tabSize ?? 2;
 	const insertSpaces = options?.insertSpaces ?? true;
-	const eol = options?.eol ?? "\n";
+	const eol = options?.eol ?? LineEnding.detect(text);
 	const insertFinalNewline = options?.insertFinalNewline ?? false;
 	const keepLines = options?.keepLines ?? false;
 
@@ -109,16 +119,16 @@ function formatImpl(
 				} else if (prevToken === "Colon") {
 					expectedGap = " ";
 				} else if (kind === "LineComment" || kind === "BlockComment") {
-					expectedGap = gap.includes("\n") ? eol + makeIndent(depth) : " ";
+					expectedGap = hasLineBreak(gap) ? eol + makeIndent(depth) : " ";
 				} else if (prevToken === "LineComment") {
 					expectedGap = eol + makeIndent(depth);
 				} else if (prevToken === "BlockComment") {
-					expectedGap = gap.includes("\n") ? eol + makeIndent(depth) : " ";
+					expectedGap = hasLineBreak(gap) ? eol + makeIndent(depth) : " ";
 				} else {
 					expectedGap = gap;
 				}
 
-				if (keepLines && gap.includes("\n")) {
+				if (keepLines && hasLineBreak(gap)) {
 					expectedGap = gap;
 				}
 

@@ -13,11 +13,14 @@
  * Levenshtein distance and "did you mean" list. {@link LineSplitter} splits the
  * chunks of a stream into lines under a limit, as a push machine with no stream
  * library. {@link TerminalText} is the table of characters that are unsafe to
- * print in text from another party.
+ * print in text from another party. {@link ByteOrderMark} is the UTF-8
+ * byte-order mark, over decoded text and over bytes. {@link LineEnding} is the
+ * line ending of a whole document: detect it, normalize it and apply it.
  *
  * @packageDocumentation
  */
 
+export { ByteOrderMark, type ByteOrderMarkSplit } from "./ByteOrderMark.js";
 export { EditDistance, type EditDistanceSuggestOptions } from "./EditDistance.js";
 export {
 	LineDiff,
@@ -25,6 +28,7 @@ export {
 	type LineDiffLine,
 	type LineDiffOptions,
 } from "./LineDiff.js";
+export { type DocumentLineEnding, LineEnding } from "./LineEnding.js";
 export { type LineBreaks, LineIndex, type LineIndexOptions } from "./LineIndex.js";
 export {
 	type ChunkSplitter,

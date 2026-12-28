@@ -4,7 +4,10 @@
 // arrive through R; files owns no filesystem backend.
 
 import { causeMessage, sealSpan } from "@effected/telemetry";
-import { Effect, FileSystem, Path, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import { syncEntry } from "./internal/syncEntry.js";
 
 /**

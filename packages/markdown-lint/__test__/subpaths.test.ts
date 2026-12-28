@@ -1,11 +1,9 @@
 // The built subpaths reference the root rather than carrying a copy of it.
 // `./rules`, `./rules/all` and `./config` name the root's types through the
-// package's own name, kept external by `dtsExternals` in effected.toml, and API
-// Extractor's resulting forgotten-export noise is suppressed for those three
-// entries only.
-// This file pins what that suppression could hide: an unexported declaration
-// in either rolled-up `.d.ts`. It also pins the runtime half: the subpath
-// modules import the root's modules, never inline a second copy of them.
+// package's own name. This file pins that each names the root's own
+// declaration and nothing a consumer cannot import. It also pins the runtime
+// half: the subpath modules import the root's modules, never inline a second
+// copy of them.
 
 import { spawnSync } from "node:child_process";
 import {
@@ -22,6 +20,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { BuiltDeclarations } from "@effected/testing/declarations";
 import * as configExports from "../src/config/index.js";
 import * as ruleExports from "../src/rules/index.js";
 
@@ -47,32 +46,6 @@ const DECLARES_LINT_RULE = /\b(?:class LintRule\b|LintRule = class\b)/;
 /** Where built JavaScript declares the LintConfig class. */
 const DECLARES_LINT_CONFIG = /\b(?:class LintConfig\b|LintConfig = class\b)/;
 
-/** A trailing export list, `export { a, b };` or `export type { a, b };`: the bundler's form for interfaces and types. */
-const EXPORT_LIST = /^export\s+(?:type\s+)?\{([^}]*)\};?$/gm;
-
-/** The names a rolled-up `.d.ts` exports through export lists. */
-const listedExports = (dts: string): ReadonlySet<string> =>
-	new Set(
-		[...dts.matchAll(EXPORT_LIST)].flatMap((match) =>
-			(match[1] ?? "")
-				.split(",")
-				.map((name) => name.trim())
-				.filter((name) => name !== ""),
-		),
-	);
-
-/**
- * The Schema class bases a rolled-up `.d.ts` declares: a `*_base` const that an exported class
- * `extends`. Unexported by design, and suppressed by effected.toml's own `_base` pattern; any other
- * unexported declaration, a stray `*_base` included, still fails the gate.
- */
-const schemaBases = (dts: string): ReadonlySet<string> =>
-	new Set([...dts.matchAll(/\bextends\s+([A-Za-z_$][\w$]*_base)\b/g)].map((match) => match[1] ?? ""));
-
-/** A top-level declaration in a rolled-up `.d.ts`: whether the line exports it, and its name. */
-const TOP_LEVEL_DECLARATION =
-	/^(export\s+)?(?:declare\s+)?(?:abstract\s+)?(?:class|interface|type|const|let|var|function|enum|namespace)\s+([A-Za-z_$][\w$]*)/gm;
-
 describe("the built subpaths", () => {
 	const manifest = JSON.parse(readFileSync(join(BUILT, "package.json"), "utf8")) as {
 		readonly exports?: Record<string, unknown>;
@@ -82,30 +55,33 @@ describe("the built subpaths", () => {
 		for (const { subpath } of SUBPATHS) assert.property(manifest.exports, subpath, subpath);
 	});
 
-	it("declare only exported names, typed through the root rather than a copy", () => {
+	const files = BuiltDeclarations.files(BUILT);
+	const built = BuiltDeclarations.of(files);
+	/** The root types the subpaths name, each declared in the module of its own name. */
+	const ROOT_CLASSES = ["LintRule", "LintConfig"];
+
+	it("export exactly their own names, typed through the root rather than a copy", () => {
 		for (const { entry, exports } of SUBPATHS) {
-			const dts = readFileSync(join(BUILT, `${entry}.d.ts`), "utf8");
-			const listed = listedExports(dts);
-			const bases = schemaBases(dts);
-			// Every top-level declaration is exported: an unexported one is what the scoped
-			// ae-forgotten-export suppression in effected.toml would otherwise hide.
-			assert.deepStrictEqual(
-				[...dts.matchAll(TOP_LEVEL_DECLARATION)]
-					.filter((match) => !bases.has(match[2] ?? ""))
-					.map((match) => [match[1] !== undefined || listed.has(match[2] ?? ""), match[2]])
-					.sort(),
-				exports.map((name) => [true, name]).sort(),
-				entry,
-			);
-			// No root declaration was rolled in: the root's types are only ever imported.
-			assert.notMatch(dts, /declare class LintRule\b/, entry);
-			assert.notMatch(dts, /declare class LintConfig\b/, entry);
+			assert.deepStrictEqual(built.exportsOf(`${entry}.d.ts`), [...exports].sort(), entry);
+			assert.deepStrictEqual(built.forgottenBy(`${entry}.d.ts`), [], entry);
 		}
-		const all = readFileSync(join(BUILT, "rules-all.d.ts"), "utf8");
-		assert.include(all, 'import { LintRule } from "@effected/markdown-lint";');
-		const config = readFileSync(join(BUILT, "config.d.ts"), "utf8");
-		assert.include(config, 'import * as Lint from "@effected/markdown-lint";');
-		assert.include(config, "readonly config: Lint.LintConfigRecord;");
+		for (const name of ROOT_CLASSES) {
+			assert.deepStrictEqual(built.filesDeclaring(name), [`${name}.d.ts`], "one declaration in the package");
+			assert.deepStrictEqual(built.declarationOf("index.d.ts", name), [`${name}.d.ts`], "and it is the root's");
+		}
+	});
+
+	it("mutation control: an extra export, a forgotten type and a copy of a root class are each reported", () => {
+		for (const { entry, exports } of SUBPATHS) {
+			const dts = `${entry}.d.ts`;
+			// Without `export {}`, everything a declaration file declares is exported.
+			const leak =
+				"\ninterface Leaked {}\nexport declare const extra: Leaked;\ndeclare class LintRule {}\nexport {};\n";
+			const mutated = BuiltDeclarations.of({ ...files, [dts]: `${files[dts]}${leak}` });
+			assert.deepStrictEqual(mutated.exportsOf(dts), [...exports, "extra"].sort(), entry);
+			assert.deepStrictEqual(mutated.forgottenBy(dts), [`Leaked (${dts})`], entry);
+			assert.deepStrictEqual(mutated.filesDeclaring("LintRule"), ["LintRule.d.ts", dts], entry);
+		}
 	});
 
 	it("import the root's modules at runtime rather than inlining them", () => {

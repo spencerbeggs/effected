@@ -1,7 +1,7 @@
 ---
 type: Module
 title: semver
-description: Strict SemVer 2.0.0 versions, ranges and comparators as Effect Schema classes — the kit's DX exemplar.
+description: Strict SemVer 2.0.0 versions, ranges and comparators as Effect Schema classes.
 status: stable
 x-okfit-kind: package
 resource: ../../packages/semver
@@ -9,21 +9,21 @@ tags:
   - dx
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T19:05:51Z
 x-okfit-integrity:
   generated:
-    body: e335c4bd8b514ba7
+    body: 8c0476598f310814
 ---
 
 # semver
 
 ## Purpose
 
-`@effected/semver` implements strict SemVer 2.0.0 — parsing, comparison, range matching, range algebra, and a version cache — entirely as Effect Schema classes. It is the repository's DX north star: when another package's API shape is in question, this package is the precedent to copy.
+`@effected/semver` implements strict SemVer 2.0.0 — parsing, comparison, range matching, range algebra, and a version cache — entirely as Effect Schema classes. It is not converted yet, so its class-based surface is not the precedent for another package's API: that is [the module shape](../conventions/module-shape.md).
 
-## Tier and dependency posture
+## Dependency posture
 
-[Pure tier](../glossary/library-tier.md): `effect` is the only peer, no IO anywhere, `"sideEffects": false`, and one cross-`@effected` edge, a regular dependency on [`telemetry`](telemetry.md), which itself depends only on `effect`. The dependency direction is one-way — downstream packages depend on semver, never the reverse.
+`effect` is the only peer, no IO anywhere, `"sideEffects": false`, and one cross-`@effected` edge, a regular dependency on [`telemetry`](telemetry.md), which itself depends only on `effect`. The dependency direction is one-way — downstream packages depend on semver, never the reverse.
 
 ## Module layout
 

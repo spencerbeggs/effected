@@ -6,11 +6,11 @@ status: stable
 stale_after: "2027-03-13T00:00:00Z"
 tags: [dx]
 generated:
-  by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  by: "claude-code/sonnet-5.6"
+  at: 2026-12-27T19:16:01Z
 x-okfit-integrity:
   generated:
-    body: 82fc754f13a97d50
+    body: 16ef916cd6ac039c
 ---
 
 # Treat line endings as a first-class invariant in any file-rewriting code
@@ -24,10 +24,12 @@ never matches inside a CRLF file, and content meant for a CRLF file that is
 compared as if it were LF-only reports drift forever and rewrites on every
 run.
 
-Follow [`@effected/templates`'s rule](../modules/templates.md#line-endings-are-a-first-class-invariant):
+Follow these rules:
 
-- Detect the document's dominant end-of-line sequence at parse time and
-  expose it; render any new content — markers, inserted separators — using
+- In new code, detect the document's dominant end-of-line sequence with
+  `LineEnding.detect` from [`@effected/source`](../modules/source.md) (the
+  most common break; a tie goes to LF, then CRLF) at parse time and expose
+  it; render any new content — markers, inserted separators — using
   that detected sequence, and default a brand-new document to `\n`.
 - Normalize for **comparison**, on both the parsed side and the declared
   side, not inside a value's structural equality. Putting EOL
@@ -49,3 +51,15 @@ only synthetic LF fixtures with a CRLF flag flipped: a mutation that drops
 EOL normalization inside comparison can still pass a suite whose CRLF
 coverage never included a *caller* supplying CRLF content rather than
 merely a CRLF *document*.
+
+## Sites with their own rule
+
+These predate `LineEnding.detect` and keep their own rule, which differs from
+it on a document that mixes endings. Changing one is a behaviour change, so
+leave it unless the change is what is wanted:
+
+| Rule | Sites |
+| --- | --- |
+| The first `\n` or `\r\n` wins (a bare `\r` is not counted) | `jsonc`'s modifier (`JsoncModifier.ts`), `git` (`Git.ts`) |
+| Any CRLF wins | `templates` (`internal/scan.ts`), `package-json`'s modify (`PackageJsonFormat.ts`), `pnpm` (`PnpmWorkspaceFile.ts`) |
+| The first of the three breaks wins | `markdown`'s outline (`MarkdownOutline.ts`) |

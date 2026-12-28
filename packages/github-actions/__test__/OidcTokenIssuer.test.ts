@@ -711,11 +711,13 @@ describe("OidcTokenIssuer's spans", () => {
 					new Response(body, { status: 200, headers: { "content-type": "application/json" } });
 			// Without its signature, so the token no longer splits into three.
 			const cut = `${jwt.split(".")[0]}.${jwt.split(".")[1]}`;
+			// Its own signature: `jwtFor`'s default, "sig", is found in a stack trace under a directory such as "sigstore".
+			const unclaimed = jwtFor({ ref: "main" }, "c2lnbmF0dXJl");
 			const cases: ReadonlyArray<readonly [string, string, string, typeof globalThis.fetch]> = [
 				["an envelope with a bad field", "malformedResponse", jwt, async () => json({ value: jwt, count: "one" })],
 				["an envelope that is not JSON", "malformedResponse", jwt, text(jwt)],
 				["a token that is not a JWT", "malformedToken", cut, answering(cut)],
-				["a payload without the claims", "missingClaims", jwtFor({ ref: "main" }), answering(jwtFor({ ref: "main" }))],
+				["a payload without the claims", "missingClaims", unclaimed, answering(unclaimed)],
 			];
 			for (const [name, reason, token, fake] of cases) {
 				const { exit, spans } = yield* SpanCapture.run(OidcTokenIssuer.use((issuer) => issuer.claims())).pipe(

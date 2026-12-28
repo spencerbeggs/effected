@@ -5,7 +5,9 @@
 // Only `write` has an error channel, and it is the filesystem's.
 
 import { sealSpan } from "@effected/telemetry";
-import { Effect, FileSystem, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Schema from "effect/Schema";
 import type { Component } from "./SbomDocument.js";
 import { BOM_FORMAT, SPEC_VERSION, SbomDocument, SbomMetadata, documentJson } from "./SbomDocument.js";
 

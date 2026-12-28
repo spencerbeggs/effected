@@ -16,9 +16,6 @@
 # pretending otherwise:
 #   - A row whose PROSE is wrong. "What it contains" and "Reach for it when"
 #     are editorial; no check can tell a stale description from a fresh one.
-#   - A wrong TIER. pure/boundary/integrated is a judgement about what a
-#     dependency costs you, derivable only by reading the package's deps and
-#     deciding — which is the judgement itself, not a check of it.
 #   - A reference file that EXISTS but documents an API the package no longer
 #     has. Existence is mechanical; accuracy is not. The construct index
 #     (construct-index-repo.bats) covers exported-symbol drift; prose drift stays a

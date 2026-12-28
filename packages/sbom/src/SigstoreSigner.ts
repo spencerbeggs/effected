@@ -1,25 +1,28 @@
-// The ONE module that imports `@sigstore/*`.
+// Keyless Sigstore signing: an ephemeral key, a certificate from Fulcio, a DSSE
+// envelope and an entry in Rekor, put together as a v0.3 bundle.
 //
-// Everything else in this package — the SBOM emitter, the NTIA report,
-// statements, provenance, the bundle value — is pure computation, and a
-// consumer that only emits an SBOM must not pull Fulcio's HTTP stack into its
-// bundle.
-//
-// Errors keep the original failure structurally (`cause: Schema.Defect()`) and
-// the four `kind` values say which step failed, so no cause-chain flattening
-// into a message string is needed.
+// Everything else in this package is pure computation, and a consumer that only
+// emits an SBOM must not pull the signing clients into its bundle, so no other
+// module imports this one.
 
-import type { IdentityTokenShape } from "@effected/oidc";
 import { IdentityToken } from "@effected/oidc";
 import { sealSpan } from "@effected/telemetry";
-import type { Bundle, SerializedBundle } from "@sigstore/bundle";
-import { bundleToJSON } from "@sigstore/bundle";
-import type { IdentityProvider, Signer, Witness } from "@sigstore/sign";
-import { DSSEBundleBuilder, FulcioSigner, RekorWitness } from "@sigstore/sign";
-import { Context, Effect, Layer, Redacted, Schema } from "effect";
+import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Base64 from "effect/encoding/Base64";
+import { HttpClient } from "effect/http";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import type { InTotoStatement } from "./InTotoStatement.js";
+import type { DsseEnvelope } from "./internal/dsse.js";
+import { envelopeJson, preAuthEncoding } from "./internal/dsse.js";
+import { generateEphemeralKey } from "./internal/ecdsa.js";
+import { requestCertificate } from "./internal/fulcio.js";
+import { RekorFailure, createEntry } from "./internal/rekor.js";
 import { unstubbed } from "./internal/unstubbed.js";
-import { IN_TOTO_PAYLOAD_TYPE, SigstoreBundle } from "./SigstoreBundle.js";
+import { IN_TOTO_PAYLOAD_TYPE, SIGSTORE_BUNDLE_V0_3_MEDIA_TYPE, SigstoreBundle } from "./SigstoreBundle.js";
 
 /**
  * The OIDC audience Sigstore's certificate authority requires.
@@ -57,6 +60,19 @@ export type SigningErrorKind = typeof SigningErrorKind.Type;
  * `bundle` is everything else about assembling the result. The original failure
  * is preserved structurally on `cause` rather than flattened into a message.
  *
+ * When signing takes longer than its time limit, `kind` is the step that was
+ * running and `cause` is core's `TimeoutError`.
+ *
+ * A failed request to Fulcio or Rekor leaves the request itself out of `cause`.
+ * What the service said when it refused is kept, cut short, unless it repeats
+ * what was sent: Fulcio's message is dropped when it holds the identity token
+ * or a whole segment of it, and Rekor's when it holds the signed payload, as
+ * text, base64, base64url or hex. A part of a segment, or another encoding, is
+ * not recognized.
+ *
+ * Match on `kind`. The tags of the errors under `cause` are for reading, not
+ * for matching: they are not part of this package's API.
+ *
  * @public
  */
 export class SigningError extends Schema.TaggedError<SigningError>()("SigningError", {
@@ -70,44 +86,41 @@ export class SigningError extends Schema.TaggedError<SigningError>()("SigningErr
 	}
 }
 
-// Attribute a `@sigstore/sign` failure to a step.
-//
-// `InternalError` carries a `code`, which is a far better signal than scraping
-// the message text. An unrecognized failure is `bundle` — literally "the bundle
-// did not get built" — rather than being guessed into a step it may not belong
-// to.
-const kindOf = (cause: unknown): SigningErrorKind => {
-	const code = (cause as { readonly code?: unknown } | null)?.code;
-	if (typeof code !== "string") return "bundle";
-	if (code.startsWith("IDENTITY_TOKEN_")) return "identity";
-	if (code.startsWith("CA_")) return "certificate";
-	// A timestamp authority is not a transparency log, but both are witnesses
-	// attesting to the signature after the fact, and a caller acts on them the
-	// same way. Kept in one arm rather than adding a fifth.
-	if (code.startsWith("TLOG_") || code.startsWith("TSA_")) return "transparencyLog";
-	return "bundle";
-};
+/** Fulcio's public-good instance. */
+const FULCIO_URL = "https://fulcio.sigstore.dev";
+
+/** Rekor's public-good instance. */
+const REKOR_URL = "https://rekor.sigstore.dev";
+
+/** How long one `sign` may take, unless the caller says otherwise. */
+const TIMEOUT = Duration.seconds(60);
 
 /**
- * Where signing happens, and with what.
+ * Where signing happens, and within what limits.
  *
  * @remarks
- * The URL overrides exist for the Sigstore **staging** instance, which is what
- * an opt-in end-to-end test points at. `signer` and `witnesses` replace the
- * default Fulcio/Rekor pair outright — the seam that lets a test drive the
- * **real** `DSSEBundleBuilder` with no network, no keys and no OIDC.
+ * To sign against Sigstore's staging instance, set `fulcioBaseUrl` to
+ * `https://fulcio.sigstage.dev` and `rekorBaseUrl` to
+ * `https://rekor.sigstage.dev`.
  *
  * @public
  */
 export interface SigstoreSignerOptions {
-	/** Fulcio's base URL. Defaults to the public-good instance. */
+	/** Fulcio's base URL. Defaults to the public-good instance. Slashes at the end are dropped. */
 	readonly fulcioBaseUrl?: string | undefined;
-	/** Rekor's base URL. Defaults to the public-good instance. */
+	/** Rekor's base URL. Defaults to the public-good instance. Slashes at the end are dropped. */
 	readonly rekorBaseUrl?: string | undefined;
-	/** Replace the certificate signer. */
-	readonly signer?: Signer | undefined;
-	/** Replace the witnesses. An empty array signs without a transparency log. */
-	readonly witnesses?: ReadonlyArray<Witness> | undefined;
+	/**
+	 * Whether the signature is recorded in Rekor: `true` by default. With `false`
+	 * no request goes to Rekor and the bundle has no transparency-log entry, which
+	 * a verifier that asks for one refuses.
+	 */
+	readonly transparencyLog?: boolean | undefined;
+	/**
+	 * How long one `sign` may take, its requests and their retries included: 60
+	 * seconds by default.
+	 */
+	readonly timeout?: Duration.Input | undefined;
 }
 
 /**
@@ -120,57 +133,95 @@ export interface SigstoreSignerShape {
 	 * Sign a statement into a DSSE bundle.
 	 *
 	 * @remarks
-	 * The identity token is fetched, used and discarded inside this call; it is
-	 * `Redacted` from the contract to the moment it is handed to Fulcio, and
-	 * declassified exactly once, here.
+	 * The identity token is fetched, used and discarded inside this call. It stays
+	 * `Redacted` until the request to Fulcio is made, which needs its text for the
+	 * subject the proof of possession signs and for the request body.
 	 */
 	readonly sign: (statement: InTotoStatement) => Effect.Effect<SigstoreBundle, SigningError>;
 }
 
-const make = (identity: IdentityTokenShape, options: SigstoreSignerOptions): SigstoreSignerShape => ({
-	sign: Effect.fn("effected.sbom.SigstoreSigner.sign")(function* (statement: InTotoStatement) {
-		const token = yield* identity
-			.token(SIGSTORE_OIDC_AUDIENCE)
-			.pipe(Effect.mapError((cause) => new SigningError({ kind: "identity", cause })));
+/** `url` without the slashes at its end. A loop, since `/\/+$/` backtracks over a run of them. */
+const withoutTrailingSlashes = (url: string): string => {
+	let end = url.length;
+	while (url[end - 1] === "/") end--;
+	return url.slice(0, end);
+};
 
-		// The single declassification point in this package.
-		const identityProvider: IdentityProvider = { getToken: () => Promise.resolve(Redacted.value(token)) };
-		const signer =
-			options.signer ??
-			new FulcioSigner({
-				identityProvider,
-				...(options.fulcioBaseUrl !== undefined && { fulcioBaseURL: options.fulcioBaseUrl }),
-			});
-		const witnesses = options.witnesses ?? [
-			new RekorWitness({
-				entryType: "dsse",
-				...(options.rekorBaseUrl !== undefined && { rekorBaseURL: options.rekorBaseUrl }),
-			}),
-		];
-		const builder = new DSSEBundleBuilder({ signer, witnesses: [...witnesses] });
+/** Rekor's entry for the envelope. One without an inclusion proof fails: a v0.3 bundle that holds it does not verify. */
+const provenEntry = (options: Parameters<typeof createEntry>[0]) =>
+	createEntry(options).pipe(
+		Effect.filterOrFail(
+			(entry) => entry.inclusionProof !== undefined,
+			() => RekorFailure.make({ cause: new Error("Rekor's entry has no inclusion proof") }),
+		),
+	);
 
-		const bundle = yield* Effect.tryPromise({
-			try: () => builder.create({ data: Buffer.from(statement.toJson(), "utf8"), type: IN_TOTO_PAYLOAD_TYPE }),
-			catch: (cause) => new SigningError({ kind: kindOf(cause), cause }),
-		});
+const make = (
+	options: SigstoreSignerOptions,
+): Effect.Effect<SigstoreSignerShape, never, IdentityToken | HttpClient.HttpClient> =>
+	Effect.gen(function* () {
+		const identity = yield* IdentityToken;
+		const client = yield* HttpClient.HttpClient;
+		const { transparencyLog = true } = options;
+		const fulcioBaseUrl = withoutTrailingSlashes(options.fulcioBaseUrl ?? FULCIO_URL);
+		const rekorBaseUrl = withoutTrailingSlashes(options.rekorBaseUrl ?? REKOR_URL);
+		const timeout = Duration.fromInputUnsafe(options.timeout ?? TIMEOUT);
 
-		return yield* Effect.try({
-			try: () => {
-				const serialized = bundleToJSON(bundle as Bundle) as SerializedBundle;
+		const sign = Effect.fn("effected.sbom.SigstoreSigner.sign")(function* (statement: InTotoStatement) {
+			// The step that is running: the kind of whatever fails, the time limit included.
+			let step: SigningErrorKind = "bundle";
+			const failed = (cause: unknown) => new SigningError({ kind: step, cause });
+
+			// First, so a predicate that is not JSON costs neither a token nor a certificate.
+			const payload = yield* Effect.try({ try: () => new TextEncoder().encode(statement.toJson()), catch: failed });
+
+			return yield* Effect.gen(function* () {
+				step = "identity";
+				const token = yield* identity.token(SIGSTORE_OIDC_AUDIENCE);
+
+				step = "certificate";
+				const key = yield* generateEphemeralKey;
+				const certificate = yield* requestCertificate({ baseUrl: fulcioBaseUrl, token, key });
+
+				step = "bundle";
+				const payloadType = IN_TOTO_PAYLOAD_TYPE;
+				const signature = yield* key.sign(preAuthEncoding(payloadType, payload));
+				const envelope: DsseEnvelope = { payload, payloadType, signature };
+
+				step = "transparencyLog";
+				const tlogEntries = transparencyLog
+					? [yield* provenEntry({ baseUrl: rekorBaseUrl, envelope, certificatePem: certificate.pem })]
+					: [];
+
+				step = "bundle";
 				return SigstoreBundle.make({
-					mediaType: serialized.mediaType,
-					verificationMaterial: serialized.verificationMaterial,
-					dsseEnvelope: serialized.dsseEnvelope,
+					mediaType: SIGSTORE_BUNDLE_V0_3_MEDIA_TYPE,
+					// An empty list is left out, as protobuf JSON leaves it out: of log entries here, and of the timestamps
+					// that `timestampVerificationData` would hold.
+					verificationMaterial: {
+						certificate: { rawBytes: Base64.encode(certificate.der) },
+						...(tlogEntries.length === 0 ? {} : { tlogEntries }),
+						timestampVerificationData: {},
+					},
+					dsseEnvelope: envelopeJson(envelope),
 				});
-			},
-			catch: (cause) => new SigningError({ kind: "bundle", cause }),
-		});
-	}, sealSpan),
-});
+			}).pipe(
+				Effect.provideService(HttpClient.HttpClient, client),
+				Effect.mapError(failed),
+				Effect.timeoutOrElse({
+					duration: timeout,
+					orElse: () =>
+						Effect.fail(failed(new Cause.TimeoutError(`Signing took longer than ${Duration.format(timeout)}`))),
+				}),
+			);
+		}, sealSpan);
+
+		return { sign };
+	});
 
 const dies = unstubbed(
 	"SigstoreSigner.makeTest",
-	"a fabricated bundle would be a signature-shaped lie. Pass a `sign` override, or drive the real builder through SigstoreSigner.layerWith({ signer, witnesses }).",
+	"a fabricated bundle would be a signature-shaped lie. Pass a `sign` override, or run the real signer through SigstoreSigner.layerWith over an `HttpClient` that answers as Fulcio and Rekor do.",
 );
 
 /**
@@ -179,7 +230,23 @@ const dies = unstubbed(
  *
  * @remarks
  * Fails with {@link SigningError}. The live {@link (SigstoreSigner:class).layer}
- * requires `@effected/oidc`'s `IdentityToken` in `R`.
+ * requires `@effected/oidc`'s `IdentityToken` and core's `HttpClient` in `R`,
+ * and signs with WebCrypto, so it runs wherever those three are.
+ *
+ * Each `sign` makes a key of its own and sends the identity token to Fulcio in
+ * one request body. A lost connection and a 5xx, 408 or 429 answer are retried
+ * twice. A request that hangs is not: the time limit ends it. Neither request
+ * opens an HTTP client span or sends a trace header, and no redirect is
+ * followed: one fails the step it happened in.
+ *
+ * The redirect rule has two limits:
+ *
+ * - Do not provide a client wrapped in core's `HttpClient.followRedirects`. It
+ *   sends the request body, the identity token included, wherever an answer
+ *   names.
+ * - Over `fetch`, options such as a proxy's dispatcher belong in the
+ *   `FetchHttpClient.RequestInit` where `sign` runs. Options provided to the
+ *   client's own layer alone are replaced by the ones that stop redirects.
  *
  * @example
  * ```ts
@@ -187,6 +254,7 @@ const dies = unstubbed(
  * import { IdentityToken } from "@effected/oidc";
  * import { SigstoreSigner } from "@effected/sbom";
  * import { Effect, Layer, Redacted } from "effect";
+ * import { FetchHttpClient } from "effect/http";
  *
  * const sign = (statement: InTotoStatement) =>
  *   Effect.gen(function* () {
@@ -196,6 +264,7 @@ const dies = unstubbed(
  *
  * const live = SigstoreSigner.layer.pipe(
  *   Layer.provide(IdentityToken.layerStatic(Redacted.make(process.env.OIDC_TOKEN ?? ""))),
+ *   Layer.provide(FetchHttpClient.layer),
  * );
  * ```
  *
@@ -204,18 +273,17 @@ const dies = unstubbed(
 export class SigstoreSigner extends Context.Service<SigstoreSigner, SigstoreSignerShape>()(
 	"@effected/sbom/SigstoreSigner",
 ) {
-	/** Signing against the public-good Fulcio and Rekor instances. */
-	static readonly layer: Layer.Layer<SigstoreSigner, never, IdentityToken> = Layer.effect(
+	/** Signing against the public-good Fulcio and Rekor instances, within 60 seconds. */
+	static readonly layer: Layer.Layer<SigstoreSigner, never, IdentityToken | HttpClient.HttpClient> = Layer.effect(
 		this,
-		Effect.map(IdentityToken, (identity) => make(identity, {})),
+		make({}),
 	);
 
-	/** {@link (SigstoreSigner:class).layer} with the signing endpoints, or the signer and witnesses, replaced. */
-	static readonly layerWith = (options: SigstoreSignerOptions): Layer.Layer<SigstoreSigner, never, IdentityToken> =>
-		Layer.effect(
-			SigstoreSigner,
-			Effect.map(IdentityToken, (identity) => make(identity, options)),
-		);
+	/** {@link (SigstoreSigner:class).layer} with other endpoints, another time limit, or no transparency log. */
+	static readonly layerWith = (
+		options: SigstoreSignerOptions,
+	): Layer.Layer<SigstoreSigner, never, IdentityToken | HttpClient.HttpClient> =>
+		Layer.effect(SigstoreSigner, make(options));
 
 	/**
 	 * An in-memory double whose `sign` **dies when run** unless stubbed: calling
@@ -225,8 +293,9 @@ export class SigstoreSigner extends Context.Service<SigstoreSigner, SigstoreSign
 	 * The strongest case in the kit for the die-loudly default: no honest
 	 * fabricated answer exists, because a bundle that looks signed and is not is
 	 * exactly the failure an attestation exists to prevent. A test that wants a
-	 * real bundle without a network drives the real builder through
-	 * {@link (SigstoreSigner:class).layerWith}.
+	 * real bundle without a network runs the real signer, through
+	 * {@link (SigstoreSigner:class).layerWith}, over an `HttpClient` that answers
+	 * as Fulcio and Rekor do.
 	 */
 	static readonly makeTest = (overrides: Partial<SigstoreSignerShape> = {}): SigstoreSignerShape => ({
 		sign: overrides.sign ?? (() => dies("sign")),

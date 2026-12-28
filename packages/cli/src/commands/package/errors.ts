@@ -1,7 +1,7 @@
 // What `effected package build` turns into exit codes. The engine answers a failed build as data, because the MCP
 // returns it as data; here it becomes a failure, after the report has been emitted.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * The build crashed or recorded an error. Exit `1`.

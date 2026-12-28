@@ -19,9 +19,10 @@ export interface ModuleGraphOptions {
 	readonly read?: ModuleGraphRead;
 	/**
 	 * The extension a relative `.js` specifier is read as. Unset, a specifier is read as written, which is right for a
-	 * built `dist` graph; `".ts"` walks `src/`, whose imports name the `.js` they compile to.
+	 * built `dist` graph; `".ts"` walks `src/`, whose imports name the `.js` they compile to, and `".d.ts"` walks a
+	 * built package's declaration files.
 	 */
-	readonly extension?: ".ts";
+	readonly extension?: ".ts" | ".d.ts";
 	/** Whether a dynamic `import("<literal>")` is an edge. Defaults to `true`; `false` walks the static graph alone. */
 	readonly dynamic?: boolean;
 	/**
@@ -39,8 +40,9 @@ export interface ModuleGraphResult {
 	/** Every module the walk read, the entry included, as absolute paths, sorted. */
 	readonly modules: ReadonlyArray<string>;
 	/**
-	 * Every bare specifier a reached module loads (`effect`, `effect/Schema`, `node:fs`), as written, sorted: the
-	 * reachable closure a dependency check reads ("does the root entry reach `yaml`?"). Walk with
+	 * Every bare specifier a reached module loads (`effect`, `effect/http`, `node:fs`), sorted, a core Effect module
+	 * folded into `effect` ({@link ModuleGraph.foldCoreModule}): the reachable closure a dependency check reads
+	 * ("does the root entry reach `yaml`?"). Walk with
 	 * `typeImports: false` for what loads at run time alone; {@link ModuleGraph.nodeImports} names the module each
 	 * `node:` one sits in.
 	 */
@@ -191,6 +193,9 @@ const lex = (text: string): { readonly code: string; readonly literals: Readonly
 	return { code: out.join(""), literals };
 };
 
+/** A core Effect module's own subpath, `effect/Schema`: PascalCase, and one segment deep. */
+const CORE_MODULE = /^effect\/[A-Z][^/]*$/;
+
 /** What precedes a specifier literal: `from`, `import(`, `require(`, or a side-effect `import`. */
 const BEFORE_SPECIFIER = /(?:\bfrom|\bimport\s*\(|\brequire\s*\(|\bimport)\s*$/;
 const DYNAMIC = /\bimport\s*\(\s*$/;
@@ -258,11 +263,18 @@ export class ModuleGraph {
 				if (specifier.startsWith(".")) {
 					const target = options.extension === undefined ? specifier : specifier.replace(/\.js$/, options.extension);
 					queue.push(resolve(dirname(file), target));
-				} else packages.add(specifier);
+				} else packages.add(ModuleGraph.foldCoreModule(specifier));
 			}
 		}
 		return { modules: [...imports.keys()].sort(), packages: [...packages].sort(), imports };
 	};
+
+	/**
+	 * `effect` for a core Effect module's subpath (`effect/Schema`), and any other specifier as it is. The root and
+	 * the subpath name the same dependency, so "reaches only effect" holds for both; a grouped subpath (`effect/http`)
+	 * is a wider dependency and keeps its name.
+	 */
+	static readonly foldCoreModule = (specifier: string): string => (CORE_MODULE.test(specifier) ? "effect" : specifier);
 
 	/**
 	 * Every `node:` specifier a walk reached, as `<module>: <specifier>`, modules in sorted order and each one's

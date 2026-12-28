@@ -1,9 +1,16 @@
 import type { BotIdentity, GitHubAppShape, PermissionLevel, RetryPolicy } from "@effected/github";
 import { GitHubApp, GitHubClient, InstallationToken, TokenPermissions } from "@effected/github";
 import { sealSpan } from "@effected/telemetry";
-import type { Redacted } from "effect";
-import { DateTime, Duration, Effect, Exit, Layer, Option, Result, Schema } from "effect";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import type { HttpClient } from "effect/http";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import type * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { ActionStateError } from "./ActionState.js";
 import { ActionState } from "./ActionState.js";
 import { Secret } from "./Secret.js";

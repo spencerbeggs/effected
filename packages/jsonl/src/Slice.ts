@@ -4,7 +4,7 @@
 // subscription can express a query and a projection without translating. Every
 // field here lives on the envelope **frame**, so matching never touches `data`.
 
-import type { DateTime } from "effect";
+import type * as DateTime from "effect/DateTime";
 import type { JsonlEvent } from "./JsonlEvent.js";
 
 /**

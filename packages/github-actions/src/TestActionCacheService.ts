@@ -1,5 +1,6 @@
-import { Effect, Layer } from "effect";
+import * as Effect from "effect/Effect";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import * as Layer from "effect/Layer";
 
 /** The origin {@link TestActionCacheServiceShape.httpClient} answers on. */
 const ORIGIN = "https://results.actions.test";

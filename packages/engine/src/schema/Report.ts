@@ -2,7 +2,8 @@
 
 import type { ChangeRules } from "@effected/schemastore";
 import { DriftPolicy } from "@effected/schemastore";
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { RunReport } from "./RunReport.js";
 import { VersionMismatch } from "./VersionCheck.js";
 

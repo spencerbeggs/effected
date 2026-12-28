@@ -3,7 +3,9 @@
 // import, and the one runtime import, `@effected/kit/guard`, imports
 // nothing itself (pinned by `entrypoints.test.ts`).
 import { ProcessGuard } from "@effected/kit/guard";
-import type { Effect, Layer, Runtime } from "effect";
+import type * as Effect from "effect/Effect";
+import type * as Layer from "effect/Layer";
+import type * as Runtime from "effect/Runtime";
 
 /**
  * The slice of the host process the guard uses. Node's `process` satisfies it.

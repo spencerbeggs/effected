@@ -1,7 +1,8 @@
 // The input declaration, apart from the manifest reader: `Checkout.inputs()` builds these, and a module-level
 // `Schema.Class` is a call a bundler cannot drop, so the class must not share a module with the YAML engine
 // `ActionManifest` reads `action.yml` through.
-import { Schema, SchemaTransformation } from "effect";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 /** Any value a YAML scalar resolves to. */
 type YamlScalarValue = string | number | bigint | boolean | null;

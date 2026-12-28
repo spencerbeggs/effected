@@ -1,8 +1,8 @@
 // A leading variable assignment of a simple command: the `FOO=1` in
 // `FOO=1 git commit`.
 
-import type { Option } from "effect";
-import { Schema } from "effect";
+import type * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { NO_VARS, removeContinuations } from "./internal/raw.js";
 import { ShellWord } from "./ShellWord.js";
 import { ShellSubstitutionPart } from "./ShellWordPart.js";

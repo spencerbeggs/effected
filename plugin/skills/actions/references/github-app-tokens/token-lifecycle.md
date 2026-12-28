@@ -20,8 +20,8 @@ export class GitHubToken {
 }
 ```
 
-Grouped statics on one module reaching one dependency (`@effected/github`) —
-a legitimate carve-out for grouped statics, not the namespace-object hazard.
+All of them reach one dependency (`@effected/github`), so calling one adds no
+other engine to the bundle.
 
 **Why not `GitHubApp.scopedToken` or `GitHubApp.clientLayer` here.** Both
 revoke when their `Scope` closes, and in an action the scope closes at the

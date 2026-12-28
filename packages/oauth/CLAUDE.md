@@ -4,7 +4,7 @@ Sign-in for a program that acts for a person and cannot keep a secret: the autho
 
 **Design doc:** `@../../okf/modules/oauth.md`. Load when: changing any behaviour. It holds the rules a request follows, the store's file format, the keychain programs' measured answers and the session's state tables. Why the keychain holds a key and not the tokens: `@../../okf/decisions/oauth-keychain-holds-a-key.md`.
 
-## Tier: boundary
+## Dependencies and IO
 
 `effect` is the only peer. The root and `./testing` reach `@effected/http`, `@effected/crypto` and `@effected/telemetry` alone, and no `node:` module. `./node` adds `@effected/files` and `@effected/commands`. `__test__/entrypoints.test.ts` pins that. Only `index.ts`, `node.ts` and `testing.ts` re-export.
 

@@ -5,7 +5,7 @@
 // which files changesets accepts.
 
 import { Yaml } from "@effected/yaml";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 
 /** JavaScript's `\s`, which `mdRegex` uses: a BOM and every Unicode space included. */
 const isSpace = (code: number): boolean =>

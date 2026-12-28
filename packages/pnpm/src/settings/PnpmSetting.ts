@@ -1,4 +1,5 @@
-import type { Option, Schema } from "effect";
+import type * as Option from "effect/Option";
+import type * as Schema from "effect/Schema";
 
 /**
  * A source pnpm 12 reads a setting from: the project's `pnpm-workspace.yaml`

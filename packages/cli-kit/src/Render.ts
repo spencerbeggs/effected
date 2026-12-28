@@ -1,7 +1,8 @@
 import type { AudienceKind, ColorLevel } from "@effected/env";
 import { Audience, TerminalEnv } from "@effected/env";
 import { CommandNeutralizer, WorkflowCommand } from "@effected/github-commands";
-import { Context, Effect } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
 import type { CliLinksShape } from "./CliLinks.js";
 import { CliLinks } from "./CliLinks.js";
 import { CliTheme } from "./CliTheme.js";

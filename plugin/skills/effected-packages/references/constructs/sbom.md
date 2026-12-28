@@ -43,7 +43,7 @@
 | `SigningErrorKind` | Variable + TypeAlias | Which step of signing failed. | which sigstore signing step failed, identity certificate transparency log bundle |
 | `SigstoreBundle` | Class | A signed Sigstore bundle: the wire form of an attestation. | the signed dsse bundle wire form, sigstore attestation result value |
 | `SigstoreSigner` | Class | Signs an in-toto statement into a Sigstore DSSE bundle, using a Fulcio certificate and a Rekor transparency-log entry. | sign with sigstore, produce a dsse bundle over fulcio and rekor |
-| `SigstoreSignerOptions` | Interface | Where signing happens, and with what. | |
+| `SigstoreSignerOptions` | Interface | Where signing happens, and within what limits. | |
 | `SigstoreSignerShape` | Interface | The signing surface. | |
 | `SlsaBuildDefinition` | Class | How the build was invoked, and what it was invoked from. | slsa provenance build definition, workflow ref, repository and resolved dependencies |
 | `SlsaProvenance` | Class | A SLSA Provenance v1 predicate. | slsa provenance statement, attest a github actions build's origin |

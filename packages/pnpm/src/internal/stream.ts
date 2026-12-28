@@ -1,7 +1,7 @@
 import { LockfileDocumentError } from "@effected/npm";
 import type { YamlParseError } from "@effected/yaml";
 import { Yaml } from "@effected/yaml";
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 
 /**
  * A YAML engine failure as the document error's `syntax` reason, with the

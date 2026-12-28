@@ -1,4 +1,5 @@
-import { Duration, Option } from "effect";
+import * as Duration from "effect/Duration";
+import * as Option from "effect/Option";
 
 /**
  * A unit {@link DurationWords.format} can write, largest first.

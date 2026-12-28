@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/mcp-kit"
-description: The boundary-tier MCP front end — stdio server wiring with a JSON-RPC stdin guard, tool-failure shaping, the ok:false outcome envelope, idempotent replay, JSON-schema input walkers for Tool.dynamic tools, and strict-by-default toolkit registration — plus a Node-only ./node stdio capture and an in-process/spawned testing subpath.
+description: The MCP front end — stdio server wiring with a JSON-RPC stdin guard, tool-failure shaping, the ok:false outcome envelope, idempotent replay, JSON-schema input walkers for Tool.dynamic tools, and strict-by-default toolkit registration — plus a Node-only ./node stdio capture and an in-process/spawned testing subpath.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/mcp-kit
@@ -9,10 +9,10 @@ x-okfit-layer: boundary
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: cd5c3e2861e05332
+    body: 927fad89136aedb2
 ---
 
 # @effected/mcp-kit
@@ -25,9 +25,9 @@ unhandled failure report landing on stdout (the JSON-RPC wire itself), a
 spawned test client that hangs when its child exits, and a smoke test that
 closes stdin while a request is still in flight.
 
-## Tier and dependency posture
+## Dependency posture
 
-[Boundary tier](../glossary/library-tier.md): IO is discharged through core
+IO is discharged through core
 contracts (`Stdio`, `ChildProcessSpawner`) required in `R`, never through a
 platform package taken as a dependency. The one exception is the opt-in
 `./node` subpath, licensed for `node:async_hooks` and `node:stream` in one

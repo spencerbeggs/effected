@@ -4,7 +4,8 @@
 
 import type { InvalidRangeError } from "@effected/semver";
 import { Range } from "@effected/semver";
-import { Effect, Option } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import type { NodePhase } from "../NodeSchedule.js";
 import type { Increments } from "../ResolvedVersions.js";
 import { NoMatchingVersionError, ResolvedVersions, UnresolvableDefaultError } from "../ResolvedVersions.js";

@@ -18,9 +18,11 @@
 // the `PlatformError` into its own error class.
 
 import { observeExit, observeSpawn } from "@effected/telemetry";
-import type { PlatformError } from "effect";
-import { Clock, Effect, Stream } from "effect";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import type * as PlatformError from "effect/PlatformError";
 import type { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Stream from "effect/Stream";
 import { spawns } from "./metrics.js";
 
 /** What one run produced: stdout and stderr interleaved, and the exit code. */

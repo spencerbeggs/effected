@@ -1,5 +1,7 @@
-import type { Schedule } from "effect";
-import { Duration, PlatformError, Schedule as Sched } from "effect";
+import * as Duration from "effect/Duration";
+import * as PlatformError from "effect/PlatformError";
+import type * as Schedule from "effect/Schedule";
+import * as Sched from "effect/Schedule";
 import type { CommandFailedError } from "./Run.js";
 
 /**

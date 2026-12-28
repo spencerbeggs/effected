@@ -1,5 +1,6 @@
-import { Effect, Layer } from "effect";
+import * as Effect from "effect/Effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
+import * as Layer from "effect/Layer";
 
 /**
  * One exported OTLP attribute set, flattened: each value is the string, number or boolean the payload carried, read

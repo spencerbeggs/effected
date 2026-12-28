@@ -1,7 +1,8 @@
 // A redirection: an operator, an optional file descriptor, and a target that
 // is never mistaken for an argument.
 
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { SHELL_REDIRECTION_MODES, SHELL_REDIRECTION_OPERATORS } from "./internal/raw.js";
 import { ShellHeredoc } from "./ShellHeredoc.js";
 import { ShellWord } from "./ShellWord.js";

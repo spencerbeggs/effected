@@ -1,4 +1,5 @@
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { PnpmMajor, PnpmSettingHook } from "../PnpmSetting.js";
 import { REMOVED_IN_13 } from "./majors.js";
 import { unsetOf } from "./unset.js";

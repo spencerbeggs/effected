@@ -1,6 +1,7 @@
 import { DependencyField } from "@effected/npm";
 import { Range, SemVer } from "@effected/semver";
-import { Exit, Schema } from "effect";
+import * as Exit from "effect/Exit";
+import * as Schema from "effect/Schema";
 import { DEP_TYPES, isWorkspaceSpecifier } from "./internal/shared.js";
 import type { Lockfile } from "./Lockfile.js";
 

@@ -9,7 +9,9 @@
 // nothing platform-shaped — `@effected/commands/node-sync` binds the spawn to
 // `node:child_process`.
 
-import { MutableHashMap, Option, Result } from "effect";
+import * as MutableHashMap from "effect/MutableHashMap";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import type { Evidence, Probe } from "./internal/toolResolution.js";
 import { ABSENT, isPositive, isRefusedName, probeArgs, probeFromRun } from "./internal/toolResolution.js";
 import type { ExecContext } from "./LocalExec.js";

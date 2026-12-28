@@ -1,6 +1,7 @@
 import { SchemaValidator, SchemaValidatorError, ValidationFinding } from "@effected/schemastore";
 import type { ErrorObject } from "ajv";
-import { Effect, Layer } from "effect";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { makeAjv } from "./internal/ajv.js";
 
 const findingFromAjvError = (error: ErrorObject): ValidationFinding =>

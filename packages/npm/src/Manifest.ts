@@ -12,7 +12,10 @@
 // untouched and flattens back to the top level on encode.
 
 import { sealSpan, unveiled, veil } from "@effected/telemetry";
-import { Effect, Option, Schema, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import type { CatalogAssemblyError } from "./CatalogAssemblyError.js";
 import { CatalogResolver } from "./CatalogResolver.js";
 import { DependencyField } from "./DependencySection.js";

@@ -9,7 +9,8 @@
 
 import type { Code, Image, ImageReference, MarkdownNode } from "@effected/markdown";
 import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
-import { Option, Result } from "effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import type { LintContext } from "../LintContext.js";
 import { codeFlowValues, codeNodes } from "./code-blocks.js";
 import { contentInContainers, flowNodes } from "./containers.js";

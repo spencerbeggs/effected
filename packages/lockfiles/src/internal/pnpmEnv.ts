@@ -1,6 +1,7 @@
 import { IntegrityHash } from "@effected/npm";
 import { PnpmEnvDocument } from "@effected/pnpm";
-import { Effect, Option } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { ConfigDependencyLock } from "../ConfigDependencyLock.js";
 import { PackageManagerLock } from "../PackageManagerLock.js";
 import type { ParseFailure } from "./shared.js";

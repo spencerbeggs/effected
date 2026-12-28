@@ -1,12 +1,13 @@
 # @effected/semver
 
-Strict SemVer 2.0.0 versions, ranges and comparators as Effect schemas. First
-migrated package and the repo's **DX north star** — when in doubt about API
-shape elsewhere, copy what this package does.
+Strict SemVer 2.0.0 versions, ranges and comparators as Effect schemas. This
+package is not converted to the kit's module shape yet: its `package.json` has
+no `"./*"` export. Do not copy its class-based API elsewhere; copy
+`@./okf/conventions/module-shape.md`.
 
-**Pure tier:** peer-depends on `effect` only, one runtime dep (`@effected/telemetry`, which depends only on `effect`), no IO,
+Peer-depends on `effect` only, one runtime dep (`@effected/telemetry`, which depends only on `effect`), no IO,
 `"sideEffects": false`. Never add a filesystem, network or clock dependency
-here; a boundary-tier consumer owns that.
+here; a consumer that does IO owns that.
 
 **Design doc:** `@./okf/modules/semver.md` — load when
 changing the public API, the error set, or the grammar pipeline.
@@ -35,18 +36,13 @@ primitives). Outside `index.ts`, modules import explicitly — no barrels.
 - **The class is the schema.** `SemVer`, `Comparator`, `Range` are
   `Schema.Class`; `VersionDiff` is a `Schema.TaggedClass`. Each string form is
   a `static readonly FromString` transformation.
-- **No floating functions.** Instance methods are canonical; ops with no
-  instance counterpart are `Fn.dual` statics on the owning class
-  (`Range.satisfies`, `SemVer.truncate`, ...).
-- **Never give a static the same name as an instance member.** API Extractor
-  cannot resolve a `{@link}` to either declaration of such a pair: it reports
-  the reference ambiguous and asks for a member reference selector, then
-  rejects both `:static` and `:instance` as unsupported, so that advice is a
-  dead end. The house answer is to avoid the collision (the comparison
-  statics and `Range.filter` were dropped for exactly this reason; derive a
-  data-last comparison from `SemVer.Order` with core
-  `Order.isGreaterThan` and friends), and to write the name in backticks
-  where a collision cannot be avoided.
+- **Operations are statics and instance methods until the package converts.**
+  Instance methods are canonical, and ops with no instance counterpart are
+  `Fn.dual` statics on the owning class (`Range.satisfies`,
+  `SemVer.truncate`, ...). Give no static an instance member's name: API
+  Extractor cannot resolve a `{@link}` to either. On conversion, a static that does
+  not need the class becomes a module function. A module function may share a
+  name with an instance member (`Range.filter`).
 - **Construct with `.make()`**, never `new` — `make` runs validation.
   `SemVer.of(1, 2, 3)` is the positional convenience form.
 - **Errors** are `Schema.TaggedError` with a `message` getter derived from

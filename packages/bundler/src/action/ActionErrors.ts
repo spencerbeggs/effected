@@ -1,6 +1,6 @@
 import { causeMessage } from "@effected/telemetry";
 import { PathEscapeReason } from "@effected/walker";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * An entry could not go through the bundler, or could not be bundled at all.

@@ -1,9 +1,13 @@
-// Root types are named through the package's own name, so the emitted cache.d.ts imports them from "@effected/images"
-// (kept external by dtsExternals) instead of carrying copies.
+// Root types are named through the package's own name, and the emitted ImageCache.d.ts imports the root's own modules,
+// never copies.
 
 import type * as Images from "@effected/images";
 import { sealSpan } from "@effected/telemetry";
-import { Context, Effect, Layer, Option, Result } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import { ImageBackend } from "./ImageBackend.js";
 import type { ImageBackendError } from "./ImageBackendError.js";
 import type { ImageCacheKey } from "./ImageCacheKey.js";

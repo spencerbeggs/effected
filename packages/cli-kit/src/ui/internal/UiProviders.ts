@@ -1,6 +1,7 @@
 import type * as Cli from "@effected/cli-kit";
 import { Audience, TerminalEnv } from "@effected/env";
-import { Effect, Option } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import type { ReactElement, ReactNode } from "react";
 import { CliLinks } from "../../CliLinks.js";
 import { underGithubActions } from "../../internal/autoFormat.js";

@@ -1,0 +1,14 @@
+{
+	"name": "@fixture/modules",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./testing": "./src/testing.ts",
+		"./node": "./src/node.ts"
+	},
+	"publishConfig": {
+		"access": "public"
+	}
+}

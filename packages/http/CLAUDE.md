@@ -4,7 +4,7 @@ HTTP helpers over core `effect/http` that every kit package shares. Bounded read
 
 **Design doc:** `@../../okf/modules/http.md` — load before changing behavior; it is the contract this package implements.
 
-## Tier: boundary
+## Dependencies and IO
 
 `effect` is the only peer. **One runtime dependency, `@effected/telemetry` (pure, for the span veil), and no `node:` import anywhere under `src/`** (`jwt` runs on Cloudflare workerd through it; `__test__/entrypoints.test.ts` walks every reachable module for a `node:` specifier). Nothing is required in `R`: a read takes the message and reads its own stream.
 
@@ -15,7 +15,7 @@ HTTP helpers over core `effect/http` that every kit package shares. Bounded read
 - Reads take any `HttpIncomingMessage<E>` and keep its `E`; never narrow to `HttpClientResponse`.
 - Record no body content, header value or URL on a span. The one attribute is `Attr.maxBytes`, and both reads are veiled (`veil` from `@effected/telemetry`), so the span's exit holds neither the body nor the stream's live error. A new error of this package that holds either must not be added to the veil's pass-through list.
 - `HttpMetrics` declares no instrument and opens no span: it records on the instruments it is handed, through `Metric.withAttributes(instruments.<role>, ...)`, which is the shape `pnpm spans:check` reads as the shared family's tag rule. Keep a tag value a closed literal set typed in this file (`HttpMethodTag`, `HttpStatusClass`), never a URL, host or status number.
-- A change to the tag or outcome rule changes every consumer's telemetry (`github`, `github-actions`, `jwt`, `npm`, `runtimes`, `s3`): that is a minor with an upgrade-ledger entry, per the observability convention's Stability section.
+- A change to the tag or outcome rule changes every consumer's telemetry (`github`, `github-actions`, `jwt`, `npm`, `runtimes`, `s3`, `sbom`): that is a minor with an upgrade-ledger entry, per the observability convention's Stability section.
 - Module-per-concept: one exported concept per `src/<Concept>.ts`, engines in `src/internal/`, only `index.ts` re-exports. Grouped statics are classes, never `as const` objects.
 
 ```bash

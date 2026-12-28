@@ -2,7 +2,7 @@
 // Conventional Commits baseline `@commitlint/config-conventional` enforces.
 
 import { EditDistance, TerminalText } from "@effected/source";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { CommitMessage } from "./CommitMessage.js";
 
 /**

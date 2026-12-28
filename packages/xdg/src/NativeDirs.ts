@@ -1,5 +1,6 @@
-import type { Path } from "effect";
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import type * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import type { XdgPaths, XdgPlatform } from "./Xdg.js";
 
 /**

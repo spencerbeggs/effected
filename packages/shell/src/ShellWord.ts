@@ -1,7 +1,8 @@
 // A shell word: the source span of one argument, its parts with their
 // quoting provenance, and the literal the shell would pass when there is one.
 
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { removeContinuations } from "./internal/raw.js";
 import type { ShellDoubleQuotedPart, ShellExpansionPart } from "./ShellWordPart.js";
 import { ShellWordPart } from "./ShellWordPart.js";

@@ -8,8 +8,12 @@
 // once, in `internal/upwardMachine.ts`; this module only maps the outcome.
 
 import { sealSpan } from "@effected/telemetry";
-import type { FileSystem, PlatformError } from "effect";
-import { Effect, Option, Path, Result } from "effect";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Result from "effect/Result";
 import type { ConfineOptions } from "./Confine.js";
 import { PathEscapeError } from "./Confine.js";
 import type { WalkerSyncOps } from "./DescendSync.js";

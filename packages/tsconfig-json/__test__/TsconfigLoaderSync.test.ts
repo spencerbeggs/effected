@@ -64,6 +64,17 @@ describe("TsconfigLoaderSync.resolve", () => {
 		assert.strictEqual(resolved.compilerOptions.strict, true);
 	});
 
+	it("resolves a marked config, and a marked base, as it does the unmarked ones", () => {
+		// The memfs port decodes the mark away; `readFileSync(path, "utf8")` keeps it, so this port puts it back.
+		const unmarked = syncFs(CHAIN_TREE);
+		const fileSystem: SyncFileSystem = { ...unmarked, readFile: (path) => `\uFEFF${unmarked.readFile(path)}` };
+		assert.strictEqual(fileSystem.readFile("/proj/base.json").charCodeAt(0), 0xfeff);
+		assert.deepStrictEqual(
+			TsconfigLoaderSync.resolve("/proj/tsconfig.json", { fileSystem, path: nodePath.posix }),
+			TsconfigLoaderSync.resolve("/proj/tsconfig.json", posixOptions(CHAIN_TREE)),
+		);
+	});
+
 	it("folds an extends chain derived-wins", () => {
 		const resolved = TsconfigLoaderSync.resolve("/proj/tsconfig.json", posixOptions(CHAIN_TREE));
 		assert.deepStrictEqual(resolved.extendedPaths, ["/proj/base.json", "/proj/tsconfig.json"]);
@@ -112,6 +123,15 @@ describe("TsconfigLoaderSync.compilerOptions", () => {
 		const projected = TsconfigLoaderSync.compilerOptions("/proj/tsconfig.json", options);
 		assert.deepStrictEqual(projected, TsconfigLoaderSync.resolve("/proj/tsconfig.json", options).compilerOptions);
 		assert.strictEqual(projected.target, "es2024");
+	});
+});
+
+describe("TsconfigLoaderSync, a POSIX directory holding a backslash", () => {
+	it("keeps the backslash in every path", () => {
+		const files = tree(["/w/a\\b/tsconfig.json", `{ "extends": "./base.json" }`], ["/w/a\\b/base.json", `{}`]);
+		const resolved = TsconfigLoaderSync.resolve("/w/a\\b/tsconfig.json", posixOptions(files));
+		assert.strictEqual(resolved.configPath, "/w/a\\b/tsconfig.json");
+		assert.deepStrictEqual(resolved.extendedPaths, ["/w/a\\b/base.json", "/w/a\\b/tsconfig.json"]);
 	});
 });
 
@@ -169,6 +189,18 @@ describe("TsconfigLoaderSync with a win32 SyncPath", () => {
 		assert.deepStrictEqual(resolved.extendedPaths, ["C:/proj/base.json", "C:/proj/tsconfig.json"]);
 		assert.strictEqual(resolved.compilerOptions.strict, true);
 		assert.strictEqual(resolved.compilerOptions.target, "es2022");
+	});
+
+	it("a drive-relative config path never reaches the conversion", () => {
+		const path: TsconfigLoaderSyncOptions["path"] = {
+			...nodePath.win32,
+			resolve: (...segments) =>
+				nodePath.win32.resolve(
+					...segments.map((segment) => (segment === "C:tsconfig.json" ? "C:\\proj\\tsconfig.json" : segment)),
+				),
+		};
+		const resolved = TsconfigLoaderSync.resolve("C:tsconfig.json", { ...options, path });
+		assert.strictEqual(resolved.configPath, "C:/proj/tsconfig.json");
 	});
 
 	it("treats a drive-letter path as absolute only under the supplied implementation", () => {

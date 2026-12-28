@@ -16,19 +16,21 @@ sources:
     title: "Decisions this plan takes, items 1 and 3"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T18:03:48Z
+  at: 2026-12-28T00:17:15Z
 x-okfit-integrity:
   generated:
-    body: acddebb409c4b163
+    body: '54e4572256833024'
   verified:
     by: human:spencer
-    at: 2026-12-10T01:35:52Z
-    content: c6ed5ce6256d241f
+    at: 2026-12-28T16:40:22Z
+    content: 03c40579b5c878fb
 verified:
   - by: human:spencer
     at: 2026-11-08T18:25:54Z
   - by: human:spencer
     at: 2026-12-10T01:35:52Z
+  - by: human:spencer
+    at: 2026-12-28T16:40:22Z
 ---
 
 # The kit has one build target, and workspace links point at package roots
@@ -51,7 +53,7 @@ The pipeline had two targets running the same passes, and the dev target existed
 The gate was first the whole `types:check`, sources and tests, chained over `^types:check`. A type error in one package's test file then failed the build of every package that depends on it, though no build reads a test. The gate is now split:
 
 - **`types:check:src`** is `effect-tsgo tsc --noEmit -p tsconfig.src.json`: the package's program without `__test__`, which is what it ships and what its build reads (`src`, `lib` and the root config files). `build` depends on it, and it depends on `^types:check:src`, so it is the task that carries the chain above. Each package's `tsconfig.src.json` extends its own `tsconfig.json` and then `lib/configs/tsconfig.src.json`, which replaces the excludes and names a build info file of its own (`dist/.tsbuildinfo.src`), so the two typechecks never overwrite each other's incremental state.
-- **`types:check`** is unchanged: the whole program under the same compiler and rules. `pnpm typecheck`, the commit hook and CI run it. It depends on its own `types:check:src` and on `^types:check:src`.
+- **`types:check`** is unchanged: the whole program under the same compiler and rules. `pnpm typecheck` runs it, and the commit hook runs it for the packages that own a staged TypeScript file; no CI job runs it (read from the run logs of 2026-12-27). It depends on its own `types:check:src` and on `^types:check:src`.
 
 **The full typecheck depends on the source task of its dependencies, not on their full typecheck.** It reads their sources through the links and never their tests, so the source task's hash is exactly what it must move with. Depending on `^types:check` would be correct too, and looser: a sibling's test edit would miss this package's cache, and a sibling's broken test would stop this package's typecheck from running. The edge onto its own `types:check:src` reports a source error once, from the source task, where two independent tasks would print it twice.
 

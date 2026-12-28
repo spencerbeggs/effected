@@ -2,15 +2,14 @@
 
 Supply-chain artifacts as Effect schemas: a CycloneDX 1.6 SBOM emitter, the
 NTIA minimum-elements report, in-toto Statement v1, the SLSA Provenance v1
-predicate, and Sigstore DSSE signing. **Integrated tier**, but only barely and
-only in one module: `@sigstore/sign` and `@sigstore/bundle` are real runtime
-dependencies — this is cryptography against Fulcio and Rekor, and
-re-implementing it would be a security defect rather than a bug — while every
-other module is pure computation over owned models.
+predicate, and Sigstore DSSE signing. **No external runtime dependency**: signing is the package's own code over
+WebCrypto and core's `HttpClient`, and no `@sigstore/*` package is installed with it.
 `@cyclonedx/cyclonedx-library` is deliberately absent (6.6 MB and seven
-optional peers for ~10 symbols an emitter uses). Pure edges only otherwise:
+optional peers for ~10 symbols an emitter uses). Its edges are kit packages:
 `@effected/spdx` for license identifiers and expressions, `@effected/crypto`
-for the `Sha256Hex` digest schema, and `@effected/package-json` **type-only in
+for the `Sha256Hex` digest schema, `@effected/oidc` for the identity-token
+contract, `@effected/http` and `@effected/telemetry` for the signer's requests
+and spans, and `@effected/package-json` **type-only in
 `src/`**. There is no `@effected/github`
 edge in either direction — a bundle crosses that seam as a structural JSON
 value.
@@ -115,19 +114,31 @@ upload; this file is the surface map. Uploading a bundle is
   test that sets them equal.
 - **`SigstoreSigner`** — `Context.Service` with one member,
   `sign(statement: InTotoStatement)` → `Effect<SigstoreBundle, SigningError>`.
-  `SigstoreSigner.layer` requires `@effected/oidc`'s `IdentityToken` and signs against the
-  public-good Fulcio and Rekor; `layerWith({ fulcioBaseUrl?, rekorBaseUrl?,
-  signer?, witnesses? })` swaps the endpoints (Sigstore **staging**) or replaces
-  the signer/witness pair outright. The identity token is fetched, declassified
-  and discarded **inside** `sign`, which is why the method takes only a statement
-  — `SIGSTORE_OIDC_AUDIENCE` is the protocol's requirement, not the caller's
-  knowledge.
+  `SigstoreSigner.layer` requires `@effected/oidc`'s `IdentityToken` and core's
+  `HttpClient`, and signs against the public-good Fulcio and Rekor.
+  `layerWith(options)` takes `fulcioBaseUrl`, `rekorBaseUrl`, `transparencyLog`
+  (default `true`; with `false` nothing is sent to Rekor) and `timeout` (default
+  60 seconds, retries included). Sigstore **staging** is
+  `https://fulcio.sigstage.dev` and `https://rekor.sigstage.dev`. The identity
+  token is fetched, used and discarded **inside** `sign`, which is why the
+  method takes only a statement — `SIGSTORE_OIDC_AUDIENCE` is the protocol's
+  requirement, not the caller's knowledge.
+- **Signing's requests.** A lost connection, a 5xx, a 408 or a 429 is retried
+  twice; a request that hangs is ended by `timeout` and is not retried. A
+  refusal's body is read for at most 3 seconds, and its message is dropped when
+  it repeats the identity token or a whole segment of it (Fulcio), or the signed
+  payload (Rekor), as text, base64, base64url or hex. No redirect is followed,
+  no client span is opened and no trace header is sent. Do not provide a client
+  wrapped in `HttpClient.followRedirects`, which would send the token wherever
+  an answer names. Over `fetch`, a proxy's dispatcher belongs in the
+  `FetchHttpClient.RequestInit` where `sign` runs, not on the client's layer
+  alone.
 - **`SigningError`** — `kind: identity | certificate | transparencyLog | bundle`,
-  plus `cause: Defect`. Sized to what a caller can act on: `identity` is a
-  workflow-permissions problem, `certificate` is Fulcio, `transparencyLog` is
-  Rekor, `bundle` is everything else. The `kind` is read off Sigstore's own
-  `InternalError.code` (`CA_*`, `TLOG_*`, `TSA_*`, `IDENTITY_TOKEN_*`); an
-  unattributable failure is `bundle` rather than guessed into a step.
+  the step that was running, plus `cause: Defect`. Sized to what a caller can
+  act on: `identity` is a workflow-permissions problem, `certificate` is Fulcio,
+  `transparencyLog` is Rekor, `bundle` is everything else. A `sign` that runs
+  out of time has the kind of the step it was in and core's `TimeoutError` as
+  `cause`.
 - **`IdentityToken`** (from `@effected/oidc`, not re-exported here) — the
   inverted OIDC contract, one method:
   `token(audience)` → `Effect<Redacted<string>, IdentityTokenError>`.
@@ -136,8 +147,7 @@ upload; this file is the surface map. Uploading a bundle is
   caller's job, and a layer that pretended to check would be theatre.
 - **`SigstoreBundle`** — `{ mediaType, verificationMaterial, dsseEnvelope }`.
   The latter two are `unknown` because their shapes belong to the Sigstore
-  protobuf specs; `mediaType` is carried through from what the builder produced
-  rather than asserted to the v0.3 constant.
+  protobuf specs. The signer produces a v0.3 bundle.
 
 ## Testing machinery
 
@@ -147,17 +157,18 @@ only builds the effect, and the defect sits in that effect's `Exit`, so assert
 on the Exit rather than with `assert.throws` — because a fabricated bundle
 would be a signature-shaped lie, which is exactly the failure an attestation
 exists to prevent; the strongest case in the kit for the die-loudly default. A
-test that wants a real bundle without a network drives the **real**
-`DSSEBundleBuilder` through `SigstoreSigner.layerWith({ signer, witnesses })`.
+test that wants a real bundle without a network runs the real signer over an
+`HttpClient` that answers as Fulcio and Rekor do.
 **`IdentityToken.makeTest`** (`@effected/oidc`) **answers** — a fabricated OIDC token is a real answer
 to "give me a token". Both also ship `layerTest(overrides?)`.
 
 ## Gotchas
 
 - **Never introduce a namespace object** — an `Sbom = { generate, sign }`
-  convenience would put Fulcio's HTTP stack on every SBOM-only consumer's graph,
-  silently. `__test__/reachability.test.ts` walks the runtime import graph and
-  asserts the wall, with a control so the suite can fail. `Sbom` and
+  convenience would put the signer, with its Fulcio and Rekor clients and core's
+  `effect/http`, on every SBOM-only consumer's graph, silently.
+  `__test__/reachability.test.ts` walks the runtime import graph and asserts the
+  wall, with a control so the suite can fail. `Sbom` and
   `SbomMetadataSource` are static classes rather than `as const` objects because
   an `as const` object's member types are inferred in the built `.d.ts` and lose
   their TSDoc.
@@ -181,9 +192,9 @@ to "give me a token". Both also ship `layerTest(overrides?)`.
   `GitHubWorkflowProvenance.serverUrl` is required — upstream `@actions/attest`
   reads `GITHUB_SERVER_URL` with no default and writes the literal string
   `undefined` into every URL when it is unset.
-- **An unwitnessed bundle has no `tlogEntries` key at all.** Protobuf JSON omits
-  empty repeated fields, so a bundle signed with `witnesses: []` carries no such
-  property; `.tlogEntries.length` throws on a legitimately unwitnessed bundle.
+- **A bundle signed without a log has no `tlogEntries` key at all.** Protobuf
+  JSON omits empty repeated fields, so with `transparencyLog: false` there is no
+  such property; `.tlogEntries.length` throws on that bundle.
 - **When porting anything else into this package, audit every error channel for
   whether it can actually fire.** Three were deleted here — two guarding a
   library that no longer exists, one checking a required field for absence.

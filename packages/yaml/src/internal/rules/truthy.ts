@@ -9,7 +9,7 @@
 // reads as the string it already is. A tagged scalar (`!!bool`, `!!str`) is
 // explicit intent and never flagged.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { YamlEdit } from "../../YamlEdit.js";
 import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
 import { YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";

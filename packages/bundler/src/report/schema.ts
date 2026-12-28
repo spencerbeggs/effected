@@ -1,5 +1,5 @@
 // packages/bundler/src/report/schema.ts
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /** @public */
 export class ReportTimings extends Schema.Class<ReportTimings>("ReportTimings")({

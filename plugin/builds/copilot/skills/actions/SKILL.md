@@ -59,7 +59,7 @@ the `effected-packages` skill before you write it.
 - **`@effected/github-actions` is the one package with a required Node platform peer**, and the only one where a raw
   `node:` import is sanctioned. Everything that can go through a core contract still does.
 - **Heavy engines stay confined, and a reachability test proves it.** The blob transport lives in three modules,
-  Sigstore in one, and `@effected/github` runs no `@octokit/*` package at all (`@octokit/types` is types only). Never gather an engine into a namespace object, a shared helper or
+  Sigstore signing sits behind one, and `@effected/github` runs no `@octokit/*` package at all (`@octokit/types` is types only). Never gather an engine into a namespace object, a shared helper or
   a default runtime.
 - **The kit ships no `@actions/*` package, no rate limiter, no ANSI colour API and no per-resource error class.**
   It does ship `GitHubMarkdown`, the GFM writer, so never hand-roll a markdown writer.

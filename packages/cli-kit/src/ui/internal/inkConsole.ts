@@ -1,5 +1,6 @@
-import type { Console } from "effect";
-import { Effect, Inspectable } from "effect";
+import type * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import * as Inspectable from "effect/Inspectable";
 import type { FunctionComponent, ReactNode } from "react";
 import { UiStreams } from "../UiStreams.js";
 import { inkModules } from "./ink.js";

@@ -1,5 +1,7 @@
-import type { FileSystem } from "effect";
-import { Effect, Option, Path } from "effect";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import type { WalkerSyncOps, WalkerSyncPath } from "./DescendSync.js";
 import { runUpward, runUpwardSync } from "./internal/upwardDrivers.js";
 import {

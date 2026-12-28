@@ -1,7 +1,7 @@
 import type { LocalExec } from "@effected/commands";
-import type { Effect } from "effect";
-import { Schema } from "effect";
+import type * as Effect from "effect/Effect";
 import type { ChildProcess } from "effect/process";
+import * as Schema from "effect/Schema";
 import { launch } from "./internal/launch.js";
 import type { PublishError } from "./PublishError.js";
 

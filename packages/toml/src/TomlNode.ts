@@ -7,7 +7,7 @@
 //
 // Leaf module: imports only `effect` and `./TomlDateTime.js`.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { TomlLocalDate, TomlLocalDateTime, TomlLocalTime, TomlOffsetDateTime } from "./TomlDateTime.js";
 
 /**

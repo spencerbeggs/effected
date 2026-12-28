@@ -12,7 +12,8 @@
  * @internal
  */
 
-import { Option, Result } from "effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 
 /** Inflated bytes read at most: pnpm's `MAX_TARBALL_BYTES` (`crates/cli/src/cli_args/changelog.rs:76`). */
 export const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;

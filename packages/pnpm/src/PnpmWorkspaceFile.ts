@@ -5,7 +5,12 @@
 import { sealSpan } from "@effected/telemetry";
 import type { YamlNode, YamlPath, YamlScalar } from "@effected/yaml";
 import { Yaml, YamlDocument, YamlFormat, YamlLint, YamlLintConfig, YamlStringifyOptions } from "@effected/yaml";
-import { Effect, Option, Order, Predicate, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Order from "effect/Order";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { carryMoves } from "./internal/workspaceMoves.js";
 
 // lineWidth 0 disables wrapping.

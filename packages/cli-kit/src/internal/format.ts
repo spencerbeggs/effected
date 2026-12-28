@@ -1,4 +1,5 @@
-import { SchemaAST, SchemaIssue } from "effect";
+import * as SchemaAST from "effect/SchemaAST";
+import * as SchemaIssue from "effect/SchemaIssue";
 import { Fmt } from "../Fmt.js";
 
 /** The message an unknown key renders as: the leaf hook below writes it and the "did you mean" hint reads it. */

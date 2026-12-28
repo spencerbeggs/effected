@@ -1,10 +1,18 @@
 import { LocalExec, OutputVeil, Run } from "@effected/commands";
 import { HttpRedaction } from "@effected/crypto";
 import { SemVer } from "@effected/semver";
+import { ByteOrderMark } from "@effected/source";
 import { sealSpan } from "@effected/telemetry";
-import { Context, Effect, FileSystem, Layer, Option, Redacted as Red, Result, Schema } from "effect";
+import * as Context from "effect/Context";
 import { Digest } from "effect/crypto";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Red from "effect/Redacted";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { IntegrityHash } from "./IntegrityHash.js";
 import { launch } from "./internal/launch.js";
 import { classifyPublishAuth, publishFailureOutput } from "./internal/npmLog.js";
@@ -426,7 +434,8 @@ export interface PackagePublishShape {
 	 * the same key. A missing file
 	 * (`NotFound`) starts empty; any other read failure — an unreadable file, a
 	 * directory at the path — fails `PublishError` with kind `"auth"` and leaves
-	 * the file untouched, rather than overwriting config it could not read.
+	 * the file untouched, rather than overwriting config it could not read. A file
+	 * that starts with a UTF-8 byte order mark keeps it.
 	 */
 	readonly setupAuth: (options: {
 		readonly registry: string;
@@ -614,36 +623,42 @@ const make = Effect.fnUntraced(function* () {
 		if (options.credential.kind === "workload") {
 			yield* Effect.annotateCurrentSpan(Attr.audience, options.credential.audience);
 		}
+		const unreadable = (cause: unknown) =>
+			new PublishError({
+				kind: "auth",
+				registry: HttpRedaction.url(options.registry),
+				subject: options.npmrcPath,
+				cause,
+			});
 		// Only an absent file is an empty npmrc. Any other read failure (permission
 		// denied, a directory in the way) means a file exists that we cannot read;
 		// treating it as empty would overwrite it and drop its prior config lines.
-		const existing = yield* fs.readFileString(options.npmrcPath).pipe(
-			Effect.catch((cause) =>
-				cause.reason._tag === "NotFound"
-					? Effect.succeed("")
-					: Effect.fail(
-							new PublishError({
-								kind: "auth",
-								registry: HttpRedaction.url(options.registry),
-								subject: options.npmrcPath,
-								cause,
-							}),
-						),
-			),
-		);
+		// Bytes, not `readFileString`, which drops a byte order mark the write must keep.
+		const bytes = yield* fs
+			.readFile(options.npmrcPath)
+			.pipe(
+				Effect.catch((cause) =>
+					cause.reason._tag === "NotFound" ? Effect.succeed(new Uint8Array()) : Effect.fail(unreadable(cause)),
+				),
+			);
+		const existing = yield* Effect.try({
+			try: () => ByteOrderMark.splitBytes(bytes),
+			catch: unreadable,
+		});
 		const name = keyNameOf(options.credential.kind);
 		const key = authKey(options.registry, name);
 		const line = `${key}=${Red.value(secretOf(options.credential))}`;
 		const upserted = replaceKey(
-			existing,
+			existing.text,
 			key,
 			authKey(options.registry, name === "_authToken" ? "_auth" : "_authToken"),
 			line,
 		);
 		const base = upserted.text;
 		const separator = base === "" || base.endsWith("\n") ? "" : "\n";
+		const next = upserted.replaced ? base : `${base}${separator}${line}\n`;
 		yield* fs
-			.writeFileString(options.npmrcPath, upserted.replaced ? base : `${base}${separator}${line}\n`)
+			.writeFileString(options.npmrcPath, ByteOrderMark.restore(next, existing.bom))
 			.pipe(
 				Effect.catch((cause) =>
 					Effect.fail(new PublishError({ kind: "auth", registry: HttpRedaction.url(options.registry), cause })),

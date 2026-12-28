@@ -1,6 +1,15 @@
 import { assert, describe, it } from "@effect/vitest";
+import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Schema, SchemaIssue } from "effect";
-import { CopyEntry, EffectedConfig, MetaConfig, PackageBuildConfig, PackageConfig } from "../../src/index.js";
+import {
+	BuildConfigError,
+	Bundler,
+	CopyEntry,
+	EffectedConfig,
+	MetaConfig,
+	PackageBuildConfig,
+	PackageConfig,
+} from "../../src/index.js";
 
 const decode = (document: unknown) =>
 	Schema.decodeUnknownEffect(EffectedConfig)(document, { onExcessProperty: "error", errors: "all" });
@@ -282,6 +291,91 @@ describe("the copy and meta.localPaths keys", () => {
 			assert.deepStrictEqual((empty.meta as MetaConfig).localPaths, []);
 			const set = yield* buildOf({ meta: { localPaths: ["../../website/lib/models/pkg"] } });
 			assert.deepStrictEqual((set.meta as MetaConfig).localPaths, ["../../website/lib/models/pkg"]);
+		}),
+	);
+});
+
+describe("the declarations key", () => {
+	it.effect("declarations defaults to rollup", () =>
+		Effect.gen(function* () {
+			assert.strictEqual((yield* buildOf({})).declarations, "rollup");
+			assert.strictEqual((yield* buildOf({ declarations: "modules" })).declarations, "modules");
+			assert.deepStrictEqual(yield* failedPaths({ package: { build: { declarations: "bundled" } } }), [
+				["package", "build", "declarations"],
+			]);
+		}),
+	);
+
+	it.effect("modules refuses bundle, bundledPackages and bundleNodeModules, in the base table and in an override", () =>
+		Effect.gen(function* () {
+			let passes = 0;
+			const run = (build: Record<string, unknown>) =>
+				Effect.flatMap(buildOf({ meta: false, ...build }), (config) =>
+					Bundler.build({
+						cwd: "/ws/pkg",
+						config,
+						bundle: undefined,
+						noExe: true,
+						plugins: [],
+						ci: true,
+						seams: {
+							writeTsconfig: () => "/fake/tsconfig.json",
+							readPackageJson: () => ({
+								name: "base",
+								version: "1.0.0",
+								exports: { ".": "./src/index.ts", "./node": "./src/node.ts" },
+							}),
+							buildTargetGroups: async () => {
+								passes += 1;
+							},
+						},
+					}),
+				).pipe(Effect.provide(MemoryFileSystem.makeSync().layer));
+
+			for (const [key, value] of [
+				["bundle", ["dep"]],
+				["bundledPackages", ["dep"]],
+				["bundleNodeModules", true],
+			] as const) {
+				const inOverride = { overrides: [{ entries: ["."] }, { entries: ["./node"], [key]: value }] };
+				for (const [settings, path] of [
+					[{ [key]: value }, key],
+					[inOverride, `overrides[1].${key}`],
+				] as const) {
+					const failure = yield* Effect.flip(run({ declarations: "modules", ...settings }));
+					assert.instanceOf(failure, BuildConfigError);
+					assert.strictEqual(failure.path, path);
+				}
+			}
+			assert.strictEqual(passes, 0);
+
+			// The same settings are what a rollup build is for, and an empty one inlines nothing.
+			yield* run({ bundle: ["dep"], bundledPackages: ["dep"], bundleNodeModules: true });
+			yield* run({
+				declarations: "modules",
+				bundle: [],
+				bundledPackages: [],
+				bundleNodeModules: false,
+				overrides: [{ entries: ["./node"], bundle: [], bundledPackages: [], bundleNodeModules: false }],
+			});
+			assert.strictEqual(passes, 2);
+		}),
+	);
+});
+
+describe("the pureCalls key", () => {
+	it.effect("pureCalls defaults to false, and takes a boolean or the modules to leave out", () =>
+		Effect.gen(function* () {
+			assert.isFalse((yield* buildOf({})).pureCalls);
+			assert.isTrue((yield* buildOf({ pureCalls: true })).pureCalls);
+			assert.deepStrictEqual((yield* buildOf({ pureCalls: { exclude: ["src/Registry.ts"] } })).pureCalls, {
+				exclude: ["src/Registry.ts"],
+			});
+			for (const pureCalls of ["yes", {}, { exclude: "src/Registry.ts" }, { exclude: [], excludes: [] }]) {
+				const paths = yield* failedPaths({ package: { build: { pureCalls } } });
+				assert.isAbove(paths.length, 0, JSON.stringify(pureCalls));
+				for (const path of paths) assert.deepStrictEqual(path?.slice(0, 3), ["package", "build", "pureCalls"]);
+			}
 		}),
 	);
 });

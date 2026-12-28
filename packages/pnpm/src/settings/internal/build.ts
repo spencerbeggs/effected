@@ -1,4 +1,5 @@
-import { Schema, SchemaTransformation } from "effect";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { UnusedPolicy, closed } from "../../internal/sections.js";
 import { Bool, Integer, Str, StringArray, StringRecord, UnknownRecord, entry } from "./schemas.js";
 

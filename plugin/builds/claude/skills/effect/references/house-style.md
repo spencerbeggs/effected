@@ -10,27 +10,36 @@ these before inventing a local convention.
   `SemVer.ts` exports `SemVer`. No generic suffixes (`SemVerParserLive.ts`),
   no one-class error files — an error class rides in the file of the concept
   that raises it.
-- **`src/index.ts` is the ONLY re-exporting module.** Flat named re-exports,
-  types marked explicitly (per-line `export type { X }` or inline
-  `export { type X, Y }` — both occur in the kit), no `export *`. Every other module
-  imports explicitly from the defining module. A barrel anywhere else — or a
-  namespace object collecting cross-module implementations — is forbidden:
-  a namespace object that gathers implementations pulling different engines
-  kills tree-shaking silently, retaining every engine for a consumer that
-  uses one.
-- **Grouped statics are the sanctioned exception, and their form is a static
-  class**: same-module variants of one concept ship as
-  `export class X { private constructor() {} static readonly a = a; … }`,
-  never as an `as const` object — an `as const` object's member types are
-  inferred in the built `.d.ts`, which silently drops every member's TSDoc.
-  The line is *same module, one concept*. A same-named interface never blocks
-  the class form; a same-named `type` alias forces an `as const` holdout, and an
-  interface describing the values the container builds allows one by choice.
-  Before you export a container of statics, or keep an `as const` object, load
-  [static-containers.md](house-style/static-containers.md): it has the merge
-  conditions (TS2428), the holdout rule with every precedent, and why there is
-  no third shape. A container that drops its TSDoc compiles cleanly and ships
-  undocumented.
+- **A module exports plain names.** Its types, constructors, combinators,
+  guards, service class, schema classes and errors are each a named export.
+  Write free functions, declared under their public names. Never write a class
+  that holds only statics, or an object literal that serves as a namespace: a
+  bundler keeps every member of a container it keeps, and drops the unused
+  exports of a module.
+- **Only entry files re-export**: `src/index.ts` and the package's special
+  entries, such as the file behind `./testing`. Each holds one
+  `export * as X from "./X.js";` line per module, in the order your formatter
+  gives, and no other export. A consumer then writes `SemVer.SemVer`,
+  `Git.layer`. Every other module imports explicitly from the defining module. A
+  barrel anywhere else is forbidden.
+- **Publish a subpath per module.** Add `"./*": "./src/*.ts"` to `exports` and
+  close the internals with `"./internal/*": null`. A consumer can then load one
+  module without the index. A module that reaches an optional peer or a heavy
+  dependency is published under its subpath only, and nothing in the index
+  reaches it. Code that needs the Node or Bun runtime is reached through the
+  package's `./node` and `./bun` entries, and nothing in the index reaches it
+  either.
+  A PascalCase export key is a module; a lowercase one (`./testing`, `./node`)
+  is a special entry with an explicit key of its own.
+- **Import Effect modules by subpath in the source you publish.** Write
+  `import * as Schema from "effect/Schema"`, not
+  `import { Schema } from "effect"`. With esbuild, a consumer that imported one
+  member of a small library bundled to about 3.6 times the size with root imports
+  (about 912 KB against 250 KB); rolldown gave the same size for both. One
+  dependency of yours left on the root costs its consumers too. Functions the
+  root exports itself (`pipe`, `flow`) may stay on it. This is for library
+  source: application code, tests and examples such as the ones in these pages
+  may import from `"effect"`.
 - **`src/internal/` holds the engine; `index.ts` never exports from it.**
   Composition-only packages own no `internal/` at all — "no engine, only
   composition" is a legitimate shape.
@@ -72,26 +81,23 @@ these before inventing a local convention.
 
 ## Naming
 
-- **No floating functions.** Instance methods are canonical; cross-cutting
-  operations with no instance counterpart are `Function.dual` statics on the
-  owning class (`Range.satisfies`, `SemVer.truncate`). Never give a static the
-  same name as an instance method: API Extractor cannot resolve a `{@link}` to
-  either, so derive data-last forms from an `Order` instead.
+- **A function is a bare verb inside its module.** A caller reaches it through
+  the module's namespace (`AtomicFile.write`, `Git.layer`), so do not repeat
+  the module's name in it. The module's main class shares the module's name.
+  An operation on a decoded instance may be an instance method; an operation
+  with no instance counterpart is an exported function, built with
+  `Function.dual` when data-first and data-last calls both earn their place.
 - **Copy a class instance by spreading it.** A transform that must preserve
   every field but one is `X.make({ ...x, field: next })`, never a hand-listed
   literal that drops whatever field is added next — see [Schema](schema.md).
-- **`Schema.Class` member placement — one rule.** Anything that **produces or
-  classifies** a value is a `static`: constructors and parsers (`parse` /
-  `parseResult` — `make` is reserved, see [Schema](schema.md)), decoders,
-  combinators over the type, and stateless taxonomy/predicates on raw inputs.
-  Anything that **operates on an already-decoded instance** is an instance
-  method. Worked precedents in the kit: `Manifest` (static `schema`/`decode`,
-  instance `resolve()`/`toRecord()`) and `ReleaseAgeGate` (static
-  `combine`/`matchesExclude`, instance `isExcluded`/`filterVersions`). Note
-  `matchesExclude` appears in both shapes deliberately — the static takes the
-  patterns as an argument, the instance method reads `this.exclude`; when both
-  are useful, the instance method delegates to the static rather than
-  duplicating it.
+- **A Schema or Data class stays a class in its module**, and member placement
+  follows one rule. Anything that **operates on an already-decoded instance** is
+  an instance method. Constructors, parsers (`parse` / `parseResult`; see
+  [Schema](schema.md) before you name one `make`), decoders, combinators and
+  predicates on raw inputs are functions in the module. A static stays only
+  when it is bound to the class, because it needs `this` or the class's own
+  identity. Never give a static the same name as an instance method: API
+  Extractor cannot resolve a `{@link}` to either.
 - **Service shape interfaces are `<Concept>Shape`** (`VersionCacheShape`,
   `ConfigFileShape<A>`). **Options records are `<Concept>Options`**, all
   fields `readonly`, non-obvious defaults documented per field.
@@ -102,16 +108,14 @@ these before inventing a local convention.
   `<Operation>Error`** (`ConfigLoadError = A | B | C`), each with TSDoc
   stating exactly what is excluded and why. A type-only union costs nothing
   and is not a namespace object.
-- **String codecs are class statics named `FromString`**, explicitly typed
-  `Schema.Codec<Self, string>` (the annotation breaks circular inference).
-- Static-namespace facades: `class X { private constructor() {} }` with
-  `static readonly` members, for schema/parse AND layer-factory facades
-  alike — never the `as const` object form, whose member TSDoc does not
-  survive into the built `.d.ts`. The grouped-statics rule above says which
-  holdouts exist. Do not invent a third shape.
+- **A string codec is named `FromString`**, a constant exported beside its class
+  and typed `Schema.Codec<Self, string>`.
 
 ## Typed error taxonomy
 
+- **An error lives in the module that raises it** and is reached through that
+  module's namespace. One name has one home: never export an error both flat
+  and through a namespace.
 - **Never a free-form `reason: string` field.** The token appears in TSDoc
   `@remarks` only as the anti-pattern being named. A `reason` field typed
   as a `Schema.Literals` union (glob, lockfiles, tsconfig-json do this) is
@@ -202,18 +206,20 @@ shape never collides with the reader's plan, so the bug ships again.
 
 The mechanics live in [services and layers](services-layers.md); the house habits:
 
-- **A service's layer(s) live in the same file as the service** (`static
-  readonly layer` on the class). Naming: `layer`, `layerTest`, `layerConfig`,
-  `layerSqlite` — never `Default`/`Live`.
+- **A service is a `Context.Service` class with an empty body**, and its
+  layers and helpers are plain exports beside it in the same file: `Git.Git`,
+  `Git.layer`, `Git.layerTest`. Declare them after the class they build.
+  Naming: `layer`, `layerTest`, `layerWith`, `layerFromConfig` — never
+  `Default`/`Live`.
 - **`Layer.unwrap(Effect.gen(...))` is the idiom** for a layer that must read
   an ambient service before constructing its own value.
 - **Composition vocabulary**: `Layer.mergeAll` for independent siblings,
   `Layer.provideMerge` to satisfy AND expose, `Layer.provide` to satisfy
   without exposing.
-- **Require core contracts in `R`; never own a platform backend.** No
-  `node:` imports in production `src/` — platform packages appear only as
-  devDependencies for integration tests, and the consumer provides one
-  platform layer at the edge.
+- **Require core contracts in `R`; never own a platform backend.** No module
+  the main entry reaches has a `node:` import: code that needs Node sits behind
+  the `./node` entry. Platform packages appear only as devDependencies for
+  integration tests, and the consumer provides one platform layer at the edge.
 - **Test layers provide their platform internally** (`Layer.provide`, not
   merge) so `R = never` by construction, not by cast — pin it with a test
   comment: "if this fixture ever needs a platform import, the layer stopped
@@ -284,5 +290,4 @@ Details in [observability](observability.md); the house numbers:
 
 ## Additional resources
 
-- [references/static-containers.md](house-style/static-containers.md) — the statics-only class form, when a same-named interface merges with it, the forced and by-choice `as const` holdouts with every precedent, and the private lookup-table exemption. Load when: exporting several same-concept values or layer factories from one module, a container must share its name with a type or interface, or reviewing an exported `as const` object.
 - [references/silent-misuse-docs.md](house-style/silent-misuse-docs.md) — the three ingredients of a docstring for an API whose wrong use goes green, with the `GitBranch.upsert` worked example. Load when: documenting an upsert, a multi-step sequence, or any API where the wrong call order typechecks and reports success.

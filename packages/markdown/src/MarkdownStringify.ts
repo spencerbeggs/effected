@@ -13,7 +13,9 @@
 // `internal/grammar.ts` leaf for exactly that reason.
 
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { isGuardExceeded } from "./internal/carriers.js";
 import { stringifyBlocks } from "./internal/stringify.js";
 import { assertWithinNestingDepth } from "./internal/treeDepth.js";

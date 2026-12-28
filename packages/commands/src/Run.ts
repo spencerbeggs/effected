@@ -1,20 +1,20 @@
 import { catchCauseAlways, mapCauseValues, observeExitStatus, observeSpawn, unveiled, veil } from "@effected/telemetry";
-import type { Duration, Redacted, Scope } from "effect";
-import {
-	Clock,
-	Data,
-	Deferred,
-	Effect,
-	Function as Fn,
-	Option,
-	PlatformError,
-	Ref,
-	Result,
-	Schema,
-	Stdio,
-	Stream,
-} from "effect";
+import * as Clock from "effect/Clock";
+import * as Data from "effect/Data";
+import * as Deferred from "effect/Deferred";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Fn from "effect/Function";
+import * as Option from "effect/Option";
+import * as PlatformError from "effect/PlatformError";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import type * as Redacted from "effect/Redacted";
+import * as Ref from "effect/Ref";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
+import * as Stdio from "effect/Stdio";
+import * as Stream from "effect/Stream";
 import { OutputTooLarge, collectBounded, collectBoundedBytes } from "./internal/capture.js";
 import type { StopPolicy, StopReason, Stopped } from "./internal/deadline.js";
 import { DeadlineExceeded, stopChild, superviseChild } from "./internal/deadline.js";

@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 384b5db20da478d3
+    body: cf0de4db8f054517
 ---
 
 # `@effected/markdown`
@@ -77,9 +77,9 @@ Markdown→HTML and HTML→markdown conversion are permanently out of scope as
 product features; HTML exists only as test-harness machinery for the
 CommonMark conformance corpus (`packages/markdown/__test__/e2e/support/htmlWriter.ts`).
 
-## Tier and dependency posture
+## Dependency posture
 
-**Pure tier.** No IO; the engine is owned entirely in `src/internal/`. The
+No IO; the engine is owned entirely in `src/internal/`. The
 runtime dependencies are [`@effected/source`](source.md) and
 [`@effected/telemetry`](telemetry.md), which itself depends only on `effect`,
 both regular `workspace:^` dependencies: pure and carrying no
@@ -95,10 +95,9 @@ never reaches. That is the shape of
 for the same reason: a root re-export of a codec made `import
 "@effected/markdown"` die with `ERR_MODULE_NOT_FOUND` wherever its optional
 peer was not installed. `__test__/subpaths.test.ts` walks the built module
-graph, so the package is in the pre-test build's `READS_OWN_BUILD` list, and
-`effected.toml` keeps the self-referencing `@effected/markdown` type import
-external in the codec declarations, with an `ae-forgotten-export` suppression
-scoped to the three codec entry points. `"sideEffects": false`.
+graph, so the package is in the pre-test build's `READS_OWN_BUILD` list. The
+codecs import `FrontmatterCodec` as a type from `@effected/markdown`, and the
+same test pins that their declarations name the root's own. `"sideEffects": false`.
 
 The HTML5 named character references ship as a committed TypeScript map
 generated from the WHATWG HTML standard's entity document
@@ -106,7 +105,7 @@ generated from the WHATWG HTML standard's entity document
 `packages/markdown/__test__/tools/generate-entities.ts` — hand-run, never in
 CI or the test suite, and the only thing that fetches — so nothing at runtime
 carries a dependency for a table of roughly two thousand entries, which is
-what keeps the pure tier's zero-runtime-dependency claim true. Only
+what keeps the zero-external-runtime-dependency claim true. Only
 semicolon-terminated entity names are kept, since CommonMark's entity grammar
 requires the semicolon. The generator used to flatten the `entities` npm
 package's packed binary trie instead, with `entities` as an exact-pinned
@@ -126,7 +125,7 @@ construct-per-module under `src/internal/`, with dialect-keyed registries (a
 block-starts table and an inline-trigger table per dialect) — micromark's
 decomposition without its continuation-passing-style machinery. Wrapping
 mdast/remark as runtime dependencies was rejected as violating the kit's
-pure-tier dependency rule; porting micromark directly was rejected as several
+external-dependency rule; porting micromark directly was rejected as several
 times the effort for an extension ecosystem that would not plug into an
 Effect port anyway; and parser combinators cannot express lazy continuation
 or the emphasis delimiter algorithm, because CommonMark deliberately has no
@@ -732,7 +731,7 @@ are real one-member unions rather than aliases of their single member.
 
 ## Observability
 
-Pure-tier rule: named `Effect.fn` spans on the public fallible boundaries
+The rule for a library with no IO: named `Effect.fn` spans on the public fallible boundaries
 only. No per-construct instrumentation inside the block or inline passes. No
 metrics; telemetry-agnostic.
 
@@ -883,8 +882,8 @@ layers is deferred; see the [frontmatter interface](../interfaces/markdown-front
 
 ## Build
 
-Standard package-scaffold mechanics, with the narrow
-`ae-forgotten-export`/`_base` API Extractor suppression, building only via
+Standard package-scaffold mechanics and no `effected.toml`, so the bundler's
+default `ae-forgotten-export`/`_base` suppression applies, building only via
 `pnpm build --filter @effected/markdown`. The `commonmark` oracle package is
 an exact-pinned devDependency — never in `dependencies`, and never drifting
 from the ported CommonMark version.

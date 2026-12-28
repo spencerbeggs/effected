@@ -15,10 +15,10 @@ entry point to two children:
 - `@./okf/interfaces/jsonl-slice.md` — Load when: working
   on `Slice`, `query`/`changes`/`projection`, or the read economy.
 
-## Tier: boundary
+## Dependencies and IO
 
-`effect` is the only peer. **One runtime dependency, the pure `@effected/telemetry` (for
-`causeMessage`), and no other `@effected/*` edge.** `FileSystem` and `JournalWatcher` are required in `R`; `Path` is not —
+`effect` is the only peer. **Two runtime dependencies, the pure `@effected/telemetry` (for
+`causeMessage`) and `@effected/source` (for `ByteOrderMark`), and no other `@effected/*` edge.** `FileSystem` and `JournalWatcher` are required in `R`; `Path` is not —
 paths are opaque strings handed straight to `FileSystem`, and this package
 never joins, resolves or splits one. `@effect/platform-node` is a
 devDependency, for the integration suite only. Core `PlatformError` passes
@@ -27,8 +27,8 @@ through every write and read path **untranslated** rather than being wrapped.
 **The root never imports `node:*`.** The one platform surface is the
 `./node` subpath (`src/node.ts` → `NodeJournalWatcher`, `JournalFile`): Node-only, read
 per entrypoint like `@effected/cli-kit`'s `./ui`. It adds no package — only the
-`node:fs` built-in — so it does not make the package integrated by
-`okf/glossary/library-tier.md`; it does make that entry unusable off Node.
+`node:fs` built-in — so it adds no external dependency;
+it does make that entry unusable off Node.
 `__test__/entrypoints.test.ts` holds the boundary: nothing reachable from
 `src/index.ts` imports `node:*` or the Node watcher, with positive controls.
 `node.ts` names root types through `import type * as Jsonl from
@@ -203,12 +203,10 @@ the next session does not rediscover them:
   `pnpm test:coverage` does. Never grep for `✗`/`FAIL`: the format
   varies by reporter, so a killed mutant reads as a survivor.
 - **A stale `issues.json` looks identical to a fresh one on `warnings`/
-  `errors`.** The tell is the `suppressed` count: this package's prod build
-  suppresses exactly 9 `ae-forgotten-export` entries (one `_base` symbol per
-  `Schema.Class`/`Schema.TaggedError`/`Context.Service` factory). A lower count on a build
-  you did not just run cold is a stale artifact, not a clean one — force a
-  rebuild (`rm -rf dist .turbo && pnpm build --filter @effected/jsonl --force`)
-  before trusting it.
+  `errors`.** The tell is `generatedAt`, which must postdate your last source
+  edit: a turbo cache hit restores an earlier build's file. Force a rebuild
+  (`rm -rf dist .turbo && pnpm build --filter @effected/jsonl --force`) when it
+  does not.
 - **A consumer under `TestClock` must advance the clock for the shutdown
   drain to fire.** Scope close's finalizer bounds its wait on the publish
   chain with `Effect.timeout` (`shutdownPublishTimeout`, default five
@@ -218,15 +216,14 @@ the next session does not rediscover them:
 
 ## Build
 
-`effected.toml` carries the narrow `{ messageId: "ae-forgotten-export",
-pattern: "_base" }` suppression for the synthesized `Schema.Class` /
-`Schema.TaggedError` heritage types. **Never widen it** — an internal type
-named on a public signature is a different symbol and stays un-masked. A
-second suppression is scoped to `entry point node\.d\.ts$` only: the second
-API Extractor pass resolves `./node`'s self-referencing `@effected/jsonl`
-import to the built root declarations, but still reports every root type it
-reaches as `ae-forgotten-export` against `node.d.ts`, so the scoped
-suppression stays. A clean build reports 0 warnings.
+The package has no `effected.toml`: the bundler's default suppresses the
+synthesized `_base` heritage types of `Schema.Class` and `Schema.TaggedError`.
+**Never widen it** — an internal type named on a public signature is a
+different symbol and stays un-masked. `NodeJournalWatcher.ts` names root types
+through `import type * as Jsonl from "@effected/jsonl"`; per-module
+declarations, the kit default, declare them once, and the build itself records
+API Extractor's `ae-forgotten-export` for them against `node.d.ts` as
+suppressed. A clean build reports 0 warnings.
 
 Gate on `pnpm build --filter @effected/jsonl`, and read `dist/prod/issues.json` rather than
 console output.

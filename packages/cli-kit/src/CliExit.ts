@@ -1,4 +1,10 @@
-import { Cause, Console, Context, Effect, Layer, MutableRef, Predicate } from "effect";
+import * as Cause from "effect/Cause";
+import * as Console from "effect/Console";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as MutableRef from "effect/MutableRef";
+import * as Predicate from "effect/Predicate";
 import { Fmt } from "./Fmt.js";
 import { isExitCode } from "./internal/isExitCode.js";
 

@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/workspaces/src/internal/configDependencySpecGrammar.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T16:12:22Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 0ea56c703ff909cc
+    body: 35eb248d0c8fb99e
 ---
 
 # @effected/workspaces catalogs and the config-dependency seam
@@ -149,7 +149,7 @@ caller-supplied files with no resolution at all.[^config-dependency-hooks-ts]
 
 The default composites wire the no-op layer — they never execute
 config-dependency code, on the worktree side or the ref side; opting in is
-an explicit composite choice. Opting in must not cost the git tier: a git
+an explicit composite choice. Opting in must not cost the git composites: a git
 composite that hard-wired the no-op catalogs layer would force a consumer
 wanting snapshots plus change detection plus hook replay to rebuild the
 whole service graph by hand, so the git composites and their subprocess

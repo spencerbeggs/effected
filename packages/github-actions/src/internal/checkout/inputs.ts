@@ -1,4 +1,9 @@
-import { Config, Effect, Option, Redacted, Schema, SchemaIssue } from "effect";
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
 import type { ActionEnvironmentError } from "../../ActionEnvironment.js";
 import { ActionEnvironment } from "../../ActionEnvironment.js";
 import { ActionInput } from "../../ActionInput.js";

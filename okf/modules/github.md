@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: ad359fb854a8379b
+    body: 171635949ae9daad
 ---
 
 # @effected/github
@@ -69,10 +69,9 @@ The contract lives in five child interfaces:
 
 See also [why `github` owns its REST transport](../decisions/github-owns-its-rest-transport.md), which superseded [owning the octokit runtime](../decisions/github-owns-octokit-runtime.md).
 
-## Tier and dependencies
+## Dependencies and IO
 
-**Integrated tier**, per [the tier taxonomy](../glossary/library-tier.md) —
-it owns GitHub's REST transport and semantics, which is the whole reason the package exists:
+It owns GitHub's REST transport and semantics, which is the whole reason the package exists:
 interpreting GitHub's API is a concern that should exist once, typed, in a
 package named for it.
 
@@ -80,10 +79,10 @@ package named for it.
 | --- | --- |
 | `@octokit/types` | the generated endpoint map; ships no JavaScript — types only. The only `@octokit/*` dependency |
 | `@effected/jwt` (`workspace:^`) | signs the App JWT on core `effect/jose` (the `Signature` service, required in `R` by the App layers); kept as the edge because it accepts PKCS#1 and escaped-newline PEMs, which core's `Jwk.importPkcs8` does not — see [`jwt`](jwt.md) |
-| `@effected/semver` (`workspace:^`) | semver-aware tag selection; pure tier, so the edge is free |
+| `@effected/semver` (`workspace:^`) | semver-aware tag selection; it brings no external dependency, so the edge is free |
 | `@effected/github-references` (`workspace:^`) | the compat re-export of six issue-reference names — see [`github-references`](github-references.md) |
-| `@effected/http` (`workspace:^`) | `HttpMetrics` and `HttpTracing`, the outbound HTTP family's recording and the propagation-off client the transport in `src/internal/http.ts` is built from — see [`http`](http.md); boundary, with an `effect` peer only and no `node:` import |
-| `@effected/crypto` (`workspace:^`) | `HttpRedaction`, which the kept-cause scrubber (`internal/scrub.ts`) builds on: `GitHubGraphQLError.fromThrowable` keeps a credential-free copy of a GraphQL failure — see [`crypto`](crypto.md); pure, with an `effect` peer only. It pulls core's `effect/http` modules onto the error path |
+| `@effected/http` (`workspace:^`) | `HttpMetrics` and `HttpTracing`, the outbound HTTP family's recording and the propagation-off client the transport in `src/internal/http.ts` is built from — see [`http`](http.md); with an `effect` peer only and no `node:` import |
+| `@effected/crypto` (`workspace:^`) | `HttpRedaction`, which the kept-cause scrubber (`internal/scrub.ts`) builds on: `GitHubGraphQLError.fromThrowable` keeps a credential-free copy of a GraphQL failure — see [`crypto`](crypto.md); with an `effect` peer only and no IO. It pulls core's `effect/http` modules onto the error path |
 | `@effected/telemetry` (`workspace:^`) | `sealSpan`, which ends each span without the operation's success value; pure, with an `effect` peer only |
 
 **`@octokit/core`, `@octokit/endpoint` and `@octokit/plugin-paginate-rest` are
@@ -436,7 +435,7 @@ runnable anywhere.
 
 ## Shared vocabulary
 
-- **One canonical semver model.** `@effected/semver` is pure tier, so the
+- **One canonical semver model.** `@effected/semver` brings no external dependency, so the
   edge is free, and returning a real semver value is what lets a consumer
   compare tags without re-parsing.
 - **The repo reference, pull-request info, installation tokens, check-run
@@ -571,4 +570,4 @@ error at import time while typechecking clean
 - [repaired fixtures go green on an impossible state](../gotchas/repaired-fixtures-go-green-on-impossible-state.md)
 - [the compat re-export is droppable](../decisions/github-compat-re-export-droppable.md)
 - [the github-split program](../glossary/github-split.md)
-- [the tier taxonomy](../glossary/library-tier.md)
+- [tiers retired for three gates](../decisions/tiers-retired-for-three-gates.md)

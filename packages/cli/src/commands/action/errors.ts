@@ -2,7 +2,7 @@
 // The engine answers a failed build as data, because the MCP returns
 // it as data; here it becomes a failure, after the report has been emitted.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * Validation stopped the build or an entry failed. Exit `1`.

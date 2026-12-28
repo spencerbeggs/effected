@@ -7,7 +7,7 @@
 // model lives here, `src/internal/rules/*` import it, and `YamlLint.ts`
 // (config + facade) imports both. Nothing imports this module back.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import type { YamlDocument } from "./YamlDocument.js";
 import { YamlEdit } from "./YamlEdit.js";
 import type { YamlToken } from "./YamlToken.js";

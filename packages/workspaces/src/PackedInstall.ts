@@ -3,10 +3,19 @@ import { OutputVeil, Run } from "@effected/commands";
 import { PackageJsonFormat } from "@effected/package-json";
 import { sealSpan } from "@effected/telemetry";
 import { Yaml, YamlFormat } from "@effected/yaml";
-import type { PlatformError } from "effect";
-import { Config, Duration, Effect, FileSystem, Option, Path, Redacted, Result, Schema, Stream } from "effect";
+import * as Config from "effect/Config";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
+import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import type { PackedManifest } from "./internal/packedInstallPlan.js";
 import {
 	binConflict,

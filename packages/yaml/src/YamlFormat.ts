@@ -21,8 +21,11 @@
 // typed `YamlModificationError` through the shared `stringifyDefectToError`
 // triage, so no input reaches the caller as a defect.
 
+import { ByteOrderMark } from "@effected/source";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { EMPTY_DOCUMENT, composeAllDocuments, composeFirstDocumentCounted } from "./internal/composer/document.js";
 import { MAX_NESTING_DEPTH } from "./internal/composer/state.js";
 import type { RawDiagnostic } from "./internal/diagnostics.js";
@@ -275,7 +278,7 @@ function toOutputDocument(doc: RawYamlDocument, preserveComments: boolean): RawY
  * the fidelity contract that leaves untouched bytes alone.
  */
 function withSourceBom(text: string, formatted: string): string {
-	return text.startsWith("\uFEFF") ? `\uFEFF${formatted}` : formatted;
+	return ByteOrderMark.restore(formatted, ByteOrderMark.detect(text));
 }
 
 function formatDocument(text: string, options: YamlFormattingOptions | undefined): string | undefined {

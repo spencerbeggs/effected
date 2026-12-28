@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T01:57:04Z
+  at: 2026-12-28T18:52:35Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:31.377Z
@@ -32,7 +32,7 @@ verified:
     at: 2026-12-10T15:37:14Z
 x-okfit-integrity:
   generated:
-    body: be1630ea464a3a52
+    body: 71c7f3c17f133b6c
   verified:
     by: human:spencer
     at: 2026-12-10T15:37:14Z
@@ -207,7 +207,7 @@ escaping and nothing else. It lives in the pure
 [`@effected/github-commands`](../modules/github-commands.md), which this
 package takes as a regular dependency and re-exports it from, with
 `CommandNeutralizer` beside it, so existing imports keep working; the grammar left so a package that is not an Actions runtime can
-use it without the integrated tier. `ActionLogger` owns groups, phases, the step
+use it without that package. `ActionLogger` owns groups, phases, the step
 renderer (see [the step log](actions-step-log.md)) and annotations, and ships the `Logger` that maps every kit
 package's `Effect.log*` calls onto workflow commands — the mapping belongs to
 one `Logger` at the edge, not to each library. `group` is nesting-aware,

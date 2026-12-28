@@ -28,8 +28,13 @@
 // engine and its fixtures for a case no supported test can reach.
 
 import { sealSpan } from "@effected/telemetry";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Option, Path, Schema } from "effect";
+import { PosixPath } from "@effected/walker";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
 import type { CompilerOptions } from "./CompilerOptions.js";
 import { resolveExtendsTarget } from "./internal/extendsTarget.js";
 import { ResolvedTsconfig } from "./ResolvedTsconfig.js";
@@ -75,8 +80,11 @@ export class TsconfigExtendsError extends Schema.TaggedError<TsconfigExtendsErro
 	}
 }
 
-/** tsc normalizes to forward slashes throughout; the merge engine and the cycle keys assume that convention. */
-const normalizeSlashes = (p: string): string => p.replace(/\\/g, "/");
+/**
+ * The merge engine and the cycle keys assume `/`-separated paths. `p` is absolute, as `Path.resolve` answers it, so it
+ * is never drive-relative. Under a `/` separator a backslash is part of a name and stays.
+ */
+const toPosix = (p: string, path: Path.Path): string => PosixPath.fromPlatform(p, path.sep);
 
 /** The shared JSONC decode entrypoint (`TsconfigJsonFromString` is already the shared codec instance). */
 const decodeConfig = Schema.decodeEffect(TsconfigJsonFromString);
@@ -120,7 +128,7 @@ const collect = (
 > =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
-		const abs = normalizeSlashes(path.resolve(configPath));
+		const abs = toPosix(path.resolve(configPath), path);
 
 		// Depth guard (hardening): refuse to descend past MAX_EXTENDS_DEPTH levels.
 		if (chain.length >= MAX_EXTENDS_DEPTH) {
@@ -147,7 +155,7 @@ const collect = (
 					TsconfigExtendsError.make({ path: abs, target: spec, reason: "not-found", chain: newChain }),
 				);
 			}
-			const normTarget = normalizeSlashes(target.value);
+			const normTarget = toPosix(target.value, path);
 			// Cycle guard: the target already sits on this branch's stack.
 			if (newChain.includes(normTarget)) {
 				return yield* Effect.fail(
@@ -200,7 +208,7 @@ export class TsconfigLoader {
 	 */
 	static readonly load = Effect.fn("effected.tsconfig_json.TsconfigLoader.load")(function* (configPath: string) {
 		const path = yield* Path.Path;
-		return yield* loadAbs(normalizeSlashes(path.resolve(configPath)));
+		return yield* loadAbs(toPosix(path.resolve(configPath), path));
 	}, sealSpan);
 
 	/**
@@ -217,7 +225,7 @@ export class TsconfigLoader {
 	 */
 	static readonly resolve = Effect.fn("effected.tsconfig_json.TsconfigLoader.resolve")(function* (configPath: string) {
 		const path = yield* Path.Path;
-		const topAbs = normalizeSlashes(path.resolve(configPath));
+		const topAbs = toPosix(path.resolve(configPath), path);
 		const layers = yield* collect(topAbs, []);
 
 		// Fold base-most first onto an empty seed; each merge sets the accumulated

@@ -2,8 +2,10 @@
 // descriptor, where the implementation carries one, and the path the operating
 // system has on record for that descriptor, which only Linux answers.
 
-import type { FileSystem } from "effect";
-import { Effect, Option, Predicate } from "effect";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 
 /** The non-negative integer `fd` an open file carries beside the members `FileSystem.File` declares. */
 export const descriptorOf = (file: FileSystem.File): Option.Option<number> =>

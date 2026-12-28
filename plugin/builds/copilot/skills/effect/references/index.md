@@ -10,7 +10,6 @@ page.
 
 - [house-style.md](house-style.md) — Effect v4 house style. Load when: Laying out a module, naming things, the typed error taxonomy, sum types, the API surface, and the house habits for layers and tests.
 - [house-style/silent-misuse-docs.md](house-style/silent-misuse-docs.md) — Documenting an API whose misuse is silent. Load when: documenting an upsert, a multi-step sequence, or any API where the wrong call order typechecks and reports success.
-- [house-style/static-containers.md](house-style/static-containers.md) — Static containers: the class form and its holdouts. Load when: exporting several same-concept values or layer factories from one module, a container must share its name with a type or interface, or reviewing an exported `as const` object.
 
 ## idioms
 
@@ -47,7 +46,7 @@ page.
 ## planning
 
 - [planning.md](planning.md) — Effect v4 feature planning. Load when: About to design, build, add, extend or modify a feature, module, service or schema, before any implementation code.
-- [planning/carve-outs.md](planning/carve-outs.md) — The three carve-outs from buy-in. Load when: you are running as a delegated subagent, an edit you did not make appears in your files, you are fixing a bug in a pure-tier engine, or you are passing a value through existing functions.
+- [planning/carve-outs.md](planning/carve-outs.md) — The three carve-outs from buy-in. Load when: you are running as a delegated subagent, an edit you did not make appears in your files, you are fixing a bug in a pure engine, or you are passing a value through existing functions.
 - [planning/pillar-rulings.md](planning/pillar-rulings.md) — The pillar rulings in full. Load when: choosing which package a capability goes in, filling a summary row you are unsure of, deciding whether a bad option is a typed error or a defect, or running the inventory for a new service.
 
 ## reactivity
@@ -73,7 +72,7 @@ page.
 - [schema/14-middlewares.md](schema/14-middlewares.md) — Middlewares. Load when: a decode needs a fallback value or a wrapper.
 - [schema/15-advanced-topics.md](schema/15-advanced-topics.md) — Advanced Topics. Load when: writing a generic helper over schemas.
 - [schema/16-integrations.md](schema/16-integrations.md) — Integrations. Load when: wiring Schema into one of those frameworks.
-- [schema/classes-and-construction.md](schema/classes-and-construction.md) — Class-factory patterns — statics, nested fields, equality, tags and defaults. Load when: adding a static, a nested or recursive class field, a foreign `type` discriminator, a constructor default or an error `message` getter.
+- [schema/classes-and-construction.md](schema/classes-and-construction.md) — Class-factory patterns — parsers, nested fields, equality, tags and defaults. Load when: adding a parser, a nested or recursive class field, a foreign `type` discriminator, a constructor default or an error `message` getter.
 - [schema/codecs-and-wire-fidelity.md](schema/codecs-and-wire-fidelity.md) — Codecs and wire fidelity — `transformEffect`, encode-lossy unions and provenance. Load when: writing a fallible transformation, a union of an object and its string shorthand, or a codec that must remember its input encoding.
 - [schema/exact-optional-fields.md](schema/exact-optional-fields.md) — `Schema.optional` is not exact-optional. Load when: declaring an optional field, or a `{ field: undefined }` compiled when it should not.
 - [schema/excess-keys.md](schema/excess-keys.md) — Excess keys — what a decode drops, and the only strict path. Load when: decoding config a person wrote, validating record keys, or a typo'd key "passed validation".
@@ -85,7 +84,7 @@ page.
 
 - [services-layers.md](services-layers.md) — Services & Layers (Effect v4). Load when: Defining a service or wiring layers: `Context.Service`, layer construction and composition, providing once, memoization, platform capabilities.
 - [services-layers/edge-cases.md](services-layers/edge-cases.md) — Service and layer edge cases. Load when: "service not provided" in a graph that provides it, a sync facade, a collection of generic values, an option or parameter that takes a caller's layer, or a factory that takes a consumer's key.
-- [services-layers/layer-statics-and-construction.md](services-layers/layer-statics-and-construction.md) — Layer statics and construction — `this`, import-time reads, and naming. Load when: writing a `layer` static or a `make`, or a suite reports `0 tests passed` after a layer change.
+- [services-layers/layer-statics-and-construction.md](services-layers/layer-statics-and-construction.md) — Layer construction — declaration order, import-time reads, and naming. Load when: writing a layer or a `make`, or a suite reports `0 tests passed` after a layer change.
 - [services-layers/memoization.md](services-layers/memoization.md) — Memoization — layers build once, by reference. Load when: a resource is built twice, state splits in two, or a layer holds per-run state.
 - [services-layers/platform-capabilities.md](services-layers/platform-capabilities.md) — Platform capabilities — require in R, never own a backend. Load when: a library needs IO, a subprocess, a terminal or crypto.
 - [services-layers/service-design.md](services-layers/service-design.md) — Service-design rules that decide module shape. Load when: designing a service shape, adding a member to one, a contract has several implementations, or an opt-in option should narrow what a member can fail with.

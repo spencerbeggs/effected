@@ -11,19 +11,19 @@ tags:
   - performance
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 592bedb903d7bdee
+    body: 85e168d21bffc6ab
 ---
 
 # `@effected/images`
 
 `@effected/images` reads format, MIME type and pixel dimensions from image bytes, with the parse failure typed once, and offers a cache that answers "have I already generated an image from these parameters?" so a build stops re-running an expensive renderer on every run.
 
-## Tier and dependencies
+## Dependencies and IO
 
-Boundary tier: the `./cache` surface does IO with `FileSystem` and `Path` in `R`, so the package is boundary. `peerDependencies` is `effect` alone. It has two runtime dependencies: [`@effected/telemetry`](telemetry.md), for the guarded `causeMessage` read, and [`@effected/crypto`](crypto.md) (`workspace:^`, a regular dependency rather than a peer because a brand is a type, not a shared instance), for the `Sha256Hex` schema the cache key and the directory backend validate digests with; it has no third-party runtime dependency. [`@effected/store`](store.md) and [`@effected/memfs`](memfs.md) are devDependencies for tests only, and `@effect/platform-node` is a devDependency supplying `NodeCrypto.layer` for tests. No published declaration names a store type; see [the structural port decision](../decisions/image-backend-is-a-structural-port.md). The format readers are in-house, per [the in-house readers decision](../decisions/image-formats-read-in-house.md).
+The `./cache` surface does IO with `FileSystem` and `Path` in `R`. `peerDependencies` is `effect` alone. It has two runtime dependencies: [`@effected/telemetry`](telemetry.md), for the guarded `causeMessage` read, and [`@effected/crypto`](crypto.md) (`workspace:^`, a regular dependency rather than a peer because a brand is a type, not a shared instance), for the `Sha256Hex` schema the cache key and the directory backend validate digests with; it has no third-party runtime dependency. [`@effected/store`](store.md) and [`@effected/memfs`](memfs.md) are devDependencies for tests only, and `@effect/platform-node` is a devDependency supplying `NodeCrypto.layer` for tests. No published declaration names a store type; see [the structural port decision](../decisions/image-backend-is-a-structural-port.md). The format readers are in-house, per [the in-house readers decision](../decisions/image-formats-read-in-house.md).
 
 ## Subpath layout
 
@@ -53,7 +53,7 @@ Verdict at the site, per [the require-in-R default](../conventions/require-in-r-
 
 ## Build and the self-reference
 
-Cache-side modules name root types through a type-only `import type * as Images from "@effected/images"` and import runtime values relatively, the `cli-kit` and `jsonl` pattern, with `dtsExternals` set so `cache.d.ts` refers to the root's types. The bundler's second API Extractor pass resolves that self-reference to the package's built declarations, so a clean build reports 0 warnings; the [deprecated gotcha](../gotchas/self-reference-api-extractor-pass-looks-clean-when-it-crashes.md) records the earlier `ae-wrong-input-file-type`. `effected.toml` carries one narrow suppression for it besides the house `_base` one: `ae-forgotten-export` for exactly three messages, the `Images` namespace and the two root types the self-reference reaches, `ImageFacts` and `ImageParseError`, reported against `cache.d.ts`. Only the `Images` entry appears in `issues.json`'s `suppressed` array; the other two carry no file or line and are not listed once suppressed, yet a cold build with the pattern narrowed to `Images` reports both as ciFatal warnings, so all three alternatives are load-bearing. A new named root type reachable from `./cache` would surface as a fourth; keep such types structural or derived rather than widening the pattern.
+Cache-side modules name root types through a type-only `import type * as Images from "@effected/images"` and import runtime values relatively, the `cli-kit` and `jsonl` pattern. The package has no `effected.toml`: [per-module declarations](../decisions/per-module-declarations-are-the-kit-default.md), the kit default, declare each type once, and the emitted `ImageCache.d.ts` imports `./ImageFacts.js` whichever way the source names it. A clean build reports 0 warnings. `issues.json`'s `suppressed` bucket holds the root types that the cache's signatures name and `cache.d.ts` does not export (`ImageFacts`, `ImageFormat`, `ImageParseError`), beside the house `_base` entries. The build records those itself, with no rule, because the root exports each one. A type that no entry exports is still reported, and fails under CI.
 
 ## Observability
 
@@ -67,7 +67,7 @@ Per the [input-hardening standards](../conventions/input-hardening-standards.md)
 
 ## Excluded
 
-SVG (no intrinsic pixel size), BMP, ICO, TIFF, HEIC, JPEG XL, EXIF orientation, any image transformation, and cache eviction or TTL in the directory backend. A remote image check (`./remote`, `HttpClient` in `R`) is anticipated and out of scope for the first release; the layout leaves room for it. Dependencies and tiers follow the [dependency policy](../conventions/dependency-policy.md).
+SVG (no intrinsic pixel size), BMP, ICO, TIFF, HEIC, JPEG XL, EXIF orientation, any image transformation, and cache eviction or TTL in the directory backend. A remote image check (`./remote`, `HttpClient` in `R`) is anticipated and out of scope for the first release; the layout leaves room for it. Dependencies follow the [dependency policy](../conventions/dependency-policy.md).
 
 ## Dogfood consumers
 

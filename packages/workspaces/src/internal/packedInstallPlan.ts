@@ -6,7 +6,8 @@
 import type { PackageJsonSyntaxError } from "@effected/package-json";
 import { PackageJsonFormat } from "@effected/package-json";
 import { PnpmPackageMap } from "@effected/pnpm";
-import { Predicate, Result } from "effect";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
 import type { PackageManagerName } from "../PackageManagerName.js";
 import type { WorkspacePackage } from "../WorkspacePackage.js";
 import { RUNTIME_DEPENDENCY_FIELDS } from "./dependencyFields.js";

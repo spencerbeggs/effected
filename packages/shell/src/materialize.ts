@@ -5,7 +5,7 @@
 // `ShellScript.allCommands` both build their scripts from it, so neither
 // imports the other.
 
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import { lex } from "./internal/lexer.js";
 import type {
 	RawCommandSubstitution,

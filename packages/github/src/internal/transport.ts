@@ -1,9 +1,14 @@
 import type { HttpBodyTooLargeError } from "@effected/http";
 import { HttpMetrics } from "@effected/http";
 import type { OctokitResponse } from "@octokit/types";
-import { ByteSize, Clock, Effect, Option, Redacted, Ref } from "effect";
+import * as ByteSize from "effect/ByteSize";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
 import type { HttpClient } from "effect/http";
 import { Headers, HttpMethod } from "effect/http";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Ref from "effect/Ref";
 import { GitHubError, readRateLimitHeaders } from "../GitHubError.js";
 import { GitHubGraphQLError } from "../GraphQL.js";
 import type { RetryPolicy, RetryableFailure } from "../Resilience.js";

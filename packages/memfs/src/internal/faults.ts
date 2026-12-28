@@ -2,7 +2,10 @@
 // `makeFaulty`, `layerFaulty` and `options.faults`: handlers run first, and a
 // handler answering `undefined` delegates to the wrapped filesystem.
 
-import { Deferred, Effect, FileSystem, Predicate } from "effect";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Predicate from "effect/Predicate";
 import type {
 	MemoryFileSystemCall,
 	MemoryFileSystemFaultMethod,

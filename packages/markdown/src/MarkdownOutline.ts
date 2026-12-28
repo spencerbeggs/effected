@@ -3,7 +3,9 @@
 // it adds no parsing and no section rule of its own: boundaries come from
 // `rootHeadingBounds`, slugs from `MarkdownDocument.headingSlugs`.
 
-import { Option, Result, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { isHtmlBlockUnclosed } from "./internal/blocks/htmlBlock.js";
 import { phrasingText, walkTree } from "./internal/navigation.js";
 import { rootHeadingBounds } from "./internal/sectionBounds.js";

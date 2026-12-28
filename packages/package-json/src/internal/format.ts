@@ -5,7 +5,7 @@
 //
 // Private implementation module — never re-exported from `index.ts`.
 
-import { Predicate } from "effect";
+import * as Predicate from "effect/Predicate";
 
 /**
  * Canonical top-level key order — `sort-package-json@4.0.0`'s default

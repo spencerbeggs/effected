@@ -2,7 +2,7 @@
 // dependency-free entry point; this module only lifts its plain objects into the class. It runs no git and reads no
 // file.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { scanConflictMarkers } from "./conflict-marker.js";
 
 /**

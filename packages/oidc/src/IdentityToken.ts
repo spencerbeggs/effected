@@ -15,7 +15,11 @@
 // This module imports nothing but `effect`, so `@effected/sbom`, which needs
 // only the contract, links no JWT code. `__test__/reachability.test.ts` pins it.
 
-import { Context, Effect, Layer, Redacted, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 
 /**
  * Raised when an identity token cannot be obtained.
@@ -73,9 +77,13 @@ const TEST_TOKEN = "test-identity-token";
  * import { IdentityToken } from "@effected/oidc";
  * import { SigstoreSigner } from "@effected/sbom";
  * import { Layer } from "effect";
+ * import { FetchHttpClient } from "effect/http";
  *
  * const token = process.env.OIDC_TOKEN ?? "";
- * const layer = SigstoreSigner.layer.pipe(Layer.provide(IdentityToken.layerStatic(token)));
+ * const layer = SigstoreSigner.layer.pipe(
+ *   Layer.provide(IdentityToken.layerStatic(token)),
+ *   Layer.provide(FetchHttpClient.layer),
+ * );
  * ```
  *
  * @public

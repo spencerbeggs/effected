@@ -9,7 +9,7 @@
 // `@effected/walker/node-sync` binds the port to `node:fs` / `node:path`.
 
 import type { GlobPattern } from "@effected/glob";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import type {
 	DescendEntriesResult,
 	DescendEntry,

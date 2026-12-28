@@ -1,5 +1,5 @@
 import { BuildIssuesSchema, BuildReport, GroupSize, ResolvedEffectedConfig } from "@effected/bundler";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * One build's answer: the verdict a front end maps to an exit code or returns as data, the `issues.json` it rests

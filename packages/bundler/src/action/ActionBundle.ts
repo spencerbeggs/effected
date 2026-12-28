@@ -2,7 +2,10 @@ import { stripVTControlCharacters } from "node:util";
 // Compression is CPU work with no platform service behind it, as in the report's metrics plugin.
 import { gzipSync } from "node:zlib";
 import { causeMessage, sealSpan } from "@effected/telemetry";
-import { Effect, FileSystem, Path, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import { rolldown } from "rolldown";
 import type { ActionConfig } from "../config/ActionConfig.js";
 import { escapeControlsPlugin } from "../passes/escape-controls-plugin.js";

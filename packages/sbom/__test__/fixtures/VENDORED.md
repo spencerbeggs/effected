@@ -1,6 +1,6 @@
 # Vendored fixtures
 
-Two oracles, each pinning this package's output against something published
+Three oracles, each pinning this package's output against something published
 rather than against our own assumptions.
 
 ## Vendored: CycloneDX 1.6 JSON schema
@@ -52,3 +52,22 @@ One deliberate divergence, and it is in our favour: upstream reads `process.env.
 ### Updating
 
 Re-pin when the upstream predicate shape changes — a shape change there is a compatibility break here, which is exactly what this fixture exists to surface.
+
+## Recorded: a Rekor log entry
+
+| | |
+| --- | --- |
+| File | `rekor/entry.json` |
+| Source | <https://rekor.sigstore.dev/api/v1/log/entries?logIndex=700000000> |
+| Log index | 700000000, a `dsse` entry at version `0.0.1`, integrated 2025-11-13 |
+| Recorded | 2026-12-28 |
+
+### Why this is here
+
+It is what Sigstore's public log answers, not a copy of what we think it answers: the members, a proof of 32 hashes and a tree size above 2^31. The log is append-only, so the entry stays. Only the checkpoint, the root hash and the proof change as the tree grows.
+
+The record is consistent in itself: the last 32 bytes of its UUID are the leaf hash of `body`, and the proof leads from that leaf to `rootHash`. Both were computed when the file was added. The signatures in it were not checked.
+
+### How it is used
+
+`__test__/rekor.test.ts` and `__test__/SigstoreSigner.test.ts` answer with it and compute each re-encoding they expect from its own values with `Buffer`. `__test__/SigstoreSigner.parity.test.ts` answers both signers with it and compares what each makes of it.

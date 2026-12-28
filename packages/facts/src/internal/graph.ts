@@ -1,5 +1,7 @@
-import type { Graph } from "effect";
-import { Equal, Option, Result } from "effect";
+import * as Equal from "effect/Equal";
+import type * as Graph from "effect/Graph";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { FactCycle, FactFailure } from "../FactFailure.js";
 import type {

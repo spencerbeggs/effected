@@ -1,9 +1,12 @@
 // The process table, read two ways: Linux's /proc/<pid>/stat files and the `ps -A -o pid=,ppid=,comm=` table
 // macOS and the BSDs print. Both parsers are pure; the walk takes its lookup as an argument.
-import type { FileSystem } from "effect";
-import { Effect, Option, Stream } from "effect";
+
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
+import * as Stream from "effect/Stream";
 
 /**
  * One process as the walk sees it: its parent's pid and its program name (the basename of the executable).

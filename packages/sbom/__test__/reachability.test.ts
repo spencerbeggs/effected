@@ -3,7 +3,7 @@
 // This package is two independent capabilities in one: emitting an SBOM is pure
 // computation over a manifest, and signing is network-bound cryptography
 // against Fulcio and Rekor. A consumer that only wants an SBOM must not pull
-// the Sigstore stack into its bundle — the failure the package this replaces
+// the signing clients into its bundle — the failure the package this replaces
 // shipped, where one consumer carried an eleven-line bundler ignore list for
 // XML libraries it never invoked.
 //
@@ -13,7 +13,7 @@
 // on `"sideEffects": false` (asserted below) plus the module-per-file output
 // the builder emits. What it does prove is the part we control: no edge exists.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
@@ -46,8 +46,8 @@ const runtimeSpecifiers = (source: string): ReadonlyArray<string> => {
 	return specifiers;
 };
 
-/** Every bare (non-relative) specifier reachable at runtime from `entry`. */
-const reachableBareImports = (entry: string): ReadonlySet<string> => {
+/** What is reachable at runtime from `entry`: the package's own files, and every bare (non-relative) specifier. */
+const reachable = (entry: string): { readonly files: ReadonlySet<string>; readonly bare: ReadonlySet<string> } => {
 	const seen = new Set<string>();
 	const bare = new Set<string>();
 	const queue = [resolve(SRC, entry)];
@@ -59,15 +59,21 @@ const reachableBareImports = (entry: string): ReadonlySet<string> => {
 			if (specifier.startsWith(".")) {
 				queue.push(resolve(dirname(file), specifier.replace(/\.js$/, ".ts")));
 			} else {
-				bare.add(specifier);
+				// A core Effect module (`effect/Schema`) counts as `effect`; a grouped subpath (`effect/http`) keeps its name.
+				bare.add(specifier.replace(/^effect\/[A-Z][^/]*$/, "effect"));
 			}
 		}
 	}
-	return bare;
+	return { files: seen, bare };
 };
 
-const reachesSigstore = (entry: string): boolean =>
-	[...reachableBareImports(entry)].some((specifier) => specifier.startsWith("@sigstore/"));
+const reachableBareImports = (entry: string): ReadonlySet<string> => reachable(entry).bare;
+
+/** Whether `entry` reaches the clients that sign: Fulcio's and Rekor's, over HTTP. */
+const reachesSigning = (entry: string): boolean => {
+	const { files, bare } = reachable(entry);
+	return bare.has("effect/http") || files.has(resolve(SRC, "internal", "send.ts"));
+};
 
 /** Everything a consumer can reach without ever naming the signer. */
 const PURE_MODULES = [
@@ -102,23 +108,38 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...runtimeSpecifiers(fixture)], ["effect", "@effected/spdx"]);
 	});
 
-	it("the signer DOES reach @sigstore/*", () => {
+	it("the signer DOES reach the signing clients", () => {
 		// The control. Without it, every assertion below could pass because the
 		// walker is broken rather than because the edge is absent — the classic
 		// test that cannot fail.
-		assert.isTrue(reachesSigstore("SigstoreSigner.ts"));
+		assert.isTrue(reachesSigning("SigstoreSigner.ts"));
+		const { files, bare } = reachable("SigstoreSigner.ts");
+		for (const name of ["fulcio.ts", "rekor.ts", "send.ts"]) assert.isTrue(files.has(resolve(SRC, "internal", name)));
+		assert.isTrue(bare.has("effect/http"));
 	});
 
-	it("no pure module reaches @sigstore/*", () => {
+	it("no source module imports @sigstore/* or a node: module", () => {
+		// The library is a devDependency, for tests to compare against. Every file
+		// is read, so one that nothing imports is held too. Type-only imports
+		// count here: a published declaration would name the package.
+		const files = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts"));
+		assert.include(files, "SigstoreSigner.ts");
+		for (const file of files) {
+			const source = readFileSync(resolve(SRC, file), "utf8");
+			assert.notMatch(source, /(?:from|import)\s*\(?\s*["'](?:@sigstore\/|node:)/, file);
+		}
+	});
+
+	it("no pure module reaches the signing clients", () => {
 		for (const entry of PURE_MODULES) {
-			assert.isFalse(reachesSigstore(entry), `${entry} reaches @sigstore/* — the signer's dependency has leaked`);
+			assert.isFalse(reachesSigning(entry), `${entry} reaches the signing clients`);
 		}
 	});
 
 	it("the bundle VALUE is reachable without the signer", () => {
 		// `SigstoreBundle` is its own module precisely so a verifier — or anything
 		// that merely stores or forwards a bundle — can name the shape without
-		// loading Fulcio's transport.
+		// loading Fulcio's client.
 		assert.deepStrictEqual([...reachableBareImports("SigstoreBundle.ts")].sort(), ["effect"]);
 	});
 
@@ -161,12 +182,12 @@ describe("bundle reachability", () => {
 	});
 
 	it("the entry point reaches the signer, and that is correct", () => {
-		// `src/index.ts` re-exports `SigstoreSigner`, so of course it reaches
-		// Sigstore. Asserting otherwise would be asserting the package does not
+		// `src/index.ts` re-exports `SigstoreSigner`, so of course it reaches the
+		// signing clients. Asserting otherwise would be asserting the package does not
 		// ship its own signer. The property that matters is the one above: the
 		// pure modules are reachable WITHOUT it, so a bundler that sees only
 		// `Sbom.generate` can drop the rest.
-		assert.isTrue(reachesSigstore("index.ts"));
+		assert.isTrue(reachesSigning("index.ts"));
 	});
 
 	it("the package declares itself side-effect free", () => {
@@ -201,7 +222,7 @@ describe("bundle reachability", () => {
 	it("no module reaches a namespace object that would collapse the split", () => {
 		// The single easiest way to destroy this property is a convenience object
 		// — `Sbom = { generate, sign }` — which makes every SBOM consumer reachable
-		// to Fulcio's HTTP stack silently. The entry point re-exports free-standing
+		// to Fulcio's client silently. The entry point re-exports free-standing
 		// names; nothing may re-export the signer from a module a pure consumer
 		// imports.
 		// Deliberately RAW source, not the stripped `code` the walker uses, and
@@ -211,7 +232,7 @@ describe("bundle reachability", () => {
 		//
 		// It sees only DIRECT imports, so a two-hop leak (pure → mid → signer)
 		// would slip past. That case is covered by the transitive
-		// `reachesSigstore` assertions over the same PURE_MODULES above — do not
+		// `reachesSigning` assertions over the same PURE_MODULES above — do not
 		// delete those on the assumption this one subsumes them.
 		for (const entry of PURE_MODULES) {
 			const source = readFileSync(resolve(SRC, entry), "utf8");

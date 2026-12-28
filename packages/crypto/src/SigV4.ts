@@ -1,8 +1,10 @@
 import { sealSpan } from "@effected/telemetry";
-import { DateTime, Effect, Redacted } from "effect";
 import type { CryptoError, Mac } from "effect/crypto";
 import { Digest } from "effect/crypto";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
+import * as Redacted from "effect/Redacted";
 import { utf8 } from "./internal/bytes.js";
 import { hmacBytes } from "./internal/hmac.js";
 import { Attr } from "./internal/telemetry.js";

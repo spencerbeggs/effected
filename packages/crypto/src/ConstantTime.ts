@@ -1,7 +1,7 @@
-import type { Redacted } from "effect";
-import { Effect } from "effect";
 import type { CryptoError } from "effect/crypto";
 import { Mac } from "effect/crypto";
+import * as Effect from "effect/Effect";
+import type * as Redacted from "effect/Redacted";
 import { secretBytes, utf8 } from "./internal/bytes.js";
 
 /**

@@ -1,7 +1,10 @@
 import { GlobSet } from "@effected/glob";
 import { DependencyField } from "@effected/npm";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Graph, Option, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Graph from "effect/Graph";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { ALL_DEPENDENCY_FIELDS } from "./internal/dependencyFields.js";
 import type { LayerPolicy } from "./LayerPolicy.js";
 import { WorkspaceDiscovery } from "./WorkspaceDiscovery.js";

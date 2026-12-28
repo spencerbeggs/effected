@@ -1,7 +1,13 @@
 // The `Journal` service: one append-only, schema-validated JSONL file.
 
-import type { FileSystem, Option, PlatformError, Scope, Stream } from "effect";
-import { Context, Effect, Layer } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import type * as Option from "effect/Option";
+import type * as PlatformError from "effect/PlatformError";
+import type * as Scope from "effect/Scope";
+import type * as Stream from "effect/Stream";
 import type { EnvelopeUnion, EnvelopeWithTag } from "./Envelope.js";
 import type { AppendError, AppendOptions, ChangesError, JournalConfig, QueryError } from "./internal/engine.js";
 import { makeEngine } from "./internal/engine.js";

@@ -1,19 +1,17 @@
 // The signed bundle, as a value.
 //
-// This module imports NOTHING from `@sigstore/*`, deliberately. A bundle is
-// what crosses the seam to `@effected/github`'s attestation upload, and it is
-// what a verifier reads; neither should have to load Fulcio's transport to name
-// the shape. The media-type constants are therefore written out rather than
-// re-exported from `@sigstore/bundle`.
+// This module imports nothing of the signer, deliberately. A bundle is what
+// crosses the seam to `@effected/github`'s attestation upload, and it is what a
+// verifier reads; neither should have to load Fulcio's client to name the shape.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * The Sigstore bundle media type this package produces.
  *
  * @remarks
- * v0.3 with a single certificate — what `DSSEBundleBuilder` emits by default,
- * and what GitHub's `POST /repos/{owner}/{repo}/attestations` accepts.
+ * v0.3 with a single certificate, which GitHub's
+ * `POST /repos/{owner}/{repo}/attestations` accepts.
  *
  * @public
  */
@@ -36,9 +34,13 @@ export const IN_TOTO_PAYLOAD_TYPE = "application/vnd.in-toto+json" as const;
  * would be a second, drifting copy of a wire format this package does not own.
  * The bundle is opaque to everything that merely stores or forwards it.
  *
- * `mediaType` is carried through from what the builder produced rather than
- * asserted — the version is the producer's statement about the bundle, and a
- * literal here would quietly lie the day a builder emits a different one.
+ * `mediaType` is any string and not the v0.3 literal: the version is the
+ * producer's statement about the bundle, and a bundle read from elsewhere may
+ * carry another one.
+ *
+ * An absent or empty member is left out of the JSON, as protobuf JSON leaves it
+ * out. A bundle signed without a transparency log therefore has no
+ * `tlogEntries` in its `verificationMaterial`, not an empty list.
  *
  * @see {@link https://github.com/sigstore/protobuf-specs/blob/main/protos/sigstore_bundle.proto | sigstore_bundle.proto}
  *

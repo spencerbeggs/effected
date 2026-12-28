@@ -8,7 +8,7 @@
 // it, or a pnpm-only discovery passing a member that kept
 // `package.json#workspaces` while the lockfile read stops there.
 
-import type { Effect } from "effect";
+import type * as Effect from "effect/Effect";
 import type { WorkspaceMarker } from "../WorkspaceMarker.js";
 import type { FindWorkspaceRootOptions, WorkspaceRootNotFoundError, WorkspaceRootShape } from "../WorkspaceRoot.js";
 

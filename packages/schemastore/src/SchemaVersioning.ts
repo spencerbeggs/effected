@@ -1,6 +1,10 @@
 import { SemVer } from "@effected/semver";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Option, Order, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Order from "effect/Order";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 // Type-only: erased at emit, so `SchemaVersioning` keeps its zero runtime edges
 // and stays pure. The classification vocabulary belongs to `SchemaFile`.
 import type { WriteChange } from "./SchemaFile.js";

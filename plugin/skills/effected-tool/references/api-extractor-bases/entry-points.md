@@ -4,6 +4,33 @@ API Extractor models one surface per entry point. This reference covers the
 three package shapes where that bites: a second published subpath, a subpath
 that names the root's own types, and a package with no entry point at all.
 
+## With per-module declarations
+
+**When two entries' types meet, set `declarations = "modules"` first.** The
+build then publishes one `.d.ts` per source module, so an entry that names a
+type another entry exports refers to the one declaration of it:
+
+```toml
+[package.build]
+declarations = "modules"
+```
+
+- **A type that any entry exports is not forgotten.** API Extractor still says
+  so for the entry that does not export it, and the build records that message
+  in `issues.json`'s `suppressed` bucket itself. Write no `dtsExternals`, no
+  entry-scoped suppression and no structural copy for it.
+- **A type that no entry exports still fails under CI.** Export it from one
+  entry, or write it structurally.
+- **Re-export a type from the second entry when its callers should import it
+  from there.** That is a choice about the API, not a gate.
+- **A subpath can import the root's types relatively or by the package's own
+  name.** Both publish the same declarations.
+
+A package that sets `bundle`, `bundledPackages` or `bundleNodeModules` cannot
+use it, and [the key's page](../building-a-package/effected-toml.md#choosing-a-declaration-layout)
+has the other refusals. The next two sections are for a package on
+`declarations = "rollup"`, the default.
+
 ## A second published entrypoint models its own surface
 
 A `package.json` `exports` map can publish more than one subpath — `.` and
@@ -12,7 +39,7 @@ independently**, as its own closed surface. A type that one entrypoint's
 public signature reaches is not automatically visible through another
 entrypoint just because both ship from the same package: every kit type an
 entrypoint's own exported signatures name must be re-exported from **that**
-entrypoint too, or that entrypoint alone reports `ae-forgotten-export` —
+entrypoint too, or, under a rollup, that entrypoint alone reports `ae-forgotten-export` —
 "already exported from `.`" is never the fix for a second entrypoint's own
 gate.
 
@@ -22,8 +49,7 @@ Worked example: `@effected/workspaces/testing`.
 `WorkspaceDiscovery` is not part of the package's main `.` surface at all;
 `./testing` re-exports it anyway, because `./testing`'s own signatures are the
 ones naming it. State the rule in the module's header comment: "This module is
-an ENTRY POINT: api-extractor models it as its own surface, so every kit type
-its signatures name is re-exported here."
+an ENTRY POINT: every kit type its signatures name is re-exported here."
 
 ```ts
 import type { WorkspaceDiscovery, WorkspaceLayering } from "@effected/workspaces/testing"
@@ -37,8 +63,8 @@ declare const service: WorkspaceDiscovery
 declare const layering: typeof WorkspaceLayering
 ```
 
-A second entrypoint that re-exports types whose TSDoc `{@link}`s a class only
-the main entry exports fails `ae-unresolved-link` on the second entry's own
+Under a rollup, a second entrypoint that re-exports types whose TSDoc `{@link}`s
+a class only the main entry exports fails `ae-unresolved-link` on the second entry's own
 report: the link has nothing to resolve against there. Three fixes, each
 keeping the second entry's surface closed:
 
@@ -53,9 +79,10 @@ keeping the second entry's surface closed:
 
 ## A subpath that names the root's types: a structural parameter or a self-import
 
-A subpath whose signature names a type that the root, or another subpath of the
-same package, exports reports `ae-forgotten-export` on its own entry. There are
-two fixes. Choose by how much of the type the subpath needs:
+Under a rollup, a subpath whose signature names a type that the root, or another
+subpath of the same package, exports reports `ae-forgotten-export` on its own
+entry. When the package can use `declarations = "modules"`, that is the fix.
+Otherwise there are two. Choose by how much of the type the subpath needs:
 
 - **Type the parameter structurally when the function reads a few members.**
   Write out the members it reads in place of the other entry's type. A value
@@ -88,14 +115,13 @@ declare const sha256: (subject: ChecksumSubject) => unknown
 
 ### The self-import pattern
 
-A second entrypoint whose signatures name types the root already exports —
-`@effected/npm/node` names `NpmConfig`, `@effected/pnpm/settings` names
-`PnpmSettings`, `PeerDependencyRules` and `VersioningConfig` — should import
-them from the package's own name rather than carry a copy. Three parts, all
-required:
+Only for a package that must keep `declarations = "rollup"`. A second entrypoint
+whose signatures name types the root already exports, such as a
+`@scope/pkg/node` that names the root's `Config`, imports them from the
+package's own name rather than carry a copy. Three parts, all required:
 
 1. **Keep the self-import external in the declarations**, in the package's
-   `effected.toml`: `[package.build] dtsExternals = ["@effected/npm"]`. The
+   `effected.toml`: `[package.build] dtsExternals = ["@scope/pkg"]`. The
    subpath's `.d.ts` then refers to the root's type instead of inlining it.
 2. **Scope a suppression to that entry point only.** The second API Extractor
    pass resolves the self-import to the built root declarations but still
@@ -120,7 +146,7 @@ that exports nothing, and not a `meta: false` (which still runs the dts
 pass). It is `emitDts = false` in the package's `effected.toml`:
 
 ```toml
-# Bin-only: no declarations to bundle, no API model to extract.
+# Bin-only: no declarations to write, no API model to extract.
 [package.build]
 emitDts = false
 ```

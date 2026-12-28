@@ -14,10 +14,10 @@ sources:
     resource: ../../packages/schema-org/src
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-28T17:18:07Z
 x-okfit-integrity:
   generated:
-    body: 0af03290b3451635
+    body: 454455d2865e85b7
 ---
 
 # A public name must not collide with an effect root export
@@ -34,6 +34,22 @@ top-level module), so the check is a single grep against that
 list.[^effect-root-index] The check is cheap and the rename is not:
 renaming a published symbol is a breaking change, and the collision is
 easiest to see before anyone depends on it.
+
+## A module file name is a public name
+
+Where a package index re-exports a module as `export * as X from "./X.js"`,
+the namespace itself takes the module's name. A per-module subpath publishes
+the file name as well. So check the **file name** of every public module, not
+only the names it exports: a module can collide although none of its exports
+do. A type or function inside a namespace (`Rest.Data`) takes no root name and
+does not collide.
+
+The modules `SemVer`, `Hash`, `Cache` and `Runtime`, and the files
+`ConfigProvider` in `@effected/config-file` and `Bytes` in `@effected/store`,
+share a name with a root export today. The draft
+[naming ruleset](naming-ruleset.md#modules-that-collide-with-an-effect-root-name)
+recommends a name for each. It also recommends one exemption, for `SemVer`,
+which is not in force until the owner approves that ruleset.
 
 ## The rule constrains public names only
 

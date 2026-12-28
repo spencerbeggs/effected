@@ -1,7 +1,10 @@
 import type { HttpBodyTooLargeError } from "@effected/http";
 import { HttpMetrics, HttpTracing, ResponseBody } from "@effected/http";
-import type { ByteSize } from "effect";
-import { Cause, Context, Effect, Exit } from "effect";
+import type * as ByteSize from "effect/ByteSize";
+import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import type { HttpClientResponse, HttpMethod } from "effect/http";
 import { FetchHttpClient, HttpBody, HttpClient, HttpClientError, HttpClientRequest } from "effect/http";
 import { outbound } from "./metrics.js";

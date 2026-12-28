@@ -5,7 +5,7 @@
 // context's uniqueKeys-disabled compose so the policy is fully owned here.
 // No fix: dropping a pair changes what the document means.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
 import { YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
 import type { YamlNode } from "../../YamlNode.js";

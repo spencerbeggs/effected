@@ -1,8 +1,10 @@
 import { sealSpan } from "@effected/telemetry";
-import type { DateTime } from "effect";
-import { Effect, Redacted, Result } from "effect";
 import type { Mac } from "effect/crypto";
+import type * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
+import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import { annotateOutcome, checkFresh, matchesAny, readHeader, reject } from "./internal/verify.js";
 import type { FreshnessOptions, WebhookRequest } from "./WebhookRequest.js";
 import type { WebhookVerificationError } from "./WebhookVerificationError.js";

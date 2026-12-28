@@ -6,7 +6,7 @@ Three resolver services (`NodeResolver`, `BunResolver`, `DenoResolver`), each in
 
 **Design doc:** `@./okf/modules/runtimes.md` — load before changing the strategies, the error ladder or the release index.
 
-## Tier: boundary
+## Dependencies and IO
 
 `peerDependencies` is `effect` alone; `dependencies` is `@effected/semver`, `@effected/crypto`, `@effected/http` and `@effected/telemetry` (all `workspace:^`) and nothing else. `@effected/crypto` supplies `HttpRedaction`: every `HttpClientError` kept as a `NetworkError` or `ResponseParseError` cause goes through `HttpRedaction.cause`, so the GitHub token is not a readable field on it; and `Sha256Hex`, through which every digest the checksum subpath reads is validated and lowered (never a private hex regex). `@effected/http` supplies `ResponseBody.readLimitedText`, the checksum file's capped read (never a hand-written streamed cap). **No external runtime dependency, and it must stay that way** — that is the whole reason the `runtime-resolver` binary ships from a separate external repo rather than living here, so this library's consumers never pull in `@effect/platform-node`.
 

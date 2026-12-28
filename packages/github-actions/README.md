@@ -163,6 +163,7 @@ Two decisions make that safe for any segment value, with no prefix reasoning at 
 import { ActionsIdentityToken, ActionsProvenance, OidcTokenIssuer } from "@effected/github-actions";
 import { SigstoreSigner } from "@effected/sbom";
 import { Effect, Layer } from "effect";
+import { FetchHttpClient } from "effect/http";
 
 const program = Effect.gen(function* () {
   const provenance = yield* ActionsProvenance.capture();
@@ -173,6 +174,7 @@ const program = Effect.gen(function* () {
 const SigningLayer = SigstoreSigner.layer.pipe(
   Layer.provide(ActionsIdentityToken.layer),
   Layer.provide(OidcTokenIssuer.layer),
+  Layer.provide(FetchHttpClient.layer),
 );
 ```
 

@@ -8,7 +8,14 @@
 import { PackageJsonFormat } from "@effected/package-json";
 import { sealSpan } from "@effected/telemetry";
 import { Walker } from "@effected/walker";
-import { Context, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { Attr } from "./internal/telemetry.js";
 import type { WorkspaceMarker } from "./WorkspaceMarker.js";
 import { WorkspaceRootMatch, probedMarkers } from "./WorkspaceMarker.js";

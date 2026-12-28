@@ -1,6 +1,6 @@
 # @effected/pnpm-plugin-effected
 
-The kit's **companion** package: published and installable, but **not a library** — it exposes no API, so nothing can import it and it has **no tier**. Companion is a *category, not a fourth tier* ([the companion-package glossary entry](../../okf/glossary/companion-package.md)).
+The kit's **companion** package: published and installable, but **not a library** — it exposes no API, so nothing can import it. Companion is a *category of its own* ([the companion-package glossary entry](../../okf/glossary/companion-package.md)).
 
 **Do not call it "repo infrastructure"** — that reads as internal-only tooling and twice produced errors claiming it does not publish. It **is public and published to npm**, released alongside the rest of the kit. **Do not infer from `"private": true` that it will not publish**; every source manifest here is private and the bundler's `publishConfig` transform emits the publishable one at build time.
 

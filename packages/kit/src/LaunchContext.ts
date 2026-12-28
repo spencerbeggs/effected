@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import * as Option from "effect/Option";
 
 /**
  * The parameter shape {@link LaunchContext.resolve} takes: the process-derived

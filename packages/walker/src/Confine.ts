@@ -8,7 +8,9 @@
 // sync-primitive policy): a synchronous extractor needs no runtime to call it.
 
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { resolveSegments } from "./internal/segments.js";
 import { trimTrailing } from "./internal/trimTrailing.js";
 

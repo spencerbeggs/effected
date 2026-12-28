@@ -2,7 +2,7 @@
 
 GitHub's issue-reference grammar as pure functions: the nine closing keywords and three dialects, strings in and values out — no service, no layer, no client. Extracted from `@effected/github`, which keeps a droppable compat re-export. Published. (File and test counts move; run `pnpm vitest run --project @effected/github-references`.)
 
-**Tier: pure.** Peer-depends on `effect` only; zero runtime dependencies, no IO, `"sideEffects": false`. Never add a dependency here — the package exists so a consumer with no octokit can speak the grammar instead of re-deriving it.
+Peer-depends on `effect` only; zero runtime dependencies, no IO, `"sideEffects": false`. Never add a dependency here — the package exists so a consumer with no octokit can speak the grammar instead of re-deriving it.
 
 **Design doc:** `@./okf/modules/github-references.md` — load when changing a dialect, adding a keyword set, or ruling on a disagreement with a downstream hand-rolled copy.
 
@@ -41,7 +41,7 @@ Downstream adoption drove four additive gaps — none changes a ruling above, no
 
 ## Out of scope, on purpose
 
-Cross-repo (`owner/repo#N`) and full-URL (`https://github.com/owner/repo/issues/N`) references; issue-*state* classification — state is not grammar; anything querying GitHub, which is `@effected/github`'s tier.
+Cross-repo (`owner/repo#N`) and full-URL (`https://github.com/owner/repo/issues/N`) references; issue-*state* classification — state is not grammar; anything querying GitHub, which is `@effected/github`'s job.
 
 ## The @effected/github compat re-export
 

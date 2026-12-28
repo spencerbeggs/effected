@@ -1,5 +1,6 @@
 import { PackageManagerLockfile } from "@effected/npm";
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 /**
  * The lockfile formats this package parses: bun's `bun.lock` (JSONC), npm's

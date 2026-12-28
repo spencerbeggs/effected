@@ -19,11 +19,13 @@ const specifiersIn = (source: string): ReadonlyArray<string> =>
 	[...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((match) => match[1] ?? "");
 
 describe("@effected/source entrypoint", () => {
-	it("exports its five classes and no other runtime value", async () => {
+	it("exports its seven classes and no other runtime value", async () => {
 		const main = await import("../src/index.js");
 		assert.deepStrictEqual(Object.keys(main).sort(), [
+			"ByteOrderMark",
 			"EditDistance",
 			"LineDiff",
+			"LineEnding",
 			"LineIndex",
 			"LineSplitter",
 			"TerminalText",

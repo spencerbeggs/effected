@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { headerNumber, headerString, retryAfterMillisFrom } from "./internal/headers.js";
 
 /**

@@ -6,9 +6,13 @@ import type { BuildRunDeps } from "@effected/engine/build";
 import { BuildRun, BuildRunResult } from "@effected/engine/build";
 import type { Exclusive, ExclusiveTimeout } from "@effected/kit";
 import { ToolFailure, ToolRefusal } from "@effected/mcp-kit";
-import type { PlatformError } from "effect";
-import { Cause, Effect, FileSystem, Path, Schema } from "effect";
 import { Tool } from "effect/ai";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
 import { findRoot, inside } from "../root.js";
 
 /**

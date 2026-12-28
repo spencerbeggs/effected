@@ -1,7 +1,8 @@
 import { Jsonc } from "@effected/jsonc";
 import { LockfileDocumentError } from "@effected/npm";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { BunExtension } from "./BunExtension.js";
 
 const DepRecord = Schema.optionalKey(Schema.Record(Schema.String, Schema.String));

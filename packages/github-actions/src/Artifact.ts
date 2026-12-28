@@ -1,8 +1,17 @@
 import { sealSpan, unveiled, veil } from "@effected/telemetry";
-import { Context, DateTime, Duration, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import { HttpClient } from "effect/http";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import type { ChildProcess } from "effect/process";
 import { ChildProcessSpawner } from "effect/process";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { ActionEnvironment } from "./ActionEnvironment.js";
 import type { BlobTransferError, FileBlobTransfer } from "./BlobTransfer.js";
 import type { BackendIds } from "./internal/actionsResults.js";

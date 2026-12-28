@@ -3,10 +3,14 @@ import * as NodeChildProcessSpawner from "@effect/platform-node/NodeChildProcess
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { sealSpan } from "@effected/telemetry";
-import type { Duration, PlatformError } from "effect";
-import { Effect, Layer, Schedule, Schema } from "effect";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import { HttpClient } from "effect/http";
+import * as Layer from "effect/Layer";
+import type * as PlatformError from "effect/PlatformError";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import { isErrno } from "./internal/fsProbe.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";

@@ -2,7 +2,8 @@
 // `local`, `export` and `readonly`, their options, their operands, and where
 // their array values' keys become strings.
 
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { ShellWord } from "./ShellWord.js";
 
 /** The five builtins, and whether each reads `+` options (`declare +i`). */

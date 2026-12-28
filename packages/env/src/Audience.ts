@@ -1,4 +1,8 @@
-import { Config, Context, Effect, Layer, Option } from "effect";
+import * as Config from "effect/Config";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import type { RuntimeEnv } from "./RuntimeEnv.js";
 import { CurrentRuntimeEnv } from "./RuntimeEnv.js";
 

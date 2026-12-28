@@ -24,10 +24,10 @@ sources:
     title: "A fiber captures an AsyncResource when it yields and resumes inside it (lines 505-514, 616-636)"
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-02T15:49:39Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 2b957efc9b37306e
+    body: f043a861d58ccde9
   verified:
     by: human:spencer
     at: 2026-11-02T17:04:46Z
@@ -52,7 +52,7 @@ writes would be diverted with it. The routing has to follow the *async
 context* of the call, which on Node is `AsyncLocalStorage` from
 `node:async_hooks`.
 
-`@effected/mcp-kit` is [boundary tier](../glossary/library-tier.md): its root
+`@effected/mcp-kit` is boundary tier: its root
 reads no `process` and imports no `node:` module, and its boundary test
 holds that. `@effected/jsonl` met the same tension for its Node watch
 backend and resolved it with an opt-in `./node` subpath

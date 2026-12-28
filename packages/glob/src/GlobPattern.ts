@@ -8,7 +8,10 @@
 // facade materializes them into the typed GlobPatternError.
 
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { compileBudget } from "./internal/ast.js";
 import {
 	EXPANSION_MAX,

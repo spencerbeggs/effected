@@ -1,8 +1,10 @@
 // The system keychain, where a store keeps the key of its encrypted file. What its programs print never leaves this module.
 import { Run } from "@effected/commands";
-import { Effect, Redacted, Stream } from "effect";
+import * as Effect from "effect/Effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
+import * as Redacted from "effect/Redacted";
+import * as Stream from "effect/Stream";
 
 /** One entry of the keychain, by the two names both systems give one. Neither is a secret: they are in process arguments. */
 export interface KeychainItem {

@@ -1,4 +1,8 @@
-import { Cause, Effect, Exit, Metric, Option } from "effect";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Metric from "effect/Metric";
+import * as Option from "effect/Option";
 
 /**
  * Metric instruments this package emits, and the tag keys and values each takes.

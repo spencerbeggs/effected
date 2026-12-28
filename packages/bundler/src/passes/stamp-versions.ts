@@ -1,4 +1,8 @@
-import { Context, Effect, FileSystem, Option, Path } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import type { Plugin } from "rolldown";
 
 /** The exact expression the build defines; a package reads its own version through it. */

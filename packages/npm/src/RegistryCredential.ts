@@ -1,6 +1,8 @@
-import type { Option } from "effect";
-import { Redacted, Result, Schema } from "effect";
 import * as Base64 from "effect/encoding/Base64";
+import type * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 
 /**
  * A bearer token — npm's `_authToken`, and the form every modern registry

@@ -1,5 +1,6 @@
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { framingFailure, splitPnpmStream } from "./internal/stream.js";
 import { MINIMUM_PNPM_LOCKFILE_VERSION, gatePnpmVersion, shapeFailure } from "./internal/version.js";
 import { PnpmExtension } from "./PnpmExtension.js";

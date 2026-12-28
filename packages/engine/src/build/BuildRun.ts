@@ -28,18 +28,16 @@ import type { AppendError, JournalWatcher } from "@effected/jsonl";
 import { NodeJournalWatcher } from "@effected/jsonl/node";
 import { unveiled, veil } from "@effected/telemetry";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
-import type { PlatformError } from "effect";
-import {
-	DateTime,
-	Effect,
-	FileSystem,
-	Layer,
-	Option,
-	Path,
-	PlatformError as PlatformErrorModule,
-	Predicate,
-	Schema,
-} from "effect";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as PlatformErrorModule from "effect/PlatformError";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 import { observeBuild } from "../internal/metrics.js";
 import type { BuildLockHolder, BuildLockOptions, BuildLockTimeoutError } from "./BuildLock.js";
 import { acquireBuildLock, buildLockPath } from "./BuildLock.js";

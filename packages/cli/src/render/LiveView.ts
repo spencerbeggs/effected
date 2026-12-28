@@ -4,7 +4,9 @@
 
 import type { LiveOptions } from "@effected/cli-kit/ui";
 import { CliUi, DocView, useGlyphs } from "@effected/cli-kit/ui";
-import { Console, Effect, PubSub } from "effect";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import * as PubSub from "effect/PubSub";
 import type { ReactElement } from "react";
 import { createElement } from "react";
 import type { RunView } from "./RunView.js";

@@ -8,10 +8,12 @@
 
 import { HttpRedaction } from "@effected/crypto";
 import { HttpMetrics } from "@effected/http";
-import type { Schema } from "effect";
-import { Duration, Effect, Schedule } from "effect";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import { HttpClient } from "effect/http";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as Schedule from "effect/Schedule";
+import type * as Schema from "effect/Schema";
 import { DEFAULT_MAX_PAGES, DEFAULT_PER_PAGE, PAGE_CEILING } from "./limits.js";
 import { outbound, outboundClient } from "./metrics.js";
 

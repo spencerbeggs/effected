@@ -1,6 +1,6 @@
 import { sealSpan } from "@effected/telemetry";
-import { Effect } from "effect";
 import type { Mac } from "effect/crypto";
+import * as Effect from "effect/Effect";
 import { annotateOutcome, matchesAny, readHeader, reject } from "./internal/verify.js";
 import type { WebhookRequest } from "./WebhookRequest.js";
 import type { WebhookVerificationError } from "./WebhookVerificationError.js";

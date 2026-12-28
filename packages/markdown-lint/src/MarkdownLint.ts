@@ -4,8 +4,11 @@
 
 import type { MarkdownDialect, MarkdownDocument } from "@effected/markdown";
 import { MarkdownEdit } from "@effected/markdown";
+import { ByteOrderMark } from "@effected/source";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Option, Result } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import { applyFixes as applyFixesPolicy } from "./internal/apply-fixes.js";
 import { settleFixes } from "./internal/content.js";
 import { alignedReading, lintReading, parseSettings, readSource } from "./internal/host.js";
@@ -231,7 +234,7 @@ export class MarkdownLint {
 		requireDistinctNames(rules);
 		// markdownlint drops a leading byte order mark before its rules run
 		// (and before it numbers lines), so the programmatic host does too.
-		const shift = source.charCodeAt(0) === 0xfeff ? 1 : 0;
+		const shift = ByteOrderMark.detect(source) ? 1 : 0;
 		const text = source.slice(shift);
 		// Counted on the source as given: the count drops one mark itself, as markdownlint does, so a second
 		// mark is text and no front matter follows it.

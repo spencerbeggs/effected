@@ -1,7 +1,9 @@
 import { Sha256Hex, StableJson } from "@effected/crypto";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { ImageCacheKeyError } from "./ImageCacheKeyError.js";
 import { Attr } from "./internal/telemetry.js";
 

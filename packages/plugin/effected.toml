@@ -4,6 +4,10 @@
 # consumer's install resolves none of it and its catalog round, the derived effect override included, cannot reach in.
 # Only the packages this manifest still declares stay imports: the build toolchain, jiti, Ink and React, and the peers.
 [package.build]
+# Not the kit's defaults: "modules" refuses a build that inlines other packages, and marks never go into inlined code,
+# which is nearly all this package holds.
+declarations = "rollup"
+pureCalls = false
 bundleNodeModules = true
 bundle = ["@effected/cli", "@effected/mcp", "@effected/schemastore", "effect"]
 # The root's declarations inline schemastore's, from its build; they import effect, which the consumer's config holds.

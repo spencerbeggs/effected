@@ -8,10 +8,18 @@ import type { JsoncNode } from "@effected/jsonc";
 import { Jsonc } from "@effected/jsonc";
 import type { InstanceValidatorError, SchemastoreConfig } from "@effected/schemastore";
 import { InstanceValidator } from "@effected/schemastore";
-import { LineIndex } from "@effected/source";
+import { ByteOrderMark, LineIndex } from "@effected/source";
 import { sealSpan } from "@effected/telemetry";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, JsonPointer, Option, Path, Predicate, Result, Schema, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as JsonPointer from "effect/JsonPointer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { AjvInstanceValidator } from "./AjvInstanceValidator.js";
 import type { ConfigNotFoundError, SchemastoreConfigLoadError } from "./ConfigLoader.js";
 import { ConfigLoader } from "./ConfigLoader.js";
@@ -174,13 +182,11 @@ class ReadJsonError extends Schema.TaggedError<ReadJsonError>()("ReadJsonError",
 }) {}
 
 // A leading BOM is not content: the editor counts no column for it, and
-// `JSON.parse` refuses it. Dropped once, so every offset below agrees.
-const stripBom = (text: string): string => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
-
+// `JSON.parse` refuses it. Dropped once, here, so every offset below agrees.
 const readText = (file: string) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
-		return stripBom(
+		return ByteOrderMark.strip(
 			yield* fs
 				.readFileString(file)
 				.pipe(Effect.mapError((cause) => new ReadJsonError({ path: file, reason: cause.message }))),

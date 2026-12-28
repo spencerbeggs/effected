@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * A `tsconfig.json` that exists could not be resolved: its JSON is malformed, or an `extends` cannot be located.

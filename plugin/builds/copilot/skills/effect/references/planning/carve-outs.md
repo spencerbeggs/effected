@@ -42,14 +42,14 @@ silently.
 
 An interactive session has a real user: wait for them.
 
-## Small pure-tier bugfix — a one-line summary is the whole recipe
+## Small pure-library bugfix — a one-line summary is the whole recipe
 
-A bounded fix to an **existing pure-tier engine** (a perf fix, an off-by-one, a
+A bounded fix to an **existing pure engine** (a perf fix, an off-by-one, a
 bad span offset) does not need the brownfield gap table. It has no service, no
 layer, no observability posture, and its testability is already settled by the
 existing suite; the table's rows would all read "n/a — unchanged".
 
-Qualifying is narrow. **All four** must hold: pure-tier; the fix is behaviour-
+Qualifying is narrow. **All four** must hold: pure library; the fix is behaviour-
 preserving except for the bug itself; **no public API change**; and no new error
 case. Miss any one and you run the full brownfield audit — a bugfix that changes a
 signature or adds an error *is* a design change wearing a bugfix's clothes.
@@ -57,14 +57,14 @@ signature or adds an error *is* a design change wearing a bugfix's clothes.
 When it qualifies, the summary collapses to one line, and you still emit it:
 
 ```text
-## Fix: <bug> — pure-tier, no API change, no new error. Test: <the test that now fails>.
+## Fix: <bug> — pure library, no API change, no new error. Test: <the test that now fails>.
 ```
 
 That last clause is the load-bearing one. The test that reproduces the bug *is*
 the design review for a fix this size: if you cannot name it, you do not
 understand the bug yet, and the fast path is not available to you.
 
-## Pure threading change — one line, in any tier
+## Pure threading change — one line, in any package
 
 Passing a value through code that already exists, such as an optional field
 handed down through several functions to the one that uses it, makes no new

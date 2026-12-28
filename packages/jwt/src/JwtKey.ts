@@ -1,7 +1,8 @@
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Redacted } from "effect";
 import { KeyFormat, Signature } from "effect/crypto";
+import * as Effect from "effect/Effect";
 import { Jwk as CoreJwk } from "effect/jose";
+import * as Redacted from "effect/Redacted";
 import {
 	isAsymmetricAlgorithm,
 	kidOf,

@@ -8,7 +8,8 @@
 // string out. The runner is someone else's tier.
 
 import { LineIndex } from "@effected/source";
-import { Result, Schema } from "effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { composeAllDocuments, composeFirstDocument } from "./internal/composer/document.js";
 import type { RawDiagnostic } from "./internal/diagnostics.js";
 import { isFatalCode } from "./internal/diagnostics.js";

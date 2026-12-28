@@ -10,7 +10,7 @@
 // convention passes `versionPrefix: "v"` explicitly. Git tag history is not an
 // API, so changing a default here would not rewrite a consumer's existing tags.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * Whether one shared tag names a whole release, or one tag names each package.

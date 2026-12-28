@@ -7,7 +7,9 @@
 // budget, and by an unconditional node_modules / .git prune.
 
 import type { GlobPattern } from "@effected/glob";
-import { Effect, FileSystem, Path } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import { MAX_ENUMERATION_DEPTH } from "./limits.js";
 import type { Membership } from "./membership.js";
 import { Traversal, badMaxDepthMessage, isPruned, isValidMaxDepth, joinRelative } from "./traverse.js";

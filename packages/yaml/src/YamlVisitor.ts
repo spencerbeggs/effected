@@ -10,7 +10,8 @@
 // This is the AST-level visitor only — the CST layer stays internal.
 
 import type { SourceIndex } from "@effected/source";
-import { Data, Stream } from "effect";
+import * as Data from "effect/Data";
+import * as Stream from "effect/Stream";
 import { composeAllDocuments } from "./internal/composer/document.js";
 import type { RawYamlDocument } from "./internal/raw-document.js";
 import type { YamlParseOptions } from "./Yaml.js";

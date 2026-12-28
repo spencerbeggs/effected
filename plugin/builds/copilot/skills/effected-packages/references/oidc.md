@@ -1,6 +1,6 @@
 # @effected/oidc
 
-The kit's OpenID Connect vocabulary over `@effected/jwt`: the `IdentityToken` issuer contract, ID-token claims, an unverified decode and a discovery-backed verify. Boundary tier, deliberately thin: two regular dependencies (`@effected/jwt`, which does issuer discovery and JWKS work over core `effect/jose`, and `@effected/telemetry`), `effect` the only peer, no `node:` import.
+The kit's OpenID Connect vocabulary over `@effected/jwt`: the `IdentityToken` issuer contract, ID-token claims, an unverified decode and a discovery-backed verify. Deliberately thin: two regular dependencies (`@effected/jwt`, which does issuer discovery and JWKS work over core `effect/jose`, and `@effected/telemetry`), `effect` the only peer, no `node:` import.
 
 ## Import
 
@@ -57,8 +57,12 @@ export const main = program.pipe(Effect.provide(Live));
 import { IdentityToken } from "@effected/oidc";
 import { SigstoreSigner } from "@effected/sbom";
 import { Layer } from "effect";
+import { FetchHttpClient } from "effect/http";
 
-const layer = SigstoreSigner.layer.pipe(Layer.provide(IdentityToken.layerStatic(process.env.OIDC_TOKEN ?? "")));
+const layer = SigstoreSigner.layer.pipe(
+  Layer.provide(IdentityToken.layerStatic(process.env.OIDC_TOKEN ?? "")),
+  Layer.provide(FetchHttpClient.layer),
+);
 ```
 
 ## Where it is used

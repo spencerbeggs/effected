@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import { deepMerge } from "./internal/deepMerge.js";
 import { contributionOf, originOf } from "./internal/overlay.js";
 

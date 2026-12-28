@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import type { PnpmSettingDeprecation, PnpmSettingSuccessorBehavior } from "../PnpmSetting.js";
 
 // pnpm's advice is restated word for word: `DEPRECATED_SETTINGS` (pnpm 12) and

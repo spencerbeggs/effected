@@ -2,8 +2,9 @@
 // beyond core's interface. `AtomicFile`'s confined calls use the same internals
 // to check the file they opened.
 
-import type { Option } from "effect";
-import { Effect, FileSystem } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import type * as Option from "effect/Option";
 import { descriptorOf, truePathOf } from "./internal/openFile.js";
 
 /**

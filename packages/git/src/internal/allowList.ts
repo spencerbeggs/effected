@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import { GitRemote } from "../GitRemote.js";
 
 /** One `git config --list --show-scope -z` record as printed: its scope token is not yet checked. */

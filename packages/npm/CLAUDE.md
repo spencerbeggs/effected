@@ -2,22 +2,22 @@
 
 Effect contracts for resolving the `catalog:` and `workspace:` specifiers pnpm
 and bun share, the kit's shared dependency vocabulary, and the registry, tarball and publish
-services over them. **Boundary tier**, deliberately — never let "pure" creep
-back in, and never accept an integrated npm.
+services over them. They do IO through core contracts, deliberately, so the package
+is not IO-free. Never take an external runtime dependency.
 
 ## Knowledge bundle
 
 Everything durable about this package lives in `okf/`, not here. Start at
 `okf/index.md`, then load what the task needs:
 
-- Package design (purpose, tier posture, module layout, every surface and the
+- Package design (purpose, dependency posture, module layout, every surface and the
   reasoning behind its shape, consumers and implementers, testing, build) →
   `okf/modules/npm.md` — Load when: changing a contract shape, `Manifest`, a
   vocabulary module, or any of `NpmRegistry`, `PackageTarball`,
   `RegistryCredential`, `PackagePublish`, `NpmExecutor`, `RegistryKind`, or
   `NpmConfig` (npmrc resolution; a credential never goes to another host; `fromSourcesResult`'s `npmEnvironment: false` is the seam `@effected/pnpm`'s `PnpmNpmConfig` builds on).
-- The tier guardrail (pure vocabulary never reaches IO; `index.ts` exports
-  individually; the escalation answer is a split, never a retier) →
+- The dependency guardrail (pure vocabulary never reaches IO; `index.ts` exports
+  individually; the escalation answer is a split, never an external dependency) →
   `okf/decisions/npm-tier-guardrail.md`,
   `okf/conventions/dependency-policy.md` — Load when: adding any dependency
   or import to a service or vocabulary module, or touching
@@ -52,8 +52,8 @@ Everything durable about this package lives in `okf/`, not here. Start at
   `node:https` servers over certificates the `openssl` CLI generates into a
   temporary directory at test time (never commit PEM or key fixtures: they
   trip secret scanning), so they read files through the real
-  `NodeFileSystem`; tests with no handshake use `@effected/memfs`. The
-  `effected.toml` suppression for `node.d.ts` is pinned by
+  `NodeFileSystem`; tests with no handshake use `@effected/memfs`. That
+  `./node` names the root's own `NpmConfig` is pinned by
   `__test__/node-declarations.test.ts`, which reads the built declarations
   (the root `vitest.setup.ts` builds this package first).
 - Package-manager support window (which npm majors `PackagePublish` must
@@ -65,8 +65,8 @@ Everything durable about this package lives in `okf/`, not here. Start at
 
 ## Operating instructions
 
-- Read `okf/modules/npm.md` before changing anything; re-check the tier
-  against `okf/decisions/npm-tier-guardrail.md` before adding a dependency.
+- Read `okf/modules/npm.md` before changing anything; re-check the dependency
+  guardrail against `okf/decisions/npm-tier-guardrail.md` before adding a dependency.
 - Verify a claim against `src/` and `__test__/` before acting on it; the
   bundle describes the present, and the source settles disputes.
 - Tests provide layers via top-level `layer(...)`, assert with `assert.*`,

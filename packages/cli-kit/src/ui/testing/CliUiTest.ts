@@ -1,11 +1,21 @@
-// Root and ./ui types are named through the package's own name, so the emitted ui-testing.d.ts imports them rather
-// than carrying copies a consumer's own layers and screens could not satisfy.
+// Root and ./ui types are named through the package's own name, and the emitted declarations import their own
+// modules, so a consumer's own layers and screens satisfy these signatures.
 import type * as Cli from "@effected/cli-kit";
 import type { KeyName, LiveHandle, LiveOptions, Screen, ScreenControl } from "@effected/cli-kit/ui";
 import type { ColorLevel } from "@effected/env";
 import { TerminalEnv } from "@effected/env";
-import type { Duration, Scope } from "effect";
-import { Cause, Console, Effect, Exit, Fiber, Inspectable, Layer, Option, Queue, Stream } from "effect";
+import * as Cause from "effect/Cause";
+import * as Console from "effect/Console";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Inspectable from "effect/Inspectable";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import type * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
 import type { ReactElement } from "react";
 import { CliInteractive } from "../../CliInteractive.js";

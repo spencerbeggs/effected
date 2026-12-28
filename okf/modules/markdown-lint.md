@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/markdown-lint/__test__/inputs.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 77d95d9e5fdd4130
+    body: f2fe463b458e6d88
 ---
 
 # `@effected/markdown-lint`
@@ -50,20 +50,20 @@ markdownlint's micromark tokens — and that duplication was what kept
 systems#804 on two stacks[^issue-1030]. Placement and its rejected
 alternatives are in [the placement decision](../decisions/markdown-lint-package.md).
 
-## Tier and dependency posture
+## Dependency posture
 
-**[Boundary tier](../glossary/library-tier.md).** The root, `./rules` and
+The root, `./rules` and
 `./rules/all` perform no IO; the `./config` subpath reads files through core
 `FileSystem` and `Path`, required in `R` and provided by the consumer's
-platform layer. Four regular `workspace:^` dependencies, all pure and none a
+platform layer. Five regular `workspace:^` dependencies, all pure and none a
 shared-instance contract the
 [peer discipline](../conventions/peer-dependency-discipline.md) would ask a
 peer for: `@effected/markdown`, which every entry point uses,
-[`@effected/telemetry`](telemetry.md), and
+[`@effected/telemetry`](telemetry.md), [`@effected/source`](source.md), for
+`ByteOrderMark` and `LineEnding`, and
 `@effected/jsonc` and `@effected/yaml`, which only `./config` imports. The
 `effect` peer is the only peer, and there are **zero external runtime
-dependencies**. `@effected/source`'s `LineIndex` comes through
-`@effected/markdown`'s re-export, so there is no second edge.
+dependencies**. `LineIndex` comes through `@effected/markdown`'s re-export.
 **No markdownlint import, at any tier**: the adapter matches markdownlint's
 custom-rule contract structurally with local types, so a consumer brings
 their own markdownlint and the package cannot pin it.
@@ -72,10 +72,10 @@ their own markdownlint and the package cannot pin it.
 
 | Entry | Holds | May import |
 | --- | --- | --- |
-| `.` | `LintRule`, `LintContext`, `LintDiagnostic`, `PositionMapping`, `LintConfig`, `InlineDirectives`, the `MarkdownLint` host and the `MarkdownlintAdapter` | `@effected/markdown` and `effect`; never a rule module, `./config`, `node:` or a format engine |
-| `./rules` | the 53 ported built-in rules, one free-standing named export each (`MD001` … `MD060`) | the root, through the package's own name for types |
+| `.` | `LintRule`, `LintContext`, `LintDiagnostic`, `PositionMapping`, `LintConfig`, `InlineDirectives`, the `MarkdownLint` host and the `MarkdownlintAdapter` | `@effected/markdown`, `@effected/source`, `@effected/telemetry` and `effect`; never a rule module, `./config`, `node:` or a format engine |
+| `./rules` | the 53 ported built-in rules, one free-standing named export each (`MD001` … `MD060`) | the root, through the package's own name for types, `@effected/markdown`, `@effected/source` and `effect` |
 | `./rules/all` | `rules`, every port in markdownlint's order, and `uncovered`, the built-in rule names with no port: none since every built-in rule is ported | the rule modules |
-| `./config` | `MarkdownlintConfigFile` and `MarkdownlintConfigError` | the root, `@effected/jsonc`, `@effected/yaml`, `FileSystem` and `Path` |
+| `./config` | `MarkdownlintConfigFile` and `MarkdownlintConfigError` | the root, `@effected/jsonc`, `@effected/telemetry`, `@effected/yaml`, `FileSystem` and `Path` |
 
 The rules are separate exports so a consumer pays only for the rules it
 imports; `./rules/all` is the one module that reaches every rule. The root
@@ -83,10 +83,11 @@ purity gate in `rules-metadata.test.ts` walks the source import graph and
 fails if the root reaches a rule or config module, `node:` or a format
 engine. The subpaths name root types through `import type * as Lint from
 "@effected/markdown-lint"` and import values relatively, so one `LintRule`
-class exists at runtime; `effected.toml` keeps that name external in the
-declarations (`dtsExternals`) and scopes an `ae-forgotten-export` suppression
-to the three subpath entries, the `cli-kit` `./ui` precedent, and
-`subpaths.test.ts` pins that no subpath declaration leaks a local.
+class exists at runtime. [Per-module
+declarations](../decisions/per-module-declarations-are-the-kit-default.md)
+declare each root type once, so the package needs no `effected.toml`, and
+`subpaths.test.ts` pins that each subpath names the root's own declarations
+and no type a consumer cannot import.
 
 ## Surface
 

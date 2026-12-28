@@ -25,7 +25,8 @@
 //
 // Leaf module: imports only `effect`.
 
-import { Effect, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 /**
  * A single point in a source document: 1-based `line` and `column`, 0-based

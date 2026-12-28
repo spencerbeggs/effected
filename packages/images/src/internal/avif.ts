@@ -1,4 +1,4 @@
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import { ascii, u32be } from "./bytes.js";
 import type { Dimensions, ReadFailure, ReadResult } from "./result.js";
 import { dimensions, malformed, truncated } from "./result.js";

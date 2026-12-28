@@ -1,4 +1,6 @@
-import { Equal, Result, Schema } from "effect";
+import * as Equal from "effect/Equal";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { CommentStyle } from "./CommentStyle.js";
 import { ATTRIBUTE_NAME_PATTERN, isValidAttributeValue, parseAttributeRun } from "./internal/attributes.js";
 import type { Section, SectionId } from "./Section.js";

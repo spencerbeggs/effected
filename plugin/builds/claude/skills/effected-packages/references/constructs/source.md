@@ -5,7 +5,10 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
+| `ByteOrderMark` | Class | The UTF-8 byte-order mark: U+FEFF at the start of a string, `EF BB BF` at the start of bytes. | detect, strip or restore a UTF-8 byte order mark, BOM, U+FEFF, text or bytes |
+| `ByteOrderMarkSplit` | Interface | A text taken apart by `ByteOrderMark.split` or `ByteOrderMark.splitBytes`. | |
 | `ChunkSplitter` | Interface | A splitter's state across the chunks of one stream. It is mutable: make one per stream. | |
+| `DocumentLineEnding` | TypeAlias | A line ending a document can be written with. | |
 | `EditDistance` | Class | Edit distance and "did you mean" as plain functions: no Effect, no IO. | edit distance between two strings, levenshtein, did you mean suggestions, nearest candidate, typo hint |
 | `EditDistanceSuggestOptions` | Interface | Options for `EditDistance.suggest`. | |
 | `LineBreaks` | TypeAlias | Which characters end a line, for `LineIndex.make`. | |
@@ -13,6 +16,7 @@
 | `LineDiffHunk` | Interface | A run of changes with its surrounding context. | |
 | `LineDiffLine` | Interface | One line of a hunk. | |
 | `LineDiffOptions` | Interface | Options for `LineDiff.compute`. | |
+| `LineEnding` | Class | The line ending of a whole document. A break is CRLF, LF or a bare CR; a CRLF pair is one break, never a CR and an LF. U+2028 and U+2029 are not breaks. | detect a document's line ending, CRLF or LF, normalize or convert line breaks, EOL |
 | `LineIndex` | Class | A line table over one source text, built once and queried many times: offset to `{ line, character }` and back, the number of lines, and where each line starts and ends. | convert offset to line and character, lsp position, count lines, line start end |
 | `LineIndexOptions` | Interface | Options for `LineIndex.make`. | |
 | `LineNotUtf8` | Interface | A line of bytes that is not UTF-8, in the place of the line itself. Only a splitter made with `LineSplitterStrictOptions.invalidUtf8` emits one. | |

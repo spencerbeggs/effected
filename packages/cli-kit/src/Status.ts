@@ -1,4 +1,5 @@
-import { Array as Arr, Option } from "effect";
+import * as Arr from "effect/Array";
+import * as Option from "effect/Option";
 import { sanitize } from "./Fmt.js";
 import type { GlyphSet } from "./Glyphs.js";
 import type { Style, TokenName } from "./Token.js";

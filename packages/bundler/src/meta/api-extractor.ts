@@ -9,8 +9,10 @@ import { TsconfigLoader } from "@effected/tsconfig-json";
 import type { ExtractorMessage } from "@microsoft/api-extractor";
 import { Extractor, ExtractorConfig, ExtractorLogLevel } from "@microsoft/api-extractor";
 import { TSDocConfigFile } from "@microsoft/tsdoc-config";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Path } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import { MetaGenerationError } from "../errors.js";
 import { existsLikeNode } from "../internal/exists.js";
 import type { DiagnosticInput } from "../report/collector.js";
@@ -49,10 +51,32 @@ export interface RunApiExtractorOptions {
 	 * self-referencing the source manifest's `exports` (raw `.ts`). See systems#771.
 	 */
 	readonly selfReferencePaths?: Readonly<Record<string, ReadonlyArray<string>>> | undefined;
+	/**
+	 * Whether the name `local`, as `file` uses it, is a declaration some entry of the package exports. Its
+	 * `ae-forgotten-export` is then suppressed. `file` is undefined for a message naming none. This and the two below
+	 * are answered for per-module declarations only; a run given none of them holds nothing back.
+	 */
+	readonly isSharedDeclaration?: ((file: string | undefined, local: string) => boolean) | undefined;
+	/** Whether `local` is the `X_base` constant a class `X` of `file` extends, which no source can export. */
+	readonly isBaseConstant?: ((file: string, local: string) => boolean) | undefined;
+	/**
+	 * Whether `file` declares `local` and this entry does not export it. Its `ae-missing-release-tag` is then
+	 * suppressed: what is wrong with it, if anything, is that it is not exported.
+	 */
+	readonly isUnexportedDeclaration?: ((file: string, local: string) => boolean) | undefined;
+	/**
+	 * Whether the caller checks every `{@link}` itself once the model is finished. API Extractor cannot follow one
+	 * through a module exported as a namespace and calls it unresolved, so `ae-unresolved-link` is then dropped, and is
+	 * not reported as suppressed either.
+	 */
+	readonly linksCheckedLater?: boolean | undefined;
 }
 
 /** messageIds that become a hard build error in CI (they corrupt the .api.json). */
 const CI_FATAL_MESSAGE_IDS = new Set<string>(["ae-forgotten-export"]);
+
+/** The messageId of a `{@link}` that leads nowhere. */
+export const UNRESOLVED_LINK = "ae-unresolved-link";
 
 /** Options for {@link writeApiExtractorTsconfig}. */
 export interface WriteApiExtractorTsconfigOptions {
@@ -218,6 +242,30 @@ export function isForeignInputFileMessage(
 	return !isOwnPath(message.sourceFilePath, cwd);
 }
 
+/** The name an `ae-forgotten-export` message calls forgotten, or undefined for any other message. */
+export const forgottenName = (messageId: string | undefined, text: string): string | undefined =>
+	messageId === "ae-forgotten-export" ? /^The symbol "([^"]+)"/.exec(text)?.[1] : undefined;
+
+/**
+ * Whether a message only restates how per-module declarations are laid out: a name called forgotten that another entry
+ * exports, or that is a class's hoisted base constant, and a missing release tag on a declaration the entry does not
+ * export. A run over rolled-up declarations supplies none of the answers, so none of its messages is one.
+ */
+export function isRestatedMessage(
+	message: Pick<ExtractorMessage, "messageId" | "text" | "sourceFilePath">,
+	options: Pick<RunApiExtractorOptions, "cwd" | "isSharedDeclaration" | "isBaseConstant" | "isUnexportedDeclaration">,
+): boolean {
+	const file = message.sourceFilePath === undefined ? undefined : resolve(options.cwd, message.sourceFilePath);
+	const forgotten = forgottenName(message.messageId, message.text);
+	if (forgotten !== undefined) {
+		if (options.isSharedDeclaration?.(file, forgotten) === true) return true;
+		return file !== undefined && options.isBaseConstant?.(file, forgotten) === true;
+	}
+	if (message.messageId !== "ae-missing-release-tag" || file === undefined) return false;
+	const untagged = /^"([^"]+)"/.exec(message.text)?.[1];
+	return untagged !== undefined && options.isUnexportedDeclaration?.(file, untagged) === true;
+}
+
 /** The slice of a TypeScript `Program` the own-source scan reads; API Extractor types its program as `unknown`. */
 interface ProgramFiles {
 	getSourceFiles(): ReadonlyArray<{ readonly fileName: string }>;
@@ -343,9 +391,18 @@ function invokeApiExtractor(options: RunApiExtractorOptions, tsconfigFilePath: s
 			if (message.messageId === "ae-wrong-input-file-type" && message.sourceFilePath !== undefined) {
 				namedOwnInputs.add(canonicalPath(resolve(options.cwd, message.sourceFilePath)));
 			}
-			// Apply user suppressions and the foreign-input classification first — a suppressed message must not fail CI
+			if (options.linksCheckedLater === true && message.messageId === UNRESOLVED_LINK) {
+				message.logLevel = ExtractorLogLevel.None;
+				message.handled = true;
+				return;
+			}
+			// Apply user suppressions and the two classifications first — a suppressed message must not fail CI
 			// or warn. Map it BEFORE setting None so the pre-suppression level is captured for the accounting.
-			if (suppressor.matches(message.messageId, message.text) || isForeignInputFileMessage(message, options.cwd)) {
+			if (
+				suppressor.matches(message.messageId, message.text) ||
+				isForeignInputFileMessage(message, options.cwd) ||
+				isRestatedMessage(message, options)
+			) {
 				if (options.onSuppressed !== undefined) {
 					const entry = mapExtractorMessage(message);
 					if (entry !== undefined) options.onSuppressed(entry);

@@ -1,5 +1,10 @@
 import { sealSpan } from "@effected/telemetry";
-import { Effect, JsonPointer, JsonSchema, Predicate, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as JsonPointer from "effect/JsonPointer";
+import * as JsonSchema from "effect/JsonSchema";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { CanonicalJsonError, CanonicalJsonOptions } from "./CanonicalJson.js";
 import { CanonicalJson } from "./CanonicalJson.js";
 import { undeclaredKeysPattern } from "./internal/additionalKeys.js";

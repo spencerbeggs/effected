@@ -3,8 +3,15 @@
 // setup build racing a turbo build) would otherwise clean and write the same `dist/prod`, and a runner caching `dist`
 // after one of them exits would store the other's half-written output under a pass.
 
-import type { PlatformError, Scope } from "effect";
-import { Clock, Duration, Effect, FileSystem, Option, Path, Schema } from "effect";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 
 /**
  * Who holds a package's build lock, as its lock file records it.

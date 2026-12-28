@@ -14,8 +14,11 @@
 // options, answers and errors in the AtomicFile*.ts modules beside this one.
 
 import { sealSpan } from "@effected/telemetry";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Option, Path } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import type {
 	AtomicFileAbsent,
 	AtomicFileConfineOptions,
@@ -600,6 +603,11 @@ export class AtomicFile {
 	 *   and nothing is read.
 	 *
 	 * A confined read whose file was replaced makes its calls a second time.
+	 *
+	 * The `text` keeps a byte order mark, so writing it back is byte-identical.
+	 * Do not give it to `ByteOrderMark.restore` as it is, which would add a
+	 * second mark: take it apart with `ByteOrderMark.split` from
+	 * `@effected/source` first.
 	 *
 	 * @param target - The file to read.
 	 * @param options - The root a confined read must stay inside.

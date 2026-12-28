@@ -1,6 +1,6 @@
-import type { PlatformError } from "effect";
-import { Effect } from "effect";
 import { McpProtocol } from "effect/ai";
+import * as Effect from "effect/Effect";
+import type * as PlatformError from "effect/PlatformError";
 import type { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
 	DEFAULT_CLIENT_INFO,

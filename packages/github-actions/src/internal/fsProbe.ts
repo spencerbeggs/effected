@@ -1,8 +1,8 @@
 // "Is there a file / a directory at this path?" — the probe the installers
 // ask before deciding whether to reinstall, skip or fail typed.
 
-import type { FileSystem } from "effect";
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
 
 /**
  * The entry's type, or `undefined` when nothing readable is there. Absence

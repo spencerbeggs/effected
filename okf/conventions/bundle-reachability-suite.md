@@ -9,10 +9,10 @@ tags:
   - testing
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-16T17:04:15Z
+  at: 2026-12-28T20:44:03Z
 x-okfit-integrity:
   generated:
-    body: ebb1de7f559b7711
+    body: e84d83092576a8de
 ---
 
 # Pin heavy-dependency confinement with a reachability suite that has a positive control
@@ -29,7 +29,7 @@ which is a confinement test that can never fail. This pattern is used by
 [`github-actions`](../modules/github-actions.md) (the blob transport,
 `markdown`, `npm` — see
 [the blob transport decision](../decisions/blob-transport-is-internal-httpclient.md)),
-`github`, [`sbom`](../modules/sbom.md) (`@sigstore/*`) and `schema-org`.
+`github`, [`sbom`](../modules/sbom.md) (the signing clients) and `schema-org`.
 
 Get the comment-stripping order right before trusting the walker at all.
 Stripping block comments before line comments is the wrong order: a `/*`
@@ -58,7 +58,8 @@ tree-shaking bundler can drop the module" — never as "the dependency is
 absent from the consumer's tree", which the suite does not prove and
 resolver-graph reality contradicts whenever a sibling module inside the
 same package takes the heavy edge for an unrelated reason (as
-`github-actions` does through its `sbom` edge into the Sigstore stack).
+`github-actions` does through its `markdown` edge, which one module
+imports).
 
 Revisit this convention when a package's build moves off per-module
 output or when a reachability suite is added without the positive-control

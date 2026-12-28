@@ -22,10 +22,10 @@ sources:
     title: "pnpm settings, autoInstallPeers"
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-05T06:55:47Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 17b07d77765bd87f
+    body: dd5c08c5f53e83dc
   verified:
     by: human:spencer
     at: 2026-11-05T14:25:52Z
@@ -43,7 +43,7 @@ verified:
 
 ## Context
 
-A [library's tier](../glossary/library-tier.md) is its own runtime
+A library's tier is its own runtime
 dependency surface. `@effected/cli-kit`'s root is boundary: it imports `effect`
 and `@effected/*` packages only, and does its IO through core's services.
 The [./ui subpath](ui-is-a-subpath-with-optional-peers.md) imports `ink` and

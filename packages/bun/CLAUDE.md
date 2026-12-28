@@ -2,7 +2,7 @@
 
 Everything bun owns alone: its lockfile document and `BunExtension`, over the npm vocabulary it shares.
 
-**Pure tier at the root:** peer-depends on `effect` and `@effected/semver`, depends on `@effected/npm` and `@effected/jsonc`, no IO, `"sideEffects": false`.
+At the root it peer-depends on `effect` and `@effected/semver`, depends on `@effected/npm` and `@effected/jsonc`, no IO, `"sideEffects": false`.
 Owner's rule: a concept that is one manager's alone lives in that manager's
 package; a concept shared by several lives in `@effected/npm`. Dependency
 direction: npm <- pnpm/bun <- lockfiles <- workspaces; this package never

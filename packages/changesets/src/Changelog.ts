@@ -1,6 +1,8 @@
 import { causeMessage, sealSpan } from "@effected/telemetry";
 import type { WorkspacePackage } from "@effected/workspaces";
-import { Effect, Option, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { ChangesetConfig } from "./ChangesetConfig.js";
 import { ChangesetConfigError, MissingPackageError } from "./errors.js";
 import { WORKSPACE, parseRange, shouldUpdate } from "./internal/versions.js";

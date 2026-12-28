@@ -20,18 +20,25 @@
 // does not cover. It names each package's kinds. Only a run without --only
 // reads every package, so only that run sees the whole kit.
 //
-// Exit codes: 0 ok; 1 annotation problems (stale entries, or --require-intent
-// unmet), a duplicate export name or a usage error; 2 missing doc models ("build first"); 3 stale doc
-// models (a package's src/ is newer than its model). A check that exits 2 or 3
-// has named every such package and still reported the others' annotation
-// problems.
+// A module exported as a namespace (`export * as Git from "./Git.js"`) has a row,
+// and each of its members has one named `Git.layer` after it. So does a declared
+// namespace that holds a value; one of types alone is a single row. An
+// annotation key and an `implements` target take that dotted name.
+//
+// Exit codes: 0 ok; 1 annotation problems (stale entries, a purpose given to
+// anything but a namespace, or --require-intent unmet: a value with no intent, or
+// a namespace whose members have rows, or such a member, with no purpose), a duplicate export name or a usage error; 2 missing
+// doc models ("build first"); 3 stale doc models (a package's src/ is newer than
+// its model). A check that exits 2 or 3 has named every such package and still
+// reported the others' annotation problems.
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const VALUE_KINDS = new Set(["Class", "Variable", "Function", "Enum"]);
-// The kinds the duplicate-name check compares: a type collides with a value, or
-// with another type, in the same import list.
+// The kinds the duplicate-name check compares, beside a namespace whose
+// members have rows: a type collides with a value, or with another type, in the
+// same import list.
 const DUPLICATE_KINDS = new Set([...VALUE_KINDS, "Interface", "TypeAlias"]);
 const KIND_ORDER = ["Class", "Variable", "Function", "Enum", "Namespace", "Interface", "TypeAlias"];
 
@@ -128,19 +135,28 @@ interface ApiMember {
 	readonly name: string;
 	readonly canonicalReference?: string;
 	readonly docComment?: string;
+	readonly excerptTokens?: readonly unknown[];
 	readonly members?: readonly ApiMember[];
 }
 
 interface Annotation {
-	readonly intent: string;
+	// Absent on a namespace's member that is annotated only for its `implements`.
+	readonly intent?: string;
 	readonly implements?: string;
+	// Read for a namespace whose module and export carry no comment, and for nothing else.
+	readonly purpose?: string;
 }
 
 interface Row {
 	readonly name: string;
 	readonly kinds: readonly string[];
 	readonly purpose: string;
+	// A value: it needs an intent, unless it is a namespace's member.
 	readonly required: boolean;
+	// A namespace whose members have rows. It and they need a purpose.
+	readonly listed: boolean;
+	// A namespace's member, found by its namespace's intent.
+	readonly member: boolean;
 	// Set only when this name appears exclusively in non-root entry points —
 	// the derived qualifier rendered as the first intent-cell part.
 	readonly fromEntry?: string;
@@ -151,6 +167,7 @@ interface Pkg {
 	readonly name: string;
 	readonly srcDir: string;
 	readonly modelPath: string;
+	readonly exports: Readonly<Record<string, unknown>>;
 }
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -213,6 +230,7 @@ const listPackages = (packagesDir: string): Pkg[] =>
 			name: manifest.name,
 			srcDir: join(packagesDir, dir, "src"),
 			modelPath: join(packagesDir, dir, "dist", "prod", "npm", "meta", `${dir}.api.json`),
+			exports: manifest.exports ?? {},
 		}));
 
 // Freshness of a doc model is judged by file mtime: the model must be at
@@ -271,9 +289,12 @@ const selectPackages = (packages: readonly Pkg[], only: string | boolean | undef
 const LINK_RE = /\{@link\s+([^\s|}]+)(?:\s*\|\s*([^}]+))?\}/g;
 const SELECTOR_RE = /\(([^()\s:]+):[A-Za-z0-9_]+\)/g;
 
+// Pipes are escaped so the markdown table survives, backslashes first.
+const escapeCell = (text: string): string => text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|");
+
 // First paragraph of a TSDoc comment: strip the frame, stop at the first
 // blank line, block tag, or code fence. Link macros unwrap to a backticked
-// name; pipes are escaped so the markdown table survives.
+// name.
 const summaryOf = (doc: string | undefined): string => {
 	if (!doc) return "";
 	const lines = doc.split("\n").map((line) => line.replace(/^\s*\/?\*+\/?\s?/, "").trimEnd());
@@ -285,51 +306,168 @@ const summaryOf = (doc: string | undefined): string => {
 		if (text === "" && summary.length > 0) break;
 		if (text !== "") summary.push(text);
 	}
-	return summary
-		.join(" ")
-		.replace(
-			LINK_RE,
-			(_match, target: string, label: string | undefined) =>
-				`\`${(label ?? target.replace(SELECTOR_RE, "$1")).trim()}\``,
-		)
-		.replace(/\\/g, "\\\\")
-		.replace(/\|/g, "\\|");
+	return escapeCell(
+		summary
+			.join(" ")
+			.replace(
+				LINK_RE,
+				(_match, target: string, label: string | undefined) =>
+					`\`${(label ?? target.replace(SELECTOR_RE, "$1")).trim()}\``,
+			),
+	);
 };
 
 // api-extractor writes a symbol the entry point never exports — a private
 // brand symbol used as a computed key on a public interface, say — into the
 // doc model as a "forgotten export", marked with `~` after the `!` in its
 // canonical reference (`@scope/pkg!~Name:var`). Nobody can import such a
-// symbol, so it is not a construct and must not be asked for an intent. The
-// hand-built fixture models carry no canonicalReference; an absent one is
+// symbol, so it is not a construct and must not be asked for an intent. Inside
+// a namespace the mark stands before the member's own name (`pkg!Ns~Name:var`).
+// The hand-built fixture models carry no canonicalReference; an absent one is
 // exported.
-const isForgottenExport = (member: ApiMember): boolean => /!~/.test(member.canonicalReference ?? "");
+const isForgottenExport = (member: ApiMember): boolean => /![^:]*~/.test(member.canonicalReference ?? "");
 
-const rowsOf = (modelPath: string, npmName: string): Row[] => {
-	const model = JSON.parse(readFileSync(modelPath, "utf8")) as { members: readonly ApiMember[] };
-	const entryPoints = model.members ?? [];
-	// `valueDoc` is the first value declaration's comment: a schema const and its
-	// same-named type alias share a row, and the const is what a reader calls.
-	const byName = new Map<
-		string,
-		{ kinds: Set<string>; doc: string | undefined; valueDoc: string | undefined; entries: Set<string> }
-	>();
-	for (const entryPoint of entryPoints) {
-		for (const member of entryPoint.members ?? []) {
+// Whether a namespace is a module (`export * as X`), whose item has no text of
+// its own. A declared one has `declare namespace X`, and the hand-built fixture
+// models may leave the field out.
+const isModuleNamespace = (member: ApiMember): boolean =>
+	member.kind === "Namespace" && member.excerptTokens?.length === 0;
+
+// Whether a namespace holds something that exists at run time: a value, or a
+// namespace that holds one.
+const isValueNamespace = (member: ApiMember): boolean =>
+	member.kind === "Namespace" &&
+	(member.members ?? []).some(
+		(inner) => !isForgottenExport(inner) && (VALUE_KINDS.has(inner.kind) || isValueNamespace(inner)),
+	);
+
+// API Extractor models an entry's export that shares a name with a TypeScript
+// global, such as `File`, as `File_2`, in its canonical reference too. It never
+// renames a namespace's member. The model cannot tell that from an export
+// written `File_2`, so the source decides: an author's name is one some file
+// exports, by an `export` that starts a line, and one API Extractor made up is not.
+const EXPORTED_DECLARATION_RE =
+	/^\s*export\s+(?:(?:declare|abstract|async)\s+)*(?:class|interface|type|(?:const\s+)?enum|const|let|var|function\s*\*?|namespace)\s+([\w$]+)/gm;
+const EXPORTED_MODULE_RE = /^\s*export\s+(?:type\s+)?\*\s+as\s+([\w$]+)/gm;
+const EXPORT_LIST_RE = /^\s*export\s+(?:type\s+)?\{([^}]*)\}/gm;
+
+const writtenExports = (srcDir: string): ReadonlySet<string> => {
+	const names = new Set<string>();
+	for (const file of readdirSync(srcDir, { recursive: true, encoding: "utf8" })) {
+		if (!/\.[cm]?tsx?$/.test(file)) continue;
+		const source = readFileSync(join(srcDir, file), "utf8");
+		for (const pattern of [EXPORTED_DECLARATION_RE, EXPORTED_MODULE_RE]) {
+			for (const [, name] of source.matchAll(pattern)) names.add(name);
+		}
+		for (const [, list] of source.matchAll(EXPORT_LIST_RE)) {
+			// The exported name is the last word of `Name`, `type Name` and `local as Name`.
+			for (const item of list.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, "").split(","))
+				names.add(item.trim().split(/\s+/).at(-1) ?? "");
+		}
+	}
+	return names;
+};
+
+const exportedNames = (pkg: Pkg): ((name: string) => string) => {
+	let written: ReadonlySet<string> | undefined;
+	return (name) => {
+		const [, original] = /^(.+)_[2-9]$/.exec(name) ?? [];
+		if (original === undefined || !existsSync(pkg.srcDir)) return name;
+		written ??= writtenExports(pkg.srcDir);
+		return written.has(name) ? name : original;
+	};
+};
+
+// The modules a source file exports as namespaces, by name. The model has no
+// comment for such a namespace, so its purpose is read from the source: the
+// module's `@packageDocumentation`, else a comment on the export itself. One form
+// is read, `export * as X from "./X.js"` in the file the manifest names for the
+// entry point (or in the module that holds a nested one). A module exported as
+// `import * as X` and `export { X }`, by `export type * as X` or through an
+// `export * from` gets no purpose from here.
+interface ModuleExport {
+	readonly file: string | undefined;
+	readonly doc: string | undefined;
+}
+
+const MODULE_EXPORT_RE = /(\/\*\*(?:(?!\*\/)[\s\S])*\*\/)?\s*export\s+\*\s+as\s+([\w$]+)\s+from\s*["']([^"']+)["']/g;
+const PACKAGE_DOC = "@packageDocumentation";
+
+const moduleExportsOf = (file: string | undefined): ReadonlyMap<string, ModuleExport> => {
+	if (file === undefined || !existsSync(file)) return new Map();
+	return new Map(
+		[...readFileSync(file, "utf8").matchAll(MODULE_EXPORT_RE)].map(([, comment, name, specifier]) => {
+			const base = resolve(dirname(file), specifier.replace(/\.js$/, ""));
+			const module = [`${base}.ts`, `${base}.tsx`].find((path) => existsSync(path));
+			const comments = module === undefined ? [] : (readFileSync(module, "utf8").match(/\/\*\*[\s\S]*?\*\//g) ?? []);
+			// The first export's comment may be the file's own.
+			const own = comment?.includes(PACKAGE_DOC) ? undefined : comment;
+			const doc = comments.find((text) => text.includes(PACKAGE_DOC)) ?? own;
+			return [name, { file: module, doc: doc?.replace(PACKAGE_DOC, "").replace(/\s*\*\/$/, "") }];
+		}),
+	);
+};
+
+// A list of items one entry point holds, at its top level or in one of its
+// namespaces, with the source file that exports them.
+interface Scope {
+	readonly entry: string;
+	readonly file: string | undefined;
+	readonly members: readonly ApiMember[];
+}
+
+interface Slot {
+	readonly kinds: Set<string>;
+	readonly entries: Set<string>;
+	// The namespace's own members, for each entry point that exports it.
+	readonly scopes: Scope[];
+	doc: string | undefined;
+	// The first value declaration's comment: a schema const and its same-named
+	// type alias share a row, and the const is what a reader calls.
+	valueDoc: string | undefined;
+	moduleDoc: string | undefined;
+	isValue: boolean;
+	isListed: boolean;
+}
+
+// The rows of `scopes`, whose names start with `namespace` when they are the
+// members of one. A namespace's members follow it, and theirs get no rows.
+const rowsIn = (scopes: readonly Scope[], npmName: string, namespace?: string): Row[] => {
+	const byName = new Map<string, Slot>();
+	for (const { entry, file, members } of scopes) {
+		const modules = moduleExportsOf(members.some(({ kind }) => kind === "Namespace") ? file : undefined);
+		for (const member of members) {
 			if (isForgottenExport(member)) continue;
-			const slot = byName.get(member.name) ?? {
-				kinds: new Set<string>(),
+			const { name } = member;
+			const slot: Slot = byName.get(name) ?? {
+				kinds: new Set(),
+				entries: new Set(),
+				scopes: [],
 				doc: undefined,
 				valueDoc: undefined,
-				entries: new Set<string>(),
+				moduleDoc: undefined,
+				isValue: false,
+				isListed: false,
 			};
 			slot.kinds.add(member.kind);
-			if (slot.doc === undefined && member.docComment) slot.doc = member.docComment;
-			if (slot.valueDoc === undefined && member.docComment && VALUE_KINDS.has(member.kind)) {
-				slot.valueDoc = member.docComment;
+			slot.entries.add(entry);
+			slot.doc ??= member.docComment || undefined;
+			if (VALUE_KINDS.has(member.kind)) {
+				slot.valueDoc ??= member.docComment || undefined;
+				slot.isValue = true;
 			}
-			slot.entries.add(entryPoint.name);
-			byName.set(member.name, slot);
+			if (member.kind === "Namespace") {
+				const module = modules.get(name);
+				slot.moduleDoc ??= module?.doc;
+				const isValue = isValueNamespace(member);
+				slot.isValue ||= isValue;
+				// A declared namespace of types is one row, a module of types is not.
+				if (isValue || isModuleNamespace(member)) {
+					slot.isListed = true;
+					slot.scopes.push({ entry, file: module?.file, members: member.members ?? [] });
+				}
+			}
+			byName.set(name, slot);
 		}
 	}
 	// A class factory's synthesized base (`X_base` beside an exported `X`) is
@@ -341,20 +479,40 @@ const rowsOf = (modelPath: string, npmName: string): Row[] => {
 	}
 	return [...byName.entries()]
 		.sort(([a], [b]) => (a < b ? -1 : 1))
-		.map(([name, slot]) => {
-			const kinds = [...slot.kinds].sort((a, b) => KIND_ORDER.indexOf(a) - KIND_ORDER.indexOf(b));
+		.flatMap(([name, slot]) => {
 			// Root entry ("") always wins the qualifier: only a name confined to
 			// non-root entry points gets a derived "from `pkg/entry`" part.
 			const nonRootEntry = slot.entries.has("") ? undefined : [...slot.entries].sort()[0];
-			return {
-				name,
-				kinds,
-				purpose: summaryOf(slot.valueDoc ?? slot.doc),
-				required: kinds.some((kind) => VALUE_KINDS.has(kind)),
+			const row: Row = {
+				name: namespace === undefined ? name : `${namespace}.${name}`,
+				kinds: [...slot.kinds].sort((a, b) => KIND_ORDER.indexOf(a) - KIND_ORDER.indexOf(b)),
+				purpose: summaryOf(slot.valueDoc ?? slot.doc ?? slot.moduleDoc),
+				required: slot.isValue,
+				listed: slot.isListed,
+				member: namespace !== undefined,
 				...(nonRootEntry === undefined ? {} : { fromEntry: `from \`${npmName}/${nonRootEntry}\`` }),
 			};
+			return namespace === undefined ? [row, ...rowsIn(slot.scopes, npmName, name)] : [row];
 		});
 };
+
+const rowsOf = (pkg: Pkg): Row[] => {
+	const model = JSON.parse(readFileSync(pkg.modelPath, "utf8")) as { members: readonly ApiMember[] };
+	const exportedName = exportedNames(pkg);
+	const scopes = (model.members ?? []).map(({ name, members }) => {
+		const target = pkg.exports[name === "" ? "." : `./${name}`];
+		return {
+			entry: name,
+			file: typeof target === "string" ? resolve(dirname(pkg.srcDir), target) : undefined,
+			members: (members ?? []).map((member) => ({ ...member, name: exportedName(member.name) })),
+		};
+	});
+	return rowsIn(scopes, pkg.name);
+};
+
+// A namespace with no comment anywhere takes its annotation's purpose.
+const purposeOf = (row: Row, annotation: Annotation | undefined): string =>
+	row.purpose === "" && row.kinds.includes("Namespace") ? escapeCell(annotation?.purpose ?? "") : row.purpose;
 
 type Annotations = Record<string, Record<string, Annotation>>;
 
@@ -370,6 +528,12 @@ const readAnnotations = (path: string): Annotations => {
 	return normalized;
 };
 
+// `pkg.Name`, split at the first dot: the name of a namespace's member has its own.
+const splitTarget = (target: string): readonly [pkg: string, name: string] => {
+	const dot = target.indexOf(".");
+	return dot === -1 ? [target, ""] : [target.slice(0, dot), target.slice(dot + 1)];
+};
+
 interface NameOwner {
 	readonly dir: string;
 	readonly kinds: readonly string[];
@@ -381,7 +545,8 @@ const duplicateNames = (
 	const owners = new Map<string, NameOwner[]>();
 	for (const [dir, rows] of rowsByPkg) {
 		for (const row of rows) {
-			if (!row.kinds.some((kind) => DUPLICATE_KINDS.has(kind))) continue;
+			// A member is reached through its namespace, so only the namespace's name can collide.
+			if (row.member || !(row.listed || row.kinds.some((kind) => DUPLICATE_KINDS.has(kind)))) continue;
 			owners.set(row.name, [...(owners.get(row.name) ?? []), { dir, kinds: row.kinds }]);
 		}
 	}
@@ -419,8 +584,9 @@ const main = () => {
 	if (command === "check") {
 		for (const pkg of selected) {
 			for (const annotation of Object.values(annotations[pkg.dir] ?? {})) {
-				const targetPkg = annotation.implements?.split(".")[0];
-				if (targetPkg !== undefined && allPackages.some((candidate) => candidate.dir === targetPkg)) {
+				if (annotation.implements === undefined) continue;
+				const [targetPkg] = splitTarget(annotation.implements);
+				if (allPackages.some((candidate) => candidate.dir === targetPkg)) {
 					readDirs.add(targetPkg);
 				}
 			}
@@ -466,9 +632,7 @@ const main = () => {
 		);
 	}
 
-	const rowsByPkg = new Map(
-		packages.filter((pkg) => !unread.has(pkg.dir)).map((pkg) => [pkg.dir, rowsOf(pkg.modelPath, pkg.name)]),
-	);
+	const rowsByPkg = new Map(packages.filter((pkg) => !unread.has(pkg.dir)).map((pkg) => [pkg.dir, rowsOf(pkg)]));
 	// Names come from every manifest, not just the models read, so a
 	// cross-package link renders the same whichever packages a run selects.
 	const nameByDir = new Map(allPackages.map((pkg) => [pkg.dir, pkg.name]));
@@ -504,11 +668,18 @@ const main = () => {
 					console.error(`stale annotation: ${pkg}.${name} is no longer exported`);
 					failed = true;
 				}
+				if (
+					annotation.purpose !== undefined &&
+					rows.some((row) => row.name === name && !row.kinds.includes("Namespace"))
+				) {
+					console.error(`misplaced purpose: ${pkg}.${name} is no namespace, so its purpose is its TSDoc summary`);
+					failed = true;
+				}
 				if (annotation.implements) {
-					const [targetPkg, targetName] = annotation.implements.split(".");
-					if (unread.has(targetPkg ?? "")) continue;
-					const targetNames = rowsByPkg.get(targetPkg ?? "")?.map((row) => row.name);
-					if (!targetNames?.includes(targetName ?? "")) {
+					const [targetPkg, targetName] = splitTarget(annotation.implements);
+					if (unread.has(targetPkg)) continue;
+					const targetNames = rowsByPkg.get(targetPkg)?.map((row) => row.name);
+					if (!targetNames?.includes(targetName)) {
 						console.error(`dangling implements: ${pkg}.${name} -> ${annotation.implements}`);
 						failed = true;
 					}
@@ -517,19 +688,31 @@ const main = () => {
 		}
 		if (flags.get("require-intent") === true) {
 			let unannotated = 0;
+			let purposeless = 0;
 			for (const [pkg, rows] of rowsByPkg) {
 				if (!selectedDirs.has(pkg)) continue;
 				for (const row of rows) {
-					const intent = annotations[pkg]?.[row.name]?.intent;
-					if (row.required && (intent === undefined || intent.trim() === "")) {
+					const annotation = annotations[pkg]?.[row.name];
+					if (row.required && !row.member && (annotation?.intent ?? "").trim() === "") {
 						console.error(`missing intent annotation: ${pkg}.${row.name} (${row.kinds.join(" + ")})`);
 						unannotated++;
+					}
+					if ((row.member || row.listed) && purposeOf(row, annotation).trim() === "") {
+						console.error(`missing purpose: ${pkg}.${row.name} (${row.kinds.join(" + ")})`);
+						purposeless++;
 					}
 				}
 			}
 			if (unannotated > 0) {
 				console.error(`\n${unannotated} value-kind constructs lack an intent annotation.`);
 				console.error("Author them in plugin/scripts/construct-annotations.json (see .claude/skills/constructs).");
+				failed = true;
+			}
+			if (purposeless > 0) {
+				console.error(`\n${purposeless} namespaces or members of one have no purpose.`);
+				console.error(
+					"Give a member a TSDoc summary. A module's purpose is its @packageDocumentation comment, found only when the source exports it as `export * as X from \"./X.js\"`, not by `import * as X`, `export type * as X` or `export * from`. Otherwise give the namespace's annotation a `purpose`.",
+				);
 				failed = true;
 			}
 		}
@@ -565,7 +748,7 @@ const main = () => {
 			if (row.fromEntry) parts.push(row.fromEntry);
 			if (annotation?.intent) parts.push(annotation.intent);
 			if (annotation?.implements) {
-				const [targetPkg, targetName] = annotation.implements.split(".");
+				const [targetPkg, targetName] = splitTarget(annotation.implements);
 				parts.push(`implements \`${targetName}\` from \`${nameByDir.get(targetPkg) ?? targetPkg}\``);
 			}
 			for (const impl of implementedBy.get(`${pkg.dir}.${row.name}`) ?? []) {
@@ -574,8 +757,8 @@ const main = () => {
 			const cells = [
 				`\`${row.name}\``,
 				row.kinds.join(" + "),
-				row.purpose,
-				parts.join(" — ").replace(/\\/g, "\\\\").replace(/\|/g, "\\|"),
+				purposeOf(row, annotation),
+				escapeCell(parts.join(" — ")),
 			];
 			lines.push(`|${cells.map((cell) => (cell === "" ? " " : ` ${cell} `)).join("|")}|`);
 		}

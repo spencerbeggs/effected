@@ -43,10 +43,10 @@ sources:
     resource: ../../packages/telemetry/src/SpanVeil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 747022907c126d69
+    body: de471f618fb48fc6
 ---
 
 # @effected/commands
@@ -119,11 +119,11 @@ deleting that and porting `@effect/platform-node-shared`'s spawner
 directly into the package. The second attempt is the subtle one, and the
 reason the rule is phrased to cover implementation as well as invention.
 
-## Tier and dependencies
+## Dependencies and IO
 
-**Boundary tier**, and it stays there only because the workspaces edge
+`commands` stays free of the `workspaces` dependency tree only because the workspaces edge
 inverts — see
-[contract inversion is the default answer to a tier-dragging edge](../decisions/contract-inversion-default.md)
+[contract inversion is the default answer to a dependency-dragging edge](../decisions/contract-inversion-default.md)
 and [the commands-specific rationale](../decisions/commands-workspaces-edge-inverts.md).
 
 - `effect` is the only peer, and there are two regular dependencies, both
@@ -154,9 +154,9 @@ and [the commands-specific rationale](../decisions/commands-workspaces-edge-inve
 project-local binary (`pnpm exec`, `npx --no --`, `yarn exec`, `bun x
 --no-install`), which means knowing the workspace root and the package
 manager — both `@effected/workspaces`' knowledge, and `workspaces` is
-integrated tier. Taking that edge directly would drag this package to
+a much larger dependency tree. Taking that edge directly would give this package that tree
 integrated, and through the `@effected/npm` → `commands` edge would drag
-`npm`, `lockfiles` (pure) and `package-json` up a tier with it — four
+`npm`, `lockfiles` and `package-json` into the same dependency tree — four
 packages, including a pure one.
 
 So the contract inverts: `commands` declares `LocalExec` in
@@ -437,7 +437,7 @@ past the buffer and with a program that must end before its child does.
 
 One half of a detached child's lifecycle is deliberately not here:
 signalling a bare pid later. No handle survives an Actions `main` → `post`
-boundary, and it needs `node:process.kill`, which a boundary package may
+and it needs `node:process.kill`, which this package's main entry may
 not import. It belongs to `@effected/github-actions`, which is licensed for
 `node:` imports. Routing a detached child's output to a log file needs no
 member: core's `CommandOptions` takes a caller-owned descriptor for `stdin`,
@@ -843,8 +843,9 @@ that cannot start reported through `error`; a throw also reads as absence).
   `windowsVerbatimArguments` through for a `cmd.exe /d /s /c` argv),
   `nodeRunOnceHost` (all of these, with `Date.now`, an `Atomics.wait`
   sleep and a 96-bit `crypto.randomBytes` nonce), and `ModuleResolver`.
-  A type re-exported from both entries must not `{@link}` a symbol only
-  `.` exports. It is a subpath so its `node:` imports never reach `.`;
+  A type re-exported from both entries can `{@link}` a symbol only `.`
+  exports, because [the build checks links against one model of the whole
+  package](bundler.md#links-checked-against-the-finished-model). It is a subpath so its `node:` imports never reach `.`;
   `__test__/entrypoints.test.ts` pins that `.` reaches neither `node-sync`
   nor any `node:` import,[^entrypoints-test] per
   [the second-entrypoint decision](../decisions/second-published-entrypoint.md).
@@ -1323,9 +1324,8 @@ The stop of a timed-out or over-limit child is one more span at Debug,
 Build through `pnpm build --filter @effected/commands`, never the raw
 script. The bundler's default config carries the narrow `_base` suppression for the
 synthesized class-factory bases; never widen it. A genuine
-`ae-unresolved-link` warning is fixed, not suppressed: a schema-declared
-field and a shape-interface member are not `{@link}` targets, so spell them
-in backticks.
+`ae-unresolved-link` warning is fixed, not suppressed: correct the link, or
+spell the name in backticks.
 
 ## Consumers
 

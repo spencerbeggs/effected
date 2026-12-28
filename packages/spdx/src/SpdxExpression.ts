@@ -1,5 +1,10 @@
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Option, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import type { RawExpression, RawSimpleLicense } from "./internal/parser.js";
 import { parse as parseRaw } from "./internal/parser.js";
 import { InvalidSpdxExpressionError, License } from "./License.js";

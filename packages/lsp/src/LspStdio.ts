@@ -1,4 +1,8 @@
-import { Cause, Effect, Exit, References, Runtime } from "effect";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as References from "effect/References";
+import * as Runtime from "effect/Runtime";
 import { LaunchFailed } from "./internal/LaunchFailed.js";
 
 /**

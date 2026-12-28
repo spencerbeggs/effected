@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * A value handed to `Fingerprint` has no canonical JSON form, so it cannot be

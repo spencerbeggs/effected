@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import * as Option from "effect/Option";
 
 // GitHub's closing-keyword issue-reference grammar, as pure functions.
 //

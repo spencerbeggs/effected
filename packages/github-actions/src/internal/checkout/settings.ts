@@ -1,5 +1,7 @@
-import type { Schedule } from "effect";
-import { Effect, Option, Path } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as Schedule from "effect/Schedule";
 import type { GitHubContext } from "../../ActionEnvironment.js";
 import type { CheckoutAuth, CheckoutOptions, CheckoutRef } from "../../Checkout.js";
 import type { CheckoutUnsafePullRequestError } from "../../CheckoutError.js";

@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
 import { SemVer } from "@effected/semver";
+import { ModuleGraph } from "@effected/testing";
 import { Effect, Option, Result, Schema } from "effect";
 import { parseSync } from "oxc-parser";
 import type { DistributionError } from "../src/distribution.js";
@@ -600,7 +601,7 @@ describe("module isolation", () => {
 			for (const specifier of specifiers(file)) {
 				if (specifier.startsWith("."))
 					visit(path.posix.join(path.posix.dirname(file), specifier.replace(/\.js$/, ".ts")));
-				else packages.add(specifier);
+				else packages.add(ModuleGraph.foldCoreModule(specifier));
 			}
 		};
 		visit(entry);

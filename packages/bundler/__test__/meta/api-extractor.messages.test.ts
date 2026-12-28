@@ -5,7 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { ExtractorLogLevel } from "@microsoft/api-extractor";
-import { isForeignInputFileMessage, mapExtractorMessage, ownSourceInputFiles } from "../../src/meta/api-extractor.js";
+import {
+	isForeignInputFileMessage,
+	isRestatedMessage,
+	mapExtractorMessage,
+	ownSourceInputFiles,
+} from "../../src/meta/api-extractor.js";
 
 describe("mapExtractorMessage", () => {
 	it("maps a warning message and preserves the source location", () => {
@@ -137,5 +142,60 @@ describe("ownSourceInputFiles", () => {
 		const program = { getSourceFiles: () => files.map((fileName) => ({ fileName })) };
 		// Reported as the program names them, through the link, not as their realpaths.
 		assert.deepStrictEqual(ownSourceInputFiles(program, linkedCwd), [files[0], files[1]]);
+	});
+});
+
+describe("isRestatedMessage", () => {
+	const options = {
+		cwd: "/ws",
+		isSharedDeclaration: (file: string | undefined, local: string) =>
+			local === "Git" && (file === undefined || file === "/ws/src/testing.ts"),
+		isBaseConstant: (file: string, local: string) => file === "/ws/src/testing.ts" && local === "Fake_base",
+		isUnexportedDeclaration: (file: string, local: string) =>
+			file === "/ws/src/testing.ts" && ["Fake_base", "Local"].includes(local),
+	};
+	const forgotten = (name: string, sourceFilePath?: string) =>
+		({
+			messageId: "ae-forgotten-export",
+			text: `The symbol "${name}" needs to be exported by the entry point testing.d.ts`,
+			sourceFilePath,
+		}) as never;
+	const untagged = (name: string, sourceFilePath?: string) =>
+		({
+			messageId: "ae-missing-release-tag",
+			text: `"${name}" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)`,
+			sourceFilePath,
+		}) as never;
+
+	it("a forgotten name another entry exports is suppressed", () => {
+		assert.isTrue(isRestatedMessage(forgotten("Git", "/ws/src/testing.ts"), options));
+		// A relative path is the package's, and a message may name no file.
+		assert.isTrue(isRestatedMessage(forgotten("Git", "src/testing.ts"), options));
+		assert.isTrue(isRestatedMessage(forgotten("Git"), options));
+		assert.isFalse(isRestatedMessage(forgotten("Git", "/ws/src/other.ts"), options));
+	});
+
+	it("a genuinely forgotten name stays fatal", () => {
+		assert.isFalse(isRestatedMessage(forgotten("Local", "/ws/src/testing.ts"), options));
+		assert.isFalse(isRestatedMessage(forgotten("Local"), options));
+		// A rollup build answers none of the questions, so nothing is held back.
+		assert.isFalse(isRestatedMessage(forgotten("Git", "/ws/src/testing.ts"), { cwd: "/ws" }));
+		assert.isFalse(isRestatedMessage(untagged("Local", "/ws/src/testing.ts"), { cwd: "/ws" }));
+	});
+
+	it("a base constant's missing release tag is suppressed, another item's is not", () => {
+		assert.isTrue(isRestatedMessage(untagged("Fake_base", "/ws/src/testing.ts"), options));
+		assert.isTrue(isRestatedMessage(forgotten("Fake_base", "/ws/src/testing.ts"), options));
+		assert.isFalse(isRestatedMessage(untagged("fake", "/ws/src/testing.ts"), options));
+		// An unexported interface already has its `ae-forgotten-export`.
+		assert.isTrue(isRestatedMessage(untagged("Local", "/ws/src/testing.ts"), options));
+	});
+
+	it("reads no other message", () => {
+		const other = {
+			messageId: "ae-unresolved-link",
+			text: 'The symbol "Git" needs to be exported by the entry point x',
+		};
+		assert.isFalse(isRestatedMessage({ ...other, sourceFilePath: "/ws/src/testing.ts" } as never, options));
 	});
 });

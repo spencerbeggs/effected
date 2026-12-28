@@ -1,5 +1,6 @@
 import { DependencyField, DependencySpecifier } from "@effected/npm";
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { ImporterDependency } from "./ImporterDependency.js";
 import { DEP_TYPES } from "./internal/shared.js";
 import type { Lockfile } from "./Lockfile.js";

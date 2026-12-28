@@ -1,7 +1,7 @@
 // The one string-to-string redaction entry point for a remote positional.
 // Internal: not part of the package surface. Lives apart from `redact.ts`
 // because `GitRemote` imports that module, so folding this in would be a cycle.
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import { GitRemote } from "../GitRemote.js";
 import { MIN_SECRET_LENGTH, REDACTED, credentialSegments, maskUserinfoAnywhere } from "./redact.js";
 

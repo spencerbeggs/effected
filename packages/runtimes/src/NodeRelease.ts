@@ -1,8 +1,9 @@
 // A published Node.js release.
 
 import { SemVer } from "@effected/semver";
-import type { DateTime } from "effect";
-import { Option, Schema } from "effect";
+import type * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { NodePhase, NodeSchedule } from "./NodeSchedule.js";
 import { isLtsPhase } from "./NodeSchedule.js";
 

@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * The pnpm `catalogs:` record shape as it appears in `pnpm-lock.yaml`:

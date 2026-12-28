@@ -2,8 +2,14 @@
 // plugin). The one place `./ui` runs an effect itself; that is its whole purpose.
 
 import type * as Cli from "@effected/cli-kit";
-import type { Layer, Stream } from "effect";
-import { Deferred, Effect, Exit, Fiber, PubSub, Scope } from "effect";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import type * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
+import * as Scope from "effect/Scope";
+import type * as Stream from "effect/Stream";
 import type { LiveHandle, LiveOptions } from "./CliUiLive.js";
 import { live } from "./CliUiLive.js";
 

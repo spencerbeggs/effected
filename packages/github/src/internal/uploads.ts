@@ -8,7 +8,8 @@
 // methods` hard-codes the github.com host for this route and leaves GHES to
 // the caller, which is how a GHES client once sent its token to github.com.
 
-import type { Effect, Schema } from "effect";
+import type * as Effect from "effect/Effect";
+import type * as Schema from "effect/Schema";
 import type { GitHubError } from "../GitHubError.js";
 
 /** The upload host on github.com. @internal */

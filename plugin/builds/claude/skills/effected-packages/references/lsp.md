@@ -1,6 +1,6 @@
 # @effected/lsp
 
-Language Server Protocol base-protocol framing as pure functions, an `LspStdio` launcher for an Effect Language Server over stdio, plus a `./testing` subpath whose `LspProbe` proves a Language Server bin boots and whose `LspProcess` drives one frame by frame — the LSP twins of `@effected/mcp-kit`'s `McpStdio`, `McpProbe` and `McpProcess`. Tier: boundary. `effect` is the only peer, and the pure `@effected/telemetry` the only `@effected/*` edge — no `@effect/platform*` package, no `node:` import, no `process` read and no `console.*` call anywhere in `src/`. Not an LSP server framework: the message loop and every handler stay with whatever the consumer serves the protocol with (`vscode-languageserver` behind an Effect program is the expected subject).
+Language Server Protocol base-protocol framing as pure functions, an `LspStdio` launcher for an Effect Language Server over stdio, plus a `./testing` subpath whose `LspProbe` proves a Language Server bin boots and whose `LspProcess` drives one frame by frame — the LSP twins of `@effected/mcp-kit`'s `McpStdio`, `McpProbe` and `McpProcess`. `effect` is the only peer, and the pure `@effected/telemetry` the only `@effected/*` edge — no `@effect/platform*` package, no `node:` import, no `process` read and no `console.*` call anywhere in `src/`. Not an LSP server framework: the message loop and every handler stay with whatever the consumer serves the protocol with (`vscode-languageserver` behind an Effect program is the expected subject).
 
 ## Import
 

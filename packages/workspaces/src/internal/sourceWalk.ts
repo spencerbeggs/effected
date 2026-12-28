@@ -3,7 +3,10 @@
 // links, declaration files or what counts as a source file at all.
 
 import { sealSpan } from "@effected/telemetry";
-import { Effect, FileSystem, Option, Path } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 
 /** The file extensions a walk reads when the caller names none. */
 export const DEFAULT_EXTENSIONS: ReadonlyArray<string> = [".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"];

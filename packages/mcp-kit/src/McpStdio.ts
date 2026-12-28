@@ -1,7 +1,15 @@
-import type { Array as Arr, Scope, Stdio } from "effect";
-import { Cause, Context, Effect, Exit, Layer, References, Runtime } from "effect";
+import type * as Arr from "effect/Array";
 import type { McpSchema } from "effect/ai";
 import { McpProtocol, McpServer } from "effect/ai";
+import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as References from "effect/References";
+import * as Runtime from "effect/Runtime";
+import type * as Scope from "effect/Scope";
+import type * as Stdio from "effect/Stdio";
 import { LaunchFailed } from "./internal/LaunchFailed.js";
 import { makeGuardedStdio } from "./internal/StdinFrames.js";
 

@@ -1,17 +1,17 @@
 ---
 type: Module
 title: "@effected/yaml"
-description: Pure-tier YAML 1.2 parsing, editing, formatting and linting as Effect schemas, with a vendored engine and full per-node comment fidelity.
+description: YAML 1.2 parsing, editing, formatting and linting as Effect schemas, with a vendored engine and full per-node comment fidelity.
 status: stable
 x-okfit-kind: package
 resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 5e61ef9ecec4c159
+    body: 5a74eed8de74f880
 ---
 
 # @effected/yaml
@@ -41,9 +41,9 @@ convention](../conventions/format-package-convention.md) and [sync-primitive
 policy](../conventions/sync-primitive-policy.md), and is held to the [fidelity
 obligation](../decisions/format-fidelity-obligation.md).
 
-## Tier and dependencies
+## Dependencies and IO
 
-Pure tier, per [the tier taxonomy](../glossary/library-tier.md) — no IO
+No IO
 anywhere. Inputs are strings; outputs are values, documents, edits, streams
 or domain errors, and even the visitor streams are pure. `effect` is the only
 peer; no `@effect/platform*` or `node:` imports. The runtime dependencies are
@@ -168,8 +168,8 @@ re-exports; nothing else is public.
   materializer and `rules/` — one file per built-in lint rule.
 
 The engine is **vendored** — ported with attribution from the `yaml` package
-rather than taken as a runtime dependency. House policy for pure-tier format
-packages: a pure package owns its parser. Do not add `yaml` as a dependency.
+rather than taken as a runtime dependency. House policy for format
+packages: a format package owns its parser. Do not add `yaml` as a dependency.
 
 ### Explicit keys in compact position
 
@@ -473,7 +473,7 @@ telemetry-agnostic.
 
 ## No services
 
-A pure-tier library needs none — class statics suffice, and a codec adapter
+A library with no IO needs none — class statics suffice, and a codec adapter
 is the consumer's layer. `src/` defines no `Context` and no `Layer`.
 `@effected/config-file`'s `ConfigCodec` interface is exactly the `Yaml`
 facade shape, so its `YamlCodec` adapter is one file; the codec lives there,
@@ -548,9 +548,9 @@ style already follows.
 Its full contract is [the lint interface](../interfaces/yaml-lint.md). Three
 things matter at this level:
 
-- It stays inside the pure tier. No file discovery, no config-file loading,
+- It does no IO. No file discovery, no config-file loading,
   no CLI, no autofix-to-disk — strings in, diagnostics or a fixed string out.
-  The runner is a consumer's tier.
+  The runner is the consumer's job.
 - It adds no parser. Rules read the one materialized token array, the
   composed document and the source lines; the engine tokenizes and composes
   once per run.

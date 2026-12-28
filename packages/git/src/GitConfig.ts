@@ -1,5 +1,8 @@
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Option, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { RawDiagnostic, RawEntry, RawParse, RawSection, Splice } from "./internal/config.js";
 import {
 	applySplice,

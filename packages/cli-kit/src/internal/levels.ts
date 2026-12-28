@@ -1,5 +1,6 @@
 import { TraceLevel } from "@effected/kit";
-import type { LogLevel, Option } from "effect";
+import type * as LogLevel from "effect/LogLevel";
+import type * as Option from "effect/Option";
 
 /**
  * The accepted spellings of a level, lower-cased, to the level they mean: `@effected/kit`'s `TraceLevel.spellings`, so

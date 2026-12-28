@@ -8,30 +8,29 @@ resource: ../../packages/spdx
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T19:24:10Z
 x-okfit-integrity:
   generated:
-    body: 447c7e908a927b9a
+    body: e40f555a0e2a8264
 ---
 
 # @effected/spdx
 
 `@effected/spdx` is SPDX license identifiers, exceptions and license
 expressions as Effect Schema classes: parse, validate and model the SPDX
-grammar, all pure. It follows the semver north star — a strict-grammar
-package whose class *is* the schema, with a catalog held as static data on
-its owning class — rather than the parse/edit/format shape of the kit's
-format packages.
+grammar, all pure. It is a strict-grammar package: the class *is* the schema,
+and a catalog is held as static data on its owning class. It does not have the
+parse/edit/format shape of the kit's format packages.
 
 Owning the grammar rather than depending on `spdx-expression-parse` is what
 keeps `@effected/package-json` free of a foreign CJS runtime edge, and
-therefore at boundary tier. That is the same move `@effected/toml` and
+therefore with no external runtime dependency. That is the same move `@effected/toml` and
 `@effected/glob` made: vendoring a grammar *is* the wrapper, under the
 kit's dependency policy.
 
-## Tier and dependencies
+## Dependencies and IO
 
-Pure tier, per [the tier taxonomy](../glossary/library-tier.md): no IO, no
+No IO, no
 services, no layers, no `R`. All inputs are strings, all outputs are values
 or typed errors. `effect` is the only peer, the one dependency is
 `@effected/telemetry` (which itself depends only on `effect`) and
@@ -195,9 +194,8 @@ produced. That shared tail is the invariant to preserve: three per-branch
 `WITH` checks is how the reference forms drifted from the id form in the
 first place.
 
-The `SpdxExpression` facade is an `as const` object, not a static class —
-a recorded holdout from the kit's static-class-conversion sweep rather than
-an oversight: the AST union already claims that name as a type alias, and a
+The `SpdxExpression` facade is an `as const` object, not a static class,
+because the AST union already claims that name as a type alias, and a
 type alias cannot merge with a class (only an interface can), so
 `export class SpdxExpression` would be a duplicate-identifier error. The
 cost is that the facade's member TSDoc is exposed to the `as const`
@@ -248,8 +246,8 @@ never on the known-good catalog at module load.
 `@effected/package-json` delegates core SPDX expression validity to this
 package and nothing more. It keeps its npm-specific special cases —
 `UNLICENSED` and `SEE LICENSE IN <file>` — because those are npm semantics,
-not SPDX. The `workspace:^` edge does not lift package-json's tier: an edge
-to a pure package leaves the boundary-tier consumer at boundary, exactly as
+not SPDX. The `workspace:^` edge adds nothing to package-json's install: an edge
+to a package with no external dependency costs a consumer nothing, exactly as
 its semver and npm edges do.
 
 ## Testing

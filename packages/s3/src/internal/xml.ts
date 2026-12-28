@@ -7,8 +7,9 @@
  *
  * @internal
  */
-import { Effect, Stream } from "effect";
+import * as Effect from "effect/Effect";
 import { Xml } from "effect/encoding";
+import * as Stream from "effect/Stream";
 
 /**
  * The decoder limits.

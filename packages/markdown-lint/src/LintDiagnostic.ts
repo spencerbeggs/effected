@@ -5,7 +5,7 @@
 // through `LintContext.diagnostic`, never by counting lines.
 
 import { MarkdownEdit } from "@effected/markdown";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 

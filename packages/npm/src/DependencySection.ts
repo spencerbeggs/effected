@@ -10,7 +10,7 @@
 // `KIND_TO_FIELD` is the single source of truth; the inverse is derived from it,
 // so the correspondence is written once.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * The short dependency kind: which dependency map an entry came from, named the

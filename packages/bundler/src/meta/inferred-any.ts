@@ -2,8 +2,11 @@ import { GlobPattern, GlobPatternOptions } from "@effected/glob";
 import type { DescendError } from "@effected/walker";
 import { descend } from "@effected/walker";
 import { decode } from "@jridgewell/sourcemap-codec";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Path, Result } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Result from "effect/Result";
 import type { Expression, Node, SourceFile, TypeNode } from "typescript/ast";
 import {
 	ModifierFlags,
@@ -143,7 +146,8 @@ const DECLARATIONS = Result.getOrThrow(
 	GlobPattern.compileResult("**/*.d.{ts,mts,cts}", GlobPatternOptions.make({ dot: true })),
 );
 
-interface DeclarationMap {
+/** The parts of a `.d.ts.map` a position is traced through. */
+export interface DeclarationMap {
 	readonly sources: ReadonlyArray<string>;
 	readonly sourceRoot?: string;
 	readonly mappings: string;
@@ -153,7 +157,7 @@ interface DeclarationMap {
  * The original position a declaration map gives a 0-based generated position: the last segment on the line that starts
  * at or before the column, or else the line's first segment. Undefined when the line has no sourced segment.
  */
-const originalPosition = (
+export const originalPosition = (
 	map: DeclarationMap,
 	line: number,
 	column: number,
@@ -179,15 +183,21 @@ const originalPosition = (
  * the `any` was written there; an export with no map back to a source is reported at its declaration, since nothing
  * shows the `any` was meant. A missing directory has none.
  *
+ * @param declarationsDir - The directory to scan, at any depth.
+ * @param options - `mappedOnly` skips what the declaration pass did not type, for a scan of a published directory: a
+ * declaration file with no map beside it, which was written by hand or only re-exports, and an export whose map names a
+ * source that does not exist, which was vendored with its map.
+ *
  * @internal
  */
 export const findInferredAnyExports: (
 	declarationsDir: string,
+	options?: { readonly mappedOnly?: boolean | undefined },
 ) => Effect.Effect<
 	ReadonlyArray<InferredAnyExport>,
 	DescendError | PlatformError.PlatformError,
 	FileSystem.FileSystem | Path.Path
-> = Effect.fnUntraced(function* (declarationsDir: string) {
+> = Effect.fnUntraced(function* (declarationsDir, options) {
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
 	const root = path.resolve(declarationsDir);
@@ -200,9 +210,9 @@ export const findInferredAnyExports: (
 		const exports = anyTypedExports(yield* fs.readFileString(dtsPath), dtsPath);
 		if (exports.length === 0) continue;
 		const mapPath = `${dtsPath}.map`;
-		const map = (yield* fs.exists(mapPath))
-			? (JSON.parse(yield* fs.readFileString(mapPath)) as DeclarationMap)
-			: undefined;
+		const mapped = yield* fs.exists(mapPath);
+		if (!mapped && options?.mappedOnly === true) continue;
+		const map = mapped ? (JSON.parse(yield* fs.readFileString(mapPath)) as DeclarationMap) : undefined;
 		const sources = new Map<string, string | undefined>();
 		const readSource = (file: string) =>
 			Effect.gen(function* () {
@@ -218,6 +228,8 @@ export const findInferredAnyExports: (
 					? undefined
 					: path.resolve(path.dirname(mapPath), map.sourceRoot ?? "", original.source);
 			const sourceText = sourceFile === undefined ? undefined : yield* readSource(sourceFile);
+			// A map that came with a vendored file: the pass's own lead to a source that is there.
+			if (options?.mappedOnly === true && sourceFile !== undefined && sourceText === undefined) continue;
 			if (
 				sourceFile !== undefined &&
 				sourceText !== undefined &&

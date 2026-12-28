@@ -6,7 +6,7 @@
 // Rules accrete here batch by batch; `indentation` lands last (see the
 // design doc).
 
-import type { Schema } from "effect";
+import type * as Schema from "effect/Schema";
 import type { YamlRule } from "../../YamlLintRule.js";
 import { colonSpacing, colonSpacingOptions } from "./colon-spacing.js";
 import { commentsSpacing, commentsSpacingOptions } from "./comments-spacing.js";

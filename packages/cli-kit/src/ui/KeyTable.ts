@@ -1,5 +1,5 @@
 import type * as Cli from "@effected/cli-kit";
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import { graphemes } from "../internal/displayWidth.js";
 import { inkModules } from "./internal/ink.js";
 import { useScreenGuard } from "./internal/ScreenContext.js";

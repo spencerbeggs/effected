@@ -1,6 +1,6 @@
 import type { ConfigCodec } from "@effected/config-file";
 import { Jsonc } from "@effected/jsonc";
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import { ConfigCodecError } from "./ConfigCodec.js";
 
 /**

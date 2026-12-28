@@ -1,4 +1,4 @@
-import { Predicate } from "effect";
+import * as Predicate from "effect/Predicate";
 
 /** How many nodes of a cause chain the walk reads before stopping, so a cyclic chain cannot spin. */
 const CAUSE_DEPTH = 8;

@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/testing"
-description: The workspace's private, never-published test kit — Depth, Corpus, Growth, SourceProcess, SpanCapture, MetricSnapshot, OtlpCapture, OtlpCollector, SpawnFaults, ModuleGraph and the assertSame and assertNotSame type assertions, the eleven primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime; SpanCapture, MetricSnapshot, OtlpCollector and the two type assertions reach consumers inlined into @effected/plugin/testing.
+description: The workspace's private, never-published test kit — Depth, Corpus, Growth, SourceProcess, SpanCapture, MetricSnapshot, OtlpCapture, OtlpCollector, SpawnFaults, ModuleGraph, BuiltDeclarations and the assertSame and assertNotSame type assertions, the twelve primitives the kit's own test files share — with zero @effected dependencies of any kind, placed outside the layering so no library can take it at runtime; SpanCapture, MetricSnapshot, OtlpCollector and the two type assertions reach consumers inlined into @effected/plugin/testing.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/testing
@@ -53,19 +53,20 @@ sources:
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T18:34:18Z
+  at: 2026-12-28T17:56:12Z
 x-okfit-integrity:
   generated:
-    body: 7cfc6af01df362c1
+    body: c38fa3da80940be0
 ---
 
 # @effected/testing
 
 `@effected/testing` is the workspace's private test kit, at
-`packages/testing`. It holds eleven primitives the kit's own test files
+`packages/testing`. It holds twelve primitives the kit's own test files
 share — `Depth`, `Corpus`, `Growth`, `SourceProcess`, `SpanCapture`,
 `MetricSnapshot`, `OtlpCapture`, `OtlpCollector`, `SpawnFaults`,
-`ModuleGraph` and `TypeEquality`'s `assertSame` and `assertNotSame` —
+`ModuleGraph`, `BuiltDeclarations` (from `./declarations`) and
+`TypeEquality`'s `assertSame` and `assertNotSame` —
 so that how much input a test reads, which part of a corpus it runs, how a
 scaling claim is measured, how a real child process runs a fixture over the
 sources, how a test reads the spans and the metrics an effect emitted,
@@ -99,8 +100,8 @@ exported-span and exported-log types it reads back) and the type assertions
 `assertSame` and `assertNotSame`, and the plugin's build inlines their code and
 declarations. There is one implementation of each, here, and
 `@effected/plugin/testing` is its only public door. `Depth`, `Corpus`,
-`Growth`, `SourceProcess`, `OtlpCapture`, `SpawnFaults` and `ModuleGraph`
-are not re-exported.
+`Growth`, `SourceProcess`, `OtlpCapture`, `SpawnFaults`, `ModuleGraph` and
+`BuiltDeclarations` are not re-exported.
 
 ## A build, for its declarations only
 
@@ -412,7 +413,12 @@ by `packages/testing/__test__/OtlpCollector.test.ts` over a real child
 `subpaths` tests share.[^module-graph-ts] `ModuleGraph.walk(entry, options?)`
 follows relative imports from a source or built entry and answers `{ modules,
 packages, imports }`: every module read (absolute paths, sorted), every bare
-specifier they load (sorted), and each module's own specifiers. Each file is
+specifier they load (sorted), and each module's own specifiers. In
+`packages` a core Effect module's subpath (`effect/Schema`: PascalCase, one
+segment deep) is reported as `effect` by `ModuleGraph.foldCoreModule`, so
+"reaches only effect" holds under
+[subpath imports](../conventions/effect-modules-by-subpath.md); a grouped
+subpath (`effect/http`) and `imports` stay as written. Each file is
 lexed first, with comments, strings, templates and regular-expression
 literals blanked, so a specifier quoted in a TSDoc example, a string or a
 comment is never an edge; a specifier is a literal after `from`, a
@@ -631,7 +637,7 @@ here.
 [^spawn-faults-ts]: `packages/testing/src/SpawnFaults.ts` —
     `dyingFinalizer`.
 [^module-graph-ts]: `packages/testing/src/ModuleGraph.ts` — `walk`,
-    `specifiers` and `files`.
+    `specifiers`, `foldCoreModule` and `files`.
 [^effected-toml]: `packages/testing/effected.toml` — `meta = false`.
 [^testing-turbo-json]: `packages/testing/turbo.json` — the `build` task's
     `inputs`.

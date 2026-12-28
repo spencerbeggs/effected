@@ -11,7 +11,8 @@
 // discipline (`Jsonc.schema` derives fresh caches per call).
 
 import { Jsonc } from "@effected/jsonc";
-import { Schema, SchemaTransformation } from "effect";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { CompilerOptions } from "./CompilerOptions.js";
 
 /**

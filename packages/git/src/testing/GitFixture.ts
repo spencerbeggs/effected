@@ -1,10 +1,17 @@
-// The recorder's signatures name `Git` and `GitShape` through the package's own name, so this entry's declarations
-// refer to the root's types instead of carrying a copy (`dtsExternals` in effected.toml); the runtime `Git` is local.
+// The recorder's signatures name `Git` and `GitShape` through the package's own name, and this entry's declarations
+// import the root's own modules, never a copy; the runtime `Git` is local.
 import type { GitRunOptions, Git as GitService, GitShape, GitUntrustedOptions } from "@effected/git";
 import { unveil, unveiled, veil } from "@effected/telemetry";
-import type { PlatformError, Scope } from "effect";
-import { Effect, FileSystem, Layer, Path, Predicate, Schema, Semaphore } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Predicate from "effect/Predicate";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import { Git } from "../Git.js";
 import { REPOSITORY_ENV_VARS } from "../internal/repositoryEnv.js";
 import type { Collected } from "../internal/run.js";

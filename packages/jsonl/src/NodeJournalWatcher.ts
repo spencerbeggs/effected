@@ -1,10 +1,16 @@
-// Root types are named through the package's own name, so the emitted node.d.ts imports them from "@effected/jsonl"
-// instead of carrying a copy a consumer's root layers could not satisfy.
+// Root types are named through the package's own name, and the emitted NodeJournalWatcher.d.ts imports the root's own
+// modules, so a consumer's root layers satisfy these signatures.
 
 import * as NFS from "node:fs";
 import type * as Jsonl from "@effected/jsonl";
-import type { Scope, Stream as StreamType } from "effect";
-import { Cause, Effect, Layer, PlatformError, Queue, Stream } from "effect";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as PlatformError from "effect/PlatformError";
+import * as Queue from "effect/Queue";
+import type * as Scope from "effect/Scope";
+import type * as StreamType from "effect/Stream";
+import * as Stream from "effect/Stream";
 import { JournalWatcher } from "./JournalWatcher.js";
 
 /** The `SystemErrorTag` an errno code maps to, after core's Node filesystem mapping. */

@@ -2,7 +2,9 @@
 // from the host disk, so the path must be the host's however the caller provides `FileSystem`.
 import { resolve } from "node:path";
 import { causeMessage, sealSpan } from "@effected/telemetry";
-import { Effect, Predicate, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 import { createJiti } from "jiti";
 import type { Plugin } from "rolldown";
 

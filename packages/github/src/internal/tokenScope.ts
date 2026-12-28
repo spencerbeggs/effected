@@ -1,4 +1,5 @@
-import { Hash, Result } from "effect";
+import * as Hash from "effect/Hash";
+import * as Result from "effect/Result";
 import type { PermissionLevel } from "../TokenPermissions.js";
 
 /** The fields of a token request that narrow the token. */

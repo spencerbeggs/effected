@@ -1,7 +1,8 @@
 import type { InvalidVersionError } from "@effected/semver";
 import { SemVer } from "@effected/semver";
 import type { WorkspacePackage } from "@effected/workspaces";
-import { Result, Schema } from "effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { BumpType } from "./BumpType.js";
 import type { ChangesetConfig } from "./ChangesetConfig.js";
 import type { AmbiguousPackageError, MissingPackageError } from "./errors.js";

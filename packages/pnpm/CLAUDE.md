@@ -2,7 +2,7 @@
 
 Everything pnpm owns alone: its settings catalog, versioning block, overrides grammar, workspace file editor and lockfile document, over the npm vocabulary it shares.
 
-**Boundary tier at the root:** peer-depends on `effect`, `@effected/npm` (`NpmConfig` is a nominal class that crosses into the caller's `NpmHttpClient` and `NpmRegistry`, so caller and package must share one copy) and `@effected/semver` (closing `@effected/npm`'s peer), depends on `@effected/glob`, `@effected/telemetry`, `@effected/walker` and `@effected/yaml`; the only IO is `PnpmSettings.load` and `PnpmNpmConfig.load`, through core `FileSystem`/`Path` in `R`, no `node:` import; `"sideEffects": false`.
+At the root it peer-depends on `effect`, `@effected/npm` (`NpmConfig` is a nominal class that crosses into the caller's `NpmHttpClient` and `NpmRegistry`, so caller and package must share one copy) and `@effected/semver` (closing `@effected/npm`'s peer), depends on `@effected/glob`, `@effected/source`, `@effected/telemetry`, `@effected/walker` and `@effected/yaml`; the only IO is `PnpmSettings.load` and `PnpmNpmConfig.load`, through core `FileSystem`/`Path` in `R`, no `node:` import; `"sideEffects": false`.
 Owner's rule: a concept that is one manager's alone lives in that manager's
 package; a concept shared by several lives in `@effected/npm`. Dependency
 direction: npm <- pnpm/bun <- lockfiles <- workspaces; this package never
@@ -24,8 +24,7 @@ The settings catalog ships from the `@effected/pnpm/settings` subpath
 (`src/settings.ts`: the `PnpmSettingsCatalog` facade with `entries` (pnpm 12), `byMajor` (12 and 13), `read`, `convertDeprecated`, and `workspaceFileSettings`/`isWorkspaceFileSetting` derived from `locations`, and `PnpmSetting`; the per-area entries live in `src/settings/internal/`, one file per docs page, plus `init.ts` and `ecosystems.ts` for the settings pnpm documents elsewhere. Every entry carries a plain-text `summary` beside pnpm's markdown `description`, held to its rules by `__test__/settings/presentation.test.ts`) and
 the root must never reach it — `entrypoints.test.ts` walks the source graph to
 pin that, over source and the built `index.js`, counting any `@effected/pnpm/*` self-import. The subpath imports root types through `@effected/pnpm` itself;
-`effected.toml` keeps that import external in the declarations with an
-`ae-forgotten-export` suppression scoped to `settings.d.ts`, made safe by
+per-module declarations, the kit default, declare them once, pinned by
 `__test__/settings/declarations.test.ts` over the built declarations.
 
 The catalog is held to two inventories, `__test__/fixtures/pnpm-12-settings.json`

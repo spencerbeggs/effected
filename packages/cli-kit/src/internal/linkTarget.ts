@@ -1,4 +1,4 @@
-import { String as Str } from "effect";
+import * as Str from "effect/String";
 
 // A lone surrogate makes `encodeURIComponent` throw, so `Str.toWellFormed` makes it U+FFFD first.
 

@@ -21,23 +21,24 @@ sources:
   - id: eventlog-session-auth
     resource: ../../.repos/effect/packages/effect/src/eventlog/EventLogSessionAuth.ts
     title: "Core's precedent for reading globalThis.crypto.subtle and failing when it is absent"
-  - id: build
-    resource: ../../packages/jwt/effected.toml
+  - id: declarations
+    resource: ../../effected.toml
+    title: "The kit's build defaults: declarations = modules"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 435d3eac4104a393
+    body: 23190e35feec5d5a
 ---
 
 # `@effected/jwt`
 
 `@effected/jwt` signs and verifies compact JWS tokens and validates JWT claims, imports signing and verification keys, and resolves verification keys from a remote JWKS. It exists because the kit's GitHub App authentication and GitHub Actions OIDC verification both need one shared token vocabulary. It is now a thin layer over core `effect/jose` (`Jws`, `Jwt`, `Jwk`, `Jwks`, `JoseError`) and, beneath it, `effect/crypto`'s `Signature` and `KeyFormat`: core does every signature, key import, segment codec and registered-claim check, and [what remains here](#kit-only-residue) is what core does not provide. The placement of those consumers is settled in [App auth lands in `@effected/github`](../decisions/app-auth-lands-in-github.md); how a key chooses its algorithm is settled in [the algorithm comes from the key](../decisions/jwt-algorithm-from-key.md).
 
-## Tier and dependencies
+## Dependencies and IO
 
-Boundary tier, which runs anywhere WebCrypto does: Node, browsers and Cloudflare workerd. There is no `node:` import under `src/`, because the consumer that motivated the package is a Cloudflare Workers GitHub App (savvy-web/silk-app) with no `node:crypto`. Its three runtime dependencies are [`@effected/telemetry`](telemetry.md), `@effected/crypto` and [`@effected/http`](http.md), none with a `node:` import, so the package still runs on workerd. `crypto` supplies `HttpRedaction`, through which `JwksResolver` keeps a fetch failure's `HttpClientError` cause without the request's credentials; `http` supplies `ResponseBody.readLimitedText`, which reads a discovery document or JWKS under the 1 MiB cap, refusing an oversized declared `content-length` before reading and stopping the stream at the cap. `peerDependencies` is `effect` alone.
+The package runs anywhere WebCrypto does: Node, browsers and Cloudflare workerd. There is no `node:` import under `src/`, because the consumer that motivated the package is a Cloudflare Workers GitHub App (savvy-web/silk-app) with no `node:crypto`. Its three runtime dependencies are [`@effected/telemetry`](telemetry.md), `@effected/crypto` and [`@effected/http`](http.md), none with a `node:` import, so the package still runs on workerd. `crypto` supplies `HttpRedaction`, through which `JwksResolver` keeps a fetch failure's `HttpClientError` cause without the request's credentials; `http` supplies `ResponseBody.readLimitedText`, which reads a discovery document or JWKS under the 1 MiB cap, refusing an oversized declared `content-length` before reading and stopping the stream at the cap. `peerDependencies` is `effect` alone.
 
 The package never touches `crypto.subtle`. Signing and verifying run on core's `Signature` service, which every signing or verifying operation (`Jws.sign`, `Jws.verify`, `Jwt.sign`, `Jwt.verify`, `JwtKey.generate`, `TestIssuer`) requires in `R` per [require services in `R`](../conventions/require-in-r-default.md); the application provides `Signature.layerWebCrypto` over `SecureRandom.layerWebCrypto` once at its edge. Key import (`JwtKey.fromPkcs8Pem`, `JwtKey.fromJwk`, and the resolver's imports) needs no service, because core imports on its `WebCrypto` reference. There is no `unsupportedRuntime` reason: the package no longer acquires WebCrypto itself, so a runtime without it fails inside core's layer or import instead.
 
@@ -103,17 +104,12 @@ an answer counts in `effected.jwt.verify.outcomes`, tagged by a closed
 
 `./testing` exports `TestIssuer`: a generated key pair with a signer, and an in-memory `HttpClient` serving the issuer's discovery document and JWKS, so a consumer test verifies through the real `JwksResolver` with no network. `TestIssuer.rotate` adds a key under a new `kid`, served alongside the earlier ones; the resolver's refetch interval still applies, so a test under `TestClock` advances it before verifying with the new key. The issuer must be `https:` or a localhost `http:` URL, because the resolver refuses any other.
 
-`src/TestIssuer.ts` names root types through a type-only `import type * as Root from "@effected/jwt"` self-reference and imports runtime values relatively, the [`@effected/images`](images.md) pattern, with `dtsExternals` set. The build emits one module per source file, so `TestIssuer` uses the root's own classes rather than copies. The bundler's second API Extractor pass maps the self-reference to the root's built declarations rather than into `src`, so it neither crashes nor reports `ae-wrong-input-file-type` (the failure [the self-reference gotcha](../gotchas/self-reference-api-extractor-pass-looks-clean-when-it-crashes.md) describes). The prod build settles with zero warnings, and the pass is proven to run: emptying the second pattern below brings back all seventeen `ae-forgotten-export` warnings for `testing.d.ts`.[^build]
+`src/TestIssuer.ts` names root types through a type-only `import type * as Root from "@effected/jwt"` self-reference and imports runtime values relatively, the [`@effected/images`](images.md) pattern. The build emits one module per source file, JavaScript and declarations alike, so `TestIssuer` uses the root's own classes rather than copies: the emitted `TestIssuer.d.ts` imports `./JwksResolver.js`.[^declarations] The package has no `effected.toml`, since [per-module declarations](../decisions/per-module-declarations-are-the-kit-default.md) are the kit default.
 
-The suppression list in `effected.toml` is exactly two entries, both `ae-forgotten-export`:
-
-- the house `_base` pattern, for the heritage types Effect's class factories synthesize;
-- the self-reference names, matched only for `testing.d.ts`: `Root` itself and the sixteen root symbols `TestIssuer`'s signatures reach transitively (`CachedJwks`, `DecodedJws`, `JoseHeader`, `Jwk`, `Jwks`, `JwksResolver`, `JwksResolverOptions`, `JwksResolverShape`, `JwksStore`, `JwksStoreShape`, `JwtAlgorithm`, `JwtError`, `JwtErrorReason`, `SigningKey`, `VerificationKey`, `VerifyOptions`), every one exported by the root entry point.
-
-`issues.json` lists only `Root` in its suppressed bucket: the sixteen root symbols, which arrive with no file or line, are suppressed without being recorded there, so read the suppression's reach from the control above, not from that count. Dropping any name from the second pattern brings its warning back, so a genuinely forgotten export from either entry point still fails the build. Whether a second entrypoint is warranted follows [the measured-cost rule](../decisions/second-published-entrypoint.md).
+A clean build reports zero warnings. `issues.json`'s `suppressed` bucket lists the root types that `testing.d.ts` names and does not export (`JwksResolver`, `JwtError` and the types they reach). The build records those itself, with no suppression rule, because the root exports each one. A type that no entry exports still fails under CI. Whether a second entrypoint is warranted follows [the measured-cost rule](../decisions/second-published-entrypoint.md).
 
 ## Consumers
 
 [`@effected/github`](github.md) takes a regular dependency on this package for GitHub App authentication and Actions OIDC verification. The first external consumer is savvy-web/silk-app. The issues driving the work are 768 (the two JWT halves), 970 (the installation token store), 975 (additive `Installation` fields) and 827 (`GitHubError.fromResponse`).
 
-[^build]: `packages/jwt/effected.toml`, whose comments state the suppression's scope; the gate's result is `packages/jwt/dist/prod/issues.json` after a build (zero warnings, four suppressed: three `_base` entries and `Root`).
+[^declarations]: `effected.toml`, the workspace root's `[package.build]` table.

@@ -1,5 +1,7 @@
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Path } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import type { AtomicFileBytesStep, AtomicFileReadBytesOptions } from "../../AtomicFileRead.js";
 import { AtomicFileBytesError, AtomicFileNotRegularError } from "../../AtomicFileRead.js";
 import type { Capped } from "./cappedRead.js";

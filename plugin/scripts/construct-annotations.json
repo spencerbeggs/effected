@@ -50,6 +50,7 @@
 		"ConfigValidator": "fast-fail structural check of a resolved build config",
 		"CopyEntry": "copy non-module assets into the published package, ship json schemas or data files beside the build",
 		"DEFAULT_EXE_NODE_VERSION": "node runtime version embedded in a single-executable binary by default",
+		"DeclarationsMode": "declaration layout choices, rolled up per entry or one .d.ts per module",
 		"DiagnosticEntry": "one captured warning or error, tsdown, rolldown, api extractor or config",
 		"EffectedConfig": "decoded effected.toml document, typed build config",
 		"EffectedConfigError": "effected.toml unreadable, unparseable, undecodable, or its workspace undiscoverable",
@@ -1674,7 +1675,9 @@
 		"LineIndex": "convert offset to line and character, lsp position, count lines, line start end",
 		"LineDiff": "diff two texts line by line, hunks with context, plain values, unified diff",
 		"LineSplitter": "split a stream of text or bytes into lines, bounded line length, max line bytes, truncate or drop a long line",
-		"TerminalText": "escape control and bidi characters in untrusted text, terminal-safe text, control character class, json escape"
+		"TerminalText": "escape control and bidi characters in untrusted text, terminal-safe text, control character class, json escape",
+		"ByteOrderMark": "detect, strip or restore a UTF-8 byte order mark, BOM, U+FEFF, text or bytes",
+		"LineEnding": "detect a document's line ending, CRLF or LF, normalize or convert line breaks, EOL"
 	},
 	"spdx": {
 		"AndNode": "spdx AND compound expression node, conjunction of two license expressions",

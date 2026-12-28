@@ -6,11 +6,11 @@ The two are genuinely different services, not one with a flag: an evicted cache 
 
 **Design doc:** `@./okf/modules/store.md` — load before changing the service shapes, the error model or the migration engine.
 
-## Tier: integrated
+## Dependencies and IO
 
-**Integrated tier**, and the only package in the repo that is. `peerDependencies` is `effect` alone; `dependencies` is `@effect/sql-sqlite-node` (`catalog:effected`), which is precisely what makes store tier 3, and the pure `@effected/telemetry` (`causeMessage`). Its only peer is `effect`, which store already declares, so the peer closure is complete by construction.
+The only package in the repo that carries a SQLite driver. `peerDependencies` is `effect` alone; `dependencies` is `@effect/sql-sqlite-node` (`catalog:effected`), and the pure `@effected/telemetry` (`causeMessage`). Its only peer is `effect`, which store already declares, so the peer closure is complete by construction.
 
-Consumers of store are tier 3 by [R2](../../okf/conventions/dependency-policy.md#r2--tier-3-propagates). That is *why* the SQLite services were split out of `@effected/xdg` — so xdg stays boundary tier. Do not let store's dependency leak upward: no store type signature exposes a `SqliteClient` type, the driver appears only inside `layerSqlite`/`layerTest`, and it must stay that way.
+Consumers of store install the driver too, by [R2](../../okf/conventions/dependency-policy.md#r2-an-external-dependency-propagates). That is *why* the SQLite services were split out of `@effected/xdg` — so xdg carries no driver. Do not let store's dependency leak upward: no store type signature exposes a `SqliteClient` type, the driver appears only inside `layerSqlite`/`layerTest`, and it must stay that way.
 
 ## The v4 SQL facts (easy to get wrong)
 

@@ -1,5 +1,6 @@
-import type { Brand } from "effect";
-import { Schema, SchemaTransformation } from "effect";
+import type * as Brand from "effect/Brand";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 /**
  * A SHA-256 digest as 64 hexadecimal digits in lower case, with no algorithm

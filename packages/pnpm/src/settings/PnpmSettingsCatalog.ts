@@ -1,6 +1,7 @@
 import type { PeerDependencyRules, PnpmSettings, PnpmSettingsError, VersioningConfig } from "@effected/pnpm";
 import type { SemVer } from "@effected/semver";
-import type { Option, Result } from "effect";
+import type * as Option from "effect/Option";
+import type * as Result from "effect/Result";
 import { build } from "./internal/build.js";
 import { cli } from "./internal/cli.js";
 import { convertDeprecated } from "./internal/convert.js";

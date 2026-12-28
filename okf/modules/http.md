@@ -40,10 +40,10 @@ sources:
     resource: ../decisions/outbound-http-helpers-in-http.md
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T20:44:03Z
 x-okfit-integrity:
   generated:
-    body: 93b98d0aba507957
+    body: 5ed4fc59d184303b
 ---
 
 # `@effected/http`
@@ -54,9 +54,9 @@ x-okfit-integrity:
 
 `@effected/http` reads an HTTP message body whole while refusing one past a byte cap. It exists because core's client reads a response body (`text`, `json`, `arrayBuffer`) with no limit, and core's `HttpIncomingMessage.MaxBodySize` is read only on the server side (`HttpServerRequest`, multipart, the decompression middleware, `OtlpProxy`), never by `HttpClientResponse`.[^core-incoming-message][^core-client-response] So every kit package that fetches untrusted bytes wrote its own streamed cap: `jwt`'s `JwksResolver` (1 MiB, a declared `content-length` refused early) and `runtimes`' `RuntimeChecksum` (64 KiB), and `savvy-web/silk-action` needed the same for tool downloads.[^issue]
 
-## Tier and dependencies
+## Dependencies and IO
 
-Boundary tier: it reads a message's body stream, so it does IO through core contracts, but it requires nothing in `R`. There is no `node:` import under `src/`, so it runs on Node, browsers and Cloudflare workerd, which [`jwt`](jwt.md) needs; the root entrypoint test walks every reachable module for a `node:` specifier. `peerDependencies` is `effect` alone, and the one runtime dependency is [`@effected/telemetry`](telemetry.md) (pure, on `effect` alone), for the span veil, which keeps it in the low kit layer beside `crypto` and `files`. A consumer takes it as a regular dependency: it holds no service and no shared instance, so nothing about it needs a peer.[^owner]
+It reads a message's body stream, so it does IO through core contracts, but it requires nothing in `R`. There is no `node:` import under `src/`, so it runs on Node, browsers and Cloudflare workerd, which [`jwt`](jwt.md) needs; the root entrypoint test walks every reachable module for a `node:` specifier. `peerDependencies` is `effect` alone, and the one runtime dependency is [`@effected/telemetry`](telemetry.md) (pure, on `effect` alone), for the span veil, which keeps it in the low kit layer beside `crypto` and `files`. A consumer takes it as a regular dependency: it holds no service and no shared instance, so nothing about it needs a peer.[^owner]
 
 ## Outbound HTTP metrics and trace context
 
@@ -112,7 +112,7 @@ Each public read is an `Effect.fn` span at the default level, `effected.http.Res
 - [`jwt`](jwt.md): `JwksResolver` reads a discovery document and a JWKS through `readLimitedText` under a 1 MiB cap, mapping both errors onto `JwtError` reason `jwksFetch`.
 - [`runtimes`](runtimes.md): `RuntimeChecksum` reads a checksum file through `readLimitedText` under a 64 KiB cap, mapping `HttpBodyTooLargeError` onto `ChecksumFetchError` reason `too-large`, the stream's `HttpClientError` onto `network`, and `HttpBodyDecodeError` onto a `malformed` `ChecksumFileError`.
 - `savvy-web/silk-action`: tool downloads.
-- `HttpMetrics` and `HttpTracing`: [`github`](github.md) (`instrumentWithBody`, retries), [`github-actions`](github-actions.md) (`instrument`, retries), [`jwt`](jwt.md), [`npm`](npm.md), [`s3`](s3.md) and [`runtimes`](runtimes.md) (`instrument`, retries in `runtimes`).
+- `HttpMetrics` and `HttpTracing`: [`github`](github.md) (`instrumentWithBody`, retries), [`github-actions`](github-actions.md) (`instrument`, retries), [`jwt`](jwt.md), [`npm`](npm.md), [`s3`](s3.md), [`sbom`](sbom.md) and [`runtimes`](runtimes.md) (`instrument`, retries in `runtimes`).
 
 [^issue]: <https://github.com/spencerbeggs/effected/issues/1699>
 [^owner]: conversation with the repository owner

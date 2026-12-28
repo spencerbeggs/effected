@@ -1,5 +1,5 @@
-import type { JsonSchema } from "effect";
-import { Result } from "effect";
+import type * as JsonSchema from "effect/JsonSchema";
+import * as Result from "effect/Result";
 import { ToolFailure } from "./ToolFailure.js";
 
 /**

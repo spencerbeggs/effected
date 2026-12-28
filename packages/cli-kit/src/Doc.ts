@@ -1,5 +1,6 @@
 import type { Audience, TerminalEnv } from "@effected/env";
-import { Console, Effect } from "effect";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
 import type { CliLinks } from "./CliLinks.js";
 import type { CliTheme } from "./CliTheme.js";
 import type { EscapePolicy, InvisiblePolicy, SanitizeOptions, SpacePolicy } from "./Fmt.js";

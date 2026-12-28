@@ -7,6 +7,7 @@
 
 import type { List, ListItem, MarkdownNode } from "@effected/markdown";
 import type * as Lint from "@effected/markdown-lint";
+import { LineEnding } from "@effected/source";
 import {
 	blockQuotePrefixText,
 	flowNodesWithAncestors,
@@ -15,7 +16,6 @@ import {
 	lastContentLine,
 } from "../internal/containers.js";
 import { directiveLines } from "../internal/directives.js";
-import { preferredLineEnding } from "../internal/line-endings.js";
 import type { LineRange } from "../internal/lines.js";
 import { contentLine, errorContext, isBlankLine } from "../internal/lines.js";
 import { inMathBlock, mathFlowBlocks } from "../internal/math-flow.js";
@@ -104,7 +104,7 @@ export const MD032: Lint.LintRule = LintRule.make({
 	tags: ["bullet", "ul", "ol", "blank_lines"],
 	information: "https://github.com/DavidAnson/markdownlint/blob/v0.42.2/doc/md032.md",
 	check: (context, report) => {
-		const lineEnding = preferredLineEnding(context.source);
+		const lineEnding = LineEnding.detect(context.source);
 		const math = mathFlowBlocks(context);
 		for (const { node, ancestors } of flowNodesWithAncestors(context, new Set(["list"]))) {
 			const list = node as List;

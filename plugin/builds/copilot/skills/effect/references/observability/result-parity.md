@@ -30,8 +30,8 @@ the *Effect* surface.
    diverge:
 
    ```ts
-   static parseResult(text: string): Result.Result<unknown, ParseError> { ... }
-   static parse = Effect.fn("Fmt.parse")((text: string) => Effect.fromResult(Fmt.parseResult(text)))
+   export const parseResult = (text: string): Result.Result<unknown, ParseError> => ...
+   export const parse = Effect.fn("Fmt.parse")((text: string) => Effect.fromResult(parseResult(text)))
    ```
 
 2. The sync variant's TSDoc points Effect consumers at the spanned variant.

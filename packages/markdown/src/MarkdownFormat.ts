@@ -30,7 +30,9 @@
 // imports the engine.
 
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { contentStart as documentStart } from "./internal/preprocess.js";
 import { Markdown, MarkdownDialect, MarkdownParseOptions } from "./Markdown.js";
 import type { MarkdownDocument } from "./MarkdownDocument.js";

@@ -1,7 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
 import { StandardTags } from "@microsoft/tsdoc";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Path } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import type { TsdocOptions } from "./config.js";
 
 const TSDOC_SCHEMA = "https://developer.microsoft.com/json-schemas/tsdoc/v0/tsdoc.schema.json";

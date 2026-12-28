@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import * as Option from "effect/Option";
 
 /**
  * Which path syntax {@link LspUri} reads and writes: `"posix"` (`/home/a`)

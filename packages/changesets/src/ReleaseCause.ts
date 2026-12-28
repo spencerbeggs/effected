@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * Why a release is in a plan, pnpm's `ReleaseCause`

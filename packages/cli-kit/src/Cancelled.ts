@@ -1,4 +1,5 @@
-import { Runtime, Schema } from "effect";
+import * as Runtime from "effect/Runtime";
+import * as Schema from "effect/Schema";
 
 /**
  * A person backed out of an interactive prompt: they pressed escape, or the

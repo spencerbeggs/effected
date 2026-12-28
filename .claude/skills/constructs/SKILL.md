@@ -1,6 +1,6 @@
 ---
 name: constructs
-description: Use when maintaining the generated construct index at plugin/skills/effected-packages/references/constructs/ — regenerating it after a package's exports change, authoring intent annotations for new value-kind exports, or repairing a construct-index.bats failure (drift, stale annotation, missing intent). The index is generated; never hand-edit it.
+description: Use when maintaining the generated construct index at plugin/skills/effected-packages/references/constructs/ — regenerating it after a package's exports change, authoring intent annotations for new value-kind exports, or repairing a construct-index.bats failure (drift, stale annotation, missing intent, missing purpose). The index is generated; never hand-edit it.
 ---
 
 # Maintaining the construct index
@@ -16,7 +16,7 @@ source itself, then regeneration.
 `plugin/__test__/construct-index-repo.bats` enforces three things: the committed
 files match a fresh regeneration, no annotation names a construct that no
 longer exists, and every value-kind export (Class / Variable / Function /
-Enum) carries an intent annotation. Interfaces and type aliases ride on their
+Enum, or a namespace that holds one) carries an intent annotation. Interfaces and type aliases ride on their
 TSDoc summary; annotating them is optional.
 
 `check` also fails with `duplicate export name` for a name two or more
@@ -26,11 +26,29 @@ generator, with its packages and a reason, only when the sharing is
 deliberate, such as `@effected/plugin` re-exporting a new schemastore type.
 An `--only` run compares only the packages it reads.
 
-**Rows are an entry point's top-level exports only.** A class's static
-members (`MemoryFileSystem.layerSpied`, say) get no row of their own, so
-`check --require-intent` never asks for them and a grep of the index never
-finds one by name. To make a new static searchable, widen the owning class's
-intent annotation with the static's verbs and objects, then regenerate.
+**Rows are an entry point's top-level exports, and the members of its
+namespaces.** A class's static members (`MemoryFileSystem.layerSpied`, say)
+get no row of their own, so `check --require-intent` never asks for them and a
+grep of the index never finds one by name. To make a new static searchable,
+widen the owning class's intent annotation with the static's verbs and
+objects, then regenerate.
+
+**A module exported as a namespace always lists its members.**
+`export * as File from "./File.js"` gives a row `File` and one row per member,
+`File.read`. A namespace written with the `namespace` keyword does so only when
+it holds a value; one of types alone keeps a single row. What each row needs:
+
+| Row | Intent | Purpose |
+| --- | --- | --- |
+| a namespace that holds a value | required | required |
+| a module namespace of types alone | optional | required |
+| a member of either | optional | required: its own TSDoc summary |
+| a declared namespace of types alone | optional | not checked |
+
+A namespace's purpose is its module's `@packageDocumentation` summary, else the
+comment on the `export * as` line, else the annotation's `purpose` field. Write
+the module comment first; the field is for a namespace whose source you cannot
+document.
 
 ## The loop
 
@@ -103,10 +121,19 @@ intent annotation with the static's verbs and objects, then regenerate.
   "<OtherName>": {
    "intent": "intent keywords",
    "implements": "<packageDir>.<ContractName>"
-  }
+  },
+  "<Namespace>": {
+   "intent": "intent keywords",
+   "purpose": "one sentence, only when its module has no comment"
+  },
+  "<Namespace>.<member>": "intent keywords for one member"
  }
 }
 ```
+
+A namespace's member is keyed by its dotted name, and `implements` can name one:
+`"<packageDir>.<Namespace>.<member>"`. `purpose` is accepted on a namespace
+alone.
 
 `implements` is single-sided: annotate only the implementing construct; the
 generator inverts the link so the contract's row says "implemented by …" and
@@ -153,6 +180,11 @@ misses documented in #188). Rules:
   every `implements` target, not just staleness of the annotated name itself.
 - "missing intent annotation" — a new value-kind export landed: author it
   (rules above), regenerate.
+- "missing purpose" — a namespace or one of its members has no TSDoc summary:
+  write the module's `@packageDocumentation` block or the member's comment,
+  rebuild the package, regenerate.
+- "misplaced purpose" — a `purpose` field sits on a construct that is no
+  namespace: delete it and write the construct's TSDoc summary.
 - "build first" (exit 2) — the doc models are missing: `pnpm build`, then
   rerun.
 - "stale doc model" (exit 3) — a package's `src/` is newer than its model:

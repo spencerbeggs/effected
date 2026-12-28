@@ -1,6 +1,9 @@
 import { sealSpan } from "@effected/telemetry";
-import type { Scope } from "effect";
-import { Duration, Effect, Schema, Semaphore } from "effect";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 
 /**
  * {@link Exclusive.run}'s required options.

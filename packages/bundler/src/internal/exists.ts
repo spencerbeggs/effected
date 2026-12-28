@@ -1,4 +1,5 @@
-import { Effect, FileSystem } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 
 /**
  * Whether a path exists, with `existsSync`'s semantics: every error reads as absent. `FileSystem.exists` answers

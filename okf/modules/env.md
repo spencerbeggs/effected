@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/env"
-description: The boundary package that detects who is running a program and in what terminal — agent, CI and its run, session, colour level, hyperlink support and width — through Config, and reads shell export files in one strict dialect, with no node imports and no import-time reads.
+description: The package that detects who is running a program and in what terminal — agent, CI and its run, session, colour level, hyperlink support and width — through Config, and reads shell export files in one strict dialect, with no node imports and no import-time reads.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/env
@@ -13,10 +13,10 @@ sources:
     title: "env purity: no process read, node: import, platform or kit import, or console write in src"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 x-okfit-integrity:
   generated:
-    body: 925e885b2eb26a33
+    body: 530f8262379064d7
 ---
 
 # @effected/env
@@ -25,7 +25,7 @@ x-okfit-integrity:
 running this* and *what can the terminal do*.[^boundary-test] Beside them it
 reads and writes shell export files (`ShellExports`), the form a session
 environment is handed between processes in.
-It is a [boundary-tier](../glossary/library-tier.md) package with `effect` as
+It has `effect` as
 its only peer, `@effected/telemetry` its only runtime dependency, no `node:` import, and nothing read at import time. Every
 environment variable goes through `Config`, so a test controls it. Each
 service is a `Context.Service` class with a static `layer` and `layerTest`;

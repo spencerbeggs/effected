@@ -2,7 +2,7 @@
 
 import { Fmt } from "@effected/cli-kit";
 import type { BuildIssues, BuildProgress, BuildRunResult } from "@effected/engine/build";
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import { formatBytes } from "../format.js";
 import { onDisk, shown } from "../paths.js";
 import type { Block, Cell, Group, Issue, Row, RunView, SizeTotal } from "../RunView.js";

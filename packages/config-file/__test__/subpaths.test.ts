@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
 import type { ModuleGraphRead } from "@effected/testing";
 import { ModuleGraph } from "@effected/testing";
+import { BuiltDeclarations } from "@effected/testing/declarations";
 
 const PACKAGE = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** The build: the test pre-build refreshes it, and its graph is the one a consumer installs, so no chunk can leak an engine. */
@@ -80,24 +81,40 @@ describe("the published manifest", () => {
 	});
 });
 
-/** A top-level declaration in a rolled-up `.d.ts`: whether the line exports it, and its name. */
-const TOP_LEVEL_DECLARATION =
-	/^(export\s+)?(?:declare\s+)?(?:abstract\s+)?(?:class|interface|type|const|let|var|function|enum|namespace)\s+([A-Za-z_$][\w$]*)/gm;
-
 describe("the built codec declarations", () => {
+	const files = BuiltDeclarations.files(BUILT);
+	const built = BuiltDeclarations.of(files);
+
 	it("export exactly their codec, tagged @public, typed through the root rather than a copy", () => {
 		for (const { entry, codec } of SUBPATHS) {
-			const dts = readFileSync(join(BUILT, `${entry}.d.ts`), "utf8");
-			const declarations = [...dts.matchAll(TOP_LEVEL_DECLARATION)];
-			// Every top-level declaration is the exported codec: an unexported one is what the scoped
-			// ae-forgotten-export suppression in effected.toml would otherwise hide.
+			const dts = `${entry}.d.ts`;
+			assert.deepStrictEqual(built.exportsOf(dts), [codec], entry);
+			assert.deepStrictEqual(built.untaggedBy(dts, "public"), [], entry);
+			assert.deepStrictEqual(built.forgottenBy(dts), [], entry);
+		}
+		assert.deepStrictEqual(built.filesDeclaring("ConfigCodec"), ["ConfigCodec.d.ts"], "one declaration in the package");
+		assert.deepStrictEqual(
+			built.declarationOf("index.d.ts", "ConfigCodec"),
+			["ConfigCodec.d.ts"],
+			"and it is the root's",
+		);
+	});
+
+	it("mutation control: an extra export, a lost tag, a forgotten type and a copy of the root's are each reported", () => {
+		for (const { entry, codec } of SUBPATHS) {
+			const dts = `${entry}.d.ts`;
+			const [module = ""] = built.declarationOf(dts, codec);
+			const mutated = (text: string) => BuiltDeclarations.of({ ...files, [module]: `${files[module]}\n${text}` });
+			const extra = BuiltDeclarations.of({ ...files, [dts]: `${files[dts]}\nexport declare const extra: number;` });
+			assert.deepStrictEqual(extra.exportsOf(dts), [codec, "extra"], entry);
+			assert.deepStrictEqual(extra.untaggedBy(dts), ["extra"], entry);
+			const leaked = mutated(`interface Leaked {}\nexport interface ${codec} { readonly leaked: Leaked }`);
+			assert.deepStrictEqual(leaked.forgottenBy(dts), [`Leaked (${module})`], entry);
 			assert.deepStrictEqual(
-				declarations.map((match) => [match[1] !== undefined, match[2]]),
-				[[true, codec]],
+				mutated("interface ConfigCodec {}").filesDeclaring("ConfigCodec"),
+				["ConfigCodec.d.ts", module].sort(),
 				entry,
 			);
-			assert.include(dts, 'import { ConfigCodec } from "@effected/config-file";', `${entry} names the root's type`);
-			assert.match(dts, new RegExp(`@public\\s*\\*/\\s*export declare const ${codec}:`), `${entry} is tagged`);
 		}
 	});
 

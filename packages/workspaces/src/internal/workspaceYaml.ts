@@ -5,7 +5,7 @@
 // two sides of a diff cannot disagree about what a ref declared.
 
 import { PeerDependencyRules } from "@effected/pnpm";
-import { Predicate } from "effect";
+import * as Predicate from "effect/Predicate";
 import { stringsOf } from "./patterns.js";
 
 /** The `configDependencies` map (name → version+integrity) of a parsed pnpm-workspace document. */

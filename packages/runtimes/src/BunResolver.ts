@@ -2,8 +2,10 @@
 
 import type { InvalidRangeError } from "@effected/semver";
 import { SemVer } from "@effected/semver";
-import type { Layer } from "effect";
-import { Context, Effect, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import type * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import type { GitHubReleaseFeed, GitHubReleaseFeedError } from "./GitHub.js";
 import { bunDefaults } from "./internal/defaults/bun.js";
 import type { GitHubRuntimeShape } from "./internal/githubRuntime.js";

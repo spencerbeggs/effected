@@ -22,6 +22,7 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
+		"./declarations": "./src/declarations.ts",
 		"./package.json": "./package.json"
 	},
 	"scripts": {

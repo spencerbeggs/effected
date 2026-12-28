@@ -9,7 +9,7 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T18:52:35Z
 sources:
   - id: package-manager-model-design
     resource: ../../docs/superpowers/specs/2026-11-12-package-manager-model-design.md
@@ -33,7 +33,7 @@ sources:
     resource: ../../packages/pnpm/__test__/fixtures/pnpm-settings.README.md
 x-okfit-integrity:
   generated:
-    body: 538aa4b537d922e0
+    body: c6d1470f784946d5
 ---
 
 # pnpm
@@ -42,9 +42,9 @@ x-okfit-integrity:
 
 `@effected/pnpm` holds every concept that is pnpm's alone.[^package-manager-model-design] The owner's rule is that a concept that is one manager's alone lives in that manager's package, and a concept shared by several managers lives in the lowest package they all depend on, which is [npm](npm.md). pnpm's settings, `versioning` block and lockfile document are not shared with npm or bun, so they live here.
 
-## Tier and dependency posture
+## Dependency posture
 
-Boundary tier at the root: `effect`, `@effected/npm` and `@effected/semver` are the peers, `@effected/glob`, `@effected/telemetry`, `@effected/walker` and `@effected/yaml` the dependencies, and the only IO is `PnpmSettings.load` and `PnpmNpmConfig.load`, through core `FileSystem` and `Path` in `R`. No module imports `node:*`. The dependency direction is `npm <- pnpm` and `npm <- bun`, then both `<- lockfiles <- workspaces`, with `pnpm <- workspaces` as well. No manager package depends on `lockfiles` or `workspaces`; `lockfiles` imports each manager's native document schema and owns the normalisation into its common model. The package sits one layer above `npm` and below `lockfiles` in `lib/configs/layers.json`. The `@effected/semver` peer is not used here; it closes the peer that `@effected/npm` declares.
+At the root, `effect`, `@effected/npm` and `@effected/semver` are the peers, `@effected/glob`, `@effected/source`, `@effected/telemetry`, `@effected/walker` and `@effected/yaml` the dependencies, and the only IO is `PnpmSettings.load` and `PnpmNpmConfig.load`, through core `FileSystem` and `Path` in `R`. No module imports `node:*`. The dependency direction is `npm <- pnpm` and `npm <- bun`, then both `<- lockfiles <- workspaces`, with `pnpm <- workspaces` as well. No manager package depends on `lockfiles` or `workspaces`; `lockfiles` imports each manager's native document schema and owns the normalisation into its common model. The package sits one layer above `npm` and below `lockfiles` in `lib/configs/layers.json`. The `@effected/semver` peer is not used here; it closes the peer that `@effected/npm` declares.
 
 ## Contents
 
@@ -215,7 +215,7 @@ read a proxy variable upper case first, as pnpm 12's
 
 **`PnpmWorkspaceFile`** is the `pnpm-workspace.yaml` editor, ported from rolldown-pnpm-config on `@effected/yaml`. It is a `Schema.Class` whose only field is `source` (the text); `value` is a memoised getter deriving the mapping (empty for empty text or a non-mapping document), so the two cannot disagree. `parseResult` is the sync primitive and `parse` the spanned Effect form; malformed YAML fails `PnpmWorkspaceFileError` (reason `invalid-yaml`, the YAML error in `cause`). `writeResult(next)` (with `write` as its `Result.getOrThrow`) re-edits the text as path-targeted edits: a changed scalar is spliced keeping its quotes and trailing comment, a primitive list gains or loses only changed items, new keys append, a map or list that moved is carried as its nodes (`src/internal/workspaceMoves.ts`: nested under a new key of its setting, then relocated between places at most two keys deep) so its comments go with it, a map sharing no key with its replacement is replaced whole, inserted content takes the style `inferStyle` reads off the file (indent, indented sequences, quote character, quoting by choice), CRLF is kept, and an edit that does not parse back to exactly `next` (anchors, merge keys, colliding keys), a non-mapping source or a multi-document one is re-rendered whole in the inferred style. Canonical order is alphabetical by code unit with primitive lists sorted, derived in the module and applying only to written-from-scratch content and inserted lists; an author's key order stands. `findWorkspaceFile` is not ported: discovery is `workspaces`' job. A value with no YAML form (cyclic, nested past @effected/yaml's 256-level cap, a function or symbol, or past a node budget) fails `PnpmWorkspaceFileError` reason `unrepresentable` from `writeResult`/`renderResult`; a bigint, NaN or infinity is representable. Equality inside the editor is structural and bigint-safe, never JSON text. It is on the root entry and never imports the settings catalog.
 
-The settings catalog is one large object a bundler cannot tree-shake, so it ships from the `@effected/pnpm/settings` subpath and the root entry never reaches it. `__test__/entrypoints.test.ts` pins that over the source import graph and the built `index.js` graph, treating any `@effected/pnpm/<subpath>` self-import as reaching the catalog, with positive controls from the settings entry and a mutation control. A consumer that wants only the overrides grammar or the lockfile document does not pay for the catalog; `lockfiles` and `changesets` must not reach the subpath unless they use it. The subpath may import the root, and does, through the package's own name, so its declarations name `PnpmSettings`, `PeerDependencyRules` and `VersioningConfig` from `@effected/pnpm` instead of carrying copies: `effected.toml` keeps `@effected/pnpm` external in the declarations and suppresses `ae-forgotten-export` for `entry point settings.d.ts` only, and `__test__/settings/declarations.test.ts` pins the built `settings.d.ts` to the exported surface so the suppression cannot hide a leaked local.
+The settings catalog is one large object a bundler cannot tree-shake, so it ships from the `@effected/pnpm/settings` subpath and the root entry never reaches it. `__test__/entrypoints.test.ts` pins that over the source import graph and the built `index.js` graph, treating any `@effected/pnpm/<subpath>` self-import as reaching the catalog, with positive controls from the settings entry and a mutation control. A consumer that wants only the overrides grammar or the lockfile document does not pay for the catalog; `lockfiles` and `changesets` must not reach the subpath unless they use it. The subpath may import the root, and does, through the package's own name, and its declarations name the root's own `PnpmSettings`, `PeerDependencyRules` and `VersioningConfig`, because [per-module declarations](../decisions/per-module-declarations-are-the-kit-default.md) declare each type once. The package has no `effected.toml`. `__test__/settings/declarations.test.ts` pins the built `./settings` surface, that it names nothing a consumer cannot import, and that the root's types are declared only in the root's modules.
 
 What it exports:[^settings-catalog-ts]
 

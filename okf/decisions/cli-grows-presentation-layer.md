@@ -11,7 +11,7 @@ sources:
     title: "Issue 838: the audit of presentation code consumers re-derive"
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-02T15:53:05Z
+  at: 2026-12-28T18:52:35Z
 verified:
   - by: human:spencer
     at: 2026-10-09T16:29:07Z
@@ -23,7 +23,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: ef18b1754420003a
+    body: 394956a17eef1732
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -58,7 +58,7 @@ that layer.
 
 It also grows interactive screens behind a `./ui` subpath (planned, P4),
 which the root never reaches. The root stays
-[boundary tier](../glossary/library-tier.md): no platform package, no
+boundary tier: no platform package, no
 runtime dependency, and `@effected/env` as a required peer (see
 [its own package](env-is-its-own-package.md)).
 

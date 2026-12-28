@@ -5,7 +5,8 @@
 // carrier, as `GitHubRelease.uploadAsset` reaches the one in `uploads.ts`.
 
 import type { HttpBodyTooLargeError } from "@effected/http";
-import type { ByteSize, Effect } from "effect";
+import type * as ByteSize from "effect/ByteSize";
+import type * as Effect from "effect/Effect";
 import type { GitHubError } from "../GitHubError.js";
 
 /** Read the body a route redirects to, refusing one over `limit`. */

@@ -4,21 +4,21 @@ title: "ae-forgotten-export on _base looks like a real export bug; it is a synth
 description: API Extractor reports ae-forgotten-export on the anonymous heritage base an Effect class factory synthesizes; the fix is a narrow, logged suppression, never a hand-written base export.
 status: stable
 stale_after: "2027-03-13T00:00:00Z"
-resource: ../../packages/config-file/effected.toml
+resource: ../../packages/bundler/src/config/BuildConfig.ts
 tags:
   - ci
   - dx
 sources:
-  - id: config-file-build
-    resource: ../../packages/config-file/effected.toml
+  - id: build-config
+    resource: ../../packages/bundler/src/config/BuildConfig.ts
   - id: config-file-md
     resource: ../../packages/config-file/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-06T20:09:15Z
+  at: 2026-12-28T00:36:12Z
 x-okfit-integrity:
   generated:
-    body: bd99439f958180dc
+    body: 6625fbff24552b7f
 ---
 
 # ae-forgotten-export on _base looks like a real export bug; it is a synthesized, un-nameable symbol
@@ -59,8 +59,8 @@ warning:
 suppressWarnings = [{ messageId = "ae-forgotten-export", pattern = "_base" }]
 ```
 
-A package's `effected.toml` that sets `suppressWarnings` replaces the default, so it restates this rule, as
-`@effected/config-file`'s does.[^config-file-build] The suppression is scoped to the
+An `effected.toml` that sets `suppressWarnings` replaces the default, so it restates this rule.[^build-config]
+No package in the kit sets one. The suppression is scoped to the
 `_base` pattern only: it still shows up in the build's `issues.json`
 under the `suppressed` bucket rather than disappearing silently, and it
 must never be widened. An internal type named on a `@public` method or
@@ -84,8 +84,7 @@ entry — a suppression that vanishes the diagnostic from the report
 entirely, rather than moving it to the suppressed bucket, is being
 applied more broadly than the narrow pattern allows.
 
-[^config-file-build]: `packages/config-file/effected.toml` — the
-    `suppressWarnings` list's `_base` entry.
-[^config-file-md]: `packages/config-file/CLAUDE.md` §"The codecs" /
-    testing section — "`effected.toml` carries two narrow suppressions …
-    Never widen either."
+[^build-config]: `packages/bundler/src/config/BuildConfig.ts` — the
+    `suppressWarnings` key's decoding default.
+[^config-file-md]: `packages/config-file/CLAUDE.md`, "Testing and
+    building": the `_base` rule is never widened.

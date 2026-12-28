@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * Adds key annotations to the **encoded** side of a struct key or tuple element: the side a generated JSON Schema

@@ -3,7 +3,7 @@
 // after it. An explicit-value `:` at the head of its line is structure, not
 // spacing, and a comment after the colon belongs to comments-spacing.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { YamlEdit } from "../../YamlEdit.js";
 import type { YamlRule } from "../../YamlLintRule.js";
 import { YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";

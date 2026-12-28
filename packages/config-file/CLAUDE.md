@@ -1,14 +1,14 @@
 # @effected/config-file
 
 Composable config file loading for Effect: pluggable codecs, resolution
-strategies and merge behaviors. The repo's **first boundary-tier port**.
+strategies and merge behaviors. The repo's **first port that does IO**.
 
-**Boundary tier:** it reads and writes files through `effect`-core platform
+It reads and writes files through `effect`-core platform
 abstractions — `FileSystem`/`Path` arrive from the consumer's platform layer —
 and depends on `effect` and `@effected/*` alone: **zero external runtime
-dependencies**. `@effected/*` peers do not change that (tier does not propagate,
-R3), but an *external* format parser or crypto library would make it
-**integrated** — hence the codecs wrap `@effected/{jsonc,yaml,toml}` and
+dependencies**. `@effected/*` peers do not change that (R2 of the dependency
+policy), but an *external* format parser or crypto library would reach
+every consumer — hence the codecs wrap `@effected/{jsonc,yaml,toml}` and
 `internal/crypto.ts` is hand-rolled over **WebCrypto**: `globalThis.crypto.subtle`
 for PBKDF2 derivation and AES-GCM, `globalThis.crypto.getRandomValues` for the
 AES-GCM nonces (IVs) only — the PBKDF2 salt is always the caller's. Base64 is
@@ -343,12 +343,9 @@ closure) and `@effected/files` and nothing else of the kit. Never re-export a su
 reached from the root breaks every unbundled consumer that skipped it (#250).
 `__test__/subpaths.test.ts` walks the built module graph and fails on it.
 The codec modules `import type { ConfigCodec } from "@effected/config-file"`
-(the package's own name) so each subpath's declarations refer to the root's
-type; `effected.toml` keeps that import external (`dtsExternals`) and scopes
-an `ae-forgotten-export` suppression to the three subpath entries for API
-Extractor's false positive on the self-reference, the cli `./ui` precedent.
-The same test pins that each subpath `.d.ts` declares nothing but its codec,
-which is what that suppression could otherwise hide. Never widen it.
+(the package's own name). The build publishes one `.d.ts` per module, so each
+subpath's declarations name the root's one `ConfigCodec`. The same test pins
+that each subpath exports exactly its codec, typed through the root.
 
 **`internal/walkUp.ts` is gone.** `@effected/walker` landed and the resolvers
 — `upwardWalk`, `rootAnchored` (and through it `gitRoot`/`workspaceRoot`) — are
@@ -366,24 +363,14 @@ pnpm build --filter @effected/config-file   # from the repo root
 
 - `it.effect` **always** installs a virtual `TestClock`, so `Effect.sleep`,
   `delay` and `timeout` hang silently until the vitest timeout.
-- **Adding another subpath: the self-name false positive and its recipe.** A
-  subpath entry whose modules name a root type (here `ConfigCodec`) must
-  import it through the package's own name, `import type { X } from
-  "@effected/config-file"`, never a relative path. A relative import makes
-  the declaration rollup copy the root's declarations into the subpath's
-  `.d.ts`, which gives you a second, unrelated copy of each type. With the
-  self-name import, list the package name in `effected.toml`'s
-  `dtsExternals` so the import stays external. The emitted `.d.ts` is then
-  correct, but API Extractor's second pass still reports every root type it
-  reaches as `ae-forgotten-export` `needs to be exported by the entry point
-  <entry>.d.ts`, which fails CI. That report is the false positive. Add the
-  entry to the scoped suppression's `entry point (?:…)\.d\.ts$` pattern,
-  never a bare messageId suppression, and extend `__test__/subpaths.test.ts`'s
-  `SUBPATHS` list. The test's declarations check (only the exported codec is
-  declared, `@public`, importing the root) is what proves the suppression
-  hid nothing. `@effected/cli-kit`'s `./ui` (`effected.toml`,
-  `__test__/declarations.test.ts`) is the same recipe at larger scale.
-- `effected.toml` carries two **narrow** suppressions:
-  `{ messageId: "ae-forgotten-export", pattern: "_base" }`, and one scoped to
-  the `jsonc`/`yaml`/`toml` entry points (see the codecs section). Never
-  widen either.
+- **Adding another subpath.** Give it an entry module, name a root type (here
+  `ConfigCodec`) through the package's own name with `import type`, as the
+  codecs do, and extend `__test__/subpaths.test.ts`'s `SUBPATHS` list. No
+  `effected.toml` is needed: per-module declarations, the kit default, declare
+  the root's type once, and the build records API Extractor's
+  `ae-forgotten-export` for it as suppressed. That test's declarations check
+  (the exports, their `@public` tags, the root's own type, nothing a consumer
+  cannot import) is what holds a new subpath to it.
+- The package has no `effected.toml`, so the bundler's default suppression
+  applies: `{ messageId: "ae-forgotten-export", pattern: "_base" }`. Never
+  widen it.

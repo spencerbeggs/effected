@@ -4,7 +4,7 @@ The telemetry helpers kit packages share, as free-standing functions: `sealSpan`
 
 **Design doc:** `@../../okf/modules/telemetry.md` — load before changing behavior; it is the contract this package implements.
 
-## Tier: pure
+## Dependencies and IO
 
 `effect` is the only peer. **No runtime dependency, no `@effected/*` edge, no `node:` import and no `process` read under `src/`**: `http`, `jwt` and `s3` run on Cloudflare workerd through it, and it sits in the lowest layer, so any kit edge would be a cycle in waiting. `__test__/entrypoints.test.ts` enforces all of it. Consumers take it as a regular `workspace:^` dependency.
 

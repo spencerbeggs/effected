@@ -32,10 +32,10 @@ sources:
     resource: ../../packages/engine/src/build/ActionRun.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-26T23:48:12Z
+  at: 2026-12-28T00:36:12Z
 x-okfit-integrity:
   generated:
-    body: a49bfcd57f3b1ff4
+    body: 1d21f384793571c3
 ---
 
 # The build artifacts: dist/prod, targets.json, issues.json and the journals
@@ -46,6 +46,7 @@ An [`effected package build`](build-commands.md) leaves these on disk. Tools out
 <package>/dist/prod/
   <group>/pkg/           what is packed and published
   <group>/meta/          <unscoped>.api.json, package.json, tsconfig.json, and maybe bundle.json and og/
+  <group>/declarations/  a rollup build's working tree, which nothing outside the build reads
   targets.json
   issues.json
 <root>/.cache/effected/
@@ -63,9 +64,11 @@ An [`effected package build`](build-commands.md) leaves these on disk. Tools out
 
 ## `<group>/pkg` and `<group>/meta`
 
-A group is one distinct published name, from `publishConfig.targets`; with none declared there is one group, `npm`.[^bundler] `pkg` holds the JS, the declarations, the emitted `package.json` and, for an `exe` build, `bin/<binary>`, compiled whatever the host: `@tsdown/exe` cross-compiles. Its `exports["."]` points at the binary, and it has a `bin` only when the source manifest declares one. Declaration source maps are stripped from it. A `dist/prod/<group>/pkg` is also what a consumer's `bundledPackages` reads when it names this package as a sibling. A source export naming a file here under `effected-built` is a path into this tree, so moving an emitted file moves that consumer's target, and the build warns `exports-built-condition-unmatched` when the two disagree.
+A group is one distinct published name, from `publishConfig.targets`; with none declared there is one group, `npm`.[^bundler] `pkg` holds the JS, the declarations, the emitted `package.json` and, for an `exe` build, `bin/<binary>`, compiled whatever the host: `@tsdown/exe` cross-compiles. Its `exports["."]` points at the binary, and it has a `bin` only when the source manifest declares one. Its declarations are one rolled-up `.d.ts` per entry, or one `.d.ts` per source module under [`declarations = "modules"`](effected-toml.md#declarations-one-file-per-entry-or-per-module), which the kit's root config sets. Declaration source maps are stripped from it. A `dist/prod/<group>/pkg` is also what a consumer's `bundledPackages` reads when it names this package as a sibling. A source export naming a file here under `effected-built` is a path into this tree, so moving an emitted file moves that consumer's target, and the build warns `exports-built-condition-unmatched` when the two disagree.
 
 `meta` holds three files every time it exists: `<unscoped>.api.json`, the final `package.json` and a portable `tsconfig.json`. **`bundle.json` and `og/` are conditional, and a build removes a previous build's copies first,** so a package that stops producing them stops advertising them; it also deletes a leftover `tsdoctor.json`, the sidecar's former name, and never writes one.[^generate] There is no `meta` at all under `meta = false`, under `emitDts = false`, or for an exe-only package. `bundle.json` is decoded by readers outside this repository, and its fields grow additively.
+
+**A rollup build also leaves `<group>/declarations`,** a per-module declaration tree that only API Extractor's diagnostics and [the inferred-any check](../modules/bundler.md#exports-the-declaration-pass-typed-any) read. It is not part of the contract, and a build with per-module declarations writes and reads none, so one found there is an earlier build's.
 
 ### The next version in a local manifest
 
@@ -95,6 +98,9 @@ SemVer ignores build metadata when it matches, so `^0.44.0`, `~0.44.0`, an exact
 
 - `failure` is `{ name?, message }`, present only when `buildOk` is false, with `message` truncated to 2000 characters.
 - Each diagnostic is `{ source, level, text, code?, ciFatal?, file?, line?, column? }`, de-duplicated across groups. `source` is `tsdown`, `rolldown`, `api-extractor`, `meta` or `config`. `ciFatal: true` marks a warning that is an error under CI: `ae-forgotten-export` and `inferred-any-export`.
+- The build's own codes about the config carry `source: "config"` and are never fatal: `exports-pattern-unmatched`, `exports-built-condition-unmatched`, `exports-case-collision`, `pure-calls-exclude-unmatched` and `changeset-private-package` among them.
+- `ae-unresolved-link` is API Extractor's from a rollup build and [the build's own check](../modules/bundler.md#links-checked-against-the-finished-model) from one with per-module declarations, in different words under one code and one `source`. `link-check-failed` (`meta`) says that check could not read the model of a build that had already failed.
+- `suppressed` is larger for a package with several entries and per-module declarations: it holds what API Extractor says about a type one entry names and another exports.
 - `bundle-control-bytes` (`rolldown`, never fatal) names a JS or declaration file in `pkg` that holds a raw control byte the build could not escape, in a comment or a tagged template's text. [Every other one is written as an escape](../modules/bundler.md#control-bytes-in-a-package).
 - `target` is `prod` from this build. The schema still admits `dev`.
 - **It is written on both terminal paths,** success and failure, by atomic rename, so a concurrent reader sees the previous artifact or the whole new one.

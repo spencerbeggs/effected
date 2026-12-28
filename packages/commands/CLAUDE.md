@@ -6,7 +6,7 @@ Structured command running and CLI tool discovery over core's
 plus `RunOnce`, `PrebuiltBinary`, `LocalExec.parse`, `ExecutableLookup`,
 `ModuleImport`, behind `./node-sync`,
 `ModuleResolver`, and behind `./node-bounded`, `runBounded` for a plain
-Node program that loads no Effect. Boundary tier; `effect` is the only peer, and
+Node program that loads no Effect. `effect` is the only peer, and
 `@effected/source` (the bounded line splitter) and `@effected/telemetry` (the span
 veil and the subprocess recording rule), both pure, the only dependencies.
 
@@ -14,7 +14,7 @@ Durable knowledge about this package lives in the OKF bundle, not here. Start
 at `okf/modules/commands.md` and load what the task needs:
 
 - The package as a whole — the one rule (every subprocess concept is core's,
-  and no implementation of one is), tier and dependencies, the module map,
+  and no implementation of one is), dependencies, the module map,
   what `Run` decides, errors, redaction and retry, tool discovery, test
   doubles, observability, consumers → `okf/modules/commands.md` — Load when:
   changing or extending any source module, changing a surface's shape, or
@@ -105,9 +105,9 @@ Rules that bite while editing:
   `kill` of an ended child fails and records nothing because core's Node
   backend fails one; a scripted delay runs on the `Clock` and never holds a
   non-hanging child's exit. Re-probe the real backend before changing either.
-- **A type re-exported from both entries must not `{@link}` a symbol only
-  `.` exports** — that is an `ae-unresolved-link` on the node-sync report;
-  spell it in backticks.
+- **A type re-exported from both entries can `{@link}` a symbol only `.`
+  exports.** The build checks links against one model of the whole package, so
+  the link resolves from node-sync too.
 
 ## Working here
 
@@ -135,5 +135,4 @@ The bundler's default config carries the narrow `_base` suppression
 (`{ messageId: "ae-forgotten-export", pattern: "_base" }`) for the
 synthesized class-factory bases; a clean prod `issues.json` has 0 warnings,
 0 errors. **Never widen it** — a genuine `ae-unresolved-link` is fixed by
-spelling schema-declared fields and shape-interface members in backticks,
-not suppressed.
+correcting the link or spelling the name in backticks, not suppressed.

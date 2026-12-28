@@ -1,5 +1,5 @@
-import type { Effect } from "effect";
-import { Metric } from "effect";
+import type * as Effect from "effect/Effect";
+import * as Metric from "effect/Metric";
 
 /**
  * Metric instruments this package emits, and the tag keys and values each takes.

@@ -1,5 +1,6 @@
-import type { FileSystem, PlatformError } from "effect";
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import type * as PlatformError from "effect/PlatformError";
 
 /**
  * Syncs what is at `entry`, a file or a directory, through a handle opened for reading. Core `FileSystem` has no sync by

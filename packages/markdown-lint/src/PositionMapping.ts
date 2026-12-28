@@ -10,7 +10,7 @@
 
 import type { MarkdownDocument, MarkdownNode, MarkdownRangeLike, SourceIndex } from "@effected/markdown";
 import { LineIndex, MarkdownEdit } from "@effected/markdown";
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import { LINE_BREAK } from "./internal/line-endings.js";
 import type { LintRange } from "./LintDiagnostic.js";
 import { LintFixInfo } from "./LintDiagnostic.js";

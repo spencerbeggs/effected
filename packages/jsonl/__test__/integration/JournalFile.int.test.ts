@@ -181,6 +181,12 @@ describe("JournalFile.readFromResult", () => {
 		assert.deepStrictEqual(texts(next), ['{"c":3}']);
 	});
 
+	it("two bytes of a BOM are content, not a mark", () => {
+		const first = read(fresh(new Uint8Array([0xef, 0xbb])));
+		assert.deepStrictEqual(texts(first), []);
+		assert.strictEqual(first.cursor.size, 2);
+	});
+
 	it("an empty file reads no lines and a cursor at 0", () => {
 		const first = read(fresh());
 		assert.deepStrictEqual(texts(first), []);

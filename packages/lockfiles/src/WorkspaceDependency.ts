@@ -1,5 +1,5 @@
 import { DependencyField } from "@effected/npm";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * A directed dependency edge between two workspace packages as recorded in
