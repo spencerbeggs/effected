@@ -35,6 +35,7 @@
 * Added One name per concept across the kit
 * Added Import Effect modules by subpath in kit source
 * Added Subpath Effect imports cut an esbuild consumer of semver from about 912 KB to 250 KB, and leave rolldown unchanged
+* Added esbuild keeps an unused class when a member's key is computed, and no form the pure-call pass may emit changes that
 
 ## 2026-12-27
 
