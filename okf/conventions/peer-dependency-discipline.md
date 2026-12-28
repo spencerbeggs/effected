@@ -1,7 +1,7 @@
 ---
 type: Convention
 title: Peer-dependency discipline
-description: Every package declares its complete peer closure; libraries keep effect as a peer; internal @effected edges float on workspace:^ so consumer trees dedupe onto one copy.
+description: A kit package is a peer only when an instance of a class or a service from it crosses the package boundary at runtime; libraries keep effect as a peer; internal @effected edges float on workspace:^ so consumer trees dedupe onto one copy.
 status: stable
 stale_after: "2027-03-13T00:00:00Z"
 tags:
@@ -10,30 +10,52 @@ tags:
 sources:
   - id: pnpm-workspace
     resource: ../../pnpm-workspace.yaml
+  - id: peer-closure-test
+    resource: ../../packages/workspaces/__test__/integration/peerClosure.int.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-28T19:05:51Z
 x-okfit-integrity:
   generated:
-    body: c154a8584d70f104
+    body: b05908674df8ddfd
 ---
 
 # Peer-dependency discipline
 
-Every package must declare its complete peer closure. A declared
-`@effect/*` dependency whose own non-optional peers are left undeclared
-is a defect — unfulfilled transitive peers escape to the consumer's
-importer, where pnpm's `autoInstallPeers` can bind an incompatible
-`effect` version (historically a v4 beta bound into a v3-wanting
-package, and on at least one release-candidate advance, two different v4
-release candidates glued into a single decode pipeline). Because
-`autoInstallPeers` binds an `effect` peer it cannot satisfy anyway, an
-unsatisfiable one, exact or caret, glues in with no install-time error and
-surfaces later as a runtime failure far from its cause — see [an
+## The peer test for a kit package
+
+An edge from one `@effected/*` package to another stays a peer only when an
+instance of a class or a service from the dependency crosses the package
+boundary at runtime: it is passed in, returned, checked with `instanceof`, or
+provided as a layer the consumer also provides. Types alone do not make a peer.
+Every other kit edge is a regular dependency.
+
+The reason is what a second copy does. Two copies of a class or a service tag
+are two identities, so a value from one is not recognised by the other. Where
+no instance crosses, a second copy costs only size, and a peer would make the
+consumer install and declare a package it never imports.
+
+Apply the test edge by edge, when the declaring package is converted.
+A package whose `package.json` has no `"./*"` export is not converted and
+still follows the closure rule: it lists every required peer of each
+`@effected` package it peers on or depends on, recursively. An optional peer's
+closure stays optional, and an optional declaration never closes a required
+chain. `packages/workspaces/__test__/integration/peerClosure.int.test.ts`
+enforces the closure rule for every published package, converted or not, and
+keeps running until each package's edges have been re-declared.[^peer-closure-test]
+Until then, a re-declared edge must also pass it.
+
+## `effect` and the `@effect/*` packages
+
+A declared `@effect/*` dependency whose own non-optional peers are left
+undeclared is a defect. Unfulfilled transitive peers escape to the consumer's
+importer, where pnpm's `autoInstallPeers` can bind an incompatible `effect`
+version. Because `autoInstallPeers` binds an `effect` peer it cannot satisfy
+anyway, an unsatisfiable one, exact or caret, glues in with no install-time
+error and surfaces later as a runtime failure far from its cause. See [an
 unsatisfiable effect peer installs clean and fails somewhere
 else](../gotchas/exact-effect-peer-silently-satisfiable.md).
 
-- The `@effected` closure is declared, never left to transitive satisfaction: a published package lists every required peer of each `@effected` package it peers on or depends on, recursively, and an optional peer's closure stays optional, but an optional declaration never closes a required chain (a consumer may skip it, and the chain still needs it). `peerClosure.int.test.ts` in `packages/workspaces` enforces it and names the package and the missing peer.
 - Libraries keep `effect` as a peer dependency, never a regular one.
 - Tools and applications consuming libraries declare the full stack as
   regular dependencies instead of peers, since nothing downstream needs
@@ -135,8 +157,8 @@ An unreleased dependent keeping an old floor beside a sibling's new one is
 what split a consumer's graph in release 0.29.8. What the caret still buys
 is room: a consumer's paths dedupe onto one copy at or above every floor.
 Whether an edge is a peer or a regular dependency
-is decided per edge at design time — that choice is about the
-shared-instance contract, not the version range. Floating the regular
+is decided per edge by [the peer test](#the-peer-test-for-a-kit-package). That
+choice is about the shared-instance contract, not the version range. Floating the regular
 edges too, not only the peers, lets a consumer's paths dedupe onto one
 sibling copy, which matters where a package with external dependencies surfaces a
 sibling's types across its own public API.
@@ -169,9 +191,9 @@ CI publishes whatever set of pending changesets it finds in one run, so
 there is no strict dependency-ordered publish step for a cycle to break —
 a cycle is not caught by a failing release, it simply becomes permanent.
 The kit can carry as many small packages as the seams justify; what it
-cannot carry is a back-edge. In practice every edge runs from boundary
-toward pure, or from pure toward more-pure, and an edge that wants to run
-the other way is a sign the shared thing belongs in a third package.
+cannot carry is a back-edge. `lib/configs/layers.json` states the layers and
+`LayerPolicy` checks each edge against them. An edge that wants to run the
+other way is a sign the shared thing belongs in a third package.
 
 The consumer-side half of why internal edges float on `workspace:^` — the
 requirement that the same one-copy property this kit maintains for
@@ -179,3 +201,5 @@ itself also holds in a consumer's own tree — is covered in
 [one resolved effect copy](one-resolved-effect-copy.md).
 
 [^pnpm-workspace]: `pnpm-workspace.yaml:6` — `autoInstallPeers: true`.
+[^peer-closure-test]: `packages/workspaces/__test__/integration/peerClosure.int.test.ts`:
+    `closureGaps`, and the check over the published manifests.

@@ -117,6 +117,12 @@
 * Updated xdg does not depend on store
 * Updated Library tiers are retired in favour of three gates
 * Updated The config companion is named @effected/plugin, not built yet
+* Added A converted package publishes one namespace per module
+* Updated A special entry is a measured cost, not a convenience; a module subpath needs no case
+* Updated Module layout is module-per-concept, not kind-based folders
+* Updated New ae-forgotten-export errors after a bundler bump are TypeScript 7.1 emitting typeof a module local, not a bundler regression
+* Updated Only entry files re-export; never a barrel or a namespace object literal
+* Updated Services and layers standards
 
 ## 2026-12-27
 

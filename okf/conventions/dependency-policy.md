@@ -16,10 +16,10 @@ sources:
     resource: ../../packages/lockfiles/src
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:00:34Z
+  at: 2026-12-28T19:05:51Z
 x-okfit-integrity:
   generated:
-    body: e5aea987f282c7f1
+    body: c3e2852ac6cb3a55
 ---
 
 # Dependency policy: R1-R4
@@ -87,8 +87,8 @@ takes on no external runtime dependency by that edge.[^config-file-package-json]
 A package that wraps `parse`/`stringify` and never touches `FileSystem`
 does no IO even when its only consumer does. `@effected/lockfiles` is the
 example: every entrypoint takes `content: string`, and the file reading
-lives in `@effected/workspaces` instead.[^lockfiles-src] Conversely, IO a
-package performs itself counts as its own, however thin.
+lives in `@effected/workspaces` instead.[^lockfiles-src] Conversely, a
+package that touches `FileSystem` itself does IO, however thin the wrapper.
 
 ## What the gates hold
 

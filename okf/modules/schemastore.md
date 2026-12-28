@@ -30,10 +30,10 @@ sources:
     resource: ../../packages/schemastore/__test__/struct-with-additional.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-28T19:05:51Z
 x-okfit-integrity:
   generated:
-    body: 82d9e2d1bebc74db
+    body: 3730fc63bd9b7176
 ---
 
 # @effected/schemastore
@@ -771,9 +771,8 @@ recorded probe but a permanent test.[^annotation-tests]
 The bundler's default config carries the narrow
 `{ messageId: "ae-forgotten-export", pattern: "_base" }` suppression for
 the heritage symbols, and `SchemaTarget`'s class/interface merge carries
-a house `biome-ignore lint/suspicious/noUnsafeDeclarationMerging` under
-the statics-only justification recorded in
-[no barrel re-exports](../conventions/no-barrel-re-exports.md#a-sanctioned-grouped-statics-container-is-a-class-not-an-as-const-object).
+a `biome-ignore lint/suspicious/noUnsafeDeclarationMerging` because the class
+holds only statics, so the merge adds nothing to an instance.
 
 [^package-json]: `packages/schemastore/package.json` —
     `@effected/files`, `@effected/semver` and `@effected/telemetry` as the

@@ -1,7 +1,7 @@
 ---
 type: Decision
-title: A second published entrypoint is a measured cost, not a convenience
-description: A package adds a subpath export only when a structural test proves an unbundled consumer would otherwise pay to load a part of the graph it never touches.
+title: A special entry is a measured cost, not a convenience; a module subpath needs no case
+description: 'Every module of a converted package has its own subpath under "./*", which is what spares an unbundled consumer the rest of the graph; a lowercase special entry is added only when a structural test proves the main entry stays clear of what it holds.'
 status: stable
 tags:
   - bundle
@@ -21,10 +21,10 @@ sources:
     resource: ../../packages/mcp-kit/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T00:36:12Z
+  at: 2026-12-28T19:05:51Z
 x-okfit-integrity:
   generated:
-    body: daed734d0e5d1a7b
+    body: bca75315d2a8ed32
   verified:
     by: human:spencer
     at: 2026-12-28T16:40:17Z
@@ -44,7 +44,7 @@ verified:
     at: 2026-12-28T16:40:17Z
 ---
 
-# A second published entrypoint is a measured cost, not a convenience
+# A special entry is a measured cost, not a convenience; a module subpath needs no case
 
 ## Context
 
@@ -72,9 +72,17 @@ questions:
 
 ## Decision
 
-A subpath entrypoint is the only mechanism that makes a heavy, optional
-part of a package cost zero for the consumers that do not use it, and it
-is justified by measurement rather than preference. `schema-org` split
+**A module subpath needs no justification.** A converted package declares
+`"./*"`, so each module has a subpath, and an unbundled consumer that imports
+one loads that module's graph and no other. See
+[the module shape](../conventions/module-shape.md). A package whose
+`package.json` has no `"./*"` export is not converted, and there the rule below
+applies to every subpath it adds.
+
+**A special entry does.** This is a lowercase key such as `./testing` or
+`./node`. A subpath is the only mechanism that makes a heavy, optional
+part of a package cost zero for the consumers that do not use it, and a special
+entry is justified by measurement rather than preference. `schema-org` split
 `./validate` because the vocabulary table behind it is raw bytes an
 graph-only consumer would otherwise load on every import — the raw
 figure is the one that matters, not the gzip figure, because parse cost
@@ -95,7 +103,7 @@ the boundary-tier root must never load; see
 
 The wiring is three parts:
 
-1. One extra `exports` key, for example `"./validate": "./src/conformance-entry.ts"`.
+1. One explicit `exports` key, for example `"./validate": "./src/conformance-entry.ts"`.
 2. One entry file beside `src/index.ts`, re-exports only, carrying a
    `@packageDocumentation` block stating why the split exists. It is a source
    file of its own: with per-module declarations two keys cannot name one file.
@@ -118,7 +126,9 @@ value re-export is required and is the honest cost of the split. Record which
 one it is and why, at the re-export site.
 
 The corollary is a test obligation: review cannot enforce a reachability
-boundary, so a package with a split ships a structural test asserting it,
+boundary. Two root gates hold every main entry clear of Node-only modules
+(`__test__/main-entry-runtime.test.ts`) and of optional peers and heavy
+dependencies (`__test__/index-reach.test.ts`). For any other boundary, a package with a split ships a structural test asserting it,
 with a positive control — assert that the light entrypoint's transitive
 module graph excludes the heavy module, and that the heavy entrypoint's
 graph includes it, so a test that has quietly stopped resolving anything
@@ -147,13 +157,13 @@ the naming trap a subpath walks into on a case-insensitive filesystem.
 - **Ship everything from `.` and rely on `sideEffects: false`.** Rejected
   because it only helps a bundled consumer; an unbundled Node consumer
   still pays for the whole graph on any import.
-- **Split every package defensively.** Rejected as unmeasured cost: a
-  subpath is justified only when a measured, heavy, optional part of the
+- **Add special entries defensively.** Rejected as unmeasured cost: one is
+  justified only when a measured, heavy, optional part of the
   graph exists — most packages have no such part.
 
 ## Consequences
 
-A package considering a split must first measure the raw byte cost of
+A package considering a special entry must first measure the raw byte cost of
 the candidate module and write the reachability test before adding the
 `exports` key, not after.
 

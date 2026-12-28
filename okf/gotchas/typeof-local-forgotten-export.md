@@ -16,10 +16,10 @@ sources:
     resource: ../../packages/spdx/src/SpdxExpression.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-06T20:09:15Z
+  at: 2026-12-28T19:05:51Z
 x-okfit-integrity:
   generated:
-    body: 77c7a397cac1b0f9
+    body: 9849b213c3a5d0b5
   verified:
     by: human:spencer
     at: 2026-11-08T18:25:54Z
@@ -50,8 +50,9 @@ keyword or a suppression entry in its build config.
 Declarations are now emitted by TypeScript 7.1 (tsgo). A public member
 whose initializer is a bare identifier naming a non-exported module local
 is declared as `typeof local`, where TypeScript 6 inlined its
-signature.[^systems-gotcha] The three shapes:
+signature.[^systems-gotcha] The shapes:
 
+- an exported alias, `export const write = writeImpl`;
 - a class static, `static readonly x = x`;
 - an `Object.assign` statics object, `Object.assign(schema, { isRange })`;
 - an object literal, `{ firstMatch, layeredMerge } as const`.
@@ -64,20 +65,28 @@ a real signature the emit lost, and the site is fixed.
 
 ## The rule
 
-Fix each site, in this order of preference:
+**In a module of plain exports, declare the function under its public name.**
+`export const write = ...` with the body in place has its own signature, so the
+problem does not arise. This is
+[the module shape](../conventions/module-shape.md) every converted package has.
 
-1. **Inline the body into the member**, so the initializer is the function
-   itself rather than a reference to it.
-2. **Convert the member to a static method.**
-3. **Annotate the member's type explicitly**, with a one-line reason at the
-   site, when the local must stay (it is reused, or recursive).[^spdx-expression-ts]
+**For a member of an object or a class,** fix each site, in this order of
+preference:
 
-Type an `Object.assign` statics object with an exported `*Statics`
-interface (`IntegrityHashStatics`, joined to the schema type with `&`, the
-literal checked with `satisfies`).[^integrity-hash-ts] Never suppress the
-warning and never export the local to silence it: either leaves the docs
-without a signature. The branch that adopted 2.6.1 cleared 174 such
-warnings across 15 packages this way.
+1. Inline the body into the member, so the initializer is the function itself.
+2. On a class, convert the member to a static method.
+3. Annotate the member's type, with a one-line reason at the site, when the
+   local must stay (it is reused, or recursive).[^spdx-expression-ts]
+
+Type an `Object.assign` statics object with an exported `*Statics` interface
+joined to the schema type with `&`, and check the literal with
+`satisfies`.[^integrity-hash-ts]
+
+Never suppress the warning and never export the local to silence it: either
+leaves the docs without a signature.
+
+A package whose `package.json` has no `"./*"` export is not converted: it still
+holds static-class containers, so the class case is the common one there.
 
 ## The check
 

@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-28T19:05:51Z
 x-okfit-integrity:
   generated:
-    body: 7b146067d0d47d15
+    body: 1dc0c84d852ce315
 ---
 
 # effected
@@ -21,7 +21,7 @@ effected (GitHub `effected-dev/effected`, npm org `@effected`) is a pnpm monorep
 
 ## Design posture
 
-The developer-experience exemplar is the [`semver`](modules/semver.md) package, for its class-based API: static and instance methods on domain classes, no floating functions. In Effect v4 the domain-model class and the schema are the same artifact (`Schema.Class`), so this class-based DX is the ecosystem norm the kit follows, not a house deviation from it.
+The public API has the shape Effect's own libraries have. Each module is a file of plain named exports, reached as a namespace (`AtomicFile.write`, `Git.layer`), and free functions are the norm. A class exists only where the class is the thing itself: a domain model, which in Effect v4 is the same artifact as its schema (`Schema.Class`), a service or an error. No class serves only to hold statics. [The module shape](conventions/module-shape.md) is the rule and the [naming ruleset](conventions/naming-ruleset.md) has the names. A package whose `package.json` has no `"./*"` export is not converted and still groups its functions as statics on classes.
 
 ## Boundaries
 
@@ -29,7 +29,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 
 | Package | Provenance |
 | --- | --- |
-| `semver` | port of `semver-effect`; the DX exemplar |
+| `semver` | port of `semver-effect` |
 | `jsonc` | port of `jsonc-effect` |
 | `yaml` | port of `yaml-effect`; the largest package in the repo |
 | `package-json` | port of `package-json-effect`; SPDX validity delegated to `spdx` |
