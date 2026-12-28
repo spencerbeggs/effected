@@ -16,16 +16,19 @@ these before inventing a local convention.
   that holds only statics, or an object literal that serves as a namespace: a
   bundler keeps every member of a container it keeps, and drops the unused
   exports of a module.
-- **`src/index.ts` is the ONLY re-exporting module**, with one
-  `export * as X from "./X.js";` line per module, sorted by name, and no other
-  export. A consumer then writes `SemVer.SemVer`, `Git.layer`. Every other
-  module imports explicitly from the defining module. A barrel anywhere else is
-  forbidden.
+- **Only entry files re-export**: `src/index.ts` and the package's special
+  entries, such as the file behind `./testing`. Each holds one
+  `export * as X from "./X.js";` line per module, in the order your formatter
+  gives, and no other export. A consumer then writes `SemVer.SemVer`,
+  `Git.layer`. Every other module imports explicitly from the defining module. A
+  barrel anywhere else is forbidden.
 - **Publish a subpath per module.** Add `"./*": "./src/*.ts"` to `exports` and
   close the internals with `"./internal/*": null`. A consumer can then load one
   module without the index. A module that reaches an optional peer or a heavy
   dependency is published under its subpath only, and nothing in the index
-  reaches it. The same holds for a module that needs the Node or Bun runtime.
+  reaches it. Code that needs the Node or Bun runtime is reached through the
+  package's `./node` and `./bun` entries, and nothing in the index reaches it
+  either.
   A PascalCase export key is a module; a lowercase one (`./testing`, `./node`)
   is a special entry with an explicit key of its own.
 - **Import Effect modules by subpath in the source you publish.** Write
@@ -206,17 +209,17 @@ The mechanics live in [services and layers](services-layers.md); the house habit
 - **A service is a `Context.Service` class with an empty body**, and its
   layers and helpers are plain exports beside it in the same file: `Git.Git`,
   `Git.layer`, `Git.layerTest`. Declare them after the class they build.
-  Naming: `layer`, `layerTest`, `layerConfig`, `layerSqlite` — never
+  Naming: `layer`, `layerTest`, `layerWith`, `layerFromConfig` — never
   `Default`/`Live`.
 - **`Layer.unwrap(Effect.gen(...))` is the idiom** for a layer that must read
   an ambient service before constructing its own value.
 - **Composition vocabulary**: `Layer.mergeAll` for independent siblings,
   `Layer.provideMerge` to satisfy AND expose, `Layer.provide` to satisfy
   without exposing.
-- **Require core contracts in `R`; never own a platform backend.** No
-  `node:` imports in production `src/` — platform packages appear only as
-  devDependencies for integration tests, and the consumer provides one
-  platform layer at the edge.
+- **Require core contracts in `R`; never own a platform backend.** No module
+  the main entry reaches has a `node:` import: code that needs Node sits behind
+  the `./node` entry. Platform packages appear only as devDependencies for
+  integration tests, and the consumer provides one platform layer at the edge.
 - **Test layers provide their platform internally** (`Layer.provide`, not
   merge) so `R = never` by construction, not by cast — pin it with a test
   comment: "if this fixture ever needs a platform import, the layer stopped

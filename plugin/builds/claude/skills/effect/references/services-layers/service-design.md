@@ -119,10 +119,10 @@ Three uses in the kit, each with the confinement it buys:
 | --- | --- | --- |
 | `GitHubApp.clientLayer` | `@effected/github`'s `GitHubApp.ts` | the JWT signer. Declared beside `GitHubClient`, it would make every token-only consumer link it. |
 | `Workspaces.localExecLayer` | `@effected/workspaces` | builds `@effected/commands`' `LocalExec` service, so `commands` takes no edge to `@effected/workspaces`; `@effected/source` is its one `@effected` dependency. |
-| `GitHubCacheBlobStore.layer` | `@effected/github-actions`'s `BlobStore.githubCache.ts` | The Twirp cache protocol and blob transport. Declared beside `BlobStore`, it would make them reachable from every module that reads a blob. |
+| `GitHubCacheBlobStore.layer` | a module of its own in `@effected/github-actions` | The Twirp cache protocol and blob transport. Declared beside `BlobStore`, it would make them reachable from every module that reads a blob. |
 
 The naming follows the same logic: name the layer for the **variant** it builds
-(`layerClient`), because it is no longer *the* layer of the service module.
+(`layerClient`), because it is not *the* layer of the service module.
 
 The test for whether you are in this case: *would declaring this layer in the
 service's module make a dependency reachable from a consumer that does not use

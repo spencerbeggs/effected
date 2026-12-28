@@ -77,8 +77,9 @@ instance type is `S["Type"] & Inherited` — the decoded record plus any brand,
 neither of which declares `Pipeable`. A runtime `.pipe` method exists on the
 prototype, so it *runs* — `typeof instance.pipe ===
 "function"` — but tsgo rejects instance `.pipe(...)`. If you want
-pipeable instances — e.g. to call a dual-signature `Function.dual` static
-pipeably (`node.pipe(Node.move(2))`) — retain the manual `Pipeable` overload
+pipeable instances — e.g. to pass one to a `Function.dual` function that
+`Node.ts` exports (`node.pipe(Node.move(2))`, where `Node` is that module's
+namespace) — retain the manual `Pipeable` overload
 block on the class (the `pipe(...args) { return pipeArguments(this, args) }`
 member) so the instance type advertises it.
 
