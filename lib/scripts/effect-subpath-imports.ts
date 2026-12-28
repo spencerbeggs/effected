@@ -3,8 +3,8 @@
  *
  * @remarks
  * `import { Schema } from "effect"` becomes `import * as Schema from "effect/Schema"` in every package's `src` and
- * `lib`. A root import makes esbuild keep the modules the root re-exports, so a consumer's bundle more than doubles
- * (okf/measurements/effect-import-form-bundle-size.md); the rule and where it does not apply are in
+ * `lib`. A root import makes esbuild keep the modules the root re-exports, so a consumer's bundle is more than
+ * three times as large (okf/measurements/effect-import-form-bundle-size.md); the rule and where it does not apply are in
  * okf/conventions/effect-modules-by-subpath.md.
  *
  * Statements are read from tokens, so an import inside a comment, a string or a template is never touched. A dynamic
@@ -48,7 +48,7 @@ interface RootStatement {
 	/** The offset after the specifier and its semicolon, if it has one. */
 	readonly end: number;
 	readonly isImport: boolean;
-	/** The names of its `{ … }` list, or `undefined` when the clause is any other shape (`* as E`, a default). */
+	/** The names of its `{ … }` list, or `undefined` for any other shape (`* as E`, a default, no clause at all). */
 	readonly bindings: ReadonlyArray<Binding> | undefined;
 }
 
@@ -76,7 +76,7 @@ const bindingsOf = (clause: ReadonlyArray<Token>): ReadonlyArray<Binding> | unde
 	return bindings;
 };
 
-/** Every `import … from "effect"` and `export … from "effect"` statement of `source`, in order. */
+/** Every `import … from "effect"`, `export … from "effect"` and `import "effect"` statement of `source`, in order. */
 const rootStatements = (source: string): ReadonlyArray<RootStatement> => {
 	const tokens = tokenize(source);
 	const statements: Array<RootStatement> = [];
@@ -85,19 +85,28 @@ const rootStatements = (source: string): ReadonlyArray<RootStatement> => {
 		if (!isImport && token.kind !== SyntaxKind.ExportKeyword) return;
 		// A line of a doc comment cut from its `/**` reads as code: no statement follows its `*`.
 		if (tokens[first - 1]?.kind === SyntaxKind.AsteriskToken) return;
+		const statement = (specifier: number, bindings: ReadonlyArray<Binding> | undefined): void => {
+			const { start, value } = tokens[specifier] as Token;
+			const after = tokens[specifier + 1];
+			statements.push({
+				start: token.start,
+				end: after?.kind === SyntaxKind.SemicolonToken ? after.start + 1 : start + value.length + '""'.length,
+				isImport,
+				bindings,
+			});
+		};
+		// A side-effect import has no clause: the specifier follows the keyword.
+		if (isImport && tokens[first + 1]?.kind === SyntaxKind.StringLiteral) {
+			if (tokens[first + 1]?.value === "effect") statement(first + 1, undefined);
+			return;
+		}
 		for (let at = first + 1; at < tokens.length; at++) {
 			const next = tokens[at];
 			if (next === undefined || ENDS_CLAUSE.has(next.kind)) return;
 			// A quoted name in the list (`{ a as "b-c" }`) is no specifier: `from` comes before that one.
 			if (next.kind !== SyntaxKind.StringLiteral || tokens[at - 1]?.kind !== SyntaxKind.FromKeyword) continue;
 			if (next.value !== "effect") return;
-			const after = tokens[at + 1];
-			statements.push({
-				start: token.start,
-				end: after?.kind === SyntaxKind.SemicolonToken ? after.start + 1 : next.start + next.value.length + '""'.length,
-				isImport,
-				bindings: bindingsOf(tokens.slice(first + 1, at - 1)),
-			});
+			statement(at, bindingsOf(tokens.slice(first + 1, at - 1)));
 			return;
 		}
 	});
@@ -140,7 +149,7 @@ export const rewriteEffectImports = (source: string, subpaths: ReadonlySet<strin
 
 /**
  * The 1-based line of every static import or re-export of the `"effect"` root that names a module, or that takes the
- * root whole (`import * as E from "effect"`).
+ * root whole (`import * as E from "effect"`, `import "effect"`).
  */
 export const rootImportLines = (source: string): ReadonlyArray<number> =>
 	rootStatements(source)

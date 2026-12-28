@@ -92,6 +92,12 @@ describe("Effect modules are imported by subpath", () => {
 		assert.deepStrictEqual(rootImportLines('import {\n\tpipe,\n\tSchema as S,\n} from "effect";\n'), [1]);
 		assert.deepStrictEqual(rootImportLines('import * as E from "effect";\n'), [1]);
 		assert.deepStrictEqual(rootImportLines('export { Schema } from "effect";\n'), [1]);
+		assert.deepStrictEqual(rootImportLines('const a = 1;\nimport "effect";\n'), [2]);
+	});
+
+	it("leaves a side-effect import of the root unrewritten, and accepts one of a subpath", () => {
+		assert.strictEqual(rewriteEffectImports('import "effect";\n', SUBPATHS), 'import "effect";\n');
+		assert.deepStrictEqual(rootImportLines('import "effect/Schema";\nimport("effect");\n'), []);
 	});
 
 	it("accepts a root import of functions only", () => {

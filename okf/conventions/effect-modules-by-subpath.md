@@ -1,7 +1,7 @@
 ---
 type: Convention
 title: Import Effect modules by subpath in kit source
-description: "In every package's src and lib, write `import * as Schema from \"effect/Schema\"`, never `import { Schema } from \"effect\"`: a root import makes an esbuild consumer's bundle more than three times as large. Tests, TSDoc examples and skills keep the root import."
+description: "In every package's src and lib, write `import * as Schema from \"effect/Schema\"`, never `import { Schema } from \"effect\"`: a root import makes an esbuild consumer's bundle more than three times as large. Tests, TSDoc examples, skills and scaffold templates keep the root import."
 status: stable
 stale_after: 2027-03-28T00:00:00Z
 tags:
@@ -16,10 +16,10 @@ sources:
     resource: ../../packages/mcp/src/main.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T17:56:12Z
+  at: 2026-12-28T19:09:51Z
 x-okfit-integrity:
   generated:
-    body: 75e1c09331e407ed
+    body: e3198982edd7e216
 ---
 
 # Import Effect modules by subpath in kit source
@@ -34,15 +34,16 @@ import type * as Layer from "effect/Layer";
 import * as Arr from "effect/Array";
 ```
 
-Never name a module in an import from the `"effect"` root, and never take the root whole (`import * as E from "effect"`). A function the root exports itself (`pipe`, `flow`, `identity`) may stay on the root.
+Never name a module in an import from the `"effect"` root, and never take the root whole (`import * as E from "effect"`, `import "effect"`). A function the root exports itself (`pipe`, `flow`, `identity`) may stay on the root.
 
 Run `pnpm imports:effect` to rewrite a tree, then `pnpm lint:fix` for the import order.[^codemod] The rewrite keeps each local name.
 
-The rule does not apply in three places, which show or test the code a consumer writes:
+The rule does not apply in four places, which show, write or test the code a consumer writes:
 
 - TSDoc `@example` blocks.
 - Plugin skills and agents.
 - `__test__` files.
+- Scaffold templates that emit a consumer's code, such as the `programTs` template in `packages/engine/src/build/ActionInit.ts`.
 
 One root import is known and kept: `packages/mcp/src/main.ts` loads `Layer` with `await import("effect")`.[^mcp-main] It is a dynamic import because the server graph must load only after the process guards listen. The gate reads static imports and re-exports only, so it does not report this one.
 
