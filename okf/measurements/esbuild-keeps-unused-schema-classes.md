@@ -1,6 +1,6 @@
 ---
 type: Measurement
-title: esbuild keeps an unused class when a member's key is computed, and no form the pure-call pass may emit changes that
+title: esbuild keeps an unused class when a member's key is computed, and the pure-call pass cannot safely free semver's
 description: "Measured 2026-12-28 on the built @effected/semver: esbuild 0.28.2 keeps the unused InvalidVersionError only because SemVer and Comparator, which it cannot drop, still use it; what holds them is a computed member key such as [Equal.symbol], not the extends call. The unused classes cost one consumer 33 KB minified under esbuild and nothing under rolldown."
 status: stable
 stale_after: 2027-06-28T00:00:00Z
@@ -20,13 +20,13 @@ sources:
     resource: ../../packages/bundler/src/passes/pure-calls-plugin.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:05:03Z
+  at: 2026-12-28T18:08:37Z
 x-okfit-integrity:
   generated:
-    body: 73e880a58d02e489
+    body: 1c34b538308f75d3
 ---
 
-# esbuild keeps an unused class when a member's key is computed, and no form the pure-call pass may emit changes that
+# esbuild keeps an unused class when a member's key is computed, and the pure-call pass cannot safely free semver's
 
 ## Inputs
 
@@ -91,7 +91,7 @@ Minified bytes. "Deleted" is the control and is no candidate, since it removes b
 
 The last three consumers use `SemVer`, so they hold `InvalidVersionError` in every form and under both bundlers.
 
-### Why the pass is unchanged
+### Why the pass does not free semver's classes
 
 The one form the pass could emit is the class in a marked, immediately invoked function. It may wrap only a class with no static block and no static initializer that calls something, because the mark would hide that call's effect. All four semver classes have such initializers, `static FromString` among them. Under that rule none is wrapped, the output is as built, and the consumer still holds `InvalidVersionError`. Wrapping them anyway frees it, and costs rolldown one byte in three of the four consumers. Those initializers' calls already carry marks of their own, so a rule that let a marked call through would reach these classes. That rule was not built or audited.
 
@@ -99,10 +99,14 @@ The one form the pass could emit is the class in a marked, immediately invoked f
 
 Of 1,372 top-level classes in the kit's source, 11 have a computed key that esbuild keeps: four in `semver`, three in `cli-kit`, and one each in `glob`, `lsp`, `mcp-kit` and `memfs`.
 
+The seven outside `semver` have no static block and no static initializer that calls something, so the rule would allow wrapping them. Each was wrapped by hand in its own built module, with that module's imports external. Unused, all seven are then dropped by esbuild. Used, no minified size moved by a byte under either bundler. Whole consumers of those packages were not bundled.
+
+The pass does not do this. It would leave `semver` as it is, and it needs one more step: `var X = class {}` takes its name from the variable and loses it inside a function, so the pass would have to name the class. The gain is the class's own code, about 9 KB minified for `glob`'s `AST`, 5 KB for `memfs`'s `MemoryFile` and under 350 bytes for each of the others, plus whatever only that class uses.
+
 ## What it rules in or out
 
-- **The limit stands.** esbuild keeps an unused class that has a computed member key other than a `Symbol` property, along with all that the class uses.
-- **It rules out the `extends` call as the cause.** A marked `extends` call is dropped, as an expression or a declaration, with a getter or without. Neither changing the class form nor hoisting the key helps.
+- **The limit stands for the kit as built.** esbuild keeps an unused class that has a computed member key other than a `Symbol` property, along with all that the class uses.
+- **It rules out the `extends` call as the cause.** A marked `extends` call is dropped, as an expression or a declaration, with a getter or without. Writing the class as a declaration or an expression makes no difference, and neither does hoisting the key. Putting the class in a marked function does.
 - **What a consumer can do:** bundle with rolldown, or pass esbuild's unminified output through rolldown with `minify` on. The second gave 63,568 bytes for the `InvalidComparatorError` consumer, without `InvalidVersionError`. esbuild's own `minify` does not help, and it removes the marks that a later tool would need.
 - **The source could avoid it,** which is a choice about how the kit writes classes and not a build pass. String-literal keys for `Equal` and `Hash`, and the inspect method in a mixin applied by a marked call, free all four classes. They cost a consumer that uses `SemVer` 55 bytes under esbuild and 66 or 67 under rolldown. Nothing has adopted this.
 
