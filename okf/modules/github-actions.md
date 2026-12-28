@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-28T20:44:03Z
 x-okfit-integrity:
   generated:
-    body: b3c37d6a1a281581
+    body: d04ed6c2f174872b
 ---
 
 # github-actions
@@ -258,7 +258,7 @@ blob transport. Three rules hold the confinement and one measures it:
 
 What that test does **not** prove: it constrains the runtime *import*
 graph of `src`, not the *resolver* graph. Every heavy edge here —
-`markdown`, `npm`, and through `sbom` the Sigstore stack — is a declared
+`markdown` and `npm` — is a declared
 dependency of this package, so it is installed for every consumer and a
 bundler's resolver still walks it; only a consumer that actually bundles
 and tree-shakes sees the benefit. The composed runtime layer

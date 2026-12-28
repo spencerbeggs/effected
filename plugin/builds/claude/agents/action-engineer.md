@@ -204,7 +204,8 @@ and altitude, and say in your report that it ran inline.
 - **A secret becomes a string in exactly one place.** `Redacted.value` appears
   only in `Secret.ts`, and a structural test enforces it. When you need a new
   declassification, **add a member to `Secret`** — never an exception.
-- **Heavy engines stay confined.** Azure to three modules, Sigstore to one,
+- **Heavy engines stay confined.** Azure to three modules, Sigstore signing
+  behind one,
   octokit to `@effected/github`. Never gather them into a namespace object,
   never route them through a shared `internal/` helper, and never fold them
   into a default runtime. Tree-shakability here is a measured, paying

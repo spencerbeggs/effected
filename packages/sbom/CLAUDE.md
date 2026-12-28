@@ -10,15 +10,20 @@ consumer composition (the pipeline).
 
 ## Dependencies and IO
 
-`@sigstore/sign` + `@sigstore/bundle` are real runtime dependencies — this is
-cryptography and a wire protocol against Fulcio and Rekor, and re-implementing
-either is a security defect rather than a bug. The design question was never
-*whether* to take the dependency but **how small the surface that does is**: one
-module, ~380 KB.
+No `@sigstore/*` package is a runtime dependency. Signing is the kit's own code
+over WebCrypto and core's `HttpClient`, in `SigstoreSigner.ts` and
+`src/internal/`: the ephemeral key (`ecdsa.ts`), the DSSE encoding
+(`dsse.ts`), the Fulcio and Rekor clients (`fulcio.ts`, `rekor.ts`) and the
+one transport they share (`send.ts`, `metrics.ts`). `@sigstore/sign`,
+`@sigstore/bundle`, `@sigstore/verify` and `@sigstore/mock` are
+**devDependencies**: the tests compare against the library and verify with it,
+and nothing under `src/` may import them (`reachability.test.ts`).
 
 | Edge | Why |
 | --- | --- |
-| `@sigstore/sign`, `@sigstore/bundle` | signing. **`SigstoreSigner.ts` only** |
+| `@effected/oidc` (`workspace:^`) | `IdentityToken`, the contract the signer asks for a token |
+| `@effected/http` (`workspace:^`) | the capped body read, the outbound metric family, no trace context |
+| `@effected/telemetry` (`workspace:^`) | the sealed spans |
 | `@effected/spdx` (`workspace:^`) | license identifier vs expression, on components |
 | `@effected/crypto` (`workspace:^`) | `Sha256Digest` is its `Sha256Hex`: upper case lowered at every site, schema decode included |
 | `@effected/package-json` (`workspace:^`) | manifest-derived metadata (**type-only** in `src/`; `Package` / `Person` / `Repository` re-exported from the entry point) |
@@ -40,20 +45,19 @@ the two together.
 ## Two capabilities, and the wall between them
 
 Emitting an SBOM is pure computation over a manifest. Signing is network-bound
-cryptography. **A consumer that only wants an SBOM must not reach
-`@sigstore/*`**, and that is the constraint driving the module split more than
-anything else.
+cryptography. **A consumer that only wants an SBOM must not reach the signing
+clients**, and that constraint drives the module split more than anything else.
 
 `__test__/reachability.test.ts` walks the runtime import graph and asserts it,
-with a control (the signer *does* reach Sigstore) so the suite can fail. The
-entry point legitimately reaches the signer — it re-exports it — and the test
-says so rather than pretending otherwise; the property that matters is that
-every pure module is reachable **without** it.
+with a control (the signer *does* reach the clients and `effect/http`) so the
+suite can fail. The entry point legitimately reaches the signer — it re-exports
+it — and the test says so rather than pretending otherwise; the property that
+matters is that every pure module is reachable **without** it. The same suite
+holds that no module under `src/` imports `@sigstore/*` or a `node:` module.
 
 **Never introduce a namespace object** — a `Sbom = { generate, sign }`
-convenience would make every SBOM consumer reachable to Fulcio's HTTP stack,
-silently. This is the [config-file codec rule](../config-file/CLAUDE.md) with
-sharper teeth.
+convenience would make every SBOM consumer reachable to Fulcio's client,
+silently. This is the [config-file codec rule](../config-file/CLAUDE.md).
 
 ## Source modules
 
@@ -78,12 +82,33 @@ stayed within each file — no new imports, so the reachability wall holds.
   `sha256:`. The module reaches `effect` and `@effected/crypto` only, which
   the reachability suite pins.
 - `SlsaProvenance.ts` — the typed SLSA Provenance v1 predicate.
-- `SigstoreBundle.ts` — the bundle value and the media-type constants. Imports
-  **nothing** from `@sigstore/*`.
+- `SigstoreBundle.ts` — the bundle value and the media-type constants. Reaches
+  `effect` alone.
 - `SigstoreSigner.ts` — the service, its layers, `SigningError`. The **only**
-  module importing `@sigstore/*`.
+  module outside `src/internal/` that reaches the signing clients.
 - The inverted OIDC contract, `IdentityToken`, lives in `@effected/oidc` and is
   **not** re-exported here; the signer imports it from there.
+
+## The signer
+
+- `SigstoreSigner.layer` and `.layerWith` require `IdentityToken | HttpClient`.
+- `SigstoreSignerOptions` is `fulcioBaseUrl`, `rekorBaseUrl`, `transparencyLog`
+  (default `true`) and `timeout` (default 60 seconds, over everything from the
+  token request on). Staging is `https://fulcio.sigstage.dev` and
+  `https://rekor.sigstage.dev`.
+- **A request body holds the token (Fulcio) or the whole payload (Rekor).** So
+  no failure keeps an `HttpClientError`, a defect of the transport or a
+  refusal's text unchecked: `send.ts` writes each failure itself, drops a
+  refusal message that echoes what was sent (plain, base64 or base64url), and
+  gives a refusal's body 3 seconds, after which the status stands alone.
+- A lost connection or a 5xx is retried twice. Redirects are refused: a
+  followed 307 would send the body on. Core's
+  `HttpClient.followRedirects` wrapper defeats that, and so would
+  `FetchHttpClient.RequestInit` given to the client's layer alone, which the
+  per-request value replaces.
+- Both requests run with tracing off (core's client span ends holding the
+  request) and send no trace context. They record
+  `effected.sbom.http.requests`, `.duration` and `.retries`.
 
 ## The things that will bite you
 
@@ -143,31 +168,30 @@ entry point re-exporting the signer — the property that matters is that every
 pure **module** stays reachable without the heavy graph. **Do not copy the
 pattern into `src/`.**
 
-### The signer's error `kind` comes from Sigstore's own error codes
+### The signer's error `kind` is the step that was running
 
-`InternalError` carries `code` (`CA_*`, `TLOG_*`, `TSA_*`, `IDENTITY_TOKEN_*`),
-which is what `kindOf` reads. That is why the predecessor's 30-line recursive
-cause-chain-to-string flattener (`describeSigstoreError`) has **no successor**:
-it existed because the error was about to become a message, and
-`cause: Schema.Defect()` keeps the original structurally. An unattributable
-failure is `kind: "bundle"` — literally "the bundle did not get built" — rather
-than guessed into a step it may not belong to.
+`identity`, `certificate`, `transparencyLog` or `bundle` (serializing, signing
+and assembling). A timeout takes the kind of the step it cut off, with core's
+`TimeoutError` as `cause`. There is no cause-chain-to-string flattener:
+`cause: Schema.Defect()` keeps the failure structurally. A log entry with no
+inclusion proof fails as `transparencyLog`, since a v0.3 bundle that holds it
+does not verify.
 
-### An unwitnessed bundle has no `tlogEntries` key at all
+### A bundle signed without a log has no `tlogEntries` key at all
 
-Protobuf JSON omits empty repeated fields, so a bundle signed with
-`witnesses: []` carries **no** `tlogEntries` property rather than an empty
-array. Reading `.tlogEntries.length` blindly throws on a legitimately
-unwitnessed bundle.
+Protobuf JSON omits empty repeated fields, so with `transparencyLog: false`
+there is **no** `tlogEntries` property rather than an empty array, and
+`timestampVerificationData` is `{}`. Reading `.tlogEntries.length` blindly
+throws on such a bundle. The same rule drops a zero `logIndex` or `treeSize`
+and an empty proof hash list.
 
 ### The test doubles do not default the same way, on purpose
 
 `SigstoreSigner.makeTest().sign` **dies when run** (calling it only builds the
 effect; the defect sits in its `Exit`): a fabricated bundle would be a
 signature-shaped lie, and that is the strongest case in the kit for the
-die-loudly default. A test wanting a real bundle without a network drives the
-**real** `DSSEBundleBuilder` through
-`SigstoreSigner.layerWith({ signer, witnesses })`.
+die-loudly default. A test wanting a real bundle without a network runs the
+real signer over an `HttpClient` that answers as Fulcio and Rekor do.
 
 `IdentityToken.makeTest` **answers** — a fabricated OIDC token is a real answer
 to "give me a token", the same judgement that made `LocalExec.makeTest` return
@@ -176,7 +200,7 @@ answer this?"
 
 ### The reachability walker strips LINE comments first
 
-Ordering is load-bearing, not stylistic. This package's prose contains the token
+Ordering is load-bearing, not stylistic. Prose can hold a token like
 `` `@sigstore/*` ``, whose `/*` opens a block comment as far as a regex is
 concerned; stripping blocks first deleted everything from that word to the end
 of the next doc comment — **imports included** — and reported a module that
@@ -206,15 +230,25 @@ builder id from one and the workflow path from the other; set equal, a
 constructor that confuses them passes everything. A survived mutant found
 exactly that — do not collapse them.
 
-Signing is tested with a stub `Signer`/`Witness` through the **real**
-`DSSEBundleBuilder`, so the DSSE pre-authentication encoding, envelope assembly
-and protobuf serialization are genuinely exercised. The discriminating assertion
-is that the stub signer receives `DSSEv1 <len> <type> <len> <body>` — a
-hand-rolled fake would sign the JSON.
+**The third fixture, `fixtures/rekor/entry.json`, is a recorded entry of
+Sigstore's public log** (a proof of 32 hashes, a tree size above 2^31), which a
+local log cannot make.
 
-An opt-in end-to-end run against Sigstore **staging** (via
-`layerWith({ fulcioBaseUrl, rekorBaseUrl })`) is the recorded way to catch
-upstream protocol drift. It is not a gate and never runs in default CI.
+**The signing harness is `__test__/support/sigstore-harness.ts`**: Fulcio and
+Rekor on `127.0.0.1` over `@sigstore/mock`, with a certificate authority and
+logs of their own. It also checks the proof of possession and turns a proposed
+`dsse` entry into Rekor's record, which the mock leaves out.
+
+`SigstoreSigner.parity.test.ts` signs the same statement with `@sigstore/sign`
+and with the kit and compares both request bodies and the bundle as text, then
+judges the bundles with `@sigstore/verify`. A value is masked only when it
+equals what that signing's own exchange says it should be. Parity alone is not
+enough: the signatures are masked, so only the verifier sees what was signed.
+
+`SigstoreSigner.staging.e2e.test.ts` signs against Sigstore **staging**, the
+way to catch upstream protocol drift. It is skipped unless
+`SIGSTORE_STAGING_OIDC_TOKEN` holds a token with audience `sigstore`, so no
+default run reaches the network.
 
 ## Build
 

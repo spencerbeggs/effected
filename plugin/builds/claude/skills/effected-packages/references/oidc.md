@@ -57,8 +57,12 @@ export const main = program.pipe(Effect.provide(Live));
 import { IdentityToken } from "@effected/oidc";
 import { SigstoreSigner } from "@effected/sbom";
 import { Layer } from "effect";
+import { FetchHttpClient } from "effect/http";
 
-const layer = SigstoreSigner.layer.pipe(Layer.provide(IdentityToken.layerStatic(process.env.OIDC_TOKEN ?? "")));
+const layer = SigstoreSigner.layer.pipe(
+  Layer.provide(IdentityToken.layerStatic(process.env.OIDC_TOKEN ?? "")),
+  Layer.provide(FetchHttpClient.layer),
+);
 ```
 
 ## Where it is used

@@ -40,10 +40,10 @@ sources:
     resource: ../decisions/outbound-http-helpers-in-http.md
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-28T20:44:03Z
 x-okfit-integrity:
   generated:
-    body: 6eeb1a6836f79f46
+    body: 5ed4fc59d184303b
 ---
 
 # `@effected/http`
@@ -112,7 +112,7 @@ Each public read is an `Effect.fn` span at the default level, `effected.http.Res
 - [`jwt`](jwt.md): `JwksResolver` reads a discovery document and a JWKS through `readLimitedText` under a 1 MiB cap, mapping both errors onto `JwtError` reason `jwksFetch`.
 - [`runtimes`](runtimes.md): `RuntimeChecksum` reads a checksum file through `readLimitedText` under a 64 KiB cap, mapping `HttpBodyTooLargeError` onto `ChecksumFetchError` reason `too-large`, the stream's `HttpClientError` onto `network`, and `HttpBodyDecodeError` onto a `malformed` `ChecksumFileError`.
 - `savvy-web/silk-action`: tool downloads.
-- `HttpMetrics` and `HttpTracing`: [`github`](github.md) (`instrumentWithBody`, retries), [`github-actions`](github-actions.md) (`instrument`, retries), [`jwt`](jwt.md), [`npm`](npm.md), [`s3`](s3.md) and [`runtimes`](runtimes.md) (`instrument`, retries in `runtimes`).
+- `HttpMetrics` and `HttpTracing`: [`github`](github.md) (`instrumentWithBody`, retries), [`github-actions`](github-actions.md) (`instrument`, retries), [`jwt`](jwt.md), [`npm`](npm.md), [`s3`](s3.md), [`sbom`](sbom.md) and [`runtimes`](runtimes.md) (`instrument`, retries in `runtimes`).
 
 [^issue]: <https://github.com/spencerbeggs/effected/issues/1699>
 [^owner]: conversation with the repository owner

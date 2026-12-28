@@ -26,7 +26,7 @@ and vice versa.
 | `SlsaProvenance` | `@effected/sbom` | Building the SLSA provenance predicate |
 | `ActionsProvenance` | `import { ActionsProvenance } from "@effected/github-actions"` | Capturing SLSA provenance from the runner's OIDC claims |
 | `IdentityToken`, `ActionsIdentityToken`, `OidcTokenIssuer` | `@effected/oidc` / `@effected/github-actions` | Wiring the workload identity token a signer needs |
-| `SigstoreSigner` | `@effected/sbom` | Signing a statement into a Sigstore DSSE bundle |
+| `SigstoreSigner` | `@effected/sbom` | Signing a statement into a Sigstore DSSE bundle; its layer requires `IdentityToken` and `HttpClient` |
 | `Attestation.upload` | `import { Attestation } from "@effected/github"` | Uploading a signed bundle to GitHub |
 
 ## Standards
@@ -74,9 +74,9 @@ and vice versa.
 - The purl's scope is the purl **namespace**, not part of the name — a
   naive `encodeURIComponent` on the whole package name collapses the
   namespace-separating slash and parses back wrong.
-- An unwitnessed Sigstore bundle has **no** `tlogEntries` key at all
-  (protobuf JSON omits empty repeated fields) — reading its length blindly
-  throws on a legitimately unwitnessed bundle.
+- A Sigstore bundle signed with `transparencyLog: false` has **no**
+  `tlogEntries` key at all (protobuf JSON omits empty repeated fields) —
+  reading its length blindly throws on it.
 - Audit every ported error channel for whether it can actually fire — this
   package deleted three that existed only because a since-removed
   dependency might have thrown.
@@ -94,7 +94,7 @@ and vice versa.
   Load when: building a statement, wiring identity tokens, signing, or
   testing any of it.
 - [references/bundler-notes.md](supply-chain-attestation/bundler-notes.md) — the
-  reachability-confinement rules for `@sigstore/*` and `Package`, the
+  reachability-confinement rules for the signing clients and `Package`, the
   comment-stripping order trap, and why `@cyclonedx/cyclonedx-library` is
   absent (and when that reverses). Load when: auditing a dependency
   decision or debugging a reachability-suite result.

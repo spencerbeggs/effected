@@ -9,15 +9,13 @@ An `Sbom = { generate, sign }` convenience object would make every
 SBOM-only consumer reachable to Fulcio's HTTP stack, silently — the same
 config-codec barrel hazard with sharper teeth, because here the extra
 weight is a live network client, not just bundle size. A reachability test
-measures the confinement with a control (the signer *does* reach the
-Sigstore libraries) so the suite can fail meaningfully rather than passing
-vacuously.
+measures the confinement with a control (the signer *does* reach its Fulcio
+and Rekor clients and `effect/http`) so the suite can fail meaningfully rather
+than passing vacuously.
 
-- **`@sigstore/*` is confined to the signer module only.** The bundle
-  module that defines the wire shape imports **nothing** from
-  `@sigstore/*` — its media-type constant is written out as a literal and
-  checked against the Sigstore library's own constant in the signer's test
-  file, the one place allowed to import it.
+- **Only the signer module reaches the signing clients.** The bundle module
+  that defines the wire shape reaches `effect` alone, so code that stores or
+  forwards a bundle loads no client.
 - **`SbomMetadataSource` imports `Package` as a type only.** A value import
   would put `@effected/package-json` — and its `FileSystem` IO module — on
   the runtime graph of an otherwise-pure half of the package; the
@@ -25,8 +23,7 @@ vacuously.
 
 ## The reachability walker strips LINE comments before BLOCK comments, deliberately
 
-This package's own prose contains the literal token for the Sigstore
-package pattern, whose `/*`-shaped substring opens a block comment as far
+Prose can contain a token like the `@sigstore/*` package pattern, whose `/*`-shaped substring opens a block comment as far
 as a naive regex is concerned. Stripping blocks first would delete
 everything from that word to the next doc comment's close — imports
 included — and report a module that imports `effect` as importing nothing
@@ -48,10 +45,12 @@ third-party BOMs — neither is anyone's need today. Revisit the decision
 explicitly if either becomes true; don't quietly add the dependency back
 for a narrower need it wasn't chosen to serve.
 
-## `@sigstore/sign` + `@sigstore/bundle` are taken outright
+## No `@sigstore/*` package at runtime
 
-Real cryptography and a wire protocol against Fulcio and Rekor —
-re-implementing either is a security defect, not a bug worth avoiding a
-dependency over. The lesson from the CycloneDX decision is confinement, not
-avoidance: keep the heavy, correct dependency, and keep it reachable from
-exactly one module.
+The signer is the package's own code over WebCrypto and core's `HttpClient`, so
+it brings no Node module and no second HTTP stack: the package loads in any
+JavaScript runtime that has both. Cryptography and a wire protocol are only
+safe to own when something else judges them, so the tests compare the requests
+and the bundle with `@sigstore/sign`'s and verify the bundle with
+`@sigstore/verify`. Keep the Sigstore libraries devDependencies; the
+reachability suite fails on an import of one under `src/`.

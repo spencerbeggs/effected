@@ -108,6 +108,9 @@ A request whose exchange is itself a credential has no client span: `GitHubApp.t
 `GitHubUserAuth` call and `OidcTokenIssuer.token`. Neither do the requests of `WorkflowArtifact.download`, whose
 address is signed. The operation's own span times those.
 
+`@effected/sbom`'s signer has none either: its requests carry the identity token (Fulcio) and the signed payload
+(Rekor). `effected.sbom.SigstoreSigner.sign` times both, and they send no trace-context header.
+
 While a tracer is live, core's `HttpClient` also sends `traceparent` and `b3` headers on every request. None of the
 kit's clients sends them: each of the packages above turns propagation off for its own requests. Your own requests
 still send them. Core's `HttpClient.TracerPropagationEnabled` turns it off. Merge this layer into the telemetry layer
@@ -129,7 +132,7 @@ says which query names it redacts and how to add yours.
 
 | Family | Instruments | Packages | Tags |
 | :-- | :-- | :-- | :-- |
-| Outbound HTTP | `effected.<segment>.http.requests`, `.http.duration`, `.http.retries` | `github`, `github_actions`, `npm`, `s3`, `runtimes`, `jwt` | `http.request.method`, `status_class` |
+| Outbound HTTP | `effected.<segment>.http.requests`, `.http.duration`, `.http.retries` | `github`, `github_actions`, `npm`, `s3`, `runtimes`, `jwt`, `sbom` | `http.request.method`, `status_class` |
 | Caches | `effected.<segment>.cache.lookups` | `store`, `images` | `hit` |
 | Subprocesses | `effected.<segment>.spawn.count`, `.spawn.duration` | `commands`, `git`, `github_actions` | `exit_class` |
 | Traversal | `effected.walker.walk.entries` | `walker` | none |
@@ -157,10 +160,10 @@ way:
   metric's name.
 
 `http.duration` does not time the same span of work everywhere, and each instrument's description in the span index
-says which it measures. In `github_actions`, `npm`, `s3`, `runtimes` and `jwt` it runs until the response headers
+says which it measures. In `github_actions`, `npm`, `s3`, `runtimes`, `jwt` and `sbom` it runs until the response headers
 arrive, so a cancel while the body is read is already counted by its status class. In `github` it includes reading the
 body, and a cancel mid-body counts as `cancelled`. A failure that carries a response counts by that response's status
-in the five; in `github`, only a status error does, and any other failure counts as `error`.
+in the six; in `github`, only a status error does, and any other failure counts as `error`.
 
 In `github_actions` the family covers the cache and artifact backends with their blob transfers, both blob stores, tool
 downloads and the OIDC token request. `http.retries` there counts the retries of the cache and artifact RPCs, the blob

@@ -69,6 +69,7 @@ import { ActionsIdentityToken, OidcTokenIssuer } from "@effected/github-actions"
 import { SigstoreSigner } from "@effected/sbom";
 import { Layer } from "effect";
 
+// The signer needs IdentityToken and HttpClient.
 const signing = SigstoreSigner.layer.pipe(
   Layer.provide(ActionsIdentityToken.layer), // Layer<IdentityToken, never, OidcTokenIssuer>
   Layer.provide(OidcTokenIssuer.layer), // Layer<OidcTokenIssuer, never, ActionEnvironment | HttpClient | ActionOutputs>
@@ -135,24 +136,44 @@ const bundle = yield* Effect.gen(function* () {
 }).pipe(Effect.provide(SigstoreSigner.layer.pipe(Layer.provide(ActionsIdentityToken.layer), Layer.provide(OidcTokenIssuer.layer))));
 ```
 
-`SigstoreSigner.layer` signs against the public-good Fulcio/Rekor
-instances (the composition above still needs `ActionEnvironment`,
-`HttpClient` and `ActionOutputs` from the Actions runtime); `SigstoreSigner.layerWith({ fulcioBaseUrl, rekorBaseUrl, signer,
-witnesses })` is one entry point for both the Sigstore staging e2e and the
-test seam.
+`SigstoreSigner.layer` requires `IdentityToken` and core's `HttpClient`, and
+signs with WebCrypto against the public-good Fulcio and Rekor. The composition
+above leaves `ActionEnvironment | HttpClient | ActionOutputs` for the Actions
+runtime: `ActionRuntime.layer` provides all three, and that one `HttpClient`
+serves the issuer and the signer. Outside Actions, provide
+`FetchHttpClient.layer`.
 
-**An unwitnessed bundle has NO `tlogEntries` key at all.** Protobuf JSON
-omits empty repeated fields, so signing with an empty witness list produces
-verification material with no `tlogEntries` property — not an empty array.
-Reading a `.tlogEntries.length` blindly throws on a legitimately
-unwitnessed bundle; check for the key's presence first.
+`SigstoreSigner.layerWith` takes:
 
-**The signer's error `kind` comes from Sigstore's own error codes** — a
-certificate-authority failure, a transparency/timestamp-log failure, and an
-identity-token failure each map to their own `kind`, and `cause` keeps the
-original failure structurally rather than flattening it into a message. An
-unattributable failure is `kind: "bundle"` — "the bundle did not get
-built" — rather than guessed into a step it may not belong to.
+| Option | Default | What it does |
+| --- | --- | --- |
+| `fulcioBaseUrl` | `https://fulcio.sigstore.dev` | Where the certificate is asked for |
+| `rekorBaseUrl` | `https://rekor.sigstore.dev` | Where the signature is recorded |
+| `transparencyLog` | `true` | `false` sends nothing to Rekor; a verifier that asks for a log entry refuses the bundle |
+| `timeout` | 60 seconds | Bounds one `sign`, requests and retries included |
+
+To sign against Sigstore **staging**, set `fulcioBaseUrl` to
+`https://fulcio.sigstage.dev` and `rekorBaseUrl` to
+`https://rekor.sigstage.dev`.
+
+**The request to Fulcio carries the identity token**, so no redirect is
+followed: one fails the step. Do not provide a client wrapped in
+`HttpClient.followRedirects`, which would send the token wherever an answer
+names. Over `fetch`, options such as a proxy's dispatcher belong in the
+`FetchHttpClient.RequestInit` where `sign` runs: options provided to the
+client's own layer alone are replaced by the ones that stop redirects. A lost
+connection or a 5xx is retried twice, a refusal's body is read for at most 3
+seconds, and neither request opens a client span or sends a trace header.
+
+**A bundle signed without a log has NO `tlogEntries` key at all.** Protobuf JSON
+omits empty repeated fields, so with `transparencyLog: false` there is no
+`tlogEntries` property — not an empty array. Reading `.tlogEntries.length`
+blindly throws; check for the key first.
+
+**The signer's error `kind` is the step that was running** — `identity`,
+`certificate`, `transparencyLog` or `bundle` — and `cause` keeps the failure
+structurally rather than flattening it into a message. A `sign` that runs out of
+time has the kind of the step it was in and core's `TimeoutError` as `cause`.
 
 ## Upload — `@effected/github`'s `Attestation.upload`
 
@@ -193,11 +214,8 @@ small deliberate duplication beats dragging a package across a seam.
   answers** — a fabricated OIDC token is a real answer to "give me a
   token," the same judgment that makes `LocalExec.makeTest` return
   `Option.none()` rather than die.
-- **The stub-`Signer`-through-the-real-builder recipe**: supply a stub
-  signer/witness by interface and let the real DSSE bundle builder run, so
-  pre-authentication encoding, envelope assembly and protobuf
-  serialization are genuinely exercised. The discriminating assertion is
-  that the stub signer receives the pre-authentication encoding, not the
-  raw JSON — a hand-rolled fake would sign the wrong bytes.
-- **An opt-in Sigstore staging e2e** catches upstream protocol drift; it is
-  not a gate and never runs in default CI.
+- **For a real bundle without a network**, run the real signer over an
+  `HttpClient` that answers as Fulcio and Rekor do, so the key, the
+  pre-authentication encoding and the bundle assembly are exercised.
+- **A run against Sigstore staging** catches a change in the services. Keep it
+  opt-in: it needs a live OIDC token and writes a public log entry.
