@@ -90,6 +90,16 @@ describe("the re-export check", () => {
 			"two-homes: WriteError is re-exported by src/Git.ts and src/Walk.ts; a name has one home",
 		]);
 	});
+
+	it("two declarations of one name each have a home", () => {
+		assert.deepStrictEqual(problemsOf("two-declarations"), []);
+	});
+
+	it("names a declaration with two homes under two names (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("renamed-home"), [
+			"renamed-home: WriteError is re-exported by src/Git.ts and src/Walk.ts; a name has one home",
+		]);
+	});
 });
 
 describe("the kit's converted packages", () => {

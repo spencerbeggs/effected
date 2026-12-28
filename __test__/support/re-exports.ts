@@ -21,7 +21,13 @@ interface Name {
 	readonly exported: string;
 }
 
-/** A statement that passes on what another file declares. */
+/** What an import binds: where from, and the name that file exports it under, `*` for the whole namespace. */
+interface Binding {
+	readonly specifier: string;
+	readonly name: string;
+}
+
+/** A statement that passes on what another file declares, its names as that file exports them. */
 type ReExport =
 	{ readonly star: true } | { readonly star: false; readonly specifier: string; readonly names: ReadonlyArray<string> };
 
@@ -56,9 +62,9 @@ const fromSpecifier = (tokens: ReadonlyArray<Token>, at: number): string | undef
 		: undefined;
 };
 
-/** Each name an import binds in this file, with the specifier it comes from. */
-const importedBindings = (tokens: ReadonlyArray<Token>): ReadonlyMap<string, string> => {
-	const bindings = new Map<string, string>();
+/** Each name an import binds in this file, with where it comes from. */
+const importedBindings = (tokens: ReadonlyArray<Token>): ReadonlyMap<string, Binding> => {
+	const bindings = new Map<string, Binding>();
 	tokens.forEach((token, start) => {
 		if (token.kind !== SyntaxKind.ImportKeyword) return;
 		let at = start + 1;
@@ -67,32 +73,33 @@ const importedBindings = (tokens: ReadonlyArray<Token>): ReadonlyMap<string, str
 		if (tokens[at]?.kind === SyntaxKind.TypeKeyword && after !== SyntaxKind.CommaToken) {
 			if (after !== SyntaxKind.FromKeyword && after !== SyntaxKind.EqualsToken) at++;
 		}
-		const locals: Array<string> = [];
+		/** Each local name, with the name the other file exports. */
+		const locals: Array<Name> = [];
 		const first = tokens[at];
 		// A default name, or the name of `import x = require("y")`. `import(` and `import.meta` bind nothing.
 		if (first !== undefined && /^[\p{ID_Start}$_]/u.test(first.value)) {
-			locals.push(first.value);
+			locals.push({ local: "default", exported: first.value });
 			at++;
 			if (tokens[at]?.kind === SyntaxKind.EqualsToken) {
 				const [call, , literal] = tokens.slice(at + 1, at + 4);
 				if (call?.kind === SyntaxKind.RequireKeyword && literal?.kind === SyntaxKind.StringLiteral) {
-					bindings.set(first.value, literal.value);
+					bindings.set(first.value, { specifier: literal.value, name: "*" });
 				}
 				return;
 			}
 			if (tokens[at]?.kind === SyntaxKind.CommaToken) at++;
 		}
 		if (tokens[at]?.kind === SyntaxKind.AsteriskToken) {
-			locals.push(tokens[at + 2]?.value ?? "");
+			locals.push({ local: "*", exported: tokens[at + 2]?.value ?? "" });
 			at += 3;
 		} else if (tokens[at]?.kind === SyntaxKind.OpenBraceToken) {
 			const { names, close } = readList(tokens, at);
-			locals.push(...names.map((name) => name.exported));
+			locals.push(...names);
 			at = close + 1;
 		}
 		const specifier = fromSpecifier(tokens, at);
 		if (specifier === undefined) return;
-		for (const local of locals) bindings.set(local, specifier);
+		for (const { local, exported } of locals) bindings.set(exported, { specifier, name: local });
 	});
 	return bindings;
 };
@@ -117,12 +124,13 @@ const reExports = (text: string): ReadonlyArray<ReExport> => {
 		const { names, close } = readList(tokens, at);
 		const specifier = fromSpecifier(tokens, close + 1);
 		if (specifier !== undefined) {
-			found.push({ star: false, specifier, names: names.map((name) => name.exported) });
+			found.push({ star: false, specifier, names: names.map((name) => name.local) });
 			return;
 		}
-		for (const { local, exported } of names) {
+		for (const { local } of names) {
 			const imported = bindings.get(local);
-			if (imported !== undefined) found.push({ star: false, specifier: imported, names: [exported] });
+			if (imported === undefined) continue;
+			found.push({ star: false, specifier: imported.specifier, names: [imported.name] });
 		}
 	});
 	return found;
@@ -159,25 +167,29 @@ export const reExportProblems = (pkg: KitPackage): ReadonlyArray<string> => {
 	const internal = `${join(src, "internal")}${sep}`;
 	const shown = (file: string): string => relative(pkg.dir, file).split(sep).join("/");
 	const problems: Array<string> = [];
-	/** The module file that first re-exports each name from `internal/`. */
+	/** The module file that first re-exports each declaration of `internal/`, by its file and its name there. */
 	const homes = new Map<string, string>();
 
 	for (const file of [src, ...ENTRIES.map((entry) => join(src, entry))].flatMap(moduleFiles)) {
-		const own = new Set<string>();
+		/** What this file re-exports from `internal/`: each name there, by its key in `homes`. */
+		const own = new Map<string, string>();
 		for (const each of reExports(readFileSync(file, "utf8"))) {
 			if (each.star) {
 				problems.push(`${pkg.name}: ${shown(file)} has a star re-export; only an entry file may`);
-			} else if (each.specifier.startsWith(".") && resolve(dirname(file), each.specifier).startsWith(internal)) {
-				for (const name of each.names) own.add(name);
+				continue;
+			}
+			const target = resolve(dirname(file), each.specifier);
+			if (each.specifier.startsWith(".") && target.startsWith(internal)) {
+				for (const name of each.names) own.set(JSON.stringify([target, name]), name);
 			} else {
 				problems.push(
 					`${pkg.name}: ${shown(file)} re-exports from ${each.specifier}; a module re-exports only named parts from ./internal/`,
 				);
 			}
 		}
-		for (const name of own) {
-			const home = homes.get(name);
-			if (home === undefined) homes.set(name, shown(file));
+		for (const [key, name] of own) {
+			const home = homes.get(key);
+			if (home === undefined) homes.set(key, shown(file));
 			else {
 				problems.push(`${pkg.name}: ${name} is re-exported by ${home} and ${shown(file)}; a name has one home`);
 			}
