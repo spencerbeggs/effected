@@ -1,0 +1,99 @@
+/**
+ * In a converted package a module file re-exports only named parts of its own `src/internal/`, so every other name is
+ * declared where it is published.
+ *
+ * @remarks
+ * The rules are {@link reExportProblems}'s. The fixtures under `__test__/fixtures/module-re-exports/` hold the gate to
+ * what it must reject: each breaks one rule and no other.
+ */
+import { join } from "node:path";
+import { assert, describe, it } from "vitest";
+import { ROOT } from "./support/package-counts.js";
+import { kitPackages } from "./support/packages.js";
+import { reExportProblems } from "./support/re-exports.js";
+
+const FIXTURES = join(ROOT, "__test__", "fixtures", "module-re-exports");
+
+describe("the re-export check", () => {
+	const fixtures = new Map(kitPackages(FIXTURES).map((pkg) => [pkg.name, pkg]));
+	const fixture = (name: string) => {
+		const pkg = fixtures.get(name);
+		assert.isDefined(pkg, `no fixture package ${name}`);
+		return pkg;
+	};
+	const problemsOf = (name: string): ReadonlyArray<string> => {
+		const pkg = fixture(name);
+		assert.isTrue(pkg.converted, `${name} must count as converted`);
+		return reExportProblems(pkg);
+	};
+	const outside = (name: string, file: string, specifier: string) =>
+		`${name}: ${file} re-exports from ${specifier}; a module re-exports only named parts from ./internal/`;
+
+	it("a module that re-exports named parts of internal passes", () => {
+		assert.deepStrictEqual(problemsOf("conforming"), []);
+	});
+
+	it("an unconverted package is not read", () => {
+		const pkg = fixture("unconverted");
+		assert.isFalse(pkg.converted);
+		assert.deepStrictEqual(reExportProblems(pkg), []);
+	});
+
+	it("names a re-export of another module (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("outside-internal"), [outside("outside-internal", "src/Git.ts", "./Walk.js")]);
+	});
+
+	it("names a re-export of another package (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("outside-package"), [outside("outside-package", "src/Git.ts", "effect/Effect")]);
+	});
+
+	it("names a path that leaves internal again (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("internal-escape"), [
+			outside("internal-escape", "src/Git.ts", "./internal/../Walk.js"),
+		]);
+	});
+
+	it("reads the modules of a special entry's folder (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("node-folder"), [outside("node-folder", "src/node/NodeGit.ts", "../Git.js")]);
+	});
+
+	it("names an import that is exported again (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("import-then-export"), [
+			outside("import-then-export", "src/Git.ts", "./Walk.js"),
+		]);
+	});
+
+	it("names a star re-export (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("star"), ["star: src/Git.ts has a star re-export; only an entry file may"]);
+	});
+
+	it("names a namespace re-export (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("star-as"), [
+			"star-as: src/Git.tsx has a star re-export; only an entry file may",
+		]);
+	});
+
+	it("names a re-export in an internal file (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("internal-re-export"), [
+			"internal-re-export: src/internal/deep/more.ts re-exports; internal files only declare",
+		]);
+	});
+
+	it("names an import an internal file exports again (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("internal-import-export"), [
+			"internal-import-export: src/internal/more.ts re-exports; internal files only declare",
+		]);
+	});
+
+	it("names a name with two homes (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("two-homes"), [
+			"two-homes: WriteError is re-exported by src/Git.ts and src/Walk.ts; a name has one home",
+		]);
+	});
+});
+
+describe("the kit's converted packages", () => {
+	it("re-export only named parts of their own internal folders", () => {
+		assert.deepStrictEqual(kitPackages().flatMap(reExportProblems), []);
+	});
+});

@@ -1,0 +1,11 @@
+{
+	"name": "outside-internal",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./node": "./src/node.ts",
+		"./internal/*": null,
+		"./*": "./src/*.ts"
+	}
+}

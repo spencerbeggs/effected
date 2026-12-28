@@ -8,7 +8,8 @@ import type { KitPackage } from "./packages.js";
 import { MODULE_NAME, readIndex } from "./packages.js";
 import { isModule, loadedSpecifiers, sourceCandidates } from "./reach.js";
 
-const ENTRIES = ["node", "bun", "testing"] as const;
+/** The special entries, each also the name of its folder in `src/`. */
+export const ENTRIES = ["node", "bun", "testing"] as const;
 type Entry = (typeof ENTRIES)[number];
 
 /** The prefix a module behind a runtime entry takes to stand apart from a main module of its name. */
