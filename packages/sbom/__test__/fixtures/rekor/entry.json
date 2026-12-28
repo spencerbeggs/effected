@@ -1,0 +1,22 @@
+{
+	"24296fb24b8ad77a9f91161f43433e49a6de6db680d79f60159f2e4ac9172621a12846428158440b": {
+		"body": "eyJhcGlWZXJzaW9uIjoiMC4wLjEiLCJraW5kIjoiZHNzZSIsInNwZWMiOnsiZW52ZWxvcGVIYXNoIjp7ImFsZ29yaXRobSI6InNoYTI1NiIsInZhbHVlIjoiNGM1MDNjYTY3NzYxZTVjNGFhZWNmZTk5NjI0NGMyNWQ4YzBiNDA5MDJkMTA4NWM4NWI0NDY4YmQ1Njc1NDhjNiJ9LCJwYXlsb2FkSGFzaCI6eyJhbGdvcml0aG0iOiJzaGEyNTYiLCJ2YWx1ZSI6IjIzOWY1OWVkNTVlNzM3Yzc3MTQ3Y2Y1NWFkMGMxYjAzMGI2ZDdlZTc0OGE3NDI2OTUyZjliODUyZDVhOTM1ZTUifSwic2lnbmF0dXJlcyI6W3sic2lnbmF0dXJlIjoiYzJsbmJtRjBkWEpsIiwidmVyaWZpZXIiOiJZMlZ5ZEdsbWFXTmhkR1U9In1dfX0=",
+		"integratedTime": 1780000000,
+		"logID": "7ed796d06f328197fd80cd1283c03343ae903791ed5ad3ff3a5a0cd95698d096",
+		"logIndex": 123456789,
+		"verification": {
+			"inclusionProof": {
+				"checkpoint": "rekor.sigstore.dev - 1193050959916656506\n1234570\nSBNJTRN+FjG7owHVrKtue7eqdM4RhdRWVl71HXN2d7I=\n\n— rekor.sigstore.dev Y2hlY2twb2ludCBzaWduYXR1cmU=\n",
+				"hashes": [
+					"5de4d950a6b2113fb869b5da895d0eaf7d7d67f52fa723bfbf55c8bf05df96ae",
+					"8e255b7980df97cdf21b2a2d10b99df2d10033ed650c49e7ba8ac06af16ad55b",
+					"c3860f50ecaeece5b3c9dae03d0802d6e6890f11fe979ff700abd8de4c505a50"
+				],
+				"logIndex": 1234567,
+				"rootHash": "4813494d137e1631bba301d5acab6e7bb7aa74ce1185d456565ef51d737677b2",
+				"treeSize": 1234570
+			},
+			"signedEntryTimestamp": "zXGJJJjmsm5G64VXmv1QKYfQekwYoNv6H6fBowIejr0="
+		}
+	}
+}

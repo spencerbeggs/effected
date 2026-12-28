@@ -52,3 +52,7 @@ One deliberate divergence, and it is in our favour: upstream reads `process.env.
 ### Updating
 
 Re-pin when the upstream predicate shape changes — a shape change there is a compatibility break here, which is exactly what this fixture exists to surface.
+
+## Constructed, not vendored: a Rekor log entry
+
+`rekor/entry.json` has the shape Rekor v1 answers `POST /api/v1/log/entries` with. It was built by hand, not recorded from any log: every digest is a SHA-256 of a placeholder string, and the inclusion proof does not verify. `__test__/rekor.test.ts` computes each re-encoding it expects from the file's own values with `Buffer`.
