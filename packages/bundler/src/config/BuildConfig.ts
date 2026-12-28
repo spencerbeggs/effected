@@ -52,10 +52,11 @@ export type BuildPlatform = typeof BuildPlatform.Type;
  * How the declaration pass lays out the published `.d.ts` files.
  *
  * @remarks
- * `"rollup"` writes one self-contained file per entry, except that a single-segment entry such as `./testing` which
- * only re-exports, by name, what the `.` entry also exports is written as a stub pointing at it. A class two
- * self-contained files reach is declared twice, and TypeScript refuses one where the other is expected when it has a
- * private member. `"modules"` writes one file per source module, so every entry shares one declaration.
+ * `"rollup"` writes one self-contained file per entry. The exception is an entry that only re-exports, by name, names
+ * the `.` entry also exports: it is written as a stub importing them from the index, when both build in one partition
+ * and the index has no `export * from`. A class two self-contained files reach is declared twice, and TypeScript
+ * refuses one where the other is expected when it has a private member. `"modules"` writes one file per source module,
+ * so every entry shares one declaration.
  *
  * @public
  */
@@ -65,7 +66,7 @@ export const DeclarationsMode = Schema.Literals(["rollup", "modules"]).annotate(
 	"x-taplo": {
 		docs: {
 			enumValues: [
-				"One self-contained .d.ts per entry.",
+				"One .d.ts per entry, self-contained unless it only re-exports names of the index.",
 				"One .d.ts per source module, so entries share their declarations. Refuses bundle, bundledPackages and bundleNodeModules.",
 			],
 		},

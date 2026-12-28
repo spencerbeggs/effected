@@ -107,7 +107,7 @@
 					"x-taplo": {
 						"docs": {
 							"enumValues": [
-								"One self-contained .d.ts per entry.",
+								"One .d.ts per entry, self-contained unless it only re-exports names of the index.",
 								"One .d.ts per source module, so entries share their declarations. Refuses bundle, bundledPackages and bundleNodeModules."
 							]
 						}

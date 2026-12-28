@@ -78,8 +78,9 @@ export interface CssOptions {
  * only — an option this override omits is simply absent for this partition, not inherited
  * from the base build (partition 0 in `buildTargetGroups`). Callers that want a base-build
  * value to also apply to an override must pass it again explicitly. An override can
- * therefore depend on NOT inheriting the base build's externals. `entry` is a subset of the package's
- * entries (`entryName -> source path`).
+ * therefore depend on NOT inheriting the base build's externals. The exception is `declarations: "modules"`:
+ * partitions without an `outSubdir` that run as one pass use the union of their externals, the base build's included.
+ * `entry` is a subset of the package's entries (`entryName -> source path`).
  * @public
  */
 export interface EntryOverride {

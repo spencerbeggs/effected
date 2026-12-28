@@ -31,10 +31,10 @@ sources:
     title: The layout, compiled against by a consumer
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T00:49:25Z
+  at: 2026-12-28T01:32:38Z
 x-okfit-integrity:
   generated:
-    body: 8e8e62ea0316cbf8
+    body: 67f412a7d5770f85
 ---
 
 # Per-module declarations are the kit default
@@ -46,7 +46,7 @@ x-okfit-integrity:
 - `"rollup"` bundles one self-contained `.d.ts` per entry.
 - `"modules"` writes one `.d.ts` per source module, and each entry imports the ones it needs.
 
-Under a rollup, two entries that reach one type each carry a copy of it. An entry that only re-exports names the index exports is the exception: it is a stub that imports them. The copies cost twice:
+Under a rollup, two entries that reach one type each carry a copy of it. An entry that only re-exports, by name, names the index exports is the exception: it is a stub that imports them, when both build in one partition and the index has no `export * from`. The copies cost twice:
 
 - **The copies are different types.** TypeScript refuses one copy of a class for the other when the class has a private member, so a value made through one entry does not fit a signature of another. [cli-kit's `./ui`](ui-declarations-reference-the-root-by-name.md) hit this first, and ten packages came to carry a self-name external and a scoped suppression to avoid it.
 - **The copies are large.** A consumer's subpath whose types came from its main entry carried about 8,000 lines of the main entry's declarations, and the consumer dropped the subpath.[^issue-1780]
