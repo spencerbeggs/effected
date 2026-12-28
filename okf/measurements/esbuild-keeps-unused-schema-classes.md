@@ -1,6 +1,6 @@
 ---
 type: Measurement
-title: esbuild keeps an unused class when a member's key is computed, and the pure-call pass cannot safely free semver's
+title: esbuild keeps an unused class when a member's key is computed, and the wrap rule set for the pure-call pass does not free semver's classes
 description: "Measured 2026-12-28 on the built @effected/semver: esbuild 0.28.2 keeps the unused InvalidVersionError only because SemVer and Comparator, which it cannot drop, still use it; what holds them is a computed member key such as [Equal.symbol], not the extends call. The unused classes cost one consumer 33 KB minified under esbuild and nothing under rolldown."
 status: stable
 stale_after: 2027-06-28T00:00:00Z
@@ -20,13 +20,13 @@ sources:
     resource: ../../packages/bundler/src/passes/pure-calls-plugin.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:08:37Z
+  at: 2026-12-28T18:13:18Z
 x-okfit-integrity:
   generated:
-    body: 1c34b538308f75d3
+    body: 40102023d8d82bdb
 ---
 
-# esbuild keeps an unused class when a member's key is computed, and the pure-call pass cannot safely free semver's
+# esbuild keeps an unused class when a member's key is computed, and the wrap rule set for the pure-call pass does not free semver's classes
 
 ## Inputs
 
@@ -91,7 +91,7 @@ Minified bytes. "Deleted" is the control and is no candidate, since it removes b
 
 The last three consumers use `SemVer`, so they hold `InvalidVersionError` in every form and under both bundlers.
 
-### Why the pass does not free semver's classes
+### Why the wrap rule does not free semver's classes
 
 The one form the pass could emit is the class in a marked, immediately invoked function. It may wrap only a class with no static block and no static initializer that calls something, because the mark would hide that call's effect. All four semver classes have such initializers, `static FromString` among them. Under that rule none is wrapped, the output is as built, and the consumer still holds `InvalidVersionError`. Wrapping them anyway frees it, and costs rolldown one byte in three of the four consumers. Those initializers' calls already carry marks of their own, so a rule that let a marked call through would reach these classes. That rule was not built or audited.
 
@@ -99,9 +99,21 @@ The one form the pass could emit is the class in a marked, immediately invoked f
 
 Of 1,372 top-level classes in the kit's source, 11 have a computed key that esbuild keeps: four in `semver`, three in `cli-kit`, and one each in `glob`, `lsp`, `mcp-kit` and `memfs`.
 
-The seven outside `semver` have no static block and no static initializer that calls something, so the rule would allow wrapping them. Each was wrapped by hand in its own built module, with that module's imports external. Unused, all seven are then dropped by esbuild. Used, no minified size moved by a byte under either bundler. Whole consumers of those packages were not bundled.
+The seven outside `semver` have no static block and no static initializer that calls something, so the rule would allow wrapping them. Each was wrapped by hand in its own built module, with that module's imports external. Minified bytes of a consumer that uses the class, and of one that uses only another export of the module:
 
-The pass does not do this. It would leave `semver` as it is, and it needs one more step: `var X = class {}` takes its name from the variable and loses it inside a function, so the pass would have to name the class. The gain is the class's own code, about 9 KB minified for `glob`'s `AST`, 5 KB for `memfs`'s `MemoryFile` and under 350 bytes for each of the others, plus whatever only that class uses.
+| Class | Package | esbuild, used: as built / wrapped | rolldown, used: as built / wrapped | esbuild, unused: as built / wrapped | rolldown, unused: as built / wrapped |
+| --- | --- | --- | --- | --- | --- |
+| `Cancelled` | `cli-kit` | 301 / 301 | 324 / 324 | 301 / 42 | 114 / 43 |
+| `NotInteractive` | `cli-kit` | 289 / 289 | 296 / 296 | 289 / 42 | 114 / 43 |
+| `ExitRequested` | `cli-kit` | 226 / 226 | 215 / 215 | 226 / 42 | 108 / 43 |
+| `AST` | `glob` | 9,288 / 9,288 | 9,442 / 9,442 | 9,288 / 77 | 43 / 43 |
+| `LaunchFailed` | `lsp` | 274 / 274 | 263 / 263 | 274 / 42 | 108 / 43 |
+| `LaunchFailed` | `mcp-kit` | 279 / 279 | 268 / 268 | 279 / 42 | 108 / 43 |
+| `MemoryFile` | `memfs` | 5,314 / 5,314 | 5,321 / 5,321 | 5,314 / 116 | 321 / 113 |
+
+Wrapped and unused, all seven are dropped by esbuild. Used, wrapping moves no size under either bundler.
+
+The pass does not do this. It would leave `semver` as it is, and it needs one more step: `var X = class {}` takes its name from the variable and loses it inside a function, so the pass would have to name the class. When the class is unused, wrapping saves an esbuild consumer 9,211 bytes for `AST`, 5,198 for `MemoryFile` and 184 to 259 for each of the others. It saves a rolldown consumer nothing for `AST`, 208 bytes for `MemoryFile` and 65 to 71 for each of the others. These figures leave out what the modules import, and whole consumers of those packages were not bundled, so any saving in dependencies is unmeasured.
 
 ## What it rules in or out
 
