@@ -25,13 +25,13 @@ import { createWith } from "./internal/atomicFile/create.js";
 import { withLockWith } from "./internal/atomicFile/lock.js";
 import type {
 	Absent,
-	ConfineOptions,
+	CheckConfinedOptions,
+	CheckReadableOptions,
 	Confinement,
 	ConfinementReason,
 	LinkLeads,
-	ParentsOptions,
+	MakeParentsOptions,
 	ReadRefusalReason,
-	ReadableOptions,
 } from "./internal/atomicFile/parts/confinement.js";
 import type {
 	AtomicFileCreateError,
@@ -46,7 +46,7 @@ import type {
 	Bytes,
 	Prefix,
 	ReadBytesOptions,
-	ReadOptions,
+	ReadTextOptions,
 	Text,
 } from "./internal/atomicFile/parts/read.js";
 import type {
@@ -65,13 +65,13 @@ import { writeWith } from "./internal/atomicFile/write.js";
 
 export type {
 	Absent,
-	ConfineOptions,
+	CheckConfinedOptions,
+	CheckReadableOptions,
 	Confinement,
 	ConfinementReason,
 	LinkLeads,
-	ParentsOptions,
+	MakeParentsOptions,
 	ReadRefusalReason,
-	ReadableOptions,
 	RefusalReason,
 } from "./internal/atomicFile/parts/confinement.js";
 export type { CreateOptions, CreateStep } from "./internal/atomicFile/parts/create.js";
@@ -93,8 +93,8 @@ export type {
 	BytesStep,
 	Prefix,
 	ReadBytesOptions,
-	ReadOptions,
 	ReadStep,
+	ReadTextOptions,
 	Text,
 } from "./internal/atomicFile/parts/read.js";
 export {
@@ -378,7 +378,7 @@ export const write: (
  */
 export const checkConfined: (
 	target: string,
-	options: ConfineOptions,
+	options: CheckConfinedOptions,
 ) => Effect.Effect<Confinement, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> = checkConfinedBody;
 
 /**
@@ -449,12 +449,12 @@ export const checkConfined: (
  */
 export const checkReadable: (
 	target: string,
-	options: ReadableOptions,
+	options: CheckReadableOptions,
 ) => Effect.Effect<
 	Confinement<ReadRefusalReason> | Absent,
 	PlatformError.PlatformError,
 	FileSystem.FileSystem | Path.Path
-> = Effect.fn("effected.files.AtomicFile.checkReadable")(function* (target: string, options: ReadableOptions) {
+> = Effect.fn("effected.files.AtomicFile.checkReadable")(function* (target: string, options: CheckReadableOptions) {
 	const confineTo: string | undefined = options?.confineTo;
 	const links: string | undefined = options?.links;
 	if (confineTo === undefined) {
@@ -529,10 +529,10 @@ export const checkReadable: (
  */
 export const makeParents: (
 	target: string,
-	options: ParentsOptions,
+	options: MakeParentsOptions,
 ) => Effect.Effect<void, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> = Effect.fn(
 	"effected.files.AtomicFile.makeParents",
-)(function* (target: string, options: ParentsOptions) {
+)(function* (target: string, options: MakeParentsOptions) {
 	const confineTo: unknown = options?.confineTo;
 	if (typeof confineTo !== "string") {
 		return yield* Effect.die(
@@ -627,7 +627,7 @@ export const makeParents: (
  *   `openat`, so nothing in this package closes it there.
  *
  * Pass `links: "resolve"` with `confineTo` to judge by real paths instead,
- * following links: see {@link AtomicFile.ReadOptions.links}. A refusal is
+ * following links: see {@link AtomicFile.ReadTextOptions.links}. A refusal is
  * the same `PermissionDenied` with `method: "readText"`. A target that does
  * not resolve is placed as {@link AtomicFile.checkReadable} places it: one
  * that would land inside the root fails `NotFound` (the resolve's own
@@ -676,7 +676,7 @@ export const makeParents: (
  */
 export const readText: (
 	target: string,
-	options?: ReadOptions,
+	options?: ReadTextOptions,
 ) => Effect.Effect<Text, AtomicFileReadError, FileSystem.FileSystem | Path.Path> = readTextBody;
 
 /**

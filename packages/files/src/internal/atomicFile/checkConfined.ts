@@ -4,16 +4,16 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import { answerConfined } from "./confinement.js";
-import type { ConfineOptions, Confinement } from "./parts/confinement.js";
+import type { CheckConfinedOptions, Confinement } from "./parts/confinement.js";
 import { validate } from "./validate.js";
 
 /** The body and the span of {@link AtomicFile.checkConfined}. */
 export const checkConfined: (
 	target: string,
-	options: ConfineOptions,
+	options: CheckConfinedOptions,
 ) => Effect.Effect<Confinement, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> = Effect.fn(
 	"effected.files.AtomicFile.checkConfined",
-)(function* (target: string, options: ConfineOptions) {
+)(function* (target: string, options: CheckConfinedOptions) {
 	const confineTo: string | undefined = options?.confineTo;
 	const given: string | undefined = options?.links;
 	if (confineTo === undefined) {

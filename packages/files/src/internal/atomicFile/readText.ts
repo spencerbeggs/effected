@@ -8,7 +8,7 @@ import { drain } from "./cappedRead.js";
 import { planConfined, planResolved, refusing, unresolved } from "./confinement.js";
 import type { Replaced } from "./openedFile.js";
 import { checkOpened, movedSince, replaced, settle, twiceIfReplaced } from "./openedFile.js";
-import type { ReadOptions, ReadStep, Text } from "./parts/read.js";
+import type { ReadStep, ReadTextOptions, Text } from "./parts/read.js";
 import { AtomicFileReadError } from "./parts/read.js";
 import type { Refused } from "./refusal.js";
 import { danglingLinkOf } from "./refusal.js";
@@ -17,10 +17,10 @@ import { validateRead } from "./validate.js";
 /** The body and the span of {@link AtomicFile.readText}, which `update` reads its target with too. */
 export const readText: (
 	target: string,
-	options?: ReadOptions,
+	options?: ReadTextOptions,
 ) => Effect.Effect<Text, AtomicFileReadError, FileSystem.FileSystem | Path.Path> = Effect.fn(
 	"effected.files.AtomicFile.readText",
-)(function* (target: string, options?: ReadOptions) {
+)(function* (target: string, options?: ReadTextOptions) {
 	const confineTo: unknown = options?.confineTo;
 	const links: unknown = options?.links;
 	yield* validateRead("AtomicFile.readText", confineTo, links);

@@ -10,7 +10,7 @@ import { AtomicDirectory, AtomicFile, OpenFile } from "@effected/files";
 
 Each name is a namespace, and each is also a subpath: `import * as AtomicFile from "@effected/files/AtomicFile"`. Types and error classes are reached through it, as `AtomicFile.WriteOptions` and `AtomicFile.AtomicFileWriteError`. An error's `_tag` is its class name alone, such as `"AtomicFileWriteError"`, and that is how this page names the errors.
 
-Rolldown and Rollup drop unused members when a module is imported from the package root. Under esbuild, import the module subpath (`@effected/files/AtomicFile`) to get the same.
+Rolldown drops unused members when a module is imported from the package root. Under esbuild, import the module subpath (`@effected/files/AtomicFile`) to get the same.
 
 ## Core API
 

@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T22:54:20Z
+  at: 2026-12-28T23:23:10Z
 x-okfit-integrity:
   generated:
-    body: 2668285a08dad82d
+    body: b0569aab8c6f5ae1
 ---
 
 # `@effected/files`
@@ -44,7 +44,7 @@ type WriteStep =
   | "confine" | "resolve" | "stat" | "access" | "open" | "write" | "sync" | "chmod" | "rename" | "write-through";
 // AtomicFileWriteError { operation: WriteStep, replaced?: true (only syncing the directory failed), path: string (target as passed), cause: PlatformError }
 
-interface ConfineOptions {
+interface CheckConfinedOptions {
   readonly confineTo: string;
   readonly links?: "replace"; // unset refuses a link at the target; "follow" is a defect
   readonly missingParents?: boolean; // true judges a target whose directory does not exist by the nearest one that does
@@ -55,14 +55,14 @@ type Confinement =
   | { readonly _tag: "Refused"; readonly reason: RefusalReason; readonly description: string; readonly path: string;
       readonly root: string; readonly target?: string; readonly resolved?: string; readonly wouldResolve?: string; readonly danglingLink?: string }; // generic over the reason: Confinement<Reason>
 
-AtomicFile.checkConfined(target: string, options: ConfineOptions):
+AtomicFile.checkConfined(target: string, options: CheckConfinedOptions):
   Effect.Effect<Confinement, PlatformError, FileSystem.FileSystem | Path.Path>
 
-interface ParentsOptions {
+interface MakeParentsOptions {
   readonly confineTo: string;
 }
 
-AtomicFile.makeParents(target: string, options: ParentsOptions):
+AtomicFile.makeParents(target: string, options: MakeParentsOptions):
   Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path>
 
 interface Text {
@@ -70,11 +70,11 @@ interface Text {
   readonly bom: boolean; // the file starts with EF BB BF
 }
 
-interface ReadOptions {
+interface ReadTextOptions {
   readonly confineTo?: string; // a root the read must stay inside; a link at the target always refuses
 }
 
-AtomicFile.readText(target: string, options?: ReadOptions):
+AtomicFile.readText(target: string, options?: ReadTextOptions):
   Effect.Effect<Text, AtomicFileReadError, FileSystem.FileSystem | Path.Path>
 
 AtomicFile.readFileStringOption(path: string, encoding?: string):
@@ -84,12 +84,12 @@ type ReadStep = "confine" | "read" | "decode";
 // AtomicFileReadError { operation: ReadStep, path: string (target as passed), cause: PlatformError, danglingLink?: string }
 
 type ReadRefusalReason = RefusalReason | "resolves-outside";
-interface ReadableOptions {
+interface CheckReadableOptions {
   readonly confineTo: string;
   readonly links?: "resolve";
 }
 
-AtomicFile.checkReadable(target: string, options: ReadableOptions):
+AtomicFile.checkReadable(target: string, options: CheckReadableOptions):
   Effect.Effect<Confinement<ReadRefusalReason> | Absent, PlatformError, FileSystem.FileSystem | Path.Path>
 interface Absent { readonly _tag: "Absent"; readonly wouldResolve: string; readonly root: string; readonly danglingLink?: string } // links "resolve" only
 

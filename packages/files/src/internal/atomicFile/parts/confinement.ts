@@ -7,7 +7,7 @@
  *
  * @public
  */
-export interface ConfineOptions {
+export interface CheckConfinedOptions {
 	/** The root the write must stay inside, as {@link AtomicFile.WriteOptions.confineTo}. */
 	readonly confineTo: string;
 	/**
@@ -41,22 +41,22 @@ export interface ConfineOptions {
  *
  * @public
  */
-export interface ParentsOptions {
+export interface MakeParentsOptions {
 	/** The root the directories must stay inside, as {@link AtomicFile.WriteOptions.confineTo}. */
 	readonly confineTo: string;
 }
 
 /**
- * Options for {@link AtomicFile.checkReadable}: {@link AtomicFile.ReadOptions}
+ * Options for {@link AtomicFile.checkReadable}: {@link AtomicFile.ReadTextOptions}
  * with the root required.
  *
  * @public
  */
-export interface ReadableOptions {
-	/** The root the read must stay inside, as {@link AtomicFile.ReadOptions.confineTo}. */
+export interface CheckReadableOptions {
+	/** The root the read must stay inside, as {@link AtomicFile.ReadTextOptions.confineTo}. */
 	readonly confineTo: string;
 	/**
-	 * `"resolve"` judges by real paths, as {@link AtomicFile.ReadOptions.links}.
+	 * `"resolve"` judges by real paths, as {@link AtomicFile.ReadTextOptions.links}.
 	 * Unset, every link below the root is refused. Any other value is a defect.
 	 */
 	readonly links?: "resolve";

@@ -12,7 +12,7 @@ import type { ConfinementReason, LinkLeads } from "./confinement.js";
  *
  * @public
  */
-export interface ReadOptions {
+export interface ReadTextOptions {
 	/**
 	 * A root the read must stay inside, by {@link AtomicFile.WriteOptions.confineTo}'s
 	 * rule unless `links` is `"resolve"`. Under that rule a symbolic link at the
@@ -163,11 +163,11 @@ export interface ReadBytesOptions {
 	 */
 	readonly maxBytes: number;
 	/**
-	 * A root the read must stay inside, as {@link AtomicFile.ReadOptions.confineTo}. Unset, the read is not confined
+	 * A root the read must stay inside, as {@link AtomicFile.ReadTextOptions.confineTo}. Unset, the read is not confined
 	 * and a symbolic link at the target or above it is followed.
 	 */
 	readonly confineTo?: string;
-	/** `"resolve"` judges a confined read by real paths, as {@link AtomicFile.ReadOptions.links}. */
+	/** `"resolve"` judges a confined read by real paths, as {@link AtomicFile.ReadTextOptions.links}. */
 	readonly links?: "resolve";
 }
 

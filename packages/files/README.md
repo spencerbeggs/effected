@@ -42,7 +42,7 @@ import * as AtomicFile from "@effected/files/AtomicFile";
 
 Types and error classes are reached through the namespace, as `AtomicFile.WriteOptions` and `AtomicFile.AtomicFileWriteError`. An error's `_tag` is its class name alone, such as `"AtomicFileWriteError"`, and that is how this page names errors. The types of `AtomicDirectory` are `AtomicDirectory.Files` and `AtomicDirectory.Options`.
 
-Rolldown and Rollup drop the members you do not use when you import from the package root. Under esbuild, import the module subpath (`@effected/files/AtomicFile`) to get the same.
+Rolldown drops the members you do not use when you import from the package root. Under esbuild, import the module subpath (`@effected/files/AtomicFile`) to get the same.
 
 ## Usage
 

@@ -27,7 +27,8 @@
 | `AtomicFile.AtomicFileWriteError` | Class | `AtomicFile.write` failed: `operation` names the step, `path` the target as passed, and `cause` is the `PlatformError` the step failed with, unchanged. | which atomic write step failed, missing parent directory, permission refused, rename lost, confinement refusal |
 | `AtomicFile.Bytes` | Interface | The answer of `AtomicFile.readBytes`: at most `maxBytes` of a regular file, undecoded. | |
 | `AtomicFile.BytesStep` | TypeAlias | The step of `AtomicFile.readBytes` or `AtomicFile.readPrefix` a failure happened in, as `AtomicFile.AtomicFileBytesError` names it. | |
-| `AtomicFile.ConfineOptions` | Interface | Options for `AtomicFile.checkConfined`: the confinement half of `AtomicFile.WriteOptions`. | |
+| `AtomicFile.CheckConfinedOptions` | Interface | Options for `AtomicFile.checkConfined`: the confinement half of `AtomicFile.WriteOptions`. | |
+| `AtomicFile.CheckReadableOptions` | Interface | Options for `AtomicFile.checkReadable`: `AtomicFile.ReadTextOptions` with the root required. | |
 | `AtomicFile.Confinement` | TypeAlias | The answer of `AtomicFile.checkConfined` and `AtomicFile.checkReadable`: the write or read would act on `path`, or it would be refused. `checkReadable` under `links: "resolve"` has a third answer for an absent target, `AtomicFile.Absent`. | |
 | `AtomicFile.ConfinementReason` | TypeAlias | Which confinement rule an operation failed on: what the `refusalReason` of a step error and `AtomicFile.refusalReason` answer. | |
 | `AtomicFile.CreateOptions` | Interface | Options for `AtomicFile.create`. | |
@@ -37,13 +38,12 @@
 | `AtomicFile.LockOptions` | Interface | Options for the lock `AtomicFile.update` holds while it reads, transforms and writes. | |
 | `AtomicFile.LockOwner` | Interface | Who a lock belongs to and how to ask whether another holder is still running, for `AtomicFile.withLock`. | |
 | `AtomicFile.LockStep` | TypeAlias | The step of `AtomicFile.withLock` a filesystem failure happened in. | |
-| `AtomicFile.ParentsOptions` | Interface | Options for `AtomicFile.makeParents`. | |
+| `AtomicFile.MakeParentsOptions` | Interface | Options for `AtomicFile.makeParents`. | |
 | `AtomicFile.Prefix` | Interface | The answer of `AtomicFile.readPrefix`: at most `maxBytes` of a regular file, undecoded, and the size the open file reported. | |
 | `AtomicFile.ReadBytesOptions` | Interface | Options for `AtomicFile.readBytes` and `AtomicFile.readPrefix`. | |
-| `AtomicFile.ReadOptions` | Interface | Options for `AtomicFile.readText`. | |
 | `AtomicFile.ReadRefusalReason` | TypeAlias | Why a confined read is refused, as `AtomicFile.checkReadable` reports it: every `AtomicFile.RefusalReason`, which the default read rule shares with the write, and one of its own. | |
 | `AtomicFile.ReadStep` | TypeAlias | The step of `AtomicFile.readText` a failure happened in, as `AtomicFile.AtomicFileReadError` names it. | |
-| `AtomicFile.ReadableOptions` | Interface | Options for `AtomicFile.checkReadable`: `AtomicFile.ReadOptions` with the root required. | |
+| `AtomicFile.ReadTextOptions` | Interface | Options for `AtomicFile.readText`. | |
 | `AtomicFile.RefusalReason` | TypeAlias | Why a confined write is refused, as `AtomicFile.checkConfined` reports it. | |
 | `AtomicFile.Text` | Interface | The answer of `AtomicFile.readText`: a file's text exactly as on disk. | |
 | `AtomicFile.UpdateCreateOptions` | Interface | Options for the form of `AtomicFile.update` that may create the file: `mayCreate: true`, so the transform receives the text as an `Option`. | |

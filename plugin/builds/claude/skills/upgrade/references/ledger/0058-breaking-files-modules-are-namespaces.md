@@ -11,9 +11,9 @@ exclude: ["*.md"]
 
 - `@effected/files` now exports three namespaces, `AtomicFile`, `AtomicDirectory` and `OpenFile`, in place of three classes and a flat list of types and errors. A call such as `AtomicFile.write(target, text)` is unchanged. Each namespace is also a subpath: `import * as AtomicFile from "@effected/files/AtomicFile"`. Check the names against the installed `.d.ts`.
 - Errors and types are reached through `AtomicFile`. An error class keeps its name and its `_tag`, so a `catchTag` string is unchanged; only the import changes. Write `AtomicFile.AtomicFileWriteError` where you imported `AtomicFileWriteError`. The same holds for `AtomicFileBytesError`, `AtomicFileChangedError`, `AtomicFileCreateError`, `AtomicFileExistsError`, `AtomicFileGoneError`, `AtomicFileLockBusyError`, `AtomicFileLockConflictError`, `AtomicFileLockError`, `AtomicFileLockedError`, `AtomicFileNotRegularError`, `AtomicFileReadError`, `AtomicFileStepError`, `AtomicFileWriteError`.
-- A type drops the `AtomicFile` prefix, and `AtomicDirectory`'s two types are `AtomicDirectory.Files` and `AtomicDirectory.Options`. `AtomicDirectoryError` is reached as `AtomicDirectory.AtomicDirectoryError`.
+- A type drops the `AtomicFile` prefix, and some options types take the name of their function too (`AtomicFileReadOptions` is `AtomicFile.ReadTextOptions`), so use the table below. `AtomicDirectory`'s two types are `AtomicDirectory.Files` and `AtomicDirectory.Options`. `AtomicDirectoryError` is reached as `AtomicDirectory.AtomicDirectoryError`.
 - A namespace is not a class and not a type. Replace any use of `AtomicFile`, `AtomicDirectory` or `OpenFile` as a type or a base class.
-- Under esbuild, import the module subpath to drop the members you do not use. Rolldown and Rollup drop them from a root import too.
+- Under esbuild, import the module subpath to drop the members you do not use. Rolldown drops them from a root import too.
 - Rename:
 
 | Was | Is |
@@ -21,13 +21,13 @@ exclude: ["*.md"]
 | `AtomicFileOptions` | `AtomicFile.WriteOptions` |
 | `AtomicFileWriteStep` | `AtomicFile.WriteStep` |
 | `AtomicFileAbsent` | `AtomicFile.Absent` |
-| `AtomicFileConfineOptions` | `AtomicFile.ConfineOptions` |
+| `AtomicFileConfineOptions` | `AtomicFile.CheckConfinedOptions` |
 | `AtomicFileConfinement` | `AtomicFile.Confinement` |
 | `AtomicFileConfinementReason` | `AtomicFile.ConfinementReason` |
 | `AtomicFileLinkLeads` | `AtomicFile.LinkLeads` |
-| `AtomicFileParentsOptions` | `AtomicFile.ParentsOptions` |
+| `AtomicFileParentsOptions` | `AtomicFile.MakeParentsOptions` |
 | `AtomicFileReadRefusalReason` | `AtomicFile.ReadRefusalReason` |
-| `AtomicFileReadableOptions` | `AtomicFile.ReadableOptions` |
+| `AtomicFileReadableOptions` | `AtomicFile.CheckReadableOptions` |
 | `AtomicFileRefusalReason` | `AtomicFile.RefusalReason` |
 | `AtomicFileCreateOptions` | `AtomicFile.CreateOptions` |
 | `AtomicFileCreateStep` | `AtomicFile.CreateStep` |
@@ -40,7 +40,7 @@ exclude: ["*.md"]
 | `AtomicFileBytesStep` | `AtomicFile.BytesStep` |
 | `AtomicFilePrefix` | `AtomicFile.Prefix` |
 | `AtomicFileReadBytesOptions` | `AtomicFile.ReadBytesOptions` |
-| `AtomicFileReadOptions` | `AtomicFile.ReadOptions` |
+| `AtomicFileReadOptions` | `AtomicFile.ReadTextOptions` |
 | `AtomicFileReadStep` | `AtomicFile.ReadStep` |
 | `AtomicFileText` | `AtomicFile.Text` |
 | `AtomicFileLockOptions` | `AtomicFile.LockOptions` |
