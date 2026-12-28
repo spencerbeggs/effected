@@ -59,7 +59,8 @@ const reachableBareImports = (entry: string): ReadonlySet<string> => {
 			if (specifier.startsWith(".")) {
 				queue.push(resolve(dirname(file), specifier.replace(/\.js$/, ".ts")));
 			} else {
-				bare.add(specifier);
+				// A core Effect module (`effect/Schema`) counts as `effect`; a grouped subpath (`effect/http`) keeps its name.
+				bare.add(specifier.replace(/^effect\/[A-Z][^/]*$/, "effect"));
 			}
 		}
 	}

@@ -6,6 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { ModuleGraph } from "@effected/testing";
 import * as Shell from "../src/index.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -28,7 +29,7 @@ describe("@effected/shell tier", () => {
 		assert.isAbove(files.length, 10, "the walk found the sources");
 		const foreign = files.flatMap((file) =>
 			[...code(readFileSync(file, "utf8")).matchAll(SPECIFIER)]
-				.map((match) => match[1] as string)
+				.map((match) => ModuleGraph.foldCoreModule(match[1] as string))
 				.filter(
 					(specifier) =>
 						!specifier.startsWith("./") &&

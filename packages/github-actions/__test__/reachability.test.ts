@@ -18,6 +18,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
+import { ModuleGraph } from "@effected/testing";
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..", "src");
 
@@ -65,7 +66,7 @@ const walk = (entry: string): { readonly files: ReadonlySet<string>; readonly ba
 			if (specifier.startsWith(".")) {
 				queue.push(resolve(dirname(file), specifier.replace(/\.js$/, ".ts")));
 			} else {
-				bare.add(specifier);
+				bare.add(ModuleGraph.foldCoreModule(specifier));
 			}
 		}
 	}

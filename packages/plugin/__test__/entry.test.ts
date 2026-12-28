@@ -10,6 +10,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, assert, describe, it } from "@effect/vitest";
 import { defineConfig } from "@effected/schemastore";
+import { ModuleGraph } from "@effected/testing";
 import { defineSchemastore } from "../src/index.js";
 
 const PLUGIN = resolve(import.meta.dirname, "..");
@@ -47,9 +48,14 @@ const dependencies = (pkg: string): Readonly<Record<string, string>> =>
 		}
 	).dependencies;
 
-/** The specifiers a built file imports statically. */
-const importsOf = (file: string) =>
-	[...readFileSync(file, "utf8").matchAll(/^import .* from "([^"]+)";$/gm)].map((match) => match[1]);
+/** The specifiers a built file imports statically, each once, a core Effect module as `effect`. */
+const importsOf = (file: string) => [
+	...new Set(
+		[...readFileSync(file, "utf8").matchAll(/^import .* from "([^"]+)";$/gm)].map((match) =>
+			ModuleGraph.foldCoreModule(match[1] ?? ""),
+		),
+	),
+];
 
 describe("@effected/plugin's root entry", () => {
 	it("defineSchemastore is schemastore's defineConfig", () => {
@@ -303,7 +309,7 @@ console.log(JSON.stringify([spans.map((span) => [span.name, span.outcome]), seri
 
 		it("imports effect alone, and its declarations do too", () => {
 			const foreign = (file: string) =>
-				importsOf(file).filter((from) => from !== "effect" && !from?.startsWith("node:"));
+				importsOf(file).filter((from) => from !== "effect" && !from.startsWith("node:"));
 			assert.deepStrictEqual(foreign(ENTRY_SCHEMA), []);
 			assert.deepStrictEqual(importsOf(join(PKG, "testing-schema.d.ts")), ["effect"]);
 		});
