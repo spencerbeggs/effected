@@ -152,7 +152,7 @@ const exportTarget = (exports: Readonly<Record<string, unknown>>, key: string): 
 		const value = exports[pattern];
 		const match = key.slice(prefix.length, key.length - suffix.length);
 		if (isSourceWildcard(pattern, value) && !WILDCARD_NAME.test(match)) return null;
-		target = typeof value === "string" ? value.replace("*", match) : value;
+		target = typeof value === "string" ? value.replaceAll("*", match) : value;
 	}
 	return target === null || typeof target === "string" ? target : undefined;
 };
