@@ -3,7 +3,7 @@
 // declarations a consumer's own build emits from it. The root globalSetup rebuilds `dist/prod` before every run.
 
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -27,9 +27,19 @@ const built = (name: string): string => {
 	return join(root, npm.dir);
 };
 
-type Exports = Readonly<Record<string, { readonly import: string } | string | null>>;
+type Exports = Readonly<Record<string, { readonly import: string; readonly types: string } | string | null>>;
 
 const exportsOfBuild = (): Exports => json<{ readonly exports: Exports }>(join(built("files"), "package.json")).exports;
+
+/** Each file an entry of the export map names, its JavaScript or its declarations, that `directory` lacks. */
+const missingTargets = (directory: string, exports: Exports): ReadonlyArray<string> =>
+	Object.entries(exports).flatMap(([key, target]) =>
+		typeof target !== "object" || target === null
+			? []
+			: [target.import, target.types]
+					.filter((file) => !existsSync(join(directory, file)))
+					.map((file) => `${key}: ${file}`),
+	);
 
 /** The built module an `exports` key names, imported as Node would load it. */
 const entry = async (key: string): Promise<Record<string, unknown>> => {
@@ -69,6 +79,16 @@ describe("the built package", () => {
 		for (const key of ["./AtomicFile", "./AtomicDirectory", "./OpenFile"]) assert.property(exports, key);
 		assert.notProperty(exports, "./*");
 		assert.strictEqual(exports["./internal/*"], null);
+	});
+
+	// A missing declaration file is silent otherwise: the consumer below skips library checks, so a broken re-export
+	// in the root's declarations compiles.
+	it("every entry of the export map has its JavaScript and its declarations", () => {
+		assert.deepStrictEqual(missingTargets(built("files"), exportsOfBuild()), []);
+		const copy = join(scratch, "without-declarations");
+		cpSync(built("files"), copy, { recursive: true });
+		rmSync(join(copy, "OpenFile.d.ts"));
+		assert.deepStrictEqual(missingTargets(copy, exportsOfBuild()), ["./OpenFile: ./OpenFile.d.ts"]);
 	});
 
 	it("an error is one class across the built entries", async () => {
