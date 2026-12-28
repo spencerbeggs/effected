@@ -30,6 +30,7 @@
 * Updated @effected/commands
 * Updated @effected/memfs
 * Updated workspace
+* Updated The package-json decode-free text path
 
 ## 2026-12-27
 

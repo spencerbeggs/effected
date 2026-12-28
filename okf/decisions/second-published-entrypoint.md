@@ -27,8 +27,8 @@ x-okfit-integrity:
     body: daed734d0e5d1a7b
   verified:
     by: human:spencer
-    at: 2026-12-02T00:23:24Z
-    content: 0197cae0a65e0656
+    at: 2026-12-28T16:40:17Z
+    content: acfdd50a1516673a
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -40,6 +40,8 @@ verified:
     at: 2026-11-02T17:04:46Z
   - by: human:spencer
     at: 2026-12-02T00:23:24Z
+  - by: human:spencer
+    at: 2026-12-28T16:40:17Z
 ---
 
 # A second published entrypoint is a measured cost, not a convenience

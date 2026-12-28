@@ -26,13 +26,15 @@ verified:
     at: 2026-11-05T20:23:04Z
   - by: human:spencer
     at: 2026-11-25T21:38:57Z
+  - by: human:spencer
+    at: 2026-12-28T16:40:26Z
 x-okfit-integrity:
   generated:
     body: cf384d79a3228151
   verified:
     by: human:spencer
-    at: 2026-11-25T21:38:57Z
-    content: fc58edd54f20cd62
+    at: 2026-12-28T16:40:26Z
+    content: f458f30bc67688f7
 ---
 
 # The package-json decode-free text path
