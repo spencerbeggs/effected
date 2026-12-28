@@ -84,7 +84,7 @@
 		"@savvy-web/silk": "catalog:silk",
 		"@vitest-agent/plugin": "catalog:vitest-agent",
 		"effect": "catalog:effected",
-		"esbuild": "^0.28.2",
+		"esbuild": "catalog:effected:local",
 		"tsx": "catalog:effected"
 	},
 	"engines": {
