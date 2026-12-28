@@ -9,16 +9,21 @@
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { Node, Statement } from "typescript/ast";
+import type { Node, Statement, StringLiteral } from "typescript/ast";
 import {
 	SyntaxKind,
 	isClassDeclaration,
 	isEnumDeclaration,
+	isExportDeclaration,
 	isFunctionDeclaration,
 	isIdentifier,
+	isImportDeclaration,
+	isImportTypeNode,
 	isInterfaceDeclaration,
+	isLiteralTypeNode,
 	isModuleDeclaration,
 	isSourceFile,
+	isStringLiteral,
 	isTypeAliasDeclaration,
 	isVariableStatement,
 } from "typescript/ast";
@@ -85,16 +90,30 @@ const topLevelStatement = (declaration: Node): Statement | undefined => {
 	return statement?.parent !== undefined && isSourceFile(statement.parent) ? (statement as Statement) : undefined;
 };
 
-/** Every identifier under `node`, itself included. */
-const identifiersIn = (node: Node): ReadonlyArray<Node> => {
-	const found: Array<Node> = [];
+/** What `pick` answers for each node under `node`, itself included. */
+const pickIn = <A>(node: Node, pick: (each: Node) => A | undefined): ReadonlyArray<A> => {
+	const found: Array<A> = [];
 	const visit = (each: Node): undefined => {
-		if (isIdentifier(each)) found.push(each);
+		const picked = pick(each);
+		if (picked !== undefined) found.push(picked);
 		each.forEachChild(visit);
 		return undefined;
 	};
 	visit(node);
 	return found;
+};
+
+/** Every identifier under `node`, itself included. */
+const identifiersIn = (node: Node): ReadonlyArray<Node> =>
+	pickIn(node, (each) => (isIdentifier(each) ? each : undefined));
+
+/** The module specifier `node` takes names from. An import for its side effects alone, such as a stylesheet's, takes none. */
+const specifierOf = (node: Node): StringLiteral | undefined => {
+	let specifier: Node | undefined;
+	if (isImportDeclaration(node)) specifier = node.importClause === undefined ? undefined : node.moduleSpecifier;
+	else if (isExportDeclaration(node)) specifier = node.moduleSpecifier;
+	else if (isImportTypeNode(node)) specifier = isLiteralTypeNode(node.argument) ? node.argument.literal : undefined;
+	return specifier !== undefined && isStringLiteral(specifier) ? specifier : undefined;
 };
 
 /** The doc comment that immediately precedes `statement`, empty when there is none. */
@@ -228,8 +247,12 @@ export class BuiltDeclarations {
 	 * What API Extractor calls a forgotten export: a consumer can be handed such a type and has no way to name it. What a
 	 * forgotten declaration names in turn counts too. The `X_base` constant a Schema or Context class extends is the one
 	 * sanctioned kind, so it is followed and not reported.
+	 *
+	 * Throws when a file the entry reaches takes a name from a relative path that leads to no file of the package, since
+	 * what it names there cannot be read. An import of another package is skipped.
 	 */
 	forgottenBy(entry: string): ReadonlyArray<string> {
+		this.requireImports(entry);
 		const published = new Set(
 			[entry, ...this.entries].flatMap((each) =>
 				this.exported(each).flatMap(({ symbol }) => this.declarations(symbol).map(({ statement }) => statement)),
@@ -296,6 +319,28 @@ export class BuiltDeclarations {
 		return this.checker
 			.getExportsOfModule(module)
 			.map((symbol) => ({ name: symbol.name, symbol: this.resolve(symbol) }));
+	}
+
+	/** Throws when a relative import of `entry`, or of any file it leads to, leads nowhere. */
+	private requireImports(entry: string): void {
+		const files = new Set([entry]);
+		// A Set visits what is added to it while it is walked, so this reaches every file.
+		for (const file of files) {
+			const source = this.program.getSourceFile(`${ROOT}${file}`);
+			if (source === undefined) continue;
+			for (const specifier of pickIn(source, specifierOf)) {
+				const module = this.checker.getSymbolAtLocation(specifier);
+				if (module === undefined && /^\.\.?(?:\/|$)/.test(specifier.text)) {
+					throw new Error(
+						`BuiltDeclarations: ${file} imports "${specifier.text}", which leads to no file of the package`,
+					);
+				}
+				for (const { path } of module?.declarations ?? []) {
+					const target = this.spelling.get(path);
+					if (target !== undefined) files.add(target);
+				}
+			}
+		}
 	}
 
 	private exportNamed(entry: string, name: string): TypeScriptSymbol | undefined {

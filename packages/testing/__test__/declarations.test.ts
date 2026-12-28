@@ -82,6 +82,34 @@ describe("BuiltDeclarations", () => {
 		assert.deepStrictEqual(BuiltDeclarations.of(unreached).forgottenBy("index.d.ts"), [], "nothing names Private");
 	});
 
+	it("fails on a relative import that leads to no file, wherever the entry reaches it", () => {
+		const without = (missing: string, changed: DeclarationFiles = {}): BuiltDeclarations =>
+			BuiltDeclarations.of(
+				Object.fromEntries(Object.entries({ ...MODULES, ...changed }).filter(([file]) => file !== missing)),
+			);
+		assert.throws(() => without("Vault.d.ts").forgottenBy("index.d.ts"), /index\.d\.ts .*"\.\/Vault\.js"/);
+		// Through the package's own name, which leads to the root.
+		assert.throws(() => without("Vault.d.ts").forgottenBy("testing.d.ts"), /index\.d\.ts .*"\.\/Vault\.js"/);
+		const fixture = (text: string): DeclarationFiles => ({ "testing/Fixture.d.ts": text });
+		const named = fixture(
+			'import { Vault } from "../Vault.js";\nexport type Fake = Vault;\nexport declare class Fixture {}',
+		);
+		assert.throws(
+			() => without("Vault.d.ts", named).forgottenBy("testing.d.ts"),
+			/testing\/Fixture\.d\.ts .*"\.\.\/Vault\.js"/,
+		);
+		const inline = fixture('export type Fake = import("../Vault.js").Vault;\nexport declare class Fixture {}');
+		assert.throws(
+			() => without("Vault.d.ts", inline).forgottenBy("testing.d.ts"),
+			/testing\/Fixture\.d\.ts .*"\.\.\/Vault\.js"/,
+		);
+		// Another package's module, and an import that names nothing, are not the package's to answer for.
+		const elsewhere = fixture(
+			'import type { Effect } from "effect";\nimport "./styles.css";\nexport type Fake = Effect;\nexport declare class Fixture {}',
+		);
+		assert.deepStrictEqual(without("", elsewhere).forgottenBy("testing.d.ts"), []);
+	});
+
 	it("reports an export with a declaration no release tag immediately precedes", () => {
 		assert.deepStrictEqual(modules.untaggedBy("index.d.ts"), []);
 		assert.deepStrictEqual(copies.untaggedBy("testing.d.ts"), [], "a renamed export resolves to its declaration");
