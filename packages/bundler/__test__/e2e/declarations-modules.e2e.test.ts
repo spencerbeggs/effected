@@ -765,6 +765,7 @@ export function both(_own: Options, _root: RootOptions): void {}
 					"@fixture/modules!Options:interface",
 				]);
 				// Unexported, a type of the same name is not the root's.
+				const at = roots.length;
 				yield* Effect.flip(
 					build(
 						{ declarations: "modules", meta: {} },
@@ -776,6 +777,9 @@ export function both(_own: Options, _root: RootOptions): void {}
 						},
 					),
 				);
+				const { errors } = issuesOf(join(roots[at] as string, "dist", "prod", "npm", "pkg"));
+				assert.deepStrictEqual(errors.map(codeAndFile), [["ae-forgotten-export", "src/testing.ts"]]);
+				assert.include(errors[0]?.text, '"Options"');
 			}),
 		TIMEOUT,
 	);
