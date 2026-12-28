@@ -1,10 +1,14 @@
 /**
- * The import edges the root structural tests share, and the walk that follows them from an entry.
+ * The import edges the root structural tests share, and the walk that follows them from an entry, through relative
+ * imports and kit packages. A third-party package is reported and never followed.
  *
  * @remarks
  * Edges are read from tokens, so a specifier a comment or a string quotes is none. A type-only statement is erased, so
  * it is none either, as is a type query (`typeof import("x")`, `import("x").T`). A `type` written on each name
  * (`import { type A }`) erases the names and keeps the load under `verbatimModuleSyntax`.
+ *
+ * A bare `require("x")` call is out of scope: in ESM it needs a `require` made by `node:module`, which the walk reports.
+ * A specifier computed at run time is not read either.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -49,6 +53,15 @@ const dynamicSpecifier = (tokens: ReadonlyArray<Token>, start: number): string |
 	return literal.value;
 };
 
+/** The specifier of `import x = require("x")` whose `import` keyword is at `start`, unless it imports types. */
+const requiredSpecifier = (tokens: ReadonlyArray<Token>, start: number): string | undefined => {
+	// `import type = require("x")` binds a value named `type`; with anything else after `type` it is erased.
+	const [name, equals, call, open, literal] = tokens.slice(start + 1, start + 6);
+	if (name === undefined || equals?.kind !== SyntaxKind.EqualsToken) return undefined;
+	if (call?.kind !== SyntaxKind.RequireKeyword || open?.kind !== SyntaxKind.OpenParenToken) return undefined;
+	return literal?.kind === SyntaxKind.StringLiteral ? literal.value : undefined;
+};
+
 /**
  * The specifiers `text` loads at run time, as written, in source order: each import and re-export it loads as it
  * starts, and with `dynamic`, each `import()` of a string literal.
@@ -60,6 +73,10 @@ export const loadedSpecifiers = (text: string, options: { readonly dynamic: bool
 		if (token.kind !== SyntaxKind.ImportKeyword && token.kind !== SyntaxKind.ExportKeyword) return;
 		if (options.dynamic && token.kind === SyntaxKind.ImportKeyword) {
 			const specifier = dynamicSpecifier(tokens, start);
+			if (specifier !== undefined) specifiers.push(specifier);
+		}
+		if (token.kind === SyntaxKind.ImportKeyword) {
+			const specifier = requiredSpecifier(tokens, start);
 			if (specifier !== undefined) specifiers.push(specifier);
 		}
 		for (let at = start + 1; at < tokens.length; at++) {
@@ -91,45 +108,85 @@ export const sourceCandidates = (path: string): ReadonlyArray<string> => [
 export interface Reached {
 	readonly specifier: string;
 	readonly via: ReadonlyArray<string>;
+	/** Whether it names a kit module whose package closes it with a `null` export target. */
+	readonly refused: boolean;
 }
 
 export interface ReachOptions {
-	/** Whether an `@effected/<pkg>` import continues into that package's `src/index.ts`. */
-	readonly followKitRoots: boolean;
+	/** Whether an `@effected/<pkg>[/<subpath>]` import continues into the file that package's `exports` names. */
+	readonly followKit: boolean;
 	/** The tree whose `packages/` holds the kit packages to follow: the repository unless a fixture tree is named. */
 	readonly root?: string;
 }
 
 /**
+ * The target `exports` gives `key`: its own entry, else the `*` pattern with the longest prefix that matches. `null`
+ * closes the key, and `undefined` means nothing names it. Source manifests write each target as a string or `null`.
+ */
+const exportTarget = (exports: Readonly<Record<string, unknown>>, key: string): string | null | undefined => {
+	let target = exports[key];
+	if (target === undefined) {
+		const [pattern] = Object.keys(exports)
+			.filter((each) => {
+				const [prefix = "", suffix] = each.split("*");
+				return suffix !== undefined && key.length >= each.length && key.startsWith(prefix) && key.endsWith(suffix);
+			})
+			.sort((a, b) => b.indexOf("*") - a.indexOf("*"));
+		if (pattern === undefined) return undefined;
+		const [prefix = "", suffix = ""] = pattern.split("*");
+		const value = exports[pattern];
+		target =
+			typeof value === "string" ? value.replace("*", key.slice(prefix.length, key.length - suffix.length)) : value;
+	}
+	return target === null || typeof target === "string" ? target : undefined;
+};
+
+/**
+ * Resolves an `@effected/` specifier to the source file the workspace link loads, `null` when its package closes it.
+ * A specifier that resolves to no file throws.
+ */
+const kitResolver = (root: string): ((specifier: string, importer: string) => string | null) => {
+	const packages = new Map(kitPackages(root).map((pkg) => [pkg.name, pkg]));
+	return (specifier, importer) => {
+		const [scope, name, ...rest] = specifier.split("/");
+		const pkg = packages.get(`${scope}/${name}`);
+		const exports = pkg?.manifest.exports as Readonly<Record<string, unknown>> | undefined;
+		const target = exports === undefined ? undefined : exportTarget(exports, [".", ...rest].join("/"));
+		if (target === null) return null;
+		const file = pkg !== undefined && target !== undefined ? join(pkg.dir, target) : undefined;
+		if (file === undefined || !existsSync(file)) {
+			throw new Error(`${importer} imports ${specifier}, which resolves to nothing`);
+		}
+		return file;
+	};
+};
+
+/**
  * Every bare specifier the runtime import graph of `entry` reaches, each once, with a shortest chain of files to it.
- * Relative imports are followed, and one that names no file throws.
+ * Relative imports are followed, and with `followKit`, kit ones. An import that resolves to nothing throws.
  */
 export const reach = (entry: string, options: ReachOptions): ReadonlyArray<Reached> => {
-	const kitRoots = new Map(
-		options.followKitRoots
-			? kitPackages(options.root ?? ROOT).map((pkg) => [pkg.name, join(pkg.dir, "src", "index.ts")])
-			: [],
-	);
-	const found = new Map<string, ReadonlyArray<string>>();
+	const resolveKit = options.followKit ? kitResolver(options.root ?? ROOT) : undefined;
+	const found = new Map<string, Reached>();
 	const start = resolve(entry);
 	const chains = new Map<string, ReadonlyArray<string>>([[start, [start]]]);
 	// Breadth first, so the first chain to a file or a specifier is a shortest one. A Map yields what is added to it
 	// while it is read, so it is the queue.
 	for (const [file, via] of chains) {
 		const follow = (target: string): void => {
-			if (!chains.has(target)) chains.set(target, [...via, target]);
+			if (isModule(target) && !chains.has(target)) chains.set(target, [...via, target]);
 		};
 		for (const specifier of loadedSpecifiers(readFileSync(file, "utf8"), { dynamic: true })) {
 			if (specifier.startsWith(".")) {
 				const target = sourceCandidates(resolve(dirname(file), specifier)).find((path) => existsSync(path));
 				if (target === undefined) throw new Error(`${file} imports ${specifier}, which names no file`);
-				if (isModule(target)) follow(target);
+				follow(target);
 				continue;
 			}
-			if (!found.has(specifier)) found.set(specifier, via);
-			const kitRoot = kitRoots.get(specifier);
-			if (kitRoot !== undefined) follow(kitRoot);
+			const target = specifier.startsWith("@effected/") ? resolveKit?.(specifier, file) : undefined;
+			if (!found.has(specifier)) found.set(specifier, { specifier, via, refused: target === null });
+			if (typeof target === "string") follow(target);
 		}
 	}
-	return [...found].map(([specifier, via]) => ({ specifier, via }));
+	return [...found.values()];
 };

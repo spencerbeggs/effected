@@ -1,0 +1,8 @@
+{
+	"name": "@effected/via-internal",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	}
+}
